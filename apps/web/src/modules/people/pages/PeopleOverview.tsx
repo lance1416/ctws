@@ -116,12 +116,14 @@ function PersonRow({
   id,
   name,
   initials,
+  photo,
   strong = false,
   children,
 }: {
   id: string
   name: string
   initials: string
+  photo: string | null
   strong?: boolean
   children: ReactNode
 }) {
@@ -131,7 +133,7 @@ function PersonRow({
         to={`/people/${id}`}
         className="grid min-h-10 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 rounded-control px-3 hover:bg-hover max-lg:min-h-11"
       >
-        <Avatar initials={initials} />
+        <Avatar initials={initials} photo={photo} />
         <span className={`truncate text-ui text-ink ${strong ? 'font-medium' : ''}`}>{name}</span>
         <span className="flex items-center gap-3">{children}</span>
       </Link>
@@ -166,6 +168,7 @@ function Birthdays() {
             id={r.personId}
             name={r.name}
             initials={r.initials}
+            photo={r.avatarId}
             strong={r.inDays <= 7}
           >
             <span className="w-24 text-meta text-muted">{weekdayDay(r.day, today)}</span>
@@ -207,6 +210,7 @@ function InTouch() {
             id={t.personId}
             name={t.person.name}
             initials={avatarInitials(t.person)}
+            photo={t.person.avatarId}
             strong
           >
             <Mark {...HOW[t.kind]} />
@@ -238,6 +242,7 @@ function OutOfTouch() {
             id={t.personId}
             name={t.person.name}
             initials={avatarInitials(t.person)}
+            photo={t.person.avatarId}
           >
             <span className="text-meta text-muted">{day.since(t.at)}</span>
           </PersonRow>

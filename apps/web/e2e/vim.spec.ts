@@ -10,7 +10,7 @@ import { apiPost, editorText, makeProject, makeTask, registerFreshUser, WEB } fr
 const mode = (page: Page) => page.locator('footer[aria-label="Status"] [data-vim-mode]')
 
 async function vimOn(page: Page) {
-  await page.goto('/account')
+  await page.goto('/settings/preferences')
   const keys = page.getByRole('radiogroup', { name: 'Vim keys' })
   await expect(keys.getByRole('radio', { name: 'Off' })).toBeChecked()
   await keys.getByRole('radio', { name: 'On' }).click()

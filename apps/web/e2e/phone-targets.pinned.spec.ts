@@ -229,7 +229,12 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
     ['a note', `/notes/${a.note}`],
     ['Review', '/review'],
     ['the weeks', '/review?list=weeks'],
-    ['Account', '/account'],
+    ['Settings', '/settings'],
+    ['Settings, Profile', '/settings/profile'],
+    ['Settings, Account', '/settings/account'],
+    ['Settings, Preferences', '/settings/preferences'],
+    ['Settings, Shortcuts', '/settings/shortcuts'],
+    ['Settings, Data', '/settings/data'],
     ['a task in the sheet', `/projects/${a.jh}?inspect=task:${a.amazon}`],
     ['a person in the sheet', `/projects/${a.jh}?inspect=person:${a.mira}`],
   ]

@@ -37,7 +37,7 @@ export function UpcomingBirthdays() {
                 data-birthday={b.personId}
                 className="grid h-11 grid-cols-[24px_minmax(0,1fr)_56px] items-center gap-x-2.5 rounded-control px-3 hover:bg-hover"
               >
-                <Avatar initials={b.initials} />
+                <Avatar initials={b.initials} photo={b.avatarId} />
                 <span className="flex min-w-0 flex-col">
                   <span className={`truncate text-ui text-ink ${i === 0 ? 'font-medium' : ''}`}>
                     {b.name}

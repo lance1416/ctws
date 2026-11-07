@@ -2,12 +2,19 @@ import type { ComponentType, ReactNode } from 'react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '../../platform/ui/Avatar'
-import { ForwardIcon, KIND_ICON, PLACE_ICON, type IconComponent } from '../../platform/ui/icons'
+import {
+  ForwardIcon,
+  KIND_ICON,
+  PLACE_ICON,
+  SETTINGS_ICON,
+  type IconComponent,
+} from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
-import { useMe } from '../auth/useMe'
+import { initialsOf, useMe } from '../auth/useMe'
 import { ProjectSquare, useProjects } from '../projects'
 import { useRegistry } from '../registry'
 import { SearchDialog } from '../search/SearchDialog'
+import { SETTINGS_PATH, settingsPath } from '../settings/paths'
 import { PhoneHead } from './PhoneHead'
 import { BuildVersion } from './StatusBar'
 
@@ -31,6 +38,22 @@ export function More() {
   return (
     <div className="flex flex-col gap-4">
       <PhoneHead title="More" />
+      {me && (
+        <Group label="Profile">
+          <li>
+            <Link to={settingsPath('profile')} className={`${ROW} min-h-16`}>
+              <Avatar initials={initialsOf(me)} photo={me.avatarId} size={40} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-medium">{me.name ?? me.email}</span>
+                {me.username && (
+                  <span className="truncate text-meta text-muted">@{me.username}</span>
+                )}
+              </span>
+              <ForwardIcon size={16} aria-hidden="true" className="text-muted" />
+            </Link>
+          </li>
+        </Group>
+      )}
       <button
         type="button"
         onClick={() => setSearching(true)}
@@ -91,11 +114,11 @@ export function More() {
         </Group>
       )}
 
-      <Group>
+      <Group label="Settings">
         <li>
-          <Link to="/account" className={ROW}>
-            <Avatar initials={me?.email.slice(0, 1).toUpperCase() ?? null} />
-            <span className="min-w-0 flex-1 truncate">Account and time zone</span>
+          <Link to={SETTINGS_PATH} className={ROW}>
+            <SETTINGS_ICON.preferences size={18} aria-hidden="true" className="text-muted" />
+            <span className="min-w-0 flex-1 truncate">Settings</span>
             <ForwardIcon size={16} aria-hidden="true" className="text-muted" />
           </Link>
         </li>
@@ -113,9 +136,18 @@ export function More() {
 const ROW =
   'flex min-h-12 items-center gap-3 border-b border-line px-3.5 text-row text-ink last:border-b-0 hover:bg-hover'
 
-function Group({ title, children }: { title?: string; children: ReactNode }) {
+/** Rows under a heading, or with only a name for a screen reader when they need no heading. */
+function Group({
+  title,
+  label,
+  children,
+}: {
+  title?: string
+  label?: string
+  children: ReactNode
+}) {
   return (
-    <section aria-label={title ?? 'Account'} className="flex flex-col gap-1.5">
+    <section aria-label={title ?? label} className="flex flex-col gap-1.5">
       {title && <h2 className="px-1 text-ui font-medium text-muted">{title}</h2>}
       <ul className="overflow-hidden rounded-phone border border-line bg-panel [&>li:last-child>a]:border-b-0">
         {children}

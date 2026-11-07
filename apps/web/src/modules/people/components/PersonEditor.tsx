@@ -53,6 +53,7 @@ import { GENDER_CHOICES } from '../logic/labels'
 import { setNewPersonDraft } from '../logic/newPersonDraft'
 import { ChannelsEditor, useChannelRows } from './ChannelsEditor'
 import { useSortKey } from '../hooks/useSortKey'
+import { PersonPhoto } from './PersonPhoto'
 
 const PersonIcon = KIND_ICON.person
 const OrganisationIcon = KIND_ICON.organisation
@@ -303,7 +304,11 @@ export function PersonEditor({
       className="grid min-h-full shrink-0 grid-cols-[minmax(0,1fr)_auto] content-start gap-x-3 gap-y-4"
     >
       <div data-form-head className="col-start-1 row-start-1 flex min-w-0 items-center gap-3">
-        <Avatar initials={initials} size={56} />
+        {person ? (
+          <PersonPhoto person={person} initials={initials} removable />
+        ) : (
+          <Avatar initials={initials} size={56} />
+        )}
         <div className="flex min-w-0 flex-col">
           <h1 tabIndex={-1} className="truncate text-title focus:outline-none">
             {person ? `Edit ${person.name}` : 'New person'}

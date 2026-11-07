@@ -186,7 +186,10 @@ function With({ row }: { row: AwaitingRow }) {
       to={`/people/${person.id}`}
       className="flex min-w-0 items-center gap-2.5 hover:underline max-lg:min-h-11"
     >
-      <Avatar initials={known ? avatarInitials(known) : ([...person.name][0] ?? '')} />
+      <Avatar
+        photo={known?.avatarId ?? null}
+        initials={known ? avatarInitials(known) : ([...person.name][0] ?? '')}
+      />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-ui text-ink">{person.name}</span>
         {works && <span className="truncate text-meta text-muted">{works}</span>}

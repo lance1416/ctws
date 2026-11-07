@@ -30,6 +30,7 @@ export function useProjectPeople(projectId: ProjectId): OwnThings {
       id: p.id,
       title: p.name,
       initials: avatarInitials(p),
+      avatarId: p.avatarId,
       fact: p.org,
     })),
     isPending: people.isPending,

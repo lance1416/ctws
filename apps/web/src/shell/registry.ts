@@ -43,6 +43,7 @@ import {
   ProjectsMoreCount,
   ProjectsStatus,
 } from './projects/ProjectKind'
+import { settingsPath } from './settings/paths'
 import { anywhereKeys, type AnywhereAction } from './shortcuts/keys'
 
 export const WORKBENCH_PATH = '/'
@@ -51,6 +52,14 @@ const SHELL_CHORDS: Chord[] = [
   { id: 'workbench', key: 'w', label: 'Workbench', resolve: () => WORKBENCH_PATH, order: 5 },
   { id: 'calendar', key: 'c', label: 'Calendar', resolve: () => '/calendar', order: 15 },
   { id: 'projects', key: 'p', label: 'Projects', resolve: () => '/projects', order: 25 },
+  // Last in Go to: not a place to work in.
+  {
+    id: 'settings',
+    key: ',',
+    label: 'Settings',
+    resolve: () => settingsPath('profile'),
+    order: 100,
+  },
 ]
 
 const SHELL_PAGES: ModulePage[] = [

@@ -8,7 +8,7 @@ import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { DurationIcon, JoinIcon, KIND_ICON, PlacesIcon } from '../../../platform/ui/icons'
 import { KIND_ON_TINT, KIND_TEXT, KIND_TINT } from '../../../platform/ui/kinds'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
+import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import {
   InspectLink,
   NarrowBlocks,
@@ -126,6 +126,7 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
                       mark={
                         <Avatar
                           initials={person ? avatarInitials(person) : ([...a.name][0] ?? '?')}
+                          photo={a.avatarId}
                         />
                       }
                       thing={{ type: 'person', id: a.id }}
@@ -136,7 +137,7 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
                   )
                 })}
                 <li className="grid min-h-8 grid-cols-[20px_minmax(0,1fr)] items-center gap-x-2.5 text-ui text-ink">
-                  <Avatar initials={(me?.email.slice(0, 1) ?? '').toLocaleUpperCase()} />
+                  <Avatar initials={me ? initialsOf(me) : null} photo={me?.avatarId ?? null} />
                   You
                 </li>
               </ul>

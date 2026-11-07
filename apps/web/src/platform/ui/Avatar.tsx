@@ -1,28 +1,58 @@
+import { API_BASE } from '@ctws/contracts'
 import { KIND_ICON } from './icons'
 
+type Size = 16 | 20 | 24 | 32 | 40 | 56 | 72
+
+const BOX: Record<Size, string> = {
+  16: 'size-4 text-initials',
+  20: 'size-5 text-initials',
+  24: 'size-6 text-initials',
+  32: 'size-8 text-initials',
+  40: 'size-10 text-ui font-medium',
+  56: 'size-14 text-subject',
+  72: 'size-18 text-title',
+}
+
+/** Where a photo is read: its id is new each time it changes, so it is cached for good. */
+const photoUrl = (avatarId: string) => `${API_BASE}/avatars/${avatarId}`
+
 /**
- * A person's initials, or the person icon when there is no name yet. At least 24px, so the
- * letters stay legible.
+ * A person's photo; without one, their initials, or the person icon when there is no name yet.
+ * Initials are legible from 24px; below it the letters shrink with the circle.
  */
 export function Avatar({
   initials,
+  photo = null,
   size = 24,
 }: {
   initials: string | null
-  size?: 24 | 32 | 40 | 56
+  /** The photo's id, when there is one. */
+  photo?: string | null
+  size?: Size
 }) {
+  const box = `inline-grid shrink-0 place-items-center overflow-hidden rounded-full ${BOX[size]}`
+  if (photo)
+    return (
+      <img
+        src={photoUrl(photo)}
+        alt=""
+        aria-hidden="true"
+        width={size}
+        height={size}
+        draggable={false}
+        className={`${box} bg-hover object-cover`}
+      />
+    )
   return (
-    <span
-      aria-hidden="true"
-      className={`inline-grid shrink-0 place-items-center rounded-full bg-person-bg text-person-t ${
-        size === 56
-          ? 'size-14 text-subject'
-          : size === 40
-            ? 'size-10 text-ui font-medium'
-            : `text-initials ${size === 32 ? 'size-8' : 'size-6'}`
-      }`}
-    >
-      {initials ?? <KIND_ICON.person size={size >= 40 ? size / 2 - 4 : 14} />}
+    <span aria-hidden="true" className={`${box} bg-person-bg text-person-t`}>
+      {initials === null ? (
+        <KIND_ICON.person size={size >= 40 ? size / 2 - 4 : Math.min(14, size - 6)} />
+      ) : size < 24 ? (
+        // Below 24 the letters are drawn smaller with the circle, from the same type step.
+        <span className={size === 16 ? 'scale-60' : 'scale-75'}>{initials}</span>
+      ) : (
+        initials
+      )}
     </span>
   )
 }

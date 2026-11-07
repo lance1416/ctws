@@ -1,13 +1,12 @@
 import { personId, type ObjectType, type PersonResponse } from '@ctws/contracts'
+import { PersonPhoto } from '../components/PersonPhoto'
 import { calledBy } from '../logic/calledBy'
-import { avatarInitials } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { fullDay, MONTHS, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
-import { Avatar } from '../../../platform/ui/Avatar'
 import { useColumns } from '../../../platform/ui/columns'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import {
@@ -144,7 +143,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
   const soon = person.birthday && person.birthday.next.inDays <= SOON_DAYS ? person.birthday : null
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <Avatar initials={avatarInitials(person)} size={56} />
+      <PersonPhoto person={person} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h1 tabIndex={-1} className="truncate text-title focus:outline-none">
           {person.name}

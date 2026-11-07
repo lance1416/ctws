@@ -198,6 +198,8 @@ type OwnThing = {
   upcoming?: boolean
   /** A person's initials: their avatar stands in the first column instead. */
   initials?: string | null
+  /** Their photo, shown in place of the initials. */
+  avatarId?: string | null
   /** A mark in the first column instead: a book's or a link's. */
   mark?: ReactNode
   /** Who it is with, an avatar after the lead's words (a message: its day, then them). */
@@ -246,6 +248,11 @@ export type RelationContribution = {
    * avatar. Without it the kind's icon on its tint stands there.
    */
   Mark?: ComponentType<{ thing: LinkCandidate }>
+  /**
+   * The mark inside a mention of one in a note, where only its id is known: a person's photo.
+   * `fallback` is the kind's icon, for when there is nothing better.
+   */
+  MentionMark?: ComponentType<{ id: string; fallback: ReactNode }>
   /** The one fact in the third column, from what the kind carries; nothing when there is none. */
   Fact?: ComponentType<{ thing: LinkCandidate }>
   /**

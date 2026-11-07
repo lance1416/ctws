@@ -230,8 +230,8 @@ test('Readable keeps the lines to a readable length, in the middle of the page',
   expect(Math.abs(left - right)).toBeLessThanOrEqual(2)
 })
 
-test('the account page switches the line length, Full by default', async ({ page }) => {
-  await registerFreshUser(page, '/account')
+test('the preferences switch the line length, Full by default', async ({ page }) => {
+  await registerFreshUser(page, '/settings/preferences')
   const length = page.getByRole('radiogroup', { name: 'Line length' })
   await expect(length.getByRole('radio', { name: 'Full' })).toBeChecked()
   await length.getByRole('radio', { name: 'Readable' }).click()

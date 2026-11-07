@@ -10,7 +10,7 @@ import { UpcomingBirthdays } from './widgets/UpcomingBirthdays'
 import { NextBirthdayLine, PeopleCount } from './components/PeopleKind'
 import { BirthdaysPhone, BirthdaysToday } from './components/BirthdaysToday'
 import { NewPerson } from './components/NewPerson'
-import { PersonFact, PersonMark } from './components/PersonFacts'
+import { PersonFact, PersonMark, PersonMentionMark } from './components/PersonFacts'
 import { useBirthdayEntries } from './hooks/contributions'
 import { describePersonChange } from './logic/describeChange'
 import { PEOPLE_ID } from './logic/id'
@@ -101,6 +101,7 @@ export const peopleModule: WorkspaceModule = {
       plural: 'People',
       to: (id) => `/${PEOPLE_ID}/${id}`,
       Mark: PersonMark,
+      MentionMark: PersonMentionMark,
       Fact: PersonFact,
       describeChange: describePersonChange,
       Narrow: PersonNarrow,

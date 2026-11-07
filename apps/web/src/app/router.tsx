@@ -3,6 +3,7 @@ import { ymd } from '../platform/time/dates'
 import { serverNow } from '../platform/time/serverClock'
 import { Login, meQuery } from '../shell/auth'
 import { Layout, More, MORE_PATH, RouteError, topPage, type PageHandle } from '../shell/layout'
+import { SETTINGS_PATH, settingsPath } from '../shell/settings'
 import {
   archivedProjectsQuery,
   prefetchProject,
@@ -19,7 +20,7 @@ import { asLoader, landed, queryClient } from './queryClient'
 import { registry } from './registry'
 
 // Pages the first page of a visit seldom is, loaded when drawn.
-const Account = lazyPage(() => import('../shell/account/Account').then((m) => m.Account))
+const Settings = lazyPage(() => import('../shell/settings/Settings').then((m) => m.Settings))
 const MigrationReport = lazyPage(() =>
   import('../shell/account/MigrationReport').then((m) => m.MigrationReport),
 )
@@ -92,14 +93,19 @@ export const router = createBrowserRouter(
               children: [
                 { index: true, element: <Workbench />, handle: topPage('Workbench') },
                 { path: '/calendar', element: <Calendar />, handle: topPage('Calendar') },
-                { path: '/account', element: <Account />, handle: topPage('Account') },
+                { path: SETTINGS_PATH, element: <Settings />, handle: topPage('Settings') },
+                {
+                  path: `${SETTINGS_PATH}/:section`,
+                  element: <Settings />,
+                  handle: topPage('Settings'),
+                },
                 { path: MORE_PATH, element: <More />, handle: topPage('More') },
                 {
                   path: '/migration',
                   element: <MigrationReport />,
                   handle: {
                     useCrumbs: () => [
-                      { label: 'Account', to: '/account' },
+                      { label: 'Settings', to: settingsPath('data') },
                       { label: 'Migration report' },
                     ],
                   } satisfies PageHandle,
@@ -125,6 +131,7 @@ export const router = createBrowserRouter(
                 },
                 ...registry.routes,
                 // Retired addresses: each goes where its page went.
+                { path: '/account', element: <Navigate to={settingsPath('profile')} replace /> },
                 { path: '/things', element: <Navigate to={WORKBENCH_PATH} replace /> },
                 { path: '/tasks/today', element: <Navigate to="/today" replace /> },
                 { path: '/tasks/review', element: <Navigate to="/review" replace /> },

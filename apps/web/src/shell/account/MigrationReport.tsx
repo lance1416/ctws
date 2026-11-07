@@ -11,7 +11,7 @@ import {
 import { displayName } from '@ctws/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { call } from '../../platform/http/api'
 import { monthDay } from '../../platform/time/dates'
 import { BUTTON } from '../../platform/ui/buttonStyles'
@@ -27,6 +27,7 @@ import {
   type IconComponent,
 } from '../../platform/ui/icons'
 import { meKey } from '../auth/useMe'
+import { settingsPath } from '../settings/paths'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { STATUS_LABEL, StatusMark } from '../../platform/ui/StatusMark'
 import { useEveryProject } from '../projects/api'
@@ -114,15 +115,13 @@ export function MigrationReport() {
     onSuccess: async () => {
       qc.removeQueries({ queryKey: migrationKeys.report })
       await qc.invalidateQueries({ queryKey: meKey })
-      navigate('/account')
+      navigate(settingsPath('data'))
     },
   })
   if (report.isError)
     return <p className="text-ui text-muted">There is no report of a move to show.</p>
   const data = report.data
   if (!data) return null
-  // Done is done: no way back to it, read only or otherwise.
-  if (data.doneAt) return <Navigate to="/account" replace />
   const of = (s: Section) => data.items.filter((i) => i.section === s)
 
   // A part chosen in the sidebar is the one shown as chosen; the first until one is.
@@ -183,15 +182,23 @@ export function MigrationReport() {
           >
             {data.pending > 0 ? `${data.pending} left` : 'All looked at'}
           </span>
-          <button
-            type="button"
-            disabled={done.isPending}
-            onClick={() => done.mutate()}
-            className={BUTTON.secondary}
-          >
-            <DoneIcon size={16} aria-hidden="true" />
-            Done
-          </button>
+          {data.doneAt ? (
+            // Looked over: kept to read again from Settings, Data.
+            <span className="inline-flex h-7.5 items-center gap-1 rounded-control bg-go-bg px-2.5 text-meta font-medium text-go-t">
+              <DoneIcon size={14} aria-hidden="true" />
+              Reviewed {monthDay(data.doneAt.slice(0, 10))}
+            </span>
+          ) : (
+            <button
+              type="button"
+              disabled={done.isPending}
+              onClick={() => done.mutate()}
+              className={BUTTON.secondary}
+            >
+              <DoneIcon size={16} aria-hidden="true" />
+              Done
+            </button>
+          )}
         </div>
         {done.isError && (
           <p role="alert" className="text-ui text-stop-t">

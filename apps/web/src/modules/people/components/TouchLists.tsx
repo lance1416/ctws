@@ -91,7 +91,7 @@ function InTouchList() {
         {rows.map((t) => (
           <NarrowRow
             key={t.personId}
-            mark={<Avatar initials={avatarInitials(t.person)} />}
+            mark={<Avatar initials={avatarInitials(t.person)} photo={t.person.avatarId} />}
             thing={{ type: 'person', id: t.personId }}
             to={`/people/${t.personId}`}
             title={t.person.name}
@@ -122,7 +122,7 @@ function QuietList() {
         {rows.map((t) => (
           <NarrowRow
             key={t.personId}
-            mark={<Avatar initials={avatarInitials(t.person)} />}
+            mark={<Avatar initials={avatarInitials(t.person)} photo={t.person.avatarId} />}
             thing={{ type: 'person', id: t.personId }}
             to={`/people/${t.personId}`}
             title={t.person.name}

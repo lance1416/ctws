@@ -34,6 +34,7 @@ type Row = {
   to: string
   lead?: string | null
   initials?: string | null
+  avatarId?: string | null
   mark?: ReactNode
   withInitials?: string | null
   fact?: string | null
@@ -431,7 +432,7 @@ function ThingRow({
       }`}
     >
       {row.initials ? (
-        <Avatar initials={row.initials} />
+        <Avatar initials={row.initials} photo={row.avatarId ?? null} />
       ) : row.mark ? (
         <span className="flex text-muted">{row.mark}</span>
       ) : (

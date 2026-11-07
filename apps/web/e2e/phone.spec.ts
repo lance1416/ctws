@@ -206,8 +206,8 @@ test('More: search on top, the pages, every other kind, the projects, the accoun
   await main.getByRole('button', { name: 'Search everything' }).click()
   await expect(page.getByRole('dialog', { name: 'Search everything' })).toBeVisible()
   await page.getByRole('button', { name: 'Cancel' }).click()
-  await main.getByRole('link', { name: 'Account and time zone' }).click()
-  await expect(page).toHaveURL(/\/account$/)
+  await main.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings$/)
 })
 
 test('the phone calendar: lunar names, a dot a kind, the chosen day listed', async ({ page }) => {

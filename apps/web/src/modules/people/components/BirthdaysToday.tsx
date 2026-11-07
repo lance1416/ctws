@@ -37,7 +37,7 @@ export function BirthdaysToday() {
               data-birthday-row
               className="grid min-h-9.5 grid-cols-[24px_minmax(0,1fr)_auto_2.5rem] items-center gap-x-3 rounded-control px-3 hover:bg-hover"
             >
-              <Avatar initials={r.initials} />
+              <Avatar initials={r.initials} photo={r.avatarId} />
               <span className="truncate text-ui text-ink">{r.name}</span>
               <span data-birthday-day className="text-meta whitespace-nowrap text-muted">
                 {weekdayOf(r.day, true)}, {monthDay(r.day)}
@@ -74,7 +74,7 @@ export function BirthdaysPhone() {
             data-birthday-row
             className="flex min-h-14 items-center gap-3 px-3.5 py-2"
           >
-            <Avatar initials={r.initials} size={32} />
+            <Avatar initials={r.initials} photo={r.avatarId} size={32} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-row text-ink">{r.name}</span>
               <span className="text-row-sub text-muted">

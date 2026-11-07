@@ -165,7 +165,12 @@ function PartyMark({ party }: { party: Party }) {
   const people = usePeople()
   if (party.type === 'organisation') return <OrganisationMark name={party.name} />
   const person = people.data?.find((p) => p.id === party.id)
-  return <Avatar initials={person ? avatarInitials(person) : ([...party.name][0] ?? '')} />
+  return (
+    <Avatar
+      photo={person?.avatarId ?? null}
+      initials={person ? avatarInitials(person) : ([...party.name][0] ?? '')}
+    />
+  )
 }
 
 /** A party as a chip in its kind's colour, with the way to take it off. */

@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { call } from '../../platform/http/api'
-import { meKey, useMe } from '../auth/useMe'
+import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
 import { LinkDialog } from '../links/LinkDialog'
@@ -28,6 +28,7 @@ import { MentionContext, type Mention } from '../../platform/notes/mention'
 import { useRegistry } from '../registry'
 import { SignOutContext } from './signOut'
 import { Sidebar } from './Sidebar'
+import { SETTINGS_PATH, SettingsSidebar } from '../settings'
 import { SubjectProvider, useLinkSubject, useSubject } from './subject'
 import { TopBar } from './TopBar'
 
@@ -81,7 +82,6 @@ export function Layout() {
   return (
     <SubjectProvider>
       <Frame
-        email={me.data.email}
         leaveGuard={leaveGuard}
         onLogout={() => {
           // An open form with unsaved edits asks first, and runs the logout if let go.
@@ -92,15 +92,7 @@ export function Layout() {
   )
 }
 
-function Frame({
-  email,
-  leaveGuard,
-  onLogout,
-}: {
-  email: string
-  leaveGuard: LeaveGuard
-  onLogout: () => void
-}) {
+function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () => void }) {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [searching, setSearching] = useState(false)
@@ -114,7 +106,10 @@ function Frame({
     'ctws:sidebar',
     () => window.matchMedia('(min-width: 1280px)').matches,
   )
+  useAdoptBrowserTheme()
   const place = placeOf(pathname)
+  // The settings' sections are their own list, always beside them: the page has nothing else.
+  const inSettings = pathname === SETTINGS_PATH || pathname.startsWith(`${SETTINGS_PATH}/`)
   // The pages across kinds have no list beside them unless they bring one: Review's weeks.
   const registry = useRegistry()
   const hasSidebar = place !== null && (place.kind !== null || place.to in registry.pageSidebars)
@@ -138,7 +133,6 @@ function Frame({
           <div className="flex h-dvh flex-col">
             <div className="contents max-lg:hidden">
               <TopBar
-                email={email}
                 onSearch={() => setSearching(true)}
                 onHelp={() => setHelp(true)}
                 onLogout={onLogout}
@@ -147,7 +141,11 @@ function Frame({
             <div className="flex min-h-0 flex-1">
               <div className="contents max-lg:hidden">
                 <IconBar expanded={barExpanded} setExpanded={setBarExpanded} />
-                {hasSidebar && sidebarOpen && <Sidebar place={place} />}
+                {inSettings ? (
+                  <SettingsSidebar />
+                ) : (
+                  hasSidebar && sidebarOpen && <Sidebar place={place} />
+                )}
               </div>
               <div className="relative flex min-w-0 flex-1">
                 {/* An item open as a column (`DetailPane`, from 1280) takes its width from the main

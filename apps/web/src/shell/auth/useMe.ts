@@ -1,7 +1,11 @@
-import { api, type MeResponse } from '@ctws/contracts'
+import { api, type MeResponse, type Theme } from '@ctws/contracts'
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { avatarInitials } from '@ctws/core'
+import { useEffect } from 'react'
+import type { PhotoWrites } from '../photos/Photo'
 import { ApiError, call } from '../../platform/http/api'
 import { setVimKeys } from '../../platform/editor/vim'
+import { applyTheme, readTheme } from '../../platform/ui/theme'
 import { setShortcutsEnabled } from '../../platform/keyboard/enabled'
 import { browserZone, ymd } from '../../platform/time/dates'
 import { setServerNow } from '../../platform/time/serverClock'
@@ -41,6 +45,8 @@ export const meQuery = () =>
         setShortcutsEnabled(me.singleKeyShortcuts)
         // So are vim's keys in the editor.
         setVimKeys(me.vimKeys)
+        // And the theme, once the account has one; until then this browser's stands.
+        if (me.theme) applyTheme(me.theme)
         return me
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) return null
@@ -80,9 +86,9 @@ export function useSetSingleKeys() {
     onError: () => void qc.invalidateQueries({ queryKey: meKey }),
   })
   // Said at once, before the press's render: the switch is drawn from it.
-  return (on: boolean) => {
+  return (on: boolean, saved?: () => void) => {
     setShortcutsEnabled(on)
-    save.mutate(on)
+    save.mutate(on, { onSuccess: () => saved?.() })
   }
 }
 
@@ -95,9 +101,9 @@ export function useSetVimKeys() {
     onSuccess: (me) => qc.setQueryData(meKey, me),
     onError: () => void qc.invalidateQueries({ queryKey: meKey }),
   })
-  return (on: boolean) => {
+  return (on: boolean, saved?: () => void) => {
     setVimKeys(on)
-    save.mutate(on)
+    save.mutate(on, { onSuccess: () => saved?.() })
   }
 }
 
@@ -115,7 +121,9 @@ const UNCHOSEN: Record<NoteChoice, boolean> = {
  * One of those choices and its switch, kept with the account: the page takes it at once, then the
  * server; a write that fails puts back what the account still says.
  */
-export function useNoteChoice(name: NoteChoice): [boolean, (on: boolean) => void] {
+export function useNoteChoice(
+  name: NoteChoice,
+): [boolean, (on: boolean, saved?: () => void) => void] {
   const qc = useQueryClient()
   const me = useMe()
   const save = useMutation({
@@ -127,9 +135,9 @@ export function useNoteChoice(name: NoteChoice): [boolean, (on: boolean) => void
   const on = me.data?.[name] ?? UNCHOSEN[name]
   return [
     on,
-    (next: boolean) => {
+    (next: boolean, saved?: () => void) => {
       qc.setQueryData<MeResponse | null>(meKey, (was) => (was ? { ...was, [name]: next } : was))
-      save.mutate(next)
+      save.mutate(next, { onSuccess: () => saved?.() })
     },
   ]
 }
@@ -140,4 +148,55 @@ export function useNoteChoices() {
   const [readableLines] = useNoteChoice('readableLines')
   const [sourceView, setSourceView] = useNoteChoice('sourceView')
   return { outlineShown, setOutlineShown, readableLines, sourceView, setSourceView }
+}
+
+/**
+ * Light, dark or the system's, kept with the account: shown at once here, then saved, so every
+ * browser signed in to it follows.
+ */
+export function useSetTheme() {
+  const qc = useQueryClient()
+  const save = useMutation({
+    mutationFn: (theme: Theme) => call(api.auth.updateMe, { body: { theme } }),
+    meta: { refresh: false },
+    onSuccess: (me) => qc.setQueryData(meKey, me),
+    onError: () => void qc.invalidateQueries({ queryKey: meKey }),
+  })
+  return (theme: Theme, saved?: () => void) => {
+    applyTheme(theme)
+    qc.setQueryData<MeResponse | null>(meKey, (was) => (was ? { ...was, theme } : was))
+    save.mutate(theme, { onSuccess: () => saved?.() })
+  }
+}
+
+/**
+ * An account that has never chosen a theme takes the one this browser shows, once: nobody's
+ * choice is changed by the upgrade, and from then on the account's is the one that counts.
+ */
+export function useAdoptBrowserTheme() {
+  const me = useMe().data
+  const setTheme = useSetTheme()
+  const unchosen = me !== undefined && me !== null && me.theme === null
+  useEffect(() => {
+    if (unchosen) setTheme(readTheme())
+    // Once per account without one; the write itself makes `unchosen` false.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- setTheme is new each render.
+  }, [unchosen])
+}
+
+/** The letters that stand in for the account's photo: from its name, or its email's first. */
+export function initialsOf(me: MeResponse): string {
+  if (me.name === null) return me.email.slice(0, 1).toLocaleUpperCase()
+  return avatarInitials({ givenName: me.givenName ?? '', familyName: me.familyName })
+}
+
+/** The account's own photo, set, taken off and put back; each read back into the account. */
+export function useMyPhotoWrites(): PhotoWrites {
+  const qc = useQueryClient()
+  const fresh = () => qc.invalidateQueries({ queryKey: meKey })
+  return {
+    set: (file, crop) => call(api.photos.setMine, { query: crop }, { file }).then(fresh),
+    remove: () => call(api.photos.removeMine).then(async (r) => (await fresh(), r)),
+    restore: (undoToken) => call(api.photos.restoreMine, { body: { undoToken } }).then(fresh),
+  }
 }

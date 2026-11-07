@@ -61,7 +61,7 @@ export function PersonNarrow({ id }: { id: string }) {
   return (
     <>
       <NarrowHead
-        mark={<Avatar initials={avatarInitials(person)} size={40} />}
+        mark={<Avatar initials={avatarInitials(person)} photo={person.avatarId} size={40} />}
         title={person.name}
         tags={
           <>

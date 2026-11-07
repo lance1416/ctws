@@ -8,85 +8,88 @@ import {
   Archive,
   ArrowRight,
   ArrowUpRight,
+  AtSign,
   Bell,
   BookOpen,
   BuildingComplex,
   Cake,
   CalendarClock,
   CalendarDays,
-  CircleAlert,
-  CircleCheck,
-  CloudSun,
-  CornerUpLeft,
-  CloudCheck,
-  CloudOff,
+  Camera,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   ChevronsLeft,
   ChevronsRight,
-  Check,
+  ChevronUp,
   Circle,
+  CircleAlert,
+  CircleCheck,
+  CircleDashed,
+  Clock,
+  CloudCheck,
+  CloudOff,
+  CloudSun,
   CornerDownRight,
+  CornerUpLeft,
+  Database,
   Ellipsis,
   FileCode,
-  TextWrap,
   FileText,
   Flag,
   Folder,
   FolderOpen,
-  History,
   GitPullRequest,
-  Inbox,
-  Keyboard,
-  KeyRound,
-  LayoutDashboard,
+  Globe,
   Heading,
+  History,
+  Hourglass,
+  Image,
+  Inbox,
+  Info,
+  Keyboard,
+  LayoutDashboard,
   Link,
   List,
   ListChecks,
   ListTree,
   Lock,
   LogOut,
-  MapPin,
   Mail,
   Mailbox,
+  MapPin,
   MessageSquare,
   MessagesSquare,
-  Music,
-  Monitor,
-  Palette,
   Moon,
+  Music,
   PanelLeftOpen,
   PanelRight,
   Pencil,
-  Pin,
-  Undo2,
-  AtSign,
   Phone,
+  Pin,
   Plus,
   Repeat,
   RotateCcwClock,
   RotateCw,
   ScanBarcode,
   Search,
-  Share,
-  Tag,
   Send,
   Server,
+  Share,
+  SlidersHorizontal,
   SquareCheckBig,
   SquareKanban,
   StickyNote,
   Sun,
+  Tag,
   Trash,
+  Undo2,
+  Upload,
   UserRound,
   UsersRound,
   Video,
   X,
-  CircleDashed,
-  Clock,
-  Hourglass,
 } from 'lucide-react'
 
 export type IconComponent = ComponentType<ComponentProps<typeof Circle>>
@@ -187,13 +190,8 @@ export const RemoveIcon = Trash
 /** The theme switch shows the scheme it would switch TO. */
 export const LightIcon = Sun
 export const DarkIcon = Moon
-/** Following the system's light or dark. */
-export const SystemIcon = Monitor
-/** The account's Appearance block. */
-export const AppearanceIcon = Palette
 /** The account page's rows. */
 export const SignOutIcon = LogOut
-export const PasswordIcon = KeyRound
 export const EmailIcon = Mail
 export const TimeZoneIcon = Clock
 /** The move to the new layout, and its report. */
@@ -288,13 +286,25 @@ export function InProgressIcon({
 }
 /** A note shown as its Markdown source. */
 export const FileCodeIcon = FileCode
-/** How long a note's lines run. */
-export const LineLengthIcon = TextWrap
 
 /** The front page's reasons: one person, a server of your own, and the keyboard. */
 export const OnePersonIcon = UserRound
 export const OwnServerIcon = Server
 export const KeyboardIcon = Keyboard
+
+/** The settings' sections, in their order, and what their blocks hold. */
+export const SETTINGS_ICON = {
+  profile: UserRound,
+  account: Lock,
+  preferences: SlidersHorizontal,
+  shortcuts: Keyboard,
+  data: Database,
+} as const
+export const PhotoIcon = Image
+export const UploadIcon = Upload
+export const CameraIcon = Camera
+export const InfoIcon = Info
+export const PlaceIcon = Globe
 
 /**
  * The repository's mark, as GitHub publishes it for linking to a repository: Lucide no longer

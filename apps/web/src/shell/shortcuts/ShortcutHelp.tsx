@@ -54,14 +54,13 @@ const COLUMNS: readonly (readonly string[])[] = [
  * what it was, for the first release after it. The switch that turns single keys off lives here,
  * so it cannot be reachable only by a key.
  */
-export function ShortcutHelp({ onClose }: { onClose: () => void }) {
-  const enabled = useShortcutsEnabled()
+/**
+ * Every key, grouped by where it works and placed in the overlay's columns, cut to those matching
+ * `filter`; and the keys the single-key switch turns off.
+ */
+export function useKeyGroups(filter: string) {
   const vim = useVimKeys()
-  const setSingleKeys = useSetSingleKeys()
   const registry = useRegistry()
-  const [filter, setFilter] = useState('')
-  const box = useRef<HTMLInputElement>(null)
-
   const jumps = registry.anywhere.rows.filter((r) =>
     r.keys.startsWith(`${JUMP_PREFIX.toUpperCase()} `),
   )
@@ -174,6 +173,15 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
     switchOrder(registry.anywhere, [PROJECT_KEYS, WORKBENCH_KEYS, ...registry.keys]),
   )
 
+  return { shown, placed, singles }
+}
+
+export function ShortcutHelp({ onClose }: { onClose: () => void }) {
+  const enabled = useShortcutsEnabled()
+  const setSingleKeys = useSetSingleKeys()
+  const [filter, setFilter] = useState('')
+  const box = useRef<HTMLInputElement>(null)
+  const { shown, placed, singles } = useKeyGroups(filter)
   return (
     <Modal title="Keyboard shortcuts" onClose={onClose} initialFocus={box} palette wide>
       {/* No taller than the window less 88: the head and the two lines at the foot
@@ -208,40 +216,10 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
           {shown.length === 0 ? (
             <p className="px-5 py-6 text-ui text-muted">No keys match “{filter.trim()}”.</p>
           ) : (
-            <div className="grid grid-cols-3 gap-x-8 px-5 pt-4 pb-1 max-lg:grid-cols-2 max-sm:grid-cols-1">
-              {placed.map((column, i) => (
-                <div key={i} className="flex min-w-0 flex-col">
-                  {column.map((g) => (
-                    <section key={g.title} className="mb-4">
-                      <h3 className="flex h-8 items-center gap-2 text-ui font-medium text-ink">
-                        <span
-                          className={`inline-grid size-5 place-items-center rounded-control ${g.tint}`}
-                        >
-                          <g.icon size={12} aria-hidden="true" />
-                        </span>
-                        {g.title}
-                      </h3>
-                      <dl>
-                        {g.rows.map((row) => (
-                          <div
-                            key={`${g.title}-${row.keys}`}
-                            className="grid min-h-7 grid-cols-[7.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5"
-                          >
-                            <dt className="flex flex-wrap items-center gap-1">
-                              <Caps keys={row.keys} />
-                            </dt>
-                            <dd className="text-ui text-ink">{row.does}</dd>
-                            <dd className="text-meta whitespace-nowrap text-warn-t">
-                              {row.was ? `was ${row.was}` : ''}
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
-                    </section>
-                  ))}
-                </div>
-              ))}
-            </div>
+            <KeyColumns
+              placed={placed}
+              className="grid-cols-3 px-5 pt-4 pb-1 max-lg:grid-cols-2 max-sm:grid-cols-1"
+            />
           )}
         </div>
 
@@ -280,6 +258,63 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
   )
 }
 
+/**
+ * The groups in their columns: a group's name over its keys and what they do. In a page's block
+ * the names are overlines; in the overlay each wears its badge.
+ */
+export function KeyColumns({
+  placed,
+  className,
+  overline = false,
+}: {
+  placed: readonly (readonly Group[])[]
+  className: string
+  overline?: boolean
+}) {
+  return (
+    <div className={`grid gap-x-8 ${className}`}>
+      {placed.map((column, i) => (
+        <div key={i} className="flex min-w-0 flex-col">
+          {column.map((g) => (
+            <section key={g.title} className="mb-4">
+              {overline ? (
+                <h3 className="flex h-8 items-center text-overline text-muted uppercase">
+                  {g.title}
+                </h3>
+              ) : (
+                <h3 className="flex h-8 items-center gap-2 text-ui font-medium text-ink">
+                  <span
+                    className={`inline-grid size-5 place-items-center rounded-control ${g.tint}`}
+                  >
+                    <g.icon size={12} aria-hidden="true" />
+                  </span>
+                  {g.title}
+                </h3>
+              )}
+              <dl>
+                {g.rows.map((row) => (
+                  <div
+                    key={`${g.title}-${row.keys}`}
+                    className="grid min-h-7 grid-cols-[7.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5"
+                  >
+                    <dt className="flex flex-wrap items-center gap-1">
+                      <Caps keys={row.keys} />
+                    </dt>
+                    <dd className="text-ui text-ink">{row.does}</dd>
+                    <dd className="text-meta whitespace-nowrap text-warn-t">
+                      {row.was ? `was ${row.was}` : ''}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** "↓ or Ctrl+N" as caps: alternatives joined by "or", a chord's two keys as two caps. */
 function Caps({ keys }: { keys: string }) {
   const alternatives = keys.split(' or ')
@@ -296,7 +331,7 @@ function Caps({ keys }: { keys: string }) {
 }
 
 /** The single keys as caps, a run of digits as one: "1–7", not a cap each. */
-function spans(keys: readonly string[]): string[] {
+export function spans(keys: readonly string[]): string[] {
   const digits = keys.filter((k) => /^[0-9]$/.test(k)).sort()
   const rest = keys.filter((k) => !/^[0-9]$/.test(k))
   if (digits.length < 3) return [...rest, ...digits]

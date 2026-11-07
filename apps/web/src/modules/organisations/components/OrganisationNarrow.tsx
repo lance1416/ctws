@@ -61,7 +61,7 @@ export function OrganisationNarrow({ id }: { id: string }) {
                 {o.people.now.slice(0, 5).map((p) => (
                   <NarrowRow
                     key={p.personId}
-                    mark={<Avatar initials={p.initials} />}
+                    mark={<Avatar initials={p.initials} photo={p.avatarId} />}
                     thing={{ type: 'person', id: p.personId }}
                     to={`/people/${p.personId}`}
                     title={p.name}

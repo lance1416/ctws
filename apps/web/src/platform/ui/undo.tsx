@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { OFFLINE_WHY } from '../http/online'
+import { refusalText } from '../http/retry'
 import { isTypingTarget } from '../keyboard/keys'
 import { Toast } from './Toast'
 
@@ -51,11 +52,12 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       if (!last) return
       pending.current = null
       setShown(null)
-      void last.undo().catch(() =>
+      // Refused (too late to put a photo back), it says why and is final.
+      void last.undo().catch((e: unknown) =>
         failed(() => {
           pending.current = last
           takeBack()
-        }),
+        }, refusalText(e)),
       )
     }
     const offer = (done: Undoable) => {

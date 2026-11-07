@@ -17,7 +17,7 @@ export type Theme = (typeof THEMES)[number]
  * A handle unique in the instance: lowercase letters, digits and inner hyphens. Capitals are
  * taken as typed and lowered, so `Lance` and `lance` are the same handle.
  */
-const username = z
+export const usernameSchema = z
   .string()
   .trim()
   .toLowerCase()
@@ -64,7 +64,7 @@ export const updateMeBody = z
     givenName: namePart.nullable(),
     middleName: namePart.nullable(),
     familyName: namePart.nullable(),
-    username: username.nullable(),
+    username: usernameSchema.nullable(),
     timezone: canonicalTimeZone,
     theme: z.enum(THEMES),
     wrapUpAt: wrapUpAt.nullable(),

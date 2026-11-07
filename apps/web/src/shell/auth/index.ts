@@ -2,6 +2,7 @@
 export { Login } from './Login'
 export { DEPLOY_GUIDE, SignUpsClosed } from './SignUpsClosed'
 export {
+  initialsOf,
   meQuery,
   useAccountToday,
   useMe,

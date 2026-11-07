@@ -1,13 +1,12 @@
 import type { PersonResponse } from '@ctws/contracts'
+import { PersonPhoto } from '../components/PersonPhoto'
 import { calledBy } from '../logic/calledBy'
-import { avatarInitials } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { MONTHS, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
-import { Avatar } from '../../../platform/ui/Avatar'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
@@ -105,7 +104,7 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
 
       <header className="flex flex-col gap-2">
         <div className="flex items-center gap-3.5">
-          <Avatar initials={avatarInitials(person)} size={56} />
+          <PersonPhoto person={person} />
           <div className="flex min-w-0 flex-col">
             <h1 tabIndex={-1} className="truncate text-title text-ink focus:outline-none">
               {person.name}

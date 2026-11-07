@@ -51,6 +51,8 @@ export function problemText(error: unknown): string | null {
 type CallOptions = {
   /** Aborts the request: a query passes its own, so a cancelled read stops on the wire too. */
   signal?: AbortSignal | undefined
+  /** A file sent as the body, as it is: a photo. */
+  file?: Blob
 }
 
 /**
@@ -73,11 +75,13 @@ export async function call<E extends Endpoint>(
   // The client half of the CSRF check: the API refuses unsafe methods without it.
   headers.set('x-ctws-client', 'web')
   if (body !== undefined) headers.set('content-type', 'application/json')
+  const file = options?.file
+  if (file) headers.set('content-type', file.type || 'application/octet-stream')
 
   const res = await fetch(`${API_BASE}${href(endpoint, params, query)}`, {
     method: endpoint.method,
     headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : file ? { body: file } : {}),
     ...(options?.signal ? { signal: options.signal } : {}),
   })
 

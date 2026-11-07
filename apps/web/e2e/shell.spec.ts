@@ -116,13 +116,13 @@ test('a server that cannot be reached says so instead of showing the login page'
  * The theme is written to `data-theme` on `<html>` by a script in `index.html` that runs before
  * React, so a reload never flashes the system theme first.
  */
-test('the theme is picked on the account page and survives a reload', async ({ page }) => {
+test('the theme is picked in the settings and survives a reload', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   await registerFreshUser(page)
   const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
   const dark = await ground()
 
-  await page.goto('/account')
+  await page.goto('/settings/preferences')
   const theme = page.getByRole('radiogroup', { name: 'Theme' })
   await theme.getByRole('radio', { name: 'Light' }).click()
   const light = await ground()

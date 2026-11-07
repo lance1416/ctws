@@ -59,7 +59,7 @@ export function useNarrowKindBlocks({
       ...things.map((t) => (
         <NarrowRow
           key={t.id}
-          mark={t.initials ? <Avatar initials={t.initials} /> : mark}
+          mark={t.initials ? <Avatar initials={t.initials} photo={t.avatarId ?? null} /> : mark}
           thing={{ type: kind, id: t.id, ...(t.to && atOf(t.to) ? { at: atOf(t.to)! } : {}) }}
           to={t.to ?? where.to(t.id)}
           title={t.title}

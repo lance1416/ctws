@@ -52,6 +52,7 @@ export function CommunicationSidebar() {
                   {person ? (
                     <Avatar
                       initials={known ? avatarInitials(known) : ([...person.name][0] ?? '')}
+                      photo={known?.avatarId ?? null}
                     />
                   ) : (
                     <OrganisationMark name={org?.name ?? '?'} />

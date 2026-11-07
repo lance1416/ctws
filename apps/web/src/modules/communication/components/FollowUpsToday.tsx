@@ -71,7 +71,10 @@ function FollowUpRow({ message: m, today }: { message: CommunicationResponse; to
         className="flex min-w-0 items-center gap-2 max-lg:min-h-11"
       >
         {person ? (
-          <Avatar initials={known ? avatarInitials(known) : ([...person.name][0] ?? '')} />
+          <Avatar
+            photo={known?.avatarId ?? null}
+            initials={known ? avatarInitials(known) : ([...person.name][0] ?? '')}
+          />
         ) : (
           <OrganisationMark name={org?.name ?? '?'} />
         )}

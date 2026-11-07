@@ -168,9 +168,9 @@ test('committing a month out of an IME does not read it yet', async ({ page }) =
 })
 
 test('committing a zone out of an IME does not save it', async ({ page }) => {
-  await registerFreshUser(page, '/account')
+  await registerFreshUser(page, '/settings/preferences')
   const place = page.getByRole('region', { name: 'Time and place' })
-  await place.getByRole('button', { name: 'Change' }).click()
+  await place.getByRole('button', { name: 'Time zone' }).click()
   const writes = recordWrites(page)
 
   await commitWithIme(page, 'input[aria-label="Time zone"]', 'Asia/Tokyo')

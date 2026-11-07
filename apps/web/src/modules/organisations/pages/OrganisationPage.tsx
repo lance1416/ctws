@@ -237,7 +237,7 @@ function Holder({
   return (
     <li>
       <Link to={to} className="flex min-w-0 items-center gap-2.5 hover:underline max-lg:min-h-11">
-        <Avatar initials={holder.initials} />
+        <Avatar initials={holder.initials} photo={holder.avatarId} />
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-ui text-ink">{holder.name}</span>
           {holder.title && <span className="truncate text-meta text-muted">{holder.title}</span>}

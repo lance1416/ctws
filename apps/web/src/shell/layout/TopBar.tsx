@@ -3,6 +3,7 @@ import { KEY, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { PLACE_ICON } from '../../platform/ui/icons'
 import { ThemeSwitch } from '../../platform/ui/ThemeSwitch'
 import { keyLabel } from '../../platform/keyboard/keys'
+import { useSetTheme } from '../auth/useMe'
 import { Capture } from '../capture'
 import { Breadcrumbs } from './Breadcrumbs'
 import { OfflinePill } from './Online'
@@ -13,16 +14,15 @@ import { WriteFailure } from './WriteFailure'
  * The top bar on every page. Not on the phone, whose frame is the tab bar.
  */
 export function TopBar({
-  email,
   onSearch,
   onHelp,
   onLogout,
 }: {
-  email: string
   onSearch: () => void
   onHelp: () => void
   onLogout: () => void
 }) {
+  const setTheme = useSetTheme()
   return (
     // Three columns, the outer two equal: the search and capture stay centred whatever appears at
     // either end (the Offline pill, a long breadcrumb).
@@ -59,11 +59,11 @@ export function TopBar({
         >
           <PLACE_ICON.keys size={16} aria-hidden="true" />
         </button>
-        <ThemeSwitch />
+        <ThemeSwitch onPick={(theme) => setTheme(theme)} />
         {/* Next to the account, so the middle of the bar never moves. */}
         <OfflinePill />
         <span className="relative">
-          <UserMenu email={email} onLogout={onLogout} />
+          <UserMenu onHelp={onHelp} onLogout={onLogout} />
           {/* Any write that fails unsaid, signing out among them, is said here. */}
           <WriteFailure />
         </span>

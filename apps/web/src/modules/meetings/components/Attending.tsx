@@ -7,7 +7,7 @@ import { DetailPane } from '../../../platform/ui/DetailPane'
 import { boxed } from '../../../platform/ui/formStyles'
 import { CloseIcon, ForwardIcon, KIND_ICON, PLACE_ICON } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { useMe } from '../../../shell/auth'
+import { initialsOf, useMe } from '../../../shell/auth'
 import { OrganisationMark } from '../../organisations'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { usePeople } from '../../people'
@@ -62,7 +62,7 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
       ) : attendees.length <= LISTED ? (
         <ul className="flex flex-col gap-2 pl-6">
           <li className="flex items-center gap-2.5 text-ui text-ink">
-            <Avatar initials={(me?.email.slice(0, 1) ?? '').toLocaleUpperCase()} />
+            <Avatar initials={me ? initialsOf(me) : null} photo={me?.avatarId ?? null} />
             You
           </li>
           {attendees.map((a) => (
@@ -71,7 +71,7 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
                 to={`/people/${a.id}`}
                 className="flex min-w-0 items-center gap-2.5 text-ui text-ink hover:underline max-lg:min-h-11"
               >
-                <Avatar initials={initials(a)} />
+                <Avatar initials={initials(a)} photo={a.person?.avatarId ?? null} />
                 <span className="truncate">{a.name}</span>
               </Link>
             </li>
@@ -83,7 +83,7 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
             {attendees.slice(0, LISTED).map((a) => (
               // Each covers only a sliver of the one before, so every face's letters show.
               <span key={a.id} className="-ml-0.5 first:ml-0 rounded-full ring-2 ring-panel">
-                <Avatar initials={initials(a)} />
+                <Avatar initials={initials(a)} photo={a.person?.avatarId ?? null} />
               </span>
             ))}
             <span className="ml-1.5 text-meta text-muted tabular-nums">
@@ -181,7 +181,7 @@ function EveryAttendee({
                       to={`/people/${a.id}`}
                       className="flex min-w-0 items-center gap-2.5 hover:underline"
                     >
-                      <Avatar initials={initials(a)} />
+                      <Avatar initials={initials(a)} photo={a.person?.avatarId ?? null} />
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate text-ui text-ink">{a.name}</span>
                         {workplace(a)?.title && (
