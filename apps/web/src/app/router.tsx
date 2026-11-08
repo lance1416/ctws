@@ -1,4 +1,5 @@
 import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom'
+import { SETTINGS_ICON } from '../platform/ui/icons'
 import { ymd } from '../platform/time/dates'
 import { serverNow } from '../platform/time/serverClock'
 import { Login, meQuery } from '../shell/auth'
@@ -93,11 +94,15 @@ export const router = createBrowserRouter(
               children: [
                 { index: true, element: <Workbench />, handle: topPage('Workbench') },
                 { path: '/calendar', element: <Calendar />, handle: topPage('Calendar') },
-                { path: SETTINGS_PATH, element: <Settings />, handle: topPage('Settings') },
+                {
+                  path: SETTINGS_PATH,
+                  element: <Settings />,
+                  handle: topPage('Settings', SETTINGS_ICON.profile),
+                },
                 {
                   path: `${SETTINGS_PATH}/:section`,
                   element: <Settings />,
-                  handle: topPage('Settings'),
+                  handle: topPage('Settings', SETTINGS_ICON.profile),
                 },
                 { path: MORE_PATH, element: <More />, handle: topPage('More') },
                 {

@@ -51,8 +51,11 @@ function Here({ place, useCrumbs }: { place: Place | null; useCrumbs: () => Crum
       {(place || steps.length > 0) && (
         <CollapseIcon size={12} aria-hidden="true" className="shrink-0 text-muted" />
       )}
-      <span aria-current="page" className="truncate font-medium text-ink">
-        {here.label}
+      <span aria-current="page" className="flex min-w-0 items-center gap-1.5 font-medium text-ink">
+        {!place && steps.length === 0 && 'icon' in here && here.icon && (
+          <here.icon size={14} aria-hidden="true" className="shrink-0 text-muted" />
+        )}
+        <span className="truncate">{here.label}</span>
       </span>
     </>
   )

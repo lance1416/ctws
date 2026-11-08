@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
+import type { IconComponent } from '../../platform/ui/icons'
 import { useMatches, type Params } from 'react-router-dom'
 import type { Registry } from '../registry'
 import { useSubject } from './subject'
@@ -6,8 +7,11 @@ import { useSubject } from './subject'
 /** Where a step of a page's path links. */
 type Step = { label: string; to: string }
 
-/** A page's canonical path: steps that link, then the page itself, which does not. */
-export type Crumbs = readonly [] | readonly [...Step[], { label: string }]
+/**
+ * A page's canonical path: steps that link, then the page itself, which does not. A page outside
+ * the icon bar's places may bring its own icon, as a place's crumb has one.
+ */
+export type Crumbs = readonly [] | readonly [...Step[], { label: string; icon?: IconComponent }]
 
 /**
  * What a route tells the frame about its page, as its `handle`. The frame reads it from the
@@ -49,7 +53,9 @@ export function usePage<K extends keyof PageHandle>(
 }
 
 /** A page at the top of the hierarchy, named `label`: a module's root or a page across kinds. */
-export const topPage = (label: string): PageHandle => ({ useCrumbs: () => [{ label }] })
+export const topPage = (label: string, icon?: IconComponent): PageHandle => ({
+  useCrumbs: () => [icon ? { label, icon } : { label }],
+})
 
 /**
  * A thing's own page under its kind: "People", then "Mira Chen". The name is the one the
