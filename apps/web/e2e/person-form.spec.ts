@@ -89,7 +89,7 @@ test('the zone follows Lives in, until it is set by hand', async ({ page }) => {
 
   // Set by hand, the zone stays when the city changes.
   await page.goto(`/people/${made.id}/edit`)
-  await page.getByRole('button', { name: 'Change' }).click()
+  await page.getByRole('button', { name: 'Change', exact: true }).click()
   await page.getByRole('combobox', { name: 'Time zone' }).fill('Tokyo')
   await page.getByRole('button', { name: 'Asia/Tokyo' }).click()
   await city.fill('London')
@@ -112,7 +112,7 @@ for (const how of ['Done', 'Tab'] as const) {
     await page.getByRole('option', { name: /^Shenzhen, Guangdong, China$/ }).click()
     await expect(page.getByText('From Lives in')).toBeVisible()
 
-    await page.getByRole('button', { name: 'Change' }).click()
+    await page.getByRole('button', { name: 'Change', exact: true }).click()
     const zone = page.getByRole('combobox', { name: 'Time zone' })
     await zone.fill('Asia/Tokyo')
     if (how === 'Done') await page.getByRole('button', { name: 'Done' }).click()
