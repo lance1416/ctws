@@ -130,17 +130,17 @@ test('a save that fails puts the row back and offers to try again, then Undo', a
   expect((await serverTask(page, pid, '存不上')).status).toBe('in_progress')
 })
 
-test('a status changed while offline is not sent, then or later', async ({ page }) => {
+test('a status changed while offline is not shown, tried or sent later', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '离线')
   await makeTask(page, pid, '先别存')
   await page.goto(`/projects/${pid}`)
   const row = page.getByRole('button', { name: 'Task: 先别存', exact: true })
   await row.waitFor()
-  // Tried and failed offline is not sent; one that reaches the server is.
-  let sent = false
-  page.on('requestfinished', (r) => {
-    if (r.method() === 'PATCH') sent = true
+  // Offline it is refused before anything is shown, so it is never even tried.
+  let tried = false
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') tried = true
   })
   await page.context().setOffline(true)
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
@@ -154,7 +154,7 @@ test('a status changed while offline is not sent, then or later', async ({ page 
   await page.context().setOffline(false)
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
   await page.waitForTimeout(1000)
-  expect(sent).toBe(false)
+  expect(tried).toBe(false)
   expect((await serverTask(page, pid, '先别存')).status).toBe('todo')
 })
 

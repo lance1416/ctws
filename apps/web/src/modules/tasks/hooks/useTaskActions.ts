@@ -1,3 +1,4 @@
+import { isOffline, OFFLINE_WHY, offlineRefusal } from '../../../platform/http/online'
 import { refusalText } from '../../../platform/http/retry'
 import { useUndo, type Undoable } from '../../../platform/ui/undo'
 import {
@@ -117,6 +118,15 @@ export function useTaskActions() {
     meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },
   })
 
+  // Offline, a change is not shown first and taken back: the foot says why, and nothing moves.
+  const refusedOffline = () => {
+    if (!isOffline()) return false
+    say.failed(() => {}, OFFLINE_WHY)
+    return true
+  }
+  const send = (vars: { id: TaskId; body: UpdateTaskBody }) =>
+    isOffline() ? Promise.reject(offlineRefusal()) : run.mutateAsync(vars)
+
   /** The task as whichever list holds it has it now. */
   const held = (id: TaskId): Held | undefined => {
     for (const [, data] of qc.getQueriesData<ProjectTasks>({ queryKey: taskKeys.lists })) {
@@ -133,6 +143,7 @@ export function useTaskActions() {
   const statusOf = (id: TaskId): TaskStatus | undefined => held(id)?.status
 
   const set = (id: TaskId, status: TaskStatus, after?: () => void) => {
+    if (refusedOffline()) return after?.()
     const was = statusOf(id)
     const finishing = isFinished(status) && was !== undefined && !isFinished(was)
     if (finishing) before.set(id, was === 'in_progress' ? 'in_progress' : 'todo')
@@ -142,7 +153,7 @@ export function useTaskActions() {
             said: finishing ? (status === 'done' ? 'Done' : 'Cancelled') : 'Status changed',
             undo: () => {
               before.delete(id)
-              return run.mutateAsync({ id, body: { status: was } })
+              return send({ id, body: { status: was } })
             },
           }
         : undefined
@@ -162,6 +173,7 @@ export function useTaskActions() {
         .then((changes) => set(id, reopenedTo(changes), after))
     },
     patch: (id: TaskId, body: UpdateTaskBody, after?: () => void) => {
+      if (refusedOffline()) return after?.()
       const was = held(id)
       const back: Dates & Pick<Shown, 'stageId'> = {}
       if (was) {
@@ -179,7 +191,7 @@ export function useTaskActions() {
                   : body.scheduledOn === undefined
                     ? 'Deadline changed'
                     : 'Plan changed',
-              undo: () => run.mutateAsync({ id, body: back }),
+              undo: () => send({ id, body: back }),
             }
           : undefined
       run.mutate({ id, body, undo }, { onSettled: () => after?.() })

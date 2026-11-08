@@ -21,6 +21,15 @@ export function useOnline(): boolean {
   return online
 }
 
+/** Whether the browser says it has no connection, read at the moment of asking. */
+export const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
+
+/**
+ * A write that answers before the server does, refused at once while offline: what it would show
+ * is never shown, so nothing moves and moves back.
+ */
+export const offlineRefusal = () => new TypeError('offline')
+
 /** Why a save does nothing while offline, said where it is hovered. */
 export const OFFLINE_WHY = 'Offline. Nothing can be saved until the connection is back.'
 

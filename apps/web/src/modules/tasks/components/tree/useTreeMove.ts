@@ -1,3 +1,4 @@
+import { isOffline, OFFLINE_WHY, offlineRefusal } from '../../../../platform/http/online'
 import { refusalText } from '../../../../platform/http/retry'
 import { useUndo } from '../../../../platform/ui/undo'
 import { type DragEndEvent } from '@dnd-kit/core'
@@ -60,6 +61,8 @@ export function useTreeMove({
     wantedDepth: number,
   ) => {
     if (slot < 0 || slot > rows.length) return
+    // Offline, the row is not moved first and put back: the foot says why.
+    if (isOffline()) return say.failed(() => {}, OFFLINE_WHY)
     const plan = planDrop({ rows, draggedId, slot, wantedDepth })
     if (!plan.ok) {
       if (plan.reason === 'own-subtree') onError('A task cannot move inside itself')
@@ -80,7 +83,13 @@ export function useTreeMove({
     const back = placeOf(qc.getQueryData<ProjectTasks>(key)?.tasks ?? [], draggedId, projectId)
     move.mutate({ id: draggedId, body, ...(unfolded ? { unfolded } : {}) })
     if (back)
-      say.offer({ said: 'Moved', undo: () => move.mutateAsync({ id: draggedId, body: back }) })
+      say.offer({
+        said: 'Moved',
+        undo: () =>
+          isOffline()
+            ? Promise.reject(offlineRefusal())
+            : move.mutateAsync({ id: draggedId, body: back }),
+      })
   }
 
   const onDragEnd = ({ active, over, delta }: DragEndEvent) => {
