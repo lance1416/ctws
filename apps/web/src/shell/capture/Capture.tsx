@@ -1,10 +1,10 @@
-import type { ProjectId, TaskId } from '@ctws/contracts'
+import type { ProjectId, Repeat, TaskId } from '@ctws/contracts'
 import { usePhone } from '../../platform/ui/phone'
 import { CaptureSheet } from './CaptureSheet'
 import { radioKeys } from '../../platform/ui/choiceKeys'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { Link, useLocation } from 'react-router-dom'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
@@ -13,11 +13,13 @@ import { useOnline } from '../../platform/http/online'
 import {
   AlertIcon,
   ExpandIcon,
+  FlagIcon,
   InboxIcon,
   KIND_ICON,
   LinkIcon,
   NewIcon,
   PLACE_ICON,
+  RepeatIcon,
 } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
@@ -26,7 +28,10 @@ import { KIND_TEXT } from '../../platform/ui/kinds'
 import { useProjects } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import { useRegistry } from '../registry'
-import { useAccountToday } from '../auth/useMe'
+import { useAccountToday, useTimeZone } from '../auth/useMe'
+import { dayEndIso, fromDayTimeInput, shortDay, weekdayOf } from '../../platform/time/dates'
+import { CaptureLine } from './CaptureLine'
+import { datesOf, ofKind, readLine, titleOf, type Part } from './readLine'
 import { DayField } from '../dates'
 import { ReadingImports } from './ReadingImports'
 
@@ -66,6 +71,15 @@ export function Capture() {
   const box = useRef<HTMLTextAreaElement>(null)
   const projects = useProjects()
   const today = useAccountToday()
+  const timeZone = useTimeZone()
+  // Parts of the line clicked back into words, until the box is emptied.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
+  // A place or a day picked by hand wins over one read from the line.
+  const [handPlace, setHandPlace] = useState(false)
+  const [handDay, setHandDay] = useState(false)
+  // While an IME is still choosing, its letters are not read: what was read before stands.
+  const [choosing, setChoosing] = useState(false)
+  const lastRead = useRef<Part[]>([])
 
   // One hook per module that captures; the registry's list is fixed, so the hook order is too.
   const registry = useRegistry()
@@ -73,6 +87,7 @@ export function Capture() {
     moduleId,
     kind: capture.kind,
     accepts: capture.accepts,
+    repeatName: capture.repeatName,
     ...capture.useTarget(),
   }))
   const line = text.trim()
@@ -81,6 +96,21 @@ export function Capture() {
   const module = modules.find((m) => m.kind === kind)
   const target: CaptureTarget | null = module?.target ?? null
   const fallback = modules.find((m) => m.moduleId === registry.captureModuleId)
+
+  const sayRepeat = module?.repeatName
+  if (!choosing)
+    lastRead.current = readLine(text, {
+      today,
+      projects: projects.data?.filter((p) => !p.isInbox) ?? [],
+      datesToo: sayRepeat !== undefined,
+      kept,
+    }).filter((p) => !(p.kind === 'project' && handPlace) && !(p.kind === 'plan' && handDay))
+  const parts = lastRead.current
+  const dates = datesOf(parts, today)
+  const readPlace = ofKind(parts, 'project')
+  const place = readPlace?.projectId ?? projectId
+  const day = handDay ? date : dates.plan
+  const title = titleOf(line, parts)
   const trouble = fallback?.missing ?? fallback?.unavailable ?? null
 
   useDocumentKeys(registry.anywhere, {
@@ -106,8 +136,20 @@ export function Capture() {
 
   const add = useMutation({
     mutationFn: async (sent: string) => {
-      await target!.submit(sent, { projectId, date, parentId: parent?.id ?? null })
-      const project = projectId ? projects.data?.find((p) => p.id === projectId) : undefined
+      const due = dates.due
+      await target!.submit(title, {
+        projectId: place,
+        date: day,
+        // A task picked to go under is in the project picked by hand, not one read.
+        parentId: readPlace ? null : (parent?.id ?? null),
+        dueAt: due
+          ? due.time
+            ? fromDayTimeInput(`${due.day}T${due.time}`, timeZone)
+            : dayEndIso(due.day, timeZone)
+          : null,
+        repeat: dates.repeat,
+      })
+      const project = place ? projects.data?.find((p) => p.id === place) : undefined
       return {
         sent,
         ...(project ? { name: project.name, to: `/projects/${project.id}` } : target!),
@@ -121,11 +163,13 @@ export function Capture() {
       setText((now) => (now.trim() === sent ? '' : now))
       setSwitched(null)
       setDate(null)
+      setHandDay(false)
+      setKept(new Set())
       box.current?.focus()
     },
   })
   // Offline, nothing can be saved, so Add waits with the line kept.
-  const canAdd = line.length > 0 && target !== null && !add.isPending && online
+  const canAdd = title.length > 0 && target !== null && !add.isPending && online
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Escape') {
@@ -140,6 +184,48 @@ export function Capture() {
     }
   }
 
+  const write = (next: string) => {
+    setText(next)
+    // What was said about the last line goes once the next one starts.
+    setLanded(null)
+    if (next.trim() === '') setKept(new Set())
+  }
+  const ime = {
+    ...composing,
+    bind: {
+      onCompositionStart: () => {
+        composing.bind.onCompositionStart()
+        setChoosing(true)
+      },
+      onCompositionEnd: () => {
+        composing.bind.onCompositionEnd()
+        setChoosing(false)
+      },
+    },
+  }
+  const line_ = {
+    box,
+    text,
+    setText: write,
+    parts: choosing ? [] : parts,
+    onKeep: (p: Part) => setKept((was) => new Set(was).add(p.key)),
+    projects: projects.data ?? [],
+    composing: ime,
+    'aria-label': 'Capture',
+    placeholder: 'A thought, or a link',
+  }
+  const pickPlace = (to: ProjectId | null) => {
+    setProjectId(to)
+    setHandPlace(true)
+  }
+  const pickDay = (next: string | null) => {
+    setDate(next)
+    setHandDay(true)
+  }
+  const readOuts = (
+    <ReadOuts due={dates.due} repeat={dates.repeat} sayRepeat={sayRepeat} today={today} />
+  )
+
   const KindIcon = KIND_ICON[kind]
   // A link guessed into reading says so with the link's own icon.
   const WhyIcon = kind === 'reading' && !switched ? LinkIcon : KindIcon
@@ -151,7 +237,7 @@ export function Capture() {
       : switched
         ? 'Kept as a task.'
         : 'A sentence becomes a task.'
-  const landing = projectId ? (projects.data?.find((p) => p.id === projectId) ?? null) : null
+  const landing = place ? (projects.data?.find((p) => p.id === place) ?? null) : null
   const inbox = projects.data?.find((p) => p.isInbox)
 
   const statusLines = (trouble || landed || add.isError || refusal || !online) && (
@@ -205,27 +291,32 @@ export function Capture() {
   if (phone)
     return open ? (
       <CaptureSheet
-        box={box}
-        text={text}
-        setText={(next) => {
-          setText(next)
-          setLanded(null)
-        }}
+        line={line_}
+        readOuts={
+          <ReadOuts
+            due={dates.due}
+            repeat={dates.repeat}
+            sayRepeat={sayRepeat}
+            today={today}
+            size="phone"
+          />
+        }
+        noDate={dates.due ? 'No plan date' : 'No date'}
         kind={kind}
         setKind={(k) => {
           setSwitched(k)
           if (k === 'reading') setParent(null)
         }}
-        landing={{ projectId, parent }}
+        landing={{ projectId: place, parent: readPlace ? null : parent }}
         setLanding={(at) => {
-          setProjectId(at.projectId)
+          pickPlace(at.projectId)
           setParent(at.parent)
         }}
         landingName={target?.name ?? (kind === 'task' ? 'Inbox' : 'To read')}
         inbox={inbox}
         projects={projects.data ?? []}
-        date={date}
-        setDate={setDate}
+        date={day}
+        setDate={pickDay}
         today={today}
         canAdd={canAdd}
         onAdd={() => add.mutate(line)}
@@ -255,22 +346,16 @@ export function Capture() {
           aria-label="Capture"
           className={`absolute top-full left-0 ${LAYER.menu} mt-2 flex w-105 flex-col rounded-container bg-float pt-3 shadow-float max-sm:fixed max-sm:inset-x-4 max-sm:w-auto`}
         >
-          <textarea
-            ref={box}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value)
-              // What was said about the last line goes once the next one starts.
-              setLanded(null)
-            }}
-            {...composing.bind}
-            onKeyDown={onKeyDown}
-            rows={2}
-            aria-label="Capture"
-            placeholder="A thought, or a link"
-            disabled={!fallback?.target}
-            className="mx-3 min-h-16 resize-none rounded-container border border-line-strong bg-panel px-3 py-2.5 text-prose text-ink placeholder:text-muted disabled:opacity-50"
-          />
+          <div className="mx-3">
+            <CaptureLine
+              {...line_}
+              onKeyDown={onKeyDown}
+              rows={2}
+              disabled={!fallback?.target}
+              look="min-h-16 rounded-container border px-3 py-2.5 text-prose"
+              boxLook="resize-none border-line-strong bg-panel placeholder:text-muted disabled:opacity-50"
+            />
+          </div>
           <div
             role="radiogroup"
             onKeyDown={radioKeys}
@@ -303,87 +388,102 @@ export function Capture() {
               <ReadingImports />
             </div>
           )}
-          <div className="mt-2.5 flex items-center gap-2 border-t border-line px-3 py-2.5">
-            <span className="text-meta whitespace-nowrap text-muted">Lands in</span>
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger
-                aria-label="Lands in"
-                // A task lands in a project, grey; only reading's shelf wears its kind.
-                className={`inline-flex h-6 max-w-36 min-w-0 shrink-0 items-center gap-1.5 rounded-control px-2 text-meta font-medium ${
-                  kind === 'reading' && !landing
-                    ? 'bg-reading-bg text-reading-t'
-                    : 'bg-project-bg text-project-t'
-                }`}
-              >
-                {landing ? (
-                  <>
-                    {/* A project square at its smallest, 20 with 11 initials: 2 from the chip's edges all round. */}
-                    <ProjectSquare project={landing} className="-ml-1" />
-                    <span className="truncate">{landing.name}</span>
-                  </>
-                ) : (
-                  <>
-                    {kind === 'task' ? (
-                      <InboxIcon size={12} aria-hidden="true" className="shrink-0" />
-                    ) : (
-                      <KindIcon size={12} aria-hidden="true" className="shrink-0" />
-                    )}
-                    <span className="truncate">
-                      {target?.name ?? (kind === 'task' ? 'Inbox' : 'To read')}
-                    </span>
-                  </>
-                )}
-                <ExpandIcon size={12} aria-hidden="true" />
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content align="start" sideOffset={6} className={MENU_SURFACE}>
-                  <DropdownMenu.Item onSelect={() => setProjectId(null)} className={MENU_ITEM}>
-                    {kind === 'task' ? (
-                      <InboxIcon size={14} aria-hidden="true" className="text-project" />
-                    ) : (
-                      <KindIcon size={14} aria-hidden="true" className={KIND_TEXT[kind]} />
-                    )}
-                    {kind === 'task' ? (inbox?.name ?? 'Inbox') : 'To read'}
-                  </DropdownMenu.Item>
-                  {projects.data
-                    ?.filter((p) => !p.isInbox)
-                    .map((p) => (
-                      <DropdownMenu.Item
-                        key={p.id}
-                        onSelect={() => setProjectId(p.id)}
-                        className={MENU_ITEM}
-                      >
-                        <ProjectSquare project={p} />
-                        <span className="truncate">{p.name}</span>
-                      </DropdownMenu.Item>
-                    ))}
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-            {picking || date ? (
-              <DayField
-                label="Day"
-                value={date}
-                onChange={(next) => {
-                  setDate(next)
-                  if (next === null) setPicking(false)
-                }}
-                today={today}
-                onRefusal={setRefusal}
-                // Room for "Oct 29" and its two buttons; it gives way before the chip or Add do.
-                className="w-28 min-w-24 shrink"
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setPicking(true)}
-                className="inline-flex h-6 items-center gap-1.5 rounded-control bg-hover px-2 text-meta font-medium text-muted"
-              >
-                <PLACE_ICON.calendar size={12} aria-hidden="true" />
-                No date
-              </button>
-            )}
-            <span aria-hidden="true" className="flex-1" />
+          <div className="mt-2.5 flex items-start gap-2 border-t border-line px-3 py-2.5">
+            <span className="text-meta leading-7.5 whitespace-nowrap text-muted">Lands in</span>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-0.75">
+              <DropdownMenu.Root>
+                <DropdownMenu.Trigger
+                  aria-label="Lands in"
+                  // A task lands in a project, grey; only reading's shelf wears its kind.
+                  className={`inline-flex h-6 max-w-36 min-w-0 shrink-0 items-center gap-1.5 rounded-control px-2 text-meta font-medium ${
+                    kind === 'reading' && !landing
+                      ? 'bg-reading-bg text-reading-t'
+                      : 'bg-project-bg text-project-t'
+                  }`}
+                >
+                  {landing ? (
+                    <>
+                      {/* A project square at its smallest, 20 with 11 initials: 2 from the chip's edges all round. */}
+                      <ProjectSquare project={landing} className="-ml-1" />
+                      <span className="truncate">{landing.name}</span>
+                    </>
+                  ) : (
+                    <>
+                      {kind === 'task' ? (
+                        <InboxIcon size={12} aria-hidden="true" className="shrink-0" />
+                      ) : (
+                        <KindIcon size={12} aria-hidden="true" className="shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {target?.name ?? (kind === 'task' ? 'Inbox' : 'To read')}
+                      </span>
+                    </>
+                  )}
+                  <ExpandIcon size={12} aria-hidden="true" />
+                </DropdownMenu.Trigger>
+                <DropdownMenu.Portal>
+                  <DropdownMenu.Content align="start" sideOffset={6} className={MENU_SURFACE}>
+                    <DropdownMenu.Item onSelect={() => pickPlace(null)} className={MENU_ITEM}>
+                      {kind === 'task' ? (
+                        <InboxIcon size={14} aria-hidden="true" className="text-project" />
+                      ) : (
+                        <KindIcon size={14} aria-hidden="true" className={KIND_TEXT[kind]} />
+                      )}
+                      {kind === 'task' ? (inbox?.name ?? 'Inbox') : 'To read'}
+                    </DropdownMenu.Item>
+                    {projects.data
+                      ?.filter((p) => !p.isInbox)
+                      .map((p) => (
+                        <DropdownMenu.Item
+                          key={p.id}
+                          onSelect={() => pickPlace(p.id)}
+                          className={MENU_ITEM}
+                        >
+                          <ProjectSquare project={p} />
+                          <span className="truncate">{p.name}</span>
+                        </DropdownMenu.Item>
+                      ))}
+                  </DropdownMenu.Content>
+                </DropdownMenu.Portal>
+              </DropdownMenu.Root>
+              {picking || (handDay && date) ? (
+                <DayField
+                  label="Day"
+                  value={date}
+                  onChange={(next) => {
+                    pickDay(next)
+                    if (next === null) setPicking(false)
+                  }}
+                  today={today}
+                  onRefusal={setRefusal}
+                  // Room for "Oct 29" and its two buttons; it gives way before the chip or Add do.
+                  className="w-28 min-w-24 shrink"
+                />
+              ) : day ? (
+                // Read from the line: opened, it is the day picked by hand from then on.
+                <button
+                  type="button"
+                  onClick={() => {
+                    pickDay(day)
+                    setPicking(true)
+                  }}
+                  className="inline-flex h-6 items-center gap-1.5 rounded-control bg-task-bg px-2 text-meta font-medium text-task-t"
+                >
+                  <PLACE_ICON.calendar size={12} aria-hidden="true" />
+                  Planned {shortDay(day, today)}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setPicking(true)}
+                  className="inline-flex h-6 items-center gap-1.5 rounded-control bg-hover px-2 text-meta font-medium text-muted"
+                >
+                  <PLACE_ICON.calendar size={12} aria-hidden="true" />
+                  {dates.due ? 'No plan date' : 'No date'}
+                </button>
+              )}
+              {readOuts}
+            </div>
             <button
               type="button"
               onClick={() => add.mutate(line)}
@@ -429,5 +529,42 @@ function Segment({
       <Icon size={14} aria-hidden="true" />
       {children}
     </button>
+  )
+}
+
+const PILL = 'inline-flex items-center gap-1.5 rounded-control font-medium'
+
+/** What was read beside the plan: the deadline, in the due flag's tint, and the repeat. */
+function ReadOuts({
+  due,
+  repeat,
+  sayRepeat,
+  today,
+  size = 'desk',
+}: {
+  due: { day: string; time: string | null } | null
+  repeat: Repeat | null
+  sayRepeat: ((repeat: Repeat, today: string) => string) | undefined
+  today: string
+  size?: 'desk' | 'phone'
+}): ReactNode {
+  const look = size === 'phone' ? `${PILL} h-11 px-2.5 text-ui` : `${PILL} h-6 px-2 text-meta`
+  const icon = size === 'phone' ? 14 : 12
+  return (
+    <>
+      {due && (
+        <span data-read-out="due" className={`${look} bg-warn-bg text-warn-t`}>
+          <FlagIcon size={icon} aria-hidden="true" />
+          Due {weekdayOf(due.day, true)} {shortDay(due.day, today)}
+          {due.time && `, ${due.time}`}
+        </span>
+      )}
+      {repeat && sayRepeat && (
+        <span data-read-out="repeat" className={`${look} bg-task-bg text-task-t`}>
+          <RepeatIcon size={icon} aria-hidden="true" />
+          {sayRepeat(repeat, today)}
+        </span>
+      )}
+    </>
   )
 }

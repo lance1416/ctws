@@ -26,13 +26,15 @@ export function useInboxCapture(): CaptureTargetState {
       ? {
           name: inbox.name,
           to: `/projects/${inbox.id}`,
-          submit: async (title: string, { projectId, date, parentId }) => {
+          submit: async (title: string, { projectId, date, parentId, dueAt, repeat }) => {
             const into = projectId ?? inbox.id
             const made = await createTask({
               projectId: into,
               title,
               ...(parentId ? { parentId } : {}),
               ...(date ? { scheduledOn: date } : {}),
+              ...(dueAt ? { dueAt } : {}),
+              ...(repeat ? { repeat } : {}),
             })
             // Not awaited: the box is free for the next line once the server has this one, and
             // what is typed while the list is read again is that next line.

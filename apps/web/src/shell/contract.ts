@@ -5,6 +5,7 @@ import {
   type ProjectResponse,
   type PersonId,
   type ProjectId,
+  type Repeat,
   type TaskId,
 } from '@ctws/contracts'
 import type { QueryClient, QueryKey } from '@tanstack/react-query'
@@ -419,6 +420,11 @@ export type CaptureContribution = {
    * the configured `captureModuleId`. Pure rather than a hook: it runs on every keystroke.
    */
   accepts?: (line: string) => boolean
+  /**
+   * The line's days are read for this kind (a plan, a deadline, a repeat), and a repeat read is
+   * said this way. Without it only `#project` is read.
+   */
+  repeatName?: (repeat: Repeat, today: string) => string
 }
 
 export type CaptureTargetState = {
@@ -449,6 +455,9 @@ type CaptureWhere = {
   date: string | null
   /** A task in the project to put it under (a phone's Lands in); a reading has none. */
   parentId?: TaskId | null
+  /** A deadline and a repeat read from the line; only a kind that reads days gets them. */
+  dueAt?: string | null
+  repeat?: Repeat | null
 }
 
 /** One search result. The module decides what it says; the shell lays it out so modules line up. */

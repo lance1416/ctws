@@ -1,0 +1,237 @@
+import { REPEAT_UNITS, WEEKDAY_CODES, type ProjectId, type Repeat } from '@ctws/contracts'
+import { addDays, firstRepeatDay, parseDay } from '@ctws/core'
+
+/** What a part of the line was read as. */
+type Reading =
+  | { kind: 'plan'; day: string }
+  | { kind: 'due'; day: string; time: string | null }
+  | { kind: 'repeat'; repeat: Repeat }
+  | { kind: 'project'; projectId: ProjectId; name: string }
+
+/** A part of the line that was read, where it is in the line, and what it says. */
+export type Part = Reading & { from: number; to: number; key: string }
+
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const FREQ_OF = new Map([
+  ['day', 'DAILY'],
+  ['week', 'WEEKLY'],
+  ['month', 'MONTHLY'],
+  ['year', 'YEARLY'],
+])
+
+const WEEKDAY =
+  '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)'
+const MONTH =
+  '(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)'
+const ORD = '(?:st|nd|rd|th)?'
+/** A day as it can be written: the words, a weekday, a month and day either way round, or ISO. */
+const DAY = `(?:today|tomorrow|next week|${WEEKDAY}|${MONTH} \\d{1,2}${ORD}(?: \\d{4})?|\\d{1,2}${ORD} ${MONTH}(?: \\d{4})?|\\d{4}-\\d{2}-\\d{2})`
+const TIME = '(\\d{1,2})(?::(\\d{2}))? ?(am|pm)|(\\d{1,2}):(\\d{2})'
+
+/** Where a word ends, so "mon" is not read out of "month". */
+const END = '(?![\\p{L}\\p{N}])'
+const PLAN = new RegExp(`(${DAY})${END}`, 'iuy')
+const DUE = new RegExp(`(?:due|by) (${DAY})(?: at (?:${TIME}))?${END}`, 'iuy')
+const EVERY = new RegExp(
+  `every (?:(other) )?(${WEEKDAY})s?${END}` +
+    `|every (?:(\\d{1,2}) )?(day|week|month|year)s?(?: on the (\\d{1,2})${ORD}| on the (last) day)?( after done)?${END}`,
+  'iuy',
+)
+
+/** Neither a letter nor a digit: where a word ends. "Monday.com" has a word "Monday". */
+const edge = (line: string, at: number) => at >= line.length || !/[\p{L}\p{N}]/u.test(line[at]!)
+
+/** The day a written day stands for; a weekday is the first one after today. */
+function dayOf(said: string, today: string): string | null {
+  const word = said.toLowerCase()
+  const weekday = WEEKDAYS.findIndex((w) => w === word || w.slice(0, 3) === word)
+  if (weekday !== -1) {
+    const now = new Date(`${today}T00:00:00Z`).getUTCDay()
+    return addDays(today, (weekday - now + 7) % 7 || 7)
+  }
+  return parseDay(said, today)
+}
+
+/** "4pm", "4:30 pm", "16:00" as `HH:MM`; null for a time no clock shows. */
+function timeOf(m: RegExpExecArray, at: number): string | null {
+  const [h12, m12, half, h24, m24] = m.slice(at, at + 5)
+  let hours: number
+  let minutes: number
+  if (half) {
+    hours = Number(h12)
+    minutes = Number(m12 ?? '0')
+    if (hours < 1 || hours > 12) return null
+    hours = (hours % 12) + (half.toLowerCase() === 'pm' ? 12 : 0)
+  } else {
+    hours = Number(h24)
+    minutes = Number(m24)
+    if (hours > 23) return null
+  }
+  if (minutes > 59) return null
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}
+
+function repeatOf(m: RegExpExecArray): Repeat | null {
+  const [, other, weekday, count, unit, monthDay, last, afterDone] = m
+  if (weekday) {
+    const code =
+      WEEKDAY_CODES[WEEKDAYS.findIndex((w) => w.startsWith(weekday.toLowerCase().slice(0, 3)))]
+    return { kind: 'rule', rule: `FREQ=WEEKLY;${other ? 'INTERVAL=2;' : ''}BYDAY=${code}` }
+  }
+  const every = Number(count ?? '1')
+  if (every < 1) return null
+  const u = unit!.toLowerCase()
+  if (afterDone) {
+    const after = REPEAT_UNITS.find((x) => x === u)
+    return after && !monthDay && !last ? { kind: 'after', every, unit: after } : null
+  }
+  const freq = FREQ_OF.get(u)
+  const parts = [`FREQ=${freq}`]
+  if (every > 1) parts.push(`INTERVAL=${every}`)
+  if (monthDay || last) {
+    if (u !== 'month') return null
+    const d = last ? -1 : Number(monthDay)
+    if (d !== -1 && (d < 1 || d > 31)) return null
+    parts.push(`BYMONTHDAY=${d}`)
+  }
+  return { kind: 'rule', rule: parts.join(';') }
+}
+
+type Matched = { reading: Reading; length: number }
+
+function matchAt(
+  line: string,
+  at: number,
+  today: string,
+  projects: readonly { id: ProjectId; name: string }[],
+  datesToo: boolean,
+): Matched | null {
+  if (line[at] === '#') {
+    // The longest name that fits, so "#Atlas North" is not read as "#Atlas".
+    const named = projects
+      .filter((p) => {
+        const end = at + 1 + p.name.length
+        return (
+          p.name !== '' &&
+          line.slice(at + 1, end).toLowerCase() === p.name.toLowerCase() &&
+          edge(line, end)
+        )
+      })
+      .sort((a, b) => b.name.length - a.name.length)[0]
+    return named
+      ? {
+          reading: { kind: 'project', projectId: named.id, name: named.name },
+          length: named.name.length + 1,
+        }
+      : null
+  }
+  if (!datesToo) return null
+  const tries: [RegExp, (m: RegExpExecArray) => Reading | null][] = [
+    [
+      EVERY,
+      (m) => {
+        const repeat = repeatOf(m)
+        return repeat && { kind: 'repeat', repeat }
+      },
+    ],
+    [
+      DUE,
+      (m) => {
+        const day = dayOf(m[1]!, today)
+        if (!day) return null
+        const timed = m[2] !== undefined || m[5] !== undefined
+        const time = timed ? timeOf(m, 2) : null
+        return timed && !time ? null : { kind: 'due', day, time }
+      },
+    ],
+    [
+      PLAN,
+      (m) => {
+        const day = dayOf(m[1]!, today)
+        return day ? { kind: 'plan', day } : null
+      },
+    ],
+  ]
+  for (const [re, read] of tries) {
+    re.lastIndex = at
+    const m = re.exec(line)
+    if (!m || !edge(line, at + m[0].length)) continue
+    const reading = read(m)
+    if (reading) return { reading, length: m[0].length }
+  }
+  return null
+}
+
+/**
+ * The parts of a captured line read as when it is planned, when it is due, how it repeats and
+ * which project it goes in. Read left to right, each part a whole phrase; of two of a kind the
+ * last counts and the first stays words. A part in `kept` (by its key) stays words. Only a task
+ * takes days; a reading takes only its project. Nothing reads a clock: `today` is given.
+ */
+export function readLine(
+  line: string,
+  {
+    today,
+    projects,
+    datesToo,
+    kept = new Set(),
+  }: {
+    today: string
+    projects: readonly { id: ProjectId; name: string }[]
+    datesToo: boolean
+    kept?: ReadonlySet<string>
+  },
+): Part[] {
+  const found: Part[] = []
+  let at = 0
+  while (at < line.length) {
+    const starts = at === 0 || !/[\p{L}\p{N}#]/u.test(line[at - 1]!)
+    const m = starts ? matchAt(line, at, today, projects, datesToo) : null
+    if (!m) {
+      at += 1
+      continue
+    }
+    const to = at + m.length
+    const key = `${at}:${line.slice(at, to).toLowerCase()}`
+    if (!kept.has(key)) found.push({ ...m.reading, from: at, to, key })
+    at = to
+  }
+  return found.filter((p, i) => !found.slice(i + 1).some((later) => later.kind === p.kind))
+}
+
+/** The line without the parts read from it, its spaces closed up. */
+export function titleOf(line: string, parts: readonly Part[]): string {
+  let rest = ''
+  let at = 0
+  for (const p of [...parts].sort((a, b) => a.from - b.from)) {
+    rest += `${line.slice(at, p.from)} `
+    at = p.to
+  }
+  rest += line.slice(at)
+  return rest.replace(/[ \t]{2,}/g, ' ').trim()
+}
+
+/** What a captured line says about its dates, once read: its plan, deadline and repeat. */
+export function datesOf(
+  parts: readonly Part[],
+  today: string,
+): {
+  plan: string | null
+  due: { day: string; time: string | null } | null
+  repeat: Repeat | null
+} {
+  const plan = ofKind(parts, 'plan')
+  const due = ofKind(parts, 'due')
+  const repeat = ofKind(parts, 'repeat')?.repeat ?? null
+  // A repeat with no day of its own starts on its rule's first day, today if today is one.
+  const first = repeat && !plan && !due ? firstRepeatDay(repeat, today) : null
+  return {
+    plan: plan?.day ?? first,
+    due: due ? { day: due.day, time: due.time } : null,
+    repeat,
+  }
+}
+
+/** The part of this kind, if one was read. */
+export const ofKind = <K extends Part['kind']>(parts: readonly Part[], kind: K) =>
+  parts.find((p): p is Extract<Part, { kind: K }> => p.kind === kind)

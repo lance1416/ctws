@@ -36,6 +36,7 @@ import { ProjectNarrowTasks } from './components/ProjectNarrowTasks'
 import { ReviewWeeks } from './pages/ReviewWeeks'
 import { Today } from './pages/Today'
 import { NowWidget } from './widgets/Now'
+import { repeatName } from './logic/repeat'
 const Review = lazyPage(() => import('./pages/Review').then((m) => m.Review))
 
 // Today and Review live here, not in the shell: they are defined by task semantics.
@@ -98,7 +99,7 @@ export const taskModule: WorkspaceModule = {
     { path: '/review', element: <Review />, handle: topPage('Review') },
   ],
   routes: [{ path: ':id', element: <OpenTask /> }],
-  capture: { kind: 'task', useTarget: useInboxCapture },
+  capture: { kind: 'task', useTarget: useInboxCapture, repeatName },
   creates: [{ kind: 'task', key: 't', label: 'Task', Dialog: NewTask }],
   chords: [
     { id: 'today', key: 't', label: 'Today', resolve: () => '/today', order: 10 },

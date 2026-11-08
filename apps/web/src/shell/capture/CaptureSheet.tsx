@@ -1,5 +1,6 @@
 import type { ProjectId, ProjectResponse, TaskId } from '@ctws/contracts'
-import { useState, type ReactNode, type RefObject } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
+import { CaptureLine } from './CaptureLine'
 import { radioKeys } from '../../platform/ui/choiceKeys'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { BUTTON } from '../../platform/ui/buttonStyles'
@@ -20,9 +21,9 @@ export type Landing = { projectId: ProjectId | null; parent: { id: TaskId; title
  * screen. Add keeps it open and empty for the next line.
  */
 export function CaptureSheet({
-  box,
-  text,
-  setText,
+  line,
+  readOuts,
+  noDate,
   kind,
   setKind,
   landing,
@@ -38,9 +39,12 @@ export function CaptureSheet({
   onClose,
   status,
 }: {
-  box: RefObject<HTMLTextAreaElement | null>
-  text: string
-  setText: (text: string) => void
+  /** The line itself, read as on a desk. */
+  line: Omit<ComponentProps<typeof CaptureLine>, 'look' | 'boxLook' | 'rows'>
+  /** The deadline and repeat read from it. */
+  readOuts: ReactNode
+  /** What the day says with none: "No plan date" beside a deadline. */
+  noDate: string
   kind: Kind
   setKind: (kind: Kind) => void
   landing: Landing
@@ -66,16 +70,13 @@ export function CaptureSheet({
   const chip =
     'inline-flex h-11 min-w-0 items-center gap-1.5 rounded-control px-2.5 text-ui font-medium'
   return (
-    <BottomSheet title="Capture" onClose={onClose} initialFocus={box}>
+    <BottomSheet title="Capture" onClose={onClose} initialFocus={line.box}>
       <div className="flex flex-col gap-3 px-4 pt-1 pb-4">
-        <textarea
-          ref={box}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
+        <CaptureLine
+          {...line}
           rows={3}
-          aria-label="Capture"
-          placeholder="A thought, or a link"
-          className="min-h-24 resize-none rounded-container border border-line-strong bg-panel px-3 py-2.5 text-prose text-ink placeholder:text-muted"
+          look="min-h-24 rounded-container border px-3 py-2.5 text-prose"
+          boxLook="resize-none border-line-strong bg-panel placeholder:text-muted"
         />
         <div
           role="radiogroup"
@@ -126,11 +127,11 @@ export function CaptureSheet({
           <button
             type="button"
             onClick={() => setPicking(true)}
-            aria-label={date ? `On ${dayPhrase(date, today)}` : 'No date'}
+            aria-label={date ? `On ${dayPhrase(date, today)}` : noDate}
             className={`${chip} shrink-0 ${date ? 'bg-task-bg text-task-t' : 'bg-hover text-muted'}`}
           >
             <PLACE_ICON.calendar size={14} aria-hidden="true" />
-            {date ? dayPhrase(date, today) : 'No date'}
+            {date ? dayPhrase(date, today) : noDate}
           </button>
           <span aria-hidden="true" className="flex-1" />
           <button
@@ -142,6 +143,7 @@ export function CaptureSheet({
             Add
           </button>
         </div>
+        <div className="-mt-1 flex flex-wrap gap-2 empty:hidden">{readOuts}</div>
         {status}
       </div>
 
