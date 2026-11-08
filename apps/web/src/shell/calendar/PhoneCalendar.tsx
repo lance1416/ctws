@@ -4,7 +4,18 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { longDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
 import { CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
-import { BackIcon, ForwardIcon, JoinIcon, NewIcon } from '../../platform/ui/icons'
+import {
+  BackIcon,
+  CakeIcon,
+  DoneIcon,
+  FlagIcon,
+  ForwardIcon,
+  JoinIcon,
+  KIND_ICON,
+  NewIcon,
+  RemindIcon,
+  RepeatIcon,
+} from '../../platform/ui/icons'
 import { Toast } from '../../platform/ui/Toast'
 import { linkLabel } from '../../platform/ui/url'
 import { useTimeZone } from '../auth/useMe'
@@ -206,7 +217,9 @@ function DayList({ parts }: { parts: ReturnType<typeof dayParts> }) {
           <li key={e.key}>
             <Opens entry={e} className="flex min-h-14 items-center gap-3 px-3.5 py-2">
               <span aria-hidden="true" className={`w-1 self-stretch rounded-full ${edge}`} />
-              <span className="flex w-12 shrink-0 flex-col font-mono text-ui">
+              {/* Due and Reminder share a colour; their marks tell them apart. */}
+              <EntryIcon entry={e} />
+              <span className="flex w-18 shrink-0 flex-col font-mono text-ui">
                 {e.kind === 'occurrence' ? (
                   <>
                     <span className="text-meeting-t">{e.time}</span>
@@ -244,6 +257,25 @@ function DayList({ parts }: { parts: ReturnType<typeof dayParts> }) {
       })}
     </ul>
   )
+}
+
+/** A day's row's mark, as the desk's calendar has it on the line. */
+function EntryIcon({ entry: e }: { entry: Placed }) {
+  const Icon =
+    e.kind === 'occurrence'
+      ? e.repeats
+        ? RepeatIcon
+        : KIND_ICON.meeting
+      : e.kind === 'due'
+        ? e.done
+          ? DoneIcon
+          : FlagIcon
+        : e.kind === 'follow-up'
+          ? KIND_ICON.communication
+          : e.kind === 'reminder'
+            ? RemindIcon
+            : CakeIcon
+  return <Icon size={16} aria-hidden="true" className="shrink-0 text-muted" />
 }
 
 /**

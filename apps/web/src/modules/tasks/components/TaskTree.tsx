@@ -39,6 +39,7 @@ import { useTreeKeys } from './tree/useTreeKeys'
 import { dragSlot, REFUSED, useTreeMove } from './tree/useTreeMove'
 import { useTreeParams } from './tree/useTreeParams'
 import { useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
+import { useRemind } from '../../../shell/reminders'
 
 const NONE: readonly TaskResponse[] = []
 
@@ -196,6 +197,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
     },
   })
 
+  const remind = useRemind()
   const onKeyDown = useTreeKeys({
     rows: rowsNow,
     statusOf: (id) => byId.get(id)?.status ?? 'todo',
@@ -212,6 +214,10 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
       if (row) handles.get(row.id)?.focus()
     },
     moveTo: inInbox ? (id) => setMoving(byId.get(id) ?? null) : undefined,
+    remind: (id) => {
+      const t = byId.get(id)
+      if (t) remind({ type: 'task', id, title: t.title })
+    },
   })
 
   const stageOf = (id: StageId | null) => {

@@ -10,13 +10,25 @@ import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { PhoneSection } from '../../platform/ui/PhoneSection'
 import { SwipeRow } from '../../platform/ui/SwipeRow'
 import { DayPickButton } from '../dates/DayPickButton'
-import { useShowInInspector } from '../inspector'
+import { AllInInspector, ListHead, useShowInInspector } from '../inspector'
+import { useAccountToday } from '../auth'
+import type { InspectorList } from '../contract'
 import { useRegistry } from '../registry'
 import { dueRemindersQuery, type Reminder } from './api'
 import { useRemind } from './remind'
 import { useReminderWrites } from './writes'
 
 const BADGE = { icon: RemindIcon, tint: 'bg-warn-bg text-warn-t' }
+
+/** Today's Reminders names its full list by this. */
+const REMINDERS = 'today-reminders'
+
+/** A block's rows before its "All N". */
+const SHOWN = 5
+
+/** A block's "All N", a row at its foot. */
+const ALL_ROW =
+  'flex h-9 max-lg:h-11 w-full items-center border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink'
 
 /** A finished task keeps its reminder, struck through. */
 const finished = (r: Reminder) =>
@@ -45,12 +57,39 @@ export function RemindersToday({ today }: { today: string }) {
       empty={due.isSuccess && rows.length === 0 ? 'Nothing to be reminded of' : null}
     >
       <ul aria-label="Reminders" className="flex flex-col">
+        {rows.slice(0, SHOWN).map((r) => (
+          <ReminderRow key={`${r.object.type}:${r.object.id}`} reminder={r} today={today} />
+        ))}
+      </ul>
+      {rows.length > SHOWN && (
+        <AllInInspector list={REMINDERS} count={rows.length} className={ALL_ROW} />
+      )}
+    </Block>
+  )
+}
+
+/** The whole of Reminders, in the inspector beside Today. */
+function RemindersList() {
+  const due = useQuery(dueRemindersQuery())
+  const today = useAccountToday()
+  const rows = due.data ?? []
+  return (
+    <>
+      <ListHead badge={BADGE} title="Reminders" count={rows.length} />
+      <ul aria-label="Reminders" className="flex flex-col">
         {rows.map((r) => (
           <ReminderRow key={`${r.object.type}:${r.object.id}`} reminder={r} today={today} />
         ))}
       </ul>
-    </Block>
+    </>
   )
+}
+
+export const remindersList: InspectorList = {
+  name: REMINDERS,
+  label: 'Today',
+  icon: RemindIcon,
+  Body: RemindersList,
 }
 
 /** A phone's Today: the same rows, drawn only when something has come up. */
@@ -63,8 +102,13 @@ export function RemindersPhone({ today }: { today: string }) {
       icon={<RemindIcon size={14} className="text-warn-t" />}
       title="Reminders"
       count={rows.length}
+      foot={
+        rows.length > SHOWN && (
+          <AllInInspector list={REMINDERS} count={rows.length} className={ALL_ROW} />
+        )
+      }
     >
-      {rows.map((r) => (
+      {rows.slice(0, SHOWN).map((r) => (
         <ReminderRow key={`${r.object.type}:${r.object.id}`} reminder={r} today={today} />
       ))}
     </PhoneSection>

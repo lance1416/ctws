@@ -161,3 +161,57 @@ test('a reading item reminded of stays in the reading list; deleting a task take
   await expect(row(page, 'The Mythical Man-Month')).toBeVisible()
   await expect(row(page, 'Book the van')).toHaveCount(0)
 })
+
+test('R on a focused row reminds of that row, in the tree and on Today; the off switch silences it', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const van = await makeTask(page, pid, 'Book the van', { scheduledOn: dayOffset(0) })
+  await makeTask(page, pid, 'Pack the boxes')
+
+  await page.goto(`/projects/${pid}`)
+  await page.locator(`[data-handle-id="${van}"]`).focus()
+  await page.keyboard.press('r')
+  const dialog = (title: string) => page.getByRole('dialog', { name: `Remind me about ${title}` })
+  await expect(dialog('Book the van')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog('Book the van')).toHaveCount(0)
+
+  await page.goto('/today')
+  const row = page.locator('[data-today-row]').filter({ hasText: 'Book the van' })
+  await row.focus()
+  await page.keyboard.press('r')
+  await expect(dialog('Book the van')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'Keys', exact: true }).click()
+  await page.getByRole('switch', { name: /Single-key shortcuts/ }).uncheck()
+  await page.keyboard.press('Escape')
+  await row.focus()
+  await page.keyboard.press('r')
+  await expect(page.getByRole('dialog', { name: /^Remind me about/ })).toHaveCount(0)
+})
+
+test('Reminders shows five, then All N opens every one beside Today', async ({ page }) => {
+  await registerFreshUser(page)
+  for (const name of ['Ada', 'Bo', 'Cai', 'Dee', 'Eli', 'Fen']) {
+    const p = await apiPost(page, '/people', { name })
+    await remindOn(page, 'person', p.id, dayOffset(0))
+  }
+  await page.goto('/today')
+  await expect(reminders(page).locator('[data-reminder]')).toHaveCount(5)
+  await reminders(page).getByRole('button', { name: 'All 6' }).click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(inspector.locator('[data-reminder]')).toHaveCount(6)
+
+  // Dismissed from the list, it goes from both, with Undo.
+  await inspector
+    .locator('[data-reminder]')
+    .filter({ hasText: 'Fen' })
+    .getByRole('button', { name: 'Dismiss', exact: true })
+    .click()
+  await expect(inspector.locator('[data-reminder]')).toHaveCount(5)
+  await expect(reminders(page).getByRole('button', { name: /^All / })).toHaveCount(0)
+  await expect(foot(page).getByRole('button', { name: 'Undo' })).toBeVisible()
+})

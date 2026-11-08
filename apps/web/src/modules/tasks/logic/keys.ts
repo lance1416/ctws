@@ -2,11 +2,12 @@ import type { TaskStatus } from '@ctws/contracts'
 import { pressesWith, type KeyTable } from '../../../platform/keyboard/keyTable'
 import { type StatusMove, toggleDoneTarget, toggleStartTarget } from './status'
 
-/** The two status keys, alike wherever a task row has focus. */
-type StatusAction = 'start' | 'complete'
+/** The two status keys and Remind me, alike wherever a task row has focus. */
+type StatusAction = 'start' | 'complete' | 'remind'
 const STATUS_ROWS = [
   { keys: 'S', does: 'Start or pause', presses: { s: 'start' } },
   { keys: 'X', does: 'Complete or reopen', presses: { x: 'complete' } },
+  { keys: 'R', does: 'Remind me about it', presses: { r: 'remind' } },
 ] as const
 
 /** What the status keys do to a task with `status`: each says the status to set. */

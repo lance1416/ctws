@@ -7,6 +7,7 @@ import { useRowPane, useRowRefs } from '../../components/useRowPane'
 import { useTaskActions } from '../../hooks/useTaskActions'
 import { TASKS_ID } from '../../logic/id'
 import { statusActions, TODAY_KEYS } from '../../logic/keys'
+import { useRemind } from '../../../../shell/reminders'
 
 /** How long a row finished here stays, ticked and struck, before it leaves its list. */
 const STAYS_MS = 1500
@@ -48,6 +49,7 @@ export function useTodayRows({
 }) {
   const keys = useKeyTable(TODAY_KEYS)
   const actions = useTaskActions()
+  const remind = useRemind()
   // Focus moves on in reading order.
   const titles = useRowRefs()
   const pane = useRowPane({
@@ -101,8 +103,15 @@ export function useTodayRows({
         out.splice(Math.min(Math.max(at, 0), out.length), 0, row)
       return out
     },
-    // A parent's status is its children's: its row takes no status keys.
-    onRowKeyDown: (e: KeyboardEvent, t: TodayTaskResponse) =>
-      keys(e, t.children ? {} : statusActions(t.status, (next) => setStatus(t.id, next))),
+    // A parent's status is its children's: its row takes no status keys, only Remind me.
+    onRowKeyDown: (e: KeyboardEvent, t: TodayTaskResponse) => {
+      const remindMe = () => remind({ type: 'task', id: t.id, title: t.title })
+      keys(
+        e,
+        t.children
+          ? { remind: remindMe }
+          : { ...statusActions(t.status, (next) => setStatus(t.id, next)), remind: remindMe },
+      )
+    },
   }
 }

@@ -35,7 +35,7 @@ import { linkKeys } from './links/api'
 import { resourceKeys } from './resources/api'
 import { dueRemindersQuery, reminderEntriesQuery, reminderKeys } from './reminders/api'
 import { useReminderEntries } from './reminders/entries'
-import { RemindersPhone, RemindersToday } from './reminders/RemindersToday'
+import { remindersList, RemindersPhone, RemindersToday } from './reminders/RemindersToday'
 import { weekCountKeys } from './review/api'
 import { timelineKeys } from './timeline/Timeline'
 import { projectKeys } from './projects/api'
@@ -308,7 +308,9 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
     ),
     weekCounts: modules.flatMap((m) => m.weekCounts ?? []).sort((a, b) => a.order - b.order),
     relations,
-    listFor: (name) => modules.flatMap((m) => m.lists ?? []).find((l) => l.name === name) ?? null,
+    listFor: (name) =>
+      [remindersList, ...modules.flatMap((m) => m.lists ?? [])].find((l) => l.name === name) ??
+      null,
     relationFor: (type) => {
       const found = relations.find((r) => r.type === type)
       if (!found) throw new Error(`no module says where a ${type} lives`)

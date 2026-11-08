@@ -21,6 +21,7 @@ export function useTreeKeys({
   toggle,
   focusRow,
   moveTo,
+  remind,
 }: {
   rows: () => readonly FlatRow[]
   statusOf: (id: TaskId) => TaskStatus
@@ -35,6 +36,8 @@ export function useTreeKeys({
   focusRow: (row: FlatRow | undefined) => void
   /** Opens Move to… for this row; only the inbox's rows have it. */
   moveTo?: ((id: TaskId) => void) | undefined
+  /** Opens Remind me for this row. */
+  remind: (id: TaskId) => void
 }) {
   const keys = useKeyTable(TREE_KEYS)
 
@@ -46,6 +49,7 @@ export function useTreeKeys({
     keys(e, {
       ...statusActions(statusOf(row.id), (next) => setStatus(row.id, next)),
       open: () => open(row.id),
+      remind: () => remind(row.id),
       addChild: () => addChild(row),
       addSibling: () => addSibling(row),
       moveUp: () => {

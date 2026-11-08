@@ -6,10 +6,11 @@ const press = (key: string, mods: object = {}) =>
   pressOf({ key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, ...mods })
 
 describe('the status keys', () => {
-  it('x completes or reopens and s starts or pauses, on a row in the tree or on Today', () => {
+  it('x completes or reopens, s starts or pauses and r reminds, on a row in the tree or on Today', () => {
     for (const table of [TREE_KEYS, TODAY_KEYS]) {
       expect(actionOf(table, press('x'))).toBe('complete')
       expect(actionOf(table, press('s'))).toBe('start')
+      expect(actionOf(table, press('r'))).toBe('remind')
       expect(actionOf(table, press('q'))).toBeNull()
     }
     const set: string[] = []
