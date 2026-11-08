@@ -1,10 +1,19 @@
 import { clockTime } from '@ctws/core/clock'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useVimKeys } from '../../platform/editor/vim'
 import { useNow } from '../../platform/time/useNow'
+import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { boxed } from '../../platform/ui/formStyles'
-import { EditIcon, ExpandIcon, LightIcon, PlaceIcon } from '../../platform/ui/icons'
+import {
+  AlertIcon,
+  EditIcon,
+  ExpandIcon,
+  ForwardIcon,
+  LightIcon,
+  PlaceIcon,
+} from '../../platform/ui/icons'
+import { usePhone } from '../../platform/ui/phone'
 import { Segmented } from '../../platform/ui/Segmented'
 import { onSchemeChange, readTheme, type Theme } from '../../platform/ui/theme'
 import { ZoneBox, zoneFrom } from '../../platform/ui/ZoneBox'
@@ -34,7 +43,7 @@ export function Preferences() {
   if (!me) return null
   return (
     <SettingsPage title="Preferences" about="Changes here save as you make them.">
-      <SettingsBlock icon={PlaceIcon} title="Time and place">
+      <SettingsBlock icon={PlaceIcon} title="Time and place" foot={<ZoneNow zone={me.timezone} />}>
         <TimeZoneRow zone={me.timezone} />
       </SettingsBlock>
       <SettingsBlock icon={LightIcon} title="Appearance">
@@ -50,10 +59,23 @@ export function Preferences() {
   )
 }
 
-/** The account's zone, picked from a box that finds it as you type; Esc keeps it. */
+/** The time now in the account's zone. */
+function ZoneNow({ zone }: { zone: string }) {
+  const now = useNow()
+  return (
+    <>
+      <span className="font-mono tabular-nums">{clockTime(now, zone)}</span> now.
+    </>
+  )
+}
+
+/**
+ * The account's zone, picked from a box that finds it as you type; Esc keeps it. On a phone the
+ * row shows the zone and opens the box on a page of its own.
+ */
 function TimeZoneRow({ zone }: { zone: string }) {
   const qc = useQueryClient()
-  const now = useNow()
+  const phone = usePhone()
   const [saved, markSaved] = useSaved()
   const [changing, setChanging] = useState(false)
   const [typed, setTyped] = useState('')
@@ -72,39 +94,64 @@ function TimeZoneRow({ zone }: { zone: string }) {
     setChanging(false)
     if (next && next !== zone) save.mutate(next)
   }
+  const problem = save.isError ? `Couldn’t change it. It is still ${zone}.` : null
+  const box = (
+    <ZoneBox
+      zone={zone}
+      placeholder={zone}
+      typed={typed}
+      onType={setTyped}
+      onZone={pick}
+      onLeave={() => pick(zoneFrom(typed) ?? null)}
+      onCancel={() => setChanging(false)}
+    />
+  )
+  const change = () => {
+    setTyped('')
+    setChanging(true)
+  }
+  if (phone)
+    return (
+      <>
+        <button
+          type="button"
+          onClick={change}
+          className="flex min-h-12 w-full items-center gap-3 px-3.5 py-2.5 text-left text-row text-ink hover:bg-hover"
+        >
+          <span className="shrink-0">Time zone</span>
+          <span className="ml-auto">{saved}</span>
+          <span className="min-w-0 truncate text-muted">{zone}</span>
+          <ForwardIcon size={16} aria-hidden="true" className="-ml-1.5 shrink-0 text-muted" />
+        </button>
+        {problem && <PhoneProblem>{problem}</PhoneProblem>}
+        {changing && (
+          <BottomSheet title="Time zone" full onClose={() => setChanging(false)}>
+            <div className="px-4 pt-1 pb-4">{box}</div>
+          </BottomSheet>
+        )}
+      </>
+    )
   return (
     <SettingRow
       name="Time zone"
       htmlFor="time-zone"
-      problem={save.isError ? `Couldn’t change it. It is still ${zone}.` : null}
+      problem={problem}
       hint={
         <>
-          <span className="font-mono tabular-nums">{clockTime(now, zone)}</span> now. Today, this
-          week and every date are counted here.
+          <ZoneNow zone={zone} /> Today, this week and every date are counted here.
         </>
       }
     >
       <div className="flex items-center gap-3">
-        <div className="w-full max-w-66 max-lg:w-auto max-lg:max-w-52">
+        <div className="w-full max-w-66">
           {changing ? (
-            <ZoneBox
-              zone={zone}
-              placeholder={zone}
-              typed={typed}
-              onType={setTyped}
-              onZone={pick}
-              onLeave={() => pick(zoneFrom(typed) ?? null)}
-              onCancel={() => setChanging(false)}
-            />
+            box
           ) : (
             <button
               id="time-zone"
               type="button"
               aria-haspopup="listbox"
-              onClick={() => {
-                setTyped('')
-                setChanging(true)
-              }}
+              onClick={change}
               className={`${boxed} flex w-full items-center gap-2 text-left`}
             >
               <span className="min-w-0 flex-1 truncate">{zone}</span>
@@ -126,6 +173,8 @@ function ThemeRow() {
   return (
     <SettingRow
       name="Theme"
+      stack
+      deskHint
       hint="Kept with your account, so every browser you sign in on uses it. System follows each device."
     >
       <div className="flex items-center gap-3">
@@ -150,6 +199,7 @@ function VimKeysRow() {
   return (
     <SettingRow
       name="Vim keys"
+      deskHint
       hint={on ? 'Esc goes back to Normal first; press it again to close what is open.' : null}
     >
       <div className="flex items-center gap-3">
@@ -173,6 +223,7 @@ function LineLengthRow() {
   return (
     <SettingRow
       name="Line length"
+      deskHint
       hint="Readable keeps a note’s text to a comfortable width, centred."
     >
       <div className="flex items-center gap-3">
@@ -186,5 +237,15 @@ function LineLengthRow() {
         {saved}
       </div>
     </SettingRow>
+  )
+}
+
+/** What went wrong with a phone row, under it. */
+function PhoneProblem({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-center gap-1.5 border-t border-line px-3.5 py-2 text-meta text-stop-t">
+      <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
+      {children}
+    </p>
   )
 }

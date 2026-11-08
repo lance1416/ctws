@@ -77,6 +77,31 @@ test('the zone is picked from its box, saved on picking, and the clock follows',
   expect((await me(page)).timezone).toBe('Asia/Shanghai')
 })
 
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('the zone is a row that opens its box on a sheet; the hints are left off', async ({
+    page,
+  }) => {
+    await registerFreshUser(page, '/settings/preferences')
+    const place = page.getByRole('region', { name: 'Time and place' })
+    const row = place.getByRole('button', { name: /^Time zone/ })
+    await expect(row).toContainText('Europe/London')
+    await expect(place).toContainText(/01:\d\d now\.$/)
+    await expect(page.getByText('Changes here save as you make them.')).toBeHidden()
+    await expect(page.getByText(/^Kept with your account/)).toBeHidden()
+
+    await row.click()
+    const sheet = page.getByRole('dialog', { name: 'Time zone' })
+    await sheet.getByRole('combobox', { name: 'Time zone' }).fill('shanghai')
+    await sheet.getByRole('option', { name: 'Asia/Shanghai' }).click()
+    await expect(sheet).toBeHidden()
+    await expect(row).toContainText('Asia/Shanghai')
+    await expect(place).toContainText(/08:\d\d now\.$/)
+    expect((await me(page)).timezone).toBe('Asia/Shanghai')
+  })
+})
+
 test('the theme is kept with the account, and the top bar switch is the same setting', async ({
   page,
 }) => {

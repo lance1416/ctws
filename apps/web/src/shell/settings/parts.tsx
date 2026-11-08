@@ -5,7 +5,8 @@ import { AlertIcon, DoneIcon } from '../../platform/ui/icons'
 import { usePhone } from '../../platform/ui/phone'
 
 /**
- * A section of the settings: its name, a line on what it holds, and its blocks in one column. The
+ * A section of the settings: its name, a line on what it holds (not on a phone, where the page is
+ * only its groups), and its blocks in one column. The
  * column stops at 720: a form wider than that is harder to read, so the room to its right stays
  * empty.
  */
@@ -22,7 +23,7 @@ export function SettingsPage({
     <div className="flex max-w-[720px] flex-col gap-4">
       <div className="flex flex-col gap-1 pb-1">
         <h1 className="text-title text-ink">{title}</h1>
-        <p className="text-ui text-muted">{about}</p>
+        <p className="text-ui text-muted max-lg:hidden">{about}</p>
       </div>
       {children}
     </div>
@@ -37,12 +38,15 @@ export function SettingsBlock({
   icon,
   title,
   actions,
+  foot,
   children,
 }: {
   icon: ComponentType<{ size?: number; className?: string }>
   title: string
   /** At the end of the head; on a phone, between the name and the rows. */
   actions?: ReactNode
+  /** A muted line under the card, on a phone only. */
+  foot?: ReactNode
   children: ReactNode
 }) {
   const phone = usePhone()
@@ -57,14 +61,15 @@ export function SettingsBlock({
       <h2 className="px-1 text-overline text-muted uppercase">{title}</h2>
       {actions}
       <div className="overflow-hidden rounded-phone border border-line bg-panel">{children}</div>
+      {foot && <div className="px-1 text-meta text-muted">{foot}</div>}
     </section>
   )
 }
 
 /**
  * One setting in a block: its name on the left, then its control, a line on what it does and
- * what is wrong with it. On a phone the name and the control share a line while they fit, the
- * lines under them full width.
+ * what is wrong with it. On a phone the name and the control share a line while they fit, unless
+ * the row is stacked.
  */
 export function SettingRow({
   name,
@@ -73,6 +78,8 @@ export function SettingRow({
   problem,
   problemId,
   wide = false,
+  stack = false,
+  deskHint = false,
   children,
 }: {
   name: string
@@ -83,6 +90,10 @@ export function SettingRow({
   problemId?: string
   /** Fields that take the phone's whole width, under the name. */
   wide?: boolean
+  /** On a phone, the name on a line of its own above the control. */
+  stack?: boolean
+  /** The hint is left off a phone, where a setting that saves itself needs no telling. */
+  deskHint?: boolean
   children: ReactNode
 }) {
   const Name = htmlFor ? 'label' : 'span'
@@ -95,7 +106,7 @@ export function SettingRow({
         {name}
       </Name>
       <div
-        className={`flex min-w-0 flex-col gap-1.5 ${wide ? 'max-lg:basis-full' : 'max-lg:contents'}`}
+        className={`flex min-w-0 flex-col gap-1.5 ${wide || stack ? 'max-lg:basis-full' : 'max-lg:contents'}`}
       >
         {children}
         {problem && (
@@ -107,7 +118,13 @@ export function SettingRow({
             {problem}
           </p>
         )}
-        {hint && <div className="text-meta text-muted max-lg:basis-full">{hint}</div>}
+        {hint && (
+          <div
+            className={`text-meta text-muted ${deskHint ? 'max-lg:hidden' : 'max-lg:basis-full'}`}
+          >
+            {hint}
+          </div>
+        )}
       </div>
     </div>
   )
