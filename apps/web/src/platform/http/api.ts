@@ -66,6 +66,26 @@ export async function call<E extends Endpoint>(
     ? [RequestOf<E>?, CallOptions?]
     : [RequestOf<E>, CallOptions?]
 ): Promise<ResponseOf<E>> {
+  return (await send(endpoint, input, options)).data
+}
+
+/**
+ * A create that may find the thing already there: what it answered, and whether that was the one
+ * already there (a 200) rather than one made now (a 201).
+ */
+export async function create<E extends Endpoint & { existing: true }>(
+  endpoint: E,
+  input: RequestOf<E>,
+): Promise<{ data: ResponseOf<E>; existing: boolean }> {
+  const { data, status } = await send(endpoint, input)
+  return { data, existing: status === 200 }
+}
+
+async function send<E extends Endpoint>(
+  endpoint: E,
+  input: RequestOf<E> | undefined,
+  options?: CallOptions,
+): Promise<{ data: ResponseOf<E>; status: number }> {
   const { params, query, body } = (input ?? {}) as {
     params?: object
     query?: object
@@ -95,12 +115,12 @@ export async function call<E extends Endpoint>(
       refusal?.type,
     )
   }
-  if (!endpoint.response) return undefined as ResponseOf<E>
+  if (!endpoint.response) return { data: undefined as ResponseOf<E>, status: res.status }
   // A response schema drops fields it does not know: a page left open across a deploy meets fields
   // added since it was built, and they are not a reason to fail. Any other mismatch is.
   const answer = endpoint.response.safeParse(JSON.parse(text))
   if (!answer.success) throw new OutdatedPageError(endpoint.method !== 'GET')
-  return answer.data as ResponseOf<E>
+  return { data: answer.data as ResponseOf<E>, status: res.status }
 }
 
 /**

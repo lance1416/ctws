@@ -1,7 +1,7 @@
 import { resourceLook } from '@ctws/core'
 import { api, type ResourceResponse } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
-import { call } from '../../platform/http/api'
+import { call, create } from '../../platform/http/api'
 
 /** The thing a resource hangs on. */
 export type ResourceOwner = ResourceResponse['owner']
@@ -48,9 +48,9 @@ export function freeDigit(all: readonly ResourceResponse[]): number | null {
   return null
 }
 
-/** Hangs an address on the owner. */
+/** Hangs an address on the owner; one it already has is that one, `existing`. */
 export const addResource = (owner: ResourceOwner, resource: { url: string; name: string | null }) =>
-  call(api.resources.create, { body: { owner, ...resource } })
+  create(api.resources.create, { body: { owner, ...resource } })
 
 /** Hangs an address on the owner, then pins it at `digit`. */
 export async function pinResource(
@@ -59,7 +59,7 @@ export async function pinResource(
   digit: number,
 ): Promise<ResourceResponse> {
   const made = await addResource(owner, resource)
-  return call(api.resources.update, { params: { id: made.id }, body: { pinnedRank: digit } })
+  return call(api.resources.update, { params: { id: made.data.id }, body: { pinnedRank: digit } })
 }
 
 /** Hangs an address on a project and pins it at the first digit free there; null when none is. */

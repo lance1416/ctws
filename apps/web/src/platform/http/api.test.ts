@@ -1,6 +1,6 @@
 import { api } from '@ctws/contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, call, everyPage, OutdatedPageError } from './api'
+import { ApiError, call, create, everyPage, OutdatedPageError } from './api'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -34,6 +34,38 @@ const ME = {
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+
+const RESOURCE = {
+  id: '0190a7c2-6f00-7000-8000-000000000003',
+  owner: { type: 'project', id: '0190a7c2-6f00-7000-8000-000000000004' },
+  url: 'https://example.com/repo',
+  name: 'Repository',
+  rank: 'a0',
+  pinnedRank: null,
+  preview: null,
+  previewState: 'none',
+  createdAt: '2026-10-01T00:00:00.000Z',
+}
+
+describe('create', () => {
+  const body = {
+    owner: RESOURCE.owner as { type: 'project'; id: never },
+    url: RESOURCE.url,
+    name: null,
+  }
+
+  it('says a 201 is one made now', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(RESOURCE, 201)))
+    const made = await create(api.resources.create, { body })
+    expect(made.existing).toBe(false)
+    expect(made.data.name).toBe('Repository')
+  })
+
+  it('says a 200 is the one already there', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(RESOURCE, 200)))
+    expect((await create(api.resources.create, { body })).existing).toBe(true)
+  })
+})
 
 describe('call', () => {
   it('calls the API on its own origin, at the path the table gives', async () => {
