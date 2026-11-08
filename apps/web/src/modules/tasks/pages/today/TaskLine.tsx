@@ -9,6 +9,7 @@ import { StatusButton } from '../../components/StatusControls'
 import { SavedMark, WaitingBadge } from '../../components/TaskRowParts'
 import { blockedLabel } from '../../logic/blockedLabel'
 import { isFinished, type StatusMove, toggleDoneTarget } from '../../logic/status'
+import { RepeatMark } from '../../components/RepeatEditor'
 import { dueMark } from '../../logic/todayMarks'
 
 /**
@@ -144,6 +145,11 @@ export function TaskLine({
             <span data-row-title className="truncate">
               {t.title}
             </span>
+            {t.repeat && (
+              <span className="ml-1.5 flex shrink-0 self-center">
+                <RepeatMark repeat={t.repeat} today={today} />
+              </span>
+            )}
             {saved && <SavedMark />}
             {blocked && <span className="sr-only">, {blocked}</span>}
           </button>

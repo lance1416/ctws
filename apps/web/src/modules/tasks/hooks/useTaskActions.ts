@@ -9,6 +9,7 @@ import {
   type TaskId,
 } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { markFresh } from '../logic/freshNext'
 import { isFinished, REOPEN, reopenedTo, type StatusMove } from '../logic/status'
 import { patchTask, type ProjectTasks, ROW_WRITES, taskChanges, taskKeys } from '../api'
 
@@ -113,6 +114,10 @@ export function useTaskActions() {
           () => {},
         )
       }, refusalText(e))
+    },
+    // A repeating task finished made its next one: it is tinted where it appears.
+    onSuccess: (task, { body }) => {
+      if (body.status && isFinished(body.status) && task.nextId) markFresh(task.nextId)
     },
     scope: ROW_WRITES,
     meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },

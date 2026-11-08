@@ -25,6 +25,7 @@ export function DangerAction({
   onConfirm,
   confirm,
   back,
+  also,
   children,
 }: {
   label: string
@@ -39,6 +40,8 @@ export function DangerAction({
   /** The two answers' words, when the thing is not deleted (`DeleteConfirm`). */
   confirm?: string | undefined
   back?: string | undefined
+  /** A second way to destroy, offered beside the first (`DeleteConfirm`). */
+  also?: { label: string; onConfirm: () => void } | undefined
   /** Asked instead of the plain question, for a thing that needs a scope (a repeating meeting). */
   children?: ((close: () => void) => ReactNode) | undefined
 }) {
@@ -103,6 +106,15 @@ export function DangerAction({
           onCancel={close}
           confirm={confirm}
           back={back}
+          also={
+            also && {
+              label: also.label,
+              onConfirm: () => {
+                also.onConfirm()
+                close()
+              },
+            }
+          }
         />
       )}
     </div>

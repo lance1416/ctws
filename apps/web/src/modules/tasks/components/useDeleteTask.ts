@@ -3,7 +3,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useForgetRecent } from '../../../shell/search'
 import { deleteTask, projectTasksQuery, taskKeys } from '../api'
+import { repeatName } from '../logic/repeat'
 import { WRITE_AWAITS } from './useTaskDetailForm'
+
+const lower = (said: string) => said.charAt(0).toLowerCase() + said.slice(1)
 
 /**
  * Deleting takes the subtree, so the question counts what is lost, read live because the page
@@ -11,6 +14,7 @@ import { WRITE_AWAITS } from './useTaskDetailForm'
  */
 export function useDeleteTask(
   task: TaskResponse,
+  today: string,
   /** Run once it is gone, even if what showed it has gone first (its read now answers 404). */
   onDeleted?: () => void,
 ) {
@@ -35,7 +39,7 @@ export function useDeleteTask(
   }
   const forget = useForgetRecent()
   const remove = useMutation({
-    mutationFn: () => deleteTask(task.id),
+    mutationFn: (series: 'keep' | 'stop' = 'stop') => deleteTask(task.id, series),
     meta: {
       changes: ['task'],
       awaits: WRITE_AWAITS,
@@ -51,10 +55,12 @@ export function useDeleteTask(
   const message =
     descendants === null
       ? null
-      : descendants < 0
-        ? `Delete “${task.title}” and all its subtasks. This cannot be undone.`
-        : descendants === 0
-          ? `Delete “${task.title}”. This cannot be undone.`
-          : `Delete “${task.title}” and its ${descendants} subtasks. This cannot be undone.`
+      : task.repeat
+        ? `Delete “${task.title}”? It repeats ${lower(repeatName(task.repeat, today))}. Delete this one, or stop the series too?`
+        : descendants < 0
+          ? `Delete “${task.title}” and all its subtasks. This cannot be undone.`
+          : descendants === 0
+            ? `Delete “${task.title}”. This cannot be undone.`
+            : `Delete “${task.title}” and its ${descendants} subtasks. This cannot be undone.`
   return { message, ask, remove }
 }

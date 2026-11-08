@@ -9,18 +9,20 @@ type DropRequest<Id extends string> = {
   slot: number
   /** The depth the gesture is asking for, derived from the horizontal offset. */
   wantedDepth: number
+  /** Rows that hold no subtasks (a repeating task): nothing lands under them. */
+  childless?: ReadonlySet<Id> | undefined
 }
 
 type DropPlan<Id extends string> =
   | { ok: true; parentId: Id | null; beforeId?: Id; afterId?: Id }
-  | { ok: false; reason: 'own-subtree' | 'too-deep' | 'unchanged' }
+  | { ok: false; reason: 'own-subtree' | 'too-deep' | 'unchanged' | 'childless' }
 
 /**
  * Translates a drag into one move call. The API enforces the same rules, but a drop refused up
  * front is better than one that is allowed and then snaps back.
  */
 export function planDrop<Id extends string>(req: DropRequest<Id>): DropPlan<Id> {
-  const { rows, draggedId, slot, wantedDepth } = req
+  const { rows, draggedId, slot, wantedDepth, childless } = req
   const index = rows.findIndex((r) => r.id === draggedId)
   if (index < 0) return { ok: false, reason: 'unchanged' }
   const dragged = rows[index]!
@@ -63,6 +65,8 @@ export function planDrop<Id extends string>(req: DropRequest<Id>): DropPlan<Id> 
   // `depth > 1` implies `prev` exists: with no preceding row `maxByPrev` is 1, so the clamp
   // above would have produced 1.
   const parentId = depth === 1 ? null : ancestorAtDepth(rows, prev!, depth - 1)
+
+  if (parentId !== null && childless?.has(parentId)) return { ok: false, reason: 'childless' }
 
   if (parentId === dragged.parentId && (slot === index || slot === end)) {
     return { ok: false, reason: 'unchanged' }

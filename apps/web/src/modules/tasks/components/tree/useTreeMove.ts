@@ -18,12 +18,15 @@ import type { useCollapsed } from './useCollapsed'
 export function useTreeMove({
   projectId,
   rows: rowsNow,
+  childless,
   folds,
   onError,
 }: {
   projectId: ProjectId
   /** The rows as they are now, which a drop is planned against. */
   rows: () => readonly FlatRow<TaskId>[]
+  /** The rows nothing may land under now. */
+  childless: () => ReadonlySet<TaskId>
   folds: Pick<ReturnType<typeof useCollapsed>, 'collapsed' | 'fold' | 'unfold'>
   /** Why a drop was refused, or null when one goes ahead. */
   onError: (message: string | null) => void
@@ -63,10 +66,17 @@ export function useTreeMove({
     if (slot < 0 || slot > rows.length) return
     // Offline, the row is not moved first and put back: the foot says why.
     if (isOffline()) return say.failed(() => {}, OFFLINE_WHY)
-    const plan = planDrop({ rows, draggedId, slot, wantedDepth })
+    const plan = planDrop({
+      rows,
+      draggedId,
+      slot,
+      wantedDepth,
+      childless: childless(),
+    })
     if (!plan.ok) {
       if (plan.reason === 'own-subtree') onError('A task cannot move inside itself')
       else if (plan.reason === 'too-deep') onError('Too deep to move it there')
+      else if (plan.reason === 'childless') onError("A repeating task can't hold subtasks")
       return
     }
     onError(null)

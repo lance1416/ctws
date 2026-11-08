@@ -27,6 +27,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  CircleX,
   Clock,
   CloudCheck,
   CloudOff,
@@ -228,8 +229,10 @@ export const MarkDoneIcon = CircleCheck
 export const WeatherIcon = CloudSun
 export const MusicIcon = Music
 
-/** A meeting that repeats: its rule's tag, and its earlier occurrences. */
+/** A meeting or task that repeats: its rule's tag, and its earlier occurrences. */
 export const RepeatIcon = Repeat
+/** A repeating task made the last of its series. */
+export const StopRepeatIcon = CircleX
 
 /** A way to reach someone: the icon its row's kind button wears. */
 export const REACH_ICON = { email: Mail, phone: Phone, url: Link } as const satisfies Record<

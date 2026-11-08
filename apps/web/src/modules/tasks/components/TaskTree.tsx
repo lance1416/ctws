@@ -141,6 +141,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
   const { run, onDragEnd } = useTreeMove({
     projectId,
     rows: rowsNow,
+    childless: () => new Set(all.filter((t) => t.repeat).map((t) => t.id)),
     folds,
     onError: setError,
   })
@@ -150,7 +151,10 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
     statusOf: (id) => byId.get(id)?.status ?? 'todo',
     setStatus,
     open: (id) => setOpenId(id),
-    addChild: adder.addChild,
+    addChild: (row) =>
+      byId.get(row.id)?.repeat
+        ? setError("A repeating task can't hold subtasks")
+        : adder.addChild(row),
     addSibling: (row) => adder.start(row.parentId, row.id),
     move: run,
     toggle: folds.toggle,

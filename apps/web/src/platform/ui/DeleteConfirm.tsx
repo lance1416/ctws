@@ -16,6 +16,7 @@ export function DeleteConfirm({
   onCancel,
   confirm = 'Delete',
   back = 'Cancel',
+  also,
 }: {
   /** The accessible name of the dialog. */
   label: string
@@ -29,6 +30,8 @@ export function DeleteConfirm({
   confirm?: string | undefined
   /** The way out's word. "Cancel" beside "Cancel meeting" would mean its opposite. */
   back?: string | undefined
+  /** A second way to destroy, beside the first: "Delete and stop" beside "Delete this one". */
+  also?: { label: string; onConfirm: () => void } | undefined
 }) {
   const phone = usePhone()
   const cancel = useRef<HTMLButtonElement>(null)
@@ -48,6 +51,16 @@ export function DeleteConfirm({
             >
               {confirm}
             </Button>
+            {also && (
+              <Button
+                look="destructive"
+                disabled={busy}
+                onClick={also.onConfirm}
+                className="min-h-12 w-full justify-center"
+              >
+                {also.label}
+              </Button>
+            )}
             <Button
               ref={cancel}
               look="secondary"
@@ -68,6 +81,11 @@ export function DeleteConfirm({
           <Button ref={cancel} look="secondary" onClick={onCancel}>
             {back}
           </Button>
+          {also && (
+            <Button look="destructive" disabled={busy} onClick={also.onConfirm}>
+              {also.label}
+            </Button>
+          )}
           <Button look="destructive" disabled={busy} onClick={onConfirm}>
             {confirm}
           </Button>

@@ -329,3 +329,18 @@ describe('planDrop', () => {
     expect(withNeither).toBeGreaterThan(0)
   })
 })
+
+describe('planDrop under a task that holds none', () => {
+  it('refuses a drop that would make it a parent', () => {
+    const rows = [
+      { id: 'a', parentId: null, depth: 1, subtreeHeight: 1, hasChildren: false, collapsed: false },
+      { id: 'b', parentId: null, depth: 1, subtreeHeight: 1, hasChildren: false, collapsed: false },
+    ]
+    expect(
+      planDrop({ rows, draggedId: 'b', slot: 1, wantedDepth: 2, childless: new Set(['a']) }),
+    ).toEqual({ ok: false, reason: 'childless' })
+    expect(
+      planDrop({ rows, draggedId: 'b', slot: 2, wantedDepth: 2, childless: new Set(['b']) }),
+    ).toMatchObject({ ok: true, parentId: 'a' })
+  })
+})

@@ -156,6 +156,7 @@ export function moveTask(id: TaskId, position: TaskPosition): Promise<TaskRespon
   return call(api.tasks.update, { params: { id }, body: position })
 }
 
-export function deleteTask(id: TaskId): Promise<void> {
-  return call(api.tasks.remove, { params: { id } })
+/** A repeating one with `keep` is skipped and its series goes on; `stop` makes it the last. */
+export function deleteTask(id: TaskId, series: 'keep' | 'stop' = 'stop'): Promise<void> {
+  return call(api.tasks.remove, { params: { id }, query: { series } })
 }

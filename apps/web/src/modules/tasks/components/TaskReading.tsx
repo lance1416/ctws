@@ -28,6 +28,8 @@ import { useTaskActions } from '../hooks/useTaskActions'
 import { DependencyRows } from './Dependencies'
 import { Field, FIELDS } from './InspectorField'
 import { ProgressSquare } from './ProgressSquare'
+import { RepeatField } from './RepeatField'
+import { TaskMore } from './TaskMore'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { StageDot } from './StageField'
 import { StatusPicker } from './StatusPicker'
@@ -48,11 +50,14 @@ export function TaskReading({
   task,
   onEdit,
   onClose,
+  onDelete,
   act,
 }: {
   task: TaskResponse
   onEdit: () => void
   onClose: () => void
+  /** Asks before deleting it, from the "…". */
+  onDelete: () => void
   /** Opened from a list in the inspector: that list's action, under the facts. */
   act?: ReactNode
 }) {
@@ -69,6 +74,11 @@ export function TaskReading({
   const plan = useMutation({
     mutationFn: (day: string) => patchTask(task.id, { scheduledOn: day }),
     meta: { changes: ['task'], awaits: WRITE_AWAITS, ownsError: true },
+  })
+  const [repeating, setRepeating] = useState(false)
+  const stopRepeat = useMutation({
+    mutationFn: () => patchTask(task.id, { repeat: null }),
+    meta: { changes: ['task'], awaits: WRITE_AWAITS },
   })
 
   // A deadline whose day has gone says how late, in the row's words; a finished task is never
@@ -110,6 +120,12 @@ export function TaskReading({
                   <OpenFullIcon size={16} aria-hidden="true" />
                 </Link>
               )}
+              <TaskMore
+                task={task}
+                onEditRepeat={() => setRepeating(true)}
+                onStopRepeat={() => stopRepeat.mutate()}
+                onDelete={onDelete}
+              />
               <button
                 type="button"
                 onClick={onEdit}
@@ -183,6 +199,14 @@ export function TaskReading({
             </span>
           </Field>
         )}
+        <RepeatField
+          task={task}
+          parent={!!counts}
+          today={today}
+          timeZone={timeZone}
+          editing={repeating}
+          onEditing={setRepeating}
+        />
         {stage && (
           <Field icon={<StageDot />} name="Stage">
             <StageLabel name={stage.name} quiet={stage.collapsed} />

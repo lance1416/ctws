@@ -62,7 +62,7 @@ describe('TaskReading', () => {
       <QueryClientProvider client={client}>
         <RegistryProvider value={registry}>
           <MemoryRouter>
-            <TaskReading task={task} onEdit={() => {}} onClose={() => {}} />
+            <TaskReading task={task} onEdit={() => {}} onClose={() => {}} onDelete={() => {}} />
           </MemoryRouter>
         </RegistryProvider>
       </QueryClientProvider>,
@@ -79,6 +79,7 @@ describe('TaskReading', () => {
               task={{ ...task, status, dueAt: '2020-01-01T12:00:00Z' }}
               onEdit={() => {}}
               onClose={() => {}}
+              onDelete={() => {}}
             />
           </MemoryRouter>
         </RegistryProvider>
@@ -97,6 +98,7 @@ describe('TaskReading', () => {
               task={{ ...task, status: 'todo', completedAt: null, dueAt: '2020-01-01T12:00:00Z' }}
               onEdit={() => {}}
               onClose={() => {}}
+              onDelete={() => {}}
             />
           </MemoryRouter>
         </RegistryProvider>

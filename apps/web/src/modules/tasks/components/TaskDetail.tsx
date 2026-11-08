@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react'
 import { DangerAction, DangerZone } from '../../../platform/ui/DangerZone'
+import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { DetailPane } from '../../../platform/ui/DetailPane'
 import { Toast } from '../../../platform/ui/Toast'
 import { useUnsavedGuard } from '../../../platform/ui/unsavedGuard'
@@ -19,6 +20,9 @@ import { TaskReading } from './TaskReading'
 import { useDeleteTask } from './useDeleteTask'
 import { useTaskDetailForm } from './useTaskDetailForm'
 import { useInspectedOf } from '../../../shell/layout'
+import { useTimeZone } from '../../../shell/auth'
+import { ymd } from '../../../platform/time/dates'
+import { useNow } from '../../../platform/time/useNow'
 
 type Props = {
   task: TaskResponse
@@ -74,7 +78,10 @@ export function TaskDetailBody({ task, onClose, onSaved, act, closing, onDeleted
   const [said, setSaid] = useState<string | null>(null)
   const unsay = useCallback(() => setSaid(null), [])
   const edit = useTaskDetailForm(task)
-  const doomed = useDeleteTask(task, onDeleted)
+  const today = ymd(useNow(), useTimeZone())
+  const doomed = useDeleteTask(task, today, onDeleted)
+  // Asked from the reading's "…"; the edit asks from its own danger zone.
+  const [deleting, setDeleting] = useState(false)
 
   // A save in flight loses nothing, so it does not trap the person who pressed Save and then a
   // link. The save resets the form's dirty state when it lands, so the guard works again after.
@@ -146,7 +153,11 @@ export function TaskDetailBody({ task, onClose, onSaved, act, closing, onDeleted
                 message={doomed.message}
                 busy={doomed.remove.isPending}
                 onAsk={doomed.ask}
-                onConfirm={() => doomed.remove.mutate()}
+                onConfirm={() => doomed.remove.mutate(task.repeat ? 'keep' : 'stop')}
+                {...(task.repeat && {
+                  confirm: 'Delete this one',
+                  also: { label: 'Delete and stop', onConfirm: () => doomed.remove.mutate('stop') },
+                })}
               />
             </DangerZone>
           </>
@@ -154,11 +165,37 @@ export function TaskDetailBody({ task, onClose, onSaved, act, closing, onDeleted
           <TaskReading
             task={task}
             act={act}
+            onDelete={() => {
+              doomed.ask()
+              setDeleting(true)
+            }}
             onEdit={() => {
               edit.start()
               setEditing(true)
             }}
             onClose={requestClose}
+          />
+        )}
+        {deleting && (
+          <DeleteConfirm
+            label="Confirm deleting this task"
+            message={doomed.message ?? 'Delete task…'}
+            busy={doomed.message === null || doomed.remove.isPending}
+            onCancel={() => setDeleting(false)}
+            onConfirm={() => {
+              setDeleting(false)
+              doomed.remove.mutate(task.repeat ? 'keep' : 'stop')
+            }}
+            {...(task.repeat && {
+              confirm: 'Delete this one',
+              also: {
+                label: 'Delete and stop',
+                onConfirm: () => {
+                  setDeleting(false)
+                  doomed.remove.mutate('stop')
+                },
+              },
+            })}
           />
         )}
         {doomed.remove.isError && (

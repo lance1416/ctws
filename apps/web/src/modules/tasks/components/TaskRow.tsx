@@ -22,6 +22,8 @@ import { Grip } from '../../../platform/ui/Grip'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { STATUS_LABEL } from '../../../platform/ui/StatusMark'
 import { ProgressSquare } from './ProgressSquare'
+import { RepeatMark } from './RepeatEditor'
+import { useFresh } from '../logic/freshNext'
 import { StartButton, StatusButton } from './StatusControls'
 import { useNow } from '../../../platform/time/useNow'
 
@@ -88,6 +90,8 @@ export function TaskRow({
     id: row.id,
   })
   const settled = isFinished(status)
+  // The next one of a repeating task just finished, tinted for a moment where it appears.
+  const fresh = useFresh(row.id)
   const blocked = blockedLabel(blockedBy)
   // The account's zone, not the browser's: the server decides what is overdue in that zone.
   const timeZone = useTimeZone()
@@ -129,7 +133,8 @@ export function TaskRow({
         // A selected row wears the select layer plus an ink edge: a layer alone would be hard to
         // tell from whatever the pointer happens to be over.
         selected ? 'bg-select shadow-[inset_2px_0_0_0_var(--color-ink)]' : ''
-      }`}
+      } ${fresh ? 'bg-select transition-colors duration-500' : ''}`}
+      data-fresh={fresh || undefined}
     >
       {/* The focus carrier and drag handle, in the row's left gutter. Only the pointer sensor is
           registered, so `listeners` is just onPointerDown and our own onKeyDown owns the keys. */}
@@ -195,6 +200,11 @@ export function TaskRow({
             } ${status === 'cancelled' ? 'line-through' : ''}`}
           >
             {title}
+            {task?.repeat && (
+              <span className="ml-1.5 inline-flex align-[-1px]">
+                <RepeatMark repeat={task.repeat} today={today} />
+              </span>
+            )}
           </span>
           {due && (
             <span className={TREE_COL.dueUnder}>
@@ -279,16 +289,19 @@ export function TaskRow({
           title={title}
           onClick={() => on.setStatus(toggleStartTarget(status))}
         />
-        {/* The pointer's way to add a subtask; the keyboard has Alt+Enter. */}
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={`Add a subtask to “${title}”`}
-          onClick={on.addChild}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:text-ink"
-        >
-          <NewIcon size={16} />
-        </button>
+        {/* The pointer's way to add a subtask; the keyboard has Alt+Enter. A repeating task holds
+            none. */}
+        {!task?.repeat && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`Add a subtask to “${title}”`}
+            onClick={on.addChild}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:text-ink"
+          >
+            <NewIcon size={16} />
+          </button>
+        )}
       </span>
     </li>
   )
