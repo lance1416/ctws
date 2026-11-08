@@ -7,6 +7,7 @@ import { NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { resourceKeys, type ResourceOwner } from './api'
 import { ResourceIcon } from './ResourceIcon'
+import { typedUrl } from './ResourceForm'
 
 /**
  * Hang an address on a thing: a "+" that opens a small float, as the capture box is drawn. `verb`
@@ -40,7 +41,7 @@ export function ResourceAdd({
   const address = useRef<HTMLInputElement>(null)
   const failure = useId()
   const save = useMutation({
-    mutationFn: () => write({ url: url.trim(), name: name.trim() || null }),
+    mutationFn: (followed: string) => write({ url: followed, name: name.trim() || null }),
     // A resource is its owner's: what reads the owner (its timeline) reads it too.
     meta: { changes: [owner.type], awaits: [resourceKeys.of(owner)], ownsError: true },
     onSuccess: () => {
@@ -61,17 +62,18 @@ export function ResourceAdd({
     return () => document.removeEventListener('mousedown', onDown)
   }, [open])
   const typed = url.trim()
-  const recognised = /^https?:\/\/\S+$/i.test(typed) ? resourceLook(typed) : null
+  const followed = typedUrl(typed)
+  const recognised = followed ? resourceLook(followed) : null
   // Said as soon as what is typed cannot become a web address, not when Pin is pressed:
-  // "javascript:", "ftp://", and "example.com" without its scheme are not followed.
+  // "javascript:" and "ftp://" are not followed; "example.com" is, as https.
   const refused =
-    typed !== '' &&
-    !recognised &&
+    /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(typed) &&
+    !/^https?:\/\//i.test(typed) &&
     !['https://', 'http://'].some((scheme) => scheme.startsWith(typed.toLowerCase()))
   const why = useId()
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (recognised) save.mutate()
+    if (followed) save.mutate(followed)
   }
   return (
     <div
@@ -116,7 +118,7 @@ export function ResourceAdd({
           />
           {refused && (
             <p id={why} className="-mt-1 text-meta text-stop-t">
-              Use an address that starts with https://
+              Use a web address, like github.com/acme.
             </p>
           )}
           <input
@@ -132,7 +134,7 @@ export function ResourceAdd({
                 data-recognised
                 className="flex min-w-0 items-center gap-1.5 text-meta text-muted"
               >
-                <ResourceIcon url={url.trim()} />
+                <ResourceIcon url={followed ?? ''} />
                 <span className="truncate">{recognised.source || recognised.label}</span>
               </span>
             )}

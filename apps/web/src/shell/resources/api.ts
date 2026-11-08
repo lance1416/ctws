@@ -72,3 +72,36 @@ export async function pinOnProject(
   const digit = freeDigit(theirs)
   return digit === null ? null : pinResource(owner, resource, digit)
 }
+
+/** A resource's address or name changed, or its pin. */
+export const updateResource = (
+  id: ResourceResponse['id'],
+  body: { url?: string; name?: string | null; pinnedRank?: number | null },
+) => call(api.resources.update, { params: { id }, body })
+
+/** Puts a resource just before `beforeId`, or just after `afterId`, among its owner's. */
+export const moveResource = (
+  id: ResourceResponse['id'],
+  to: { beforeId: ResourceResponse['id'] } | { afterId: ResourceResponse['id'] },
+) => call(api.resources.update, { params: { id }, body: to })
+
+/** Takes the resource off its owner; the page it points at is not touched. */
+export const removeResource = (id: ResourceResponse['id']) =>
+  call(api.resources.remove, { params: { id } })
+
+/**
+ * Where an address points, as a row says it under its name: the host and the path, without the
+ * scheme, a leading "www.", the query or a last slash. "github.com/acme/atlas".
+ */
+export function hostPath(url: string): string {
+  try {
+    const u = new URL(url)
+    const path = u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '')
+    return `${u.host.replace(/^www\./, '')}${decodeURI(path)}`
+  } catch {
+    return url
+  }
+}
+
+/** What a row of the Resources block is called: its own name, else where it points. */
+export const rowName = (r: Pick<ResourceResponse, 'name' | 'url'>) => r.name ?? hostPath(r.url)

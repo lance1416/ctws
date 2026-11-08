@@ -87,6 +87,7 @@ function DeskPerson({ person }: { person: PersonResponse }) {
     // theirs to recommend.
     creatorFor: (kind) => registry.creates.find((c) => c.kind === kind) ?? null,
     sayAdd: true,
+    resources: { title: person.name, projectId: null },
   })
   const profiled = hasProfile(person)
   // As many columns as the blocks' own width holds, three at most, empty blocks counted too. Still

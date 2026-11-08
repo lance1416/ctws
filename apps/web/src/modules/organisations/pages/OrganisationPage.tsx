@@ -14,6 +14,7 @@ import {
 } from '../../../platform/ui/icons'
 import { NewContext } from '../../../shell/creates'
 import { useRegistry } from '../../../shell/registry'
+import { ResourcesBlock } from '../../../shell/resources'
 import { Timeline } from '../../../shell/timeline'
 import { OrganisationMark } from '../components/OrganisationMark'
 import { ProjectNamed, StageOf } from '../components/Standing'
@@ -55,7 +56,12 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
       >
         {profiled && <Profile organisation={o} />}
         {/* On the page's ground, as a person's is: a timeline is no block. */}
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col gap-4">
+          <ResourcesBlock
+            owner={{ type: 'organisation', id: o.id }}
+            title={o.name}
+            projectId={null}
+          />
           <Timeline of={{ type: 'organisation', id: o.id }} filters logs />
         </div>
       </div>

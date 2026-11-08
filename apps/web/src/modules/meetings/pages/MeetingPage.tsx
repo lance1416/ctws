@@ -57,6 +57,17 @@ export function MeetingPage({
     linkedRows: registry.personLinked,
     creatorFor: (kind) => registry.creates.find((c) => c.kind === kind) ?? null,
     sayAdd: true,
+    resources: {
+      title: m.title,
+      projectId: m.projectId,
+      // A series' resources are on every one of its meetings.
+      note: m.rrule && (
+        <p className="flex gap-1.5 px-1 text-meta text-muted">
+          <RepeatIcon size={12} aria-hidden="true" className="mt-[0.2em] shrink-0" />
+          {`${m.title} repeats. These show on every meeting in the series; the join link stays in the meeting itself.`}
+        </p>
+      ),
+    },
   })
   // The notes, the earlier ones and the linked tasks decide the column's shape: it waits for all
   // of them, one bar. Read here, so the blocks find them in when they are drawn.

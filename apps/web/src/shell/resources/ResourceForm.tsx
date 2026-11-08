@@ -1,0 +1,128 @@
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { Button } from '../../platform/ui/Button'
+import { textbox } from '../../platform/ui/formStyles'
+import { AlertIcon } from '../../platform/ui/icons'
+
+/**
+ * What was typed as the address to follow, as the server will keep it: one without a scheme is
+ * https ("github.com/acme" is meant as a web address); another scheme than http(s) is none.
+ */
+export function typedUrl(text: string): string | null {
+  const t = text.trim()
+  if (t === '') return null
+  let url = t
+  if (!/^https?:\/\//i.test(t)) {
+    // "mailto:", "javascript:"; "localhost:3000" is a host and its port, not a scheme.
+    if (/^[a-z][a-z0-9+.-]*:(?!\d)/i.test(t)) return null
+    url = `https://${t.replace(/^\/\//, '')}`
+  }
+  try {
+    const host = new URL(url).hostname
+    return host.includes('.') || host === 'localhost' ? url : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The two fields of a resource, opened in its block: to add one at the top, or to change one in
+ * its row. The name is the page's own when left empty.
+ */
+export function ResourceForm({
+  label,
+  verb,
+  url: givenUrl = '',
+  name: givenName = '',
+  busy,
+  failed,
+  notice,
+  onTyped,
+  onSave,
+  onCancel,
+}: {
+  /** The form's name, for a reader: "Add a resource", "Edit Repository". */
+  label: string
+  verb: 'Add' | 'Save'
+  url?: string
+  name?: string
+  busy: boolean
+  /** Why the last save was not taken, said under the fields. */
+  failed: string | null
+  /** A word under the fields that is not a failure: that the address is already there. */
+  notice?: ReactNode
+  /** Anything typed: what was said about the last try no longer holds. */
+  onTyped?: () => void
+  onSave: (resource: { url: string; name: string | null }) => void
+  onCancel: () => void
+}) {
+  const [url, setUrl] = useState(givenUrl)
+  const [name, setName] = useState(givenName)
+  const [refused, setRefused] = useState(false)
+  const why = useId()
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const followed = typedUrl(url)
+    if (!followed) return setRefused(true)
+    onSave({ url: followed, name: name.trim() || null })
+  }
+  const said = refused ? 'Use a web address, like github.com/acme.' : failed
+  return (
+    <form
+      aria-label={label}
+      onSubmit={submit}
+      noValidate
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.preventDefault()
+        e.stopPropagation()
+        onCancel()
+      }}
+      className="flex flex-col gap-2 px-3 py-2.5"
+    >
+      <input
+        autoFocus
+        type="url"
+        inputMode="url"
+        value={url}
+        onChange={(e) => {
+          setUrl(e.target.value)
+          setRefused(false)
+          onTyped?.()
+        }}
+        placeholder="Paste a link"
+        aria-label="Address"
+        aria-invalid={said ? true : undefined}
+        aria-describedby={said || notice ? why : undefined}
+        className={`w-full bg-panel ${textbox}`}
+      />
+      <div className="flex items-center gap-2">
+        <input
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+            onTyped?.()
+          }}
+          placeholder="Name (optional)"
+          aria-label="Name (optional)"
+          className={`min-w-0 flex-1 bg-panel ${textbox}`}
+        />
+        <Button look="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button look="primary" type="submit" disabled={busy || url.trim() === ''}>
+          {verb}
+        </Button>
+      </div>
+      {(said || notice) && (
+        <p
+          id={why}
+          role={said ? 'alert' : 'status'}
+          className={`flex items-start gap-1.5 text-meta ${said ? 'text-stop-t' : 'text-warn-t'}`}
+        >
+          <AlertIcon size={12} aria-hidden="true" className="mt-[0.2em] shrink-0" />
+          <span>{said ?? notice}</span>
+        </p>
+      )}
+    </form>
+  )
+}

@@ -176,11 +176,12 @@ test('the edit is the reading, in place: the same rows, each its control', async
   const dialog = page.getByRole('dialog', { name: 'Task details' })
   const names = () => dialog.locator('dl > dt').allTextContents()
   const read = await names()
-  expect(read).toEqual(['Status', 'Planned', 'Due'])
+  // Repeat is always there, greyed with its reason when it cannot be set.
+  expect(read).toEqual(['Status', 'Planned', 'Due', 'Repeat'])
 
   // Edit turns the rows into their controls where they stand, the title too.
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
-  expect((await names()).slice(0, 3)).toEqual(read)
+  expect((await names()).slice(0, 3)).toEqual(read.slice(0, 3))
   await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue('原地编辑')
   await expect(dialog.getByRole('radiogroup', { name: 'Status' })).toBeVisible()
   // The date fields keep a name a screen reader says, though the row already shows it.
@@ -476,18 +477,19 @@ test('the task in the inspector: where it sits, its fields a line each, its reso
   // The project's square, then the path down to it.
   await expect(dialog.locator('[data-detail-path]')).toHaveText('Job hunt / Amazon / SDE II')
   await expect(dialog.locator('[data-detail-title]')).toHaveText('Prepare the system design round')
-  // Only the fields it has a value for: no plan and no deadline, no lines for them.
-  await expect(dialog.locator('dt')).toHaveText(['Status'])
+  // Only the fields it has a value for: no plan and no deadline, no lines for them. Repeat is
+  // always there, greyed, so it is seen to exist.
+  await expect(dialog.locator('dt')).toHaveText(['Status', 'Repeat'])
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
 
-  // A resource, named, with where it is from.
+  // A resource, named, with where it points.
   await dialog.getByRole('button', { name: 'Add a resource' }).click()
   const form = page.getByRole('form', { name: 'Add a resource' })
   await form.getByLabel('Address').fill('https://docs.google.com/document/d/prep/edit')
   await form.getByLabel('Name (optional)').fill('System design prep')
   await form.getByRole('button', { name: 'Add' }).click()
-  const resource = dialog.locator('[data-resource]')
-  await expect(resource).toHaveText('System design prepGoogle Doc')
+  const resource = dialog.locator('[data-resource-link]')
+  await expect(resource).toHaveText('System design prepdocs.google.com/document/d/prep/edit')
   await expect(resource).toHaveAttribute('href', 'https://docs.google.com/document/d/prep/edit')
 
   // Its timeline, newest first, in the module's words.
@@ -499,7 +501,7 @@ test('the task in the inspector: where it sits, its fields a line each, its reso
 
   // A parent: no plan of its own, and a status that is its children's.
   await openTaskPane(page, pid, 'SDE II', false)
-  await expect(dialog.locator('dt')).toHaveText(['Status'])
+  await expect(dialog.locator('dt')).toHaveText(['Status', 'Repeat'])
   await expect(dialog.getByRole('button', { name: /^Status:/ })).toHaveCount(0)
   // In progress, because the task under it was started above: said, not offered to change.
   await expect(dialog.locator('dd').first()).toHaveText('In progress')

@@ -42,6 +42,7 @@ export function ProjectLinked({
   const { blocks: nodes, picker } = useKindBlocks({
     of: { type: 'project', id: projectId },
     ...(name ? { ofName: name } : {}),
+    resources: { title: name ?? '', projectId },
     kinds,
     owned,
     // A project's messages are the ones awaiting a reply.

@@ -17,7 +17,7 @@ import { EditIcon, FlagIcon, OpenFullIcon, PLACE_ICON } from '../../../platform/
 import { useTimeZone } from '../../../shell/auth'
 import { LinkedChips } from '../../../shell/links'
 import { ProjectSquare } from '../../../shell/projects'
-import { Resources } from '../../../shell/resources'
+import { ResourcesBlock } from '../../../shell/resources'
 import { Timeline } from '../../../shell/timeline'
 import { patchTask } from '../api'
 import { openHref } from '../logic/crumb'
@@ -233,7 +233,7 @@ export function TaskReading({
         </div>
       )}
 
-      <Resources
+      <ResourcesBlock
         owner={{ type: 'task', id: task.id }}
         title={task.title}
         projectId={task.projectId}

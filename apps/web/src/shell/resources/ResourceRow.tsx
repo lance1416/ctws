@@ -1,0 +1,214 @@
+import type { ResourceResponse } from '@ctws/contracts'
+import { useSortable } from '@dnd-kit/sortable'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { ICON_BUTTON, KEY } from '../../platform/ui/buttonStyles'
+import { Grip } from '../../platform/ui/Grip'
+import {
+  EditIcon,
+  MoreIcon,
+  OpenLinkIcon,
+  PinIcon,
+  RemoveIcon,
+  UnpinIcon,
+} from '../../platform/ui/icons'
+import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
+import { followable, hostPath, rowName } from './api'
+import { ResourceIcon } from './ResourceIcon'
+
+const NINE = 'Nine are pinned, one for each digit'
+
+/**
+ * One resource: its service in a tile, its name, and where it points under it; a project's
+ * pinned one shows its digit, an unpinned one offers Pin on hover. The grip and the "…" show on
+ * hover or focus. The link itself takes the keys: Enter opens it, P pins it, Alt and an arrow
+ * move it.
+ */
+export function ResourceRow({
+  resource: r,
+  hit = false,
+  lifted = false,
+  pins,
+  pinFull,
+  onFollow,
+  onOpen,
+  onPin,
+  onEdit,
+  onDelete,
+  onStep,
+}: {
+  resource: ResourceResponse
+  /** It is the one an address just added already was. */
+  hit?: boolean
+  /** It is being dragged: its place shows as a dashed slot. */
+  lifted?: boolean
+  /** It belongs to a project, whose resources pin to its head. */
+  pins: boolean
+  /** All nine digits are taken. */
+  pinFull: boolean
+  onFollow: () => void
+  onOpen: () => void
+  onPin: () => void
+  onEdit: () => void
+  onDelete: () => void
+  onStep: (step: -1 | 1) => void
+}) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition } =
+    useSortable({ id: r.id })
+  const name = rowName(r)
+  const pinned = r.pinnedRank !== null
+  return (
+    <li
+      ref={setNodeRef}
+      data-resource={r.id}
+      {...(hit ? { 'data-hit': '' } : {})}
+      style={{
+        transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
+        transition,
+      }}
+      className={`group relative flex min-h-15 items-center gap-2.5 py-2.5 pr-2 pl-5 has-[[data-resource-link]:focus-visible]:outline-2 has-[[data-resource-link]:focus-visible]:-outline-offset-2 has-[[data-resource-link]:focus-visible]:outline-task ${
+        lifted
+          ? 'border border-dashed border-line-strong *:invisible'
+          : `border-b border-line last:border-b-0 ${hit ? 'bg-warn-bg' : 'hover:bg-hover'}`
+      }`}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        {...attributes}
+        {...listeners}
+        aria-label={`Move ${name}`}
+        className="absolute top-1/2 left-1 flex h-8 w-3 -translate-y-1/2 cursor-grab touch-none items-center justify-center text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 max-lg:hidden"
+      >
+        <Grip />
+      </button>
+      <a
+        href={followable(r.url)}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-resource-link
+        onClick={onFollow}
+        onKeyDown={(e) => {
+          if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            e.preventDefault()
+            onStep(e.key === 'ArrowUp' ? -1 : 1)
+            // The row is put in its new place; the link keeps its focus there.
+            const link = e.currentTarget
+            requestAnimationFrame(() => link.focus())
+            return
+          }
+          if (pins && !e.altKey && !e.metaKey && !e.ctrlKey && e.key.toLowerCase() === 'p') {
+            e.preventDefault()
+            e.stopPropagation()
+            if (pinned || !pinFull) onPin()
+          }
+        }}
+        className="flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none"
+      >
+        <ResourceFace resource={r} />
+      </a>
+      {pins &&
+        (pinned ? (
+          <span
+            role="img"
+            aria-label={`Pinned to the header, key ${r.pinnedRank}`}
+            title={`Pinned to the header. Press ${r.pinnedRank} on the project to open it.`}
+            className="flex shrink-0 items-center gap-1.5 text-muted"
+          >
+            <PinIcon size={14} aria-hidden="true" />
+            <span aria-hidden="true" className={`${KEY} max-lg:hidden`}>
+              {r.pinnedRank}
+            </span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={onPin}
+            disabled={pinFull}
+            aria-label={`Pin ${name} to the header`}
+            title={pinFull ? NINE : `Pin ${name} to the header`}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-control px-1.5 text-meta text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-band hover:text-ink focus-visible:opacity-100 disabled:opacity-0 max-lg:hidden"
+          >
+            <PinIcon size={14} aria-hidden="true" />
+            Pin
+          </button>
+        ))}
+      <DropdownMenu.Root modal={false}>
+        <DropdownMenu.Trigger
+          aria-label={`More for ${name}`}
+          title="More"
+          className={`${ICON_BUTTON} opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 max-lg:opacity-100`}
+        >
+          <MoreIcon size={16} aria-hidden="true" />
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Portal>
+          <DropdownMenu.Content align="end" sideOffset={4} className={`${MENU_SURFACE} min-w-56`}>
+            <DropdownMenu.Item onSelect={onOpen} className={MENU_ITEM}>
+              <OpenLinkIcon size={14} aria-hidden="true" className="text-muted" />
+              <span className="flex-1">Open</span>
+              <kbd className={`${KEY} max-lg:hidden`}>Enter</kbd>
+            </DropdownMenu.Item>
+            {pins && (
+              <DropdownMenu.Item
+                onSelect={onPin}
+                disabled={!pinned && pinFull}
+                className={`${MENU_ITEM} data-[disabled]:opacity-50`}
+              >
+                {pinned ? (
+                  <UnpinIcon size={14} aria-hidden="true" className="text-muted" />
+                ) : (
+                  <PinIcon size={14} aria-hidden="true" className="text-muted" />
+                )}
+                <span className="flex-1">
+                  {pinned ? 'Unpin from the header' : 'Pin to the header'}
+                </span>
+                <kbd className={`${KEY} max-lg:hidden`}>P</kbd>
+              </DropdownMenu.Item>
+            )}
+            <DropdownMenu.Item onSelect={onEdit} className={MENU_ITEM}>
+              <EditIcon size={14} aria-hidden="true" className="text-muted" />
+              Edit
+            </DropdownMenu.Item>
+            <DropdownMenu.Item
+              onSelect={onDelete}
+              className={MENU_ITEM.replace('text-ink', 'text-stop-t')}
+            >
+              <RemoveIcon size={14} aria-hidden="true" />
+              Delete…
+            </DropdownMenu.Item>
+          </DropdownMenu.Content>
+        </DropdownMenu.Portal>
+      </DropdownMenu.Root>
+    </li>
+  )
+}
+
+/** A resource as a row shows it: its service in a tile, its name, and where it points. */
+function ResourceFace({ resource: r }: { resource: ResourceResponse }) {
+  return (
+    <>
+      <span className="grid size-7 shrink-0 place-items-center rounded-control bg-band">
+        <ResourceIcon url={r.url} />
+      </span>
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-ui text-ink">{rowName(r)}</span>
+        <span className="truncate text-meta text-muted">{hostPath(r.url)}</span>
+      </span>
+    </>
+  )
+}
+
+/** The row in the drag's hand: lifted off the list, a little turned. */
+export function LiftedResource({ resource: r }: { resource: ResourceResponse }) {
+  return (
+    <div className="flex min-h-15 -rotate-1 items-center gap-2.5 rounded-control bg-float py-2.5 pr-3 pl-5 shadow-float">
+      <ResourceFace resource={r} />
+      <span aria-hidden="true" className="flex-1" />
+      {r.pinnedRank !== null && (
+        <span className="flex shrink-0 items-center gap-1.5 text-muted">
+          <PinIcon size={14} aria-hidden="true" />
+          <span className={KEY}>{r.pinnedRank}</span>
+        </span>
+      )}
+    </div>
+  )
+}

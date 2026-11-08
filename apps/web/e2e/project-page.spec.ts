@@ -107,16 +107,17 @@ test('a pinned resource is a chip with its digit, and the digit opens it', async
     return form
   }
   // An address that cannot be followed is refused, and the field says why as it is typed; a
-  // scheme still being typed is not.
-  const refused = await pin('example.com')
-  const why = refused.getByText('Use an address that starts with https://')
+  // scheme still being typed is not, nor an address without one, which is taken as https.
+  const refused = await pin('javascript:alert(1)')
+  const why = refused.getByText('Use a web address, like github.com/acme.')
   await expect(why).toBeVisible()
   await expect(refused.getByLabel('Address')).toHaveAttribute('aria-invalid', 'true')
   await expect(refused.getByRole('button', { name: 'Pin' })).toBeDisabled()
-  await refused.getByLabel('Address').fill('javascript:alert(1)')
-  await expect(why).toBeVisible()
   await refused.getByLabel('Address').fill('http')
   await expect(why).toHaveCount(0)
+  await refused.getByLabel('Address').fill('example.com')
+  await expect(why).toHaveCount(0)
+  await expect(refused.getByRole('button', { name: 'Pin' })).toBeEnabled()
   await refused.getByLabel('Address').press('Escape')
 
   const first = await pin('https://docs.google.com/document/d/abc/edit', 'CV master')

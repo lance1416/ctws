@@ -36,6 +36,7 @@ import {
   CornerUpLeft,
   Database,
   Ellipsis,
+  ExternalLink,
   FileCode,
   FileText,
   Flag,
@@ -69,6 +70,7 @@ import {
   Pencil,
   Phone,
   Pin,
+  PinOff,
   Plus,
   Repeat,
   RotateCcwClock,
@@ -153,7 +155,7 @@ export const RESOURCE_ICON = {
   'google-drive': FolderOpen,
   overleaf: FileCode,
   figma: FileText,
-  web: Link,
+  web: Globe,
 } as const satisfies Record<string, IconComponent>
 export const CloseIcon = X
 /** Editing what is being read, in place. */
@@ -175,6 +177,10 @@ export const FORMAT_ICON = {
 } as const satisfies Record<string, IconComponent>
 /** A note pinned to the top of the list: one switch, on and off. */
 export const PinIcon = Pin
+/** Taking a resource out of its project's head. */
+export const UnpinIcon = PinOff
+/** Following an outside address, in a new tab. */
+export const OpenLinkIcon = ExternalLink
 /** Find's places: the one before, the next. */
 export const FindPreviousIcon = ChevronUp
 export const FindNextIcon = ChevronDown

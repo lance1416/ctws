@@ -1,0 +1,307 @@
+import type { ResourceResponse } from '@ctws/contracts'
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
+import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
+import { problemText } from '../../platform/http/api'
+import { refusalText } from '../../platform/http/retry'
+import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
+import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
+import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
+import { useUndo } from '../../platform/ui/undo'
+import { DRAG_INSTRUCTIONS, dragAnnouncements, movedWords } from '../../platform/ui/dragWords'
+import { LinkIcon, NewIcon } from '../../platform/ui/icons'
+import {
+  addResource,
+  followable,
+  freeDigit,
+  moveResource,
+  removeResource,
+  resourceKeys,
+  resourcesQuery,
+  rowName,
+  updateResource,
+  type ResourceOwner,
+} from './api'
+import { useGoOut } from './away'
+import { moveRow } from './order'
+import { ResourceForm } from './ResourceForm'
+import { LiftedResource, ResourceRow } from './ResourceRow'
+
+type Resource = ResourceResponse
+type MoveTo = Parameters<typeof moveResource>[1]
+const BADGE = { icon: LinkIcon, tint: 'bg-project-bg text-project-t' }
+
+/**
+ * A thing's Resources: the outside pages it carries, each opened in a new tab. Added at the top,
+ * changed in its row, put in order by drag or by Alt and an arrow; a project's can be pinned to
+ * its head. `note` is said under the block.
+ */
+export function ResourcesBlock({
+  owner,
+  title,
+  projectId,
+  note,
+}: {
+  owner: ResourceOwner
+  /** What the owner is called, for "Back from" on a task's or a project's. */
+  title: string
+  projectId: string | null
+  note?: ReactNode
+}) {
+  const qc = useQueryClient()
+  const key = resourceKeys.of(owner)
+  const all = useQuery(resourcesQuery(owner))
+  const goOut = useGoOut()
+  const rows = all.data ?? []
+  const pins = owner.type === 'project'
+  const [adding, setAdding] = useState(false)
+  // The row an address already sits in, tinted until the next thing typed.
+  const [hit, setHit] = useState<Resource | null>(null)
+  const [editing, setEditing] = useState<Resource['id'] | null>(null)
+  const [deleting, setDeleting] = useState<Resource | null>(null)
+  const [dragged, setDragged] = useState<Resource['id'] | null>(null)
+  // Said to a reader after a move by key: a drag says its own.
+  const [said, setSaid] = useState('')
+
+  const add = useMutation({
+    mutationFn: (r: { url: string; name: string | null }) => addResource(owner, r),
+    // A resource is its owner's: what reads the owner (its timeline) reads it too.
+    meta: { changes: [owner.type], awaits: [key], ownsError: true },
+    onSuccess: ({ data, existing }) => {
+      if (existing) return setHit(data)
+      setAdding(false)
+    },
+  })
+  const edit = useMutation({
+    mutationFn: ({ id, ...body }: { id: Resource['id']; url: string; name: string | null }) =>
+      updateResource(id, body),
+    // A resource is its owner's: what reads the owner (its timeline) reads it too.
+    meta: { changes: [owner.type], awaits: [key], ownsError: true },
+    onSuccess: () => setEditing(null),
+  })
+  const pin = useMutation({
+    mutationFn: ({ id, digit }: { id: Resource['id']; digit: number | null }) =>
+      updateResource(id, { pinnedRank: digit }),
+    meta: { changes: [owner.type], awaits: [key, resourceKeys.pinned], ownsError: true },
+  })
+  const remove = useMutation({
+    mutationFn: (id: Resource['id']) => removeResource(id),
+    meta: { changes: [owner.type], awaits: [key, resourceKeys.pinned], ownsError: true },
+    onSuccess: () => setDeleting(null),
+  })
+  const say = useUndo()
+  const move = useMutation({
+    mutationFn: ({ id, body }: { id: Resource['id']; body: MoveTo; next: Resource[] }) =>
+      moveResource(id, body),
+    onMutate: async ({ next }) => {
+      await qc.cancelQueries({ queryKey: key })
+      const previous = qc.getQueryData<Resource[]>(key)
+      qc.setQueryData(key, next)
+      return { previous }
+    },
+    // Back as the server has it, and the foot offers it again; a move is not undone, only made.
+    onError: (e, vars, context) => {
+      if (context?.previous) qc.setQueryData(key, context.previous)
+      say.failed(() => move.mutate(vars), refusalText(e))
+    },
+    meta: { changes: [owner.type], awaits: [key, resourceKeys.pinned], ownsError: true },
+  })
+
+  /** Moves the row at `from` to `to`, the list first; true when it moved. */
+  const reorder = (from: number, to: number) => {
+    const moved = moveRow(rows, from, to)
+    if (!moved) return false
+    // Offline, the row is not moved first and put back: the foot says why.
+    if (isOffline()) {
+      say.failed(() => {}, OFFLINE_WHY)
+      return false
+    }
+    move.mutate({ id: rows[from]!.id, body: moved.body, next: moved.rows })
+    return true
+  }
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  const indexOf = (id: string) => rows.findIndex((r) => r.id === id)
+  const placeAt = (i: number) => (i < 0 ? null : { in: null, at: i + 1, of: rows.length })
+  const announcements = dragAnnouncements({
+    name: (id) => {
+      const r = rows.find((x) => x.id === id)
+      return r ? rowName(r) : ''
+    },
+    from: (id) => placeAt(indexOf(id)),
+    placeOf: (_, over) => placeAt(indexOf(over)),
+  })
+
+  const open = (r: Resource) => {
+    const url = followable(r.url)
+    if (!url) return
+    away(r)
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+  // A task's resource is asked about when the tab is come back to; so is a project's, as its head
+  // pins are. Other things' are only opened.
+  const away = (r: Resource) => {
+    if (owner.type !== 'task' && owner.type !== 'project') return
+    goOut({ url: r.url, name: rowName(r), from: { ...owner, title, projectId } })
+  }
+  const togglePin = (r: Resource) => {
+    if (!pins) return
+    if (r.pinnedRank !== null) return pin.mutate({ id: r.id, digit: null })
+    const digit = freeDigit(rows)
+    if (digit !== null) pin.mutate({ id: r.id, digit })
+  }
+  const full = freeDigit(rows) === null
+  const failure = (e: unknown, what: string) =>
+    problemText(e) ?? `Couldn’t ${what} it. What you typed is still here.`
+
+  const shown = (
+    <>
+      {adding && (
+        <div className="border-b border-line">
+          <ResourceForm
+            label="Add a resource"
+            verb="Add"
+            busy={add.isPending}
+            failed={add.isError ? failure(add.error, 'add') : null}
+            notice={hit ? `Already in Resources as "${rowName(hit)}".` : undefined}
+            onTyped={() => setHit(null)}
+            onSave={(r) => add.mutate(r)}
+            onCancel={() => {
+              setAdding(false)
+              setHit(null)
+              add.reset()
+            }}
+          />
+        </div>
+      )}
+      {all.isPending ? (
+        <SkeletonRows rows={2} />
+      ) : all.isError ? (
+        <BlockFailed what="resources" onRetry={() => void all.refetch()} />
+      ) : (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          accessibility={{ announcements, screenReaderInstructions: DRAG_INSTRUCTIONS }}
+          onDragStart={({ active }) => setDragged(String(active.id) as Resource['id'])}
+          onDragCancel={() => setDragged(null)}
+          onDragEnd={({ active, over }) => {
+            setDragged(null)
+            if (over) reorder(indexOf(String(active.id)), indexOf(String(over.id)))
+          }}
+        >
+          <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
+            <ul aria-label="Resources" className="flex flex-col">
+              {rows.map((r, i) =>
+                editing === r.id ? (
+                  <li key={r.id} className="border-b border-line last:border-b-0">
+                    <ResourceForm
+                      label={`Edit ${rowName(r)}`}
+                      verb="Save"
+                      url={r.url}
+                      name={r.name ?? ''}
+                      busy={edit.isPending}
+                      failed={edit.isError ? failure(edit.error, 'save') : null}
+                      onSave={(body) => edit.mutate({ id: r.id, ...body })}
+                      onCancel={() => {
+                        setEditing(null)
+                        edit.reset()
+                      }}
+                    />
+                  </li>
+                ) : (
+                  <ResourceRow
+                    key={r.id}
+                    resource={r}
+                    hit={hit?.id === r.id}
+                    lifted={dragged === r.id}
+                    pins={pins}
+                    pinFull={full}
+                    onFollow={() => away(r)}
+                    onOpen={() => open(r)}
+                    onPin={() => togglePin(r)}
+                    onEdit={() => setEditing(r.id)}
+                    onDelete={() => setDeleting(r)}
+                    onStep={(step) => {
+                      if (reorder(i, i + step))
+                        setSaid(
+                          movedWords(rowName(r), { in: null, at: i + step + 1, of: rows.length }),
+                        )
+                    }}
+                  />
+                ),
+              )}
+            </ul>
+          </SortableContext>
+          <DragOverlay>
+            {dragged && rows.some((r) => r.id === dragged) ? (
+              <LiftedResource resource={rows.find((r) => r.id === dragged)!} />
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      )}
+      {(pin.isError || remove.isError) && (
+        <p role="alert" className="border-t border-line px-3 py-2 text-meta text-stop-t">
+          {problemText(pin.error ?? remove.error) ?? 'Couldn’t save that. Try again.'}
+        </p>
+      )}
+      <p aria-live="polite" className="sr-only">
+        {said}
+      </p>
+    </>
+  )
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <Block
+        badge={BADGE}
+        title="Resources"
+        count={all.isSuccess ? rows.length : undefined}
+        empty={all.isSuccess && rows.length === 0 && !adding ? 'None yet' : null}
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              setAdding(true)
+              setHit(null)
+            }}
+            aria-label="Add a resource"
+            title="Add a resource"
+            className={ICON_BUTTON}
+          >
+            <NewIcon size={16} aria-hidden="true" />
+          </button>
+        }
+      >
+        {shown}
+      </Block>
+      {note}
+      {deleting && (
+        <DeleteConfirm
+          label="Confirm deleting this resource"
+          message={`Delete ${rowName(deleting)}? Only the link goes; the document itself stays.`}
+          confirm={`Delete ${rowName(deleting)}`}
+          busy={remove.isPending}
+          onConfirm={() => remove.mutate(deleting.id)}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+    </div>
+  )
+}

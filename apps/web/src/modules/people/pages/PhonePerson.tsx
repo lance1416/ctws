@@ -55,6 +55,7 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
     linkedRows: registry.personLinked,
     creatorFor: (kind) => registry.creates.find((c) => c.kind === kind) ?? null,
     sayAdd: true,
+    resources: { title: person.name, projectId: null },
   })
   const working = person.roles.filter((r) => r.to === null)
   const before = person.roles.filter((r) => r.to !== null)

@@ -1,4 +1,5 @@
 import type { LinkCandidate, ObjectType } from '@ctws/contracts'
+import { useQuery } from '@tanstack/react-query'
 import { useContext, useState, type ComponentType, type ReactNode } from 'react'
 import { Avatar } from '../../platform/ui/Avatar'
 import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -17,6 +18,8 @@ import { LinkedRow } from './LinkedRow'
 import { linkedListOf } from '../inspector/LinkedList'
 import { AllInInspector, atOf, OpensBeside, type ListAct } from '../inspector/narrow'
 import { type Item, useLinked } from './useLinked'
+import { resourcesQuery } from '../resources/api'
+import { ResourcesBlock } from '../resources/ResourcesBlock'
 
 /** "an organisation", "a note": one of a kind, as a button's name says it. */
 const aOne = (kind: ObjectType) => {
@@ -93,6 +96,7 @@ export function useKindBlocks({
   sayAdd = false,
   makesFor = () => undefined,
   ofName,
+  resources,
 }: {
   of: { type: ObjectType; id: string }
   kinds: readonly ObjectType[]
@@ -110,6 +114,11 @@ export function useKindBlocks({
   makesFor?: (kind: ObjectType) => Makes | undefined
   /** The subject's name, for what its blocks offer on a thing's own page: "Remove from Job hunt". */
   ofName?: string
+  /**
+   * The subject's Resources block among its blocks, full or empty as they are: with what it is
+   * called and its project, for "Back from", and a line said under it.
+   */
+  resources?: { title: string; projectId: string | null; note?: ReactNode }
 }): { blocks: ReactNode[]; full: number; ready: boolean; picker: ReactNode } {
   const registry = useRegistry()
   const openNew = useContext(NewContext)
@@ -118,6 +127,7 @@ export function useKindBlocks({
   const [joining, setJoining] = useState<ObjectType | null>(null)
   const removeFrom = KIND_WORDS[of.type].one.toLocaleLowerCase()
   const linkedOf = new Map(groups.map((g) => [g.type, g.items]))
+  const held = useQuery({ ...resourcesQuery(of), enabled: resources !== undefined })
 
   const blocks: KindBlockProps[] = kinds.map((kind) => {
     const where = registry.relationFor(kind)
@@ -162,15 +172,29 @@ export function useKindBlocks({
   const size = (b: KindBlockProps) => b.things.length + b.linked.length
   // Being read is neither full nor empty: which blocks are full, and so their order and the
   // columns they take, waits for every read, and the blocks come in at once.
-  const ready = blocks.every((b) => !b.pending)
+  const ready = blocks.every((b) => !b.pending) && !(resources && held.isPending)
   const full = blocks.filter((b) => size(b) > 0)
+  const resourcesFull = (held.data?.length ?? 0) > 0
+  const resourcesBlock = resources && (
+    <ResourcesBlock
+      key="resources"
+      owner={of}
+      title={resources.title}
+      projectId={resources.projectId}
+      note={resources.note}
+    />
+  )
+  const drawn = (list: KindBlockProps[]) => list.map((b) => <KindBlock key={b.kind} {...b} />)
   return {
     blocks: ready
-      ? [...full, ...blocks.filter((b) => !full.includes(b))].map((b) => (
-          <KindBlock key={b.kind} {...b} />
-        ))
+      ? [
+          ...drawn(full),
+          ...(resourcesFull ? [resourcesBlock] : []),
+          ...drawn(blocks.filter((b) => !full.includes(b))),
+          ...(resourcesFull ? [] : [resourcesBlock]),
+        ].filter(Boolean)
       : [<Waiting key="waiting" />],
-    full: ready ? full.length : 0,
+    full: ready ? full.length + (resources && resourcesFull ? 1 : 0) : 0,
     ready,
     picker: (
       <>
