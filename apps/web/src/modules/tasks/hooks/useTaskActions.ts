@@ -1,5 +1,5 @@
 import { refusalText } from '../../../platform/http/retry'
-import { useUndo } from '../../../platform/ui/undo'
+import { useUndo, type Undoable } from '../../../platform/ui/undo'
 import {
   type TaskStatus,
   type TaskResponse,
@@ -42,7 +42,9 @@ export function useTaskActions() {
   const say = useUndo()
 
   const run = useMutation({
-    mutationFn: ({ id, body }: { id: TaskId; body: UpdateTaskBody }) => patchTask(id, body),
+    // `undo` is what the change offered, offered again when a Retry goes through.
+    mutationFn: ({ id, body }: { id: TaskId; body: UpdateTaskBody; undo?: Undoable | undefined }) =>
+      patchTask(id, body),
     onMutate: async ({ id, body }) => {
       await qc.cancelQueries({ queryKey: taskKeys.lists })
       await qc.cancelQueries({ queryKey: taskKeys.todays })
@@ -103,7 +105,13 @@ export function useTaskActions() {
       ]) {
         qc.setQueryData(key, data)
       }
-      say.failed(() => run.mutate(vars), refusalText(e))
+      say.failed(() => {
+        run.mutateAsync(vars).then(
+          () => vars.undo && say.offer(vars.undo),
+          // A second failure says so itself, above.
+          () => {},
+        )
+      }, refusalText(e))
     },
     scope: ROW_WRITES,
     meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },
@@ -128,15 +136,18 @@ export function useTaskActions() {
     const was = statusOf(id)
     const finishing = isFinished(status) && was !== undefined && !isFinished(was)
     if (finishing) before.set(id, was === 'in_progress' ? 'in_progress' : 'todo')
-    run.mutate({ id, body: { status } }, { onSettled: () => after?.() })
-    if (!was || was === status) return
-    say.offer({
-      said: finishing ? (status === 'done' ? 'Done' : 'Cancelled') : 'Status changed',
-      undo: () => {
-        before.delete(id)
-        return run.mutateAsync({ id, body: { status: was } })
-      },
-    })
+    const undo: Undoable | undefined =
+      was && was !== status
+        ? {
+            said: finishing ? (status === 'done' ? 'Done' : 'Cancelled') : 'Status changed',
+            undo: () => {
+              before.delete(id)
+              return run.mutateAsync({ id, body: { status: was } })
+            },
+          }
+        : undefined
+    run.mutate({ id, body: { status }, undo }, { onSettled: () => after?.() })
+    if (undo) say.offer(undo)
   }
 
   return {
@@ -152,23 +163,27 @@ export function useTaskActions() {
     },
     patch: (id: TaskId, body: UpdateTaskBody, after?: () => void) => {
       const was = held(id)
-      run.mutate({ id, body }, { onSettled: () => after?.() })
-      if (!was) return
       const back: Dates & Pick<Shown, 'stageId'> = {}
-      if (body.scheduledOn !== undefined) back.scheduledOn = was.scheduledOn
-      if (body.dueAt !== undefined) back.dueAt = was.dueAt
-      if (body.stageId !== undefined && was.stageId !== undefined && was.stageId !== body.stageId)
-        back.stageId = was.stageId
-      if (Object.keys(back).length === 0) return
-      say.offer({
-        said:
-          back.stageId !== undefined
-            ? 'Stage changed'
-            : body.scheduledOn === undefined
-              ? 'Deadline changed'
-              : 'Plan changed',
-        undo: () => run.mutateAsync({ id, body: back }),
-      })
+      if (was) {
+        if (body.scheduledOn !== undefined) back.scheduledOn = was.scheduledOn
+        if (body.dueAt !== undefined) back.dueAt = was.dueAt
+        if (body.stageId !== undefined && was.stageId !== undefined && was.stageId !== body.stageId)
+          back.stageId = was.stageId
+      }
+      const undo: Undoable | undefined =
+        Object.keys(back).length > 0
+          ? {
+              said:
+                back.stageId !== undefined
+                  ? 'Stage changed'
+                  : body.scheduledOn === undefined
+                    ? 'Deadline changed'
+                    : 'Plan changed',
+              undo: () => run.mutateAsync({ id, body: back }),
+            }
+          : undefined
+      run.mutate({ id, body, undo }, { onSettled: () => after?.() })
+      if (undo) say.offer(undo)
     },
   }
 }

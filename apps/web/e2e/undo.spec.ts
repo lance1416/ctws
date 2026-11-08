@@ -99,7 +99,7 @@ test('Ctrl Z takes back a planned day, and does nothing a second time', async ({
   expect(sent).toBe(false)
 })
 
-test('a save that fails puts the row back and offers to try again', async ({ page }) => {
+test('a save that fails puts the row back and offers to try again, then Undo', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '失败')
   await makeTask(page, pid, '存不上', { status: 'in_progress' })
@@ -121,6 +121,13 @@ test('a save that fails puts the row back and offers to try again', async ({ pag
   await foot(page).getByRole('button', { name: 'Retry' }).click()
   await saved
   expect((await serverTask(page, pid, '存不上')).status).toBe('done')
+
+  // Gone through on the second try, it can be taken back as if it had on the first.
+  await expect(foot(page)).toContainText('Done')
+  const undone = taskPatched(page)
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await undone
+  expect((await serverTask(page, pid, '存不上')).status).toBe('in_progress')
 })
 
 test('a status changed while offline is not sent, then or later', async ({ page }) => {
