@@ -203,3 +203,40 @@ test('a link is dragged into its place by its grip', async ({ page }) => {
     .poll(async () => (await held(page, 'organisation', stripe.id)).map((r) => r.name))
     .toEqual(['Pricing', 'Careers', 'Contract'])
 })
+
+test("a pinned link moved past another takes that one's digit; the head reads in the new order", async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  for (const [i, name] of ['Careers', 'Contract', 'Pricing'].entries()) {
+    const r = await hang(page, 'project', pid, `https://stripe.com/${name.toLowerCase()}`, name)
+    const pinned = await page.request.patch(`/api/v1/resources/${r.id}`, {
+      headers: WEB,
+      data: { pinnedRank: i + 1 },
+    })
+    expect(pinned.ok()).toBe(true)
+  }
+  await page.goto(`/projects/${pid}`)
+  const head = page.locator('[data-pinned-resources]')
+  await expect(head.locator('[data-pinned="1"]')).toContainText('Careers')
+
+  await link(page, 'Careers').focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect
+    .poll(async () => (await held(page, 'project', pid)).map((r) => [r.name, r.pinnedRank]))
+    .toEqual([
+      ['Contract', 1],
+      ['Careers', 2],
+      ['Pricing', 3],
+    ])
+  await expect(head.locator('[data-pinned="1"]')).toContainText('Contract')
+  await expect(head.locator('[data-pinned="2"]')).toContainText('Careers')
+  await expect(block(page).getByRole('img', { name: 'Pinned to the header, key 1' })).toHaveCount(1)
+  await expect(
+    block(page)
+      .locator('[data-resource]')
+      .filter({ hasText: 'Contract' })
+      .getByRole('img', { name: 'Pinned to the header, key 1' }),
+  ).toBeVisible()
+})
