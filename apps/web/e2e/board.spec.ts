@@ -20,6 +20,9 @@ const cardsIn = (page: Page, status: string) => column(page, status).locator('[d
 const head = (page: Page, status: string, name: string | RegExp) =>
   column(page, status).getByRole('button', { name })
 
+/** What dnd-kit tells a screen reader through a drag; the Resources block's region stays empty. */
+const heard = (page: Page) => page.locator('[id^="DndLiveRegion"]').filter({ hasText: /./ })
+
 async function openBoard(page: Page, projectId: string) {
   await page.goto(`/projects/${projectId}`)
   await page.getByRole('listitem').first().waitFor()
@@ -144,6 +147,8 @@ test('dragging a card to another column writes that status', async ({ page }) =>
 
   // The same mutation the row markers use, so a card and a marker cannot disagree.
   expect((await patched).request().postDataJSON()).toEqual({ status: 'in_progress' })
+  // Said by its name and the column's, never an id.
+  await expect(heard(page)).toHaveText('配色重做 moved to In progress, 1 of 1.')
   await expect(cardsIn(page, 'in_progress')).toHaveCount(1)
   await expect(cardsIn(page, 'todo')).toHaveCount(0)
 
@@ -160,6 +165,7 @@ test('a card dropped on a folded strip takes its status', async ({ page }) => {
   const patched = taskPatched(page)
   await drag(page, card(page, 'Not now'), strip(page, 'backlog'))
   expect((await patched).request().postDataJSON()).toEqual({ status: 'backlog' })
+  await expect(heard(page)).toHaveText('Not now moved to Backlog, 1 of 1.')
   await expect(strip(page, 'backlog')).toHaveAccessibleName('Backlog, 1')
   await expect(cardsIn(page, 'todo')).toHaveCount(0)
 })

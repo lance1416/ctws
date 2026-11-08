@@ -33,6 +33,9 @@ const foot = (page: Page) => page.locator('[data-toast]')
 const handle = (page: Page, title: string) =>
   page.getByRole('button', { name: `Task: ${title}`, exact: true })
 
+/** What dnd-kit tells a screen reader through a drag; the Resources block's region stays empty. */
+const heard = (page: Page) => page.locator('[id^="DndLiveRegion"]').filter({ hasText: /./ })
+
 /** Resolves when a move request has been answered successfully, i.e. it is persisted. */
 function movePersisted(page: Page) {
   return page.waitForResponse((r) => isMove(r.request()) && r.ok())
@@ -207,6 +210,7 @@ test('a pointer drag up reorders the tree', async ({ page }) => {
   await dragOnto(page, 'three', 'one')
 
   await expect(rows).toHaveText([/three/, /one/, /two/])
+  await expect(heard(page)).toHaveText('three moved to 1 of 3.')
   await persisted
   // Persisted, not just optimistic: the order must survive a reload.
   await page.goto(url)
@@ -230,6 +234,7 @@ test('a pointer drag down lands after the whole block it is dropped on', async (
   await dragOnto(page, 'aa', 'bb')
 
   await expect(rows).toHaveText([/bb/, /bkid/, /aa/])
+  await expect(heard(page)).toHaveText('aa moved to 2 of 2.')
   await persisted
   await expect(depthOf(page, 'aa')).toHaveAttribute('data-depth', '1')
   await expect(depthOf(page, 'bkid')).toHaveAttribute('data-depth', '2')

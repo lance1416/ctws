@@ -62,3 +62,29 @@ describe('dragAnnouncements, in a list of one kind', () => {
     )
   })
 })
+
+describe('dragAnnouncements, into folders', () => {
+  const folders: Record<string, DragPlace> = {
+    reading: { in: 'Reading notes' },
+    ideas: { in: 'Ideas' },
+    talks: { in: 'Talks' },
+  }
+  const say = dragAnnouncements({
+    name: () => 'Atlas kickoff',
+    from: () => folders.reading!,
+    placeOf: (_, over) => folders[over] ?? null,
+    refused: (_, over) => (over === 'deep' ? 'Folders go three deep' : null),
+  })
+
+  it('names the folder alone, and says a place once while it stays over it', () => {
+    expect(say.onDragStart(at('kickoff', null))).toBe('Picked up Atlas kickoff. In Reading notes.')
+    expect(say.onDragOver?.(at('kickoff', 'ideas'))).toBe('Ideas.')
+    expect(say.onDragOver?.(at('kickoff', 'ideas'))).toBeUndefined()
+    expect(say.onDragOver?.(at('kickoff', 'deep'))).toBe('Folders go three deep')
+    expect(say.onDragOver?.(at('kickoff', 'talks'))).toBe('Talks.')
+    expect(say.onDragEnd(at('kickoff', 'talks'))).toBe('Atlas kickoff moved to Talks.')
+    expect(say.onDragEnd(at('kickoff', 'reading'))).toBe(
+      'Atlas kickoff dropped. Still in Reading notes.',
+    )
+  })
+})

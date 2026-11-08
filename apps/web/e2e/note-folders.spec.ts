@@ -200,6 +200,7 @@ test('folders go three deep: a note dragged into the third, no fourth to make', 
   await row.dragTo(sidebar(page).getByRole('button', { name: 'London', exact: true }), {
     steps: 8,
   })
+  await expect(page.locator('[id^="DndLiveRegion"]')).toHaveText('Offer letter moved to London.')
   const london = (await serverFolders(page)).find((f) => f.name === 'London')!
   await expect
     .poll(async () => (await page.request.get(`/api/v1/notes/${note.id}`)).json())
@@ -223,6 +224,8 @@ test('a folder dragged under itself is not taken, and says why', async ({ page }
   await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 10 })
   await expect(page.getByRole('status').filter({ hasText: 'Folders go three deep' })).toBeVisible()
   await page.mouse.up()
+  // A reader hears the same words the line says.
+  await expect(page.locator('[id^="DndLiveRegion"]')).toHaveText('Folders go three deep')
   expect((await serverFolders(page)).find((f) => f.id === a.id)?.parentId).toBeNull()
   expect((await serverFolders(page)).find((f) => f.id === b.id)?.parentId).toBe(a.id)
 })

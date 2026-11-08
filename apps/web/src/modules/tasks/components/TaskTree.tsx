@@ -1,6 +1,8 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import {
+  idFrom,
+  taskId,
   type ProjectId,
   type StageId,
   type TaskId,
@@ -8,9 +10,11 @@ import {
   type TaskResponse,
 } from '@ctws/contracts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { byRank } from '@ctws/core/rank'
+import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { BlockFailed } from '../../../platform/ui/Block'
+import { dragAnnouncements, type DragPlace } from '../../../platform/ui/dragWords'
 import { CollapseIcon } from '../../../platform/ui/icons'
 import { MoveToProject, useProjects } from '../../../shell/projects'
 import { moveTask, patchTask, projectTasksQuery, taskKeys } from '../api'
@@ -18,7 +22,8 @@ import { useTaskActions } from '../hooks/useTaskActions'
 import { isFinished, REOPEN, type StatusMove } from '../logic/status'
 import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
-import { placeOf } from '../logic/tree/applyMove'
+import { applyMove, placeOf } from '../logic/tree/applyMove'
+import { planDrop } from '../logic/tree/drop'
 import { useUndo } from '../../../platform/ui/undo'
 import { NewTaskInput } from './NewTaskInput'
 import { SelectionBar } from './SelectionBar'
@@ -31,11 +36,30 @@ import { useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
 import { useInlineAdd } from './tree/useInlineAdd'
 import { useTreeKeys } from './tree/useTreeKeys'
-import { useTreeMove } from './tree/useTreeMove'
+import { dragSlot, REFUSED, useTreeMove } from './tree/useTreeMove'
 import { useTreeParams } from './tree/useTreeParams'
 import { useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 
 const NONE: readonly TaskResponse[] = []
+
+/** What a tree handle says it does: the tree is moved by its own keys, not picked up. */
+const TREE_INSTRUCTIONS = {
+  draggable:
+    'Alt and the up and down arrows move it; Alt and left or right take it out or in a level.',
+}
+
+/** Where a task stands among its siblings, under its parent by name; at the top, by place alone. */
+function treePlace(tasks: readonly TaskResponse[], id: TaskId): DragPlace | null {
+  const task = tasks.find((t) => t.id === id)
+  if (!task) return null
+  const siblings = tasks.filter((t) => t.parentId === task.parentId).sort(byRank)
+  const parent = task.parentId ? tasks.find((t) => t.id === task.parentId) : undefined
+  return {
+    in: parent?.title ?? null,
+    at: siblings.findIndex((t) => t.id === id) + 1,
+    of: siblings.length,
+  }
+}
 
 /**
  * The tree: one block, a row of column names, then the tasks; `last` is the row that adds a task at
@@ -136,14 +160,40 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
     onError: setError,
   })
 
+  const childless = () => new Set(all.filter((t) => t.repeat).map((t) => t.id))
   // Distance, so a plain click on the handle (to focus it) is not taken for a drag.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   const { run, onDragEnd } = useTreeMove({
     projectId,
     rows: rowsNow,
-    childless: () => new Set(all.filter((t) => t.repeat).map((t) => t.id)),
+    childless,
     folds,
     onError: setError,
+  })
+
+  // How far the dragged row has gone sideways, which is the depth it asks for.
+  const dx = useRef(0)
+  const dropPlan = (id: string, over: string) => {
+    const rows = rowsNow()
+    const to = dragSlot(rows, id, over, dx.current)
+    return to && planDrop({ rows, ...to, childless: childless() })
+  }
+  const announcements = dragAnnouncements({
+    name: (id) => byId.get(idFrom(taskId, id))?.title ?? '',
+    from: (id) => treePlace(all, idFrom(taskId, id)),
+    placeOf: (id, over) => {
+      const plan = dropPlan(id, over)
+      if (!plan?.ok) return treePlace(all, idFrom(taskId, id))
+      const { ok: _, ...body } = plan
+      return treePlace(
+        applyMove([...all], idFrom(taskId, id), { projectId, ...body }),
+        idFrom(taskId, id),
+      )
+    },
+    refused: (id, over) => {
+      const plan = over && dropPlan(id, over)
+      return plan && !plan.ok && plan.reason !== 'unchanged' ? REFUSED[plan.reason] : null
+    },
   })
 
   const onKeyDown = useTreeKeys({
@@ -292,7 +342,14 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
         // The inbox's rows carry Move to… too: where the controls always show they take more room.
         className={`${TREE_BOX} overflow-hidden rounded-container border border-line bg-panel ${inInbox ? '[--row-acts:164px]' : ''}`}
       >
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          accessibility={{ announcements, screenReaderInstructions: TREE_INSTRUCTIONS }}
+          onDragStart={() => (dx.current = 0)}
+          onDragMove={({ delta }) => (dx.current = delta.x)}
+          onDragEnd={onDragEnd}
+        >
           <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
             <div
               role="presentation"

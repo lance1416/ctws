@@ -23,6 +23,7 @@ import { ymd } from '../../../../platform/time/dates'
 import { useDelayed } from '../../../../platform/time/useDelayed'
 import { useNow } from '../../../../platform/time/useNow'
 import { BlockFailed } from '../../../../platform/ui/Block'
+import { dragAnnouncements, type DragPlace } from '../../../../platform/ui/dragWords'
 import { ByStageIcon, ByStatusIcon, PLACE_ICON } from '../../../../platform/ui/icons'
 import { Segmented } from '../../../../platform/ui/Segmented'
 import { useTimeZone } from '../../../../shell/auth'
@@ -275,6 +276,31 @@ function Board({
     cards.get(next)?.focus()
   }
 
+  /** Where a card stands in a column, the tasks being as they are or as a drop would leave them. */
+  const placeIn = (
+    tasks: readonly TaskResponse[],
+    id: TaskId,
+    status: TaskStatus,
+  ): DragPlace | null => {
+    const column = boardColumns(tasks, { today, timeZone, allDone }).get(status)
+    const ids = column
+      ? [...column.loose, ...column.groups.flatMap((g) => g.cards)].map((c) => c.task.id)
+      : []
+    const at = ids.indexOf(id)
+    return at < 0 ? null : { in: STATUS_LABEL[status], at: at + 1, of: ids.length }
+  }
+  const announcements = dragAnnouncements({
+    name: (id) => byId.get(idFrom(taskId, id))?.title ?? '',
+    from: (id) => {
+      const task = byId.get(idFrom(taskId, id))
+      return task ? placeIn(all, task.id, task.status) : null
+    },
+    placeOf: (id, over) => {
+      const task = idFrom(taskId, id)
+      return isStatus(over) ? placeIn(landed(all, task, over), task, over) : null
+    },
+  })
+
   // The same 5px threshold the tree uses, so a click on a card is a click and not a drag.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
   const lifted = drag ? byId.get(drag.id) : undefined
@@ -304,6 +330,7 @@ function Board({
         sensors={sensors}
         collisionDetection={pointerWithin}
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        accessibility={{ announcements }}
         onDragStart={({ active }) => setDrag({ id: idFrom(taskId, String(active.id)), over: null })}
         onDragOver={({ over }) =>
           setDrag((now) => now && { ...now, over: isStatus(over?.id) ? over.id : null })

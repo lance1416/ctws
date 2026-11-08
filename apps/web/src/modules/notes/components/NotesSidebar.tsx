@@ -15,6 +15,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
+import { dragAnnouncements } from '../../../platform/ui/dragWords'
 import { CollapseIcon, KIND_ICON, NewIcon, PinIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
@@ -129,6 +130,34 @@ export function NotesSidebar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a rest on one folder.
   }, [overId])
 
+  /** What a drag's id carries: a folder, or a note in whichever place its row is. */
+  const carried = (id: string): Dragged | null => {
+    const folder = id.startsWith('move:') ? fs.find((f) => dragOf(f) === id) : undefined
+    if (folder) return { folder }
+    const note = all.find((n) => n.id === id.slice(id.lastIndexOf(':') + 1))
+    return note ? { note } : null
+  }
+  const folderName = (id: NoteFolderId | null) =>
+    (id && fs.find((f) => f.id === id)?.name) || 'Not in a folder'
+  const target = (over: string) => {
+    const id = over.replace(/^folder:/, '')
+    return id === 'none' ? null : (id as NoteFolderId)
+  }
+  const announcements = dragAnnouncements({
+    name: (id) => {
+      const it = carried(id)
+      return !it ? '' : 'note' in it ? noteTitle(it.note) : it.folder.name
+    },
+    from: (id) => {
+      const it = carried(id)
+      if (!it) return null
+      return { in: folderName('note' in it ? it.note.folderId : it.folder.parentId) }
+    },
+    placeOf: (_, over) => (over.startsWith('folder:') ? { in: folderName(target(over)) } : null),
+    // The row under the pointer, which the carried row covers, is the one refused.
+    refused: () => (refused ? 'Folders go three deep' : null),
+  })
+
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     const was = dragged
     setDragged(null)
@@ -231,12 +260,8 @@ export function NotesSidebar() {
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}
-        onDragStart={({ active }) => {
-          const id = String(active.id)
-          const folder = id.startsWith('move:') ? fs.find((f) => dragOf(f) === id) : null
-          const note = all.find((n) => n.id === active.data.current?.note)
-          setDragged(folder ? { folder } : note ? { note } : null)
-        }}
+        accessibility={{ announcements }}
+        onDragStart={({ active }) => setDragged(carried(String(active.id)))}
         onDragMove={({ activatorEvent, delta }) => {
           // Over a folder it may not go into: no row lights, and it says why.
           if (!draggedFolder || !(activatorEvent instanceof PointerEvent)) return

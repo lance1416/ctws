@@ -11,6 +11,33 @@ import { blockLength, type FlatRow } from '../../logic/tree/flatten'
 import { INDENT_PX } from '../TaskRowParts'
 import type { useCollapsed } from './useCollapsed'
 
+/** Why a drop is not taken, as the tree says it. */
+export const REFUSED = {
+  'own-subtree': 'A task cannot move inside itself',
+  'too-deep': 'Too deep to move it there',
+  childless: "A repeating task can't hold subtasks",
+} as const
+
+/**
+ * Where a row dragged over another would land: the slot between rows, and the depth asked for by
+ * how far it went sideways. Dropping below the target lands after its whole visible block.
+ */
+export function dragSlot(
+  rows: readonly FlatRow<TaskId>[],
+  activeId: string,
+  overId: string,
+  dx: number,
+) {
+  const from = rows.findIndex((r) => r.id === activeId)
+  const over = rows.findIndex((r) => r.id === overId)
+  if (from < 0 || over < 0) return null
+  return {
+    draggedId: rows[from]!.id,
+    slot: over > from ? over + blockLength(rows, over) : over,
+    wantedDepth: rows[from]!.depth + Math.round(dx / INDENT_PX),
+  }
+}
+
 /**
  * Moving rows, by drag or by key: the plan is checked here and one it refuses is said through
  * `onError`. The cache moves at once and the move can be undone; a save that fails puts it back.
@@ -74,9 +101,7 @@ export function useTreeMove({
       childless: childless(),
     })
     if (!plan.ok) {
-      if (plan.reason === 'own-subtree') onError('A task cannot move inside itself')
-      else if (plan.reason === 'too-deep') onError('Too deep to move it there')
-      else if (plan.reason === 'childless') onError("A repeating task can't hold subtasks")
+      if (plan.reason !== 'unchanged') onError(REFUSED[plan.reason])
       return
     }
     onError(null)
@@ -104,12 +129,8 @@ export function useTreeMove({
 
   const onDragEnd = ({ active, over, delta }: DragEndEvent) => {
     const rows = rowsNow()
-    const from = rows.findIndex((r) => r.id === active.id)
-    const overIndex = over ? rows.findIndex((r) => r.id === over.id) : -1
-    if (from < 0 || overIndex < 0) return
-    // Dropping below the target lands after its whole visible block, not inside it.
-    const slot = overIndex > from ? overIndex + blockLength(rows, overIndex) : overIndex
-    run(rows, rows[from]!.id, slot, rows[from]!.depth + Math.round(delta.x / INDENT_PX))
+    const to = over && dragSlot(rows, String(active.id), String(over.id), delta.x)
+    if (to) run(rows, to.draggedId, to.slot, to.wantedDepth)
   }
 
   return { run, onDragEnd }

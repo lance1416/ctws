@@ -24,6 +24,7 @@ import { shortDay, ymd } from '../../../../platform/time/dates'
 import { meetingWhen } from '../../../../platform/time/meetingWhen'
 import { useNow } from '../../../../platform/time/useNow'
 import { ICON_BUTTON } from '../../../../platform/ui/buttonStyles'
+import { dragAnnouncements, type DragPlace } from '../../../../platform/ui/dragWords'
 import {
   BarExpandIcon,
   EditIcon,
@@ -163,6 +164,28 @@ export function StageBoard({
     const id = typeof over === 'string' ? over : null
     return id && data.stages.some((s) => s.id === id) ? idFrom(stageIdSchema, id) : null
   }
+  /** Where a card stands in a stage, the tasks being as they are or as a drop would leave them. */
+  const placeIn = (tasks: typeof all, id: TaskId, stage: StageId): DragPlace | null => {
+    const column = stageColumns(tasks, data.stages, { today, timeZone }, data).find(
+      (c) => c.stage.id === stage,
+    )
+    const at = column ? column.cards.findIndex((c) => c.task.id === id) : -1
+    return !column || at < 0 ? null : { in: column.stage.name, at: at + 1, of: column.cards.length }
+  }
+  const announcements = dragAnnouncements({
+    name: (id) => byId.get(idFrom(taskId, id))?.title ?? '',
+    from: (id) => {
+      const task = byId.get(idFrom(taskId, id))
+      return task?.stageId ? placeIn(all, task.id, task.stageId) : null
+    },
+    placeOf: (id, over) => {
+      const task = idFrom(taskId, id)
+      const to = stageOf(over)
+      if (!to) return null
+      const moved = all.map((t) => (t.id === task ? { ...t, stageId: to } : t))
+      return placeIn(moved, task, to)
+    },
+  })
   const card = lifted ? columns.flatMap((c) => c.cards).find((c) => c.task.id === lifted) : null
   const project = useEveryProject().data?.find((p) => p.id === projectId)
   const [editing, setEditing] = useState(false)
@@ -188,6 +211,7 @@ export function StageBoard({
         sensors={sensors}
         collisionDetection={pointerWithin}
         measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+        accessibility={{ announcements }}
         onDragStart={({ active }) => setLifted(idFrom(taskId, String(active.id)))}
         onDragCancel={() => setLifted(null)}
         onDragEnd={({ active, over }) => {

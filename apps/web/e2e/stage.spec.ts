@@ -30,6 +30,9 @@ const card = (page: Page, title: string) =>
     .locator('[data-stage-card]')
     .filter({ has: page.locator('[data-stage-title]').getByText(title, { exact: true }) })
 
+/** What dnd-kit tells a screen reader through a drag; the Resources block's region stays empty. */
+const heard = (page: Page) => page.locator('[id^="DndLiveRegion"]').filter({ hasText: /./ })
+
 async function openStageBoard(page: Page, projectId: string) {
   await page.goto(`/projects/${projectId}?view=board`)
   await page.getByRole('tab', { name: 'Stage' }).click()
@@ -163,8 +166,10 @@ test('a card dragged to another stage takes it, and keeps its status', async ({ 
   const target = (await column(page, onsite!).boundingBox())!
   await page.mouse.move(target.x + target.width / 2, target.y + 60, { steps: 8 })
   await page.mouse.move(target.x + target.width / 2, target.y + 70, { steps: 4 })
+  await expect(heard(page)).toHaveText('Onsite, 1 of 1.')
   await page.mouse.up()
   expect((await patched).request().postDataJSON()).toEqual({ stageId: onsite!.id })
+  await expect(heard(page)).toHaveText('Stripe moved to Onsite, 1 of 1.')
   await expect(column(page, onsite!).locator('[data-stage-title]')).toHaveText(['Stripe'])
   const listed = await page.request.get(`/api/v1/tasks?projectId=${pid}`)
   const stripe = ((await listed.json()) as { tasks: Record<string, unknown>[] }).tasks[0]!
