@@ -62,7 +62,7 @@ export function usePhotoPicker(writes: PhotoWrites) {
     setProblem(null)
     try {
       const { undoToken } = await writes.remove()
-      say.offer({ said: 'Photo removed.', undo: () => writes.restore(undoToken) })
+      say.offer({ said: 'Photo removed', undo: () => writes.restore(undoToken) })
     } catch (e) {
       say.failed(() => void remove(), refusalText(e))
     }

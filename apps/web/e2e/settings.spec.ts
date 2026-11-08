@@ -126,7 +126,7 @@ test('a photo is cropped and set; removed, it comes back with Undo', async ({ pa
 
   await block.getByRole('button', { name: 'Remove' }).click()
   const foot = page.locator('[data-toast]')
-  await expect(foot).toContainText('Photo removed.')
+  await expect(foot).toContainText('Photo removed')
   await expect(block.locator('img')).toHaveCount(0)
   await foot.getByRole('button', { name: 'Undo' }).click()
   await expect(block.locator('img')).toBeVisible()
