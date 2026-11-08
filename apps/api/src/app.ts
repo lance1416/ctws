@@ -24,6 +24,7 @@ import { mentionSource, relatedStageChanges, relationRoutes } from './shell/rela
 import { resourceRoutes } from './shell/resources'
 import { migrationRoutes } from './shell/migration'
 import { tombstoneRoutes } from './shell/tombstones'
+import { acceptFileBodies, photoRoutes, sweepFiles } from './shell/files'
 import { type ProjectGraves, projectLinkable, projectRoutes } from './shell/projects'
 import { cityRoutes } from './shell/cities'
 import type { Db } from './platform/db/client'
@@ -33,6 +34,10 @@ import { documentedQuery, documentRefusals } from './platform/http/openapi'
 import { registerGuards } from './platform/http/guards'
 import { handleError } from './platform/http/errors'
 import { serveWeb } from './platform/http/web'
+import type { ObjectStore } from './platform/storage'
+
+/** How often files on their way out are removed from the store. */
+const SWEEP_EVERY_MS = 60_000
 
 /**
  * The app's clock: the wall clock, or, when the environment pins one (`CLOCK_PINNED_AT`), a clock
@@ -46,12 +51,16 @@ function clockFrom(pinnedAt: Date | undefined): () => Date {
   return () => new Date(pinnedAt.getTime() + (Date.now() - startedAt))
 }
 
-/** The app, built from the modules it is given. `clock` is replaceable for tests. */
+/**
+ * The app, built from the modules it is given. `clock` is replaceable for tests. Without a
+ * `storage` the server has nowhere to keep files, and photos are off.
+ */
 export async function buildApp(opts: {
   env: Env
   db: Db
   modules: readonly ApiModule[]
   clock?: () => Date
+  storage?: ObjectStore | null
 }): Promise<FastifyInstance> {
   // Ready before the first sign-in, so no request pays for hashing it.
   await warmDummyHash()
@@ -64,6 +73,7 @@ export async function buildApp(opts: {
   app.decorate('db', opts.db)
   app.decorate('env', opts.env)
   app.decorate('clock', opts.clock ?? clockFrom(opts.env.clockPinnedAt))
+  app.decorate('storage', opts.storage ?? null)
 
   await app.register(fastifySwagger, {
     openapi: {
@@ -99,11 +109,13 @@ export async function buildApp(opts: {
 
   app.setErrorHandler(handleError)
 
-  // What is running, for the status bar's build and for whoever checks a deploy with curl.
+  // What is running, for the status bar's build and for whoever checks a deploy with curl. A store
+  // that does not answer is said here but is not the api being down: everything but photos works.
   app.get('/api/v1/health', { schema: { hide: true } }, async () => ({
     status: 'ok',
     version: opts.env.version,
     commit: opts.env.commit ?? null,
+    storage: app.storage ? await app.storage.probe() : 'off',
   }))
 
   app.get('/api/v1/openapi.json', { schema: { hide: true } }, async () => app.swagger())
@@ -126,7 +138,9 @@ export async function buildApp(opts: {
       await api.register(publicAuthRoutes)
       await api.register(async (authed) => {
         authenticated(authed)
+        acceptFileBodies(authed)
         await authed.register(sessionRoutes)
+        await authed.register(photoRoutes)
         await authed.register(adminRoutes)
         await authed.register(projectRoutes, { columns, graves })
         await authed.register(linkRoutes, { registry })
@@ -150,6 +164,22 @@ export async function buildApp(opts: {
 
   await serveWeb(app, opts.env.webDist, opts.env.publicOrigin)
 
+  // Files let go of are removed a minute at a time. A sweep that fails (the store down) leaves
+  // them for the next; one still running when the next is due is not started twice.
+  const { storage } = app
+  if (storage) {
+    let sweeping = false
+    const timer = setInterval(() => {
+      if (sweeping) return
+      sweeping = true
+      sweepFiles(app.db, storage, app.clock())
+        .catch(() => undefined)
+        .finally(() => (sweeping = false))
+    }, SWEEP_EVERY_MS)
+    timer.unref()
+    app.addHook('onClose', async () => clearInterval(timer))
+  }
+
   return app
 }
 
@@ -159,5 +189,7 @@ declare module 'fastify' {
     env: Env
     /** The current instant; tests pin it. */
     clock: () => Date
+    /** Where uploaded files go; `null` when the server has none. */
+    storage: ObjectStore | null
   }
 }
