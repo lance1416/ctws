@@ -40,7 +40,7 @@ export function RepeatField({
             aria-disabled="true"
             aria-describedby={`why-repeat-${task.id}`}
             title={why}
-            className="h-7 self-start rounded-control border border-dashed border-line-strong px-2 text-ui text-muted opacity-70"
+            className="h-7 self-start rounded-control border border-dashed border-line-strong px-2 text-ui text-muted opacity-70 max-lg:tap"
           >
             Does not repeat
           </button>
