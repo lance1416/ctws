@@ -7,6 +7,7 @@ import { pinnedOf, resourcesQuery } from '../resources/api'
 import { useEveryProject } from './api'
 import { PinnedResources } from './PinnedResources'
 import { ProjectSquare } from './ProjectSquare'
+import { ReminderChip } from '../reminders'
 
 /**
  * A project in the inspector: its top level, the whole tree a click on; then what modules list in
@@ -32,7 +33,11 @@ export function ProjectNarrow({ id }: { id: string }) {
   const pinned = pinnedOf(resources.data ?? [])
   return (
     <>
-      <NarrowHead mark={<ProjectSquare project={project} size={28} />} title={project.name} />
+      <NarrowHead
+        mark={<ProjectSquare project={project} size={28} />}
+        title={project.name}
+        tags={<ReminderChip thing={{ type: 'project', id: projectId, title: project.name }} />}
+      />
       {pinned.length > 0 && (
         <section aria-label="Pinned" className="flex flex-col gap-2 border-t border-line px-4 py-3">
           <h3 className="text-ui font-medium text-ink">Pinned</h3>

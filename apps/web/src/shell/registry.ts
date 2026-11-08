@@ -33,6 +33,9 @@ import { useTimeZone } from './auth/useMe'
 import { said } from './calendar/said'
 import { linkKeys } from './links/api'
 import { resourceKeys } from './resources/api'
+import { dueRemindersQuery, reminderEntriesQuery, reminderKeys } from './reminders/api'
+import { useReminderEntries } from './reminders/entries'
+import { RemindersPhone, RemindersToday } from './reminders/RemindersToday'
 import { weekCountKeys } from './review/api'
 import { timelineKeys } from './timeline/Timeline'
 import { projectKeys } from './projects/api'
@@ -74,6 +77,16 @@ const PROJECTS_KIND: KindEntry = {
   MoreCount: ProjectsMoreCount,
   Status: ProjectsStatus,
   chord: 'projects',
+}
+
+/** Today's Reminders, after Follow up: any kind of thing, so the shell's. */
+const REMINDERS_TODAY: TodayBlock = {
+  id: 'reminders',
+  order: 15,
+  Block: RemindersToday,
+  Phone: RemindersPhone,
+  prefetch: (qc) => void qc.prefetchQuery(dueRemindersQuery()),
+  key: () => dueRemindersQuery().queryKey,
 }
 
 const SHELL_RELATIONS: RelationContribution[] = [
@@ -241,6 +254,8 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
     { queryKey: linkKeys.all, of: OBJECT_TYPES },
     // What the launcher shows is pinned on a project, or archived with it.
     { queryKey: resourceKeys.pinned, of: ['project'] },
+    // A reminder names its thing, and goes with it.
+    { queryKey: reminderKeys.all, of: OBJECT_TYPES },
     // A timeline holds a thing's changes and whatever is said about it: any write may add a line.
     { queryKey: timelineKeys.all, of: OBJECT_TYPES },
     // The review's counts are of every module's things.
@@ -251,6 +266,12 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
     },
     ...modules.flatMap((m) => m.reads),
   ]
+
+  const relationTo = (type: ObjectType, id: string) => {
+    const found = relations.find((r) => r.type === type)
+    if (!found) throw new Error(`no module says where a ${type} lives`)
+    return found.to(id)
+  }
 
   return {
     pinned: config.pinned.flatMap((key) => {
@@ -268,11 +289,20 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
     creatorFor: (key) => creates.find((c) => c.key === key) ?? null,
     captures,
     captureModuleId: config.captureModuleId,
-    calendar: modules.flatMap((m) => (m.calendar ? [calendarProvider(m.id, m.calendar)] : [])),
+    calendar: [
+      ...modules.flatMap((m) => (m.calendar ? [calendarProvider(m.id, m.calendar)] : [])),
+      calendarProvider('shell', {
+        label: 'Reminders',
+        useEntries: useReminderEntries,
+        prefetch: (qc, range) => void qc.prefetchQuery(reminderEntriesQuery(range)),
+        show: (e) => ({ to: relationTo(e.type, e.id), label: 'reminder' }),
+      }),
+    ],
     widgets: placed(modules),
-    todayBlocks: modules
-      .flatMap((m) => (m.today ?? []).map((b) => ({ ...b, moduleId: m.id })))
-      .sort((a, b) => a.order - b.order),
+    todayBlocks: [
+      ...modules.flatMap((m) => (m.today ?? []).map((b) => ({ ...b, moduleId: m.id }))),
+      { ...REMINDERS_TODAY, moduleId: 'shell' },
+    ].sort((a, b) => a.order - b.order),
     pageSidebars: Object.fromEntries(
       [...offered.values()].flatMap((p) => (p.Sidebar ? [[p.to, p.Sidebar] as const] : [])),
     ),

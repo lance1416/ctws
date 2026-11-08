@@ -20,6 +20,7 @@ import { initialsOf, READING_STATUS_LABEL, readingLabel } from '../logic/item'
 import { READING_ID } from '../logic/id'
 import { SINCE_WORDS } from '../pages/ReadingItem'
 import { byline } from './ReadingCard'
+import { ReminderChip } from '../../../shell/reminders'
 
 /** A reading item in the inspector. */
 export function ReadingNarrow({ id }: { id: string }) {
@@ -54,6 +55,7 @@ export function ReadingNarrow({ id }: { id: string }) {
             >
               {READING_STATUS_LABEL[item.status]}
             </span>
+            <ReminderChip thing={{ type: 'reading', id, title: readingLabel(item) }} />
           </>
         }
       />

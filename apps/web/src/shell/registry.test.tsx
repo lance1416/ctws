@@ -248,6 +248,7 @@ describe('what a write leaves stale', () => {
   it("is every module's queries that read the kind of thing it changed", () => {
     expect(staleFor(['reading'])).toEqual([
       ['links'],
+      ['reminders'],
       ['timeline'],
       ['review', 'counts'],
       ['notes'],
@@ -257,6 +258,7 @@ describe('what a write leaves stale', () => {
   it("takes in the project list when a module counts that kind into a project's columns", () => {
     expect(staleFor(['task'])).toEqual([
       ['links'],
+      ['reminders'],
       ['timeline'],
       ['review', 'counts'],
       ['projects'],
@@ -268,6 +270,7 @@ describe('what a write leaves stale', () => {
     expect(staleFor(['project'])).toEqual([
       ['links'],
       ['resources', 'pinned'],
+      ['reminders'],
       ['timeline'],
       ['review', 'counts'],
       ['projects'],
@@ -275,10 +278,15 @@ describe('what a write leaves stale', () => {
     ])
   })
 
-  it("is the links, timelines and the review's counts alone for a kind no module reads", () => {
-    // Any write may add a line to some thing's timeline, as it may change an edge's far end, and
-    // the review counts every kind's things.
-    expect(staleFor(['person'])).toEqual([['links'], ['timeline'], ['review', 'counts']])
+  it("is the links, reminders, timelines and the review's counts alone for a kind no module reads", () => {
+    // Any write may add a line to some thing's timeline, as it may change an edge's far end; any
+    // thing may carry a reminder, which shows its name; the review counts every kind's things.
+    expect(staleFor(['person'])).toEqual([
+      ['links'],
+      ['reminders'],
+      ['timeline'],
+      ['review', 'counts'],
+    ])
   })
 })
 

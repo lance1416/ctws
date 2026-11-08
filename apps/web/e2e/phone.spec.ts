@@ -287,11 +287,12 @@ test.describe('with your clock in London', () => {
     await expect(more).toContainText('Shanghai, China')
     await expect(more).toContainText('Met at the Beijing meetup.')
 
-    // "…" holds Delete, and only that.
+    // "…" holds Remind me and Delete, and only those.
     await page.getByRole('button', { name: 'More', exact: true }).click()
     const sheet = page.getByRole('dialog', { name: '王磊' })
-    await expect(sheet.getByRole('button')).toHaveCount(2)
+    await expect(sheet.getByRole('button')).toHaveCount(3)
     await expect(sheet.getByRole('button', { name: 'Close' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: 'Remind me…' })).toBeVisible()
     await expect(sheet.getByRole('button', { name: 'Delete 王磊' })).toBeVisible()
   })
 })
@@ -439,6 +440,8 @@ test('a project on a phone: its tree alone, a row 44 and over, tags under its na
     .getByRole('complementary', { name: 'Inspector' })
     .getByRole('button', { name: 'Close' })
     .click()
+  // Gone, with its own "…", before the page's is pressed.
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
 
   // Edit stages is under "…".
   await page.getByRole('button', { name: 'More', exact: true }).click()

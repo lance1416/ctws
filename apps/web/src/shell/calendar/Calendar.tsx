@@ -15,6 +15,7 @@ import { DetailPane } from '../../platform/ui/DetailPane'
 import {
   BackIcon,
   CakeIcon,
+  RemindIcon,
   DoneIcon,
   FlagIcon,
   ForwardIcon,
@@ -72,6 +73,7 @@ const LEGEND = [
   { label: 'Late', swatch: 'bg-stop' },
   { label: 'Birthday', swatch: 'bg-person' },
   { label: 'Follow up', swatch: 'bg-communication' },
+  { label: 'Reminder', swatch: 'bg-warn' },
 ] as const
 
 /**
@@ -429,6 +431,8 @@ function lineLook(entry: Placed, today: string): { tone: string; icon: ReactNode
       }
     case 'birthday':
       return { tone: `${KIND_TINT.person} ${KIND_ON_TINT.person}`, icon: icon(CakeIcon) }
+    case 'reminder':
+      return { tone: 'bg-warn-bg text-warn-t', icon: icon(RemindIcon) }
     default:
       return { tone: 'bg-hover text-muted', icon: icon(FlagIcon) }
   }

@@ -80,6 +80,7 @@ test('each task is in one block, and the blocks stand in the board’s order', a
     'Overdue',
     // The right column in order of what to answer first.
     'Follow up',
+    'Reminders',
     'Ready to start',
     'This week',
     'Birthdays',

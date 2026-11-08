@@ -30,6 +30,7 @@ import { usePhone as usePhoneNumbers } from '../hooks/usePhone'
 import { byKind, channelHref, channelLabel, KIND_LABEL } from '../logic/channels'
 import { timeApart } from '../logic/localTime'
 import { cityAndCountry } from '../logic/places'
+import { ReminderChip, RemindSheetRow } from '../../../shell/reminders'
 
 const monthYear = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`
 
@@ -129,6 +130,10 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
             </Link>
           </span>
         ))}
+        <ReminderChip
+          thing={{ type: 'person', id: person.id, title: person.name }}
+          className="self-start"
+        />
       </header>
 
       <div className="grid grid-cols-3 gap-2.5">
@@ -253,6 +258,10 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
 
       {more && (
         <BottomSheet title={person.name} onClose={() => setMore(false)}>
+          <RemindSheetRow
+            thing={{ type: 'person', id: person.id, title: person.name }}
+            onPicked={() => setMore(false)}
+          />
           <div className="px-4 pb-4">
             <DeletePerson person={person} onDeleted={() => navigate('/people')} />
           </div>

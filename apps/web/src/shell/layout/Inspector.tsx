@@ -24,6 +24,7 @@ import { InspectorContext, type ListAct } from '../inspector/narrow'
 import { LINKED_LIST, LinkedList } from '../inspector/LinkedList'
 import { useRegistry, type RegisteredRelation, type Registry } from '../registry'
 import { formatInspect, openedAct, useInspector, type Inspected } from './inspectorAddress'
+import { RemindMore } from '../reminders/RemindMenu'
 import { useInspectedOf } from './subject'
 
 /** One thing gone back past: what it was, its name, and where its page was scrolled to. */
@@ -136,6 +137,12 @@ export function Inspector() {
     if (relation) navigate(relation.to(open.id))
   }
   const edit = relation?.edit
+  // A thing, once its page has named it, can be set to come back on a day; a head of its own
+  // offers that in its own menu.
+  const named =
+    relation && title && !view.ownHead && open.type !== 'list'
+      ? { type: open.type, id: open.id, title }
+      : null
   const onKeyDown = (e: KeyboardEvent) => {
     const typing =
       e.target instanceof HTMLElement &&
@@ -221,6 +228,7 @@ export function Inspector() {
             <span className="truncate">{relation?.kind ?? view.label}</span>
             {where}
           </span>
+          {named && <RemindMore thing={named} className="size-11" />}
           {edit ? (
             <button
               type="button"
@@ -326,6 +334,7 @@ export function Inspector() {
               <EditIcon size={16} aria-hidden="true" />
             </button>
           )}
+          {named && <RemindMore thing={named} />}
           <button
             type="button"
             onClick={close}

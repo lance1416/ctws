@@ -37,6 +37,7 @@ import { patchReadingItem, readingKeys, readingQuery } from '../api'
 import { byline } from '../components/ReadingCard'
 import { DeleteReading, ReadingForm, STATUS_CHOICES } from '../components/ReadingForm'
 import { initialsOf, readingLabel, recentEntry } from '../logic/item'
+import { ReminderChip, RemindMore } from '../../../shell/reminders'
 
 /** The item the address names, or that there is none. */
 function useAddressed() {
@@ -141,6 +142,7 @@ function ReadingHead({ item }: { item: ReadingItemResponse }) {
               onPick={(to) => status.mutate(to)}
             />
           </span>
+          <ReminderChip thing={{ type: 'reading', id: item.id, title: readingLabel(item) }} />
         </div>
         {status.isError && (
           <p role="alert" className="text-ui text-stop-t">
@@ -158,6 +160,7 @@ function ReadingHead({ item }: { item: ReadingItemResponse }) {
         <EditIcon size={16} aria-hidden="true" />
         Edit
       </Link>
+      <RemindMore thing={{ type: 'reading', id: item.id, title: readingLabel(item) }} />
     </div>
   )
 }

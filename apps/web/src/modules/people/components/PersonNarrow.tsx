@@ -26,6 +26,7 @@ import { byKind, channelHref, channelLabel } from '../logic/channels'
 import { PEOPLE_ID } from '../logic/id'
 import { theirTime } from '../logic/localTime'
 import { cityAndCountry } from '../logic/places'
+import { ReminderChip } from '../../../shell/reminders'
 
 /** A birthday this near is a tag under the name, as on the full page. */
 const SOON_DAYS = 30
@@ -84,6 +85,7 @@ export function PersonNarrow({ id }: { id: string }) {
                 {soon.next.inDays === 0 ? 'Today' : `In ${soon.next.inDays} days`}
               </span>
             )}
+            <ReminderChip thing={{ type: 'person', id, title: person.name }} />
           </>
         }
       />

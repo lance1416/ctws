@@ -24,6 +24,7 @@ const DOTS = [
   { kind: 'due', tone: 'bg-warn' },
   { kind: 'follow-up', tone: 'bg-communication' },
   { kind: 'birthday', tone: 'bg-person' },
+  { kind: 'reminder', tone: 'bg-warn' },
 ] as const
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -179,7 +180,13 @@ export function PhoneCalendar() {
 /** The chosen day's things, as a card of rows: a coloured edge for the kind, then what it is. */
 function DayList({ parts }: { parts: ReturnType<typeof dayParts> }) {
   const projects = useEveryProject()
-  const rows = [...parts.meetings, ...parts.due, ...parts.followUps, ...parts.birthdays]
+  const rows = [
+    ...parts.meetings,
+    ...parts.due,
+    ...parts.followUps,
+    ...parts.reminders,
+    ...parts.birthdays,
+  ]
   if (rows.length === 0) return <p className="text-prose text-muted">Nothing on this day.</p>
   return (
     <ul className="overflow-hidden rounded-phone border border-line bg-panel py-1">
@@ -192,7 +199,9 @@ function DayList({ parts }: { parts: ReturnType<typeof dayParts> }) {
               ? 'bg-warn'
               : e.kind === 'follow-up'
                 ? 'bg-communication'
-                : 'bg-person'
+                : e.kind === 'reminder'
+                  ? 'bg-warn'
+                  : 'bg-person'
         return (
           <li key={e.key}>
             <Opens entry={e} className="flex min-h-14 items-center gap-3 px-3.5 py-2">
@@ -205,7 +214,13 @@ function DayList({ parts }: { parts: ReturnType<typeof dayParts> }) {
                   </>
                 ) : (
                   <span className="font-sans text-muted">
-                    {e.kind === 'due' ? 'Due' : e.kind === 'follow-up' ? 'Follow up' : 'Birthday'}
+                    {e.kind === 'due'
+                      ? 'Due'
+                      : e.kind === 'follow-up'
+                        ? 'Follow up'
+                        : e.kind === 'reminder'
+                          ? 'Reminder'
+                          : 'Birthday'}
                   </span>
                 )}
               </span>

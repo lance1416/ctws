@@ -22,6 +22,7 @@ import { useNoteChoice } from '../../../shell/auth'
 import { noteTitle } from '../logic/title'
 import { FolderTag, NoteMenu, PinButton } from './NoteMenu'
 import { PhoneNoteBar } from './PhoneNoteBar'
+import { ReminderChip } from '../../../shell/reminders'
 
 /** How long the text rests before what is typed is saved. */
 const SAVE_AFTER_MS = 800
@@ -174,6 +175,7 @@ export function NoteEditor({
           </div>
           <div className="-mt-1 flex min-h-5.5 items-center gap-2">
             <FolderTag folderId={note?.folderId ?? folderId} noteId={note?.id ?? null} />
+            {note && <ReminderChip thing={{ type: 'note', id: note.id, title: noteTitle(note) }} />}
             <p className="text-meta text-muted" aria-live="polite">
               {save.isPending ? 'Saving…' : made.current && !save.isError ? 'Saved' : ''}
             </p>

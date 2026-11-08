@@ -1,0 +1,163 @@
+import { expect, test, type Page } from '@playwright/test'
+import { dayOffset, MONTHS } from './days'
+import {
+  apiPost,
+  makeProject,
+  makeReading,
+  makeTask,
+  openTaskPane,
+  registerFreshUser,
+  WEB,
+} from './helpers'
+
+/**
+ * Remind me: a thing brought back to Today on a day of its own, its own state untouched. Set from
+ * the dialog or the server, shown in Today's Reminders, its head and the calendar; Later moves it,
+ * Dismiss takes it away and Undo puts it back. What is kept is read back from the server.
+ */
+
+type Kept = { onDay: string; why: string | null } | null
+const kept = async (page: Page, type: string, id: string): Promise<Kept> => {
+  const res = await page.request.get(`/api/v1/reminders/${type}/${id}`, { headers: WEB })
+  const { reminder } = (await res.json()) as { reminder: Kept }
+  return reminder && { onDay: reminder.onDay, why: reminder.why }
+}
+const remindOn = async (page: Page, type: string, id: string, onDay: string, why?: string) => {
+  const res = await page.request.put(`/api/v1/reminders/${type}/${id}`, {
+    headers: WEB,
+    data: { onDay, why: why ?? null },
+  })
+  expect(res.ok(), `remindOn: ${res.status()}`).toBe(true)
+}
+
+const reminders = (page: Page) => page.getByRole('region', { name: 'Reminders', exact: true })
+const row = (page: Page, title: string) =>
+  reminders(page).locator('[data-reminder]').filter({ hasText: title })
+const foot = (page: Page) => page.locator('[data-toast]')
+/** "Nov 9", as the app prints a day of this year. */
+const monthDay = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8))}`
+
+test('R on an inspected task opens the dialog; the task is reminded of and keeps its status', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const id = await makeTask(page, pid, 'Send the contract', { status: 'in_progress' })
+  await openTaskPane(page, pid, 'Send the contract', false)
+
+  await page.locator('body').click({ position: { x: 1, y: 1 } })
+  await page.keyboard.press('r')
+  const dialog = page.getByRole('dialog', { name: 'Remind me about Send the contract' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Remind me' })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Tomorrow' }).click()
+  await expect(dialog.getByRole('button', { name: 'Tomorrow' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await dialog.getByLabel('Why, in a line (optional)').fill('Ask Lena first')
+  await dialog.getByRole('button', { name: 'Remind me' }).click()
+  await expect(dialog).toHaveCount(0)
+
+  await expect
+    .poll(() => kept(page, 'task', id))
+    .toEqual({ onDay: dayOffset(1), why: 'Ask Lena first' })
+  const tasks = await page.request.get(`/api/v1/tasks/${id}`, { headers: WEB })
+  expect(((await tasks.json()) as { status: string }).status).toBe('in_progress')
+
+  // Not due yet, so not in Today; on its day in the calendar.
+  await page.goto('/today')
+  await expect(reminders(page)).toContainText('Nothing to be reminded of')
+  await page.goto(`/calendar?day=${dayOffset(1)}`)
+  await expect(
+    page
+      .locator(`[data-day="${dayOffset(1)}"]`)
+      .locator('[data-entry]')
+      .filter({ hasText: 'Send the contract' }),
+  ).toHaveCount(1)
+})
+
+test('a reminder come due is in Today; Later moves it, Dismiss takes it and Undo puts it back', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const lena = await apiPost(page, '/people', { name: 'Lena Fischer' })
+  await remindOn(page, 'person', lena.id, dayOffset(0), 'Her birthday plans')
+  await page.goto('/today')
+
+  await expect(row(page, 'Lena Fischer')).toContainText('Her birthday plans')
+  await expect(row(page, 'Lena Fischer')).toContainText(`Set for ${monthDay(dayOffset(0))}`)
+
+  // Later, to a day in the grid: gone from Today, kept with its line.
+  await row(page, 'Lena Fischer')
+    .locator('[aria-expanded]')
+    .getByText('Later', { exact: true })
+    .click()
+  // It comes back on a later day than today's.
+  await expect(row(page, 'Lena Fischer').locator(`[data-cell="${dayOffset(0)}"]`)).toBeDisabled()
+  await row(page, 'Lena Fischer')
+    .locator(`[data-cell="${dayOffset(2)}"]`)
+    .click()
+  await expect(row(page, 'Lena Fischer')).toHaveCount(0)
+  await expect
+    .poll(() => kept(page, 'person', lena.id))
+    .toEqual({ onDay: dayOffset(2), why: 'Her birthday plans' })
+
+  await remindOn(page, 'person', lena.id, dayOffset(0), 'Her birthday plans')
+  await page.reload()
+  await row(page, 'Lena Fischer').getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(row(page, 'Lena Fischer')).toHaveCount(0)
+  await expect.poll(() => kept(page, 'person', lena.id)).toBeNull()
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(row(page, 'Lena Fischer')).toBeVisible()
+  await expect
+    .poll(() => kept(page, 'person', lena.id))
+    .toEqual({ onDay: dayOffset(0), why: 'Her birthday plans' })
+})
+
+test("a person's head shows its reminder, which is changed and removed from there", async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const lena = await apiPost(page, '/people', { name: 'Lena Fischer' })
+  await page.goto(`/people/${lena.id}`)
+  await expect(page.locator('[data-reminder-chip]')).toHaveCount(0)
+
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: /Remind me/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Remind me about Lena Fischer' })
+  await dialog.locator(`[data-cell="${dayOffset(3)}"]`).click()
+  await dialog.getByRole('button', { name: 'Remind me' }).click()
+
+  const chip = page.locator('[data-reminder-chip]')
+  await expect(chip).toHaveText(`Reminder on ${monthDay(dayOffset(3))}`)
+  await chip.click()
+  await page.getByRole('menuitem', { name: 'Remove reminder' }).click()
+  await expect(chip).toHaveCount(0)
+  await expect.poll(() => kept(page, 'person', lena.id)).toBeNull()
+})
+
+test('a reading item reminded of stays in the reading list; deleting a task takes its reminder', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const book = await makeReading(page, { kind: 'book', title: 'The Mythical Man-Month' })
+  await remindOn(page, 'reading', book, dayOffset(0))
+  const pid = await makeProject(page, 'Atlas')
+  const task = await makeTask(page, pid, 'Book the van')
+  await remindOn(page, 'task', task, dayOffset(0))
+
+  await page.goto('/today')
+  await expect(row(page, 'The Mythical Man-Month')).toBeVisible()
+  await expect(row(page, 'Book the van')).toBeVisible()
+  await page.goto('/reading')
+  await expect(page.getByRole('main').getByRole('region', { name: 'To read' })).toContainText(
+    'The Mythical Man-Month',
+  )
+
+  const gone = await page.request.delete(`/api/v1/tasks/${task}`, { headers: WEB })
+  expect(gone.ok()).toBe(true)
+  await page.goto('/today')
+  await expect(row(page, 'The Mythical Man-Month')).toBeVisible()
+  await expect(row(page, 'Book the van')).toHaveCount(0)
+})

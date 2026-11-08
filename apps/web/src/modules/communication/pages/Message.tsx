@@ -26,6 +26,7 @@ import { CHANNEL_WORDS, LogMessage } from '../components/LogMessage'
 import { PartyChip, type Party } from '../components/PartyPicker'
 import { followUpChip, followUpTone } from '../logic/followUp'
 import { TONE } from './CommunicationOverview'
+import { ReminderChip, RemindMore } from '../../../shell/reminders'
 
 /** `/communication/:id`: one exchange, read, or what happened to it. */
 export function Message() {
@@ -107,12 +108,16 @@ function MessagePage({ message: m }: { message: CommunicationResponse }) {
                 {project.name}
               </Link>
             )}
+            <ReminderChip
+              thing={{ type: 'communication', id: m.id, title: m.subject ?? 'No subject' }}
+            />
           </div>
         </div>
         <button type="button" onClick={() => setEditing(true)} className={BUTTON.secondary}>
           <EditIcon size={16} aria-hidden="true" />
           Edit
         </button>
+        <RemindMore thing={{ type: 'communication', id: m.id, title: m.subject ?? 'No subject' }} />
       </div>
 
       <div className="flex flex-col gap-1">

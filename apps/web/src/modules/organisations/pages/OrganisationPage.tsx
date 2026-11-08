@@ -18,6 +18,7 @@ import { ResourcesBlock } from '../../../shell/resources'
 import { Timeline } from '../../../shell/timeline'
 import { OrganisationMark } from '../components/OrganisationMark'
 import { ProjectNamed, StageOf } from '../components/Standing'
+import { ReminderChip, RemindMore } from '../../../shell/reminders'
 
 const TAG =
   'inline-flex h-5.5 items-center gap-1 rounded-control bg-hover px-2 text-meta text-muted'
@@ -84,22 +85,21 @@ function OrganisationHead({ organisation: o }: { organisation: OrganisationRespo
         >
           {o.name}
         </h1>
-        {(o.type || o.city) && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {o.type && (
-              <span className={TAG}>
-                <TypeIcon size={12} aria-hidden="true" />
-                {o.type}
-              </span>
-            )}
-            {o.city && (
-              <span className={TAG}>
-                <PlacesIcon size={12} aria-hidden="true" />
-                {o.city}
-              </span>
-            )}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+          {o.type && (
+            <span className={TAG}>
+              <TypeIcon size={12} aria-hidden="true" />
+              {o.type}
+            </span>
+          )}
+          {o.city && (
+            <span className={TAG}>
+              <PlacesIcon size={12} aria-hidden="true" />
+              {o.city}
+            </span>
+          )}
+          <ReminderChip thing={{ type: 'organisation', id: o.id, title: o.name }} />
+        </div>
       </div>
       {log && (
         <button type="button" onClick={() => openNew(log)} className={BUTTON.secondary}>
@@ -112,6 +112,7 @@ function OrganisationHead({ organisation: o }: { organisation: OrganisationRespo
         <EditIcon size={16} aria-hidden="true" />
         Edit
       </Link>
+      <RemindMore thing={{ type: 'organisation', id: o.id, title: o.name }} />
     </div>
   )
 }

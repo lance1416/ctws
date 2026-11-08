@@ -29,6 +29,7 @@ import { useRegistry } from '../registry'
 import { SignOutContext } from './signOut'
 import { Sidebar } from './Sidebar'
 import { SETTINGS_PATH, SettingsSidebar } from '../settings'
+import { RemindProvider, useRemind } from '../reminders/remind'
 import { SubjectProvider, useLinkSubject, useSubject } from './subject'
 import { TopBar } from './TopBar'
 
@@ -81,13 +82,15 @@ export function Layout() {
 
   return (
     <SubjectProvider>
-      <Frame
-        leaveGuard={leaveGuard}
-        onLogout={() => {
-          // An open form with unsaved edits asks first, and runs the logout if let go.
-          if (!leaveGuard.current?.(() => logout.mutate())) logout.mutate()
-        }}
-      />
+      <RemindProvider>
+        <Frame
+          leaveGuard={leaveGuard}
+          onLogout={() => {
+            // An open form with unsaved edits asks first, and runs the logout if let go.
+            if (!leaveGuard.current?.(() => logout.mutate())) logout.mutate()
+          }}
+        />
+      </RemindProvider>
     </SubjectProvider>
   )
 }
@@ -115,6 +118,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const hasSidebar = place !== null && (place.kind !== null || place.to in registry.pageSidebars)
   const subject = useSubject()
   const linkFrom = useLinkSubject()
+  const remind = useRemind()
   // What a New makes on a project page belongs to the project.
   const onProject = useMatch('/projects/:id')
   const projectId = onProject?.params.id ? idFrom(projectIdSchema, onProject.params.id) : null
@@ -181,6 +185,9 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
               onSidebar={() => setSidebarOpen(!sidebarOpen)}
               onLink={() => {
                 if (linkFrom) setLinking(true)
+              }}
+              onRemind={() => {
+                if (linkFrom) remind(linkFrom)
               }}
               onNew={openNew}
               onPinLink={() => setPinning(true)}

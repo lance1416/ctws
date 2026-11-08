@@ -21,6 +21,7 @@ import { COMMUNICATION_ID } from '../logic/id'
 import { TONE } from '../pages/CommunicationOverview'
 import { AwaitingActions } from './AwaitingActions'
 import { CHANNEL_WORDS } from './LogMessage'
+import { ReminderChip } from '../../../shell/reminders'
 
 /**
  * A message in the inspector; while a reply is awaited, with Log the reply and the follow-up's
@@ -60,6 +61,7 @@ export function MessageNarrow({ id }: { id: string }) {
                 Follow up {followUpChip(m.followUpOn!, today)}
               </span>
             )}
+            <ReminderChip thing={{ type: 'communication', id, title: m.subject ?? 'No subject' }} />
           </>
         }
       />

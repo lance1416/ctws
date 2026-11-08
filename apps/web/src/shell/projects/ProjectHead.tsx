@@ -10,6 +10,7 @@ import { NewMenu } from '../creates'
 import { projectKeys, updateProject, useEveryProject } from './api'
 import { PinnedResources } from './PinnedResources'
 import { ProjectSquare } from './ProjectSquare'
+import { ReminderChip, RemindItem } from '../reminders'
 
 /** The project's main column, which its View switches (`aria-controls`). */
 export const PROJECT_MAIN = 'project-main-panel'
@@ -69,6 +70,7 @@ export function ProjectHead({
             Archived
           </span>
         )}
+        <ReminderChip thing={{ type: 'project', id, title: project.name }} className="shrink-0" />
         {/* The inbox is a list to empty, never a board. */}
         {views.length > 1 && !project.isInbox && (
           <Segmented
@@ -81,7 +83,11 @@ export function ProjectHead({
         )}
         <NewMenu projectName={project.name} className="shrink-0" />
         {/* The inbox is edited too (its name), but never archived: capture lands there. */}
-        <MoreMenu id={id} archived={project.isInbox ? null : project.archivedAt !== null} />
+        <MoreMenu
+          id={id}
+          name={project.name}
+          archived={project.isInbox ? null : project.archivedAt !== null}
+        />
       </div>
       <PinnedResources projectId={id} name={project.name} />
     </div>
@@ -95,10 +101,12 @@ export function ProjectHead({
  */
 export function MoreMenu({
   id,
+  name,
   archived,
   more = [],
 }: {
   id: ProjectId
+  name: string
   archived: boolean | null
   /** What else a phone offers here, as the board offers it on the desk (Edit stages). */
   more?: readonly { label: string; onSelect: () => void }[]
@@ -116,6 +124,7 @@ export function MoreMenu({
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content align="end" sideOffset={6} className={MENU_SURFACE}>
+            <RemindItem thing={{ type: 'project', id, title: name }} />
             <DropdownMenu.Item
               onSelect={() => navigate(`/projects/${id}/edit`)}
               className={MENU_ITEM}

@@ -3,8 +3,9 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { MoreIcon, RemoveIcon, RepeatIcon, StopRepeatIcon } from '../../../platform/ui/icons'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { RemindItem } from '../../../shell/reminders'
 
-/** The inspector's "…" on a task: its repeat, then deleting it. */
+/** The inspector's "…" on a task: a reminder, its repeat, then deleting it. */
 export function TaskMore({
   task,
   onEditRepeat,
@@ -23,6 +24,7 @@ export function TaskMore({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+          <RemindItem thing={{ type: 'task', id: task.id, title: task.title }} />
           {task.repeat && (
             <>
               <DropdownMenu.Item onSelect={onEditRepeat} className={MENU_ITEM}>

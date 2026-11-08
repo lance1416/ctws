@@ -33,6 +33,7 @@ import { byKind, channelHref, channelLabel, KIND_LABEL } from '../logic/channels
 import { LEAD_LABELS } from '../logic/labels'
 import { theirTime } from '../logic/localTime'
 import { cityAndCountry } from '../logic/places'
+import { ReminderChip, RemindMore } from '../../../shell/reminders'
 
 /** A birthday this near shows on the head, as the overview's block counts near. */
 const SOON_DAYS = 30
@@ -173,6 +174,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
               {soon.next.inDays === 0 ? 'Birthday today' : `Birthday in ${soon.next.inDays} days`}
             </span>
           )}
+          <ReminderChip thing={{ type: 'person', id: person.id, title: person.name }} />
         </div>
       </div>
       {projects.length > 0 && (
@@ -193,6 +195,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
         <EditIcon size={16} aria-hidden="true" />
         Edit
       </Link>
+      <RemindMore thing={{ type: 'person', id: person.id, title: person.name }} />
     </div>
   )
 }

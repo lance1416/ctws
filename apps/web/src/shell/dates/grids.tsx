@@ -31,6 +31,7 @@ function Cell({
   selected,
   today,
   out = false,
+  gone = false,
   accent,
   label,
   onPick,
@@ -40,6 +41,8 @@ function Cell({
   selected: boolean
   today: boolean
   out?: boolean
+  /** Before the first day that can be picked: faded, and not pickable. */
+  gone?: boolean
   accent: string
   label: string
   onPick: () => void
@@ -48,6 +51,7 @@ function Cell({
     <button
       type="button"
       onClick={onPick}
+      disabled={gone}
       aria-label={label}
       aria-pressed={selected}
       data-cell={label}
@@ -57,7 +61,7 @@ function Cell({
         selected
           ? `${accent} text-on-project`
           : `text-ink hover:bg-hover ${today ? 'shadow-[inset_0_0_0_1.5px_var(--color-line-strong)]' : ''}`
-      } ${out ? 'opacity-40' : ''}`}
+      } ${out || gone ? 'opacity-40' : ''} disabled:hover:bg-transparent`}
     >
       <span className="text-prose">{big}</span>
       <span className={`text-meta tabular-nums ${selected ? 'text-on-project/85' : 'text-muted'}`}>
@@ -170,6 +174,7 @@ export function DayGrid({
   today,
   onPick,
   accent = 'bg-task',
+  from,
 }: {
   month: string
   setMonth: (m: string) => void
@@ -178,6 +183,8 @@ export function DayGrid({
   onPick: (day: string) => void
   /** The fill of the chosen day: the kind's colour where the field belongs to a kind. */
   accent?: string
+  /** The first day that can be picked; the days before it are faded. */
+  from?: string
 }) {
   const first = `${month}-01`
   const lead = weekdayOf(first)
@@ -210,6 +217,7 @@ export function DayGrid({
             selected={day === value}
             today={day === today}
             out={monthOf(day) !== month}
+            gone={from !== undefined && day < from}
             accent={accent}
             label={day}
             onPick={() => onPick(day)}

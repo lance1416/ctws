@@ -9,6 +9,7 @@ import { NewMenu } from '../creates'
 import { PinnedResources } from './PinnedResources'
 import { ProjectLinked } from './ProjectLinked'
 import { ProjectSquare } from './ProjectSquare'
+import { ReminderChip } from '../reminders'
 
 /**
  * A project on a phone: its pinned resources without their digits; its tree, the one view; then
@@ -36,6 +37,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
         <NewMenu projectName={project.name} className="shrink-0" compact />
         <MoreMenu
           id={id}
+          name={project.name}
           archived={project.isInbox ? null : project.archivedAt !== null}
           more={more.map((m, i) => ({ label: m.label, onSelect: () => setSheet(i) }))}
         />
@@ -54,6 +56,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
             Archived
           </span>
         )}
+        <ReminderChip thing={{ type: 'project', id, title: project.name }} className="shrink-0" />
       </div>
       <PinnedResources projectId={id} name={project.name} />
       {main && (

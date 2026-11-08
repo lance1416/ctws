@@ -9,6 +9,7 @@ import { ORGANISATIONS_ID } from '../logic/id'
 import { Website } from '../pages/OrganisationPage'
 import { OrganisationMark } from './OrganisationMark'
 import { StageOf } from './Standing'
+import { ReminderChip } from '../../../shell/reminders'
 
 const TAG = 'inline-flex h-5.5 items-center gap-1 rounded-small bg-hover px-2 text-muted'
 
@@ -40,6 +41,7 @@ export function OrganisationNarrow({ id }: { id: string }) {
                 {o.city}
               </span>
             )}
+            <ReminderChip thing={{ type: 'organisation', id, title: o.name }} />
           </>
         }
       />

@@ -45,7 +45,7 @@ const NONE: readonly TaskResponse[] = []
 /** What a tree handle says it does: the tree is moved by its own keys, not picked up. */
 const TREE_INSTRUCTIONS = {
   draggable:
-    'Alt and the up and down arrows move it; Alt and left or right take it out or in a level.',
+    'Alt and the up or down arrow move it. Alt and the left or right arrow move it out a level or in a level.',
 }
 
 /** Where a task stands among its siblings, under its parent by name; at the top, by place alone. */

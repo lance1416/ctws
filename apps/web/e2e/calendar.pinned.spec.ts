@@ -45,6 +45,7 @@ test.describe('on the 27-inch screen', () => {
       'Late',
       'Birthday',
       'Follow up',
+      'Reminder',
     ])
     await expect(square(page, '2026-10-10').locator('[data-lunar-day]')).toHaveText('九月')
     await expect(square(page, '2026-10-18').locator('[data-lunar-day]')).toHaveText('重阳')

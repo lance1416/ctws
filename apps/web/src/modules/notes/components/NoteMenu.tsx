@@ -11,6 +11,8 @@ import { fileNameOf } from '../logic/download'
 import { foldersInTree } from '../logic/shelves'
 import { askNewFolder, askReveal } from '../hooks/sidebarAsk'
 import { useShelveNote } from '../hooks/useShelveNote'
+import { RemindItem } from '../../../shell/reminders'
+import { noteTitle } from '../logic/title'
 
 /** Hands the browser the note's text as a `.md` file named for it. */
 export function downloadNote(title: string, body: string) {
@@ -56,6 +58,9 @@ export function NoteMenu({
               <MoveToFolder note={note} />
               <DropdownMenu.Separator className="my-1 h-px bg-line" />
             </>
+          )}
+          {note && (
+            <RemindItem thing={{ type: 'note', id: note.id, title: title || noteTitle(note) }} />
           )}
           <DropdownMenu.Item onSelect={onSource} className={MENU_ITEM}>
             {sourceWords(source)}

@@ -8,6 +8,7 @@ import { InspectLink, NarrowHead } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
 import { notesQuery } from '../api'
 import { noteTitle } from '../logic/title'
+import { ReminderChip } from '../../../shell/reminders'
 
 /** A note in the inspector, read only; Edit opens its page to write. */
 export function NoteNarrow({ id }: { id: string }) {
@@ -44,6 +45,7 @@ export function NoteNarrow({ id }: { id: string }) {
             <span className="font-mono text-muted tabular-nums">
               {monthDay(ymd(new Date(day), zone))}
             </span>
+            <ReminderChip thing={{ type: 'note', id, title: noteTitle(note) }} />
           </>
         }
       />

@@ -23,6 +23,7 @@ import { usePeople } from '../../people'
 import { earlierQuery, occurrenceQuery, seriesNotesQuery, seriesQuery } from '../api'
 import { MEETINGS_ID } from '../logic/id'
 import { lengthLabel } from './MeetingControls'
+import { ReminderChip } from '../../../shell/reminders'
 
 /** A block's rows before its "All N". */
 const SHOWN = 5
@@ -75,6 +76,7 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
                 {project.name}
               </span>
             )}
+            <ReminderChip thing={{ type: 'meeting', id, title: m.title }} />
           </>
         }
       />

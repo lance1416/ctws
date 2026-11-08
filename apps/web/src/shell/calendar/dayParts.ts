@@ -11,6 +11,7 @@ export type DayParts = {
   meetings: Placed[]
   due: Placed[]
   followUps: Placed[]
+  reminders: Placed[]
   birthdays: Placed[]
   planned: Placed[]
 }
@@ -24,6 +25,7 @@ export function dayParts(entries: readonly Placed[]): DayParts {
     meetings: of('occurrence').sort((a, b) => (a.time ?? '').localeCompare(b.time ?? '')),
     due: of('due'),
     followUps: of('follow-up'),
+    reminders: of('reminder'),
     birthdays: of('birthday'),
     planned: of('planned'),
   }
@@ -31,11 +33,12 @@ export function dayParts(entries: readonly Placed[]): DayParts {
 
 /**
  * A square's lines, in the order they are read: birthdays, which last the day; meetings by time;
- * deadlines; follow-ups. The planned count comes last, after them.
+ * deadlines; follow-ups; reminders. The planned count comes last, after them.
  */
 export const squareLines = (parts: DayParts): Placed[] => [
   ...parts.birthdays,
   ...parts.meetings,
   ...parts.due,
   ...parts.followUps,
+  ...parts.reminders,
 ]

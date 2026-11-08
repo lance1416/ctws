@@ -30,6 +30,7 @@ import { Field, FIELDS } from './InspectorField'
 import { ProgressSquare } from './ProgressSquare'
 import { RepeatField } from './RepeatField'
 import { TaskMore } from './TaskMore'
+import { ReminderChip } from '../../../shell/reminders'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { StageDot } from './StageField'
 import { StatusPicker } from './StatusPicker'
@@ -152,6 +153,7 @@ export function TaskReading({
             {task.title}
           </span>
         </h2>
+        <ReminderChip thing={{ type: 'task', id: task.id, title: task.title }} className="mt-2" />
       </div>
 
       <dl className={FIELDS}>

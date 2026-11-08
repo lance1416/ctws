@@ -6,6 +6,7 @@ import { BlockHead } from '../../platform/ui/Block'
 import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import {
   CakeIcon,
+  RemindIcon,
   CloseIcon,
   DoneIcon,
   FlagIcon,
@@ -133,6 +134,11 @@ export function DayPanel({
               KIND_ICON.communication,
             ),
           )}
+        </Section>
+      )}
+      {parts.reminders.length > 0 && (
+        <Section icon={RemindIcon} title="Reminders" tint="bg-warn-bg text-warn-t">
+          {parts.reminders.map((r) => row(r, null, RemindIcon))}
         </Section>
       )}
       {parts.birthdays.length > 0 && (

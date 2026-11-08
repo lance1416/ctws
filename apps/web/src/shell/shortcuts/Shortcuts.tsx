@@ -21,6 +21,7 @@ export function Shortcuts({
   setHelp,
   onSidebar,
   onLink,
+  onRemind,
   onNew,
   onPinLink,
 }: {
@@ -30,6 +31,7 @@ export function Shortcuts({
   setHelp: (open: boolean) => void
   onSidebar: () => void
   onLink: () => void
+  onRemind: () => void
   onNew: (creator: Creator) => void
   /** N L: a link, hung where you are. */
   onPinLink: () => void
@@ -56,6 +58,7 @@ export function Shortcuts({
       help: () => setHelp(true),
       sidebar: onSidebar,
       link: onLink,
+      remind: onRemind,
       jump: () => expect(JUMP_PREFIX),
       new: () => expect(NEW_PREFIX),
     },

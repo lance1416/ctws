@@ -14,10 +14,13 @@ export function DayPickButton({
   today,
   onPick,
   text,
+  from,
 }: {
   label: string
   today: string
   onPick: (day: string) => void
+  /** The first day that can be picked. */
+  from?: string
   /** Words on the button in place of the calendar ("Later"), framed as a row's small action. */
   text?: string
 }) {
@@ -78,6 +81,7 @@ export function DayPickButton({
             setMonth={setMonth}
             value={null}
             today={today}
+            {...(from ? { from } : {})}
             onPick={(day) => {
               setOpen(false)
               onPick(day)

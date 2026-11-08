@@ -2,7 +2,8 @@ import type { KeyTable } from '../../platform/keyboard/keyTable'
 import type { Chord, Creator } from '../contract'
 import { JUMP_PREFIX, NEW_PREFIX, PIN_LINK_KEY } from './chords'
 
-export type AnywhereAction = 'capture' | 'search' | 'help' | 'sidebar' | 'jump' | 'link' | 'new'
+export type AnywhereAction =
+  'capture' | 'search' | 'help' | 'sidebar' | 'jump' | 'link' | 'remind' | 'new'
 
 /**
  * The keys that work on every page. A jump is the prefix and then a chord's own key, so
@@ -23,6 +24,7 @@ export function anywhereKeys(
       },
       { keys: 'C', does: 'Capture', presses: { c: 'capture' }, was: '/' },
       { keys: 'L', does: 'Link this to something', presses: { l: 'link' } },
+      { keys: 'R', does: 'Remind me about this', presses: { r: 'remind' } },
       { keys: '?', does: 'This list', presses: { '?': 'help' } },
       { keys: '[', does: 'Hide or show the side panel', presses: { '[': 'sidebar' } },
       {

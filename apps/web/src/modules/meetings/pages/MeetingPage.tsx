@@ -31,6 +31,7 @@ import { OccurrenceNotes } from '../components/OccurrenceNotes'
 import { ScopeChoice } from '../components/ScopeChoice'
 import { joinLink, meetingLink } from '../logic/meetingPlace'
 import { MEETINGS_ID } from '../logic/id'
+import { ReminderChip, RemindItem } from '../../../shell/reminders'
 
 const TAG = 'inline-flex h-5.5 items-center gap-1 rounded-control px-2 text-meta font-medium'
 
@@ -145,6 +146,7 @@ function MeetingHead({ meeting: m }: { meeting: MeetingOccurrence }) {
               {project.name}
             </Link>
           )}
+          <ReminderChip thing={{ type: 'meeting', id: m.meetingId, title: m.title }} />
         </div>
       </div>
       {join && (
@@ -179,14 +181,14 @@ function MeetingHead({ meeting: m }: { meeting: MeetingOccurrence }) {
           />
         )}
       </div>
-      {m.rrule && <More meeting={m} />}
+      <More meeting={m} />
     </div>
   )
 }
 
 /**
- * What else can be done to one occurrence: cancel it. It can be taken back: the page it
- * leaves says so, with the way to. Deleting the whole series is on its edit page.
+ * What else can be done: a reminder, and for one of a series, cancelling it. That can be taken
+ * back: the page it leaves says so, with the way to. Deleting the whole series is on its edit page.
  */
 function More({ meeting: m }: { meeting: MeetingOccurrence }) {
   const navigate = useNavigate()
@@ -203,9 +205,12 @@ function More({ meeting: m }: { meeting: MeetingOccurrence }) {
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
-            <DropdownMenu.Item onSelect={() => cancel.mutate()} className={MENU_ITEM}>
-              Cancel this one
-            </DropdownMenu.Item>
+            <RemindItem thing={{ type: 'meeting', id: m.meetingId, title: m.title }} />
+            {m.rrule && (
+              <DropdownMenu.Item onSelect={() => cancel.mutate()} className={MENU_ITEM}>
+                Cancel this one
+              </DropdownMenu.Item>
+            )}
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
