@@ -376,6 +376,19 @@ test('the editor takes over part of a mention the note ends with', async ({ page
   await expect.poll(() => stored(page, note.id)).toBe(`Ask ${MIRA.replace('Chen', 'XY')}`)
 })
 
+for (const { where, words, becomes } of [
+  { where: 'the end', words: 'One\nTwo\nThree', becomes: 'One\nTwo\nThreeXY' },
+  { where: 'a line in the middle', words: 'Two', becomes: 'One\nTwoXY\nThree' },
+]) {
+  test(`the editor takes over a note of CRLF lines at ${where}`, async ({ page }) => {
+    const note = await openHeld(page, 'One\r\nTwo\r\nThree')
+    await note.select(words, { caret: true })
+    await note.arrive()
+    await page.keyboard.type('XY')
+    await expect.poll(() => stored(page, note.id)).toBe(becomes)
+  })
+}
+
 test('a task’s notes grow to half the window and a message to twelve lines, then scroll', async ({
   page,
 }) => {

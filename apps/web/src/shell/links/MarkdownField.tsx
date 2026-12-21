@@ -6,6 +6,7 @@ import {
   Suspense,
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -66,7 +67,10 @@ type Field = {
  * it never does (offline, a deploy between), the text box
  * the app had stands in: the same text, saved the same way, so nothing written is lost.
  */
-export function MarkdownField({ fallback, ...field }: Field) {
+export function MarkdownField({ fallback, value, ...rest }: Field) {
+  // A pasted or imported text may end its lines with CR LF. The text box and the editor count a
+  // line end as one: given it as one, their places are places in the text.
+  const field = { ...rest, value: useMemo(() => value.replace(/\r\n?/g, '\n'), [value]) }
   const mentions = useEditorMentions()
   // What the stand-in had selected if it had the focus as the editor arrived: the editor takes
   // over there, and nothing typed in between is lost.

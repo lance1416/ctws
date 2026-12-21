@@ -21,6 +21,14 @@ describe('a note’s outline', () => {
     expect(outlineOf(text)[0]!.offset).toBe(3)
   })
 
+  it('finds them in a note of CRLF lines, where the editor has them', () => {
+    // The editor counts each line end as one.
+    expect(outlineOf('ab\r\n## Two\r\n\r\n## Three\r\n')).toEqual(
+      outlineOf('ab\n## Two\n\n## Three\n'),
+    )
+    expect(outlineOf('ab\r\n## Two')[0]!.offset).toBe(3)
+  })
+
   it('marks the section in sight: the first heading at or below the top, else the last', () => {
     const headings = outlineOf('top\n## A\nmid\n## B\nend')
     expect(sectionInSight(headings, 0)?.words).toBe('A')
