@@ -133,3 +133,27 @@ test('the leaves of one parent are one line, opened to show them', async ({ page
   await expect(finished).toContainText('Calendar')
   await expect(finished).toContainText('Release')
 })
+
+test('what was dropped is counted in grey, what was finished in green', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'CTWS')
+  for (const [name, status] of [
+    ['Redesign', 'done'],
+    ['Old plan', 'cancelled'],
+  ] as const) {
+    const parent = await makeTask(page, pid, name)
+    for (const n of ['one', 'two']) await makeTask(page, pid, `${name} ${n}`, { status }, parent)
+  }
+  await page.goto('/review')
+  await thisWeek(page)
+  const tint = (list: string, name: RegExp) =>
+    cell(page, 'CTWS', list)
+      .getByRole('button', { name })
+      .getByText('2', { exact: true })
+      .evaluate((el) => {
+        const [r, g, b] = getComputedStyle(el).color.match(/\d+/g)!.map(Number) as number[]
+        return g! > r! && g! > b!
+      })
+  expect(await tint('finished', /Redesign/)).toBe(true)
+  expect(await tint('dropped', /Old plan/)).toBe(false)
+})

@@ -358,7 +358,11 @@ function Parent({
           <Toggle size={14} aria-hidden="true" />
         </span>
         <span className="text-ui font-medium text-ink">{line.parent.title}</span>
-        <span className="inline-flex h-5 items-center rounded-small bg-go-bg px-2 text-meta font-medium text-go-t tabular-nums">
+        <span
+          className={`inline-flex h-5 items-center rounded-small px-2 text-meta font-medium tabular-nums ${
+            status === 'cancelled' ? 'bg-hover text-muted' : 'bg-go-bg text-go-t'
+          }`}
+        >
           {line.tasks.length}
         </span>
       </button>
