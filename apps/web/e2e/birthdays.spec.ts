@@ -173,6 +173,49 @@ for (const calendar of ['solar', 'lunar'] as const) {
   })
 }
 
+// The calendar goes no further than the years a birth may have, by its arrows or by the days of
+// the month beside.
+for (const { calendar, page: unit, from, out } of [
+  { calendar: 'solar', page: 'month', from: { month: 2, year: 1850 }, out: '1849-12-31' },
+  { calendar: 'solar', page: 'month', from: { month: 11, year: 2200 }, out: '2201-01-01' },
+  { calendar: 'lunar', page: 'lunar month', from: { month: 2, year: 1850 }, out: null },
+  { calendar: 'lunar', page: 'lunar month', from: { month: 11, year: 2200 }, out: null },
+] as const) {
+  const [on, back] = from.year === 1850 ? ['Previous', 'Next'] : ['Next', 'Previous']
+  test(`a ${calendar} birthday's paging stops with the year ${from.year}`, async ({ page }) => {
+    await registerFreshUser(page)
+    const id = await person(page, '周楠', { calendar, ...from, day: 5 })
+    await page.goto(`/people/${id}/edit`)
+    const further = page.getByRole('button', { name: `${on} ${unit}`, exact: true })
+    await further.click()
+    await expect(page.getByRole('button', { name: /^Month/ })).toContainText(
+      { 'solar 1850': 'Jan', 'solar 2200': 'Dec', 'lunar 1850': '正月', 'lunar 2200': '十二月' }[
+        `${calendar} ${from.year}`
+      ],
+    )
+    await expect(further).toBeDisabled()
+    await expect(page.getByRole('textbox', { name: 'Year' })).toHaveValue(String(from.year))
+    if (out) await expect(page.locator(`[data-cell="${out}"]`)).toBeDisabled()
+    await page.getByRole('button', { name: `${back} ${unit}`, exact: true }).click()
+    await expect(further).toBeEnabled()
+  })
+}
+
+test('a request refused for its form is not read out in the preview', async ({ page }) => {
+  await registerFreshUser(page)
+  const id = await person(page, '周楠', { calendar: 'solar', year: 1988, month: 12, day: 15 })
+  const raw = 'querystring/year Too big: expected number to be <=2200'
+  await page.route('**/birthday-preview?**', (route) =>
+    route.fulfill({
+      status: 400,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ type: 'about:blank', title: 'Bad Request', status: 400, detail: raw }),
+    }),
+  )
+  await page.goto(`/people/${id}/edit`)
+  await expect(page.getByTestId('birthday-preview')).toHaveText('That is not a date')
+})
+
 test('a year no birth can have stays typed, edged red, and says which it takes', async ({
   page,
 }) => {

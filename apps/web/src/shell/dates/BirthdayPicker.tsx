@@ -176,6 +176,7 @@ export function BirthdayPicker({
             </span>
           }
           note={yearNote}
+          years={BIRTH_YEARS}
           value={picked ? solarPick : null}
           today={today}
           onPick={(day) => {
@@ -201,6 +202,7 @@ export function BirthdayPicker({
             </span>
           )}
           note={yearNote}
+          years={BIRTH_YEARS}
           chosen={picked ? value : null}
           today={today}
           onPick={({ year: y, ...day }) => set({ ...day, ...(yearKnown ? { year: y } : {}) }, true)}

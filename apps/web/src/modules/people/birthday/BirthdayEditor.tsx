@@ -87,7 +87,10 @@ export function BirthdayEditor({
             {preview.isSuccess && <PreviewLine facts={preview.data} today={today} />}
             {preview.isError && (
               <span role="alert" className="col-span-3 text-ui text-stop-t">
-                {(preview.error instanceof ApiError && preview.error.detail) ||
+                {/* A 422 says in words why the day cannot be; a 400 is about the request. */}
+                {(preview.error instanceof ApiError &&
+                  preview.error.status === 422 &&
+                  preview.error.detail) ||
                   'That is not a date'}
               </span>
             )}
