@@ -652,6 +652,32 @@ test('words written offline are saved when the connection is back', async ({ pag
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
 })
 
+test('a new note whose answer is lost is not made again by itself', async ({ page }) => {
+  await registerFreshUser(page)
+  let tries = 0
+  // The server makes it, and the gateway before it gives up waiting.
+  await page.route(/\/api\/v1\/notes$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    tries++
+    await route.fetch()
+    await route.fulfill({ status: 504, body: 'Gateway Timeout' })
+  })
+  await page.clock.install()
+  await page.goto('/notes/new')
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('One')
+  const retry = page.getByRole('main').getByRole('button', { name: 'Retry' })
+  await expect(retry).toBeVisible()
+  await page.clock.fastForward(60_000)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await navLink(page, 'Today').click()
+  await expect(foot(page).getByRole('button', { name: 'Retry' })).toBeVisible()
+  await page.clock.fastForward(60_000)
+  await hideTab(page)
+  expect(tries).toBe(1)
+  expect(await bodies(page.request)).toEqual(['One'])
+})
+
 test('signing out at once saves the last words first', async ({ page }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })

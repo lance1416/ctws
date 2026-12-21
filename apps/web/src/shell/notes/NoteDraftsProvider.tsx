@@ -40,6 +40,13 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
         make: (create) => written(qc, create),
         isRefusal: (e) =>
           e instanceof OutdatedPageError || (e instanceof ApiError && !retryOnce(0, e)),
+        isOffline: () => navigator.onLine === false,
+        // A refusal by the server did nothing. A gateway that gave up waiting, a line that dropped
+        // and an answer this page cannot read say nothing of what was done.
+        mayHaveLanded: (e, offline) =>
+          e instanceof ApiError
+            ? e.status >= 500 || e.status === 408
+            : e instanceof OutdatedPageError || !offline,
         failed: (error, retry) => say.failed(retry, refusalText(error)),
         after: (ms, run) => {
           const timer = setTimeout(run, ms)

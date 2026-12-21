@@ -39,6 +39,7 @@ function setUp() {
   const saved: string[] = []
   const timers = new Set<{ at: number; run: () => void }>()
   let now = 0
+  const line = { off: false }
   let tick = 1
   const kept = new Map<string, NoteResponse>()
   const ask = (id: typeof A | null, sent: Asked['sent'], keepalive: boolean) =>
@@ -69,6 +70,8 @@ function setUp() {
     patch: (id, change, { keepalive }) => ask(id, change, keepalive),
     make: (create) => create(),
     isRefusal: (e) => e === REFUSED,
+    isOffline: () => line.off,
+    mayHaveLanded: (e, offline) => e !== REFUSED && !offline,
     failed: (error, retry) => said.push({ error, retry }),
     after: (ms, run) => {
       const timer = { at: now + ms, run }
@@ -93,7 +96,7 @@ function setUp() {
     drafts.write(d, { body })
     wait(SAVE_AFTER_MS)
   }
-  return { drafts, asked, said, saved, wait, host, open, type }
+  return { drafts, asked, said, saved, wait, host, open, type, line }
 }
 
 const bodies = (asked: Asked[]) => asked.map((a) => a.sent.body)
@@ -306,6 +309,104 @@ describe('a new note', () => {
       [null, 'One'],
       [A, 'One two'],
     ])
+  })
+})
+
+describe('a new note that may have been made, its answer lost', () => {
+  /** One written, and its answer lost. */
+  async function lost() {
+    const all = setUp()
+    all.drafts.signedIn('mira')
+    const d = all.open(null)
+    all.type(d, 'One')
+    await all.asked[0]!.answer(DOWN)
+    return { ...all, d }
+  }
+
+  it('is not made again by itself, whatever happens to its page', async () => {
+    const { drafts, asked, said, wait, d } = await lost()
+    wait(RETRY_AFTER_MS)
+    drafts.retry()
+    drafts.leave(false)
+    drafts.closed(d)
+    drafts.leave(true)
+    drafts.signedOut()
+    drafts.signedIn('mira')
+    await drafts.finish(3000)
+    wait(RETRY_AFTER_MS)
+    expect(asked).toHaveLength(1)
+    expect(said).toHaveLength(1)
+    expect(d.state.text.body).toBe('One')
+    expect(d.state.error).toBe(DOWN)
+  })
+
+  it('is sent once more by each Retry', async () => {
+    const { drafts, asked, said, wait, d } = await lost()
+    drafts.closed(d)
+    said[0]!.retry()
+    await asked[1]!.answer(DOWN)
+    wait(RETRY_AFTER_MS)
+    expect(asked).toHaveLength(2)
+    expect(said).toHaveLength(2)
+    said[1]!.retry()
+    await asked[2]!.answer()
+    expect(d.state.error).toBeNull()
+  })
+
+  it('is sent when more is written and the pause ends, its page hidden or left or not', async () => {
+    const { drafts, asked, wait, d } = await lost()
+    drafts.write(d, { body: 'One two' })
+    drafts.retry()
+    drafts.leave(false)
+    drafts.closed(d)
+    expect(asked).toHaveLength(1)
+    wait(SAVE_AFTER_MS)
+    expect(bodies(asked)).toEqual(['One', 'One two'])
+  })
+
+  it('stays so when a later try fails offline', async () => {
+    const { drafts, asked, wait, d, line } = await lost()
+    line.off = true
+    drafts.flush(d, { again: true })
+    await asked[1]!.answer(DOWN)
+    line.off = false
+    drafts.retry()
+    wait(RETRY_AFTER_MS)
+    expect(asked).toHaveLength(2)
+  })
+
+  it('goes on being saved by itself once it is made', async () => {
+    const { drafts, asked, wait, d, type } = await lost()
+    drafts.flush(d, { again: true })
+    await asked[1]!.answer()
+    type(d, 'One two')
+    await asked[2]!.answer(DOWN)
+    wait(RETRY_AFTER_MS)
+    expect(asked.map((a) => a.id)).toEqual([null, null, A, A])
+  })
+})
+
+describe('a new note that was surely not made', () => {
+  it('sent offline, goes by itself when the connection is back', async () => {
+    const { drafts, asked, wait, open, type, line } = setUp()
+    line.off = true
+    type(open(null), 'One')
+    await asked[0]!.answer(DOWN)
+    wait(RETRY_AFTER_MS)
+    await asked[1]!.answer(DOWN)
+    line.off = false
+    drafts.retry()
+    expect(bodies(asked)).toEqual(['One', 'One', 'One'])
+  })
+
+  it('refused as the session had ended, goes when the same account is back', async () => {
+    const { drafts, asked, open, type } = setUp()
+    drafts.signedIn('mira')
+    type(open(null), 'One')
+    await asked[0]!.answer(REFUSED)
+    drafts.signedOut()
+    drafts.signedIn('mira')
+    expect(asked).toHaveLength(2)
   })
 })
 

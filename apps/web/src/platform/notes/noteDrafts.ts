@@ -39,6 +39,8 @@ export type NoteDraft = {
   updatedAt: string
   /** What a refusal was the answer to: not sent again as it is. */
   refused: NoteText | null
+  /** A try to make it got no clear answer: the server may have it, so only the person sends again. */
+  maybeMade: boolean
   cancel: (() => void) | null
 }
 
@@ -48,6 +50,12 @@ type Io = {
   make: (create: () => Promise<NoteResponse>) => Promise<NoteResponse>
   /** Whether sending the same again could only fail the same. */
   isRefusal: (error: unknown) => boolean
+  isOffline: () => boolean
+  /**
+   * Whether a request that failed so may have been carried out all the same; `offline`, there was
+   * no connection when it was sent.
+   */
+  mayHaveLanded: (error: unknown, offline: boolean) => boolean
   /** A save failed with no editor open to say so. */
   failed: (error: unknown, retry: () => void) => void
   after: (ms: number, run: () => void) => () => void
@@ -140,6 +148,7 @@ export class NoteDrafts {
       gone: false,
       updatedAt: from?.updatedAt ?? '',
       refused: null,
+      maybeMade: false,
       cancel: null,
     }
   }
@@ -156,7 +165,8 @@ export class NoteDrafts {
   /** Its editor is gone: what is not saved is sent now, and said elsewhere if it fails. */
   closed(d: NoteDraft): void {
     d.open = false
-    if (!d.gone && this.#isRefused(d)) this.#sayFailed(d)
+    if (!d.gone && (this.#isRefused(d) || (this.#waitsForPerson(d) && !d.cancel)))
+      this.#sayFailed(d)
     else this.flush(d)
   }
 
@@ -167,7 +177,7 @@ export class NoteDrafts {
     d.cancel = null
     if (!isUnsaved(d.state) && !d.state.sending) return this.#settle(d)
     this.#drafts.add(d)
-    d.cancel = this.#io.after(SAVE_AFTER_MS, () => this.flush(d))
+    d.cancel = this.#io.after(SAVE_AFTER_MS, () => this.flush(d, { typed: true }))
   }
 
   /** Renamed elsewhere while it is open: it takes the name, unless its own is being written. */
@@ -182,9 +192,15 @@ export class NoteDrafts {
 
   /**
    * Sends what is not saved, unless a request is on its way: the latest text follows that one.
-   * `quiet` tries again without a word; `again` sends even what was refused as it is.
+   * `quiet` tries again without a word; `again`, the person's Retry, sends even what was refused
+   * as it is; `typed`, more was written and has rested.
    */
-  flush(d: NoteDraft, how: { quiet?: boolean; again?: boolean; keepalive?: boolean } = {}): void {
+  flush(
+    d: NoteDraft,
+    how: { quiet?: boolean; again?: boolean; typed?: boolean; keepalive?: boolean } = {},
+  ): void {
+    // The pause of what was written since, if any, runs on: at its end it is sent.
+    if (this.#waitsForPerson(d) && !how.again && !how.typed) return
     d.cancel?.()
     d.cancel = null
     if (d.gone || this.#paused || d.state.sending) return
@@ -197,12 +213,18 @@ export class NoteDrafts {
     return d.refused !== null && same(d.refused, d.state.text)
   }
 
+  /** Sending it by itself could make the note once more each time. */
+  #waitsForPerson(d: NoteDraft): boolean {
+    return d.maybeMade && d.state.id === null && isUnsaved(d.state)
+  }
+
   async #send(d: NoteDraft, quiet: boolean, leaving: boolean): Promise<void> {
     const { text, id, kept } = d.state
     // One that makes the note outlives the page: it cannot be sent again without making another.
     const keepalive = leaving || !d.open || id === null
     this.#drafts.add(d)
     this.#set(d, { sending: { text, keepalive }, ...(quiet ? {} : { error: null }) })
+    const offline = this.#io.isOffline()
     let note: NoteResponse
     try {
       const first = { title: text.title.trim() || null, body: text.body }
@@ -214,10 +236,11 @@ export class NoteDrafts {
       if (d.gone) return
       const refused = this.#io.isRefusal(error)
       d.refused = refused ? text : null
+      if (id === null && this.#io.mayHaveLanded(error, offline)) d.maybeMade = true
       this.#set(d, { sending: null, error })
       if (!d.cancel && refused && !this.#isRefused(d)) return this.flush(d)
       if (!d.open && !quiet) this.#sayFailed(d)
-      if (!d.cancel && !refused)
+      if (!d.cancel && !refused && !this.#waitsForPerson(d))
         d.cancel = this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
       return
     }
@@ -238,6 +261,7 @@ export class NoteDrafts {
   /** Nothing left to save: it is let go, and its next editor opens from what was read. */
   #settle(d: NoteDraft): void {
     d.refused = null
+    d.maybeMade = false
     this.#drafts.delete(d)
     this.#set(d, { error: null })
   }
@@ -299,7 +323,12 @@ export class NoteDrafts {
     const wasPaused = this.#paused
     this.#account = account
     this.#paused = false
-    if (wasPaused) for (const d of [...this.#drafts]) this.flush(d, { again: true })
+    if (!wasPaused) return
+    for (const d of [...this.#drafts]) {
+      // Refused for want of a session, perhaps.
+      d.refused = null
+      this.flush(d)
+    }
   }
 
   /** The session ended under the page: nothing is sent until someone signs in. */
