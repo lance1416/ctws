@@ -96,7 +96,7 @@ function setUp() {
     drafts.write(d, { body })
     wait(SAVE_AFTER_MS)
   }
-  return { drafts, asked, said, saved, wait, host, open, type, line }
+  return { drafts, asked, said, saved, wait, host, open, type, line, server: kept }
 }
 
 const bodies = (asked: Asked[]) => asked.map((a) => a.sent.body)
@@ -166,6 +166,56 @@ describe('a note being written', () => {
     drafts.write(d, { title: 'Mine' })
     drafts.renamed(d, noteOf(A, 'One', 'Theirs', 2))
     expect(d.state.text.title).toBe('Mine')
+  })
+})
+
+describe('a note renamed elsewhere while its save is on the way', () => {
+  it('takes the name when the request ends, and never writes the old one back', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One', 'Prep'))
+    type(d, 'One two')
+    // The rename lands after the save: later than its answer.
+    drafts.renamed(d, noteOf(A, 'One', 'Plan', 30))
+    expect(d.state.text.title).toBe('Prep')
+    await asked[0]!.answer()
+    expect(d.state.text).toEqual({ title: 'Plan', body: 'One two' })
+    type(d, 'One two three')
+    expect(asked[1]!.sent).toEqual({ body: 'One two three' })
+  })
+
+  it('takes the name the answer itself brings, the rename landing first', async () => {
+    const { asked, open, type, server } = setUp()
+    const d = open(noteOf(A, 'One', 'Prep'))
+    type(d, 'One two')
+    server.set(A, noteOf(A, 'One', 'Plan'))
+    await asked[0]!.answer()
+    expect(d.state.text.title).toBe('Plan')
+    expect(asked).toHaveLength(1)
+  })
+
+  it('takes it when the request fails too', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One', 'Prep'))
+    type(d, 'One two')
+    drafts.renamed(d, noteOf(A, 'One', 'Plan', 30))
+    await asked[0]!.answer(DOWN)
+    expect(d.state.text.title).toBe('Plan')
+    drafts.flush(d)
+    expect(asked[1]!.sent).toEqual({ body: 'One two' })
+  })
+
+  it('keeps a title being written over it, and sends that', async () => {
+    const { drafts, asked, wait, open, type } = setUp()
+    const d = open(noteOf(A, 'One', 'Prep'))
+    type(d, 'One two')
+    drafts.write(d, { title: 'Mine' })
+    drafts.renamed(d, noteOf(A, 'One', 'Plan', 30))
+    await asked[0]!.answer()
+    expect(d.state.text.title).toBe('Mine')
+    // Written back to the old name, it is still not the server's.
+    drafts.write(d, { title: 'Prep' })
+    wait(SAVE_AFTER_MS)
+    expect(asked[1]!.sent).toEqual({ title: 'Prep' })
   })
 })
 

@@ -736,6 +736,33 @@ test('an account changed in another tab leaves a fresh editor here', async ({ pa
   await expect.poll(() => bodies(page.request)).toEqual(['Mine'])
 })
 
+test('a rename while the note is being saved is what its editor shows', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Alpha', body: '' })
+  const save = await holdFirstSave(page)
+  await page.goto(`/notes/${id}`)
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('One')
+  await save.sent
+  const list = page.getByRole('navigation', { name: 'Notes' })
+  await list.getByRole('link', { name: 'Alpha' }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Rename' }).click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('Beta')
+  await page.keyboard.press('Enter')
+  await expect(list.getByRole('link', { name: 'Beta' })).toBeVisible()
+  save.release()
+  await save.landed
+  const title = page.getByRole('textbox', { name: 'Title' })
+  await expect(title).toHaveValue('Beta')
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' two')
+  await expect.poll(() => stored(page, id)).toBe('One two')
+  await expect(title).toHaveValue('Beta')
+  await expect(list.getByRole('link', { name: 'Beta' })).toBeVisible()
+})
+
 test('signing out at once saves the last words first', async ({ page }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
