@@ -7,6 +7,7 @@ import {
   type NoteHost,
   RETRY_AFTER_MS,
   SAVE_AFTER_MS,
+  type Send,
   savingWords,
 } from './noteDrafts'
 
@@ -28,6 +29,8 @@ type Asked = {
   id: string | null
   sent: { title?: string | null; body?: string }
   keepalive: boolean
+  /** Called back by the page before it was answered. */
+  isAborted: () => boolean
   /** Lets the server answer: with the note, or with a failure. */
   answer: (failure?: Error) => Promise<void>
 }
@@ -42,12 +45,13 @@ function setUp() {
   const line = { off: false }
   let tick = 1
   const kept = new Map<string, NoteResponse>()
-  const ask = (id: typeof A | null, sent: Asked['sent'], keepalive: boolean) =>
+  const ask = (id: typeof A | null, sent: Asked['sent'], { keepalive, signal }: Send) =>
     new Promise<NoteResponse>((resolve, reject) => {
       asked.push({
         id,
         sent,
         keepalive,
+        isAborted: () => signal.aborted,
         answer: async (failure) => {
           if (failure) reject(failure)
           else {
@@ -67,7 +71,7 @@ function setUp() {
       })
     })
   const drafts = new NoteDrafts({
-    patch: (id, change, { keepalive }) => ask(id, change, keepalive),
+    patch: ask,
     make: (create) => create(),
     isRefusal: (e) => e === REFUSED,
     isOffline: () => line.off,
@@ -84,7 +88,7 @@ function setUp() {
     for (const t of [...timers]) if (t.at <= now && timers.delete(t)) t.run()
   }
   const host: NoteHost = {
-    create: (first, { keepalive }) => ask(null, first, keepalive),
+    create: (first, how) => ask(null, first, how),
     saved: (note) => saved.push(note.body),
   }
   const open = (note: NoteResponse | null, key = NEW_NOTE) => {
@@ -556,6 +560,37 @@ describe('a page going', () => {
     expect(asked.map((a) => [a.sent.body, a.keepalive])).toEqual([
       ['One', false],
       ['base', true],
+    ])
+  })
+
+  it('calls back the request on its way, so it cannot land over the latest words', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'base'))
+    type(d, 'One')
+    drafts.write(d, { body: 'One two' })
+    drafts.leave(true)
+    expect(asked.map((a) => a.isAborted())).toEqual([true, false])
+    // The page stayed after all: the answer to the one called back changes nothing.
+    await asked[0]!.answer(DOWN)
+    expect([d.state.error, savingWords(d.state)]).toEqual([null, 'Saving…'])
+    await asked[1]!.answer()
+    expect(savingWords(d.state)).toBe('Saved')
+    expect(asked).toHaveLength(2)
+  })
+
+  it('leaves alone a request that outlives it with the same words, and one making the note', () => {
+    const { drafts, asked, open } = setUp()
+    const d = open(noteOf(B, ''))
+    drafts.write(d, { body: 'Two' })
+    drafts.leave(false)
+    const made = open(null)
+    drafts.write(made, { body: 'One' })
+    drafts.leave(false)
+    drafts.write(made, { body: 'One two' })
+    drafts.leave(true)
+    expect(asked.map((a) => [a.sent.body, a.isAborted()])).toEqual([
+      ['Two', false],
+      ['One', false],
     ])
   })
 

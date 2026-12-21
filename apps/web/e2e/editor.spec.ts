@@ -528,6 +528,27 @@ for (const [how, leave] of Object.entries(LEAVINGS)) {
   })
 }
 
+test('a save still on its way as the page goes does not land over the last words', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
+  const save = await holdFirstSave(page)
+  await page.goto(`/notes/${id}`)
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('One')
+  await save.sent
+  await page.keyboard.type(' two')
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+  await expect.poll(() => stored(page, id)).toBe('One two')
+  // Nothing more comes from a page that has gone.
+  await page.route(/\/api\/v1\/notes\/[^/]+$/, (route) => route.abort())
+  save.release()
+  // The one held back would have landed by now.
+  await page.waitForTimeout(SAVED_AFTER)
+  expect(await stored(page, id)).toBe('One two')
+})
+
 test('a tab put behind another saves a note at once, however long it is', async ({ page }) => {
   await registerFreshUser(page)
   // More than a request that outlives its page may carry.

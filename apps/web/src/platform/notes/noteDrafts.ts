@@ -6,7 +6,8 @@ export type NoteText = { title: string; body: string }
 /** What a save sends: only what changed. A blank title is none. */
 type NoteChange = { title?: string | null; body?: string }
 
-type Send = { keepalive: boolean }
+/** How a request goes: whether it outlives the page, and what calls it back. */
+export type Send = { keepalive: boolean; signal: AbortSignal }
 
 /** What a page brings to the note it writes: how one is made there, and where its saves show. */
 export type NoteHost = {
@@ -21,7 +22,7 @@ export type DraftState = {
   /** What the server is known to have; null until the note is made. */
   kept: NoteText | null
   /** The one request on its way, and whether it outlives the page. */
-  sending: (Send & { text: NoteText }) | null
+  sending: { text: NoteText; keepalive: boolean; callBack: () => void } | null
   /** Why the last save failed, until one lands. */
   error: unknown
 }
@@ -233,7 +234,7 @@ export class NoteDrafts {
     if (d.gone || this.#paused || d.state.sending) return
     if (!isUnsaved(d.state)) return this.#settle(d)
     if (this.#isRefused(d) && !how.again) return this.#tell()
-    void this.#send(d, how.quiet === true, how.keepalive === true)
+    void this.#send(d, { quiet: how.quiet === true, leaving: how.keepalive === true })
   }
 
   #isRefused(d: NoteDraft): boolean {
@@ -245,23 +246,30 @@ export class NoteDrafts {
     return d.maybeMade && d.state.id === null && isUnsaved(d.state)
   }
 
-  async #send(d: NoteDraft, quiet: boolean, leaving: boolean): Promise<void> {
+  /** `also`: what else the server may have by now, from a request called back. */
+  async #send(
+    d: NoteDraft,
+    { quiet, leaving, also }: { quiet?: boolean; leaving?: boolean; also?: NoteText },
+  ): Promise<void> {
     const { text, id, kept } = d.state
     // One that makes the note outlives the page: it cannot be sent again without making another.
-    const keepalive = leaving || !d.open || id === null
+    const keepalive = leaving === true || !d.open || id === null
+    const abort = new AbortController()
+    const sending = { text, keepalive, callBack: () => abort.abort() }
+    const how = { keepalive, signal: abort.signal }
     this.#drafts.add(d)
     d.dismissed = false
-    this.#set(d, { sending: { text, keepalive }, ...(quiet ? {} : { error: null }) })
+    this.#set(d, { sending, ...(quiet ? {} : { error: null }) })
     const offline = this.#io.isOffline()
     let note: NoteResponse
     try {
       const first = { title: text.title.trim() || null, body: text.body }
       note =
         id !== null && kept
-          ? await this.#io.patch(id, changeTo(text, kept), { keepalive })
-          : await this.#io.make(() => d.host.create(first, { keepalive }))
+          ? await this.#io.patch(id, changeTo(text, kept, also ?? kept), how)
+          : await this.#io.make(() => d.host.create(first, how))
     } catch (error) {
-      if (d.gone) return
+      if (d.gone || d.state.sending !== sending) return
       const refused = this.#io.isRefusal(error)
       d.refused = refused ? text : null
       if (id === null && this.#io.mayHaveLanded(error, offline)) d.maybeMade = true
@@ -275,7 +283,8 @@ export class NoteDrafts {
         this.#io.failed(error, () => this.flush(d, { again: true }))
       return
     }
-    if (d.gone) return
+    // Called back, another took its place: that one's answer counts.
+    if (d.gone || d.state.sending !== sending) return
     d.refused = null
     d.updatedAt = note.updatedAt
     this.#answers.set(note.id, note)
@@ -319,23 +328,18 @@ export class NoteDrafts {
 
   /**
    * The page may not come back: every note is sent in a request that outlives it. `going`, nothing
-   * after this will run and a request on its way may go with the page, so the latest text is sent
-   * beside it; a note still being made has no address to send it to. One that may have been made
-   * is sent too: twice made is better than lost.
+   * after this will run, so the latest text goes now, in place of a request on its way: that one is
+   * called back, so it cannot land over it. A note still being made has no address to send it to;
+   * one that may have been made is sent again: twice made is better than lost.
    */
   leave(going: boolean): void {
     for (const d of [...this.#drafts]) {
-      const { text, id, kept, sending } = d.state
+      const { text, id, sending } = d.state
       if (!going || !sending) this.flush(d, { keepalive: true, last: going })
-      else if (
-        id !== null &&
-        kept &&
-        !this.#paused &&
-        !(sending.keepalive && same(sending.text, text))
-      )
-        void this.#io
-          .patch(id, changeTo(text, kept, sending.text), { keepalive: true })
-          .catch(() => undefined)
+      else if (id !== null && !this.#paused && !(sending.keepalive && same(sending.text, text))) {
+        sending.callBack()
+        void this.#send(d, { leaving: true, also: sending.text })
+      }
     }
   }
 

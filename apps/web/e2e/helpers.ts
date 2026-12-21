@@ -787,7 +787,8 @@ export async function holdFirstSave(page: Page) {
     onSent()
     await held
     await route.fallback()
-    void request.response().then(onLanded)
+    // Never answered, when its page goes first.
+    void request.response().then(onLanded, () => {})
   })
   return { sent, release, landed }
 }
