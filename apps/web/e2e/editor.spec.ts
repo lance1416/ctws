@@ -307,25 +307,73 @@ test('typed into the stand-in while the editor loads, nothing is lost as it take
   await expect.poll(() => stored(page, id)).toBe('abcdefghijkl')
 })
 
-test('words selected in the stand-in are still selected as the editor takes over', async ({
-  page,
-}) => {
+/** Opens a note with the editor's code held back, so its text box stands in till `arrive`. */
+const openHeld = async (page: Page, body: string) => {
   await registerFreshUser(page)
-  const id = (await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: 'First words' }))
-    .id
-  // Held back until the words are selected.
-  let arrive = () => {}
-  const held = new Promise<void>((r) => (arrive = r))
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body })
+  let release = () => {}
+  const held = new Promise<void>((r) => (release = r))
   await page.route(/MarkdownEditor/, async (route) => {
     await held
     await route.continue()
   })
   await page.goto(`/notes/${id}`)
-  await page.locator('textarea[aria-label="Note"]').selectText()
-  arrive()
-  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+  const box = page.locator('textarea[aria-label="Note"]')
+  await box.waitFor()
+  return {
+    id,
+    /** Selects `words` in the box, or puts the caret after them. */
+    select: (words: string, { caret = false } = {}) =>
+      box.evaluate(
+        (el: HTMLTextAreaElement, [words, caret]) => {
+          const from = el.value.indexOf(words as string)
+          const to = from + (words as string).length
+          el.focus()
+          el.setSelectionRange(caret ? to : from, to)
+        },
+        [words, caret] as const,
+      ),
+    arrive: async () => {
+      release()
+      await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+    },
+  }
+}
+
+test('words selected in the stand-in are still selected as the editor takes over', async ({
+  page,
+}) => {
+  const note = await openHeld(page, 'First words')
+  await note.select('First words')
+  await note.arrive()
   await page.keyboard.type('Second')
-  await expect.poll(() => stored(page, id)).toBe('Second')
+  await expect.poll(() => stored(page, note.id)).toBe('Second')
+})
+
+const MIRA = '[@Mira Chen](ctws://person/0199f0d6-0000-7000-8000-000000000001)'
+for (const { what, words, caret, becomes } of [
+  { what: 'words after it', words: 'deck', caret: false, becomes: `Ask ${MIRA} for the XY.` },
+  { what: 'a caret after it', words: 'the', caret: true, becomes: `Ask ${MIRA} for theXY deck.` },
+  { what: 'its own words', words: '@Mira Chen', caret: false, becomes: 'Ask XY for the deck.' },
+  { what: 'it and more', words: 'Ask @Mira Chen for', caret: false, becomes: 'XY the deck.' },
+]) {
+  test(`the editor takes over where the stand-in was, past a mention: ${what}`, async ({
+    page,
+  }) => {
+    const note = await openHeld(page, `Ask ${MIRA} for the deck.`)
+    await note.select(words, { caret })
+    await note.arrive()
+    await page.keyboard.type('XY')
+    await expect.poll(() => stored(page, note.id)).toBe(becomes)
+  })
+}
+
+test('the editor takes over part of a mention the note ends with', async ({ page }) => {
+  const note = await openHeld(page, `Ask ${MIRA}`)
+  await note.select('Chen')
+  await note.arrive()
+  await page.keyboard.type('XY')
+  await expect.poll(() => stored(page, note.id)).toBe(`Ask ${MIRA.replace('Chen', 'XY')}`)
 })
 
 test('a task’s notes grow to half the window and a message to twelve lines, then scroll', async ({

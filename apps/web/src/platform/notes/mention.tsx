@@ -36,6 +36,31 @@ export function mentionsAsWords(source: string): { text: string; links: Map<stri
   return { text, links }
 }
 
+/**
+ * Where a selection in the words of `mentionsAsWords(source)` is in `source` itself; both ends the
+ * same for a caret. Inside a mention's words it stays inside them. One that takes a mention's words
+ * whole takes its link whole, and so does one that ends partway through them: half a link is none.
+ */
+export function storedRange(source: string, from: number, to: number): [number, number] {
+  // How much longer the stored text is than the words, up to each end and up to here.
+  let [start, end, longer] = [from, to, 0]
+  for (const m of source.matchAll(STORED)) {
+    const words = m[1]!.length
+    const at = m.index - longer
+    const past = at + words
+    if (to <= at) break
+    const whole = from <= at && to >= past
+    const inside = from >= at && to <= past && (from < to || to < past)
+    // Past the `[` its words come after.
+    if (inside && !whole) return [from + longer + 1, to + longer + 1]
+    longer += m[0].length - words
+    if (from >= past) start = from + longer
+    else if (from > at) start = m.index
+    end = Math.max(to, past) + longer
+  }
+  return [start, end]
+}
+
 /** Back to how notes store them: each remembered `@words` its link again, the longest first. */
 export function mentionsAsLinks(text: string, links: ReadonlyMap<string, string>): string {
   if (links.size === 0) return text
