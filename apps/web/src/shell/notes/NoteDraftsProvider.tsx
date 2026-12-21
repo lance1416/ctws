@@ -106,8 +106,9 @@ export function useNoteDraft(
   const drafts = useNoteDrafts()
   const [draft, setDraft] = useState(() => drafts.take(note, key, host))
   const state = useSyncExternalStore(drafts.subscribe, () => draft.state)
-  // Let go under the editor (another account, a deleted note): nothing written in it would be saved.
-  if (draft.gone) setDraft(drafts.take(note, key, host))
+  // Let go under the editor, as another account signs in: nothing written in it would be saved.
+  const current = drafts.current(draft, note, key, host)
+  if (current !== draft) setDraft(current)
   // Kept as the page last drew it, and still there once the page is not.
   useEffect(() => drafts.hosted(draft, host))
   useEffect(() => {

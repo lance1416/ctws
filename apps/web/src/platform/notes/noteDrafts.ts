@@ -73,7 +73,10 @@ export const RETRY_AFTER_MS = 15_000
 /** The key of a note made on its own: each New note is another, so it is not found by it. */
 export const NEW_NOTE = 'new'
 
-const same = (a: NoteText, b: NoteText) => a.body === b.body && a.title.trim() === b.title.trim()
+/** The same words: an editor writes a line's end one way, whichever the note came with. */
+const sameBody = (a: NoteText, b: NoteText) =>
+  a.body.replace(/\r\n?/g, '\n') === b.body.replace(/\r\n?/g, '\n')
+const same = (a: NoteText, b: NoteText) => sameBody(a, b) && a.title.trim() === b.title.trim()
 const BLANK: NoteText = { title: '', body: '' }
 
 /** Whether something is written that the server is not known to have. */
@@ -85,7 +88,7 @@ function changeTo(text: NoteText, ...has: NoteText[]): NoteChange {
   const title = text.title.trim()
   return {
     ...(has.some((h) => h.title.trim() !== title) ? { title: title || null } : {}),
-    ...(has.some((h) => h.body !== text.body) ? { body: text.body } : {}),
+    ...(has.some((h) => !sameBody(h, text)) ? { body: text.body } : {}),
   }
 }
 
@@ -106,6 +109,7 @@ export class NoteDrafts {
   #drafts = new Set<NoteDraft>()
   /** The last answer for each note saved here: newer than a list read before the save landed. */
   #answers = new Map<NoteId, NoteResponse>()
+  #deleted = new Set<NoteId>()
   #watchers = new Set<() => void>()
   #account: string | null = null
   /** Nobody is signed in: what is written waits. */
@@ -160,6 +164,18 @@ export class NoteDrafts {
     }
   }
 
+  /**
+   * The draft an editor goes on with: its own, or a fresh one when its own was another account's.
+   * A deleted note gets no other.
+   */
+  current(d: NoteDraft, note: NoteResponse | null, key: string, host: NoteHost): NoteDraft {
+    return d.gone && !this.#isDeleted(d) ? this.take(note, key, host) : d
+  }
+
+  #isDeleted({ state: { id } }: NoteDraft): boolean {
+    return id !== null && this.#deleted.has(id)
+  }
+
   /** The page showing it was drawn again: a new note's folder may have changed. */
   hosted(d: NoteDraft, host: NoteHost): void {
     d.host = host
@@ -179,7 +195,7 @@ export class NoteDrafts {
   }
 
   write(d: NoteDraft, words: Partial<NoteText>): void {
-    if (d.gone) return
+    if (d.gone || this.#isDeleted(d)) return
     this.#set(d, { text: { ...d.state.text, ...words } })
     d.cancel?.()
     d.cancel = null
@@ -364,6 +380,7 @@ export class NoteDrafts {
 
   /** The note was deleted: there is nothing left to save it to. */
   deleted(id: NoteId): void {
+    this.#deleted.add(id)
     for (const d of [...this.#drafts]) if (d.state.id === id) this.#drop(d)
     this.#answers.delete(id)
   }

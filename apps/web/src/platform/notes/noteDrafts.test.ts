@@ -162,6 +162,16 @@ describe('a note being written', () => {
     expect(d.state.text.title).toBe('Prep list ')
   })
 
+  it('takes the same words with other line ends as no change', () => {
+    const { drafts, asked, wait, open } = setUp()
+    const d = open(noteOf(A, 'One\r\nTwo\rThree', 'Prep'))
+    drafts.write(d, { body: 'One\nTwo\nThree' })
+    wait(SAVE_AFTER_MS)
+    drafts.write(d, { title: 'Plan' })
+    wait(SAVE_AFTER_MS)
+    expect(asked.map((a) => a.sent)).toEqual([{ title: 'Plan' }])
+  })
+
   it('takes a name given elsewhere, but not over one being written', () => {
     const { drafts, open } = setUp()
     const d = open(noteOf(A, 'One', 'Prep'))
@@ -621,6 +631,38 @@ describe('a page going', () => {
 })
 
 describe('deleting and signing out', () => {
+  it('gives a deleted note no other draft, and takes nothing written in it', () => {
+    const { drafts, asked, wait, host, open } = setUp()
+    const note = noteOf(A, 'One')
+    const d = open(note)
+    drafts.write(d, { body: 'One two' })
+    drafts.deleted(A)
+    expect(drafts.current(d, note, NEW_NOTE, host)).toBe(d)
+    drafts.write(d, { body: 'One two three' })
+    drafts.closed(d)
+    wait(SAVE_AFTER_MS)
+    expect(asked).toEqual([])
+  })
+
+  it('takes nothing written in a deleted note that was all saved', () => {
+    const { drafts, asked, wait, open } = setUp()
+    const d = open(noteOf(A, 'One'))
+    drafts.deleted(A)
+    drafts.write(d, { body: 'One two' })
+    wait(SAVE_AFTER_MS)
+    expect(asked).toEqual([])
+  })
+
+  it('gives an editor a fresh draft when its own was another account’s', () => {
+    const { drafts, host, open } = setUp()
+    drafts.signedIn('mira')
+    const d = open(null)
+    drafts.write(d, { body: 'Private' })
+    expect(drafts.current(d, null, NEW_NOTE, host)).toBe(d)
+    drafts.signedIn('noor')
+    expect(drafts.current(d, null, NEW_NOTE, host).state.text.body).toBe('')
+  })
+
   it('lets a deleted note go, its save still on the way', async () => {
     const { drafts, asked, said, saved, open, type } = setUp()
     const d = open(noteOf(A, ''))
