@@ -116,6 +116,9 @@ test('the calendar grid keeps to the type scale', async ({ page }) => {
         // Any alpha below 1, whatever the colour space: Tailwind v4 writes `text-x/70` as a
         // color-mix that the browser reports as `oklab(... / 0.7)`, not as rgba.
         if (/\/\s*0?\.\d+\)$|rgba\(.*,\s*0?\.\d+\)$/.test(s.color)) faded.push(el.textContent ?? '')
+        // Nor by the opacity of anything round it: a day of the month beside is text to read too.
+        for (let n: Element | null = el; n && n !== sq.parentElement; n = n.parentElement)
+          if (Number(getComputedStyle(n).opacity) < 1) faded.push(el.textContent ?? '')
       }
     return { sizes: [...sizes], faded }
   })
