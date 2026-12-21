@@ -15,6 +15,9 @@ export function taskLog(q: Tx, ctx: Actor) {
   return {
     append: (taskId: TaskId, type: TaskEventType, payload: unknown): Promise<void> =>
       log.append(subject(taskId), type, payload),
+    /** Notes save as they are written: one sitting is one line of the timeline. */
+    notesWritten: (taskId: TaskId, change: { from: string | null; to: string | null }) =>
+      log.carryOn(subject(taskId), 'notes_changed' satisfies TaskEventType, change, 30),
     /** Several events in one insert, in the order given. */
     appendAll: (list: readonly LogEvent[]): Promise<void> =>
       log.appendAll(

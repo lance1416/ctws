@@ -251,7 +251,6 @@ async function editTask(
   }
   if (patch.notes !== undefined && patch.notes !== row.notes) {
     set.notes = patch.notes
-    events.push({ type: 'notes_changed', payload: { from: row.notes, to: patch.notes } })
   }
   if (patch.status !== undefined && patch.status !== row.status) {
     set.status = patch.status
@@ -295,11 +294,13 @@ async function editTask(
       payload: { from: from?.name ?? null, to: to?.name ?? null },
     })
   }
-  if (events.length === 0 && !repeatChanged) return row
+  if (events.length === 0 && set.notes === undefined && !repeatChanged) return row
 
   set.updatedAt = ctx.now
   let [updated] = await tx.update(tasks).set(set).where(eq(tasks.id, id)).returning()
   const log = taskLog(tx, ctx)
+  if (patch.notes !== undefined && set.notes !== undefined)
+    await log.notesWritten(id, { from: row.notes, to: patch.notes })
   for (const e of events) await log.append(id, e.type, e.payload)
   if (set.status !== undefined) {
     // A status change is a shape change for the parent: take the tree lock before settling.

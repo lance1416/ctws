@@ -1,4 +1,5 @@
 import type { ObjectType } from '@ctws/contracts'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import type { Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
@@ -30,6 +31,42 @@ export function eventLog(q: Tx, ctx: Actor) {
   return {
     async append(subject: Subject, type: string, payload: unknown): Promise<void> {
       await q.insert(events).values(row({ subject, type, payload }))
+    },
+    /**
+     * One change made a little at a time, as writing saved as it goes: within `minutes` of the
+     * thing's last event, if that was the same type, that one is carried on to `to` instead of
+     * another being added.
+     */
+    async carryOn(
+      subject: Subject,
+      type: string,
+      change: { from: unknown; to: unknown },
+      minutes: number,
+    ): Promise<void> {
+      const [last] = await q
+        .select({ id: events.id, type: events.type, occurredAt: events.occurredAt })
+        .from(events)
+        .where(
+          and(
+            eq(events.workspaceId, ctx.workspaceId),
+            eq(events.objectType, subject.type),
+            eq(events.objectId, subject.id),
+          ),
+        )
+        .orderBy(desc(events.occurredAt), desc(events.id))
+        .limit(1)
+      const since = last ? ctx.now.getTime() - last.occurredAt.getTime() : Infinity
+      if (!last || last.type !== type || since > minutes * 60_000) {
+        await q.insert(events).values(row({ subject, type, payload: change }))
+        return
+      }
+      await q
+        .update(events)
+        .set({
+          payload: sql`jsonb_set(${events.payload}, '{to}', ${JSON.stringify(change.to)}::jsonb)`,
+          occurredAt: ctx.now,
+        })
+        .where(eq(events.id, last.id))
     },
     /** Several events in one insert, in the order given. */
     async appendAll(list: readonly LogEvent[]): Promise<void> {

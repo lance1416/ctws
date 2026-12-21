@@ -72,6 +72,36 @@ describe('taskLog', () => {
     ])
   })
 
+  it('carries one sitting of writing notes on as one event', async () => {
+    await clear()
+    const at = (minute: number) => new Date(Date.UTC(2026, 9, 22, 9, minute))
+    const write = (minute: number, from: string | null, to: string | null) =>
+      ctx.db.transaction((tx) =>
+        taskLog(tx, { workspaceId, now: at(minute) }).notesWritten(taskId, { from, to }),
+      )
+    await write(0, null, 'a')
+    await write(20, 'a', 'ab')
+    await write(45, 'ab', null)
+    // From before the first of them to after the last.
+    expect((await events()).map((e) => e.payload)).toEqual([{ from: null, to: null }])
+
+    // Half an hour's rest starts another; so does something else happening in between.
+    await write(80, null, 'c')
+    await ctx.db.transaction((tx) =>
+      taskLog(tx, { workspaceId, now: at(81) }).append(taskId, 'status_changed', {
+        from: 'todo',
+        to: 'done',
+      }),
+    )
+    await write(82, 'c', 'cd')
+    expect((await events()).map((e) => [e.type, e.payload])).toEqual([
+      ['notes_changed', { from: null, to: null }],
+      ['notes_changed', { from: null, to: 'c' }],
+      ['status_changed', { from: 'todo', to: 'done' }],
+      ['notes_changed', { from: 'c', to: 'cd' }],
+    ])
+  })
+
   it('writes inside the caller transaction, so a rollback discards the event', async () => {
     await clear()
     await expect(
