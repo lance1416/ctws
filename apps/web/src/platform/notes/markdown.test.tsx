@@ -53,6 +53,32 @@ describe("a note's own Markdown", () => {
     expect(html).toContain('language-math')
   })
 
+  it('keeps the line break of a pasted signature', () => {
+    const html = render('Thanks for the call.\n\nBest regards\nMira')
+    expect(html).toContain('<p>Thanks for the call.</p>')
+    expect(html).toMatch(/<p>Best regards<br\/>\s*Mira<\/p>/)
+  })
+
+  it('leaves the lines of a code block as they are', () => {
+    expect(render('```\na\nb\n```')).not.toContain('<br')
+  })
+
+  it.each(['<br>', '<br/>', '<BR />'])('breaks the line at %s', (tag) => {
+    expect(render(`Best regards${tag}Mira`)).toMatch(/Best regards<br\/>\s*Mira/)
+    // Its own line end adds no second break.
+    expect(render(`Best regards${tag}\nMira`).match(/<br/g)).toHaveLength(1)
+  })
+
+  it('breaks a line inside a table cell', () => {
+    expect(render('| a |\n| --- |\n| one<br>two |')).toMatch(/<td>one<br\/>\s*two<\/td>/)
+  })
+
+  it('lets no attribute in with a br', () => {
+    const html = render('a<br onclick="alert(1)">b')
+    expect(html).not.toContain('onclick')
+    expect(html).not.toContain('<br')
+  })
+
   // Raw HTML is dropped, not escaped: only the text between the tags remains, as prose.
   it('drops a script tag in the source, tag and all', () => {
     const html = render('看这个 <script>alert(1)</script> 结束')

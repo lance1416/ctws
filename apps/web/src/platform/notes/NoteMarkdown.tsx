@@ -1,10 +1,12 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import rehypeSanitize from 'rehype-sanitize'
+import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { MERMAID_LANG, noteFeatures } from './features'
+import { remarkBr } from './lineBreaks'
 import { MentionContext, mentionOf } from './mention'
 import { noteSchema } from './schema'
 import './notes.css'
@@ -18,7 +20,8 @@ const MermaidDiagram = lazy(() => import('./MermaidDiagram'))
 
 /** `rehype-sanitize` always runs first, before KaTeX and highlight.js. */
 const BASE_REHYPE: PluggableList = [[rehypeSanitize, noteSchema]]
-const REMARK: PluggableList = [remarkGfm, remarkMath]
+/** A line ends where it was ended, as in the editor: a pasted signature keeps its two lines. */
+const REMARK: PluggableList = [remarkGfm, remarkMath, remarkBr, remarkBreaks]
 
 /** The library's own URL check, letting a mention's address through to `NoteLink`. */
 const keepMentions = (url: string) => (mentionOf(url) ? url : defaultUrlTransform(url))
