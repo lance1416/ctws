@@ -126,6 +126,53 @@ test('the birth year is typed key by key, and the calendar and the year are one'
   await expect(block.locator('[data-cell="1990-12-15"]')).toHaveAttribute('aria-pressed', 'true')
 })
 
+// Paged past the year's end, the box shows a year the birthday is not in yet: naming that year,
+// from the list or by typing it, moves the birthday to it. Paging alone moves nothing.
+for (const calendar of ['solar', 'lunar'] as const) {
+  const next = calendar === 'solar' ? 'Next month' : 'Next lunar month'
+  // The 15th of the twelfth month of 1989, by the solar calendar.
+  const moved = calendar === 'solar' ? 'Dec 15, 1989' : 'Jan 11, 1990'
+  const open = async (page: Page) => {
+    await registerFreshUser(page)
+    const id = await person(page, '周楠', { calendar, year: 1988, month: 12, day: 15 })
+    await page.goto(`/people/${id}/edit`)
+    const year = page.getByRole('textbox', { name: 'Year' })
+    await expect(year).toHaveValue('1988')
+    await page.getByRole('button', { name: next, exact: true }).click()
+    await expect(year).toHaveValue('1989')
+    return { id, year }
+  }
+  const savedYear = async (page: Page, id: string) => {
+    await page.getByRole('button', { name: /^Save/ }).click()
+    await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
+    const res = await page.request.get(`/api/v1/people/${id}`, { headers: WEB })
+    const { birthday } = (await res.json()) as { birthday: Record<string, unknown> }
+    return birthday
+  }
+
+  test(`the year shown after paging is taken when picked: ${calendar}`, async ({ page }) => {
+    const { id } = await open(page)
+    await page.getByRole('button', { name: 'Choose a year' }).click()
+    await page.getByRole('menuitemradio', { name: '1989' }).click()
+    await expect(page.getByTestId('birthday-preview')).toContainText(moved)
+    expect(await savedYear(page, id)).toMatchObject({ calendar, year: 1989, month: 12, day: 15 })
+  })
+
+  test(`the year shown after paging is taken when typed: ${calendar}`, async ({ page }) => {
+    const { id, year } = await open(page)
+    await year.press('ControlOrMeta+a')
+    await page.keyboard.type('1989')
+    await expect(page.getByTestId('birthday-preview')).toContainText(moved)
+    expect(await savedYear(page, id)).toMatchObject({ calendar, year: 1989, month: 12, day: 15 })
+  })
+
+  test(`paging alone leaves the birthday where it was: ${calendar}`, async ({ page }) => {
+    const { id } = await open(page)
+    await page.getByRole('textbox', { name: 'Given name' }).fill('楠楠')
+    expect(await savedYear(page, id)).toMatchObject({ calendar, year: 1988, month: 12, day: 15 })
+  })
+}
+
 test('a lunar birthday opens on its month, with its day marked', async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '外婆', { calendar: 'lunar', year: 1944, month: 12, day: 30 })

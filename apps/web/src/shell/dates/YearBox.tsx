@@ -17,7 +17,8 @@ export function yearTyped(text: string): number | null {
 
 /**
  * The calendar's year, typed or chosen from a list. What is typed stays as typed until it is a
- * year; left unfinished, the box goes back to the year the calendar shows.
+ * year; left unfinished, the box goes back to the year the calendar shows. The year shown is a
+ * choice like any other: paged to, it is not yet the birthday's.
  */
 export function YearBox({
   year,
@@ -39,7 +40,7 @@ export function YearBox({
           const typed = e.target.value.replace(/\D/g, '').slice(0, 4)
           setText(typed)
           const next = yearTyped(typed)
-          if (next !== null && next !== year) onYear(next)
+          if (next !== null) onYear(next)
         }}
         onBlur={() => {
           if (yearTyped(text) === null) setText(String(year))
@@ -69,9 +70,7 @@ export function YearBox({
                   value={String(y)}
                   // The list opens at the year it is on, not at this one.
                   ref={y === year ? (el) => el?.scrollIntoView({ block: 'center' }) : null}
-                  onSelect={() => {
-                    if (y !== year) onYear(y)
-                  }}
+                  onSelect={() => onYear(y)}
                   className={`${MENU_ITEM} tabular-nums`}
                 >
                   {y}
