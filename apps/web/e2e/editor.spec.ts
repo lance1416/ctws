@@ -1,5 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, editorText, makeProject, makeTask, navLink, registerFreshUser } from './helpers'
+import {
+  apiPost,
+  editorText,
+  holdFirstSave,
+  makeProject,
+  makeTask,
+  navLink,
+  registerFreshUser,
+} from './helpers'
 
 // What is written is checked where it is kept, the note on the server; what shows, in the
 // editor's own lines.
@@ -388,6 +396,83 @@ for (const { where, words, becomes } of [
     await expect.poll(() => stored(page, note.id)).toBe(becomes)
   })
 }
+
+/** Longer than the pause a note is saved after. */
+const SAVED_AFTER = 1200
+
+test('a slow save does not land over the words written after it', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
+  const save = await holdFirstSave(page)
+  await page.goto(`/notes/${id}`)
+  const editor = page.locator('[data-markdown-editor] .cm-content')
+  await editor.click()
+  await page.keyboard.type('One')
+  await save.sent
+  await page.keyboard.type(' two')
+  await page.waitForTimeout(SAVED_AFTER)
+  save.release()
+  await save.landed
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await expect.poll(() => stored(page, id)).toBe('One two')
+})
+
+test('words taken back while their save is on the way are not kept', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: 'One' })
+  const save = await holdFirstSave(page)
+  await page.goto(`/notes/${id}`)
+  const editor = page.locator('[data-markdown-editor] .cm-content')
+  await editor.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('XY')
+  await save.sent
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Backspace')
+  await expect(editor).toHaveText('One')
+  await page.waitForTimeout(SAVED_AFTER)
+  save.release()
+  await save.landed
+  await expect.poll(() => stored(page, id)).toBe('One')
+})
+
+test('leaving while a save is on the way keeps the words written after it', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
+  const save = await holdFirstSave(page)
+  await page.goto(`/notes/${id}`)
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('One')
+  await save.sent
+  await page.keyboard.type(' two')
+  await navLink(page, 'Today').click()
+  await expect(page).toHaveURL(/today$/)
+  await page.waitForTimeout(SAVED_AFTER)
+  save.release()
+  await save.landed
+  await expect.poll(() => stored(page, id)).toBe('One two')
+})
+
+test('a new note still being made is made once, with all its words', async ({ page }) => {
+  await registerFreshUser(page)
+  const save = await holdFirstSave(page)
+  await page.goto('/notes/new')
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('One')
+  await save.sent
+  await page.keyboard.type(' two')
+  await page.waitForTimeout(SAVED_AFTER)
+  save.release()
+  await save.landed
+  const bodies = async () => {
+    const all = (await (await page.request.get('/api/v1/notes')).json()) as {
+      notes: { body: string }[]
+    }
+    return all.notes.map((n) => n.body)
+  }
+  await expect(page).not.toHaveURL(/new$/)
+  await expect.poll(bodies).toEqual(['One two'])
+})
 
 test('a task’s notes grow to half the window and a message to twelve lines, then scroll', async ({
   page,

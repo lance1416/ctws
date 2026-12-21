@@ -1,6 +1,6 @@
 import type { NoteFolderId, NoteResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import { problemText } from '../../../platform/http/api'
 import { area } from '../../../platform/ui/formStyles'
@@ -56,7 +56,12 @@ export function NoteEditor({
       ? noteTitle({ title: null, body, anchor: note?.anchor ?? null })
       : null
   const made = useRef<NoteResponse | null>(note)
+  // What was last sent, while it is on its way: what is written is new against that, not against
+  // an answer to come.
+  const asked = useRef<{ title: string; body: string } | null>(null)
   const save = useMutation({
+    // One at a time: a slow save never lands over a later one, nor makes the note twice.
+    scope: { id: useId() },
     mutationFn: async (next: { title: string; body: string }) => {
       const fields = { title: next.title.trim() || null, body: next.body }
       const saved = made.current
@@ -73,12 +78,19 @@ export function NoteEditor({
         saved,
         ...was.filter((n) => n.id !== saved.id),
       ]),
+    onSettled: (_saved, _error, next) => {
+      if (asked.current === next) asked.current = null
+    },
   })
+  const send = (next: { title: string; body: string }) => {
+    asked.current = next
+    save.mutate(next)
+  }
   useEffect(() => {
-    const was = made.current
+    const was = asked.current ?? made.current
     if (was ? was.body === body && (was.title ?? '') === title : !body.trim() && !title.trim())
       return
-    const t = setTimeout(() => save.mutate({ title, body }), SAVE_AFTER_MS)
+    const t = setTimeout(() => send({ title, body }), SAVE_AFTER_MS)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a save per pause in the typing.
   }, [title, body])
@@ -99,11 +111,14 @@ export function NoteEditor({
   useEffect(
     () => () => {
       const { title: t, body: b, folderId: f } = latest.current
+      const before = asked.current ?? made.current
       const was = made.current
       const fields = { title: t.trim() || null, body: b }
-      const pending = was
-        ? was.body !== b || (was.title ?? '') !== t
+      const pending = before
+        ? before.body !== b || (before.title ?? '') !== t
         : b.trim() !== '' || t.trim() !== ''
+      // After the one on its way.
+      if (pending && asked.current) return send({ title: t, body: b })
       const out = pending
         ? (was
             ? patchNote(was.id, fields)
@@ -112,6 +127,7 @@ export function NoteEditor({
         : Promise.resolve()
       void out.then(() => qc.invalidateQueries({ queryKey: noteKeys.all }))
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on the way out only; it reads refs.
     [qc],
   )
   const phone = usePhone()

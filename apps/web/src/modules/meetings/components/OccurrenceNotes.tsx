@@ -1,6 +1,6 @@
 import type { MeetingOccurrence, NoteResponse } from '@ctws/contracts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
 import { NoteBody } from '../../../platform/notes/NoteBody'
@@ -189,7 +189,12 @@ function Writer({
   const qc = useQueryClient()
   const [text, setText] = useState(note?.body ?? '')
   const made = useRef<NoteResponse | null>(note)
+  // What was last sent, while it is on its way: what is written is new against that, not against
+  // an answer to come.
+  const asked = useRef<string | null>(null)
   const save = useMutation({
+    // One at a time: a slow save never lands over a later one, nor makes the note twice.
+    scope: { id: useId() },
     mutationFn: async (body: string) => {
       const saved = made.current
         ? await rewriteNote(made.current.id, body)
@@ -203,20 +208,38 @@ function Writer({
         saved,
         ...was.filter((n) => n.id !== saved.id),
       ]),
+    onSettled: (_saved, _error, body) => {
+      if (asked.current === body) asked.current = null
+    },
   })
   const typed = useRef(text)
   typed.current = text
+  // Emptied, a note that was written is saved empty too, mentions and all gone; one never written
+  // is not made for nothing.
+  const unsaved = () => {
+    const was = asked.current ?? made.current?.body ?? null
+    return typed.current !== (was ?? '') && (was !== null || typed.current.trim() !== '')
+  }
+  const send = () => {
+    asked.current = typed.current
+    save.mutate(typed.current)
+  }
   useEffect(() => {
-    if (text === (made.current?.body ?? '') || (text.trim() === '' && !made.current)) return
-    const t = setTimeout(() => save.mutate(text), SAVE_AFTER_MS)
+    if (!unsaved()) return
+    const t = setTimeout(send, SAVE_AFTER_MS)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a save per pause in the typing.
   }, [text])
+  // Leaving with the last words still resting: they are saved on the way out.
+  useEffect(
+    () => () => {
+      if (unsaved()) send()
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on the way out only; it reads refs.
+    [],
+  )
   const finish = () => {
-    // Emptied, a note that was written is saved empty too, mentions and all gone; one
-    // never written is not made for nothing.
-    const changed = typed.current !== (made.current?.body ?? '')
-    if (changed && (made.current || typed.current.trim() !== '')) save.mutate(typed.current)
+    if (unsaved()) send()
     void qc.invalidateQueries({ queryKey: meetingKeys.notes(m.meetingId) })
     onDone()
   }

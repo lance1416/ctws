@@ -10,6 +10,7 @@ import {
   registerFreshUser,
   WEB,
   fillStart,
+  holdFirstSave,
 } from './helpers'
 
 /**
@@ -587,4 +588,42 @@ test('notes emptied and Done at once are saved empty, not brought back', async (
   expect(((await read.json()) as { body: string }).body).toBe('')
   // Its mention went with its words.
   expect(await relationsOfMira()).not.toContain(note.id)
+})
+
+/** The notes of a meeting just made, the box open and empty; and what the server has of them. */
+async function writeNotes(page: Page) {
+  const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
+  await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
+  await page.getByRole('button', { name: 'Write the notes' }).click()
+  await page.getByRole('textbox', { name: 'Notes for this meeting' }).click()
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+  return async () => {
+    const read = await page.request.get('/api/v1/notes', { headers: WEB })
+    return ((await read.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
+  }
+}
+
+test('a slow save of a meeting’s notes does not lose the words written after it', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const save = await holdFirstSave(page)
+  const kept = await writeNotes(page)
+  await page.keyboard.type('One')
+  await save.sent
+  await page.keyboard.type(' two')
+  // Longer than the pause it is saved after.
+  await page.waitForTimeout(1200)
+  save.release()
+  await save.landed
+  await expect.poll(kept).toEqual(['One two'])
+})
+
+test('a meeting’s notes left at once are kept', async ({ page }) => {
+  await registerFreshUser(page)
+  const kept = await writeNotes(page)
+  await page.keyboard.type('One')
+  await navLink(page, 'Today').click()
+  await expect(page).toHaveURL(/today$/)
+  await expect.poll(kept).toEqual(['One'])
 })

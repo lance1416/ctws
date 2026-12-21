@@ -766,3 +766,27 @@ export async function editorText(editor: Locator): Promise<string> {
           .join('\n'),
   )
 }
+
+/**
+ * Holds the first write of a note on its way out, as a slow line does; the ones after it go
+ * straight through. `sent` once it is on its way, `landed` once it has been answered.
+ */
+export async function holdFirstSave(page: Page) {
+  let release = () => {}
+  const held = new Promise<void>((r) => (release = r))
+  let onSent = () => {}
+  const sent = new Promise<void>((r) => (onSent = r))
+  let onLanded = () => {}
+  const landed = new Promise<void>((r) => (onLanded = r))
+  let first = true
+  await page.route(/\/api\/v1\/notes(\/[^/]+)?$/, async (route) => {
+    const request = route.request()
+    if (!first || !['PATCH', 'POST'].includes(request.method())) return route.fallback()
+    first = false
+    onSent()
+    await held
+    await route.fallback()
+    void request.response().then(onLanded)
+  })
+  return { sent, release, landed }
+}
