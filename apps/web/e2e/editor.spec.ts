@@ -307,6 +307,27 @@ test('typed into the stand-in while the editor loads, nothing is lost as it take
   await expect.poll(() => stored(page, id)).toBe('abcdefghijkl')
 })
 
+test('words selected in the stand-in are still selected as the editor takes over', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const id = (await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: 'First words' }))
+    .id
+  // Held back until the words are selected.
+  let arrive = () => {}
+  const held = new Promise<void>((r) => (arrive = r))
+  await page.route(/MarkdownEditor/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(`/notes/${id}`)
+  await page.locator('textarea[aria-label="Note"]').selectText()
+  arrive()
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+  await page.keyboard.type('Second')
+  await expect.poll(() => stored(page, id)).toBe('Second')
+})
+
 test('a task’s notes grow to half the window and a message to twelve lines, then scroll', async ({
   page,
 }) => {

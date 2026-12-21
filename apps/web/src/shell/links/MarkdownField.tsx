@@ -17,6 +17,7 @@ import type {
   EditorHandle,
   EditorMentions,
   MentionOption,
+  Selected,
 } from '../../platform/editor/MarkdownEditor'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
@@ -66,9 +67,9 @@ type Field = {
  */
 export function MarkdownField({ fallback, ...field }: Field) {
   const mentions = useEditorMentions()
-  // Where the stand-in's caret was if it had the focus as the editor arrived: the editor takes
+  // What the stand-in had selected if it had the focus as the editor arrived: the editor takes
   // over there, and nothing typed in between is lost.
-  const handover = useRef<number | null>(null)
+  const handover = useRef<Selected | null>(null)
   const standIn = <StandIn {...field} box={fallback ?? {}} handover={handover} />
   return (
     <>
@@ -93,7 +94,7 @@ function StandIn({
   handover,
 }: Field & {
   box: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>
-  handover: RefObject<number | null>
+  handover: RefObject<Selected | null>
 }) {
   const mentioned = useMentionText(value, onChange)
   const area = useRef<HTMLTextAreaElement | null>(null)
@@ -101,12 +102,17 @@ function StandIn({
   useLayoutEffect(() => {
     const box = area.current
     return () => {
-      // The box shows mentions as their words: its caret counts those, the stored text the
+      // The box shows mentions as their words: its offsets count those, the stored text the
       // links. At the end, the end, however long the text is by the time it arrives;
       // elsewhere, the nearest place both agree on.
-      if (box && document.activeElement === box)
-        handover.current =
-          box.selectionStart === box.value.length ? Number.MAX_SAFE_INTEGER : box.selectionStart
+      if (!box || document.activeElement !== box) return
+      const at = (offset: number) =>
+        offset === box.value.length ? Number.MAX_SAFE_INTEGER : offset
+      const [from, to] = [at(box.selectionStart), at(box.selectionEnd)]
+      handover.current =
+        box.selectionDirection === 'backward'
+          ? { anchor: to, head: from }
+          : { anchor: from, head: to }
     }
   }, [handover])
   return (
