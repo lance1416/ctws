@@ -323,21 +323,42 @@ describe('a new note that may have been made, its answer lost', () => {
     return { ...all, d }
   }
 
-  it('is not made again by itself, whatever happens to its page', async () => {
+  it('is not made again by itself while the page stays', async () => {
     const { drafts, asked, said, wait, d } = await lost()
     wait(RETRY_AFTER_MS)
     drafts.retry()
     drafts.leave(false)
     drafts.closed(d)
-    drafts.leave(true)
     drafts.signedOut()
     drafts.signedIn('mira')
-    await drafts.finish(3000)
     wait(RETRY_AFTER_MS)
     expect(asked).toHaveLength(1)
     expect(said).toHaveLength(1)
     expect(d.state.text.body).toBe('One')
     expect(d.state.error).toBe(DOWN)
+  })
+
+  it('is sent one time as the page goes: twice made is better than lost', async () => {
+    const { drafts, asked, d } = await lost()
+    drafts.write(d, { body: 'One two' })
+    drafts.leave(false)
+    drafts.leave(true)
+    drafts.leave(false)
+    drafts.leave(true)
+    expect(asked.slice(1).map((a) => [a.sent.body, a.keepalive])).toEqual([['One two', true]])
+  })
+
+  it('is sent one time before signing out, which waits for it', async () => {
+    const { drafts, asked, wait, d } = await lost()
+    let done = false
+    const finished = drafts.finish(3000).then(() => (done = true))
+    await Promise.resolve()
+    expect([bodies(asked), done]).toEqual([['One', 'One'], false])
+    await asked[1]!.answer(DOWN)
+    await finished
+    wait(RETRY_AFTER_MS)
+    expect(asked).toHaveLength(2)
+    expect(d.state.text.body).toBe('One')
   })
 
   it('is sent once more by each Retry', async () => {

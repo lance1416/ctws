@@ -39,7 +39,7 @@ export type NoteDraft = {
   updatedAt: string
   /** What a refusal was the answer to: not sent again as it is. */
   refused: NoteText | null
-  /** A try to make it got no clear answer: the server may have it, so only the person sends again. */
+  /** A try to make it got no clear answer: the server may have it, so it is not sent again by itself but as the last chance. */
   maybeMade: boolean
   cancel: (() => void) | null
 }
@@ -193,14 +193,20 @@ export class NoteDrafts {
   /**
    * Sends what is not saved, unless a request is on its way: the latest text follows that one.
    * `quiet` tries again without a word; `again`, the person's Retry, sends even what was refused
-   * as it is; `typed`, more was written and has rested.
+   * as it is; `typed`, more was written and has rested; `last`, there is no later chance.
    */
   flush(
     d: NoteDraft,
-    how: { quiet?: boolean; again?: boolean; typed?: boolean; keepalive?: boolean } = {},
+    how: {
+      quiet?: boolean
+      again?: boolean
+      typed?: boolean
+      last?: boolean
+      keepalive?: boolean
+    } = {},
   ): void {
     // The pause of what was written since, if any, runs on: at its end it is sent.
-    if (this.#waitsForPerson(d) && !how.again && !how.typed) return
+    if (this.#waitsForPerson(d) && !how.again && !how.typed && !how.last) return
     d.cancel?.()
     d.cancel = null
     if (d.gone || this.#paused || d.state.sending) return
@@ -274,12 +280,13 @@ export class NoteDrafts {
   /**
    * The page may not come back: every note is sent in a request that outlives it. `going`, nothing
    * after this will run and a request on its way may go with the page, so the latest text is sent
-   * beside it; a note still being made has no address to send it to.
+   * beside it; a note still being made has no address to send it to. One that may have been made
+   * is sent too: twice made is better than lost.
    */
   leave(going: boolean): void {
     for (const d of [...this.#drafts]) {
       const { text, id, kept, sending } = d.state
-      if (!going || !sending) this.flush(d, { keepalive: true })
+      if (!going || !sending) this.flush(d, { keepalive: true, last: going })
       else if (
         id !== null &&
         kept &&
@@ -294,7 +301,7 @@ export class NoteDrafts {
 
   /** Sends everything and waits for the answers, `most` at the longest: before signing out. */
   async finish(most: number): Promise<void> {
-    for (const d of [...this.#drafts]) this.flush(d)
+    for (const d of [...this.#drafts]) this.flush(d, { last: true })
     const isBusy = () =>
       [...this.#drafts].some(({ state: s }) => s.sending || (isUnsaved(s) && !s.error))
     if (!isBusy()) return

@@ -652,7 +652,7 @@ test('words written offline are saved when the connection is back', async ({ pag
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
 })
 
-test('a new note whose answer is lost is not made again by itself', async ({ page }) => {
+test('a new note whose answer is lost is sent again only as the page goes', async ({ page }) => {
   await registerFreshUser(page)
   let tries = 0
   // The server makes it, and the gateway before it gives up waiting.
@@ -676,6 +676,14 @@ test('a new note whose answer is lost is not made again by itself', async ({ pag
   await hideTab(page)
   expect(tries).toBe(1)
   expect(await bodies(page.request)).toEqual(['One'])
+  // The page goes, and its words with it: sent one last time, twice made is better than lost.
+  // Straight to the server: a page that is gone has no routes.
+  await page.unrouteAll()
+  await page.reload()
+  await expect.poll(() => bodies(page.request)).toEqual(['One', 'One'])
+  // A third would have been sent by now.
+  await new Promise((r) => setTimeout(r, SAVED_AFTER))
+  expect(await bodies(page.request)).toEqual(['One', 'One'])
 })
 
 test('signing out at once saves the last words first', async ({ page }) => {
