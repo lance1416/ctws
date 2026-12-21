@@ -282,8 +282,13 @@ test('the last words are saved on the way out, and kept when they cannot be', as
       : r.fallback(),
   )
   await openRow(page, 'Pick a mover')
-  await (await taskNotes(page)).fill('Ask about the piano, twice.')
+  const notes = await taskNotes(page)
+  const writes = writesTo(page)
+  await notes.fill('Ask about the piano, twice.')
   await expect(paneOf(page).getByRole('alert')).toContainText('Couldn’t save')
+  // It waits to be asked, rather than knocking for as long as the pane is open.
+  await page.waitForTimeout(2500)
+  expect(writes).toHaveLength(1)
   await paneOf(page).getByRole('button', { name: 'Retry' }).click()
   await expect(paneOf(page).getByRole('alert')).toContainText('Couldn’t save')
   await page.reload()

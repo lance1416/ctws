@@ -22,6 +22,8 @@ export function useTaskNotes(task: TaskResponse) {
   // What the server has, as far as this pane knows.
   const saved = useRef(task.notes ?? '')
   const latest = useRef(text)
+  // The text that could not be sent: it waits for the next words, Retry or the network.
+  const refused = useRef<string | null>(null)
   const sending = useRef(false)
   const here = useRef(true)
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
@@ -40,12 +42,14 @@ export function useTaskNotes(task: TaskResponse) {
     try {
       const answer = await save.mutateAsync({ notes, outlive })
       saved.current = notes
+      refused.current = null
       if (latest.current === notes) forgetDraft(draft)
       qc.setQueryData(taskKeys.one(task.id), answer)
       setState('saved')
     } catch (e) {
       // Deleted while its last words were still resting: there is nothing left to write them to.
       if (e instanceof ApiError && e.status === 404) return forgetDraft(draft)
+      refused.current = notes
       setState('failed')
       // Closed since: the page it was typed on is gone, so the foot of the window says it.
       if (!here.current) say.failed(() => void send())
@@ -67,10 +71,10 @@ export function useTaskNotes(task: TaskResponse) {
   }
   // `state` too: words typed while a save was out are sent once it is back.
   useEffect(() => {
-    if (text === saved.current || state === 'saving') return
+    if (text === saved.current || text === refused.current || state === 'saving') return
     const t = setTimeout(() => void sendNow.current(), SAVE_AFTER_MS)
     return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a save per pause in the typing; a failed one waits for the next words or Retry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a save per pause in the typing.
   }, [text, state === 'saving'])
 
   // Changed elsewhere (a mention renamed, another tab): taken when nothing is being written here.
