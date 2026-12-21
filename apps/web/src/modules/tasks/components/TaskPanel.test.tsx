@@ -9,11 +9,15 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { registry } from '../../../app/registry'
 import { RegistryProvider } from '../../../shell/registry'
 import { archivedProjectsQuery, projectsQuery } from '../../../shell/projects'
 import { TaskPanel } from './TaskPanel'
+
+// Drawn here as a string, which a store being watched cannot be; how the notes are written is not
+// what these tests are of.
+vi.mock('./TaskNotes', () => ({ TaskNotes: () => null }))
 
 const project = (id: string, name: string, archivedAt: string | null): ProjectResponse => ({
   id: idFrom(projectId, id),

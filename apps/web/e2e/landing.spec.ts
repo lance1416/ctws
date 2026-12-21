@@ -144,3 +144,11 @@ test('on a phone the page is one column that never scrolls sideways', async ({ p
     )
     .toMatch(/phone-workbench-light\.webp$/)
 })
+
+test('the tab has its icon, declared and where a browser looks unasked', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', '/favicon.ico')
+  const icon = await page.request.get('/favicon.ico')
+  expect(icon.status()).toBe(200)
+  expect(icon.headers()['content-type']).toMatch(/^image\//)
+})

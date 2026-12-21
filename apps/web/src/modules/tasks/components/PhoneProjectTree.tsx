@@ -4,7 +4,7 @@ import { useContext } from 'react'
 import { ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
-import { FlagIcon, NewIcon } from '../../../platform/ui/icons'
+import { CollapseIcon, FlagIcon, NewIcon } from '../../../platform/ui/icons'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { useTimeZone } from '../../../shell/auth'
@@ -21,6 +21,7 @@ import { treeDue } from '../logic/tree/treeDue'
 import { EditStages } from './board/EditStages'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
+import { RULE } from './TaskRow'
 import { useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 
 /** Each level in, as far as the fourth; deeper rows say so with "…" before the name. */
@@ -82,8 +83,14 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
             type="button"
             onClick={() => shown.toggle(group)}
             aria-pressed={open}
-            className="min-h-11 min-w-11 text-ui text-muted"
+            // The app's word about the rows: in italics, with a fold to open, as on the desk.
+            className="flex min-h-11 min-w-11 items-center gap-1 text-ui text-muted italic"
           >
+            <CollapseIcon
+              size={12}
+              aria-hidden="true"
+              className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
+            />
             {open ? 'Hide done' : `${shown.closed.get(group)!.hidden} done`}
           </button>
         </li>
@@ -94,7 +101,7 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
       <ul
         aria-label="Tasks"
         data-task-tree
-        className="overflow-hidden rounded-phone border border-line bg-panel py-1"
+        className="overflow-hidden rounded-phone border border-line bg-panel"
       >
         {rows.length === 0 && doneRows(0)}
         {rows.map((row, i) => {
@@ -110,7 +117,10 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
               key={row.id}
               data-phone-tree-row={row.id}
               style={{ paddingLeft: 4 + (Math.min(row.depth, DEEPEST) - 1) * LEVEL_PX }}
-              className="flex min-h-14 items-center gap-1 pr-3.5"
+              // A parent heads its group, on the band between two lines.
+              className={`flex min-h-14 items-center gap-1 pr-3.5 ${
+                children ? `bg-band ${i === 0 ? RULE.under : RULE.both}` : ''
+              }`}
             >
               {children ? (
                 <span className="grid size-11 shrink-0 place-items-center">
@@ -140,7 +150,7 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
               >
                 <span
                   data-row-title
-                  className={`truncate text-row ${done ? 'text-muted' : 'text-ink'}`}
+                  className={`truncate ${children ? 'text-row-head' : 'text-row'} ${done ? 'text-muted' : 'text-ink'}`}
                 >
                   {deeper && <span className="text-muted">… </span>}
                   {t.title}

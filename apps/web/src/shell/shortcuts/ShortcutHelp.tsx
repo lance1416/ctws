@@ -50,8 +50,7 @@ const COLUMNS: readonly (readonly string[])[] = [
 ]
 
 /**
- * Every key in one place, grouped by where the keys work. A key that changed in the redesign says
- * what it was, for the first release after it. The switch that turns single keys off lives here,
+ * Every key in one place, grouped by where the keys work. The switch that turns single keys off lives here,
  * so it cannot be reachable only by a key.
  */
 /**
@@ -248,9 +247,6 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
           </span>
         </label>
         <div className="flex h-10 shrink-0 items-center gap-2 rounded-b-container border-t border-line bg-chrome px-5 text-meta">
-          <span className="text-warn-t">was …</span>
-          <span className="text-muted">This key changes in the redesign.</span>
-          <span aria-hidden="true" className="flex-1" />
           <span className="text-muted">Hover any button to see its key.</span>
         </div>
       </div>
@@ -295,15 +291,12 @@ export function KeyColumns({
                 {g.rows.map((row) => (
                   <div
                     key={`${g.title}-${row.keys}`}
-                    className="grid min-h-7 grid-cols-[7.25rem_minmax(0,1fr)_auto] items-center gap-x-2.5"
+                    className="grid min-h-7 grid-cols-[7.25rem_minmax(0,1fr)] items-center gap-x-2.5"
                   >
                     <dt className="flex flex-wrap items-center gap-1">
                       <Caps keys={row.keys} />
                     </dt>
                     <dd className="text-ui text-ink">{row.does}</dd>
-                    <dd className="text-meta whitespace-nowrap text-warn-t">
-                      {row.was ? `was ${row.was}` : ''}
-                    </dd>
                   </div>
                 ))}
               </dl>

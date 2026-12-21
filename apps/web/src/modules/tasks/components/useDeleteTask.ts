@@ -1,10 +1,12 @@
 import type { TaskResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useNoteDrafts } from '../../../shell/notes'
 import { useForgetRecent } from '../../../shell/search'
 import { deleteTask, projectTasksQuery, taskKeys } from '../api'
 import { repeatName } from '../logic/repeat'
 import { WRITE_AWAITS } from '../api'
+import { draftId } from './useTaskNotes'
 
 const lower = (said: string) => said.charAt(0).toLowerCase() + said.slice(1)
 
@@ -38,6 +40,7 @@ export function useDeleteTask(
     }
   }
   const forget = useForgetRecent()
+  const drafts = useNoteDrafts()
   const remove = useMutation({
     mutationFn: (series: 'keep' | 'stop' = 'stop') => deleteTask(task.id, series),
     meta: {
@@ -49,6 +52,7 @@ export function useDeleteTask(
     },
     onSuccess: () => {
       forget('task', task.id)
+      drafts.deleted(draftId(task.id))
       onDeleted?.()
     },
   })

@@ -6,6 +6,7 @@ import {
   Suspense,
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -19,6 +20,7 @@ import type {
   MentionOption,
   Selected,
 } from '../../platform/editor/MarkdownEditor'
+import { storedRange } from '../../platform/notes/mention'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { useMe } from '../auth/useMe'
@@ -67,7 +69,10 @@ type Field = {
  * it never does (offline, a deploy between), the text box
  * the app had stands in: the same text, saved the same way, so nothing written is lost.
  */
-export function MarkdownField({ fallback, reading, ...field }: Field) {
+export function MarkdownField({ fallback, reading, value, ...rest }: Field) {
+  // A pasted or imported text may end its lines with CR LF. The text box and the editor count a
+  // line end as one: given it as one, their places are places in the text.
+  const field = { ...rest, value: useMemo(() => value.replace(/\r\n?/g, '\n'), [value]) }
   const mentions = useEditorMentions()
   // What the stand-in had selected if it had the focus as the editor arrived: the editor takes
   // over there, and nothing typed in between is lost.
@@ -99,18 +104,20 @@ function StandIn({
   handover: RefObject<Selected | null>
 }) {
   const mentioned = useMentionText(value, onChange)
+  const stored = useRef(value)
+  stored.current = value
   const area = useRef<HTMLTextAreaElement | null>(null)
   // As it goes, not as it is typed in: the editor has arrived.
   useLayoutEffect(() => {
     const box = area.current
     return () => {
-      // The box shows mentions as their words: its offsets count those, the stored text the
-      // links. At the end, the end, however long the text is by the time it arrives;
-      // elsewhere, the nearest place both agree on.
+      // The box shows mentions as their words: its offsets count those, the editor's the links.
+      // At the end, the end, however long the text is by the time it arrives.
       if (!box || document.activeElement !== box) return
       const at = (offset: number) =>
-        offset === box.value.length ? Number.MAX_SAFE_INTEGER : offset
-      const [from, to] = [at(box.selectionStart), at(box.selectionEnd)]
+        offset >= stored.current.length ? Number.MAX_SAFE_INTEGER : offset
+      const [start, end] = storedRange(stored.current, box.selectionStart, box.selectionEnd)
+      const [from, to] = [at(start), at(end)]
       handover.current =
         box.selectionDirection === 'backward'
           ? { anchor: to, head: from }

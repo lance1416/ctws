@@ -44,3 +44,13 @@ test('the migration report on a phone: one column of parts, each row a card, all
   expect(given.width).toBeGreaterThan(PHONE.width - 100)
   expect(await undersized(page)).toEqual([])
 })
+
+test('a menu’s rows are 44 on a phone', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/people/new')
+  await page.getByRole('checkbox', { name: 'Year not known' }).uncheck()
+  await page.getByRole('button', { name: 'Choose a year' }).click()
+  const row = page.getByRole('menuitemradio').first()
+  await expect(row).toBeVisible()
+  expect(await row.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44)
+})

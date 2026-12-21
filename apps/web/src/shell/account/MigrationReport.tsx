@@ -30,6 +30,7 @@ import { meKey } from '../auth/useMe'
 import { settingsPath } from '../settings/paths'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { STATUS_LABEL, StatusMark } from '../../platform/ui/StatusMark'
+import { TABLE_HEAD } from '../../platform/ui/tableHead'
 import { useEveryProject } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import { useRegistry } from '../registry'
@@ -390,9 +391,7 @@ function Names({ items }: { items: MigrationItem[] }) {
         )
       }
     >
-      <div
-        className={`${NAME_GRID} h-9 border-b border-line text-meta font-medium text-muted max-lg:hidden`}
-      >
+      <div className={`${NAME_GRID} h-8 ${TABLE_HEAD} max-lg:hidden`}>
         <span>Was</span>
         <span>Given name</span>
         <span>Middle name</span>

@@ -554,3 +554,39 @@ test('a row opened from the full list has the list’s action, and using it goes
   await expect(inspector.getByRole('heading', { name: 'Overdue' })).toBeVisible()
   await expect(inspector.getByRole('listitem')).toHaveCount(6)
 })
+
+// A task's column lies over the page, or over the full list's column.
+test('a task opened on Today takes no width from it, the full list open or not', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, '很多')
+  for (let i = 1; i <= 7; i++) await makeTask(page, pid, `在做${i}`, { status: 'in_progress' })
+  await page.reload()
+  const doing = block(page, 'In progress')
+  // What is left empty between the page's own blocks and the main area's right edge.
+  const spare = () =>
+    page.getByRole('main').evaluate((main) => {
+      const ends = [...main.querySelectorAll('section')]
+        // The open task's column is drawn from in here too.
+        .filter((s) => !s.closest('[role="dialog"]'))
+        .map((s) => s.getBoundingClientRect().right)
+      return main.getBoundingClientRect().right - Math.max(...ends)
+    })
+  const details = page.getByRole('dialog', { name: 'Task details' })
+  const open = () => doing.locator('[data-today-row]').first().getByText(/在做/).first().click()
+
+  const edge = await spare()
+  await open()
+  await expect(details).toBeVisible()
+  expect(await spare()).toBe(edge)
+  await page.keyboard.press('Escape')
+  await expect(details).toHaveCount(0)
+
+  await doing.getByRole('button', { name: 'All 7' }).click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible()
+  await open()
+  await expect(details).toBeVisible()
+  expect(await spare()).toBe(edge)
+})

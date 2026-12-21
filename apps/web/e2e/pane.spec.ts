@@ -7,6 +7,8 @@ import {
   openTaskPane,
   serverTask,
   editorText,
+  LEAVINGS,
+  WEB,
   openRow,
   taskNotes,
   taskPatched,
@@ -142,12 +144,17 @@ test('a status change shows at once; it is undone, or retried when it fails', as
   const dialog = paneOf(page)
 
   // Landed: Undo takes it back.
+  const saved = taskPatched(page)
   await dialog.getByRole('button', { name: 'Status: To do' }).click()
   await page.getByRole('menuitem', { name: 'In progress' }).click()
   await expect(dialog.getByRole('button', { name: 'Status: In progress' })).toBeVisible()
   await expect(foot(page)).toContainText('Status changed')
+  await saved
+  // Undone at the server too, before its saves are refused below: the page shows it first.
+  const undone = taskPatched(page)
   await foot(page).getByRole('button', { name: 'Undo' }).click()
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
+  await undone
 
   // Failed: back to what the server holds, and Retry sends it again.
   let refuse = true
@@ -285,21 +292,55 @@ test('the last words are saved on the way out, and kept when they cannot be', as
   const notes = await taskNotes(page)
   const writes = writesTo(page)
   await notes.fill('Ask about the piano, twice.')
-  await expect(paneOf(page).getByRole('alert')).toContainText('Couldn’t save')
-  // It waits to be asked, rather than knocking for as long as the pane is open.
+  await expect(paneOf(page).getByRole('alert')).toBeVisible()
+  // It waits a while, rather than knocking for as long as the pane is open.
   await page.waitForTimeout(2500)
   expect(writes).toHaveLength(1)
-  await paneOf(page).getByRole('button', { name: 'Retry' }).click()
-  await expect(paneOf(page).getByRole('alert')).toContainText('Couldn’t save')
-  await page.reload()
+  // Closed, the foot of the window says it; opened again, the words are there.
+  await paneOf(page).getByRole('button', { name: 'Close' }).click()
+  await expect(foot(page).getByRole('button', { name: 'Retry' })).toBeVisible()
+  await openRow(page, 'Pick a mover')
   await expect
     .poll(async () => editorText(await taskNotes(page)))
     .toBe('Ask about the piano, twice.')
-  // Open again, they are sent again.
   refuse = false
+  await paneOf(page).getByRole('button', { name: 'Retry' }).click()
   await expect
-    .poll(async () => (await serverTask(page, pid, id)).notes, { timeout: 10_000 })
+    .poll(async () => (await serverTask(page, pid, id)).notes)
     .toBe('Ask about the piano, twice.')
+  await expect(paneOf(page).getByRole('alert')).toHaveCount(0)
+})
+
+for (const [how, leave] of Object.entries(LEAVINGS)) {
+  test(`a page ${how} at once keeps the last words of a task’s notes`, async ({ page }) => {
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'P')
+    await makeTask(page, pid, 'Pick a mover')
+    await openTaskPane(page, pid, 'Pick a mover')
+    await (await taskNotes(page)).fill('Ask about the piano.')
+    const { request } = page.context()
+    await leave(page)
+    await expect
+      .poll(async () => {
+        const all = (await (await request.get(`/api/v1/tasks?projectId=${pid}`)).json()) as {
+          tasks: { notes: string | null }[]
+        }
+        return all.tasks.map((t) => t.notes)
+      })
+      .toEqual(['Ask about the piano.'])
+  })
+}
+
+test('notes changed elsewhere show here, unless new ones are being written', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover', { notes: 'One' })
+  await openTaskPane(page, pid, 'Pick a mover')
+  const notes = await taskNotes(page)
+  await page.request.patch(`/api/v1/tasks/${id}`, { headers: WEB, data: { notes: 'Two' } })
+  // Any change here reads the task again.
+  await setDetailStatus(page, 'In progress')
+  await expect.poll(() => editorText(notes)).toBe('Two')
 })
 
 test('the notes have a find bar and a full screen, as a note does', async ({ page }) => {

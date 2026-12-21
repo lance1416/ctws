@@ -1,0 +1,137 @@
+import { api, type MeResponse, type NoteId, type ObjectType } from '@ctws/contracts'
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
+import { ApiError, call, OutdatedPageError, outlives } from '../../platform/http/api'
+import { useLeaving } from '../../platform/http/leaving'
+import { refusalText, retryOnce } from '../../platform/http/retry'
+import {
+  type DraftState,
+  type NoteDraft,
+  NoteDrafts,
+  type NoteHost,
+  type Written,
+} from '../../platform/notes/noteDrafts'
+import { useUndo } from '../../platform/ui/undo'
+import { meKey } from '../auth/useMe'
+
+const Drafts = createContext<NoteDrafts | null>(null)
+
+/** As any other write: what reads notes is read again once it has landed. */
+export const written = <N extends Written>(
+  qc: QueryClient,
+  changes: ObjectType[],
+  write: () => Promise<N>,
+): Promise<N> =>
+  qc
+    .getMutationCache()
+    .build(qc, { mutationFn: write, meta: { changes, ownsError: true } })
+    .execute(undefined)
+const NOTES: ObjectType[] = ['note', 'meeting']
+
+/** Holds the notes being written, over every page, so what is typed outlives the page it is on. */
+export function NoteDraftsProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient()
+  const say = useUndo()
+  const [drafts] = useState(
+    () =>
+      new NoteDrafts({
+        patch: (id, body, how) =>
+          written(qc, NOTES, () => call(api.notes.update, { params: { id }, body }, how)),
+        make: (create) => written(qc, NOTES, create),
+        isRefusal: (e) =>
+          e instanceof OutdatedPageError || (e instanceof ApiError && !retryOnce(0, e)),
+        outlives,
+        isOffline: () => navigator.onLine === false,
+        // A refusal by the server did nothing. A gateway that gave up waiting, a line that dropped
+        // and an answer this page cannot read say nothing of what was done.
+        mayHaveLanded: (e, offline) =>
+          e instanceof ApiError
+            ? e.status >= 500 || e.status === 408
+            : e instanceof OutdatedPageError || !offline,
+        failed: (error, retry) => say.failed(retry, refusalText(error)),
+        after: (ms, run) => {
+          const timer = setTimeout(run, ms)
+          return () => clearTimeout(timer)
+        },
+      }),
+  )
+  useLeaving((going) => drafts.leave(going))
+  useEffect(() => {
+    const back = () => drafts.retry()
+    window.addEventListener('online', back)
+    return () => window.removeEventListener('online', back)
+  }, [drafts])
+  const standing = useSyncExternalStore(drafts.subscribe, () => drafts.standing())
+  const why = useSyncExternalStore(drafts.subscribe, () => standing?.state.error)
+  useEffect(() => {
+    say.stand(
+      standing && {
+        said: refusalText(why),
+        retry: () => drafts.flush(standing, { again: true }),
+        close: () => drafts.dismiss(standing),
+      },
+    )
+  }, [drafts, say, standing, why])
+  // Learned as the answer comes, before a page is drawn from it: no editor opens on the notes of
+  // whoever was signed in before.
+  useEffect(() => {
+    const learn = () => {
+      const me = qc.getQueryData<MeResponse | null>(meKey)
+      if (me === undefined) return
+      if (me === null) drafts.signedOut()
+      else if (drafts.signedIn(me.id))
+        // Changed in another tab: what was read here is the other account's.
+        qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
+    }
+    learn()
+    return qc.getQueryCache().subscribe((e) => {
+      if (e.type === 'updated' && e.query.queryKey[0] === meKey[0]) learn()
+    })
+  }, [drafts, qc])
+  return <Drafts.Provider value={drafts}>{children}</Drafts.Provider>
+}
+
+export function useNoteDrafts(): NoteDrafts {
+  const drafts = useContext(Drafts)
+  if (!drafts) throw new Error('useNoteDrafts outside NoteDraftsProvider')
+  return drafts
+}
+
+/** The note an editor writes: its draft and what it holds now, for as long as the editor shows. */
+export function useNoteDraft<N extends Written>(
+  note: N | null,
+  key: string,
+  host: NoteHost<N>,
+): [NoteDraft, DraftState] {
+  const drafts = useNoteDrafts()
+  const [draft, setDraft] = useState(() => drafts.take(note, key, host))
+  const state = useSyncExternalStore(drafts.subscribe, () => draft.state)
+  // Let go under the editor, as another account signs in: nothing written in it would be saved.
+  const current = drafts.current(draft, note, key, host)
+  if (current !== draft) setDraft(current)
+  // Kept as the page last drew it, and still there once the page is not.
+  useEffect(() => drafts.hosted(draft, host))
+  useEffect(() => {
+    drafts.opened(draft)
+    return () => drafts.closed(draft)
+  }, [drafts, draft])
+  return [draft, state]
+}
+
+/** What is written and not yet saved for a note that is only read here; null when nothing is. */
+export function useUnsavedNote(
+  id: NoteId | null,
+  key: string,
+): { state: DraftState; retry: () => void } | null {
+  const drafts = useNoteDrafts()
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.find(id, key))
+  const state = useSyncExternalStore(drafts.subscribe, () => draft?.state)
+  return draft && state ? { state, retry: () => drafts.flush(draft, { again: true }) } : null
+}

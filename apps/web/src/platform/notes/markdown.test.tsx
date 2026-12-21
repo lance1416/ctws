@@ -73,6 +73,41 @@ describe("a note's own Markdown", () => {
     expect(render('| a |\n| --- |\n| one<br>two |')).toMatch(/<td>one<br\/>\s*two<\/td>/)
   })
 
+  it.each(['', 'Before\n\n', '> '])(
+    'shows the text under a <br> on a line of its own: %j',
+    (before) => {
+      const under = before === '> ' ? '\n> ' : '\n'
+      const html = render(`${before}<br>${under}First **bold**${under}<br/>${under}Last\n\nAfter`)
+      expect(html).toContain('First <strong>bold</strong>')
+      expect(html).toContain('Last')
+      expect(html).toMatch(/<p>After<\/p>/)
+      expect(html).toMatch(/<br\/>\s*<p>First/)
+    },
+  )
+
+  it.each([
+    '<br class="x">',
+    '<br onclick="alert(1)">',
+    '<br title="a > b" />',
+    "<BR clear='all'/>",
+    '<br data-x>',
+  ])('shows the text under %s on a line of its own, and nothing of the tag', (tag) => {
+    const html = render(`Before\n\n${tag}\nUnder **it**\n\nAfter`)
+    expect(html).toContain('<p>Under <strong>it</strong></p>')
+    expect(html).toContain('<p>After</p>')
+    expect(html).not.toMatch(/onclick|class="x"|title=|clear|data-x|a &gt; b/i)
+  })
+
+  it('reads the text under a <br> as any other: a list, and no HTML let through', () => {
+    const html = render('<br>\n- one\n- two\n\n<br>\n<br>\nhi <b onclick="x()">there</b>')
+    expect(html).toContain('<li>one</li>')
+    expect(html).toContain('hi there')
+    const bad = render(
+      '<br>\n<script>alert(1)</script>\n\n<br>\n<img src=x onerror="alert(1)">\n\n<br>\n[x](javascript:alert(1))',
+    )
+    expect(bad).not.toMatch(/<script|<img|onerror|javascript:/)
+  })
+
   it('lets no attribute in with a br', () => {
     const html = render('a<br onclick="alert(1)">b')
     expect(html).not.toContain('onclick')

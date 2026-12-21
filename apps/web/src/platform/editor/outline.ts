@@ -4,7 +4,7 @@ export type Heading = {
   words: string
   /** 1 for `#` and `##`, the note's sections; 2 for `###` and below, under them. */
   depth: 1 | 2
-  /** Where its line starts in the text, for the jump to it. */
+  /** Where its line starts in the text, each line end counted as one, for the jump to it. */
   offset: number
 }
 
@@ -19,7 +19,7 @@ export function outlineOf(text: string): Heading[] {
   const out: Heading[] = []
   let fence: string | null = null
   let offset = 0
-  for (const line of text.split('\n')) {
+  for (const line of text.split(/\r\n?|\n/)) {
     const opens = FENCE.exec(line)?.[1]
     if (fence) {
       if (opens && opens[0] === fence[0] && opens.length >= fence.length) fence = null

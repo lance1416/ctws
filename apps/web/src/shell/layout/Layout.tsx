@@ -1,5 +1,6 @@
 import { api, idFrom, projectId as projectIdSchema } from '@ctws/contracts'
 import { PhoneBack } from './PhoneBack'
+import { useNoteDrafts } from '../notes'
 import { PinLink } from '../resources/PinLink'
 import { forgetDrafts } from '../../platform/ui/drafts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -36,6 +37,9 @@ import { TopBar } from './TopBar'
 // Loaded only for a visitor who is not signed in: everyone else never draws it.
 const Landing = lazyPage(() => import('../landing').then((m) => m.Landing))
 
+/** The longest signing out waits for the last words written to be saved. */
+const LAST_SAVES_MS = 3000
+
 /**
  * The frame, five regions: the top bar; the icon bar; the module's sidebar; the main
  * area; and the inspector, when something is open in it. Below 1280 the sidebar starts hidden
@@ -48,15 +52,21 @@ export function Layout() {
   const me = useMe()
   const { pathname } = useLocation()
   const leaveGuard: LeaveGuard = useRef(null)
+  const drafts = useNoteDrafts()
 
   const logout = useMutation({
-    mutationFn: () => call(api.auth.logout),
+    mutationFn: async () => {
+      // What was typed a moment ago is saved while the session still may.
+      await drafts.finish(LAST_SAVES_MS)
+      return call(api.auth.logout)
+    },
     meta: { refresh: false },
     onSuccess: () => {
       // Every cache, not just the session: the next sign-in may be someone else.
       qc.clear()
       qc.setQueryData(meKey, null)
       forgetDrafts()
+      drafts.forget()
     },
   })
 
@@ -81,7 +91,8 @@ export function Layout() {
   }
 
   return (
-    <SubjectProvider>
+    // Another account, signed in from another tab: every page starts again as its own.
+    <SubjectProvider key={me.data.id}>
       <RemindProvider>
         <Frame
           leaveGuard={leaveGuard}
@@ -153,9 +164,11 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
               </div>
               <div className="relative flex min-w-0 flex-1">
                 {/* A form open as a column (`DetailPane`, from 1280) takes its width from the main
-                area's right, so it sits beside the page. A task's floats over it (`over`): the list
-                it was opened from does not move. */}
-                <main className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6 has-[[data-detail-mode=pane]:not([data-detail-over])]:pr-[calc(var(--width-inspector)+1.25rem)]">
+                area's right, so it sits beside the page; with the inspector open it lies over that,
+                and the width is taken already. A task's floats over the page (`over`): the list it
+                was opened from does not move. `relative`: what is placed absolutely in here (a screen
+                reader's words) scrolls with it, and never stretches the document. */}
+                <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6 not-[:has(+aside)]:has-[[data-detail-mode=pane]:not([data-detail-over])]:pr-[calc(var(--width-inspector)+1.25rem)]">
                   <LeaveGuardContext.Provider value={leaveGuard}>
                     <PhoneBack />
                     <Outlet />

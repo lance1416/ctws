@@ -1,8 +1,9 @@
-import type { MeetingOccurrence, NoteResponse } from '@ctws/contracts'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { MeetingOccurrence, NoteId, NoteResponse } from '@ctws/contracts'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { problemText } from '../../../platform/http/api'
+import { savingWords } from '../../../platform/notes/noteDrafts'
+import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { shortDay, weekdayOf } from '../../../platform/time/dates'
 import { Block } from '../../../platform/ui/Block'
@@ -13,11 +14,12 @@ import { area } from '../../../platform/ui/formStyles'
 import { CollapseIcon, ExpandIcon, MoreIcon, OpenFullIcon } from '../../../platform/ui/icons'
 import { useAccountToday } from '../../../shell/auth'
 import { MarkdownField } from '../../../shell/links'
-import { meetingKeys, rewriteNote, seriesNotesQuery, writeOccurrenceNote } from '../api'
+import { useNoteDraft, useNoteDrafts, useUnsavedNote } from '../../../shell/notes'
+import { seriesNotesQuery, writeOccurrenceNote } from '../api'
 import { headingsOf } from '../logic/headings'
 
-/** How long the text rests before what is typed is saved. */
-const SAVE_AFTER_MS = 800
+/** Where this occurrence's notes are found before they are made: one note, however often opened. */
+const draftKey = (m: MeetingOccurrence) => `${m.meetingId}@${m.recurrenceId}`
 
 /** "1,850 words". */
 const words = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'word' : 'words'}`
@@ -38,7 +40,11 @@ export function OccurrenceNotes({
   const note = notes.data?.find((n) => n.anchor?.occurrenceId === m.recurrenceId) ?? null
   const [writing, setWriting] = useState(asked)
   const day = m.startsLocal.slice(0, 10)
-  const heads = note ? headingsOf(note.body) : []
+  // What was written and is still being saved reads as written, not as it was before.
+  const unsaved = useUnsavedNote(note?.id ?? null, draftKey(m))
+  const text = unsaved?.state.text.body ?? note?.body ?? ''
+  const written = note !== null || text.trim() !== ''
+  const heads = headingsOf(text)
   const body = useRef<HTMLDivElement>(null)
   const goTo = (h: string) =>
     [...(body.current?.querySelectorAll('h1, h2, h3') ?? [])]
@@ -98,10 +104,10 @@ export function OccurrenceNotes({
               <button
                 type="button"
                 onClick={() => setWriting(true)}
-                aria-label={note ? 'Edit the notes' : 'Write the notes'}
+                aria-label={written ? 'Edit the notes' : 'Write the notes'}
                 className={`${BUTTON.inline} text-meta`}
               >
-                {note ? 'Edit' : 'Write'}
+                {written ? 'Edit' : 'Write'}
               </button>
             )}
           </span>
@@ -109,10 +115,18 @@ export function OccurrenceNotes({
       >
         {writing ? (
           <Writer meeting={m} note={note} onDone={() => setWriting(false)} />
-        ) : note ? (
-          <Folded note={note} body={body} />
+        ) : written ? (
+          <Folded id={note?.id ?? null} text={text} body={body} />
         ) : (
           <p className="px-4 py-3 text-ui text-muted">Nothing written for this one yet.</p>
+        )}
+        {!writing && unsaved && (
+          <div className="px-4 pb-3">
+            <span className="text-meta text-muted" aria-live="polite">
+              {savingWords(unsaved.state)}
+            </span>
+            <SaveFailed error={unsaved.state.error} onRetry={unsaved.retry} />
+          </div>
         )}
       </Block>
     </div>
@@ -121,10 +135,13 @@ export function OccurrenceNotes({
 
 /** A note read in place: past its first screen it fades, and Read all unfolds it. */
 function Folded({
-  note,
+  id,
+  text,
   body,
 }: {
-  note: NoteResponse
+  /** Null while the note is still being made. */
+  id: NoteId | null
+  text: string
   body: React.RefObject<HTMLDivElement | null>
 }) {
   const [all, setAll] = useState(false)
@@ -132,7 +149,7 @@ function Folded({
   useEffect(() => {
     const el = body.current
     if (el) setLong(el.scrollHeight > 300)
-  }, [note.body, body])
+  }, [text, body])
   return (
     <div className="flex flex-col">
       <div
@@ -144,7 +161,7 @@ function Folded({
             : ''
         }`}
       >
-        <NoteBody source={note.body} />
+        <NoteBody source={text} />
       </div>
       <div className="flex items-center justify-between border-t border-line px-3 py-1.5">
         {long ? (
@@ -161,13 +178,15 @@ function Folded({
         ) : (
           <span />
         )}
-        <Link
-          to={`/notes/${note.id}`}
-          className="inline-flex items-center gap-1 text-meta text-muted hover:text-ink"
-        >
-          Open in Notes
-          <OpenFullIcon size={12} aria-hidden="true" />
-        </Link>
+        {id && (
+          <Link
+            to={`/notes/${id}`}
+            className="inline-flex items-center gap-1 text-meta text-muted hover:text-ink"
+          >
+            Open in Notes
+            <OpenFullIcon size={12} aria-hidden="true" />
+          </Link>
+        )}
       </div>
     </div>
   )
@@ -187,65 +206,37 @@ function Writer({
   onDone: () => void
 }) {
   const qc = useQueryClient()
-  const [text, setText] = useState(note?.body ?? '')
-  const made = useRef<NoteResponse | null>(note)
-  const save = useMutation({
-    mutationFn: async (body: string) => {
-      const saved = made.current
-        ? await rewriteNote(made.current.id, body)
-        : await writeOccurrenceNote(m.meetingId, m.recurrenceId, body)
-      made.current = saved
-      return saved
-    },
-    meta: { changes: ['note', 'meeting'], ownsError: true },
-    onSuccess: (saved) =>
+  const drafts = useNoteDrafts()
+  const [draft, state] = useNoteDraft(note, draftKey(m), {
+    create: ({ body }, how) => writeOccurrenceNote(m.meetingId, m.recurrenceId, body, how),
+    saved: (saved) =>
       qc.setQueryData(seriesNotesQuery(m.meetingId).queryKey, (was: NoteResponse[] = []) => [
         saved,
         ...was.filter((n) => n.id !== saved.id),
       ]),
   })
-  const typed = useRef(text)
-  typed.current = text
-  useEffect(() => {
-    if (text === (made.current?.body ?? '') || (text.trim() === '' && !made.current)) return
-    const t = setTimeout(() => save.mutate(text), SAVE_AFTER_MS)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a save per pause in the typing.
-  }, [text])
-  const finish = () => {
-    // Emptied, a note that was written is saved empty too, mentions and all gone; one
-    // never written is not made for nothing.
-    const changed = typed.current !== (made.current?.body ?? '')
-    if (changed && (made.current || typed.current.trim() !== '')) save.mutate(typed.current)
-    void qc.invalidateQueries({ queryKey: meetingKeys.notes(m.meetingId) })
-    onDone()
-  }
   return (
     <div className="flex flex-col gap-2 px-4 py-3">
       {/* In a block: no box of its own, as tall as what is written. */}
       <MarkdownField
-        value={text}
-        onChange={setText}
+        value={state.text.body}
+        onChange={(body) => drafts.write(draft, { body })}
         label="Notes for this meeting"
         autoFocus
-        onEscape={finish}
+        onEscape={onDone}
         placeholder="What was said, what was decided, who does what"
         className="min-h-40"
         fallback={{ rows: 10, className: area }}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-meta text-muted" aria-live="polite">
-          {save.isPending ? 'Saving…' : save.isError ? '' : made.current ? 'Saved' : ''}
+          {savingWords(state)}
         </span>
-        <button type="button" onClick={finish} className={BUTTON.secondary}>
+        <button type="button" onClick={onDone} className={BUTTON.secondary}>
           Done
         </button>
       </div>
-      {save.isError && (
-        <p role="alert" className="text-ui text-stop-t">
-          {problemText(save.error)}
-        </p>
-      )}
+      <SaveFailed error={state.error} onRetry={() => drafts.flush(draft, { again: true })} />
     </div>
   )
 }

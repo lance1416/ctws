@@ -402,7 +402,7 @@ test('the ? list is the board’s three columns, and its switch names the keys i
   await expect(help).toContainText('Switch between tree and board')
   await expect(help).toContainText('Open a launcher link')
   // Three columns that fit the screen: the foot is on it.
-  const foot = help.getByText('This key changes in the redesign.', { exact: false })
+  const foot = help.getByText('Hover any button to see its key.')
   const box = (await help.boundingBox())!
   expect(box.y + box.height).toBeLessThanOrEqual(900)
   await expect(foot).toBeVisible()

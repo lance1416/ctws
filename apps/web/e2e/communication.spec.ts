@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
+import { apiPost, makeProject, makeTask, registerFreshUser, textContrast, WEB } from './helpers'
 
 async function put(page: Page, path: string, data: object) {
   const res = await page.request.put(`/api/v1${path}`, { headers: WEB, data })
   expect(res.ok(), `${path}: ${res.status()}`).toBe(true)
+  return res.json() as Promise<unknown>
 }
 
 async function harbour(page: Page) {
@@ -121,4 +122,71 @@ test('the + on a person’s timeline logs a message with them', async ({ page })
   await expect(
     page.getByRole('region', { name: 'Timeline' }).locator('[data-timeline-entry="message"]'),
   ).toContainText('Coffee next week?')
+})
+
+test('beside an open form the tables drop a column, and every name still reads', async ({
+  page,
+}) => {
+  const { firm, sarah, lawyer } = await harbour(page)
+  const { stages } = (await put(page, `/projects/${lawyer}/stages`, {
+    stages: [{ name: 'Phone screen booked' }],
+  })) as { stages: { id: string }[] }
+  const node = await makeTask(page, lawyer, 'Harbour & Lane', { stageId: stages[0]!.id })
+  await apiPost(page, '/relations', {
+    from: { type: 'task', id: node },
+    to: { type: 'organisation', id: firm.id },
+  })
+  for (const subject of ['Enquiry: review of our employment contracts', 'Engagement letter'])
+    await apiPost(page, '/communication', {
+      direction: 'sent',
+      channel: 'email',
+      parties: [{ type: 'person', id: sarah.id }],
+      subject,
+      awaitingReply: true,
+      followUpOn: '2030-01-01',
+    })
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/communication')
+    const waiting = page.locator('[data-awaiting]').first()
+    await expect(waiting.getByText(/Enquiry|Engagement/)).toBeVisible()
+    await page.keyboard.press('n')
+    await page.keyboard.press('x')
+    await expect(pane(page)).toBeVisible()
+    for (const row of [waiting, page.locator('[data-in-touch]').first()]) {
+      const seen = await row.evaluate((li) => {
+        const cells = [...li.children].filter((c) => c.getClientRects().length > 0)
+        const name = li.querySelector('a .truncate')!
+        return {
+          nameCut: name.scrollWidth - name.clientWidth,
+          // Cells that draw past where the next one starts.
+          over: cells.filter((c, i) => {
+            const next = cells[i + 1]
+            if (!next) return false
+            const ends = [c, ...c.querySelectorAll('*')]
+              .filter((el) => !el.matches('.sr-only') && !el.parentElement!.closest('.truncate'))
+              .map((el) => el.getBoundingClientRect().right)
+            return Math.max(...ends) > next.getBoundingClientRect().left
+          }).length,
+        }
+      })
+      expect(seen, `at ${width}`).toEqual({ nameCut: 0, over: 0 })
+    }
+  }
+})
+
+test('a message’s follow-up day reads on its strip', async ({ page }) => {
+  const { sarah } = await harbour(page)
+  const message = await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    parties: [{ type: 'person', id: sarah.id }],
+    subject: 'Engagement letter',
+    awaitingReply: true,
+    // Long past, so the chip is red.
+    followUpOn: '2020-01-02',
+  })
+  await page.goto(`/communication/${message.id}`)
+  const chip = page.getByRole('main').getByText(/^Follow up Jan 2/)
+  expect(await textContrast(chip)).toBeGreaterThanOrEqual(4.5)
 })

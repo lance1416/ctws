@@ -1,11 +1,14 @@
 import type { ProjectMovementResponse } from '@ctws/contracts'
 import { execFileSync } from 'node:child_process'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 
 /** A unique email: register is rate limited per IP, and each test needs a workspace of its own. */
-const freshEmail = () => `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`
+export const freshEmail = () =>
+  `e2e-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`
 
 export const PASSWORD = 'correct horse battery'
 
@@ -54,7 +57,7 @@ export async function signUpThroughForm(page: Page): Promise<string> {
 }
 
 /** Presses Sign out in the account menu; whether it signs out is the page's to decide. */
-async function pressSignOut(page: Page): Promise<void> {
+export async function pressSignOut(page: Page): Promise<void> {
   await page.getByTestId('current-user').click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
 }
@@ -828,3 +831,78 @@ export async function editorText(editor: Locator): Promise<string> {
           .join('\n'),
   )
 }
+
+/**
+ * Holds the first write of a note on its way out, as a slow line does; the ones after it go
+ * straight through. `sent` once it is on its way, `landed` once it has been answered.
+ */
+export async function holdFirstSave(page: Page) {
+  let release = () => {}
+  const held = new Promise<void>((r) => (release = r))
+  let onSent = () => {}
+  const sent = new Promise<void>((r) => (onSent = r))
+  let onLanded = () => {}
+  const landed = new Promise<void>((r) => (onLanded = r))
+  let first = true
+  await page.route(/\/api\/v1\/notes(\/[^/]+)?$/, async (route) => {
+    const request = route.request()
+    if (!first || !['PATCH', 'POST'].includes(request.method())) return route.fallback()
+    first = false
+    onSent()
+    await held
+    await route.fallback()
+    // Never answered, when its page goes first.
+    void request.response().then(onLanded, () => {})
+  })
+  return { sent, release, landed }
+}
+
+/**
+ * The app at `to` behind a slow line of its own: the first write of a note is never answered, and
+ * `saves` are the bodies of all that arrived, in order. The line is outside the browser, where what
+ * a page sends as it goes can be seen; `page.route` holds a request inside it.
+ */
+export async function slowLine(to: string) {
+  const saves: string[] = []
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks)
+      if (req.method === 'PATCH' && /^\/api\/v1\/notes\/[^/]+$/.test(req.url ?? ''))
+        if (saves.push((JSON.parse(body.toString()) as { body: string }).body) === 1) return
+      const passed = http.request(
+        new URL(req.url ?? '/', to),
+        { method: req.method, headers: req.headers },
+        (answer) => {
+          res.writeHead(answer.statusCode ?? 502, answer.headers)
+          answer.pipe(res)
+        },
+      )
+      passed.on('error', () => res.destroy())
+      passed.end(body)
+    })
+  })
+  await new Promise<void>((ready) => server.listen(0, 'localhost', ready))
+  return {
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
+    saves,
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
+
+/** The ways a page goes before its pause is over, each leaving words written a moment ago. */
+export const LEAVINGS = {
+  reloaded: (page: Page) => page.reload(),
+  closed: (page: Page) => page.close(),
+}
+
+/** The tab is put behind another one, as the page is told of it. */
+export const hideTab = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })

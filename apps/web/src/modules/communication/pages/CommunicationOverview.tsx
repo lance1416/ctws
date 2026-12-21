@@ -10,6 +10,7 @@ import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON, KEY } from '../../../platform/ui/buttonStyles'
 import { FollowUpIcon, NewIcon, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
 import { PageHead } from '../../../platform/ui/PageHead'
+import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
@@ -73,16 +74,33 @@ export function CommunicationOverview() {
   )
 }
 
-/** A table's head row: the columns' names, in `cols`. */
-function Heads({ cols, names }: { cols: string; names: readonly string[] }) {
+/**
+ * A table goes by its own width, not the window's: with a form open beside the page it gives up
+ * columns, so that the names keep their room. On a phone a row is a card, with all of them.
+ */
+const TABLE = '@container/table'
+/** A column only a table of 840 has room for, and one that wants 660. */
+const WIDE = 'lg:@max-[840px]/table:hidden'
+const MIDDLE = 'lg:@max-[660px]/table:hidden'
+
+/** A table's head row: the columns' names, in `cols`, each with when it shows. */
+function Heads({
+  cols,
+  names,
+}: {
+  cols: string
+  names: readonly (readonly [name: string, shows?: string])[]
+}) {
   return (
     <div
       aria-hidden="true"
       // On a phone a row is a card, named first: no column heads over it.
-      className={`grid h-8 items-center gap-x-3 border-b border-line px-3 text-meta text-muted max-lg:hidden ${cols}`}
+      className={`grid h-8 items-center gap-x-3 px-3 max-lg:hidden ${TABLE_HEAD} ${cols}`}
     >
-      {names.map((n, i) => (
-        <span key={i}>{n}</span>
+      {names.map(([name, shows], i) => (
+        <span key={i} className={shows}>
+          {name}
+        </span>
       ))}
     </div>
   )
@@ -103,19 +121,31 @@ function More({ rows, shown, onAll }: { rows: number; shown: number; onAll: () =
 }
 
 // The actions have a width of their own, so the heads line up over rows that have them.
-const AWAITING_COLS = 'grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_4.5rem_4.5rem_8rem_12rem]'
+const AWAITING_COLS =
+  'grid-cols-[minmax(0,1fr)_8rem_12rem] @[660px]/table:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_8rem_12rem] @[840px]/table:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_4.5rem_4.5rem_8rem_12rem]'
 
 function Awaiting({ rows, done }: { rows: AwaitingRow[]; done: boolean }) {
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, SHOWN)
   return (
     <Block
+      className={TABLE}
       kind="communication"
       title="Awaiting reply"
       count={rows.length}
       empty={done && rows.length === 0 ? 'None' : null}
     >
-      <Heads cols={AWAITING_COLS} names={['With', 'About', 'Sent', 'Waiting', 'Follow up', '']} />
+      <Heads
+        cols={AWAITING_COLS}
+        names={[
+          ['With'],
+          ['About', WIDE],
+          ['Sent', MIDDLE],
+          ['Waiting', MIDDLE],
+          ['Follow up'],
+          [''],
+        ]}
+      />
       <ul className="flex flex-col">
         {shown.map((r) => (
           <AwaitingLine key={r.id} row={r} />
@@ -139,13 +169,13 @@ function AwaitingLine({ row }: { row: AwaitingRow }) {
       <span className="contents max-lg:block max-lg:basis-full">
         <With row={row} />
       </span>
-      <About projectId={row.projectId} to={`/communication/${row.id}`} wide>
+      <About projectId={row.projectId} to={`/communication/${row.id}`}>
         {row.subject ?? 'No subject'}
       </About>
-      <span className="font-mono text-meta text-muted tabular-nums">
+      <span className={`font-mono text-meta text-muted tabular-nums ${MIDDLE}`}>
         {sent === today ? 'Today' : shortDay(sent, today)}
       </span>
-      <span className="text-ui text-ink">
+      <span className={`text-ui text-ink ${MIDDLE}`}>
         {row.waitingDays === 1 ? '1 day' : `${row.waitingDays} days`}
       </span>
       <span>
@@ -202,20 +232,18 @@ function With({ row }: { row: AwaitingRow }) {
 function About({
   projectId,
   to,
-  wide = false,
   children,
 }: {
   projectId: string | null
   to: string
-  /** A line of its own in a phone's card. */
-  wide?: boolean
   children: ReactNode
 }) {
   const project = useEveryProject().data?.find((p) => p.id === projectId)
   return (
     <Link
       to={to}
-      className={`flex min-w-0 items-center gap-2 text-ui text-ink hover:underline max-lg:min-h-11 ${wide ? 'max-lg:basis-full' : ''}`}
+      // A line of its own in a phone's card.
+      className={`flex min-w-0 items-center gap-2 text-ui text-ink hover:underline max-lg:min-h-11 max-lg:basis-full ${WIDE}`}
     >
       {project && <ProjectSquare project={project} />}
       <span className="truncate">{children}</span>
@@ -223,13 +251,15 @@ function About({
   )
 }
 
-const IN_TOUCH_COLS = 'grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,2fr)_9rem]'
+const IN_TOUCH_COLS =
+  'grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9rem] @[660px]/table:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,2fr)_9rem] @[840px]/table:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,2fr)_9rem]'
 
 function InTouch({ rows, done }: { rows: OrganisationInTouch[]; done: boolean }) {
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, SHOWN)
   return (
     <Block
+      className={TABLE}
       kind="organisation"
       title="Organisations in touch"
       count="Last 30 days"
@@ -237,7 +267,7 @@ function InTouch({ rows, done }: { rows: OrganisationInTouch[]; done: boolean })
     >
       <Heads
         cols={IN_TOUCH_COLS}
-        names={['Organisation', 'Project', 'Stage', 'Last contact', 'Next']}
+        names={[['Organisation'], ['Project', MIDDLE], ['Stage', WIDE], ['Last contact'], ['Next']]}
       />
       <ul className="flex flex-col">
         {shown.map((r) => (
@@ -268,7 +298,7 @@ function InTouchLine({ row }: { row: OrganisationInTouch }) {
         <OrganisationMark name={row.organisationName} />
         <span className="truncate">{row.organisationName}</span>
       </Link>
-      <span className="min-w-0">
+      <span className={`min-w-0 ${MIDDLE}`}>
         {row.standing && (
           <Link
             to={`/projects/${row.standing.projectId}`}
@@ -279,7 +309,7 @@ function InTouchLine({ row }: { row: OrganisationInTouch }) {
           </Link>
         )}
       </span>
-      <span className="min-w-0">
+      <span className={`flex min-w-0 ${WIDE}`}>
         {row.standing?.stage && <StageLabel name={row.standing.stage} quiet={false} />}
       </span>
       <Link

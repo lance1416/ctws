@@ -164,6 +164,8 @@ export function Timeline({
       {/* What the tabs show: Tab goes from the chosen tab to here. */}
       <div
         id={shown}
+        // A month's name is nearer its own rows than the month before's last.
+        className={`flex flex-col ${last ? 'gap-3' : 'gap-6'}`}
         {...(filters
           ? { role: 'tabpanel', tabIndex: 0, 'aria-label': `${filter.label} in the timeline` }
           : {})}

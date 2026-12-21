@@ -35,7 +35,10 @@ export function purifyDiagram(svg: string): DocumentFragment {
     group.append(...link.childNodes)
     link.replaceWith(group)
   }
-  return DOMPurify.sanitize(template.content, DIAGRAM_PURIFY_CONFIG)
+  const clean = DOMPurify.sanitize(template.content, DIAGRAM_PURIFY_CONFIG)
+  // DOMPurify 3.5 types the fragment as nullable: null is "could not be parsed", never drawn.
+  if (!clean) throw new Error('The diagram could not be sanitised')
+  return clean
 }
 
 /**

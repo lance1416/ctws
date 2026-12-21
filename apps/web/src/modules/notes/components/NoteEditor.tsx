@@ -1,12 +1,14 @@
-import type { NoteFolderId, NoteResponse } from '@ctws/contracts'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import type { NoteFolderId, NoteId, NoteResponse } from '@ctws/contracts'
+import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
-import { problemText } from '../../../platform/http/api'
+import { NEW_NOTE, savingWords } from '../../../platform/notes/noteDrafts'
+import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { area } from '../../../platform/ui/formStyles'
 import { usePhone } from '../../../platform/ui/phone'
 import { MarkdownField } from '../../../shell/links'
-import { createNote, noteKeys, notesQuery, patchNote } from '../api'
+import { useNoteDraft, useNoteDrafts } from '../../../shell/notes'
+import { createNote, notesQuery } from '../api'
 import { FindBar } from '../../../platform/editor/FindBar'
 import {
   OutlineButton,
@@ -24,9 +26,6 @@ import { FolderTag, NoteMenu, PinButton } from './NoteMenu'
 import { PhoneNoteBar } from './PhoneNoteBar'
 import { ReminderChip } from '../../../shell/reminders'
 
-/** How long the text rests before what is typed is saved. */
-const SAVE_AFTER_MS = 800
-
 /**
  * A note, written: its title and its Markdown, saved as they rest, in the one editor, which draws
  * the note as it will read except on the cursor's line, or shows its source. A note not yet made is
@@ -41,80 +40,43 @@ export function NoteEditor({
   below,
 }: {
   note: NoteResponse | null
-  onMade?: (made: NoteResponse) => void
+  onMade?: (made: NoteId) => void
   /** The folder a note not yet made is made in. */
   folderId?: NoteFolderId | null
   above?: ReactNode
   below?: ReactNode
 }) {
   const qc = useQueryClient()
-  const [title, setTitle] = useState(note?.title ?? '')
-  const [body, setBody] = useState(note?.body ?? '')
+  const drafts = useNoteDrafts()
+  const [draft, state] = useNoteDraft(note, NEW_NOTE, {
+    create: (first, how) => createNote({ ...first, ...(folderId ? { folderId } : {}) }, how),
+    saved: (saved) =>
+      qc.setQueryData(notesQuery().queryKey, (was: NoteResponse[] = []) => [
+        saved,
+        ...was.filter((n) => n.id !== saved.id),
+      ]),
+  })
+  const { title, body } = state.text
+  const setTitle = (next: string) => drafts.write(draft, { title: next })
+  const setBody = (next: string) => drafts.write(draft, { body: next })
   // Untitled, it is called as lists call it (a meeting's and its day, else its first line); the
   // box says so.
   const named =
     body.trim() || note?.anchor
       ? noteTitle({ title: null, body, anchor: note?.anchor ?? null })
       : null
-  const made = useRef<NoteResponse | null>(note)
-  const save = useMutation({
-    mutationFn: async (next: { title: string; body: string }) => {
-      const fields = { title: next.title.trim() || null, body: next.body }
-      const saved = made.current
-        ? await patchNote(made.current.id, fields)
-        : await createNote({ ...fields, ...(folderId ? { folderId } : {}) })
-      const first = made.current === null
-      made.current = saved
-      if (first) onMade?.(saved)
-      return saved
-    },
-    meta: { changes: ['note'], ownsError: true },
-    onSuccess: (saved) =>
-      qc.setQueryData(notesQuery().queryKey, (was: NoteResponse[] = []) => [
-        saved,
-        ...was.filter((n) => n.id !== saved.id),
-      ]),
-  })
+  // Only while it is open: someone who has gone on to another page stays there.
+  const made = note === null ? state.id : null
   useEffect(() => {
-    const was = made.current
-    if (was ? was.body === body && (was.title ?? '') === title : !body.trim() && !title.trim())
-      return
-    const t = setTimeout(() => save.mutate({ title, body }), SAVE_AFTER_MS)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a save per pause in the typing.
-  }, [title, body])
+    if (made) onMade?.(made)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is made.
+  }, [made])
   // Renamed in the sidebar while it is open: the title takes the new name, unless what
   // is in the box is still being written.
   useEffect(() => {
-    const was = made.current
-    if (!note || !was || note.id !== was.id || note.title === was.title) return
-    if (title !== (was.title ?? '')) return
-    made.current = { ...was, title: note.title }
-    setTitle(note.title ?? '')
+    if (note && note.id === draft.state.id) drafts.renamed(draft, note)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a rename from elsewhere only.
   }, [note?.title])
-  // Leaving with the last words still resting: they are saved on the way out, not dropped with
-  // the timer that was to save them.
-  const latest = useRef({ title, body, folderId })
-  latest.current = { title, body, folderId }
-  useEffect(
-    () => () => {
-      const { title: t, body: b, folderId: f } = latest.current
-      const was = made.current
-      const fields = { title: t.trim() || null, body: b }
-      const pending = was
-        ? was.body !== b || (was.title ?? '') !== t
-        : b.trim() !== '' || t.trim() !== ''
-      const out = pending
-        ? (was
-            ? patchNote(was.id, fields)
-            : createNote({ ...fields, ...(f ? { folderId: f } : {}) })
-          ).catch(() => undefined)
-        : Promise.resolve()
-      void out.then(() => qc.invalidateQueries({ queryKey: noteKeys.all }))
-    },
-    [qc],
-  )
   const phone = usePhone()
   const headings = useMemo(() => outlineOf(body), [body])
   const editor = useRef<EditorHandle | null>(null)
@@ -160,7 +122,7 @@ export function NoteEditor({
             {/* On a phone the bar above has them. */}
             <span className="flex items-start gap-2 max-lg:hidden">
               {note && note.anchor === null && <PinButton note={note} />}
-              {made.current && (
+              {state.id && (
                 <NoteMenu
                   note={note}
                   title={title.trim() || named || ''}
@@ -177,7 +139,7 @@ export function NoteEditor({
             <FolderTag folderId={note?.folderId ?? folderId} noteId={note?.id ?? null} />
             {note && <ReminderChip thing={{ type: 'note', id: note.id, title: noteTitle(note) }} />}
             <p className="text-meta text-muted" aria-live="polite">
-              {save.isPending ? 'Saving…' : made.current && !save.isError ? 'Saved' : ''}
+              {savingWords(state)}
             </p>
           </div>
           {finding !== null && (
@@ -196,11 +158,7 @@ export function NoteEditor({
             source={source}
             fallback={{ rows: 18, className: `${area} min-h-80` }}
           />
-          {save.isError && (
-            <p role="alert" className="text-ui text-stop-t">
-              {problemText(save.error)}
-            </p>
-          )}
+          <SaveFailed error={state.error} onRetry={() => drafts.flush(draft, { again: true })} />
           {below}
         </div>
       </div>

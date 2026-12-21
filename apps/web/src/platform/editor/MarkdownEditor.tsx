@@ -184,6 +184,7 @@ export default function MarkdownEditor({
   takeOver,
   source = false,
 }: {
+  /** Its lines ended by LF alone, as the editor counts them. */
   value: string
   onChange: (next: string) => void
   /** Its name to a screen reader: what is written here. */

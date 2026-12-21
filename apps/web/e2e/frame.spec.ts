@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { makeProject, makeTask, registerFreshUser, openRow } from './helpers'
+import { apiPost, makeProject, makeTask, registerFreshUser, openRow } from './helpers'
 
 const PLACES = [
   'Workbench',
@@ -260,4 +260,57 @@ test('the inspector and the task pane end above the status bar, which stays in s
   const pane = page.getByRole('dialog', { name: 'Task details' })
   await expect(pane).toBeVisible()
   expect(await bottom(pane)).toBeLessThanOrEqual(status.y + 0.5)
+})
+
+// What is drawn for a screen reader alone, or waits behind a swiped row, is laid out from the
+// nearest positioned box: in a long list with none, it stretches the document past the frame.
+test('a long page scrolls inside the frame, never the document', async ({ page }) => {
+  await registerFreshUser(page)
+  const firm = await apiPost(page, '/organisations', { name: 'Harbour & Lane LLP' })
+  const pid = await makeProject(page, 'Job hunt')
+  const sarah = await apiPost(page, '/people', { givenName: 'Sarah', familyName: 'Whitfield' })
+  await Promise.all([
+    ...Array.from({ length: 30 }, (_, i) =>
+      apiPost(page, '/communication', {
+        direction: 'sent',
+        channel: 'email',
+        parties: [
+          { type: 'organisation', id: firm.id },
+          { type: 'person', id: sarah.id },
+        ],
+        subject: `Message ${i}`,
+        awaitingReply: true,
+        followUpOn: '2030-01-01',
+      }),
+    ),
+    ...Array.from({ length: 30 }, (_, i) =>
+      makeTask(page, pid, `Task ${i}`, { status: 'in_progress', dueAt: '2030-01-01T09:00:00Z' }),
+    ),
+    ...Array.from({ length: 20 }, (_, i) => makeProject(page, `Project ${i}`)),
+  ])
+  const org = `/organisations/${firm.id}`
+  // Each with something from the far end of it, so it is measured whole.
+  const pages: [path: string, last: Locator][] = [
+    [org, page.locator('[data-timeline-entry]').nth(29)],
+    [`/communication`, page.locator('[data-awaiting]').nth(4)],
+    [`/projects/${pid}`, page.getByText('Task 29', { exact: true }).first()],
+    ['/more', page.getByRole('main').getByText('Project 19', { exact: true })],
+    [`/today?inspect=organisation:${firm.id}`, page.getByLabel('Inspector')],
+  ]
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(size)
+    for (const [path, last] of pages) {
+      await page.goto(path)
+      await expect(last).toBeAttached()
+      const past = await page.evaluate(() => {
+        const doc = document.scrollingElement!
+        doc.scrollTo(0, 1e6)
+        return { top: doc.scrollTop, over: doc.scrollHeight - window.innerHeight }
+      })
+      expect(past, `${path} at ${size.width}`).toEqual({ top: 0, over: 0 })
+    }
+  }
 })

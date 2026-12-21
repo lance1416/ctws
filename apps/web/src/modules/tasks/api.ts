@@ -9,7 +9,7 @@ import {
   type UpdateTaskBody,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
-import { call } from '../../platform/http/api'
+import { call, type CallOptions } from '../../platform/http/api'
 import type { CreateTaskForm } from './logic/taskForm'
 
 type Range = { from: string; to: string }
@@ -150,13 +150,12 @@ export function relateTask(id: TaskId, to: { type: ObjectType; id: string }): Pr
   return call(api.relations.create, { body: { from: { type: 'task', id }, to } })
 }
 
-/** `outlive`: sent as the page goes, and not dropped with it. */
 export function patchTask(
   id: TaskId,
   body: UpdateTaskBody,
-  { outlive = false }: { outlive?: boolean } = {},
+  how?: CallOptions,
 ): Promise<TaskResponse> {
-  return call(api.tasks.update, { params: { id }, body }, { keepalive: outlive })
+  return call(api.tasks.update, { params: { id }, body }, how)
 }
 
 /** A move is a PATCH that names where the task lands; the server keeps the tree whole. */

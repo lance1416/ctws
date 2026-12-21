@@ -293,7 +293,7 @@ function classNameRules() {
     // A size written in place (`text-[9px]`) reaches past the scale as surely as one of those.
     ...textRule(
       `/${cls('text-(xs|sm|base|lg|xl|2xl|3xl|4xl|5xl|6xl|7xl|8xl|9xl|\\[[\\d.]+(px|rem|em)\\])')}/`,
-      'Off the type scale: text-hero, -title, -subject, -prose, -ui, -meta, -initials, -row or -row-sub.',
+      'Off the type scale: text-hero, -title, -subject, -prose, -ui, -meta, -initials, -row, -row-head or -row-sub.',
     ),
     // WEIGHTS ARE 400 AND 500 (FR-007). 600 belongs to the subject and title steps themselves,
     // and 700 to nothing.

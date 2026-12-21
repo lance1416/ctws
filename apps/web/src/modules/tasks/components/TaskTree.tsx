@@ -23,6 +23,7 @@ import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { applyMove } from '../logic/tree/applyMove'
 import { planDrop } from '../logic/tree/drop'
+import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { NewTaskInput } from './NewTaskInput'
 import { SelectionBar } from './SelectionBar'
 import { MoveTask } from './MoveTask'
@@ -316,7 +317,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
               role="presentation"
               aria-hidden="true"
               data-tree-head
-              className={`${TREE_ROW} ${TREE_HEAD}`}
+              className={`${TREE_ROW} ${TABLE_HEAD}`}
             >
               <TreeHeadCells />
             </div>
@@ -377,7 +378,7 @@ function TreeLoading() {
       aria-busy="true"
       className={`${TREE_BOX} overflow-hidden rounded-container border border-line bg-panel`}
     >
-      <div aria-hidden="true" className={`${TREE_ROW} ${TREE_HEAD}`}>
+      <div aria-hidden="true" className={`${TREE_ROW} ${TABLE_HEAD}`}>
         <TreeHeadCells />
       </div>
       <div className="flex flex-col py-1">
@@ -399,9 +400,7 @@ function TreeLoading() {
   )
 }
 
-/** The column names, on the band in small capitals, each where its column shows. */
-const TREE_HEAD = 'border-b border-line bg-band text-overline text-muted uppercase'
-
+/** The column names, each where its column shows. */
 function TreeHeadCells() {
   const cell = 'h-8 items-center'
   return (

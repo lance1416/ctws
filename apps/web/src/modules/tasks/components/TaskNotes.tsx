@@ -1,8 +1,10 @@
 import type { TaskResponse } from '@ctws/contracts'
 import { useRef, useState } from 'react'
+import { problemText } from '../../../platform/http/api'
 import { FindBar } from '../../../platform/editor/FindBar'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import { NoteBody } from '../../../platform/notes/NoteBody'
+import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { WritingMode } from '../../../platform/notes/WritingMode'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { area } from '../../../platform/ui/formStyles'
@@ -32,7 +34,7 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
           Notes
         </h3>
         <span aria-live="polite" className="flex-1 text-meta text-muted italic">
-          {notes.state === 'saving' ? 'Saving…' : notes.state === 'saved' ? 'Saved' : ''}
+          {notes.says}
         </span>
         {notes.text.trim() !== '' && (
           <button
@@ -55,14 +57,7 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
           <FullScreenIcon size={16} aria-hidden="true" />
         </button>
       </div>
-      {notes.state === 'failed' && (
-        <p role="alert" className="mb-1 flex items-center gap-2 text-meta text-stop-t">
-          Couldn’t save. Your words are kept here.
-          <button type="button" onClick={notes.retry} className="text-ink underline max-lg:tap">
-            Retry
-          </button>
-        </p>
-      )}
+      <SaveFailed error={notes.error} onRetry={notes.retry} />
       {finding !== null && (
         <div className="mb-2">
           <FindBar editor={editor.current} nonce={finding} onClose={() => setFinding(null)} />
@@ -92,7 +87,7 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
         <WritingMode
           heading={task.title}
           source={notes.text}
-          problem={notes.state === 'failed' ? 'Couldn’t save. Your words are kept here.' : null}
+          problem={notes.error ? (problemText(notes.error) ?? 'Couldn’t save the note.') : null}
           onChange={notes.change}
           onClose={() => setWriting(false)}
           field={(f) => <MarkdownField {...f} autoFocus className="min-h-[60vh]" />}

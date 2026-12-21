@@ -1,4 +1,4 @@
-import { idFrom, type NoteFolderId, noteId, type NoteResponse } from '@ctws/contracts'
+import { idFrom, type NoteFolderId, type NoteId, noteId, type NoteResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -10,6 +10,7 @@ import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
+import { useNoteDrafts } from '../../../shell/notes'
 import { useRegistry } from '../../../shell/registry'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { deleteNote, noteKeys, notesQuery } from '../api'
@@ -27,9 +28,15 @@ export function Note() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const notes = useQuery(notesQuery())
-  // The note this page made from `new`: its editor is the one already on screen.
-  const [born, setBorn] = useState<string | null>(null)
   const fresh = id === 'new'
+  // The editor of a new note, and the note it made: the same editor stays as the address turns
+  // into the note's own. Coming to `new` again is another editor.
+  const [seat, setSeat] = useState<{ n: number; made: NoteId | null }>({ n: 0, made: null })
+  const [at, setAt] = useState(id)
+  if (at !== id) {
+    setAt(id)
+    if (fresh) setSeat({ n: seat.n + 1, made: null })
+  }
   const note = fresh ? undefined : notes.data?.find((n) => n.id === idFrom(noteId, id))
   const [search] = useSearchParams()
   const from = fresh ? notes.data?.find((n) => n.id === search.get('from')) : undefined
@@ -63,12 +70,12 @@ export function Note() {
       <h1 className="sr-only">{note ? noteTitle(note) : 'New note'}</h1>
       {/* The one editor, on a phone too. */}
       <NoteEditor
-        key={note && note.id !== born ? note.id : 'new'}
+        key={note && note.id !== seat.made ? note.id : `new:${seat.n}`}
         note={note ?? null}
         folderId={folderId}
         onMade={(made) => {
-          setBorn(made.id)
-          navigate(`/${NOTES_ID}/${made.id}`, { replace: true })
+          setSeat({ n: seat.n, made })
+          navigate(`/${NOTES_ID}/${made}`, { replace: true })
         }}
         above={
           note ? (
@@ -118,10 +125,11 @@ function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
 }
 
 function DeleteNote({ note, onDeleted }: { note: NoteResponse; onDeleted: () => void }) {
+  const drafts = useNoteDrafts()
   const drop = useDestroy({
     type: 'note',
     id: note.id,
-    remove: () => deleteNote(note.id),
+    remove: () => deleteNote(note.id).then(() => drafts.deleted(note.id)),
     awaits: [noteKeys.all],
     onDone: onDeleted,
   })

@@ -62,7 +62,7 @@ services:
       retries: 10
 
   api:
-    image: ${IMAGE:?IMAGE must be set, e.g. ghcr.io/<owner>/ctws:v1.0.0}
+    image: ${IMAGE:?IMAGE must be set, e.g. ghcr.io/<owner>/ctws:0.32.11}
     restart: unless-stopped
     environment:
       PORT: 3000

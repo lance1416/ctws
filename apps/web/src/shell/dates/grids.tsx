@@ -41,7 +41,7 @@ function Cell({
   selected: boolean
   today: boolean
   out?: boolean
-  /** Before the first day that can be picked: faded, and not pickable. */
+  /** Outside the days that can be picked: faded, and not pickable. */
   gone?: boolean
   accent: string
   label: string
@@ -87,7 +87,9 @@ const STEP: Record<string, (cols: number) => number> = {
 function Cells({ cols, children }: { cols: number; children: ReactNode }) {
   const grid = useRef<HTMLDivElement>(null)
   const held = useRef<string | null>(null)
-  const cells = () => [...(grid.current?.querySelectorAll<HTMLElement>('[data-cell]') ?? [])]
+  const cells = () => [
+    ...(grid.current?.querySelectorAll<HTMLElement>('[data-cell]:enabled') ?? []),
+  ]
   useLayoutEffect(() => {
     const all = cells()
     const stop =
@@ -131,22 +133,39 @@ function Head({
   onNext,
   prevLabel,
   nextLabel,
+  atFirst = false,
+  atLast = false,
 }: {
   title: ReactNode
   onPrev: () => void
   onNext: () => void
+  /** Nothing further that way: its arrow is off. */
+  atFirst?: boolean
+  atLast?: boolean
   prevLabel: string
   nextLabel: string
 }) {
   return (
     <div className="flex h-8 items-center">
-      <button type="button" onClick={onPrev} aria-label={prevLabel} className={ICON_BUTTON}>
+      <button
+        type="button"
+        onClick={onPrev}
+        disabled={atFirst}
+        aria-label={prevLabel}
+        className={ICON_BUTTON}
+      >
         <BackIcon size={16} aria-hidden="true" />
       </button>
       <span className="flex flex-1 items-center justify-center text-ui font-medium text-ink">
         {title}
       </span>
-      <button type="button" onClick={onNext} aria-label={nextLabel} className={ICON_BUTTON}>
+      <button
+        type="button"
+        onClick={onNext}
+        disabled={atLast}
+        aria-label={nextLabel}
+        className={ICON_BUTTON}
+      >
         <ForwardIcon size={16} aria-hidden="true" />
       </button>
     </div>
@@ -165,6 +184,9 @@ function WeekdayRow() {
   )
 }
 
+/** The first and last year a grid goes to. */
+type Years = { min: number; max: number }
+
 /**
  * A solar month: the solar day big, its lunar name small, as on the calendar page. The
  * month shown is the caller's state, so the field can open on the chosen day.
@@ -178,6 +200,8 @@ export function DayGrid({
   accent = 'bg-task',
   from,
   title,
+  note,
+  years,
 }: {
   month: string
   setMonth: (m: string) => void
@@ -190,6 +214,10 @@ export function DayGrid({
   from?: string
   /** What heads the grid instead of the month's name: a birthday's month and year are chosen there. */
   title?: ReactNode
+  /** A line under the head. */
+  note?: ReactNode
+  /** The years it stays in; without them it has no end. */
+  years?: Years
 }) {
   const first = `${month}-01`
   const lead = weekdayOf(first)
@@ -210,7 +238,10 @@ export function DayGrid({
         onNext={() => setMonth(addMonths(month, 1))}
         prevLabel="Previous month"
         nextLabel="Next month"
+        atFirst={years !== undefined && month <= `${years.min}-01`}
+        atLast={years !== undefined && month >= `${years.max}-12`}
       />
+      {note}
       <WeekdayRow />
       <Cells cols={7}>
         {cells.map((day) => (
@@ -222,7 +253,10 @@ export function DayGrid({
             selected={day === value}
             today={day === today}
             out={monthOf(day) !== month}
-            gone={from !== undefined && day < from}
+            gone={
+              (from !== undefined && day < from) ||
+              (years !== undefined && (day < `${years.min}-01-01` || day > `${years.max}-12-31`))
+            }
             accent={accent}
             label={day}
             onPick={() => onPick(day)}
@@ -307,6 +341,8 @@ export function LunarGrid({
   onPick,
   accent = 'bg-person',
   title,
+  note,
+  years,
 }: {
   at: LunarAt
   setAt: (at: LunarAt) => void
@@ -317,6 +353,10 @@ export function LunarGrid({
   accent?: string
   /** What heads the grid: the month drawn, its lunar year and that year's months. */
   title: (shown: { month: string; year: number; months: string[] }) => ReactNode
+  /** A line under the head. */
+  note?: ReactNode
+  /** The lunar years it stays in. */
+  years: Years
 }) {
   const asked = 'year' in at ? at : null
   // Stands in for a year not known yet; the query that reads it is off until one is.
@@ -364,6 +404,7 @@ export function LunarGrid({
     )
   const leapMonth = month.name.startsWith('闰')
   const lead = weekdayOf(month.days[0]!.solar)
+  const months = headDays.data ? lunarMonthsOf(headDays.data).map((m) => m.name) : [month.name]
   return (
     // The first solar day of the month drawn, which may still be the last one while the next
     // loads: a test waits on this, not on where the grid was asked to go.
@@ -376,13 +417,17 @@ export function LunarGrid({
         title={title({
           month: asked?.month ?? month.name,
           year: headYear,
-          months: headDays.data ? lunarMonthsOf(headDays.data).map((m) => m.name) : [month.name],
+          months,
         })}
         onPrev={() => setAt({ solar: addDays(month.days[0]!.solar, -1) })}
         onNext={() => setAt({ solar: addDays(month.days.at(-1)!.solar, 1) })}
         prevLabel="Previous lunar month"
         nextLabel="Next lunar month"
+        atFirst={shownYear <= years.min && month.name === LUNAR_MONTHS[0]}
+        // The year's last month may be a leap one, so it is asked of the year's own list.
+        atLast={shownYear >= years.max && month.name === months.at(-1)}
       />
+      {note}
       <WeekdayRow />
       <Cells cols={7}>
         {Array.from({ length: lead }, (_, i) => (

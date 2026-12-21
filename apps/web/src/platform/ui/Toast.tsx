@@ -53,12 +53,15 @@ export function Toast({
   children,
   lines,
   action,
+  stands = false,
   onGone,
 }: {
   children: ReactNode
   lines?: readonly string[]
   /** One thing to do about it, at the end of the line: Undo, Retry. */
   action?: { label: string; onPress: () => void }
+  /** Stays until it is acted on or closed. */
+  stands?: boolean
   onGone: () => void
 }) {
   const stays = lines !== undefined && lines.length > 0
@@ -66,10 +69,10 @@ export function Toast({
   const ms = action ? ACTION_MS : SHOWN_MS
   const raised = useRaisedFoot()
   useEffect(() => {
-    if (stays || held) return
+    if (stays || stands || held) return
     const timer = setTimeout(onGone, ms)
     return () => clearTimeout(timer)
-  }, [onGone, stays, held, ms])
+  }, [onGone, stays, stands, held, ms])
   return (
     <div
       role="status"
@@ -112,6 +115,16 @@ export function Toast({
               className="-my-1 -mr-1.5 h-7 shrink-0 rounded-control px-2 font-medium text-task-t hover:bg-hover max-lg:h-11 max-lg:min-w-11"
             >
               {action.label}
+            </button>
+          )}
+          {stands && (
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={onGone}
+              className={`${ICON_BUTTON} -my-1 -mr-1.5`}
+            >
+              <CloseIcon size={16} aria-hidden="true" />
             </button>
           )}
         </>

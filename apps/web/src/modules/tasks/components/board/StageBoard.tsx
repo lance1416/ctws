@@ -227,7 +227,7 @@ export function StageBoard({
           onKeyDown={onKeyDown}
           // At least 240 a column, scrolling sideways in here, not the page. Its height is the
           // window's less the frame and the page above it, the status bar's 1.5rem too.
-          className="flex min-w-0 gap-3 max-md:flex-col md:h-[calc(100dvh-17.5rem)] md:min-h-96 md:overflow-x-auto md:pb-1"
+          className="relative flex min-w-0 gap-3 max-md:flex-col md:h-[calc(100dvh-17.5rem)] md:min-h-96 md:overflow-x-auto md:pb-1"
         >
           {columns.map(({ stage, cards: list }) =>
             opened(stage) ? (
@@ -360,7 +360,7 @@ function StageColumnView({
           <NewIcon size={16} aria-hidden="true" />
         </button>
       </h3>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+      <div className="relative flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
         {adding && (
           <NewAtStage projectId={projectId} stage={stage} onDone={() => setAdding(false)} />
         )}

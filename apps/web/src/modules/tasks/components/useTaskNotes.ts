@@ -1,107 +1,62 @@
-import type { TaskResponse } from '@ctws/contracts'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import type { NoteId, TaskId, TaskResponse } from '@ctws/contracts'
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { ApiError } from '../../../platform/http/api'
-import { forgetDraft, keepDraft, keptDraft } from '../../../platform/ui/drafts'
-import { useUndo } from '../../../platform/ui/undo'
+import { type DraftState, savingWords, type Written } from '../../../platform/notes/noteDrafts'
+import { useNoteDraft, useNoteDrafts, written } from '../../../shell/notes'
 import { patchTask, taskKeys } from '../api'
 
-/** How long the text rests before what is typed is saved, as on a note's page. */
-const SAVE_AFTER_MS = 800
+/** A task's id where the notes being written are held: an id is one thing's alone, of any kind. */
+export const draftId = (id: TaskId) => id as string as NoteId
+
+/** A task as something written: its notes are the body, and it has no title there. */
+const asWritten = (task: TaskResponse): Written & { task: TaskResponse } => ({
+  id: draftId(task.id),
+  title: null,
+  body: task.notes ?? '',
+  updatedAt: task.updatedAt,
+  task,
+})
 
 /**
- * A task's notes as they are written, saved as they rest. What the server does not have yet is kept
- * for the tab: a save that fails, a pane closed or a page reloaded loses no words, and they are sent
- * again when the task is next opened. Saves go one at a time, so an older text never lands last.
+ * A task's notes as they are written, held and saved with every other note: one save at a time, the
+ * last words sent as the pane or the page goes, and a failure said until it is mended.
  */
-export function useTaskNotes(task: TaskResponse) {
+export function useTaskNotes(task: TaskResponse): {
+  text: string
+  says: ReturnType<typeof savingWords>
+  error: DraftState['error']
+  change: (next: string) => void
+  retry: () => void
+} {
   const qc = useQueryClient()
-  const say = useUndo()
-  const draft = `task:notes:${task.id}`
-  const [text, setText] = useState(() => keptDraft<string>(draft) ?? task.notes ?? '')
-  // What the server has, as far as this pane knows.
-  const saved = useRef(task.notes ?? '')
-  const latest = useRef(text)
-  // The text that could not be sent: it waits for the next words, Retry or the network.
-  const refused = useRef<string | null>(null)
-  const sending = useRef(false)
-  const here = useRef(true)
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
-
-  const save = useMutation({
-    mutationFn: ({ notes, outlive }: { notes: string; outlive: boolean }) =>
-      // Empty notes are none: a PATCH clearing them says null.
-      patchTask(task.id, { notes: notes.trim() === '' ? null : notes }, { outlive }),
-    meta: { changes: ['task'], ownsError: true },
+  const drafts = useNoteDrafts()
+  const [draft, state] = useNoteDraft(asWritten(task), `task:${task.id}`, {
+    patch: ({ body = '' }, how) =>
+      written(qc, ['task'], async () => {
+        try {
+          // Blank notes are none.
+          return asWritten(await patchTask(task.id, { notes: body.trim() ? body : null }, how))
+        } catch (e) {
+          // Deleted, as with the task it was under: there is nothing left to write them to.
+          if (e instanceof ApiError && e.status === 404) drafts.deleted(draftId(task.id))
+          throw e
+        }
+      }),
+    saved: ({ task: saved }) => qc.setQueryData(taskKeys.one(saved.id), saved),
   })
-  const send = async (outlive = false): Promise<void> => {
-    const notes = latest.current
-    if (sending.current || notes === saved.current) return
-    sending.current = true
-    setState('saving')
-    try {
-      const answer = await save.mutateAsync({ notes, outlive })
-      saved.current = notes
-      refused.current = null
-      if (latest.current === notes) forgetDraft(draft)
-      qc.setQueryData(taskKeys.one(task.id), answer)
-      setState('saved')
-    } catch (e) {
-      // Deleted while its last words were still resting: there is nothing left to write them to.
-      if (e instanceof ApiError && e.status === 404) return forgetDraft(draft)
-      refused.current = notes
-      setState('failed')
-      // Closed since: the page it was typed on is gone, so the foot of the window says it.
-      if (!here.current) say.failed(() => void send())
-      return
-    } finally {
-      sending.current = false
-    }
-    // Typed on while it was going out.
-    if (!here.current) await send()
+  // Changed elsewhere (a mention renamed, another tab), and read again here.
+  useEffect(() => {
+    drafts.reread(draft, asWritten(task))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the task is read again only.
+  }, [task.notes, task.updatedAt])
+  const { body } = state.text
+  return {
+    text: body,
+    // Nothing written, and nothing to say of it.
+    says: body === '' && !state.sending ? '' : savingWords(state),
+    error: state.error,
+    change: (next) => drafts.write(draft, { body: next }),
+    retry: () => drafts.flush(draft, { again: true }),
   }
-  const sendNow = useRef(send)
-  sendNow.current = send
-
-  const change = (next: string) => {
-    latest.current = next
-    setText(next)
-    if (next === saved.current) forgetDraft(draft)
-    else keepDraft(draft, next)
-  }
-  // `state` too: words typed while a save was out are sent once it is back.
-  useEffect(() => {
-    if (text === saved.current || text === refused.current || state === 'saving') return
-    const t = setTimeout(() => void sendNow.current(), SAVE_AFTER_MS)
-    return () => clearTimeout(t)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a save per pause in the typing.
-  }, [text, state === 'saving'])
-
-  // Changed elsewhere (a mention renamed, another tab): taken when nothing is being written here.
-  useEffect(() => {
-    const theirs = task.notes ?? ''
-    if (sending.current || latest.current !== saved.current || theirs === saved.current) return
-    saved.current = theirs
-    latest.current = theirs
-    setText(theirs)
-  }, [task.notes])
-
-  // Leaving with the last words still resting: sent on the way out. A page that closes or reloads
-  // unmounts nothing, so it is heard for itself.
-  useEffect(() => {
-    here.current = true
-    const go = () => void sendNow.current(true)
-    window.addEventListener('pagehide', go)
-    // Back on the network, what could not be sent goes.
-    const online = () => void sendNow.current()
-    window.addEventListener('online', online)
-    return () => {
-      window.removeEventListener('online', online)
-      window.removeEventListener('pagehide', go)
-      here.current = false
-      void sendNow.current()
-    }
-  }, [])
-
-  return { text, change, state, retry: () => void send() }
 }

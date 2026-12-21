@@ -10,6 +10,7 @@ import { KIND_ICON, MoreIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
 import { useDestroy } from '../../../shell/detail'
+import { useNoteDrafts } from '../../../shell/notes'
 import { deleteNote, noteKeys, notesQuery, patchNote } from '../api'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { NOTES_ID } from '../logic/id'
@@ -43,11 +44,12 @@ export function NoteRow({
   const own = note.anchor === null
   const drag = useDraggable({ id: `${place}:${note.id}`, data: { note: note.id }, disabled: !own })
   const shelve = useShelveNote()
+  const drafts = useNoteDrafts()
   const rename = useRenameNote()
   const drop = useDestroy({
     type: 'note',
     id: note.id,
-    remove: () => deleteNote(note.id),
+    remove: () => deleteNote(note.id).then(() => drafts.deleted(note.id)),
     awaits: [noteKeys.all],
     onDone: onDeleted,
   })

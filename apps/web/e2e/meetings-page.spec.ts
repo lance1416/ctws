@@ -10,6 +10,8 @@ import {
   registerFreshUser,
   WEB,
   fillStart,
+  holdFirstSave,
+  LEAVINGS,
 } from './helpers'
 
 /**
@@ -587,4 +589,149 @@ test('notes emptied and Done at once are saved empty, not brought back', async (
   expect(((await read.json()) as { body: string }).body).toBe('')
   // Its mention went with its words.
   expect(await relationsOfMira()).not.toContain(note.id)
+})
+
+/** The notes of a meeting just made, the box open and empty; and what the server has of them. */
+async function writeNotes(page: Page) {
+  const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
+  await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
+  await page.getByRole('button', { name: 'Write the notes' }).click()
+  await page.getByRole('textbox', { name: 'Notes for this meeting' }).click()
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+  return async () => {
+    const read = await page.request.get('/api/v1/notes', { headers: WEB })
+    return ((await read.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
+  }
+}
+
+test('a slow save of a meeting’s notes does not lose the words written after it', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const save = await holdFirstSave(page)
+  const kept = await writeNotes(page)
+  await page.keyboard.type('One')
+  await save.sent
+  await page.keyboard.type(' two')
+  // Longer than the pause it is saved after.
+  await page.waitForTimeout(1200)
+  save.release()
+  await save.landed
+  await expect.poll(kept).toEqual(['One two'])
+})
+
+test('a meeting’s notes left at once are kept', async ({ page }) => {
+  await registerFreshUser(page)
+  const kept = await writeNotes(page)
+  await page.keyboard.type('One')
+  await navLink(page, 'Today').click()
+  await expect(page).toHaveURL(/today$/)
+  await expect.poll(kept).toEqual(['One'])
+})
+
+for (const [how, leave] of Object.entries(LEAVINGS))
+  test(`a page ${how} at once keeps a meeting’s notes, made once`, async ({ page }) => {
+    await registerFreshUser(page)
+    await writeNotes(page)
+    await page.keyboard.type('One')
+    const { request } = page.context()
+    await leave(page)
+    const kept = async () => {
+      const read = await request.get('/api/v1/notes', { headers: WEB })
+      return ((await read.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
+    }
+    await expect.poll(kept).toEqual(['One'])
+    // A second one would have been sent by now.
+    await new Promise((r) => setTimeout(r, 1200))
+    expect(await kept()).toEqual(['One'])
+  })
+
+test('notes put away before their save fails are said, kept, and saved by Retry', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  let down = true
+  await page.route(/\/api\/v1\/notes$/, (route) =>
+    down && route.request().method() === 'POST'
+      ? route.fulfill({ status: 503, json: { title: 'Down' } })
+      : route.fallback(),
+  )
+  const kept = await writeNotes(page)
+  await page.keyboard.type('One')
+  await page.getByRole('button', { name: 'Done' }).click()
+  const foot = page.locator('[data-toast]')
+  await expect(foot).toContainText('Couldn’t save')
+  await expect(page.locator('[data-note-body]')).toHaveText('One')
+  down = false
+  await foot.getByRole('button', { name: 'Retry' }).click()
+  await expect.poll(kept).toEqual(['One'])
+})
+
+test('notes opened again while they are being made are one note', async ({ page }) => {
+  await registerFreshUser(page)
+  const save = await holdFirstSave(page)
+  const kept = await writeNotes(page)
+  await page.keyboard.type('One')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await save.sent
+  await page.getByRole('button', { name: 'Edit the notes' }).click()
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await expect(content).toHaveText('One')
+  await content.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' two')
+  await page.waitForTimeout(1200)
+  save.release()
+  await save.landed
+  await expect.poll(kept).toEqual(['One two'])
+})
+
+test('notes opened again during a save have the words being saved', async ({ page }) => {
+  await registerFreshUser(page)
+  const kept = await writeNotes(page)
+  await page.keyboard.type('One')
+  await expect.poll(kept).toEqual(['One'])
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  const save = await holdFirstSave(page)
+  await page.keyboard.type(' two')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await save.sent
+  await expect(page.locator('[data-note-body]')).toHaveText('One two')
+  await page.getByRole('button', { name: 'Edit the notes' }).click()
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await expect(content).toHaveText('One two')
+  await content.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' three')
+  save.release()
+  await save.landed
+  await expect.poll(kept).toEqual(['One two three'])
+})
+
+test('notes that will not be saved by themselves say so where they are read', async ({ page }) => {
+  await registerFreshUser(page)
+  let down = true
+  await page.route(/\/api\/v1\/notes$/, (route) =>
+    down && route.request().method() === 'POST'
+      ? route.fulfill({ status: 503, json: { title: 'The server is away' } })
+      : route.fallback(),
+  )
+  const kept = await writeNotes(page)
+  await page.keyboard.type('One')
+  await page.getByRole('button', { name: 'Done' }).click()
+  const main = page.getByRole('main')
+  await expect(main.locator('[data-note-body]')).toHaveText('One')
+  await expect(main.getByRole('alert')).toHaveText('The server is away')
+  const foot = page.locator('[data-toast]')
+  await expect(foot).toBeVisible()
+  // Longer than a line of the moment stays.
+  await page.waitForTimeout(6000)
+  await expect(foot).toContainText('Couldn’t save')
+  await foot.getByRole('button', { name: 'Close' }).click()
+  await expect(foot).toHaveCount(0)
+  await expect(main.getByRole('alert')).toBeVisible()
+  down = false
+  await main.getByRole('button', { name: 'Retry' }).click()
+  await expect.poll(kept).toEqual(['One'])
+  await expect(main.getByRole('alert')).toHaveCount(0)
 })

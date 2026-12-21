@@ -32,6 +32,7 @@ import { lunarWindowQuery } from './api'
 import { DayPanel } from './DayPanel'
 import { PhoneCalendar } from './PhoneCalendar'
 import { usePhone } from '../../platform/ui/phone'
+import { TABLE_HEAD } from '../../platform/ui/tableHead'
 import { dayParts, squareLines, type Placed } from './dayParts'
 import { useLunarName } from './lunarName'
 import {
@@ -264,9 +265,7 @@ function DeskCalendar() {
           {WEEKDAYS.map((w, i) => (
             <span
               key={w}
-              className={`flex items-center border-b border-line px-3 text-meta font-medium text-muted ${
-                i < 6 ? 'border-r' : ''
-              }`}
+              className={`flex items-center px-3 ${TABLE_HEAD} ${i < 6 ? 'border-r' : ''}`}
             >
               {w}
             </span>
@@ -351,7 +350,7 @@ function Square({
         chosen ? 'shadow-[inset_0_0_0_2px_var(--color-ink)]' : ''
       }`}
     >
-      <div className={`mb-0.5 flex items-baseline justify-between ${inMonth ? '' : 'opacity-55'}`}>
+      <div className="mb-0.5 flex items-baseline justify-between">
         <button
           type="button"
           data-day-number
@@ -359,7 +358,8 @@ function Square({
           aria-label={longDay(day)}
           aria-pressed={chosen}
           aria-current={isToday ? 'date' : undefined}
-          className="text-prose font-medium tabular-nums text-ink"
+          // A day of the month beside is quieter, and still reads.
+          className={`text-prose tabular-nums ${inMonth ? 'font-medium text-ink' : 'text-muted'}`}
         >
           <span
             className={
@@ -373,11 +373,13 @@ function Square({
           <span
             data-lunar-day
             className={`text-meta ${
-              lunar.is === 'festival'
-                ? 'font-medium text-person-t'
-                : lunar.is === 'month'
-                  ? 'font-medium text-ink'
-                  : 'text-muted'
+              !inMonth
+                ? 'text-muted'
+                : lunar.is === 'festival'
+                  ? 'font-medium text-person-t'
+                  : lunar.is === 'month'
+                    ? 'font-medium text-ink'
+                    : 'text-muted'
             }`}
           >
             {lunar.text}

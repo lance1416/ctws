@@ -36,11 +36,20 @@ type Held = {
   stageId?: TaskResponse['stageId']
 }
 
+type Heard = 'onShown' | 'onFailed' | 'onSettled'
+type Hears = (id: TaskId, body: UpdateTaskBody) => void
+
 /**
  * One-click edits from a list row. The row changes at once and the save follows; one that fails
  * puts the row back and says so, with Retry. A change of status, stage or dates can be undone; the server still decides the segment a row belongs in, read again after the save.
+ * A list that shows more than the cache holds hears of each change, an Undo's too: `onShown` as it
+ * is shown, `onFailed` as it is put back, `onSettled` once the lists have been read again.
  */
-export function useTaskActions() {
+export function useTaskActions({
+  onShown,
+  onFailed,
+  onSettled,
+}: Partial<Record<Heard, Hears>> = {}) {
   const qc = useQueryClient()
   const say = useUndo()
 
@@ -57,6 +66,7 @@ export function useTaskActions() {
       const today = qc.getQueriesData<TodayTasks>({ queryKey: taskKeys.todays })
       const one = qc.getQueriesData<TaskResponse>({ queryKey: taskKeys.one(id) })
       const ready = qc.getQueriesData<(Held & { id: TaskId })[]>({ queryKey: READY })
+      onShown?.(id, body)
       const status = body.status
       const shown: Shown = {}
       if (body.scheduledOn !== undefined) shown.scheduledOn = body.scheduledOn
@@ -99,7 +109,9 @@ export function useTaskActions() {
       }
       return { tasks, today, one, ready }
     },
+    onSettled: (_data, _error, { id, body }) => onSettled?.(id, body),
     onError: (e, vars, ctx) => {
+      onFailed?.(vars.id, vars.body)
       for (const [key, data] of [
         ...(ctx?.tasks ?? []),
         ...(ctx?.today ?? []),
@@ -125,8 +137,9 @@ export function useTaskActions() {
   })
 
   // Offline, a change is not shown first and taken back: the foot says why, and nothing moves.
-  const refusedOffline = () => {
+  const refusedOffline = (id: TaskId, body: UpdateTaskBody) => {
     if (!isOffline()) return false
+    onFailed?.(id, body)
     say.failed(() => {}, OFFLINE_WHY)
     return true
   }
@@ -149,7 +162,7 @@ export function useTaskActions() {
   const statusOf = (id: TaskId): TaskStatus | undefined => held(id)?.status
 
   const set = (id: TaskId, status: TaskStatus, after?: () => void) => {
-    if (refusedOffline()) return after?.()
+    if (refusedOffline(id, { status })) return after?.()
     const was = statusOf(id)
     const finishing = isFinished(status) && was !== undefined && !isFinished(was)
     if (finishing) before.set(id, was === 'in_progress' ? 'in_progress' : 'todo')
@@ -180,7 +193,7 @@ export function useTaskActions() {
     },
     /** False when it was refused for being offline: nothing was sent, and nothing will be. */
     patch: (id: TaskId, body: UpdateTaskBody, after?: () => void): boolean => {
-      if (refusedOffline()) {
+      if (refusedOffline(id, body)) {
         after?.()
         return false
       }
