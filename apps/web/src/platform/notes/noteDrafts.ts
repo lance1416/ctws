@@ -56,6 +56,8 @@ type Io = {
   /** Whether sending the same again could only fail the same. */
   isRefusal: (error: unknown) => boolean
   isOffline: () => boolean
+  /** Whether requests with these, sent now, would all be finished though the page is gone. */
+  outlives: (changes: NoteChange[]) => boolean
   /**
    * Whether a request that failed so may have been carried out all the same; `offline`, there was
    * no connection when it was sent.
@@ -345,18 +347,27 @@ export class NoteDrafts {
   /**
    * The page may not come back: every note is sent in a request that outlives it. `going`, nothing
    * after this will run, so the latest text goes now, in place of a request on its way: that one is
-   * called back, so it cannot land over it. A note still being made has no address to send it to;
+   * called back, so it cannot land over it, unless the latest is too long to outlive the page: then
+   * the older words are better than neither. A note still being made has no address to send it to;
    * one that may have been made is sent again: twice made is better than lost.
    */
   leave(going: boolean): void {
+    const latest: NoteChange[] = []
+    const rest: NoteDraft[] = []
     for (const d of [...this.#drafts]) {
-      const { text, id, sending } = d.state
-      if (!going || !sending) this.flush(d, { keepalive: true, last: going })
-      else if (id !== null && !this.#paused && !(sending.keepalive && same(sending.text, text))) {
+      const { text, id, kept, sending } = d.state
+      if (!going || !sending) rest.push(d)
+      else if (id !== null && kept && !this.#paused) {
+        if (sending.keepalive && same(sending.text, text)) continue
+        const change = changeTo(text, kept, sending.text)
+        if (!this.#io.outlives([...latest, change])) continue
+        latest.push(change)
         sending.callBack()
         void this.#send(d, { leaving: true, also: sending.text })
       }
     }
+    // After those, whose older words were given up for them.
+    for (const d of rest) this.flush(d, { keepalive: true, last: going })
   }
 
   /** Sends everything and waits for the answers, `most` at the longest: before signing out. */

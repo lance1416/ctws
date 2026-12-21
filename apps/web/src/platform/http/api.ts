@@ -58,8 +58,15 @@ export type CallOptions = {
   keepalive?: boolean | undefined
 }
 
-/** A browser refuses a keepalive body over 64 KiB; a little is left for others on their way. */
+/** A browser refuses keepalive bodies over 64 KiB, all those on their way together. */
 const KEEPALIVE_MOST = 60 * 1024
+let onTheirWay = 0
+
+const bytes = (sent: string) => new Blob([sent]).size
+
+/** Whether these bodies, sent now with `keepalive`, would all outlive the page. */
+export const outlives = (bodies: unknown[]): boolean =>
+  bodies.reduce<number>((n, body) => n + bytes(JSON.stringify(body)), onTheirWay) <= KEEPALIVE_MOST
 
 /**
  * Calls one endpoint of the table: the path is built from its params and query, the body is sent
@@ -83,17 +90,24 @@ export async function call<E extends Endpoint>(
   if (body !== undefined) headers.set('content-type', 'application/json')
 
   const sent = body === undefined ? undefined : JSON.stringify(body)
-  const keepalive = options?.keepalive === true && new Blob([sent ?? '']).size <= KEEPALIVE_MOST
+  const size = options?.keepalive ? bytes(sent ?? '') : 0
+  const keepalive = options?.keepalive === true && onTheirWay + size <= KEEPALIVE_MOST
 
-  const res = await fetch(`${API_BASE}${href(endpoint, params, query)}`, {
-    method: endpoint.method,
-    headers,
-    ...(sent !== undefined ? { body: sent } : {}),
-    ...(keepalive ? { keepalive } : {}),
-    ...(options?.signal ? { signal: options.signal } : {}),
-  })
-
-  const text = res.status === 204 ? '' : await res.text()
+  let res: Response
+  let text: string
+  if (keepalive) onTheirWay += size
+  try {
+    res = await fetch(`${API_BASE}${href(endpoint, params, query)}`, {
+      method: endpoint.method,
+      headers,
+      ...(sent !== undefined ? { body: sent } : {}),
+      ...(keepalive ? { keepalive } : {}),
+      ...(options?.signal ? { signal: options.signal } : {}),
+    })
+    text = res.status === 204 ? '' : await res.text()
+  } finally {
+    if (keepalive) onTheirWay -= size
+  }
   if (!res.ok) {
     const refusal = parseProblem(text)
     throw new ApiError(

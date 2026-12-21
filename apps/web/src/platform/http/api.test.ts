@@ -1,6 +1,6 @@
 import { api } from '@ctws/contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, call, everyPage, OutdatedPageError } from './api'
+import { ApiError, call, everyPage, OutdatedPageError, outlives } from './api'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -133,6 +133,32 @@ describe('call', () => {
   it('returns undefined for a 204 instead of failing to parse JSON', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })))
     await expect(call(api.auth.logout)).resolves.toBeUndefined()
+  })
+})
+
+describe('a request that outlives its page', () => {
+  /** `kib` of body, the wrapping apart; two bytes a letter, as the wire counts them. */
+  const text = (kib: number) => ({ body: 'é'.repeat(kib * 512) })
+  const params = { id: ME.workspaceId as never }
+
+  it('is asked for only while all of them fit what a browser allows', async () => {
+    const answers: ((res: Response) => void)[] = []
+    const fetchMock = vi.fn(
+      (_url: string, _init: RequestInit) => new Promise<Response>((r) => answers.push(r)),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const send = (kib: number) =>
+      call(api.notes.update, { params, body: text(kib) }, { keepalive: true }).catch(() => {})
+
+    expect([outlives([text(59)]), outlives([text(60)])]).toEqual([true, false])
+    const first = send(40)
+    expect([outlives([text(19)]), outlives([text(20)])]).toEqual([true, false])
+    const second = send(40)
+    expect(fetchMock.mock.calls.map(([, init]) => init.keepalive)).toEqual([true, undefined])
+
+    for (const answer of answers) answer(json({ title: 'Down' }, 503))
+    await Promise.all([first, second])
+    expect(outlives([text(59)])).toBe(true)
   })
 })
 

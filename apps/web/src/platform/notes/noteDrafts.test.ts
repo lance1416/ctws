@@ -13,6 +13,7 @@ import {
 
 const A = idFrom(noteId, '0199f0d6-0000-7000-8000-00000000000a')
 const B = idFrom(noteId, '0199f0d6-0000-7000-8000-00000000000b')
+const C = idFrom(noteId, '0199f0d6-0000-7000-8000-00000000000c')
 const REFUSED = new Error('Too long')
 const DOWN = new Error('No answer')
 
@@ -42,7 +43,8 @@ function setUp() {
   const saved: string[] = []
   const timers = new Set<{ at: number; run: () => void }>()
   let now = 0
-  const line = { off: false }
+  /** `most`: the letters that can outlive the page. */
+  const line = { off: false, most: Infinity }
   let tick = 1
   const kept = new Map<string, NoteResponse>()
   const ask = (id: typeof A | null, sent: Asked['sent'], { keepalive, signal }: Send) =>
@@ -75,6 +77,7 @@ function setUp() {
     make: (create) => create(),
     isRefusal: (e) => e === REFUSED,
     isOffline: () => line.off,
+    outlives: (changes) => changes.reduce((n, c) => n + (c.body ?? '').length, 0) <= line.most,
     mayHaveLanded: (e, offline) => e !== REFUSED && !offline,
     failed: (error, retry) => said.push({ error, retry }),
     after: (ms, run) => {
@@ -601,6 +604,41 @@ describe('a page going', () => {
     await asked[1]!.answer()
     expect(savingWords(d.state)).toBe('Saved')
     expect(asked).toHaveLength(2)
+  })
+
+  it('calls nothing back for words that could not outlive it', async () => {
+    const { drafts, asked, wait, open, type, line } = setUp()
+    const d = open(noteOf(A, 'base'))
+    type(d, 'One')
+    drafts.write(d, { body: 'One two' })
+    line.most = 6
+    drafts.leave(true)
+    expect(asked.map((a) => [a.sent.body, a.isAborted()])).toEqual([['One', false]])
+    // The page stayed after all: the latest words follow.
+    await asked[0]!.answer()
+    wait(SAVE_AFTER_MS)
+    expect(bodies(asked)).toEqual(['One', 'One two'])
+  })
+
+  it('calls back only as many as can outlive it together, before any other is sent', () => {
+    const { drafts, asked, open, line } = setUp()
+    const c = open(noteOf(C, ''))
+    drafts.write(c, { body: 'Six' })
+    const a = open(noteOf(A, ''))
+    const b = open(noteOf(B, ''))
+    for (const d of [a, b]) {
+      drafts.write(d, { body: 'One' })
+      drafts.flush(d)
+      drafts.write(d, { body: 'One two' })
+    }
+    line.most = 10
+    drafts.leave(true)
+    expect(asked.map((r) => [r.id, r.sent.body, r.isAborted()])).toEqual([
+      [A, 'One', true],
+      [B, 'One', false],
+      [A, 'One two', false],
+      [C, 'Six', false],
+    ])
   })
 
   it('leaves alone a request that outlives it with the same words, and one making the note', () => {

@@ -8,7 +8,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { ApiError, call, OutdatedPageError } from '../../platform/http/api'
+import { ApiError, call, OutdatedPageError, outlives } from '../../platform/http/api'
 import { useLeaving } from '../../platform/http/leaving'
 import { refusalText, retryOnce } from '../../platform/http/retry'
 import {
@@ -41,6 +41,7 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
         make: (create) => written(qc, create),
         isRefusal: (e) =>
           e instanceof OutdatedPageError || (e instanceof ApiError && !retryOnce(0, e)),
+        outlives,
         isOffline: () => navigator.onLine === false,
         // A refusal by the server did nothing. A gateway that gave up waiting, a line that dropped
         // and an answer this page cannot read say nothing of what was done.
