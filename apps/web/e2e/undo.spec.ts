@@ -291,3 +291,50 @@ test('a row finished on Today stays a moment, after an earlier try failed too', 
   expect(await stayed.evaluate((s) => s.ms)).toBeGreaterThan(1450)
   expect((await serverTask(page, pid, '再来一次')).status).toBe('done')
 })
+
+for (const { how, undo } of [
+  { how: 'Undo', undo: (page: Page) => foot(page).getByRole('button', { name: 'Undo' }).click() },
+  { how: 'Ctrl Z', undo: (page: Page) => page.keyboard.press('ControlOrMeta+z') },
+]) {
+  test(`a row finished on Today is as it was at once with ${how}`, async ({ page }) => {
+    await registerFreshUser(page)
+    const pid = await makeProject(page, '马上回来')
+    await makeTask(page, pid, '点错了', { status: 'in_progress' })
+    await page.reload()
+    const row = page.locator('[data-today-row]').filter({ hasText: '点错了' })
+    await row.focus()
+    const saved = taskPatched(page)
+    await page.keyboard.press('x')
+    await saved
+    // The save that takes it back is held: the row does not wait for it.
+    let release = () => {}
+    const held = new Promise<void>((r) => (release = r))
+    await page.route('**/api/v1/tasks/*', async (route) => {
+      if (route.request().method() === 'PATCH') await held
+      await route.fallback()
+    })
+    await expect(row).toHaveClass(/line-through/)
+    await undo(page)
+    await expect(row).not.toHaveClass(/line-through/)
+    // Past the moment a finished row stays, it is still there, and it is when the save is through.
+    await page.waitForTimeout(1600)
+    await expect(row).toHaveCount(1)
+    const gone = await page.evaluateHandle(() => {
+      const seen = { gone: false }
+      new MutationObserver(() => {
+        if (!document.querySelector('[data-today-row]')) seen.gone = true
+      }).observe(document.body, { childList: true, subtree: true })
+      return seen
+    })
+    const back = taskPatched(page)
+    const read = page.waitForResponse((r) => r.url().includes('view=today'))
+    release()
+    await back
+    await read
+    await expect(row).toHaveCount(1)
+    await expect(row).not.toHaveClass(/line-through/)
+    await page.waitForTimeout(300)
+    expect(await gone.evaluate((s) => s.gone)).toBe(false)
+    expect((await serverTask(page, pid, '点错了')).status).toBe('in_progress')
+  })
+}

@@ -33,13 +33,20 @@ type Held = {
   stageId?: TaskResponse['stageId']
 }
 
+type Heard = 'onShown' | 'onFailed' | 'onSettled'
+type Hears = (id: TaskId, body: UpdateTaskBody) => void
+
 /**
  * One-click edits from a list row. The row changes at once and the save follows; one that fails
  * puts the row back and says so, with Retry. A change of status, stage or dates can be undone; the server still decides the segment a row belongs in, read again after the save.
- * `onFailed` hears of a failed change as its row is put back, for a list that shows more than the
- * cache holds.
+ * A list that shows more than the cache holds hears of each change, an Undo's too: `onShown` as it
+ * is shown, `onFailed` as it is put back, `onSettled` once the lists have been read again.
  */
-export function useTaskActions(onFailed?: (id: TaskId, body: UpdateTaskBody) => void) {
+export function useTaskActions({
+  onShown,
+  onFailed,
+  onSettled,
+}: Partial<Record<Heard, Hears>> = {}) {
   const qc = useQueryClient()
   const say = useUndo()
 
@@ -54,6 +61,7 @@ export function useTaskActions(onFailed?: (id: TaskId, body: UpdateTaskBody) => 
       const today = qc.getQueriesData<TodayTasks>({ queryKey: taskKeys.todays })
       const one = qc.getQueriesData<TaskResponse>({ queryKey: taskKeys.one(id) })
       const ready = qc.getQueriesData<(Held & { id: TaskId })[]>({ queryKey: READY })
+      onShown?.(id, body)
       const status = body.status
       const shown: Shown = {}
       if (body.scheduledOn !== undefined) shown.scheduledOn = body.scheduledOn
@@ -96,6 +104,7 @@ export function useTaskActions(onFailed?: (id: TaskId, body: UpdateTaskBody) => 
       }
       return { tasks, today, one, ready }
     },
+    onSettled: (_data, _error, { id, body }) => onSettled?.(id, body),
     onError: (e, vars, ctx) => {
       onFailed?.(vars.id, vars.body)
       for (const [key, data] of [

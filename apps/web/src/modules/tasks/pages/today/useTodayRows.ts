@@ -49,9 +49,18 @@ export function useTodayRows({
   setOpenId: (id: TaskId | null, options?: { replace?: boolean }) => void
 }) {
   const keys = useKeyTable(TODAY_KEYS)
-  // Not saved: the row is not finished, and does not stay as if it were.
-  const actions = useTaskActions((id, body) => {
-    if (body.status && isFinished(body.status)) leave(id)
+  const actions = useTaskActions({
+    // Taken back while it stays: it is drawn as it was, until the list has it again.
+    onShown: (id, { status }) => {
+      if (status && !isFinished(status)) reopen(id, status)
+    },
+    // Not saved: the row is not as it is drawn here, but as the list has it.
+    onFailed: (id, { status }) => {
+      if (status) leave(id)
+    },
+    onSettled: (id, { status }) => {
+      if (status && !isFinished(status)) leave(id)
+    },
   })
   // Focus moves on in reading order.
   const titles = useRowRefs()
@@ -80,6 +89,12 @@ export function useTodayRows({
     setStaying((was) => new Map(was).set(row.id, staying))
     setTimeout(() => leave(row.id, staying), STAYS_MS)
   }
+  /** A new entry, so the timer that would have let the finished row go leaves it be. */
+  const reopen = (id: TaskId, status: TodayTaskResponse['status']) =>
+    setStaying((was) => {
+      const now = was.get(id)
+      return now ? new Map(was).set(id, { ...now, row: { ...now.row, status } }) : was
+    })
   const setStatus = (id: TaskId, status: StatusMove) => {
     const row = rows.find((r) => r.id === id)
     const stays = row && status !== REOPEN && isFinished(status) && !isFinished(row.status)
