@@ -307,6 +307,24 @@ describe('a save that failed', () => {
     expect(bodies(asked)).toEqual(['One', 'One'])
   })
 
+  it('just before its editor goes is sent again as it goes, and said if that fails too', async () => {
+    const { drafts, asked, said, server, open, type } = setUp()
+    for (const [id, second] of [
+      [A, undefined],
+      [B, DOWN],
+    ] as const) {
+      const d = open(noteOf(id, ''))
+      type(d, 'One')
+      await asked.at(-1)!.answer(DOWN)
+      expect(said).toEqual([])
+      drafts.closed(d)
+      await asked.at(-1)!.answer(second)
+    }
+    expect(asked.map((a) => a.id)).toEqual([A, A, B, B])
+    expect(server.get(A)?.body).toBe('One')
+    expect(said.map((s) => s.error)).toEqual([DOWN])
+  })
+
   it('that was refused is not sent again as it is, but says why when it is left', async () => {
     const { drafts, asked, said, wait, open, type } = setUp()
     const d = open(noteOf(A, ''))

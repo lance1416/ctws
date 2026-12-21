@@ -604,6 +604,8 @@ test('a save that fails after its note was left says so, and Retry saves it', as
   await save.sent
   await navLink(page, 'Today').click()
   await expect(page).toHaveURL(/today$/)
+  // The address changes first: a failure met by the editor is sent again as it goes, unsaid.
+  await expect(page.locator('[data-markdown-editor]')).toHaveCount(0)
   save.release()
   await expect(foot(page)).toContainText('Couldn’t save')
   await foot(page).getByRole('button', { name: 'Retry' }).click()
