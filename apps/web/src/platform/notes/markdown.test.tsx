@@ -85,6 +85,19 @@ describe("a note's own Markdown", () => {
     },
   )
 
+  it.each([
+    '<br class="x">',
+    '<br onclick="alert(1)">',
+    '<br title="a > b" />',
+    "<BR clear='all'/>",
+    '<br data-x>',
+  ])('shows the text under %s on a line of its own, and nothing of the tag', (tag) => {
+    const html = render(`Before\n\n${tag}\nUnder **it**\n\nAfter`)
+    expect(html).toContain('<p>Under <strong>it</strong></p>')
+    expect(html).toContain('<p>After</p>')
+    expect(html).not.toMatch(/onclick|class="x"|title=|clear|data-x|a &gt; b/i)
+  })
+
   it('reads the text under a <br> as any other: a list, and no HTML let through', () => {
     const html = render('<br>\n- one\n- two\n\n<br>\n<br>\nhi <b onclick="x()">there</b>')
     expect(html).toContain('<li>one</li>')
