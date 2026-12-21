@@ -173,6 +173,7 @@ export function DayGrid({
   onPick,
   accent = 'bg-task',
   title,
+  note,
 }: {
   month: string
   setMonth: (m: string) => void
@@ -183,6 +184,8 @@ export function DayGrid({
   accent?: string
   /** What heads the grid instead of the month's name: a birthday's month and year are chosen there. */
   title?: ReactNode
+  /** A line under the head. */
+  note?: ReactNode
 }) {
   const first = `${month}-01`
   const lead = weekdayOf(first)
@@ -204,6 +207,7 @@ export function DayGrid({
         prevLabel="Previous month"
         nextLabel="Next month"
       />
+      {note}
       <WeekdayRow />
       <Cells cols={7}>
         {cells.map((day) => (
@@ -299,6 +303,7 @@ export function LunarGrid({
   onPick,
   accent = 'bg-person',
   title,
+  note,
 }: {
   at: LunarAt
   setAt: (at: LunarAt) => void
@@ -309,6 +314,8 @@ export function LunarGrid({
   accent?: string
   /** What heads the grid: the month drawn, its lunar year and that year's months. */
   title: (shown: { month: string; year: number; months: string[] }) => ReactNode
+  /** A line under the head. */
+  note?: ReactNode
 }) {
   const asked = 'year' in at ? at : null
   // Stands in for a year not known yet; the query that reads it is off until one is.
@@ -375,6 +382,7 @@ export function LunarGrid({
         prevLabel="Previous lunar month"
         nextLabel="Next lunar month"
       />
+      {note}
       <WeekdayRow />
       <Cells cols={7}>
         {Array.from({ length: lead }, (_, i) => (

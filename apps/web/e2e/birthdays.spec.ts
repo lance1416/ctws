@@ -173,6 +173,41 @@ for (const calendar of ['solar', 'lunar'] as const) {
   })
 }
 
+test('a year no birth can have stays typed, edged red, and says which it takes', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const id = await person(page, '周楠', { calendar: 'solar', year: 1988, month: 12, day: 15 })
+  await page.goto(`/people/${id}/edit`)
+  const year = page.getByRole('textbox', { name: 'Year' })
+  const box = page.locator('[data-field]').filter({ has: year })
+  const said = page.getByText('Enter a year from 1850')
+  const plain = await box.evaluate((el) => getComputedStyle(el).borderTopColor)
+
+  // One ring, round the whole box and none on the input inside it.
+  await year.focus()
+  await expect(box).toHaveCSS('outline-style', 'solid')
+  await expect(year).toHaveCSS('outline-style', 'none')
+
+  await year.press('ControlOrMeta+a')
+  await page.keyboard.type('1700')
+  await expect(box).not.toHaveCSS('border-top-color', plain)
+  await expect(said).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(year).toHaveValue('1700')
+  await expect(box).not.toHaveCSS('border-top-color', plain)
+  await expect(said).toBeVisible()
+
+  // Typed again, the words go; a year it takes is the calendar's.
+  await year.press('ControlOrMeta+a')
+  await page.keyboard.type('19')
+  await expect(said).toHaveCount(0)
+  await year.press('ControlOrMeta+a')
+  await page.keyboard.type('1990')
+  await expect(box).toHaveCSS('border-top-color', plain)
+  await expect(page.getByTestId('birthday-preview')).toContainText('Dec 15, 1990')
+})
+
 test('a lunar birthday opens on its month, with its day marked', async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '外婆', { calendar: 'lunar', year: 1944, month: 12, day: 30 })

@@ -18,40 +18,61 @@ export function yearTyped(text: string): number | null {
 /**
  * The calendar's year, typed or chosen from a list. What is typed stays as typed until it is a
  * year; left unfinished, the box goes back to the year the calendar shows. The year shown is a
- * choice like any other: paged to, it is not yet the birthday's.
+ * choice like any other: paged to, it is not yet the birthday's. A whole year no birth can have
+ * stays as typed, and once left the picker says under it which years there are.
  */
 export function YearBox({
   year,
   thisYear,
   onYear,
+  saysWhy,
+  onRefused,
 }: {
   year: number
   thisYear: number
   onYear: (year: number) => void
+  /** The id of the picker's line for a year refused. */
+  saysWhy: string
+  onRefused: (refused: boolean) => void
 }) {
   const [text, setText] = useState(String(year))
+  const [left, setLeft] = useState(false)
   useEffect(() => setText(String(year)), [year])
+  const wrong = text.length === 4 && yearTyped(text) === null
+  const refused = wrong && left
+  useEffect(() => {
+    onRefused(refused)
+    return () => onRefused(false)
+  }, [refused, onRefused])
 
   return (
-    <span className={`inline-flex items-center gap-0.5 pr-0.5 ${boxed}`}>
+    <span
+      data-field
+      className={`inline-flex items-center gap-0.5 pr-0.5 has-aria-invalid:border-stop ${boxed}`}
+    >
       <input
         value={text}
         onChange={(e) => {
           const typed = e.target.value.replace(/\D/g, '').slice(0, 4)
           setText(typed)
+          setLeft(false)
           const next = yearTyped(typed)
           if (next !== null) onYear(next)
         }}
         onBlur={() => {
-          if (yearTyped(text) === null) setText(String(year))
+          if (wrong) setLeft(true)
+          else if (yearTyped(text) === null) setText(String(year))
         }}
         onKeyDown={(e) => {
           // A year half typed is not the form's to save.
-          if (e.key === 'Enter' && yearTyped(text) === null) e.preventDefault()
+          if (e.key !== 'Enter' || yearTyped(text) !== null) return
+          e.preventDefault()
+          if (wrong) setLeft(true)
         }}
         inputMode="numeric"
         aria-label="Year"
-        aria-invalid={(text.length === 4 && yearTyped(text) === null) || undefined}
+        aria-invalid={wrong || undefined}
+        aria-describedby={refused ? saysWhy : undefined}
         className="w-9 self-stretch bg-transparent tabular-nums max-lg:w-11"
       />
       <DropdownMenu.Root modal={false}>
@@ -70,7 +91,10 @@ export function YearBox({
                   value={String(y)}
                   // The list opens at the year it is on, not at this one.
                   ref={y === year ? (el) => el?.scrollIntoView({ block: 'center' }) : null}
-                  onSelect={() => onYear(y)}
+                  onSelect={() => {
+                    setText(String(y))
+                    onYear(y)
+                  }}
                   className={`${MENU_ITEM} tabular-nums`}
                 >
                   {y}
