@@ -2,7 +2,6 @@ import type { TaskResponse, UpdateTaskBody } from '@ctws/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
-import { useLeaving } from '../../../platform/http/leaving'
 import { fromDayTimeInput, toDayTimeInput } from '../../../platform/time/dates'
 import { useTimeZone } from '../../../shell/auth'
 import { patchTask, taskKeys } from '../api'
@@ -106,10 +105,6 @@ export function useTaskDetailForm(task: TaskResponse) {
           }
         : null,
     )
-  // Nothing asks before a reload, which lets go of the form: kept as Esc keeps it.
-  useLeaving(() => {
-    if (isDirty) keep()
-  })
   /** Cancel, answered Discard: it is let go. */
   const discard = () => forgetDraft(draft)
 

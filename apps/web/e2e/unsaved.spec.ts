@@ -206,15 +206,3 @@ for (const [name, field, setUp] of newDialogs) {
     await expect(box).toHaveValue('')
   })
 }
-
-test('a reload while a task is edited keeps what was typed for the next Edit', async ({ page }) => {
-  await registerFreshUser(page)
-  const id = await makeTask(page, await makeProject(page, 'Launch'), 'Write the report')
-  await page.goto(`/tasks/${id}`)
-  await editDetail(page)
-  await page.getByRole('textbox', { name: 'Notes', exact: true }).click()
-  await page.keyboard.type('Half typed')
-  await page.reload()
-  await editDetail(page)
-  await expect(page.locator('[data-markdown-editor] .cm-content')).toHaveText('Half typed')
-})
