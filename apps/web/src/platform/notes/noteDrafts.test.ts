@@ -252,7 +252,9 @@ describe('a save that failed', () => {
     drafts.leave(true)
     drafts.closed(d)
     expect(asked).toHaveLength(1)
-    expect(said.map((s) => s.error)).toEqual([REFUSED])
+    // Not said once and gone: it stands until something is done about it.
+    expect(said).toEqual([])
+    expect(drafts.standing()).toBe(d)
     type(open(noteOf(A, '')), 'Less')
     expect(bodies(asked)).toEqual(['Too much', 'Less'])
   })
@@ -333,7 +335,8 @@ describe('a new note that may have been made, its answer lost', () => {
     drafts.signedIn('mira')
     wait(RETRY_AFTER_MS)
     expect(asked).toHaveLength(1)
-    expect(said).toHaveLength(1)
+    expect(said).toEqual([])
+    expect(drafts.standing()).toBe(d)
     expect(d.state.text.body).toBe('One')
     expect(d.state.error).toBe(DOWN)
   })
@@ -362,16 +365,18 @@ describe('a new note that may have been made, its answer lost', () => {
   })
 
   it('is sent once more by each Retry', async () => {
-    const { drafts, asked, said, wait, d } = await lost()
+    const { drafts, asked, wait, d } = await lost()
     drafts.closed(d)
-    said[0]!.retry()
+    drafts.flush(d, { again: true })
+    expect(drafts.standing()).toBeNull()
     await asked[1]!.answer(DOWN)
     wait(RETRY_AFTER_MS)
     expect(asked).toHaveLength(2)
-    expect(said).toHaveLength(2)
-    said[1]!.retry()
+    expect(drafts.standing()).toBe(d)
+    drafts.flush(d, { again: true })
     await asked[2]!.answer()
     expect(d.state.error).toBeNull()
+    expect(drafts.standing()).toBeNull()
   })
 
   it('is sent when more is written and the pause ends, its page hidden or left or not', async () => {
@@ -404,6 +409,54 @@ describe('a new note that may have been made, its answer lost', () => {
     await asked[2]!.answer(DOWN)
     wait(RETRY_AFTER_MS)
     expect(asked.map((a) => a.id)).toEqual([null, null, A, A])
+  })
+})
+
+describe('the notice that stands', () => {
+  it('is only for a note no editor shows, that will not be sent by itself', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const seen: unknown[] = []
+    drafts.subscribe(() => seen.push(drafts.standing()))
+    const made = open(noteOf(B, ''))
+    type(made, 'Two')
+    drafts.closed(made)
+    await asked[0]!.answer(DOWN)
+    // This one goes again by itself.
+    expect(seen.every((d) => d === null)).toBe(true)
+    const d = open(null)
+    type(d, 'One')
+    await asked[1]!.answer(DOWN)
+    expect(drafts.standing()).toBeNull()
+    drafts.closed(d)
+    expect(drafts.standing()).toBe(d)
+    drafts.opened(d)
+    expect(drafts.standing()).toBeNull()
+  })
+
+  it('goes when dismissed, its words kept, and comes back when it is left again', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    drafts.closed(d)
+    await asked[0]!.answer(DOWN)
+    drafts.dismiss(d)
+    expect(drafts.standing()).toBeNull()
+    expect(open(null)).toBe(d)
+    drafts.closed(d)
+    expect(drafts.standing()).toBe(d)
+  })
+
+  it('is not shown to someone else, nor with nobody signed in', async () => {
+    const { drafts, asked, open, type } = setUp()
+    drafts.signedIn('mira')
+    const d = open(null)
+    type(d, 'One')
+    drafts.closed(d)
+    await asked[0]!.answer(DOWN)
+    drafts.signedOut()
+    expect(drafts.standing()).toBeNull()
+    drafts.signedIn('noor')
+    expect(drafts.standing()).toBeNull()
   })
 })
 

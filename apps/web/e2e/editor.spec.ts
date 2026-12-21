@@ -676,6 +676,8 @@ test('a new note whose answer is lost is sent again only as the page goes', asyn
   await navLink(page, 'Today').click()
   await expect(foot(page).getByRole('button', { name: 'Retry' })).toBeVisible()
   await page.clock.fastForward(60_000)
+  // It will not go by itself, so its notice does not either.
+  await expect(foot(page).getByRole('button', { name: 'Retry' })).toBeVisible()
   await hideTab(page)
   expect(tries).toBe(1)
   expect(await bodies(page.request)).toEqual(['One'])

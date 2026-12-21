@@ -42,7 +42,7 @@ export function OccurrenceNotes({
   const day = m.startsLocal.slice(0, 10)
   // What was written and is still being saved reads as written, not as it was before.
   const unsaved = useUnsavedNote(note?.id ?? null, draftKey(m))
-  const text = unsaved?.text.body ?? note?.body ?? ''
+  const text = unsaved?.state.text.body ?? note?.body ?? ''
   const written = note !== null || text.trim() !== ''
   const heads = headingsOf(text)
   const body = useRef<HTMLDivElement>(null)
@@ -119,6 +119,14 @@ export function OccurrenceNotes({
           <Folded id={note?.id ?? null} text={text} body={body} />
         ) : (
           <p className="px-4 py-3 text-ui text-muted">Nothing written for this one yet.</p>
+        )}
+        {!writing && unsaved && (
+          <div className="px-4 pb-3">
+            <span className="text-meta text-muted" aria-live="polite">
+              {savingWords(unsaved.state)}
+            </span>
+            <SaveFailed error={unsaved.state.error} onRetry={unsaved.retry} />
+          </div>
         )}
       </Block>
     </div>

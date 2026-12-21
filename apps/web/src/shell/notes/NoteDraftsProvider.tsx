@@ -61,6 +61,17 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
     window.addEventListener('online', back)
     return () => window.removeEventListener('online', back)
   }, [drafts])
+  const standing = useSyncExternalStore(drafts.subscribe, () => drafts.standing())
+  const why = useSyncExternalStore(drafts.subscribe, () => standing?.state.error)
+  useEffect(() => {
+    say.stand(
+      standing && {
+        said: refusalText(why),
+        retry: () => drafts.flush(standing, { again: true }),
+        close: () => drafts.dismiss(standing),
+      },
+    )
+  }, [drafts, say, standing, why])
   // Learned as the answer comes, before a page is drawn from it: no editor opens on the notes of
   // whoever was signed in before.
   useEffect(() => {
@@ -107,7 +118,12 @@ export function useNoteDraft(
 }
 
 /** What is written and not yet saved for a note that is only read here; null when nothing is. */
-export function useUnsavedNote(id: NoteId | null, key: string): DraftState | null {
+export function useUnsavedNote(
+  id: NoteId | null,
+  key: string,
+): { state: DraftState; retry: () => void } | null {
   const drafts = useNoteDrafts()
-  return useSyncExternalStore(drafts.subscribe, () => drafts.find(id, key)?.state ?? null)
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.find(id, key))
+  const state = useSyncExternalStore(drafts.subscribe, () => draft?.state)
+  return draft && state ? { state, retry: () => drafts.flush(draft, { again: true }) } : null
 }

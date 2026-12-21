@@ -23,7 +23,14 @@ type Say = {
    * offers to try again.
    */
   failed: (retry: () => void, refused?: string | null) => void
+  /** Something still not saved, said for as long as it is; null once there is nothing. */
+  stand: (standing: Standing | null) => void
 }
+
+/** What a line that stays says, and what Retry and closing it do. */
+type Standing = { said: string | null; retry: () => void; close: () => void }
+
+const COULD_NOT_SAVE = 'Couldn’t save. Try again'
 
 const UndoContext = createContext<Say | null>(null)
 
@@ -37,6 +44,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     | { kind: 'done'; said: string; undo: () => Promise<unknown>; n: number }
     | { kind: 'failed'; retry: () => void; refused: string | null; offline?: boolean; n: number }
   const [shown, setShown] = useState<Shown | null>(null)
+  const [standing, stand] = useState<Standing | null>(null)
   // Taken once: a second Undo, or Ctrl Z after it, finds nothing.
   const pending = useRef<Undoable | null>(null)
   // Each line its own, so a second "Done" starts its own few seconds.
@@ -62,7 +70,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       pending.current = done
       setShown({ kind: 'done', ...done, n: ++count.current })
     }
-    return { offer, failed, takeBack }
+    return { offer, failed, stand, takeBack }
   }, [])
   const { takeBack } = say
 
@@ -112,14 +120,20 @@ export function UndoProvider({ children }: { children: ReactNode }) {
               },
             }}
           >
-            {shown.offline ? OFFLINE_WHY : 'Couldn’t save. Try again'}
+            {shown.offline ? OFFLINE_WHY : COULD_NOT_SAVE}
           </Toast>
         ))}
+      {/* A line of the moment is read first; this one is there again after it. */}
+      {!shown && standing && (
+        <Toast stands onGone={standing.close} action={{ label: 'Retry', onPress: standing.retry }}>
+          {standing.said ?? COULD_NOT_SAVE}
+        </Toast>
+      )}
     </UndoContext.Provider>
   )
 }
 
 /** The foot's line for this page's writes; outside the provider (a test), a no-op. */
 export function useUndo(): Say {
-  return useContext(UndoContext) ?? { offer: () => {}, failed: () => {} }
+  return useContext(UndoContext) ?? { offer: () => {}, failed: () => {}, stand: () => {} }
 }

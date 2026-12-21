@@ -41,6 +41,8 @@ export type NoteDraft = {
   refused: NoteText | null
   /** A try to make it got no clear answer: the server may have it, so it is not sent again by itself but as the last chance. */
   maybeMade: boolean
+  /** Its standing notice was closed. */
+  dismissed: boolean
   cancel: (() => void) | null
 }
 
@@ -56,7 +58,7 @@ type Io = {
    * no connection when it was sent.
    */
   mayHaveLanded: (error: unknown, offline: boolean) => boolean
-  /** A save failed with no editor open to say so. */
+  /** A save failed with no editor open to say so; it is tried again by itself. */
   failed: (error: unknown, retry: () => void) => void
   after: (ms: number, run: () => void) => () => void
 }
@@ -149,6 +151,7 @@ export class NoteDrafts {
       updatedAt: from?.updatedAt ?? '',
       refused: null,
       maybeMade: false,
+      dismissed: false,
       cancel: null,
     }
   }
@@ -160,14 +163,15 @@ export class NoteDrafts {
 
   opened(d: NoteDraft): void {
     d.open = true
+    this.#tell()
   }
 
   /** Its editor is gone: what is not saved is sent now, and said elsewhere if it fails. */
   closed(d: NoteDraft): void {
     d.open = false
-    if (!d.gone && (this.#isRefused(d) || (this.#waitsForPerson(d) && !d.cancel)))
-      this.#sayFailed(d)
-    else this.flush(d)
+    d.dismissed = false
+    this.flush(d)
+    this.#tell()
   }
 
   write(d: NoteDraft, words: Partial<NoteText>): void {
@@ -211,7 +215,7 @@ export class NoteDrafts {
     d.cancel = null
     if (d.gone || this.#paused || d.state.sending) return
     if (!isUnsaved(d.state)) return this.#settle(d)
-    if (this.#isRefused(d) && !how.again) return
+    if (this.#isRefused(d) && !how.again) return this.#tell()
     void this.#send(d, how.quiet === true, how.keepalive === true)
   }
 
@@ -229,6 +233,7 @@ export class NoteDrafts {
     // One that makes the note outlives the page: it cannot be sent again without making another.
     const keepalive = leaving || !d.open || id === null
     this.#drafts.add(d)
+    d.dismissed = false
     this.#set(d, { sending: { text, keepalive }, ...(quiet ? {} : { error: null }) })
     const offline = this.#io.isOffline()
     let note: NoteResponse
@@ -243,11 +248,13 @@ export class NoteDrafts {
       const refused = this.#io.isRefusal(error)
       d.refused = refused ? text : null
       if (id === null && this.#io.mayHaveLanded(error, offline)) d.maybeMade = true
+      const byItself = !refused && !this.#waitsForPerson(d)
+      if (byItself)
+        d.cancel ??= this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
       this.#set(d, { sending: null, error })
       if (!d.cancel && refused && !this.#isRefused(d)) return this.flush(d)
-      if (!d.open && !quiet) this.#sayFailed(d)
-      if (!d.cancel && !refused && !this.#waitsForPerson(d))
-        d.cancel = this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
+      if (byItself && !d.open && !quiet)
+        this.#io.failed(error, () => this.flush(d, { again: true }))
       return
     }
     if (d.gone) return
@@ -260,8 +267,20 @@ export class NoteDrafts {
     if (!d.cancel) this.flush(d)
   }
 
-  #sayFailed(d: NoteDraft): void {
-    this.#io.failed(d.state.error, () => this.flush(d, { again: true }))
+  /**
+   * A note that is not saved, that no editor shows and that will not be sent again by itself: it
+   * is said until it is saved, tried again or dismissed.
+   */
+  standing(): NoteDraft | null {
+    if (this.#paused) return null
+    for (const d of this.#drafts)
+      if (!d.open && !d.dismissed && d.state.error && !d.state.sending && !d.cancel) return d
+    return null
+  }
+
+  dismiss(d: NoteDraft): void {
+    d.dismissed = true
+    this.#tell()
   }
 
   /** Nothing left to save: it is let go, and its next editor opens from what was read. */
@@ -346,6 +365,7 @@ export class NoteDrafts {
   /** The session ended under the page: nothing is sent until someone signs in. */
   signedOut(): void {
     this.#paused = true
+    this.#tell()
   }
 
   /** Signing out: nothing of the account's stays. */
@@ -370,6 +390,10 @@ export class NoteDrafts {
 
   #set(d: NoteDraft, next: Partial<DraftState>): void {
     d.state = { ...d.state, ...next }
+    this.#tell()
+  }
+
+  #tell(): void {
     for (const watcher of [...this.#watchers]) watcher()
   }
 }
