@@ -1,4 +1,9 @@
-import { type TaskPosition, type TaskResponse, type TaskId } from '@ctws/contracts'
+import {
+  type TaskId,
+  type TaskPosition,
+  type TaskResponse,
+  type UpdateTaskBody,
+} from '@ctws/contracts'
 import { byRank } from '@ctws/core/rank'
 
 /**
@@ -46,4 +51,17 @@ export function placeOf(
   if (next) place.beforeId = next.id
   else if (previous) place.afterId = previous.id
   return place
+}
+
+/**
+ * What a leaf loses when a move gives it its first subtask, as the write that gives it back once
+ * the move is undone: a parent takes its status from its subtasks and holds no plan.
+ */
+export function ownBefore(
+  tasks: readonly TaskResponse[],
+  parentId: TaskId | null,
+): { id: TaskId; body: UpdateTaskBody } | null {
+  const parent = tasks.find((t) => t.id === parentId)
+  if (!parent || tasks.some((t) => t.parentId === parent.id)) return null
+  return { id: parent.id, body: { status: parent.status, scheduledOn: parent.scheduledOn } }
 }
