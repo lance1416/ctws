@@ -36,12 +36,16 @@ export function describeTaskChange(
   const dayOf = (v: unknown): string | null => {
     const s = text(v)
     if (!s) return null
-    return monthDay(event.type === 'due_changed' ? ymd(new Date(s), timeZone) : s)
+    return event.type === 'due_changed' ? ymd(new Date(s), timeZone) : s
   }
   const span = (label: string, cleared: string) => {
     const [a, b] = [dayOf(was), dayOf(now)]
     if (!b) return cleared
-    return a ? `${label} ${a} → ${b}` : `${label} ${b}`
+    if (!a) return `${label} ${monthDay(b)}`
+    // From one year to another, each says its year: "Dec 15 → Dec 15" would say nothing moved.
+    const sayDay = (day: string) =>
+      a.slice(0, 4) === b.slice(0, 4) ? monthDay(day) : `${monthDay(day)}, ${day.slice(0, 4)}`
+    return `${label} ${sayDay(a)} → ${sayDay(b)}`
   }
   switch (event.type) {
     case 'created':
