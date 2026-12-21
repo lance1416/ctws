@@ -6,6 +6,7 @@ import { EditCircles } from '../components/EditCircles'
 import { weekdayDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Avatar } from '../../../platform/ui/Avatar'
+import { Block } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import {
   CakeIcon,
@@ -13,7 +14,6 @@ import {
   InTouchIcon,
   NewIcon,
   OutOfTouchIcon,
-  type IconComponent,
 } from '../../../platform/ui/icons'
 import { PageHead } from '../../../platform/ui/PageHead'
 import { useTimeZone } from '../../../shell/auth'
@@ -65,52 +65,6 @@ export function PeopleOverview() {
   )
 }
 
-function Block({
-  title,
-  icon: Icon,
-  tint,
-  count,
-  action,
-  empty = null,
-  children,
-}: {
-  title: string
-  icon: IconComponent
-  tint: string
-  count?: number
-  action?: ReactNode
-  /** Nothing to list: the block is its head, saying this after its title. */
-  empty?: string | null
-  children: ReactNode
-}) {
-  return (
-    <section
-      aria-label={title}
-      className="flex min-w-0 flex-col overflow-hidden rounded-container border border-line bg-panel"
-    >
-      <div
-        className={`flex h-10 shrink-0 items-center gap-2 pr-2 pl-3 ${empty ? '' : 'border-b border-line'}`}
-      >
-        <span
-          aria-hidden="true"
-          className={`grid size-6 place-items-center rounded-control ${tint}`}
-        >
-          <Icon size={14} />
-        </span>
-        <h2 className="text-ui font-medium text-ink">{title}</h2>
-        {empty ? (
-          <span className="text-meta text-muted">{empty}</span>
-        ) : (
-          count !== undefined && <span className="text-meta text-muted tabular-nums">{count}</span>
-        )}
-        <span className="flex-1" />
-        {action}
-      </div>
-      {!empty && <div className="p-1.5">{children}</div>}
-    </section>
-  )
-}
-
 /** One person on a row of a block: avatar, name, then what the block says of them. */
 function PersonRow({
   id,
@@ -148,10 +102,9 @@ function Birthdays() {
     <Block
       empty={soon.length === 0 ? 'None' : null}
       title={`Birthdays in the next ${SOON_DAYS} days`}
-      icon={CakeIcon}
-      tint="bg-person-bg text-person"
+      badge={{ icon: CakeIcon, tint: 'bg-person-bg text-person-t' }}
       count={soon.length}
-      action={
+      actions={
         all.length > 0 && (
           <Link to="/people?list=birthdays" className={BUTTON.inline}>
             All {all.length}
@@ -159,7 +112,7 @@ function Birthdays() {
         )
       }
     >
-      <ul>
+      <ul className="p-1.5">
         {soon.slice(0, SHOWN).map((r) => (
           <PersonRow
             key={r.personId}
@@ -197,10 +150,9 @@ function InTouch() {
     <Block
       empty={rows.length === 0 ? 'None' : null}
       title="Recently in touch"
-      icon={InTouchIcon}
-      tint="bg-hover text-muted"
+      badge={{ icon: InTouchIcon, tint: 'bg-hover text-muted' }}
     >
-      <ul>
+      <ul className="p-1.5">
         {rows.slice(0, SHOWN).map((t) => (
           <PersonRow
             key={t.personId}
@@ -228,10 +180,9 @@ function OutOfTouch() {
     <Block
       empty={rows.length === 0 ? 'None' : null}
       title="Not in touch for a while"
-      icon={OutOfTouchIcon}
-      tint="bg-hover text-muted"
+      badge={{ icon: OutOfTouchIcon, tint: 'bg-hover text-muted' }}
     >
-      <ul>
+      <ul className="p-1.5">
         {rows.slice(0, SHOWN).map((t) => (
           <PersonRow
             key={t.personId}
@@ -259,9 +210,8 @@ function Circles() {
       <Block
         empty={(circles.data ?? []).length === 0 ? 'None yet' : null}
         title="Circles"
-        icon={CirclesIcon}
-        tint="bg-hover text-muted"
-        action={
+        badge={{ icon: CirclesIcon, tint: 'bg-hover text-muted' }}
+        actions={
           <button
             type="button"
             onClick={() => setEditing(true)}
@@ -271,7 +221,7 @@ function Circles() {
           </button>
         }
       >
-        <div className="flex flex-wrap gap-2 p-2">
+        <div className="flex flex-wrap gap-2 p-3.5">
           {(circles.data ?? []).map((c) => (
             <Link
               key={c.id}
