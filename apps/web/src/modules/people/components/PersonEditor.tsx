@@ -11,7 +11,7 @@ import {
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { avatarInitials, clockTime, displayName, splitName } from '@ctws/core'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { keyLabel } from '../../../platform/keyboard/keys'
@@ -188,6 +188,10 @@ export function PersonEditor({
   // Left alone, the birthday is not written: `undefined`. Cleared, `null`.
   const [birthday, setBirthday] = useState<BirthdayDraft | null | undefined>(undefined)
   const [badDay, setBadDay] = useState(false)
+  const badYear = useRef<HTMLInputElement>(null)
+  const refuseYear = useCallback((box: HTMLInputElement | null) => {
+    badYear.current = box
+  }, [])
   // Folded until asked for: an open grid with a day picked reads as a birthday given.
   // Bumped to start the birthday controls afresh, after a day picked on New person is cleared.
   const [dayKey, setDayKey] = useState(0)
@@ -243,6 +247,10 @@ export function PersonEditor({
   const send = () => {
     if (!named) {
       setUnnamed(true)
+      return
+    }
+    if (badYear.current) {
+      badYear.current.focus()
       return
     }
     if (channels.bad || badDay) return
@@ -554,6 +562,7 @@ export function PersonEditor({
                     setBirthday(draft)
                     setBadDay(refused)
                   }}
+                  onYearRefused={refuseYear}
                 />
                 {person?.birthday ? (
                   <button

@@ -34,10 +34,13 @@ function birthdayDraftOf(birthday: BirthdayResponse | null): BirthdayDraft {
 export function BirthdayEditor({
   birthday,
   onChange,
+  onYearRefused,
 }: {
   birthday: BirthdayResponse | null
   /** Every change reports the draft, and whether the server has already refused it. */
   onChange: (draft: BirthdayDraft, refused: boolean) => void
+  /** The year's box while it holds a year no birth can have, null once it does not. */
+  onYearRefused: (box: HTMLInputElement | null) => void
 }) {
   const today = useAccountToday()
   const [draft, setDraft] = useState<BirthdayDraft>(() => birthdayDraftOf(birthday))
@@ -78,6 +81,7 @@ export function BirthdayEditor({
           if (day) setPicked(true)
         }}
         today={today}
+        onYearRefused={onYearRefused}
         facts={
           <div data-testid="birthday-preview" className="contents">
             {preview.isSuccess && <PreviewLine facts={preview.data} today={today} />}

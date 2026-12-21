@@ -1,6 +1,6 @@
 import { BIRTH_YEARS } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { boxed } from '../../platform/ui/formStyles'
 import { ExpandIcon } from '../../platform/ui/icons'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
@@ -33,16 +33,18 @@ export function YearBox({
   onYear: (year: number) => void
   /** The id of the picker's line for a year refused. */
   saysWhy: string
-  onRefused: (refused: boolean) => void
+  /** The box while its year is refused, for the form to go to; null once it is not. */
+  onRefused: (box: HTMLInputElement | null) => void
 }) {
+  const box = useRef<HTMLInputElement>(null)
   const [text, setText] = useState(String(year))
   const [left, setLeft] = useState(false)
   useEffect(() => setText(String(year)), [year])
   const wrong = text.length === 4 && yearTyped(text) === null
-  const refused = wrong && left
+  const refused = left && yearTyped(text) === null
   useEffect(() => {
-    onRefused(refused)
-    return () => onRefused(false)
+    onRefused(refused ? box.current : null)
+    return () => onRefused(null)
   }, [refused, onRefused])
 
   return (
@@ -51,6 +53,7 @@ export function YearBox({
       className={`inline-flex items-center gap-0.5 pr-0.5 has-aria-invalid:border-stop ${boxed}`}
     >
       <input
+        ref={box}
         value={text}
         onChange={(e) => {
           const typed = e.target.value.replace(/\D/g, '').slice(0, 4)
@@ -61,17 +64,21 @@ export function YearBox({
         }}
         onBlur={() => {
           if (wrong) setLeft(true)
-          else if (yearTyped(text) === null) setText(String(year))
+          else if (yearTyped(text) === null) {
+            setText(String(year))
+            setLeft(false)
+          }
         }}
         onKeyDown={(e) => {
-          // A year half typed is not the form's to save.
+          // A year half typed or refused is not the form's to save, by Enter or by its own keys.
           if (e.key !== 'Enter' || yearTyped(text) !== null) return
           e.preventDefault()
-          if (wrong) setLeft(true)
+          e.stopPropagation()
+          setLeft(true)
         }}
         inputMode="numeric"
         aria-label="Year"
-        aria-invalid={wrong || undefined}
+        aria-invalid={wrong || refused || undefined}
         aria-describedby={refused ? saysWhy : undefined}
         className="w-9 self-stretch bg-transparent tabular-nums max-lg:w-11"
       />

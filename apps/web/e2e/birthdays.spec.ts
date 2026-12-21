@@ -181,7 +181,7 @@ test('a year no birth can have stays typed, edged red, and says which it takes',
   await page.goto(`/people/${id}/edit`)
   const year = page.getByRole('textbox', { name: 'Year' })
   const box = page.locator('[data-field]').filter({ has: year })
-  const said = page.getByText('Enter a year from 1850')
+  const said = page.getByText('Enter a year from 1850 to 2200')
   const plain = await box.evaluate((el) => getComputedStyle(el).borderTopColor)
 
   // One ring, round the whole box and none on the input inside it.
@@ -207,6 +207,52 @@ test('a year no birth can have stays typed, edged red, and says which it takes',
   await expect(box).toHaveCSS('border-top-color', plain)
   await expect(page.getByTestId('birthday-preview')).toContainText('Dec 15, 1990')
 })
+
+for (const calendar of ['solar', 'lunar'] as const)
+  test(`a ${calendar} year no birth can have is not saved past`, async ({ page }) => {
+    await registerFreshUser(page)
+    const id = await person(page, '周楠', { calendar, year: 1988, month: 10, day: 15 })
+    const writes: string[] = []
+    page.on('request', (r) => {
+      if (r.method() !== 'GET' && r.url().includes('/people')) writes.push(r.url())
+    })
+    await page.goto(`/people/${id}/edit`)
+    const year = page.getByRole('textbox', { name: 'Year' })
+    const said = page.getByText('Enter a year from 1850 to 2200')
+    const type = async (text: string) => {
+      await year.press('ControlOrMeta+a')
+      await page.keyboard.type(text)
+    }
+    const kept = async () => {
+      await expect(said).toBeVisible()
+      await expect(year).toBeFocused()
+      await expect(page).toHaveURL(/\/edit$/)
+      expect(writes).toEqual([])
+    }
+
+    // Straight from the box, by the button and by the form's keys, at either end.
+    await type('1700')
+    await page.getByRole('button', { name: /^Save/ }).click()
+    await kept()
+    await expect(year).toHaveValue('1700')
+    await type('2201')
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await kept()
+    // From another field, the focus goes back to the year.
+    await page.getByRole('textbox', { name: 'Given name' }).focus()
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await kept()
+
+    // Not known is an answer: it saves.
+    await page.getByRole('checkbox', { name: 'Year not known' }).check()
+    await expect(said).toHaveCount(0)
+    await page.getByRole('button', { name: /^Save/ }).click()
+    await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
+    const { birthday } = await (
+      await page.request.get(`/api/v1/people/${id}`, { headers: WEB })
+    ).json()
+    expect(birthday).toMatchObject({ calendar, year: null, month: 10, day: 15 })
+  })
 
 test('a lunar birthday opens on its month, with its day marked', async ({ page }) => {
   await registerFreshUser(page)
