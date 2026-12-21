@@ -108,7 +108,6 @@ export const taskModule: WorkspaceModule = {
       label: 'Review',
       resolve: () => '/review',
       order: 20,
-      was: 'g r',
     },
   ],
   calendar: {
