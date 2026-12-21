@@ -203,7 +203,7 @@ export function TaskReading({
         <div>
           <span className={label}>Notes</span>
           {/* At the 68ch reading measure; `NoteBody` shows the plain text until Markdown loads. */}
-          <div data-detail-notes className="mt-1 max-w-reading text-ink">
+          <div data-detail-notes className="mt-1 max-w-reading text-prose text-ink">
             <NoteBody source={task.notes} />
           </div>
         </div>
