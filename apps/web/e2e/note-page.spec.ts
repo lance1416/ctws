@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser, WEB } from './helpers'
+import { apiPost, patchAnswered, registerFreshUser, WEB } from './helpers'
 
 /**
  * A note's whole page: the text across the main area, the outline a panel on its right that folds
@@ -234,7 +234,10 @@ test('the account page switches the line length, Full by default', async ({ page
   await registerFreshUser(page, '/account')
   const length = page.getByRole('radiogroup', { name: 'Line length' })
   await expect(length.getByRole('radio', { name: 'Full' })).toBeChecked()
+  // Kept by the server before the reload, which would cut its save off.
+  const saved = patchAnswered(page, 'auth/me')
   await length.getByRole('radio', { name: 'Readable' }).click()
+  await saved
   await page.reload()
   await expect(
     page.getByRole('radiogroup', { name: 'Line length' }).getByRole('radio', { name: 'Readable' }),

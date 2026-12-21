@@ -8,6 +8,7 @@ import {
   openTaskPane,
   saveTaskBody,
   serverTask,
+  taskPatched,
   navLink,
   setDue,
   editorText,
@@ -395,12 +396,17 @@ test('a status change shows at once; it is undone, or retried when it fails', as
   const foot = page.locator('[data-toast]')
 
   // Landed: Undo takes it back.
+  const saved = taskPatched(page)
   await dialog.getByRole('button', { name: 'Status: To do' }).click()
   await page.getByRole('menuitem', { name: 'In progress' }).click()
   await expect(dialog.getByRole('button', { name: 'Status: In progress' })).toBeVisible()
   await expect(foot).toContainText('Status changed')
+  await saved
+  // Undone at the server too, before its saves are refused below: the page shows it first.
+  const undone = taskPatched(page)
   await foot.getByRole('button', { name: 'Undo' }).click()
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
+  await undone
 
   // Failed: back to what the server holds, and Retry sends it again.
   let refuse = true
