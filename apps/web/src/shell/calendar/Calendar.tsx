@@ -31,6 +31,7 @@ import { lunarWindowQuery } from './api'
 import { DayPanel } from './DayPanel'
 import { PhoneCalendar } from './PhoneCalendar'
 import { usePhone } from '../../platform/ui/phone'
+import { TABLE_HEAD } from '../../platform/ui/tableHead'
 import { dayParts, squareLines, type Placed } from './dayParts'
 import { useLunarName } from './lunarName'
 import {
@@ -262,9 +263,7 @@ function DeskCalendar() {
           {WEEKDAYS.map((w, i) => (
             <span
               key={w}
-              className={`flex items-center border-b border-line px-3 text-meta font-medium text-muted ${
-                i < 6 ? 'border-r' : ''
-              }`}
+              className={`flex items-center px-3 ${TABLE_HEAD} ${i < 6 ? 'border-r' : ''}`}
             >
               {w}
             </span>
