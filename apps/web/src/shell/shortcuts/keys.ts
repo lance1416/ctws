@@ -19,9 +19,8 @@ export function anywhereKeys(
         keys: 'Ctrl+K',
         does: 'Search, or go to any page',
         presses: { 'Ctrl+k': 'search', 'Meta+k': 'search' },
-        was: 'f',
       },
-      { keys: 'C', does: 'Capture', presses: { c: 'capture' }, was: '/' },
+      { keys: 'C', does: 'Capture', presses: { c: 'capture' } },
       { keys: 'L', does: 'Link this to something', presses: { l: 'link' } },
       { keys: '?', does: 'This list', presses: { '?': 'help' } },
       { keys: '[', does: 'Hide or show the side panel', presses: { '[': 'sidebar' } },
@@ -36,14 +35,12 @@ export function anywhereKeys(
         keys: `${JUMP_PREFIX.toUpperCase()} ${c.key.toUpperCase()}`,
         does: c.label,
         presses: { [JUMP_PREFIX]: 'jump' as const },
-        ...(c.was ? { was: c.was } : {}),
       })),
       ...creates.map((c) => ({
         keys: `${NEW_PREFIX.toUpperCase()} ${c.key.toUpperCase()}`,
         // The kind's name: the group already says New.
         does: c.label,
         presses: { [NEW_PREFIX]: 'new' as const },
-        ...(c.kind === 'task' ? { was: 'n' } : {}),
       })),
       {
         keys: `${NEW_PREFIX.toUpperCase()} ${PIN_LINK_KEY.toUpperCase()}`,

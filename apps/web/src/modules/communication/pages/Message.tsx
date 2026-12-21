@@ -129,11 +129,14 @@ function MessagePage({ message: m }: { message: CommunicationResponse }) {
       {m.awaitingReply && m.followUpOn && (
         <div className="flex flex-wrap items-center gap-3 rounded-container bg-communication-bg px-3.5 py-3">
           <span className="flex-1 text-ui text-ink">Waiting for a reply</span>
-          <span
-            className={`inline-flex h-6 items-center gap-1 rounded-control px-2 text-meta font-medium ${TONE[followUpTone(m.followUpOn, today)]}`}
-          >
-            <FollowUpIcon size={12} aria-hidden="true" />
-            Follow up {followUpChip(m.followUpOn, today)}
+          {/* The chip's tint is see-through: on the strip's own it would dull its words. */}
+          <span className="inline-flex rounded-control bg-panel">
+            <span
+              className={`inline-flex h-6 items-center gap-1 rounded-control px-2 text-meta font-medium ${TONE[followUpTone(m.followUpOn, today)]}`}
+            >
+              <FollowUpIcon size={12} aria-hidden="true" />
+              Follow up {followUpChip(m.followUpOn, today)}
+            </span>
           </span>
           <AwaitingActions message={m} later="pick" />
         </div>

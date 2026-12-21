@@ -295,7 +295,7 @@ export function TaskRow({
 }
 
 // Lines drawn inside the row, so a row is its 36 whatever rules it carries.
-const RULE = {
+export const RULE = {
   under: 'shadow-[inset_0_-1px_0_var(--color-line)]',
   both: 'shadow-[inset_0_1px_0_var(--color-line),inset_0_-1px_0_var(--color-line)]',
   faint: 'shadow-[inset_0_-1px_0_color-mix(in_oklab,var(--color-line)_55%,transparent)]',

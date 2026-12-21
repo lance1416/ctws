@@ -72,7 +72,6 @@ export const peopleModule: WorkspaceModule = {
       label: 'People',
       resolve: () => `/${PEOPLE_ID}`,
       order: 30,
-      was: 'g n',
     },
   ],
   today: [

@@ -320,7 +320,7 @@ function Board({
           id={BOARD_ID}
           data-board
           onKeyDown={onKeyDown}
-          className="flex min-w-0 gap-3 max-md:flex-col md:overflow-x-auto md:pb-1"
+          className="relative flex min-w-0 gap-3 max-md:flex-col md:overflow-x-auto md:pb-1"
         >
           {BOARD_ORDER.map((status) => {
             const column = columns.get(status)!

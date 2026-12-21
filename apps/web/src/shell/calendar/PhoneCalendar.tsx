@@ -139,17 +139,17 @@ export function PhoneCalendar() {
               // 2 + the day's 28 + its lunar name's 16 (12 is a phone's smallest text) + the dots.
               className={`flex h-14 flex-col items-center justify-start gap-0.5 rounded-container pt-0.5 ${
                 day === chosen && !isToday ? 'bg-hover' : ''
-              } ${inMonth ? '' : 'opacity-40'}`}
+              }`}
             >
               <span
                 className={`grid size-7 place-items-center rounded-full text-prose tabular-nums ${
-                  isToday ? CHOSEN : 'text-ink'
+                  isToday ? CHOSEN : inMonth ? 'text-ink' : 'text-muted'
                 }`}
               >
                 {Number(day.slice(8))}
               </span>
               <span
-                className={`max-w-full truncate text-meta ${name && name.is !== 'day' ? 'text-stop-t' : 'text-muted'}`}
+                className={`max-w-full truncate text-meta ${inMonth && name && name.is !== 'day' ? 'text-stop-t' : 'text-muted'}`}
               >
                 {name?.text ?? ''}
               </span>

@@ -21,6 +21,7 @@ import { OpensBeside } from '../../../shell/inspector'
 import { useAlsoThisWeek } from '../../../shell/review'
 import { reviewQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
+import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { useReviewWeek } from '../hooks/useReviewWeek'
 import { cellLines, type CellLine } from '../logic/review'
 import { ReviewWeeks } from './ReviewWeeks'
@@ -158,16 +159,13 @@ function Week() {
             className="overflow-x-auto rounded-container border border-line bg-panel"
           >
             <div className="min-w-[640px]">
-              <div className={`${LANE_GRID} h-10 items-center border-b border-line`}>
-                <span className="text-meta font-medium text-muted">Project</span>
+              <div className={`${LANE_GRID} h-8 items-center ${TABLE_HEAD}`}>
+                <span>Project</span>
                 {LANES.map(({ list, label, status }) => (
-                  <span
-                    key={list}
-                    className="flex items-center gap-1.5 text-ui font-medium text-ink"
-                  >
+                  <span key={list} className="flex items-center gap-1.5">
                     <StatusMark status={status} size={14} />
                     {label}
-                    <span className="text-meta font-normal text-muted tabular-nums">
+                    <span className="text-meta font-normal tabular-nums">
                       {data.projects.reduce((n, p) => n + p[list].length, 0)}
                     </span>
                   </span>
@@ -360,7 +358,11 @@ function Parent({
           <Toggle size={14} aria-hidden="true" />
         </span>
         <span className="text-ui font-medium text-ink">{line.parent.title}</span>
-        <span className="inline-flex h-5 items-center rounded-small bg-go-bg px-2 text-meta font-medium text-go-t tabular-nums">
+        <span
+          className={`inline-flex h-5 items-center rounded-small px-2 text-meta font-medium tabular-nums ${
+            status === 'cancelled' ? 'bg-hover text-muted' : 'bg-go-bg text-go-t'
+          }`}
+        >
           {line.tasks.length}
         </span>
       </button>

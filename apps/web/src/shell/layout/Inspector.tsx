@@ -238,7 +238,7 @@ export function Inspector() {
         </div>
         <div
           ref={body}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-[env(safe-area-inset-bottom)]"
+          className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pb-[env(safe-area-inset-bottom)]"
         >
           <InSheet.Provider value>{content}</InSheet.Provider>
         </div>
@@ -337,7 +337,7 @@ export function Inspector() {
           </button>
         </div>
       )}
-      <div ref={body} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div ref={body} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
         {content}
       </div>
     </aside>

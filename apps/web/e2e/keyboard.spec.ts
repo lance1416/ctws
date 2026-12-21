@@ -222,8 +222,6 @@ test('the ? overlay lists the keys, closes on Escape and on a click outside', as
     // `.first()`: a letter is also the second cap of a jump, and in the switch's line.
     await expect(dialog.getByText(key, { exact: true }).first()).toBeVisible()
   }
-  // A key that changed says what it was, for the first release after the redesign.
-  await expect(dialog.getByText('was f', { exact: true })).toBeVisible()
 
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)

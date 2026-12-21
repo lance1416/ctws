@@ -50,6 +50,9 @@ for anything that is not local dev. For plain-http local use set `COOKIE_SECURE=
 ```sh
 pnpm format:check
 pnpm typecheck
+pnpm lint
+pnpm knip
+pnpm test       # needs Docker, for the API tests
 pnpm build
 ```
 
@@ -64,6 +67,7 @@ costs more in rework than the measurement would have cost.
 
 ```sh
 pnpm --filter @ctws/contracts test   # unit
+pnpm --filter @ctws/core test        # unit
 pnpm --filter @ctws/api test         # integration; needs Docker (Testcontainers starts Postgres)
 pnpm --filter @ctws/web test         # unit
 ```
@@ -89,7 +93,7 @@ The last one matters: every test registers a fresh user from one IP, and the def
 per minute makes the suite fail with registration timeouts.
 
 ```sh
-pnpm --filter @ctws/web exec playwright install chromium   # once
+pnpm --filter @ctws/web exec playwright install chromium webkit   # once
 docker compose up -d --wait postgres
 pnpm --filter @ctws/api db:migrate
 docker compose up -d --build --wait api

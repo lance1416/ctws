@@ -61,7 +61,6 @@ export const readingModule: WorkspaceModule = {
       label: 'Reading',
       resolve: () => `/${READING_ID}`,
       order: 50,
-      was: 'g l',
     },
   ],
   calendar: {

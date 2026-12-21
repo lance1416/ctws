@@ -1,6 +1,7 @@
+import { BIRTH_YEARS } from '@ctws/contracts'
 import { HOUR_BRANCHES, LUNAR_DAYS, LUNAR_MONTHS } from '@ctws/core'
 import { radioKeys } from '../../platform/ui/choiceKeys'
-import { useState, type ReactNode } from 'react'
+import { useCallback, useId, useState, type ReactNode } from 'react'
 import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
 import { PickOne } from '../../platform/ui/inline'
 import { MONTHS } from '../../platform/time/dates'
@@ -38,6 +39,7 @@ export function BirthdayPicker({
   today,
   facts,
   picked = true,
+  onYearRefused,
 }: {
   value: BirthdayPick
   /** `day` is true when a day was pointed at, not the calendar or the year changed. */
@@ -47,6 +49,8 @@ export function BirthdayPicker({
   facts?: ReactNode
   /** False before any day is picked: nothing on the grid is chosen, and nothing is said of it. */
   picked?: boolean
+  /** The year's box while it holds a year no birth can have, null once it does not. */
+  onYearRefused: (box: HTMLInputElement | null) => void
 }) {
   const yearKnown = value.year !== null
   const thisYear = Number(today.slice(0, 4))
@@ -66,6 +70,15 @@ export function BirthdayPicker({
   )
   const [lunarAt, setLunarAt] = useState<LunarAt>(
     picked && value.calendar === 'lunar' ? lunarPick : { solar: today },
+  )
+  const [yearRefused, setYearRefused] = useState(false)
+  const whyId = useId()
+  const refuseYear = useCallback(
+    (box: HTMLInputElement | null) => {
+      setYearRefused(box !== null)
+      onYearRefused(box)
+    },
+    [onYearRefused],
   )
   const [hourOpen, setHourOpen] = useState(value.hourBranch !== null)
   const year = Number(month.slice(0, 4))
@@ -95,7 +108,20 @@ export function BirthdayPicker({
     else if (year !== null) setLunarAt({ year })
   }
   const yearBox = (year: number) =>
-    yearKnown && <YearBox year={year} thisYear={thisYear} onYear={toYear} />
+    yearKnown && (
+      <YearBox
+        year={year}
+        thisYear={thisYear}
+        onYear={toYear}
+        saysWhy={whyId}
+        onRefused={refuseYear}
+      />
+    )
+  const yearNote = yearRefused && (
+    <p id={whyId} role="alert" className="text-center text-meta text-stop-t max-lg:pt-2">
+      Enter a year from {BIRTH_YEARS.min} to {BIRTH_YEARS.max}
+    </p>
+  )
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -149,6 +175,8 @@ export function BirthdayPicker({
               {yearBox(year)}
             </span>
           }
+          note={yearNote}
+          years={BIRTH_YEARS}
           value={picked ? solarPick : null}
           today={today}
           onPick={(day) => {
@@ -173,6 +201,8 @@ export function BirthdayPicker({
               {yearBox(shown.year)}
             </span>
           )}
+          note={yearNote}
+          years={BIRTH_YEARS}
           chosen={picked ? value : null}
           today={today}
           onPick={({ year: y, ...day }) => set({ ...day, ...(yearKnown ? { year: y } : {}) }, true)}
