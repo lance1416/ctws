@@ -1,10 +1,11 @@
 import { HOUR_BRANCHES, LUNAR_DAYS, LUNAR_MONTHS } from '@ctws/core'
 import { radioKeys } from '../../platform/ui/choiceKeys'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
-import { boxed } from '../../platform/ui/formStyles'
 import { PickOne } from '../../platform/ui/inline'
-import { DayGrid, LunarGrid, monthOf } from './grids'
+import { MONTHS } from '../../platform/time/dates'
+import { DayGrid, type LunarAt, LunarGrid, monthOf } from './grids'
+import { YearBox } from './YearBox'
 
 /** A birthday as the picker holds it: the calendar it was given in, the year if known. */
 export type BirthdayPick = {
@@ -18,27 +19,24 @@ export type BirthdayPick = {
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-/**
- * The lunar year a picked day belongs to. A lunar year starts in late January or February, so the
- * eleventh and twelfth months run on into the next solar year's first weeks: 十二月三十 of 1944
- * is 12 February 1945.
- */
-export function lunarYearOf(solar: string, lunarMonth: number): number {
-  const year = Number(solar.slice(0, 4))
-  return lunarMonth >= 11 && Number(solar.slice(5, 7)) <= 3 ? year - 1 : year
-}
+/** Where the year starts when it becomes known: nearer most birth years than this one is. */
+const FIRST_YEAR_BACK = 30
+
+/** The latest leap year up to `year`: with no year known, February has its 29th to point at. */
+const leapYearTo = (year: number): number =>
+  new Date(Date.UTC(year, 1, 29)).getUTCMonth() === 1 ? year : leapYearTo(year - 1)
 
 /**
  * The shared grid with a Solar / Lunar switch that changes the grid itself. What the pick means
  * (its other calendar, the sign, whether it exists) is the server's sentence, given by the caller
- * as `facts`.
+ * as `facts`. The year is the calendar's own, in its head: there is no second one to disagree with
+ * it, and a day pointed at is a day of the year shown.
  */
 export function BirthdayPicker({
   value,
   onChange,
   today,
   facts,
-  solarOfPick = null,
   picked = true,
 }: {
   value: BirthdayPick
@@ -47,33 +45,57 @@ export function BirthdayPicker({
   today: string
   /** The server's line about the pick: both calendars, this year's day, or why it cannot be. */
   facts?: ReactNode
-  /**
-   * The solar day the server says the pick falls on, when the year is known: a lunar grid moves
-   * there, so typing a year shows that year's months (the client holds no lunar tables).
-   */
-  solarOfPick?: string | null
   /** False before any day is picked: nothing on the grid is chosen, and nothing is said of it. */
   picked?: boolean
 }) {
   const yearKnown = value.year !== null
-  const shownYear = value.year ?? Number(today.slice(0, 4))
-  const solarDay =
-    value.calendar === 'solar' ? `${shownYear}-${pad(value.month)}-${pad(value.day)}` : null
-  const [month, setMonth] = useState(solarDay && picked ? monthOf(solarDay) : monthOf(today))
-  // The lunar grid is anchored on a solar day; a pick moves the anchor onto itself.
-  const [anchor, setAnchor] = useState(today)
-  const [lunarSolar, setLunarSolar] = useState<string | null>(null)
+  const thisYear = Number(today.slice(0, 4))
+  /** A solar month on the grid, in the year it is drawn in: with none known, always the same one. */
+  const drawn = (year: number | null, month: number) =>
+    `${year ?? (month === 2 ? leapYearTo(thisYear) : thisYear)}-${pad(month)}`
+  const solarPick = `${drawn(value.year, value.month)}-${pad(value.day)}`
+  const lunarPick: LunarAt = {
+    year: value.year ?? thisYear,
+    month: `${value.leapMonth ? '闰' : ''}${LUNAR_MONTHS[value.month - 1]}`,
+  }
+  const [month, setMonth] = useState(
+    drawn(
+      value.year,
+      picked && value.calendar === 'solar' ? value.month : Number(today.slice(5, 7)),
+    ),
+  )
+  const [lunarAt, setLunarAt] = useState<LunarAt>(
+    picked && value.calendar === 'lunar' ? lunarPick : { solar: today },
+  )
   const [hourOpen, setHourOpen] = useState(value.hourBranch !== null)
-  useEffect(() => {
-    if (solarDay && picked) setMonth(monthOf(solarDay))
-  }, [solarDay, picked])
-  useEffect(() => {
-    if (value.calendar !== 'lunar' || !solarOfPick) return
-    setAnchor(solarOfPick)
-    setLunarSolar(solarOfPick)
-  }, [value.calendar, solarOfPick])
+  const year = Number(month.slice(0, 4))
+  const monthShown = Number(month.slice(5, 7))
+  const showMonth = (next: string) =>
+    setMonth(yearKnown ? next : drawn(null, Number(next.slice(5, 7))))
 
   const set = (patch: Partial<BirthdayPick>, day = false) => onChange({ ...value, ...patch }, day)
+
+  const toCalendar = (calendar: BirthdayPick['calendar']) => {
+    if (calendar === value.calendar) return
+    set({ calendar, leapMonth: false })
+    if (calendar === 'solar')
+      setMonth(drawn(value.year, picked ? value.month : Number(today.slice(5, 7))))
+    else if (picked) setLunarAt(lunarPick)
+    else
+      setLunarAt(
+        value.year === null
+          ? { solar: today }
+          : { year: value.year, month: LUNAR_MONTHS[monthShown - 1]! },
+      )
+  }
+  /** The year given or taken away: the calendar stays on its month, and a day picked on its day. */
+  const toYear = (year: number | null) => {
+    set({ year })
+    if (value.calendar === 'solar') setMonth(drawn(year, monthShown))
+    else if (year !== null) setLunarAt({ year })
+  }
+  const yearBox = (year: number) =>
+    yearKnown && <YearBox year={year} thisYear={thisYear} onYear={toYear} />
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -91,7 +113,7 @@ export function BirthdayPicker({
               role="radio"
               aria-checked={value.calendar === c}
               tabIndex={value.calendar === c ? 0 : -1}
-              onClick={() => set({ calendar: c, leapMonth: c === 'lunar' && value.leapMonth })}
+              onClick={() => toCalendar(c)}
               className={`h-7 rounded-control px-2.5 text-meta font-medium max-lg:tap ${
                 value.calendar === c ? 'bg-panel text-ink ring-1 ring-line' : 'text-muted'
               }`}
@@ -105,63 +127,55 @@ export function BirthdayPicker({
           <input
             type="checkbox"
             checked={!yearKnown}
-            onChange={(e) =>
-              set({ year: e.target.checked ? null : Number(today.slice(0, 4)) - 30 })
-            }
+            onChange={(e) => toYear(e.target.checked ? null : thisYear - FIRST_YEAR_BACK)}
             className="size-4 accent-ink"
           />
           Year not known
         </label>
-        {yearKnown && (
-          <input
-            value={value.year ?? ''}
-            onChange={(e) => {
-              const digits = e.target.value.replace(/\D/g, '').slice(0, 4)
-              if (digits.length === 4) set({ year: Number(digits) })
-            }}
-            inputMode="numeric"
-            aria-label="Year"
-            className={`w-18 tabular-nums ${boxed}`}
-          />
-        )}
       </div>
 
       {value.calendar === 'solar' ? (
         <DayGrid
           month={month}
-          setMonth={setMonth}
-          value={picked ? solarDay : null}
+          setMonth={showMonth}
+          title={
+            <span className="flex items-center gap-3">
+              <PickOne
+                label="Month"
+                value={String(monthShown)}
+                choices={MONTHS.map((name, i) => ({ value: String(i + 1), label: name }))}
+                onPick={(next) => setMonth(drawn(yearKnown ? year : null, Number(next)))}
+              />
+              {yearBox(year)}
+            </span>
+          }
+          value={picked ? solarPick : null}
           today={today}
           onPick={(day) => {
             const [y, m, d] = day.split('-').map(Number) as [number, number, number]
             set({ month: m, day: d, ...(yearKnown ? { year: y } : {}) }, true)
+            showMonth(monthOf(day))
           }}
           accent="bg-person"
         />
       ) : (
         <LunarGrid
-          anchor={anchor}
-          setAnchor={setAnchor}
-          value={picked ? lunarSolar : null}
-          chosen={
-            picked && value.calendar === 'lunar'
-              ? { month: value.month, day: value.day, leapMonth: value.leapMonth ?? false }
-              : null
-          }
+          at={lunarAt}
+          setAt={setLunarAt}
+          title={(shown) => (
+            <span className="flex items-center gap-3">
+              <PickOne
+                label="Month"
+                value={shown.month}
+                choices={shown.months.map((name) => ({ value: name, label: name }))}
+                onPick={(next) => setLunarAt({ year: shown.year, month: next })}
+              />
+              {yearBox(shown.year)}
+            </span>
+          )}
+          chosen={picked ? value : null}
           today={today}
-          onPick={(p) => {
-            setLunarSolar(p.solar)
-            setAnchor(p.solar)
-            set(
-              {
-                month: p.month,
-                day: p.day,
-                leapMonth: p.leapMonth,
-                ...(yearKnown ? { year: lunarYearOf(p.solar, p.month) } : {}),
-              },
-              true,
-            )
-          }}
+          onPick={({ year: y, ...day }) => set({ ...day, ...(yearKnown ? { year: y } : {}) }, true)}
           accent="bg-person"
         />
       )}
@@ -173,7 +187,7 @@ export function BirthdayPicker({
           <span className="font-medium text-person-t">
             {value.calendar === 'lunar'
               ? `${value.leapMonth ? '闰' : ''}${LUNAR_MONTHS[value.month - 1]}${LUNAR_DAYS[value.day - 1]}`
-              : solarDay && sayMonthDay(solarDay)}
+              : `${MONTHS[value.month - 1]} ${value.day}`}
           </span>
           {facts}
         </div>
@@ -204,20 +218,3 @@ export function BirthdayPicker({
     </div>
   )
 }
-
-const MONTH_WORDS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-]
-const sayMonthDay = (day: string) =>
-  `${MONTH_WORDS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8))}`

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMonths, lunarMonthAround } from './grids'
+import { addMonths, lunarMonthAround, lunarMonthsOf } from './grids'
 
 /** Day names as the server gives them: the month on its first day only. */
 const labels = (starts: [string, string][], last: string): Record<string, string> => {
@@ -55,6 +55,28 @@ describe('the lunar month around a solar day', () => {
   it('answers nothing when the window does not hold the whole month', () => {
     expect(lunarMonthAround(days, '2026-12-15')).toBeNull()
     expect(lunarMonthAround(days, '2026-10-01')).toBeNull()
+  })
+})
+
+describe('the months of a lunar year', () => {
+  it('runs from 正月 to the month before the next, a leap month in its place', () => {
+    const days = labels(
+      [
+        ['2028-01-20', '十二月'],
+        ['2028-01-26', '正月'],
+        ['2028-02-25', '二月'],
+        ['2028-03-26', '闰二月'],
+        ['2028-04-24', '三月'],
+        ['2028-05-24', '正月'],
+      ],
+      '2028-06-10',
+    )
+    expect(lunarMonthsOf(days)).toEqual([
+      { name: '正月', start: '2028-01-26' },
+      { name: '二月', start: '2028-02-25' },
+      { name: '闰二月', start: '2028-03-26' },
+      { name: '三月', start: '2028-04-24' },
+    ])
   })
 })
 

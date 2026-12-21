@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lunarYearOf } from './BirthdayPicker'
+import { lunarYearOf } from './grids'
 
 describe('lunarYearOf', () => {
   it('keeps the solar year for a day after the lunar new year', () => {

@@ -1,5 +1,4 @@
 import {
-  BIRTH_YEARS,
   type BirthdayPreviewResponse,
   type BirthdayResponse,
   REMIND_LEAD_DEFAULT,
@@ -45,11 +44,7 @@ export function BirthdayEditor({
   // Someone with no birthday yet has none until a day is picked: a calendar or a year alone is not
   // a birthday.
   const [picked, setPicked] = useState(birthday !== null)
-  const yearOk =
-    draft.year === null || (draft.year >= BIRTH_YEARS.min && draft.year <= BIRTH_YEARS.max)
-
-  // Asked before a day is picked too: its answer moves a lunar grid to the year typed.
-  const preview = useQuery({ ...birthdayPreviewQuery(draft), enabled: yearOk })
+  const preview = useQuery({ ...birthdayPreviewQuery(draft), enabled: picked })
 
   // A 400 or 422 says the day cannot be, so Save would fail too; a preview that merely failed to
   // arrive must not lock the form.
@@ -83,7 +78,6 @@ export function BirthdayEditor({
           if (day) setPicked(true)
         }}
         today={today}
-        solarOfPick={preview.data?.bornSolar ?? null}
         facts={
           <div data-testid="birthday-preview" className="contents">
             {preview.isSuccess && <PreviewLine facts={preview.data} today={today} />}

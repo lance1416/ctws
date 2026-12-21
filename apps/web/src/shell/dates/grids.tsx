@@ -128,7 +128,7 @@ function Head({
   prevLabel,
   nextLabel,
 }: {
-  title: string
+  title: ReactNode
   onPrev: () => void
   onNext: () => void
   prevLabel: string
@@ -139,7 +139,9 @@ function Head({
       <button type="button" onClick={onPrev} aria-label={prevLabel} className={ICON_BUTTON}>
         <BackIcon size={16} aria-hidden="true" />
       </button>
-      <span className="flex-1 text-center text-ui font-medium text-ink">{title}</span>
+      <span className="flex flex-1 items-center justify-center text-ui font-medium text-ink">
+        {title}
+      </span>
       <button type="button" onClick={onNext} aria-label={nextLabel} className={ICON_BUTTON}>
         <ForwardIcon size={16} aria-hidden="true" />
       </button>
@@ -170,6 +172,7 @@ export function DayGrid({
   today,
   onPick,
   accent = 'bg-task',
+  title,
 }: {
   month: string
   setMonth: (m: string) => void
@@ -178,6 +181,8 @@ export function DayGrid({
   onPick: (day: string) => void
   /** The fill of the chosen day: the kind's colour where the field belongs to a kind. */
   accent?: string
+  /** What heads the grid instead of the month's name: a birthday's month and year are chosen there. */
+  title?: ReactNode
 }) {
   const first = `${month}-01`
   const lead = weekdayOf(first)
@@ -193,7 +198,7 @@ export function DayGrid({
   return (
     <div className="flex flex-col gap-1">
       <Head
-        title={monthTitle(month)}
+        title={title ?? monthTitle(month)}
         onPrev={() => setMonth(addMonths(month, -1))}
         onNext={() => setMonth(addMonths(month, 1))}
         prevLabel="Previous month"
@@ -220,11 +225,38 @@ export function DayGrid({
   )
 }
 
-/** The lunar days of `month`'s label window, from the server's names (the client has no tables). */
-function useLunarWindow(anchor: string) {
-  const from = addDays(anchor, -40)
-  const to = addDays(anchor, 40)
-  return useQuery({ ...calendarDaysQuery({ from, to }), placeholderData: keepPreviousData })
+/**
+ * The lunar year a solar day belongs to, given its lunar month. A lunar year starts in late January
+ * or February, so the eleventh and twelfth months run on into the next solar year's first weeks:
+ * 十二月三十 of 1944 is 12 February 1945.
+ */
+export function lunarYearOf(solar: string, lunarMonth: number): number {
+  const year = Number(solar.slice(0, 4))
+  return lunarMonth >= 11 && Number(solar.slice(5, 7)) <= 3 ? year - 1 : year
+}
+
+/** Lunar day names come from the server: the client has no tables. */
+const lunarNames = (from: string, to: string) => ({
+  ...calendarDaysQuery({ from, to }),
+  placeholderData: keepPreviousData,
+})
+
+/** A lunar year's days: 正月初一 falls from 21 January to 21 February, and a leap year has 385. */
+const lunarYearWindow = (year: number) => {
+  const from = `${year}-01-20`
+  return { from, to: addDays(from, 369) }
+}
+
+/** The months of the lunar year that begins in this window, in order, a leap month in its place. */
+export function lunarMonthsOf(days: Record<string, string>): { name: string; start: string }[] {
+  const starts = Object.keys(days)
+    .sort()
+    .filter((d) => days[d]!.endsWith('初一'))
+    .map((start) => ({ name: days[start]!.replace(/初一$/, ''), start }))
+  const first = starts.findIndex((m) => m.name === LUNAR_MONTHS[0])
+  if (first === -1) return []
+  const next = starts.findIndex((m, i) => i > first && m.name === LUNAR_MONTHS[0])
+  return starts.slice(first, next === -1 ? undefined : next)
 }
 
 /** The lunar month `anchor` falls in: its solar days, in order, and its name. */
@@ -250,56 +282,96 @@ export function lunarMonthAround(
 }
 
 /**
+ * Where a lunar grid is: the month round a solar day, or a month by its name in a lunar year; with
+ * no name, the month it is on, in that year.
+ */
+export type LunarAt = { solar: string } | { year: number; month?: string }
+
+/**
  * A lunar month: the lunar day big, the solar day small; paged by lunar month, a leap
- * month in its own place. Anchored on a solar day, since that is what the page knows.
+ * month in its own place.
  */
 export function LunarGrid({
-  anchor,
-  setAnchor,
-  value,
-  chosen = null,
+  at,
+  setAt,
+  chosen,
   today,
   onPick,
   accent = 'bg-person',
+  title,
 }: {
-  anchor: string
-  setAnchor: (day: string) => void
-  /** The chosen day as a solar day, when it is one of the visible month's. */
-  value: string | null
-  /**
-   * The chosen day by its lunar month and day, when there is no solar day for it yet (a birthday
-   * whose year is not known): every year's month of that name marks that day.
-   */
-  chosen?: { month: number; day: number; leapMonth: boolean } | null
+  at: LunarAt
+  setAt: (at: LunarAt) => void
+  /** The chosen day; with no year, every year's month of that name marks it. */
+  chosen: { year: number | null; month: number; day: number; leapMonth: boolean } | null
   today: string
-  onPick: (pick: { solar: string; month: number; day: number; leapMonth: boolean }) => void
+  onPick: (pick: { year: number; month: number; day: number; leapMonth: boolean }) => void
   accent?: string
+  /** What heads the grid: the month drawn, its lunar year and that year's months. */
+  title: (shown: { month: string; year: number; months: string[] }) => ReactNode
 }) {
-  const window = useLunarWindow(anchor)
-  const found = window.data ? lunarMonthAround(window.data, anchor) : null
+  const asked = 'year' in at ? at : null
+  // Stands in for a year not known yet; the query that reads it is off until one is.
+  const thisYear = Number(today.slice(0, 4))
+  const askedYear = useQuery({
+    ...calendarDaysQuery(lunarYearWindow(asked?.year ?? thisYear)),
+    enabled: asked !== null,
+  })
+  const last = useRef<ReturnType<typeof lunarMonthAround>>(null)
+  const askedName = asked?.month ?? last.current?.name ?? LUNAR_MONTHS[0]
+  const askedMonths = asked && askedYear.data ? lunarMonthsOf(askedYear.data) : []
+  // A leap month another year does not have is that year's ordinary month of the same number.
+  const plain = askedName.replace(/^闰/, '')
+  const anchor =
+    'solar' in at
+      ? at.solar
+      : ((
+          askedMonths.find((m) => m.name === askedName) ?? askedMonths.find((m) => m.name === plain)
+        )?.start ?? null)
+  const window = useQuery({
+    ...lunarNames(addDays(anchor ?? today, -40), addDays(anchor ?? today, 40)),
+    enabled: anchor !== null,
+  })
+  const found = anchor && window.data ? lunarMonthAround(window.data, anchor) : null
   // While the next month's names load, the last month stays drawn with its arrows, so paging on
   // never meets an empty box.
-  const last = useRef<ReturnType<typeof lunarMonthAround>>(null)
   if (found) last.current = found
   const month = found ?? last.current
-  if (!month)
+  const number = month
+    ? LUNAR_MONTHS.indexOf(month.name.replace(/^闰/, '') as (typeof LUNAR_MONTHS)[number]) + 1
+    : 0
+  const shownYear = month ? lunarYearOf(month.days[0]!.solar, number) : null
+  const headYear = asked?.year ?? shownYear
+  const headDays = useQuery({
+    ...calendarDaysQuery(lunarYearWindow(headYear ?? thisYear)),
+    enabled: headYear !== null,
+  })
+  // A month asked for that never came is not answered with the one before it.
+  const failed = askedYear.isError || (window.isError && !found)
+  if (!month || shownYear === null || headYear === null || failed)
     return (
       <div className="flex h-56 items-center justify-center text-ui text-muted">
-        {window.isError ? 'Couldn’t load the lunar month.' : ''}
+        {failed ? 'Couldn’t load the lunar month.' : ''}
       </div>
     )
   const leapMonth = month.name.startsWith('闰')
-  const number =
-    LUNAR_MONTHS.indexOf(month.name.replace(/^闰/, '') as (typeof LUNAR_MONTHS)[number]) + 1
   const lead = weekdayOf(month.days[0]!.solar)
   return (
     // The first solar day of the month drawn, which may still be the last one while the next
     // loads: a test waits on this, not on where the grid was asked to go.
-    <div data-lunar-month={month.days[0]!.solar} className="flex flex-col gap-1">
+    <div
+      data-lunar-month={month.days[0]!.solar}
+      data-lunar-year={shownYear}
+      className="flex flex-col gap-1"
+    >
       <Head
-        title={month.name}
-        onPrev={() => setAnchor(addDays(month.days[0]!.solar, -1))}
-        onNext={() => setAnchor(addDays(month.days.at(-1)!.solar, 1))}
+        title={title({
+          month: asked?.month ?? month.name,
+          year: headYear,
+          months: headDays.data ? lunarMonthsOf(headDays.data).map((m) => m.name) : [month.name],
+        })}
+        onPrev={() => setAt({ solar: addDays(month.days[0]!.solar, -1) })}
+        onNext={() => setAt({ solar: addDays(month.days.at(-1)!.solar, 1) })}
         prevLabel="Previous lunar month"
         nextLabel="Next lunar month"
       />
@@ -320,16 +392,20 @@ export function LunarGrid({
               big={d.name}
               small={small}
               selected={
-                d.solar === value ||
-                (chosen !== null &&
-                  chosen.month === number &&
-                  chosen.day === i + 1 &&
-                  chosen.leapMonth === leapMonth)
+                chosen !== null &&
+                (chosen.year === null || chosen.year === shownYear) &&
+                chosen.month === number &&
+                chosen.day === i + 1 &&
+                chosen.leapMonth === leapMonth
               }
               today={d.solar === today}
               accent={accent}
               label={`${month.name}${d.name}`}
-              onPick={() => onPick({ solar: d.solar, month: number, day: i + 1, leapMonth })}
+              onPick={() => {
+                // The grid stays with the day pointed at, whatever month was on its way.
+                setAt({ solar: d.solar })
+                onPick({ year: shownYear, month: number, day: i + 1, leapMonth })
+              }}
             />
           )
         })}

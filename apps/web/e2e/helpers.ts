@@ -719,9 +719,9 @@ export async function lunarYear(page: Page, year: string) {
     .click()
   await page.getByRole('checkbox', { name: 'Year not known' }).uncheck()
   await page.getByRole('textbox', { name: 'Year' }).fill(year)
-  // The grid moves to that year once the server has converted it; paging before then would be
+  // The grid moves to that year once the server has named its months; paging before then would be
   // undone when it does.
-  await expect(page.locator(`[data-lunar-month^="${year}-"]`)).toBeVisible()
+  await expect(page.locator(`[data-lunar-year="${year}"]`)).toBeVisible()
 }
 
 /**
