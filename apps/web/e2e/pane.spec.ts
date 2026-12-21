@@ -669,3 +669,35 @@ test('@Mi puts Mira, whose name starts so, before Femi, who has it inside', asyn
   const list = page.getByRole('listbox')
   await expect(list.getByRole('option').first()).toHaveText(/Mira Chen$/)
 })
+
+test('a date’s calendar in the edit shows whole, and Esc closes it alone', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  await makeTask(page, pid, 'Dated')
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport)
+    await page.goto(`/projects/${pid}`)
+    await page.locator('li').filter({ hasText: 'Dated' }).first().click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.getByRole('button', { name: 'Open the calendar' }).last().click()
+    const next = page.getByRole('button', { name: 'Next month' })
+    const box = (await next.boundingBox())!
+    expect(box.x + box.width).toBeLessThan(viewport.width)
+    // No sideways scroll to reach its last column.
+    expect(
+      await next.evaluate((el) => {
+        for (let at = el.parentElement; at; at = at.parentElement)
+          if (getComputedStyle(at).overflowX !== 'visible' && at.scrollWidth > at.clientWidth)
+            return false
+        return true
+      }),
+    ).toBe(true)
+    await next.click()
+    await page.keyboard.press('Escape')
+    await expect(next).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
+  }
+})
