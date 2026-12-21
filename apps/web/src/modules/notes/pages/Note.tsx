@@ -10,6 +10,7 @@ import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
+import { useNoteDrafts } from '../../../shell/notes'
 import { useRegistry } from '../../../shell/registry'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { deleteNote, noteKeys, notesQuery } from '../api'
@@ -73,8 +74,8 @@ export function Note() {
         note={note ?? null}
         folderId={folderId}
         onMade={(made) => {
-          setSeat({ n: seat.n, made: made.id })
-          navigate(`/${NOTES_ID}/${made.id}`, { replace: true })
+          setSeat({ n: seat.n, made })
+          navigate(`/${NOTES_ID}/${made}`, { replace: true })
         }}
         above={
           note ? (
@@ -124,10 +125,11 @@ function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
 }
 
 function DeleteNote({ note, onDeleted }: { note: NoteResponse; onDeleted: () => void }) {
+  const drafts = useNoteDrafts()
   const drop = useDestroy({
     type: 'note',
     id: note.id,
-    remove: () => deleteNote(note.id),
+    remove: () => deleteNote(note.id).then(() => drafts.deleted(note.id)),
     awaits: [noteKeys.all],
     onDone: onDeleted,
   })

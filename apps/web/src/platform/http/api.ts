@@ -48,10 +48,18 @@ export function problemText(error: unknown): string | null {
 }
 
 /** How a call is made, apart from what it sends. */
-type CallOptions = {
+export type CallOptions = {
   /** Aborts the request: a query passes its own, so a cancelled read stops on the wire too. */
   signal?: AbortSignal | undefined
+  /**
+   * Outlives the page, closed or reloaded before it is answered. A body too large for that goes
+   * as any other: it is lost if the page goes first.
+   */
+  keepalive?: boolean | undefined
 }
+
+/** A browser refuses a keepalive body over 64 KiB; a little is left for others on their way. */
+const KEEPALIVE_MOST = 60 * 1024
 
 /**
  * Calls one endpoint of the table: the path is built from its params and query, the body is sent
@@ -74,10 +82,14 @@ export async function call<E extends Endpoint>(
   headers.set('x-ctws-client', 'web')
   if (body !== undefined) headers.set('content-type', 'application/json')
 
+  const sent = body === undefined ? undefined : JSON.stringify(body)
+  const keepalive = options?.keepalive === true && new Blob([sent ?? '']).size <= KEEPALIVE_MOST
+
   const res = await fetch(`${API_BASE}${href(endpoint, params, query)}`, {
     method: endpoint.method,
     headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    ...(sent !== undefined ? { body: sent } : {}),
+    ...(keepalive ? { keepalive } : {}),
     ...(options?.signal ? { signal: options.signal } : {}),
   })
 

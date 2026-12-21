@@ -1,0 +1,436 @@
+import { idFrom, noteId, type NoteResponse } from '@ctws/contracts'
+import { describe, expect, it } from 'vitest'
+import {
+  NEW_NOTE,
+  type NoteDraft,
+  NoteDrafts,
+  type NoteHost,
+  RETRY_AFTER_MS,
+  SAVE_AFTER_MS,
+  savingWords,
+} from './noteDrafts'
+
+const A = idFrom(noteId, '0199f0d6-0000-7000-8000-00000000000a')
+const B = idFrom(noteId, '0199f0d6-0000-7000-8000-00000000000b')
+const REFUSED = new Error('Too long')
+const DOWN = new Error('No answer')
+
+/** As the list has it: `tick` is when it was last changed. */
+const noteOf = (id: typeof A, body: string, title: string | null = null, tick = 0) =>
+  ({
+    id,
+    title,
+    body,
+    updatedAt: `2026-09-10T08:00:${String(tick).padStart(2, '0')}Z`,
+  }) as NoteResponse
+
+type Asked = {
+  id: string | null
+  sent: { title?: string | null; body?: string }
+  keepalive: boolean
+  /** Lets the server answer: with the note, or with a failure. */
+  answer: (failure?: Error) => Promise<void>
+}
+
+/** A server that answers when told to, and a clock moved by hand. */
+function setUp() {
+  const asked: Asked[] = []
+  const said: { error: unknown; retry: () => void }[] = []
+  const saved: string[] = []
+  const timers = new Set<{ at: number; run: () => void }>()
+  let now = 0
+  let tick = 1
+  const kept = new Map<string, NoteResponse>()
+  const ask = (id: typeof A | null, sent: Asked['sent'], keepalive: boolean) =>
+    new Promise<NoteResponse>((resolve, reject) => {
+      asked.push({
+        id,
+        sent,
+        keepalive,
+        answer: async (failure) => {
+          if (failure) reject(failure)
+          else {
+            const to = id ?? A
+            const was = kept.get(to)
+            const note = noteOf(
+              to,
+              sent.body ?? was?.body ?? '',
+              sent.title === undefined ? (was?.title ?? null) : sent.title,
+              tick++,
+            )
+            kept.set(to, note)
+            resolve(note)
+          }
+          await new Promise((r) => setImmediate(r))
+        },
+      })
+    })
+  const drafts = new NoteDrafts({
+    patch: (id, change, { keepalive }) => ask(id, change, keepalive),
+    make: (create) => create(),
+    isRefusal: (e) => e === REFUSED,
+    failed: (error, retry) => said.push({ error, retry }),
+    after: (ms, run) => {
+      const timer = { at: now + ms, run }
+      timers.add(timer)
+      return () => void timers.delete(timer)
+    },
+  })
+  const wait = (ms: number) => {
+    now += ms
+    for (const t of [...timers]) if (t.at <= now && timers.delete(t)) t.run()
+  }
+  const host: NoteHost = {
+    create: (first, { keepalive }) => ask(null, first, keepalive),
+    saved: (note) => saved.push(note.body),
+  }
+  const open = (note: NoteResponse | null, key = NEW_NOTE) => {
+    const d = drafts.take(note, key, host)
+    drafts.opened(d)
+    return d
+  }
+  const type = (d: NoteDraft, body: string) => {
+    drafts.write(d, { body })
+    wait(SAVE_AFTER_MS)
+  }
+  return { drafts, asked, said, saved, wait, host, open, type }
+}
+
+const bodies = (asked: Asked[]) => asked.map((a) => a.sent.body)
+
+describe('a note being written', () => {
+  it('is saved once the words rest, and says Saved only when the server has them', async () => {
+    const { drafts, asked, wait, open } = setUp()
+    const d = open(noteOf(A, 'One'))
+    expect(savingWords(d.state)).toBe('Saved')
+    drafts.write(d, { body: 'One t' })
+    wait(SAVE_AFTER_MS - 1)
+    drafts.write(d, { body: 'One two' })
+    wait(SAVE_AFTER_MS - 1)
+    expect(asked).toEqual([])
+    expect(savingWords(d.state)).toBe('Saving…')
+    wait(1)
+    expect(bodies(asked)).toEqual(['One two'])
+    drafts.write(d, { body: 'One two three' })
+    await asked[0]!.answer()
+    expect(savingWords(d.state)).toBe('Saving…')
+    wait(SAVE_AFTER_MS)
+    await asked[1]!.answer()
+    expect(savingWords(d.state)).toBe('Saved')
+  })
+
+  it('has one request on its way at a time, then the latest words', async () => {
+    const { asked, open, type } = setUp()
+    const d = open(noteOf(A, ''))
+    type(d, 'One')
+    type(d, 'One two')
+    type(d, 'One two three')
+    expect(bodies(asked)).toEqual(['One'])
+    await asked[0]!.answer()
+    expect(bodies(asked)).toEqual(['One', 'One two three'])
+    await asked[1]!.answer()
+    expect(asked).toHaveLength(2)
+  })
+
+  it('takes back words whose save is on its way', async () => {
+    const { asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, 'OneXY')
+    type(d, 'One')
+    await asked[0]!.answer()
+    expect(bodies(asked)).toEqual(['OneXY', 'One'])
+  })
+
+  it('sends only what changed, and a space at a title’s end is no change', async () => {
+    const { drafts, asked, wait, open } = setUp()
+    const d = open(noteOf(A, 'One', 'Prep'))
+    drafts.write(d, { title: 'Prep ' })
+    wait(SAVE_AFTER_MS)
+    expect(asked).toEqual([])
+    drafts.write(d, { title: 'Prep list ' })
+    wait(SAVE_AFTER_MS)
+    expect(asked[0]!.sent).toEqual({ title: 'Prep list' })
+    await asked[0]!.answer()
+    expect(asked).toHaveLength(1)
+    expect(d.state.text.title).toBe('Prep list ')
+  })
+
+  it('takes a name given elsewhere, but not over one being written', () => {
+    const { drafts, open } = setUp()
+    const d = open(noteOf(A, 'One', 'Prep'))
+    drafts.renamed(d, noteOf(A, 'One', 'Plan', 1))
+    expect(d.state.text.title).toBe('Plan')
+    drafts.write(d, { title: 'Mine' })
+    drafts.renamed(d, noteOf(A, 'One', 'Theirs', 2))
+    expect(d.state.text.title).toBe('Mine')
+  })
+})
+
+describe('a note left', () => {
+  it('before its words rest is saved at once', () => {
+    const { drafts, asked, open } = setUp()
+    const d = open(noteOf(A, ''))
+    drafts.write(d, { body: 'One' })
+    drafts.closed(d)
+    expect(bodies(asked)).toEqual(['One'])
+  })
+
+  it('keeps its words when the save fails, says so, and Retry sends them', async () => {
+    const { drafts, asked, said, open, type } = setUp()
+    const d = open(noteOf(A, ''))
+    type(d, 'One')
+    drafts.closed(d)
+    await asked[0]!.answer(DOWN)
+    expect(said.map((s) => s.error)).toEqual([DOWN])
+    expect(open(noteOf(A, '')).state.text.body).toBe('One')
+    said[0]!.retry()
+    expect(bodies(asked)).toEqual(['One', 'One'])
+  })
+
+  it('opens again with its latest words, whatever the list says, and in the same order', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const first = open(noteOf(A, 'base'))
+    type(first, 'base one')
+    drafts.closed(first)
+    const again = open(noteOf(A, 'base'))
+    expect(again.state.text.body).toBe('base one')
+    expect(savingWords(again.state)).toBe('Saving…')
+    type(again, 'base one x')
+    await asked[0]!.answer()
+    expect(bodies(asked)).toEqual(['base one', 'base one x'])
+  })
+
+  it('opens from the last answer when the list was read before it', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const first = open(noteOf(A, 'base'))
+    type(first, 'base one')
+    drafts.closed(first)
+    await asked[0]!.answer()
+    expect(drafts.find(A, NEW_NOTE)).toBeNull()
+    expect(open(noteOf(A, 'base')).state.text.body).toBe('base one')
+    expect(open(noteOf(A, 'theirs', null, 30)).state.text.body).toBe('theirs')
+  })
+})
+
+describe('a save that failed', () => {
+  it('is tried again by itself, without a second word, until it lands', async () => {
+    const { drafts, asked, said, wait, open, type } = setUp()
+    const d = open(noteOf(A, ''))
+    type(d, 'One')
+    drafts.closed(d)
+    await asked[0]!.answer(DOWN)
+    wait(RETRY_AFTER_MS)
+    await asked[1]!.answer(DOWN)
+    wait(RETRY_AFTER_MS)
+    await asked[2]!.answer()
+    wait(RETRY_AFTER_MS)
+    expect(bodies(asked)).toEqual(['One', 'One', 'One'])
+    expect(said).toHaveLength(1)
+    expect(d.state.error).toBeNull()
+  })
+
+  it('goes again when the connection is back', async () => {
+    const { drafts, asked, open, type } = setUp()
+    type(open(noteOf(A, '')), 'One')
+    await asked[0]!.answer(DOWN)
+    drafts.retry()
+    expect(bodies(asked)).toEqual(['One', 'One'])
+  })
+
+  it('that was refused is not sent again as it is, but says why when it is left', async () => {
+    const { drafts, asked, said, wait, open, type } = setUp()
+    const d = open(noteOf(A, ''))
+    type(d, 'Too much')
+    await asked[0]!.answer(REFUSED)
+    expect(d.state.error).toBe(REFUSED)
+    wait(RETRY_AFTER_MS)
+    drafts.retry()
+    drafts.leave(false)
+    drafts.leave(true)
+    drafts.closed(d)
+    expect(asked).toHaveLength(1)
+    expect(said.map((s) => s.error)).toEqual([REFUSED])
+    type(open(noteOf(A, '')), 'Less')
+    expect(bodies(asked)).toEqual(['Too much', 'Less'])
+  })
+})
+
+describe('a new note', () => {
+  it('is made once, its later words sent to what was made', async () => {
+    const { asked, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    type(d, 'One two')
+    expect(asked).toHaveLength(1)
+    await asked[0]!.answer()
+    expect(asked.map((a) => a.id)).toEqual([null, A])
+    expect(d.state.id).toBe(A)
+  })
+
+  it('left blank is not made', () => {
+    const { drafts, asked, wait, open } = setUp()
+    const d = open(null)
+    drafts.write(d, { body: 'a' })
+    drafts.write(d, { body: ' ' })
+    wait(SAVE_AFTER_MS)
+    drafts.closed(d)
+    expect(asked).toEqual([])
+  })
+
+  it('beside one still being made is another', () => {
+    const { drafts, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    drafts.closed(d)
+    expect(open(null).state.text.body).toBe('')
+  })
+
+  it('that could not be made is what New note opens', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    drafts.closed(d)
+    await asked[0]!.answer(REFUSED)
+    expect(open(null)).toBe(d)
+  })
+
+  it('in a place of its own is one note, however often it is opened', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null, 'weekly@monday')
+    type(d, 'One')
+    drafts.closed(d)
+    const again = open(null, 'weekly@monday')
+    type(again, 'One two')
+    await asked[0]!.answer()
+    expect(asked.map((a) => [a.id, a.sent.body])).toEqual([
+      [null, 'One'],
+      [A, 'One two'],
+    ])
+  })
+})
+
+describe('a page going', () => {
+  it('sends every note, in requests that outlive it', () => {
+    const { drafts, asked, open } = setUp()
+    drafts.write(open(noteOf(A, '')), { body: 'One' })
+    drafts.write(open(noteOf(B, '')), { body: 'Two' })
+    drafts.leave(true)
+    drafts.leave(false)
+    expect(asked.map((a) => [a.id, a.sent.body, a.keepalive])).toEqual([
+      [A, 'One', true],
+      [B, 'Two', true],
+    ])
+  })
+
+  it('sends the latest words beside a request that goes with it', () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'base'))
+    type(d, 'One')
+    drafts.write(d, { body: 'base' })
+    drafts.leave(true)
+    expect(asked.map((a) => [a.sent.body, a.keepalive])).toEqual([
+      ['One', false],
+      ['base', true],
+    ])
+  })
+
+  it('hidden, keeps its turn; and never makes a new note twice', () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    drafts.write(d, { body: 'One two' })
+    drafts.leave(false)
+    drafts.leave(true)
+    expect(asked.map((a) => a.keepalive)).toEqual([true])
+  })
+})
+
+describe('deleting and signing out', () => {
+  it('lets a deleted note go, its save still on the way', async () => {
+    const { drafts, asked, said, saved, open, type } = setUp()
+    const d = open(noteOf(A, ''))
+    type(d, 'One')
+    drafts.write(d, { body: 'One two' })
+    drafts.deleted(A)
+    drafts.closed(d)
+    await asked[0]!.answer(DOWN)
+    expect(asked).toHaveLength(1)
+    expect([said, saved]).toEqual([[], []])
+  })
+
+  it('waits for the last words before it signs out', async () => {
+    const { drafts, asked, open } = setUp()
+    const d = open(noteOf(A, ''))
+    drafts.write(d, { body: 'One' })
+    let done = false
+    const finished = drafts.finish(3000).then(() => (done = true))
+    await Promise.resolve()
+    expect([bodies(asked), done]).toEqual([['One'], false])
+    await asked[0]!.answer()
+    await finished
+    expect(done).toBe(true)
+  })
+
+  it('waits for the words that follow a save on its way too', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, ''))
+    type(d, 'One')
+    drafts.write(d, { body: 'One two' })
+    let done = false
+    const finished = drafts.finish(3000).then(() => (done = true))
+    await asked[0]!.answer()
+    expect([bodies(asked), done]).toEqual([['One', 'One two'], false])
+    await asked[1]!.answer()
+    await finished
+  })
+
+  it('does not wait for ever', async () => {
+    const { drafts, wait, open } = setUp()
+    drafts.write(open(noteOf(A, '')), { body: 'One' })
+    const finished = drafts.finish(3000)
+    wait(3000)
+    await finished
+  })
+
+  it('sends nothing of one account as another', async () => {
+    const { drafts, asked, wait, open, type } = setUp()
+    drafts.signedIn('mira')
+    const d = open(null)
+    type(d, 'Private')
+    await asked[0]!.answer(DOWN)
+    drafts.signedOut()
+    drafts.closed(d)
+    wait(RETRY_AFTER_MS)
+    drafts.retry()
+    drafts.leave(true)
+    drafts.signedIn('noor')
+    wait(RETRY_AFTER_MS)
+    expect(asked).toHaveLength(1)
+    expect(open(null).state.text.body).toBe('')
+  })
+
+  it('goes on when the same account signs in again', async () => {
+    const { drafts, asked, open } = setUp()
+    drafts.signedIn('mira')
+    const d = open(noteOf(A, ''))
+    drafts.write(d, { body: 'One' })
+    drafts.signedOut()
+    drafts.closed(d)
+    expect(asked).toEqual([])
+    drafts.signedIn('mira')
+    expect(bodies(asked)).toEqual(['One'])
+  })
+
+  it('forgets everything on signing out', async () => {
+    const { drafts, asked, open, type } = setUp()
+    drafts.signedIn('mira')
+    const d = open(noteOf(A, ''))
+    type(d, 'One')
+    await asked[0]!.answer(DOWN)
+    drafts.forget()
+    drafts.closed(d)
+    drafts.signedIn('mira')
+    expect(asked).toHaveLength(1)
+    expect(drafts.find(A, NEW_NOTE)).toBeNull()
+  })
+})

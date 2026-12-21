@@ -790,3 +790,16 @@ export async function holdFirstSave(page: Page) {
   })
   return { sent, release, landed }
 }
+
+/** The ways a page goes before its pause is over, each leaving words written a moment ago. */
+export const LEAVINGS = {
+  reloaded: (page: Page) => page.reload(),
+  closed: (page: Page) => page.close(),
+}
+
+/** The tab is put behind another one, as the page is told of it. */
+export const hideTab = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })

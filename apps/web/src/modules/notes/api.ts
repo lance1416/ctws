@@ -9,7 +9,7 @@ import {
   type UpdateNoteBody,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
-import { call, everyPage } from '../../platform/http/api'
+import { call, type CallOptions, everyPage } from '../../platform/http/api'
 
 /** This module's query keys. Every one starts with `'notes'`, so `all` reaches each of them. */
 export const noteKeys = {
@@ -28,8 +28,8 @@ export const notesQuery = () =>
       ).flatMap((p) => p.notes),
   })
 
-export function createNote(body: CreateNoteBody): Promise<NoteResponse> {
-  return call(api.notes.create, { body })
+export function createNote(body: CreateNoteBody, options?: CallOptions): Promise<NoteResponse> {
+  return call(api.notes.create, { body }, options)
 }
 
 export function patchNote(id: NoteId, body: UpdateNoteBody): Promise<NoteResponse> {

@@ -1,9 +1,10 @@
 import { api, idFrom, projectId as projectIdSchema } from '@ctws/contracts'
 import { PhoneBack } from './PhoneBack'
+import { useNoteDrafts } from '../notes'
 import { PinLink } from '../resources/PinLink'
 import { forgetDrafts } from '../../platform/ui/drafts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { call } from '../../platform/http/api'
 import { meKey, useMe } from '../auth/useMe'
@@ -34,6 +35,9 @@ import { TopBar } from './TopBar'
 // Loaded only for a visitor who is not signed in: everyone else never draws it.
 const Landing = lazyPage(() => import('../landing').then((m) => m.Landing))
 
+/** The longest signing out waits for the last words written to be saved. */
+const LAST_SAVES_MS = 3000
+
 /**
  * The frame, five regions: the top bar; the icon bar; the module's sidebar; the main
  * area; and the inspector, when something is open in it. Below 1280 the sidebar starts hidden
@@ -46,17 +50,30 @@ export function Layout() {
   const me = useMe()
   const { pathname } = useLocation()
   const leaveGuard: LeaveGuard = useRef(null)
+  const drafts = useNoteDrafts()
 
   const logout = useMutation({
-    mutationFn: () => call(api.auth.logout),
+    mutationFn: async () => {
+      // What was typed a moment ago is saved while the session still may.
+      await drafts.finish(LAST_SAVES_MS)
+      return call(api.auth.logout)
+    },
     meta: { refresh: false },
     onSuccess: () => {
       // Every cache, not just the session: the next sign-in may be someone else.
       qc.clear()
       qc.setQueryData(meKey, null)
       forgetDrafts()
+      drafts.forget()
     },
   })
+
+  // Before any page can write: a note left unsaved by one account is never sent as another's.
+  const account = me.data === undefined ? undefined : (me.data?.id ?? null)
+  useEffect(() => {
+    if (account) drafts.signedIn(account)
+    else if (account === null) drafts.signedOut()
+  }, [drafts, account])
 
   if (me.isLoading) return <div className="min-h-screen bg-ground" />
   // A server that is down is not a signed-out visitor, so this is not a redirect to /login. Only a

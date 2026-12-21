@@ -8,12 +8,11 @@ import {
   ruleEndingAt,
   type UpdateSeriesBody,
   type MeetingId,
-  type NoteId,
   type NoteResponse,
 } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import { queryOptions, skipToken } from '@tanstack/react-query'
-import { ApiError, call, everyPage } from '../../platform/http/api'
+import { ApiError, call, type CallOptions, everyPage } from '../../platform/http/api'
 import { shortDay } from '../../platform/time/dates'
 
 type DayRange = { from: string; to: string }
@@ -88,15 +87,13 @@ export function writeOccurrenceNote(
   meetingId: MeetingId,
   occurrenceId: string,
   body: string,
+  options?: CallOptions,
 ): Promise<NoteResponse> {
-  return call(api.notes.create, {
-    body: { body, anchor: { type: 'meeting', id: meetingId, occurrenceId } },
-  })
-}
-
-/** The rest of what is written, as it is typed. */
-export function rewriteNote(id: NoteId, body: string): Promise<NoteResponse> {
-  return call(api.notes.update, { params: { id }, body: { body } })
+  return call(
+    api.notes.create,
+    { body: { body, anchor: { type: 'meeting', id: meetingId, occurrenceId } } },
+    options,
+  )
 }
 
 /** Takes back one occurrence cancelled from its More menu. */

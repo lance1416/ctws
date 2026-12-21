@@ -1,0 +1,334 @@
+import type { NoteId, NoteResponse } from '@ctws/contracts'
+
+/** What is written in a note: its title ('' for none) and its Markdown. */
+export type NoteText = { title: string; body: string }
+
+/** What a save sends: only what changed. A blank title is none. */
+type NoteChange = { title?: string | null; body?: string }
+
+type Send = { keepalive: boolean }
+
+/** What a page brings to the note it writes: how one is made there, and where its saves show. */
+export type NoteHost = {
+  create: (first: { title: string | null; body: string }, how: Send) => Promise<NoteResponse>
+  saved: (note: NoteResponse) => void
+}
+
+export type DraftState = {
+  text: NoteText
+  /** Null until the note is made. */
+  id: NoteId | null
+  /** What the server is known to have; null until the note is made. */
+  kept: NoteText | null
+  /** The one request on its way, and whether it outlives the page. */
+  sending: (Send & { text: NoteText }) | null
+  /** Why the last save failed, until one lands. */
+  error: unknown
+}
+
+/** A note being written. `state` is replaced, never changed, so a page can watch it. */
+export type NoteDraft = {
+  /** Found by it before it has an id. */
+  readonly key: string
+  state: DraftState
+  host: NoteHost
+  /** An editor shows it, so it says its own failure. */
+  open: boolean
+  /** Let go: deleted, or the account signed out. Nothing more is sent or said for it. */
+  gone: boolean
+  updatedAt: string
+  /** What a refusal was the answer to: not sent again as it is. */
+  refused: NoteText | null
+  cancel: (() => void) | null
+}
+
+type Io = {
+  patch: (id: NoteId, change: NoteChange, how: Send) => Promise<NoteResponse>
+  /** Runs a page's own `create`, as `patch` runs: whatever the write changed is read again. */
+  make: (create: () => Promise<NoteResponse>) => Promise<NoteResponse>
+  /** Whether sending the same again could only fail the same. */
+  isRefusal: (error: unknown) => boolean
+  /** A save failed with no editor open to say so. */
+  failed: (error: unknown, retry: () => void) => void
+  after: (ms: number, run: () => void) => () => void
+}
+
+/** How long the text rests before what is typed is saved. */
+export const SAVE_AFTER_MS = 800
+/** How long until a failed save is tried again by itself. */
+export const RETRY_AFTER_MS = 15_000
+/** The key of a note made on its own: each New note is another, so it is not found by it. */
+export const NEW_NOTE = 'new'
+
+const same = (a: NoteText, b: NoteText) => a.body === b.body && a.title.trim() === b.title.trim()
+const BLANK: NoteText = { title: '', body: '' }
+
+/** Whether something is written that the server is not known to have. */
+const isUnsaved = ({ text, kept }: DraftState) =>
+  kept ? !same(text, kept) : text.title.trim() !== '' || text.body.trim() !== ''
+
+/** What to send so the server, which has one of `has`, has `text`. */
+function changeTo(text: NoteText, ...has: NoteText[]): NoteChange {
+  const title = text.title.trim()
+  return {
+    ...(has.some((h) => h.title.trim() !== title) ? { title: title || null } : {}),
+    ...(has.some((h) => h.body !== text.body) ? { body: text.body } : {}),
+  }
+}
+
+/** What an editor says of its note's saving: nothing while it has failed, which is said apart. */
+export function savingWords(s: DraftState): '' | 'Saving…' | 'Saved' {
+  if (s.error) return ''
+  if (s.sending || isUnsaved(s)) return 'Saving…'
+  return s.kept ? 'Saved' : ''
+}
+
+/**
+ * Every note with something not yet saved, whichever page wrote it and whether or not it is still
+ * open. One request at a time for each note, then the latest text if it differs; a draft is let go
+ * only once the server has its latest text, or the note is deleted. In memory only.
+ */
+export class NoteDrafts {
+  #io: Io
+  #drafts = new Set<NoteDraft>()
+  /** The last answer for each note saved here: newer than a list read before the save landed. */
+  #answers = new Map<NoteId, NoteResponse>()
+  #watchers = new Set<() => void>()
+  #account: string | null = null
+  /** Nobody is signed in: what is written waits. */
+  #paused = false
+
+  constructor(io: Io) {
+    this.#io = io
+  }
+
+  subscribe = (watcher: () => void) => {
+    this.#watchers.add(watcher)
+    return () => void this.#watchers.delete(watcher)
+  }
+
+  /** The unsaved draft of a note, by its id or, not yet made, by where it is written. */
+  find(id: NoteId | null, key: string): NoteDraft | null {
+    for (const d of this.#drafts) {
+      if (id !== null && d.state.id === id) return d
+      if (key !== NEW_NOTE && d.key === key) return d
+    }
+    return null
+  }
+
+  /**
+   * What an editor writes in: the draft there is, else one from the note as last read. A new note
+   * that could not be made, and that no page shows, is what the next New note opens.
+   */
+  take(note: NoteResponse | null, key: string, host: NoteHost): NoteDraft {
+    const there =
+      this.find(note?.id ?? null, key) ??
+      (note === null && key === NEW_NOTE
+        ? [...this.#drafts].find(
+            (d) => d.key === NEW_NOTE && !d.open && !d.state.id && d.state.error,
+          )
+        : undefined)
+    if (there) return there
+    const answer = note && this.#answers.get(note.id)
+    const from = answer && answer.updatedAt > note.updatedAt ? answer : note
+    const kept = from && { title: from.title ?? '', body: from.body }
+    return {
+      key,
+      state: { text: kept ?? BLANK, id: from?.id ?? null, kept, sending: null, error: null },
+      host,
+      open: false,
+      gone: false,
+      updatedAt: from?.updatedAt ?? '',
+      refused: null,
+      cancel: null,
+    }
+  }
+
+  /** The page showing it was drawn again: a new note's folder may have changed. */
+  hosted(d: NoteDraft, host: NoteHost): void {
+    d.host = host
+  }
+
+  opened(d: NoteDraft): void {
+    d.open = true
+  }
+
+  /** Its editor is gone: what is not saved is sent now, and said elsewhere if it fails. */
+  closed(d: NoteDraft): void {
+    d.open = false
+    if (!d.gone && this.#isRefused(d)) this.#sayFailed(d)
+    else this.flush(d)
+  }
+
+  write(d: NoteDraft, words: Partial<NoteText>): void {
+    if (d.gone) return
+    this.#set(d, { text: { ...d.state.text, ...words } })
+    d.cancel?.()
+    d.cancel = null
+    if (!isUnsaved(d.state) && !d.state.sending) return this.#settle(d)
+    this.#drafts.add(d)
+    d.cancel = this.#io.after(SAVE_AFTER_MS, () => this.flush(d))
+  }
+
+  /** Renamed elsewhere while it is open: it takes the name, unless its own is being written. */
+  renamed(d: NoteDraft, note: NoteResponse): void {
+    const { text, kept, sending } = d.state
+    const title = note.title ?? ''
+    if (!kept || sending || note.updatedAt < d.updatedAt) return
+    if (title === kept.title.trim() || text.title.trim() !== kept.title.trim()) return
+    d.updatedAt = note.updatedAt
+    this.#set(d, { text: { ...text, title }, kept: { ...kept, title } })
+  }
+
+  /**
+   * Sends what is not saved, unless a request is on its way: the latest text follows that one.
+   * `quiet` tries again without a word; `again` sends even what was refused as it is.
+   */
+  flush(d: NoteDraft, how: { quiet?: boolean; again?: boolean; keepalive?: boolean } = {}): void {
+    d.cancel?.()
+    d.cancel = null
+    if (d.gone || this.#paused || d.state.sending) return
+    if (!isUnsaved(d.state)) return this.#settle(d)
+    if (this.#isRefused(d) && !how.again) return
+    void this.#send(d, how.quiet === true, how.keepalive === true)
+  }
+
+  #isRefused(d: NoteDraft): boolean {
+    return d.refused !== null && same(d.refused, d.state.text)
+  }
+
+  async #send(d: NoteDraft, quiet: boolean, leaving: boolean): Promise<void> {
+    const { text, id, kept } = d.state
+    // One that makes the note outlives the page: it cannot be sent again without making another.
+    const keepalive = leaving || !d.open || id === null
+    this.#drafts.add(d)
+    this.#set(d, { sending: { text, keepalive }, ...(quiet ? {} : { error: null }) })
+    let note: NoteResponse
+    try {
+      const first = { title: text.title.trim() || null, body: text.body }
+      note =
+        id !== null && kept
+          ? await this.#io.patch(id, changeTo(text, kept), { keepalive })
+          : await this.#io.make(() => d.host.create(first, { keepalive }))
+    } catch (error) {
+      if (d.gone) return
+      const refused = this.#io.isRefusal(error)
+      d.refused = refused ? text : null
+      this.#set(d, { sending: null, error })
+      if (!d.cancel && refused && !this.#isRefused(d)) return this.flush(d)
+      if (!d.open && !quiet) this.#sayFailed(d)
+      if (!d.cancel && !refused)
+        d.cancel = this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
+      return
+    }
+    if (d.gone) return
+    d.refused = null
+    d.updatedAt = note.updatedAt
+    this.#answers.set(note.id, note)
+    d.host.saved(note)
+    this.#set(d, { id: note.id, kept: text, sending: null, error: null })
+    // Still being typed, it waits for the pause; else the latest text follows at once.
+    if (!d.cancel) this.flush(d)
+  }
+
+  #sayFailed(d: NoteDraft): void {
+    this.#io.failed(d.state.error, () => this.flush(d, { again: true }))
+  }
+
+  /** Nothing left to save: it is let go, and its next editor opens from what was read. */
+  #settle(d: NoteDraft): void {
+    d.refused = null
+    this.#drafts.delete(d)
+    this.#set(d, { error: null })
+  }
+
+  /** The connection is back: what failed goes again. */
+  retry(): void {
+    for (const d of [...this.#drafts]) if (d.state.error) this.flush(d)
+  }
+
+  /**
+   * The page may not come back: every note is sent in a request that outlives it. `going`, nothing
+   * after this will run and a request on its way may go with the page, so the latest text is sent
+   * beside it; a note still being made has no address to send it to.
+   */
+  leave(going: boolean): void {
+    for (const d of [...this.#drafts]) {
+      const { text, id, kept, sending } = d.state
+      if (!going || !sending) this.flush(d, { keepalive: true })
+      else if (
+        id !== null &&
+        kept &&
+        !this.#paused &&
+        !(sending.keepalive && same(sending.text, text))
+      )
+        void this.#io
+          .patch(id, changeTo(text, kept, sending.text), { keepalive: true })
+          .catch(() => undefined)
+    }
+  }
+
+  /** Sends everything and waits for the answers, `most` at the longest: before signing out. */
+  async finish(most: number): Promise<void> {
+    for (const d of [...this.#drafts]) this.flush(d)
+    const isBusy = () =>
+      [...this.#drafts].some(({ state: s }) => s.sending || (isUnsaved(s) && !s.error))
+    if (!isBusy()) return
+    await new Promise<void>((done) => {
+      const end = () => {
+        cancel()
+        stop()
+        done()
+      }
+      const cancel = this.#io.after(most, end)
+      const stop = this.subscribe(() => {
+        if (!isBusy()) end()
+      })
+    })
+  }
+
+  /** The note was deleted: there is nothing left to save it to. */
+  deleted(id: NoteId): void {
+    for (const d of [...this.#drafts]) if (d.state.id === id) this.#drop(d)
+    this.#answers.delete(id)
+  }
+
+  /** Whose notes these are. Another account's are dropped, never sent; the same one's go on. */
+  signedIn(account: string): void {
+    if (this.#account !== null && this.#account !== account) this.#clear()
+    const wasPaused = this.#paused
+    this.#account = account
+    this.#paused = false
+    if (wasPaused) for (const d of [...this.#drafts]) this.flush(d, { again: true })
+  }
+
+  /** The session ended under the page: nothing is sent until someone signs in. */
+  signedOut(): void {
+    this.#paused = true
+  }
+
+  /** Signing out: nothing of the account's stays. */
+  forget(): void {
+    this.#clear()
+    this.#account = null
+    this.#paused = true
+  }
+
+  #clear(): void {
+    for (const d of [...this.#drafts]) this.#drop(d)
+    this.#answers.clear()
+  }
+
+  #drop(d: NoteDraft): void {
+    d.gone = true
+    d.cancel?.()
+    d.cancel = null
+    this.#drafts.delete(d)
+    this.#set(d, { sending: null })
+  }
+
+  #set(d: NoteDraft, next: Partial<DraftState>): void {
+    d.state = { ...d.state, ...next }
+    for (const watcher of [...this.#watchers]) watcher()
+  }
+}
