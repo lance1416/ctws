@@ -8,7 +8,7 @@ export const opensOnClick = (e: MouseEvent) => !(e.target as HTMLElement).closes
 
 /**
  * The tree's columns: name, status, stage, progress, due, the due day flush with the tree's right
- * edge; the row's hover controls sit over its end. Without hover they always show, so there every
+ * edge; the row's hover controls sit left of it. Without hover they always show, so there every
  * row keeps their width clear, wider where a list sets `--row-acts` (the inbox's Move to…). The
  * columns go by the tree's own width, not the window's: 900 and over, all of them; under 900, no
  * stage (the detail and the board have it) and the progress as its count; under 700, no status
