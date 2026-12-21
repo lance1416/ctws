@@ -216,6 +216,23 @@ test('a request refused for its form is not read out in the preview', async ({ p
   await expect(page.getByTestId('birthday-preview')).toHaveText('That is not a date')
 })
 
+for (const by of ['a press', 'the keyboard'])
+  test(`the list of years opens on the year it is on, by ${by}`, async ({ page }) => {
+    await registerFreshUser(page)
+    const id = await person(page, '周楠', { calendar: 'solar', year: 1960, month: 12, day: 15 })
+    await page.goto(`/people/${id}/edit`)
+    const choose = page.getByRole('button', { name: 'Choose a year' })
+    if (by === 'a press') await choose.click()
+    else await choose.press('Enter')
+    const now = page.getByRole('menuitemradio', { name: '1960' })
+    await expect(now).toBeFocused()
+    await expect(now).toBeInViewport({ ratio: 1 })
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('menuitemradio', { name: '1959' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('birthday-preview')).toContainText('Dec 15, 1959')
+  })
+
 test('a year no birth can have stays typed, edged red, and says which it takes', async ({
   page,
 }) => {
