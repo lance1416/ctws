@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { CHIP } from './formStyles'
 import { MENU_ITEM, MENU_SURFACE } from './menuSurface'
 import { CloseIcon, ExpandIcon, NewIcon } from './icons'
+import { MenuTick } from './MenuTick'
 
 /** The radio value of the choice of nothing: a radio's value is a string. */
 const NOTHING = '\u0000nothing'
@@ -66,9 +67,10 @@ export function PickOne<T extends string | null>({
                   </span>
                 )}
                 <span className="truncate">{c.label}</span>
+                {/* The radio says it is checked. */}
                 {c.value === value && (
-                  <span aria-hidden="true" className="ml-auto text-meta text-muted">
-                    Current
+                  <span aria-hidden="true" className="contents">
+                    <MenuTick />
                   </span>
                 )}
               </DropdownMenu.RadioItem>

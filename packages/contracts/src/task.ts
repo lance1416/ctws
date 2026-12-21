@@ -94,7 +94,7 @@ const taskPosition = {
 const POSITION_KEYS = Object.keys(taskPosition)
 
 /** A task's own fields, as an update writes them: null clears one. */
-export const taskFields = {
+const taskFields = {
   title,
   notes: notes.nullable(),
   status: taskStatus,

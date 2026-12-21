@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { apiPost, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
+import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -69,49 +69,6 @@ test('on a meeting’s edit page, Delete this meeting comes after the last field
   // No fill of its own: it belongs to the page, and the rule sets it apart from the form.
   expect(m.fills).toEqual([CLEAR, CLEAR])
   expect(m.rule).toBeGreaterThan(0)
-})
-
-test('in a long edit, Delete follows the last field instead of floating over it', async ({
-  page,
-}) => {
-  // Short enough that the edit's fields run past the pane's floor.
-  await page.setViewportSize({ width: 1440, height: 600 })
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'Reading list')
-  const paragraph =
-    'Covers memory, processes, threads, system calls, pointers, concurrent and parallel ' +
-    'programming, and network programming, in C and on Unix.'
-  await makeTask(page, pid, 'Read the C book', {
-    notes: Array.from({ length: 30 }, () => paragraph).join('\n\n'),
-  })
-  await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Read the C book' }).first().click()
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
-  // Delete is the edit's last thing, after the notes being edited.
-  await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
-  // The editor's code arrived, and with it the notes' own height.
-  await expect(dialog.locator('[data-markdown-editor] .cm-content')).toBeVisible()
-  const zone = dialog.locator('[data-stop-zone]')
-  await expect(zone.getByRole('button', { name: 'Delete task' })).toBeAttached()
-
-  // Before scrolling it is off screen, after the notes rather than pinned over them.
-  const atTop = await measure(zone, '[role="dialog"]')
-  expect(atTop.top).toBeGreaterThan(atTop.floor)
-  expect(atTop.contentBottom).toBeLessThanOrEqual(atTop.top + 0.5)
-
-  // Scrolled to the end, it sits on the floor with all the content above it. The editor draws a
-  // long text near the screen only and measures the rest as it comes into view, so the end is
-  // where scrolling to it stops moving it.
-  await expect
-    .poll(async () => {
-      await dialog.evaluate((el) => (el.scrollTop = el.scrollHeight))
-      const m = await measure(zone, '[role="dialog"]')
-      return Math.abs(m.floor - m.bottom)
-    })
-    .toBeLessThanOrEqual(1)
-  const atEnd = await measure(zone, '[role="dialog"]')
-  expect(atEnd.contentBottom).toBeLessThanOrEqual(atEnd.top + 0.5)
-  expect(atEnd.fills).toEqual([CLEAR, CLEAR])
 })
 
 test('on a short page, Delete project sits at the bottom of the screen', async ({ page }) => {

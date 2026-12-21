@@ -16,7 +16,6 @@ import { readyQuery, todayQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TaskDetail } from '../components/TaskDetail'
 import { useTaskParam } from '../components/tree/useTreeParams'
-import { useSavedFlash } from '../components/useSavedFlash'
 import { carriedFrom } from '../logic/todayMarks'
 import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLine'
@@ -52,12 +51,11 @@ function DeskToday() {
   const others = useOthersToday(day)
   const registry = useRegistry()
   const lunar = useLunarName(day)
-  // In the address, as on a project page: opening another row is a navigation, which the open
-  // pane's unsaved-edit guard sees.
+  // In the address, as on a project page: opening another row is a navigation, so Back
+  // closes it.
   const { openId, setOpenId } = useTaskParam()
   const rows = today.data ?? []
 
-  const [savedId, setSavedId] = useSavedFlash()
   const { titles, pane, setStatus, patch, onRowKeyDown, shown } = useTodayRows({
     rows,
     settled: today.isSuccess,
@@ -112,7 +110,6 @@ function DeskToday() {
       task={t}
       today={day}
       timeZone={timeZone}
-      saved={savedId === t.id}
       rowRef={titles.ref(t.id)}
       onOpen={() => setOpenId(t.id)}
       onKeyDown={(e) => onRowKeyDown(e, t)}
@@ -236,14 +233,9 @@ function DeskToday() {
       </div>
 
       {openTask && (
-        <TaskDetail
-          key={openTask.id}
-          task={openTask}
-          onClose={pane.close}
-          // Marks the row. A save that takes the task off this page closes the pane with it, as on
-          // every list (`useRowPane`).
-          onSaved={() => setSavedId(openTask.id)}
-        />
+        // A change that takes the task off this page closes the pane with it, as on every list
+        // (`useRowPane`).
+        <TaskDetail key={openTask.id} task={openTask} onClose={pane.close} />
       )}
     </div>
   )

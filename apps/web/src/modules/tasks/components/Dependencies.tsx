@@ -52,22 +52,24 @@ function Row({
 
 /**
  * What it waits on and what it holds up, as the inspector's field rows, each only when there is
- * one. Editing, Waiting on is always there, to add to and take from; each change is written the
- * moment it is made. Blocks is the other task's to change.
+ * one: the first is named from the "…" (`adding`), the rest here. Each change is written the moment it
+ * is made. Blocks is the other task's to change.
  */
 export function DependencyRows({
   taskId,
   title,
   projectId,
-  editing,
+  adding,
+  onAdding,
 }: {
   taskId: TaskId
   /** The task's own, for the picker's head. */
   title: string
   projectId: ProjectId
-  editing: boolean
+  /** The picker for another it waits on is open. */
+  adding: boolean
+  onAdding: (open: boolean) => void
 }) {
-  const [adding, setAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const lists = useQuery(dependenciesQuery(taskId))
@@ -77,7 +79,7 @@ export function DependencyRows({
     mutationFn: (blockerId: TaskId) => addDependency(taskId, blockerId),
     meta: { changes: ['task'], awaits, ownsError: true },
     onSuccess: () => {
-      setAdding(false)
+      onAdding(false)
       setError(null)
     },
     // Our own words for a 409, the one refusal a person can act on.
@@ -101,28 +103,23 @@ export function DependencyRows({
 
   return (
     <>
-      {(editing || blockedBy.length > 0) && (
+      {(adding || blockedBy.length > 0 || error !== null) && (
         <Field icon={lock} name="Waiting on" top>
           <div className="flex min-w-0 flex-1 flex-col">
             {blockedBy.length > 0 && (
               <ul data-blocked-by className="flex flex-col">
                 {blockedBy.map((t) => (
-                  <Row
-                    key={t.id}
-                    item={t}
-                    here={projectId}
-                    onRemove={editing ? () => drop.mutate(t.id) : undefined}
-                  />
+                  <Row key={t.id} item={t} here={projectId} onRemove={() => drop.mutate(t.id)} />
                 ))}
               </ul>
             )}
-            {editing && (
+            {blockedBy.length > 0 && (
               <button
                 type="button"
                 onClick={() => {
                   add.reset()
                   setError(null)
-                  setAdding(true)
+                  onAdding(true)
                 }}
                 className="-mx-1.5 h-8 self-start rounded-control px-1.5 text-ui text-muted hover:bg-hover hover:text-ink max-lg:tap"
               >
@@ -140,7 +137,10 @@ export function DependencyRows({
                 busy={add.isPending}
                 error={error}
                 onPick={(t) => add.mutate(idFrom(taskIdSchema, t.id))}
-                onClose={() => setAdding(false)}
+                onClose={() => {
+                  setError(null)
+                  onAdding(false)
+                }}
               />
             )}
             {error && !adding && (

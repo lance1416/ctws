@@ -54,7 +54,7 @@ export async function signUpThroughForm(page: Page): Promise<string> {
 }
 
 /** Presses Sign out in the account menu; whether it signs out is the page's to decide. */
-export async function pressSignOut(page: Page): Promise<void> {
+async function pressSignOut(page: Page): Promise<void> {
   await page.getByTestId('current-user').click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
 }
@@ -155,29 +155,103 @@ export async function openProject(page: Page, name: string): Promise<void> {
   await loaded
 }
 
+/** Opens a task from its row in a list, by its title: the row's middle is its status, a menu. */
+export async function openRow(page: Page, title: string): Promise<void> {
+  await page
+    .getByRole('main')
+    .locator('[data-row-title]')
+    .filter({ hasText: title })
+    .first()
+    .click()
+}
+
+/** An open task, in its list's pane or in the inspector. */
+const openTask = (page: Page): Locator =>
+  page
+    .getByRole('dialog', { name: 'Task details' })
+    .or(page.getByRole('complementary', { name: 'Inspector' }))
+
 /**
- * Puts the open detail pane into editing mode. `exact` matters: Playwright matches accessible names
- * by substring, and the unsaved-edit guard's "Keep editing" contains "Edit".
+ * The open task's notes: the editor itself, not what stands in while its code loads, as a fill that
+ * lands as one replaces the other would be lost.
  */
-export async function editDetail(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await page.getByRole('textbox', { name: 'Title' }).waitFor()
-  // The notes' editor itself, not the box standing in while its code loads: a fill that lands as
-  // one replaces the other would be lost.
-  await page.locator('[data-markdown-editor] .cm-content').first().waitFor()
+export async function taskNotes(page: Page): Promise<Locator> {
+  const pane = openTask(page)
+  await pane.locator('[data-markdown-editor] .cm-content').waitFor()
+  return pane.getByRole('textbox', { name: 'Notes', exact: true })
 }
 
-// Picks a status in the open detail panel: the five marker shapes the rows use, as a radio group.
-export async function setDetailStatus(page: Page, label: string): Promise<void> {
-  await page.getByRole('radio', { name: label, exact: true }).check()
-}
-
-/** Presses Save and returns the PATCH body the press produced. */
-export async function saveTaskBody(page: Page): Promise<Record<string, unknown>> {
+/** Does one thing to the open task and returns the body it saved. */
+async function savedBy(page: Page, act: () => Promise<unknown>): Promise<Record<string, unknown>> {
   const done = taskPatched(page)
-  await page.getByRole('button', { name: 'Save' }).click()
-  const res = await done
-  return res.request().postDataJSON() as Record<string, unknown>
+  await act()
+  return (await done).request().postDataJSON() as Record<string, unknown>
+}
+
+/** Writes the open task's notes, and waits for them to save themselves. */
+export const writeTaskNotes = async (page: Page, text: string) => {
+  const notes = await taskNotes(page)
+  return savedBy(page, () => notes.fill(text))
+}
+
+/** Renames the open task where its title is. */
+export const renameTask = (page: Page, title: string) =>
+  savedBy(page, async () => {
+    const box = openTask(page).getByRole('textbox', { name: 'Title' })
+    await box.fill(title)
+    await box.press('Enter')
+  })
+
+/** Picks the open task's status. */
+export const setDetailStatus = (page: Page, label: string) =>
+  savedBy(page, async () => {
+    await openTask(page)
+      .getByRole('button', { name: /^Status:/ })
+      .click()
+    await page.getByRole('menuitem', { name: label, exact: true }).click()
+  })
+
+/** Opens one of the open task's days, and returns its menu. */
+export async function openDay(page: Page, field: 'Planned' | 'Due'): Promise<Locator> {
+  await openTask(page)
+    .getByRole('button', { name: new RegExp(`^${field}:`) })
+    .click()
+  const menu = page.getByRole('dialog', { name: field, exact: true })
+  await menu.waitFor()
+  return menu
+}
+
+/** Types one of the open task's days, and its time of day if it is given one. */
+export const setDay = (page: Page, field: 'Planned' | 'Due', day: string, time?: string) =>
+  savedBy(page, async () => {
+    const menu = await openDay(page, field)
+    let box = menu.getByLabel(`${field}, typed`)
+    await box.fill(day)
+    if (time) {
+      box = menu.getByLabel(`${field} time`)
+      await box.fill(time)
+    }
+    await box.press('Enter')
+  })
+
+/** Presses one of a day menu's own choices: "today", "tomorrow", "next Monday". */
+export const pickDay = (page: Page, field: 'Planned' | 'Due', choice: string) =>
+  savedBy(page, async () => {
+    const menu = await openDay(page, field)
+    await menu.getByRole('button', { name: `${field} ${choice}`, exact: true }).click()
+  })
+
+/** Clears one of the open task's days. */
+export const clearDay = (page: Page, field: 'Planned' | 'Due') =>
+  savedBy(page, async () => {
+    const menu = await openDay(page, field)
+    await menu.getByRole('button', { name: `Clear ${field.toLowerCase()}`, exact: true }).click()
+  })
+
+/** One of the open task's "…" actions. */
+export async function taskMore(page: Page, action: string): Promise<void> {
+  await openTask(page).getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: action }).click()
 }
 
 /** A project page's New: "New N" on a desk, a "+" named New on a phone. */
@@ -189,23 +263,11 @@ export async function openNewTask(page: Page): Promise<void> {
   await page.getByRole('menuitem', { name: /^Task\b/ }).click()
 }
 
-/** Opens a task's pane from its project, in editing mode unless `edit` is false. */
-export async function openTaskPane(page: Page, projectId: string, title: string, edit = true) {
+/** Opens a task's pane from its project. */
+export async function openTaskPane(page: Page, projectId: string, title: string) {
   await page.goto(`/projects/${projectId}`)
-  await page.getByRole('listitem').filter({ hasText: title }).first().click()
+  await openRow(page, title)
   await expect(page.getByRole('dialog', { name: 'Task details' })).toBeVisible()
-  if (edit) await editDetail(page)
-}
-
-/**
- * Sets an open edit's deadline the way a person does: the day typed into the shared date field,
- * which reads it when it is left, then its time of day in the box after it.
- */
-export async function setDue(page: Page, day: string, time: string): Promise<void> {
-  const box = page.getByLabel('Due', { exact: true })
-  await box.fill(day)
-  await box.press('Tab')
-  await page.getByLabel('Due time').fill(time)
 }
 
 /** Runs one statement on the stack's database; the e2e needs `docker compose` and the stack up. */

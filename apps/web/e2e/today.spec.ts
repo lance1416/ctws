@@ -4,13 +4,13 @@ import {
   accountZone,
   apiPost,
   dayInZone,
-  editDetail,
   makeProject,
   makeTask,
   meetingToday,
   registerFreshUser,
   serverTask,
   taskPatched,
+  renameTask,
 } from './helpers'
 import { addDaysYmd, dayOffset, dueAgo, nextMondayYmd } from './days'
 
@@ -362,9 +362,7 @@ test('a row opens its task, and an edit there shows on Today without a reload', 
   await makeTask(page, pid, '旧名字', { scheduledOn: dayOffset(0) })
   await page.reload()
   await page.locator('[data-today-row]').filter({ hasText: '旧名字' }).click()
-  await editDetail(page)
-  await page.getByLabel('Title').fill('新名字')
-  await page.getByRole('button', { name: 'Save' }).click()
+  await renameTask(page, '新名字')
   await expect(rowOf(block(page, 'Planned for today'), '新名字')).toBeVisible()
 })
 

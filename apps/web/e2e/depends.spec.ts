@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
-import { makeProject, makeTask, openTree, registerFreshUser, WEB } from './helpers'
+import {
+  makeProject,
+  makeTask,
+  openTree,
+  registerFreshUser,
+  WEB,
+  openRow,
+  setDetailStatus,
+  taskMore,
+} from './helpers'
 
 // The API suite covers the edges themselves (loops refused, tenants separated, both directions
 // readable); these cover what the list and the pane show of them.
@@ -13,8 +22,8 @@ const pane = (page: Page) => page.getByRole('dialog', { name: 'Task details' })
 
 const openPane = async (page: Page, title: string) => {
   // The row opens the pane; the `Task: X` button inside it is the status marker.
-  await page.getByRole('listitem').filter({ hasText: title }).first().click()
-  await expect(pane(page).locator('[data-detail-title]')).toHaveText(title)
+  await openRow(page, title)
+  await expect(pane(page).locator('[data-detail-title]')).toHaveValue(title)
 }
 
 /** The pane's dependency lists, which are the only place an edge can be removed. */
@@ -22,8 +31,6 @@ const waitingFor = (page: Page) => pane(page).locator('[data-blocked-by] li')
 const inTheWayOf = (page: Page) => pane(page).locator('[data-blocks] li')
 /** The picker Waiting on's Add opens. */
 const waitsOn = (page: Page) => page.getByRole('dialog').filter({ hasText: 'waits on' })
-/** Dependencies are added and taken away in the edit; read, they are only rows. */
-const edit = (page: Page) => pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
 
 test('a blocked row names what is in the way, and finishing that frees it', async ({ page }) => {
   await registerFreshUser(page)
@@ -46,10 +53,7 @@ test('a blocked row names what is in the way, and finishing that frees it', asyn
 
   // Finishing the blocker is the only write. Nothing touches the waiting task.
   await openPane(page, '跑通 CI')
-  await pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
-  await pane(page).getByRole('radio', { name: 'Done', exact: true }).check()
-  await pane(page).getByRole('button', { name: 'Save' }).click()
-  await expect(row(page, '跑通 CI')).toHaveCount(0)
+  await setDetailStatus(page, 'Done')
 
   await expect(row(page, '发 v0.8.0').locator('[data-row-due="waiting"]')).toHaveCount(0)
   // The whole title still, with nothing in the way after it.
@@ -71,11 +75,10 @@ test('a dependency is added by searching, and it reaches into another project', 
   await openTree(page, mine)
 
   await openPane(page, '发 v0.8.0')
-  // Read with none, there is no line for them at all, not a "None".
+  // With none, there is no line for them at all, not a "None".
   await expect(pane(page).getByText('Waiting on', { exact: true })).toHaveCount(0)
   await expect(pane(page).getByText('None', { exact: true })).toHaveCount(0)
-  await edit(page)
-  await pane(page).getByRole('button', { name: 'Add', exact: true }).click()
+  await taskMore(page, 'Waiting on…')
   // From the keyboard alone: type, and Enter takes the first.
   const search = waitsOn(page).getByRole('combobox', { name: 'Search' })
   // The answer for these words, not the likely few shown before any were typed.
@@ -107,8 +110,7 @@ test('the search never offers the task itself', async ({ page }) => {
   await openTree(page, pid)
 
   await openPane(page, '配色重做的收尾')
-  await edit(page)
-  await pane(page).getByRole('button', { name: 'Add', exact: true }).click()
+  await taskMore(page, 'Waiting on…')
   await waitsOn(page).getByRole('combobox', { name: 'Search' }).fill('配色重做')
 
   // Both titles match the query, so the count is the assertion: one candidate, the sibling.
@@ -130,8 +132,6 @@ test('a dependency is removed from the pane, and the row stops waiting', async (
   await expect(waitingFor(page)).toHaveCount(1)
   // The project is named only when it is a different one.
   await expect(waitingFor(page).first()).not.toContainText('改版')
-  await expect(pane(page).getByRole('button', { name: /Remove dependency/ })).toHaveCount(0)
-  await edit(page)
   await pane(page).getByRole('button', { name: 'Remove dependency “跑通 CI”' }).click()
   await expect(waitingFor(page)).toHaveCount(0)
   await expect(row(page, '发 v0.8.0').locator('[data-row-due="waiting"]')).toHaveCount(0)
@@ -150,7 +150,6 @@ test('a dependency removal that fails says so', async ({ page }) => {
   await page.request.put(`/api/v1/tasks/${ship}/dependencies/${ci}`, { headers: WEB })
   await openTree(page, pid)
   await openPane(page, 'Ship it')
-  await edit(page)
   await page.route('**/api/v1/tasks/*/dependencies/*', (r) =>
     r.request().method() === 'DELETE' ? r.fulfill({ status: 500, body: '{}' }) : r.continue(),
   )
@@ -172,9 +171,7 @@ test('the other end shows the edge too, and offers no way to undo it from there'
   await openPane(page, '跑通 CI')
   await expect(inTheWayOf(page)).toContainText(['发 v0.8.0'])
   // The edge belongs to the waiting task. Removing it from here would be editing a task that is
-  // not open, so not even the edit offers it.
-  await edit(page)
-  await expect(inTheWayOf(page)).toContainText(['发 v0.8.0'])
+  // not open.
   await expect(pane(page).getByRole('button', { name: /Remove dependency/ })).toHaveCount(0)
 })
 
@@ -188,8 +185,7 @@ test('a loop is refused in words, not by silently doing nothing', async ({ page 
 
   // A waiting for B would close the loop.
   await openPane(page, '搭脚手架')
-  await edit(page)
-  await pane(page).getByRole('button', { name: 'Add', exact: true }).click()
+  await taskMore(page, 'Waiting on…')
   await waitsOn(page).getByRole('combobox', { name: 'Search' }).fill('接上后端')
   await waitsOn(page)
     .getByRole('option', { name: /接上后端/ })

@@ -21,7 +21,7 @@ import {
   splitUntil,
   type RuleChoice,
 } from '../logic/repeat'
-import { WRITE_AWAITS } from './useTaskDetailForm'
+import { WRITE_AWAITS } from '../api'
 
 type Unit = (typeof REPEAT_UNITS)[number]
 const UNIT_WORDS: Record<Unit, string> = { day: 'days', week: 'weeks', month: 'months' }

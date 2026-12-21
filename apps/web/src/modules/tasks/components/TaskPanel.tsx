@@ -1,41 +1,43 @@
 import { useContext, useState, type ReactNode } from 'react'
-import { addDays } from '@ctws/core/day'
-import { BottomSheet } from '../../../platform/ui/BottomSheet'
-import { DayGrid, monthOf } from '../../../shell/dates'
-import { isFinished } from '../logic/status'
-import { InSheet } from '../../../platform/ui/phone'
 import type { TaskResponse } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
-import { NoteBody } from '../../../platform/notes/NoteBody'
-import { dayPhrase, ymd } from '../../../platform/time/dates'
+import {
+  dayEndIso,
+  dayPhrase,
+  fromDayTimeInput,
+  toDayTimeInput,
+  ymd,
+} from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
-import { BUTTON, ICON_BUTTON } from '../../../platform/ui/buttonStyles'
+import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { DetailHead } from '../../../platform/ui/DetailPane'
-import { label } from '../../../platform/ui/formStyles'
-import { EditIcon, FlagIcon, OpenFullIcon, PLACE_ICON } from '../../../platform/ui/icons'
+import { FlagIcon, OpenFullIcon, PLACE_ICON } from '../../../platform/ui/icons'
+import { InSheet } from '../../../platform/ui/phone'
+import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
 import { useTimeZone } from '../../../shell/auth'
+import { DayMenu, type DayAndTime } from '../../../shell/dates'
 import { LinkedChips } from '../../../shell/links'
 import { ProjectSquare } from '../../../shell/projects'
+import { ReminderChip } from '../../../shell/reminders'
 import { ResourcesBlock } from '../../../shell/resources'
 import { Timeline } from '../../../shell/timeline'
-import { patchTask } from '../api'
+import { patchTask, WRITE_AWAITS } from '../api'
+import { useTaskActions } from '../hooks/useTaskActions'
 import { openHref } from '../logic/crumb'
 import { instantPhrase, lateNote } from '../logic/dueDates'
-import { STATUS_LABEL } from '../../../platform/ui/StatusMark'
+import { isFinished } from '../logic/status'
 import { treeDue } from '../logic/tree/treeDue'
-import { useTaskActions } from '../hooks/useTaskActions'
 import { DependencyRows } from './Dependencies'
 import { Field, FIELDS } from './InspectorField'
+import { MoveTask } from './MoveTask'
 import { ProgressSquare } from './ProgressSquare'
 import { RepeatField } from './RepeatField'
-import { TaskMore } from './TaskMore'
-import { ReminderChip } from '../../../shell/reminders'
-import { StatusMark } from '../../../platform/ui/StatusMark'
-import { StageDot } from './StageField'
+import { StageDot, StagePicker } from './StageField'
 import { StatusPicker } from './StatusPicker'
-import { StageLabel } from '../../../platform/ui/StageLabel'
-import { WRITE_AWAITS } from './useTaskDetailForm'
+import { TaskMore } from './TaskMore'
+import { TaskNotes } from './TaskNotes'
+import { TaskTitle } from './TaskTitle'
 import { useTaskPlace } from './useTaskPlace'
 
 const DUE_CHIP = {
@@ -44,43 +46,54 @@ const DUE_CHIP = {
 } as const
 
 /**
- * The task in the inspector, reading. Nothing a stray click can change but the status. A parent's
- * status is its children's, and it has no plan of its own.
+ * One task: each field changed where it is read and saved at once, the way back offered at the foot
+ * of the window. A field with nothing in it says how to fill it. A parent's status is its children's,
+ * and it has no plan of its own.
  */
-export function TaskReading({
+export function TaskPanel({
   task,
-  onEdit,
   onClose,
   onDelete,
+  onLeaveNotes,
   act,
 }: {
   task: TaskResponse
-  onEdit: () => void
   onClose: () => void
   /** Asks before deleting it, from the "…". */
   onDelete: () => void
+  /** Esc in the notes: the keys go back to the panel, which a second Esc closes. */
+  onLeaveNotes: () => void
   /** Opened from a list in the inspector: that list's action, under the facts. */
   act?: ReactNode
 }) {
   const timeZone = useTimeZone()
   const now = useNow()
   const today = ymd(now, timeZone)
-  const { project, path, counts, stages } = useTaskPlace(task)
-  const stage = stages.find((s) => s.id === task.stageId)
+  const { project, path, counts, stages, height } = useTaskPlace(task)
   const { pathname } = useLocation()
 
-  // The status as a row's: shown at once, with Undo, or Retry when the save fails.
+  // As a row's changes: shown at once, with Undo, or Retry when the save fails.
   const actions = useTaskActions()
-  // Its plan moved, not its deadline.
-  const plan = useMutation({
-    mutationFn: (day: string) => patchTask(task.id, { scheduledOn: day }),
-    meta: { changes: ['task'], awaits: WRITE_AWAITS, ownsError: true },
-  })
+  const [waiting, setWaiting] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [repeating, setRepeating] = useState(false)
   const stopRepeat = useMutation({
     mutationFn: () => patchTask(task.id, { repeat: null }),
     meta: { changes: ['task'], awaits: WRITE_AWAITS },
   })
+
+  /** The deadline as set in the menu, on the account's clock: with no time, the end of its day. */
+  const setDue = (next: DayAndTime | null) =>
+    actions.patch(task.id, {
+      dueAt: !next
+        ? null
+        : next.time
+          ? fromDayTimeInput(`${next.day}T${next.time}`, timeZone)
+          : dayEndIso(next.day, timeZone),
+    })
+  const [dueDay, dueTime] = task.dueAt
+    ? (toDayTimeInput(task.dueAt, timeZone).split('T') as [string, string])
+    : [null, null]
 
   // A deadline whose day has gone says how late, in the row's words; a finished task is never
   // late, as on its row. Within the week, or missed, it wears the row's chip.
@@ -105,8 +118,6 @@ export function TaskReading({
               </span>
             </>
           }
-          // “Edit”, not “Edit task”: accessible names are matched by substring in one flat
-          // namespace, and the guard's “Keep editing” already contains it.
           trailing={
             <>
               {/* No page of its own: its full page is its project's, with it open there. Not
@@ -125,17 +136,10 @@ export function TaskReading({
                 task={task}
                 onEditRepeat={() => setRepeating(true)}
                 onStopRepeat={() => stopRepeat.mutate()}
+                onWaitOn={() => setWaiting(true)}
+                onMove={() => setMoving(true)}
                 onDelete={onDelete}
               />
-              <button
-                type="button"
-                onClick={onEdit}
-                aria-label="Edit"
-                title="Edit"
-                className={ICON_BUTTON}
-              >
-                <EditIcon size={16} aria-hidden="true" />
-              </button>
             </>
           }
           onClose={onClose}
@@ -149,9 +153,11 @@ export function TaskReading({
               <StatusMark status={task.status} />
             )}
           </span>
-          <span data-detail-title className="min-w-0">
-            {task.title}
-          </span>
+          <TaskTitle
+            title={task.title}
+            settled={isFinished(task.status)}
+            onRename={(title) => actions.patch(task.id, { title })}
+          />
         </h2>
         <ReminderChip thing={{ type: 'task', id: task.id, title: task.title }} className="mt-2" />
       </div>
@@ -168,39 +174,44 @@ export function TaskReading({
             />
           )}
         </Field>
-        {/* A field without a value is not a line. */}
-        {!counts && task.scheduledOn && (
+        {!counts && (
           <Field icon={<PLACE_ICON.calendar size={16} aria-hidden="true" />} name="Planned">
-            <span className="text-ui text-ink tabular-nums">
-              {dayPhrase(task.scheduledOn, today)}
-            </span>
-          </Field>
-        )}
-        {/* On a phone's sheet, a row's swipe as buttons under its plan: the swipe is only a
-            shortcut. Done is the status above. */}
-        {inSheet && !counts && !isFinished(task.status) && (
-          <PlanAgain
-            named={task.scheduledOn === null}
-            title={task.title}
-            today={today}
-            busy={plan.isPending}
-            onPlan={(day) => plan.mutate(day)}
-          />
-        )}
-        {dueReading && (
-          <Field icon={<FlagIcon size={16} aria-hidden="true" />} name="Due">
-            <span
-              data-detail-due={due?.tone ?? 'none'}
-              className={`justify-self-start text-ui tabular-nums ${
-                due && (due.tone === 'soon' || due.tone === 'late')
-                  ? DUE_CHIP[due.tone]
-                  : 'text-ink'
-              }`}
+            <DayMenu
+              name="Planned"
+              value={task.scheduledOn}
+              today={today}
+              onChange={(next) => actions.patch(task.id, { scheduledOn: next?.day ?? null })}
             >
-              {dueReading}
-            </span>
+              {task.scheduledOn ? (
+                <span className="tabular-nums">{dayPhrase(task.scheduledOn, today)}</span>
+              ) : (
+                <span className="text-muted">Set a day</span>
+              )}
+            </DayMenu>
           </Field>
         )}
+        <Field icon={<FlagIcon size={16} aria-hidden="true" />} name="Due">
+          <DayMenu
+            name="Due"
+            value={dueDay}
+            time={dueTime === '23:59' ? null : dueTime}
+            today={today}
+            onChange={setDue}
+          >
+            {dueReading ? (
+              <span
+                data-detail-due={due?.tone ?? 'none'}
+                className={`tabular-nums ${
+                  due && (due.tone === 'soon' || due.tone === 'late') ? DUE_CHIP[due.tone] : ''
+                }`}
+              >
+                {dueReading}
+              </span>
+            ) : (
+              <span className="text-muted">Set a day</span>
+            )}
+          </DayMenu>
+        </Field>
         <RepeatField
           task={task}
           parent={!!counts}
@@ -209,31 +220,26 @@ export function TaskReading({
           editing={repeating}
           onEditing={setRepeating}
         />
-        {stage && (
-          <Field icon={<StageDot />} name="Stage">
-            <StageLabel name={stage.name} quiet={stage.collapsed} />
-          </Field>
-        )}
-        {/* Beside the fields, each only when there is one; changed in the edit. */}
+        <Field icon={<StageDot />} name="Stage">
+          <StagePicker
+            projectId={task.projectId}
+            stages={stages}
+            value={task.stageId}
+            onPick={(stageId) => actions.patch(task.id, { stageId })}
+          />
+        </Field>
+        {/* Beside the fields, each only when there is one; the first is named from the "…". */}
         <DependencyRows
           taskId={task.id}
           title={task.title}
           projectId={task.projectId}
-          editing={false}
+          adding={waiting}
+          onAdding={setWaiting}
         />
       </dl>
       {act && <div className="flex flex-wrap items-center gap-1.5">{act}</div>}
 
-      {/* Notes only when there are some: an empty section is no news. */}
-      {task.notes && (
-        <div>
-          <span className={label}>Notes</span>
-          {/* At the 68ch reading measure; `NoteBody` shows the plain text until Markdown loads. */}
-          <div data-detail-notes className="mt-1 max-w-reading text-prose text-ink">
-            <NoteBody source={task.notes} />
-          </div>
-        </div>
-      )}
+      <TaskNotes task={task} onLeave={onLeaveNotes} />
 
       <ResourcesBlock
         owner={{ type: 'task', id: task.id }}
@@ -248,64 +254,7 @@ export function TaskReading({
       />
 
       <Timeline of={{ type: 'task', id: task.id }} />
-    </div>
-  )
-}
-
-/** Tomorrow and Pick a date, a phone's swipe on the row, under the plan in the sheet. */
-function PlanAgain({
-  named,
-  title,
-  today,
-  busy,
-  onPlan,
-}: {
-  /** No plan row above to say what these change: they say it. */
-  named: boolean
-  title: string
-  today: string
-  busy: boolean
-  onPlan: (day: string) => void
-}) {
-  const [picking, setPicking] = useState(false)
-  const [month, setMonth] = useState(monthOf(today))
-  return (
-    <div className="col-span-full flex items-center gap-2 pt-1">
-      {named && <span className="text-meta text-muted">Plan</span>}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => onPlan(addDays(today, 1))}
-        aria-label={`Move “${title}” to tomorrow`}
-        className={BUTTON.secondary}
-      >
-        Tomorrow
-      </button>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => setPicking(true)}
-        aria-label={`Pick a date for “${title}”`}
-        className={BUTTON.secondary}
-      >
-        Pick a date
-      </button>
-      {picking && (
-        <BottomSheet title="Move to" about={title} onClose={() => setPicking(false)}>
-          <div className="px-3 pb-4">
-            <DayGrid
-              month={month}
-              setMonth={setMonth}
-              value={null}
-              today={today}
-              onPick={(day) => {
-                setPicking(false)
-                onPlan(day)
-              }}
-            />
-          </div>
-        </BottomSheet>
-      )}
+      {moving && <MoveTask task={task} height={height} onClose={() => setMoving(false)} />}
     </div>
   )
 }

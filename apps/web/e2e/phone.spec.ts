@@ -9,6 +9,8 @@ import {
   registerFreshUser,
   serverTask,
   WEB,
+  taskMore,
+  pickDay,
 } from './helpers'
 import { addDays } from '@ctws/core/day'
 
@@ -297,7 +299,7 @@ test.describe('with your clock in London', () => {
   })
 })
 
-test('on a phone the inspector is a sheet over the whole screen: ×, ‹ once deeper, Edit', async ({
+test('on a phone the inspector is a sheet over the whole screen: ×, ‹ once deeper, …', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -322,7 +324,7 @@ test('on a phone the inspector is a sheet over the whole screen: ×, ‹ once de
   const box = (await sheet.boundingBox())!
   expect(box.y + box.height).toBeGreaterThanOrEqual(PHONE.height - 1)
   await expect(sheet.getByRole('button', { name: 'Close' })).toBeVisible()
-  await expect(sheet.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(1)
+  await expect(sheet.getByRole('button', { name: 'More', exact: true })).toHaveCount(1)
   await expect(sheet.getByRole('button', { name: 'Open full page' })).toHaveCount(0)
 
   // Something opened in it takes its place, with ‹ back beside ×.
@@ -379,19 +381,15 @@ test('the swipe is only a shortcut: a row’s actions are reached as they are, a
   await later.press('Enter')
   await expect(planned.getByText('Book the van')).toHaveCount(0)
 
-  // In the sheet its name opens: Tomorrow and Pick a date under the plan.
+  // In the sheet its name opens, the plan is a press away.
   await planned.getByRole('button', { name: /^Pack the books/ }).click()
-  const sheet = page.getByRole('complementary', { name: 'Inspector' })
-  await sheet.getByRole('button', { name: 'Move “Pack the books” to tomorrow' }).click()
+  expect(await pickDay(page, 'Planned', 'tomorrow')).toEqual({ scheduledOn: addDays(today, 1) })
   await expect
     .poll(
       async () =>
         (await serverTasks(page, p)).find((t) => t.title === 'Pack the books')!.scheduledOn,
     )
     .toBe(addDays(today, 1))
-  await expect(
-    sheet.getByRole('button', { name: 'Pick a date for “Pack the books”' }),
-  ).toBeVisible()
 })
 
 test('a project on a phone: its tree alone, a row 44 and over, tags under its name', async ({
@@ -583,9 +581,7 @@ test('a role on a phone is two lines: where and as what with its ×, then from a
   expect(f.y).toBeGreaterThan(r.y + r.height)
 })
 
-test('in the edit, Move to… takes a project, then a parent, saved with the rest', async ({
-  page,
-}) => {
+test('Move to… takes a project, then a parent in it', async ({ page }) => {
   await registerFreshUser(page)
   const today = dayInZone(await accountZone(page))
   const inbox = await makeProject(page, 'Errands')
@@ -600,19 +596,20 @@ test('in the edit, Move to… takes a project, then a parent, saved with the res
     .getByRole('button', { name: /^Send the thank-you/ })
     .click()
   const sheet = page.getByRole('complementary', { name: 'Inspector' })
-  await sheet.getByRole('button', { name: 'Edit', exact: true }).click()
-  await sheet.getByRole('button', { name: /Move to…/ }).click()
+  await expect(sheet).toBeVisible()
+  await taskMore(page, 'Move to…')
   const picker = page.getByRole('dialog', { name: /^Move “Send the thank-you” to/ })
   await picker.getByRole('button', { name: 'Inside “Job hunt”' }).click()
   await picker.getByRole('option', { name: /Amazon/ }).click()
-  await expect(sheet.getByRole('button', { name: /Move to…/ })).toContainText('Job hunt › Amazon')
-  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Moved to Job hunt › Amazon' }),
+  ).toBeVisible()
   await expect
     .poll(async () => (await serverTasks(page, jh)).find((t) => t.id === loose)?.parentId)
     .toBe(amazon)
 })
 
-test('Move to… ends with the Inbox, under a line: picked, saved, said at the foot', async ({
+test('Move to… ends with the Inbox, under a line: picked, and said at the foot', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -620,15 +617,14 @@ test('Move to… ends with the Inbox, under a line: picked, saved, said at the f
   const stray = await makeTask(page, jh, 'Call the letting agent')
   await page.goto(`/projects/${jh}?inspect=task:${stray}`)
   const sheet = page.getByRole('complementary', { name: 'Inspector' })
-  await sheet.getByRole('button', { name: 'Edit', exact: true }).click()
-  await sheet.getByRole('button', { name: /Move to…/ }).click()
+  await expect(sheet).toBeVisible()
+  await taskMore(page, 'Move to…')
   const picker = page.getByRole('dialog', { name: /^Move “Call the letting agent” to/ })
   const options = picker.getByRole('option')
   await expect(options.last()).toContainText('Inbox')
   // A way back, not a place to go into.
   await expect(picker.getByRole('button', { name: 'Inside “Inbox”' })).toHaveCount(0)
   await options.last().click()
-  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Moved to Inbox' })).toBeVisible()
   const projects = (await (
     await page.request.get('/api/v1/projects', { headers: WEB })
@@ -666,8 +662,8 @@ test('a task in the inbox is not offered the Inbox to move back to', async ({ pa
   const stray = await makeTask(page, inbox, 'Call the bank')
   await page.goto(`/projects/${inbox}?inspect=task:${stray}`)
   const sheet = page.getByRole('complementary', { name: 'Inspector' })
-  await sheet.getByRole('button', { name: 'Edit', exact: true }).click()
-  await sheet.getByRole('button', { name: /Move to…/ }).click()
+  await expect(sheet).toBeVisible()
+  await taskMore(page, 'Move to…')
   const picker = page.getByRole('dialog', { name: /^Move “Call the bank” to/ })
   await expect(picker.getByRole('option').first()).toContainText('Job hunt')
   await expect(picker.getByRole('option').filter({ hasText: 'Inbox' })).toHaveCount(0)

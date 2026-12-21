@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { makeProject, makeTask, openTree, registerFreshUser } from './helpers'
+import { makeProject, makeTask, openTree, registerFreshUser, openRow, openDay } from './helpers'
 
 /**
  * On the server pinned at Thursday, October 22, 2026, 00:30 UTC (01:30 in London): every expected
@@ -29,7 +29,8 @@ test('the tree shows deadlines only where they mean something', async ({ page })
   // Due today at the end of the day is a day, not a minute before midnight.
   await expect(due('今天截止')).toHaveAttribute('data-row-due', 'soon')
   await expect(due('今天截止')).toContainText('Today')
-  // A plan is the detail's to say, and a dateless row says nothing: the row is still a row.
+  // A plan has a column of its own; a dateless row says nothing: the row is still a row.
+  await expect(treeRow(page, '只排期').locator('[data-row-planned-cell]')).toContainText('Tomorrow')
   await expect(due('只排期')).toHaveCount(0)
   await expect(due('没日期')).toHaveCount(0)
 })
@@ -49,38 +50,33 @@ test('an empty Today says Nothing yet, and stops saying it when something is pla
   await expect(planned).not.toContainText('Nothing yet')
 })
 
-test('an overdue day passed through in the edit stays the day it was', async ({ page }) => {
+test('an overdue day opened and left stays the day it was', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
   const dueAt = '2026-10-17T22:59:59.999Z'
   const id = await makeTask(page, pid, 'Overdue', { dueAt, scheduledOn: '2026-10-19' })
   await page.goto(`/projects/${pid}`)
-  await treeRow(page, 'Overdue').click()
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  for (const [name, says] of [
-    ['Plan', 'Oct 19'],
+  await openRow(page, 'Overdue')
+  const writes: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') writes.push(r.url())
+  })
+  for (const [field, says] of [
+    ['Planned', 'Oct 19'],
     ['Due', 'Oct 17'],
   ] as const) {
-    const field = page.getByRole('textbox', { name, exact: true })
-    await field.click()
-    await expect(field).toHaveValue(says)
-    await field.blur()
-    await expect(field).toHaveValue(says)
+    for (const leave of ['Enter', 'Escape', 'outside']) {
+      const menu = await openDay(page, field)
+      await expect(menu.getByLabel(`${field}, typed`)).toHaveValue(says)
+      if (leave === 'outside') await page.locator('#task-notes-head').click()
+      else await page.keyboard.press(leave)
+      await expect(menu).toHaveCount(0)
+    }
   }
-  // Another day typed is read as before.
-  const due = page.getByRole('textbox', { name: 'Due', exact: true })
-  await due.fill('Oct 30')
-  await due.blur()
-  await due.fill('Oct 17, 2026')
-  await due.blur()
-  await expect(due).toHaveValue('Oct 17')
-  await page.getByRole('textbox', { name: 'Title' }).fill('Overdue, renamed')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(treeRow(page, 'Overdue, renamed')).toBeVisible()
+  expect(writes).toEqual([])
   const task = (await (await page.request.get(`/api/v1/tasks/${id}`)).json()) as {
     dueAt: string
     scheduledOn: string
   }
-  expect(task.scheduledOn).toBe('2026-10-19')
-  expect(task.dueAt.slice(0, 10)).toBe('2026-10-17')
+  expect(task).toMatchObject({ scheduledOn: '2026-10-19', dueAt })
 })

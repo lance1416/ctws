@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser } from './helpers'
+import { apiPost, makeProject, registerFreshUser, openRow } from './helpers'
 import { dayOffset } from './days'
 
 const picker = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Link to' })
@@ -155,7 +155,7 @@ test('a task can be linked to a person, and both ends show the link', async ({ p
   const project = await apiPost(page, '/projects', { name: '找工作' })
   await apiPost(page, '/tasks', { title: '准备一面', projectId: project.id })
   await page.goto(`/projects/${project.id as string}`)
-  await page.getByRole('listitem').filter({ hasText: '准备一面' }).first().click()
+  await openRow(page, '准备一面')
   const pane = page.getByRole('dialog', { name: 'Task details' })
   await expect(pane).toBeVisible()
   await expect(pane.getByRole('region', { name: 'Linked' })).toContainText('None yet')
@@ -183,7 +183,7 @@ test('L with a task open beside the project links the task, not the project', as
   const project = await apiPost(page, '/projects', { name: '找工作' })
   await apiPost(page, '/tasks', { title: '准备一面', projectId: project.id })
   await page.goto(`/projects/${project.id as string}`)
-  await page.getByRole('listitem').filter({ hasText: '准备一面' }).first().click()
+  await openRow(page, '准备一面')
   const pane = page.getByRole('dialog', { name: 'Task details' })
   await expect(pane.getByRole('region', { name: 'Linked' })).toContainText('None yet')
 
@@ -224,7 +224,7 @@ test('a task whose notes mention someone shows them by name, never the mention�
     notes: `Ask [@Ying Chen](ctws://person/${person.id as string}) which questions came up.`,
   })
   await page.goto(`/projects/${project.id as string}`)
-  await page.getByRole('listitem').filter({ hasText: 'Prepare the system design round' }).click()
+  await openRow(page, 'Prepare the system design round')
   const linked = page
     .getByRole('dialog', { name: 'Task details' })
     .getByRole('region', { name: 'Linked' })
@@ -257,7 +257,7 @@ test('opening a task puts it in the address, and a reload opens it again', async
   const project = await apiPost(page, '/projects', { name: '找工作' })
   const task = await apiPost(page, '/tasks', { title: '准备一面', projectId: project.id })
   await page.goto(`/projects/${project.id as string}`)
-  await page.getByRole('listitem').filter({ hasText: '准备一面' }).first().click()
+  await openRow(page, '准备一面')
   await expect(page.getByRole('dialog', { name: 'Task details' })).toBeVisible()
   await expect(page).toHaveURL(
     new RegExp(`/projects/${project.id as string}\\?.*task=${task.id as string}`),

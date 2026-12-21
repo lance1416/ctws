@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { makeProject, makeTask, registerFreshUser } from './helpers'
+import { makeProject, makeTask, registerFreshUser, openRow } from './helpers'
 
 /**
  * A page of identical boxes says nothing about which of them matter, so only what floats above
@@ -35,7 +35,7 @@ async function openTask(page: Page, scheme: 'light' | 'dark') {
   await makeTask(page, pid, 'Ship the importer')
   await page.emulateMedia({ colorScheme: scheme })
   await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Ship the importer' }).first().click()
+  await openRow(page, 'Ship the importer')
   const pane = page.locator('[role="dialog"][aria-label="Task details"]')
   await expect(pane).toBeVisible()
   return pane

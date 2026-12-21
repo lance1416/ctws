@@ -41,6 +41,7 @@ import { cardBeside, statusBeside, type ShownColumn } from '../../logic/board/bo
 import { STATUS_LABEL } from '../../../../platform/ui/StatusMark'
 import { leafCounts } from '../../logic/tree/leafCounts'
 import { TaskDetail } from '../TaskDetail'
+import { UnderPane } from './UnderPane'
 import { useTaskParam } from '../tree/useTreeParams'
 import { useRowPane, useRowRefs } from '../useRowPane'
 import { BoardCard, CardFace } from './BoardCard'
@@ -412,6 +413,7 @@ function Board({
               />
             )
           })}
+          {pane.openTask && <UnderPane />}
         </div>
         <DragOverlay>
           {lifted && (

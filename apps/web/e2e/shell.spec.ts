@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test'
 import {
   apiPost,
-  editDetail,
   makeProject,
   makeTask,
   openDetail,
@@ -361,7 +360,6 @@ test('a failed background check of the session keeps the page and its unsaved ed
   await makeTask(page, projectId, 'Half written')
   await openTree(page, projectId)
   await openDetail(page, 'Half written')
-  await editDetail(page)
   const title = page.getByRole('textbox', { name: 'Title' })
   await title.fill('Half written, then more')
   await page.route('**/api/v1/auth/me', (r) => r.fulfill({ status: 503, body: '{}' }))

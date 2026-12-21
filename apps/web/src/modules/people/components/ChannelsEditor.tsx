@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { boxed } from '../../../platform/ui/formStyles'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { CloseIcon, NewIcon, REACH_ICON } from '../../../platform/ui/icons'
+import { MenuTick } from '../../../platform/ui/MenuTick'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { byKind, channelPlaceholder, KIND_CHOICES, KIND_LABEL } from '../logic/channels'
 import { usePhone } from '../hooks/usePhone'
@@ -212,9 +213,7 @@ function KindButton({
               >
                 <ChoiceIcon size={14} aria-hidden="true" className="text-muted" />
                 <span>{choice.label}</span>
-                {choice.value === kind && (
-                  <span className="ml-auto text-meta text-muted">Current</span>
-                )}
+                {choice.value === kind && <MenuTick />}
               </DropdownMenu.Item>
             )
           })}

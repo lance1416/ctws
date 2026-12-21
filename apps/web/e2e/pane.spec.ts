@@ -1,387 +1,134 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
   apiPost,
-  editDetail,
   makeProject,
   makeTask,
   registerFreshUser,
   openTaskPane,
-  saveTaskBody,
   serverTask,
-  navLink,
-  setDue,
   editorText,
+  openRow,
+  taskNotes,
+  taskPatched,
+  writeTaskNotes,
+  renameTask,
+  setDetailStatus,
+  openDay,
+  setDay,
+  pickDay,
+  clearDay,
+  taskMore,
 } from './helpers'
 import { dayOffset, nextMondayYmd, ymd } from './days'
 
 /**
- * The detail pane, in the row system's own vocabulary: the five marker shapes, the plan and
- * deadline glyphs, and the named decisions the row's triage control offers, with an exact field
- * for the days those do not cover.
+ * A task in its pane: every field changed where it is read, saved at once, with the way back at the
+ * foot of the window.
  *
- * - A control that looks right and writes nothing, or writes something else, passes any check on
- *   the screen. So every one is asserted on the request body, and then against a fresh read of
- *   the server.
- * - "status is told by shape" and "a plan never looks like a deadline" are claims about drawn
- *   ink, so they are measured, not read off a class name.
- * - "a destructive action is not a peer of Save" is a claim about rank, so it is measured too.
+ * A control that looks right and writes nothing, or writes something else, passes any check on the
+ * screen. So each is asserted on the request body, and then against a fresh read of the server.
  */
 
-// ------------------------------------------------------------------- status, as shapes not words
+const paneOf = (page: Page) => page.getByRole('dialog', { name: 'Task details' })
+const foot = (page: Page) => page.locator('[data-toast]')
 
-test('the status markers write the contract’s own status value', async ({ page }) => {
+/** Every write to a task from now on. */
+function writesTo(page: Page): unknown[] {
+  const sent: unknown[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') sent.push(r.postDataJSON())
+  })
+  return sent
+}
+
+// --------------------------------------------------------------------------------- the title
+
+test('the title is written where it is: Enter saves, Esc puts it back, Undo takes it back', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
-  const id = await makeTask(page, pid, '写方案')
-  await openTaskPane(page, pid, '写方案')
+  const id = await makeTask(page, pid, 'Pick a mover')
+  await openTaskPane(page, pid, 'Pick a mover')
+  const title = paneOf(page).getByRole('textbox', { name: 'Title' })
+  await expect(title).toHaveValue('Pick a mover')
 
-  // The task starts at To do, and the group says so without anything being opened.
-  await expect(page.getByRole('radio', { name: 'To do', exact: true })).toBeChecked()
-  for (const name of ['Backlog', 'In progress', 'Done', 'Cancelled']) {
-    await expect(page.getByRole('radio', { name, exact: true })).not.toBeChecked()
-  }
+  expect(await renameTask(page, 'Pick two movers')).toEqual({ title: 'Pick two movers' })
+  expect((await serverTask(page, pid, id)).title).toBe('Pick two movers')
+  // The row says it too, without a reload.
+  await expect(page.locator('[data-row-title]')).toHaveText('Pick two movers')
+  await expect(foot(page)).toContainText('Renamed')
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(title).toHaveValue('Pick a mover')
+  await expect.poll(async () => (await serverTask(page, pid, id)).title).toBe('Pick a mover')
 
-  await page.getByRole('radio', { name: 'In progress', exact: true }).check()
-  // One field, the contract's own value -- not the label, and nothing else dragged along.
-  expect(await saveTaskBody(page)).toEqual({ status: 'in_progress' })
-  expect((await serverTask(page, pid, id)).status).toBe('in_progress')
-
-  // Back the other way, so this cannot pass by writing one constant.
-  await openTaskPane(page, pid, '写方案')
-  await expect(page.getByRole('radio', { name: 'In progress', exact: true })).toBeChecked()
-  await page.getByRole('radio', { name: 'Cancelled', exact: true }).check()
-  expect(await saveTaskBody(page)).toEqual({ status: 'cancelled' })
-  expect((await serverTask(page, pid, id)).status).toBe('cancelled')
+  const writes = writesTo(page)
+  // Esc drops what was typed and leaves the pane open; an emptied title is put back.
+  await title.fill('Never mind')
+  await title.press('Escape')
+  await expect(title).toHaveValue('Pick a mover')
+  await expect(paneOf(page)).toBeVisible()
+  await title.fill('  ')
+  await title.press('Enter')
+  await expect(title).toHaveValue('Pick a mover')
+  expect(writes).toEqual([])
 })
 
-test('the five statuses are one tab stop and the arrow keys move inside it', async ({ page }) => {
+test('a rename that fails goes back, and Retry sends it', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, '写方案')
-  await openTaskPane(page, pid, '写方案')
-
-  // From the title, one Tab reaches the group -- at the checked member, which is the native
-  // radiogroup contract and the reason this is not five buttons.
-  await page.getByRole('textbox', { name: 'Title' }).focus()
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('radio', { name: 'To do', exact: true })).toBeFocused()
-
-  // The group is in the status model's own order (backlog, todo, in_progress, done, cancelled),
-  // so one step right of To do is In progress; arrowing also checks, which is the native contract.
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('radio', { name: 'In progress', exact: true })).toBeFocused()
-  await expect(page.getByRole('radio', { name: 'In progress', exact: true })).toBeChecked()
-
-  // One more Tab leaves the group entirely: five statuses cost one tab stop, not five.
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('radio', { name: 'Done', exact: true })).not.toBeFocused()
-  const inGroup = await page.evaluate(
-    () => document.activeElement?.closest('[role="radiogroup"]') !== null,
+  const id = await makeTask(page, pid, 'Pick a mover')
+  await openTaskPane(page, pid, 'Pick a mover')
+  let refuse = true
+  await page.route(`**/api/v1/tasks/${id}`, (r) =>
+    refuse && r.request().method() === 'PATCH'
+      ? r.fulfill({ status: 500, body: '{}' })
+      : r.fallback(),
   )
-  expect(inGroup, 'Tab left the status group').toBe(false)
-
-  // The arrow press is a real edit: the pane now guards it like any other.
-  expect(await saveTaskBody(page)).toEqual({ status: 'in_progress' })
+  const title = paneOf(page).getByRole('textbox', { name: 'Title' })
+  await title.fill('Pick two movers')
+  await title.press('Enter')
+  await expect(foot(page)).toContainText('Couldn’t save. Try again')
+  refuse = false
+  await foot(page).getByRole('button', { name: 'Retry' }).click()
+  await expect(title).toHaveValue('Pick two movers')
+  await expect.poll(async () => (await serverTask(page, pid, id)).title).toBe('Pick two movers')
 })
 
-// --------------------------------------------------------------------------- the two dates
+// -------------------------------------------------------------------------------- the status
 
-test('the named deadline decisions write the day the row would show', async ({ page }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  const id = await makeTask(page, pid, '交报告')
-  await openTaskPane(page, pid, '交报告')
-
-  await page.getByRole('button', { name: 'Due tomorrow', exact: true }).click()
-  const body = await saveTaskBody(page)
-  expect(Object.keys(body)).toEqual(['dueAt'])
-  // A deadline is an instant; what it must get right is the local calendar day.
-  expect(ymd(new Date(body.dueAt as string))).toBe(dayOffset(1))
-  expect(ymd(new Date((await serverTask(page, pid, id)).dueAt!))).toBe(dayOffset(1))
-
-  // "Next week" is the same Monday the row's triage control means.
-  //
-  // Through today first, not straight from "tomorrow": on a Sunday next Monday is tomorrow, the
-  // value would not change, and the app is right to send nothing.
-  await openTaskPane(page, pid, '交报告')
-  await page.getByRole('button', { name: 'Due today', exact: true }).click()
-  await saveTaskBody(page)
-  await openTaskPane(page, pid, '交报告')
-  await page.getByRole('button', { name: 'Due next week', exact: true }).click()
-  expect(ymd(new Date((await saveTaskBody(page)).dueAt as string))).toBe(nextMondayYmd())
-
-  // Moving the day keeps the time of day, exactly as pushing a deadline does on the row. The time is set
-  // through the exact field first, and to something that is not the default a new deadline gets:
-  // with 23:59 on both sides this assertion would hold however the day was moved.
-  await openTaskPane(page, pid, '交报告')
-  await setDue(page, dayOffset(3), '09:15')
-  await saveTaskBody(page)
-  const kept = (await serverTask(page, pid, id)).dueAt!
-  expect(new Date(kept).getHours(), 'the fixture really is not the 23:59 default').toBe(9)
-  await openTaskPane(page, pid, '交报告')
-  await page.getByRole('button', { name: 'Due today', exact: true }).click()
-  const moved = (await saveTaskBody(page)).dueAt as string
-  expect(ymd(new Date(moved))).toBe(dayOffset(0))
-  expect(new Date(moved).getHours()).toBe(9)
-  expect(new Date(moved).getMinutes()).toBe(15)
-
-  // The way out sends null, not an empty string the contract would reject.
-  await openTaskPane(page, pid, '交报告')
-  await page.getByRole('button', { name: 'Clear the deadline', exact: true }).click()
-  expect(await saveTaskBody(page)).toEqual({ dueAt: null })
-  expect((await serverTask(page, pid, id)).dueAt).toBeNull()
-})
-
-test('both dates change in one request, and nothing is saved until Save is pressed', async ({
+test('the status is the same menu in the row and in the pane, and each writes at once', async ({
   page,
 }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  const id = await makeTask(page, pid, '两样都改')
-  await openTaskPane(page, pid, '两样都改')
-
-  const writes: string[] = []
-  page.on('request', (r) => {
-    if (r.method() === 'PATCH' && /\/tasks\/[^/]+$/.test(r.url())) writes.push(r.url())
-  })
-
-  await page.getByRole('button', { name: 'Due today', exact: true }).click()
-  await page.getByRole('button', { name: 'Plan for tomorrow', exact: true }).click()
-  await page.getByRole('radio', { name: 'In progress', exact: true }).check()
-  // Explicit save: three decisions, and the server has heard nothing yet -- these controls do not
-  // autosave.
-  expect(writes, 'nothing is written before Save').toHaveLength(0)
-  expect((await serverTask(page, pid, id)).status).toBe('todo')
-
-  const body = await saveTaskBody(page)
-  expect(Object.keys(body).sort()).toEqual(['dueAt', 'scheduledOn', 'status'])
-  // The one write is Save's, so the three presses before it sent none.
-  expect(writes).toHaveLength(1)
-  const after = await serverTask(page, pid, id)
-  expect(after.status).toBe('in_progress')
-  expect(after.scheduledOn).toBe(dayOffset(1))
-  expect(ymd(new Date(after.dueAt!))).toBe(dayOffset(0))
-})
-
-test('the edit is the reading, in place: the same rows, each its control', async ({ page }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  // Planned and due, or there would be no line for them to read.
-  await makeTask(page, pid, '原地编辑', {
-    scheduledOn: '2019-03-14',
-    dueAt: '2019-03-20T10:00:00Z',
-  })
-  await openTaskPane(page, pid, '原地编辑', false)
-
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
-  const names = () => dialog.locator('dl > dt').allTextContents()
-  const read = await names()
-  // Repeat is always there, greyed with its reason when it cannot be set.
-  expect(read).toEqual(['Status', 'Planned', 'Due', 'Repeat'])
-
-  // Edit turns the rows into their controls where they stand, the title too.
-  await dialog.getByRole('button', { name: 'Edit', exact: true }).click()
-  expect((await names()).slice(0, 3)).toEqual(read.slice(0, 3))
-  await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue('原地编辑')
-  await expect(dialog.getByRole('radiogroup', { name: 'Status' })).toBeVisible()
-  // The date fields keep a name a screen reader says, though the row already shows it.
-  await expect(dialog.locator('label[for="detail-due"]')).toHaveText('Due')
-  await expect(dialog.locator('label[for="detail-go"]')).toHaveText('Plan')
-  // Waiting on is there to add to, behind the same lock as when it is read.
-  await expect(dialog.locator('dl > dt').filter({ hasText: 'Waiting on' })).toHaveCount(1)
-  // Save is where Edit was.
-  await expect(dialog.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'Save' })).toBeVisible()
-})
-
-test('the status chip wears the app’s focus ring when the keyboard reaches it', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, '看焦点')
-  await openTaskPane(page, pid, '看焦点')
-
-  // The radio itself is a transparent overlay, so the ring the app draws on every other control
-  // has to be drawn on the chip, or it is the one control a keyboard user cannot see.
-  await page.getByRole('textbox', { name: 'Title' }).focus()
-  await page.keyboard.press('Tab')
-  const chip = page.getByRole('radio', { name: 'To do', exact: true }).locator('xpath=..')
-  const ring = await chip.evaluate((el) => {
-    const s = getComputedStyle(el)
-    return { width: s.outlineWidth, style: s.outlineStyle, color: s.outlineColor }
-  })
-  // The ring is the task colour, as everywhere.
-  const ink = await page.evaluate(() => {
-    const probe = document.createElement('span')
-    probe.style.color = 'var(--color-task)'
-    document.body.append(probe)
-    const c = getComputedStyle(probe).color
-    probe.remove()
-    return c
-  })
-  expect(ring.style).toBe('solid')
-  expect(parseFloat(ring.width)).toBeGreaterThanOrEqual(2)
-  expect(ring.color).toBe(ink)
-})
-
-// -------------------------------------------------------------------------- rank and the task
-
-test('the pane opens with the task, and Delete is not a peer of Save', async ({ page }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'Workbench')
-  await makeTask(page, pid, '这条任务的标题')
-  await openTaskPane(page, pid, '这条任务的标题')
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
-
-  // The first thing in the pane is where the task lives and what it is called, not a field label
-  // over an input.
-  const title = dialog.getByRole('textbox', { name: 'Title' })
-  await expect(title).toHaveValue('这条任务的标题')
-  // The project is named on screen, not only coloured. The picker is a button that is both the
-  // label and the value, so the name is its accessible
-  // name and its text.
-  const picker = dialog.getByRole('button', { name: /^Projects/ })
-  await expect(picker).toHaveAccessibleName('Projects: Workbench')
-  await expect(picker).toHaveText('Workbench')
-  const titleSize = await title.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-  const notesSize = await dialog
-    .getByRole('textbox', { name: 'Notes', exact: true })
-    .evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-  expect(titleSize, 'the title is the biggest text in the pane').toBeGreaterThan(notesSize)
-
-  // Delete is the edit's last thing, under its rule and apart from Save.
-  const save = dialog.getByRole('button', { name: 'Save' })
-  const del = dialog.getByRole('button', { name: 'Delete task' })
-  await expect(del).toBeVisible()
-  await expect(save).toBeVisible()
-  // It is the last thing in the pane, set apart by a colour used nowhere else, not by a fill.
-  const paint = (l: typeof del) =>
-    l.evaluate((el) => {
-      const s = getComputedStyle(el)
-      return { fill: s.backgroundColor, ink: s.color }
-    })
-  const delPaint = await paint(del)
-  expect(
-    ['rgba(0, 0, 0, 0)', 'transparent'],
-    'the delete control is not a painted block',
-  ).toContain(delPaint.fill)
-  // Reading offers neither.
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
-  await expect(del).toHaveCount(0)
-  await expect(save).toHaveCount(0)
-})
-
-test('the pane opens in reading mode with no field, and Edit reveals them', async ({ page }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, '只读')
-  const id = await makeTask(page, pid, '读一下这条任务', {
-    status: 'in_progress',
-    dueAt: `${dayOffset(2)}T09:15:00.000Z`,
-    // A fixed day in a past year, so it is said with its year whenever the suite runs.
-    scheduledOn: '2019-03-14',
-    notes: '第一行\n第二行',
-  })
-  const writes: string[] = []
-  page.on('request', (r) => {
-    if (r.method() === 'PATCH' || r.method() === 'DELETE') writes.push(r.url())
-  })
-
-  await openTaskPane(page, pid, '读一下这条任务', false)
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
-
-  // Not one field on screen: no input of any kind, no select, no textarea, and nothing exposed as
-  // a textbox / radio / checkbox / combobox either.
-  const controls = await dialog.locator('input, select, textarea, [contenteditable]').count()
-  expect(controls, 'editable controls in reading mode').toBe(0)
-  for (const role of ['textbox', 'radio', 'checkbox', 'combobox', 'spinbutton', 'slider'] as const)
-    await expect(dialog.getByRole(role), role).toHaveCount(0)
-  // Reading offers no Delete: it is the edit's last thing.
-  await expect(dialog.getByRole('button', { name: 'Delete task' })).toHaveCount(0)
-  // The information is all there, which is the other half: nothing is behind a second menu.
-  await expect(dialog.locator('[data-detail-title]')).toHaveText('读一下这条任务')
-  await expect(dialog).toContainText('In progress')
-  await expect(dialog).toContainText('只读')
-  await expect(dialog.locator('[data-detail-notes]')).toContainText('第二行')
-  // Said in the app's own words, never the wire format a reader would have to parse.
-  await expect(dialog.getByText(/^\d{4}-\d{2}-\d{2}/)).toHaveCount(0)
-  await expect(dialog).toContainText('Mar 14, 2019')
-
-  // Edit brings every one of them back.
-  await editDetail(page)
-  await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue('读一下这条任务')
-  await expect(dialog.getByRole('radio', { name: 'In progress', exact: true })).toBeChecked()
-  await expect(dialog.getByLabel('Plan', { exact: true })).toHaveValue('Mar 14, 2019')
-  await expect
-    .poll(() => editorText(dialog.getByRole('textbox', { name: 'Notes', exact: true })))
-    .toBe('第一行\n第二行')
-  await expect(dialog.getByRole('button', { name: 'Save' })).toBeVisible()
-  // Delete, last, under its rule.
-  await expect(dialog.getByRole('button', { name: 'Delete task' })).toBeVisible()
-
-  // Reading and then choosing to edit wrote nothing on its own: this is not autosave with a
-  // read-only skin on it. Save then writes once, so the one write is Save's.
-  expect(writes, 'nothing was written by reading or by pressing Edit').toEqual([])
-  expect((await serverTask(page, pid, id)).status).toBe('in_progress')
-  await dialog.getByRole('textbox', { name: 'Title' }).fill('读完了这条任务')
-  await saveTaskBody(page)
-  expect(writes).toHaveLength(1)
-})
-
-test('Edit hands focus to the first field rather than dropping it on the body', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, '按下编辑')
-  await openTaskPane(page, pid, '按下编辑', false)
-  // The Edit button unmounts as it is pressed; focus must not fall to <body> (WCAG 2.4.3).
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused()
-})
-
-/**
- * The status is changed without entering the form: one value out of five is a decision, with
- * nothing for a Save to mean. It writes, once, the form never opens, and nothing is left unsaved.
- */
-test('the status is changed from reading mode, in one act and with no Save', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Status')
-  const id = await makeTask(page, pid, '改我的状态')
-  const writes: string[] = []
-  page.on('request', (r) => {
-    if (r.method() === 'PATCH') writes.push(r.url())
-  })
+  const id = await makeTask(page, pid, 'Move me')
+  await page.goto(`/projects/${pid}`)
+  const writes = writesTo(page)
 
-  await openTaskPane(page, pid, '改我的状态', false)
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
-
-  await dialog.getByRole('button', { name: 'Status: To do' }).click()
+  // In the row, without opening the task.
+  await page.getByRole('button', { name: 'Status of “Move me”: To do' }).click()
+  await expect(page.getByRole('menuitem')).toHaveCount(5)
   await page.getByRole('menuitem', { name: 'In progress' }).click()
-
-  // The value is on the server, from one request.
   await expect.poll(async () => (await serverTask(page, pid, id)).status).toBe('in_progress')
-  expect(writes).toHaveLength(1)
-  // The pane is still reading: no form opened behind the menu, and nothing to save.
-  await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0)
-  // The control now says what the status is.
-  await expect(dialog.getByRole('button', { name: 'Status: In progress' })).toBeVisible()
+  await expect(paneOf(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Status of “Move me”: In progress' })).toBeVisible()
+
+  // In the pane; the row follows.
+  await openRow(page, 'Move me')
+  await expect(paneOf(page).getByRole('button', { name: 'Status: In progress' })).toBeVisible()
+  expect(await setDetailStatus(page, 'Backlog')).toEqual({ status: 'backlog' })
+  await expect(page.getByRole('button', { name: 'Status of “Move me”: Backlog' })).toBeVisible()
+  expect(writes).toHaveLength(2)
 })
 
 test('finishing a task from its pane keeps focus in the pane', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Stay')
   await makeTask(page, pid, 'Finish me')
-  await makeTask(page, pid, 'Neighbour')
-  await openTaskPane(page, pid, 'Finish me', false)
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
-
-  await dialog.getByRole('button', { name: 'Status: To do' }).click()
-  await page.getByRole('menuitem', { name: 'Done' }).click()
-  // Its row leaves the tree (finished rows are hidden), but the pane is still open and being read.
-  await expect(page.getByRole('button', { name: 'Task: Finish me', exact: true })).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'Status: Done' })).toBeVisible()
+  await openTaskPane(page, pid, 'Finish me')
+  await setDetailStatus(page, 'Done')
+  await expect(paneOf(page).getByRole('button', { name: 'Status: Done' })).toBeVisible()
   await expect
     .poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')))
     .toBe(true)
@@ -391,16 +138,15 @@ test('a status change shows at once; it is undone, or retried when it fails', as
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Flaky')
   const id = await makeTask(page, pid, 'Will not move')
-  await openTaskPane(page, pid, 'Will not move', false)
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
-  const foot = page.locator('[data-toast]')
+  await openTaskPane(page, pid, 'Will not move')
+  const dialog = paneOf(page)
 
   // Landed: Undo takes it back.
   await dialog.getByRole('button', { name: 'Status: To do' }).click()
   await page.getByRole('menuitem', { name: 'In progress' }).click()
   await expect(dialog.getByRole('button', { name: 'Status: In progress' })).toBeVisible()
-  await expect(foot).toContainText('Status changed')
-  await foot.getByRole('button', { name: 'Undo' }).click()
+  await expect(foot(page)).toContainText('Status changed')
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
 
   // Failed: back to what the server holds, and Retry sends it again.
@@ -412,10 +158,10 @@ test('a status change shows at once; it is undone, or retried when it fails', as
   )
   await dialog.getByRole('button', { name: 'Status: To do' }).click()
   await page.getByRole('menuitem', { name: 'In progress' }).click()
-  await expect(foot).toContainText('Couldn’t save. Try again')
+  await expect(foot(page)).toContainText('Couldn’t save. Try again')
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
   refuse = false
-  await foot.getByRole('button', { name: 'Retry' }).click()
+  await foot(page).getByRole('button', { name: 'Retry' }).click()
   await expect(dialog.getByRole('button', { name: 'Status: In progress' })).toBeVisible()
 })
 
@@ -423,37 +169,214 @@ test('picking the status it already has writes nothing', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Status')
   await makeTask(page, pid, '不改我的状态')
-  const writes: string[] = []
-  page.on('request', (r) => {
-    if (r.method() === 'PATCH') writes.push(r.url())
-  })
-
-  await openTaskPane(page, pid, '不改我的状态', false)
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
+  await openTaskPane(page, pid, '不改我的状态')
+  const writes = writesTo(page)
+  const dialog = paneOf(page)
   await dialog.getByRole('button', { name: 'Status: To do' }).click()
   await page.getByRole('menuitem', { name: 'To do' }).click()
-
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
   expect(writes, 'a no-op pick must not write').toEqual([])
 })
 
-test('a status changed from the pane leaves nothing unsaved to walk away from', async ({
+// ------------------------------------------------------------------------------- the two days
+
+test('a deadline’s named days write the day, and keep the time it had', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, '交报告')
+  await openTaskPane(page, pid, '交报告')
+
+  const body = await pickDay(page, 'Due', 'tomorrow')
+  expect(Object.keys(body)).toEqual(['dueAt'])
+  // A deadline is an instant; what it must get right is the local calendar day.
+  expect(ymd(new Date(body.dueAt as string))).toBe(dayOffset(1))
+  expect(ymd(new Date((await serverTask(page, pid, id)).dueAt!))).toBe(dayOffset(1))
+
+  // Through today first: on a Sunday next Monday is tomorrow, and the app is right to send nothing.
+  await pickDay(page, 'Due', 'today')
+  const monday = await pickDay(page, 'Due', 'next Monday')
+  expect(ymd(new Date(monday.dueAt as string))).toBe(nextMondayYmd())
+
+  // A time that is not the 23:59 a deadline without one gets: with that on both sides this would
+  // hold however the day was moved.
+  await setDay(page, 'Due', dayOffset(3), '09:15')
+  expect(new Date((await serverTask(page, pid, id)).dueAt!).getHours()).toBe(9)
+  const moved = new Date((await pickDay(page, 'Due', 'today')).dueAt as string)
+  expect(ymd(moved)).toBe(dayOffset(0))
+  expect([moved.getHours(), moved.getMinutes()]).toEqual([9, 15])
+
+  // Cleared, it is null, not an empty string the contract would reject; Undo brings it back.
+  expect(await clearDay(page, 'Due')).toEqual({ dueAt: null })
+  await expect(paneOf(page).getByRole('button', { name: /^Due:/ })).toContainText('Set a day')
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(async () => (await serverTask(page, pid, id)).dueAt).toBe(moved.toISOString())
+})
+
+test('a day typed counts when it is left; one that is no day says why; Esc drops it', async ({
   page,
 }) => {
-  // The leave guard exists for a form with typing in it. A write that already landed has nothing
-  // to lose, so it must not stop someone navigating away a second later.
   await registerFreshUser(page)
-  const pid = await makeProject(page, 'Status')
-  await makeTask(page, pid, '改完就走')
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, '交报告')
+  await openTaskPane(page, pid, '交报告')
 
-  await openTaskPane(page, pid, '改完就走', false)
-  await page.getByRole('dialog').getByRole('button', { name: 'Status: To do' }).click()
-  await page.getByRole('menuitem', { name: 'Done' }).click()
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Status: Done' })).toBeVisible()
+  let menu = await openDay(page, 'Planned')
+  await page.keyboard.type('someday')
+  await page.keyboard.press('Enter')
+  await expect(menu.getByRole('alert')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(paneOf(page)).toBeVisible()
+  expect((await serverTask(page, pid, id)).scheduledOn).toBeNull()
 
-  await navLink(page, 'Today').click()
-  await expect(page).toHaveURL(/\/today$/)
-  await expect(page.getByRole('button', { name: 'Keep editing' })).toHaveCount(0)
+  menu = await openDay(page, 'Planned')
+  await menu.getByLabel('Planned, typed').fill(dayOffset(2))
+  const saved = taskPatched(page)
+  await paneOf(page).getByRole('heading', { name: 'Notes' }).click()
+  expect((await saved).request().postDataJSON()).toEqual({ scheduledOn: dayOffset(2) })
+  await expect(menu).toHaveCount(0)
+})
+
+// --------------------------------------------------------------------------------- the notes
+
+test('notes are written where they are read, and save themselves', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover', { notes: '**Sakura** is cheapest.' })
+  await openTaskPane(page, pid, 'Pick a mover')
+  const notes = await taskNotes(page)
+  // Drawn as it reads until the cursor is on its line, in the editor a note has.
+  await expect.poll(() => editorText(notes)).toBe('Sakura is cheapest.')
+  expect(await writeTaskNotes(page, '## Quotes\n\nAsk about the piano.')).toEqual({
+    notes: '## Quotes\n\nAsk about the piano.',
+  })
+  await expect(paneOf(page).getByText('Saved', { exact: true })).toBeVisible()
+  // One sitting is one line of the timeline, however many times it saved.
+  await notes.press('ControlOrMeta+End')
+  await page.keyboard.type(' Twice.')
+  await expect
+    .poll(async () => (await serverTask(page, pid, id)).notes)
+    .toBe('## Quotes\n\nAsk about the piano. Twice.')
+  await expect(paneOf(page).locator('[data-timeline-entry]')).toHaveCount(2)
+  // Emptied, there are none.
+  expect(await writeTaskNotes(page, '')).toEqual({ notes: null })
+})
+
+test('the last words are saved on the way out, and kept when they cannot be', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover')
+  await openTaskPane(page, pid, 'Pick a mover')
+  // Closed before the typing has rested.
+  await (await taskNotes(page)).fill('Ask about the piano.')
+  await paneOf(page).getByRole('button', { name: 'Close' }).click()
+  await expect
+    .poll(async () => (await serverTask(page, pid, id)).notes)
+    .toBe('Ask about the piano.')
+
+  // Refused: it says so, and the words outlive the page.
+  let refuse = true
+  await page.route(`**/api/v1/tasks/${id}`, (r) =>
+    refuse && r.request().method() === 'PATCH'
+      ? r.fulfill({ status: 500, body: '{}' })
+      : r.fallback(),
+  )
+  await openRow(page, 'Pick a mover')
+  await (await taskNotes(page)).fill('Ask about the piano, twice.')
+  await expect(paneOf(page).getByRole('alert')).toContainText('Couldn’t save')
+  await paneOf(page).getByRole('button', { name: 'Retry' }).click()
+  await expect(paneOf(page).getByRole('alert')).toContainText('Couldn’t save')
+  await page.reload()
+  await expect
+    .poll(async () => editorText(await taskNotes(page)))
+    .toBe('Ask about the piano, twice.')
+  // Open again, they are sent again.
+  refuse = false
+  await expect
+    .poll(async () => (await serverTask(page, pid, id)).notes, { timeout: 10_000 })
+    .toBe('Ask about the piano, twice.')
+})
+
+test('the notes have a find bar and a full screen, as a note does', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover', { notes: 'The piano.\n\nA piano.' })
+  await openTaskPane(page, pid, 'Pick a mover')
+  await (await taskNotes(page)).click()
+  await page.keyboard.press('ControlOrMeta+f')
+  await page.keyboard.type('piano')
+  await expect(paneOf(page).getByRole('search')).toContainText('of 2')
+  await page.keyboard.press('Escape')
+  await expect(paneOf(page).getByRole('search')).toHaveCount(0)
+
+  await paneOf(page).getByRole('button', { name: 'Full screen' }).click()
+  const writing = page.getByRole('textbox', { name: 'Writing' })
+  await writing.fill('Written large.')
+  // Saved from in here too.
+  await expect.poll(async () => (await serverTask(page, pid, id)).notes).toBe('Written large.')
+  await page.keyboard.press('Escape')
+  await expect(writing).toHaveCount(0)
+  await expect.poll(async () => editorText(await taskNotes(page))).toBe('Written large.')
+})
+
+// ------------------------------------------------------------------------ the pane and its page
+
+test('the page does not move when a task opens: not the list, not the board', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Still')
+  await makeTask(page, pid, 'Open me')
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const [view, what] of [
+      ['', '[data-task-tree]'],
+      ['?view=board', '[data-board-column]'],
+    ] as const) {
+      await page.goto(`/projects/${pid}${view}`)
+      const list = page.locator(what).first()
+      const before = await list.boundingBox()
+      if (view) await page.locator('[data-board-card]').first().click()
+      else await openRow(page, 'Open me')
+      await expect(paneOf(page)).toHaveAttribute('data-detail-mode', 'pane')
+      expect(await list.boundingBox(), `${what} at ${width}`).toEqual(before)
+    }
+  }
+})
+
+test('a board’s last column can be brought out from under the pane', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Wide')
+  await makeTask(page, pid, 'Open me')
+  await page.goto(`/projects/${pid}?view=board`)
+  await page.locator('[data-board-card]').first().click()
+  await expect(paneOf(page)).toBeVisible()
+  await page
+    .locator('#status-board, [data-board]')
+    .first()
+    .evaluate((el) => {
+      el.scrollLeft = el.scrollWidth
+    })
+  const last = (await page.locator('[data-board-column]').last().boundingBox())!
+  const pane = (await paneOf(page).boundingBox())!
+  expect(last.x + last.width).toBeLessThanOrEqual(pane.x)
+})
+
+test('Move to… takes it to another project, with the way back', async ({ page }) => {
+  await registerFreshUser(page)
+  const here = await makeProject(page, 'Here')
+  const there = await makeProject(page, 'There')
+  const id = await makeTask(page, here, 'Wanderer')
+  await openTaskPane(page, here, 'Wanderer')
+  await taskMore(page, 'Move to…')
+  await page
+    .getByRole('dialog', { name: /^Move “Wanderer” to/ })
+    .getByRole('option', { name: /There/ })
+    .click()
+  await expect(foot(page)).toContainText('Moved to There')
+  expect((await serverTask(page, there, id)).title).toBe('Wanderer')
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator('[data-row-title]')).toHaveText('Wanderer')
+  expect((await serverTask(page, here, id)).title).toBe('Wanderer')
 })
 
 // --------------------------------------------------------------------------- the inspector
@@ -472,14 +395,13 @@ test('the task in the inspector: where it sits, its fields a line each, its reso
       r.fulfill({ contentType: 'text/html', body: '<title>outside</title>' }),
     )
 
-  await openTaskPane(page, pid, 'Prepare the system design round', false)
+  await openTaskPane(page, pid, 'Prepare the system design round')
   const dialog = page.getByRole('dialog', { name: 'Task details' })
   // The project's square, then the path down to it.
   await expect(dialog.locator('[data-detail-path]')).toHaveText('Job hunt / Amazon / SDE II')
-  await expect(dialog.locator('[data-detail-title]')).toHaveText('Prepare the system design round')
-  // Only the fields it has a value for: no plan and no deadline, no lines for them. Repeat is
-  // always there, greyed, so it is seen to exist.
-  await expect(dialog.locator('dt')).toHaveText(['Status', 'Repeat'])
+  await expect(dialog.locator('[data-detail-title]')).toHaveValue('Prepare the system design round')
+  // Every field, with or without a value.
+  await expect(dialog.locator('dt')).toHaveText(['Status', 'Planned', 'Due', 'Repeat', 'Stage'])
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
 
   // A resource, named, with where it points.
@@ -500,8 +422,8 @@ test('the task in the inspector: where it sits, its fields a line each, its reso
   await expect(timeline.locator('[data-timeline-entry]').last()).toContainText('Created')
 
   // A parent: no plan of its own, and a status that is its children's.
-  await openTaskPane(page, pid, 'SDE II', false)
-  await expect(dialog.locator('dt')).toHaveText(['Status', 'Repeat'])
+  await openTaskPane(page, pid, 'SDE II')
+  await expect(dialog.locator('dt')).toHaveText(['Status', 'Due', 'Repeat', 'Stage'])
   await expect(dialog.getByRole('button', { name: /^Status:/ })).toHaveCount(0)
   // In progress, because the task under it was started above: said, not offered to change.
   await expect(dialog.locator('dd').first()).toHaveText('In progress')
@@ -518,39 +440,23 @@ test('away from its project, the inspector opens a task’s full page: its proje
   const dialog = page.getByRole('dialog', { name: 'Task details' })
   await dialog.getByRole('link', { name: 'Open full page' }).click()
   await expect(page).toHaveURL(new RegExp(`/projects/${pid}\?.*task=`))
-  await expect(dialog.locator('[data-detail-title]')).toHaveText('在别处打开')
+  await expect(dialog.locator('[data-detail-title]')).toHaveValue('在别处打开')
   // On its own project's page it already is where its full page is: no such button there.
   await expect(dialog.getByRole('link', { name: 'Open full page' })).toHaveCount(0)
-})
-
-test('Ctrl Enter saves the edit from any field', async ({ page }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'Keys')
-  await makeTask(page, pid, '按键保存')
-  await openTaskPane(page, pid, '按键保存')
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
-  await dialog.getByRole('textbox', { name: 'Title' }).fill('按键保存了')
-  await dialog.getByRole('textbox', { name: 'Notes', exact: true }).click()
-  await page.keyboard.press('Control+Enter')
-  // Back to reading, with what was typed.
-  await expect(dialog.locator('[data-detail-title]')).toHaveText('按键保存了')
-  await expect(dialog.getByRole('button', { name: 'Save' })).toHaveCount(0)
 })
 
 /**
  * A mention while the notes are edited is never shown as its address, which nobody can read and a
  * slip of the cursor breaks: a chip off the cursor's line, its words on it.
  */
-test('a mention in the notes is edited as its name, and saved as its link', async ({ page }) => {
+test('a mention in the notes is written as its name, and saved as its link', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Job hunt')
   const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen' })
   const link = `[@Mira Chen](ctws://person/${mira.id})`
-  await makeTask(page, pid, 'Prepare the round', { notes: `Ask ${link} what came up.` })
+  const id = await makeTask(page, pid, 'Prepare the round', { notes: `Ask ${link} what came up.` })
   await openTaskPane(page, pid, 'Prepare the round')
-  await expect(page.locator('[data-markdown-editor] .cm-content').first()).toBeVisible()
-
-  const notes = page.getByRole('textbox', { name: 'Notes' })
+  const notes = await taskNotes(page)
   await notes.locator('.cm-line').first().click()
   await expect.poll(() => editorText(notes)).toBe('Ask @Mira Chen what came up.')
   await page.keyboard.press('End')
@@ -560,11 +466,9 @@ test('a mention in the notes is edited as its name, and saved as its link', asyn
   await page.waitForTimeout(100) // CodeMirror's interactionDelay: no Enter in the list's first 75ms
   await page.keyboard.press('Enter')
   await page.keyboard.type('again.')
-  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
-  await page.getByRole('button', { name: /^Save/ }).click()
-  expect((await saved).request().postDataJSON().notes).toBe(
-    `Ask ${link} what came up, and ${link} again.`,
-  )
+  await expect
+    .poll(async () => (await serverTask(page, pid, id)).notes)
+    .toBe(`Ask ${link} what came up, and ${link} again.`)
 })
 
 /**
@@ -579,9 +483,7 @@ test('@ in the notes offers things by kind; the one chosen is mentioned', async 
   await makeTask(page, pid, 'Update the CV')
   await openTaskPane(page, pid, 'Update the CV')
 
-  // The editor itself (its code arrived), not the box standing in for it while it loads.
-  await expect(page.locator('[data-markdown-editor] .cm-content').first()).toBeVisible()
-  const notes = page.getByRole('textbox', { name: 'Notes' })
+  const notes = await taskNotes(page)
   await notes.click()
   await notes.pressSequentially('@Mir')
   // The editor's list: search's, by kind.
@@ -596,13 +498,9 @@ test('@ in the notes offers things by kind; the one chosen is mentioned', async 
   // On its line, the words as typed; stored, the link.
   await expect.poll(() => editorText(notes)).toBe('@Mira Chen 说可以帮忙看简历')
 
-  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
-  await page.getByRole('button', { name: /^Save/ }).click()
-  expect((await saved).request().postDataJSON().notes).toBe(
-    `[@Mira Chen](ctws://person/${mira.id}) 说可以帮忙看简历`,
-  )
-  // Read, the mention is her chip.
-  await expect(page.locator('[data-detail-notes] [data-mention="person"]')).toHaveText('Mira Chen')
+  await expect
+    .poll(async () => (await serverTask(page, pid, 'Update the CV')).notes)
+    .toBe(`[@Mira Chen](ctws://person/${mira.id}) 说可以帮忙看简历`)
 
   await page.goto(`/people/${mira.id}`)
   const timeline = page.getByRole('region', { name: 'Timeline' })
@@ -610,10 +508,7 @@ test('@ in the notes offers things by kind; the one chosen is mentioned', async 
 
   // The sentence taken out, the mention goes with it.
   await openTaskPane(page, pid, 'Update the CV')
-  await page.getByRole('textbox', { name: 'Notes' }).fill('Nothing yet')
-  const cleared = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.ok())
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await cleared
+  await writeTaskNotes(page, 'Nothing yet')
   await page.goto(`/people/${mira.id}`)
   await expect(page.getByRole('region', { name: 'Timeline' })).not.toContainText('说可以帮忙看简历')
 })
@@ -662,9 +557,7 @@ test('@Mi puts Mira, whose name starts so, before Femi, who has it inside', asyn
     await apiPost(page, '/people', { name })
   await makeTask(page, pid, 'Update the CV')
   await openTaskPane(page, pid, 'Update the CV')
-  // The editor itself (its code arrived), not the box standing in for it while it loads.
-  await expect(page.locator('[data-markdown-editor] .cm-content').first()).toBeVisible()
-  const notes = page.getByRole('textbox', { name: 'Notes' })
+  const notes = await taskNotes(page)
   await notes.click()
   await notes.pressSequentially('@Mi')
   // The editor's list: search's, by kind.
@@ -672,7 +565,7 @@ test('@Mi puts Mira, whose name starts so, before Femi, who has it inside', asyn
   await expect(list.getByRole('option').first()).toHaveText(/Mira Chen$/)
 })
 
-test('a date’s calendar in the edit shows whole, and Esc closes it alone', async ({ page }) => {
+test('a day’s calendar shows whole, and Esc closes it alone', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
   await makeTask(page, pid, 'Dated')
@@ -682,9 +575,8 @@ test('a date’s calendar in the edit shows whole, and Esc closes it alone', asy
   ]) {
     await page.setViewportSize(viewport)
     await page.goto(`/projects/${pid}`)
-    await page.locator('li').filter({ hasText: 'Dated' }).first().click()
-    await page.getByRole('button', { name: 'Edit', exact: true }).click()
-    await page.getByRole('button', { name: 'Open the calendar' }).last().click()
+    await openRow(page, 'Dated')
+    await openDay(page, 'Due')
     const next = page.getByRole('button', { name: 'Next month' })
     const box = (await next.boundingBox())!
     expect(box.x + box.width).toBeLessThan(viewport.width)
@@ -700,6 +592,6 @@ test('a date’s calendar in the edit shows whole, and Esc closes it alone', asy
     await next.click()
     await page.keyboard.press('Escape')
     await expect(next).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Due:/ })).toBeFocused()
   }
 })

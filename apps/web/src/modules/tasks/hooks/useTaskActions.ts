@@ -29,6 +29,7 @@ type Dates = { scheduledOn?: string | null; dueAt?: string | null }
 type Shown = Dates & { stageId?: TaskResponse['stageId']; title?: string }
 /** A task as a list holds it: Today's rows carry no stage. */
 type Held = {
+  title: string
   status: TaskStatus
   scheduledOn: string | null
   dueAt: string | null
@@ -177,15 +178,20 @@ export function useTaskActions() {
         .catch(() => [])
         .then((changes) => set(id, reopenedTo(changes), after))
     },
-    patch: (id: TaskId, body: UpdateTaskBody, after?: () => void) => {
-      if (refusedOffline()) return after?.()
+    /** False when it was refused for being offline: nothing was sent, and nothing will be. */
+    patch: (id: TaskId, body: UpdateTaskBody, after?: () => void): boolean => {
+      if (refusedOffline()) {
+        after?.()
+        return false
+      }
       const was = held(id)
-      const back: Dates & Pick<Shown, 'stageId'> = {}
+      const back: Shown = {}
       if (was) {
         if (body.scheduledOn !== undefined) back.scheduledOn = was.scheduledOn
         if (body.dueAt !== undefined) back.dueAt = was.dueAt
         if (body.stageId !== undefined && was.stageId !== undefined && was.stageId !== body.stageId)
           back.stageId = was.stageId
+        if (body.title !== undefined && was.title !== body.title) back.title = was.title
       }
       const undo: Undoable | undefined =
         Object.keys(back).length > 0
@@ -193,14 +199,17 @@ export function useTaskActions() {
               said:
                 back.stageId !== undefined
                   ? 'Stage changed'
-                  : body.scheduledOn === undefined
-                    ? 'Deadline changed'
-                    : 'Plan changed',
+                  : back.title !== undefined
+                    ? 'Renamed'
+                    : body.scheduledOn === undefined
+                      ? 'Deadline changed'
+                      : 'Plan changed',
               undo: () => send({ id, body: back }),
             }
           : undefined
       run.mutate({ id, body, undo }, { onSettled: () => after?.() })
       if (undo) say.offer(undo)
+      return true
     },
   }
 }

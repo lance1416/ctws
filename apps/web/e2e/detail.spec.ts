@@ -1,23 +1,22 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  editDetail,
-  makeProject,
   newProject,
-  makeTask,
   openProject,
-  patchAnswered,
-  pickOne,
+  openRow,
   registerFreshUser,
   routeMoves,
-  setDetailStatus,
   submitCreate,
   navLink,
-  setDue,
+  openDay,
+  renameTask,
+  setDay,
+  setDetailStatus,
+  taskMore,
+  taskNotes,
+  writeTaskNotes,
   editorText,
 } from './helpers'
 import { addDaysYmd, dayOffset } from './days'
-
-const PATCH_URL = /\/tasks\/[^/]+$/
 
 /** A plan on a fixed day in a past year: said with its year whenever the suite runs. */
 const PLAN = '2019-03-14'
@@ -25,92 +24,59 @@ const PLAN_SAID = 'Mar 14, 2019'
 /** A deadline a few days ahead, so it does not read as overdue. */
 const DUE = dayOffset(3)
 
-/** Clicks Save and resolves once the server has accepted the request, i.e. it is persisted. */
-async function save(page: Page, url: RegExp = PATCH_URL) {
-  const done = page.waitForResponse((r) => url.test(r.url()) && r.request().method() !== 'GET')
-  await page.getByRole('button', { name: 'Save' }).click()
-  const res = await done
-  expect(res.ok()).toBe(true)
-  // Until the pane is back in reading (or gone, when the task left this page) the form is still
-  // dirty, and anything that tries to leave meets the discard prompt.
-  await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0)
-  return res
-}
-
 const row = (page: Page, title: string) => page.getByRole('listitem').filter({ hasText: title })
 
-/**
- * Leaves the detail pane if one is open. It presses the ✕ rather than Escape: Escape is handled on
- * the panel element, so it only works while focus is inside, and right after a save focus is still
- * on its way back there.
- */
-async function closeAnyPane(page: Page) {
+/** Opens a row's detail, closing the one that is open. */
+async function reopen(page: Page, title: string) {
   const pane = page.getByRole('dialog')
-  if ((await pane.count()) === 0) return
-  await pane.getByRole('button', { name: 'Close' }).click()
-  const discard = page.getByRole('button', { name: 'Discard changes' })
-  if ((await discard.count()) > 0) await discard.click()
-  await expect(pane).toHaveCount(0)
+  if ((await pane.count()) > 0) {
+    await pane.getByRole('button', { name: 'Close' }).click()
+    await expect(pane).toHaveCount(0)
+  }
+  await openRow(page, title)
+  await expect(pane).toBeVisible()
 }
 
-/** Opens a row's detail, in editing mode unless `edit` is false. */
-async function reopen(page: Page, title: string, edit = true) {
-  // Saving returns the pane to reading rather than closing it, so step out of it first.
-  await closeAnyPane(page)
-  await row(page, title).click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-  if (edit) await editDetail(page)
-}
-
-async function seedOneTask(page: Page, edit = true) {
+async function seedOneTask(page: Page) {
   await navLink(page, 'Projects').click()
   await newProject(page, 'P')
   await openProject(page, 'P')
   await submitCreate(page, 'New task', '写方案')
-  await reopen(page, '写方案', edit)
+  await reopen(page, '写方案')
 }
 
-test('edits persist across a reload', async ({ page }) => {
+const moving = (page: Page) => page.getByRole('dialog', { name: /^Move “/ })
+
+/** Move to… in the open task's "…". */
+async function moveTo(page: Page, project: string) {
+  await taskMore(page, 'Move to…')
+  await moving(page).getByRole('option', { name: project }).click()
+}
+
+test('every field persists across a reload', async ({ page }) => {
   await registerFreshUser(page)
   await seedOneTask(page)
-  const url = page.url()
-
-  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('先问清需求')
+  await writeTaskNotes(page, '先问清需求')
   await setDetailStatus(page, 'In progress')
-  await page.getByLabel('Plan', { exact: true }).fill(PLAN)
-  await save(page)
-
-  await page.goto(url)
-  await reopen(page, '写方案')
-  await expect
-    .poll(() => editorText(page.getByRole('textbox', { name: 'Notes', exact: true })))
-    .toBe('先问清需求')
-  await expect(page.getByRole('radio', { name: 'In progress', exact: true })).toBeChecked()
-  await expect(page.getByLabel('Plan', { exact: true })).toHaveValue(PLAN_SAID)
-})
-
-test('title and due time persist across a reload', async ({ page }) => {
-  await registerFreshUser(page)
-  await seedOneTask(page)
-  const url = page.url()
-
-  await page.getByLabel('Title').fill('写方案 v2')
-  await setDue(page, DUE, '14:30')
-  await save(page)
-
-  await page.goto(url)
-  await reopen(page, '写方案 v2')
-  await expect(page.getByLabel('Title')).toHaveValue('写方案 v2')
+  await setDay(page, 'Planned', PLAN)
   // Local wall-clock in, local wall-clock out: the instant round trip must not shift it.
-  await expect(page.getByLabel('Due time')).toHaveValue('14:30')
+  await setDay(page, 'Due', DUE, '14:30')
+  await renameTask(page, '写方案 v2')
+
+  await page.reload()
+  await reopen(page, '写方案 v2')
+  await expect.poll(async () => editorText(await taskNotes(page))).toBe('先问清需求')
+  await expect(page.getByRole('button', { name: 'Status: In progress' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Planned:/ })).toContainText(PLAN_SAID)
+  const due = await openDay(page, 'Due')
+  await expect(due.getByLabel('Due time')).toHaveValue('14:30')
 })
 
 test('moves a task to another project', async ({ page }) => {
   await registerFreshUser(page)
   await seedOneTask(page)
 
-  await pickOne(page, 'Projects', 'Inbox')
-  await save(page)
+  await moveTo(page, 'Inbox')
 
   await expect(row(page, '写方案')).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -119,72 +85,10 @@ test('moves a task to another project', async ({ page }) => {
   await expect(row(page, '写方案')).toBeVisible()
 })
 
-test('clearing a date removes it rather than sending an empty string', async ({ page }) => {
+test('a refused save says why', async ({ page }) => {
   await registerFreshUser(page)
   await seedOneTask(page)
-  await page.getByLabel('Plan', { exact: true }).fill(PLAN)
-  await save(page)
-
-  // The date really was stored; otherwise clearing it proves nothing.
-  await page.reload()
-  await reopen(page, '写方案')
-  await expect(page.getByLabel('Plan', { exact: true })).toHaveValue(PLAN_SAID)
-
-  await page.getByLabel('Plan', { exact: true }).fill('')
-  const res = await save(page)
-  expect(res.request().postDataJSON()).toEqual({ scheduledOn: null })
-  await page.reload()
-  await reopen(page, '写方案')
-  await expect(page.getByLabel('Plan', { exact: true })).toHaveValue('')
-})
-
-// A field never touched is absent from the body even when the form holds a value for it: an
-// untouched deadline must not be rewritten at minute precision.
-test('the PATCH names the fields that changed, and only those', async ({ page }) => {
-  await registerFreshUser(page)
-  await seedOneTask(page)
-
-  // A deadline and a plan first, so there is something the save could wrongly resend.
-  await setDue(page, DUE, '09:15')
-  await page.getByLabel('Plan', { exact: true }).fill(PLAN)
-  expect((await save(page)).request().postDataJSON()).toEqual({
-    dueAt: new Date(`${DUE}T09:15`).toISOString(),
-    scheduledOn: PLAN,
-  })
-
-  // One field edited: one field in the body, not the deadline the form is still holding.
-  await reopen(page, '写方案')
-  await setDetailStatus(page, 'In progress')
-  expect((await save(page)).request().postDataJSON()).toEqual({ status: 'in_progress' })
-
-  // Edited and put back: nothing changed, so the body does not mention it. The title changes so
-  // that a request is sent at all.
-  await reopen(page, '写方案')
-  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('先问清需求')
-  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('')
-  await page.getByLabel('Title').fill('写方案 v2')
-  expect((await save(page)).request().postDataJSON()).toEqual({ title: '写方案 v2' })
-
-  // And the server still holds everything the three saves never mentioned.
-  const listed = await (
-    await page.request.get(
-      page
-        .url()
-        .replace(/\?.*$/, '')
-        .replace(/\/projects\//, '/api/v1/tasks?projectId='),
-    )
-  ).json()
-  const task = (listed.tasks as Record<string, unknown>[])[0]!
-  expect(task.scheduledOn).toBe(PLAN)
-  expect(task.status).toBe('in_progress')
-  expect(task.notes).toBeNull()
-  expect(new Date(task.dueAt as string).toISOString()).toBe(new Date(`${DUE}T09:15`).toISOString())
-})
-
-test('a rejected save says why and leaves the panel open', async ({ page }) => {
-  await registerFreshUser(page)
-  await seedOneTask(page)
-  await page.route(PATCH_URL, (r) =>
+  await page.route(/\/tasks\/[^/]+$/, (r) =>
     r.request().method() === 'PATCH'
       ? r.fulfill({
           status: 400,
@@ -193,15 +97,16 @@ test('a rejected save says why and leaves the panel open', async ({ page }) => {
             type: 'about:blank',
             title: 'Bad Request',
             status: 400,
-            detail: 'Those notes are too long',
+            detail: 'That name is too long',
           }),
         })
       : r.continue(),
   )
-  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('x')
-  await page.getByRole('button', { name: 'Save' }).click()
+  const title = page.getByRole('textbox', { name: 'Title' })
+  await title.fill('写方案 v2')
+  await title.press('Enter')
   // The server's sentence for the person, not its status title.
-  await expect(page.getByRole('alert')).toContainText('Those notes are too long')
+  await expect(page.locator('[data-toast]')).toContainText('That name is too long')
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
@@ -242,13 +147,14 @@ test.describe('due time in a non-UTC zone', () => {
   test('the due time is sent as the instant the local wall-clock time means', async ({ page }) => {
     await registerFreshUser(page)
     await seedOneTask(page)
-    await setDue(page, DUE, '02:30')
-    const res = await save(page)
-    expect(res.request().postDataJSON()).toEqual({ dueAt: `${addDaysYmd(DUE, -1)}T21:00:00.000Z` })
+    expect(await setDay(page, 'Due', DUE, '02:30')).toEqual({
+      dueAt: `${addDaysYmd(DUE, -1)}T21:00:00.000Z`,
+    })
 
     await page.reload()
     await reopen(page, '写方案')
-    await expect(page.getByLabel('Due time')).toHaveValue('02:30')
+    const menu = await openDay(page, 'Due')
+    await expect(menu.getByLabel('Due time')).toHaveValue('02:30')
   })
 })
 
@@ -256,7 +162,7 @@ test('opening moves focus into the panel and closing returns it to the handle', 
   page,
 }) => {
   await registerFreshUser(page)
-  await seedOneTask(page, false)
+  await seedOneTask(page)
   await expect(page.getByRole('dialog')).toBeFocused()
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -265,7 +171,7 @@ test('opening moves focus into the panel and closing returns it to the handle', 
 
 test('Escape closes the panel and returns focus to the handle', async ({ page }) => {
   await registerFreshUser(page)
-  await seedOneTask(page, false)
+  await seedOneTask(page)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Task: 写方案', exact: true })).toBeFocused()
@@ -276,10 +182,11 @@ test('a rejected move is reported and nothing changes', async ({ page }) => {
   await seedOneTask(page)
   const url = page.url()
   const unrouteMoves = await routeMoves(page, (r) => r.fulfill({ status: 500, body: '{}' }))
-  await pickOne(page, 'Projects', 'Inbox')
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('alert')).toBeVisible()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await moveTo(page, 'Inbox')
+  await expect(moving(page)).toContainText('Couldn’t move it. Try again.')
+  await page.keyboard.press('Escape')
+  await expect(moving(page)).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Task details' })).toBeVisible()
   await expect(row(page, '写方案')).toHaveCount(1)
 
   // The server agrees: the task is still in P, and Inbox has nothing.
@@ -301,32 +208,8 @@ test('moving a task away returns focus to a remaining row', async ({ page }) => 
   await reopen(page, '写方案')
   await expect(page.getByRole('dialog')).toBeVisible()
 
-  await pickOne(page, 'Projects', 'Inbox')
-  await save(page)
+  await moveTo(page, 'Inbox')
 
   await expect(row(page, '写方案')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Task: 留下', exact: true })).toBeFocused()
-})
-
-test('Edit opens on the status just picked in reading, and picking the old one back saves it', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, '换个状态')
-  await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: '换个状态' }).first().click()
-  const pane = page.getByRole('dialog', { name: 'Task details' })
-
-  const written = patchAnswered(page, 'tasks/')
-  await pane.getByRole('button', { name: 'Status: To do' }).click()
-  await page.getByRole('menuitem', { name: 'In progress' }).click()
-  await written
-  await expect(pane.getByRole('button', { name: 'Status: In progress' })).toBeVisible()
-
-  await editDetail(page)
-  await expect(pane.getByRole('radio', { name: 'In progress', exact: true })).toBeChecked()
-  await setDetailStatus(page, 'To do')
-  const body = (await save(page)).request().postDataJSON()
-  expect(body).toMatchObject({ status: 'todo' })
 })

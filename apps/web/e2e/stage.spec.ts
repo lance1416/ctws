@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, stageSince, taskPatched, WEB } from './helpers'
+import {
+  apiPost,
+  makeProject,
+  registerFreshUser,
+  stageSince,
+  taskPatched,
+  WEB,
+  openRow,
+} from './helpers'
 
 /**
  * Stages and the board by stage: a node's stage set in the inspector, the project's stages offered
@@ -46,19 +54,19 @@ test('a stage is set in the inspector, offered again, and logged', async ({ page
   await node(page, pid, 'Monzo')
   await page.goto(`/projects/${pid}`)
 
-  await page.getByRole('listitem').filter({ hasText: 'Stripe' }).first().click()
+  await openRow(page, 'Stripe')
   const pane = page.getByRole('dialog', { name: 'Task details' })
-  await pane.getByRole('button', { name: 'Edit', exact: true }).click()
-  const box = pane.getByRole('combobox', { name: 'Stage' })
+  await pane.getByRole('button', { name: 'Stage: none' }).click()
+  await page.getByRole('menuitem', { name: 'New stage…' }).click()
+  const box = pane.getByRole('textbox', { name: 'New stage' })
   await box.fill('Phone screen')
-  // A new name is added to the project's stages first; Save waits for it.
+  // A new name is added to the project's stages, then given to the task.
   const added = page.waitForResponse(
     (r) => r.request().method() === 'PUT' && r.url().endsWith('/stages') && r.ok(),
   )
+  const patched = taskPatched(page)
   await box.press('Enter')
   await added
-  const patched = taskPatched(page)
-  await pane.getByRole('button', { name: 'Save' }).click()
   const body = (await patched).request().postDataJSON() as { stageId: string }
   expect(body.stageId).toMatch(/^[0-9a-f-]{36}$/)
 
@@ -72,13 +80,21 @@ test('a stage is set in the inspector, offered again, and logged', async ({ page
     'Stage set to Phone screen',
   )
 
-  // Offered again, for another company, whatever case it is typed in.
-  await page.getByRole('listitem').filter({ hasText: 'Monzo' }).first().click()
-  await pane.getByRole('button', { name: 'Edit', exact: true }).click()
-  await expect(pane.locator('datalist option[value="Phone screen"]')).toHaveCount(1)
-  await pane.getByRole('combobox', { name: 'Stage' }).fill('phone SCREEN')
-  await pane.getByRole('combobox', { name: 'Stage' }).press('Enter')
-  await expect(pane.getByRole('combobox', { name: 'Stage' })).toHaveValue('Phone screen')
+  // Offered again, for another company; typed as new, whatever its case, it is the same stage.
+  await openRow(page, 'Monzo')
+  await pane.getByRole('button', { name: 'Stage: none' }).click()
+  await expect(page.getByRole('menuitem', { name: 'Phone screen' })).toBeVisible()
+  await page.getByRole('menuitem', { name: 'New stage…' }).click()
+  await pane.getByRole('textbox', { name: 'New stage' }).fill('phone SCREEN')
+  await pane.getByRole('textbox', { name: 'New stage' }).press('Enter')
+  await expect(pane.getByRole('button', { name: 'Stage: Phone screen' })).toBeVisible()
+
+  // And taken off, with the way back.
+  await pane.getByRole('button', { name: 'Stage: Phone screen' }).click()
+  await page.getByRole('menuitem', { name: 'No stage' }).click()
+  await expect(pane.getByRole('button', { name: 'Stage: none' })).toBeVisible()
+  await page.locator('[data-toast]').getByRole('button', { name: 'Undo' }).click()
+  await expect(pane.getByRole('button', { name: 'Stage: Phone screen' })).toBeVisible()
 })
 
 test('the board by stage: a column a stage, the folded ones a strip, the deep ones with their path', async ({

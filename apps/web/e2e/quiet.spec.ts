@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  editDetail,
+  apiPost,
   makeProject,
   makeTask,
   openProject,
@@ -12,6 +12,10 @@ import {
   taskPatched,
   WEB,
   navLink,
+  openRow,
+  taskNotes,
+  openDay,
+  pickDay,
 } from './helpers'
 import { dayOffset } from './days'
 
@@ -204,12 +208,8 @@ test('an inbox row says how long it has been sitting there, and only when it mus
 
   // A date is a decision someone made about this task; an age is the absence of one. Once there
   // is a plan the line has something better to say, and the age gets out of its way.
-  await row(page, '查一下 Cloudflare Tunnel').click()
-  await editDetail(page)
-  const saved = taskPatched(page)
-  await page.getByLabel('Plan', { exact: true }).fill(new Date().toLocaleDateString('en-CA'))
-  await page.getByRole('button', { name: 'Save' }).click()
-  await saved
+  await openRow(page, '查一下 Cloudflare Tunnel')
+  await pickDay(page, 'Planned', 'today')
   await expect(row(page, '查一下 Cloudflare Tunnel').locator('[data-row-age]')).toHaveCount(0)
 })
 
@@ -259,41 +259,14 @@ test('a refused creation is reported at the input, which keeps what was typed', 
 
 // ------------------------------------------------------------ a save that changed nothing
 
-test('saving an untouched task sends nothing and still leaves editing', async ({ page }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, '改版')
-  await makeTask(page, pid, '配色重做')
-  await openTree(page, pid)
-
-  await row(page, '配色重做').click()
-  await editDetail(page)
-
-  const writes: string[] = []
-  page.on('request', (r) => {
-    if (r.method() !== 'GET') writes.push(`${r.method()} ${new URL(r.url()).pathname}`)
-  })
-  await page.getByRole('button', { name: 'Save' }).click()
-
-  // Save on an untouched task means "I am done here": no request, and the pane returns to
-  // reading. The press has to do something visible, or the person cannot tell it worked. Edit
-  // coming back is that: while editing it is not there, so its absence proves nothing.
-  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveCount(0)
-  expect(writes).toEqual([])
-})
-
 // ----------------------------------------------------------------- the shell's own surfaces
 
 test('a code fence is highlighted, and an unlabelled one is left alone', async ({ page }) => {
   await registerFreshUser(page)
-  const pid = await makeProject(page, '改版')
-  const id = await makeTask(page, pid, '写 rollup')
   const note = ['```ts', 'const a = 1', '```', '', '```', 'plain output 42', '```'].join('\n')
-  await page.request.patch(`/api/v1/tasks/${id}`, { headers: WEB, data: { notes: note } })
-
-  await openTree(page, pid)
-  await row(page, '写 rollup').click()
-  const notes = page.locator('[data-detail-notes]')
+  const person = await apiPost<{ id: string }>(page, '/people', { name: '写 rollup', note })
+  await page.goto(`/people/${person.id}`)
+  const notes = page.locator('[data-note-md]')
   // highlight.js ran: the keyword is its own element, wearing this app's token rather than a
   // theme's hex (the colour itself is asserted in the unit tests over styles.css).
   await expect(notes.locator('.hljs-keyword').first()).toHaveText('const')
@@ -325,7 +298,7 @@ test('the detail pane closes from the corner, and Escape unwinds one level at a 
   const pid = await makeProject(page, '改版')
   await makeTask(page, pid, '配色重做')
   await openTree(page, pid)
-  await row(page, '配色重做').click()
+  await openRow(page, '配色重做')
 
   const pane = page.getByRole('dialog')
   await expect(pane).toBeVisible()
@@ -337,12 +310,15 @@ test('the detail pane closes from the corner, and Escape unwinds one level at a 
   await close.click()
   await expect(pane).toHaveCount(0)
 
-  // Escape out of editing lands in reading, not out of the pane.
-  await row(page, '配色重做').click()
-  await editDetail(page)
+  // Escape out of the notes, or of a menu, lands on the pane, not out of it.
+  await openRow(page, '配色重做')
+  await (await taskNotes(page)).click()
   await page.keyboard.press('Escape')
   await expect(pane).toHaveCount(1)
-  await expect(pane.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
+  await openDay(page, 'Due')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Due' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Task details' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(pane).toHaveCount(0)
 })
@@ -423,7 +399,6 @@ test('a finished task opens from the review, to be read', async ({ page }) => {
   // Beside the review, in the inspector: reading it does not mean finding it again in its tree.
   const pane = page.getByRole('complementary', { name: 'Inspector' })
   await expect(pane).toContainText('先问清需求')
-  await expect(pane.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
 })
 
 // ----------------------------------------------------------- doing something to five rows
@@ -435,20 +410,28 @@ test('shift-click picks rows, and the bar finishes them in one press', async ({ 
   await openTree(page, pid)
 
   // A plain click still opens the detail, which is the gesture that must not become a mode.
-  await row(page, '写迁移').click()
+  await openRow(page, '写迁移')
   await expect(page.getByRole('dialog', { name: 'Task details' })).toBeVisible()
   await page.locator('[data-detail-close]').click()
   await expect(page.locator('[data-selection-bar]')).toHaveCount(0)
 
-  await row(page, '写迁移').click({ modifiers: ['Shift'] })
-  await row(page, '补测试').click({ modifiers: ['Shift'] })
-  await row(page, '接好验证器').click({ modifiers: ['Shift'] })
+  await row(page, '写迁移')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
+  await row(page, '补测试')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
+  await row(page, '接好验证器')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
   // Shift does not open anything.
   await expect(page.getByRole('dialog', { name: 'Task details' })).toHaveCount(0)
   await expect(page.locator('[data-selection-bar]')).toContainText('3 selected')
 
   // Shift again takes one back out.
-  await row(page, '接好验证器').click({ modifiers: ['Shift'] })
+  await row(page, '接好验证器')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
   await expect(page.locator('[data-selection-bar]')).toContainText('2 selected')
 
   await page.getByRole('button', { name: 'Mark done' }).click()
@@ -485,7 +468,9 @@ test('the bar moves the picked rows to another project', async ({ page }) => {
   await makeTask(page, from, '留在这儿的')
   await openTree(page, from)
 
-  await row(page, '改简历').click({ modifiers: ['Shift'] })
+  await row(page, '改简历')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
   await pickOne(page, 'Move to project', '求职')
 
   await expect(row(page, '改简历')).toHaveCount(0)
@@ -520,8 +505,12 @@ test('a half-failed bulk action leaves exactly what still needs doing', async ({
   const b = await makeTask(page, pid, '补测试')
   await openTree(page, pid)
 
-  await row(page, '写迁移').click({ modifiers: ['Shift'] })
-  await row(page, '补测试').click({ modifiers: ['Shift'] })
+  await row(page, '写迁移')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
+  await row(page, '补测试')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
   await expect(page.locator('[data-selection-bar]')).toContainText('2 selected')
 
   // One of the two is refused. The other really happens -- that is what makes this about partial
@@ -556,8 +545,12 @@ test('a picked row that leaves the view leaves the selection too', async ({ page
   await makeTask(page, pid, '看得见的')
   await openTree(page, pid)
 
-  await row(page, '藏起来的').click({ modifiers: ['Shift'] })
-  await row(page, '看得见的').click({ modifiers: ['Shift'] })
+  await row(page, '藏起来的')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
+  await row(page, '看得见的')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
   await expect(page.locator('[data-selection-bar]')).toContainText('2 selected')
 
   // Folded away: what Mark done acts on is what can be seen.

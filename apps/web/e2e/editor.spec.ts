@@ -1,5 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, editorText, makeProject, makeTask, navLink, registerFreshUser } from './helpers'
+import {
+  apiPost,
+  editorText,
+  makeProject,
+  makeTask,
+  navLink,
+  registerFreshUser,
+  openRow,
+  taskNotes,
+} from './helpers'
 
 // What is written is checked where it is kept, the note on the server; what shows, in the
 // editor's own lines.
@@ -153,11 +162,12 @@ test('the editor’s code is fetched where a note is written, not where one is r
   const asked: string[] = []
   page.on('request', (r) => asked.push(r.url()))
   await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, 'Read me', { notes: '**Read** only.' })
-  await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Read me' }).first().click()
-  await expect(page.locator('[data-detail-notes] strong')).toHaveText('Read')
+  const mira = await apiPost<{ id: string }>(page, '/people', {
+    name: 'Mira',
+    note: '**Read** only.',
+  })
+  await page.goto(`/people/${mira.id}`)
+  await expect(page.locator('[data-note-md] strong')).toHaveText('Read')
   expect(asked.filter((u) => u.includes('MarkdownEditor'))).toEqual([])
   await openNote(page, 'Written')
   expect(asked.some((u) => u.includes('MarkdownEditor'))).toBe(true)
@@ -328,7 +338,7 @@ test('words selected in the stand-in are still selected as the editor takes over
   await expect.poll(() => stored(page, id)).toBe('Second')
 })
 
-test('a task’s notes grow to half the window and a message to twelve lines, then scroll', async ({
+test('a task’s notes grow with what is written, and a message to twelve lines, then scrolls', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -336,14 +346,12 @@ test('a task’s notes grow to half the window and a message to twelve lines, th
   const pid = await makeProject(page, 'P')
   await makeTask(page, pid, 'Long', { notes: lines })
   await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Long' }).first().click()
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  const notes = page.locator('[data-markdown-editor][data-boxed]')
-  await expect(notes.locator('.cm-content')).toBeVisible()
-  const tall = (await notes.boundingBox())!.height
-  expect(tall).toBeLessThanOrEqual(720 / 2 + 1)
-  expect(await notes.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
-  await page.keyboard.press('Escape')
+  await openRow(page, 'Long')
+  await taskNotes(page)
+  // As on a note's page: the pane scrolls, not a box inside it.
+  const notes = page.locator('[data-markdown-editor]')
+  expect((await notes.boundingBox())!.height).toBeGreaterThan(720)
+  expect(await notes.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(false)
 
   // A message's body: twelve lines of 24, the box's padding and edge, then it scrolls.
   const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen' })
@@ -411,9 +419,8 @@ test('an empty editor fills its box, scrolls neither way, and writes from anywhe
   const pid = await makeProject(page, 'P')
   await makeTask(page, pid, 'Bare')
   await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Bare' }).first().click()
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  const notes = page.locator('[data-markdown-editor][data-boxed]')
+  await openRow(page, 'Bare')
+  const notes = page.locator('[data-markdown-editor]')
   await notes.locator('.cm-content').click()
   await fitsWritten(notes)
   await page.getByRole('button', { name: 'Full screen' }).click()
@@ -586,9 +593,8 @@ test('a long address or a long run of Chinese wraps: no editor scrolls sideways'
   const pid = await makeProject(page, 'P')
   await makeTask(page, pid, 'Bare')
   await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Bare' }).first().click()
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await wraps(page.locator('[data-markdown-editor][data-boxed]'))
+  await openRow(page, 'Bare')
+  await wraps(page.locator('[data-markdown-editor]'))
 
   const made = await apiPost<{ meetingId: string }>(page, '/meetings', {
     title: 'Atlas weekly',

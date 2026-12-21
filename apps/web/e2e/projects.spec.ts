@@ -9,6 +9,7 @@ import {
   registerFreshUser,
   WEB,
   openNewTask,
+  openRow,
 } from './helpers'
 
 /**
@@ -266,7 +267,7 @@ test('a project is edited from its More menu, and the change shows everywhere', 
   ).toContainText('JS')
 })
 
-test('a task in an archived project names that project, reading and editing', async ({ page }) => {
+test('a task in an archived project names that project', async ({ page }) => {
   await registerFreshUser(page)
   const old = await makeProject(page, 'Old thing')
   await makeTask(page, old, 'Something left in it')
@@ -276,13 +277,9 @@ test('a task in an archived project names that project, reading and editing', as
   })
   expect(res.ok(), await res.text()).toBe(true)
   await page.goto(`/projects/${old}`)
-  await page.getByRole('listitem').filter({ hasText: 'Something left in it' }).first().click()
+  await openRow(page, 'Something left in it')
   const pane = page.getByRole('dialog', { name: 'Task details' })
   await expect(pane.getByText('Old thing', { exact: true })).toBeVisible()
-
-  await pane.getByRole('button', { name: 'Edit', exact: true }).click()
-  // It may stay where it is, so the picker names where that is.
-  await expect(pane.getByRole('button', { name: 'Projects: Old thing' })).toBeVisible()
 })
 
 test('the New dialog on an archived project names that project', async ({ page }) => {

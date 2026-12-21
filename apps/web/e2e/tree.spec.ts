@@ -614,7 +614,9 @@ test('a selected row says it is selected', async ({ page }) => {
     page
       .locator('li[data-depth]')
       .filter({ has: page.getByRole('button', { name: `Task: ${title}`, exact: true }) })
-  await rowOf('Two').click({ modifiers: ['Shift'] })
+  await rowOf('Two')
+    .locator('[data-row-title]')
+    .click({ modifiers: ['Shift'] })
   await expect(page.locator('[data-selection-bar]')).toContainText('1 selected')
   // Said in words a screen reader reads: a list item cannot carry aria-selected.
   await expect(rowOf('Two')).toContainText('Selected')
@@ -666,12 +668,15 @@ test('a row’s hover controls stand clear of its due day', async ({ page }) => 
     const leaf = page.locator('li[data-depth="2"]')
     await leaf.hover()
     const start = leaf.getByRole('button', { name: 'Start “Leaf”' })
-    const [day, acts] = [
-      (await leaf.locator('[data-row-due]').boundingBox())!,
-      (await leaf.locator('[data-row-acts]').boundingBox())!,
-    ]
     await expect(start).toBeVisible()
-    expect(acts.x + acts.width, `at ${width}`).toBeLessThanOrEqual(day.x)
+    const acts = (await leaf.locator('[data-row-acts]').boundingBox())!
+    // At the end of the name, before every column.
+    for (const cell of await leaf
+      .locator('button[aria-label^="Status of"], [data-row-due]')
+      .all()) {
+      const box = await cell.boundingBox()
+      if (box) expect(acts.x + acts.width, `at ${width}`).toBeLessThanOrEqual(box.x)
+    }
   }
   // A click on the day opens the task, as anywhere on the row; it starts nothing.
   await page.locator('[data-row-due]').click()

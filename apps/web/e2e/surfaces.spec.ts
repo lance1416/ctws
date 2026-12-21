@@ -6,6 +6,7 @@ import {
   registerFreshUser,
   surfaceLuminance,
   textContrast,
+  openRow,
 } from './helpers'
 
 /**
@@ -42,7 +43,7 @@ test('a menu opened over the overlay pane is not darker than the pane', async ({
   await makeTask(page, pid, 'Ship the importer')
   await dark(page)
   await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Ship the importer' }).first().click()
+  await openRow(page, 'Ship the importer')
   // A CSS locator, not a role: an open Radix menu hides everything else from the accessibility
   // tree, so the pane stops answering `getByRole` the moment the menu is up.
   const pane = page.locator('[role="dialog"][aria-label="Task details"]')
@@ -61,7 +62,7 @@ test('in dark, a floating surface is lighter than the paper under it', async ({ 
   await makeTask(page, pid, 'Ship the importer')
   await dark(page)
   await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Ship the importer' }).first().click()
+  await openRow(page, 'Ship the importer')
   const pane = page.locator('[role="dialog"][aria-label="Task details"]')
   await expect(pane).toBeVisible()
   expect(await surfaceLuminance(pane)).toBeGreaterThan(

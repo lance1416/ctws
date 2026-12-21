@@ -7,16 +7,16 @@ import { KIND_ICON, LockIcon } from '../../../platform/ui/icons'
 export const opensOnClick = (e: MouseEvent) => !(e.target as HTMLElement).closest('button')
 
 /**
- * The tree's columns: name, status, stage, progress, due, the due day flush with the tree's right
- * edge; the row's hover controls sit left of it. Without hover they always show, so there every
- * row keeps their width clear, wider where a list sets `--row-acts` (the inbox's Move to…). The
- * columns go by the tree's own width, not the window's: 900 and over, all of them; under 900, no
- * stage (the detail and the board have it) and the progress as its count; under 700, no status
- * either (the mark says it); under 520 the name alone, the due day under it. Fixed widths and
- * top-aligned, so a two-line title moves no column.
+ * The tree's columns: name, status, stage, progress, planned, due, the due day flush with the tree's
+ * right edge. The row's hover controls sit at the end of its name; where nothing hovers they always
+ * show. The columns go by the tree's own width, not the window's: 1060 and over, all of them; under
+ * that, narrower ones, the progress as its count; under 900, no stage (the detail and the board have
+ * it); under 800, the planned day goes under the name; under 700, no status either (the mark says
+ * it); under 520 the name alone, the due day under it too. Fixed widths and top-aligned, so a
+ * two-line title moves no column.
  */
 export const TREE_ROW =
-  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_56px_80px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_56px_96px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_88px_132px_96px] [@media(hover:none)]:@[520px]/tree:pr-[var(--row-acts,80px)]'
+  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_44px_80px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_44px_80px] @[800px]/tree:grid-cols-[minmax(0,1fr)_112px_44px_96px_80px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_44px_96px_80px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_132px_104px_100px]'
 
 /** The tree's block, which the columns measure. */
 export const TREE_BOX = '@container/tree'
@@ -26,9 +26,12 @@ export const TREE_COL = {
   status: 'hidden @[700px]/tree:flex',
   stage: 'hidden @[900px]/tree:flex',
   progress: 'hidden @[520px]/tree:flex',
-  bar: 'hidden @[900px]/tree:block',
-  due: 'hidden justify-end @[520px]/tree:flex',
-  /** The due day under the title, where the tree is too narrow for its column. */
+  bar: 'hidden @[1060px]/tree:block',
+  planned: 'hidden @[800px]/tree:flex',
+  due: 'hidden @[520px]/tree:flex',
+  /** The days under the title, where the tree is too narrow for their columns. */
+  under: 'flex flex-wrap items-center gap-x-3 gap-y-0.5 @[800px]/tree:hidden',
+  plannedUnder: 'flex @[800px]/tree:hidden',
   dueUnder: 'flex @[520px]/tree:hidden',
 } as const
 
@@ -118,15 +121,6 @@ export function OrganisationMark({ names }: { names: readonly string[] }) {
     >
       <Building size={12} aria-hidden="true" />
       <span className="sr-only">, {said}</span>
-    </span>
-  )
-}
-
-/** A momentary "Saved" after a save from the pane, inline after the title: it reserves no width. */
-export function SavedMark() {
-  return (
-    <span role="status" className="ml-2 shrink-0 text-ui font-normal text-muted">
-      Saved
     </span>
   )
 }

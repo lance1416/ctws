@@ -19,6 +19,7 @@ import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { treeDue } from '../logic/tree/treeDue'
 import { EditStages } from './board/EditStages'
+import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
 import { useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 
@@ -34,7 +35,7 @@ const DUE_TONE: Record<string, string> = {
 
 /**
  * A project's tree on a phone: no board and no dragging. What the desk's columns say (its stage,
- * its deadline, "1/4") goes as tags on a second line. The circle finishes a leaf; its name opens it
+ * its days, "1/4") goes as tags on a second line. The circle finishes a leaf; its name opens it
  * in the sheet.
  */
 export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
@@ -103,6 +104,7 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
           const due = treeDue({ dueAt: t.dueAt, status: t.status, waiting: false }, today, timeZone)
           const deeper = row.depth > DEEPEST
           const done = isFinished(t.status)
+          const planned = !children && !done ? t.scheduledOn : null
           return [
             <li
               key={row.id}
@@ -143,9 +145,10 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
                   {deeper && <span className="text-muted">… </span>}
                   {t.title}
                 </span>
-                {(stage || due || children) && (
+                {(stage || planned || due || children) && (
                   <span className="flex flex-wrap items-center gap-1.5">
                     {stage && <StageLabel name={stage.name} quiet={stage.collapsed} />}
+                    {planned && <PlannedDay day={planned} today={today} />}
                     {due && (
                       <span
                         data-row-due

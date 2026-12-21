@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  editDetail,
   makeProject,
   makeTask,
   openTree,
@@ -9,6 +8,8 @@ import {
   serverTasks,
   taskPatched,
   WEB,
+  openRow,
+  taskNotes,
 } from './helpers'
 import { DAY, dayOffset, dueAgo, MONTHS, ymd } from './days'
 
@@ -324,91 +325,6 @@ const OVERLAY_VIEWPORT = { width: 1024, height: 800 }
 test.describe('the panel as an overlay', () => {
   test.use({ viewport: OVERLAY_VIEWPORT })
 
-  test('a panel with unsaved edits closes and keeps them; Cancel asks, and discard drops them', async ({
-    page,
-  }) => {
-    await registerFreshUser(page)
-    const pid = await makeProject(page, 'P')
-    await makeTask(page, pid, '写方案')
-    await openTree(page, pid)
-    await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
-    await editDetail(page)
-    const dialog = page.getByRole('dialog')
-    await page.getByLabel('Title').fill('写方案 v2')
-
-    // Cancel is the one way out that lets it go, so it asks.
-    await page.getByRole('button', { name: 'Cancel' }).click()
-    await expect(dialog).toContainText('Discard the changes?')
-    await page.keyboard.press('Escape') // Escape on the question means keep editing
-    await expect(dialog.getByText('Discard the changes?')).toHaveCount(0)
-    await expect(page.getByLabel('Title')).toHaveValue('写方案 v2')
-
-    // Escape steps out of editing without asking, and Edit brings back what was typed.
-    await page.getByLabel('Title').press('Escape')
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-    await editDetail(page)
-    await expect(page.getByLabel('Title')).toHaveValue('写方案 v2')
-
-    // The ✕ and a click outside close the pane as Escape does, keeping it too.
-    await page.getByRole('button', { name: 'Close' }).click()
-    await expect(dialog).toHaveCount(0)
-    await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
-    await editDetail(page)
-    await expect(page.getByLabel('Title')).toHaveValue('写方案 v2')
-    await page.mouse.click(60, 600)
-    await expect(dialog).toHaveCount(0)
-    await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
-    await editDetail(page)
-    await expect(page.getByLabel('Title')).toHaveValue('写方案 v2')
-
-    await page.getByRole('button', { name: 'Cancel' }).click()
-    await page.getByRole('button', { name: 'Discard changes' }).click()
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
-    expect((await serverTask(page, pid, '写方案')).title).toBe('写方案')
-    // A panel reopened afterwards is clean again.
-    await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
-    await editDetail(page)
-    await expect(page.getByLabel('Title')).toHaveValue('写方案')
-    // Escape unwinds one level at a time: out of editing into reading, then out of the pane.
-    // With nothing typed neither step asks.
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(1)
-    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
-  })
-
-  // The named-day buttons do not type into a field, so the form has to be told they changed
-  // something; otherwise it reads as clean and leaving drops the press without asking.
-  test('a named date decision counts as an unsaved edit, with nothing typed', async ({ page }) => {
-    await registerFreshUser(page)
-    const pid = await makeProject(page, 'P')
-    await makeTask(page, pid, '写方案')
-    await openTree(page, pid)
-    await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
-    await editDetail(page)
-    const dialog = page.getByRole('dialog')
-
-    await page.getByRole('button', { name: 'Due tomorrow' }).click()
-    await expect(page.getByLabel('Due', { exact: true })).not.toHaveValue('')
-    await page.getByRole('button', { name: 'Cancel' }).click()
-    await expect(dialog).toContainText('Discard the changes?')
-    await page.getByRole('button', { name: 'Keep editing' }).click()
-
-    // The ways out of a date are edits too.
-    await page.getByRole('button', { name: 'Plan for today' }).click()
-    await page.getByRole('button', { name: 'Clear the plan' }).click()
-    // Back to what it was (no plan), so there is nothing to lose and nothing to ask about -- the
-    // deadline press above is what still makes it dirty.
-    await expect(page.getByLabel('Plan', { exact: true })).toHaveValue('')
-    await page.getByRole('button', { name: 'Clear the deadline' }).click()
-    await page.getByRole('button', { name: 'Close' }).click()
-    await expect(dialog).toHaveCount(0)
-    expect((await serverTask(page, pid, '写方案')).dueAt).toBeNull()
-  })
-
   // ---------------------------------------------------------------------------------------- panel
 
   test('tab and shift+tab never leave the open panel', async ({ page }) => {
@@ -416,11 +332,9 @@ test.describe('the panel as an overlay', () => {
     const pid = await makeProject(page, 'P')
     await makeTask(page, pid, '写方案')
     await openTree(page, pid)
-    await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
-    await editDetail(page)
-    // Where focus lands is tested in detail.spec.ts and pane.spec.ts; this is about it never
-    // getting out.
-    await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused()
+    await openRow(page, '写方案')
+    await expect(page.getByRole('dialog')).toBeFocused()
+    // The notes keep Tab for their own text, as an editor does: Esc steps out of them.
 
     const inside = () =>
       page.evaluate(() => {
@@ -451,13 +365,12 @@ test.describe('the panel as an overlay', () => {
     const pid = await makeProject(page, 'P')
     await makeTask(page, pid, '写方案')
     await openTree(page, pid)
-    await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
-    await editDetail(page)
+    await openRow(page, '写方案')
     const dialog = page.getByRole('dialog')
 
-    await page.getByRole('textbox', { name: 'Notes', exact: true }).click()
+    await (await taskNotes(page)).click()
     // The Notes label: a non-interactive part of the panel.
-    await dialog.getByText('Notes').click()
+    await dialog.getByRole('heading', { name: 'Notes' }).click()
     await expect(dialog).toBeVisible()
 
     await page.mouse.click(60, 600)
@@ -471,7 +384,7 @@ test('the open panel leaves the chrome usable', async ({ page }) => {
   const pid = await makeProject(page, 'P')
   await makeTask(page, pid, '写方案')
   await openTree(page, pid)
-  await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
+  await openRow(page, '写方案')
   await expect(page.getByRole('dialog')).toBeVisible()
 
   // What is at the centre of each control is that control, not the panel: Capture and the
@@ -487,48 +400,6 @@ test('the open panel leaves the chrome usable', async ({ page }) => {
     })
     expect(hit).toBe(true)
   }
-})
-
-test('saving returns the panel to reading, says so on the row, and is on the server', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, '写方案')
-  await openTree(page, pid)
-  await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
-  await editDetail(page)
-  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('先问清需求')
-
-  const done = taskPatched(page)
-  await page.getByRole('button', { name: 'Save' }).click()
-  await done
-  // The pane stays open, in reading mode, so what was just written can be read back.
-  await expect(page.getByRole('dialog')).toHaveCount(1)
-  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveCount(0)
-  await expect(page.getByText('先问清需求')).toBeVisible()
-  await expect(treeRow(page, '写方案').getByRole('status')).toHaveText('Saved')
-  // The confirmation is momentary, not a permanent badge.
-  await expect(treeRow(page, '写方案').getByRole('status')).toHaveCount(0, { timeout: 6000 })
-  const body = await serverTasks(page, pid)
-  expect(body[0]!.notes).toBe('先问清需求')
-})
-
-test('saving from the Today panel keeps it open and confirms on the row', async ({ page }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, '写方案', { status: 'in_progress' })
-  await page.goto('/today')
-  await page.getByRole('region', { name: 'In progress' }).getByText('写方案').click()
-  await editDetail(page)
-  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('Notes')
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-  await expect(page.getByRole('dialog')).toHaveCount(1)
-  await expect(page.getByRole('region', { name: 'In progress' }).getByRole('status')).toHaveText(
-    'Saved',
-  )
 })
 
 // ------------------------------------------------------------------ plan side: carried plans
@@ -575,36 +446,4 @@ test('a plan carried over from days ago says where from; a plan for today does n
   // Not an overdue deadline: no overdue block, no overdue wording.
   await expect(page.getByRole('region', { name: 'Overdue' })).toHaveCount(0)
   await expect(section).not.toContainText('late')
-})
-
-// A Discard lets only the way out it was asked about go through: the next edit in the same sheet
-// is protected again, and its question is not already open when Edit is pressed.
-test('after one Discard, the next unsaved edit in the same sheet is still asked about', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, '写方案')
-  await makeTask(page, pid, '另一条')
-  await openTree(page, pid)
-  await page.getByRole('listitem').filter({ hasText: '写方案' }).click()
-  const dialog = page.getByRole('dialog')
-
-  await editDetail(page)
-  await page.getByLabel('Title').fill('写方案 v2')
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  await page.getByRole('button', { name: 'Discard changes' }).click()
-  // Back to reading, the sheet still open on the same task.
-  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-
-  await editDetail(page)
-  await expect(dialog.getByText('You have unsaved changes')).toHaveCount(0)
-  await page.getByLabel('Title').fill('写方案 v3')
-  const here = page.url()
-  // Opening another task is a navigation (`?task=`): it must ask, not drop the typing.
-  await page.getByRole('listitem').filter({ hasText: '另一条' }).click()
-  await expect(dialog).toContainText('You have unsaved changes')
-  expect(page.url()).toBe(here)
-  await page.getByRole('button', { name: 'Keep editing' }).click()
-  await expect(page.getByLabel('Title')).toHaveValue('写方案 v3')
 })

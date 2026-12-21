@@ -6,32 +6,30 @@ import {
   type ProjectId,
   type StageId,
   type TaskId,
-  type TaskPosition,
   type TaskResponse,
 } from '@ctws/contracts'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { byRank } from '@ctws/core/rank'
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { dragAnnouncements, type DragPlace } from '../../../platform/ui/dragWords'
 import { CollapseIcon } from '../../../platform/ui/icons'
-import { MoveToProject, useProjects } from '../../../shell/projects'
-import { moveTask, patchTask, projectTasksQuery, taskKeys } from '../api'
+import { useProjects } from '../../../shell/projects'
+import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { isFinished, REOPEN, type StatusMove } from '../logic/status'
 import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
-import { applyMove, placeOf } from '../logic/tree/applyMove'
+import { applyMove } from '../logic/tree/applyMove'
 import { planDrop } from '../logic/tree/drop'
-import { useUndo } from '../../../platform/ui/undo'
 import { NewTaskInput } from './NewTaskInput'
 import { SelectionBar } from './SelectionBar'
+import { MoveTask } from './MoveTask'
 import { TaskDetail } from './TaskDetail'
 import { TaskRow } from './TaskRow'
 import { titleStart, TREE_BOX, TREE_COL, TREE_ROW } from './TaskRowParts'
 import { useRowPane, useRowRefs } from './useRowPane'
-import { useSavedFlash } from './useSavedFlash'
 import { useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
 import { useInlineAdd } from './tree/useInlineAdd'
@@ -85,24 +83,8 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
 
   // Said above the tree: a refused move or a depth limit has no single row to sit beside.
   const [error, setError] = useState<string | null>(null)
-  // The inbox's row being moved to a project, and the move itself.
+  // The inbox's row being moved to a project.
   const [moving, setMoving] = useState<TaskResponse | null>(null)
-  // Where it landed, said at the foot with the way back to where it was.
-  const say = useUndo()
-  const move = useMutation({
-    mutationFn: ({ id, to, under }: { id: TaskId; to: ProjectId; said: string; under?: TaskId }) =>
-      patchTask(id, { projectId: to, parentId: under ?? null }),
-    meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },
-    onMutate: ({ id }) => placeOf(all, id, projectId),
-    onSuccess: (_, { id, said }, back) => {
-      setMoving(null)
-      if (back) say.offer({ said, undo: () => moveBack.mutateAsync({ id, back }) })
-    },
-  })
-  const moveBack = useMutation({
-    mutationFn: ({ id, back }: { id: TaskId; back: TaskPosition }) => moveTask(id, back),
-    meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },
-  })
   const folds = useCollapsed(projectId)
   const shown = useTreeVisibility(projectId, all)
   const rows = useMemo(
@@ -138,8 +120,6 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
     heading: () => document.querySelector<HTMLElement>('h1'),
   })
   const openTask = pane.openTask
-
-  const [savedId, setSavedId] = useSavedFlash()
 
   const actions = useTaskActions()
   /** Every status change the tree makes: a row finished here stays on screen, however it was. */
@@ -289,32 +269,10 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
   )
 
   const mover = moving && (
-    <MoveToProject
-      of={{ type: 'task', id: moving.id }}
-      title={`Move “${moving.title}” to`}
-      from={moving.projectId}
+    <MoveTask
+      task={moving}
       height={rows.find((r) => r.id === moving.id)?.subtreeHeight ?? 1}
-      busy={move.isPending}
-      error={move.isError ? 'Couldn’t move it. Try again.' : null}
-      onPick={(to) =>
-        move.mutate({
-          id: moving.id,
-          to,
-          said: `Moved to ${allProjects.data?.find((p) => p.id === to)?.name ?? 'the project'}`,
-        })
-      }
-      onPickParent={({ project, parent }) =>
-        move.mutate({
-          id: moving.id,
-          to: project.id,
-          under: parent.id,
-          said: `Moved to ${project.name} › ${parent.title}`,
-        })
-      }
-      onClose={() => {
-        move.reset()
-        setMoving(null)
-      }}
+      onClose={() => setMoving(null)}
     />
   )
 
@@ -344,10 +302,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
           {error}
         </p>
       )}
-      <div
-        // The inbox's rows carry Move to… too: where the controls always show they take more room.
-        className={`${TREE_BOX} overflow-hidden rounded-container border border-line bg-panel ${inInbox ? '[--row-acts:164px]' : ''}`}
-      >
+      <div className={`${TREE_BOX} overflow-hidden rounded-container border border-line bg-panel`}>
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -381,7 +336,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
                   blockedBy={tasks.data?.blockers[row.id]}
                   organisations={tasks.data?.organisations[row.id]}
                   state={{
-                    saved: savedId === row.id,
+                    open: row.id === openTask?.id,
                     selected: picked.selected.has(row.id),
                     tabStop: row.id === tabId,
                   }}
@@ -408,15 +363,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
         {last}
       </div>
       {mover}
-      {openTask && (
-        // A save marks the row and leaves the pane open, reading back what was written.
-        <TaskDetail
-          key={openTask.id}
-          task={openTask}
-          onClose={pane.close}
-          onSaved={() => setSavedId(openTask.id)}
-        />
-      )}
+      {openTask && <TaskDetail key={openTask.id} task={openTask} onClose={pane.close} />}
     </>
   )
 }
@@ -443,6 +390,7 @@ function TreeLoading() {
             <span className={TREE_COL.status} />
             <span className={TREE_COL.stage} />
             <span className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.progress}`} />
+            <span className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.planned}`} />
             <span className={`h-2.5 w-10 rounded-small bg-line opacity-60 ${TREE_COL.due}`} />
           </div>
         ))}
@@ -462,6 +410,7 @@ function TreeHeadCells() {
       <span className={`${cell} ${TREE_COL.status}`}>Status</span>
       <span className={`${cell} ${TREE_COL.stage}`}>Stage</span>
       <span className={`${cell} ${TREE_COL.progress}`}>Progress</span>
+      <span className={`${cell} ${TREE_COL.planned}`}>Planned</span>
       <span className={`${cell} ${TREE_COL.due}`}>Due</span>
     </>
   )

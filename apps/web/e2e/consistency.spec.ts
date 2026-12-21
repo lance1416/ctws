@@ -1,6 +1,15 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { dayOffset } from './days'
-import { apiPost, makeProject, makeTask, openNewTask, registerFreshUser } from './helpers'
+import {
+  apiPost,
+  makeProject,
+  makeTask,
+  openNewTask,
+  registerFreshUser,
+  openRow,
+  taskNotes,
+  taskMore,
+} from './helpers'
 
 /** The same thing in the same place, drawn the same way, across the panes and dialogs. */
 
@@ -61,9 +70,10 @@ test('in the task pane Linked follows the notes, its head lined up with theirs',
 }) => {
   const w = await panes(page)
   await page.goto(`/projects/${w.pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Ship the importer' }).first().click()
+  await openRow(page, 'Ship the importer')
   const pane = page.getByRole('dialog', { name: 'Task details' })
-  const notes = (await pane.locator('[data-detail-notes]').boundingBox())!
+  await taskNotes(page)
+  const notes = (await pane.locator('[data-markdown-editor]').boundingBox())!
   const region = pane.getByRole('region', { name: 'Linked' })
   const linked = (await region.boundingBox())!
   expect(linked.y).toBeGreaterThan(notes.y + notes.height)
@@ -94,30 +104,6 @@ async function leftOf(a: Locator, b: Locator) {
 test('every edit has Cancel left, Save right, both at the top', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const w = await panes(page)
-  const open: [string, () => Promise<unknown>][] = [
-    [
-      'Task details',
-      async () => {
-        await page.goto(`/projects/${w.pid}`)
-        await page.getByRole('listitem').filter({ hasText: 'Ship the importer' }).first().click()
-      },
-    ],
-  ]
-  for (const [name, go] of open) {
-    await go()
-    const pane = page.getByRole('dialog', { name })
-    await pane.getByRole('button', { name: 'Edit', exact: true }).click()
-    const cancel = pane.getByRole('button', { name: 'Cancel', exact: true })
-    const save = pane.getByRole('button', { name: 'Save', exact: true })
-    await expect(save).toBeVisible()
-    await leftOf(cancel, save)
-    // At the top: above every field the form has.
-    const firstField = pane.locator('input, textarea').first()
-    expect((await save.boundingBox())!.y, `${name}: Save above the fields`).toBeLessThan(
-      (await firstField.boundingBox())!.y,
-    )
-    await cancel.click()
-  }
   // A person is edited on a page, with the same order at its head.
   await page.goto(`/people/${w.person.id}/edit`)
   const save = page.getByRole('button', { name: /^Save/ })
@@ -187,10 +173,10 @@ test('new-item dialogs: Cancel left, Create right, at the right edge', async ({ 
 test('the delete question: Cancel on the left, the confirm on the right', async ({ page }) => {
   const w = await panes(page)
   await page.goto(`/projects/${w.pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'Ship the importer' }).first().click()
+  await openRow(page, 'Ship the importer')
   const pane = page.getByRole('dialog', { name: 'Task details' })
-  await pane.getByRole('button', { name: 'Edit', exact: true }).click()
-  await pane.getByRole('button', { name: 'Delete task' }).click()
+  await expect(pane).toBeVisible()
+  await taskMore(page, 'Delete…')
   // The question is a small dialog of its own, over the pane.
   const ask = page.getByRole('alertdialog')
   const confirm = ask.getByRole('button', { name: /^Delete/ })

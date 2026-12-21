@@ -1,38 +1,65 @@
 import { TASK_STATUSES, type TaskStatus } from '@ctws/contracts'
-import { ExpandIcon } from '../../../platform/ui/icons'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useState } from 'react'
-import { STATUS_LABEL } from '../../../platform/ui/StatusMark'
-import { StatusMark } from '../../../platform/ui/StatusMark'
+import { ExpandIcon } from '../../../platform/ui/icons'
+import { MenuTick } from '../../../platform/ui/MenuTick'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
+
+/** In a row: what is moving in green, what is shelved in an outline, the rest plain. */
+const ROW_LOOK: Record<TaskStatus, string> = {
+  todo: 'bg-hover text-muted',
+  in_progress: 'bg-go-bg font-medium text-go-t',
+  backlog: 'border border-line-strong text-muted',
+  done: 'bg-hover text-muted',
+  cancelled: 'bg-hover text-muted line-through',
+}
 
 /**
- * The status, changed where it is shown. A pick writes at once, so there is no Save and nothing
- * for the pane's leave guard to keep.
+ * The status, changed where it is shown, in the pane and in a row of the tree: the same menu. A pick
+ * writes at once.
  */
 export function StatusPicker({
   status,
   onPick,
+  of,
+  look = 'field',
 }: {
   status: TaskStatus
   onPick: (next: TaskStatus) => void
+  /** Whose it is, in a list of them: the name says so. */
+  of?: string
+  look?: 'field' | 'row'
 }) {
-  const [open, setOpen] = useState(false)
+  const row = look === 'row'
   return (
-    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+    // Not modal: the page behind keeps its scroll bar, so nothing on it moves.
+    <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         // The name carries the current value: this one button both shows and changes it.
-        aria-label={`Status: ${STATUS_LABEL[status]}`}
-        className="-mx-1.5 flex h-8 items-center gap-2 rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:tap"
+        aria-label={`Status${of ? ` of “${of}”` : ''}: ${STATUS_LABEL[status]}`}
+        // A row is one tab stop; its keys change the status too.
+        {...(row ? { tabIndex: -1, title: 'Change status' } : {})}
+        onPointerDown={(e) => {
+          // Shift with a press is the row's, which it picks.
+          if (row && e.shiftKey) e.preventDefault()
+        }}
+        className={
+          row
+            ? `inline-flex h-5 items-center gap-1 rounded-control pr-1 pl-2 text-meta whitespace-nowrap hover:shadow-[inset_0_0_0_1px_var(--color-line-strong)] data-[state=open]:shadow-[inset_0_0_0_1px_var(--color-line-strong)] ${ROW_LOOK[status]}`
+            : '-mx-1.5 flex h-8 items-center gap-2 rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:tap'
+        }
       >
-        <span aria-hidden="true" className="flex">
-          <StatusMark status={status} />
-        </span>
         {STATUS_LABEL[status]}
-        <ExpandIcon size={16} className="h-3 w-3 text-muted" />
+        <ExpandIcon size={12} aria-hidden="true" className="shrink-0 text-muted" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={4} className={MENU_SURFACE}>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={4}
+          className={MENU_SURFACE}
+          // Drawn elsewhere, its clicks still reach the row it belongs to, which would open.
+          onClick={(e) => e.stopPropagation()}
+        >
           {TASK_STATUSES.map((s) => (
             <DropdownMenu.Item
               key={s}
@@ -46,7 +73,7 @@ export function StatusPicker({
                 <StatusMark status={s} />
               </span>
               {STATUS_LABEL[s]}
-              {s === status && <span className="ml-auto text-meta text-muted">Current</span>}
+              {s === status && <MenuTick />}
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>

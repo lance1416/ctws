@@ -6,6 +6,7 @@ import {
   projectActivityAt,
   registerFreshUser,
   WEB,
+  taskMore,
 } from './helpers'
 import { PHONE, undersized } from './targets'
 
@@ -284,24 +285,22 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
       () => page.getByRole('button', { name: 'Add reading' }).click(),
     ],
     [
-      'a task edited in the sheet',
+      'a task’s day in the sheet',
       `/projects/${a.jh}?inspect=task:${a.amazon}`,
-      () => sheet.getByRole('button', { name: 'Edit', exact: true }).click(),
+      () => sheet.getByRole('button', { name: /^Due:/ }).click(),
     ],
     [
       'Move to…',
       `/projects/${a.jh}?inspect=task:${a.amazon}`,
       async () => {
-        await sheet.getByRole('button', { name: 'Edit', exact: true }).click()
-        await sheet.getByRole('button', { name: /Move to…/ }).click()
+        await taskMore(page, 'Move to…')
       },
     ],
     [
       'Move to…’s second step',
       `/projects/${a.jh}?inspect=task:${a.amazon}`,
       async () => {
-        await sheet.getByRole('button', { name: 'Edit', exact: true }).click()
-        await sheet.getByRole('button', { name: /Move to…/ }).click()
+        await taskMore(page, 'Move to…')
         await page.getByRole('button', { name: 'Inside “Job hunt”' }).click()
       },
     ],

@@ -313,7 +313,7 @@ test.describe('coming back from a resource', () => {
         url: `${baseURL}/${name.split(' ')[0]}`,
         name,
       })
-    await openTaskPane(page, p, 'Prepare the system design round', false)
+    await openTaskPane(page, p, 'Prepare the system design round')
 
     await goAndComeBack(page, 'System design prep')
     const note = page.locator('[data-back-from-note]')
@@ -348,7 +348,7 @@ test.describe('coming back from a resource', () => {
       url: `${baseURL}/letter`,
       name: 'Cover letter',
     })
-    await openTaskPane(page, p, 'Write the cover letter', false)
+    await openTaskPane(page, p, 'Write the cover letter')
     await goAndComeBack(page, 'Cover letter')
     await page.goto('/')
     const card = page.locator('[data-back-from]')

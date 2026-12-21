@@ -7,6 +7,7 @@ import {
   openDetail,
   openProject,
   registerFreshUser,
+  openRow,
 } from './helpers'
 
 /**
@@ -138,9 +139,7 @@ test('a pinned resource is a chip with its digit, and the digit opens it', async
   await expect(pinned.locator('[data-pinned]')).toHaveText(['CV master1', '#122'])
 })
 
-test('the tree is a panel spanning two columns and the detail is the third, at 1440', async ({
-  page,
-}) => {
+test('a task opens over the tree, which does not move, at 1440', async ({ page }) => {
   await registerFreshUser(page)
   await page.setViewportSize(WIDE)
   const pid = await makeProject(page, '三栏')
@@ -164,21 +163,17 @@ test('the tree is a panel spanning two columns and the detail is the third, at 1
 
   const paneBox = (await dialog.boundingBox())!
   const openBox = (await treePanel.boundingBox())!
-  // Beside, not under -- and the tree panel really gave up the width rather than being covered.
-  expect(openBox.x + openBox.width).toBeLessThanOrEqual(paneBox.x + 1)
-  // The detail is the inspector's width (400) and the tree keeps the rest: the
-  // ratio, not merely "wider than". A grid that gave the detail half the content area, or a sliver
-  // of it, fails here while passing "it is to the left".
+  // Over the page: the tree is where it was and as wide as it was, to the pixel.
+  expect(openBox).toEqual(closedBox)
+  expect(openBox.x + openBox.width).toBeGreaterThan(paneBox.x)
   expect(Math.round(paneBox.width)).toBe(400)
-  const ratio = openBox.width / paneBox.width
-  expect(ratio, `tree ${openBox.width} : detail ${paneBox.width}`).toBeGreaterThan(1.6)
-  expect(ratio, `tree ${openBox.width} : detail ${paneBox.width}`).toBeLessThan(2.4)
+  // The row it was opened from says so.
+  await expect(page.locator('li[aria-current]')).toContainText('被打开的任务')
 
-  // It coexists: the tree is still operable, and clicking another row loads it into the same
-  // column with no closing step in between.
-  await page.getByRole('listitem').filter({ hasText: '旁边的任务' }).click()
-  // Reading mode, so the task's name is the pane's heading rather than the value of an input.
-  await expect(dialog.locator('[data-detail-title]')).toHaveText('旁边的任务')
+  // The tree is still operable, and clicking another row loads it into the same pane with no
+  // closing step in between.
+  await openRow(page, '旁边的任务')
+  await expect(dialog.locator('[data-detail-title]')).toHaveValue('旁边的任务')
   // ...and the detail is a sheet laid over the page -- the `float` surface -- while the tree's
   // section is no box at all, so the one thing that floats is the one thing that looks it.
   const [paneBg, panelBg, float] = await Promise.all([
@@ -242,9 +237,7 @@ test('the detail traps the keyboard at 1024 and does not at 1440', async ({ page
   expect(await escapes(), 'Tab leaves the column').toBe(true)
   // Leaving it with Tab is not dismissing it, and Escape still closes it onto the row it came from.
   await expect(dialog).toBeVisible()
-  // Pressed from inside the pane. In reading mode the control to press it on is Edit ('exact'
-  // because "Keep editing" contains it); what is pinned is that Escape from inside still closes.
-  await dialog.getByRole('button', { name: 'Edit', exact: true }).press('Escape')
+  await dialog.getByRole('button', { name: 'More', exact: true }).press('Escape')
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Task: 开着的任务', exact: true })).toBeFocused()
 })

@@ -38,6 +38,7 @@ import {
   Ellipsis,
   ExternalLink,
   FileCode,
+  Expand,
   FileText,
   Flag,
   Folder,
@@ -162,6 +163,7 @@ export const CloseIcon = X
 export const EditIcon = Pencil
 export const OpenFullIcon = PanelRight
 export const ExpandIcon = ChevronDown
+export const FullScreenIcon = Expand
 export const CollapseIcon = ChevronRight
 /** One step back or on: a month, a year. */
 export const BackIcon = ChevronLeft

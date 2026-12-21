@@ -1,5 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, editorText, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
+import {
+  apiPost,
+  editorText,
+  makeProject,
+  makeTask,
+  registerFreshUser,
+  WEB,
+  openRow,
+  taskNotes,
+} from './helpers'
 
 /**
  * Vim's keys in the editor: off unless the account turns them on; then every editor on a desk
@@ -116,9 +125,9 @@ test('on: Esc in INSERT stays in full screen and in the task’s pane; in NORMAL
   const pid = await makeProject(page, 'P')
   await makeTask(page, pid, '读一下', { notes: 'Words' })
   await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: '读一下' }).first().click()
+  await openRow(page, '读一下')
   const pane = page.getByRole('dialog', { name: 'Task details' })
-  await pane.getByRole('button', { name: 'Edit', exact: true }).click()
+  await taskNotes(page)
   await page.getByRole('button', { name: 'Full screen' }).click()
   const layer = page.getByRole('dialog', { name: '读一下' })
   await expect(layer.locator('[data-markdown-editor] .cm-content')).toBeVisible()
@@ -132,11 +141,12 @@ test('on: Esc in INSERT stays in full screen and in the task’s pane; in NORMAL
   await page.keyboard.press('Escape')
   await expect(layer).toHaveCount(0)
 
-  // In the pane's own notes: the first Esc is vim's, the second the pane's.
+  // In the pane's own notes: the first Esc is vim's, the second leaves them, the third the pane.
   await page.getByRole('textbox', { name: 'Notes', exact: true }).click()
   await page.keyboard.press('i')
   await page.keyboard.press('Escape')
   await expect(mode(page)).toContainText('NORMAL')
+  await page.keyboard.press('Escape')
   await expect(pane).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(pane).toHaveCount(0)

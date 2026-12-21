@@ -1,15 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  editDetail,
   makeProject,
   makeTask,
   openProject,
-  patchAnswered,
   registerFreshUser,
   sidewaysScroll,
   navLink,
   editorText,
   apiPost,
+  openRow,
+  taskNotes,
+  serverTask,
 } from './helpers'
 
 /**
@@ -21,23 +22,26 @@ import {
  * markdown renderer settle the schema, these settle the page.
  */
 
-/** Registers, makes a project with one noted task, and opens that task's detail in reading mode. */
-async function seedNote(page: Page, notes: string, title = '读一下') {
+/** Registers, makes someone with a note, and opens their page, which draws it to be read. */
+async function seedNote(page: Page, note: string) {
   await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, title, { notes })
-  await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: title }).first().click()
-  // The pane beside the tree; on a phone, the sheet over the page.
-  await expect(
-    page
-      .getByRole('dialog', { name: 'Task details' })
-      .or(page.getByRole('complementary', { name: 'Inspector' })),
-  ).toBeVisible()
-  return pid
+  const person = await apiPost<{ id: string }>(page, '/people', { name: '读一下', note })
+  await page.goto(`/people/${person.id}`)
+  await expect(page.getByRole('heading', { level: 1, name: '读一下' })).toBeVisible()
 }
 
-const notesBlock = (page: Page) => page.locator('[data-detail-notes]')
+const notesBlock = (page: Page) => page.locator('[data-note-md]')
+
+/** Registers, makes a project with one noted task, and opens that task, its notes ready to write in. */
+async function seedTaskNotes(page: Page, notes: string) {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  await makeTask(page, pid, '读一下', { notes })
+  await page.goto(`/projects/${pid}`)
+  await openRow(page, '读一下')
+  await taskNotes(page)
+  return pid
+}
 
 // ------------------------------------------------------------------------------ what renders
 
@@ -187,12 +191,11 @@ test('a note cannot smuggle a script, a handler, a javascript: link or an iframe
   })
   await seedNote(page, INJECTIONS.join('\n\n'))
   const notes = notesBlock(page)
-  await expect(notes).toBeVisible()
   // Wait for the pipeline. Until the Markdown chunk arrives, `NoteBody`'s fallback is the
   // note's own characters as plain text -- which contains no script, no handler and no iframe
   // either, so every assertion below is already true on that frame, before anything has been
   // sanitised. This wrapper is `NoteMarkdown`'s own: it exists only once the pipeline has run.
-  await expect(notes.locator('[data-note-md]')).toBeVisible()
+  await expect(notes).toBeVisible()
 
   // Nothing executed, and nothing that could execute is in the tree.
   expect(await page.evaluate(() => (window as unknown as { __xss?: string }).__xss)).toBeUndefined()
@@ -403,8 +406,7 @@ test("KaTeX's stylesheet ships only woff2, like the app's own two faces", async 
 const writingSource = (page: Page) => page.getByRole('textbox', { name: 'Writing' })
 
 test('the full-screen writing mode round-trips the source unchanged', async ({ page }) => {
-  const pid = await seedNote(page, '第一行\n\n第二段')
-  await editDetail(page)
+  const pid = await seedTaskNotes(page, '第一行\n\n第二段')
   // The pane holds the note as it is stored.
   await expect
     .poll(() => editorText(page.getByRole('textbox', { name: 'Notes', exact: true })))
@@ -425,64 +427,34 @@ test('the full-screen writing mode round-trips the source unchanged', async ({ p
   await page.getByRole('button', { name: 'Leave full screen' }).click()
   await expect(writingSource(page)).toHaveCount(0)
 
-  const saved = patchAnswered(page, 'tasks/')
-  await page.getByRole('button', { name: 'Save' }).click()
-  expect((await saved).status()).toBe(200)
-
   // The source is what the server kept, never the rendered HTML.
-  await page.goto(`/projects/${pid}`)
-  const stored = (await (await page.request.get(`/api/v1/tasks?projectId=${pid}`)).json()) as {
-    tasks: { notes: string | null }[]
-  }
-  expect(stored.tasks[0]?.notes).toBe(written)
+  await expect.poll(async () => (await serverTask(page, pid, '读一下')).notes).toBe(written)
 })
 
-test('the unsaved-edit guard fires from the writing mode, and the question is visible', async ({
-  page,
-}) => {
-  const pid = await seedNote(page, '原文')
-  /**
-   * A same-document history entry first, by the app's own links. `seedNote` arrives with
-   * `page.goto`, and going back across a document boundary is a navigation React Router never sees;
-   * only `beforeunload` could stop it, and this app deliberately has none (a native prompt would
-   * block the automation it is tested with).
-   */
+test('Back out of the writing mode leaves it, and what was written is saved', async ({ page }) => {
+  const pid = await seedTaskNotes(page, '原文')
+  // Opened again by the app's own links, so Back stays inside it.
   await page.keyboard.press('Escape')
   await navLink(page, 'Projects').click()
   await openProject(page, 'P')
-  await page.getByRole('listitem').filter({ hasText: '读一下' }).first().click()
-  await editDetail(page)
+  await openRow(page, '读一下')
+  await taskNotes(page)
   await page.getByRole('button', { name: 'Full screen' }).click()
   await writingSource(page).click()
   await page.keyboard.press('End')
   await page.keyboard.type('，又写了一段')
-
-  // The browser's back button is the one way out of a layer that covers the whole window.
   await page.goBack()
-  // Still here, and the layer stood down so the question is where the answer has to be given.
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}(\\?|$)`))
-  await expect(writingSource(page)).toHaveCount(0)
-  await expect(page.getByRole('dialog', { name: 'Task details' })).toContainText(
-    'You have unsaved changes. Leaving will discard them',
-  )
-  await page.getByRole('button', { name: 'Keep editing' }).click()
-  // The typing survived the question.
-  await expect
-    .poll(() => editorText(page.getByRole('textbox', { name: 'Notes', exact: true })))
-    .toBe('原文，又写了一段')
-  // And Discard really does leave, which is what makes the question a question. Opening the task
-  // was a step in the history of its own, so Back leaves the task's sheet, onto its project.
-  await page.goBack()
-  await page.getByRole('button', { name: 'Discard changes' }).click()
   await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
-  await expect(page.getByRole('dialog', { name: 'Task details' })).toHaveCount(0)
+  await expect(writingSource(page)).toHaveCount(0)
+  await expect
+    .poll(async () => (await serverTask(page, pid, '读一下')).notes)
+    .toBe('原文，又写了一段')
 })
 
 test('full screen: the outline when there are headings, Ctrl F, and Esc leaves', async ({
   page,
 }) => {
-  await seedNote(page, 'No headings here.')
-  await editDetail(page)
+  await seedTaskNotes(page, 'No headings here.')
   await page.getByRole('button', { name: 'Full screen' }).click()
   const layer = page.getByRole('dialog', { name: '读一下' })
   // No headings, no outline: the text alone, in the middle.
@@ -522,8 +494,7 @@ test('full screen: the outline when there are headings, Ctrl F, and Esc leaves',
 })
 
 test('the writing mode stands the single-key shortcuts down', async ({ page }) => {
-  await seedNote(page, '原文')
-  await editDetail(page)
+  await seedTaskNotes(page, '原文')
   await page.getByRole('button', { name: 'Full screen' }).click()
   await writingSource(page).fill('')
   await writingSource(page).press('/')
@@ -554,24 +525,13 @@ test('a note full of wide things still has no horizontal scroll at 375', async (
     ].join('\n'),
   )
   await expect(notesBlock(page).locator('[data-note-diagram="ready"] svg')).toBeVisible()
-  const reading = await sidewaysScroll(page)
-  expect(reading).toEqual({ doc: 0, body: 0 })
-
-  await editDetail(page)
-  await page.getByRole('button', { name: 'Full screen' }).click()
-  await expect(writingSource(page)).toBeVisible()
-  const writing = await sidewaysScroll(page)
-  expect(writing).toEqual({ doc: 0, body: 0 })
+  expect(await sidewaysScroll(page)).toEqual({ doc: 0, body: 0 })
 })
 
-test('a task’s notes read at the size they are written, and a mixed list keeps its bullets', async ({
+test('a note reads at the size it is written, and a mixed list keeps its bullets', async ({
   page,
 }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  await makeTask(page, pid, 'Mixed', { notes: '- plain\n- [ ] to do\n- [x] did\n\nA line.' })
-  await page.goto(`/projects/${pid}`)
-  await page.locator('li').filter({ hasText: 'Mixed' }).first().click()
+  await seedNote(page, '- plain\n- [ ] to do\n- [x] did\n\nA line.')
   const items = notesBlock(page).locator('li')
   await expect(items).toHaveCount(3)
   const bullet = (n: number) => items.nth(n).evaluate((el) => getComputedStyle(el).listStyleType)

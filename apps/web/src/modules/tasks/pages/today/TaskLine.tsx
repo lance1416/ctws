@@ -6,7 +6,7 @@ import { DoneIcon, FlagIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
 import { ProgressSquare } from '../../components/ProgressSquare'
 import { StatusButton } from '../../components/StatusControls'
-import { SavedMark, WaitingBadge } from '../../components/TaskRowParts'
+import { WaitingBadge } from '../../components/TaskRowParts'
 import { blockedLabel } from '../../logic/blockedLabel'
 import { isFinished, type StatusMove, toggleDoneTarget } from '../../logic/status'
 import { RepeatMark } from '../../components/RepeatEditor'
@@ -94,7 +94,6 @@ export function TaskLine({
   task: t,
   today,
   timeZone,
-  saved,
   rowRef,
   onOpen,
   onKeyDown,
@@ -104,7 +103,6 @@ export function TaskLine({
   task: TodayTaskResponse
   today: string
   timeZone: string
-  saved: boolean
   /** The title button's ref: the row's focus carrier. */
   rowRef: (el: HTMLElement | null) => () => void
   onOpen: () => void
@@ -150,7 +148,6 @@ export function TaskLine({
                 <RepeatMark repeat={t.repeat} today={today} />
               </span>
             )}
-            {saved && <SavedMark />}
             {blocked && <span className="sr-only">, {blocked}</span>}
           </button>
         }

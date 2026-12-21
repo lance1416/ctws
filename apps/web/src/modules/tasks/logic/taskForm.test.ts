@@ -1,14 +1,12 @@
-import { createTaskBody, taskFields, updateTaskBody } from '@ctws/contracts'
+import { createTaskBody } from '@ctws/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { describe, expect, it } from 'vitest'
-import { createTaskForm, detailTaskForm, PATCH_KEYS, titleProblem } from './taskForm'
+import { createTaskForm, titleProblem } from './taskForm'
 
 // Asserted through the `zodResolver` the forms pass to `useForm`, against the contract's rules.
 const CONTEXT = { fields: {}, shouldUseNativeValidation: false }
 const resolveCreate = (values: unknown) =>
   zodResolver(createTaskForm)(values as never, undefined, CONTEXT as never)
-const resolveDetail = (values: unknown) =>
-  zodResolver(detailTaskForm)(values as never, undefined, CONTEXT as never)
 
 const PROJECT = '018f7b2c-0000-7000-8000-000000000001'
 const draft = (over: Record<string, unknown> = {}) => ({
@@ -25,15 +23,6 @@ const draft = (over: Record<string, unknown> = {}) => ({
 describe('the create form validates with the create CONTRACT', () => {
   it('is the contract object itself, so the two cannot drift', () => {
     expect(createTaskForm).toBe(createTaskBody)
-  })
-
-  it("makes the detail form the task's own fields plus where it may move to", () => {
-    expect(Object.keys(detailTaskForm.shape).sort()).toEqual(
-      [...Object.keys(taskFields), 'projectId', 'parentId'].sort(),
-    )
-    for (const key of PATCH_KEYS) expect(Object.keys(updateTaskBody.shape)).toContain(key)
-    expect(PATCH_KEYS).not.toContain('projectId')
-    expect(PATCH_KEYS).not.toContain('parentId')
   })
 
   it('accepts a draft the contract accepts, and hands back the schema’s parsed values', async () => {
@@ -78,35 +67,5 @@ describe('the create form validates with the create CONTRACT', () => {
     const out = await resolveCreate({ ...draft(), rank: 'a0' })
     expect(out.values).toEqual({})
     expect(Object.keys(out.errors).length).toBeGreaterThan(0)
-  })
-})
-
-describe('the detail form validates with the UPDATE contract', () => {
-  it('accepts a PATCH naming only some fields, because the contract is partial', async () => {
-    const out = await resolveDetail({ projectId: PROJECT, title: '写方案 v2' })
-    expect(out.errors).toEqual({})
-    expect(out.values).toEqual({ projectId: PROJECT, title: '写方案 v2' })
-  })
-
-  it('still refuses an empty title when the title IS named', async () => {
-    const out = await resolveDetail({ projectId: PROJECT, title: '  ', notes: null })
-    expect(out.errors.title?.type).toBe('too_small')
-    expect(out.values).toEqual({})
-  })
-
-  it('takes null for the two dates and the notes, which is how a PATCH clears them', async () => {
-    const out = await resolveDetail({
-      projectId: PROJECT,
-      scheduledOn: null,
-      dueAt: null,
-      notes: null,
-    })
-    expect(out.errors).toEqual({})
-    expect(out.values).toEqual({ projectId: PROJECT, scheduledOn: null, dueAt: null, notes: null })
-  })
-
-  it('refuses a project that is not an id', async () => {
-    const out = await resolveDetail({ projectId: 'inbox', title: '写方案' })
-    expect(out.errors.projectId).toBeTruthy()
   })
 })

@@ -53,7 +53,15 @@ type CallOptions = {
   signal?: AbortSignal | undefined
   /** A file sent as the body, as it is: a photo. */
   file?: Blob
+  /**
+   * Outlives the page, closed or reloaded before it is answered. A body too large for that goes as
+   * any other: it is lost if the page goes first.
+   */
+  keepalive?: boolean | undefined
 }
+
+/** A browser refuses a keepalive body over 64 KiB; a little is left for others on their way. */
+const KEEPALIVE_MOST = 60 * 1024
 
 /**
  * Calls one endpoint of the table: the path is built from its params and query, the body is sent
@@ -98,10 +106,14 @@ async function send<E extends Endpoint>(
   const file = options?.file
   if (file) headers.set('content-type', file.type || 'application/octet-stream')
 
+  const sent = body === undefined ? undefined : JSON.stringify(body)
+  const keepalive = options?.keepalive === true && new Blob([sent ?? '']).size <= KEEPALIVE_MOST
+
   const res = await fetch(`${API_BASE}${href(endpoint, params, query)}`, {
     method: endpoint.method,
     headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : file ? { body: file } : {}),
+    ...(sent !== undefined ? { body: sent } : file ? { body: file } : {}),
+    ...(keepalive ? { keepalive } : {}),
     ...(options?.signal ? { signal: options.signal } : {}),
   })
 

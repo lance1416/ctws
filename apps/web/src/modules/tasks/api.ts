@@ -39,6 +39,9 @@ export const taskKeys = {
   dependencies: (id: TaskId) => ['tasks', 'dependencies', id] as const,
 }
 
+/** What a write from the pane waits to see refetched: any edit can move a task between lists. */
+export const WRITE_AWAITS = [taskKeys.all]
+
 /** The list and its rollups share one cache entry, so the numbers always match the rows. */
 export type ProjectTasks = ResponseOf<typeof api.tasks.board>
 
@@ -147,8 +150,13 @@ export function relateTask(id: TaskId, to: { type: ObjectType; id: string }): Pr
   return call(api.relations.create, { body: { from: { type: 'task', id }, to } })
 }
 
-export function patchTask(id: TaskId, body: UpdateTaskBody): Promise<TaskResponse> {
-  return call(api.tasks.update, { params: { id }, body })
+/** `outlive`: sent as the page goes, and not dropped with it. */
+export function patchTask(
+  id: TaskId,
+  body: UpdateTaskBody,
+  { outlive = false }: { outlive?: boolean } = {},
+): Promise<TaskResponse> {
+  return call(api.tasks.update, { params: { id }, body }, { keepalive: outlive })
 }
 
 /** A move is a PATCH that names where the task lands; the server keeps the tree whole. */

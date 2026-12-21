@@ -149,15 +149,13 @@ async function mixedProject(page: Page, name: string): Promise<string> {
 }
 
 /**
- * A real long title is whole within two lines at 1440, with the detail closed (Linked beside the tree) and
- * open (the detail the third column, Linked under the tree): the title has most of the row either
- * way, and the other columns never take more than their own width.
- *
- * Asserted at both panel widths, from the same page, with the window never changing: the closed
- * panel is 1118px and the open one 734px, and a guard that only checked the easy one would pass
- * on a layout that fails the narrow one.
+ * A real long title is whole within two lines: in a wide window, whether a task is open over the
+ * list or not, and in a narrow one, where the other columns fold before the title gives way. A
+ * guard that only checked the easy one would pass on a layout that fails the other.
  */
-test('a real long title is whole in two lines at 1440, detail open or closed', async ({ page }) => {
+test('a real long title is whole in two lines, in a wide window and a narrow one', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await registerFreshUser(page)
   const pid = await mixedProject(page, '长标题')
@@ -169,27 +167,33 @@ test('a real long title is whole in two lines at 1440, detail open or closed', a
   const closed = await firstRow(page)
   expect(closed.needs, 'the title really is a long one').toBeGreaterThan(500)
   expect(closed.cut, 'the whole title shows').toBe(false)
-  // With the detail closed, Linked sits beside the tree: the title keeps the larger share.
+  // Beside five columns the title still has the largest share.
   expect(
     closed.cell / closed.list,
     `title cell ${closed.cell}px of ${closed.list}px`,
-  ).toBeGreaterThan(0.45)
+  ).toBeGreaterThan(0.4)
 
-  // Open the pane from another row, so the row being measured is not the one that is selected.
-  await page.locator('[data-task-tree] li[data-depth]').nth(1).click()
+  // The pane opens over the list: no title is cut any differently for it.
+  await page.locator('[data-task-tree] [data-row-title]').nth(1).click()
   await expect(page.getByRole('dialog')).toBeVisible()
-  const open = await firstRow(page)
-  expect(await page.evaluate(() => window.innerWidth), 'the window did not change').toBe(1440)
-  expect(open.list, `list with the detail open: ${open.list}px`).toBeLessThan(800)
-  // The columns fold by the tree's own width: under 900 the stage goes (the inspector has it), so
-  // the title gives up less than the list does.
+  expect(await firstRow(page)).toEqual(closed)
+  await page.keyboard.press('Escape')
+
+  // A narrower window: the columns fold by the tree's own width, so the title gives up less than
+  // the list does.
+  await page.setViewportSize({ width: 1024, height: 1000 })
   await expect(page.locator('[data-task-tree] [data-row-stage]').first()).toBeHidden()
-  expect(closed.cell - open.cell, 'the title gives up less than the list').toBeLessThan(
-    closed.list - open.list,
+  const narrow = await firstRow(page)
+  expect(narrow.list, `list at 1024: ${narrow.list}px`).toBeLessThan(800)
+  expect(closed.cell - narrow.cell, 'the title gives up less than the list').toBeLessThan(
+    closed.list - narrow.list,
   )
-  expect(open.cell / open.list, `title cell ${open.cell}px of ${open.list}px`).toBeGreaterThan(0.35)
-  expect(open.lines, 'two lines at most').toBeLessThanOrEqual(2)
-  expect(open.cut, 'the whole title shows').toBe(false)
+  expect(
+    narrow.cell / narrow.list,
+    `title cell ${narrow.cell}px of ${narrow.list}px`,
+  ).toBeGreaterThan(0.35)
+  expect(narrow.lines, 'two lines at most').toBeLessThanOrEqual(2)
+  expect(narrow.cut, 'the whole title shows').toBe(false)
 })
 
 /**

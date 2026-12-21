@@ -12,7 +12,6 @@ import { useTimeZone } from '../../../shell/auth'
 import {
   INDENT_PX,
   OrganisationMark,
-  SavedMark,
   TREE_COL,
   TREE_ROW,
   WaitingBadge,
@@ -20,11 +19,12 @@ import {
 } from './TaskRowParts'
 import { Grip } from '../../../platform/ui/Grip'
 import { StageLabel } from '../../../platform/ui/StageLabel'
-import { STATUS_LABEL } from '../../../platform/ui/StatusMark'
 import { ProgressSquare } from './ProgressSquare'
 import { RepeatMark } from './RepeatEditor'
 import { useFresh } from '../logic/freshNext'
 import { StartButton, StatusButton } from './StatusControls'
+import { StatusPicker } from './StatusPicker'
+import { PlannedDay } from './PlannedDay'
 import { useNow } from '../../../platform/time/useNow'
 
 type Props = {
@@ -44,10 +44,10 @@ type Props = {
   /** The organisations it is linked to: a mark after its name says which. */
   organisations: readonly { id: string; title: string }[] | undefined
   /**
-   * `saved` is true for a moment after a save from the pane: the row says it worked. `tabStop` is
-   * the roving tabindex: one row carries it, so the tree is one tab stop and Tab leaves it.
+   * `open` is the row whose task is in the pane. `tabStop` is the roving tabindex: one row carries
+   * it, so the tree is one tab stop and Tab leaves it.
    */
-  state: { saved: boolean; selected: boolean; tabStop: boolean }
+  state: { open: boolean; selected: boolean; tabStop: boolean }
   /** The handle's ref: the row's focus carrier, which the tree moves focus to. */
   handleRef: (el: HTMLElement | null) => () => void
   on: RowActions
@@ -68,7 +68,8 @@ type RowActions = {
 
 /**
  * One row of the tree: the name, behind its fold and its status (a leaf) or its progress square (a
- * parent); the stage; a parent's progress; the deadline.
+ * parent); a leaf's status, to be changed there; the stage; a parent's progress; the planned day and the
+ * deadline.
  */
 export function TaskRow({
   row,
@@ -79,7 +80,7 @@ export function TaskRow({
   stage,
   blockedBy,
   organisations,
-  state: { saved, selected, tabStop },
+  state: { open, selected, tabStop },
   handleRef,
   on,
 }: Props) {
@@ -98,6 +99,8 @@ export function TaskRow({
   const now = useNow()
   const today = ymd(now, timeZone)
   const due = treeDue({ dueAt, status, waiting: blocked !== null }, today, timeZone)
+  // A parent's plan is its children's, and a finished task has nothing planned.
+  const planned = !counts && !settled ? (task?.scheduledOn ?? null) : null
   // The inbox's rows say their age while no date says more.
   const age =
     aged && !dueAt && !task?.scheduledOn && task
@@ -109,11 +112,13 @@ export function TaskRow({
       ref={setNodeRef}
       role="listitem"
       data-depth={row.depth}
+      aria-current={open || undefined}
       // A click on the row opens the detail; the fold, the handle and the controls are buttons
       // with their own jobs. A drag starts on the handle, so it never reaches here as a click.
       onClick={(e) => {
-        if (!opensOnClick(e)) return
-        // Shift picks rows instead of opening one.
+        // Shift picks rows instead of opening one: on the status too, which is the row's middle.
+        const onStatus = e.target instanceof Element && e.target.closest('[data-row-status]')
+        if (!opensOnClick(e) && !(e.shiftKey && onStatus)) return
         if (e.shiftKey) {
           e.preventDefault()
           on.toggleSelected()
@@ -133,6 +138,9 @@ export function TaskRow({
         // A selected row wears the select layer plus an ink edge: a layer alone would be hard to
         // tell from whatever the pointer happens to be over.
         selected ? 'bg-select shadow-[inset_2px_0_0_0_var(--color-ink)]' : ''
+      } ${
+        // The one in the pane, which floats over the list: which row it is stays in sight.
+        open ? 'bg-select shadow-[inset_3px_0_0_0_var(--color-task)]' : ''
       } ${fresh ? 'bg-select transition-colors duration-500' : ''}`}
       data-fresh={fresh || undefined}
     >
@@ -157,7 +165,7 @@ export function TaskRow({
 
       <span
         data-row-cell
-        className="flex min-w-0 items-start gap-1.5"
+        className="relative flex min-w-0 items-start gap-1.5"
         style={{ paddingLeft: (row.depth - 1) * INDENT_PX }}
       >
         {/* Gated on hasChildren, not on collapsed: a stale collapsed id for a row that has since
@@ -206,9 +214,18 @@ export function TaskRow({
               </span>
             )}
           </span>
-          {due && (
-            <span className={TREE_COL.dueUnder}>
-              <DueLabel due={due} under />
+          {(planned || due) && (
+            <span className={`${TREE_COL.under} ${planned ? '' : TREE_COL.dueUnder}`}>
+              {planned && (
+                <span className={TREE_COL.plannedUnder}>
+                  <PlannedDay day={planned} today={today} />
+                </span>
+              )}
+              {due && (
+                <span className={TREE_COL.dueUnder}>
+                  <DueLabel due={due} under />
+                </span>
+              )}
             </span>
           )}
         </span>
@@ -217,15 +234,63 @@ export function TaskRow({
             <OrganisationMark names={organisations.map((o) => o.title)} />
           </span>
         )}
-        {saved && <SavedMark />}
         {/* The select layer is drawn; this says it. A list item cannot carry aria-selected. */}
         {selected && <span className="sr-only">Selected</span>}
         {blocked && <span className="sr-only">, {blocked}</span>}
+        {/* The row's own small actions, at the end of its name: over the days they took the clicks
+            meant for one. Out of the flow, so a row is as tall and a title as wide without them;
+            their ground covers what they lie on. Where nothing hovers they are always there, and the
+            title keeps clear. */}
+        <span
+          data-row-acts
+          className="absolute -top-1.5 right-0 flex h-8 items-center bg-panel opacity-0 shadow-[inset_0_0_0_100vmax_var(--color-hover)] group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:-my-1.5 [@media(hover:none)]:ml-auto [@media(hover:none)]:bg-transparent [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none"
+        >
+          {on.moveTo && (
+            // The pointer's way; the keyboard moves it from the inspector's edit, as any task.
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`Move “${title}” to…`}
+              onClick={on.moveTo}
+              className="h-7 shrink-0 rounded-control px-2 text-meta text-muted hover:bg-hover hover:text-ink"
+            >
+              Move to…
+            </button>
+          )}
+          {/* A parent takes its status from its subtasks: there is nothing to start. */}
+          {!counts && (
+            <StartButton
+              status={status}
+              title={title}
+              onClick={() => on.setStatus(toggleStartTarget(status))}
+            />
+          )}
+          {/* The pointer's way to add a subtask; the keyboard has Alt+Enter. A repeating task holds
+              none. */}
+          {!task?.repeat && (
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={`Add a subtask to “${title}”`}
+              onClick={on.addChild}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:text-ink"
+            >
+              <NewIcon size={16} />
+            </button>
+          )}
+        </span>
       </span>
 
       <span data-row-status className={`min-w-0 ${TREE_COL.status}`}>
         {/* A parent's state is its square; a leaf says its own, To do as well. */}
-        {!counts && <StatusWord status={status} />}
+        {!counts && (
+          <StatusPicker
+            status={status}
+            of={title}
+            look="row"
+            onPick={(next) => on.setStatus(next)}
+          />
+        )}
       </span>
 
       <span data-row-stage className={`min-w-0 ${TREE_COL.stage}`}>
@@ -254,6 +319,10 @@ export function TaskRow({
         )}
       </span>
 
+      <span data-row-planned-cell className={`h-5 min-w-0 items-center ${TREE_COL.planned}`}>
+        {planned && <PlannedDay day={planned} today={today} />}
+      </span>
+
       <span data-row-due-cell className={`min-w-0 ${TREE_COL.due}`}>
         {due ? (
           <DueLabel due={due} />
@@ -263,49 +332,6 @@ export function TaskRow({
               {age}
             </span>
           )
-        )}
-      </span>
-
-      {/* The hover controls sit left of the due day, over the progress a leaf has none of, on the
-          hovered row's ground: over the day itself, a click meant for it started the task. In a
-          tree too narrow for the column they sit at the row's end. A pixel short of the row above and
-          below, clear of its lines. Without hover they always show. */}
-      <span
-        data-row-acts
-        className="absolute top-px right-2 [@media(hover:hover)]:@[520px]/tree:right-26 [@media(hover:hover)]:@[700px]/tree:right-30 flex h-8.5 items-center justify-end bg-panel opacity-0 shadow-[inset_0_0_0_100vmax_var(--color-hover)] group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
-      >
-        {on.moveTo && (
-          // The pointer's way; the keyboard moves it from the inspector's edit, as any task.
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={`Move “${title}” to…`}
-            onClick={on.moveTo}
-            className="h-7 shrink-0 rounded-control px-2 text-meta text-muted hover:bg-hover hover:text-ink"
-          >
-            Move to…
-          </button>
-        )}
-        {/* A parent takes its status from its subtasks: there is nothing to start. */}
-        {!counts && (
-          <StartButton
-            status={status}
-            title={title}
-            onClick={() => on.setStatus(toggleStartTarget(status))}
-          />
-        )}
-        {/* The pointer's way to add a subtask; the keyboard has Alt+Enter. A repeating task holds
-            none. */}
-        {!task?.repeat && (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={`Add a subtask to “${title}”`}
-            onClick={on.addChild}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:text-ink"
-          >
-            <NewIcon size={16} />
-          </button>
         )}
       </span>
     </li>
@@ -343,27 +369,6 @@ function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean }) {
       )}
       {due.tone === 'waiting' && <LockIcon size={12} aria-hidden="true" className="shrink-0" />}
       {due.text}
-    </span>
-  )
-}
-
-/**
- * A leaf's status in its own column, said in words: what is moving in green, what is shelved in
- * an outline, the rest plain.
- */
-function StatusWord({ status }: { status: TaskResponse['status'] }) {
-  const look = {
-    todo: 'bg-hover text-muted',
-    in_progress: 'bg-go-bg font-medium text-go-t',
-    backlog: 'border border-line-strong text-muted',
-    done: 'bg-hover text-muted',
-    cancelled: 'text-muted line-through',
-  }[status]
-  return (
-    <span
-      className={`inline-flex h-5 items-center rounded-control px-2 text-meta whitespace-nowrap ${look}`}
-    >
-      {STATUS_LABEL[status]}
     </span>
   )
 }

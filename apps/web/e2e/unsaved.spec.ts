@@ -1,20 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import {
-  accountZone,
-  apiPost,
-  dayInZone,
-  editDetail,
-  makeProject,
-  makeTask,
-  registerFreshUser,
-  openNewTask,
-} from './helpers'
+import { apiPost, makeProject, registerFreshUser, openNewTask } from './helpers'
 import { dayOffset } from './days'
 
 /**
  * An edit is not thrown away by a stray key. Escape, the scrim, the close button and leaving the
- * page all ask first when a person, a meeting or a reading item has unsaved changes, as a task's
- * pane always has.
+ * page all ask first when a person, a meeting or a reading item has unsaved changes. A task has none
+ * to lose: each of its fields saves itself.
  */
 
 const asked = (pane: Locator) =>
@@ -126,27 +117,6 @@ test('leaving a reading edit with nothing changed just goes', async ({ page }) =
   await page.goto(`/reading/${item.id}/edit`)
   await page.getByRole('main').getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/reading/${item.id}$`))
-})
-
-test('opening another task beside an edited one on Today asks first', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'P')
-  const today = dayInZone(await accountZone(page))
-  const fields = { scheduledOn: today }
-  await makeTask(page, pid, 'First task', fields)
-  await makeTask(page, pid, 'Second task', fields)
-  await page.goto('/today')
-
-  await page.getByRole('main').getByText('First task').click()
-  const pane = page.getByRole('dialog', { name: 'Task details' })
-  await editDetail(page)
-  await pane.getByRole('textbox', { name: 'Title' }).fill('First task, renamed')
-  await page.getByRole('main').getByText('Second task').click()
-
-  await expect(asked(pane)).toBeVisible()
-  await pane.getByRole('button', { name: 'Keep editing' }).click()
-  await expect(pane.getByRole('textbox', { name: 'Title' })).toHaveValue('First task, renamed')
 })
 
 /** Each dialog: its name, its box, and a way to open it, again and again from the same place. */

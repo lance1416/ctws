@@ -456,6 +456,7 @@ export default function MarkdownEditor({
                 if (escapes.current) {
                   escapes.current()
                   e.preventDefault()
+                  return true
                 }
                 // Not the editor's: it goes on to the pane or layer around it, which closes.
                 passOn(e)

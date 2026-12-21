@@ -13,7 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { registry } from '../../../app/registry'
 import { RegistryProvider } from '../../../shell/registry'
 import { archivedProjectsQuery, projectsQuery } from '../../../shell/projects'
-import { TaskReading } from './TaskReading'
+import { TaskPanel } from './TaskPanel'
 
 const project = (id: string, name: string, archivedAt: string | null): ProjectResponse => ({
   id: idFrom(projectId, id),
@@ -49,7 +49,7 @@ const task: TaskResponse = {
   updatedAt: '2026-10-10T09:00:00Z',
 }
 
-describe('TaskReading', () => {
+describe('TaskPanel', () => {
   it('names the project of a task whose project is archived', () => {
     const client = new QueryClient()
     client.setQueryData(projectsQuery().queryKey, [
@@ -62,7 +62,7 @@ describe('TaskReading', () => {
       <QueryClientProvider client={client}>
         <RegistryProvider value={registry}>
           <MemoryRouter>
-            <TaskReading task={task} onEdit={() => {}} onClose={() => {}} onDelete={() => {}} />
+            <TaskPanel task={task} onLeaveNotes={() => {}} onClose={() => {}} onDelete={() => {}} />
           </MemoryRouter>
         </RegistryProvider>
       </QueryClientProvider>,
@@ -75,9 +75,9 @@ describe('TaskReading', () => {
       <QueryClientProvider client={new QueryClient()}>
         <RegistryProvider value={registry}>
           <MemoryRouter>
-            <TaskReading
+            <TaskPanel
               task={{ ...task, status, dueAt: '2020-01-01T12:00:00Z' }}
-              onEdit={() => {}}
+              onLeaveNotes={() => {}}
               onClose={() => {}}
               onDelete={() => {}}
             />
@@ -94,9 +94,9 @@ describe('TaskReading', () => {
       <QueryClientProvider client={new QueryClient()}>
         <RegistryProvider value={registry}>
           <MemoryRouter>
-            <TaskReading
+            <TaskPanel
               task={{ ...task, status: 'todo', completedAt: null, dueAt: '2020-01-01T12:00:00Z' }}
-              onEdit={() => {}}
+              onLeaveNotes={() => {}}
               onClose={() => {}}
               onDelete={() => {}}
             />

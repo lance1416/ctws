@@ -16,17 +16,20 @@ import { InSheet } from './phone'
 
 /**
  * The shell's frame for one open item; the module renders the body. At >=1280 it is a column beside
- * the list; below that, an overlay with a scrim and a focus trap. Not Radix Dialog, whose
+ * the list, or with `over` on top of the page, which keeps its place; below that, an overlay with a scrim and a focus trap. Not Radix Dialog, whose
  * `aria-hidden` on the rest of the page would hide the list the column sits beside.
  */
 export function DetailPane({
   label,
   onClose,
+  over = false,
   children,
 }: {
   /** The accessible name: what kind of thing is open, e.g. “Task”. */
   label: string
   onClose: () => void
+  /** The page under the column does not make room for it. */
+  over?: boolean
   children: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
@@ -91,6 +94,7 @@ export function DetailPane({
         role="dialog"
         aria-label={label}
         data-detail-mode={wide ? 'pane' : 'overlay'}
+        data-detail-over={over || undefined}
         onKeyDown={onKeyDown}
         // As a column it is the page's right edge, down to the status bar; as an overlay, a sheet
         // 12px in from the edges and above the bar.

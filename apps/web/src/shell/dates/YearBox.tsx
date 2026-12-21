@@ -3,6 +3,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useEffect, useState } from 'react'
 import { boxed } from '../../platform/ui/formStyles'
 import { ExpandIcon } from '../../platform/ui/icons'
+import { MenuTick } from '../../platform/ui/MenuTick'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 
 /** How far back the list goes; an earlier year is typed. */
@@ -76,8 +77,8 @@ export function YearBox({
                 >
                   {y}
                   {y === year && (
-                    <span aria-hidden="true" className="ml-auto text-meta text-muted">
-                      Current
+                    <span aria-hidden="true" className="contents">
+                      <MenuTick />
                     </span>
                   )}
                 </DropdownMenu.RadioItem>

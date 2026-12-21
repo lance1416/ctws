@@ -1,20 +1,35 @@
 import type { TaskResponse } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { MoreIcon, RemoveIcon, RepeatIcon, StopRepeatIcon } from '../../../platform/ui/icons'
+import {
+  KIND_ICON,
+  LockIcon,
+  MoreIcon,
+  RemoveIcon,
+  RepeatIcon,
+  StopRepeatIcon,
+} from '../../../platform/ui/icons'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { RemindItem } from '../../../shell/reminders'
 
-/** The inspector's "…" on a task: a reminder, its repeat, then deleting it. */
+const ProjectIcon = KIND_ICON.project
+
+/** The inspector's "…" on a task: a reminder, its repeat, what it waits
+ * on, where it is, then deleting it. */
 export function TaskMore({
   task,
   onEditRepeat,
   onStopRepeat,
+  onWaitOn,
+  onMove,
   onDelete,
 }: {
   task: TaskResponse
   onEditRepeat: () => void
   onStopRepeat: () => void
+  /** Names a task it waits on; nothing for one that has them listed, with their own Add. */
+  onWaitOn?: (() => void) | undefined
+  onMove: () => void
   onDelete: () => void
 }) {
   return (
@@ -37,6 +52,16 @@ export function TaskMore({
               </DropdownMenu.Item>
             </>
           )}
+          {onWaitOn && (
+            <DropdownMenu.Item onSelect={onWaitOn} className={MENU_ITEM}>
+              <LockIcon size={14} aria-hidden="true" className="text-muted" />
+              Waiting on…
+            </DropdownMenu.Item>
+          )}
+          <DropdownMenu.Item onSelect={onMove} className={MENU_ITEM}>
+            <ProjectIcon size={14} aria-hidden="true" className="text-muted" />
+            Move to…
+          </DropdownMenu.Item>
           <DropdownMenu.Item
             onSelect={onDelete}
             className={MENU_ITEM.replace('text-ink', 'text-stop-t')}

@@ -1,0 +1,246 @@
+import { addDays } from '@ctws/core/day'
+import { parseDay, whyNotADay } from '@ctws/core'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useComposing } from '../../platform/keyboard/composition'
+import { nextMonday, shortDay } from '../../platform/time/dates'
+import { boxed, decision } from '../../platform/ui/formStyles'
+import { AlertIcon, ExpandIcon } from '../../platform/ui/icons'
+import { LAYER } from '../../platform/ui/layers'
+import { DayGrid, monthOf } from './grids'
+import { useKeptInside } from './useKeptInside'
+
+/** What a day is set to: the day, and its time of day where the field has one. */
+export type DayAndTime = { day: string; time: string | null }
+
+/**
+ * A day read as words, changed where it is read: pressed, it opens the calendar with a box to type a
+ * day in, the days most often meant, and Clear. A day picked is given at once. With `time`, the day's
+ * time of day is set under it. Closed by a press outside, what was typed counts, as in any field;
+ * by Esc it does not.
+ */
+export function DayMenu({
+  name,
+  value,
+  time,
+  today,
+  onChange,
+  children,
+}: {
+  /** What the day is: "Due". */
+  name: string
+  value: string | null
+  /** The time it is set for, null for none of its own; left out where the field has no time. */
+  time?: string | null
+  today: string
+  onChange: (next: DayAndTime | null) => void
+  /** The day as it reads, or what stands in for one. */
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  // What closing by a press outside does: the open menu says, as it holds what was typed.
+  const leave = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (box.current?.contains(e.target as Node)) return
+      leave.current()
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [open])
+  const close = () => {
+    setOpen(false)
+    trigger.current?.focus()
+  }
+  return (
+    <div
+      ref={box}
+      className="relative -mx-1.5 min-w-0"
+      data-calendar-open={open || undefined}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return
+        // The calendar alone: the pane around it stays.
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={`group/day flex min-h-8 max-w-full items-center gap-2 rounded-control px-1.5 text-left text-ui text-ink hover:bg-hover max-lg:tap ${open ? 'bg-hover' : ''}`}
+      >
+        <span className="sr-only">{name}: </span>
+        {children}
+        <ExpandIcon
+          size={12}
+          aria-hidden="true"
+          className={`shrink-0 text-muted ${
+            open
+              ? ''
+              : 'opacity-0 group-hover/day:opacity-100 group-focus-visible/day:opacity-100 [@media(hover:none)]:opacity-100'
+          }`}
+        />
+      </button>
+      {open && (
+        <Menu
+          name={name}
+          value={value}
+          time={time}
+          today={today}
+          leave={leave}
+          onDone={(next) => {
+            if (next !== undefined) onChange(next)
+            close()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function Menu({
+  name,
+  value,
+  time,
+  today,
+  leave,
+  onDone,
+}: {
+  name: string
+  value: string | null
+  time: string | null | undefined
+  today: string
+  leave: { current: () => void }
+  /** Closes it, with what it was set to; nothing for no change. */
+  onDone: (next?: DayAndTime | null) => void
+}) {
+  const popover = useKeptInside(true)
+  const composing = useComposing()
+  const [month, setMonth] = useState(monthOf(value ?? today))
+  const said = value ? shortDay(value, today) : ''
+  const [text, setText] = useState(said)
+  const [refused, setRefused] = useState(false)
+  const [clock, setClock] = useState(time ?? '')
+  const why = useId()
+
+  // In a pane that scrolls, all of it in sight. Focused here rather than with autoFocus, which
+  // scrolls the pane sideways before the popover has been moved inside it.
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    box.current?.focus({ preventScroll: true })
+    popover.current?.scrollIntoView({ block: 'nearest' })
+  }, [popover])
+
+  const given = (day: string): DayAndTime | undefined =>
+    day === value && clock === (time ?? '') ? undefined : { day, time: clock || null }
+  /** What the box says: the day it holds if it was not changed, null when it is no day. */
+  const typed = (): string | null => (text.trim() === said ? value : parseDay(text.trim(), today))
+  const read = () => {
+    if (text.trim() === '') return onDone(value === null ? undefined : null)
+    const day = typed()
+    if (day === null) return setRefused(true)
+    onDone(given(day))
+  }
+  leave.current = () => {
+    const day = typed()
+    if (day) onDone(given(day))
+  }
+
+  return (
+    <div
+      ref={popover}
+      role="dialog"
+      aria-label={name}
+      className={`absolute top-full left-0 ${LAYER.menu} mt-1 w-72 rounded-container bg-float p-2.5 shadow-float max-lg:w-[21.5rem]`}
+    >
+      <input
+        ref={box}
+        value={text}
+        aria-label={`${name}, typed`}
+        aria-invalid={refused || undefined}
+        aria-describedby={refused ? why : undefined}
+        placeholder="Oct 29"
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          setText(e.target.value)
+          setRefused(false)
+        }}
+        {...composing.bind}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || composing.composingNow(e)) return
+          e.preventDefault()
+          read()
+        }}
+        className={`w-full ${boxed}`}
+      />
+      {refused && (
+        <p id={why} role="alert" className="mt-1 flex items-start gap-1 text-meta text-stop-t">
+          <AlertIcon size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
+          {whyNotADay(text.trim(), today)}
+        </p>
+      )}
+      <div className="my-2 flex gap-1">
+        {(
+          [
+            ['Today', 'today', today],
+            ['Tomorrow', 'tomorrow', addDays(today, 1)],
+            ['Mon', 'next Monday', nextMonday(today)],
+          ] as const
+        ).map(([shown, full, day]) => (
+          <button
+            key={shown}
+            type="button"
+            aria-label={`${name} ${full}`}
+            onClick={() => onDone(given(day))}
+            className={decision}
+          >
+            {shown}
+          </button>
+        ))}
+        {value && (
+          <button
+            type="button"
+            aria-label={`Clear ${name.toLocaleLowerCase()}`}
+            onClick={() => onDone(null)}
+            className={`${decision} ml-auto border-transparent text-muted hover:border-transparent`}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <DayGrid
+        month={month}
+        setMonth={setMonth}
+        value={value}
+        today={today}
+        onPick={(day) => onDone(given(day))}
+      />
+      {time !== undefined && (
+        <label className="mt-2 flex items-center gap-2 border-t border-line pt-2.5 text-ui text-muted">
+          Time
+          <input
+            type="time"
+            aria-label={`${name} time`}
+            // A time is a day's: it can be set once there is one, typed or picked.
+            disabled={typed() === null}
+            value={clock}
+            onChange={(e) => setClock(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              read()
+            }}
+            className={`${boxed} w-30 disabled:opacity-50`}
+          />
+        </label>
+      )}
+    </div>
+  )
+}

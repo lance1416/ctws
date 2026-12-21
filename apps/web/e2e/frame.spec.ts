@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { makeProject, makeTask, registerFreshUser } from './helpers'
+import { makeProject, makeTask, registerFreshUser, openRow } from './helpers'
 
 const PLACES = [
   'Workbench',
@@ -256,7 +256,7 @@ test('the inspector and the task pane end above the status bar, which stays in s
   const pid = await makeProject(page, 'P')
   await makeTask(page, pid, 'A task')
   await page.goto(`/projects/${pid}`)
-  await page.getByRole('listitem').filter({ hasText: 'A task' }).first().click()
+  await openRow(page, 'A task')
   const pane = page.getByRole('dialog', { name: 'Task details' })
   await expect(pane).toBeVisible()
   expect(await bottom(pane)).toBeLessThanOrEqual(status.y + 0.5)

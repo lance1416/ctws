@@ -46,6 +46,7 @@ import { leafCounts } from '../../logic/tree/leafCounts'
 import { ProgressSquare } from '../ProgressSquare'
 import { StatusMark } from '../../../../platform/ui/StatusMark'
 import { TaskDetail } from '../TaskDetail'
+import { UnderPane } from './UnderPane'
 import { OrganisationMark } from '../TaskRowParts'
 import { useTaskParam } from '../tree/useTreeParams'
 import { useRowPane, useRowRefs } from '../useRowPane'
@@ -273,6 +274,7 @@ export function StageBoard({
               />
             ),
           )}
+          {pane.openTask && <UnderPane />}
         </div>
         <DragOverlay>
           {card && (

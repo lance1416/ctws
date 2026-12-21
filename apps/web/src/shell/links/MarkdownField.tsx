@@ -56,6 +56,8 @@ type Field = {
   onEscape?: () => void
   /** The note as it is kept, nothing drawn: a whole page's choice. */
   source?: boolean
+  /** Shown while the editor loads, in place of a box to type in: the note, drawn as it reads. */
+  reading?: ReactNode
   /** The stand-in text box's own look, while the editor loads or where it could not. */
   fallback?: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>
 }
@@ -65,7 +67,7 @@ type Field = {
  * it never does (offline, a deploy between), the text box
  * the app had stands in: the same text, saved the same way, so nothing written is lost.
  */
-export function MarkdownField({ fallback, ...field }: Field) {
+export function MarkdownField({ fallback, reading, ...field }: Field) {
   const mentions = useEditorMentions()
   // What the stand-in had selected if it had the focus as the editor arrived: the editor takes
   // over there, and nothing typed in between is lost.
@@ -74,7 +76,7 @@ export function MarkdownField({ fallback, ...field }: Field) {
   return (
     <>
       <StandInOnFailure standIn={standIn}>
-        <Suspense fallback={standIn}>
+        <Suspense fallback={reading ?? standIn}>
           <MarkdownEditor {...field} mentions={mentions.editor} takeOver={handover} />
         </Suspense>
       </StandInOnFailure>

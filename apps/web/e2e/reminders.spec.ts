@@ -43,7 +43,7 @@ test('R on an inspected task opens the dialog; the task is reminded of and keeps
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Atlas')
   const id = await makeTask(page, pid, 'Send the contract', { status: 'in_progress' })
-  await openTaskPane(page, pid, 'Send the contract', false)
+  await openTaskPane(page, pid, 'Send the contract')
 
   await page.locator('body').click({ position: { x: 1, y: 1 } })
   await page.keyboard.press('r')
