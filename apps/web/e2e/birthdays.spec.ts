@@ -85,6 +85,71 @@ test('a day that year does not have makes the preview say which part fails', asy
   await expect(save).toBeEnabled()
 })
 
+// Pressed key by key: `fill` puts all four digits in at once, which no one's fingers do.
+test('the birth year is typed key by key, and the calendar and the year are one', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const id = await person(page, '周楠')
+  await page.goto(`/people/${id}/edit`)
+  const block = page.getByRole('region', { name: 'Birthday' })
+  await page.getByRole('checkbox', { name: 'Year not known' }).uncheck()
+  const year = block.getByRole('textbox', { name: 'Year' })
+  await year.press('ArrowRight')
+  await page.keyboard.press('Backspace')
+  await expect(year).toHaveValue(/^\d{3}$/)
+  // Left unfinished, it is the calendar's year again.
+  await page.keyboard.press('Tab')
+  await expect(year).toHaveValue(/^\d{4}$/)
+  await year.press('ControlOrMeta+a')
+  await page.keyboard.press('Backspace')
+  await expect(year).toHaveValue('')
+  await page.keyboard.type('1988')
+  await expect(year).toHaveValue('1988')
+
+  await block.getByRole('button', { name: /^Month/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Dec' }).click()
+  await block.locator('[data-cell="1988-12-15"]').click()
+  await expect(page.getByTestId('birthday-preview')).toContainText('Dec 15, 1988')
+  // Paging over the year's end takes the year along.
+  await block.getByRole('button', { name: 'Next month' }).click()
+  await expect(year).toHaveValue('1989')
+
+  // Chosen from the list, a day already picked keeps its day.
+  await block.getByRole('button', { name: 'Choose a year' }).click()
+  await page.getByRole('menuitemradio', { name: '1990' }).click()
+  await expect(page.getByTestId('birthday-preview')).toContainText('Dec 15, 1990')
+  await page.getByRole('button', { name: /^Save/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
+  await page.goto(`/people/${id}/edit`)
+  await expect(year).toHaveValue('1990')
+  await expect(block.locator('[data-cell="1990-12-15"]')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('a lunar birthday opens on its month, with its day marked', async ({ page }) => {
+  await registerFreshUser(page)
+  const id = await person(page, '外婆', { calendar: 'lunar', year: 1944, month: 12, day: 30 })
+  await page.goto(`/people/${id}/edit`)
+  const block = page.getByRole('region', { name: 'Birthday' })
+  await expect(block.getByRole('button', { name: '十二月三十', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  // February 1945, and still lunar 1944.
+  await expect(block.getByRole('textbox', { name: 'Year' })).toHaveValue('1944')
+})
+
+test('with no year known, February has its 29th', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/people/new')
+  const block = page.getByRole('region', { name: 'Birthday' })
+  await expect(block.getByRole('textbox', { name: 'Year' })).toHaveCount(0)
+  await block.getByRole('button', { name: /^Month/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Feb' }).click()
+  await block.locator('[data-cell$="-02-29"]').click()
+  await expect(block).toContainText('Every year onFeb 29')
+})
+
 test("a person's notes are Markdown, through the same pipeline as task notes", async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '周楠')

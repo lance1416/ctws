@@ -266,11 +266,13 @@ export function TaskRow({
         )}
       </span>
 
-      {/* The hover controls sit over the row's end on the hovered row's ground, covering the due day
-          while the pointer is on the row. Without hover they always show. */}
+      {/* The hover controls sit left of the due day, over the progress a leaf has none of, on the
+          hovered row's ground: over the day itself, a click meant for it started the task. In a
+          tree too narrow for the column they sit at the row's end. A pixel short of the row above and
+          below, clear of its lines. Without hover they always show. */}
       <span
         data-row-acts
-        className="absolute top-0 right-2 flex h-9 items-center justify-end bg-panel opacity-0 shadow-[inset_0_0_0_100vmax_var(--color-hover)] group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+        className="absolute top-px right-2 [@media(hover:hover)]:@[520px]/tree:right-26 [@media(hover:hover)]:@[700px]/tree:right-30 flex h-8.5 items-center justify-end bg-panel opacity-0 shadow-[inset_0_0_0_100vmax_var(--color-hover)] group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
       >
         {on.moveTo && (
           // The pointer's way; the keyboard moves it from the inspector's edit, as any task.
@@ -284,11 +286,14 @@ export function TaskRow({
             Move to…
           </button>
         )}
-        <StartButton
-          status={status}
-          title={title}
-          onClick={() => on.setStatus(toggleStartTarget(status))}
-        />
+        {/* A parent takes its status from its subtasks: there is nothing to start. */}
+        {!counts && (
+          <StartButton
+            status={status}
+            title={title}
+            onClick={() => on.setStatus(toggleStartTarget(status))}
+          />
+        )}
         {/* The pointer's way to add a subtask; the keyboard has Alt+Enter. A repeating task holds
             none. */}
         {!task?.repeat && (

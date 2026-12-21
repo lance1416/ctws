@@ -38,6 +38,9 @@ export type EditorMentions = MentionDisplay & {
   mark: (option: MentionOption) => HTMLElement
 }
 
+/** What was selected in the box an editor replaces, both ends the same for a caret alone. */
+export type Selected = { anchor: number; head: number }
+
 /** What a page may do to the editor it holds: the outline's jump to a heading. */
 export type EditorHandle = {
   /** The cursor to `offset` in the text, scrolled to near the top, the editor focused. */
@@ -199,8 +202,8 @@ export default function MarkdownEditor({
   onFind?: () => void
   /** Esc, where it puts the editor away (a meeting's notes); the `@` list's own Esc comes first. */
   onEscape?: () => void
-  /** Where the box it replaces had its caret, when it had the focus: the editor takes over there. */
-  takeOver?: RefObject<number | null>
+  /** What the box it replaces had selected, when it had the focus: the editor takes over there. */
+  takeOver?: RefObject<Selected | null>
   /** The note as it is kept, every mark shown, nothing drawn; else the live preview. */
   source?: boolean
 }) {
@@ -332,7 +335,7 @@ export default function MarkdownEditor({
           ],
         }),
       )
-    // The stand-in's caret, taken once: let go a moment later, as a remount in React's strict
+    // The stand-in's selection, taken once: let go a moment later, as a remount in React's strict
     // mode comes straight after and takes it too.
     const given = takeOver?.current ?? null
     if (takeOver && given !== null) setTimeout(() => (takeOver.current = null))
@@ -341,7 +344,14 @@ export default function MarkdownEditor({
       state: EditorState.create({
         doc: value,
         extensions,
-        ...(given !== null ? { selection: { anchor: Math.min(given, value.length) } } : {}),
+        ...(given !== null
+          ? {
+              selection: {
+                anchor: Math.min(given.anchor, value.length),
+                head: Math.min(given.head, value.length),
+              },
+            }
+          : {}),
       }),
     })
     view.current = created
@@ -376,8 +386,8 @@ export default function MarkdownEditor({
     if ((autoFocus || given !== null) && free) {
       created.focus()
       // Taken over in the middle of an `@`: the box's list went with the box; this one asks again.
-      if (given !== null && mentions && completionStatus(created.state) === null)
-        startCompletion(created)
+      const caret = given !== null && given.anchor === given.head
+      if (caret && mentions && completionStatus(created.state) === null) startCompletion(created)
     }
     return () => {
       reportMode(created, false)

@@ -122,6 +122,9 @@ services:
       AUTH_CEILING: ${AUTH_CEILING:-100000}
       READING_UNFURL: 'false'
       CLOCK_PINNED_AT: '2026-10-22T00:30:00Z'
+      # A session is dated from the pinned clock, but the browser drops its cookie by the real one:
+      # at the usual 30 days no spec could sign in from 21 November 2026 on.
+      SESSION_TTL_DAYS: '36500'
       BACKUPS_DIR: /backups
     healthcheck:
       test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/api/v1/health']

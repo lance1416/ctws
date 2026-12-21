@@ -53,10 +53,22 @@
   list-style: decimal;
 }
 
-/* GFM's task list is not a bulleted list: the mark IS the bullet. */
-[data-note-md] ul.contains-task-list {
+/* A task's mark is its bullet. A list of tasks alone sits at the text's edge; in a list with plain
+   items too, those keep their bullets and the marks stand where the bullets do. */
+[data-note-md] ul > li.task-list-item {
   list-style: none;
+}
+
+[data-note-md] ul.contains-task-list {
   padding-inline-start: 0;
+}
+
+[data-note-md] ul.contains-task-list:has(> li:not(.task-list-item)) {
+  padding-inline-start: 1.5rem;
+}
+
+[data-note-md] ul.contains-task-list:has(> li:not(.task-list-item)) > li.task-list-item {
+  margin-inline-start: -1.25rem;
 }
 
 [data-note-md] li {

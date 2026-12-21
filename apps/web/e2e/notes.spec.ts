@@ -563,3 +563,18 @@ test('a note full of wide things still has no horizontal scroll at 375', async (
   const writing = await sidewaysScroll(page)
   expect(writing).toEqual({ doc: 0, body: 0 })
 })
+
+test('a task’s notes read at the size they are written, and a mixed list keeps its bullets', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  await makeTask(page, pid, 'Mixed', { notes: '- plain\n- [ ] to do\n- [x] did\n\nA line.' })
+  await page.goto(`/projects/${pid}`)
+  await page.locator('li').filter({ hasText: 'Mixed' }).first().click()
+  const items = notesBlock(page).locator('li')
+  await expect(items).toHaveCount(3)
+  const bullet = (n: number) => items.nth(n).evaluate((el) => getComputedStyle(el).listStyleType)
+  expect([await bullet(0), await bullet(1), await bullet(2)]).toEqual(['disc', 'none', 'none'])
+  await expect(notesBlock(page).getByText('A line.')).toHaveCSS('font-size', '15px')
+})
