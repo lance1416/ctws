@@ -36,8 +36,10 @@ type Held = {
 /**
  * One-click edits from a list row. The row changes at once and the save follows; one that fails
  * puts the row back and says so, with Retry. A change of status, stage or dates can be undone; the server still decides the segment a row belongs in, read again after the save.
+ * `onFailed` hears of a failed change as its row is put back, for a list that shows more than the
+ * cache holds.
  */
-export function useTaskActions() {
+export function useTaskActions(onFailed?: (id: TaskId, body: UpdateTaskBody) => void) {
   const qc = useQueryClient()
   const say = useUndo()
 
@@ -95,6 +97,7 @@ export function useTaskActions() {
       return { tasks, today, one, ready }
     },
     onError: (e, vars, ctx) => {
+      onFailed?.(vars.id, vars.body)
       for (const [key, data] of [
         ...(ctx?.tasks ?? []),
         ...(ctx?.today ?? []),

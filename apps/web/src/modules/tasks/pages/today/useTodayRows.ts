@@ -10,6 +10,8 @@ import { statusActions, TODAY_KEYS } from '../../logic/keys'
 
 /** How long a row finished here stays, ticked and struck, before it leaves its list. */
 const STAYS_MS = 1500
+/** A row finished here, as it was drawn then, and where it stood. */
+type Staying = { row: TodayTaskResponse; at: number }
 
 /** A Today row's change of dates: both in one request, so the row never sits half moved. */
 type DatesPatch = { dueAt?: string | null; scheduledOn?: string | null }
@@ -47,7 +49,10 @@ export function useTodayRows({
   setOpenId: (id: TaskId | null, options?: { replace?: boolean }) => void
 }) {
   const keys = useKeyTable(TODAY_KEYS)
-  const actions = useTaskActions()
+  // Not saved: the row is not finished, and does not stay as if it were.
+  const actions = useTaskActions((id, body) => {
+    if (body.status && isFinished(body.status)) leave(id)
+  })
   // Focus moves on in reading order.
   const titles = useRowRefs()
   const pane = useRowPane({
@@ -61,21 +66,19 @@ export function useTodayRows({
   const { focus } = pane
   // Rows finished here, as they were, with where they stood: the list reads again without them
   // at once, and they stay a moment longer so the change is seen and can be undone.
-  const [staying, setStaying] = useState<
-    ReadonlyMap<TaskId, { row: TodayTaskResponse; at: number }>
-  >(new Map())
+  const [staying, setStaying] = useState<ReadonlyMap<TaskId, Staying>>(new Map())
+  /** Lets go of a row that stays; given `only`, unless it was finished again since. */
+  const leave = (id: TaskId, only?: Staying) =>
+    setStaying((was) => {
+      if (!was.has(id) || (only && was.get(id) !== only)) return was
+      const next = new Map(was)
+      next.delete(id)
+      return next
+    })
   const stay = (row: TodayTaskResponse, status: TodayTaskResponse['status']) => {
-    const at = rows.indexOf(row)
-    setStaying((was) => new Map(was).set(row.id, { row: { ...row, status }, at }))
-    setTimeout(
-      () =>
-        setStaying((was) => {
-          const next = new Map(was)
-          next.delete(row.id)
-          return next
-        }),
-      STAYS_MS,
-    )
+    const staying = { row: { ...row, status }, at: rows.indexOf(row) }
+    setStaying((was) => new Map(was).set(row.id, staying))
+    setTimeout(() => leave(row.id, staying), STAYS_MS)
   }
   const setStatus = (id: TaskId, status: StatusMove) => {
     const row = rows.find((r) => r.id === id)

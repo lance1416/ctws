@@ -199,3 +199,95 @@ test('a row moved in the tree goes back where it was with Undo', async ({ page }
   await page.reload()
   await expect(rows).toHaveText([/one/, /two/, /three/])
 })
+
+/** What the row and the foot show at one instant: the instant the foot says `said`. */
+const whenFootSays = async (page: Page, title: string, said: string) => {
+  const seen = await page.waitForFunction(
+    ([title, said]) => {
+      if (!document.querySelector('[data-toast]')?.textContent?.includes(said!)) return null
+      const row = [...document.querySelectorAll('[data-today-row]')].find(
+        (el) => el.querySelector('[data-row-title]')?.textContent === title,
+      )
+      if (!row) return 'gone'
+      return row.classList.contains('line-through') ? 'finished' : 'open'
+    },
+    [title, said],
+  )
+  return seen.jsonValue()
+}
+
+for (const { how, fails, said } of [
+  { how: 'the server down', fails: 503, said: 'Couldn’t save' },
+  { how: 'the server refusing', fails: 409, said: 'Not now' },
+  { how: 'offline', fails: null, said: 'Offline. Nothing can be saved' },
+]) {
+  test(`a row on Today is put back as its failure is said: ${how}`, async ({ page }) => {
+    await registerFreshUser(page)
+    const pid = await makeProject(page, '同时')
+    await makeTask(page, pid, '第一条', { status: 'in_progress' })
+    await makeTask(page, pid, '第二条', { status: 'in_progress' })
+    await page.reload()
+    const row = page.locator('[data-today-row]').filter({ hasText: '第二条' })
+    await row.focus()
+    if (fails === null) await page.context().setOffline(true)
+    else
+      await page.route('**/api/v1/tasks/*', (route) =>
+        route.request().method() === 'PATCH'
+          ? route.fulfill({
+              status: fails,
+              contentType: 'application/problem+json',
+              body: JSON.stringify({ title: 'Failed', status: fails, detail: 'Not now' }),
+            })
+          : route.fallback(),
+      )
+    await page.keyboard.press('x')
+    expect(await whenFootSays(page, '第二条', said)).toBe('open')
+    // Never off the page, so the keys are still on it.
+    await expect(row).toBeFocused()
+  })
+}
+
+test('a row finished on Today stays a moment, after an earlier try failed too', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, '停留')
+  await makeTask(page, pid, '再来一次', { status: 'in_progress' })
+  await page.reload()
+  let refuse = true
+  await page.route('**/api/v1/tasks/*', (route) =>
+    refuse && route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 503, body: '' })
+      : route.fallback(),
+  )
+  const row = page.locator('[data-today-row]').filter({ hasText: '再来一次' })
+  await row.focus()
+  await page.keyboard.press('x')
+  expect(await whenFootSays(page, '再来一次', 'Couldn’t save')).toBe('open')
+
+  // Again within the failed try's own moment, which must not cut this one's short.
+  await page.waitForTimeout(500)
+  refuse = false
+  // Timed in the page, from the key to the row going; listening before the key is pressed.
+  const stayed = await page.evaluateHandle(() => {
+    let from = 0
+    document.addEventListener('keydown', () => (from = performance.now()), {
+      once: true,
+      capture: true,
+    })
+    const ms = new Promise<number>((resolve) => {
+      new MutationObserver((_, self) => {
+        if (!from || document.querySelector('[data-today-row]')) return
+        self.disconnect()
+        resolve(performance.now() - from)
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    // In an object: a promise handed over bare is waited for.
+    return { ms }
+  })
+  await page.keyboard.press('x')
+  await expect(foot(page)).toContainText('Done')
+  // 1500 ms is how long it is kept; a timer never fires early.
+  expect(await stayed.evaluate((s) => s.ms)).toBeGreaterThan(1450)
+  expect((await serverTask(page, pid, '再来一次')).status).toBe('done')
+})
