@@ -12,6 +12,7 @@ import {
   PASSWORD,
   pressSignOut,
   registerFreshUser,
+  slowLine,
   WEB,
 } from './helpers'
 
@@ -498,20 +499,30 @@ for (const [how, leave] of Object.entries(LEAVINGS)) {
     await expect.poll(() => bodies(request)).toEqual(['One'])
   })
 
-  test(`a page ${how} while a save is on the way keeps the words after it`, async ({ page }) => {
-    await registerFreshUser(page)
-    const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
-    const save = await holdFirstSave(page)
-    await page.goto(`/notes/${id}`)
-    await page.locator('[data-markdown-editor] .cm-content').click()
-    await page.keyboard.type('One')
-    await save.sent
-    await page.keyboard.type(' two')
-    // Long enough for the second save to be waiting its turn, not only the pause.
-    await page.waitForTimeout(SAVED_AFTER)
-    const { request } = page.context()
-    await leave(page)
-    await expect.poll(() => bodies(request)).toEqual(['One two'])
+  test(`a page ${how} while a save is on the way keeps the words after it`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const line = await slowLine(baseURL!)
+    const context = await browser.newContext({ baseURL: line.url })
+    try {
+      const page = await context.newPage()
+      await registerFreshUser(page)
+      const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
+      await page.goto(`/notes/${id}`)
+      await page.locator('[data-markdown-editor] .cm-content').click()
+      await page.keyboard.type('One')
+      await expect.poll(() => line.saves).toEqual(['One'])
+      await page.keyboard.type(' two')
+      // Long enough for the second save to be waiting its turn, not only the pause.
+      await page.waitForTimeout(SAVED_AFTER)
+      await leave(page)
+      await expect.poll(() => line.saves).toEqual(['One', 'One two'])
+      await expect.poll(() => bodies(context.request)).toEqual(['One two'])
+    } finally {
+      await context.close()
+      line.close()
+    }
   })
 
   test(`a page ${how} at once makes a new note, and makes it once`, async ({ page }) => {

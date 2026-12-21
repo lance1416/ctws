@@ -1,5 +1,7 @@
 import type { ProjectMovementResponse } from '@ctws/contracts'
 import { execFileSync } from 'node:child_process'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
@@ -791,6 +793,43 @@ export async function holdFirstSave(page: Page) {
     void request.response().then(onLanded, () => {})
   })
   return { sent, release, landed }
+}
+
+/**
+ * The app at `to` behind a slow line of its own: the first write of a note is never answered, and
+ * `saves` are the bodies of all that arrived, in order. The line is outside the browser, where what
+ * a page sends as it goes can be seen; `page.route` holds a request inside it.
+ */
+export async function slowLine(to: string) {
+  const saves: string[] = []
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks)
+      if (req.method === 'PATCH' && /^\/api\/v1\/notes\/[^/]+$/.test(req.url ?? ''))
+        if (saves.push((JSON.parse(body.toString()) as { body: string }).body) === 1) return
+      const passed = http.request(
+        new URL(req.url ?? '/', to),
+        { method: req.method, headers: req.headers },
+        (answer) => {
+          res.writeHead(answer.statusCode ?? 502, answer.headers)
+          answer.pipe(res)
+        },
+      )
+      passed.on('error', () => res.destroy())
+      passed.end(body)
+    })
+  })
+  await new Promise<void>((ready) => server.listen(0, 'localhost', ready))
+  return {
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
+    saves,
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
 }
 
 /** The ways a page goes before its pause is over, each leaving words written a moment ago. */
