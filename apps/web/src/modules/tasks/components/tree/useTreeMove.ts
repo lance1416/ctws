@@ -1,10 +1,15 @@
 import { refusalText } from '../../../../platform/http/retry'
 import { useUndo } from '../../../../platform/ui/undo'
 import { type DragEndEvent } from '@dnd-kit/core'
-import { type ProjectId, type TaskId, type TaskPosition } from '@ctws/contracts'
+import {
+  type ProjectId,
+  type TaskId,
+  type TaskPosition,
+  type UpdateTaskBody,
+} from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { moveTask, type ProjectTasks, projectTasksQuery, ROW_WRITES } from '../../api'
-import { applyMove, placeOf } from '../../logic/tree/applyMove'
+import { moveTask, patchTask, type ProjectTasks, projectTasksQuery, ROW_WRITES } from '../../api'
+import { applyMove, ownBefore, placeOf } from '../../logic/tree/applyMove'
 import { planDrop } from '../../logic/tree/drop'
 import { blockLength, type FlatRow } from '../../logic/tree/flatten'
 import { INDENT_PX } from '../TaskRowParts'
@@ -52,6 +57,15 @@ export function useTreeMove({
     meta: { changes: ['task'], awaits: [key], ownsError: true },
   })
 
+  // The second half of undoing a move that made a task a parent: the server gives it back as a
+  // leaf with the status its subtask left it and no plan, not with its own.
+  const restore = useMutation({
+    mutationFn: ({ id, body }: { id: TaskId; body: UpdateTaskBody }) => patchTask(id, body),
+    scope: ROW_WRITES,
+    // The undo says it failed.
+    meta: { changes: ['task'], awaits: [key], ownsError: true },
+  })
+
   /** Drops `draggedId` at `slot` (an index into `rows`) at `wantedDepth`, if the plan allows it. */
   const run = (
     rows: readonly FlatRow<TaskId>[],
@@ -77,10 +91,18 @@ export function useTreeMove({
     const body: TaskPosition = { projectId, parentId: plan.parentId }
     if (plan.beforeId) body.beforeId = plan.beforeId
     if (plan.afterId) body.afterId = plan.afterId
-    const back = placeOf(qc.getQueryData<ProjectTasks>(key)?.tasks ?? [], draggedId, projectId)
+    const before = qc.getQueryData<ProjectTasks>(key)?.tasks ?? []
+    const back = placeOf(before, draggedId, projectId)
+    const lost = ownBefore(before, plan.parentId)
     move.mutate({ id: draggedId, body, ...(unfolded ? { unfolded } : {}) })
     if (back)
-      say.offer({ said: 'Moved', undo: () => move.mutateAsync({ id: draggedId, body: back }) })
+      say.offer({
+        said: 'Moved',
+        undo: async () => {
+          await move.mutateAsync({ id: draggedId, body: back })
+          if (lost) await restore.mutateAsync(lost)
+        },
+      })
   }
 
   const onDragEnd = ({ active, over, delta }: DragEndEvent) => {

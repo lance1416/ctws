@@ -7,6 +7,7 @@ import { AlertIcon, CloseIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { MONTHS } from '../../platform/time/dates'
 import { DayGrid, MonthGrid, monthOf } from './grids'
+import { useKeptInside } from './useKeptInside'
 
 /** How a chosen day reads once the field is left: "Oct 29", with the year when it is not this one. */
 function sayDay(day: string, today: string): string {
@@ -79,6 +80,8 @@ export function DayField({
   const [open, setOpen] = useState(false)
   const [shown, setShown] = useState(() => (value ?? today).slice(0, mode === 'month' ? 4 : 7))
   const box = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const calendar = useKeptInside(open)
 
   // A value changed from outside (a named-day button, a reset) is said again.
   useEffect(() => {
@@ -98,6 +101,12 @@ export function DayField({
 
   const read = () => {
     const typed = text.trim()
+    // The day it holds, in the field's own words, is not news. Read again it could be another
+    // day: "Dec 15" is written without its year, and once past would come back as next year's.
+    if (typed === say(value)) {
+      setRefused(false)
+      return
+    }
     if (typed === '') {
       setRefused(false)
       if (value !== null) onChange(null)
@@ -118,9 +127,6 @@ export function DayField({
       e.preventDefault()
       read()
       setOpen(false)
-    } else if (e.key === 'Escape' && open) {
-      e.preventDefault()
-      setOpen(false)
     } else if (e.key === 'ArrowDown' && !open) {
       e.preventDefault()
       setOpen(true)
@@ -132,12 +138,26 @@ export function DayField({
   }
 
   return (
-    <div ref={box} className={`relative ${className}`}>
+    <div
+      ref={box}
+      className={`relative ${className}`}
+      // Marked, so a dialog around it leaves Esc to it.
+      data-calendar-open={open || undefined}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || !open) return
+        // The calendar alone: the edit or the pane around it stays.
+        e.preventDefault()
+        e.stopPropagation()
+        setOpen(false)
+        if (calendar.current?.contains(e.target as Node)) input.current?.focus()
+      }}
+    >
       <div
         data-field
         className={`flex items-center gap-1 pr-1 ${boxed} ${refused ? 'border-stop' : ''}`}
       >
         <input
+          ref={input}
           id={id}
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -183,6 +203,7 @@ export function DayField({
       )}
       {open && (
         <div
+          ref={calendar}
           className={`absolute top-full left-0 ${LAYER.menu} mt-1.5 w-80 rounded-container bg-float p-2 shadow-float`}
         >
           {mode === 'month' ? (

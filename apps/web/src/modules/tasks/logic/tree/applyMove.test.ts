@@ -1,6 +1,6 @@
 import { idFrom, projectId, taskId, type TaskResponse } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { applyMove, placeOf } from './applyMove'
+import { applyMove, ownBefore, placeOf } from './applyMove'
 
 const P = idFrom(projectId, 'project')
 const id = (s: string) => idFrom(taskId, s)
@@ -79,5 +79,26 @@ describe('placeOf', () => {
 
   it('knows nothing of a task it does not hold', () => {
     expect(placeOf(TREE, id('z'), P)).toBeNull()
+  })
+})
+
+describe('ownBefore', () => {
+  const d = {
+    ...t('d', null, '2'),
+    status: 'in_progress',
+    scheduledOn: '2026-10-22',
+  } as TaskResponse
+  const tasks = [...TREE.slice(0, 3), d]
+
+  it('is a leaf’s own status and plan, before its first subtask takes them', () => {
+    expect(ownBefore(tasks, id('d'))).toEqual({
+      id: id('d'),
+      body: { status: 'in_progress', scheduledOn: '2026-10-22' },
+    })
+  })
+
+  it('is nothing for a parent already, or for the top', () => {
+    expect(ownBefore(tasks, id('a'))).toBeNull()
+    expect(ownBefore(tasks, null)).toBeNull()
   })
 })

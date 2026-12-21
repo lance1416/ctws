@@ -48,3 +48,39 @@ test('an empty Today says Nothing yet, and stops saying it when something is pla
   await expect(planned.getByText('今天要做的')).toBeVisible()
   await expect(planned).not.toContainText('Nothing yet')
 })
+
+test('an overdue day passed through in the edit stays the day it was', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const dueAt = '2026-10-17T22:59:59.999Z'
+  const id = await makeTask(page, pid, 'Overdue', { dueAt, scheduledOn: '2026-10-19' })
+  await page.goto(`/projects/${pid}`)
+  await treeRow(page, 'Overdue').click()
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  for (const [name, says] of [
+    ['Plan', 'Oct 19'],
+    ['Due', 'Oct 17'],
+  ] as const) {
+    const field = page.getByRole('textbox', { name, exact: true })
+    await field.click()
+    await expect(field).toHaveValue(says)
+    await field.blur()
+    await expect(field).toHaveValue(says)
+  }
+  // Another day typed is read as before.
+  const due = page.getByRole('textbox', { name: 'Due', exact: true })
+  await due.fill('Oct 30')
+  await due.blur()
+  await due.fill('Oct 17, 2026')
+  await due.blur()
+  await expect(due).toHaveValue('Oct 17')
+  await page.getByRole('textbox', { name: 'Title' }).fill('Overdue, renamed')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(treeRow(page, 'Overdue, renamed')).toBeVisible()
+  const task = (await (await page.request.get(`/api/v1/tasks/${id}`)).json()) as {
+    dueAt: string
+    scheduledOn: string
+  }
+  expect(task.scheduledOn).toBe('2026-10-19')
+  expect(task.dueAt.slice(0, 10)).toBe('2026-10-17')
+})

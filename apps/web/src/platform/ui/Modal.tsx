@@ -146,6 +146,9 @@ export function Modal({
             // (its `@` list, vim back to NORMAL) is done for it, and the layer stays.
             onEscapeKeyDown={(e) => {
               if (escapeInEditor()) return e.preventDefault()
+              // A date field's open calendar closes first, by its own Esc.
+              const at = e.target instanceof Element ? e.target : null
+              if (at?.closest('[data-calendar-open]')) return e.preventDefault()
               if (!guard.asking) return
               e.preventDefault()
               guard.keep()

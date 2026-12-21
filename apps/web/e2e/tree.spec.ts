@@ -10,12 +10,14 @@ import {
   routeMoves,
   seedTasks,
   serverParents,
+  serverTask,
   serverTasks,
   startProject,
   submitCreate,
   taskMoved,
   navLink,
 } from './helpers'
+import { dayOffset } from './days'
 
 type RouteUrl = Parameters<Page['route']>[0]
 
@@ -646,4 +648,31 @@ test('two quick moves reach the server one after the other, in the order they we
   // The server holds the same order.
   await page.reload()
   await expect(page.getByRole('listitem')).toHaveText([/bb/, /cc/, /aa/])
+})
+
+test('a row’s hover controls stand clear of its due day', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const parent = await makeTask(page, pid, 'Parent')
+  await makeTask(page, pid, 'Leaf', { dueAt: `${dayOffset(3)}T12:00:00Z` }, parent)
+  for (const width of [1440, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    await openTree(page, pid)
+    const leaf = page.locator('li[data-depth="2"]')
+    await leaf.hover()
+    const start = leaf.getByRole('button', { name: 'Start “Leaf”' })
+    const [day, acts] = [
+      (await leaf.locator('[data-row-due]').boundingBox())!,
+      (await leaf.locator('[data-row-acts]').boundingBox())!,
+    ]
+    await expect(start).toBeVisible()
+    expect(acts.x + acts.width, `at ${width}`).toBeLessThanOrEqual(day.x)
+  }
+  // A click on the day opens the task, as anywhere on the row; it starts nothing.
+  await page.locator('[data-row-due]').click()
+  await expect(page.locator('[data-detail-mode]')).toContainText('Leaf')
+  expect((await serverTask(page, pid, 'Leaf')).status).toBe('todo')
+  // A parent takes its status from its subtasks: nothing to start.
+  await expect(page.getByRole('button', { name: 'Start “Parent”' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add a subtask to “Parent”' })).toHaveCount(1)
 })

@@ -4,6 +4,7 @@ import {
   dayInZone,
   makeProject,
   makeTask,
+  openTree,
   registerFreshUser,
   serverTask,
   taskMoved,
@@ -338,3 +339,30 @@ for (const { how, undo } of [
     expect((await serverTask(page, pid, '点错了')).status).toBe('in_progress')
   })
 }
+
+test('a task a row was moved under has its own status and plan again after Undo', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Indent')
+  await makeTask(page, pid, 'under way', { status: 'in_progress', scheduledOn: dayOffset(1) })
+  await makeTask(page, pid, 'slipped in')
+  await openTree(page, pid)
+  const own = async () => {
+    const { status, scheduledOn } = await serverTask(page, pid, 'under way')
+    return { status, scheduledOn }
+  }
+
+  const moved = taskMoved(page)
+  await page.getByRole('button', { name: 'Task: slipped in', exact: true }).focus()
+  await page.keyboard.press('Alt+ArrowRight')
+  await moved
+  // A parent now: its subtask's status, and no plan of its own.
+  expect(await own()).toEqual({ status: 'todo', scheduledOn: null })
+
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(own).toEqual({ status: 'in_progress', scheduledOn: dayOffset(1) })
+  await expect(
+    page.locator('li[data-depth]').filter({ hasText: 'under way' }).locator('[data-row-status]'),
+  ).toHaveText('In progress')
+})
