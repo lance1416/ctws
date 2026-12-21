@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import {
   apiPost,
   editorText,
@@ -472,6 +472,30 @@ test('a new note still being made is made once, with all its words', async ({ pa
   }
   await expect(page).not.toHaveURL(/new$/)
   await expect.poll(bodies).toEqual(['One two'])
+})
+
+/** The bodies of every note there is, read apart from the page, which may be gone. */
+async function bodies(request: APIRequestContext): Promise<string[]> {
+  const all = (await (await request.get('/api/v1/notes')).json()) as { notes: { body: string }[] }
+  return all.notes.map((n) => n.body)
+}
+
+test('New note after one was made is another note', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/notes/new')
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await content.click()
+  await page.keyboard.type('One')
+  await expect(page).not.toHaveURL(/new$/)
+  // The same editor as its address changes: what is typed on goes on.
+  await page.keyboard.type(' two')
+  await expect(content).toHaveText('One two')
+  await page.getByLabel('New note', { exact: true }).first().click()
+  await expect(page).toHaveURL(/new\b/)
+  await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await content.click()
+  await page.keyboard.type('Three')
+  await expect.poll(async () => (await bodies(page.request)).sort()).toEqual(['One two', 'Three'])
 })
 
 test('a task’s notes grow to half the window and a message to twelve lines, then scroll', async ({
