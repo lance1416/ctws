@@ -4,7 +4,7 @@ import { useNoteDrafts } from '../notes'
 import { PinLink } from '../resources/PinLink'
 import { forgetDrafts } from '../../platform/ui/drafts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { call } from '../../platform/http/api'
 import { meKey, useMe } from '../auth/useMe'
@@ -68,13 +68,6 @@ export function Layout() {
     },
   })
 
-  // Before any page can write: a note left unsaved by one account is never sent as another's.
-  const account = me.data === undefined ? undefined : (me.data?.id ?? null)
-  useEffect(() => {
-    if (account) drafts.signedIn(account)
-    else if (account === null) drafts.signedOut()
-  }, [drafts, account])
-
   if (me.isLoading) return <div className="min-h-screen bg-ground" />
   // A server that is down is not a signed-out visitor, so this is not a redirect to /login. Only a
   // first load that failed means there is no app to show; a later failed check keeps the page.
@@ -96,7 +89,8 @@ export function Layout() {
   }
 
   return (
-    <SubjectProvider>
+    // Another account, signed in from another tab: every page starts again as its own.
+    <SubjectProvider key={me.data.id}>
       <Frame
         email={me.data.email}
         leaveGuard={leaveGuard}

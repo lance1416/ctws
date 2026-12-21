@@ -2,14 +2,17 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import {
   apiPost,
   editorText,
+  freshEmail,
   hideTab,
   holdFirstSave,
   LEAVINGS,
   makeProject,
   makeTask,
   navLink,
+  PASSWORD,
   pressSignOut,
   registerFreshUser,
+  WEB,
 } from './helpers'
 
 // What is written is checked where it is kept, the note on the server; what shows, in the
@@ -684,6 +687,51 @@ test('a new note whose answer is lost is sent again only as the page goes', asyn
   // A third would have been sent by now.
   await new Promise((r) => setTimeout(r, SAVED_AFTER))
   expect(await bodies(page.request)).toEqual(['One', 'One'])
+})
+
+/** The page asks who is signed in, as it does when its tab is come back to. */
+const comeBack = (page: Page) =>
+  page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+
+test('words one account left unsaved are not the next one’s', async ({ page, context }) => {
+  await registerFreshUser(page)
+  await page.goto('/notes/new')
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await content.click()
+  await context.clearCookies()
+  await page.keyboard.type('Private')
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
+  await comeBack(page)
+  await page.getByLabel('Email').fill(freshEmail())
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Create an account' }).click()
+  await expect(page).toHaveURL(/notes\/new$/)
+  await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await content.click()
+  await page.keyboard.type('Mine')
+  await expect.poll(() => bodies(page.request)).toEqual(['Mine'])
+  await expect(content).toHaveText('Mine')
+})
+
+test('an account changed in another tab leaves a fresh editor here', async ({ page }) => {
+  await registerFreshUser(page)
+  const save = await failFirstSave(page)
+  save.release()
+  await page.goto('/notes/new')
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await content.click()
+  await page.keyboard.type('Private')
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
+  const res = await page.request.post('/api/v1/auth/register', {
+    headers: WEB,
+    data: { email: freshEmail(), password: PASSWORD, timezone: 'Europe/London' },
+  })
+  expect(res.status()).toBe(201)
+  await comeBack(page)
+  await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await content.click()
+  await page.keyboard.type('Mine')
+  await expect.poll(() => bodies(page.request)).toEqual(['Mine'])
 })
 
 test('signing out at once saves the last words first', async ({ page }) => {

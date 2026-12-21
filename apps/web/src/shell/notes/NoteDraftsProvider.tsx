@@ -1,4 +1,4 @@
-import { api, type NoteId, type NoteResponse } from '@ctws/contracts'
+import { api, type MeResponse, type NoteId, type NoteResponse } from '@ctws/contracts'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createContext,
@@ -18,6 +18,7 @@ import {
   type NoteHost,
 } from '../../platform/notes/noteDrafts'
 import { useUndo } from '../../platform/ui/undo'
+import { meKey } from '../auth/useMe'
 
 const Drafts = createContext<NoteDrafts | null>(null)
 
@@ -60,6 +61,22 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
     window.addEventListener('online', back)
     return () => window.removeEventListener('online', back)
   }, [drafts])
+  // Learned as the answer comes, before a page is drawn from it: no editor opens on the notes of
+  // whoever was signed in before.
+  useEffect(() => {
+    const learn = () => {
+      const me = qc.getQueryData<MeResponse | null>(meKey)
+      if (me === undefined) return
+      if (me === null) drafts.signedOut()
+      else if (drafts.signedIn(me.id))
+        // Changed in another tab: what was read here is the other account's.
+        qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
+    }
+    learn()
+    return qc.getQueryCache().subscribe((e) => {
+      if (e.type === 'updated' && e.query.queryKey[0] === meKey[0]) learn()
+    })
+  }, [drafts, qc])
   return <Drafts.Provider value={drafts}>{children}</Drafts.Provider>
 }
 
@@ -76,8 +93,10 @@ export function useNoteDraft(
   host: NoteHost,
 ): [NoteDraft, DraftState] {
   const drafts = useNoteDrafts()
-  const [draft] = useState(() => drafts.take(note, key, host))
+  const [draft, setDraft] = useState(() => drafts.take(note, key, host))
   const state = useSyncExternalStore(drafts.subscribe, () => draft.state)
+  // Let go under the editor (another account, a deleted note): nothing written in it would be saved.
+  if (draft.gone) setDraft(drafts.take(note, key, host))
   // Kept as the page last drew it, and still there once the page is not.
   useEffect(() => drafts.hosted(draft, host))
   useEffect(() => {

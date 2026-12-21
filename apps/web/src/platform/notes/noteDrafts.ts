@@ -324,18 +324,23 @@ export class NoteDrafts {
     this.#answers.delete(id)
   }
 
-  /** Whose notes these are. Another account's are dropped, never sent; the same one's go on. */
-  signedIn(account: string): void {
-    if (this.#account !== null && this.#account !== account) this.#clear()
+  /**
+   * Whose notes these are. Another account's are dropped, never sent; the same one's go on. True
+   * when it was another's.
+   */
+  signedIn(account: string): boolean {
+    const changed = this.#account !== null && this.#account !== account
+    if (changed) this.#clear()
     const wasPaused = this.#paused
     this.#account = account
     this.#paused = false
-    if (!wasPaused) return
+    if (!wasPaused) return changed
     for (const d of [...this.#drafts]) {
       // Refused for want of a session, perhaps.
       d.refused = null
       this.flush(d)
     }
+    return changed
   }
 
   /** The session ended under the page: nothing is sent until someone signs in. */
