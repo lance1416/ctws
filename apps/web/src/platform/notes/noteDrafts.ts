@@ -384,6 +384,7 @@ export class NoteDrafts {
       d.refused = null
       this.flush(d)
     }
+    this.#tell()
     return changed
   }
 

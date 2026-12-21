@@ -500,6 +500,21 @@ describe('the notice that stands', () => {
     expect(drafts.standing()).toBe(d)
   })
 
+  it('is shown again when the same account is back', async () => {
+    const { drafts, asked, open, type } = setUp()
+    drafts.signedIn('mira')
+    const d = open(null)
+    type(d, 'One')
+    drafts.closed(d)
+    await asked[0]!.answer(DOWN)
+    drafts.signedOut()
+    // As a page sees it: only when it is told.
+    let shown = drafts.standing()
+    drafts.subscribe(() => (shown = drafts.standing()))
+    drafts.signedIn('mira')
+    expect(shown).toBe(d)
+  })
+
   it('is not shown to someone else, nor with nobody signed in', async () => {
     const { drafts, asked, open, type } = setUp()
     drafts.signedIn('mira')
