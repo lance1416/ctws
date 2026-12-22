@@ -12,7 +12,14 @@ import {
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
-import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state'
+import {
+  Annotation,
+  Compartment,
+  EditorState,
+  Prec,
+  StateEffect,
+  StateField,
+} from '@codemirror/state'
 import { drawSelection, EditorView, keymap, placeholder as placeholderText } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -95,6 +102,9 @@ const awayAt = StateField.define<number | null>({
     return at === null ? null : tr.changes.mapPos(at, -1, 1)
   },
 })
+
+/** The text put in by the page, not written here: nobody is told of it. */
+const fromOutside = Annotation.define<boolean>()
 
 /** The `@` before the cursor that starts a mention being typed, if there is one. */
 const mentionStart = (context: { matchBefore: CompletionContext['matchBefore'] }) => {
@@ -212,9 +222,10 @@ export default function MarkdownEditor({
   const view = useRef<EditorView | null>(null)
   const changed = useRef(onChange)
   changed.current = onChange
-  // What this editor has said its text is, since a value last came from outside: the page's
-  // answer may come back a keystroke late, and an echo is not news.
-  const written = useRef(new Set<string>())
+  // What this editor has said its text is and has not had back yet, in order: the page's answer
+  // may come a keystroke late, and an echo is not news. Each comes back once: the same words again
+  // are someone else's.
+  const written = useRef<string[]>([])
   const moved = useRef(onCursor)
   moved.current = onCursor
   const finds = useRef(onFind)
@@ -306,9 +317,9 @@ export default function MarkdownEditor({
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true' }),
       EditorView.updateListener.of((u) => {
-        if (u.docChanged) {
+        if (u.docChanged && !u.transactions.some((t) => t.annotation(fromOutside))) {
           const text = u.state.doc.toString()
-          written.current.add(text)
+          written.current.push(text)
           changed.current(text)
         }
         if (u.docChanged || u.selectionSet) moved.current?.(u.state.selection.main.head)
@@ -481,8 +492,11 @@ export default function MarkdownEditor({
   // A value from outside (a save's answer, another tab) replaces the text when it differs.
   useEffect(() => {
     const v = view.current
-    if (!v || v.state.doc.toString() === value || written.current.has(value)) return
-    written.current.clear()
+    if (!v) return
+    const echo = written.current.indexOf(value)
+    written.current.splice(0, echo + 1)
+    if (echo >= 0 || v.state.doc.toString() === value) return
+    written.current = []
     // A cursor at the end stays at the end (the first words typed before the editor arrived);
     // anywhere else it keeps its place, as far as the new text goes.
     const { head } = v.state.selection.main
@@ -490,6 +504,7 @@ export default function MarkdownEditor({
     v.dispatch({
       changes: { from: 0, to: v.state.doc.length, insert: value },
       selection: { anchor: atEnd ? value.length : Math.min(head, value.length) },
+      annotations: fromOutside.of(true),
     })
     // Written in the box it replaced and arriving a beat late: an `@` being typed asks again.
     // Only when no list is open: asking again restarts one, and its guard against a quick Enter.

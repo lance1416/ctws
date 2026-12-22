@@ -382,6 +382,22 @@ test('notes changed elsewhere while a save is on its way show once it lands', as
   await expect.poll(async () => (await serverTask(page, pid, id)).notes).toBe('Theirs!')
 })
 
+test('notes put back elsewhere to what they once were here show so', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover')
+  await openTaskPane(page, pid, 'Pick a mover')
+  const notes = await taskNotes(page)
+  await writeTaskNotes(page, 'one')
+  await writeTaskNotes(page, 'one two')
+  await expect(paneOf(page).getByText('Saved', { exact: true })).toBeVisible()
+  await changedElsewhere(page, id, 'one')
+  await expect.poll(() => editorText(notes)).toBe('one')
+  await notes.press('ControlOrMeta+End')
+  await page.keyboard.type('!')
+  await expect.poll(async () => (await serverTask(page, pid, id)).notes).toBe('one!')
+})
+
 test('the notes have a find bar and a full screen, as a note does', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
