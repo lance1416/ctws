@@ -238,6 +238,16 @@ test('an email logged with To, Cc, Bcc and an address; the address one has is sa
   await page.goto(`/people/${tom.id}`)
   const block = main(page).getByRole('region', { name: 'Communication' })
   await expect(block.locator('li').filter({ hasText: 'Panel line-up' })).toContainText('Bcc')
+  // A Bcc is not being in touch: he never was otherwise.
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Tom Okafor' })).toBeVisible()
+  await expect(main(page)).not.toContainText('Last in touch')
+})
+
+test('a person’s head says when you were last in touch', async ({ page }) => {
+  const { lena } = await world(page)
+  await page.goto(`/people/${lena.id}`)
+  // Her last message, the newest of the seed's: Portfolio review, Oct 5.
+  await expect(main(page).getByText(/^Last in touch Oct 5/)).toBeVisible()
 })
 
 test('Make a person from an address gives them that address once', async ({ page }) => {
@@ -288,4 +298,25 @@ test('on a phone the filters are one sheet, and the chosen ones follow Filter', 
   await main(page).getByRole('button', { name: 'Remove the with filter' }).click()
   await expect(filter).toContainText('1')
   await expect(rows(page).filter({ hasText: 'Application received' })).toHaveCount(1)
+})
+
+test('on a phone a reply is logged in one card of rows', async ({ page }) => {
+  const { onsite } = await world(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
+  await page
+    .getByRole('button', { name: /^Reply/ })
+    .last()
+    .click()
+  const f = form(page)
+  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Re: Onsite dates')
+  // To and Subject are rows of a card: the name on the left, the field on the same line.
+  const to = f.getByRole('combobox', { name: 'To' })
+  const toName = f.getByText('To', { exact: true }).first()
+  const [a, b] = [await to.boundingBox(), await toName.boundingBox()]
+  expect(Math.abs(a!.y + a!.height / 2 - (b!.y + b!.height / 2))).toBeLessThan(12)
+  await f.getByRole('textbox', { name: 'What was said' }).fill('Wednesday works.')
+  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await expect(f).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Messages' })).toContainText('Wednesday works.')
 })
