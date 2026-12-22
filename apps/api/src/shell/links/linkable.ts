@@ -10,7 +10,8 @@ import {
 } from '@ctws/contracts'
 import { asc, inArray, or, sql, type SQL } from 'drizzle-orm'
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core'
-import type { Queryable } from '../../platform/db/client'
+import type { Queryable, Tx } from '../../platform/db/client'
+import type { Actor } from '../../platform/db/scope'
 import { matchTier, textMatches } from '../../platform/db/sql'
 
 /**
@@ -96,6 +97,8 @@ export type Linkable = {
   otherNames?: (q: Queryable, workspaceId: WorkspaceId, id: string) => Promise<string[]>
   /** For a kind with email addresses, the ids of those that have this one. */
   byEmail?: (q: Queryable, workspaceId: WorkspaceId, address: string) => Promise<string[]>
+  /** For a kind with email addresses, gives one of its things this one, if it has it not. */
+  addEmail?: (tx: Tx, actor: Actor, id: string, address: string) => Promise<void>
 }
 
 /** When, and from which project, what comes next is asked. */

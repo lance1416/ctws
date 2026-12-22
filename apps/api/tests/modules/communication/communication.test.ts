@@ -161,7 +161,11 @@ describe('waiting for a reply', () => {
     expect(received.parties.map((p) => [p.name, p.role])).toEqual([['Sarah Whitfield', 'from']])
 
     const after = await ok<CommunicationResponse>(ctx, `/communication/${sent.id}`)
-    expect([after.awaitingReply, after.answeredAt]).toEqual([true, received.occurredAt])
+    expect([after.awaitingReply, after.followUpOn, after.answeredAt]).toEqual([
+      false,
+      null,
+      received.occurredAt,
+    ])
     expect(await waiting(ctx)).toEqual([])
     expect((await thread(ctx, sent.threadId)).thread).toMatchObject({
       awaiting: null,
@@ -185,9 +189,41 @@ describe('waiting for a reply', () => {
       threadId: first.threadId,
     })
     expect(await waiting(ctx)).toEqual([])
+    expect(
+      (await thread(ctx, first.threadId)).messages.map((m) => [m.awaitingReply, m.followUpOn]),
+    ).toEqual([
+      [false, null],
+      [false, null],
+    ])
     // Gone again, the first is the last and waits as before.
     expect((await call(ctx, 'DELETE', `/communication/${second.id}`)).statusCode).toBe(204)
     expect((await waiting(ctx)).map((r) => r.id)).toEqual([first.id])
+  })
+
+  it('keeps the follow-up day when an answered message is saved as it was read', async () => {
+    const { ctx, sarah } = await setup(cleanups)
+    const sent = await say(ctx, {
+      parties: [person(sarah, 'to')],
+      subject: 'Fees',
+      occurredAt: at(10),
+      awaitingReply: true,
+      followUpOn: '2026-10-25',
+    })
+    const reply = await call(ctx, 'POST', `/communication/${sent.id}/reply`, {})
+    const read = await ok<CommunicationResponse>(ctx, `/communication/${sent.id}`)
+    // An edit form sends back what it was given.
+    const saved = await call(ctx, 'PATCH', `/communication/${sent.id}`, {
+      subject: 'Fee estimate',
+      awaitingReply: read.awaitingReply,
+      followUpOn: read.followUpOn,
+    })
+    expect(saved.statusCode, saved.body).toBe(200)
+    // The reply was logged by mistake: the wait is as it was.
+    const gone = (reply.json() as CommunicationResponse).id
+    expect((await call(ctx, 'DELETE', `/communication/${gone}`)).statusCode).toBe(204)
+    expect((await waiting(ctx)).map((r) => [r.id, r.awaitingReply, r.followUpOn])).toEqual([
+      [sent.id, true, '2026-10-25'],
+    ])
   })
 
   it('lists those that wait soonest first, whenever their messages were', async () => {

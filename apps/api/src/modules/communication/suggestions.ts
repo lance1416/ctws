@@ -3,80 +3,160 @@ import {
   type CommunicationThreadId,
   type PartyRef,
   type PartyRole,
-  partyKey,
   type PersonId,
   type ThreadRow,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { eq, sql } from 'drizzle-orm'
+import { desc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db, Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
-import { scoped, type Actor } from '../../platform/db/scope'
+import { scoped, within, type Actor } from '../../platform/db/scope'
+import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
 import { DomainError } from '../../platform/errors'
 import type { LinkRegistry } from '../../shell/links'
+import { isLast } from './last'
 import { partyNamer } from './names'
 import { getCommunication, messagesOf, type CommunicationRow } from './queries'
-import { communicationParties, communications } from './tables'
+import { communicationParties, communications, communicationThreads, subjectKey } from './tables'
 import { isParty, threadRow, threadTitles } from './threads'
-
-/** A subject as it is compared: without "Re:" and "Fwd:", whatever their case. */
-const subjectKey = (subject: string): string =>
-  subject
-    .replace(/^(\s*(re|fwd|fw)\s*[:：])+/i, '')
-    .trim()
-    .toLowerCase()
 
 /** The most threads "Add to another thread" lists under each head. */
 const CHOICES = 20
 
+/** How many of the newest messages are looked through for the other threads, unsearched. */
+const RECENT = 200
+
 type Say = { now: Date; timezone: string }
 
-/** A thread, with what it is compared and searched by. */
-type Candidate = {
-  id: CommunicationThreadId
-  lastAt: Date
-  subjects: (string | null)[]
-  /** Who is on any of its messages, by `partyKey`. */
-  keys: Set<string>
+/*
+ * A suggestion is asked for while a message is typed. So the threads are found from the parties
+ * and from the subject, by their indexes, and only then read: never all of them.
+ */
+
+async function threadIds(q: Queryable, query: SQL): Promise<CommunicationThreadId[]> {
+  const found = await q.execute(query)
+  return rowsOf(found, z.object({ id: z.string() })).map((r) => r.id as CommunicationThreadId)
+}
+
+/** The threads with one of these parties on a message. */
+async function withParties(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  parties: readonly PartyRef[],
+): Promise<CommunicationThreadId[]> {
+  if (parties.length === 0) return []
+  const any = sql.join(
+    parties.map((ref) => sql`(${isParty(ref)})`),
+    sql` or `,
+  )
+  return threadIds(
+    q,
+    sql`
+      select distinct m.thread_id::text as id
+      from communication_parties p
+      join communications m on m.id = p.communication_id
+      where ${scoped(communications, workspaceId, 'm')} and (${any})`,
+  )
+}
+
+/** The threads with this subject on a message, or given it as their name. */
+async function withSubject(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  subject: string,
+): Promise<CommunicationThreadId[]> {
+  const key = subjectKey(sql`${subject}::text`)
+  return threadIds(
+    q,
+    sql`
+      select thread_id::text as id from communications
+      where ${scoped(communications, workspaceId)}
+        and ${subjectKey(communications.subject)} = ${key} and ${key} <> ''
+      union
+      select id::text from communication_threads
+      where ${scoped(communicationThreads, workspaceId)}
+        and ${subjectKey(communicationThreads.title)} = ${key} and ${key} <> ''`,
+  )
+}
+
+/** Of the threads that meet `where`, the ids of those with the latest last message. */
+async function latest(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  limit: number,
+  ...where: (SQL | undefined)[]
+): Promise<CommunicationThreadId[]> {
+  if (limit <= 0) return []
+  const rows = await q
+    .select({ id: communications.threadId })
+    .from(communications)
+    .where(within(scoped(communications, workspaceId), isLast('communications'), ...where))
+    .orderBy(desc(communications.occurredAt), desc(communications.id))
+    .limit(limit)
+  return rows.map((r) => r.id)
 }
 
 /**
- * Every thread of the workspace with its subjects and parties, newest first. Read whole: these
- * are one person's hand-logged messages.
+ * The other threads, newest first, as far as the newest messages reach: the date index gives
+ * those without reading the rest, when the order is the index's own (nulls last). An older
+ * thread is found by searching.
  */
-async function candidates(q: Queryable, workspaceId: WorkspaceId): Promise<Candidate[]> {
-  const result = await q.execute(sql`
-    select c.thread_id::text as "id",
-      max(c.occurred_at) as "lastAt",
-      array_agg(distinct c.subject) || array_agg(distinct t.title) as "subjects",
-      array_agg(distinct case when p.party_type = 'address'
-        then 'address:' || lower(p.address)
-        else p.party_type || ':' || p.party_id end) filter (where p.party_type is not null) as "keys"
-    from communications c
-    join communication_threads t on t.id = c.thread_id
-    left join communication_parties p on p.communication_id = c.id
-    where ${scoped(communications, workspaceId, 'c')}
-    group by c.thread_id
-    order by max(c.occurred_at) desc, c.thread_id`)
-  return rowsOf(
-    result,
-    z.object({
-      id: z.string(),
-      lastAt: z.coerce.date(),
-      subjects: z.array(z.string().nullable()),
-      keys: z.array(z.string()).nullable(),
-    }),
-  ).map((r) => ({
-    id: r.id as CommunicationThreadId,
-    lastAt: r.lastAt,
-    subjects: r.subjects,
-    keys: new Set(r.keys ?? []),
-  }))
+async function recent(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  except: readonly CommunicationThreadId[],
+): Promise<CommunicationThreadId[]> {
+  const skipped = sql.join(
+    except.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  )
+  return threadIds(
+    q,
+    sql`
+      select thread_id::text as id from (
+        select thread_id, occurred_at from communications
+        where ${scoped(communications, workspaceId)} and thread_id not in (${skipped})
+        order by occurred_at desc nulls last
+        limit ${RECENT}
+      ) newest
+      group by thread_id
+      order by max(occurred_at) desc, thread_id
+      limit ${CHOICES}`,
+  )
 }
 
-const sameSubject = (thread: Candidate, key: string): boolean =>
-  key !== '' && thread.subjects.some((s) => s !== null && subjectKey(s) === key)
+/**
+ * The listed row's thread has this text in a subject, its name or an address, or a person or
+ * organisation on it that the text finds.
+ */
+async function mentions(
+  registry: LinkRegistry,
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  text: string,
+): Promise<SQL> {
+  const named: string[] = []
+  for (const type of ['person', 'organisation'] as const) {
+    const found = await registry.of(type).rows(q, workspaceId, { text, limit: 500 })
+    named.push(...found.map((thing) => thing.id))
+  }
+  const pattern = likePattern(text)
+  const like = (column: SQL) => sql`${column} ilike ${pattern} escape ${LIKE_ESCAPE}`
+  const byName =
+    named.length === 0
+      ? sql``
+      : sql`or p.party_id in (${sql.join(
+          named.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )})`
+  return sql`exists (
+    select 1 from communications m
+    join communication_threads t on t.id = m.thread_id
+    left join communication_parties p on p.communication_id = m.id
+    where m.thread_id = ${communications.threadId}
+      and (${like(sql`m.subject`)} or ${like(sql`t.title`)} or ${like(sql`p.address`)} ${byName}))`
+}
 
 /** These threads as rows, in the order asked. */
 async function rowsFor(
@@ -100,20 +180,29 @@ export async function suggestThread(
   asked: { subject: string; parties: readonly PartyRef[] },
   say: Say,
 ): Promise<ThreadRow | null> {
-  const key = subjectKey(asked.subject)
-  const wanted = asked.parties.map(partyKey)
-  const found = (await candidates(q, workspaceId)).find(
-    (t) => wanted.some((w) => t.keys.has(w)) && sameSubject(t, key),
+  const same = await withSubject(q, workspaceId, asked.subject)
+  if (same.length === 0) return null
+  const theirs = new Set(await withParties(q, workspaceId, asked.parties))
+  const found = await latest(
+    q,
+    workspaceId,
+    1,
+    inArray(
+      communications.threadId,
+      same.filter((id) => theirs.has(id)),
+    ),
   )
-  return found ? (await rowsFor(registry, q, workspaceId, [found.id], say))[0]! : null
+  return (await rowsFor(registry, q, workspaceId, found, say))[0] ?? null
 }
 
 /** An organisation that came along with a person does not make a thread theirs. */
-const sharedBy = (message: CommunicationRow): string[] => {
+const sharedBy = (message: CommunicationRow): PartyRef[] => {
   const person = message.parties.some((p) => p.type === 'person')
   return message.parties
     .filter((p) => !(person && p.type === 'organisation' && p.role === null))
-    .map((p) => partyKey({ ...p, id: p.id! }))
+    .map((p) =>
+      p.type === 'address' ? { type: 'address', address: p.address! } : { type: p.type, id: p.id! },
+    )
 }
 
 /** Where one message could be added: threads with its parties first, then the rest. */
@@ -125,44 +214,39 @@ export async function threadChoices(
   say: Say,
 ): Promise<{ sameParty: Choice[]; others: Choice[] }> {
   const message = await getCommunication(q, workspaceId, asked.messageId)
-  const theirs = sharedBy(message)
-  const key = subjectKey(message.subject ?? '')
-  let all = (await candidates(q, workspaceId)).filter((t) => t.id !== message.threadId)
-  const text = asked.q?.toLowerCase()
-  if (text) {
-    const named = new Set<string>()
-    for (const type of ['person', 'organisation'] as const) {
-      const found = await registry.of(type).rows(q, workspaceId, { text, limit: 500 })
-      for (const thing of found) named.add(`${type}:${thing.id}`)
-    }
-    all = all.filter(
-      (t) =>
-        t.subjects.some((s) => s?.toLowerCase().includes(text)) ||
-        [...t.keys].some(
-          (k) => named.has(k) || (k.startsWith('address:') && k.slice(8).includes(text)),
-        ),
-    )
-  }
-  const mine = all.filter((t) => theirs.some((k) => t.keys.has(k)))
-  // Same subject first; the order by date holds within each.
-  const sameFirst = [...mine].sort(
-    (a, b) => Number(sameSubject(b, key)) - Number(sameSubject(a, key)),
+  const same = new Set(await withSubject(q, workspaceId, message.subject ?? ''))
+  const mine = (await withParties(q, workspaceId, sharedBy(message))).filter(
+    (id) => id !== message.threadId,
   )
-  const choose = async (threads: readonly Candidate[]): Promise<Choice[]> => {
-    const picked = threads.slice(0, CHOICES)
-    const rows = await rowsFor(
-      registry,
-      q,
-      workspaceId,
-      picked.map((t) => t.id),
-      say,
-    )
-    return rows.map((thread, i) => ({ thread, sameSubject: sameSubject(picked[i]!, key) }))
-  }
-  return {
-    sameParty: await choose(sameFirst),
-    others: await choose(all.filter((t) => !mine.includes(t))),
-  }
+  const found = asked.q ? await mentions(registry, q, workspaceId, asked.q) : undefined
+  const among = (ids: CommunicationThreadId[]) => inArray(communications.threadId, ids)
+
+  // Same subject first; the order by date holds within each.
+  const first = await latest(
+    q,
+    workspaceId,
+    CHOICES,
+    among(mine.filter((id) => same.has(id))),
+    found,
+  )
+  const then = await latest(
+    q,
+    workspaceId,
+    CHOICES - first.length,
+    among(mine.filter((id) => !same.has(id))),
+    found,
+  )
+  const apart = [message.threadId, ...mine]
+  const rest = found
+    ? await latest(q, workspaceId, CHOICES, notInArray(communications.threadId, apart), found)
+    : await recent(q, workspaceId, apart)
+
+  const choose = async (ids: CommunicationThreadId[]): Promise<Choice[]> =>
+    (await rowsFor(registry, q, workspaceId, ids, say)).map((thread) => ({
+      thread,
+      sameSubject: same.has(thread.id),
+    }))
+  return { sameParty: await choose([...first, ...then]), others: await choose(rest) }
 }
 
 type Choice = { thread: ThreadRow; sameSubject: boolean }
@@ -184,8 +268,9 @@ export async function addressPerson(
 }
 
 /**
- * Turns every record with this address into this person, who keeps the address on each. Where
- * the message names them already, the two become one and the stronger role stays.
+ * Turns every record with this address into this person, who keeps the address on each and, if
+ * they had it not, among their email channels. Where a message names them already, the two
+ * become one and the stronger role stays.
  */
 export async function assignAddress(
   registry: LinkRegistry,
@@ -195,10 +280,10 @@ export async function assignAddress(
   personId: PersonId,
 ): Promise<number> {
   return db.transaction(async (tx) => {
-    const found = await registry
-      .of('person')
-      .rows(tx, ctx.workspaceId, { ids: [personId], limit: 1 })
+    const person = registry.of('person')
+    const found = await person.rows(tx, ctx.workspaceId, { ids: [personId], limit: 1 })
     if (found.length === 0) throw new DomainError('not-found', { detail: 'person not found' })
+    await person.addEmail!(tx, ctx, personId, address)
     const result = await tx.execute(sql`
       select p.communication_id::text as "communicationId", p.position, p.role
       from communication_parties p

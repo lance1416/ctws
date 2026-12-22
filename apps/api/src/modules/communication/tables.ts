@@ -12,8 +12,9 @@ import {
   type ProjectId,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { sql } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -33,6 +34,15 @@ import { inList } from '../../platform/db/sql'
 import { workspaceKeys } from '../../shell/auth'
 import { projectKeys } from '../../shell/projects'
 
+/**
+ * A subject as threads are compared by it: without "Re:" and "Fwd:", trimmed, whatever the case.
+ * The indexes below hold this expression, so a query must use it as written to use them.
+ */
+export const subjectKey = (subject: AnyPgColumn | SQL): SQL =>
+  sql`lower(regexp_replace(regexp_replace(${subject},
+    ${sql.raw(String.raw`'^(\s*(re|fwd|fw)\s*[:：])+'`)}, '', 'i'),
+    ${sql.raw(String.raw`'^\s+|\s+$'`)}, '', 'g'))`
+
 /** Messages that belong together, joined by hand. One with no message left is deleted. */
 export const communicationThreads = pgTable(
   'communication_threads',
@@ -47,7 +57,10 @@ export const communicationThreads = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique('communication_threads_workspace_id_unique').on(t.workspaceId, t.id)],
+  (t) => [
+    unique('communication_threads_workspace_id_unique').on(t.workspaceId, t.id),
+    index('communication_threads_title_idx').on(t.workspaceId, subjectKey(t.title)),
+  ],
 )
 
 /** One message logged by hand. Deleted outright: its tombstone is what remains. */
@@ -78,6 +91,7 @@ export const communications = pgTable(
   },
   (t) => [
     index('communications_workspace_occurred_idx').on(t.workspaceId, t.occurredAt.desc()),
+    index('communications_subject_idx').on(t.workspaceId, subjectKey(t.subject)),
     index('communications_thread_idx').on(t.threadId, t.occurredAt, t.id),
     index('communications_awaiting_idx')
       .on(t.workspaceId, t.followUpOn)

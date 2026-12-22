@@ -288,7 +288,7 @@ export const communicationResponse = z.object({
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
   attachments: z.array(z.string()),
-  /** What this message asked. Whether its thread still waits is the thread's `awaiting`. */
+  /** True only while this is the message its thread waits on; `followUpOn` is null otherwise. */
   awaitingReply: z.boolean(),
   followUpOn: calendarDate.nullable(),
   /** For a sent one, when something first came back in its thread. */
@@ -475,7 +475,10 @@ export const addressPersonResponse = z.object({
 })
 export type AddressPersonResponse = z.infer<typeof addressPersonResponse>
 
-/** Turns every record with this address into this person. */
+/**
+ * Turns every record with this address into this person, and adds it to their email channels
+ * when they do not have it. Refused, and nothing changed, when they have no room for one.
+ */
 export const assignAddressBody = z.object({ address: emailAddress, personId }).strict()
 
 export const assignAddressResponse = z.object({ messages: z.number().int().nonnegative() })

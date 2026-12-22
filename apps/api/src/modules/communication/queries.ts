@@ -35,6 +35,8 @@ export type CommunicationRow = Communication & {
   projectName: string | null
   /** For a sent one, when something first came back in its thread. */
   answeredAt: Date | null
+  /** Its thread waits on it: what it asked (`awaitingReply`) stands only while this holds. */
+  waits: boolean
 }
 
 /** Attaches the parties, the project's name and the answer to a page of rows, one query each. */
@@ -76,12 +78,35 @@ async function hydrate(
     }
   }
   const answered = await answersTo(q, workspaceId, rows)
+  const waiting = await waitedOn(q, workspaceId, rows)
   return rows.map((r) => ({
     ...r,
     parties: partiesOf.get(r.id) ?? [],
     projectName: r.projectId ? (names.get(r.projectId) ?? null) : null,
     answeredAt: answered.get(r.id) ?? null,
+    waits: waiting.has(r.id),
   }))
+}
+
+/** Those of these messages that their threads wait on. */
+export async function waitedOn(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  rows: readonly Communication[],
+): Promise<Set<string>> {
+  const asking = rows.filter((r) => r.awaitingReply).map((r) => r.id)
+  if (asking.length === 0) return new Set()
+  const found = await q
+    .select({ id: communications.id })
+    .from(communications)
+    .where(
+      within(
+        scoped(communications, workspaceId),
+        inArray(communications.id, asking),
+        waits('communications'),
+      ),
+    )
+  return new Set(found.map((r) => r.id))
 }
 
 /** When the first received message after each sent one, in its thread, came. */

@@ -24,7 +24,7 @@ import { bury } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
-import { getCommunication, lockCommunication, type CommunicationRow } from './queries'
+import { getCommunication, lockCommunication, waitedOn, type CommunicationRow } from './queries'
 import {
   type Communication,
   communicationParties,
@@ -232,16 +232,36 @@ export async function replyTo(
   })
 }
 
+/**
+ * A message its thread does not wait on reads as asking nothing, whatever it asked. Sent back
+ * that way, as an edit form does, it is no change: the wait returns if the later messages go.
+ */
+async function changesOnly(
+  tx: Tx,
+  ctx: Actor,
+  row: Communication,
+  patch: UpdateCommunicationBody,
+): Promise<UpdateCommunicationBody> {
+  if ((await waitedOn(tx, ctx.workspaceId, [row])).size > 0) return patch
+  const { awaitingReply, followUpOn, ...rest } = patch
+  return {
+    ...rest,
+    ...(awaitingReply ? { awaitingReply } : {}),
+    ...(followUpOn ? { followUpOn } : {}),
+  }
+}
+
 export async function updateCommunication(
   registry: LinkRegistry,
   db: Db,
   ctx: Actor,
   zone: string,
   id: CommunicationId,
-  patch: UpdateCommunicationBody,
+  asked: UpdateCommunicationBody,
 ): Promise<CommunicationRow> {
   return db.transaction(async (tx) => {
     const row = await lockCommunication(tx, ctx.workspaceId, id)
+    const patch = await changesOnly(tx, ctx, row, asked)
     if (patch.parties) await assertPartiesVisible(registry, tx, ctx, patch.parties)
     if (patch.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [patch.projectId])
     const log = eventLog(tx, ctx)
