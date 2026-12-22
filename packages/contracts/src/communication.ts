@@ -288,7 +288,7 @@ export const communicationResponse = z.object({
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
   attachments: z.array(z.string()),
-  /** What this message asked. Whether its thread still waits is the thread's `awaiting`. */
+  /** True only while this is the message its thread waits on; `followUpOn` is null otherwise. */
   awaitingReply: z.boolean(),
   followUpOn: calendarDate.nullable(),
   /** For a sent one, when something first came back in its thread. */

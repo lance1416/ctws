@@ -188,14 +188,13 @@ export function threadRow(
     projectName: last.projectName,
     otherParty: other,
     messageCount: messages.length,
-    awaiting:
-      last.direction === 'sent' && last.awaitingReply
-        ? {
-            messageId: last.id,
-            followUpOn: last.followUpOn,
-            ...waitingOn(last, say.now, say.timezone),
-          }
-        : null,
+    awaiting: last.waits
+      ? {
+          messageId: last.id,
+          followUpOn: last.followUpOn,
+          ...waitingOn(last, say.now, say.timezone),
+        }
+      : null,
     yourTurn: last.direction === 'received',
     partyRole: say.party ? standingIn(say.party, messages) : null,
   }
