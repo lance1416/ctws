@@ -121,19 +121,27 @@ export function StateChip({ state }: { state: RowState }) {
 }
 
 /** Which way a message went, a small mark in communication's colour. */
-export function WayMark({ direction, boxed = false }: { direction: Direction; boxed?: boolean }) {
+export function WayMark({
+  direction,
+  boxed = false,
+  tinted = false,
+}: {
+  direction: Direction
+  boxed?: boolean
+  /** A received one in a small tinted square, so it stands out among the sent: the sidebar. */
+  tinted?: boolean
+}) {
   const Way = direction === 'sent' ? SentIcon : ReceivedIcon
   const word = direction === 'sent' ? 'Sent' : 'Received'
+  const received = direction === 'received'
+  const look = boxed
+    ? 'size-6 rounded-control bg-communication-bg text-communication'
+    : tinted && received
+      ? 'size-4.5 rounded-small bg-communication-bg text-communication'
+      : `size-4 ${received ? 'text-communication' : 'text-muted'}`
   return (
-    <span
-      title={word}
-      className={`inline-grid shrink-0 place-items-center ${
-        boxed
-          ? 'size-6 rounded-control bg-communication-bg text-communication'
-          : 'size-4 text-muted'
-      } ${direction === 'received' && !boxed ? 'text-communication' : ''}`}
-    >
-      <Way size={14} aria-hidden="true" />
+    <span title={word} className={`inline-grid shrink-0 place-items-center ${look}`}>
+      <Way size={tinted && received ? 12 : 14} aria-hidden="true" />
       <span className="sr-only">{word}</span>
     </span>
   )
