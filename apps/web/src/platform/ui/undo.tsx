@@ -14,7 +14,12 @@ import { isTypingTarget } from '../keyboard/keys'
 import { Toast } from './Toast'
 
 /** A write done and how to take it back: "Done", and the write that restores what was. */
-export type Undoable = { said: string; undo: () => Promise<unknown> }
+export type Undoable = {
+  said: string
+  undo: () => Promise<unknown>
+  /** A way on after Undo: Open what was moved. */
+  also?: { label: string; onPress: () => void }
+}
 
 type Say = {
   /** The write went through: say so, and offer to take it back. */
@@ -42,7 +47,7 @@ const UndoContext = createContext<Say | null>(null)
  */
 export function UndoProvider({ children }: { children: ReactNode }) {
   type Shown =
-    | { kind: 'done'; said: string; undo: () => Promise<unknown>; n: number }
+    | (Undoable & { kind: 'done'; n: number })
     | { kind: 'failed'; retry: () => void; refused: string | null; offline?: boolean; n: number }
   const [shown, setShown] = useState<Shown | null>(null)
   const [standing, stand] = useState<Standing | null>(null)
@@ -98,7 +103,12 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     <UndoContext.Provider value={say}>
       {children}
       {shown?.kind === 'done' && (
-        <Toast key={shown.n} onGone={gone} action={{ label: 'Undo', onPress: takeBack }}>
+        <Toast
+          key={shown.n}
+          onGone={gone}
+          action={{ label: 'Undo', onPress: takeBack }}
+          also={shown.also}
+        >
           {shown.said}
         </Toast>
       )}
