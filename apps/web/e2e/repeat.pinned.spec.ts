@@ -24,6 +24,8 @@ async function openOne(page: Page, title: string, fields: Record<string, unknown
   const id = await makeTask(page, pid, title, fields)
   await page.goto(`/projects/${pid}`)
   await openDetail(page, title)
+  // A key pressed before the pane is drawn and has focus goes to the row, not to the pane.
+  await expect(page.getByRole('dialog', { name: 'Task details' })).toBeFocused()
   return { pid, id }
 }
 
@@ -177,8 +179,9 @@ test('Stop repeating leaves the task as it is, no longer repeating', async ({ pa
 test('a repeating task takes no subtask, from the row or the keyboard', async ({ page }) => {
   await openOne(page, '交房租', { scheduledOn: '2026-11-01', repeat: MONTHLY })
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Task: 交房租', exact: true })).toBeFocused()
   await expect(page.getByRole('button', { name: 'Add a subtask to “交房租”' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Task: 交房租', exact: true }).focus()
   await page.keyboard.press('Alt+Enter')
   await expect(page.getByRole('alert')).toHaveText("A repeating task can't hold subtasks")
 })
