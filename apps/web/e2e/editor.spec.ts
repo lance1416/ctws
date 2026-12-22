@@ -779,6 +779,26 @@ test('signing out with a note not saved asks first', async ({ page }) => {
   await expect(page.getByLabel('Email')).toBeVisible()
 })
 
+test('a note that cannot be saved says so in the app’s words', async ({ page, context }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
+  await page.route(/\/api\/v1\/notes\/[^/]+$/, (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 500, body: '' })
+      : route.fallback(),
+  )
+  await page.goto(`/notes/${id}`)
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('One')
+  const said = page.getByRole('main').getByRole('alert')
+  await expect(said).toHaveText('Couldn’t save the note.')
+  await page.unroute(/\/api\/v1\/notes\/[^/]+$/)
+  await context.setOffline(true)
+  await page.keyboard.type(' two')
+  await expect(said).toHaveText('Offline. Nothing can be saved until the connection is back.')
+  await context.setOffline(false)
+})
+
 test('words written offline are saved when the connection is back', async ({ page, context }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
