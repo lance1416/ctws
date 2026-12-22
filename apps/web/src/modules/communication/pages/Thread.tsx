@@ -243,7 +243,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           onPick={(to, toTitle) => {
             const m = adding
             setAdding(null)
-            moves.into(m, to.id, toTitle, messages.length === 1)
+            moves.into(m, to.id, toTitle, messages.length === 1 ? thread : null)
             if (messages.length === 1) navigate(`/communication/threads/${to.id}`)
           }}
         />

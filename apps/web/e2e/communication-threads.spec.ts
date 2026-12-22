@@ -455,3 +455,30 @@ test('a link with a stray percent sign is shown as it is', async ({ page }) => {
   const links = page.getByRole('list', { name: 'Attached' }).getByRole('link')
   await expect(links).toHaveText(['100%-off', 'a b.pdf'])
 })
+
+test('a thread’s only message added elsewhere comes back with its thread’s name', async ({
+  page,
+}) => {
+  const { onsite, portfolio } = await world(page)
+  await patch(page, `/communication/threads/${portfolio.threadId}`, { title: 'Design chat' })
+  const threadOf = async () =>
+    (await get<{ threadId: string }>(page, `/communication/${portfolio.id}`)).threadId
+  await page.goto(`/communication/threads/${portfolio.threadId}`)
+  await page.getByRole('button', { name: 'More for Portfolio review' }).click()
+  await page.getByRole('menuitem', { name: /Add to another thread/ }).click()
+  await page.getByRole('combobox', { name: 'Find a thread' }).fill('Onsite')
+  await page.getByRole('option', { name: /Onsite dates/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Added to Onsite dates' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/communication/threads/${onsite[0]!.threadId}`))
+  expect(await threadOf()).toBe(onsite[0]!.threadId)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(threadOf).not.toBe(onsite[0]!.threadId)
+  await expect
+    .poll(async () => {
+      const at = await threadOf()
+      return (
+        await get<{ thread: { customTitle: string | null } }>(page, `/communication/threads/${at}`)
+      ).thread.customTitle
+    })
+    .toBe('Design chat')
+})
