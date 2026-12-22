@@ -721,7 +721,7 @@ test('notes that will not be saved by themselves say so where they are read', as
   await page.getByRole('button', { name: 'Done' }).click()
   const main = page.getByRole('main')
   await expect(main.locator('[data-note-body]')).toHaveText('One')
-  await expect(main.getByRole('alert')).toHaveText('The server is away')
+  await expect(main.getByRole('alert')).toHaveText('Couldn’t save the note.')
   const foot = page.locator('[data-toast]')
   await expect(foot).toBeVisible()
   // Longer than a line of the moment stays.
