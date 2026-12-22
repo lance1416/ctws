@@ -57,6 +57,7 @@ export function PartyRows({
   meAs,
   onMeAs,
   problem,
+  grouped = false,
 }: {
   direction: Direction
   channel: Channel
@@ -66,7 +67,10 @@ export function PartyRows({
   onMeAs: (meAs: MeAs) => void
   /** What is wrong with them, said under the rows. */
   problem: string | null
+  /** A phone's: the rows in one card, parted by lines, each name on its row's left. */
+  grouped?: boolean
 }) {
+  const look = grouped ? GROUPED : SPACED
   const [asked, setAsked] = useState<ReadonlySet<PartyRole>>(() => new Set())
   const email = channel === 'email'
   const people = usePeople().data ?? []
@@ -114,12 +118,13 @@ export function PartyRows({
     )
   }
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={look.box}>
       {rows.map(({ role, label }, i) => (
         <Fragment key={label}>
-          <div className="flex items-start gap-2">
-            <span className="w-10 shrink-0 pt-2 text-meta text-muted">{label}</span>
+          <div className={look.row}>
+            <span className={look.label}>{label}</span>
             <PartyBox
+              bare={grouped}
               label={label}
               role={role}
               single={role === 'from'}
@@ -131,13 +136,13 @@ export function PartyRows({
               you={email && direction === 'received' && role === meAs}
             />
             {i === 0 && extras.length > 0 && (
-              <span className="flex shrink-0 gap-1 pt-1.5">
+              <span className={`flex shrink-0 gap-1 ${grouped ? '' : 'pt-1.5'}`}>
                 {extras.map((r) => (
                   <button
                     key={r}
                     type="button"
                     onClick={() => setAsked((was) => new Set([...was, r]))}
-                    className="h-6 rounded-control px-1.5 text-ui text-task-t hover:bg-hover"
+                    className="h-6 rounded-control px-1.5 text-ui text-task-t hover:bg-hover max-lg:tap"
                   >
                     {r === 'cc' ? 'Cc' : 'Bcc'}
                   </button>
@@ -149,6 +154,7 @@ export function PartyRows({
             .filter((p) => p.type === 'address' && p.role === role)
             .map((p) => (
               <AddressHint
+                grouped={grouped}
                 key={formPartyName(p)}
                 party={p as Extract<FormParty, { type: 'address' }>}
                 onUse={(by) => replace(p, by)}
@@ -157,8 +163,8 @@ export function PartyRows({
         </Fragment>
       ))}
       {email && direction === 'received' && (
-        <div className="flex items-center gap-2">
-          <span className="w-10 shrink-0 text-meta text-muted">You</span>
+        <div className={look.row}>
+          <span className={look.label}>You</span>
           <Segmented
             label="Where you were on it"
             picks
@@ -173,9 +179,9 @@ export function PartyRows({
         </div>
       )}
       {related.length > 0 && (
-        <div className="flex items-start gap-2">
-          <span className="w-10 shrink-0 pt-1 text-meta text-muted">Also</span>
-          <ul className="flex flex-1 flex-col gap-1">
+        <div className={look.row}>
+          <span className={look.label}>Also</span>
+          <ul className="flex min-w-0 flex-1 flex-col gap-1">
             {related.map((o) => (
               <li key={formPartyName(o)} className="flex items-center gap-2 text-ui text-ink">
                 <OrganisationMark name={formPartyName(o)} />
@@ -197,12 +203,28 @@ export function PartyRows({
         </div>
       )}
       {problem && (
-        <p role="alert" className="pl-12 text-meta text-stop-t">
+        <p role="alert" className={look.alert}>
           {problem}
         </p>
       )}
     </div>
   )
+}
+
+/** The rows spaced apart, each box framed: the desk. */
+const SPACED = {
+  box: 'flex flex-col gap-1.5',
+  row: 'flex items-start gap-2',
+  label: 'w-10 shrink-0 pt-2 text-meta text-muted',
+  alert: 'pl-12 text-meta text-stop-t',
+}
+
+/** The rows in one card, parted by lines: a phone. */
+export const GROUPED = {
+  box: 'flex flex-col divide-y divide-line rounded-container border border-line bg-panel',
+  row: 'flex min-h-14 items-center gap-3 px-3.5 py-1.5',
+  label: 'w-16 shrink-0 text-ui text-muted',
+  alert: 'px-3.5 py-2.5 text-meta text-stop-t',
 }
 
 /** "Related, through Sarah Whitfield": who brought an organisation along. */
@@ -229,9 +251,12 @@ function PartyBox({
   onReplace,
   onRemove,
   you,
+  bare = false,
 }: {
   label: string
   role: PartyRole | null
+  /** No frame of its own: its row in a card is the field. */
+  bare?: boolean
   /** I stood on this row of a received email: a "You" chip leads it. */
   you: boolean
   single: boolean
@@ -306,7 +331,12 @@ function PartyBox({
       <div
         onClick={() => box.current?.focus()}
         aria-invalid={invalid || undefined}
-        className={`${field} flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1 max-lg:h-auto max-lg:min-h-11`}
+        data-field={bare || undefined}
+        className={
+          bare
+            ? `flex min-h-11 flex-wrap items-center gap-1.5 rounded-control ${invalid ? 'ring-1 ring-stop' : ''}`
+            : `${field} flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1 max-lg:h-auto max-lg:min-h-11`
+        }
       >
         {you && <YouChip />}
         {here.map((p) => (
@@ -555,14 +585,20 @@ function Chip({
 function AddressHint({
   party,
   onUse,
+  grouped,
 }: {
   party: Extract<FormParty, { type: 'address' }>
   onUse: (by: FormParty) => void
+  grouped: boolean
 }) {
   const known = useQuery(addressPersonQuery(party.address)).data
   if (!known) return null
   return (
-    <p className="ml-12 flex items-start gap-2 rounded-control border border-line bg-band px-3 py-2 text-ui text-ink">
+    <p
+      className={`flex items-start gap-2 bg-band px-3 py-2 text-ui text-ink ${
+        grouped ? 'px-3.5' : 'ml-12 rounded-control border border-line'
+      }`}
+    >
       <InfoIcon size={14} aria-hidden="true" className="mt-0.75 shrink-0 text-muted" />
       <span className="min-w-0 flex-1">
         {party.address} is {known.name}’s email.

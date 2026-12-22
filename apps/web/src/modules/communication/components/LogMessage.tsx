@@ -47,7 +47,7 @@ import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery 
 import { CHANNEL_NAME } from '../logic/filters'
 import { formPartyName, fromNamed, reRole, toBody, type FormParty } from '../logic/parties'
 import { titleOf, untitled } from '../logic/threads'
-import { PartyRows } from './PartyRows'
+import { GROUPED, PartyRows } from './PartyRows'
 
 /** Each channel's name, on its button's hover and to a screen reader. */
 export const CHANNEL_WORDS: Record<Channel, string> = {
@@ -258,6 +258,169 @@ export function LogMessage({
   }
   const waits = d.direction === 'sent' && d.awaiting
 
+  const subject = (look: string) => (
+    <input
+      id={`${ids}-subject`}
+      value={d.subject}
+      placeholder={d.channel === 'email' ? '' : untitled(d.channel, firstName)}
+      autoFocus={what.kind !== 'new' || d.parties.length > 0}
+      onChange={(e) => set({ subject: e.target.value })}
+      className={look}
+    />
+  )
+  const offer = suggestion && (
+    <div className="mt-1 flex items-center gap-2 rounded-control bg-meeting-bg px-3 py-2 text-ui text-ink">
+      <AddToThreadIcon size={14} aria-hidden="true" className="shrink-0 text-meeting" />
+      <span className="min-w-0 flex-1">
+        Add to «{suggestion.title}»? Same subject, with {suggestion.with}.
+      </span>
+      <button
+        type="button"
+        onClick={() => set({ thread: { id: suggestion.id, title: suggestion.title } })}
+        className={BUTTON.small}
+      >
+        Add
+      </button>
+      <button
+        type="button"
+        onClick={() => set({ notNow: d.subject.trim() })}
+        className={BUTTON.small}
+      >
+        Not now
+      </button>
+    </div>
+  )
+  const project = (
+    <ProjectPicker
+      value={d.projectId}
+      onPick={(projectId) => set({ projectId })}
+      none="No project"
+    />
+  )
+  // In a phone's card the day's own box stands down: the row is the field.
+  const when = (look: string) => (
+    <div
+      className={`flex min-w-0 flex-1 items-center gap-1.5 ${
+        look === BARE
+          ? '[&_[data-field]]:border-transparent [&_[data-field]]:bg-transparent [&_[data-field]]:px-0'
+          : ''
+      }`}
+    >
+      <DayField
+        label="When, day"
+        value={d.when.slice(0, 10)}
+        today={today}
+        clearable={false}
+        className="min-w-0 flex-1"
+        onChange={(day) => day && set({ when: `${day}T${d.when.slice(11, 16)}` })}
+      />
+      <input
+        aria-label="When, time"
+        type="time"
+        value={d.when.slice(11, 16)}
+        onChange={(e) =>
+          e.target.value && set({ when: `${d.when.slice(0, 10)}T${e.target.value}` })
+        }
+        className={
+          look === BARE
+            ? 'w-24 shrink-0 bg-transparent text-ui text-ink'
+            : `${look} w-22 shrink-0 max-lg:w-28`
+        }
+      />
+    </div>
+  )
+  const said = (look: string) => (
+    // A few lines, the editor's formatting and `@`.
+    <MarkdownField
+      value={d.body}
+      onChange={(body) => set({ body })}
+      label="What was said"
+      boxed={!phone}
+      className={look}
+      fallback={{ id: `${ids}-body`, rows: 4, className: look }}
+    />
+  )
+  const attached = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {d.attachments.map((url) => (
+        <span
+          key={url}
+          className="inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-control border border-line pr-1 pl-2 text-meta text-ink"
+        >
+          <LinkIcon size={12} aria-hidden="true" />
+          <span className="truncate">{url.replace(/^https?:\/\//i, '')}</span>
+          <button
+            type="button"
+            aria-label={`Remove ${url}`}
+            onClick={() => set({ attachments: d.attachments.filter((a) => a !== url) })}
+            className="inline-grid size-5 place-items-center rounded-small text-muted hover:bg-hover hover:text-ink"
+          >
+            <CloseIcon size={12} aria-hidden="true" />
+          </button>
+        </span>
+      ))}
+      {link === null ? (
+        <button type="button" onClick={() => setLink('')} className={BUTTON.inline}>
+          <span className="inline-flex items-center gap-1.5">
+            <NewIcon size={14} aria-hidden="true" />
+            Add a link
+          </span>
+        </button>
+      ) : (
+        <input
+          aria-label="Link"
+          autoFocus
+          value={link}
+          inputMode="url"
+          placeholder="Paste a link, then Enter"
+          onChange={(e) => setLink(e.target.value)}
+          onKeyDown={(e) => {
+            if (composing.composingNow(e)) return
+            if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey)) {
+              e.preventDefault()
+              const v = link.trim()
+              if (v && !d.attachments.includes(asLink(v)))
+                set({ attachments: [...d.attachments, asLink(v)] })
+              setLink(null)
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              setLink(null)
+            }
+          }}
+          onBlur={() => setLink(null)}
+          className={`${boxed} min-w-48 flex-1`}
+        />
+      )}
+    </div>
+  )
+  const waitSwitch = (
+    <input
+      type="checkbox"
+      role="switch"
+      aria-label="Waiting for a reply"
+      checked={d.awaiting}
+      onChange={(e) =>
+        set({
+          awaiting: e.target.checked,
+          followUpOn: d.followUpOn ?? addDays(today, FOLLOW_UP_DAYS),
+        })
+      }
+      className="relative mt-0.5 h-4.5 w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-line-strong transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-3.5 before:rounded-full before:bg-panel before:transition-transform checked:bg-ink checked:before:translate-x-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-communication"
+    />
+  )
+  const followUp = (
+    <>
+      Follow up on {weekdayDay(d.followUpOn ?? today, today)}
+      <DayPickButton
+        label="Follow up on"
+        text="Change"
+        today={today}
+        from={today}
+        onPick={(followUpOn) => set({ followUpOn })}
+      />
+    </>
+  )
+
   return (
     <Frame phone={phone} label={title} onClose={close}>
       <form
@@ -347,182 +510,99 @@ export function LogMessage({
           meAs={d.meAs}
           onMeAs={(meAs) => set({ meAs })}
           problem={nobody ? problem : null}
+          grouped={phone}
         />
 
-        <div className="flex min-w-0 flex-col gap-1">
-          <label htmlFor={`${ids}-subject`} className={label}>
-            Subject
-          </label>
-          <input
-            id={`${ids}-subject`}
-            value={d.subject}
-            placeholder={d.channel === 'email' ? '' : untitled(d.channel, firstName)}
-            autoFocus={what.kind !== 'new' || d.parties.length > 0}
-            onChange={(e) => set({ subject: e.target.value })}
-            className={field}
-          />
-          {suggestion && (
-            <div className="mt-1 flex items-center gap-2 rounded-control bg-meeting-bg px-3 py-2 text-ui text-ink">
-              <AddToThreadIcon size={14} aria-hidden="true" className="shrink-0 text-meeting" />
-              <span className="min-w-0 flex-1">
-                Add to «{suggestion.title}»? Same subject, with {suggestion.with}.
-              </span>
-              <button
-                type="button"
-                onClick={() => set({ thread: { id: suggestion.id, title: suggestion.title } })}
-                className={BUTTON.small}
-              >
-                Add
-              </button>
-              <button
-                type="button"
-                onClick={() => set({ notNow: d.subject.trim() })}
-                className={BUTTON.small}
-              >
-                Not now
-              </button>
+        {phone ? (
+          <>
+            <div className={GROUPED.box}>
+              <div data-field className={GROUPED.row}>
+                <label htmlFor={`${ids}-subject`} className={GROUPED.label}>
+                  Subject
+                </label>
+                {subject(`${BARE} min-h-11`)}
+              </div>
             </div>
-          )}
-        </div>
-        <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-3 max-lg:grid-cols-1">
-          <Field label="Project">
-            <div className={`${boxed} flex items-center px-2`}>
-              <ProjectPicker
-                value={d.projectId}
-                onPick={(projectId) => set({ projectId })}
-                none="No project"
-              />
+            {offer}
+            <div className={GROUPED.box}>
+              <div data-field className={`${GROUPED.row} items-start py-3`}>
+                <label htmlFor={`${ids}-body`} className={`${GROUPED.label} pt-px`}>
+                  Said
+                </label>
+                {said(`${BARE} min-h-24 max-h-[calc(12*1.5rem)] overflow-y-auto`)}
+              </div>
+              <div className={GROUPED.row}>
+                <span className={GROUPED.label}>Attached</span>
+                {attached}
+              </div>
             </div>
-          </Field>
-          <div className="flex min-w-0 flex-col gap-1">
-            <span className={label}>When</span>
-            <div className="flex items-center gap-1.5">
-              <DayField
-                label="When, day"
-                value={d.when.slice(0, 10)}
-                today={today}
-                clearable={false}
-                className="min-w-0 flex-1"
-                onChange={(day) => day && set({ when: `${day}T${d.when.slice(11, 16)}` })}
-              />
-              <input
-                aria-label="When, time"
-                type="time"
-                value={d.when.slice(11, 16)}
-                onChange={(e) =>
-                  e.target.value && set({ when: `${d.when.slice(0, 10)}T${e.target.value}` })
-                }
-                className={`${boxed} w-22 shrink-0 max-lg:w-28`}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`${ids}-body`} className={label}>
-            What was said
-          </label>
-          {/* A field: a few lines in a box, the editor's formatting and `@`. */}
-          <MarkdownField
-            value={d.body}
-            onChange={(body) => set({ body })}
-            label="What was said"
-            boxed
-            // Four lines to start, `area`'s height; it grows to twelve, then scrolls.
-            className={`${area} max-h-[calc(12*1.5rem+0.75rem)] overflow-y-auto`}
-            fallback={{ id: `${ids}-body`, rows: 4, className: area }}
-          />
-        </div>
-
-        <Field label="Attached">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {d.attachments.map((url) => (
-              <span
-                key={url}
-                className="inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-control border border-line pr-1 pl-2 text-meta text-ink"
-              >
-                <LinkIcon size={12} aria-hidden="true" />
-                <span className="truncate">{url.replace(/^https?:\/\//i, '')}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${url}`}
-                  onClick={() => set({ attachments: d.attachments.filter((a) => a !== url) })}
-                  className="inline-grid size-5 place-items-center rounded-small text-muted hover:bg-hover hover:text-ink"
-                >
-                  <CloseIcon size={12} aria-hidden="true" />
-                </button>
-              </span>
-            ))}
-            {link === null ? (
-              <button type="button" onClick={() => setLink('')} className={BUTTON.inline}>
-                <span className="inline-flex items-center gap-1.5">
-                  <NewIcon size={14} aria-hidden="true" />
-                  Add a link
-                </span>
-              </button>
-            ) : (
-              <input
-                aria-label="Link"
-                autoFocus
-                value={link}
-                inputMode="url"
-                placeholder="Paste a link, then Enter"
-                onChange={(e) => setLink(e.target.value)}
-                onKeyDown={(e) => {
-                  if (composing.composingNow(e)) return
-                  if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey)) {
-                    e.preventDefault()
-                    const v = link.trim()
-                    if (v && !d.attachments.includes(asLink(v)))
-                      set({ attachments: [...d.attachments, asLink(v)] })
-                    setLink(null)
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault()
-                    setLink(null)
-                  }
-                }}
-                onBlur={() => setLink(null)}
-                className={`${boxed} min-w-48 flex-1`}
-              />
-            )}
-          </div>
-        </Field>
-
-        {d.direction === 'sent' && (
-          <div className="flex items-start gap-3 rounded-container bg-communication-bg px-3.5 py-3">
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="Waiting for a reply"
-              checked={d.awaiting}
-              onChange={(e) =>
-                set({
-                  awaiting: e.target.checked,
-                  followUpOn: d.followUpOn ?? addDays(today, FOLLOW_UP_DAYS),
-                })
-              }
-              className="relative mt-0.5 h-4.5 w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-line-strong transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-3.5 before:rounded-full before:bg-panel before:transition-transform checked:bg-ink checked:before:translate-x-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-communication"
-            />
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="text-ui font-medium text-communication-t">Waiting for a reply</span>
-              {waits && d.followUpOn ? (
-                <span className="flex items-center gap-2 text-meta text-muted">
-                  Follow up on {weekdayDay(d.followUpOn, today)}
-                  <DayPickButton
-                    label="Follow up on"
-                    text="Change"
-                    today={today}
-                    from={today}
-                    onPick={(followUpOn) => set({ followUpOn })}
-                  />
-                </span>
-              ) : (
-                <span className="text-meta text-muted">
-                  Shows up in Today on the follow-up day if nothing comes back
-                </span>
+            <div className={GROUPED.box}>
+              <div className={GROUPED.row}>
+                <span className={GROUPED.label}>Project</span>
+                {project}
+              </div>
+              <div className={GROUPED.row}>
+                <span className={GROUPED.label}>When</span>
+                {when(BARE)}
+              </div>
+              {d.direction === 'sent' && (
+                <div className={`${GROUPED.row} flex-wrap`}>
+                  <span className={GROUPED.label}>Wait</span>
+                  <span className="min-w-0 flex-1 text-ui text-ink">Waiting for a reply</span>
+                  {waitSwitch}
+                  {waits && d.followUpOn && (
+                    <span className="flex basis-full items-center gap-2 pb-1 pl-19 text-meta text-muted">
+                      {followUp}
+                    </span>
+                  )}
+                </div>
               )}
-            </span>
-          </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor={`${ids}-subject`} className={label}>
+                Subject
+              </label>
+              {subject(field)}
+              {offer}
+            </div>
+            <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-3">
+              <Field label="Project">
+                <div className={`${boxed} flex items-center px-2`}>{project}</div>
+              </Field>
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className={label}>When</span>
+                {when(boxed)}
+              </div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={`${ids}-body`} className={label}>
+                What was said
+              </label>
+              {/* Four lines to start, `area`'s height; it grows to twelve, then scrolls. */}
+              {said(`${area} max-h-[calc(12*1.5rem+0.75rem)] overflow-y-auto`)}
+            </div>
+            <Field label="Attached">{attached}</Field>
+            {d.direction === 'sent' && (
+              <div className="flex items-start gap-3 rounded-container bg-communication-bg px-3.5 py-3">
+                {waitSwitch}
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="text-ui font-medium text-communication-t">
+                    Waiting for a reply
+                  </span>
+                  {waits && d.followUpOn ? (
+                    <span className="flex items-center gap-2 text-meta text-muted">{followUp}</span>
+                  ) : (
+                    <span className="text-meta text-muted">
+                      Shows up in Today on the follow-up day if nothing comes back
+                    </span>
+                  )}
+                </span>
+              </div>
+            )}
+          </>
         )}
 
         {save.isError && (
@@ -551,6 +631,9 @@ export function LogMessage({
 }
 
 /** Where you were on it, as it is sent: only a received email says, and To is the default. */
+/** A field with no frame of its own: its row in a card is the box. */
+const BARE = 'min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted'
+
 const sentMeAs = (d: { direction: Direction; channel: Channel; meAs: MeAs }): MeAs | null =>
   d.channel === 'email' && d.direction === 'received' && d.meAs !== 'to' ? d.meAs : null
 
