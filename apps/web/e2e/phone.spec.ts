@@ -166,9 +166,12 @@ test('Today on a phone: sections, the circle finishes, the swipes move and finis
   // Swiped right: done.
   await swipe('Call the agent', 160)
   await expect(planned).toHaveCount(0)
-  expect((await serverTasks(page, p)).find((t) => t.title === 'Call the agent')!.status).toBe(
-    'done',
-  )
+  // The row leaves before the save lands.
+  await expect
+    .poll(
+      async () => (await serverTasks(page, p)).find((t) => t.title === 'Call the agent')!.status,
+    )
+    .toBe('done')
 })
 
 test('More: search on top, the pages, every other kind, the projects, the account', async ({
