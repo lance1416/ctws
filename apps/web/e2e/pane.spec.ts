@@ -343,6 +343,45 @@ test('notes changed elsewhere show here, unless new ones are being written', asy
   await expect.poll(() => editorText(notes)).toBe('Two')
 })
 
+/** The notes changed in another tab, and this one come back to: its project's tasks are read again. */
+const changedElsewhere = async (page: Page, id: string, notes: string) => {
+  await page.request.patch(`/api/v1/tasks/${id}`, { headers: WEB, data: { notes } })
+  const read = page.waitForResponse((r) => r.url().includes('/api/v1/tasks?projectId='))
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  )
+  await read
+}
+
+test('notes changed elsewhere while a save is on its way show once it lands', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover', { notes: 'One' })
+  await openTaskPane(page, pid, 'Pick a mover')
+  const notes = await taskNotes(page)
+  // Saved at the server, the answer held back.
+  let landed = () => {}
+  const isLanded = new Promise<void>((r) => (landed = r))
+  let release = () => {}
+  const isReleased = new Promise<void>((r) => (release = r))
+  await page.route(`**/api/v1/tasks/${id}`, async (r) => {
+    if (r.request().method() !== 'PATCH') return r.fallback()
+    const answer = await r.fetch()
+    landed()
+    await isReleased
+    await r.fulfill({ response: answer })
+  })
+  await notes.fill('Mine')
+  await isLanded
+  await changedElsewhere(page, id, 'Theirs')
+  await expect.poll(() => editorText(notes)).toBe('Mine')
+  release()
+  await expect.poll(() => editorText(notes)).toBe('Theirs')
+  await notes.press('ControlOrMeta+End')
+  await page.keyboard.type('!')
+  await expect.poll(async () => (await serverTask(page, pid, id)).notes).toBe('Theirs!')
+})
+
 test('the notes have a find bar and a full screen, as a note does', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')

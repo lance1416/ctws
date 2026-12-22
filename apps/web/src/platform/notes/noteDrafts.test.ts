@@ -221,6 +221,53 @@ describe('a note being written', () => {
   })
 })
 
+describe('a text changed elsewhere, read while its save is on the way', () => {
+  it('is taken when the request ends, and the next words go on from it', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, 'Mine')
+    // Theirs landed after ours, and was read before our answer came.
+    drafts.reread(d, noteOf(A, 'Theirs', null, 30))
+    expect(d.state.text.body).toBe('Mine')
+    await asked[0]!.answer()
+    expect([d.state.text.body, savingWords(d.state)]).toEqual(['Theirs', 'Saved'])
+    expect(asked).toHaveLength(1)
+  })
+
+  it('is not taken when ours landed after it', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, 'Mine')
+    drafts.reread(d, noteOf(A, 'Theirs', null, 0))
+    await asked[0]!.answer()
+    expect(d.state.text.body).toBe('Mine')
+  })
+
+  it('is the latest read of them, whichever came last', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, 'Mine')
+    drafts.reread(d, noteOf(A, 'Theirs, later', null, 31))
+    drafts.reread(d, noteOf(A, 'Theirs', null, 30))
+    await asked[0]!.answer()
+    expect(d.state.text.body).toBe('Theirs, later')
+  })
+
+  it('does not go over words written since, nor over those that could not be saved', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, 'Mine')
+    drafts.reread(d, noteOf(A, 'Theirs', null, 30))
+    drafts.write(d, { body: 'Mine, more' })
+    await asked[0]!.answer()
+    expect(d.state.text.body).toBe('Mine, more')
+    drafts.flush(d)
+    drafts.reread(d, noteOf(A, 'Theirs too', null, 40))
+    await asked[1]!.answer(DOWN)
+    expect(d.state.text.body).toBe('Mine, more')
+  })
+})
+
 describe('a note renamed elsewhere while its save is on the way', () => {
   it('takes the name when the request ends, and never writes the old one back', async () => {
     const { drafts, asked, open, type } = setUp()

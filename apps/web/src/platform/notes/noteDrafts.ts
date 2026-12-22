@@ -56,6 +56,8 @@ export type NoteDraft = {
   dismissed: boolean
   /** A name given elsewhere while a request was on its way. */
   rename: Written | null
+  /** Its text as read again while a request was on its way. */
+  read: Written | null
   cancel: (() => void) | null
 }
 
@@ -172,6 +174,7 @@ export class NoteDrafts {
       maybeMade: false,
       dismissed: false,
       rename: null,
+      read: null,
       cancel: null,
     }
   }
@@ -233,19 +236,28 @@ export class NoteDrafts {
     this.#set(d, { kept: { ...kept, title }, ...(isWritten ? {} : { text: { ...text, title } }) })
   }
 
-  /** Read again, and changed elsewhere since: its text is taken, unless one is being written here. */
+  /**
+   * Read again, and changed elsewhere since: its text is taken, once a request on its way has
+   * ended, unless one is being written here.
+   */
   reread(d: NoteDraft, note: Written): void {
-    if (d.gone || d.state.sending || isUnsaved(d.state) || note.updatedAt < d.updatedAt) return
+    if (d.state.sending) {
+      if (!d.read || d.read.updatedAt <= note.updatedAt) d.read = note
+      return
+    }
+    if (d.gone || isUnsaved(d.state) || note.updatedAt < d.updatedAt) return
     d.updatedAt = note.updatedAt
     const text = { title: note.title ?? '', body: note.body }
     if (!d.state.kept || !same(text, d.state.kept)) this.#set(d, { text, kept: text })
   }
 
-  /** The request has ended: a rename that came meanwhile is taken now. */
-  #takeRename(d: NoteDraft): void {
-    const note = d.rename
+  /** The request has ended: what came from elsewhere meanwhile is taken now. */
+  #takeMissed(d: NoteDraft): void {
+    const { rename, read } = d
     d.rename = null
-    if (note) this.renamed(d, note)
+    d.read = null
+    if (rename) this.renamed(d, rename)
+    if (read) this.reread(d, read)
   }
 
   /**
@@ -317,7 +329,7 @@ export class NoteDrafts {
       if (byItself)
         d.cancel ??= this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
       this.#set(d, { sending: null, error })
-      this.#takeRename(d)
+      this.#takeMissed(d)
       if (!d.cancel && refused && !this.#isRefused(d)) return this.flush(d)
       if (byItself && !d.open && !quiet)
         this.#io.failed(error, () => this.flush(d, { again: true }))
@@ -332,7 +344,7 @@ export class NoteDrafts {
     this.#set(d, { id: note.id, kept: text, sending: null, error: null })
     // The answer has the name too, if it was given before this landed.
     this.renamed(d, note)
-    this.#takeRename(d)
+    this.#takeMissed(d)
     // Still being typed, it waits for the pause; else the latest text follows at once.
     if (!d.cancel) this.flush(d)
   }
