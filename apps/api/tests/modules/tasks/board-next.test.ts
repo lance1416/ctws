@@ -118,11 +118,16 @@ describe('GET /tasks?projectId: next', () => {
 
     // Stripe's follow-ups: through Mira on Friday, in this project; to the company itself on
     // Sunday, filed nowhere. Through Mira but filed nowhere, Thursday's is not this card's.
-    const toMira = await awaiting(ctx, [{ type: 'person', id: mira.id }], '2026-10-23', p)
-    await awaiting(ctx, [{ type: 'organisation', id: st.id }], '2026-10-25')
-    await awaiting(ctx, [{ type: 'person', id: mira.id }], '2026-10-22')
+    const toMira = await awaiting(
+      ctx,
+      [{ type: 'person', id: mira.id, role: 'to' }],
+      '2026-10-23',
+      p,
+    )
+    await awaiting(ctx, [{ type: 'organisation', id: st.id, role: 'to' }], '2026-10-25')
+    await awaiting(ctx, [{ type: 'person', id: mira.id, role: 'to' }], '2026-10-22')
     // The company above the role: one related to it, its day already past.
-    const late = await awaiting(ctx, [{ type: 'person', id: leo.id }], '2026-10-20')
+    const late = await awaiting(ctx, [{ type: 'person', id: leo.id, role: 'to' }], '2026-10-20')
     await relate(ctx, { type: 'communication', id: late }, { type: 'task', id: amazon })
 
     const res = await ctx.app.inject({

@@ -165,6 +165,11 @@ type ProjectView = {
 
 export type PersonContribution = {
   /**
+   * A block of the module's own, across the page above the others: Communication's threads with
+   * them, a row each.
+   */
+  Block?: ComponentType<{ personId: PersonId; name: string }>
+  /**
    * This module's own things with a person, for their block on the person's page: the meetings
    * they are in, the reading they recommended. The shell puts them with what is linked by hand.
    */

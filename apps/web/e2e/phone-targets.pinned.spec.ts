@@ -93,7 +93,7 @@ async function aFullAccount(page: Page) {
   const waiting = await apiPost<{ id: string }>(page, '/communication', {
     direction: 'sent',
     channel: 'email',
-    parties: [{ type: 'person', id: priya.id }],
+    parties: [{ type: 'person', id: priya.id, role: 'to' }],
     subject: 'Referral for the Stripe role',
     projectId: jh,
     occurredAt: on('2026-10-17'),
@@ -103,7 +103,7 @@ async function aFullAccount(page: Page) {
   await apiPost(page, '/communication', {
     direction: 'received',
     channel: 'email',
-    parties: [{ type: 'organisation', id: stripe.id }],
+    parties: [{ type: 'organisation', id: stripe.id, role: 'from' }],
     subject: 'Next steps',
     occurredAt: on('2026-10-20'),
   })

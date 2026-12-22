@@ -1,3 +1,4 @@
+import { messageParties } from './messageParties'
 import { api, type ObjectType, type TimelineEntry, type TimelineKind } from '@ctws/contracts'
 import { linkWords } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
@@ -316,7 +317,7 @@ function lineOf(
       const m = entry.message
       const Icon = m.direction === 'sent' ? SentIcon : ReceivedIcon
       const what = m.subject ?? linkWords(m.excerpt ?? '')
-      const names = m.parties.map((p) => p.name).join(', ')
+      const stood = messageParties(m.channel, m.parties)
       return {
         mark: <Icon size={14} />,
         kind: 'communication',
@@ -326,10 +327,10 @@ function lineOf(
               <span className="sr-only">{m.direction === 'sent' ? 'Sent: ' : 'Received: '}</span>
               {what}
             </span>
-            {m.repliedAt && (
+            {m.answeredAt && (
               <span className="inline-flex h-5.5 shrink-0 items-center gap-1 rounded-control bg-go-bg px-2 text-meta text-go-t">
                 <DoneIcon size={12} aria-hidden="true" />
-                Replied {monthDay(ymd(new Date(m.repliedAt), timeZone))}
+                Replied {monthDay(ymd(new Date(m.answeredAt), timeZone))}
               </span>
             )}
           </span>
@@ -338,11 +339,9 @@ function lineOf(
           <>
             <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted">
               <span>{CHANNEL_WORDS[m.channel] ?? m.channel}</span>
-              {names && (
-                <span>
-                  {m.direction === 'sent' ? 'To' : 'From'} {names}
-                </span>
-              )}
+              {stood.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
             </span>
             {m.subject && m.excerpt && (
               <span className="line-clamp-3 text-muted">{linkWords(m.excerpt)}</span>

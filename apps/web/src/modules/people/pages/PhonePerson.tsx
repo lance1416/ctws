@@ -249,6 +249,9 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
         </section>
       )}
 
+      {registry.personBlocks.map((Own, i) => (
+        <Own key={`own-${i}`} personId={person.id} name={person.name} />
+      ))}
       {blocks.map((block, i) => (
         <div key={i} className="min-w-0">
           {block}

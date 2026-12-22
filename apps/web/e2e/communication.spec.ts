@@ -92,7 +92,7 @@ test('a message needs someone it was with, and leaving a typed one asks first', 
   page,
 }) => {
   await registerFreshUser(page, '/communication')
-  await page.getByRole('heading', { name: 'No communication yet' }).waitFor()
+  await page.getByText('Nothing logged yet.').waitFor()
   await page.keyboard.press('n')
   await page.keyboard.press('x')
   const form = pane(page)
@@ -140,7 +140,7 @@ test('beside an open form the tables drop a column, and every name still reads',
     await apiPost(page, '/communication', {
       direction: 'sent',
       channel: 'email',
-      parties: [{ type: 'person', id: sarah.id }],
+      parties: [{ type: 'person', id: sarah.id, role: 'to' }],
       subject,
       awaitingReply: true,
       followUpOn: '2030-01-01',
@@ -148,15 +148,15 @@ test('beside an open form the tables drop a column, and every name still reads',
   for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/communication')
-    const waiting = page.locator('[data-awaiting]').first()
-    await expect(waiting.getByText(/Enquiry|Engagement/)).toBeVisible()
+    const waiting = page.getByRole('main').locator('[data-thread]').first()
+    await expect(waiting.getByText(/Enquiry|Engagement/).first()).toBeVisible()
     await page.keyboard.press('n')
     await page.keyboard.press('x')
     await expect(pane(page)).toBeVisible()
     for (const row of [waiting, page.locator('[data-in-touch]').first()]) {
       const seen = await row.evaluate((li) => {
         const cells = [...li.children].filter((c) => c.getClientRects().length > 0)
-        const name = li.querySelector('a .truncate')!
+        const name = li.querySelector('a:not(.hidden) .truncate')!
         return {
           nameCut: name.scrollWidth - name.clientWidth,
           // Cells that draw past where the next one starts.
@@ -180,13 +180,13 @@ test('a message’s follow-up day reads on its strip', async ({ page }) => {
   const message = await apiPost(page, '/communication', {
     direction: 'sent',
     channel: 'email',
-    parties: [{ type: 'person', id: sarah.id }],
+    parties: [{ type: 'person', id: sarah.id, role: 'to' }],
     subject: 'Engagement letter',
     awaitingReply: true,
     // Long past, so the chip is red.
     followUpOn: '2020-01-02',
   })
   await page.goto(`/communication/${message.id}`)
-  const chip = page.getByRole('main').getByText(/^Follow up Jan 2/)
+  const chip = page.getByRole('main').getByText(/^Follow up was Jan 2/)
   expect(await textContrast(chip)).toBeGreaterThanOrEqual(4.5)
 })

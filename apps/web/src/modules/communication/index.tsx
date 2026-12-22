@@ -3,18 +3,21 @@ import { thingPage, topPage } from '../../shell/layout'
 import { MessageNarrow } from './components/MessageNarrow'
 import { ReceivedIcon, SentIcon } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
+import { THREAD_KEYS } from './logic/keys'
 import { awaitingQuery, communicationKeys, followUpsQuery } from './api'
 import { AwaitingCount, AwaitingMoreCount } from './components/CommunicationFacts'
 import { CommunicationSidebar } from './components/CommunicationSidebar'
 import { FollowUpsPhone, FollowUpsToday } from './components/FollowUpsToday'
 import { MessageFact, MessageMark } from './components/MessageFacts'
 import { NewMessage } from './components/NewMessage'
+import { PersonThreads } from './components/PersonThreads'
 import { useFollowUpEntries } from './hooks/followUpEntries'
 import { useProjectAwaiting } from './hooks/projectThings'
 import { COMMUNICATION_ID } from './logic/id'
 import { AwaitingReply } from './widgets/AwaitingReply'
 import { followUpLists } from './components/FollowUpsToday'
-const Message = lazyPage(() => import('./pages/Message').then((m) => m.Message))
+const MessageAt = lazyPage(() => import('./pages/MessageAt').then((m) => m.MessageAt))
+const Thread = lazyPage(() => import('./pages/Thread').then((m) => m.Thread))
 const CommunicationOverview = lazyPage(() =>
   import('./pages/CommunicationOverview').then((m) => m.CommunicationOverview),
 )
@@ -42,9 +45,11 @@ export const communicationModule: WorkspaceModule = {
   },
   routes: [
     { index: true, element: <CommunicationOverview />, handle: PAGE },
-    { path: ':id', element: <Message />, handle: THING },
+    { path: 'threads/:id', element: <Thread />, handle: THING },
+    { path: ':id', element: <MessageAt />, handle: THING },
   ],
   // The kind's name; its button says the act: Log a message.
+  keys: [THREAD_KEYS],
   creates: [{ kind: 'communication', key: 'x', label: 'Communication', Dialog: NewMessage }],
   chords: [
     {
@@ -85,6 +90,7 @@ export const communicationModule: WorkspaceModule = {
       prefetch: (qc) => void qc.prefetchQuery(awaitingQuery()),
     },
   },
+  person: { Block: PersonThreads },
   lists: followUpLists,
   relations: [
     {

@@ -47,7 +47,7 @@ async function harbour(page: Page) {
   await apiPost(page, '/communication', {
     direction: 'sent',
     channel: 'email',
-    parties: [{ type: 'person', id: sarah.id }],
+    parties: [{ type: 'person', id: sarah.id, role: 'to' }],
     subject: 'Enquiry: review of our employment contracts',
   })
   return { firm, sarah, lawyer }

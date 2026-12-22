@@ -53,6 +53,7 @@ export function Toast({
   children,
   lines,
   action,
+  also,
   stands = false,
   onGone,
 }: {
@@ -60,6 +61,8 @@ export function Toast({
   lines?: readonly string[]
   /** One thing to do about it, at the end of the line: Undo, Retry. */
   action?: { label: string; onPress: () => void }
+  /** A second, after it: Open what was moved. */
+  also?: { label: string; onPress: () => void } | undefined
   /** Stays until it is acted on or closed. */
   stands?: boolean
   onGone: () => void
@@ -115,6 +118,18 @@ export function Toast({
               className="-my-1 -mr-1.5 h-7 shrink-0 rounded-control px-2 font-medium text-task-t hover:bg-hover max-lg:h-11 max-lg:min-w-11"
             >
               {action.label}
+            </button>
+          )}
+          {also && (
+            <button
+              type="button"
+              onClick={() => {
+                also.onPress()
+                onGone()
+              }}
+              className="-my-1 -mr-1.5 h-7 shrink-0 rounded-control px-2 font-medium text-task-t hover:bg-hover max-lg:h-11 max-lg:min-w-11"
+            >
+              {also.label}
             </button>
           )}
           {stands && (

@@ -1,19 +1,49 @@
-import { desc } from 'drizzle-orm'
+import { desc, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
-import { countWhere, matching, wanted, type Linkable } from '../../shell/links'
+import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
+import { countWhere, matchingOr, wanted, type Linkable } from '../../shell/links'
 import { lastMessageWith, nextFollowUpAbout } from './next'
 import { communications } from './tables'
 
 /** What a text is looked for in. */
 const TEXT = ['communications.subject', 'communications.body']
 
+/** The most people or organisations a text is followed to. */
+const NAMED = 500
+
 export const communicationLinkable: Linkable = {
   type: 'communication',
-  count: (q, workspaceId, text) =>
+  // Found by who it was with too: an address, or a person's or organisation's name.
+  alsoFound: async (q, workspaceId, text, registry) => {
+    const named: string[] = []
+    for (const type of ['person', 'organisation'] as const) {
+      const found = await registry.of(type).rows(q, workspaceId, { text, limit: NAMED })
+      named.push(...found.map((thing) => thing.id))
+    }
+    const pattern = likePattern(text)
+    const byName =
+      named.length === 0
+        ? sql``
+        : sql`or p.party_id in (${sql.join(
+            named.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )})`
+    const result = await q.execute(sql`
+      select distinct c.id::text as id
+      from communications c
+      join communication_parties p on p.communication_id = c.id
+      where ${scoped(communications, workspaceId, 'c')}
+        and (p.address ilike ${pattern} escape ${LIKE_ESCAPE}
+          or p.label ilike ${pattern} escape ${LIKE_ESCAPE} ${byName})`)
+    return rowsOf(result, z.object({ id: z.string() })).map((r) => r.id)
+  },
+  count: (q, workspaceId, text, also) =>
     countWhere(
       q,
       communications,
-      within(scoped(communications, workspaceId), matching(TEXT, text)),
+      within(scoped(communications, workspaceId), matchingOr(TEXT, text, communications.id, also)),
     ),
   rows: async (q, workspaceId, want) => {
     const { where, orderBy, limit, offset } = wanted(

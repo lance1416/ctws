@@ -10,7 +10,7 @@ import { useNavigate } from 'react-router-dom'
 import { usePeople } from '../../people'
 import { COMMUNICATION_ID } from '../logic/id'
 import { LogMessage } from './LogMessage'
-import type { Party } from './PartyPicker'
+import { relatedOrgs, type FormParty } from '../logic/parties'
 
 /**
  * `N X`, Log a message on a page's head, a block's `+`: logged from a person or an
@@ -32,14 +32,26 @@ export function NewMessage({
   const people = usePeople()
   // Wait for the people, so someone's employer is there from the first draw.
   if (about?.type === 'person' && !people.data) return null
-  const parties: Party[] = []
+  let parties: FormParty[] = []
   if (about?.type === 'organisation')
-    parties.push({ type: 'organisation', id: idFrom(organisationId, about.id), name: about.title })
+    parties = [
+      { type: 'organisation', id: idFrom(organisationId, about.id), name: about.title, role: null },
+    ]
   if (about?.type === 'person') {
-    parties.push({ type: 'person', id: idFrom(personId, about.id), name: about.title })
     const person = people.data?.find((p) => p.id === about.id)
-    for (const r of person?.roles.filter((r) => r.to === null) ?? [])
-      parties.push({ type: 'organisation', id: r.organisationId, name: r.organisationName })
+    const email = person?.channels.find((c) => c.kind === 'email')?.value ?? null
+    parties = relatedOrgs(
+      [
+        {
+          type: 'person',
+          id: idFrom(personId, about.id),
+          name: about.title,
+          role: null,
+          address: email,
+        },
+      ],
+      person?.roles ?? [],
+    )
   }
   const filed = projectId ?? (about?.type === 'project' ? idFrom(projectIdOf, about.id) : null)
   return (
@@ -48,7 +60,7 @@ export function NewMessage({
       onClose={onClose}
       onDone={(saved) => {
         onClose()
-        if (opens) navigate(`/${COMMUNICATION_ID}/${saved.id}`)
+        if (opens) navigate(`/${COMMUNICATION_ID}/threads/${saved.threadId}`)
       }}
     />
   )

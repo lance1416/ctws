@@ -2,29 +2,32 @@ import { personId, type ObjectType, type PersonResponse } from '@ctws/contracts'
 import { PersonPhoto } from '../components/PersonPhoto'
 import { calledBy } from '../logic/calledBy'
 import { useQuery } from '@tanstack/react-query'
-import { useRef, type ReactNode } from 'react'
+import { useContext, useRef, type ReactNode } from 'react'
+import { keyLabel } from '../../../platform/keyboard/keys'
 import { Link } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { fullDay, MONTHS, weekdayOf } from '../../../platform/time/dates'
+import { fullDay, MONTHS, shortDay, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { useColumns } from '../../../platform/ui/columns'
-import { BUTTON } from '../../../platform/ui/buttonStyles'
+import { BUTTON, KEY } from '../../../platform/ui/buttonStyles'
 import {
   CakeIcon,
   ContactIcon,
   EditIcon,
+  InTouchIcon,
   KIND_ICON,
   PlacesIcon,
   RemindIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
-import { useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { PrefetchAt } from '../../../shell/layout'
 import { prefetchLinks, useKindBlocks } from '../../../shell/links'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
+import { NewContext } from '../../../shell/creates'
 import { useRegistry, type Registry } from '../../../shell/registry'
 import { prefetchTimeline, Timeline } from '../../../shell/timeline'
-import { circlesQuery, peopleQuery } from '../api'
+import { circlesQuery, peopleQuery, personTouchQuery } from '../api'
 import { usePhone } from '../hooks/usePhone'
 import { usePhone as usePhoneFrame } from '../../../platform/ui/phone'
 import { PhonePerson } from './PhonePerson'
@@ -109,6 +112,9 @@ function DeskPerson({ person }: { person: PersonResponse }) {
       >
         {profiled && <Profile person={person} />}
         <div className="flex min-w-0 flex-col gap-4">
+          {registry.personBlocks.map((Own, i) => (
+            <Own key={i} personId={person.id} name={person.name} />
+          ))}
           {/* The full blocks first, the empty ones after them. Full blocks side by side are as tall
               as each other; an empty one keeps the height of its head. */}
           <div
@@ -174,6 +180,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
               {soon.next.inDays === 0 ? 'Birthday today' : `Birthday in ${soon.next.inDays} days`}
             </span>
           )}
+          <LastInTouch person={person} />
           <ReminderChip thing={{ type: 'person', id: person.id, title: person.name }} />
         </div>
       </div>
@@ -191,12 +198,44 @@ function PersonHead({ person }: { person: PersonResponse }) {
           )}
         </span>
       )}
+      <LogWith />
       <Link to={`/people/${person.id}/edit`} className={BUTTON.secondary}>
         <EditIcon size={16} aria-hidden="true" />
         Edit
       </Link>
       <RemindMore thing={{ type: 'person', id: person.id, title: person.name }} />
     </div>
+  )
+}
+
+/** "Last in touch Oct 20": a message either way or a meeting together; a Bcc is not. */
+function LastInTouch({ person }: { person: PersonResponse }) {
+  const today = useAccountToday()
+  const last = useQuery(personTouchQuery(person.id)).data?.lastInTouch
+  if (!last) return null
+  return (
+    <span className={`${TAG} bg-hover text-muted`}>
+      <InTouchIcon size={12} aria-hidden="true" />
+      Last in touch {shortDay(last, today)}
+    </span>
+  )
+}
+
+/** Log a message with them, when Communication is here: the page is theirs, so it is with them. */
+function LogWith() {
+  const openNew = useContext(NewContext)
+  const creator = useRegistry().creates.find((c) => c.kind === 'communication')
+  if (!creator) return null
+  return (
+    <button
+      type="button"
+      onClick={() => openNew(creator)}
+      className={`${BUTTON.secondary} max-lg:hidden`}
+    >
+      <KIND_ICON.communication size={16} aria-hidden="true" />
+      Log a message
+      <kbd className={KEY}>{keyLabel('N X')}</kbd>
+    </button>
   )
 }
 

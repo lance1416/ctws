@@ -2,6 +2,7 @@ import {
   type BirthdayInput,
   type CircleId,
   type CreatePersonBody,
+  MAX_CHANNELS,
   type PersonAlias,
   type PersonChannel,
   REMIND_LEAD_DEFAULT,
@@ -21,6 +22,7 @@ import { eventLog } from '../../shell/events'
 import { letGo } from '../../shell/files'
 import { bury } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
+import { DomainError } from '../../platform/errors'
 import { putRoles, removeRolesOf } from '../organisations'
 import { assertPossibleBirthday } from './birthdays'
 import { assertCirclesVisible } from './circles'
@@ -151,6 +153,35 @@ async function putChannels(
     rank,
   }))
   await replaceRows(q, personChannels, eq(personChannels.personId, personId), rows)
+}
+
+/** Gives a person this email address, after their other channels, unless they have it. */
+export async function addEmail(
+  tx: Tx,
+  { workspaceId, now }: Actor,
+  id: PersonId,
+  address: string,
+): Promise<void> {
+  await lockPerson(tx, workspaceId, id)
+  const has = await tx
+    .select({
+      kind: personChannels.kind,
+      value: personChannels.value,
+      rank: personChannels.rank,
+    })
+    .from(personChannels)
+    .where(eq(personChannels.personId, id))
+  if (has.some((c) => c.kind === 'email' && c.value.toLowerCase() === address.toLowerCase())) return
+  if (has.length >= MAX_CHANNELS) {
+    throw new DomainError('unprocessable', {
+      detail: `this person already has ${MAX_CHANNELS} ways to be reached`,
+    })
+  }
+  const rank = Math.max(-1, ...has.map((c) => c.rank)) + 1
+  await tx
+    .insert(personChannels)
+    .values({ id: uuidv7(), personId: id, kind: 'email', value: address, rank })
+  await tx.update(people).set({ updatedAt: now }).where(eq(people.id, id))
 }
 
 export async function createPerson(

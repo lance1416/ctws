@@ -395,6 +395,7 @@ test('the ? list is the board’s three columns, and its switch names the keys i
     'In a tree or list, with a row focused',
     'In search',
     'In a form',
+    'On a thread',
   ])
   await expect(help).toContainText('Fold, or go to the parent')
   await expect(help).toContainText('Unfold, or go to the first subtask')

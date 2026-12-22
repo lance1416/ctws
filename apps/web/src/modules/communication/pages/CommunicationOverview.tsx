@@ -1,30 +1,38 @@
-import type { AwaitingRow, OrganisationInTouch } from '@ctws/contracts'
-import { avatarInitials } from '@ctws/core'
+import type { OrganisationInTouch } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
+import { usePhone } from '../../../platform/ui/phone'
 import { shortDay, ymd } from '../../../platform/time/dates'
-import { Avatar } from '../../../platform/ui/Avatar'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
-import { BUTTON, KEY } from '../../../platform/ui/buttonStyles'
-import { FollowUpIcon, NewIcon, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
+import { BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
+import {
+  AwaitingIcon,
+  ForwardIcon,
+  NewIcon,
+  ReceivedIcon,
+  SentIcon,
+} from '../../../platform/ui/icons'
 import { PageHead } from '../../../platform/ui/PageHead'
+import { MORE_PATH, PhoneHead } from '../../../shell/layout'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
-import { ModuleEmpty } from '../../../shell/layout'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { OrganisationMark } from '../../organisations'
-import { usePeople } from '../../people'
-import { overviewQuery } from '../api'
-import { AwaitingActions } from '../components/AwaitingActions'
-import { followUpChip, followUpTone, nextWords } from '../logic/followUp'
+import { overviewQuery, threadsQuery } from '../api'
+import { FilterBar } from '../components/FilterBar'
+import { FilterPhone } from '../components/FilterSheet'
+import { TABLE, ThreadTable } from '../components/ThreadTable'
+import { useFilters } from '../hooks/useFilters'
+import { activeCount, noneSentence } from '../logic/filters'
+import { nextWords } from '../logic/followUp'
 
-/** Each table shows this many before "All N". */
-const SHOWN = 5
+/** The Threads block shows this many before "All N". */
+const SHOWN = 10
 
 /** A day or a state's chip, in its tone: red when late, amber when near, grey after. */
 export const TONE = {
@@ -34,51 +42,150 @@ export const TONE = {
 } as const
 
 /**
- * The communication overview: who has not replied, and where each
- * organisation in touch stands: the table for "which firm is at which step".
+ * The communication overview: the filters, the threads that wait for a reply, every thread
+ * newest first, and where each organisation in touch stands.
  */
 export function CommunicationOverview() {
-  const overview = useQuery(overviewQuery())
-  const openNew = useContext(NewContext)
-  const creator = useRegistry().creates.find((c) => c.kind === 'communication')
-  if (overview.isSuccess && overview.data.awaiting.length + overview.data.inTouch.length === 0)
-    return <ModuleEmpty kind="communication" says="Log a message" />
+  const { filters, names, query, clear } = useFilters()
+  const [all, setAll] = useState(false)
+  const phone = usePhone()
+  const threads = useQuery(threadsQuery(query, all, SHOWN))
+  const awaiting = useQuery({
+    ...threadsQuery({ ...query, awaiting: 'true' }, true),
+    enabled: !filters.awaiting,
+  })
+  const filtered = activeCount(filters) > 0
+  const total = threads.data?.total ?? null
+  const nothing = !filtered && total === 0
+  const awaitingRows = awaiting.data?.threads ?? []
+  // One party chosen: every row would name them.
+  const withCol = filters.with === undefined
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-3">
-        <div className="flex-1">
-          <PageHead>Communication</PageHead>
+      <div className="flex flex-col gap-2.5">
+        <PhoneHead title="Communication" back={{ to: MORE_PATH, label: 'More' }} />
+        <div className="flex items-center gap-3 max-lg:hidden">
+          <div className="flex-1">
+            <PageHead>Communication</PageHead>
+          </div>
+          <LogButton />
         </div>
-        {creator && (
-          <button
-            type="button"
-            onClick={() => openNew(creator, { opens: true })}
-            // A frame, as every overview's: the ink is the tab bar's capture.
-            className={BUTTON.secondary}
-          >
-            <NewIcon size={16} aria-hidden="true" />
-            Log a message
-            <kbd className={`${KEY} max-lg:hidden`}>{keyLabel('N X')}</kbd>
-          </button>
-        )}
+        {phone ? <FilterPhone /> : <FilterBar total={threads.isSuccess ? total : null} />}
       </div>
-      {overview.isError ? (
-        <BlockFailed what="communication" onRetry={() => void overview.refetch()} />
-      ) : (
-        <>
-          <Awaiting rows={overview.data?.awaiting ?? []} done={overview.isSuccess} />
-          <InTouch rows={overview.data?.inTouch ?? []} done={overview.isSuccess} />
-        </>
+      {!filters.awaiting && !nothing && (awaiting.isPending || awaitingRows.length > 0) && (
+        <Section
+          phone={phone}
+          badge={{ icon: AwaitingIcon, tint: 'bg-communication-bg text-communication' }}
+          title="Awaiting reply"
+          count={awaiting.isSuccess ? awaitingRows.length : undefined}
+        >
+          {awaiting.isError ? (
+            <BlockFailed what="threads" onRetry={() => void awaiting.refetch()} />
+          ) : (
+            <ThreadTable rows={awaitingRows} withCol={withCol} loading={awaiting.isPending} waits />
+          )}
+        </Section>
       )}
+      <Section phone={phone} kind="communication" title="Threads" count={total ?? undefined}>
+        {threads.isError ? (
+          <BlockFailed what="threads" onRetry={() => void threads.refetch()} />
+        ) : nothing ? (
+          <div className="flex flex-col items-start gap-3 px-4 py-4">
+            <p className="text-ui text-ink">Nothing logged yet.</p>
+            <LogButton quiet />
+          </div>
+        ) : threads.isSuccess && total === 0 ? (
+          <div className="flex flex-col items-start gap-3 px-4 py-4">
+            <p className="text-ui text-ink">{noneSentence(filters, names)}</p>
+            <button type="button" onClick={clear} className={BUTTON.secondary}>
+              Clear filters
+            </button>
+          </div>
+        ) : (
+          <>
+            <ThreadTable
+              rows={threads.data?.threads ?? []}
+              withCol={withCol}
+              loading={threads.isPending}
+            />
+            {!all && total !== null && total > (threads.data?.threads.length ?? 0) && (
+              <button
+                type="button"
+                onClick={() => setAll(true)}
+                className="flex h-9 w-full items-center gap-1 border-t border-line px-3 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11"
+              >
+                All {total}
+                <ForwardIcon size={14} aria-hidden="true" />
+              </button>
+            )}
+          </>
+        )}
+      </Section>
+      {!nothing && <InTouchBlock />}
     </div>
   )
 }
 
 /**
- * A table goes by its own width, not the window's: with a form open beside the page it gives up
- * columns, so that the names keep their room. On a phone a row is a card, with all of them.
+ * A block of the overview: on the desk a table's block; on a phone, a card of rows under its name
+ * in small capitals.
  */
-const TABLE = '@container/table'
+function Section({
+  phone,
+  title,
+  count,
+  children,
+  ...look
+}: {
+  phone: boolean
+  title: string
+  count: number | undefined
+  children: ReactNode
+} & Pick<ComponentProps<typeof Block>, 'kind' | 'badge'>) {
+  if (phone)
+    return (
+      <section aria-label={title} className="flex flex-col gap-1.5">
+        <h2 className="px-3.5 text-overline text-muted uppercase">{title}</h2>
+        <div className="overflow-hidden rounded-phone border border-line bg-panel">{children}</div>
+      </section>
+    )
+  return (
+    <Block className={TABLE} title={title} count={count} {...look}>
+      {children}
+    </Block>
+  )
+}
+
+/** Log a message, with its keys: on the page's head, and in an empty Threads block. */
+function LogButton({ quiet = false }: { quiet?: boolean }) {
+  const openNew = useContext(NewContext)
+  const creator = useRegistry().creates.find((c) => c.kind === 'communication')
+  if (!creator) return null
+  return (
+    <button
+      type="button"
+      onClick={() => openNew(creator, { opens: true })}
+      className={quiet ? BUTTON.secondary : `${BUTTON.primary} max-lg:hidden`}
+    >
+      <NewIcon size={16} aria-hidden="true" />
+      Log a message
+      {!quiet && <kbd className={KEY_ON_INK}>{keyLabel('N X')}</kbd>}
+    </button>
+  )
+}
+
+/** Organisations in touch lately, under the threads. */
+function InTouchBlock() {
+  const overview = useQuery(overviewQuery())
+  if (overview.isError)
+    return (
+      <Block kind="organisation" title="Organisations in touch">
+        <BlockFailed what="organisations" onRetry={() => void overview.refetch()} />
+      </Block>
+    )
+  return <InTouch rows={overview.data?.inTouch ?? []} done={overview.isSuccess} />
+}
+
 /** A column only a table of 840 has room for, and one that wants 660. */
 const WIDE = 'lg:@max-[840px]/table:hidden'
 const MIDDLE = 'lg:@max-[660px]/table:hidden'
@@ -117,137 +224,6 @@ function More({ rows, shown, onAll }: { rows: number; shown: number; onAll: () =
     >
       All {rows}
     </button>
-  )
-}
-
-// The actions have a width of their own, so the heads line up over rows that have them.
-const AWAITING_COLS =
-  'grid-cols-[minmax(0,1fr)_8rem_12rem] @[660px]/table:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_8rem_12rem] @[840px]/table:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_4.5rem_4.5rem_8rem_12rem]'
-
-function Awaiting({ rows, done }: { rows: AwaitingRow[]; done: boolean }) {
-  const [all, setAll] = useState(false)
-  const shown = all ? rows : rows.slice(0, SHOWN)
-  return (
-    <Block
-      className={TABLE}
-      kind="communication"
-      title="Awaiting reply"
-      count={rows.length}
-      empty={done && rows.length === 0 ? 'None' : null}
-    >
-      <Heads
-        cols={AWAITING_COLS}
-        names={[
-          ['With'],
-          ['About', WIDE],
-          ['Sent', MIDDLE],
-          ['Waiting', MIDDLE],
-          ['Follow up'],
-          [''],
-        ]}
-      />
-      <ul className="flex flex-col">
-        {shown.map((r) => (
-          <AwaitingLine key={r.id} row={r} />
-        ))}
-      </ul>
-      <More rows={rows.length} shown={shown.length} onAll={() => setAll(true)} />
-    </Block>
-  )
-}
-
-function AwaitingLine({ row }: { row: AwaitingRow }) {
-  const today = useAccountToday()
-  const timeZone = useTimeZone()
-  const sent = ymd(new Date(row.occurredAt), timeZone)
-  return (
-    <li
-      data-awaiting={row.id}
-      // On a phone, a card: who, then what about, then the rest as its tags, then its actions.
-      className={`grid min-h-12 items-center gap-x-3 border-b border-line px-3 py-1.5 last:border-b-0 ${AWAITING_COLS} max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:gap-y-1.5 max-lg:py-3`}
-    >
-      <span className="contents max-lg:block max-lg:basis-full">
-        <With row={row} />
-      </span>
-      <About projectId={row.projectId} to={`/communication/${row.id}`}>
-        {row.subject ?? 'No subject'}
-      </About>
-      <span className={`font-mono text-meta text-muted tabular-nums ${MIDDLE}`}>
-        {sent === today ? 'Today' : shortDay(sent, today)}
-      </span>
-      <span className={`text-ui text-ink ${MIDDLE}`}>
-        {row.waitingDays === 1 ? '1 day' : `${row.waitingDays} days`}
-      </span>
-      <span>
-        {row.followUpOn && (
-          <span
-            className={`inline-flex h-6 items-center gap-1 rounded-control px-2 text-meta font-medium ${TONE[followUpTone(row.followUpOn, today)]}`}
-          >
-            <FollowUpIcon size={12} aria-hidden="true" />
-            {followUpChip(row.followUpOn, today)}
-          </span>
-        )}
-      </span>
-      <span className="contents max-lg:block max-lg:basis-full">
-        <AwaitingActions message={row} later="pick" />
-      </span>
-    </li>
-  )
-}
-
-/** Who it is with: the first person, by avatar and name, and their organisation under it. */
-function With({ row }: { row: AwaitingRow }) {
-  const people = usePeople()
-  const person = row.parties.find((p) => p.type === 'person')
-  const org = row.parties.find((p) => p.type === 'organisation')
-  if (!person && !org) return <span className="text-ui text-muted">No one</span>
-  if (!person)
-    return (
-      <span className="flex min-w-0 items-center gap-2.5">
-        <OrganisationMark name={org!.name} />
-        <span className="truncate text-ui text-ink">{org!.name}</span>
-      </span>
-    )
-  const known = people.data?.find((p) => p.id === person.id)
-  // Where they work now, under the name, when the message does not name it itself.
-  const works = org?.name ?? known?.roles.find((r) => r.to === null)?.organisationName
-  return (
-    <Link
-      to={`/people/${person.id}`}
-      className="flex min-w-0 items-center gap-2.5 hover:underline max-lg:min-h-11"
-    >
-      <Avatar
-        photo={known?.avatarId ?? null}
-        initials={known ? avatarInitials(known) : ([...person.name][0] ?? '')}
-      />
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-ui text-ink">{person.name}</span>
-        {works && <span className="truncate text-meta text-muted">{works}</span>}
-      </span>
-    </Link>
-  )
-}
-
-/** What it is about: its project's square and the subject, opening the message. */
-function About({
-  projectId,
-  to,
-  children,
-}: {
-  projectId: string | null
-  to: string
-  children: ReactNode
-}) {
-  const project = useEveryProject().data?.find((p) => p.id === projectId)
-  return (
-    <Link
-      to={to}
-      // A line of its own in a phone's card.
-      className={`flex min-w-0 items-center gap-2 text-ui text-ink hover:underline max-lg:min-h-11 max-lg:basis-full ${WIDE}`}
-    >
-      {project && <ProjectSquare project={project} />}
-      <span className="truncate">{children}</span>
-    </Link>
   )
 }
 

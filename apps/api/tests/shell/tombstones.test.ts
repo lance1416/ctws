@@ -168,7 +168,7 @@ describe('a deleted person who was the only party of a message', () => {
       payload: {
         direction: 'sent',
         channel: 'email',
-        parties: [{ type: 'person', id: person.id }],
+        parties: [{ type: 'person', id: person.id, role: 'to' }],
         subject: 'Hello',
         awaitingReply: true,
         followUpOn: '2026-10-21',

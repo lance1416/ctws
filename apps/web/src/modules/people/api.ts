@@ -93,6 +93,13 @@ export const touchQuery = () =>
     queryFn: ({ signal }) => call(api.people.touch, { query: { view: 'touch' } }, { signal }),
   })
 
+/** Whether someone is due a word, and the last time you were in touch with them. */
+export const personTouchQuery = (id: PersonId) =>
+  queryOptions({
+    queryKey: [...peopleKeys.touch, id] as const,
+    queryFn: ({ signal }) => call(api.people.touchOf, { params: { id } }, { signal }),
+  })
+
 /** The circles, in your order, with how many people are in each. */
 export const circlesQuery = () =>
   queryOptions({

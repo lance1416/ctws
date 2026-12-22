@@ -1,12 +1,11 @@
 import { eventLog } from '../../shell/events'
 import { textSourceOf } from '../../shell/unlinked'
 import type { TimelineEntry } from '@ctws/contracts'
-import { inArray } from 'drizzle-orm'
 import type { TimelineSource } from '../../shell/events'
 import type { LinkRegistry } from '../../shell/links'
 import { fixedModule } from '../../shell/module'
 import { communicationLinkable } from './linkable'
-import { partyNames } from './names'
+import { partyNamer } from './names'
 import { communicationsWith } from './queries'
 import { communicationRoutes } from './routes'
 import { communications } from './tables'
@@ -14,7 +13,7 @@ import { communicationWeekCounts } from './weekCounts'
 
 /**
  * A message on another thing's timeline: what was said with it, or about its
- * project; with whom, by name, what was attached, and when a reply closed it.
+ * project; with whom, by name, what was attached, and when it was answered.
  */
 const messages = (registry: LinkRegistry): TimelineSource => ({
   kind: 'message',
@@ -28,18 +27,7 @@ const messages = (registry: LinkRegistry): TimelineSource => ({
     }
     const party = { type: subject.type, id: subject.id }
     const rows = await communicationsWith(q, workspaceId, party, span)
-    const names = await partyNames(registry, q, workspaceId, rows)
-    const replyIds = rows.flatMap((r) => (r.repliedBy ? [r.repliedBy] : []))
-    const replies = new Map(
-      replyIds.length === 0
-        ? []
-        : (
-            await q
-              .select({ id: communications.id, at: communications.occurredAt })
-              .from(communications)
-              .where(inArray(communications.id, replyIds))
-          ).map((r) => [r.id as string, r.at]),
-    )
+    const name = await partyNamer(registry, q, workspaceId, rows)
     return rows.map((r): TimelineEntry => ({
       kind: 'message',
       at: r.occurredAt.toISOString(),
@@ -49,13 +37,10 @@ const messages = (registry: LinkRegistry): TimelineSource => ({
         channel: r.channel,
         subject: r.subject,
         excerpt: r.body ? r.body.slice(0, 200) : null,
-        parties: r.parties.flatMap((p) => {
-          const name = names.get(`${p.type}:${p.id}`)
-          return name === undefined ? [] : [{ ...p, name }]
-        }),
+        parties: name(r.parties),
         attachments: r.attachments,
-        repliedBy: r.repliedBy,
-        repliedAt: r.repliedBy ? (replies.get(r.repliedBy)?.toISOString() ?? null) : null,
+        threadId: r.threadId,
+        answeredAt: r.answeredAt?.toISOString() ?? null,
       },
     }))
   },

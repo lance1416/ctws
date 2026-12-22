@@ -61,7 +61,7 @@ describe('GET /review/counts', () => {
       post(ctx, '/communication', {
         direction,
         channel: 'email',
-        parties: [{ type: 'person', id: priya.id }],
+        parties: [{ type: 'person', id: priya.id, role: direction === 'sent' ? 'to' : 'from' }],
         occurredAt,
       })
     expect((await message('sent', '2026-10-19T09:00:00Z')).statusCode).toBe(201)

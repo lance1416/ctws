@@ -1,6 +1,7 @@
 import { z } from 'zod'
+import { namedParty } from './communication'
 import { instant } from './common'
-import { objectId, relationId } from './id'
+import { communicationThreadId, objectId, relationId } from './id'
 import { objectType } from './object'
 
 /**
@@ -31,13 +32,11 @@ const messageEntry = z.object({
     /** The first of the body, for the row. */
     excerpt: z.string().nullable(),
     /** Named by their modules; one the workspace can no longer see is left out. */
-    parties: z.array(
-      z.object({ type: z.enum(['person', 'organisation']), id: objectId, name: z.string() }),
-    ),
+    parties: z.array(namedParty),
     attachments: z.array(z.string()),
-    repliedBy: objectId.nullable(),
-    /** When the reply that closed it came: "Replied Oct 15". */
-    repliedAt: instant.nullable(),
+    threadId: communicationThreadId,
+    /** For a sent one, when something first came back in its thread: "Replied Oct 15". */
+    answeredAt: instant.nullable(),
   }),
 })
 

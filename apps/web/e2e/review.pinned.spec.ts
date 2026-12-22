@@ -19,7 +19,7 @@ test('beside the table: the stages that moved and what else the week held', asyn
   await apiPost(page, '/communication', {
     direction: 'sent',
     channel: 'email',
-    parties: [{ type: 'person', id: priya.id }],
+    parties: [{ type: 'person', id: priya.id, role: 'to' }],
     occurredAt: '2026-10-20T09:00:00Z',
   })
   await apiPost(page, '/meetings', {

@@ -97,7 +97,7 @@ describe('an organisation in projects', () => {
         direction: 'sent',
         channel: 'email',
         occurredAt: '2026-10-12T09:00:00.000Z',
-        parties: [{ type: 'organisation', id: o.id }],
+        parties: [{ type: 'organisation', id: o.id, role: 'to' }],
         subject: 'Enquiry',
       })
 

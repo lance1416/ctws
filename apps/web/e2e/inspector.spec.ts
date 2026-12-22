@@ -114,7 +114,7 @@ test('a message’s Edit takes it to its page with the editor open', async ({ pa
   await registerFreshUser(page, '/')
   const priya = await apiPost(page, '/people', { givenName: 'Priya', familyName: 'Nair' })
   const message = await apiPost(page, '/communication', {
-    parties: [{ type: 'person', id: priya.id }],
+    parties: [{ type: 'person', id: priya.id, role: 'to' }],
     direction: 'sent',
     channel: 'email',
     subject: 'Enquiry',
@@ -124,12 +124,16 @@ test('a message’s Edit takes it to its page with the editor open', async ({ pa
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Enquiry' })).toBeVisible()
   await inspector.getByRole('button', { name: 'Edit' }).click()
-  await expect(page).toHaveURL(new RegExp(`/communication/${message.id}\\?edit=1$`))
+  // On its thread's page, at the message, with the editor open.
+  const at = new RegExp(
+    `/communication/threads/${message.threadId as string}#message-${message.id}$`,
+  )
+  await expect(page).toHaveURL(at)
   await expect(inspector).toHaveCount(0)
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Edit message' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page).toHaveURL(new RegExp(`/communication/${message.id}$`))
+  await expect(page).toHaveURL(at)
 })
 
 test('/meetings/new names no meeting, and goes to the meetings', async ({ page }) => {

@@ -195,7 +195,7 @@ test('the header names where you are', async ({ page }) => {
   const message = await apiPost(page, '/communication', {
     direction: 'sent',
     channel: 'email',
-    parties: [{ type: 'person', id: mira.id }],
+    parties: [{ type: 'person', id: mira.id, role: 'to' }],
     subject: 'Onsite dates',
   })
   for (const [kind, url, name] of [

@@ -276,7 +276,7 @@ test('a long page scrolls inside the frame, never the document', async ({ page }
         channel: 'email',
         parties: [
           { type: 'organisation', id: firm.id },
-          { type: 'person', id: sarah.id },
+          { type: 'person', id: sarah.id, role: 'to' },
         ],
         subject: `Message ${i}`,
         awaitingReply: true,
@@ -292,7 +292,7 @@ test('a long page scrolls inside the frame, never the document', async ({ page }
   // Each with something from the far end of it, so it is measured whole.
   const pages: [path: string, last: Locator][] = [
     [org, page.locator('[data-timeline-entry]').nth(29)],
-    [`/communication`, page.locator('[data-awaiting]').nth(4)],
+    [`/communication`, page.locator('[data-thread]').nth(4)],
     [`/projects/${pid}`, page.getByText('Task 29', { exact: true }).first()],
     ['/more', page.getByRole('main').getByText('Project 19', { exact: true })],
     [`/today?inspect=organisation:${firm.id}`, page.getByLabel('Inspector')],

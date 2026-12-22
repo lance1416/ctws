@@ -49,13 +49,13 @@ describe("an organisation's timeline", () => {
         { organisationId: other.id, from: '2026-09' },
       ],
     })
-    const person = (id: string) => [{ type: 'person', id }]
+    const person = (id: string) => [{ type: 'person', id, role: 'to' }]
     await message(ctx, 'Before she joined', '2026-02-27T09:00:00.000Z', person(sarah.id))
     await message(ctx, 'Her first month', '2026-03-01T09:00:00.000Z', person(sarah.id))
     await message(ctx, 'Her last month', '2026-08-31T09:00:00.000Z', person(sarah.id))
     await message(ctx, 'After she left', '2026-09-02T09:00:00.000Z', person(sarah.id))
     await message(ctx, 'To the firm', '2026-10-01T09:00:00.000Z', [
-      { type: 'organisation', id: firm.id },
+      { type: 'organisation', id: firm.id, role: 'to' },
     ])
 
     const said = async (id: string) =>

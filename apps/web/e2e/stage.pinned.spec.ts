@@ -50,7 +50,7 @@ test('a card names its next meeting and its follow-up, and sorts by the nearest 
   await apiPost(page, '/communication', {
     direction: 'sent',
     channel: 'email',
-    parties: [{ type: 'person', id: mira.id }],
+    parties: [{ type: 'person', id: mira.id, role: 'to' }],
     subject: 'Availability',
     awaitingReply: true,
     followUpOn: '2026-10-23',
