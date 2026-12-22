@@ -1,6 +1,15 @@
 import { TASK_STATUSES, type TaskStatus } from '@ctws/contracts'
 import { monthDay, ymd } from '../../../platform/time/dates'
-import { EditIcon, FlagIcon, LockIcon, NewIcon, PLACE_ICON } from '../../../platform/ui/icons'
+import {
+  EditIcon,
+  FlagIcon,
+  GoOnIcon,
+  InStageIcon,
+  LockIcon,
+  NewIcon,
+  PLACE_ICON,
+  TreeIcon,
+} from '../../../platform/ui/icons'
 import type { ChangeLine } from '../../../shell/contract'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 
@@ -61,19 +70,23 @@ export function describeTaskChange(
       return { mark: <PLACE_ICON.calendar size={14} />, text: span('Planned', 'Plan cleared') }
     case 'title_changed': {
       const old = text(was)
-      return old ? { mark: null, text: `Renamed from “${old}”` } : null
+      return old ? { mark: <EditIcon size={14} />, text: `Renamed from “${old}”` } : null
     }
     case 'notes_changed':
       return { mark: <EditIcon size={14} />, text: 'Notes edited' }
     case 'stage_changed': {
       const [from, to] = [text(was), text(now)]
-      if (!to) return { mark: null, text: 'Stage cleared' }
-      return { mark: null, text: from ? `Stage ${from} → ${to}` : `Stage set to ${to}` }
+      const mark = <InStageIcon size={14} />
+      if (!to) return { mark, text: 'Stage cleared' }
+      return { mark, text: from ? `Stage ${from} → ${to}` : `Stage set to ${to}` }
     }
     case 'stage_renamed':
-      return { mark: null, text: `Stage renamed ${text(was) ?? ''} → ${text(now) ?? ''}` }
+      return {
+        mark: <InStageIcon size={14} />,
+        text: `Stage renamed ${text(was) ?? ''} → ${text(now) ?? ''}`,
+      }
     case 'moved':
-      return { mark: null, text: 'Moved' }
+      return { mark: <GoOnIcon size={14} />, text: 'Moved' }
     // Named by the title it had then; a change logged before titles were kept says less.
     case 'dependency_added': {
       const blocker = text(field(event.payload, 'title'))
@@ -90,9 +103,9 @@ export function describeTaskChange(
       }
     }
     case 'became_parent':
-      return { mark: null, text: 'Broken into subtasks' }
+      return { mark: <TreeIcon size={14} />, text: 'Broken into subtasks' }
     case 'became_leaf':
-      return { mark: null, text: 'Its last subtask went' }
+      return { mark: <TreeIcon size={14} />, text: 'Its last subtask went' }
     default:
       return null
   }

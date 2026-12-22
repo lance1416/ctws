@@ -1,3 +1,4 @@
+import { TASK_EVENT_TYPES } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
 import { describeTaskChange } from './describeChange'
 
@@ -51,5 +52,13 @@ describe('describeTaskChange', () => {
       'No longer waiting on Update the CV',
     )
     expect(say('something_new', {})).toBeUndefined()
+  })
+
+  it('has a mark on every line', () => {
+    const lines = TASK_EVENT_TYPES.map((type) => {
+      const to = type === 'status_changed' ? 'done' : '2026-10-22'
+      return { type, line: describeTaskChange({ type, payload: { from: '2026-10-21', to } }, TZ) }
+    })
+    expect(lines.filter((l) => l.line && !l.line.mark).map((l) => l.type)).toEqual([])
   })
 })
