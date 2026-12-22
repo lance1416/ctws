@@ -72,7 +72,8 @@ export function CommunicationSidebar() {
 
 /**
  * A thread: who with, the title and the last day; then the party, and how its follow-up stands
- * or which way the last message went. The party's line stays; the title gives way first.
+ * or that it is your turn, or else which way the last message went. The party gives way only to
+ * "Your turn".
  */
 function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
   const today = useAccountToday()
@@ -80,6 +81,7 @@ function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
   const open = useMatch(`/communication/threads/${row.id}`)
   const party = row.otherParty.party
   const title = titleOf(row, party && partyName(party))
+  const mine = !waits && row.yourTurn
   const on = row.awaiting?.followUpOn ?? null
   return (
     <li data-thread-row={row.id}>
@@ -97,7 +99,9 @@ function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
             </span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="flex max-w-full min-w-0 shrink-0 items-baseline gap-1">
+            <span
+              className={`flex min-w-0 items-baseline ${mine ? 'gap-2' : 'max-w-full shrink-0 gap-1'}`}
+            >
               <span className="truncate text-meta text-muted">{partyName(party)}</span>
               <MoreParties more={row.otherParty.more} moreCc={row.otherParty.moreCc} />
             </span>
@@ -109,6 +113,10 @@ function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
                   {followUpLine(on, today)}
                 </span>
               )
+            ) : mine ? (
+              <span className="ml-auto shrink-0 text-meta font-medium whitespace-nowrap text-ink">
+                Your turn
+              </span>
             ) : (
               <span className="ml-auto flex">
                 <WayMark direction={row.direction} tinted />
