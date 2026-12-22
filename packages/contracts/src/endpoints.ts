@@ -1399,7 +1399,7 @@ export const api = {
       ok: 201,
       response: noteResponse,
       location: itemAt('/notes/:id'),
-      refusals: [404],
+      refusals: [404, 409],
     }),
     update: endpoint({
       method: 'PATCH',

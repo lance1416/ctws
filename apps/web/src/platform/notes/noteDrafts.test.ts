@@ -27,6 +27,7 @@ const noteOf = (id: typeof A, body: string, title: string | null = null, tick = 
   }) as NoteResponse
 
 type Asked = {
+  account?: string | undefined
   id: string | null
   sent: { title?: string | null; body?: string }
   keepalive: boolean
@@ -47,12 +48,13 @@ function setUp() {
   const line = { off: false, most: Infinity }
   let tick = 1
   const kept = new Map<string, NoteResponse>()
-  const ask = (id: typeof A | null, sent: Asked['sent'], { keepalive, signal }: Send) =>
+  const ask = (id: typeof A | null, sent: Asked['sent'], { keepalive, signal, account }: Send) =>
     new Promise<NoteResponse>((resolve, reject) => {
       asked.push({
         id,
         sent,
         keepalive,
+        account,
         isAborted: () => signal.aborted,
         answer: async (failure) => {
           if (failure) reject(failure)
@@ -859,6 +861,13 @@ describe('deleting and signing out', () => {
     const finished = drafts.finish(3000)
     wait(3000)
     await finished
+  })
+
+  it('names the account a note is made for', () => {
+    const { drafts, asked, open, type } = setUp()
+    drafts.signedIn('mira')
+    type(open(null), 'One')
+    expect(asked[0]!.account).toBe('mira')
   })
 
   it('sends nothing of one account as another', async () => {

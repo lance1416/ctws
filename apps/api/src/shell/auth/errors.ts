@@ -46,6 +46,16 @@ export class SessionRequiredError extends DomainError {
   }
 }
 
+/** The page writes for one account, and its browser has since signed in as another. */
+export class OtherAccountError extends DomainError {
+  constructor() {
+    super('conflict', {
+      type: 'urn:ctws:problem:other-account',
+      title: 'Not saved: another account is signed in now.',
+    })
+  }
+}
+
 /** The handle is another account's; handles are one per instance, whatever the case. */
 export class UsernameTakenError extends DomainError {
   constructor() {

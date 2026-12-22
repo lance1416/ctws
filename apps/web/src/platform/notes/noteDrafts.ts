@@ -6,8 +6,8 @@ export type NoteText = { title: string; body: string }
 /** What a save sends: only what changed. A blank title is none. */
 type NoteChange = { title?: string | null; body?: string }
 
-/** How a request goes: whether it outlives the page, and what calls it back. */
-export type Send = { keepalive: boolean; signal: AbortSignal }
+/** How a request goes: whether it outlives the page, what calls it back, and whose words it has. */
+export type Send = { keepalive: boolean; signal: AbortSignal; account?: string | undefined }
 
 /** What is read of a thing whose text is written here: a note, or a task, whose notes are its body. */
 export type Written = Pick<NoteResponse, 'id' | 'title' | 'body' | 'updatedAt'>
@@ -319,7 +319,11 @@ export class NoteDrafts {
         note =
           id !== null && kept
             ? await this.#io.patch(id, changeTo(text, kept, also ?? kept), how)
-            : await this.#io.make(() => host.create(first, how))
+            : // Another tab may have changed the session: one already made is not the other
+              // account's to change, but this would be made in it.
+              await this.#io.make(() =>
+                host.create(first, { ...how, account: this.#account ?? undefined }),
+              )
     } catch (error) {
       if (d.gone || d.state.sending !== sending) return
       const refused = this.#io.isRefusal(error)

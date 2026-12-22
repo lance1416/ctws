@@ -542,6 +542,40 @@ for (const [how, leave] of Object.entries(LEAVINGS)) {
   })
 }
 
+const LEAVING_WHILE_MADE = {
+  ...LEAVINGS,
+  'left for another site': (page: Page) => page.goto('about:blank'),
+}
+for (const [how, leave] of Object.entries(LEAVING_WHILE_MADE)) {
+  test(`a page ${how} as its new note is sent, the account not answering, keeps it`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const line = await slowLine(baseURL!)
+    const context = await browser.newContext({ baseURL: line.url })
+    try {
+      const page = await context.newPage()
+      await registerFreshUser(page)
+      await page.goto('/notes/new')
+      await page.locator('[data-markdown-editor] .cm-content').click()
+      line.holdAccount()
+      const sent = page.waitForRequest(
+        (r) =>
+          r.url().endsWith('/auth/me') || (r.method() === 'POST' && r.url().endsWith('/notes')),
+      )
+      await page.keyboard.type('One')
+      await sent
+      // Not waited for: a reloaded page may be drawn only once the account is read.
+      void leave(page).catch(() => {})
+      // Maybe twice: a page told of a failure as it goes sends once more, rather than lose it.
+      await expect.poll(() => bodies(context.request)).toContain('One')
+    } finally {
+      await context.close()
+      line.close()
+    }
+  })
+}
+
 test('a save still on its way as the page goes does not land over the last words', async ({
   page,
 }) => {
@@ -744,15 +778,14 @@ test('a new note is not made in an account that signed in from another tab', asy
     data: { email: freshEmail(), password: PASSWORD, timezone: 'UTC' },
   })
   expect(y.status()).toBe(201)
-  const posts: string[] = []
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && r.url().endsWith('/api/v1/notes')) posts.push(r.url())
-  })
   await retry.click()
   // What X wrote is let go here, as it is when the account change is read.
   await expect(page.locator('[data-markdown-editor] .cm-content')).not.toContainText('X only')
   expect(await bodies(other.request)).toEqual([])
-  expect(posts).toEqual([])
+  // What is written next is the other account's.
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('Y writes')
+  await expect.poll(() => bodies(other.request)).toEqual(['Y writes'])
 })
 
 test('signing out with a note not saved asks first', async ({ page }) => {

@@ -2,7 +2,7 @@ import { dayIn } from '@ctws/core'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Actor } from '../../platform/db/scope'
 import { SESSION_COOKIE, setSessionCookie } from './cookie'
-import { SessionRequiredError } from './errors'
+import { OtherAccountError, SessionRequiredError } from './errors'
 import type { Account } from './service'
 import { findSessionAccount } from './session'
 
@@ -11,6 +11,9 @@ declare module 'fastify' {
     user: Account | null
   }
 }
+
+/** Whose the request is, when the page says: another tab may have changed the session under it. */
+const ACCOUNT_HEADER = 'x-ctws-account'
 
 /** Every route registered in `scope` needs a live session. Call before registering routes. */
 export function authenticated(scope: FastifyInstance): void {
@@ -23,6 +26,8 @@ export function authenticated(scope: FastifyInstance): void {
     const window = { ttlDays: scope.env.sessionTtlDays, now: scope.clock() }
     const session = token ? await findSessionAccount(scope.db, token, window) : null
     if (!token || !session) throw new SessionRequiredError()
+    const meant = req.headers[ACCOUNT_HEADER]
+    if (meant !== undefined && meant !== session.account.id) throw new OtherAccountError()
     // The browser drops the cookie at its own expiry, so it slides with the session.
     if (session.renewedUntil) setSessionCookie(reply, scope.env, token, session.renewedUntil)
     req.user = session.account

@@ -58,6 +58,8 @@ export type CallOptions = {
    * as any other: it is lost if the page goes first.
    */
   keepalive?: boolean | undefined
+  /** The account it is for: refused if the browser has signed in as another since. */
+  account?: string | undefined
 }
 
 /** A browser refuses keepalive bodies over 64 KiB, all those on their way together. */
@@ -110,6 +112,7 @@ async function send<E extends Endpoint>(
   // The client half of the CSRF check: the API refuses unsafe methods without it.
   headers.set('x-ctws-client', 'web')
   if (body !== undefined) headers.set('content-type', 'application/json')
+  if (options?.account) headers.set('x-ctws-account', options.account)
   const file = options?.file
   if (file) headers.set('content-type', file.type || 'application/octet-stream')
 

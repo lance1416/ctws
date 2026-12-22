@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { requiresCsrfHeader } from '../../src/platform/http/guards'
 import { withApp } from '../helpers/app'
+import { appWithUser, secondUser, type Harness } from '../helpers/harness'
 
 const LOGIN_BODY = { email: 'a@b.com', password: 'whatever at all' }
 
@@ -39,6 +40,48 @@ describe('CSRF', () => {
   it('does not require the header for reads', async () => {
     const res = await ctx.app.inject({ method: 'GET', url: '/api/v1/health' })
     expect(res.statusCode).toBe(200)
+  })
+})
+
+describe('a write for an account', () => {
+  let ctx: Harness
+
+  beforeAll(async () => {
+    ctx = await appWithUser()
+  }, 120_000)
+
+  afterAll(async () => {
+    await ctx?.stop()
+  })
+
+  const notesOf = async (who: Harness) =>
+    (
+      (await ctx.app.inject({ url: '/api/v1/notes', headers: who.authed })).json() as {
+        notes: { body: string }[]
+      }
+    ).notes.map((n) => n.body)
+  const idOf = async (who: Harness) =>
+    (
+      (await ctx.app.inject({ url: '/api/v1/auth/me', headers: who.authed })).json() as {
+        id: string
+      }
+    ).id
+  const write = (who: Harness, account: string, body: string) =>
+    ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/notes',
+      headers: { ...who.authed, 'x-ctws-account': account },
+      payload: { title: null, body },
+    })
+
+  it('is made when that account is signed in, and refused when another is', async () => {
+    const other = await secondUser(ctx)
+    const mine = await idOf(ctx)
+    expect((await write(ctx, mine, 'Mine')).statusCode).toBe(201)
+    const refused = await write(other, mine, 'Not theirs')
+    expect(refused.statusCode).toBe(409)
+    expect(refused.json()).toMatchObject({ type: 'urn:ctws:problem:other-account' })
+    expect([await notesOf(ctx), await notesOf(other)]).toEqual([['Mine'], []])
   })
 })
 

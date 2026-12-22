@@ -860,10 +860,12 @@ export async function holdFirstSave(page: Page) {
 /**
  * The app at `to` behind a slow line of its own: the first write of a note is never answered, and
  * `saves` are the bodies of all that arrived, in order. The line is outside the browser, where what
- * a page sends as it goes can be seen; `page.route` holds a request inside it.
+ * a page sends as it goes can be seen; `page.route` holds a request inside it. After
+ * `holdAccount`, nor is a read of the account.
  */
 export async function slowLine(to: string) {
   const saves: string[] = []
+  let accountHeld = false
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -871,6 +873,7 @@ export async function slowLine(to: string) {
       const body = Buffer.concat(chunks)
       if (req.method === 'PATCH' && /^\/api\/v1\/notes\/[^/]+$/.test(req.url ?? ''))
         if (saves.push((JSON.parse(body.toString()) as { body: string }).body) === 1) return
+      if (accountHeld && req.method === 'GET' && req.url === '/api/v1/auth/me') return
       const passed = http.request(
         new URL(req.url ?? '/', to),
         { method: req.method, headers: req.headers },
@@ -887,6 +890,9 @@ export async function slowLine(to: string) {
   return {
     url: `http://localhost:${(server.address() as AddressInfo).port}`,
     saves,
+    holdAccount: () => {
+      accountHeld = true
+    },
     close: () => {
       server.closeAllConnections()
       server.close()
