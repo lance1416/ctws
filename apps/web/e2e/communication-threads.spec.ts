@@ -321,3 +321,26 @@ test('on a phone a reply is logged in one card of rows', async ({ page }) => {
   await expect(f).toHaveCount(0)
   await expect(page.getByRole('list', { name: 'Messages' })).toContainText('Wednesday works.')
 })
+
+test('rows of other filters are not shown while the ones asked for are on their way', async ({
+  page,
+}) => {
+  await world(page)
+  await page.goto('/communication')
+  const application = rows(page).filter({ hasText: 'Application received' })
+  await expect(application).toHaveCount(1)
+  let answer!: () => void
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route(/\/communication\/threads\?.*with=/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await main(page).getByRole('button', { name: /^With/ }).click()
+  await page.getByRole('combobox', { name: 'Find a person or an organisation' }).fill('len')
+  await page.getByRole('option', { name: /Lena Fischer/ }).click()
+  await expect(page).toHaveURL(/with=person/)
+  await expect(application).toHaveCount(0)
+  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(0)
+  answer()
+  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
+})
