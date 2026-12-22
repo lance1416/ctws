@@ -418,6 +418,10 @@ kbd {
   body:has([data-phone-form-bar]) :is([data-bottom-bar], [data-form-head]) {
     display: none;
   }
+  /* A thread's Reply bar takes the tab bar's place. */
+  body:has([data-reply-bar]) [data-bottom-bar] {
+    display: none;
+  }
 }
 
 /* A field on a phone is at least 16px: Safari on an iPhone zooms the page into any field set

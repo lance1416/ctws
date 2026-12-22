@@ -1,5 +1,6 @@
 import { communicationId, idFrom } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { monthDay, ymd } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
@@ -69,17 +70,25 @@ export function MessageNarrow({ id }: { id: string }) {
         <PropRow icon={KIND_ICON.person} label={m.direction === 'sent' ? 'To' : 'From'}>
           {m.parties.length > 0 && (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {m.parties.map((p) => (
-                <InspectLink
-                  key={`${p.type}:${p.id}`}
-                  thing={{ type: p.type, id: p.id }}
-                  to={`/${p.type === 'person' ? 'people' : 'organisations'}/${p.id}`}
-                  className="inline-flex items-center gap-1.5 hover:underline"
-                >
-                  {p.type === 'person' && <Avatar initials={initialsOf(p.name)} />}
-                  {p.name}
-                </InspectLink>
-              ))}
+              {m.parties
+                .filter((p) => p.role !== 'bcc')
+                .map((p) =>
+                  p.type === 'address' ? (
+                    <span key={p.address} className="font-mono text-meta">
+                      {p.address}
+                    </span>
+                  ) : (
+                    <InspectLink
+                      key={`${p.type}:${p.id}`}
+                      thing={{ type: p.type, id: p.id }}
+                      to={`/${p.type === 'person' ? 'people' : 'organisations'}/${p.id}`}
+                      className="inline-flex items-center gap-1.5 hover:underline"
+                    >
+                      {p.type === 'person' && <Avatar initials={initialsOf(p.name)} />}
+                      {p.name}
+                    </InspectLink>
+                  ),
+                )}
             </span>
           )}
         </PropRow>
@@ -109,15 +118,12 @@ export function MessageNarrow({ id }: { id: string }) {
           <AwaitingActions message={m} later="monday" />
         </div>
       )}
-      {m.repliedBy && (
-        <InspectLink
-          thing={{ type: 'communication', id: m.repliedBy }}
-          to={`/${COMMUNICATION_ID}/${m.repliedBy}`}
-          className="border-t border-line px-4 py-3 text-meta text-muted hover:text-ink"
-        >
-          Replied: see the reply
-        </InspectLink>
-      )}
+      <Link
+        to={`/${COMMUNICATION_ID}/threads/${m.threadId}`}
+        className="border-t border-line px-4 py-3 text-meta text-muted hover:text-ink"
+      >
+        Open the thread
+      </Link>
     </>
   )
 }
