@@ -75,6 +75,10 @@ export function changedFields(
   return occurredAt ? { ...patch, occurredAt } : patch
 }
 
+/** Whether an edit touches what the roles depend on: only then must they be right. */
+export const changesRoles = (d: Draft, opened: Draft) =>
+  (['direction', 'channel', 'parties', 'meAs'] as const).some((key) => !same(d[key], opened[key]))
+
 /** An edit put away and taken up again: what was changed in it, over the message as it is now. */
 export function rebase(d: Draft, opened: Draft, current: Draft): Draft {
   const changed = Object.entries(d).filter(

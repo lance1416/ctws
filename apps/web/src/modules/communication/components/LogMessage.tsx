@@ -43,7 +43,7 @@ import { MarkdownField } from '../../../shell/links'
 import { LAYER } from '../../../platform/ui/layers'
 import { usePhone } from '../../../platform/ui/phone'
 import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery } from '../api'
-import { changedFields, rebase, sentMeAs, toFields, type Draft } from '../logic/draft'
+import { changedFields, changesRoles, rebase, sentMeAs, toFields, type Draft } from '../logic/draft'
 import { CHANNEL_NAME } from '../logic/filters'
 import { formPartyName, fromNamed, reRole, type FormParty } from '../logic/parties'
 import { titleOf, untitled } from '../logic/threads'
@@ -203,17 +203,21 @@ export function LogMessage({
       onClose()
     })
 
+  // An edit that leaves who it was with alone is not asked for roles: one recorded before there
+  // were any has none.
   const problem =
-    d.parties.length === 0
-      ? d.channel === 'email' && d.direction === 'received'
-        ? 'Say who it was from.'
-        : d.channel === 'email'
-          ? 'Say who it was to.'
-          : 'Say who it was with.'
-      : (() => {
-          const p = partyProblem({ ...d, meAs: sentMeAs(d) })
-          return p ? sentence(p.message) : null
-        })()
+    what.kind === 'edit' && !changesRoles(d, opened)
+      ? null
+      : d.parties.length === 0
+        ? d.channel === 'email' && d.direction === 'received'
+          ? 'Say who it was from.'
+          : d.channel === 'email'
+            ? 'Say who it was to.'
+            : 'Say who it was with.'
+        : (() => {
+            const p = partyProblem({ ...d, meAs: sentMeAs(d) })
+            return p ? sentence(p.message) : null
+          })()
   const send = () => {
     if (save.isPending) return
     if (problem) {

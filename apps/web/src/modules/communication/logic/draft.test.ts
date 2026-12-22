@@ -1,6 +1,6 @@
 import { idFrom, personId, projectId } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { changedFields, rebase, type Draft } from './draft'
+import { changedFields, changesRoles, rebase, type Draft } from './draft'
 
 const lena = idFrom(personId, '0190a000-0000-7000-8000-000000000001')
 const jobs = idFrom(projectId, '0190a000-0000-7000-8000-000000000002')
@@ -49,6 +49,14 @@ describe('what an edit sends', () => {
     expect(changedFields({ ...waiting, awaiting: false }, waiting, at)).toEqual({
       awaitingReply: false,
     })
+  })
+})
+
+describe('the roles', () => {
+  it('matter only to an edit that touches them', () => {
+    expect(changesRoles({ ...opened, subject: 'Onsite dates' }, opened)).toBe(false)
+    expect(changesRoles({ ...opened, parties: [] }, opened)).toBe(true)
+    expect(changesRoles({ ...opened, meAs: 'cc' }, opened)).toBe(true)
   })
 })
 

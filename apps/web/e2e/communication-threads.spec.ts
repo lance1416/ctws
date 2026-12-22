@@ -421,3 +421,22 @@ test('an edit keeps what another tab changed meanwhile, saved at once or taken u
   await expect(f).toHaveCount(0)
   expect(await now()).toMatchObject({ subject: 'Portfolio, third look', body: 'Changed again.' })
 })
+
+test('a received email from before roles is corrected without saying who it was from', async ({
+  page,
+}) => {
+  const { portfolio } = await world(page)
+  // As one recorded before roles were: with someone, no one in From.
+  await page.route(`**/api/v1/communication/threads/${portfolio.threadId}`, async (route) => {
+    const res = await route.fetch()
+    const thread = (await res.json()) as { messages: { parties: { role: string | null }[] }[] }
+    for (const m of thread.messages) for (const p of m.parties) p.role = null
+    await route.fulfill({ response: res, json: thread })
+  })
+  const f = await editing(page, portfolio)
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Portfolio reviewed')
+  const sent = page.waitForRequest((r) => r.method() === 'PATCH')
+  await f.getByRole('button', { name: /^Save/ }).click()
+  expect((await sent).postDataJSON()).toEqual({ subject: 'Portfolio reviewed' })
+  await expect(f).toHaveCount(0)
+})
