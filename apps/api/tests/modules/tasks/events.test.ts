@@ -81,12 +81,12 @@ describe('taskLog', () => {
       )
     await write(0, null, 'a')
     await write(20, 'a', 'ab')
-    await write(45, 'ab', null)
+    await write(45, 'ab', 'b')
     // From before the first of them to after the last.
-    expect((await events()).map((e) => e.payload)).toEqual([{ from: null, to: null }])
+    expect((await events()).map((e) => e.payload)).toEqual([{ from: null, to: 'b' }])
 
     // Half an hour's rest starts another; so does something else happening in between.
-    await write(80, null, 'c')
+    await write(80, 'b', 'c')
     await ctx.db.transaction((tx) =>
       taskLog(tx, { workspaceId, now: at(81) }).append(taskId, 'status_changed', {
         from: 'todo',
@@ -95,10 +95,35 @@ describe('taskLog', () => {
     )
     await write(82, 'c', 'cd')
     expect((await events()).map((e) => [e.type, e.payload])).toEqual([
-      ['notes_changed', { from: null, to: null }],
-      ['notes_changed', { from: null, to: 'c' }],
+      ['notes_changed', { from: null, to: 'b' }],
+      ['notes_changed', { from: 'b', to: 'c' }],
       ['status_changed', { from: 'todo', to: 'done' }],
       ['notes_changed', { from: 'c', to: 'cd' }],
+    ])
+  })
+
+  it('says nothing of a sitting that put the notes back as they were', async () => {
+    await clear()
+    const write = (minute: number, from: string | null, to: string | null) =>
+      ctx.db.transaction((tx) =>
+        taskLog(tx, {
+          workspaceId,
+          now: new Date(Date.UTC(2026, 9, 22, 9, minute)),
+        }).notesWritten(taskId, { from, to }),
+      )
+    for (const was of [null, '“a”\nb']) {
+      await write(0, was, 'c')
+      await write(1, 'c', 'cd')
+      expect(await events()).toHaveLength(1)
+      await write(2, 'cd', was)
+      expect(await events()).toEqual([])
+    }
+    // Written again, it is one from there; back only after the half hour, both are said.
+    await write(3, 'a', 'b')
+    await write(50, 'b', 'a')
+    expect((await events()).map((e) => e.payload)).toEqual([
+      { from: 'a', to: 'b' },
+      { from: 'b', to: 'a' },
     ])
   })
 

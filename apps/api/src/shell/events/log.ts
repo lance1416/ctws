@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { ObjectType } from '@ctws/contracts'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
@@ -35,7 +36,7 @@ export function eventLog(q: Tx, ctx: Actor) {
     /**
      * One change made a little at a time, as writing saved as it goes: within `minutes` of the
      * thing's last event, if that was the same type, that one is carried on to `to` instead of
-     * another being added.
+     * another being added. One carried back to what it started from changed nothing, and goes.
      */
     async carryOn(
       subject: Subject,
@@ -44,7 +45,12 @@ export function eventLog(q: Tx, ctx: Actor) {
       minutes: number,
     ): Promise<void> {
       const [last] = await q
-        .select({ id: events.id, type: events.type, occurredAt: events.occurredAt })
+        .select({
+          id: events.id,
+          type: events.type,
+          occurredAt: events.occurredAt,
+          payload: events.payload,
+        })
         .from(events)
         .where(
           and(
@@ -58,6 +64,11 @@ export function eventLog(q: Tx, ctx: Actor) {
       const since = last ? ctx.now.getTime() - last.occurredAt.getTime() : Infinity
       if (!last || last.type !== type || since > minutes * 60_000) {
         await q.insert(events).values(row({ subject, type, payload: change }))
+        return
+      }
+      const { from } = last.payload as { from?: unknown }
+      if (isDeepStrictEqual(from, change.to)) {
+        await q.delete(events).where(eq(events.id, last.id))
         return
       }
       await q
