@@ -222,14 +222,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
                 className="inline-flex h-7 max-w-72 items-center gap-1.5 rounded-control border border-line px-2 text-meta text-ink hover:bg-hover"
               >
                 <AttachmentIcon size={12} aria-hidden="true" />
-                <span className="truncate">
-                  {decodeURIComponent(
-                    url
-                      .replace(/^https?:\/\//i, '')
-                      .split('/')
-                      .at(-1) || url,
-                  )}
-                </span>
+                <span className="truncate">{attachmentName(url)}</span>
               </a>
             </li>
           ))}
@@ -237,6 +230,17 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
       )}
     </article>
   )
+}
+
+/** The last part of a link's address, decoded where it can be: a stray `%` is shown as it is. */
+function attachmentName(url: string) {
+  const bare = url.replace(/^https?:\/\//i, '')
+  const last = bare.split('/').at(-1) || url
+  try {
+    return decodeURIComponent(last)
+  } catch {
+    return last
+  }
 }
 
 /** The first of what was said, for a folded line. */

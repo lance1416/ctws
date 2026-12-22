@@ -440,3 +440,18 @@ test('a received email from before roles is corrected without saying who it was 
   expect((await sent).postDataJSON()).toEqual({ subject: 'Portfolio reviewed' })
   await expect(f).toHaveCount(0)
 })
+
+test('a link with a stray percent sign is shown as it is', async ({ page }) => {
+  const { lena } = await world(page)
+  const m = await log(page, {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Sale',
+    occurredAt: '2026-10-07T10:00:00Z',
+    parties: [{ type: 'person', id: lena.id, role: 'from' }],
+    attachments: ['https://x.example/100%-off', 'https://x.example/a%20b.pdf'],
+  })
+  await page.goto(`/communication/threads/${m.threadId}`)
+  const links = page.getByRole('list', { name: 'Attached' }).getByRole('link')
+  await expect(links).toHaveText(['100%-off', 'a b.pdf'])
+})
