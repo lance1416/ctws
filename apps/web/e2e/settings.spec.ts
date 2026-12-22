@@ -132,6 +132,41 @@ test('a photo is cropped and set; removed, it comes back with Undo', async ({ pa
   await expect(block.locator('img')).toBeVisible()
 })
 
+test('a photo the store cannot give shows the initials, and a new photo is tried', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/settings/profile')
+  const account = page.getByTestId('current-user')
+  const plain = (await account.locator('span').first().boundingBox())!
+  const initials = (await account.innerText()).trim()
+  const setPhoto = async () => {
+    await page.locator('input[type=file]').setInputFiles(await photoFile(page))
+    await page
+      .getByRole('dialog', { name: 'Crop your photo' })
+      .getByRole('button', { name: 'Set photo' })
+      .click()
+  }
+  await setPhoto()
+  await expect(account.locator('img')).toBeVisible()
+
+  // The store stops answering: every photo is the initials again, in the same circle.
+  let down = true
+  await page.route('**/api/v1/avatars/**', (route) =>
+    down ? route.fulfill({ status: 503, body: '' }) : route.continue(),
+  )
+  await page.reload()
+  await expect(account.locator('img')).toHaveCount(0)
+  await expect(account).toHaveText(initials)
+  const fallback = (await account.locator('span').first().boundingBox())!
+  expect([fallback.width, fallback.height]).toEqual([plain.width, plain.height])
+  await expect(page.getByRole('region', { name: 'Photo' }).locator('img')).toHaveCount(0)
+
+  // Back again, a new photo is its own address, and it is asked for.
+  down = false
+  await setPhoto()
+  await expect(account.locator('img')).toBeVisible()
+})
+
 test('a file that is not a picture, or too large, is refused before it is sent', async ({
   page,
 }) => {

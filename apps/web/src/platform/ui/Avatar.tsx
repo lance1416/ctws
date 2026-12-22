@@ -1,4 +1,5 @@
 import { API_BASE } from '@ctws/contracts'
+import { useState } from 'react'
 import { KIND_ICON } from './icons'
 
 type Size = 16 | 20 | 24 | 32 | 40 | 56 | 72
@@ -17,6 +18,13 @@ const BOX: Record<Size, string> = {
 const photoUrl = (avatarId: string) => `${API_BASE}/avatars/${avatarId}`
 
 /**
+ * The photo to draw: none once that photo has failed to load, so the store not answering shows
+ * the initials. A new photo has a new id, and is tried.
+ */
+export const photoToShow = (photo: string | null, failed: string | null): string | null =>
+  photo !== null && photo !== failed ? photo : null
+
+/**
  * A person's photo; without one, their initials, or the person icon when there is no name yet.
  * Initials are legible from 24px; below it the letters shrink with the circle.
  */
@@ -30,11 +38,15 @@ export function Avatar({
   photo?: string | null
   size?: Size
 }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const shown = photoToShow(photo, failed)
   const box = `inline-grid shrink-0 place-items-center overflow-hidden rounded-full ${BOX[size]}`
-  if (photo)
+  if (shown)
     return (
       <img
-        src={photoUrl(photo)}
+        src={photoUrl(shown)}
+        // It gives way to the initials; its empty alt keeps a broken-image mark from showing first.
+        onError={() => setFailed(shown)}
         alt=""
         aria-hidden="true"
         width={size}
