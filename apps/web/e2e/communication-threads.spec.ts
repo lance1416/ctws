@@ -1,0 +1,291 @@
+import { expect, test, type Page } from '@playwright/test'
+import { apiPost, registerFreshUser, WEB } from './helpers'
+
+type Message = { id: string; threadId: string }
+
+const log = (page: Page, data: Record<string, unknown>) =>
+  apiPost(page, '/communication', data) as Promise<Message>
+
+async function get<T>(page: Page, path: string): Promise<T> {
+  const res = await page.request.get(`/api/v1${path}`, { headers: WEB })
+  expect(res.ok(), `${path}: ${res.status()}`).toBe(true)
+  return res.json() as Promise<T>
+}
+
+/**
+ * Lena at Acme and her colleague James, each with an email; Tom, Bcc'd once. "Onsite dates" has
+ * seven messages, Cc James and an address; "Portfolio review" is one from Lena; one is from an
+ * address no one has.
+ */
+async function world(page: Page) {
+  await registerFreshUser(page)
+  const acme = await apiPost(page, '/organisations', { name: 'Acme' })
+  const person = (givenName: string, familyName: string, email: string) =>
+    apiPost(page, '/people', {
+      givenName,
+      familyName,
+      channels: [{ kind: 'email', value: email }],
+    }) as Promise<{ id: string }>
+  const lena = await person('Lena', 'Fischer', 'lena@acme.com')
+  const james = await person('James', 'Okoro', 'j.okoro@acme.com')
+  const tom = await person('Tom', 'Okafor', 'tom@okafor.example')
+  const toLena = { type: 'person', id: lena.id, role: 'to' }
+  const fromLena = { type: 'person', id: lena.id, role: 'from' }
+  const first = await log(page, {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Onsite dates',
+    body: 'When could I come in?',
+    occurredAt: '2026-09-30T10:00:00Z',
+    parties: [
+      toLena,
+      { type: 'person', id: james.id, role: 'cc' },
+      { type: 'address', address: 'travel@acme.com', role: 'cc' },
+      { type: 'person', id: tom.id, role: 'bcc' },
+    ],
+  })
+  const said = [
+    ['received', 'Tuesday the 27th works.', '2026-10-01T10:00:00Z'],
+    ['sent', 'Thanks. Any prep?', '2026-10-02T10:00:00Z'],
+    ['received', 'Bring the portfolio.', '2026-10-03T10:00:00Z'],
+    ['received', 'James will send the panel.', '2026-10-04T10:00:00Z'],
+    ['sent', 'Great, thank you.', '2026-10-04T12:00:00Z'],
+    ['sent', 'Could we move to Wednesday?', '2026-10-04T14:00:00Z'],
+  ] as const
+  const rest: Message[] = []
+  for (const [direction, body, occurredAt] of said)
+    rest.push(
+      await log(page, {
+        direction,
+        channel: 'email',
+        subject: 'Re: Onsite dates',
+        body,
+        occurredAt,
+        threadId: first.threadId,
+        parties: [direction === 'sent' ? toLena : fromLena],
+      }),
+    )
+  const portfolio = await log(page, {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Portfolio review',
+    occurredAt: '2026-10-05T10:00:00Z',
+    parties: [fromLena],
+  })
+  await log(page, {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Application received',
+    occurredAt: '2026-10-06T10:00:00Z',
+    parties: [{ type: 'address', address: 'recruiting@stripe.example', role: 'from' }],
+  })
+  return { acme, lena, james, tom, onsite: [first, ...rest], portfolio }
+}
+
+const main = (page: Page) => page.getByRole('main')
+const rows = (page: Page) => main(page).locator('[data-thread]')
+const form = (page: Page) => page.getByRole('dialog', { name: 'Log a message' })
+
+test('filters live in the address, and narrow the list to the threads they say', async ({
+  page,
+}) => {
+  const { lena } = await world(page)
+  await page.goto('/communication')
+  await expect(rows(page).filter({ hasText: 'Application received' })).toContainText(
+    'recruiting@stripe.example',
+  )
+  await main(page).getByRole('button', { name: /^With/ }).click()
+  await page.getByRole('combobox', { name: 'Find a person or an organisation' }).fill('len')
+  await page.getByRole('option', { name: /Lena Fischer/ }).click()
+  await expect(page).toHaveURL(new RegExp(`with=person%3A${lena.id}|with=person:${lena.id}`))
+  await expect(rows(page).filter({ hasText: 'Application received' })).toHaveCount(0)
+  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
+
+  // A refresh keeps them; one more narrows further.
+  await page.reload()
+  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
+  await page.goto(`/communication?with=person:${lena.id}&direction=received`)
+  await expect(rows(page).filter({ hasText: 'Onsite dates' })).toHaveCount(0)
+  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
+
+  await page.goto(`/communication?with=person:${lena.id}&channel=call`)
+  await expect(main(page)).toContainText('No threads with Lena Fischer')
+  await main(page).getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page).toHaveURL(/\/communication$/)
+  await expect(rows(page).filter({ hasText: 'Application received' })).toHaveCount(1)
+})
+
+test('a thread opens at its latest, folds the middle, and an old message link lands on it', async ({
+  page,
+}) => {
+  const { onsite } = await world(page)
+  await page.goto('/communication')
+  await rows(page).filter({ hasText: 'Onsite dates' }).first().getByRole('link').first().click()
+  await expect(page).toHaveURL(new RegExp(`/communication/threads/${onsite[0]!.threadId}$`))
+  await expect(page.getByRole('heading', { level: 1, name: 'Onsite dates' })).toBeVisible()
+  const messages = page.getByRole('list', { name: 'Messages' })
+  await expect(messages).toContainText('When could I come in?')
+  await expect(messages).toContainText('Could we move to Wednesday?')
+  // The ones between are folded until asked for.
+  await expect(messages).not.toContainText('Thanks. Any prep?')
+  await messages.getByRole('button', { name: /more messages/ }).click()
+  await expect(messages).toContainText('Thanks. Any prep?')
+
+  // An old message address goes to its thread, with that message open.
+  const old = onsite[2]!
+  await page.goto(`/communication/${old.id}`)
+  await expect(page).toHaveURL(
+    new RegExp(`/communication/threads/${old.threadId}#message-${old.id}$`),
+  )
+  await expect(messages.getByRole('article').filter({ hasText: 'Thanks. Any prep?' })).toBeVisible()
+})
+
+test('Reply starts the next message in the thread, to whoever it goes back to', async ({
+  page,
+}) => {
+  const { onsite } = await world(page)
+  await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
+  await page
+    .getByRole('button', { name: /^Reply/ })
+    .last()
+    .click()
+  const reply = form(page)
+  await expect(reply).toContainText('Reply in Onsite dates')
+  await expect(reply.getByRole('textbox', { name: 'Subject' })).toHaveValue('Re: Onsite dates')
+  await expect(reply.getByRole('button', { name: 'Remove Lena Fischer' })).toBeVisible()
+  await reply.getByRole('textbox', { name: 'What was said' }).fill('Wednesday it is.')
+  await reply.getByRole('button', { name: /^Log message/ }).click()
+  await expect(reply).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Messages' })).toContainText('Wednesday it is.')
+  const thread = await get<{ messages: unknown[] }>(
+    page,
+    `/communication/threads/${onsite[0]!.threadId}`,
+  )
+  expect(thread.messages).toHaveLength(8)
+})
+
+test('a message added to another thread, or moved out, goes back with Undo', async ({ page }) => {
+  const { onsite, portfolio } = await world(page)
+  const last = onsite.at(-1)!
+  const threadOf = async () =>
+    (await get<{ threadId: string }>(page, `/communication/${last.id}`)).threadId
+  await page.goto(`/communication/threads/${last.threadId}`)
+  const open = page.getByRole('list', { name: 'Messages' }).getByRole('article').last()
+  await expect(open).toContainText('Could we move to Wednesday?')
+
+  await open.getByRole('button', { name: 'More for Re: Onsite dates' }).click()
+  await page.getByRole('menuitem', { name: /Add to another thread/ }).click()
+  const picker = page.getByRole('dialog', { name: 'Add to another thread' })
+  await picker.getByRole('combobox', { name: 'Find a thread' }).fill('Portfolio')
+  await picker.getByRole('option', { name: /Portfolio review/ }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Added to Portfolio review' }),
+  ).toBeVisible()
+  await expect.poll(threadOf).toBe(portfolio.threadId)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(threadOf).toBe(last.threadId)
+
+  await page.goto(`/communication/threads/${last.threadId}`)
+  await open.getByRole('button', { name: 'More for Re: Onsite dates' }).click()
+  await page.getByRole('menuitem', { name: 'Move out of this thread' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Moved to its own thread' }),
+  ).toBeVisible()
+  await expect.poll(threadOf).not.toBe(last.threadId)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(threadOf).toBe(last.threadId)
+})
+
+test('an email logged with To, Cc, Bcc and an address; the address one has is said', async ({
+  page,
+}) => {
+  const { tom } = await world(page)
+  await page.goto('/communication')
+  await main(page)
+    .getByRole('button', { name: /^Log a message/ })
+    .click()
+  const f = form(page)
+  await f.getByRole('radiogroup', { name: 'Channel' }).getByRole('radio', { name: 'Email' }).click()
+  const to = f.getByRole('combobox', { name: 'To' })
+  await to.fill('Lena')
+  await page.getByRole('option', { name: /Lena Fischer/ }).click()
+  // James's own address, typed as an address: the form says whose it is.
+  await to.fill('j.okoro@acme.com')
+  await page.getByRole('option', { name: /Use as an address/ }).click()
+  await expect(f).toContainText('j.okoro@acme.com is James Okoro’s email.')
+  await f.getByRole('button', { name: 'Use James Okoro' }).click()
+  await expect(f.getByRole('button', { name: 'Remove James Okoro' })).toBeVisible()
+  await expect(f).not.toContainText('is James Okoro’s email')
+
+  await f.getByRole('button', { name: 'Cc', exact: true }).click()
+  const cc = f.getByRole('combobox', { name: 'Cc' })
+  await cc.fill('desk@harbour.example')
+  await page.getByRole('option', { name: /Use as an address/ }).click()
+  await f.getByRole('button', { name: 'Bcc', exact: true }).click()
+  await f.getByRole('combobox', { name: 'Bcc' }).fill('Tom')
+  await page.getByRole('option', { name: /Tom Okafor/ }).click()
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Panel line-up')
+  await f.getByRole('button', { name: /^Log message/ }).click()
+  await expect(f).toHaveCount(0)
+
+  // Logged from the overview, it opens on its own thread.
+  await expect(page.getByRole('heading', { level: 1, name: 'Panel line-up' })).toBeVisible()
+  const people = main(page).getByRole('region', { name: 'People' })
+  await expect(people).toContainText('desk@harbour.example')
+  await expect(people).toContainText('Tom Okafor')
+
+  // Tom was Bcc'd: his page says so beside the thread.
+  await page.goto(`/people/${tom.id}`)
+  const block = main(page).getByRole('region', { name: 'Communication' })
+  await expect(block.locator('li').filter({ hasText: 'Panel line-up' })).toContainText('Bcc')
+})
+
+test('Make a person from an address gives them that address once', async ({ page }) => {
+  await world(page)
+  await page.goto('/communication')
+  await main(page)
+    .getByRole('button', { name: /^Log a message/ })
+    .click()
+  const f = form(page)
+  await f.getByRole('radiogroup', { name: 'Channel' }).getByRole('radio', { name: 'Email' }).click()
+  await f.getByRole('combobox', { name: 'To' }).fill('nina@harbour.example')
+  await page.getByRole('option', { name: /Use as an address/ }).click()
+  await f.getByRole('button', { name: /^nina@harbour\.example/ }).click()
+  await page.getByRole('menuitem', { name: /Make a person/ }).click()
+  const make = page.getByRole('dialog', { name: 'Make a person' })
+  await make.getByRole('textbox', { name: 'Name' }).fill('Nina Park')
+  await make.getByRole('button', { name: 'Make a person' }).click()
+  await expect(make).toHaveCount(0)
+  await expect(f.getByRole('button', { name: 'Remove Nina Park' })).toBeVisible()
+
+  const { people } = await get<{ people: { id: string; name: string }[] }>(page, '/people')
+  const nina = people.find((p) => p.name === 'Nina Park')!
+  const { channels } = await get<{ channels: { kind: string; value: string }[] }>(
+    page,
+    `/people/${nina.id}`,
+  )
+  expect(channels.filter((c) => c.value === 'nina@harbour.example')).toHaveLength(1)
+})
+
+test('on a phone the filters are one sheet, and the chosen ones follow Filter', async ({
+  page,
+}) => {
+  const { lena } = await world(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/communication?with=person:${lena.id}`)
+  const filter = main(page).getByRole('button', { name: /^Filter/ })
+  await expect(filter).toContainText('1')
+  await expect(main(page)).toContainText('Lena Fischer')
+  await filter.click()
+  const sheet = page.getByRole('dialog', { name: 'Filter' })
+  await expect(sheet).toContainText('Lena Fischer')
+  await sheet.getByRole('button', { name: /^Channel/ }).click()
+  await page.getByRole('option', { name: /^Email/ }).click()
+  await sheet.getByRole('button', { name: /^Show (\d+ threads?|threads)$/ }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page).toHaveURL(/channel=email/)
+  await expect(filter).toContainText('2')
+  await main(page).getByRole('button', { name: 'Remove the with filter' }).click()
+  await expect(filter).toContainText('1')
+  await expect(rows(page).filter({ hasText: 'Application received' })).toHaveCount(1)
+})
