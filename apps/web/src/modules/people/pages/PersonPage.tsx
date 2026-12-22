@@ -109,6 +109,9 @@ function DeskPerson({ person }: { person: PersonResponse }) {
       >
         {profiled && <Profile person={person} />}
         <div className="flex min-w-0 flex-col gap-4">
+          {registry.personBlocks.map((Own, i) => (
+            <Own key={i} personId={person.id} name={person.name} />
+          ))}
           {/* The full blocks first, the empty ones after them. Full blocks side by side are as tall
               as each other; an empty one keeps the height of its head. */}
           <div
