@@ -1,13 +1,16 @@
 import {
+  type Channel,
   type CommunicationId,
   type CommunicationThreadId,
   idFrom,
   IN_TOUCH_DAYS,
+  PARTY_ROLES,
+  type PartyRef,
   type PartyRole,
   projectId,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, lte, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
@@ -117,19 +120,118 @@ async function answersTo(
 ): Promise<Map<string, Date>> {
   const sent = rows.filter((r) => r.direction === 'sent').map((r) => r.id)
   if (sent.length === 0) return new Map()
+  // Looked up thread by thread: a join would be free to read every message.
   const result = await q.execute(sql`
-    select c.id::text as id, min(r.occurred_at) as at
+    select c.id::text as id, (
+      select r.occurred_at from communications r
+      where r.thread_id = c.thread_id and r.direction = 'received'
+        and (r.occurred_at, r.id) > (c.occurred_at, c.id)
+      order by r.occurred_at, r.id
+      limit 1) as at
     from communications c
-    join communications r on r.thread_id = c.thread_id and r.direction = 'received'
-      and (r.occurred_at, r.id) > (c.occurred_at, c.id)
     where ${scoped(communications, workspaceId, 'c')}
       and c.id in (${sql.join(
         sent.map((id) => sql`${id}`),
         sql`, `,
-      )})
-    group by c.id`)
+      )})`)
   return new Map(
-    rowsOf(result, z.object({ id: z.string(), at: z.coerce.date() })).map((r) => [r.id, r.at]),
+    rowsOf(result, z.object({ id: z.string(), at: z.coerce.date().nullable() })).flatMap((r) =>
+      r.at ? [[r.id, r.at] as const] : [],
+    ),
+  )
+}
+
+/** The party row `p` is the one named. */
+export const isParty = (ref: PartyRef): SQL =>
+  ref.type === 'address'
+    ? sql`p.party_type = 'address' and lower(p.address) = lower(${ref.address})`
+    : sql`p.party_type = ${ref.type} and p.party_id = ${ref.id}`
+
+/** What a thread's row says of the thread as a whole. */
+export type ThreadFacts = {
+  count: number
+  firstSubject: string | null
+  firstChannel: Channel
+  lastId: CommunicationId
+}
+
+export async function threadFacts(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  ids: readonly CommunicationThreadId[],
+): Promise<Map<CommunicationThreadId, ThreadFacts>> {
+  if (ids.length === 0) return new Map()
+  const byDate = sql`${communications.occurredAt}, ${communications.id}`
+  const rows = await q
+    .select({
+      threadId: communications.threadId,
+      count: sql<number>`count(*)::int`,
+      firstSubject: sql<
+        string | null
+      >`(array_agg(${communications.subject} order by ${byDate}))[1]`,
+      firstChannel: sql<Channel>`(array_agg(${communications.channel} order by ${byDate}))[1]`,
+      lastId: sql<CommunicationId>`(array_agg(${communications.id}
+        order by ${communications.occurredAt} desc, ${communications.id} desc))[1]`,
+    })
+    .from(communications)
+    .where(within(scoped(communications, workspaceId), inArray(communications.threadId, [...ids])))
+    .groupBy(communications.threadId)
+  return new Map(rows.map(({ threadId, ...facts }) => [threadId, facts]))
+}
+
+export type ThreadSummary = ThreadFacts & {
+  last: CommunicationRow
+  /** Where the party asked about stood, each time they were on it, oldest first. */
+  roles: (PartyRole | null)[]
+}
+
+/** These threads in the order asked, each by its last message: the others are only counted. */
+export async function threadSummaries(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  ids: readonly CommunicationThreadId[],
+  party?: PartyRef,
+): Promise<ThreadSummary[]> {
+  if (ids.length === 0) return []
+  const facts = await threadFacts(q, workspaceId, ids)
+  const lasts = await q
+    .select()
+    .from(communications)
+    .where(
+      within(
+        scoped(communications, workspaceId),
+        inArray(
+          communications.id,
+          [...facts.values()].map((f) => f.lastId),
+        ),
+      ),
+    )
+  const last = new Map((await hydrate(q, workspaceId, lasts)).map((r) => [r.threadId, r]))
+  const roles = party ? await rolesIn(q, workspaceId, ids, party) : undefined
+  return ids.map((id) => ({ ...facts.get(id)!, last: last.get(id)!, roles: roles?.get(id) ?? [] }))
+}
+
+async function rolesIn(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  ids: readonly CommunicationThreadId[],
+  party: PartyRef,
+): Promise<Map<string, (PartyRole | null)[]>> {
+  const result = await q.execute(sql`
+    select m.thread_id::text as "threadId", p.role
+    from communications m
+    join communication_parties p on p.communication_id = m.id
+    where ${scoped(communications, workspaceId, 'm')}
+      and m.thread_id in (${sql.join(
+        ids.map((id) => sql`${id}::uuid`),
+        sql`, `,
+      )})
+      and ${isParty(party)}
+    order by m.occurred_at, m.id`)
+  return groupBy(
+    rowsOf(result, z.object({ threadId: z.string(), role: z.enum(PARTY_ROLES).nullable() })),
+    (r) => r.threadId,
+    (r) => r.role,
   )
 }
 
@@ -238,7 +340,12 @@ export async function organisationsInTouch(
              ${waits('c')} as waits, o.organisation_id,
              case when cp.party_type = 'person' then cp.party_id end as person_id
       from communications c
-      join communication_parties cp on cp.communication_id = c.id and cp.role is distinct from 'bcc'
+      -- Looked up message by message ("offset 0" keeps it so): joined, the planner reads every party.
+      join lateral (
+        select cp.party_type, cp.party_id from communication_parties cp
+        where cp.communication_id = c.id and cp.role is distinct from 'bcc'
+        offset 0
+      ) cp on true
       join lateral (
         select cp.party_id as organisation_id where cp.party_type = 'organisation'
         union

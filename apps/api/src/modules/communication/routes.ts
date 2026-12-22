@@ -24,6 +24,8 @@ import {
   listAwaiting,
   messagesOf,
   organisationsInTouch,
+  threadFacts,
+  threadSummaries,
 } from './queries'
 import {
   createCommunication,
@@ -33,7 +35,7 @@ import {
   updateCommunication,
 } from './service'
 import { addressPerson, assignAddress, suggestThread, threadChoices } from './suggestions'
-import { listThreadIds, peopleOf, threadRow, threadTitles, waitingOn } from './threads'
+import { listThreadIds, peopleOf, summaryOf, threadRow, threadTitles, waitingOn } from './threads'
 import { threadParties } from './parties'
 
 function response(r: CommunicationRow, name: Namer): CommunicationResponse {
@@ -74,17 +76,17 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     const { workspaceId } = currentUser(req)
     const rows = await listAwaiting(app.db, workspaceId, onOrBefore)
     const ids = rows.map((r) => r.threadId)
-    const threads = await messagesOf(app.db, workspaceId, ids)
+    const threads = await threadFacts(app.db, workspaceId, ids)
     const titles = await threadTitles(app.db, workspaceId, ids)
     const name = await namer(app.db, workspaceId, rows)
     const { now, timezone } = at(req)
     return rows.map((r) => {
-      const messages = threads.get(r.threadId)!
+      const facts = threads.get(r.threadId)!
       const message = response(r, name)
       return {
         ...message,
-        threadTitle: titles.get(r.threadId) ?? messages[0]!.subject,
-        messageCount: messages.length,
+        threadTitle: titles.get(r.threadId) ?? facts.firstSubject,
+        messageCount: facts.count,
         otherParty: otherPartyOf(r.direction, message.parties),
         ...waitingOn(r, now, timezone),
       }
@@ -98,7 +100,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     const titles = await threadTitles(app.db, workspaceId, [id])
     const name = await namer(app.db, workspaceId, messages)
     return {
-      thread: threadRow(messages, titles.get(id) ?? null, { ...at(req), name }),
+      thread: threadRow(summaryOf(messages), titles.get(id) ?? null, { ...at(req), name }),
       startedAt: messages[0]!.occurredAt.toISOString(),
       people: peopleOf(messages, name),
       messages: messages.map((m) => response(m, name)),
@@ -116,12 +118,12 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
         currentUser(req).timezone,
         { limit, cursor },
       )
-      const messages = await messagesOf(app.db, workspaceId, listed.rows)
+      const summaries = await threadSummaries(app.db, workspaceId, listed.rows, party)
       const titles = await threadTitles(app.db, workspaceId, listed.rows)
-      const name = await namer(app.db, workspaceId, [...messages.values()].flat())
-      const say = { ...at(req), name, party }
+      const lasts = summaries.map((t) => t.last)
+      const say = { ...at(req), name: await namer(app.db, workspaceId, lasts) }
       return {
-        threads: listed.rows.map((id) => threadRow(messages.get(id)!, titles.get(id) ?? null, say)),
+        threads: summaries.map((t) => threadRow(t, titles.get(t.last.threadId) ?? null, say)),
         total: listed.total,
         page: listed.page,
       }
