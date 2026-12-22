@@ -692,6 +692,33 @@ test('a note made after its address has gone elsewhere does not take it back', a
   await expect(page).toHaveURL(/today$/)
 })
 
+test('New note before the first is made opens another, empty', async ({ page }) => {
+  await registerFreshUser(page)
+  const save = await holdFirstSave(page)
+  await page.goto('/notes/new')
+  const title = page.getByRole('textbox', { name: 'Title' })
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await title.fill('T1')
+  await content.click()
+  await page.keyboard.type('first')
+  await save.sent
+  await page.getByLabel('New note', { exact: true }).first().click()
+  await expect(title).toHaveValue('')
+  await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await title.fill('T2')
+  await content.click()
+  await page.keyboard.type('second')
+  save.release()
+  const notes = async () => {
+    const all = (await (await page.request.get('/api/v1/notes')).json()) as {
+      notes: { title: string | null; body: string }[]
+    }
+    return all.notes.map((n) => `${n.title}|${n.body}`).sort()
+  }
+  await expect.poll(notes).toEqual(['T1|first', 'T2|second'])
+  await expect(content).toHaveText('second')
+})
+
 test('words written offline are saved when the connection is back', async ({ page, context }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
