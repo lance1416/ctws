@@ -14,7 +14,7 @@ import { addDays } from '@ctws/core/day'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { forgetDraft, keepDraft, keptDraft } from '../../../platform/ui/drafts'
-import { problemText } from '../../../platform/http/api'
+import { ApiError, problemText } from '../../../platform/http/api'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { fromDayTimeInput, toDayTimeInput, weekdayDay } from '../../../platform/time/dates'
@@ -64,10 +64,15 @@ export type LogWhat =
   | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
   | { kind: 'edit'; message: CommunicationResponse }
 
+/** Whether the server said no: any other failure leaves open whether it was saved. */
+const isRefused = (e: unknown) => e instanceof ApiError && e.status < 500
+
 /** What Esc keeps: what was typed, and what the form held before, so an edit knows its changes. */
 type Kept = {
   draft: Draft
   opened: Draft
+  /** Sent, with no answer yet: the server may have it. */
+  sent?: true
 }
 
 const flip = (d: Direction): Direction => (d === 'sent' ? 'received' : 'sent')
@@ -157,6 +162,9 @@ export function LogMessage({
   // What Esc closed it on, for when the same form opens again.
   const kept = keptKey(what)
   const [was] = useState(() => keptDraft<Kept>(kept))
+  // The page was left before the answer to this one came. An edit can be saved twice, a new
+  // message would be logged twice.
+  const [maybeLogged] = useState(what.kind !== 'edit' && was?.sent === true)
   const [d, setDraft] = useState(() => {
     if (!was?.draft) return opened
     return what.kind === 'edit' ? rebase(was.draft, was.opened, opened) : was.draft
@@ -185,15 +193,24 @@ export function LogMessage({
       awaits: [communicationKeys.all],
       ownsError: true,
     },
+    onMutate: (draft) => keepDraft(kept, { draft, opened, sent: true } satisfies Kept),
+    onError: (e, draft) => {
+      if (isRefused(e)) keepDraft(kept, { draft, opened } satisfies Kept)
+    },
     onSuccess: (saved) => {
       forgetDraft(kept)
       onDone(saved)
     },
   })
+  const unanswered = maybeLogged || save.isPending || (save.isError && !isRefused(save.error))
 
   const dirty = JSON.stringify(d) !== JSON.stringify(opened)
   const guard = useUnsavedGuard(dirty && !save.isPending)
-  useEffect(() => keepDraft(kept, dirty ? ({ draft: d, opened } satisfies Kept) : null))
+  useEffect(() => {
+    if (save.isSuccess) return
+    const keep: Kept = { draft: d, opened, ...(unanswered ? { sent: true } : {}) }
+    keepDraft(kept, dirty || unanswered ? keep : null)
+  })
   /** Esc and the ×: closed without asking, what was typed kept. */
   const close = () => guard.release(onClose)
   /** Cancel: asks first when something was typed, and lets it go. */
@@ -588,6 +605,11 @@ export function LogMessage({
           </>
         )}
 
+        {maybeLogged && !save.isError && (
+          <p role="status" className="text-ui text-ink">
+            This may be logged already. Check the threads before you log it again.
+          </p>
+        )}
         {save.isError && (
           <p role="alert" className="text-ui text-stop-t">
             {problemText(save.error)}

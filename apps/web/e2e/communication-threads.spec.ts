@@ -521,3 +521,42 @@ test('a thread that fails to load is not said to be deleted, and its open form s
   await page.goto('/communication/threads/0190a000-0000-7000-8000-000000000001')
   await expect(page.locator('[data-deleted-notice]')).toBeVisible()
 })
+
+test('left while it was being logged, a message says it may be logged already', async ({
+  page,
+}) => {
+  await world(page)
+  await page.goto('/communication')
+  const start = () =>
+    main(page)
+      .getByRole('button', { name: /^Log a message/ })
+      .click()
+  await start()
+  const f = form(page)
+  await f.getByRole('combobox', { name: 'To' }).fill('Lena')
+  await page.getByRole('option', { name: /Lena Fischer/ }).click()
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Sent once')
+  const maybe = f.getByText('This may be logged already.')
+  await expect(maybe).toHaveCount(0)
+  // The server has it; the page goes before the answer comes.
+  let landed!: () => void
+  const logged = new Promise<void>((done) => (landed = done))
+  await page.route('**/api/v1/communication', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await route.fetch()
+    landed()
+  })
+  await f.getByRole('button', { name: /^Log message/ }).click()
+  await logged
+  await page.reload()
+  await expect(rows(page).filter({ hasText: 'Sent once' })).toHaveCount(1)
+  await start()
+  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Sent once')
+  await expect(maybe).toBeVisible()
+  // Let go of, the next one starts clean.
+  await f.getByRole('button', { name: 'Cancel' }).click()
+  await f.getByRole('button', { name: 'Discard changes' }).click()
+  await start()
+  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('')
+  await expect(maybe).toHaveCount(0)
+})
