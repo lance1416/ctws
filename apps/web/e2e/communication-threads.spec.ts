@@ -482,3 +482,42 @@ test('a thread’s only message added elsewhere comes back with its thread’s n
     })
     .toBe('Design chat')
 })
+
+test('a thread that fails to load is not said to be deleted, and its open form stays', async ({
+  page,
+}) => {
+  const { onsite } = await world(page)
+  const id = onsite[0]!.threadId
+  await page.goto(`/communication/threads/${id}`)
+  await page
+    .getByRole('button', { name: /^Reply/ })
+    .last()
+    .click()
+  const f = form(page)
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Half written')
+  const down = `**/api/v1/communication/threads/${id}`
+  let failed = 0
+  await page.route(down, (route) =>
+    route.request().method() === 'GET'
+      ? (failed++, route.fulfill({ status: 503, body: '' }))
+      : route.continue(),
+  )
+  await page.getByRole('button', { name: 'Rename the thread' }).click()
+  await page.getByRole('textbox', { name: 'Thread title' }).fill('Onsite, October')
+  await page.getByRole('textbox', { name: 'Thread title' }).press('Enter')
+  await expect.poll(() => failed).toBeGreaterThan(1)
+  await expect(page.locator('[data-deleted-notice]')).toHaveCount(0)
+  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Half written')
+
+  // Not loaded at all, it says so and can be tried again.
+  await f.getByRole('button', { name: 'Close' }).click()
+  await page.reload()
+  await expect(main(page)).toContainText('Couldn’t load the thread')
+  await expect(page.locator('[data-deleted-notice]')).toHaveCount(0)
+  await page.unroute(down)
+  await main(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Onsite, October' })).toBeVisible()
+
+  await page.goto('/communication/threads/0190a000-0000-7000-8000-000000000001')
+  await expect(page.locator('[data-deleted-notice]')).toBeVisible()
+})
