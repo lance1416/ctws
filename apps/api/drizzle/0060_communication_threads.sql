@@ -93,6 +93,8 @@ UPDATE "communication_parties" p SET "position" = n."position", "role" = n."role
   WHERE p."communication_id" = n."communication_id"
     AND p."party_type" = n."party_type" AND p."party_id" = n."party_id";--> statement-breakpoint
 DO $$
+DECLARE
+  "ids" text;
 BEGIN
   IF (SELECT count(*) FROM "communications") <> (SELECT "messages" FROM "comm_before") THEN
     RAISE EXCEPTION 'communication threads: the number of messages changed';
@@ -100,42 +102,55 @@ BEGIN
   IF (SELECT count(*) FROM "communication_parties") <> (SELECT "parties" FROM "comm_before") THEN
     RAISE EXCEPTION 'communication threads: the number of parties changed';
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM "communications" c
+  SELECT string_agg("id"::text, ', ' ORDER BY "id") INTO "ids" FROM (
+    SELECT c."id" FROM "communications" c
     LEFT JOIN "communication_threads" t
       ON t."id" = c."thread_id" AND t."workspace_id" = c."workspace_id"
     WHERE t."id" IS NULL
-  ) THEN
-    RAISE EXCEPTION 'communication threads: a message has no thread';
+    ORDER BY "id" LIMIT 20
+  ) "found";
+  IF "ids" IS NOT NULL THEN
+    RAISE EXCEPTION 'communication threads: a message has no thread'
+      USING DETAIL = 'communications, at most 20 shown: ' || "ids";
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM "communication_threads" t
+  SELECT string_agg("id"::text, ', ' ORDER BY "id") INTO "ids" FROM (
+    SELECT t."id" FROM "communication_threads" t
     WHERE NOT EXISTS (SELECT 1 FROM "communications" c WHERE c."thread_id" = t."id")
-  ) THEN
-    RAISE EXCEPTION 'communication threads: a thread has no message';
+    ORDER BY "id" LIMIT 20
+  ) "found";
+  IF "ids" IS NOT NULL THEN
+    RAISE EXCEPTION 'communication threads: a thread has no message'
+      USING DETAIL = 'threads, at most 20 shown: ' || "ids";
   END IF;
-  IF EXISTS (
-    SELECT 1 FROM "comm_pairs" x
+  SELECT string_agg("id"::text, ', ' ORDER BY "id") INTO "ids" FROM (
+    SELECT x."reply" AS "id" FROM "comm_pairs" x
     JOIN "communications" a ON a."id" = x."answered"
     JOIN "communications" r ON r."id" = x."reply"
     WHERE a."thread_id" <> r."thread_id"
       AND NOT EXISTS (SELECT 1 FROM "comm_split" s WHERE s."id" IN (a."id", r."id"))
-  ) THEN
-    RAISE EXCEPTION 'communication threads: a reply left the thread of what it answered';
+    ORDER BY "id" LIMIT 20
+  ) "found";
+  IF "ids" IS NOT NULL THEN
+    RAISE EXCEPTION 'communication threads: a reply left the thread of what it answered'
+      USING DETAIL = 'communications, at most 20 shown: ' || "ids";
   END IF;
-  IF EXISTS (
-    WITH "last" AS (
-      SELECT DISTINCT ON ("thread_id") "id", "direction", "awaiting_reply", "follow_up_on"
-      FROM "communications" ORDER BY "thread_id", "occurred_at" DESC, "id" DESC
-    ),
-    "now_waiting" AS (
-      SELECT "id", "follow_up_on" FROM "last" WHERE "direction" = 'sent' AND "awaiting_reply"
-    )
+  WITH "last" AS (
+    SELECT DISTINCT ON ("thread_id") "id", "direction", "awaiting_reply", "follow_up_on"
+    FROM "communications" ORDER BY "thread_id", "occurred_at" DESC, "id" DESC
+  ),
+  "now_waiting" AS (
+    SELECT "id", "follow_up_on" FROM "last" WHERE "direction" = 'sent' AND "awaiting_reply"
+  ),
+  "changed" AS (
     (SELECT * FROM "now_waiting" EXCEPT SELECT * FROM "comm_waiting")
     UNION ALL
     (SELECT * FROM "comm_waiting" EXCEPT SELECT * FROM "now_waiting")
-  ) THEN
-    RAISE EXCEPTION 'communication threads: the messages awaiting a reply changed';
+  )
+  SELECT string_agg("id"::text, ', ' ORDER BY "id") INTO "ids"
+  FROM (SELECT DISTINCT "id" FROM "changed" ORDER BY "id" LIMIT 20) "found";
+  IF "ids" IS NOT NULL THEN
+    RAISE EXCEPTION 'communication threads: the messages awaiting a reply changed'
+      USING DETAIL = 'communications, at most 20 shown: ' || "ids";
   END IF;
 END $$;--> statement-breakpoint
 ALTER TABLE "communications" ALTER COLUMN "thread_id" SET NOT NULL;--> statement-breakpoint
