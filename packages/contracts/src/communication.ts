@@ -1,13 +1,29 @@
 import { z } from 'zod'
-import { calendarDate, documentText, instant, patchOf, titleText, viewQuery } from './common'
-import { communicationId, objectId, organisationId, projectId } from './id'
+import {
+  calendarDate,
+  documentText,
+  instant,
+  nameText,
+  patchOf,
+  titleText,
+  viewQuery,
+} from './common'
+import {
+  communicationId,
+  communicationThreadId,
+  fileId,
+  objectId,
+  organisationId,
+  personId,
+  projectId,
+} from './id'
 import { projectStanding } from './organisation'
 import { LIST_PAGE, pageInfo, pageQuery } from './page'
 
 /**
- * A communication: one exchange logged by hand, sent or received, by some channel, with
- * one or more people or organisations, about something. A sent one may wait for a reply by a
- * follow-up day; logging the reply closes it.
+ * A communication: one message logged by hand, sent or received, by some channel, with one or
+ * more people, organisations or addresses, about something. Every one belongs to a thread. A
+ * thread waits when its last message is a sent one that asked to wait.
  */
 export const DIRECTIONS = ['sent', 'received'] as const
 export type Direction = (typeof DIRECTIONS)[number]
@@ -15,14 +31,151 @@ export type Direction = (typeof DIRECTIONS)[number]
 export const CHANNELS = ['email', 'call', 'message', 'in_person', 'other'] as const
 export type Channel = (typeof CHANNELS)[number]
 
+/** Where a party stood on an email. Other channels, and a related organisation, have none. */
+export const PARTY_ROLES = ['from', 'to', 'cc', 'bcc'] as const
+export type PartyRole = (typeof PARTY_ROLES)[number]
+
+/** Where I stood on a received email. Left out, it reads as To. */
+export const ME_AS = ['to', 'cc', 'bcc'] as const
+export type MeAs = (typeof ME_AS)[number]
+
+export const MAX_PARTIES = 20
+
 /** How many days after sending a follow-up falls when none is given. */
 export const FOLLOW_UP_DAYS = 5
 
 /** Sent this long ago with no reply and no follow-up set: "No reply, N days". */
 export const NO_REPLY_AFTER_DAYS = 7
 
-const party = z.object({ type: z.enum(['person', 'organisation']), id: objectId }).strict()
+export const emailAddress = z
+  .string()
+  .trim()
+  .max(320)
+  .regex(/^[^\s@,]+@[^\s@,]+$/, 'expected an email address')
+
+const role = z.enum(PARTY_ROLES).nullable()
+
+/**
+ * Who a message was with. A person or an organisation in CTWS by id, or an address that is not.
+ * `role` left out is none. A person may carry the address that was used.
+ */
+const party = z.discriminatedUnion('type', [
+  z
+    .object({
+      type: z.literal('person'),
+      id: objectId,
+      role: role.optional(),
+      address: emailAddress.nullish(),
+    })
+    .strict(),
+  z.object({ type: z.literal('organisation'), id: objectId, role: role.optional() }).strict(),
+  z
+    .object({
+      type: z.literal('address'),
+      address: emailAddress,
+      label: nameText.nullish(),
+      role: role.optional(),
+    })
+    .strict(),
+])
 export type Party = z.infer<typeof party>
+
+const parties = z.array(party).min(1).max(MAX_PARTIES)
+
+/** What two parties are the same one by: a person's or organisation's id, or the address. */
+export const partyKey = (p: { type: string; id?: string; address?: string | null }): string =>
+  p.type === 'address' ? `address:${p.address!.toLowerCase()}` : `${p.type}:${p.id}`
+
+type Stood = { type: Party['type']; role?: PartyRole | null | undefined }
+
+/**
+ * An organisation that came along with a person ("related") is not one the message was to or
+ * from: it has no role, and a person is on the same message.
+ */
+const related = (p: Stood, all: readonly Stood[]): boolean =>
+  p.type === 'organisation' && !p.role && all.some((other) => other.type === 'person')
+
+/**
+ * What is wrong with these parties for a message of this direction and channel, or null. An email
+ * sent has a To; an email received has one From and no Bcc; nothing else has roles.
+ */
+export function partyProblem(message: {
+  direction: Direction
+  channel: Channel
+  parties: readonly Stood[]
+  meAs?: MeAs | null | undefined
+}): { path: 'parties' | 'meAs'; message: string } | null {
+  const { direction, channel, meAs } = message
+  const roles = message.parties.flatMap((p) => (p.role ? [p.role] : []))
+  if (meAs && (channel !== 'email' || direction !== 'received'))
+    return { path: 'meAs', message: 'only a received email says where you were on it' }
+  if (channel !== 'email')
+    return roles.length > 0 ? { path: 'parties', message: 'only an email has roles' } : null
+  if (direction === 'sent') {
+    if (roles.includes('from')) return { path: 'parties', message: 'a sent email is from you' }
+    return roles.includes('to')
+      ? null
+      : { path: 'parties', message: 'a sent email needs someone in To' }
+  }
+  if (roles.includes('bcc'))
+    return { path: 'parties', message: 'a received email shows no Bcc but your own' }
+  return roles.filter((r) => r === 'from').length === 1
+    ? null
+    : { path: 'parties', message: 'a received email needs one From' }
+}
+
+/**
+ * The parties a reply starts from. The direction of the message answered says who swaps: an
+ * answer to what I sent is from its first To; an answer to what I received goes back to its From
+ * and To. Cc stays, Bcc is not carried.
+ */
+export function replyParties<P extends Stood>(
+  from: { direction: Direction; parties: readonly P[] },
+  to: { direction: Direction; channel: Channel },
+): (P & { role: PartyRole | null })[] {
+  const kept = from.parties.filter((p) => p.role !== 'bcc')
+  const as = (p: P, next: PartyRole | null) => ({ ...p, role: next })
+  if (to.channel !== 'email') return kept.map((p) => as(p, null))
+  const people = kept.filter((p) => !related(p, kept))
+  const first = (list: readonly P[]) => list.find((p) => p.type === 'person') ?? list[0]
+  if (to.direction === 'received') {
+    const sender =
+      (from.direction === 'received'
+        ? people.find((p) => p.role === 'from')
+        : first(people.filter((p) => p.role === 'to'))) ?? first(people)
+    return kept.map((p) => {
+      if (p === sender) return as(p, 'from')
+      if (related(p, kept)) return as(p, null)
+      return as(p, p.role === 'cc' ? 'cc' : 'to')
+    })
+  }
+  const anyTo = people.some((p) => p.role !== 'cc')
+  return kept.map((p) => {
+    if (related(p, kept)) return as(p, null)
+    return as(p, p.role === 'cc' && (anyTo || p !== people[0]) ? 'cc' : 'to')
+  })
+}
+
+/**
+ * Who a row is "with": the first To of what I sent, the From of what I received, else the first
+ * party. `more` counts the others a row folds into "+N"; `moreCc` is for "+N cc", when every
+ * other one of a sent email is in Cc. Bcc and related organisations are never counted.
+ */
+export function otherPartyOf<P extends Stood>(
+  direction: Direction,
+  all: readonly P[],
+): { party: P | null; more: number; moreCc: number } {
+  const counted = all.filter((p) => p.role !== 'bcc' && !related(p, all))
+  if (direction === 'received') {
+    const party = counted.find((p) => p.role === 'from') ?? counted[0] ?? null
+    return { party, more: Math.max(counted.length - 1, 0), moreCc: 0 }
+  }
+  const direct = counted.filter((p) => p.role !== 'cc')
+  const party = direct[0] ?? counted[0] ?? null
+  const more = Math.max(direct.length - 1, 0)
+  const moreCc = more === 0 ? counted.filter((p) => p.role === 'cc' && p !== party).length : 0
+  return { party, more, moreCc }
+}
 
 const attachment = z
   .url()
@@ -30,13 +183,15 @@ const attachment = z
   .refine((u) => /^https?:\/\//i.test(u), { message: 'expected an http(s) url' })
 
 export const communicationParams = z.object({ id: communicationId }).strict()
+export const threadParams = z.object({ id: communicationThreadId }).strict()
 
 const communicationFields = {
   direction: z.enum(DIRECTIONS),
   channel: z.enum(CHANNELS),
   /** When it happened; the server's now when left out of a create. */
   occurredAt: instant,
-  parties: z.array(party).min(1).max(20),
+  parties,
+  meAs: z.enum(ME_AS).nullable(),
   subject: titleText.nullable(),
   body: documentText.nullable(),
   projectId: projectId.nullable(),
@@ -47,7 +202,11 @@ const communicationFields = {
 }
 
 export const createCommunicationBody = z
-  .object(communicationFields)
+  .object({
+    ...communicationFields,
+    /** The thread to record into; left out, the message starts its own. */
+    threadId: communicationThreadId,
+  })
   .partial()
   .required({ direction: true, channel: true, parties: true })
   .strict()
@@ -55,64 +214,99 @@ export const createCommunicationBody = z
     message: 'only a sent message waits for a reply',
     path: ['awaitingReply'],
   })
+  .superRefine((b, ctx) => {
+    const problem = partyProblem(b)
+    if (problem) ctx.addIssue({ code: 'custom', message: problem.message, path: [problem.path] })
+  })
 export type CreateCommunicationBody = z.infer<typeof createCommunicationBody>
 
-export const updateCommunicationBody = patchOf(communicationFields)
+/**
+ * A change to one message. `threadId` moves it into that thread; null moves it out into a thread
+ * of its own. A change of direction, channel or parties must leave the roles right, or 422.
+ */
+export const updateCommunicationBody = patchOf({
+  ...communicationFields,
+  threadId: communicationThreadId.nullable(),
+})
 export type UpdateCommunicationBody = z.infer<typeof updateCommunicationBody>
 
-/** "Log the reply": a received message from the same parties, which closes the one it answers. */
-export const replyBody = z
-  .object({
-    channel: z.enum(CHANNELS).optional(),
-    occurredAt: instant.optional(),
-    subject: titleText.nullish(),
-    body: documentText.nullish(),
-    attachments: z.array(attachment).max(20).optional(),
-  })
-  .strict()
+/**
+ * A reply: the next message in the same thread. Everything left out comes from the one answered:
+ * the other direction, the same channel, subject and project, and `replyParties`.
+ */
+export const replyBody = z.object(communicationFields).partial().strict()
+export type ReplyBody = z.infer<typeof replyBody>
 
-/** A party as a row shows it: named by its module. */
-const namedParty = z.object({
-  type: z.enum(['person', 'organisation']),
-  id: objectId,
-  name: z.string(),
+/** A party as it is shown: named by its module. */
+export const namedParty = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('person'),
+    id: objectId,
+    name: z.string(),
+    role,
+    /** The address used, when one was recorded. */
+    address: z.string().nullable(),
+    initials: z.string(),
+    avatarId: fileId.nullable(),
+    /** Where they work now. */
+    org: z.string().nullable(),
+  }),
+  z.object({ type: z.literal('organisation'), id: objectId, name: z.string(), role }),
+  z.object({
+    type: z.literal('address'),
+    address: z.string(),
+    label: z.string().nullable(),
+    /** The label, or the address. */
+    name: z.string(),
+    role,
+  }),
+])
+export type NamedParty = z.infer<typeof namedParty>
+
+const otherParty = z.object({
+  /** Null when everyone on it has since been deleted. */
+  party: namedParty.nullable(),
+  more: z.number().int().nonnegative(),
+  moreCc: z.number().int().nonnegative(),
 })
 
 export const communicationResponse = z.object({
   id: communicationId,
+  threadId: communicationThreadId,
   direction: z.enum(DIRECTIONS),
   channel: z.enum(CHANNELS),
   occurredAt: instant,
+  /** In the order they were recorded. */
   parties: z.array(namedParty),
+  meAs: z.enum(ME_AS).nullable(),
   subject: z.string().nullable(),
   body: z.string().nullable(),
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
   attachments: z.array(z.string()),
+  /** What this message asked. Whether its thread still waits is the thread's `awaiting`. */
   awaitingReply: z.boolean(),
   followUpOn: calendarDate.nullable(),
-  /** The received message that answered this one, when one has. */
-  repliedBy: communicationId.nullable(),
-  /** The sent message this one answered. */
-  replyTo: communicationId.nullable(),
+  /** For a sent one, when something first came back in its thread. */
+  answeredAt: instant.nullable(),
   createdAt: instant,
   updatedAt: instant,
 })
 export type CommunicationResponse = z.infer<typeof communicationResponse>
 
-export const communicationListQuery = z.object(pageQuery(LIST_PAGE)).strict()
-
-export const communicationsResponse = z.object({
-  communications: z.array(communicationResponse),
-  page: pageInfo,
-})
-
-/** A sent message still waiting, with how it stands against today. */
-const awaitingRow = communicationResponse.extend({
+const waiting = {
   /** Days since it was sent, on the account's calendar. */
   waitingDays: z.number().int().nonnegative(),
   /** Negative when the follow-up day has passed, zero on the day. */
   daysToFollowUp: z.number().int().nullable(),
+}
+
+/** The last message of a thread that waits, with how it stands against today. */
+const awaitingRow = communicationResponse.extend({
+  ...waiting,
+  threadTitle: z.string().nullable(),
+  messageCount: z.number().int().positive(),
+  otherParty,
 })
 export type AwaitingRow = z.infer<typeof awaitingRow>
 
@@ -120,6 +314,160 @@ export const awaitingResponse = z.object({ awaiting: z.array(awaitingRow) })
 
 /** "Follow up": those whose follow-up day is today or past, for Today and the Workbench. */
 export const followUpsQuery = viewQuery('followups')
+
+/** One thread as a row: what its last message says, and how it stands. */
+const threadRow = z.object({
+  id: communicationThreadId,
+  /** The name given, or the first message's subject; null when there is neither. */
+  title: z.string().nullable(),
+  /** The name given, if one was. */
+  customTitle: z.string().nullable(),
+  /** The first message's channel, for the words of a thread with no title ("Call with Lena"). */
+  titleChannel: z.enum(CHANNELS),
+  /** The last message's. */
+  lastMessageId: communicationId,
+  lastAt: instant,
+  direction: z.enum(DIRECTIONS),
+  channel: z.enum(CHANNELS),
+  projectId: projectId.nullable(),
+  projectName: z.string().nullable(),
+  otherParty,
+  messageCount: z.number().int().positive(),
+  /** Set while the last message is a sent one that waits. */
+  awaiting: z
+    .object({ messageId: communicationId, followUpOn: calendarDate.nullable(), ...waiting })
+    .nullable(),
+  /** The last message came in and nothing has gone back. */
+  yourTurn: z.boolean(),
+  /**
+   * With a `with` filter, where that party stood the last time they were on the thread, and
+   * whether they were never anything but Bcc. Null without the filter.
+   */
+  partyRole: z.object({ role, bccOnly: z.boolean() }).nullable(),
+})
+export type ThreadRow = z.infer<typeof threadRow>
+
+/** A party named in a query: `person:<id>`, `organisation:<id>` or `address:<address>`. */
+const partyRef = z.string().transform((value, ctx) => {
+  const at = value.indexOf(':')
+  const type = value.slice(0, at)
+  const rest = value.slice(at + 1)
+  if (type === 'person' || type === 'organisation') {
+    const id = objectId.safeParse(rest)
+    if (id.success) return { type, id: id.data }
+  } else if (type === 'address') {
+    const address = emailAddress.safeParse(rest)
+    if (address.success) return { type, address: address.data }
+  }
+  ctx.addIssue({
+    code: 'custom',
+    message: 'expected person:<id>, organisation:<id> or address:<a>',
+  })
+  return z.NEVER
+})
+export type PartyRef = z.output<typeof partyRef>
+
+/**
+ * The threads, newest last message first. The filters are read together, and a thread shows when
+ * any one of its messages meets all of them. `awaiting=true` keeps those that wait, soonest
+ * follow-up first, all of them in one page.
+ */
+export const threadListQuery = z
+  .object({
+    with: partyRef.optional(),
+    /** The role of the `with` party. */
+    as: z.enum(PARTY_ROLES).optional(),
+    channel: z.enum(CHANNELS).optional(),
+    direction: z.enum(DIRECTIONS).optional(),
+    projectId: projectId.optional(),
+    /** Days on the account's calendar, both ends included. */
+    from: calendarDate.optional(),
+    to: calendarDate.optional(),
+    awaiting: z.literal('true').optional(),
+    ...pageQuery(LIST_PAGE),
+  })
+  .strict()
+  .refine((q) => q.as === undefined || q.with !== undefined, {
+    message: 'a role is one party’s: give `with`',
+    path: ['as'],
+  })
+export type ThreadListQuery = z.input<typeof threadListQuery>
+
+export const threadsResponse = z.object({
+  threads: z.array(threadRow),
+  /** How many meet the filters, over every page. */
+  total: z.number().int().nonnegative(),
+  page: pageInfo,
+})
+
+/** One thread whole: its messages oldest first, and everyone who has been on it. */
+export const threadResponse = z.object({
+  thread: threadRow,
+  startedAt: instant,
+  /** Each once, with the role they had most recently. */
+  people: z.array(namedParty),
+  messages: z.array(communicationResponse),
+})
+export type ThreadResponse = z.infer<typeof threadResponse>
+
+/** A new name for a thread; null goes back to the first message's subject. */
+export const renameThreadBody = z.object({ title: titleText.nullable() }).strict()
+
+/** Who can be filtered by, for the "With" list, with how many threads each is in. */
+export const threadPartiesQuery = z.object({ q: z.string().trim().max(200).optional() }).strict()
+
+export const threadPartiesResponse = z.object({
+  parties: z.array(z.object({ party: namedParty, threads: z.number().int().positive() })),
+})
+
+/**
+ * "Add to «…»?": the latest thread with one of these parties (`person:<id>,address:<a>`) whose
+ * subject is this one, `Re:` and `Fwd:` aside.
+ */
+export const threadSuggestionQuery = z
+  .object({
+    subject: titleText,
+    parties: z
+      .string()
+      .transform((list) => list.split(','))
+      .pipe(z.array(partyRef).min(1).max(MAX_PARTIES)),
+  })
+  .strict()
+
+export const threadSuggestionResponse = z.object({ thread: threadRow.nullable() })
+
+/** "Add to another thread": where one message could go. */
+export const threadChoicesQuery = z
+  .object({ messageId: communicationId, q: z.string().trim().max(200).optional() })
+  .strict()
+
+const threadChoice = z.object({ thread: threadRow, sameSubject: z.boolean() })
+
+export const threadChoicesResponse = z.object({
+  /** Threads with someone who is on the message: same subject first, then newest. */
+  sameParty: z.array(threadChoice),
+  others: z.array(threadChoice),
+})
+
+/** Whose address is this: the one person who has it among their email channels. */
+export const addressPersonQuery = z.object({ address: emailAddress }).strict()
+
+export const addressPersonResponse = z.object({
+  person: z
+    .object({
+      id: personId,
+      name: z.string(),
+      initials: z.string(),
+      avatarId: fileId.nullable(),
+      org: z.string().nullable(),
+    })
+    .nullable(),
+})
+
+/** Turns every record with this address into this person. */
+export const assignAddressBody = z.object({ address: emailAddress, personId }).strict()
+
+export const assignAddressResponse = z.object({ messages: z.number().int().nonnegative() })
 
 /** What comes next with an organisation, said as the overview's "Next" column. */
 const nextStep = z.discriminatedUnion('kind', [
@@ -147,12 +495,10 @@ const organisationInTouch = z.object({
 export type OrganisationInTouch = z.infer<typeof organisationInTouch>
 
 /**
- * The overview: every message awaiting a reply and every organisation in touch in the last
- * 30 days. A page shows five of each and the rest behind "All N".
+ * The overview's "Organisations in touch": every one with an exchange in the last 30 days. The
+ * page's thread blocks read `threadListQuery`.
  */
 export const communicationOverviewResponse = z.object({
-  awaiting: z.array(awaitingRow),
-  awaitingTotal: z.number().int().nonnegative(),
   inTouch: z.array(organisationInTouch),
   inTouchTotal: z.number().int().nonnegative(),
 })

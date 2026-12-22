@@ -51,6 +51,9 @@ export type StageId = z.infer<typeof stageId>
 export const communicationId = idOf<'CommunicationId'>()
 export type CommunicationId = z.infer<typeof communicationId>
 
+export const communicationThreadId = idOf<'CommunicationThreadId'>()
+export type CommunicationThreadId = z.infer<typeof communicationThreadId>
+
 export const noteId = idOf<'NoteId'>()
 export type NoteId = z.infer<typeof noteId>
 
