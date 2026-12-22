@@ -404,6 +404,11 @@ export class NoteDrafts {
     for (const d of rest) this.flush(d, { keepalive: true, last: going })
   }
 
+  /** Whether words failed to be saved and are not on their way again: signing out would lose them. */
+  failing(): boolean {
+    return [...this.#drafts].some(({ state: s }) => s.error && !s.sending && isUnsaved(s))
+  }
+
   /** Sends everything and waits for the answers, `most` at the longest: before signing out. */
   async finish(most: number): Promise<void> {
     for (const d of [...this.#drafts]) this.flush(d, { last: true })

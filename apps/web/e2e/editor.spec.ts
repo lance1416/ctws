@@ -755,6 +755,30 @@ test('a new note is not made in an account that signed in from another tab', asy
   expect(posts).toEqual([])
 })
 
+test('signing out with a note not saved asks first', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.route(/\/api\/v1\/notes$/, (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.fallback(),
+  )
+  await page.goto('/notes/new')
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('Not kept')
+  await expect(page.getByRole('main').getByRole('button', { name: 'Retry' })).toBeVisible()
+  await pressSignOut(page)
+  const ask = page.getByRole('alertdialog', { name: 'Sign out' })
+  await expect(ask).toContainText('A note isn’t saved')
+  await ask.getByRole('button', { name: 'Keep writing' }).click()
+  await expect(ask).toHaveCount(0)
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toHaveText('Not kept')
+  await expect(page.getByTestId('current-user')).toBeVisible()
+  await pressSignOut(page)
+  await page
+    .getByRole('alertdialog', { name: 'Sign out' })
+    .getByRole('button', { name: 'Sign out anyway' })
+    .click()
+  await expect(page.getByLabel('Email')).toBeVisible()
+})
+
 test('words written offline are saved when the connection is back', async ({ page, context }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
