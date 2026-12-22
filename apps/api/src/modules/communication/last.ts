@@ -7,10 +7,13 @@ import { ident } from '../../platform/db/sql'
  */
 export const isLast = (alias: string): SQL => {
   const row = ident(alias)
-  return sql`not exists (
-    select 1 from communications later
+  // A lookup for each row asked about, by the thread's index. Written as `not exists`, the planner
+  // may read every message to answer it.
+  return sql`${row}.id = (
+    select later.id from communications later
     where later.thread_id = ${row}.thread_id
-      and (later.occurred_at, later.id) > (${row}.occurred_at, ${row}.id))`
+    order by later.occurred_at desc, later.id desc
+    limit 1)`
 }
 
 /** The row is the message its thread waits on: the last one, sent, and asking for a reply. */

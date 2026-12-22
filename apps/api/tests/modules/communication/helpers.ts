@@ -82,3 +82,52 @@ export const thread = (ctx: Harness, id: string) =>
 
 /** The rows of a list, by title. */
 export const titles = (list: { threads: ThreadRow[] }) => list.threads.map((t) => t.title)
+
+type Plan = {
+  'Relation Name'?: string
+  'Actual Rows': number
+  'Actual Loops': number
+  'Rows Removed by Filter'?: number
+  'Rows Removed by Index Recheck'?: number
+  Plans?: Plan[]
+}
+
+/** The rows of these tables that a plan's scans went through. */
+function rowsOfPlan(node: Plan, tables: RegExp): number {
+  const own = tables.test(node['Relation Name'] ?? '')
+    ? (node['Actual Rows'] +
+        (node['Rows Removed by Filter'] ?? 0) +
+        (node['Rows Removed by Index Recheck'] ?? 0)) *
+      node['Actual Loops']
+    : 0
+  return (node.Plans ?? []).reduce((sum, child) => sum + rowsOfPlan(child, tables), own)
+}
+
+/**
+ * What `request` answers, and how many rows of `tables` its queries read, each explained as it was
+ * sent: how a test says that a request does not grow with what is stored.
+ */
+export async function measured<T>(
+  ctx: Harness,
+  request: () => Promise<T>,
+  tables = /^communication/,
+) {
+  const pool = ctx.db.$client
+  const run = pool.query.bind(pool) as (...args: unknown[]) => Promise<{ rows: unknown[] }>
+  const sent: { text: string; values: unknown[] }[] = []
+  pool.query = ((config: string | { text: string }, values?: unknown[]) => {
+    const text = typeof config === 'string' ? config : config.text
+    sent.push({ text, values: values ?? [] })
+    return run(config, values)
+  }) as typeof pool.query
+  const answer = await request()
+  pool.query = run as typeof pool.query
+
+  let read = 0
+  for (const { text, values } of sent.filter((q) => /communication/.test(q.text))) {
+    const explained = await run({ text: `explain (analyze, format json) ${text}`, values })
+    const [row] = explained.rows as { 'QUERY PLAN': { Plan: Plan }[] }[]
+    read += rowsOfPlan(row!['QUERY PLAN'][0]!.Plan, tables)
+  }
+  return { answer, read }
+}

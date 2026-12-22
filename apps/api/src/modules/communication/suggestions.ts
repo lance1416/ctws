@@ -17,9 +17,9 @@ import { DomainError } from '../../platform/errors'
 import type { LinkRegistry } from '../../shell/links'
 import { isLast } from './last'
 import { partyNamer } from './names'
-import { getCommunication, messagesOf, type CommunicationRow } from './queries'
+import { type CommunicationRow, getCommunication, isParty, threadSummaries } from './queries'
 import { communicationParties, communications, communicationThreads, subjectKey } from './tables'
-import { isParty, threadRow, threadTitles } from './threads'
+import { threadRow, threadTitles } from './threads'
 
 /** The most threads "Add to another thread" lists under each head. */
 const CHOICES = 20
@@ -99,8 +99,7 @@ async function latest(
 
 /**
  * The other threads, newest first, as far as the newest messages reach: the date index gives
- * those without reading the rest, when the order is the index's own (nulls last). An older
- * thread is found by searching.
+ * those without reading the rest. An older thread is found by searching.
  */
 async function recent(
   q: Queryable,
@@ -117,7 +116,7 @@ async function recent(
       select thread_id::text as id from (
         select thread_id, occurred_at from communications
         where ${scoped(communications, workspaceId)} and thread_id not in (${skipped})
-        order by occurred_at desc nulls last
+        order by occurred_at desc
         limit ${RECENT}
       ) newest
       group by thread_id
@@ -166,10 +165,15 @@ async function rowsFor(
   ids: readonly CommunicationThreadId[],
   say: Say,
 ): Promise<ThreadRow[]> {
-  const messages = await messagesOf(q, workspaceId, ids)
+  const summaries = await threadSummaries(q, workspaceId, ids)
   const titles = await threadTitles(q, workspaceId, ids)
-  const name = await partyNamer(registry, q, workspaceId, [...messages.values()].flat())
-  return ids.map((id) => threadRow(messages.get(id)!, titles.get(id) ?? null, { ...say, name }))
+  const name = await partyNamer(
+    registry,
+    q,
+    workspaceId,
+    summaries.map((t) => t.last),
+  )
+  return summaries.map((t) => threadRow(t, titles.get(t.last.threadId) ?? null, { ...say, name }))
 }
 
 /** The latest thread with one of these parties and this subject. */

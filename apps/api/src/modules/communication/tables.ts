@@ -90,7 +90,8 @@ export const communications = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    index('communications_workspace_occurred_idx').on(t.workspaceId, t.occurredAt.desc()),
+    // Read backward for "newest first": (occurred_at desc, id desc), as the lists order.
+    index('communications_workspace_occurred_idx').on(t.workspaceId, t.occurredAt, t.id),
     index('communications_subject_idx').on(t.workspaceId, subjectKey(t.subject)),
     index('communications_thread_idx').on(t.threadId, t.occurredAt, t.id),
     index('communications_awaiting_idx')

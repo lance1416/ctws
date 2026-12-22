@@ -2,7 +2,7 @@ import type { ThreadChoicesResponse, ThreadSuggestionResponse } from '@ctws/cont
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Harness } from '../../helpers/harness'
-import { at, ok, person, say, setup } from './helpers'
+import { at, measured, ok, person, say, setup } from './helpers'
 
 /**
  * A suggestion is asked for while a message is typed, so what it reads must not grow with the
@@ -34,48 +34,6 @@ async function fill(ctx: Harness): Promise<void> {
     insert into communication_parties (communication_id, position, party_type, address, role)
     select n.message, 0, 'address', 'n' || n.i || '@example.org', 'to' from n`)
   await ctx.db.execute(sql`analyze`)
-}
-
-type Plan = {
-  'Relation Name'?: string
-  'Actual Rows': number
-  'Actual Loops': number
-  'Rows Removed by Filter'?: number
-  'Rows Removed by Index Recheck'?: number
-  Plans?: Plan[]
-}
-
-/** The rows of this module's tables that a plan's scans went through. */
-function rowsOfPlan(node: Plan): number {
-  const own = node['Relation Name']?.startsWith('communication')
-    ? (node['Actual Rows'] +
-        (node['Rows Removed by Filter'] ?? 0) +
-        (node['Rows Removed by Index Recheck'] ?? 0)) *
-      node['Actual Loops']
-    : 0
-  return (node.Plans ?? []).reduce((sum, child) => sum + rowsOfPlan(child), own)
-}
-
-/** What `request` answers, and how many rows its queries read, each explained as it was sent. */
-async function measured<T>(ctx: Harness, request: () => Promise<T>) {
-  const pool = ctx.db.$client
-  const run = pool.query.bind(pool) as (...args: unknown[]) => Promise<{ rows: unknown[] }>
-  const sent: { text: string; values: unknown[] }[] = []
-  pool.query = ((config: string | { text: string }, values?: unknown[]) => {
-    const text = typeof config === 'string' ? config : config.text
-    sent.push({ text, values: values ?? [] })
-    return run(config, values)
-  }) as typeof pool.query
-  const answer = await request()
-  pool.query = run as typeof pool.query
-
-  let read = 0
-  for (const { text, values } of sent.filter((q) => /communication/.test(q.text))) {
-    const explained = await run({ text: `explain (analyze, format json) ${text}`, values })
-    const [row] = explained.rows as { 'QUERY PLAN': { Plan: Plan }[] }[]
-    read += rowsOfPlan(row!['QUERY PLAN'][0]!.Plan)
-  }
-  return { answer, read }
 }
 
 describe('a suggestion among many threads', () => {
