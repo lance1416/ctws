@@ -344,3 +344,80 @@ test('rows of other filters are not shown while the ones asked for are on their 
   answer()
   await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
 })
+
+/** The form that edits one message, reached from its own address. */
+async function editing(page: Page, m: Message) {
+  await page.goto(`/communication/${m.id}?edit=1`)
+  const f = page.getByRole('dialog', { name: 'Edit message' })
+  await expect(f).toBeVisible()
+  return f
+}
+
+const patch = async (page: Page, path: string, data: object) => {
+  const res = await page.request.patch(`/api/v1${path}`, { headers: WEB, data })
+  expect(res.ok(), `${path}: ${res.status()}`).toBe(true)
+}
+
+test('a typo corrected in a reply of the same minute leaves the order and the state', async ({
+  page,
+}) => {
+  const { lena } = await world(page)
+  const sent = await log(page, {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Parking',
+    occurredAt: '2026-10-07T10:00:10.500Z',
+    awaitingReply: true,
+    followUpOn: '2026-10-12',
+    parties: [{ type: 'person', id: lena.id, role: 'to' }],
+  })
+  const reply = await log(page, {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Re: Parkng',
+    occurredAt: '2026-10-07T10:00:40.250Z',
+    threadId: sent.threadId,
+    parties: [{ type: 'person', id: lena.id, role: 'from' }],
+  })
+  const f = await editing(page, reply)
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Re: Parking')
+  await f.getByRole('button', { name: /^Save/ }).click()
+  await expect(f).toHaveCount(0)
+  const { thread, messages } = await get<{
+    thread: { awaiting: unknown; yourTurn: boolean }
+    messages: { id: string; subject: string; occurredAt: string }[]
+  }>(page, `/communication/threads/${sent.threadId}`)
+  expect(messages.map((m) => [m.id, m.subject, m.occurredAt])).toEqual([
+    [sent.id, 'Parking', '2026-10-07T10:00:10.500Z'],
+    [reply.id, 'Re: Parking', '2026-10-07T10:00:40.250Z'],
+  ])
+  expect(thread.awaiting).toBeNull()
+})
+
+test('an edit keeps what another tab changed meanwhile, saved at once or taken up later', async ({
+  page,
+}) => {
+  const { portfolio } = await world(page)
+  const f = await editing(page, portfolio)
+  await patch(page, `/communication/${portfolio.id}`, { body: 'From the other tab.' })
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Portfolio, second look')
+  await f.getByRole('button', { name: /^Save/ }).click()
+  await expect(f).toHaveCount(0)
+  const now = () => get<{ subject: string; body: string }>(page, `/communication/${portfolio.id}`)
+  expect(await now()).toMatchObject({
+    subject: 'Portfolio, second look',
+    body: 'From the other tab.',
+  })
+
+  // Put away with Esc, then taken up again after a change elsewhere.
+  await editing(page, portfolio)
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Portfolio, third look')
+  await page.keyboard.press('Escape')
+  await expect(f).toHaveCount(0)
+  await patch(page, `/communication/${portfolio.id}`, { body: 'Changed again.' })
+  await editing(page, portfolio)
+  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Portfolio, third look')
+  await f.getByRole('button', { name: /^Save/ }).click()
+  await expect(f).toHaveCount(0)
+  expect(await now()).toMatchObject({ subject: 'Portfolio, third look', body: 'Changed again.' })
+})

@@ -1,0 +1,63 @@
+import { idFrom, personId, projectId } from '@ctws/contracts'
+import { describe, expect, it } from 'vitest'
+import { changedFields, rebase, type Draft } from './draft'
+
+const lena = idFrom(personId, '0190a000-0000-7000-8000-000000000001')
+const jobs = idFrom(projectId, '0190a000-0000-7000-8000-000000000002')
+
+const opened: Draft = {
+  direction: 'received',
+  channel: 'email',
+  parties: [{ type: 'person', id: lena, name: 'Lena Fischer', role: null, address: null }],
+  meAs: 'to',
+  subject: 'Onsite dats',
+  when: '2026-10-07T10:00',
+  body: ' As it was logged. ',
+  attachments: [],
+  projectId: null,
+  awaiting: false,
+  followUpOn: null,
+  thread: null,
+  notNow: null,
+}
+const at = (when: string) => `${when}:00.000Z`
+const waiting: Draft = { ...opened, direction: 'sent', awaiting: true, followUpOn: '2026-10-12' }
+
+describe('what an edit sends', () => {
+  it('is nothing when nothing changed', () => {
+    expect(changedFields(opened, opened, at)).toEqual({})
+    expect(changedFields({ ...opened, subject: 'Onsite dats ' }, opened, at)).toEqual({})
+  })
+
+  it('is only what changed: not the time, not who it was with', () => {
+    expect(changedFields({ ...opened, subject: 'Onsite dates' }, opened, at)).toEqual({
+      subject: 'Onsite dates',
+    })
+    expect(changedFields({ ...opened, body: '' }, opened, at)).toEqual({ body: null })
+  })
+
+  it('has the time when the minute changed', () => {
+    expect(changedFields({ ...opened, when: '2026-10-07T10:01' }, opened, at)).toEqual({
+      occurredAt: '2026-10-07T10:01:00.000Z',
+    })
+  })
+
+  it('moves the follow-up day alone, and ends the wait without one', () => {
+    expect(changedFields({ ...waiting, followUpOn: '2026-10-14' }, waiting, at)).toEqual({
+      followUpOn: '2026-10-14',
+    })
+    expect(changedFields({ ...waiting, awaiting: false }, waiting, at)).toEqual({
+      awaitingReply: false,
+    })
+  })
+})
+
+describe('an edit taken up again', () => {
+  it('keeps what was typed over the message as it is now', () => {
+    const now = { ...opened, body: 'Changed elsewhere.', projectId: jobs }
+    expect(rebase({ ...opened, subject: 'Onsite dates' }, opened, now)).toEqual({
+      ...now,
+      subject: 'Onsite dates',
+    })
+  })
+})
