@@ -97,20 +97,22 @@ function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
             </span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="flex min-w-0 flex-1 items-baseline gap-1">
+            <span className="flex max-w-full min-w-0 shrink-0 items-baseline gap-1">
               <span className="truncate text-meta text-muted">{partyName(party)}</span>
               <MoreParties more={row.otherParty.more} moreCc={row.otherParty.moreCc} />
             </span>
             {waits ? (
               on && (
                 <span
-                  className={`shrink-0 text-meta whitespace-nowrap ${on < today ? 'text-stop-t' : 'text-muted'}`}
+                  className={`ml-auto min-w-0 truncate text-meta whitespace-nowrap ${on < today ? 'text-stop-t' : 'text-muted'}`}
                 >
                   {followUpLine(on, today)}
                 </span>
               )
             ) : (
-              <WayMark direction={row.direction} />
+              <span className="ml-auto flex">
+                <WayMark direction={row.direction} />
+              </span>
             )}
           </span>
         </span>

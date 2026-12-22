@@ -325,36 +325,39 @@ function WithChoices({
   }
   return (
     <div className="flex flex-col">
-      <input
-        autoFocus
-        role="combobox"
-        aria-label="Find a person or an organisation"
-        aria-expanded
-        aria-controls={listId}
-        aria-activedescendant={parties.length > 0 ? `${listId}-${active}` : undefined}
-        value={typed}
-        placeholder="Find a person or an organisation"
-        onChange={(e) => {
-          setTyped(e.target.value)
-          setAt(0)
-        }}
-        {...composing.bind}
-        onKeyDown={(e) => {
-          if (composing.composingNow(e)) return
-          if (e.key === 'ArrowDown' && parties.length > 0) {
-            e.preventDefault()
-            setAt((active + 1) % parties.length)
-          } else if (e.key === 'ArrowUp' && parties.length > 0) {
-            e.preventDefault()
-            setAt((active - 1 + parties.length) % parties.length)
-          } else if (e.key === 'Enter' && parties[active]) {
-            e.preventDefault()
-            choose(partyKey(parties[active].party))
-          }
-        }}
-        data-bare
-        className="h-10 border-b border-line bg-transparent px-3 text-ui text-ink placeholder:text-muted"
-      />
+      <label className="flex h-10 items-center gap-2 border-b border-line px-3">
+        <PLACE_ICON.search size={14} aria-hidden="true" className="shrink-0 text-muted" />
+        <input
+          autoFocus
+          role="combobox"
+          aria-label="Find a person or an organisation"
+          aria-expanded
+          aria-controls={listId}
+          aria-activedescendant={parties.length > 0 ? `${listId}-${active}` : undefined}
+          value={typed}
+          placeholder="Find a person or an organisation"
+          onChange={(e) => {
+            setTyped(e.target.value)
+            setAt(0)
+          }}
+          {...composing.bind}
+          onKeyDown={(e) => {
+            if (composing.composingNow(e)) return
+            if (e.key === 'ArrowDown' && parties.length > 0) {
+              e.preventDefault()
+              setAt((active + 1) % parties.length)
+            } else if (e.key === 'ArrowUp' && parties.length > 0) {
+              e.preventDefault()
+              setAt((active - 1 + parties.length) % parties.length)
+            } else if (e.key === 'Enter' && parties[active]) {
+              e.preventDefault()
+              choose(partyKey(parties[active].party))
+            }
+          }}
+          data-bare
+          className="h-full min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
+        />
+      </label>
       <ul
         id={listId}
         role="listbox"

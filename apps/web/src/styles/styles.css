@@ -415,7 +415,7 @@ kbd {
 /* A form on a phone is a page of its own: while its bar is up the tab bar stands down, so a
    half-done edit is not tapped away, and the page's own head does too, its name being in the bar. */
 @media (width < 64rem) {
-  body:has([data-phone-form-bar]) :is([data-bottom-bar], [data-form-head]) {
+  body:has([data-phone-form-bar]) :is([data-bottom-bar], [data-form-head], [data-reply-bar]) {
     display: none;
   }
   /* A thread's Reply bar takes the tab bar's place. */

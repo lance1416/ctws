@@ -18,7 +18,7 @@ import {
 import { FILTER_ICON, FilterChoices } from './FilterBar'
 
 const PILL =
-  'inline-flex h-8 min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-ui whitespace-nowrap'
+  'tap inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-ui whitespace-nowrap'
 
 /**
  * A phone's filters: one Filter pill, dark with the count once any is on, and after it each
@@ -53,7 +53,7 @@ export function FilterPhone() {
               type="button"
               aria-label={`Remove the ${called} filter`}
               onClick={() => change({ [name]: undefined })}
-              className="inline-grid size-8 place-items-center rounded-full text-muted"
+              className="tap inline-grid size-6 place-items-center rounded-full text-muted"
             >
               <CloseIcon size={14} aria-hidden="true" />
             </button>

@@ -7,6 +7,7 @@ import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { CHANNEL_NAME } from '../logic/filters'
+import { followUpLine } from '../logic/followUp'
 import { rowState, titleOf } from '../logic/threads'
 import { MoreParties, PartyMark, partyName, StateChip, WayMark, WithCell } from './Parties'
 
@@ -37,8 +38,11 @@ export function ThreadTable({
   rows,
   withCol = true,
   loading = false,
+  waits = false,
 }: {
   rows: readonly ThreadRow[]
+  /** The Awaiting block: a phone's card says when to follow up, not the state. */
+  waits?: boolean
   /** Without it when every row would name the same one: the With filter on one party. */
   withCol?: boolean
   loading?: boolean
@@ -62,7 +66,7 @@ export function ThreadTable({
       ) : (
         <ul className="flex flex-col max-lg:py-1">
           {rows.map((row) => (
-            <ThreadLine key={row.id} row={row} cols={cols} withCol={withCol} />
+            <ThreadLine key={row.id} row={row} cols={cols} withCol={withCol} waits={waits} />
           ))}
         </ul>
       )}
@@ -70,7 +74,17 @@ export function ThreadTable({
   )
 }
 
-function ThreadLine({ row, cols, withCol }: { row: ThreadRow; cols: string; withCol: boolean }) {
+function ThreadLine({
+  row,
+  cols,
+  withCol,
+  waits,
+}: {
+  row: ThreadRow
+  cols: string
+  withCol: boolean
+  waits: boolean
+}) {
   const today = useAccountToday()
   const last = useLastDay()
   const project = useEveryProject().data?.find((p) => p.id === row.projectId)
@@ -85,7 +99,7 @@ function ThreadLine({ row, cols, withCol }: { row: ThreadRow; cols: string; with
     </span>
   )
   return (
-    <li data-thread={row.id} className="border-b border-line last:border-b-0 max-lg:border-b-0">
+    <li data-thread={row.id} className="border-b border-line last:border-b-0">
       <Link
         to={`/communication/threads/${row.id}`}
         state={{ title }}
@@ -130,7 +144,11 @@ function ThreadLine({ row, cols, withCol }: { row: ThreadRow; cols: string; with
               </span>
               <MoreParties more={row.otherParty.more} moreCc={row.otherParty.moreCc} />
             </span>
-            {state && <StateChip state={state} />}
+            {waits ? (
+              <FollowUpWords on={row.awaiting?.followUpOn ?? null} />
+            ) : (
+              state && <StateChip state={state} />
+            )}
           </span>
         </span>
       </Link>
@@ -163,5 +181,17 @@ function LoadingRows({ cols, withCol }: { cols: string; withCol: boolean }) {
         </div>
       ))}
     </div>
+  )
+}
+
+/** When to follow up, on a phone's Awaiting card: the day, or "Follow up was Oct 21" once late. */
+function FollowUpWords({ on }: { on: string | null }) {
+  const today = useAccountToday()
+  if (!on) return null
+  const late = on < today
+  return (
+    <span className={`shrink-0 text-meta whitespace-nowrap ${late ? 'text-stop-t' : 'text-muted'}`}>
+      {late ? followUpLine(on, today) : shortDay(on, today)}
+    </span>
   )
 }

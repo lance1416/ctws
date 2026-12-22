@@ -28,7 +28,7 @@ import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday } from '../../../shell/auth'
 import { DayPickButton } from '../../../shell/dates'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
-import { useSubjectOf } from '../../../shell/layout'
+import { PhoneHead, useSubjectOf } from '../../../shell/layout'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { communicationKeys, deleteMessage, patchMessage, renameThread, threadQuery } from '../api'
 import { AddToThread } from '../components/AddToThread'
@@ -96,13 +96,13 @@ function LoadingMessage() {
 }
 
 function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
-  const { thread, messages, people } = data
+  const { thread, messages } = data
   const today = useAccountToday()
   const phone = usePhone()
   const navigate = useNavigate()
   const moves = useMoves()
-  const { hash } = useLocation()
-  const [params, setParams] = useSearchParams()
+  const { hash, state: arrived } = useLocation()
+  const [params] = useSearchParams()
   // Reached at one message (`#message-<id>`): it opens, and the page goes to it.
   const at = hash.startsWith('#message-') ? hash.slice('#message-'.length) : null
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(at ? [at] : []))
@@ -111,14 +111,12 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     return m ? { kind: 'edit', message: m } : null
   })
   useEffect(() => {
-    if (params.has('edit'))
-      setParams(
-        (was) => {
-          was.delete('edit')
-          return was
-        },
-        { replace: true },
-      )
+    // `?edit=` is spent once read; the message it is at stays in the address.
+    if (params.has('edit')) {
+      const rest = new URLSearchParams(params)
+      rest.delete('edit')
+      void navigate({ search: rest.toString(), hash }, { replace: true, state: arrived })
+    }
     if (at) document.getElementById(`message-${at}`)?.scrollIntoView({ block: 'start' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens.
   }, [])
@@ -162,22 +160,38 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     <div className="flex min-h-full flex-1 flex-col">
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18.75rem]">
         <div className="flex min-w-0 flex-col gap-3">
-          <Head
-            data={data}
-            title={title}
-            actions={actions}
-            onSheet={phone ? () => setSheet(latest) : null}
-          />
+          {phone ? (
+            <PhoneHead
+              title={title}
+              back={{ to: '/communication', label: 'Communication' }}
+              actions={
+                <button
+                  type="button"
+                  aria-label="More for the latest message"
+                  onClick={() => setSheet(latest)}
+                  className={`${ICON_BUTTON} size-11`}
+                >
+                  <MoreIcon size={20} aria-hidden="true" />
+                </button>
+              }
+            />
+          ) : (
+            <Head data={data} title={title} actions={actions} />
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            {first && <HeadParty party={first} />}
-            {people.length > 1 && (
-              <span className="text-meta text-muted">and {people.length - 1} more</span>
+            {!phone && first && <HeadParty party={first} />}
+            {!phone && thread.otherParty.more + thread.otherParty.moreCc > 0 && (
+              <span className="text-meta text-muted">
+                and {thread.otherParty.more + thread.otherParty.moreCc} more
+              </span>
             )}
             {state && <StateChip state={state} />}
-            <span className="inline-flex h-6 items-center gap-1 rounded-control bg-hover px-2 text-meta font-medium text-ink">
-              <Channel size={12} aria-hidden="true" />
-              {CHANNEL_NAME[thread.channel]}
-            </span>
+            {!phone && (
+              <span className="inline-flex h-6 items-center gap-1 rounded-control bg-hover px-2 text-meta font-medium text-ink">
+                <Channel size={12} aria-hidden="true" />
+                {CHANNEL_NAME[thread.channel]}
+              </span>
+            )}
             {phone && (
               <span className="inline-flex h-6 items-center rounded-control bg-hover px-2 text-meta font-medium text-ink">
                 {messages.length === 1 ? '1 message' : `${messages.length} messages`}
@@ -297,13 +311,10 @@ function Head({
   data,
   title,
   actions,
-  onSheet,
 }: {
   data: ThreadResponse
   title: string
   actions: MessageActions
-  /** On a phone, the latest message's menu comes up as a sheet. */
-  onSheet: (() => void) | null
 }) {
   const [editing, setEditing] = useState(false)
   const [typed, setTyped] = useState(title)
@@ -363,26 +374,15 @@ function Head({
       >
         <EditIcon size={16} aria-hidden="true" />
       </button>
-      {onSheet ? (
-        <button
-          type="button"
-          aria-label="More for the latest message"
-          onClick={onSheet}
-          className={`${ICON_BUTTON} size-11`}
-        >
-          <MoreIcon size={20} aria-hidden="true" />
-        </button>
-      ) : (
-        <MessageMenu
-          m={latest}
-          actions={actions}
-          trigger={
-            <button type="button" aria-label="More for the latest message" className={ICON_BUTTON}>
-              <MoreIcon size={16} aria-hidden="true" />
-            </button>
-          }
-        />
-      )}
+      <MessageMenu
+        m={latest}
+        actions={actions}
+        trigger={
+          <button type="button" aria-label="More for the latest message" className={ICON_BUTTON}>
+            <MoreIcon size={16} aria-hidden="true" />
+          </button>
+        }
+      />
     </div>
   )
 }

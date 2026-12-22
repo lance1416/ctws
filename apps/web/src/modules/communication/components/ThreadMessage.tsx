@@ -300,7 +300,9 @@ export function MoreMessages({
     <button
       type="button"
       onClick={onOpen}
-      className="flex min-h-10 w-full items-center gap-2.5 rounded-[10px] border border-dashed border-line-strong px-4 py-1.5 text-left hover:bg-hover max-lg:px-3.5"
+      className={`flex min-h-10 w-full items-center gap-2.5 rounded-[10px] border px-4 py-1.5 text-left hover:bg-hover max-lg:min-h-12 max-lg:px-3.5 ${
+        earlier ? 'border-line bg-panel' : 'border-dashed border-line-strong'
+      }`}
     >
       <FoldedIcon size={14} aria-hidden="true" className="text-muted" />
       <span className="flex -space-x-1.5 max-lg:hidden">

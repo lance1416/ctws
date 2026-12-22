@@ -62,9 +62,7 @@ export function WithCell({ other }: { other: ThreadRow['otherParty'] }) {
       <PartyMark party={p} />
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-baseline gap-1">
-          <span
-            className={`truncate text-ui font-medium text-ink ${p.type === 'address' ? 'font-mono' : ''}`}
-          >
+          <span className="truncate text-ui font-medium text-ink">
             {p.type === 'address' ? p.address : p.name}
           </span>
           <MoreParties more={other.more} moreCc={other.moreCc} />
@@ -156,7 +154,7 @@ export function PartyTag({ party }: { party: NamedParty }) {
   return (
     <Link
       to={to!}
-      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-line pr-2 pl-0.5 text-meta font-medium text-ink hover:bg-hover"
+      className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-full border border-line pr-2 pl-0.5 text-meta font-medium text-ink hover:bg-hover max-lg:tap"
     >
       <span className="scale-[0.84]">
         <PartyMark party={party} />

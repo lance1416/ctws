@@ -1,6 +1,6 @@
 import type { OrganisationInTouch } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useContext, useState } from 'react'
+import { useContext, useState, type ComponentProps, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { usePhone } from '../../../platform/ui/phone'
@@ -15,6 +15,7 @@ import {
   SentIcon,
 } from '../../../platform/ui/icons'
 import { PageHead } from '../../../platform/ui/PageHead'
+import { MORE_PATH, PhoneHead } from '../../../shell/layout'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
@@ -62,7 +63,8 @@ export function CommunicationOverview() {
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-col gap-2.5">
-        <div className="flex items-center gap-3">
+        <PhoneHead title="Communication" back={{ to: MORE_PATH, label: 'More' }} />
+        <div className="flex items-center gap-3 max-lg:hidden">
           <div className="flex-1">
             <PageHead>Communication</PageHead>
           </div>
@@ -71,8 +73,8 @@ export function CommunicationOverview() {
         {phone ? <FilterPhone /> : <FilterBar total={threads.isSuccess ? total : null} />}
       </div>
       {!filters.awaiting && !nothing && (awaiting.isPending || awaitingRows.length > 0) && (
-        <Block
-          className={TABLE}
+        <Section
+          phone={phone}
           badge={{ icon: AwaitingIcon, tint: 'bg-communication-bg text-communication' }}
           title="Awaiting reply"
           count={awaiting.isSuccess ? awaitingRows.length : undefined}
@@ -80,11 +82,11 @@ export function CommunicationOverview() {
           {awaiting.isError ? (
             <BlockFailed what="threads" onRetry={() => void awaiting.refetch()} />
           ) : (
-            <ThreadTable rows={awaitingRows} withCol={withCol} loading={awaiting.isPending} />
+            <ThreadTable rows={awaitingRows} withCol={withCol} loading={awaiting.isPending} waits />
           )}
-        </Block>
+        </Section>
       )}
-      <Block className={TABLE} kind="communication" title="Threads" count={total ?? undefined}>
+      <Section phone={phone} kind="communication" title="Threads" count={total ?? undefined}>
         {threads.isError ? (
           <BlockFailed what="threads" onRetry={() => void threads.refetch()} />
         ) : nothing ? (
@@ -118,9 +120,39 @@ export function CommunicationOverview() {
             )}
           </>
         )}
-      </Block>
+      </Section>
       {!nothing && <InTouchBlock />}
     </div>
+  )
+}
+
+/**
+ * A block of the overview: on the desk a table's block; on a phone, a card of rows under its name
+ * in small capitals.
+ */
+function Section({
+  phone,
+  title,
+  count,
+  children,
+  ...look
+}: {
+  phone: boolean
+  title: string
+  count: number | undefined
+  children: ReactNode
+} & Pick<ComponentProps<typeof Block>, 'kind' | 'badge'>) {
+  if (phone)
+    return (
+      <section aria-label={title} className="flex flex-col gap-1.5">
+        <h2 className="px-3.5 text-overline text-muted uppercase">{title}</h2>
+        <div className="overflow-hidden rounded-phone border border-line bg-panel">{children}</div>
+      </section>
+    )
+  return (
+    <Block className={TABLE} title={title} count={count} {...look}>
+      {children}
+    </Block>
   )
 }
 
