@@ -10,7 +10,7 @@ import { field, label } from '../../platform/ui/formStyles'
 import { CameraIcon, InfoIcon, PhotoIcon, SETTINGS_ICON, UploadIcon } from '../../platform/ui/icons'
 import { Modal } from '../../platform/ui/Modal'
 import { useUnsavedGuard } from '../../platform/ui/unsavedGuard'
-import { initialsOf, meKey, useMe, useMyPhotoWrites } from '../auth/useMe'
+import { initialsOf, keepAnswer, useMe, useMyPhotoWrites } from '../auth/useMe'
 import { PHOTOS_OFF, usePhotoPicker } from '../photos/Photo'
 import { Rows, SaveBar, SettingRow, SettingsBlock, SettingsPage } from './parts'
 
@@ -135,7 +135,7 @@ function NameBlock({ me }: { me: MeResponse }) {
       })
     },
     meta: { refresh: false, ownsError: true },
-    onSuccess: (next) => qc.setQueryData(meKey, next),
+    onSuccess: (next) => keepAnswer(qc, next),
     onError: (e) => {
       if (e instanceof ApiError && e.type === 'urn:ctws:problem:username-taken')
         setTaken(f.username)

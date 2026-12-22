@@ -18,7 +18,7 @@ import { Segmented } from '../../platform/ui/Segmented'
 import { onSchemeChange, readTheme, type Theme } from '../../platform/ui/theme'
 import { ZoneBox, zoneFrom } from '../../platform/ui/ZoneBox'
 import { setTimeZone } from '../account/api'
-import { meKey, useMe, useNoteChoice, useSetTheme, useSetVimKeys } from '../auth/useMe'
+import { keepAnswer, meKey, useMe, useNoteChoice, useSetTheme, useSetVimKeys } from '../auth/useMe'
 import { Rows, SettingRow, SettingsBlock, SettingsPage, useSaved } from './parts'
 
 const THEMES = [
@@ -84,7 +84,7 @@ function TimeZoneRow({ zone }: { zone: string }) {
     // It reads what it changed again itself.
     meta: { refresh: false, ownsError: true },
     onSuccess: async (me) => {
-      qc.setQueryData(meKey, me)
+      keepAnswer(qc, me)
       markSaved()
       // Every day the app shows is counted in it: read them all again.
       await qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })

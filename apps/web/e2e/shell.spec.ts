@@ -7,6 +7,7 @@ import {
   openTree,
   registerFreshUser,
   sidewaysScroll,
+  WEB,
 } from './helpers'
 
 test('the app shell routes between today, projects and a project', async ({ page }) => {
@@ -109,6 +110,28 @@ test('a server that cannot be reached says so instead of showing the login page'
   // Not the login page: the session is still good, and saying otherwise is the defect.
   expect(new URL(page.url()).pathname).not.toBe('/login')
   await expect(page.getByRole('button', { name: 'Create an account' })).toHaveCount(0)
+})
+
+// An account from before themes were kept takes the one the browser shows: one write, then none.
+test('an account with no theme takes the browser’s once, in one write', async ({ page }) => {
+  const writes: string[] = []
+  page.on('request', (r) => {
+    if (r.method() !== 'GET' && r.url().endsWith('/api/v1/auth/me')) writes.push(r.postData() ?? '')
+  })
+  await registerFreshUser(page)
+  const theme = async () =>
+    (
+      (await (await page.request.get('/api/v1/auth/me', { headers: WEB })).json()) as {
+        theme: string | null
+      }
+    ).theme
+  await expect.poll(theme).toBe('system')
+  await page.waitForLoadState('networkidle')
+  expect(writes).toEqual(['{"theme":"system"}'])
+  // Kept, it is not written again.
+  await page.goto('/people')
+  await page.waitForLoadState('networkidle')
+  expect(writes).toHaveLength(1)
 })
 
 /**

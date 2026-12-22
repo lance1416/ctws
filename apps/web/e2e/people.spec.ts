@@ -205,9 +205,12 @@ test('search reaches a person by their address, from the shell box', async ({ pa
 test('Cancel drops the changes and writes nothing', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, { name: '陈颖' })
+  // What the form could write: the person. An account that has not kept a theme yet writes the
+  // browser's on a page load, which is not this form's.
   const writes: string[] = []
   page.on('request', (r) => {
-    if (r.method() === 'PATCH') writes.push(r.url())
+    if (r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/people'))
+      writes.push(`${r.method()} ${r.url()}`)
   })
   await edit(page, made.id)
   await page.getByRole('textbox', { name: 'Given name', exact: true }).fill('打错了')
