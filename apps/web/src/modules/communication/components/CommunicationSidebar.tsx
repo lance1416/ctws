@@ -1,108 +1,138 @@
-import { avatarInitials } from '@ctws/core'
+import type { ThreadRow } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { NavLink } from 'react-router-dom'
-import { shortDay, ymd } from '../../../platform/time/dates'
-import { Avatar } from '../../../platform/ui/Avatar'
-import { ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
-import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { OrganisationMark } from '../../organisations'
-import { usePeople } from '../../people'
-import { awaitingQuery, recentQuery } from '../api'
-import { followUpLine, followUpTone } from '../logic/followUp'
+import { NavLink, useMatch } from 'react-router-dom'
+import { useDelayed } from '../../../platform/time/useDelayed'
+import { useAccountToday } from '../../../shell/auth'
+import { threadsQuery } from '../api'
+import { useFilters } from '../hooks/useFilters'
+import { activeCount } from '../logic/filters'
+import { followUpLine } from '../logic/followUp'
+import { titleOf } from '../logic/threads'
+import { MoreParties, PartyMark, partyName, WayMark } from './Parties'
+import { useLastDay } from './ThreadTable'
 
 const ROW = ({ isActive }: { isActive: boolean }) =>
-  `mx-1.5 flex min-h-11 items-start gap-2.5 rounded-control px-2 py-1.5 hover:bg-hover ${
-    isActive ? 'bg-select font-medium text-ink' : ''
+  `mx-1.5 flex min-h-12.5 items-start gap-2.5 rounded-control px-2 py-1.5 hover:bg-hover ${
+    isActive ? 'bg-select' : ''
   }`
 
 /** The Recent half lists this many. */
 const RECENT = 10
 
 /**
- * The Communication sidebar's list: what is awaiting a reply, the soonest
- * follow-up first, each with who it is with and how its follow-up stands; then the newest
- * exchanges, each by which way it went.
+ * The Communication sidebar: the threads that wait for a reply, the soonest follow-up first, then
+ * the newest threads; each says who it is with under its title. The overview's filters filter it
+ * too.
  */
 export function CommunicationSidebar() {
-  const awaiting = useQuery(awaitingQuery())
-  const recent = useQuery(recentQuery())
-  const people = usePeople()
-  const today = useAccountToday()
-  const timeZone = useTimeZone()
-  const waiting = new Set((awaiting.data ?? []).map((m) => m.id as string))
+  const { filters, query } = useFilters()
+  const awaiting = useQuery(threadsQuery({ ...query, awaiting: 'true' }, true))
+  const recent = useQuery(threadsQuery(query, false, RECENT))
+  const waits = awaiting.data?.threads ?? []
+  const rows = recent.data?.threads ?? []
+  const none = recent.isSuccess && rows.length === 0
   return (
     <nav
       aria-label="Communication"
       className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
     >
-      <section aria-label="Awaiting reply">
-        <h3 className="flex items-center px-3.5 pt-1 pb-1 text-meta text-muted">
-          <span className="flex-1">Awaiting reply</span>
-          <span className="tabular-nums">{awaiting.data?.length ?? ''}</span>
-        </h3>
-        <ul className="flex flex-col gap-px">
-          {(awaiting.data ?? []).map((m) => {
-            const person = m.parties.find((p) => p.type === 'person')
-            const org = m.parties.find((p) => p.type === 'organisation')
-            const known = person ? people.data?.find((p) => p.id === person.id) : undefined
-            const late = m.followUpOn !== null && followUpTone(m.followUpOn, today) === 'late'
-            return (
-              <li key={m.id} data-awaiting-row={m.id}>
-                <NavLink to={`/communication/${m.id}`} className={ROW}>
-                  {person ? (
-                    <Avatar
-                      initials={known ? avatarInitials(known) : ([...person.name][0] ?? '')}
-                      photo={known?.avatarId ?? null}
-                    />
-                  ) : (
-                    <OrganisationMark name={org?.name ?? '?'} />
-                  )}
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-ui text-ink">{m.subject ?? 'No subject'}</span>
-                    {m.followUpOn && (
-                      <span className={`text-meta ${late ? 'text-stop-t' : 'text-muted'}`}>
-                        {followUpLine(m.followUpOn, today)}
-                      </span>
-                    )}
-                  </span>
-                </NavLink>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
-      <section aria-label="Recent" className="mt-2">
-        <h3 className="px-3.5 pt-1 pb-1 text-meta text-muted">Recent</h3>
-        <ul className="flex flex-col gap-px">
-          {(recent.data ?? [])
-            .filter((m) => !waiting.has(m.id))
-            .slice(0, RECENT)
-            .map((m) => {
-              const Way = m.direction === 'sent' ? SentIcon : ReceivedIcon
-              const day = ymd(new Date(m.occurredAt), timeZone)
-              return (
-                <li key={m.id} data-recent-row={m.id}>
-                  <NavLink to={`/communication/${m.id}`} className={ROW}>
-                    <span className="inline-grid size-6 shrink-0 place-items-center rounded-control bg-communication-bg text-communication">
-                      <Way size={14} aria-hidden="true" />
-                      <span className="sr-only">
-                        {m.direction === 'sent' ? 'Sent' : 'Received'}
-                      </span>
-                    </span>
-                    <span className="flex min-w-0 flex-col">
-                      <span className="line-clamp-2 text-ui text-ink">
-                        {m.subject ?? 'No subject'}
-                      </span>
-                      <span className="text-meta text-muted">
-                        {day === today ? 'Today' : shortDay(day, today)}
-                      </span>
-                    </span>
-                  </NavLink>
-                </li>
-              )
-            })}
-        </ul>
-      </section>
+      {(awaiting.isPending || waits.length > 0) && (
+        <section aria-label="Awaiting reply">
+          <h3 className="flex items-center px-3.5 pt-1 pb-1 text-overline text-muted uppercase">
+            <span className="flex-1">Awaiting reply</span>
+            <span className="tabular-nums">{awaiting.isSuccess ? waits.length : ''}</span>
+          </h3>
+          {awaiting.isPending ? (
+            <Loading />
+          ) : (
+            <ul className="flex flex-col gap-px">
+              {waits.map((t) => (
+                <SideRow key={t.id} row={t} waits />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+      {none && activeCount(filters) > 0 && (
+        <p className="px-3.5 pt-1 text-meta text-muted">No threads match.</p>
+      )}
+      {rows.length > 0 && (
+        <section aria-label="Recent" className="mt-2">
+          <h3 className="px-3.5 pt-1 pb-1 text-overline text-muted uppercase">Recent</h3>
+          <ul className="flex flex-col gap-px">
+            {rows.map((t) => (
+              <SideRow key={t.id} row={t} />
+            ))}
+          </ul>
+        </section>
+      )}
     </nav>
+  )
+}
+
+/**
+ * A thread: who with, the title and the last day; then the party, and how its follow-up stands
+ * or which way the last message went. The party's line stays; the title gives way first.
+ */
+function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
+  const today = useAccountToday()
+  const last = useLastDay()
+  const open = useMatch(`/communication/threads/${row.id}`)
+  const party = row.otherParty.party
+  const title = titleOf(row, party && partyName(party))
+  const on = row.awaiting?.followUpOn ?? null
+  return (
+    <li data-thread-row={row.id}>
+      <NavLink
+        to={`/communication/threads/${row.id}`}
+        state={{ title }}
+        className={() => ROW({ isActive: open !== null })}
+      >
+        {party ? <PartyMark party={party} /> : <span className="size-6 shrink-0" />}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex items-baseline gap-2">
+            <span className="flex-1 truncate text-ui text-ink">{title}</span>
+            <span className="shrink-0 font-mono text-meta text-muted tabular-nums">
+              {last(row.lastAt)}
+            </span>
+          </span>
+          <span className="flex items-center gap-2">
+            <span className="flex min-w-0 flex-1 items-baseline gap-1">
+              <span className="truncate text-meta text-muted">{partyName(party)}</span>
+              <MoreParties more={row.otherParty.more} moreCc={row.otherParty.moreCc} />
+            </span>
+            {waits ? (
+              on && (
+                <span
+                  className={`shrink-0 text-meta whitespace-nowrap ${on < today ? 'text-stop-t' : 'text-muted'}`}
+                >
+                  {followUpLine(on, today)}
+                </span>
+              )
+            ) : (
+              <WayMark direction={row.direction} />
+            )}
+          </span>
+        </span>
+      </NavLink>
+    </li>
+  )
+}
+
+function Loading() {
+  const shown = useDelayed()
+  if (!shown) return <div className="h-25" />
+  return (
+    <div aria-busy="true" className="flex flex-col gap-3.5 px-3.5 py-2">
+      {[0, 1].map((i) => (
+        <div key={i} className="flex items-center gap-2.5">
+          <span className="size-6 shrink-0 rounded-full bg-line" />
+          <span className="flex flex-1 flex-col gap-1.5">
+            <span className="h-2.5 rounded-small bg-line" style={{ width: `${80 - i * 10}%` }} />
+            <span className="h-2 w-1/2 rounded-small bg-line opacity-60" />
+          </span>
+        </div>
+      ))}
+    </div>
   )
 }
