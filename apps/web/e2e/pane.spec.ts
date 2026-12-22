@@ -492,6 +492,30 @@ test('the cursor stays in its word when the notes change elsewhere', async ({ pa
     .toBe('Call the office\nAsked Sakura\nPack the piano, twice.\nPay the deposit')
 })
 
+test('Ctrl Z takes back what was written here, never what was changed elsewhere', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover', { notes: 'Ask Sakura' })
+  await openTaskPane(page, pid, 'Pick a mover')
+  const notes = await taskNotes(page)
+  await notes.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type('!')
+  await expect.poll(async () => (await serverTask(page, pid, id)).notes).toBe('Ask Sakura!')
+  await expect(paneOf(page).getByText('Saved', { exact: true })).toBeVisible()
+  await changedElsewhere(page, id, 'Call the office\nAsk Sakura!')
+  await expect.poll(() => editorText(notes)).toContain('Call the office')
+  await notes.press('ControlOrMeta+z')
+  await expect
+    .poll(async () => (await serverTask(page, pid, id)).notes)
+    .toBe('Call the office\nAsk Sakura')
+  // Nothing of this one's own is left to take back.
+  await notes.press('ControlOrMeta+z')
+  await expect.poll(() => editorText(notes)).toBe('Call the office\nAsk Sakura')
+})
+
 test('the notes have a find bar and a full screen, as a note does', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')

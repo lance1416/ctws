@@ -6,7 +6,7 @@ function shared(a: ArrayLike<string>, b: ArrayLike<string>, most: number, fromBa
 }
 
 /** What two sequences share at the front, then at the back, no item counted twice. */
-function ends(a: ArrayLike<string>, b: ArrayLike<string>) {
+export function ends(a: ArrayLike<string>, b: ArrayLike<string>) {
   const most = Math.min(a.length, b.length)
   const front = shared(a, b, most)
   return { front, back: shared(a, b, most - front, true) }

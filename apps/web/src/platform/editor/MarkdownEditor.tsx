@@ -19,12 +19,14 @@ import {
   Prec,
   StateEffect,
   StateField,
+  Transaction,
 } from '@codemirror/state'
 import { drawSelection, EditorView, keymap, placeholder as placeholderText } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { undo } from '@codemirror/commands'
 import { editorKeys, history, insertLink, pasteLink, toggleLineMark } from './commands'
+import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
 import { follow } from './follow'
 import { livePreview, stepIntoBlock } from './livePreview'
@@ -509,9 +511,10 @@ export default function MarkdownEditor({
       arriving.current && at === was.length ? value.length : follow(was, value, at)
     const { anchor, head } = v.state.selection.main
     v.dispatch({
-      changes: { from: 0, to: was.length, insert: value },
+      changes: difference(was, value),
       selection: { anchor: place(anchor), head: place(head) },
-      annotations: fromOutside.of(true),
+      // Not this editor's to undo, which would save the text without it; its own late words are.
+      annotations: [fromOutside.of(true), Transaction.addToHistory.of(arriving.current)],
     })
     arriving.current = false
     // Written in the box it replaced and arriving a beat late: an `@` being typed asks again.
