@@ -306,9 +306,18 @@ export async function updateCommunication(
     if (!parties && set.channel && channel !== 'email') {
       parties = (await partiesOf(tx, id)).map((p) => ({ ...p, role: null }))
     }
-    // A change to something else never trips over a message recorded before roles were.
+    // A change that sends no parties, and leaves the message what it was, never trips over one
+    // recorded before roles were: only where you stood on it is judged.
     if (parties || set.direction || set.channel || patch.meAs !== undefined) {
-      assertRoles({ direction, channel, meAs, parties: parties ?? (await partiesOf(tx, id)) })
+      const problem = partyProblem({
+        direction,
+        channel,
+        meAs,
+        parties: parties ?? (await partiesOf(tx, id)),
+      })
+      if (problem && (problem.path === 'meAs' || parties || set.direction || set.channel)) {
+        throw new DomainError('unprocessable', { detail: problem.message })
+      }
     }
 
     const awaiting = direction === 'sent' && (patch.awaitingReply ?? row.awaitingReply)

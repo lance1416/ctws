@@ -1,4 +1,5 @@
 import type { AwaitingRow, CommunicationResponse, OrganisationInTouch } from '@ctws/contracts'
+import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createOrganisation } from '../../helpers/builders'
 import type { Harness } from '../../helpers/harness'
@@ -116,6 +117,32 @@ describe('logging an exchange', () => {
     for (const body of bad) {
       expect((await log(ctx, body)).statusCode, JSON.stringify(body)).toBe(400)
     }
+  })
+
+  it('takes a change without parties on an email recorded with no From', async () => {
+    const { ctx, james, sarah } = await setup(cleanups)
+    const message = await say(ctx, {
+      direction: 'received',
+      parties: [person(james, 'from'), person(sarah, 'cc')],
+    })
+    // As the move to threads leaves a received email with two people: neither has a role.
+    await ctx.db.execute(
+      sql`update communication_parties set role = null where communication_id = ${message.id}`,
+    )
+    const patch = (body: object) => call(ctx, 'PATCH', `/communication/${message.id}`, body)
+    for (const change of [
+      { body: 'What she wrote' },
+      { meAs: null },
+      { meAs: 'cc' },
+      { direction: 'received', channel: 'email', meAs: 'bcc' },
+    ]) {
+      const res = await patch(change)
+      expect(res.statusCode, `${JSON.stringify(change)} ${res.body}`).toBe(200)
+    }
+    // Parties that are sent, and a change of what the message is, are judged as ever.
+    const unnamed = [person(james), person(sarah)]
+    expect((await patch({ parties: unnamed })).statusCode).toBe(422)
+    expect((await patch({ direction: 'sent', meAs: null })).statusCode).toBe(422)
   })
 })
 
