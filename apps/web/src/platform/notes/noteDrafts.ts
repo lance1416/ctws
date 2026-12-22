@@ -408,17 +408,16 @@ export class NoteDrafts {
     for (const d of rest) this.flush(d, { keepalive: true, last: going })
   }
 
-  /** Whether words failed to be saved and are not on their way again: signing out would lose them. */
-  failing(): boolean {
-    return [...this.#drafts].some(({ state: s }) => s.error && !s.sending && isUnsaved(s))
-  }
-
-  /** Sends everything and waits for the answers, `most` at the longest: before signing out. */
-  async finish(most: number): Promise<void> {
+  /**
+   * Sends everything and waits for the answers, `most` at the longest: before signing out. Whether
+   * all of it was saved.
+   */
+  async finish(most: number): Promise<boolean> {
     for (const d of [...this.#drafts]) this.flush(d, { last: true })
     const isBusy = () =>
       [...this.#drafts].some(({ state: s }) => s.sending || (isUnsaved(s) && !s.error))
-    if (!isBusy()) return
+    const isAllSaved = () => ![...this.#drafts].some((d) => isUnsaved(d.state))
+    if (!isBusy()) return isAllSaved()
     await new Promise<void>((done) => {
       const end = () => {
         cancel()
@@ -430,6 +429,7 @@ export class NoteDrafts {
         if (!isBusy()) end()
       })
     })
+    return isAllSaved()
   }
 
   /** The note was deleted: there is nothing left to save it to. */

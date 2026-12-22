@@ -320,20 +320,6 @@ describe('a note renamed elsewhere while its save is on the way', () => {
   })
 })
 
-describe('signing out', () => {
-  it('is told of words that could not be saved, but not of those on their way', async () => {
-    const { drafts, asked, open, type } = setUp()
-    const d = open(noteOf(A, ''))
-    type(d, 'One')
-    expect(drafts.failing()).toBe(false)
-    await asked[0]!.answer(DOWN)
-    expect(drafts.failing()).toBe(true)
-    drafts.flush(d, { again: true })
-    await asked[1]!.answer()
-    expect(drafts.failing()).toBe(false)
-  })
-})
-
 describe('a note left', () => {
   it('before its words rest is saved at once', () => {
     const { drafts, asked, open } = setUp()
@@ -855,12 +841,24 @@ describe('deleting and signing out', () => {
     await finished
   })
 
-  it('does not wait for ever', async () => {
+  it('does not wait for ever, and says the words have not arrived', async () => {
     const { drafts, wait, open } = setUp()
     drafts.write(open(noteOf(A, '')), { body: 'One' })
     const finished = drafts.finish(3000)
     wait(3000)
-    await finished
+    expect(await finished).toBe(false)
+  })
+
+  it('says whether the last words were saved', async () => {
+    const { drafts, asked, open } = setUp()
+    const d = open(noteOf(A, ''))
+    drafts.write(d, { body: 'One' })
+    const failed = drafts.finish(3000)
+    await asked[0]!.answer(DOWN)
+    expect(await failed).toBe(false)
+    const saved = drafts.finish(3000)
+    await asked[1]!.answer()
+    expect(await saved).toBe(true)
   })
 
   it('names the account a note is made for', () => {

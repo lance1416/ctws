@@ -57,11 +57,7 @@ export function Layout() {
   const [askSignOut, setAskSignOut] = useState(false)
 
   const logout = useMutation({
-    mutationFn: async () => {
-      // What was typed a moment ago is saved while the session still may.
-      await drafts.finish(LAST_SAVES_MS)
-      return call(api.auth.logout)
-    },
+    mutationFn: () => call(api.auth.logout),
     meta: { refresh: false },
     onSuccess: () => {
       // Every cache, not just the session: the next sign-in may be someone else.
@@ -71,6 +67,13 @@ export function Layout() {
       drafts.forget()
     },
   })
+
+  // What was typed a moment ago is saved while the session still may be used; what could not be
+  // saved asks first, as an open form with unsaved edits does.
+  const signOut = async () => {
+    if (await drafts.finish(LAST_SAVES_MS)) logout.mutate()
+    else setAskSignOut(true)
+  }
 
   if (me.isLoading) return <div className="min-h-screen bg-ground" />
   // A server that is down is not a signed-out visitor, so this is not a redirect to /login. Only a
@@ -99,9 +102,8 @@ export function Layout() {
         <Frame
           leaveGuard={leaveGuard}
           onLogout={() => {
-            // A note that could not be saved asks first, as an open form with unsaved edits does;
-            // either runs the logout if let go.
-            const out = () => (drafts.failing() ? setAskSignOut(true) : logout.mutate())
+            const out = () => void signOut()
+            // An open form with unsaved edits asks first, and runs this if let go.
             if (!leaveGuard.current?.(out)) out()
           }}
         />

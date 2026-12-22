@@ -812,6 +812,24 @@ test('signing out with a note not saved asks first', async ({ page }) => {
   await expect(page.getByLabel('Email')).toBeVisible()
 })
 
+test('signing out as soon as a note is written asks when it cannot be saved', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.route(/\/api\/v1\/notes$/, (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 503 }) : route.fallback(),
+  )
+  await page.goto('/notes/new')
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await content.click()
+  await page.keyboard.type('Just now')
+  await pressSignOut(page)
+  const ask = page.getByRole('alertdialog', { name: 'Sign out' })
+  await ask.getByRole('button', { name: 'Keep writing' }).click()
+  await expect(content).toHaveText('Just now')
+  await page.unroute(/\/api\/v1\/notes$/)
+  await page.getByRole('main').getByRole('button', { name: 'Retry' }).click()
+  await expect.poll(() => bodies(page.request)).toEqual(['Just now'])
+})
+
 test('a note that cannot be saved says so in the app’s words', async ({ page, context }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
