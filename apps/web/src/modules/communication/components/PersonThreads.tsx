@@ -1,10 +1,17 @@
 import type { PersonId, ThreadRow } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Block } from '../../../platform/ui/Block'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { CHANNEL_ICON, KIND_ICON, NewIcon } from '../../../platform/ui/icons'
+import {
+  CHANNEL_ICON,
+  ForwardIcon,
+  KIND_ICON,
+  NewIcon,
+  ReceivedIcon,
+  SentIcon,
+} from '../../../platform/ui/icons'
 import { usePhone } from '../../../platform/ui/phone'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
@@ -14,8 +21,15 @@ import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { threadsQuery } from '../api'
 import { rowState, titleOf } from '../logic/threads'
-import { partyName, RoleTag, StateChip, WayMark } from './Parties'
+import { partyName, RoleTag, StateChip } from './Parties'
 import { useLastDay } from './ThreadTable'
+
+/** The block's first page; "All N" reads the rest. */
+const SHOWN = 10
+
+/** A person's threads: the first page, or every one once All is pressed. */
+export const personThreadsQuery = (personId: PersonId, all: boolean) =>
+  threadsQuery({ with: `person:${personId}` }, all, SHOWN)
 
 const COLS = 'grid-cols-[1.75rem_minmax(0,1fr)_3.5rem_4.5rem_10rem]'
 
@@ -24,16 +38,30 @@ const COLS = 'grid-cols-[1.75rem_minmax(0,1fr)_3.5rem_4.5rem_10rem]'
  * ever Bcc on is listed with no state, as it is not contact. Not drawn when there are none.
  */
 export function PersonThreads({ personId, name }: { personId: PersonId; name: string }) {
-  const threads = useQuery(threadsQuery({ with: `person:${personId}` }, true))
+  const [all, setAll] = useState(false)
+  const threads = useQuery(personThreadsQuery(personId, all))
   const phone = usePhone()
   const rows = threads.data?.threads ?? []
+  const total = threads.data?.total ?? 0
   if (rows.length === 0) return null
+  const more =
+    !all && total > rows.length ? (
+      <button
+        type="button"
+        onClick={() => setAll(true)}
+        className="flex h-9 w-full items-center gap-1 border-t border-line px-3 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11"
+      >
+        All {total}
+        <ForwardIcon size={14} aria-hidden="true" />
+      </button>
+    ) : null
   if (phone)
     return (
       <PhoneSection
         icon={<KIND_ICON.communication size={14} />}
         title="Communication"
-        count={rows.length}
+        count={total}
+        foot={more}
       >
         {rows.map((t) => (
           <PhoneRow key={t.id} row={t} />
@@ -45,7 +73,7 @@ export function PersonThreads({ personId, name }: { personId: PersonId; name: st
       className="@container/table"
       kind="communication"
       title="Communication"
-      count={rows.length}
+      count={total}
       actions={<LogWith name={name} />}
     >
       <div
@@ -63,16 +91,31 @@ export function PersonThreads({ personId, name }: { personId: PersonId; name: st
           <DeskRow key={t.id} row={t} />
         ))}
       </ul>
+      {more}
     </Block>
   )
 }
 
+/** Which way the last message went, received in communication's colour; a call or a meeting by its channel. */
 function Mark({ row }: { row: ThreadRow }) {
-  if (row.channel === 'email') return <WayMark direction={row.direction} boxed />
-  const Channel = CHANNEL_ICON[row.channel]
+  const Icon =
+    row.channel !== 'email'
+      ? CHANNEL_ICON[row.channel]
+      : row.direction === 'sent'
+        ? SentIcon
+        : ReceivedIcon
+  const tint =
+    row.channel !== 'email'
+      ? 'text-muted'
+      : row.direction === 'sent'
+        ? 'bg-hover text-muted'
+        : 'bg-communication-bg text-communication'
   return (
-    <span className="inline-grid size-6 shrink-0 place-items-center rounded-control bg-communication-bg text-communication">
-      <Channel size={14} aria-hidden="true" />
+    <span
+      title={row.direction === 'sent' ? 'Sent' : 'Received'}
+      className={`inline-grid size-6 shrink-0 place-items-center rounded-control ${tint}`}
+    >
+      <Icon size={14} aria-hidden="true" />
     </span>
   )
 }
