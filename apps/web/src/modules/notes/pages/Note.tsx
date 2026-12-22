@@ -74,6 +74,8 @@ export function Note() {
         note={note ?? null}
         folderId={folderId}
         onMade={(made) => {
+          // Made after the address went elsewhere: it is not called back.
+          if (window.location.pathname !== `/${NOTES_ID}/new`) return
           setSeat({ n: seat.n, made })
           navigate(`/${NOTES_ID}/${made}`, { replace: true })
         }}

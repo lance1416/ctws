@@ -676,6 +676,22 @@ test('a note made after its page was left does not call the person back', async 
   await expect(page).toHaveURL(/today$/)
 })
 
+test('a note made after its address has gone elsewhere does not take it back', async ({ page }) => {
+  await registerFreshUser(page)
+  const save = await holdFirstSave(page)
+  await page.goto('/notes/new')
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('One')
+  await save.sent
+  // The address has moved on while the page still shows the note: a slow move to another page.
+  await page.evaluate(() => history.pushState(null, '', '/today'))
+  save.release()
+  await save.landed
+  await expect.poll(() => bodies(page.request)).toEqual(['One'])
+  await page.waitForTimeout(SAVED_AFTER)
+  await expect(page).toHaveURL(/today$/)
+})
+
 test('words written offline are saved when the connection is back', async ({ page, context }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
