@@ -11,6 +11,7 @@ import { useEffect } from 'react'
 import type { PhotoWrites } from '../photos/Photo'
 import { ApiError, call } from '../../platform/http/api'
 import { setVimKeys } from '../../platform/editor/vim'
+import { draftsAre } from '../../platform/ui/drafts'
 import { applyTheme, readTheme } from '../../platform/ui/theme'
 import { setShortcutsEnabled } from '../../platform/keyboard/enabled'
 import { browserZone, ymd } from '../../platform/time/dates'
@@ -44,6 +45,7 @@ export const meQuery = () =>
     queryFn: async ({ signal }) => {
       try {
         const me = await call(api.auth.me, {}, { signal })
+        draftsAre(me.id)
         // A pinned server (acceptance, UAT) says what the present is; every date follows it.
         // Otherwise the browser's own clock is the present.
         if (me.clockPinned) setServerNow(me.now)

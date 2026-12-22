@@ -1,5 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, openNewTask } from './helpers'
+import {
+  apiPost,
+  freshEmail,
+  makeProject,
+  openNewTask,
+  PASSWORD,
+  registerFreshUser,
+  WEB,
+} from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -176,3 +184,35 @@ for (const [name, field, setUp] of newDialogs) {
     await expect(box).toHaveValue('')
   })
 }
+
+test('what one account half typed is not in the form of the next to sign in', async ({ page }) => {
+  const first = await registerFreshUser(page)
+  const next = freshEmail()
+  const typed = async () => {
+    await page.goto('/meetings')
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: /^New meeting/ })
+      .first()
+      .click()
+    return page.getByRole('dialog', { name: 'New meeting' }).getByLabel('Title', { exact: true })
+  }
+  /** The session ends under the page, and `email` signs in where it was. */
+  const signInAgain = async (email: string, how: 'Sign in' | 'Create an account') => {
+    await page.request.post('/api/v1/auth/logout', { headers: WEB })
+    await page.reload()
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Password').fill(PASSWORD)
+    await page.getByRole('button', { name: how }).click()
+    await page.getByTestId('current-user').waitFor()
+  }
+  const box = await typed()
+  await box.fill('Half typed')
+  await box.press('Escape')
+
+  await signInAgain(first, 'Sign in')
+  await expect(await typed()).toHaveValue('Half typed')
+
+  await signInAgain(next, 'Create an account')
+  await expect(await typed()).toHaveValue('')
+})

@@ -4,6 +4,8 @@
  * Kept for the tab, by the form's key, until saved, discarded or signed out; a reload keeps it.
  */
 const PREFIX = 'ctws.draft.'
+/** Whose they are: a session can end under the page, and someone else sign in. */
+const OWNER = 'ctws.draft-owner'
 
 /** Storage the browser may refuse (a private window): then there is nothing kept. */
 function store(): Storage | null {
@@ -40,4 +42,16 @@ export function forgetDrafts() {
   const s = store()
   if (!s) return
   for (const key of Object.keys(s)) if (key.startsWith(PREFIX)) s.removeItem(key)
+}
+
+/** `account` is signed in, before any form of its is drawn: another's drafts go, its own stay. */
+export function draftsAre(account: string) {
+  const s = store()
+  try {
+    const owner = s?.getItem(OWNER)
+    if (owner && owner !== account) forgetDrafts()
+    s?.setItem(OWNER, account)
+  } catch {
+    // Refused: nothing is kept either.
+  }
 }

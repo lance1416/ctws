@@ -9,6 +9,7 @@ import { meKey, useMe, useRegistrationOpen } from './useMe'
 import { SignUpsClosed } from './SignUpsClosed'
 import { GATED, LINK } from '../../platform/ui/buttonStyles'
 import { Button } from '../../platform/ui/Button'
+import { draftsAre } from '../../platform/ui/drafts'
 import { textbox } from '../../platform/ui/formStyles'
 
 /** Something, an @, something, a dot, something: enough to catch a slip, as the server's is the rule. */
@@ -41,6 +42,7 @@ export function Login() {
       // A session that ended under an open page left that account's reads in the cache, and
       // this may be someone else.
       qc.clear()
+      draftsAre(user.id)
       // Seed the cache before navigating: Layout reads it and would bounce back to /login
       // if it still saw the stale null.
       qc.setQueryData(meKey, user)
