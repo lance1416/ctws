@@ -719,6 +719,42 @@ test('New note before the first is made opens another, empty', async ({ page }) 
   await expect(content).toHaveText('second')
 })
 
+test('a new note is not made in an account that signed in from another tab', async ({
+  page,
+  context,
+}) => {
+  await registerFreshUser(page)
+  await page.route(/\/api\/v1\/notes$/, (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 500, body: '' })
+      : route.fallback(),
+  )
+  await page.goto('/notes/new')
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('X only')
+  const retry = page.getByRole('main').getByRole('button', { name: 'Retry' })
+  await expect(retry).toBeVisible()
+  await page.unroute(/\/api\/v1\/notes$/)
+  // Another tab signs out and in as someone else; this one has not read it yet. Not a page of
+  // its own, or this one, put behind it, reads the account again.
+  const other = context
+  await other.request.post('/api/v1/auth/logout', { headers: WEB })
+  const y = await other.request.post('/api/v1/auth/register', {
+    headers: WEB,
+    data: { email: freshEmail(), password: PASSWORD, timezone: 'UTC' },
+  })
+  expect(y.status()).toBe(201)
+  const posts: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/v1/notes')) posts.push(r.url())
+  })
+  await retry.click()
+  // What X wrote is let go here, as it is when the account change is read.
+  await expect(page.locator('[data-markdown-editor] .cm-content')).not.toContainText('X only')
+  expect(await bodies(other.request)).toEqual([])
+  expect(posts).toEqual([])
+})
+
 test('words written offline are saved when the connection is back', async ({ page, context }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })

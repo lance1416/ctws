@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -39,12 +40,26 @@ const NOTES: ObjectType[] = ['note', 'meeting']
 export function NoteDraftsProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
   const say = useUndo()
+  // The page may be going: what is sent now cannot wait for another answer first.
+  const leaving = useRef(false)
   const [drafts] = useState(
     () =>
       new NoteDrafts({
         patch: (id, body, how) =>
           written(qc, NOTES, () => call(api.notes.update, { params: { id }, body }, how)),
-        make: (create) => written(qc, NOTES, create),
+        // A note made is the account's that is signed in when it lands: if another tab changed it,
+        // what was written here is not given to the other account. Not asked as the page goes.
+        make: async (create) => {
+          const was = qc.getQueryData<MeResponse | null>(meKey)
+          if (was && !leaving.current) {
+            const now = await call(api.auth.me)
+            if (now.id !== was.id) {
+              qc.setQueryData(meKey, now)
+              throw new Error('Signed in as someone else')
+            }
+          }
+          return written(qc, NOTES, create)
+        },
         isRefusal: (e) =>
           e instanceof OutdatedPageError || (e instanceof ApiError && !retryOnce(0, e)),
         outlives,
@@ -62,7 +77,14 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
         },
       }),
   )
-  useLeaving((going) => drafts.leave(going))
+  useLeaving((going) => {
+    leaving.current = true
+    try {
+      drafts.leave(going)
+    } finally {
+      leaving.current = false
+    }
+  })
   useEffect(() => {
     const back = () => drafts.retry()
     window.addEventListener('online', back)
