@@ -71,7 +71,7 @@ describe('a person named without @', () => {
     await call(ctx, 'POST', '/communication', {
       direction: 'sent',
       channel: 'email',
-      parties: [{ type: 'person', id: lena.id }],
+      parties: [{ type: 'person', id: lena.id, role: 'to' }],
       body: 'Forwarded to lena fischer as well.',
     })
     const { items } = await unlinked(ctx, 'person', lena.id)

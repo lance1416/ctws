@@ -5,7 +5,7 @@ import { startsWith, textMatches } from '../../platform/db/sql'
 import { scoped, within } from '../../platform/db/scope'
 import { countWhere, wanted, type Linkable } from '../../shell/links'
 import { rolesOf } from '../organisations'
-import { people, personAliases } from './tables'
+import { people, personAliases, personChannels } from './tables'
 
 /**
  * What a text finds a person by: their name, an alias they go by ("Wendy" finds 李雯), or
@@ -36,6 +36,20 @@ export const personLinkable: Linkable = {
       .innerJoin(people, eq(people.id, personAliases.personId))
       .where(within(scoped(people, workspaceId), eq(people.id, id as PersonId)))
     return rows.map((r) => r.name)
+  },
+  byEmail: async (q, workspaceId, address) => {
+    const rows = await q
+      .selectDistinct({ id: people.id })
+      .from(people)
+      .innerJoin(personChannels, eq(personChannels.personId, people.id))
+      .where(
+        within(
+          scoped(people, workspaceId),
+          eq(personChannels.kind, 'email'),
+          sql`lower(${personChannels.value}) = lower(${address})`,
+        ),
+      )
+    return rows.map((r) => r.id)
   },
   count: (q, workspaceId, text) =>
     countWhere(q, people, within(scoped(people, workspaceId), byText(text))),

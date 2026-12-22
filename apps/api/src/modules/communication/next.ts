@@ -11,14 +11,15 @@ import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped } from '../../platform/db/scope'
 import type { NextAt } from '../../shell/links'
+import { waits } from './last'
 import { communications } from './tables'
 
 /**
- * The soonest follow-up about each thing: of the sent messages still awaiting a reply, the
- * earliest follow-up day among those related to it or, for an organisation, sent to it, wherever
- * they are filed; or those filed under the project asked from and sent to someone who holds a role
- * there now, as "Organisations in touch" counts them. One whose day has passed is still
- * the soonest.
+ * The soonest follow-up about each thing: of the messages threads wait on, the earliest
+ * follow-up day among those related to it or, for an organisation, sent to it, wherever they are
+ * filed; or those filed under the project asked from and sent to someone who holds a role there
+ * now, as "Organisations in touch" counts them. Nobody waits for someone in Bcc. One whose day
+ * has passed is still the soonest.
  */
 export async function nextFollowUpAbout(
   q: Queryable,
@@ -41,10 +42,12 @@ export async function nextFollowUpAbout(
       join lateral (
         select cp.party_id as id from communication_parties cp
         where cp.communication_id = c.id and cp.party_type = 'organisation'
+          and cp.role is distinct from 'bcc'
         union
         select r.organisation_id from communication_parties cp
         join person_roles r on r.person_id = cp.party_id and r.to_month is null
         where cp.communication_id = c.id and cp.party_type = 'person'
+          and cp.role is distinct from 'bcc'
           and c.project_id = ${projectId}
         union
         select x.to_id from relations x where x.from_type = 'communication' and x.from_id = c.id
@@ -52,7 +55,7 @@ export async function nextFollowUpAbout(
         select x.from_id from relations x where x.to_type = 'communication' and x.to_id = c.id
       ) s on true
       where ${scoped(communications, workspaceId, 'c')}
-        and c.awaiting_reply and c.replied_by is null and c.follow_up_on is not null
+        and ${waits('c')} and c.follow_up_on is not null
         and s.id in (${wanted})
       order by s.id, c.follow_up_on, c.occurred_at, c.id`),
     z.object({ subjectId: z.string(), id: communicationId, on: z.string() }),
@@ -63,7 +66,7 @@ export async function nextFollowUpAbout(
 
 /**
  * The last message with each of these people: the latest, sent or received by `now`, that
- * names them as a party or is related to them outright.
+ * was from, to or copied to them, or is related to them outright. Bcc does not count.
  */
 export async function lastMessageWith(
   q: Queryable,
@@ -84,6 +87,7 @@ export async function lastMessageWith(
       join lateral (
         select cp.party_id as id from communication_parties cp
         where cp.communication_id = c.id and cp.party_type = 'person'
+          and cp.role is distinct from 'bcc'
         union
         select x.to_id from relations x
         where x.from_type = 'communication' and x.from_id = c.id and x.to_type = 'person'

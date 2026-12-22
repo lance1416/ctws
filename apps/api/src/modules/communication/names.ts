@@ -1,28 +1,53 @@
-import type { WorkspaceId } from '@ctws/contracts'
+import type { NamedParty, WorkspaceId } from '@ctws/contracts'
 import type { Queryable } from '../../platform/db/client'
 import type { LinkRegistry } from '../../shell/links'
-import type { CommunicationRow } from './queries'
+import type { StoredParty } from './queries'
+
+/** Names a row's parties, leaving out those the workspace can no longer see. */
+export type Namer = (parties: readonly StoredParty[]) => NamedParty[]
 
 /**
- * The names of every party of these rows, by `type:id`, through the registry: one lookup per kind,
- * so this module never reads the people or organisations tables. One the workspace can no longer
- * see has no name, and is left out where it is drawn.
+ * A namer for every party of these rows, through the registry: one lookup per kind, so this
+ * module never reads the people or organisations tables.
  */
-export async function partyNames(
+export async function partyNamer(
   registry: LinkRegistry,
   q: Queryable,
   workspaceId: WorkspaceId,
-  rows: readonly Pick<CommunicationRow, 'parties'>[],
-): Promise<Map<string, string>> {
-  const names = new Map<string, string>()
+  rows: readonly { parties: readonly StoredParty[] }[],
+): Promise<Namer> {
+  const found = new Map<string, Awaited<ReturnType<ReturnType<LinkRegistry['of']>['rows']>>[0]>()
   for (const type of ['person', 'organisation'] as const) {
     const ids = [
-      ...new Set(rows.flatMap((r) => r.parties.filter((p) => p.type === type).map((p) => p.id))),
+      ...new Set(rows.flatMap((r) => r.parties.flatMap((p) => (p.type === type ? [p.id!] : [])))),
     ]
     if (ids.length === 0) continue
     for (const thing of await registry.of(type).rows(q, workspaceId, { ids, limit: ids.length })) {
-      names.set(`${type}:${thing.id}`, thing.title)
+      found.set(`${type}:${thing.id}`, thing)
     }
   }
-  return names
+  return (parties) =>
+    parties.flatMap((p): NamedParty[] => {
+      if (p.type === 'address') {
+        const { address, label, role } = p
+        return [{ type: 'address', address: address!, label, name: label ?? address!, role }]
+      }
+      const thing = found.get(`${p.type}:${p.id}`)
+      if (thing?.type === 'person') {
+        const { id, title, initials, avatarId, org } = thing
+        return [
+          {
+            type: 'person',
+            id,
+            name: title,
+            role: p.role,
+            address: p.address,
+            initials,
+            avatarId,
+            org,
+          },
+        ]
+      }
+      return thing ? [{ type: 'organisation', id: thing.id, name: thing.title, role: p.role }] : []
+    })
 }

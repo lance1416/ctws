@@ -1,34 +1,39 @@
 import {
   type CommunicationId,
   communicationId,
+  type CommunicationThreadId,
+  communicationThreadId,
   type CreateCommunicationBody,
   FOLLOW_UP_DAYS,
   type Party,
+  partyKey,
+  partyProblem,
+  type ReplyBody,
+  replyParties,
   type UpdateCommunicationBody,
 } from '@ctws/contracts'
 import { addDays, dayIn } from '@ctws/core'
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import type { Db, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { DomainError } from '../../platform/errors'
 import { replaceRows } from '../../platform/db/replace'
-import type { Actor } from '../../platform/db/scope'
+import { within, scoped, type Actor } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { bury } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
 import { getCommunication, lockCommunication, type CommunicationRow } from './queries'
-import { type Communication, communicationParties, communications } from './tables'
+import {
+  type Communication,
+  communicationParties,
+  communications,
+  communicationThreads,
+} from './tables'
+import { lockThread } from './threads'
 
 const subject = (id: CommunicationId) => ({ type: 'communication' as const, id })
-
-/** A reply to a message that was not sent, or that was answered already. */
-class NotAwaiting extends DomainError {
-  constructor() {
-    super('conflict', { detail: 'only a sent message still waiting can be answered' })
-  }
-}
 
 /** Every party of the message has since been deleted: there is nobody to answer. */
 class NoOneLeft extends DomainError {
@@ -37,7 +42,7 @@ class NoOneLeft extends DomainError {
   }
 }
 
-/** Every party is a person or organisation this workspace can see. */
+/** Every party that is a person or organisation is one this workspace can see. */
 async function assertPartiesVisible(
   registry: LinkRegistry,
   tx: Tx,
@@ -45,7 +50,7 @@ async function assertPartiesVisible(
   parties: readonly Party[],
 ): Promise<void> {
   for (const type of ['person', 'organisation'] as const) {
-    const ids = [...new Set(parties.filter((p) => p.type === type).map((p) => p.id))]
+    const ids = [...new Set(parties.flatMap((p) => (p.type === type ? [p.id] : [])))]
     if (ids.length === 0) continue
     const rows = await registry.of(type).rows(tx, ctx.workspaceId, { ids, limit: ids.length })
     if (rows.length !== ids.length)
@@ -53,22 +58,117 @@ async function assertPartiesVisible(
   }
 }
 
-async function putParties(tx: Tx, id: CommunicationId, parties: readonly Party[]): Promise<void> {
+/** Each party once, the first time it is named. */
+function once(parties: readonly Party[]): Party[] {
   const seen = new Set<string>()
-  const rows = parties
-    .filter((p) => {
-      const key = `${p.type}:${p.id}`
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
-    .map((p) => ({ communicationId: id, partyType: p.type, partyId: p.id }))
+  return parties.filter((p) => {
+    const key = partyKey(p)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/** Refuses parties whose roles do not fit the message. */
+function assertRoles(message: Parameters<typeof partyProblem>[0]): void {
+  const problem = partyProblem(message)
+  if (problem) throw new DomainError('unprocessable', { detail: problem.message })
+}
+
+async function putParties(tx: Tx, id: CommunicationId, parties: readonly Party[]): Promise<void> {
+  const rows = parties.map((p, position) => ({
+    communicationId: id,
+    position,
+    partyType: p.type,
+    partyId: p.type === 'address' ? null : p.id,
+    address: p.type === 'organisation' ? null : (p.address ?? null),
+    label: p.type === 'address' ? (p.label ?? null) : null,
+    role: p.role ?? null,
+  }))
   await replaceRows(tx, communicationParties, eq(communicationParties.communicationId, id), rows)
+}
+
+async function partiesOf(tx: Tx, id: CommunicationId): Promise<Party[]> {
+  const rows = await tx
+    .select()
+    .from(communicationParties)
+    .where(eq(communicationParties.communicationId, id))
+    .orderBy(asc(communicationParties.position))
+  return rows.map((r): Party => {
+    if (r.partyType === 'address')
+      return { type: 'address', address: r.address!, label: r.label, role: r.role }
+    if (r.partyType === 'person')
+      return { type: 'person', id: r.partyId!, address: r.address, role: r.role }
+    return { type: 'organisation', id: r.partyId!, role: r.role }
+  })
+}
+
+async function newThread(tx: Tx, ctx: Actor): Promise<CommunicationThreadId> {
+  const id = newId(communicationThreadId)
+  await tx
+    .insert(communicationThreads)
+    .values({ id, workspaceId: ctx.workspaceId, createdAt: ctx.now, updatedAt: ctx.now })
+  return id
+}
+
+const touchThread = (tx: Tx, ctx: Actor, id: CommunicationThreadId) =>
+  tx.update(communicationThreads).set({ updatedAt: ctx.now }).where(eq(communicationThreads.id, id))
+
+/** A thread its last message has left is deleted. The caller holds its lock. */
+async function dropIfEmpty(tx: Tx, ctx: Actor, id: CommunicationThreadId): Promise<void> {
+  const [left] = await tx
+    .select({ id: communications.id })
+    .from(communications)
+    .where(within(scoped(communications, ctx.workspaceId), eq(communications.threadId, id)))
+    .limit(1)
+  if (left) await touchThread(tx, ctx, id)
+  else await tx.delete(communicationThreads).where(eq(communicationThreads.id, id))
 }
 
 /** The follow-up day a sent message takes when it waits and none is given: five days on. */
 const defaultFollowUp = (occurredAt: Date, zone: string): string =>
   addDays(dayIn(occurredAt, zone), FOLLOW_UP_DAYS)
+
+/** Writes a message whose parties and project are already known to be good. */
+async function insertMessage(
+  tx: Tx,
+  ctx: Actor,
+  zone: string,
+  body: CreateCommunicationBody,
+): Promise<Communication> {
+  const parties = once(body.parties)
+  assertRoles({ ...body, parties })
+  const threadId = body.threadId ?? (await newThread(tx, ctx))
+  const occurredAt = body.occurredAt ? new Date(body.occurredAt) : ctx.now
+  const awaiting = body.awaitingReply ?? false
+  const [row] = await tx
+    .insert(communications)
+    .values({
+      id: newId(communicationId),
+      workspaceId: ctx.workspaceId,
+      threadId,
+      direction: body.direction,
+      channel: body.channel,
+      occurredAt,
+      meAs: body.meAs ?? null,
+      subject: body.subject ?? null,
+      body: body.body ?? null,
+      projectId: body.projectId ?? null,
+      attachments: body.attachments ?? [],
+      awaitingReply: awaiting,
+      followUpOn: awaiting ? (body.followUpOn ?? defaultFollowUp(occurredAt, zone)) : null,
+      createdAt: ctx.now,
+      updatedAt: ctx.now,
+    })
+    .returning()
+  await putParties(tx, row!.id, parties)
+  if (body.threadId) await touchThread(tx, ctx, threadId)
+  await eventLog(tx, ctx).append(subject(row!.id), 'created', {
+    to: { direction: row!.direction, channel: row!.channel, subject: row!.subject },
+  })
+  if (row!.body) await syncMentions(tx, ctx, subject(row!.id), 'body', row!.body)
+  return row!
+}
 
 export async function createCommunication(
   registry: LinkRegistry,
@@ -80,32 +180,55 @@ export async function createCommunication(
   return db.transaction(async (tx) => {
     await assertPartiesVisible(registry, tx, ctx, body.parties)
     if (body.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [body.projectId])
-    const occurredAt = body.occurredAt ? new Date(body.occurredAt) : ctx.now
-    const awaiting = body.awaitingReply ?? false
-    const [row] = await tx
-      .insert(communications)
-      .values({
-        id: newId(communicationId),
-        workspaceId: ctx.workspaceId,
-        direction: body.direction,
-        channel: body.channel,
-        occurredAt,
-        subject: body.subject ?? null,
-        body: body.body ?? null,
-        projectId: body.projectId ?? null,
-        attachments: body.attachments ?? [],
-        awaitingReply: awaiting,
-        followUpOn: awaiting ? (body.followUpOn ?? defaultFollowUp(occurredAt, zone)) : null,
-        createdAt: ctx.now,
-        updatedAt: ctx.now,
-      })
-      .returning()
-    await putParties(tx, row!.id, body.parties)
-    await eventLog(tx, ctx).append(subject(row!.id), 'created', {
-      to: { direction: row!.direction, channel: row!.channel, subject: row!.subject },
+    if (body.threadId) await lockThread(tx, ctx.workspaceId, body.threadId)
+    const row = await insertMessage(tx, ctx, zone, body)
+    return getCommunication(tx, ctx.workspaceId, row.id)
+  })
+}
+
+/**
+ * The next message of a thread, answering one of it. What is not given comes from that message:
+ * the other direction, the same channel, subject and project, and the parties turned round.
+ */
+export async function replyTo(
+  registry: LinkRegistry,
+  db: Db,
+  ctx: Actor,
+  zone: string,
+  id: CommunicationId,
+  body: ReplyBody,
+): Promise<CommunicationRow> {
+  return db.transaction(async (tx) => {
+    const answered = await lockCommunication(tx, ctx.workspaceId, id)
+    await lockThread(tx, ctx.workspaceId, answered.threadId)
+    const direction = body.direction ?? (answered.direction === 'sent' ? 'received' : 'sent')
+    const channel = body.channel ?? answered.channel
+    const parties =
+      body.parties ??
+      replyParties(
+        { direction: answered.direction, parties: await partiesOf(tx, id) },
+        { direction, channel },
+      )
+    if (parties.length === 0) throw new NoOneLeft()
+    if (body.awaitingReply && direction !== 'sent') {
+      throw new DomainError('unprocessable', { detail: 'only a sent message waits for a reply' })
+    }
+    await assertPartiesVisible(registry, tx, ctx, parties)
+    const project = body.projectId === undefined ? answered.projectId : body.projectId
+    if (body.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [body.projectId])
+    const row = await insertMessage(tx, ctx, zone, {
+      ...body,
+      threadId: answered.threadId,
+      direction,
+      channel,
+      parties,
+      subject: body.subject === undefined ? answered.subject : body.subject,
+      projectId: project,
     })
-    if (row!.body) await syncMentions(tx, ctx, subject(row!.id), 'body', row!.body)
-    return getCommunication(tx, ctx.workspaceId, row!.id)
+    if (answered.direction === 'sent' && direction === 'received') {
+      await eventLog(tx, ctx).append(subject(answered.id), 'replied', { by: row.id })
+    }
+    return getCommunication(tx, ctx.workspaceId, row.id)
   })
 }
 
@@ -143,98 +266,102 @@ export async function updateCommunication(
       }
     }
     if (patch.attachments !== undefined) set.attachments = patch.attachments
+
     const direction = set.direction ?? row.direction
-    if (patch.awaitingReply !== undefined && patch.awaitingReply !== row.awaitingReply) {
-      if (patch.awaitingReply && direction !== 'sent') {
-        throw new DomainError('unprocessable', { detail: 'only a sent message waits for a reply' })
-      }
-      set.awaitingReply = patch.awaitingReply
-      if (patch.awaitingReply && set.followUpOn === undefined && row.followUpOn === null) {
+    const channel = set.channel ?? row.channel
+    // Where you stood goes with a received email; a message that stops being one forgets it.
+    const meAs =
+      patch.meAs !== undefined
+        ? patch.meAs
+        : channel === 'email' && direction === 'received'
+          ? row.meAs
+          : null
+    if (meAs !== row.meAs) set.meAs = meAs
+    let parties = patch.parties ? once(patch.parties) : null
+    // Only an email has roles: they go when it stops being one.
+    if (!parties && set.channel && channel !== 'email') {
+      parties = (await partiesOf(tx, id)).map((p) => ({ ...p, role: null }))
+    }
+    // A change to something else never trips over a message recorded before roles were.
+    if (parties || set.direction || set.channel || patch.meAs !== undefined) {
+      assertRoles({ direction, channel, meAs, parties: parties ?? (await partiesOf(tx, id)) })
+    }
+
+    const awaiting = direction === 'sent' && (patch.awaitingReply ?? row.awaitingReply)
+    if (patch.awaitingReply && direction !== 'sent') {
+      throw new DomainError('unprocessable', { detail: 'only a sent message waits for a reply' })
+    }
+    if (awaiting !== row.awaitingReply) {
+      set.awaitingReply = awaiting
+      if (awaiting && set.followUpOn === undefined && row.followUpOn === null) {
         set.followUpOn = defaultFollowUp(set.occurredAt ?? row.occurredAt, zone)
       }
-      if (!patch.awaitingReply) set.followUpOn = null
+      if (!awaiting) set.followUpOn = null
       await log.append(subject(id), 'field_changed', {
         field: 'awaitingReply',
         from: row.awaitingReply,
-        to: patch.awaitingReply,
+        to: awaiting,
       })
     }
-    if (Object.keys(set).length > 0) {
+
+    const from = row.threadId
+    let to = from
+    if (patch.threadId !== undefined && patch.threadId !== from) {
+      await lockThread(tx, ctx.workspaceId, from)
+      if (patch.threadId !== null) {
+        await lockThread(tx, ctx.workspaceId, patch.threadId)
+        to = patch.threadId
+      } else {
+        const others = await tx
+          .select({ id: communications.id })
+          .from(communications)
+          .where(within(scoped(communications, ctx.workspaceId), eq(communications.threadId, from)))
+          .limit(2)
+        // Alone in its thread already: there is nothing to move out of.
+        if (others.length > 1) to = await newThread(tx, ctx)
+      }
+      if (to !== from) {
+        set.threadId = to
+        await log.append(subject(id), 'thread_changed', { from, to })
+      }
+    }
+
+    if (Object.keys(set).length > 0 || parties) {
       await tx
         .update(communications)
         .set({ ...set, updatedAt: ctx.now })
         .where(eq(communications.id, id))
     }
-    if (patch.parties) await putParties(tx, id, patch.parties)
+    if (parties) await putParties(tx, id, parties)
+    if (to !== from) {
+      await dropIfEmpty(tx, ctx, from)
+      await touchThread(tx, ctx, to)
+    }
     if (set.body !== undefined) await syncMentions(tx, ctx, subject(id), 'body', set.body)
     return getCommunication(tx, ctx.workspaceId, id)
   })
 }
 
-/**
- * "Log the reply": a received message from the same parties, which answers the sent one
- * and closes its wait. The answer is the new message.
- */
-export async function logReply(
+export async function renameThread(
   db: Db,
   ctx: Actor,
-  id: CommunicationId,
-  body: {
-    channel?: Communication['channel'] | undefined
-    occurredAt?: string | undefined
-    subject?: string | null | undefined
-    body?: string | null | undefined
-    attachments?: string[] | undefined
-  },
-): Promise<CommunicationRow> {
-  return db.transaction(async (tx) => {
-    const sent = await getCommunication(tx, ctx.workspaceId, id)
-    if (sent.direction !== 'sent' || sent.repliedBy !== null) throw new NotAwaiting()
-    if (sent.parties.length === 0) throw new NoOneLeft()
-    const [reply] = await tx
-      .insert(communications)
-      .values({
-        id: newId(communicationId),
-        workspaceId: ctx.workspaceId,
-        direction: 'received',
-        channel: body.channel ?? sent.channel,
-        occurredAt: body.occurredAt ? new Date(body.occurredAt) : ctx.now,
-        subject: body.subject === undefined ? sent.subject : body.subject,
-        body: body.body ?? null,
-        projectId: sent.projectId,
-        attachments: body.attachments ?? [],
-        awaitingReply: false,
-        followUpOn: null,
-        replyTo: sent.id,
-        createdAt: ctx.now,
-        updatedAt: ctx.now,
-      })
-      .returning()
-    await putParties(tx, reply!.id, sent.parties)
+  id: CommunicationThreadId,
+  title: string | null,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    await lockThread(tx, ctx.workspaceId, id)
     await tx
-      .update(communications)
-      .set({ repliedBy: reply!.id, awaitingReply: false, updatedAt: ctx.now })
-      .where(eq(communications.id, sent.id))
-    const log = eventLog(tx, ctx)
-    await log.append(subject(reply!.id), 'created', {
-      to: { direction: 'received', channel: reply!.channel, subject: reply!.subject },
-    })
-    await log.append(subject(sent.id), 'replied', { by: reply!.id })
-    if (reply!.body) await syncMentions(tx, ctx, subject(reply!.id), 'body', reply!.body)
-    return getCommunication(tx, ctx.workspaceId, reply!.id)
+      .update(communicationThreads)
+      .set({ title, updatedAt: ctx.now })
+      .where(eq(communicationThreads.id, id))
   })
 }
 
-/** Deletes a communication outright; a reply that answered it leaves the sent one open again. */
+/** Deletes a message outright, and its thread with the last one. */
 export async function deleteCommunication(db: Db, ctx: Actor, id: CommunicationId): Promise<void> {
   await db.transaction(async (tx) => {
     const row = await lockCommunication(tx, ctx.workspaceId, id)
-    if (row.replyTo) {
-      await tx
-        .update(communications)
-        .set({ repliedBy: null, updatedAt: ctx.now })
-        .where(eq(communications.id, row.replyTo))
-    }
+    await lockThread(tx, ctx.workspaceId, row.threadId)
     await bury(tx, ctx, [
       {
         type: 'communication',
@@ -244,5 +371,6 @@ export async function deleteCommunication(db: Db, ctx: Actor, id: CommunicationI
       },
     ])
     await tx.delete(communications).where(eq(communications.id, row.id))
+    await dropIfEmpty(tx, ctx, row.threadId)
   })
 }

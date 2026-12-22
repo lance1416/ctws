@@ -201,18 +201,20 @@ describe('merging keeps what was said with the merged organisation', () => {
     const ctx = await setup()
     const inc = await createOrganisation(ctx, { name: 'Dbg Inc.' })
     const dbg = await createOrganisation(ctx, { name: 'Dbg' })
-    const say = (parties: { type: string; id: string }[]) =>
+    const say = (parties: { type: string; id: string; role: string }[]) =>
       ctx.app.inject({
         method: 'POST',
         url: '/api/v1/communication',
         headers: ctx.authed,
         payload: { direction: 'sent', channel: 'email', parties, subject: 'Hi' },
       })
-    const one = (await say([{ type: 'organisation', id: inc.id }])).json() as { id: string }
+    const one = (await say([{ type: 'organisation', id: inc.id, role: 'to' }])).json() as {
+      id: string
+    }
     const both = (
       await say([
-        { type: 'organisation', id: inc.id },
-        { type: 'organisation', id: dbg.id },
+        { type: 'organisation', id: inc.id, role: 'to' },
+        { type: 'organisation', id: dbg.id, role: 'to' },
       ])
     ).json() as { id: string }
 
@@ -229,7 +231,9 @@ describe('merging keeps what was said with the merged organisation', () => {
         url: `/api/v1/communication/${id}`,
         headers: ctx.authed,
       })
-      expect(read.json().parties).toEqual([{ type: 'organisation', id: dbg.id, name: 'Dbg' }])
+      expect(read.json().parties).toEqual([
+        { type: 'organisation', id: dbg.id, name: 'Dbg', role: 'to' },
+      ])
     }
     const overview = await ctx.app.inject({
       method: 'GET',

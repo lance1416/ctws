@@ -94,6 +94,8 @@ export type Linkable = {
    * Chen". Text naming it by any of them is found as naming it.
    */
   otherNames?: (q: Queryable, workspaceId: WorkspaceId, id: string) => Promise<string[]>
+  /** For a kind with email addresses, the ids of those that have this one. */
+  byEmail?: (q: Queryable, workspaceId: WorkspaceId, address: string) => Promise<string[]>
 }
 
 /** When, and from which project, what comes next is asked. */

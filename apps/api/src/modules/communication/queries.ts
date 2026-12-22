@@ -1,27 +1,43 @@
 import {
   type CommunicationId,
+  type CommunicationThreadId,
   idFrom,
   IN_TOUCH_DAYS,
-  type Party,
+  type PartyRole,
   projectId,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { and, asc, desc, eq, inArray, isNull, lte, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, lte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
-import { keyedPageOf, keyedSpan, type Page, type PageAsked } from '../../platform/db/page'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
 import { localDay } from '../../platform/db/time'
 import { groupBy } from '../../platform/values'
 import { afterCursor, type TimelineSpan } from '../../shell/events'
 import { projectScope } from '../../shell/projects'
+import { waits } from './last'
 import { type Communication, communicationParties, communications } from './tables'
 
-export type CommunicationRow = Communication & { parties: Party[]; projectName: string | null }
+/** A party as it is stored. A person or organisation has an id; an address has none. */
+export type StoredParty = {
+  type: 'person' | 'organisation' | 'address'
+  id: string | null
+  address: string | null
+  label: string | null
+  role: PartyRole | null
+}
 
-/** Attaches the parties and the project's name to a page of rows, one query each. */
+export type CommunicationRow = Communication & {
+  /** In the order they were recorded. */
+  parties: StoredParty[]
+  projectName: string | null
+  /** For a sent one, when something first came back in its thread. */
+  answeredAt: Date | null
+}
+
+/** Attaches the parties, the project's name and the answer to a page of rows, one query each. */
 async function hydrate(
   q: Queryable,
   workspaceId: WorkspaceId,
@@ -33,11 +49,17 @@ async function hydrate(
     .select()
     .from(communicationParties)
     .where(inArray(communicationParties.communicationId, ids))
-    .orderBy(asc(communicationParties.partyType), asc(communicationParties.partyId))
+    .orderBy(asc(communicationParties.position))
   const partiesOf = groupBy(
     parties,
     (p) => p.communicationId,
-    (p): Party => ({ type: p.partyType, id: p.partyId }),
+    (p): StoredParty => ({
+      type: p.partyType,
+      id: p.partyId,
+      address: p.address,
+      label: p.label,
+      role: p.role,
+    }),
   )
   const projectIds = [...new Set(rows.flatMap((r) => (r.projectId ? [r.projectId] : [])))]
   const names = new Map<string, string>()
@@ -53,11 +75,37 @@ async function hydrate(
       names.set(r.id, r.name)
     }
   }
+  const answered = await answersTo(q, workspaceId, rows)
   return rows.map((r) => ({
     ...r,
     parties: partiesOf.get(r.id) ?? [],
     projectName: r.projectId ? (names.get(r.projectId) ?? null) : null,
+    answeredAt: answered.get(r.id) ?? null,
   }))
+}
+
+/** When the first received message after each sent one, in its thread, came. */
+async function answersTo(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  rows: readonly Communication[],
+): Promise<Map<string, Date>> {
+  const sent = rows.filter((r) => r.direction === 'sent').map((r) => r.id)
+  if (sent.length === 0) return new Map()
+  const result = await q.execute(sql`
+    select c.id::text as id, min(r.occurred_at) as at
+    from communications c
+    join communications r on r.thread_id = c.thread_id and r.direction = 'received'
+      and (r.occurred_at, r.id) > (c.occurred_at, c.id)
+    where ${scoped(communications, workspaceId, 'c')}
+      and c.id in (${sql.join(
+        sent.map((id) => sql`${id}`),
+        sql`, `,
+      )})
+    group by c.id`)
+  return new Map(
+    rowsOf(result, z.object({ id: z.string(), at: z.coerce.date() })).map((r) => [r.id, r.at]),
+  )
 }
 
 export async function getCommunication(
@@ -87,24 +135,31 @@ export async function lockCommunication(
   return row
 }
 
-/** Newest first: "Recent". */
-export async function listCommunications(
+/** Every message of these threads, oldest first. */
+export async function messagesOf(
   q: Queryable,
   workspaceId: WorkspaceId,
-  asked: PageAsked,
-): Promise<Page<CommunicationRow>> {
-  const span = keyedSpan(asked, { at: communications.occurredAt, id: communications.id })
+  threadIds: readonly CommunicationThreadId[],
+): Promise<Map<CommunicationThreadId, CommunicationRow[]>> {
+  if (threadIds.length === 0) return new Map()
   const rows = await q
     .select()
     .from(communications)
-    .where(within(scoped(communications, workspaceId), span.after))
-    .orderBy(desc(communications.occurredAt), desc(communications.id))
-    .limit(span.limit)
-  const { rows: page, ...info } = keyedPageOf(rows, asked, (r) => ({ at: r.occurredAt, id: r.id }))
-  return { rows: await hydrate(q, workspaceId, page), ...info }
+    .where(
+      within(scoped(communications, workspaceId), inArray(communications.threadId, [...threadIds])),
+    )
+    .orderBy(asc(communications.occurredAt), asc(communications.id))
+  return groupBy(
+    await hydrate(q, workspaceId, rows),
+    (r) => r.threadId,
+    (r) => r,
+  )
 }
 
-/** Sent ones still waiting, soonest follow-up first; `onOrBefore` keeps only those due by a day. */
+/**
+ * The messages that threads wait on, soonest follow-up first; `onOrBefore` keeps only those due
+ * by a day.
+ */
 export async function listAwaiting(
   q: Queryable,
   workspaceId: WorkspaceId,
@@ -116,8 +171,7 @@ export async function listAwaiting(
     .where(
       within(
         scoped(communications, workspaceId),
-        eq(communications.awaitingReply, true),
-        isNull(communications.repliedBy),
+        waits('communications'),
         onOrBefore === undefined ? undefined : lte(communications.followUpOn, onOrBefore),
       ),
     )
@@ -142,7 +196,7 @@ export type InTouchRow = z.output<typeof inTouchRow>
  * Organisations with an exchange in the last 30 days, latest first: the last exchange
  * with each (through the organisation itself or a person who holds a role there), how many of
  * its people were involved, and what is pending with it. One row per organisation however many
- * exchanges there were.
+ * exchanges there were. Someone only in Bcc was not in touch.
  */
 export async function organisationsInTouch(
   q: Queryable,
@@ -155,11 +209,11 @@ export async function organisationsInTouch(
     with touched as (
       -- Every exchange, with the organisation it reaches: named directly, or through a person
       -- who currently holds a role there.
-      select c.id, c.direction, c.occurred_at, c.subject, c.awaiting_reply, c.follow_up_on,
-             c.replied_by, o.organisation_id,
+      select c.id, c.thread_id, c.direction, c.occurred_at, c.subject, c.follow_up_on,
+             ${waits('c')} as waits, o.organisation_id,
              case when cp.party_type = 'person' then cp.party_id end as person_id
       from communications c
-      join communication_parties cp on cp.communication_id = c.id
+      join communication_parties cp on cp.communication_id = c.id and cp.role is distinct from 'bcc'
       join lateral (
         select cp.party_id as organisation_id where cp.party_type = 'organisation'
         union
@@ -181,10 +235,14 @@ export async function organisationsInTouch(
       to_char(l.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "lastAt",
       l.subject as "lastSubject",
       (select min(t.follow_up_on)::text from touched t
-        where t.organisation_id = l.organisation_id and t.awaiting_reply and t.replied_by is null) as "followUpOn",
+        where t.organisation_id = l.organisation_id and t.waits) as "followUpOn",
       (select (${today} - min((t.occurred_at at time zone ${timezone})::date))::int from touched t
-        where t.organisation_id = l.organisation_id and t.direction = 'sent' and t.replied_by is null
-          and not t.awaiting_reply
+        where t.organisation_id = l.organisation_id and t.direction = 'sent' and not t.waits
+          and not exists (
+            select 1 from communications a
+            where a.thread_id = t.thread_id and a.direction = 'received'
+              and (a.occurred_at, a.id) > (t.occurred_at, t.id)
+          )
           and not exists (
             select 1 from touched r
             where r.organisation_id = t.organisation_id and r.direction = 'received'
@@ -206,69 +264,37 @@ export async function organisationsInTouch(
 export async function communicationsWith(
   q: Queryable,
   workspaceId: WorkspaceId,
-  party: Party | { type: 'project'; id: string },
+  party: { type: 'person' | 'organisation' | 'project'; id: string },
   span: TimelineSpan,
 ): Promise<CommunicationRow[]> {
   const upTo = afterCursor(span, 'message', {
     at: communications.occurredAt,
     id: communications.id,
   })
-  const limit = span.limit
-  const rows =
-    party.type === 'organisation'
-      ? await q
-          .select()
-          .from(communications)
-          .where(
-            within(
-              scoped(communications, workspaceId),
-              sql`exists (
-                select 1 from communication_parties cp
-                where cp.communication_id = ${communications.id}
-                  and ((cp.party_type = 'organisation' and cp.party_id = ${party.id})
-                    or (cp.party_type = 'person' and exists (
-                      select 1 from person_roles r
-                      where r.person_id = cp.party_id and r.organisation_id = ${party.id}
-                        and (r.from_month is null
-                          or date_trunc('month', ${communications.occurredAt} at time zone 'UTC')::date >= r.from_month)
-                        and (r.to_month is null
-                          or date_trunc('month', ${communications.occurredAt} at time zone 'UTC')::date <= r.to_month)))))`,
-              upTo,
-            ),
-          )
-          .orderBy(desc(communications.occurredAt), desc(communications.id))
-          .limit(limit)
-      : party.type === 'project'
-        ? await q
-            .select()
-            .from(communications)
-            .where(
-              within(
-                scoped(communications, workspaceId),
-                and(eq(communications.projectId, idFrom(projectId, party.id)), upTo),
-              ),
-            )
-            .orderBy(desc(communications.occurredAt), desc(communications.id))
-            .limit(limit)
-        : await q
-            .select({ c: communications })
-            .from(communications)
-            .innerJoin(
-              communicationParties,
-              eq(communicationParties.communicationId, communications.id),
-            )
-            .where(
-              within(
-                scoped(communications, workspaceId),
-                and(
-                  eq(communicationParties.partyType, party.type),
-                  eq(communicationParties.partyId, party.id),
-                  upTo,
-                ),
-              ),
-            )
-            .orderBy(desc(communications.occurredAt), desc(communications.id))
-            .limit(limit)
-            .then((rows) => rows.map((r) => r.c))
+  const named =
+    party.type === 'project'
+      ? eq(communications.projectId, idFrom(projectId, party.id))
+      : party.type === 'person'
+        ? sql`exists (
+            select 1 from communication_parties cp
+            where cp.communication_id = ${communications.id}
+              and cp.party_type = 'person' and cp.party_id = ${party.id})`
+        : sql`exists (
+            select 1 from communication_parties cp
+            where cp.communication_id = ${communications.id}
+              and ((cp.party_type = 'organisation' and cp.party_id = ${party.id})
+                or (cp.party_type = 'person' and exists (
+                  select 1 from person_roles r
+                  where r.person_id = cp.party_id and r.organisation_id = ${party.id}
+                    and (r.from_month is null
+                      or date_trunc('month', ${communications.occurredAt} at time zone 'UTC')::date >= r.from_month)
+                    and (r.to_month is null
+                      or date_trunc('month', ${communications.occurredAt} at time zone 'UTC')::date <= r.to_month)))))`
+  const rows = await q
+    .select()
+    .from(communications)
+    .where(within(scoped(communications, workspaceId), and(named, upTo)))
+    .orderBy(desc(communications.occurredAt), desc(communications.id))
+    .limit(span.limit)
   return hydrate(q, workspaceId, rows)
 }

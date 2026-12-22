@@ -2,44 +2,49 @@ import {
   api,
   type AwaitingRow,
   type CommunicationResponse,
+  type CommunicationThreadId,
   NO_REPLY_AFTER_DAYS,
   type OrganisationInTouch,
+  otherPartyOf,
+  type ThreadResponse,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { dayIn } from '@ctws/core'
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
+import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../../shell/auth'
 import { standingOf, type LinkRegistry } from '../../shell/links'
-import { daysBetween } from './days'
-import { partyNames } from './names'
+import { partyNamer, type Namer } from './names'
 import {
   type CommunicationRow,
   getCommunication,
   listAwaiting,
-  listCommunications,
+  messagesOf,
   organisationsInTouch,
 } from './queries'
-import { createCommunication, deleteCommunication, logReply, updateCommunication } from './service'
+import {
+  createCommunication,
+  deleteCommunication,
+  renameThread,
+  replyTo,
+  updateCommunication,
+} from './service'
+import { addressPerson, assignAddress, suggestThread, threadChoices } from './suggestions'
+import { listThreadIds, peopleOf, threadRow, threadTitles, waitingOn } from './threads'
+import { threadParties } from './parties'
 
-/** Names every party of these rows through the registry. */
-async function named(
-  registry: LinkRegistry,
-  q: Queryable,
-  workspaceId: WorkspaceId,
-  rows: readonly CommunicationRow[],
-): Promise<CommunicationResponse[]> {
-  const names = await partyNames(registry, q, workspaceId, rows)
-  return rows.map((r) => ({
+function response(r: CommunicationRow, name: Namer): CommunicationResponse {
+  return {
     id: r.id,
+    threadId: r.threadId,
     direction: r.direction,
     channel: r.channel,
     occurredAt: r.occurredAt.toISOString(),
-    parties: r.parties
-      .filter((p) => names.has(`${p.type}:${p.id}`))
-      .map((p) => ({ ...p, name: names.get(`${p.type}:${p.id}`)! })),
+    parties: name(r.parties),
+    meAs: r.meAs,
     subject: r.subject,
     body: r.body,
     projectId: r.projectId,
@@ -47,52 +52,134 @@ async function named(
     attachments: r.attachments,
     awaitingReply: r.awaitingReply,
     followUpOn: r.followUpOn,
-    repliedBy: r.repliedBy,
-    replyTo: r.replyTo,
+    answeredAt: r.answeredAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
-  }))
+  }
 }
-
-/** How a waiting message stands against today, on the account's calendar. */
-const standing = (row: CommunicationResponse, today: string): AwaitingRow => ({
-  ...row,
-  waitingDays: daysBetween(row.occurredAt.slice(0, 10), today),
-  daysToFollowUp: row.followUpOn === null ? null : daysBetween(today, row.followUpOn),
-})
 
 export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = async (
   app,
   { registry },
 ) => {
-  const say = (req: FastifyRequest, rows: readonly CommunicationRow[]) =>
-    named(registry, app.db, currentUser(req).workspaceId, rows)
-  const today = (req: FastifyRequest) => dayIn(app.clock(), currentUser(req).timezone)
+  const namer = (q: Queryable, workspaceId: WorkspaceId, rows: readonly CommunicationRow[]) =>
+    partyNamer(registry, q, workspaceId, rows)
+  const one = async (req: FastifyRequest, row: CommunicationRow) =>
+    response(row, await namer(app.db, currentUser(req).workspaceId, [row]))
+  /** What "now" means to the account asking. */
+  const at = (req: FastifyRequest) => ({ now: app.clock(), timezone: currentUser(req).timezone })
+
+  /** The messages that threads wait on, each with what its row says of the thread. */
+  async function awaitingRows(req: FastifyRequest, onOrBefore?: string): Promise<AwaitingRow[]> {
+    const { workspaceId } = currentUser(req)
+    const rows = await listAwaiting(app.db, workspaceId, onOrBefore)
+    const ids = rows.map((r) => r.threadId)
+    const threads = await messagesOf(app.db, workspaceId, ids)
+    const titles = await threadTitles(app.db, workspaceId, ids)
+    const name = await namer(app.db, workspaceId, rows)
+    const { now, timezone } = at(req)
+    return rows.map((r) => {
+      const messages = threads.get(r.threadId)!
+      const message = response(r, name)
+      return {
+        ...message,
+        threadTitle: titles.get(r.threadId) ?? messages[0]!.subject,
+        messageCount: messages.length,
+        otherParty: otherPartyOf(r.direction, message.parties),
+        ...waitingOn(r, now, timezone),
+      }
+    })
+  }
+
+  async function thread(req: FastifyRequest, id: CommunicationThreadId): Promise<ThreadResponse> {
+    const { workspaceId } = currentUser(req)
+    const messages = (await messagesOf(app.db, workspaceId, [id])).get(id)
+    if (!messages) throw new NotFound('Thread')
+    const titles = await threadTitles(app.db, workspaceId, [id])
+    const name = await namer(app.db, workspaceId, messages)
+    return {
+      thread: threadRow(messages, titles.get(id) ?? null, { ...at(req), name }),
+      startedAt: messages[0]!.occurredAt.toISOString(),
+      people: peopleOf(messages, name),
+      messages: messages.map((m) => response(m, name)),
+    }
+  }
 
   serve(app, [
-    on(api.communication.list, async (req) => {
-      const { rows, page } = await listCommunications(
+    on(api.communication.threads, async (req) => {
+      const { workspaceId } = currentUser(req)
+      const { with: party, awaiting, limit, cursor, ...filter } = req.query
+      const listed = await listThreadIds(
+        app.db,
+        workspaceId,
+        { ...filter, with: party, awaiting: awaiting !== undefined },
+        currentUser(req).timezone,
+        { limit, cursor },
+      )
+      const messages = await messagesOf(app.db, workspaceId, listed.rows)
+      const titles = await threadTitles(app.db, workspaceId, listed.rows)
+      const name = await namer(app.db, workspaceId, [...messages.values()].flat())
+      const say = { ...at(req), name, party }
+      return {
+        threads: listed.rows.map((id) => threadRow(messages.get(id)!, titles.get(id) ?? null, say)),
+        total: listed.total,
+        page: listed.page,
+      }
+    }),
+
+    on(api.communication.thread, (req) => thread(req, req.params.id)),
+
+    on(api.communication.renameThread, async (req) => {
+      await renameThread(app.db, actorOf(req), req.params.id, req.body.title)
+      return thread(req, req.params.id)
+    }),
+
+    on(api.communication.parties, async (req) => ({
+      parties: await threadParties(registry, app.db, currentUser(req).workspaceId, req.query.q),
+    })),
+
+    on(api.communication.suggestThread, async (req) => ({
+      thread: await suggestThread(
+        registry,
         app.db,
         currentUser(req).workspaceId,
         req.query,
-      )
-      return { communications: await say(req, rows), page }
-    }),
+        at(req),
+      ),
+    })),
 
-    on(api.communication.awaiting, async (req) => {
-      const rows = await listAwaiting(app.db, currentUser(req).workspaceId)
-      return { awaiting: (await say(req, rows)).map((r) => standing(r, today(req))) }
-    }),
+    on(api.communication.threadChoices, (req) =>
+      threadChoices(registry, app.db, currentUser(req).workspaceId, req.query, at(req)),
+    ),
 
-    on(api.communication.followUps, async (req) => {
-      const rows = await listAwaiting(app.db, currentUser(req).workspaceId, today(req))
-      return { awaiting: (await say(req, rows)).map((r) => standing(r, today(req))) }
-    }),
+    on(api.communication.addressPerson, async (req) => ({
+      person: await addressPerson(
+        registry,
+        app.db,
+        currentUser(req).workspaceId,
+        req.query.address,
+      ),
+    })),
+
+    on(api.communication.assignAddress, async (req) => ({
+      messages: await assignAddress(
+        registry,
+        app.db,
+        actorOf(req),
+        req.body.address,
+        req.body.personId,
+      ),
+    })),
+
+    on(api.communication.awaiting, async (req) => ({ awaiting: await awaitingRows(req) })),
+
+    on(api.communication.followUps, async (req) => ({
+      awaiting: await awaitingRows(req, dayIn(app.clock(), currentUser(req).timezone)),
+    })),
 
     on(api.communication.overview, async (req) => {
       const user = currentUser(req)
-      const awaitingRows = await listAwaiting(app.db, user.workspaceId)
-      const awaiting = (await say(req, awaitingRows)).map((r) => standing(r, today(req)))
+      const today = dayIn(app.clock(), user.timezone)
       const touched = await organisationsInTouch(
         app.db,
         user.workspaceId,
@@ -131,46 +218,44 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
         },
         next:
           t.followUpOn !== null
-            ? { kind: 'follow-up', on: t.followUpOn, late: t.followUpOn < today(req) }
+            ? { kind: 'follow-up', on: t.followUpOn, late: t.followUpOn < today }
             : t.unansweredDays !== null && t.unansweredDays >= NO_REPLY_AFTER_DAYS
               ? { kind: 'no-reply', days: t.unansweredDays }
               : { kind: 'nothing' },
       }))
-      return { awaiting, awaitingTotal: awaitingRows.length, inTouch, inTouchTotal: seen.length }
+      return { inTouch, inTouchTotal: seen.length }
     }),
 
-    on(
-      api.communication.get,
-      async (req) =>
-        (
-          await say(req, [
-            await getCommunication(app.db, currentUser(req).workspaceId, req.params.id),
-          ])
-        )[0]!,
+    on(api.communication.get, async (req) =>
+      one(req, await getCommunication(app.db, currentUser(req).workspaceId, req.params.id)),
     ),
 
     on(api.communication.create, async (req) => {
-      const user = currentUser(req)
-      const row = await createCommunication(registry, app.db, actorOf(req), user.timezone, req.body)
-      return (await say(req, [row]))[0]!
+      const { timezone } = currentUser(req)
+      return one(req, await createCommunication(registry, app.db, actorOf(req), timezone, req.body))
     }),
 
     on(api.communication.update, async (req) => {
-      const user = currentUser(req)
-      const row = await updateCommunication(
-        registry,
-        app.db,
-        actorOf(req),
-        user.timezone,
-        req.params.id,
-        req.body,
+      const { timezone } = currentUser(req)
+      return one(
+        req,
+        await updateCommunication(
+          registry,
+          app.db,
+          actorOf(req),
+          timezone,
+          req.params.id,
+          req.body,
+        ),
       )
-      return (await say(req, [row]))[0]!
     }),
 
     on(api.communication.reply, async (req) => {
-      const row = await logReply(app.db, actorOf(req), req.params.id, req.body)
-      return (await say(req, [row]))[0]!
+      const { timezone } = currentUser(req)
+      return one(
+        req,
+        await replyTo(registry, app.db, actorOf(req), timezone, req.params.id, req.body),
+      )
     }),
 
     on(api.communication.remove, async (req) => {
