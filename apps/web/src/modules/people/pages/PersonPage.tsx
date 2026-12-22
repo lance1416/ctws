@@ -6,7 +6,7 @@ import { useContext, useRef, type ReactNode } from 'react'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { Link } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { fullDay, MONTHS, weekdayOf } from '../../../platform/time/dates'
+import { fullDay, MONTHS, shortDay, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { useColumns } from '../../../platform/ui/columns'
 import { BUTTON, KEY } from '../../../platform/ui/buttonStyles'
@@ -14,19 +14,20 @@ import {
   CakeIcon,
   ContactIcon,
   EditIcon,
+  InTouchIcon,
   KIND_ICON,
   PlacesIcon,
   RemindIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
-import { useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { PrefetchAt } from '../../../shell/layout'
 import { prefetchLinks, useKindBlocks } from '../../../shell/links'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { NewContext } from '../../../shell/creates'
 import { useRegistry, type Registry } from '../../../shell/registry'
 import { prefetchTimeline, Timeline } from '../../../shell/timeline'
-import { circlesQuery, peopleQuery } from '../api'
+import { circlesQuery, peopleQuery, personTouchQuery } from '../api'
 import { usePhone } from '../hooks/usePhone'
 import { usePhone as usePhoneFrame } from '../../../platform/ui/phone'
 import { PhonePerson } from './PhonePerson'
@@ -179,6 +180,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
               {soon.next.inDays === 0 ? 'Birthday today' : `Birthday in ${soon.next.inDays} days`}
             </span>
           )}
+          <LastInTouch person={person} />
           <ReminderChip thing={{ type: 'person', id: person.id, title: person.name }} />
         </div>
       </div>
@@ -203,6 +205,19 @@ function PersonHead({ person }: { person: PersonResponse }) {
       </Link>
       <RemindMore thing={{ type: 'person', id: person.id, title: person.name }} />
     </div>
+  )
+}
+
+/** "Last in touch Oct 20": a message either way or a meeting together; a Bcc is not. */
+function LastInTouch({ person }: { person: PersonResponse }) {
+  const today = useAccountToday()
+  const last = useQuery(personTouchQuery(person.id)).data?.lastInTouch
+  if (!last) return null
+  return (
+    <span className={`${TAG} bg-hover text-muted`}>
+      <InTouchIcon size={12} aria-hidden="true" />
+      Last in touch {shortDay(last, today)}
+    </span>
   )
 }
 
