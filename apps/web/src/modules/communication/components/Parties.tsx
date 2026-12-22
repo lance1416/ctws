@@ -46,7 +46,7 @@ export const partyLine = (p: NamedParty): string | null =>
 export function MoreParties({ more, moreCc }: { more: number; moreCc: number }) {
   if (more === 0 && moreCc === 0) return null
   return (
-    <span className="shrink-0 text-meta font-medium text-muted">
+    <span className="shrink-0 text-meta font-medium whitespace-nowrap text-muted">
       +{more > 0 ? more : `${moreCc} cc`}
     </span>
   )

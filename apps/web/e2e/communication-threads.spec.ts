@@ -560,3 +560,64 @@ test('left while it was being logged, a message says it may be logged already', 
   await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('')
   await expect(maybe).toHaveCount(0)
 })
+
+test('the sidebar says "Your turn" in place of the arrow, and only the party gives way', async ({
+  page,
+}) => {
+  const { portfolio, onsite } = await world(page)
+  const address = 'a.very.long.address.that.does.not.fit@recruiting.example'
+  const long = await log(page, {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Long',
+    occurredAt: '2026-10-07T10:00:00Z',
+    parties: [{ type: 'address', address, role: 'from' }],
+  })
+  // The server says whose turn it is; here, which rows it says it of.
+  const mine = [portfolio.threadId, long.threadId]
+  await page.route(/\/communication\/threads\?/, async (route) => {
+    const res = await route.fetch()
+    const json = (await res.json()) as {
+      threads: { id: string; yourTurn: boolean; otherParty: { more: number; moreCc: number } }[]
+    }
+    for (const t of json.threads) {
+      t.yourTurn = mine.includes(t.id)
+      if (t.id === long.threadId) Object.assign(t.otherParty, { more: 0, moreCc: 3 })
+    }
+    await route.fulfill({ response: res, json })
+  })
+  await page.goto('/communication')
+  const recent = page.getByRole('region', { name: 'Recent' })
+  const row = (id: string) => recent.locator(`[data-thread-row="${id}"]`)
+  const words = (id: string) => row(id).getByText('Your turn', { exact: true })
+  const way = (id: string) => row(id).getByTitle(/^(Sent|Received)$/)
+
+  await expect(words(portfolio.threadId)).toBeVisible()
+  await expect(way(portfolio.threadId)).toHaveCount(0)
+  await expect(way(onsite[0]!.threadId)).toHaveCount(1)
+  await expect(words(onsite[0]!.threadId)).toHaveCount(0)
+
+  // At the sidebar's 250: the address is cut, the rest whole, inside the row and in one line.
+  const it = row(long.threadId)
+  const cut = (text: string) =>
+    it.getByText(text, { exact: true }).evaluate((el) => el.scrollWidth > el.clientWidth)
+  expect(await cut(address)).toBe(true)
+  const edge = (await it.getByRole('link').boundingBox())!
+  expect(edge.width).toBeLessThanOrEqual(250)
+  let from = 0
+  for (const text of ['+3 cc', 'Your turn']) {
+    const box = (await it.getByText(text, { exact: true }).boundingBox())!
+    expect(box.x, text).toBeGreaterThanOrEqual(from + (from === 0 ? 0 : 7.5))
+    from = box.x + box.width
+    expect(from, text).toBeLessThanOrEqual(edge.x + edge.width - 8 + 0.5)
+  }
+  const other = (await row(onsite[0]!.threadId).getByRole('link').boundingBox())!
+  expect(edge.height).toBe(other.height)
+
+  // The same ink on the row that is open.
+  const ink = () => words(portfolio.threadId).evaluate((el) => getComputedStyle(el).color)
+  const before = await ink()
+  await row(portfolio.threadId).getByRole('link').click()
+  await expect(page).toHaveURL(new RegExp(portfolio.threadId))
+  expect(await ink()).toBe(before)
+})
