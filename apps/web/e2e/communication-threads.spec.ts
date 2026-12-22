@@ -621,3 +621,28 @@ test('the sidebar says "Your turn" in place of the arrow, and only the party giv
   await expect(page).toHaveURL(new RegExp(portfolio.threadId))
   expect(await ink()).toBe(before)
 })
+
+test('a long address in the sidebar is cut, and its direction icon stays in the row', async ({
+  page,
+}) => {
+  await world(page)
+  const address = 'a.very.long.address.that.does.not.fit@recruiting.example'
+  // Sent, and not waited on: a Recent row with its arrow.
+  const long = await log(page, {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Long',
+    occurredAt: '2026-10-07T10:00:00Z',
+    parties: [{ type: 'address', address, role: 'to' }],
+  })
+  await page.goto('/communication')
+  const row = page
+    .getByRole('region', { name: 'Recent' })
+    .locator(`[data-thread-row="${long.threadId}"]`)
+  const name = row.getByText(address, { exact: true })
+  await expect(name).toBeVisible()
+  expect(await name.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  const link = (await row.getByRole('link').boundingBox())!
+  const icon = (await row.getByTitle('Sent').boundingBox())!
+  expect(icon.x + icon.width).toBeLessThanOrEqual(link.x + link.width - 8 + 0.5)
+})

@@ -72,8 +72,8 @@ export function CommunicationSidebar() {
 
 /**
  * A thread: who with, the title and the last day; then the party, and how its follow-up stands
- * or that it is your turn, or else which way the last message went. The party gives way only to
- * "Your turn".
+ * or that it is your turn, or else which way the last message went. The party
+ * gives way to the last two; the follow-up gives way to the party.
  */
 function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
   const today = useAccountToday()
@@ -100,7 +100,7 @@ function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
           </span>
           <span className="flex items-center gap-2">
             <span
-              className={`flex min-w-0 items-baseline ${mine ? 'gap-2' : 'max-w-full shrink-0 gap-1'}`}
+              className={`flex min-w-0 items-baseline ${mine ? 'gap-2' : 'gap-1'} ${waits ? 'max-w-full shrink-0' : ''}`}
             >
               <span className="truncate text-meta text-muted">{partyName(party)}</span>
               <MoreParties more={row.otherParty.more} moreCc={row.otherParty.moreCc} />
