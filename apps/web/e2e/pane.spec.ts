@@ -398,6 +398,35 @@ test('notes put back elsewhere to what they once were here show so', async ({ pa
   await expect.poll(async () => (await serverTask(page, pid, id)).notes).toBe('one!')
 })
 
+test('the cursor stays in its word when the notes change elsewhere', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover', { notes: 'Ask Sakura\nPack the piano' })
+  await openTaskPane(page, pid, 'Pick a mover')
+  const notes = await taskNotes(page)
+  await notes.click()
+  await page.keyboard.press('ControlOrMeta+Home')
+  for (let i = 0; i < 'Ask'.length; i++) await page.keyboard.press('ArrowRight')
+  await changedElsewhere(page, id, 'Call the office\nAsk Sakura\nPack the piano, twice')
+  await expect.poll(() => editorText(notes)).toContain('Call the office')
+  await page.keyboard.type('ed')
+  await expect
+    .poll(async () => (await serverTask(page, pid, id)).notes)
+    .toBe('Call the office\nAsked Sakura\nPack the piano, twice')
+  // At the end too: a line put under it is not the one being written.
+  await page.keyboard.press('ControlOrMeta+End')
+  await changedElsewhere(
+    page,
+    id,
+    'Call the office\nAsked Sakura\nPack the piano, twice\nPay the deposit',
+  )
+  await expect.poll(() => editorText(notes)).toContain('Pay the deposit')
+  await page.keyboard.type('.')
+  await expect
+    .poll(async () => (await serverTask(page, pid, id)).notes)
+    .toBe('Call the office\nAsked Sakura\nPack the piano, twice.\nPay the deposit')
+})
+
 test('the notes have a find bar and a full screen, as a note does', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')

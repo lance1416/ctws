@@ -26,6 +26,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 're
 import { undo } from '@codemirror/commands'
 import { editorKeys, history, insertLink, pasteLink, toggleLineMark } from './commands'
 import { find, findDone, findInNote, type Found, findStep } from './find'
+import { follow } from './follow'
 import { livePreview, stepIntoBlock } from './livePreview'
 import { isNoteKey } from './noteKeys'
 import { sourceView } from './sourceView'
@@ -226,6 +227,8 @@ export default function MarkdownEditor({
   // may come a keystroke late, and an echo is not news. Each comes back once: the same words again
   // are someone else's.
   const written = useRef<string[]>([])
+  // Typed in the box it replaced, words may still be on their way here: until any have come.
+  const arriving = useRef(false)
   const moved = useRef(onCursor)
   moved.current = onCursor
   const finds = useRef(onFind)
@@ -320,6 +323,7 @@ export default function MarkdownEditor({
         if (u.docChanged && !u.transactions.some((t) => t.annotation(fromOutside))) {
           const text = u.state.doc.toString()
           written.current.push(text)
+          arriving.current = false
           changed.current(text)
         }
         if (u.docChanged || u.selectionSet) moved.current?.(u.state.selection.main.head)
@@ -350,6 +354,7 @@ export default function MarkdownEditor({
     // The stand-in's selection, taken once: let go a moment later, as a remount in React's strict
     // mode comes straight after and takes it too.
     const given = takeOver?.current ?? null
+    arriving.current = given !== null
     if (takeOver && given !== null) setTimeout(() => (takeOver.current = null))
     const created = new EditorView({
       parent: host.current!,
@@ -495,17 +500,20 @@ export default function MarkdownEditor({
     if (!v) return
     const echo = written.current.indexOf(value)
     written.current.splice(0, echo + 1)
-    if (echo >= 0 || v.state.doc.toString() === value) return
+    const was = v.state.doc.toString()
+    if (echo >= 0 || was === value) return
     written.current = []
-    // A cursor at the end stays at the end (the first words typed before the editor arrived);
-    // anywhere else it keeps its place, as far as the new text goes.
-    const { head } = v.state.selection.main
-    const atEnd = head === v.state.doc.length
+    // The cursor stays in its word, wherever that is now; after the last words typed before the
+    // editor arrived, it goes on from their end.
+    const place = (at: number) =>
+      arriving.current && at === was.length ? value.length : follow(was, value, at)
+    const { anchor, head } = v.state.selection.main
     v.dispatch({
-      changes: { from: 0, to: v.state.doc.length, insert: value },
-      selection: { anchor: atEnd ? value.length : Math.min(head, value.length) },
+      changes: { from: 0, to: was.length, insert: value },
+      selection: { anchor: place(anchor), head: place(head) },
       annotations: fromOutside.of(true),
     })
+    arriving.current = false
     // Written in the box it replaced and arriving a beat late: an `@` being typed asks again.
     // Only when no list is open: asking again restarts one, and its guard against a quick Enter.
     if (v.hasFocus && mentions && completionStatus(v.state) === null) startCompletion(v)
