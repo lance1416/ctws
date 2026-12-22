@@ -475,7 +475,10 @@ export const addressPersonResponse = z.object({
 })
 export type AddressPersonResponse = z.infer<typeof addressPersonResponse>
 
-/** Turns every record with this address into this person. */
+/**
+ * Turns every record with this address into this person, and adds it to their email channels
+ * when they do not have it. Refused, and nothing changed, when they have no room for one.
+ */
 export const assignAddressBody = z.object({ address: emailAddress, personId }).strict()
 
 export const assignAddressResponse = z.object({ messages: z.number().int().nonnegative() })

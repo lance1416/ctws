@@ -5,6 +5,7 @@ import { startsWith, textMatches } from '../../platform/db/sql'
 import { scoped, within } from '../../platform/db/scope'
 import { countWhere, wanted, type Linkable } from '../../shell/links'
 import { rolesOf } from '../organisations'
+import { addEmail } from './service'
 import { people, personAliases, personChannels } from './tables'
 
 /**
@@ -51,6 +52,7 @@ export const personLinkable: Linkable = {
       )
     return rows.map((r) => r.id)
   },
+  addEmail: (tx, actor, id, address) => addEmail(tx, actor, id as PersonId, address),
   count: (q, workspaceId, text) =>
     countWhere(q, people, within(scoped(people, workspaceId), byText(text))),
   rows: async (q, workspaceId, want) => {

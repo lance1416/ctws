@@ -184,8 +184,9 @@ export async function addressPerson(
 }
 
 /**
- * Turns every record with this address into this person, who keeps the address on each. Where
- * the message names them already, the two become one and the stronger role stays.
+ * Turns every record with this address into this person, who keeps the address on each and, if
+ * they had it not, among their email channels. Where a message names them already, the two
+ * become one and the stronger role stays.
  */
 export async function assignAddress(
   registry: LinkRegistry,
@@ -195,10 +196,10 @@ export async function assignAddress(
   personId: PersonId,
 ): Promise<number> {
   return db.transaction(async (tx) => {
-    const found = await registry
-      .of('person')
-      .rows(tx, ctx.workspaceId, { ids: [personId], limit: 1 })
+    const person = registry.of('person')
+    const found = await person.rows(tx, ctx.workspaceId, { ids: [personId], limit: 1 })
     if (found.length === 0) throw new DomainError('not-found', { detail: 'person not found' })
+    await person.addEmail!(tx, ctx, personId, address)
     const result = await tx.execute(sql`
       select p.communication_id::text as "communicationId", p.position, p.role
       from communication_parties p

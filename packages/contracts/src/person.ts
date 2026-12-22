@@ -78,8 +78,10 @@ const org = nameText
 const jobTitle = nameText
 const note = noteText
 const place = z.string().trim().min(1).max(120)
+export const MAX_CHANNELS = 20
+
 /** Written as a whole list; the server replaces the set. */
-const channels = z.array(personChannel).max(20)
+const channels = z.array(personChannel).max(MAX_CHANNELS)
 
 export const personParams = z.object({ id: personId }).strict()
 

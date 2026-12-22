@@ -1,6 +1,7 @@
 import type {
   AddressPersonResponse,
   CommunicationResponse,
+  PersonResponse,
   ThreadChoicesResponse,
   ThreadPartiesResponse,
   ThreadSuggestionResponse,
@@ -328,6 +329,54 @@ describe('what is suggested', () => {
     ])
     expect(await parties(both.id)).toHaveLength(1)
     expect(lena.id).toBeTruthy()
+  })
+
+  it('adds the address to the person’s email channels, once', async () => {
+    const { ctx } = await setup(cleanups)
+    const lena = await createPerson(ctx, {
+      name: 'Lena Fischer',
+      channels: [{ kind: 'phone', value: '+44 20 7946 0000' }],
+    })
+    await say(ctx, { parties: [address('l.fischer@example.org')] })
+    const assign = async (value: string) => {
+      const res = await call(ctx, 'POST', '/communication/addresses/assign', {
+        address: value,
+        personId: lena.id,
+      })
+      expect(res.statusCode, res.body).toBe(200)
+    }
+    const channels = async () =>
+      (await ok<PersonResponse>(ctx, `/people/${lena.id}`)).channels.map((c) => [c.kind, c.value])
+    await assign('l.fischer@example.org')
+    await assign('L.Fischer@Example.org')
+    expect(await channels()).toEqual([
+      ['phone', '+44 20 7946 0000'],
+      ['email', 'l.fischer@example.org'],
+    ])
+    const found = await ok<AddressPersonResponse>(
+      ctx,
+      '/communication/suggestions/person?address=l.fischer@example.org',
+    )
+    expect(found.person?.id).toBe(lena.id)
+  })
+
+  it('changes nothing when the person has no room for another channel', async () => {
+    const { ctx } = await setup(cleanups)
+    const full = await createPerson(ctx, {
+      name: 'Full Up',
+      channels: Array.from({ length: 20 }, (_, i) => ({
+        kind: 'email' as const,
+        value: `a${i}@example.org`,
+      })),
+    })
+    const sent = await say(ctx, { parties: [address('new@example.org')] })
+    const res = await call(ctx, 'POST', '/communication/addresses/assign', {
+      address: 'new@example.org',
+      personId: full.id,
+    })
+    expect(res.statusCode, res.body).toBe(422)
+    const after = await ok<CommunicationResponse>(ctx, `/communication/${sent.id}`)
+    expect(after.parties.map((p) => p.type)).toEqual(['address'])
   })
 })
 

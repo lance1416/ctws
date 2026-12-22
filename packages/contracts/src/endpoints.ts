@@ -1296,7 +1296,7 @@ export const api = {
       body: assignAddressBody,
       ok: 200,
       response: assignAddressResponse,
-      refusals: [404],
+      refusals: [404, 422],
     }),
     awaiting: endpoint({
       method: 'GET',
