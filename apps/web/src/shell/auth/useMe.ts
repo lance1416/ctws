@@ -1,5 +1,11 @@
 import { api, type MeResponse, type Theme } from '@ctws/contracts'
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { avatarInitials } from '@ctws/core'
 import { useEffect } from 'react'
 import type { PhotoWrites } from '../photos/Photo'
@@ -74,6 +80,14 @@ export function useAccountToday(): string {
   return ymd(useNow(), useTimeZone())
 }
 
+/**
+ * The account as a write to it answered, put in place of the one the page holds: unless the page
+ * holds none by then (signed out while the write was on its way) or another account's.
+ */
+export function keepAnswer(qc: QueryClient, next: MeResponse): void {
+  qc.setQueryData<MeResponse | null>(meKey, (was) => (was?.id === next.id ? next : was))
+}
+
 /** Single keys on or off, kept with the account: at once here, then on the server. */
 export function useSetSingleKeys() {
   const qc = useQueryClient()
@@ -81,7 +95,7 @@ export function useSetSingleKeys() {
     mutationFn: (on: boolean) => call(api.auth.updateMe, { body: { singleKeyShortcuts: on } }),
     // Nothing else reads it: the account comes back in the answer.
     meta: { refresh: false },
-    onSuccess: (me) => qc.setQueryData(meKey, me),
+    onSuccess: (me) => keepAnswer(qc, me),
     // Not kept: the account says what it still is.
     onError: () => void qc.invalidateQueries({ queryKey: meKey }),
   })
@@ -98,7 +112,7 @@ export function useSetVimKeys() {
   const save = useMutation({
     mutationFn: (on: boolean) => call(api.auth.updateMe, { body: { vimKeys: on } }),
     meta: { refresh: false },
-    onSuccess: (me) => qc.setQueryData(meKey, me),
+    onSuccess: (me) => keepAnswer(qc, me),
     onError: () => void qc.invalidateQueries({ queryKey: meKey }),
   })
   return (on: boolean, saved?: () => void) => {
@@ -129,7 +143,7 @@ export function useNoteChoice(
   const save = useMutation({
     mutationFn: (on: boolean) => call(api.auth.updateMe, { body: { [name]: on } }),
     meta: { refresh: false },
-    onSuccess: (next) => qc.setQueryData(meKey, next),
+    onSuccess: (next) => keepAnswer(qc, next),
     onError: () => void qc.invalidateQueries({ queryKey: meKey }),
   })
   const on = me.data?.[name] ?? UNCHOSEN[name]
@@ -159,7 +173,7 @@ export function useSetTheme() {
   const save = useMutation({
     mutationFn: (theme: Theme) => call(api.auth.updateMe, { body: { theme } }),
     meta: { refresh: false },
-    onSuccess: (me) => qc.setQueryData(meKey, me),
+    onSuccess: (me) => keepAnswer(qc, me),
     onError: () => void qc.invalidateQueries({ queryKey: meKey }),
   })
   return (theme: Theme, saved?: () => void) => {

@@ -29,6 +29,30 @@ test('register, stay signed in across a reload, then log out', async ({ page, co
   await expect(page.getByLabel('Email')).toBeVisible()
 })
 
+// A write to the account that is answered after signing out does not sign the page back in.
+test('signing out stays signed out when an earlier write lands after it', async ({ page }) => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/v1/auth/me', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.continue()
+    const answer = await route.fetch()
+    await held
+    await route.fulfill({ response: answer })
+  })
+  const theme = page.waitForRequest(
+    (r) => r.method() === 'PATCH' && r.url().endsWith('/api/v1/auth/me'),
+  )
+  await signUpThroughForm(page)
+  // A new account takes the browser's theme: that write is on its way.
+  await theme
+  await logOut(page)
+  await expect(page.getByLabel('Email')).toBeVisible()
+  release()
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByLabel('Email')).toBeVisible()
+  expect(new URL(page.url()).pathname).toBe('/login')
+})
+
 // The status check alone would pass for any 200, so the app must also have rendered.
 test('a deep client-side route returns the SPA, not a 404', async ({ page }) => {
   const response = await page.goto('/some/deep/route')
