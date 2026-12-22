@@ -197,6 +197,62 @@ describe('roles', () => {
 })
 
 describe('merging keeps what was said with the merged organisation', () => {
+  it('keeps the stronger of two roles, so an email never loses its From', async () => {
+    const ctx = await setup()
+    const inc = await createOrganisation(ctx, { name: 'Dbg Inc.' })
+    const dbg = await createOrganisation(ctx, { name: 'Dbg' })
+    const merging = (role?: string) => ({
+      type: 'organisation',
+      id: inc.id,
+      ...(role ? { role } : {}),
+    })
+    const kept = (role?: string) => ({
+      type: 'organisation',
+      id: dbg.id,
+      ...(role ? { role } : {}),
+    })
+    const other = { type: 'address', address: 'me.too@example.org' }
+    // [direction, parties, the role the one organisation is left with]
+    const cases: [string, object[], string | null][] = [
+      ['received', [kept('cc'), merging('from')], 'from'],
+      ['received', [merging('cc'), kept('from')], 'from'],
+      ['sent', [kept('cc'), merging('to')], 'to'],
+      ['sent', [kept('bcc'), merging('cc'), { ...other, role: 'to' }], 'cc'],
+      ['sent', [kept(), merging('bcc'), { ...other, role: 'to' }], 'bcc'],
+    ]
+    const ids: string[] = []
+    for (const [direction, parties] of cases) {
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/communication',
+        headers: ctx.authed,
+        payload: { direction, channel: 'email', parties },
+      })
+      expect(res.statusCode, res.body).toBe(201)
+      ids.push((res.json() as { id: string }).id)
+    }
+
+    const merged = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/organisations/${inc.id}/merge`,
+      headers: ctx.authed,
+      payload: { into: dbg.id },
+    })
+    expect(merged.statusCode, merged.body).toBe(200)
+    for (const [i, [, , role]] of cases.entries()) {
+      const read = await ctx.app.inject({
+        method: 'GET',
+        url: `/api/v1/communication/${ids[i]}`,
+        headers: ctx.authed,
+      })
+      const parties = (read.json() as { parties: { type: string; role: string }[] }).parties
+      expect(
+        parties.filter((p) => p.type === 'organisation').map((p) => p.role),
+        `case ${i}`,
+      ).toEqual([role])
+    }
+  })
+
   it('moves the exchanges across, once each, and the overview still lists them', async () => {
     const ctx = await setup()
     const inc = await createOrganisation(ctx, { name: 'Dbg Inc.' })
