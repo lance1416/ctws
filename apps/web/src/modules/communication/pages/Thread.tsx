@@ -15,6 +15,7 @@ import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { weekdayDay } from '../../../platform/time/dates'
 import { useDelayed } from '../../../platform/time/useDelayed'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON, GATED, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import {
@@ -46,6 +47,7 @@ import {
 } from '../components/ThreadMessage'
 import { useMoves } from '../hooks/useMoves'
 import { CHANNEL_NAME } from '../logic/filters'
+import { isGone } from '../logic/gone'
 import { nextMonday } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
 import { foldMessages, rowState, titleOf } from '../logic/threads'
@@ -60,13 +62,16 @@ export function Thread() {
   const parsed = communicationThreadId.safeParse(id)
   const thread = useQuery({
     ...threadQuery(idFrom(communicationThreadId, parsed.success ? parsed.data : id)),
-    retry: false,
+    enabled: parsed.success,
   })
   const t = thread.data
   const title = t ? titleOf(t.thread, partyName(t.thread.otherParty.party)) : opened
   const latest = t?.messages.at(-1)
   useSubjectOf(latest && title ? { type: 'communication', id: latest.id, title } : null)
-  if (thread.isError) return <DeletedNotice type="communication" id={id} />
+  if (!parsed.success || isGone(thread.error)) return <DeletedNotice type="communication" id={id} />
+  // A later read that failed leaves the page as it is, with the form open beside it.
+  if (!t && thread.isError)
+    return <BlockFailed what="thread" onRetry={() => void thread.refetch()} />
   if (!t)
     return (
       <div className="flex max-w-3xl flex-col gap-3">
@@ -243,7 +248,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           onPick={(to, toTitle) => {
             const m = adding
             setAdding(null)
-            moves.into(m, to.id, toTitle, messages.length === 1)
+            moves.into(m, to.id, toTitle, messages.length === 1 ? thread : null)
             if (messages.length === 1) navigate(`/communication/threads/${to.id}`)
           }}
         />

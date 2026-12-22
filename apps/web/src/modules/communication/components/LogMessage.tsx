@@ -6,7 +6,6 @@ import {
   replyParties,
   type Channel,
   type CommunicationResponse,
-  type CommunicationThreadId,
   type Direction,
   type MeAs,
   type ProjectId,
@@ -15,7 +14,7 @@ import { addDays } from '@ctws/core/day'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { forgetDraft, keepDraft, keptDraft } from '../../../platform/ui/drafts'
-import { problemText } from '../../../platform/http/api'
+import { ApiError, problemText } from '../../../platform/http/api'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { fromDayTimeInput, toDayTimeInput, weekdayDay } from '../../../platform/time/dates'
@@ -44,8 +43,9 @@ import { MarkdownField } from '../../../shell/links'
 import { LAYER } from '../../../platform/ui/layers'
 import { usePhone } from '../../../platform/ui/phone'
 import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery } from '../api'
+import { changedFields, changesRoles, rebase, sentMeAs, toFields, type Draft } from '../logic/draft'
 import { CHANNEL_NAME } from '../logic/filters'
-import { formPartyName, fromNamed, reRole, toBody, type FormParty } from '../logic/parties'
+import { formPartyName, fromNamed, reRole, type FormParty } from '../logic/parties'
 import { titleOf, untitled } from '../logic/threads'
 import { GROUPED, PartyRows } from './PartyRows'
 
@@ -64,22 +64,15 @@ export type LogWhat =
   | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
   | { kind: 'edit'; message: CommunicationResponse }
 
-type Draft = {
-  direction: Direction
-  channel: Channel
-  parties: FormParty[]
-  meAs: MeAs
-  subject: string
-  when: string
-  body: string
-  attachments: string[]
-  projectId: ProjectId | null
-  awaiting: boolean
-  followUpOn: string | null
-  /** Recorded into this thread, taken from the same-subject offer. */
-  thread: { id: CommunicationThreadId; title: string } | null
-  /** The offer was turned down for this subject. */
-  notNow: string | null
+/** Whether the server said no: any other failure leaves open whether it was saved. */
+const isRefused = (e: unknown) => e instanceof ApiError && e.status < 500
+
+/** What Esc keeps: what was typed, and what the form held before, so an edit knows its changes. */
+type Kept = {
+  draft: Draft
+  opened: Draft
+  /** Sent, with no answer yet: the server may have it. */
+  sent?: true
 }
 
 const flip = (d: Direction): Direction => (d === 'sent' ? 'received' : 'sent')
@@ -144,8 +137,6 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
 /** The contract's words for what is wrong with the parties, as a sentence. */
 const sentence = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}.`
 
-const text = (v: string) => (v.trim() === '' ? null : v.trim())
-
 /** A link typed without its scheme is read as https, as a browser's address bar does. */
 const asLink = (v: string) => (/^https?:\/\//i.test(v) ? v : `https://${v}`)
 
@@ -170,35 +161,31 @@ export function LogMessage({
   const [opened] = useState(() => draftOf(what, now, zone))
   // What Esc closed it on, for when the same form opens again.
   const kept = keptKey(what)
-  const [d, setDraft] = useState(() => keptDraft<Draft>(kept) ?? opened)
+  const [was] = useState(() => keptDraft<Kept>(kept))
+  // The page was left before the answer to this one came. An edit can be saved twice, a new
+  // message would be logged twice.
+  const [maybeLogged] = useState(what.kind !== 'edit' && was?.sent === true)
+  const [d, setDraft] = useState(() => {
+    if (!was?.draft) return opened
+    return what.kind === 'edit' ? rebase(was.draft, was.opened, opened) : was.draft
+  })
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
   const [link, setLink] = useState<string | null>(null)
   const [nobody, setNobody] = useState(false)
 
   const save = useMutation({
     mutationFn: async (draft: Draft) => {
+      const occurredAt = (when: string) => fromDayTimeInput(when, zone)
+      if (what.kind === 'edit') {
+        const changes = changedFields(draft, opened, occurredAt)
+        if (Object.keys(changes).length === 0) return what.message
+        return patchMessage(what.message.id, changes)
+      }
       // Left at now, the server's now is sent: the box holds minutes, and a message logged now
       // must sort after what happened earlier in the same minute.
-      const occurredAt =
-        what.kind !== 'edit' && draft.when === opened.when
-          ? undefined
-          : (fromDayTimeInput(draft.when, zone) ?? undefined)
-      const waits = draft.direction === 'sent' && draft.awaiting
-      const body = {
-        direction: draft.direction,
-        channel: draft.channel,
-        ...(occurredAt ? { occurredAt } : {}),
-        parties: draft.parties.map(toBody),
-        meAs: sentMeAs(draft),
-        subject: text(draft.subject),
-        body: text(draft.body),
-        attachments: draft.attachments,
-        projectId: draft.projectId,
-        awaitingReply: waits,
-        followUpOn: waits ? draft.followUpOn : null,
-      }
+      const at = draft.when === opened.when ? null : occurredAt(draft.when)
+      const body = { ...toFields(draft), ...(at ? { occurredAt: at } : {}) }
       if (what.kind === 'reply') return logReply(what.to.id, body)
-      if (what.kind === 'edit') return patchMessage(what.message.id, body)
       return logMessage(draft.thread ? { ...body, threadId: draft.thread.id } : body)
     },
     meta: {
@@ -206,15 +193,24 @@ export function LogMessage({
       awaits: [communicationKeys.all],
       ownsError: true,
     },
+    onMutate: (draft) => keepDraft(kept, { draft, opened, sent: true } satisfies Kept),
+    onError: (e, draft) => {
+      if (isRefused(e)) keepDraft(kept, { draft, opened } satisfies Kept)
+    },
     onSuccess: (saved) => {
       forgetDraft(kept)
       onDone(saved)
     },
   })
+  const unanswered = maybeLogged || save.isPending || (save.isError && !isRefused(save.error))
 
   const dirty = JSON.stringify(d) !== JSON.stringify(opened)
   const guard = useUnsavedGuard(dirty && !save.isPending)
-  useEffect(() => keepDraft(kept, dirty ? d : null))
+  useEffect(() => {
+    if (save.isSuccess) return
+    const keep: Kept = { draft: d, opened, ...(unanswered ? { sent: true } : {}) }
+    keepDraft(kept, dirty || unanswered ? keep : null)
+  })
   /** Esc and the ×: closed without asking, what was typed kept. */
   const close = () => guard.release(onClose)
   /** Cancel: asks first when something was typed, and lets it go. */
@@ -224,17 +220,21 @@ export function LogMessage({
       onClose()
     })
 
+  // An edit that leaves who it was with alone is not asked for roles: one recorded before there
+  // were any has none.
   const problem =
-    d.parties.length === 0
-      ? d.channel === 'email' && d.direction === 'received'
-        ? 'Say who it was from.'
-        : d.channel === 'email'
-          ? 'Say who it was to.'
-          : 'Say who it was with.'
-      : (() => {
-          const p = partyProblem({ ...d, meAs: sentMeAs(d) })
-          return p ? sentence(p.message) : null
-        })()
+    what.kind === 'edit' && !changesRoles(d, opened)
+      ? null
+      : d.parties.length === 0
+        ? d.channel === 'email' && d.direction === 'received'
+          ? 'Say who it was from.'
+          : d.channel === 'email'
+            ? 'Say who it was to.'
+            : 'Say who it was with.'
+        : (() => {
+            const p = partyProblem({ ...d, meAs: sentMeAs(d) })
+            return p ? sentence(p.message) : null
+          })()
   const send = () => {
     if (save.isPending) return
     if (problem) {
@@ -605,6 +605,11 @@ export function LogMessage({
           </>
         )}
 
+        {maybeLogged && !save.isError && (
+          <p role="status" className="text-ui text-ink">
+            This may be logged already. Check the threads before you log it again.
+          </p>
+        )}
         {save.isError && (
           <p role="alert" className="text-ui text-stop-t">
             {problemText(save.error)}
@@ -630,12 +635,8 @@ export function LogMessage({
   )
 }
 
-/** Where you were on it, as it is sent: only a received email says, and To is the default. */
 /** A field with no frame of its own: its row in a card is the box. */
 const BARE = 'min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted'
-
-const sentMeAs = (d: { direction: Direction; channel: Channel; meAs: MeAs }): MeAs | null =>
-  d.channel === 'email' && d.direction === 'received' && d.meAs !== 'to' ? d.meAs : null
 
 /**
  * Beside the page on a desk; on a phone, the whole screen under its Cancel and Log bar, the tab bar

@@ -104,9 +104,10 @@ test('filters live in the address, and narrow the list to the threads they say',
   // A refresh keeps them; one more narrows further.
   await page.reload()
   await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
-  await page.goto(`/communication?with=person:${lena.id}&direction=received`)
-  await expect(rows(page).filter({ hasText: 'Onsite dates' })).toHaveCount(0)
-  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
+  // The rows there first, so that none is not said of a list still loading.
+  await page.goto(`/communication?with=person:${lena.id}&direction=sent`)
+  await expect(rows(page).filter({ hasText: 'Onsite dates' })).toHaveCount(1)
+  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(0)
 
   await page.goto(`/communication?with=person:${lena.id}&channel=call`)
   await expect(main(page)).toContainText('No threads with Lena Fischer')
@@ -319,4 +320,243 @@ test('on a phone a reply is logged in one card of rows', async ({ page }) => {
   await page.getByRole('button', { name: 'Log', exact: true }).click()
   await expect(f).toHaveCount(0)
   await expect(page.getByRole('list', { name: 'Messages' })).toContainText('Wednesday works.')
+})
+
+test('rows of other filters are not shown while the ones asked for are on their way', async ({
+  page,
+}) => {
+  await world(page)
+  await page.goto('/communication')
+  const application = rows(page).filter({ hasText: 'Application received' })
+  await expect(application).toHaveCount(1)
+  let answer!: () => void
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route(/\/communication\/threads\?.*with=/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await main(page).getByRole('button', { name: /^With/ }).click()
+  await page.getByRole('combobox', { name: 'Find a person or an organisation' }).fill('len')
+  await page.getByRole('option', { name: /Lena Fischer/ }).click()
+  await expect(page).toHaveURL(/with=person/)
+  await expect(application).toHaveCount(0)
+  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(0)
+  answer()
+  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
+})
+
+/** The form that edits one message, reached from its own address. */
+async function editing(page: Page, m: Message) {
+  await page.goto(`/communication/${m.id}?edit=1`)
+  const f = page.getByRole('dialog', { name: 'Edit message' })
+  await expect(f).toBeVisible()
+  return f
+}
+
+const patch = async (page: Page, path: string, data: object) => {
+  const res = await page.request.patch(`/api/v1${path}`, { headers: WEB, data })
+  expect(res.ok(), `${path}: ${res.status()}`).toBe(true)
+}
+
+test('a typo corrected in a reply of the same minute leaves the order and the state', async ({
+  page,
+}) => {
+  const { lena } = await world(page)
+  const sent = await log(page, {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Parking',
+    occurredAt: '2026-10-07T10:00:10.500Z',
+    awaitingReply: true,
+    followUpOn: '2026-10-12',
+    parties: [{ type: 'person', id: lena.id, role: 'to' }],
+  })
+  const reply = await log(page, {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Re: Parkng',
+    occurredAt: '2026-10-07T10:00:40.250Z',
+    threadId: sent.threadId,
+    parties: [{ type: 'person', id: lena.id, role: 'from' }],
+  })
+  const f = await editing(page, reply)
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Re: Parking')
+  await f.getByRole('button', { name: /^Save/ }).click()
+  await expect(f).toHaveCount(0)
+  const { thread, messages } = await get<{
+    thread: { awaiting: unknown; yourTurn: boolean }
+    messages: { id: string; subject: string; occurredAt: string }[]
+  }>(page, `/communication/threads/${sent.threadId}`)
+  expect(messages.map((m) => [m.id, m.subject, m.occurredAt])).toEqual([
+    [sent.id, 'Parking', '2026-10-07T10:00:10.500Z'],
+    [reply.id, 'Re: Parking', '2026-10-07T10:00:40.250Z'],
+  ])
+  expect(thread.awaiting).toBeNull()
+})
+
+test('an edit keeps what another tab changed meanwhile, saved at once or taken up later', async ({
+  page,
+}) => {
+  const { portfolio } = await world(page)
+  const f = await editing(page, portfolio)
+  await patch(page, `/communication/${portfolio.id}`, { body: 'From the other tab.' })
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Portfolio, second look')
+  await f.getByRole('button', { name: /^Save/ }).click()
+  await expect(f).toHaveCount(0)
+  const now = () => get<{ subject: string; body: string }>(page, `/communication/${portfolio.id}`)
+  expect(await now()).toMatchObject({
+    subject: 'Portfolio, second look',
+    body: 'From the other tab.',
+  })
+
+  // Put away with Esc, then taken up again after a change elsewhere.
+  await editing(page, portfolio)
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Portfolio, third look')
+  await page.keyboard.press('Escape')
+  await expect(f).toHaveCount(0)
+  await patch(page, `/communication/${portfolio.id}`, { body: 'Changed again.' })
+  await editing(page, portfolio)
+  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Portfolio, third look')
+  await f.getByRole('button', { name: /^Save/ }).click()
+  await expect(f).toHaveCount(0)
+  expect(await now()).toMatchObject({ subject: 'Portfolio, third look', body: 'Changed again.' })
+})
+
+test('a received email from before roles is corrected without saying who it was from', async ({
+  page,
+}) => {
+  const { portfolio } = await world(page)
+  // As one recorded before roles were: with someone, no one in From.
+  await page.route(`**/api/v1/communication/threads/${portfolio.threadId}`, async (route) => {
+    const res = await route.fetch()
+    const thread = (await res.json()) as { messages: { parties: { role: string | null }[] }[] }
+    for (const m of thread.messages) for (const p of m.parties) p.role = null
+    await route.fulfill({ response: res, json: thread })
+  })
+  const f = await editing(page, portfolio)
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Portfolio reviewed')
+  const sent = page.waitForRequest((r) => r.method() === 'PATCH')
+  await f.getByRole('button', { name: /^Save/ }).click()
+  expect((await sent).postDataJSON()).toEqual({ subject: 'Portfolio reviewed' })
+  await expect(f).toHaveCount(0)
+})
+
+test('a link with a stray percent sign is shown as it is', async ({ page }) => {
+  const { lena } = await world(page)
+  const m = await log(page, {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Sale',
+    occurredAt: '2026-10-07T10:00:00Z',
+    parties: [{ type: 'person', id: lena.id, role: 'from' }],
+    attachments: ['https://x.example/100%-off', 'https://x.example/a%20b.pdf'],
+  })
+  await page.goto(`/communication/threads/${m.threadId}`)
+  const links = page.getByRole('list', { name: 'Attached' }).getByRole('link')
+  await expect(links).toHaveText(['100%-off', 'a b.pdf'])
+})
+
+test('a thread’s only message added elsewhere comes back with its thread’s name', async ({
+  page,
+}) => {
+  const { onsite, portfolio } = await world(page)
+  await patch(page, `/communication/threads/${portfolio.threadId}`, { title: 'Design chat' })
+  const threadOf = async () =>
+    (await get<{ threadId: string }>(page, `/communication/${portfolio.id}`)).threadId
+  await page.goto(`/communication/threads/${portfolio.threadId}`)
+  await page.getByRole('button', { name: 'More for Portfolio review' }).click()
+  await page.getByRole('menuitem', { name: /Add to another thread/ }).click()
+  await page.getByRole('combobox', { name: 'Find a thread' }).fill('Onsite')
+  await page.getByRole('option', { name: /Onsite dates/ }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Added to Onsite dates' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/communication/threads/${onsite[0]!.threadId}`))
+  expect(await threadOf()).toBe(onsite[0]!.threadId)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(threadOf).not.toBe(onsite[0]!.threadId)
+  await expect
+    .poll(async () => {
+      const at = await threadOf()
+      return (
+        await get<{ thread: { customTitle: string | null } }>(page, `/communication/threads/${at}`)
+      ).thread.customTitle
+    })
+    .toBe('Design chat')
+})
+
+test('a thread that fails to load is not said to be deleted, and its open form stays', async ({
+  page,
+}) => {
+  const { onsite } = await world(page)
+  const id = onsite[0]!.threadId
+  await page.goto(`/communication/threads/${id}`)
+  await page
+    .getByRole('button', { name: /^Reply/ })
+    .last()
+    .click()
+  const f = form(page)
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Half written')
+  const down = `**/api/v1/communication/threads/${id}`
+  let failed = 0
+  await page.route(down, (route) =>
+    route.request().method() === 'GET'
+      ? (failed++, route.fulfill({ status: 503, body: '' }))
+      : route.continue(),
+  )
+  await page.getByRole('button', { name: 'Rename the thread' }).click()
+  await page.getByRole('textbox', { name: 'Thread title' }).fill('Onsite, October')
+  await page.getByRole('textbox', { name: 'Thread title' }).press('Enter')
+  await expect.poll(() => failed).toBeGreaterThan(1)
+  await expect(page.locator('[data-deleted-notice]')).toHaveCount(0)
+  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Half written')
+
+  // Not loaded at all, it says so and can be tried again.
+  await f.getByRole('button', { name: 'Close' }).click()
+  await page.reload()
+  await expect(main(page)).toContainText('Couldn’t load the thread')
+  await expect(page.locator('[data-deleted-notice]')).toHaveCount(0)
+  await page.unroute(down)
+  await main(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Onsite, October' })).toBeVisible()
+
+  await page.goto('/communication/threads/0190a000-0000-7000-8000-000000000001')
+  await expect(page.locator('[data-deleted-notice]')).toBeVisible()
+})
+
+test('left while it was being logged, a message says it may be logged already', async ({
+  page,
+}) => {
+  await world(page)
+  await page.goto('/communication')
+  const start = () =>
+    main(page)
+      .getByRole('button', { name: /^Log a message/ })
+      .click()
+  await start()
+  const f = form(page)
+  await f.getByRole('combobox', { name: 'To' }).fill('Lena')
+  await page.getByRole('option', { name: /Lena Fischer/ }).click()
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Sent once')
+  const maybe = f.getByText('This may be logged already.')
+  await expect(maybe).toHaveCount(0)
+  // The server has it; the page goes before the answer comes.
+  let landed!: () => void
+  const logged = new Promise<void>((done) => (landed = done))
+  await page.route('**/api/v1/communication', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await route.fetch()
+    landed()
+  })
+  await f.getByRole('button', { name: /^Log message/ }).click()
+  await logged
+  await page.reload()
+  await expect(rows(page).filter({ hasText: 'Sent once' })).toHaveCount(1)
+  await start()
+  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Sent once')
+  await expect(maybe).toBeVisible()
+  // Let go of, the next one starts clean.
+  await f.getByRole('button', { name: 'Cancel' }).click()
+  await f.getByRole('button', { name: 'Discard changes' }).click()
+  await start()
+  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('')
+  await expect(maybe).toHaveCount(0)
 })

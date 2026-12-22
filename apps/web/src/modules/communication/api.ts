@@ -9,7 +9,7 @@ import {
   type ThreadListQuery,
   type UpdateCommunicationBody,
 } from '@ctws/contracts'
-import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import { hashKey, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { call, everyPage } from '../../platform/http/api'
 
 /** This module's query keys. Every one starts with `'communication'`, so `all` reaches each. */
@@ -69,7 +69,9 @@ export const threadsQuery = (query: ThreadListQuery, every = false, limit = 50) 
       )
       return { ...pages[0]!, threads: pages.flatMap((p) => p.threads) }
     },
-    placeholderData: keepPreviousData,
+    // More of the same list keeps the rows there are; other filters' rows are not this list's.
+    placeholderData: (rows, was) =>
+      was && hashKey([was.queryKey[2]]) === hashKey([query]) ? rows : undefined,
   })
 
 export const threadQuery = (id: CommunicationThreadId) =>
