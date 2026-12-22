@@ -6,6 +6,7 @@
 import type { ComponentProps, ComponentType } from 'react'
 import {
   Archive,
+  ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
   AtSign,
@@ -23,6 +24,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ChevronUp,
+  ChevronsUpDown,
   Circle,
   CircleAlert,
   CircleCheck,
@@ -56,6 +58,8 @@ import {
   Link,
   List,
   ListChecks,
+  ListEnd,
+  ListFilter,
   ListTree,
   Lock,
   LogOut,
@@ -68,6 +72,7 @@ import {
   Music,
   PanelLeftOpen,
   PanelRight,
+  Paperclip,
   Pencil,
   Phone,
   Pin,
@@ -82,6 +87,7 @@ import {
   Server,
   Share,
   SlidersHorizontal,
+  Split,
   SquareCheckBig,
   SquareKanban,
   StickyNote,
@@ -258,6 +264,19 @@ export const CHANNEL_ICON = {
 } as const satisfies Record<string, IconComponent>
 
 /** When a reminder comes: "3 days before". */
+/** Communication's filters and threads. */
+export const FilterIcon = ListFilter
+export const DirectionIcon = ArrowLeftRight
+export const AwaitingIcon = Hourglass
+/** A thread's next message; and "Your turn", when it is mine to write. */
+export const ReplyIcon = CornerUpLeft
+/** An email address that is no one in CTWS. */
+export const AddressIcon = AtSign
+export const FoldedIcon = ChevronsUpDown
+export const AddToThreadIcon = ListEnd
+export const MoveOutIcon = Split
+export const AttachmentIcon = Paperclip
+
 export const RemindIcon = Bell
 /** Waiting on another task that is not finished. */
 export const LockIcon = Lock

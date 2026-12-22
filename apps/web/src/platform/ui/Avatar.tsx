@@ -2,12 +2,13 @@ import { API_BASE } from '@ctws/contracts'
 import { useState } from 'react'
 import { KIND_ICON } from './icons'
 
-type Size = 16 | 20 | 24 | 32 | 40 | 56 | 72
+type Size = 16 | 20 | 24 | 28 | 32 | 40 | 56 | 72
 
 const BOX: Record<Size, string> = {
   16: 'size-4 text-initials',
   20: 'size-5 text-initials',
   24: 'size-6 text-initials',
+  28: 'size-7 text-initials',
   32: 'size-8 text-initials',
   40: 'size-10 text-ui font-medium',
   56: 'size-14 text-subject',

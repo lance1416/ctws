@@ -2,11 +2,15 @@ import {
   api,
   type CommunicationId,
   type CommunicationResponse,
+  type CommunicationThreadId,
   type CreateCommunicationBody,
+  type PersonId,
+  type ReplyBody,
+  type ThreadListQuery,
   type UpdateCommunicationBody,
 } from '@ctws/contracts'
-import { queryOptions } from '@tanstack/react-query'
-import { call } from '../../platform/http/api'
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
+import { call, everyPage } from '../../platform/http/api'
 
 /** This module's query keys. Every one starts with `'communication'`, so `all` reaches each. */
 export const communicationKeys = {
@@ -14,11 +18,12 @@ export const communicationKeys = {
   overview: ['communication', 'overview'] as const,
   awaiting: ['communication', 'awaiting'] as const,
   followUps: ['communication', 'followups'] as const,
-  recent: ['communication', 'recent'] as const,
+  threads: ['communication', 'threads'] as const,
+  thread: (id: string) => ['communication', 'thread', id] as const,
   one: (id: string) => ['communication', 'one', id] as const,
 }
 
-/** Every message awaiting a reply, and the organisations in touch lately. */
+/** The organisations in touch lately, for the overview's last block. */
 export const overviewQuery = () =>
   queryOptions({
     queryKey: communicationKeys.overview,
@@ -26,7 +31,7 @@ export const overviewQuery = () =>
       call(api.communication.overview, { query: { view: 'overview' } }, { signal }),
   })
 
-/** The sidebar's Awaiting reply: every one still waiting, the soonest follow-up first. */
+/** The last message of every thread that waits, the soonest follow-up first. */
 export const awaitingQuery = () =>
   queryOptions({
     queryKey: communicationKeys.awaiting,
@@ -44,12 +49,79 @@ export const followUpsQuery = () =>
         .awaiting,
   })
 
-/** The newest exchanges, the sidebar's Recent: the first page is plenty. */
-export const recentQuery = () =>
+/**
+ * The threads the filters leave, newest first: the first `limit`, or every one. A change of
+ * filters keeps the rows on show until the new ones come, so the page does not blink.
+ */
+export const threadsQuery = (query: ThreadListQuery, every = false, limit = 50) =>
   queryOptions({
-    queryKey: communicationKeys.recent,
+    queryKey: [...communicationKeys.threads, query, every ? 'every' : limit] as const,
+    queryFn: async ({ signal }) => {
+      if (!every) return call(api.communication.threads, { query: { ...query, limit } }, { signal })
+      const pages = await everyPage(
+        (cursor) =>
+          call(
+            api.communication.threads,
+            { query: { ...query, ...(cursor ? { cursor } : {}) } },
+            { signal },
+          ),
+        signal,
+      )
+      return { ...pages[0]!, threads: pages.flatMap((p) => p.threads) }
+    },
+    placeholderData: keepPreviousData,
+  })
+
+export const threadQuery = (id: CommunicationThreadId) =>
+  queryOptions({
+    queryKey: communicationKeys.thread(id),
+    queryFn: ({ signal }) => call(api.communication.thread, { params: { id } }, { signal }),
+  })
+
+/** Everyone on a thread, with how many, for the With filter. */
+export const partiesQuery = (q: string) =>
+  queryOptions({
+    queryKey: ['communication', 'parties', q] as const,
     queryFn: async ({ signal }) =>
-      (await call(api.communication.list, { query: {} }, { signal })).communications,
+      (await call(api.communication.parties, { query: q ? { q } : {} }, { signal })).parties,
+    placeholderData: keepPreviousData,
+  })
+
+/** "Add to «…»?": a thread with one of these parties and the same subject, if there is one. */
+export const suggestionQuery = (subject: string, parties: readonly string[]) =>
+  queryOptions({
+    queryKey: ['communication', 'suggestion', subject, parties] as const,
+    queryFn: async ({ signal }) =>
+      (
+        await call(
+          api.communication.suggestThread,
+          { query: { subject, parties: parties.join(',') } },
+          { signal },
+        )
+      ).thread,
+    enabled: subject.trim() !== '' && parties.length > 0,
+  })
+
+/** Where one message could be added: threads with its people first. */
+export const choicesQuery = (messageId: CommunicationId, q: string) =>
+  queryOptions({
+    queryKey: ['communication', 'choices', messageId, q] as const,
+    queryFn: ({ signal }) =>
+      call(
+        api.communication.threadChoices,
+        { query: { messageId, ...(q ? { q } : {}) } },
+        { signal },
+      ),
+    placeholderData: keepPreviousData,
+  })
+
+/** The person whose email this is, if anyone's. */
+export const addressPersonQuery = (address: string) =>
+  queryOptions({
+    queryKey: ['communication', 'address', address.toLowerCase()] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.communication.addressPerson, { query: { address } }, { signal })).person,
+    staleTime: 60_000,
   })
 
 export const messageQuery = (id: CommunicationId) =>
@@ -69,15 +141,18 @@ export function patchMessage(
   return call(api.communication.update, { params: { id }, body })
 }
 
-/** "Log the reply": a received message from the same parties, closing the wait. */
-export function logReply(
-  id: CommunicationId,
-  body: Pick<
-    CreateCommunicationBody,
-    'channel' | 'occurredAt' | 'subject' | 'body' | 'attachments'
-  >,
-): Promise<CommunicationResponse> {
+/** The next message of a thread, answering this one. */
+export function logReply(id: CommunicationId, body: ReplyBody): Promise<CommunicationResponse> {
   return call(api.communication.reply, { params: { id }, body })
+}
+
+export function renameThread(id: CommunicationThreadId, title: string | null) {
+  return call(api.communication.renameThread, { params: { id }, body: { title } })
+}
+
+/** Every record with this address becomes this person. */
+export function assignAddress(address: string, personId: PersonId) {
+  return call(api.communication.assignAddress, { body: { address, personId } })
 }
 
 export function deleteMessage(id: CommunicationId): Promise<void> {
