@@ -104,9 +104,10 @@ test('filters live in the address, and narrow the list to the threads they say',
   // A refresh keeps them; one more narrows further.
   await page.reload()
   await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
-  await page.goto(`/communication?with=person:${lena.id}&direction=received`)
-  await expect(rows(page).filter({ hasText: 'Onsite dates' })).toHaveCount(0)
-  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
+  // The rows there first, so that none is not said of a list still loading.
+  await page.goto(`/communication?with=person:${lena.id}&direction=sent`)
+  await expect(rows(page).filter({ hasText: 'Onsite dates' })).toHaveCount(1)
+  await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(0)
 
   await page.goto(`/communication?with=person:${lena.id}&channel=call`)
   await expect(main(page)).toContainText('No threads with Lena Fischer')
