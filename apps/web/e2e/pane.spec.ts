@@ -97,6 +97,71 @@ test('a rename that fails goes back, and Retry sends it', async ({ page }) => {
   await expect.poll(async () => (await serverTask(page, pid, id)).title).toBe('Pick two movers')
 })
 
+for (const [how, leave] of Object.entries(LEAVINGS)) {
+  test(`a page ${how} with a title still being typed keeps it`, async ({ page }) => {
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'P')
+    await makeTask(page, pid, 'Pick a mover')
+    await openTaskPane(page, pid, 'Pick a mover')
+    await paneOf(page).getByRole('textbox', { name: 'Title' }).fill('Pick two movers')
+    const { request } = page.context()
+    await leave(page)
+    await expect
+      .poll(async () => {
+        const all = (await (await request.get(`/api/v1/tasks?projectId=${pid}`)).json()) as {
+          tasks: { title: string }[]
+        }
+        return all.tasks.map((t) => t.title)
+      })
+      .toEqual(['Pick two movers'])
+  })
+}
+
+test('a title typed offline outlives its pane, and is saved once back online', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover')
+  await openTaskPane(page, pid, 'Pick a mover')
+  const title = paneOf(page).getByRole('textbox', { name: 'Title' })
+  await page.context().setOffline(true)
+  await title.fill('Pick two movers')
+  await paneOf(page).getByRole('button', { name: 'Close' }).click()
+  await expect(paneOf(page)).toHaveCount(0)
+  await expect(foot(page)).toContainText('Offline. Nothing can be saved')
+  // Opened again, it is there; changed again, the last one counts.
+  await openRow(page, 'Pick a mover')
+  await expect(title).toHaveValue('Pick two movers')
+  await title.fill('Pick three movers')
+  await title.press('Enter')
+  await expect(title).toHaveValue('Pick three movers')
+  await page.context().setOffline(false)
+  await expect.poll(async () => (await serverTask(page, pid, id)).title).toBe('Pick three movers')
+  await expect(title).toHaveValue('Pick three movers')
+  await expect(page.locator('[data-row-title]')).toHaveText('Pick three movers')
+})
+
+test('a title typed offline and put back to what it was leaves nothing to save', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover')
+  await openTaskPane(page, pid, 'Pick a mover')
+  const title = paneOf(page).getByRole('textbox', { name: 'Title' })
+  await page.context().setOffline(true)
+  await title.fill('Pick two movers')
+  await paneOf(page).getByRole('button', { name: 'Close' }).click()
+  await openRow(page, 'Pick a mover')
+  await title.fill('Pick a mover')
+  await title.press('Enter')
+  const writes = writesTo(page)
+  await page.context().setOffline(false)
+  // Any change after it: had the title been sent, it would be before this.
+  await setDetailStatus(page, 'In progress')
+  expect(writes).toEqual([{ status: 'in_progress' }])
+  expect((await serverTask(page, pid, id)).title).toBe('Pick a mover')
+})
+
 // -------------------------------------------------------------------------------- the status
 
 test('the status is the same menu in the row and in the pane, and each writes at once', async ({

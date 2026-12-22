@@ -1,22 +1,10 @@
-import type { NoteId, TaskId, TaskResponse } from '@ctws/contracts'
+import type { TaskResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
-import { ApiError } from '../../../platform/http/api'
-import { type DraftState, savingWords, type Written } from '../../../platform/notes/noteDrafts'
+import { type DraftState, savingWords } from '../../../platform/notes/noteDrafts'
 import { useNoteDraft, useNoteDrafts, written } from '../../../shell/notes'
-import { patchTask, taskKeys } from '../api'
-
-/** A task's id where the notes being written are held: an id is one thing's alone, of any kind. */
-export const draftId = (id: TaskId) => id as string as NoteId
-
-/** A task as something written: its notes are the body, and it has no title there. */
-const asWritten = (task: TaskResponse): Written & { task: TaskResponse } => ({
-  id: draftId(task.id),
-  title: null,
-  body: task.notes ?? '',
-  updatedAt: task.updatedAt,
-  task,
-})
+import { taskKeys } from '../api'
+import { asNotes, saveWritten } from './taskDrafts'
 
 /**
  * A task's notes as they are written, held and saved with every other note: one save at a time, the
@@ -31,23 +19,17 @@ export function useTaskNotes(task: TaskResponse): {
 } {
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
-  const [draft, state] = useNoteDraft(asWritten(task), `task:${task.id}`, {
+  const [draft, state] = useNoteDraft(asNotes(task), `task:${task.id}`, {
     patch: ({ body = '' }, how) =>
-      written(qc, ['task'], async () => {
-        try {
-          // Blank notes are none.
-          return asWritten(await patchTask(task.id, { notes: body.trim() ? body : null }, how))
-        } catch (e) {
-          // Deleted, as with the task it was under: there is nothing left to write them to.
-          if (e instanceof ApiError && e.status === 404) drafts.deleted(draftId(task.id))
-          throw e
-        }
-      }),
+      written(qc, ['task'], async () =>
+        // Blank notes are none.
+        asNotes(await saveWritten(drafts, task.id, { notes: body.trim() ? body : null }, how)),
+      ),
     saved: ({ task: saved }) => qc.setQueryData(taskKeys.one(saved.id), saved),
   })
   // Changed elsewhere (a mention renamed, another tab), and read again here.
   useEffect(() => {
-    drafts.reread(draft, asWritten(task))
+    drafts.reread(draft, asNotes(task))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as the task is read again only.
   }, [task.notes, task.updatedAt])
   const { body } = state.text

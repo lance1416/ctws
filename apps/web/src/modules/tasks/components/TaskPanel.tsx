@@ -154,7 +154,7 @@ export function TaskPanel({
             )}
           </span>
           <TaskTitle
-            title={task.title}
+            task={task}
             settled={isFinished(task.status)}
             onRename={(title) => actions.patch(task.id, { title })}
           />

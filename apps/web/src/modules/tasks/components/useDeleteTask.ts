@@ -6,7 +6,7 @@ import { useForgetRecent } from '../../../shell/search'
 import { deleteTask, projectTasksQuery, taskKeys } from '../api'
 import { repeatName } from '../logic/repeat'
 import { WRITE_AWAITS } from '../api'
-import { draftId } from './useTaskNotes'
+import { forgetTask } from './taskDrafts'
 
 const lower = (said: string) => said.charAt(0).toLowerCase() + said.slice(1)
 
@@ -52,7 +52,7 @@ export function useDeleteTask(
     },
     onSuccess: () => {
       forget('task', task.id)
-      drafts.deleted(draftId(task.id))
+      forgetTask(drafts, task.id)
       onDeleted?.()
     },
   })
