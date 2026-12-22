@@ -34,6 +34,11 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...base, WEB_DIST: '/app/apps/web/dist' }).webDist).toBe('/app/apps/web/dist')
   })
 
+  it('fetches no link cards unless asked to', () => {
+    expect(parseEnv(base).linkCards).toBe(false)
+    expect(parseEnv({ ...base, LINK_CARDS: 'true' }).linkCards).toBe(true)
+  })
+
   it('defaults to secure cookies and accepts COOKIE_SECURE=false', () => {
     expect(parseEnv(base).cookieSecure).toBe(true)
     expect(parseEnv({ ...base, COOKIE_SECURE: 'false' }).cookieSecure).toBe(false)

@@ -17,6 +17,9 @@ const raw = z.object({
   // Sign-in requests per minute for the whole instance.
   AUTH_CEILING: z.coerce.number().int().positive().default(600),
   COOKIE_SECURE: envFlag(true),
+  // Whether the page, icon and picture of each resource's link are fetched for its card. Off while
+  // no page shows the cards: an upgrade would ask every site already linked to.
+  LINK_CARDS: envFlag(false),
   // Built web app to serve (apps/web/dist). Unset or missing: the API serves no frontend.
   WEB_DIST: z.string().optional(),
   // Where this deploy is reached, `https://ctws.example.com`: the page's share tags name it in
@@ -45,6 +48,7 @@ export type Env = {
   authRateLimitMax: number
   authCeiling: number
   cookieSecure: boolean
+  linkCards: boolean
   webDist: string | undefined
   /** The deploy's own origin, without a path or a trailing slash; unset leaves the share tags out. */
   publicOrigin: string | undefined
@@ -95,6 +99,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     authRateLimitMax: parsed.AUTH_RATE_LIMIT_MAX,
     authCeiling: parsed.AUTH_CEILING,
     cookieSecure: parsed.COOKIE_SECURE,
+    linkCards: parsed.LINK_CARDS,
     webDist: parsed.WEB_DIST || undefined,
     publicOrigin: originOf(parsed.PUBLIC_ORIGIN),
     backupsDir: parsed.BACKUPS_DIR || undefined,

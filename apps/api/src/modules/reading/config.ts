@@ -3,7 +3,7 @@ import { envFlag } from '../../platform/config'
 import type { EnvSource } from '../../shell/module'
 
 const raw = z.object({
-  // Whether a pasted link's own title is fetched: the API's only outbound request. Off, a link
+  // Whether a pasted link's own title is fetched. Off, nothing outside is asked at all, and a link
   // shows its host and path.
   READING_UNFURL: envFlag(true),
 })

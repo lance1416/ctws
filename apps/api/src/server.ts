@@ -17,8 +17,8 @@ const app = await buildApp({
   db,
   modules: apiModules(process.env),
   storage: storage ? s3Store(storage) : null,
-  // Link cards are fetched under the same switch as a reading link's title.
-  previews: readingConfig(process.env).unfurl ? outsidePreviewer() : null,
+  // READING_UNFURL off stops these too: it is the switch for every request to the outside.
+  previews: env.linkCards && readingConfig(process.env).unfurl ? outsidePreviewer() : null,
 })
 
 // The move to the new layout runs once per workspace, after the schema migrations (the image's
