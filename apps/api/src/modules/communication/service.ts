@@ -16,6 +16,7 @@ import { addDays, dayIn } from '@ctws/core'
 import { asc, eq } from 'drizzle-orm'
 import type { Db, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import { lockMessages } from '../../platform/db/locks'
 import { DomainError } from '../../platform/errors'
 import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
@@ -178,6 +179,7 @@ export async function createCommunication(
   body: CreateCommunicationBody,
 ): Promise<CommunicationRow> {
   return db.transaction(async (tx) => {
+    await lockMessages(tx, ctx.workspaceId)
     await assertPartiesVisible(registry, tx, ctx, body.parties)
     if (body.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [body.projectId])
     if (body.threadId) await lockThread(tx, ctx.workspaceId, body.threadId)
@@ -199,6 +201,7 @@ export async function replyTo(
   body: ReplyBody,
 ): Promise<CommunicationRow> {
   return db.transaction(async (tx) => {
+    await lockMessages(tx, ctx.workspaceId)
     const answered = await lockCommunication(tx, ctx.workspaceId, id)
     await lockThread(tx, ctx.workspaceId, answered.threadId)
     const direction = body.direction ?? (answered.direction === 'sent' ? 'received' : 'sent')
@@ -260,6 +263,7 @@ export async function updateCommunication(
   asked: UpdateCommunicationBody,
 ): Promise<CommunicationRow> {
   return db.transaction(async (tx) => {
+    await lockMessages(tx, ctx.workspaceId)
     const row = await lockCommunication(tx, ctx.workspaceId, id)
     const patch = await changesOnly(tx, ctx, row, asked)
     if (patch.parties) await assertPartiesVisible(registry, tx, ctx, patch.parties)
@@ -302,9 +306,18 @@ export async function updateCommunication(
     if (!parties && set.channel && channel !== 'email') {
       parties = (await partiesOf(tx, id)).map((p) => ({ ...p, role: null }))
     }
-    // A change to something else never trips over a message recorded before roles were.
+    // A change that sends no parties, and leaves the message what it was, never trips over one
+    // recorded before roles were: only where you stood on it is judged.
     if (parties || set.direction || set.channel || patch.meAs !== undefined) {
-      assertRoles({ direction, channel, meAs, parties: parties ?? (await partiesOf(tx, id)) })
+      const problem = partyProblem({
+        direction,
+        channel,
+        meAs,
+        parties: parties ?? (await partiesOf(tx, id)),
+      })
+      if (problem && (problem.path === 'meAs' || parties || set.direction || set.channel)) {
+        throw new DomainError('unprocessable', { detail: problem.message })
+      }
     }
 
     const awaiting = direction === 'sent' && (patch.awaitingReply ?? row.awaitingReply)
@@ -369,6 +382,7 @@ export async function renameThread(
   title: string | null,
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockMessages(tx, ctx.workspaceId)
     await lockThread(tx, ctx.workspaceId, id)
     await tx
       .update(communicationThreads)
@@ -380,6 +394,7 @@ export async function renameThread(
 /** Deletes a message outright, and its thread with the last one. */
 export async function deleteCommunication(db: Db, ctx: Actor, id: CommunicationId): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockMessages(tx, ctx.workspaceId)
     const row = await lockCommunication(tx, ctx.workspaceId, id)
     await lockThread(tx, ctx.workspaceId, row.threadId)
     await bury(tx, ctx, [

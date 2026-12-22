@@ -10,6 +10,7 @@ import {
   type ProjectId,
   type ThreadRow,
   type WorkspaceId,
+  YOUR_TURN_DAYS,
 } from '@ctws/contracts'
 import { addDays, dayIn } from '@ctws/core'
 import { asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
@@ -210,7 +211,9 @@ export function threadRow(
           ...waitingOn(last, say.now, say.timezone),
         }
       : null,
-    yourTurn: last.direction === 'received',
+    yourTurn:
+      last.direction === 'received' &&
+      waitingOn(last, say.now, say.timezone).waitingDays <= YOUR_TURN_DAYS,
     partyRole: standingIn(thread.roles),
   }
 }

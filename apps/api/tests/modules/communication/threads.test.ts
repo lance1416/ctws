@@ -70,6 +70,33 @@ describe('a row', () => {
   })
 })
 
+describe('"Your turn"', () => {
+  // It is 2026-10-22 for each account below: the 8th is 14 days before, the 7th 15.
+  it.each([
+    ['Europe/London', at(8), true],
+    ['Europe/London', at(7), false],
+    // 00:30 on the 8th in London, still the 7th in UTC.
+    ['Europe/London', '2026-10-07T23:30:00.000Z', true],
+    // 22:00 on the 7th in Los Angeles, already the 8th in UTC.
+    ['America/Los_Angeles', '2026-10-08T05:00:00.000Z', false],
+  ])('in %s, after a message received at %s, shows: %s', async (zone, occurredAt, shows) => {
+    const { ctx, sarah } = await setup(cleanups)
+    await ctx.db.execute(sql`update users set timezone = ${zone}`)
+    const message = await say(ctx, {
+      direction: 'received',
+      parties: [person(sarah, 'from')],
+      occurredAt,
+    })
+    // The list, the same list on a person's page, and the thread itself.
+    const rows = [
+      (await threads(ctx)).threads[0]!,
+      (await threads(ctx, `with=person:${sarah.id}`)).threads[0]!,
+      (await thread(ctx, message.threadId)).thread,
+    ]
+    expect(rows.map((r) => r.yourTurn)).toEqual([shows, shows, shows])
+  })
+})
+
 describe('the filters', () => {
   async function three() {
     const made = await setup(cleanups)

@@ -12,6 +12,7 @@ import {
 } from '@ctws/contracts'
 import { displayName, type NameParts, sortKey, splitName } from '@ctws/core'
 import { newId } from '../../platform/db/ids'
+import { lockMessages } from '../../platform/db/locks'
 import { eq, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import type { Db, Tx } from '../../platform/db/client'
@@ -314,6 +315,7 @@ export async function replaceRoles(
 export async function deletePerson(db: Db, ctx: Actor, id: PersonId): Promise<void> {
   const { workspaceId } = ctx
   await db.transaction(async (tx) => {
+    await lockMessages(tx, workspaceId)
     const current = await lockPerson(tx, workspaceId, id)
     await bury(tx, ctx, [{ type: 'person', id, title: current.name }])
     // Their photo goes with them, at the next sweep: a deleted person is not put back.

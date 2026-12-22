@@ -10,6 +10,7 @@ import {
 import { desc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db, Queryable } from '../../platform/db/client'
+import { lockMessages } from '../../platform/db/locks'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped, within, type Actor } from '../../platform/db/scope'
 import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
@@ -284,6 +285,7 @@ export async function assignAddress(
   personId: PersonId,
 ): Promise<number> {
   return db.transaction(async (tx) => {
+    await lockMessages(tx, ctx.workspaceId)
     const person = registry.of('person')
     const found = await person.rows(tx, ctx.workspaceId, { ids: [personId], limit: 1 })
     if (found.length === 0) throw new DomainError('not-found', { detail: 'person not found' })

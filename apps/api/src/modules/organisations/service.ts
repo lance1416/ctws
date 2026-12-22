@@ -10,6 +10,7 @@ import {
 import { eq, inArray, sql, type SQL } from 'drizzle-orm'
 import type { Db, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import { lockMessages } from '../../platform/db/locks'
 import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
@@ -85,6 +86,7 @@ export async function updateOrganisation(
 /** Deletes an organisation for good: a tombstone; the roles at it go with it. */
 export async function deleteOrganisation(db: Db, ctx: Actor, id: OrganisationId): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockMessages(tx, ctx.workspaceId)
     const row = await lockOrganisation(tx, ctx.workspaceId, id)
     await bury(tx, ctx, [{ type: 'organisation', id, title: row.name }])
     await tx.execute(
@@ -112,6 +114,7 @@ export async function mergeOrganisation(
 ): Promise<Organisation> {
   if (id === into) throw new MergeIntoItself()
   return db.transaction(async (tx) => {
+    await lockMessages(tx, ctx.workspaceId)
     const gone = await lockOrganisation(tx, ctx.workspaceId, id)
     const kept = await lockOrganisation(tx, ctx.workspaceId, into)
     await tx

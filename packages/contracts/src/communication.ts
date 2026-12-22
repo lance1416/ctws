@@ -47,6 +47,9 @@ export const FOLLOW_UP_DAYS = 5
 /** Sent this long ago with no reply and no follow-up set: "No reply, N days". */
 export const NO_REPLY_AFTER_DAYS = 7
 
+/** How long a message received stays "Your turn": this many calendar days after its own. */
+export const YOUR_TURN_DAYS = 14
+
 export const emailAddress = z
   .string()
   .trim()
@@ -341,7 +344,7 @@ const threadRow = z.object({
   awaiting: z
     .object({ messageId: communicationId, followUpOn: calendarDate.nullable(), ...waiting })
     .nullable(),
-  /** The last message came in and nothing has gone back. */
+  /** The last message came in, nothing has gone back, and it is at most `YOUR_TURN_DAYS` old. */
   yourTurn: z.boolean(),
   /**
    * With a `with` filter, where that party stood the last time they were on the thread, and

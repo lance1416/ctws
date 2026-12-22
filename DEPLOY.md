@@ -137,6 +137,10 @@ Automatic. The container runs `node dist/platform/db/migrate.js` and then starts
 or a fresh volume is migrated before the API listens. If migrations fail the container exits
 and restarts; check `docker compose -f compose.prod.yaml logs api`.
 
+A failed upgrade changes nothing: all the migrations still to run share one transaction. The last
+lines of the log say what failed and, where there are any, which records. Set `IMAGE` back to the
+previous tag and deploy again.
+
 ## 4. Cloudflare Tunnel
 
 Postgres publishes no port. The API's published address comes from `API_BIND`, which defaults to
@@ -197,3 +201,33 @@ layer, and the app must stay safe if the tunnel is ever bypassed.
 Set `IMAGE` in `.env` to the previous tag and run the deploy command again. Migrations are
 forward-only: a rollback does not undo schema changes, so only roll back across releases
 without a migration, or restore a database backup.
+
+### 0.33.0: dump the database before you upgrade
+
+After the upgrade to 0.33.0, version 0.32 cannot serve Communication on that database, nor the
+history on a person's, organisation's or project's page: those requests fail. Only restoring a
+dump made before the upgrade brings them back, and what was written after the dump is lost.
+
+Before you change `IMAGE`, stop the api, so that nothing is written after the dump, and make it:
+
+```sh
+docker compose -f compose.prod.yaml stop api
+docker compose -f compose.prod.yaml exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > ctws-before-0.33.dump
+```
+
+Then deploy (section 2). To go back, set `IMAGE` to the old tag, replace the database with the
+dump, and deploy again:
+
+```sh
+docker compose -f compose.prod.yaml stop api
+docker compose -f compose.prod.yaml exec -T postgres sh -c 'dropdb --force -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB" && pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exit-on-error' < ctws-before-0.33.dump
+docker compose -f compose.prod.yaml up -d
+```
+
+Without a dump of your own: each deploy command also writes one to the `backups` volume before
+the new api starts, named by its time (UTC). Take the last one from before the upgrade:
+
+```sh
+docker compose -f compose.prod.yaml run --rm -T --no-deps backup ls /backups
+docker compose -f compose.prod.yaml run --rm -T --no-deps backup cat /backups/<name> > ctws-before-0.33.dump
+```

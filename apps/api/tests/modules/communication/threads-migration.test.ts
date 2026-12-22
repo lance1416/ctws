@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { join } from 'node:path'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { migratedTo } from '../../helpers/db'
@@ -183,16 +185,26 @@ describe('messages move into threads', () => {
     expect(await countOf(old.db, 'communications where me_as is not null')).toBe(0)
   })
 
-  it('rolls everything back when its own check fails', async () => {
+  it('rolls everything back when its own check fails, and ends the log saying so', async () => {
     const old = await before()
     await old.add(100, { people: [LENA] })
     // Two messages that answer each other have no first one: no thread can be made for them.
     await old.add(110, { replyTo: 111 })
     await old.add(111, { replyTo: 110 })
 
-    await expect(old.migrateRest()).rejects.toMatchObject({
-      cause: { message: 'communication threads: a message has no thread' },
+    // The script the image runs before it starts the server.
+    const run = spawnSync(process.execPath, ['--import', 'tsx', 'src/platform/db/migrate.ts'], {
+      cwd: join(import.meta.dirname, '../../..'),
+      env: { ...process.env, DATABASE_URL: old.connectionString },
+      encoding: 'utf8',
     })
+    expect(run.status).toBe(1)
+    expect(run.stderr.trimEnd().split('\n').slice(-4)).toEqual([
+      'The database upgrade stopped. Nothing was changed.',
+      'What failed: communication threads: a message has no thread',
+      `Records: communications, at most 20 shown: ${id(110)}, ${id(111)}`,
+      'The version you ran before still works on this database: set IMAGE back to it and deploy again.',
+    ])
 
     const columns = await old.rows<{ column_name: string }>(sql`
       select column_name from information_schema.columns
