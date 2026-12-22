@@ -24,12 +24,12 @@ import { BUTTON, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyl
 import { DetailPane } from '../../../platform/ui/DetailPane'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
 import {
+  AddToThreadIcon,
   CloseIcon,
   DoneIcon,
   KIND_ICON,
   LinkIcon,
   NewIcon,
-  ReceivedIcon,
   ReplyIcon,
   SentIcon,
 } from '../../../platform/ui/icons'
@@ -41,6 +41,7 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DayField, DayPickButton } from '../../../shell/dates'
 import { ProjectPicker } from '../../../shell/projects'
 import { MarkdownField } from '../../../shell/links'
+import { LAYER } from '../../../platform/ui/layers'
 import { usePhone } from '../../../platform/ui/phone'
 import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery } from '../api'
 import { CHANNEL_NAME } from '../logic/filters'
@@ -183,13 +184,12 @@ export function LogMessage({
           ? undefined
           : (fromDayTimeInput(draft.when, zone) ?? undefined)
       const waits = draft.direction === 'sent' && draft.awaiting
-      const email = draft.channel === 'email'
       const body = {
         direction: draft.direction,
         channel: draft.channel,
         ...(occurredAt ? { occurredAt } : {}),
         parties: draft.parties.map(toBody),
-        meAs: email && draft.direction === 'received' && draft.meAs !== 'to' ? draft.meAs : null,
+        meAs: sentMeAs(draft),
         subject: text(draft.subject),
         body: text(draft.body),
         attachments: draft.attachments,
@@ -232,7 +232,7 @@ export function LogMessage({
           ? 'Say who it was to.'
           : 'Say who it was with.'
       : (() => {
-          const p = partyProblem(d)
+          const p = partyProblem({ ...d, meAs: sentMeAs(d) })
           return p ? sentence(p.message) : null
         })()
   const send = () => {
@@ -259,7 +259,7 @@ export function LogMessage({
   const waits = d.direction === 'sent' && d.awaiting
 
   return (
-    <DetailPane label={title} onClose={close}>
+    <Frame phone={phone} label={title} onClose={close}>
       <form
         noValidate
         aria-label={title}
@@ -274,7 +274,7 @@ export function LogMessage({
         }}
         className="flex min-h-full flex-col gap-4"
       >
-        <div className="flex items-center gap-2">
+        <div data-form-head className="flex items-center gap-2">
           <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication">
             <KIND_ICON.communication size={14} aria-hidden="true" />
           </span>
@@ -320,8 +320,8 @@ export function LogMessage({
             current={d.direction}
             onPick={(id) => setWay({ direction: id as Direction })}
             segments={[
-              { id: 'sent', label: 'Sent', icon: SentIcon },
-              { id: 'received', label: 'Received', icon: ReceivedIcon },
+              { id: 'sent', label: 'Sent' },
+              { id: 'received', label: 'Received' },
             ]}
           />
           <Segmented
@@ -362,7 +362,8 @@ export function LogMessage({
             className={field}
           />
           {suggestion && (
-            <div className="mt-1 flex flex-wrap items-center gap-2 rounded-control bg-meeting-bg px-3 py-2 text-meta text-meeting-t">
+            <div className="mt-1 flex items-center gap-2 rounded-control bg-meeting-bg px-3 py-2 text-ui text-ink">
+              <AddToThreadIcon size={14} aria-hidden="true" className="shrink-0 text-meeting" />
               <span className="min-w-0 flex-1">
                 Add to «{suggestion.title}»? Same subject, with {suggestion.with}.
               </span>
@@ -376,35 +377,47 @@ export function LogMessage({
               <button
                 type="button"
                 onClick={() => set({ notNow: d.subject.trim() })}
-                className={BUTTON.quiet}
+                className={BUTTON.small}
               >
                 Not now
               </button>
             </div>
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className={label}>When</span>
-          <div className="flex max-w-72 items-center gap-1.5">
-            <DayField
-              label="When, day"
-              value={d.when.slice(0, 10)}
-              today={today}
-              clearable={false}
-              className="min-w-0 flex-1"
-              onChange={(day) => day && set({ when: `${day}T${d.when.slice(11, 16)}` })}
-            />
-            <input
-              aria-label="When, time"
-              type="time"
-              value={d.when.slice(11, 16)}
-              onChange={(e) =>
-                e.target.value && set({ when: `${d.when.slice(0, 10)}T${e.target.value}` })
-              }
-              className={`${boxed} w-22 shrink-0`}
-            />
+        <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-3 max-lg:grid-cols-1">
+          <Field label="Project">
+            <div className={`${boxed} flex items-center px-2`}>
+              <ProjectPicker
+                value={d.projectId}
+                onPick={(projectId) => set({ projectId })}
+                none="No project"
+              />
+            </div>
+          </Field>
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className={label}>When</span>
+            <div className="flex items-center gap-1.5">
+              <DayField
+                label="When, day"
+                value={d.when.slice(0, 10)}
+                today={today}
+                clearable={false}
+                className="min-w-0 flex-1"
+                onChange={(day) => day && set({ when: `${day}T${d.when.slice(11, 16)}` })}
+              />
+              <input
+                aria-label="When, time"
+                type="time"
+                value={d.when.slice(11, 16)}
+                onChange={(e) =>
+                  e.target.value && set({ when: `${d.when.slice(0, 10)}T${e.target.value}` })
+                }
+                className={`${boxed} w-22 shrink-0 max-lg:w-28`}
+              />
+            </div>
           </div>
         </div>
+
         <div className="flex flex-col gap-1">
           <label htmlFor={`${ids}-body`} className={label}>
             What was said
@@ -475,16 +488,6 @@ export function LogMessage({
           </div>
         </Field>
 
-        <Field label="Project">
-          <div className={`${boxed} flex items-center px-2`}>
-            <ProjectPicker
-              value={d.projectId}
-              onPick={(projectId) => set({ projectId })}
-              none="No project"
-            />
-          </div>
-        </Field>
-
         {d.direction === 'sent' && (
           <div className="flex items-start gap-3 rounded-container bg-communication-bg px-3.5 py-3">
             <input
@@ -529,17 +532,57 @@ export function LogMessage({
         )}
 
         <div className="mt-auto flex items-center justify-end gap-2 border-t border-line pt-3 max-lg:hidden">
-          <button type="button" onClick={cancel} className={BUTTON.quiet}>
+          <button type="button" onClick={cancel} className={BUTTON.secondary}>
             Cancel
           </button>
           <button type="submit" disabled={save.isPending} className={BUTTON.primary}>
-            <DoneIcon size={16} aria-hidden="true" />
+            {what.kind === 'edit' ? (
+              <DoneIcon size={16} aria-hidden="true" />
+            ) : (
+              <SentIcon size={16} aria-hidden="true" />
+            )}
             {what.kind === 'edit' ? 'Save' : 'Log message'}
             <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
           </button>
         </div>
       </form>
-    </DetailPane>
+    </Frame>
+  )
+}
+
+/** Where you were on it, as it is sent: only a received email says, and To is the default. */
+const sentMeAs = (d: { direction: Direction; channel: Channel; meAs: MeAs }): MeAs | null =>
+  d.channel === 'email' && d.direction === 'received' && d.meAs !== 'to' ? d.meAs : null
+
+/**
+ * Beside the page on a desk; on a phone, the whole screen under its Cancel and Log bar, the tab bar
+ * and the page's own bars standing down.
+ */
+function Frame({
+  phone,
+  label: name,
+  onClose,
+  children,
+}: {
+  phone: boolean
+  label: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  if (!phone)
+    return (
+      <DetailPane label={name} onClose={onClose}>
+        {children}
+      </DetailPane>
+    )
+  return (
+    <div
+      role="dialog"
+      aria-label={name}
+      className={`fixed inset-0 ${LAYER.pane} overflow-y-auto bg-ground px-4 pt-[calc(4.5rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))]`}
+    >
+      {children}
+    </div>
   )
 }
 

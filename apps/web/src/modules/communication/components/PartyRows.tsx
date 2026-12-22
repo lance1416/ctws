@@ -1,18 +1,32 @@
-import type { Channel, Direction, MeAs, PartyRole, PersonResponse } from '@ctws/contracts'
+import {
+  MAX_CHANNELS,
+  type Channel,
+  type Direction,
+  type MeAs,
+  type PartyRole,
+  type PersonResponse,
+} from '@ctws/contracts'
 import { avatarInitials } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
-import { problemText } from '../../../platform/http/api'
+import { Fragment, useId, useRef, useState } from 'react'
+import { ApiError, problemText } from '../../../platform/http/api'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { field } from '../../../platform/ui/formStyles'
-import { AddressIcon, CloseIcon, NewIcon, OnePersonIcon } from '../../../platform/ui/icons'
+import {
+  AddressIcon,
+  CloseIcon,
+  InfoIcon,
+  NewIcon,
+  OnePersonIcon,
+} from '../../../platform/ui/icons'
 import { LAYER } from '../../../platform/ui/layers'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { Modal } from '../../../platform/ui/Modal'
 import { Segmented } from '../../../platform/ui/Segmented'
+import { initialsOf, useMe } from '../../../shell/auth'
 import { OrganisationMark, useOrganisations } from '../../organisations'
 import { createPerson, usePeople } from '../../people'
 import { addressPersonQuery, assignAddress, communicationKeys } from '../api'
@@ -69,15 +83,13 @@ export function PartyRows({
       : [
           { role: 'from', label: 'From' },
           { role: 'to', label: 'To' },
-          ...(shows('cc') ? [{ role: 'cc' as const, label: 'Cc' }] : []),
+          { role: 'cc', label: 'Cc' },
         ]
   const extras: PartyRole[] = !email
     ? []
     : direction === 'sent'
       ? (['cc', 'bcc'] as const).filter((r) => !shows(r))
-      : shows('cc')
-        ? []
-        : ['cc']
+      : []
   const related = parties.filter((p) => isRelated(p, parties))
   const add = (p: FormParty) => {
     let next = [...parties.filter((o) => !sameParty(o, p)), p]
@@ -104,33 +116,45 @@ export function PartyRows({
   return (
     <div className="flex flex-col gap-1.5">
       {rows.map(({ role, label }, i) => (
-        <div key={label} className="flex items-start gap-2">
-          <span className="w-10 shrink-0 pt-2 text-meta text-muted">{label}</span>
-          <PartyBox
-            label={label}
-            role={role}
-            single={role === 'from'}
-            all={parties}
-            invalid={problem !== null && i === 0}
-            onAdd={add}
-            onReplace={replace}
-            onRemove={remove}
-          />
-          {i === 0 && extras.length > 0 && (
-            <span className="flex shrink-0 gap-1 pt-1.5">
-              {extras.map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => setAsked((was) => new Set([...was, r]))}
-                  className="h-6 rounded-control px-1.5 text-meta text-muted hover:bg-hover hover:text-ink"
-                >
-                  {r === 'cc' ? 'Cc' : 'Bcc'}
-                </button>
-              ))}
-            </span>
-          )}
-        </div>
+        <Fragment key={label}>
+          <div className="flex items-start gap-2">
+            <span className="w-10 shrink-0 pt-2 text-meta text-muted">{label}</span>
+            <PartyBox
+              label={label}
+              role={role}
+              single={role === 'from'}
+              all={parties}
+              invalid={problem !== null && i === 0}
+              onAdd={add}
+              onReplace={replace}
+              onRemove={remove}
+              you={email && direction === 'received' && role === meAs}
+            />
+            {i === 0 && extras.length > 0 && (
+              <span className="flex shrink-0 gap-1 pt-1.5">
+                {extras.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setAsked((was) => new Set([...was, r]))}
+                    className="h-6 rounded-control px-1.5 text-ui text-task-t hover:bg-hover"
+                  >
+                    {r === 'cc' ? 'Cc' : 'Bcc'}
+                  </button>
+                ))}
+              </span>
+            )}
+          </div>
+          {parties
+            .filter((p) => p.type === 'address' && p.role === role)
+            .map((p) => (
+              <AddressHint
+                key={formPartyName(p)}
+                party={p as Extract<FormParty, { type: 'address' }>}
+                onUse={(by) => replace(p, by)}
+              />
+            ))}
+        </Fragment>
       ))}
       {email && direction === 'received' && (
         <div className="flex items-center gap-2">
@@ -172,11 +196,6 @@ export function PartyRows({
           </ul>
         </div>
       )}
-      {parties
-        .filter((p) => p.type === 'address')
-        .map((p) => (
-          <AddressHint key={formPartyName(p)} party={p} onUse={(by) => replace(p, by)} />
-        ))}
       {problem && (
         <p role="alert" className="pl-12 text-meta text-stop-t">
           {problem}
@@ -209,9 +228,12 @@ function PartyBox({
   onAdd,
   onReplace,
   onRemove,
+  you,
 }: {
   label: string
   role: PartyRole | null
+  /** I stood on this row of a received email: a "You" chip leads it. */
+  you: boolean
   single: boolean
   all: readonly FormParty[]
   invalid: boolean
@@ -265,8 +287,7 @@ function PartyBox({
         ]
           .filter((o) => !here.some((h) => sameParty(h, o.party)))
           .slice(0, OFFERED)
-  const asAddress =
-    role !== null && isFullAddress(typed) && !offers.some((o) => o.email === typed.trim())
+  const asAddress = role !== null && isFullAddress(typed)
   const count = offers.length + (asAddress ? 1 : 0)
   const active = Math.min(at, Math.max(count - 1, 0))
   const choose = (p: FormParty) => {
@@ -285,8 +306,9 @@ function PartyBox({
       <div
         onClick={() => box.current?.focus()}
         aria-invalid={invalid || undefined}
-        className={`${field} flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1`}
+        className={`${field} flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1 max-lg:h-auto max-lg:min-h-11`}
       >
+        {you && <YouChip />}
         {here.map((p) => (
           <Chip
             key={formPartyName(p)}
@@ -326,9 +348,7 @@ function PartyBox({
               setTyped('')
             }
           }}
-          placeholder={
-            here.length === 0 ? (role ? 'A name or an address' : 'A person or an organisation') : ''
-          }
+          placeholder={here.length === 0 ? 'Add people' : ''}
           data-bare
           className="min-w-24 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
         />
@@ -338,7 +358,7 @@ function PartyBox({
           id={listId}
           role="listbox"
           aria-label={`${label}: matches`}
-          className={`absolute inset-x-0 top-full ${LAYER.menu} mt-1 rounded-container bg-float py-1 shadow-float`}
+          className={`absolute top-full left-0 ${LAYER.menu} mt-1 w-full min-w-80 rounded-container bg-float py-1 shadow-float`}
         >
           {offers.map((o, i) => (
             <li
@@ -392,6 +412,31 @@ function PartyBox({
 const CHIP =
   'inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-control pr-1 pl-1.5 text-meta'
 
+/** Me, on the row of a received email I stood on. */
+function YouChip() {
+  const me = useMe().data
+  return (
+    <span className={`${CHIP} rounded-full border border-line pr-2 pl-0.5 font-medium text-ink`}>
+      <span className="flex scale-[0.84]">
+        <Avatar initials={me ? initialsOf(me) : null} photo={me?.avatarId ?? null} />
+      </span>
+      You
+    </span>
+  )
+}
+
+/** A chip's mark: the person's initials or photo, the organisation's square. */
+function ChipMark({ party }: { party: Exclude<FormParty, { type: 'address' }> }) {
+  const person = usePeople().data?.find((p) => p.id === party.id)
+  if (party.type === 'organisation') return <OrganisationMark name={party.name} />
+  return (
+    <Avatar
+      photo={person?.avatarId ?? null}
+      initials={person ? avatarInitials(person) : ([...party.name][0] ?? '')}
+    />
+  )
+}
+
 /** One on a row: a person or organisation by name; an address, mono and dashed, with its menu. */
 function Chip({
   party,
@@ -407,6 +452,7 @@ function Chip({
     enabled: party.type === 'address',
   }).data
   const [asking, setAsking] = useState<'make' | 'add' | null>(null)
+  const [full, setFull] = useState<string | null>(null)
   const name = formPartyName(party)
   const x = (
     <button
@@ -423,9 +469,10 @@ function Chip({
   )
   if (party.type !== 'address')
     return (
-      <span
-        className={`${CHIP} font-medium ${party.type === 'person' ? 'bg-person-bg text-person-t' : 'bg-organisation-bg text-organisation-t'}`}
-      >
+      <span className={`${CHIP} rounded-full border border-line pl-0.5 font-medium text-ink`}>
+        <span className="flex scale-[0.84]">
+          <ChipMark party={party} />
+        </span>
         <span className="truncate">{name}</span>
         {x}
       </span>
@@ -440,6 +487,19 @@ function Chip({
             className={`${CHIP} border border-dashed font-mono text-ink ${known ? 'border-warn' : 'border-line-strong'}`}
           >
             <span className="truncate">{name}</span>
+            <span
+              role="button"
+              tabIndex={-1}
+              aria-label={`Remove ${name}`}
+              onPointerDown={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+                onRemove()
+              }}
+              className="inline-grid size-4.5 place-items-center rounded-small hover:bg-hover"
+            >
+              <CloseIcon size={12} aria-hidden="true" />
+            </span>
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
@@ -460,11 +520,21 @@ function Chip({
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
+      {full && (
+        <span role="alert" className="text-meta text-stop-t">
+          {full} already has {MAX_CHANNELS} ways to be reached. Remove one of theirs to add this
+          address.
+        </span>
+      )}
       {asking && (
         <AddressToPerson
           address={party.address}
           make={asking === 'make'}
           onClose={() => setAsking(null)}
+          onFull={(personName) => {
+            setAsking(null)
+            setFull(personName)
+          }}
           onDone={(id, personName) => {
             setAsking(null)
             onReplace({
@@ -492,9 +562,10 @@ function AddressHint({
   const known = useQuery(addressPersonQuery(party.address)).data
   if (!known) return null
   return (
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-12 text-meta text-warn-t">
-      <span>
-        <span className="font-mono">{party.address}</span> is {known.name}’s email.
+    <p className="ml-12 flex items-start gap-2 rounded-control border border-line bg-band px-3 py-2 text-ui text-ink">
+      <InfoIcon size={14} aria-hidden="true" className="mt-0.75 shrink-0 text-muted" />
+      <span className="min-w-0 flex-1">
+        {party.address} is {known.name}’s email.
       </span>
       <button
         type="button"
@@ -507,7 +578,7 @@ function AddressHint({
             address: party.address,
           })
         }
-        className="font-medium text-task-t hover:underline"
+        className={`${BUTTON.small} shrink-0`}
       >
         Use {known.name}
       </button>
@@ -522,11 +593,14 @@ function AddressToPerson({
   address,
   make,
   onClose,
+  onFull,
   onDone,
 }: {
   address: string
   make: boolean
   onClose: () => void
+  /** The person has every way to be reached they may have: said at the chip, not here. */
+  onFull: (name: string) => void
   onDone: (id: PersonResponse['id'], name: string) => void
 }) {
   const people = usePeople().data ?? []
@@ -546,6 +620,9 @@ function AddressToPerson({
       ownsError: true,
     },
     onSuccess: ({ id, name }) => onDone(id, name),
+    onError: (error, to) => {
+      if (error instanceof ApiError && error.status === 422 && 'id' in to) onFull(to.name)
+    },
   })
   const words = typed.trim().toLocaleLowerCase()
   const found = make
@@ -558,6 +635,8 @@ function AddressToPerson({
       <form
         onSubmit={(e) => {
           e.preventDefault()
+          // Its own form: the message's form around it in the tree is not sent with it.
+          e.stopPropagation()
           if (make && typed.trim()) save.mutate({ name: typed.trim() })
           else if (found[0]) save.mutate({ id: found[0].id, name: found[0].name })
         }}
