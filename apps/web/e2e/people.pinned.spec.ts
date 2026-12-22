@@ -13,7 +13,7 @@ const message = (page: Page, personId: string, direction: string, occurredAt: st
     direction,
     channel: 'email',
     occurredAt,
-    parties: [{ type: 'person', id: personId }],
+    parties: [{ type: 'person', id: personId, role: direction === 'sent' ? 'to' : 'from' }],
   })
 
 test('the overview says who you were in touch with lately, and with whom it has been a while', async ({

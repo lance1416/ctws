@@ -45,7 +45,7 @@ async function typical(page: Page) {
   await apiPost(page, '/communication', {
     direction: 'sent',
     channel: 'email',
-    parties: [{ type: 'person', id: priya.id }],
+    parties: [{ type: 'person', id: priya.id, role: 'to' }],
     subject: 'Onsite dates',
     occurredAt: '2026-10-17T10:00:00Z',
     awaitingReply: true,

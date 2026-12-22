@@ -183,7 +183,7 @@ test('More: search on top, the pages, every other kind, the projects, the accoun
     direction: 'sent',
     channel: 'email',
     subject: 'Referral',
-    parties: [{ type: 'person', id: priya.id as string }],
+    parties: [{ type: 'person', id: priya.id as string, role: 'to' }],
     awaitingReply: true,
   })
   await tabs(page).getByRole('link', { name: 'More' }).click()

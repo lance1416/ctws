@@ -5,6 +5,11 @@ import { apiPost, registerFreshUser } from './helpers'
 // that instant.
 test.use({ timezoneId: 'Europe/London' })
 
+const awaitingAside = (page: Page) =>
+  page
+    .getByRole('navigation', { name: 'Communication' })
+    .getByRole('region', { name: 'Awaiting reply' })
+
 const send = (page: Page, data: object) =>
   apiPost(page, '/communication', { direction: 'sent', channel: 'email', ...data })
 
@@ -22,20 +27,15 @@ test('a sent one waits five days by default, and the follow-up day says how near
   await form.getByRole('textbox', { name: 'Subject' }).fill('Onsite dates')
   await form.getByRole('switch', { name: /Waiting for a reply/ }).check()
   // Five days on from Thursday the 22nd.
-  await expect(form.getByRole('textbox', { name: 'Follow up on' })).toHaveValue(/Oct 27/)
+  await expect(form).toContainText(/Follow up on Tue, Oct 27/)
   await form.getByRole('button', { name: /^Log message/ }).click()
   await expect(form).toHaveCount(0)
 
   await page.goto('/communication')
-  const row = page.locator('[data-awaiting]').filter({ hasText: 'Onsite dates' })
-  await expect(row).toContainText('Priya Nair')
-  await expect(row).toContainText('0 days')
-  await expect(row).toContainText('Tue, Oct 27')
-  await expect(
-    page.getByRole('navigation', { name: 'Communication' }).getByRole('region', {
-      name: 'Awaiting reply',
-    }),
-  ).toContainText('Follow up Oct 27')
+  const row = page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Onsite dates' })
+  await expect(row.first()).toContainText('Priya Nair')
+  await expect(row.first()).toContainText('Awaiting reply')
+  await expect(awaitingAside(page)).toContainText('Follow up Oct 27')
 })
 
 test('on its day it is on Today; Follow up Mon moves it, and the reply closes it', async ({
@@ -43,7 +43,7 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
 }) => {
   await registerFreshUser(page)
   const priya = await apiPost(page, '/people', { givenName: 'Priya', familyName: 'Nair' })
-  const who = [{ type: 'person', id: priya.id }]
+  const who = [{ type: 'person', id: priya.id, role: 'to' }]
   await send(page, {
     parties: who,
     subject: 'Onsite dates',
@@ -80,8 +80,8 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
   await expect(onsite).toHaveCount(0)
 
   const referral = block.locator('[data-follow-up]').filter({ hasText: 'Referral form' })
-  await referral.getByRole('button', { name: 'Log the reply to Referral form' }).click()
-  const reply = page.getByRole('dialog', { name: 'Log the reply' })
+  await referral.getByRole('button', { name: 'Reply to Referral form' }).click()
+  const reply = page.getByRole('dialog', { name: 'Log a message' })
   await expect(reply.getByRole('textbox', { name: 'Subject' })).toHaveValue('Re: Referral form')
   await reply.getByRole('textbox', { name: 'What was said' }).fill('Sent it over.')
   await reply.getByRole('button', { name: /^Log message/ }).click()
@@ -89,10 +89,8 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
   await expect(block).toContainText('Nothing to chase today')
 
   await page.goto('/communication')
-  await expect(page.locator('[data-awaiting]').filter({ hasText: 'Referral form' })).toHaveCount(0)
-  await expect(page.locator('[data-awaiting]').filter({ hasText: 'Onsite dates' })).toContainText(
-    'Mon, Oct 26',
-  )
+  await expect(awaitingAside(page)).toContainText('Follow up Oct 26')
+  await expect(awaitingAside(page)).not.toContainText('Referral form')
 })
 
 test('a project lists who is waiting for a reply in it', async ({ page }) => {
@@ -100,7 +98,7 @@ test('a project lists who is waiting for a reply in it', async ({ page }) => {
   const priya = await apiPost(page, '/people', { givenName: 'Priya', familyName: 'Nair' })
   const jobs = await apiPost(page, '/projects', { name: 'Job hunt' })
   await send(page, {
-    parties: [{ type: 'person', id: priya.id }],
+    parties: [{ type: 'person', id: priya.id, role: 'to' }],
     subject: 'Onsite dates',
     occurredAt: '2026-10-16T09:00:00.000Z',
     awaitingReply: true,
@@ -108,7 +106,7 @@ test('a project lists who is waiting for a reply in it', async ({ page }) => {
     projectId: jobs.id,
   })
   await send(page, {
-    parties: [{ type: 'person', id: priya.id }],
+    parties: [{ type: 'person', id: priya.id, role: 'to' }],
     subject: 'Elsewhere',
     occurredAt: '2026-10-16T09:00:00.000Z',
     awaitingReply: true,
@@ -129,14 +127,14 @@ test('each organisation in touch is one row, with what is next', async ({ page }
   const clifford = await apiPost(page, '/organisations', { name: 'Clifford Rowe LLP' })
   for (let i = 0; i < 3; i++)
     await send(page, {
-      parties: [{ type: 'organisation', id: morrow.id }],
+      parties: [{ type: 'organisation', id: morrow.id, role: 'to' }],
       subject: `Enquiry ${i}`,
       occurredAt: `2026-10-1${i}T09:00:00.000Z`,
     })
   await apiPost(page, '/communication', {
     direction: 'received',
     channel: 'email',
-    parties: [{ type: 'organisation', id: clifford.id }],
+    parties: [{ type: 'organisation', id: clifford.id, role: 'from' }],
     subject: 'Not taking new clients',
     occurredAt: '2026-10-13T09:00:00.000Z',
   })
@@ -155,7 +153,7 @@ test('each organisation in touch is one row, with what is next', async ({ page }
 test('a person’s timeline shows its last three months, the rest a press away', async ({ page }) => {
   await registerFreshUser(page)
   const lena = await apiPost(page, '/people', { givenName: 'Lena', familyName: 'Fischer' })
-  const parties = [{ type: 'person', id: lena.id as string }]
+  const parties = [{ type: 'person', id: lena.id as string, role: 'to' }]
   for (const [subject, at] of [
     ['October', '2026-10-05T10:00:00Z'],
     ['September', '2026-09-05T10:00:00Z'],
@@ -165,11 +163,10 @@ test('a person’s timeline shows its last three months, the rest a press away',
   ] as const)
     await send(page, { subject, occurredAt: at, parties, awaitingReply: false })
   await page.goto(`/people/${lena.id as string}`)
-  await expect(page.getByRole('main').getByText(/^August 2026$/i)).toBeVisible()
-  await expect(page.getByRole('main').getByText('Jul 5', { exact: true })).toHaveCount(0)
-  await page.getByRole('main').getByRole('button', { name: 'Earlier months (2)' }).click()
-  await expect(page.getByRole('main').getByText('Jun 5', { exact: true })).toBeVisible()
-  await expect(page.getByRole('main').getByRole('button', { name: /Earlier months/ })).toHaveCount(
-    0,
-  )
+  const timeline = page.getByRole('region', { name: 'Timeline' })
+  await expect(timeline.getByText(/^August 2026$/i)).toBeVisible()
+  await expect(timeline.getByText('Jul 5', { exact: true })).toHaveCount(0)
+  await timeline.getByRole('button', { name: 'Earlier months (2)' }).click()
+  await expect(timeline.getByText('Jun 5', { exact: true })).toBeVisible()
+  await expect(timeline.getByRole('button', { name: /Earlier months/ })).toHaveCount(0)
 })
