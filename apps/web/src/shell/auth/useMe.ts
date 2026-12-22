@@ -176,13 +176,20 @@ export function useSetTheme() {
 export function useAdoptBrowserTheme() {
   const me = useMe().data
   const setTheme = useSetTheme()
-  const unchosen = me !== undefined && me !== null && me.theme === null
+  const unchosen = me !== undefined && me !== null && me.theme === null ? me.id : null
   useEffect(() => {
-    if (unchosen) setTheme(readTheme())
-    // Once per account without one; the write itself makes `unchosen` false.
+    if (unchosen === null || adopted.has(unchosen)) return
+    adopted.add(unchosen)
+    setTheme(readTheme())
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setTheme is new each render.
   }, [unchosen])
 }
+
+/**
+ * The accounts this page has written a theme for: the account read again before the write lands
+ * still says it has none, and is not written twice.
+ */
+const adopted = new Set<string>()
 
 /** The letters that stand in for the account's photo: from its name, or its email's first. */
 export function initialsOf(me: MeResponse): string {
