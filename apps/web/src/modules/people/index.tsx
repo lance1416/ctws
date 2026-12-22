@@ -22,6 +22,7 @@ import { prefetchPerson } from './pages/PersonPage'
 const People = lazyPage(() => import('./pages/People').then((m) => m.People))
 
 // For other modules: a meeting picks its attendees from this list.
+export { createPerson } from './api'
 export { usePeople } from './hooks/usePeople'
 
 /**

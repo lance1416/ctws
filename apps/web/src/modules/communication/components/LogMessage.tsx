@@ -1,42 +1,52 @@
-import { radioKeys } from '../../../platform/ui/choiceKeys'
 import {
   CHANNELS,
   FOLLOW_UP_DAYS,
+  partyKey,
+  partyProblem,
+  replyParties,
   type Channel,
   type CommunicationResponse,
+  type CommunicationThreadId,
   type Direction,
+  type MeAs,
   type ProjectId,
 } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { forgetDraft, keepDraft, keptDraft } from '../../../platform/ui/drafts'
 import { problemText } from '../../../platform/http/api'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { useComposing } from '../../../platform/keyboard/composition'
-import { fromDayTimeInput, toDayTimeInput } from '../../../platform/time/dates'
+import { fromDayTimeInput, toDayTimeInput, weekdayDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BUTTON, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import { DetailPane } from '../../../platform/ui/DetailPane'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
 import {
-  CHANNEL_ICON,
   CloseIcon,
   DoneIcon,
   KIND_ICON,
   LinkIcon,
   NewIcon,
   ReceivedIcon,
+  ReplyIcon,
   SentIcon,
 } from '../../../platform/ui/icons'
+import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
+import { Segmented } from '../../../platform/ui/Segmented'
 import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
 import { useUnsavedGuard } from '../../../platform/ui/unsavedGuard'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { DayField } from '../../../shell/dates'
+import { DayField, DayPickButton } from '../../../shell/dates'
 import { ProjectPicker } from '../../../shell/projects'
 import { MarkdownField } from '../../../shell/links'
-import { communicationKeys, logMessage, logReply, patchMessage } from '../api'
-import { PartyChip, PartyPicker, type Party } from './PartyPicker'
+import { usePhone } from '../../../platform/ui/phone'
+import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery } from '../api'
+import { CHANNEL_NAME } from '../logic/filters'
+import { formPartyName, fromNamed, reRole, toBody, type FormParty } from '../logic/parties'
+import { titleOf, untitled } from '../logic/threads'
+import { PartyRows } from './PartyRows'
 
 /** Each channel's name, on its button's hover and to a screen reader. */
 export const CHANNEL_WORDS: Record<Channel, string> = {
@@ -47,16 +57,17 @@ export const CHANNEL_WORDS: Record<Channel, string> = {
   other: 'Other',
 }
 
-/** What the form writes: a new message, the reply to a waiting one, or an edit of one. */
+/** What the form writes: a new message, a reply in a thread, or an edit of one. */
 export type LogWhat =
-  | { kind: 'new'; parties: Party[]; projectId: ProjectId | null }
-  | { kind: 'reply'; to: CommunicationResponse }
+  | { kind: 'new'; parties: FormParty[]; projectId: ProjectId | null }
+  | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
   | { kind: 'edit'; message: CommunicationResponse }
 
 type Draft = {
   direction: Direction
   channel: Channel
-  parties: Party[]
+  parties: FormParty[]
+  meAs: MeAs
   subject: string
   when: string
   body: string
@@ -64,53 +75,59 @@ type Draft = {
   projectId: ProjectId | null
   awaiting: boolean
   followUpOn: string | null
+  /** Recorded into this thread, taken from the same-subject offer. */
+  thread: { id: CommunicationThreadId; title: string } | null
+  /** The offer was turned down for this subject. */
+  notNow: string | null
 }
 
-const partiesOf = (m: CommunicationResponse): Party[] =>
-  m.parties.map((p) =>
-    p.type === 'person'
-      ? { type: 'person', id: p.id as Extract<Party, { type: 'person' }>['id'], name: p.name }
-      : {
-          type: 'organisation',
-          id: p.id as Extract<Party, { type: 'organisation' }>['id'],
-          name: p.name,
-        },
-  )
+const flip = (d: Direction): Direction => (d === 'sent' ? 'received' : 'sent')
 
 function draftOf(what: LogWhat, now: string, zone: string): Draft {
+  const meAs: MeAs = 'to'
+  const blank = {
+    meAs,
+    when: now,
+    body: '',
+    attachments: [],
+    awaiting: false,
+    followUpOn: null,
+    thread: null,
+    notNow: null,
+  }
   switch (what.kind) {
     case 'new':
       return {
+        ...blank,
         direction: 'sent',
         channel: 'email',
-        parties: what.parties,
+        parties: reRole(what.parties, 'sent', 'email'),
         subject: '',
-        when: now,
-        body: '',
-        attachments: [],
         projectId: what.projectId,
-        awaiting: false,
-        followUpOn: null,
       }
-    case 'reply':
+    case 'reply': {
+      const m = what.to
+      const direction = flip(m.direction)
       return {
-        direction: 'received',
-        channel: what.to.channel,
-        parties: partiesOf(what.to),
-        subject: what.to.subject ? `Re: ${what.to.subject.replace(/^Re: /i, '')}` : '',
-        when: now,
-        body: '',
-        attachments: [],
-        projectId: what.to.projectId,
-        awaiting: false,
-        followUpOn: null,
+        ...blank,
+        direction,
+        channel: m.channel,
+        parties: replyParties(
+          { direction: m.direction, parties: m.parties.map(fromNamed) },
+          { direction, channel: m.channel },
+        ),
+        subject: m.subject ? `Re: ${m.subject.replace(/^Re: /i, '')}` : '',
+        projectId: m.projectId,
       }
+    }
     case 'edit': {
       const m = what.message
       return {
+        ...blank,
         direction: m.direction,
         channel: m.channel,
-        parties: partiesOf(m),
+        parties: m.parties.map(fromNamed),
+        meAs: m.meAs ?? 'to',
         subject: m.subject ?? '',
         when: toDayTimeInput(m.occurredAt, zone),
         body: m.body ?? '',
@@ -122,6 +139,9 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
     }
   }
 }
+
+/** The contract's words for what is wrong with the parties, as a sentence. */
+const sentence = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}.`
 
 const text = (v: string) => (v.trim() === '' ? null : v.trim())
 
@@ -153,7 +173,6 @@ export function LogMessage({
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
   const [link, setLink] = useState<string | null>(null)
   const [nobody, setNobody] = useState(false)
-  const reply = what.kind === 'reply'
 
   const save = useMutation({
     mutationFn: async (draft: Draft) => {
@@ -163,24 +182,24 @@ export function LogMessage({
         what.kind !== 'edit' && draft.when === opened.when
           ? undefined
           : (fromDayTimeInput(draft.when, zone) ?? undefined)
-      const said = {
+      const waits = draft.direction === 'sent' && draft.awaiting
+      const email = draft.channel === 'email'
+      const body = {
+        direction: draft.direction,
         channel: draft.channel,
         ...(occurredAt ? { occurredAt } : {}),
+        parties: draft.parties.map(toBody),
+        meAs: email && draft.direction === 'received' && draft.meAs !== 'to' ? draft.meAs : null,
         subject: text(draft.subject),
         body: text(draft.body),
         attachments: draft.attachments,
-      }
-      if (what.kind === 'reply') return logReply(what.to.id, said)
-      const waits = draft.direction === 'sent' && draft.awaiting
-      const body = {
-        ...said,
-        direction: draft.direction,
-        parties: draft.parties.map((p) => ({ type: p.type, id: p.id })),
         projectId: draft.projectId,
         awaitingReply: waits,
         followUpOn: waits ? draft.followUpOn : null,
       }
-      return what.kind === 'edit' ? patchMessage(what.message.id, body) : logMessage(body)
+      if (what.kind === 'reply') return logReply(what.to.id, body)
+      if (what.kind === 'edit') return patchMessage(what.message.id, body)
+      return logMessage(draft.thread ? { ...body, threadId: draft.thread.id } : body)
     },
     meta: {
       changes: ['communication', 'person', 'organisation', 'project'],
@@ -205,21 +224,38 @@ export function LogMessage({
       onClose()
     })
 
+  const problem =
+    d.parties.length === 0
+      ? d.channel === 'email' && d.direction === 'received'
+        ? 'Say who it was from.'
+        : d.channel === 'email'
+          ? 'Say who it was to.'
+          : 'Say who it was with.'
+      : (() => {
+          const p = partyProblem(d)
+          return p ? sentence(p.message) : null
+        })()
   const send = () => {
     if (save.isPending) return
-    if (d.parties.length === 0) {
+    if (problem) {
       setNobody(true)
       return
     }
     save.mutate(d)
   }
 
-  const title =
-    what.kind === 'reply'
-      ? 'Log the reply'
-      : what.kind === 'edit'
-        ? 'Edit message'
-        : 'Log a message'
+  const title = what.kind === 'edit' ? 'Edit message' : 'Log a message'
+  const phone = usePhone()
+  const lead = d.parties.find((p) => p.type === 'person' && p.role !== 'bcc') ?? d.parties[0]
+  const firstName = lead ? formPartyName(lead).split(/\s+/)[0]! : null
+  const suggestion = useSuggestion(
+    what.kind === 'new' && !d.thread && d.notNow !== d.subject.trim() ? d : null,
+  )
+  const setWay = (patch: { direction?: Direction; channel?: Channel }) => {
+    const direction = patch.direction ?? d.direction
+    const channel = patch.channel ?? d.channel
+    set({ ...patch, parties: reRole(d.parties, direction, channel) })
+  }
   const waits = d.direction === 'sent' && d.awaiting
 
   return (
@@ -249,124 +285,126 @@ export function LogMessage({
         </div>
         <UnsavedAsk guard={guard} />
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!reply && (
-            <div
-              role="radiogroup"
-              onKeyDown={radioKeys}
-              aria-label="Direction"
-              className="inline-flex rounded-control border border-line p-0.5"
+        {phone && (
+          <PhoneFormBar
+            title={title}
+            submit={what.kind === 'edit' ? 'Save' : 'Log'}
+            disabled={save.isPending}
+            onCancel={cancel}
+          />
+        )}
+        {what.kind === 'reply' && (
+          <span className="inline-flex h-6 items-center gap-1.5 self-start rounded-control bg-communication-bg px-2 text-meta font-medium text-communication-t">
+            <ReplyIcon size={12} aria-hidden="true" />
+            Reply in {what.threadTitle}
+          </span>
+        )}
+        {d.thread && (
+          <span className="inline-flex h-6 items-center gap-1.5 self-start rounded-control bg-communication-bg pr-1 pl-2 text-meta font-medium text-communication-t">
+            In {d.thread.title}
+            <button
+              type="button"
+              aria-label={`Not in ${d.thread.title}`}
+              onClick={() => set({ thread: null, notNow: d.subject.trim() })}
+              className="inline-grid size-4.5 place-items-center rounded-small hover:bg-hover"
             >
-              {(['sent', 'received'] as const).map((dir) => {
-                const Icon = dir === 'sent' ? SentIcon : ReceivedIcon
-                return (
-                  <button
-                    key={dir}
-                    type="button"
-                    role="radio"
-                    aria-checked={d.direction === dir}
-                    tabIndex={d.direction === dir ? 0 : -1}
-                    onClick={() => set({ direction: dir })}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-small px-2.5 text-ui text-muted aria-checked:bg-select aria-checked:font-medium aria-checked:text-ink"
-                  >
-                    <Icon size={14} aria-hidden="true" />
-                    {dir === 'sent' ? 'Sent' : 'Received'}
-                  </button>
-                )
-              })}
-            </div>
-          )}
-          <div
-            role="radiogroup"
-            onKeyDown={radioKeys}
-            aria-label="Channel"
-            className="inline-flex rounded-control border border-line p-0.5"
-          >
-            {CHANNELS.map((c) => {
-              const Icon = CHANNEL_ICON[c]
-              return (
-                <button
-                  key={c}
-                  type="button"
-                  role="radio"
-                  aria-checked={d.channel === c}
-                  tabIndex={d.channel === c ? 0 : -1}
-                  aria-label={CHANNEL_WORDS[c]}
-                  title={CHANNEL_WORDS[c]}
-                  onClick={() => set({ channel: c })}
-                  className="inline-grid h-7 w-8 place-items-center rounded-small text-muted hover:text-ink aria-checked:bg-select aria-checked:text-ink"
-                >
-                  <Icon size={14} aria-hidden="true" />
-                </button>
-              )
-            })}
-          </div>
+              <CloseIcon size={12} aria-hidden="true" />
+            </button>
+          </span>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented
+            label="Direction"
+            picks
+            current={d.direction}
+            onPick={(id) => setWay({ direction: id as Direction })}
+            segments={[
+              { id: 'sent', label: 'Sent', icon: SentIcon },
+              { id: 'received', label: 'Received', icon: ReceivedIcon },
+            ]}
+          />
+          <Segmented
+            label="Channel"
+            picks
+            current={d.channel}
+            onPick={(id) => setWay({ channel: id as Channel })}
+            segments={CHANNELS.filter((c) => c !== 'other' || d.channel === 'other').map((c) => ({
+              id: c,
+              label: CHANNEL_NAME[c],
+            }))}
+          />
         </div>
 
-        <Field label={d.direction === 'sent' ? 'To' : 'From'}>
-          {reply ? (
-            <div className="flex flex-wrap gap-1.5">
-              {d.parties.map((p) => (
-                <PartyChip key={`${p.type}:${p.id}`} party={p} />
-              ))}
-            </div>
-          ) : (
-            <PartyPicker
-              label={d.direction === 'sent' ? 'To' : 'From'}
-              value={d.parties}
-              invalid={nobody}
-              onChange={(parties) => {
-                setNobody(false)
-                set({ parties })
-              }}
-            />
-          )}
-          {nobody && (
-            <p role="alert" className="text-meta text-stop-t">
-              Say who it was {d.direction === 'sent' ? 'to' : 'from'}.
-            </p>
-          )}
-        </Field>
+        <PartyRows
+          direction={d.direction}
+          channel={d.channel}
+          parties={d.parties}
+          onChange={(parties) => {
+            setNobody(false)
+            set({ parties })
+          }}
+          meAs={d.meAs}
+          onMeAs={(meAs) => set({ meAs })}
+          problem={nobody ? problem : null}
+        />
 
-        {/* Each its own row: the pane is too narrow to share one with the subject. */}
-        <div className="grid gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            <label htmlFor={`${ids}-subject`} className={label}>
-              Subject
-            </label>
+        <div className="flex min-w-0 flex-col gap-1">
+          <label htmlFor={`${ids}-subject`} className={label}>
+            Subject
+          </label>
+          <input
+            id={`${ids}-subject`}
+            value={d.subject}
+            placeholder={d.channel === 'email' ? '' : untitled(d.channel, firstName)}
+            autoFocus={what.kind !== 'new' || d.parties.length > 0}
+            onChange={(e) => set({ subject: e.target.value })}
+            className={field}
+          />
+          {suggestion && (
+            <div className="mt-1 flex flex-wrap items-center gap-2 rounded-control bg-meeting-bg px-3 py-2 text-meta text-meeting-t">
+              <span className="min-w-0 flex-1">
+                Add to «{suggestion.title}»? Same subject, with {suggestion.with}.
+              </span>
+              <button
+                type="button"
+                onClick={() => set({ thread: { id: suggestion.id, title: suggestion.title } })}
+                className={BUTTON.small}
+              >
+                Add
+              </button>
+              <button
+                type="button"
+                onClick={() => set({ notNow: d.subject.trim() })}
+                className={BUTTON.quiet}
+              >
+                Not now
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className={label}>When</span>
+          <div className="flex max-w-72 items-center gap-1.5">
+            <DayField
+              label="When, day"
+              value={d.when.slice(0, 10)}
+              today={today}
+              clearable={false}
+              className="min-w-0 flex-1"
+              onChange={(day) => day && set({ when: `${day}T${d.when.slice(11, 16)}` })}
+            />
             <input
-              id={`${ids}-subject`}
-              value={d.subject}
-              autoFocus={what.kind !== 'new' || d.parties.length > 0}
-              onChange={(e) => set({ subject: e.target.value })}
-              className={field}
+              aria-label="When, time"
+              type="time"
+              value={d.when.slice(11, 16)}
+              onChange={(e) =>
+                e.target.value && set({ when: `${d.when.slice(0, 10)}T${e.target.value}` })
+              }
+              className={`${boxed} w-22 shrink-0`}
             />
           </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <span className={label}>When</span>
-            {/* The shared date picker for the day, the time beside it. */}
-            <div className="flex max-w-72 items-center gap-1.5">
-              <DayField
-                label="When, day"
-                value={d.when.slice(0, 10)}
-                today={today}
-                clearable={false}
-                className="min-w-0 flex-1"
-                onChange={(day) => day && set({ when: `${day}T${d.when.slice(11, 16)}` })}
-              />
-              <input
-                aria-label="When, time"
-                type="time"
-                value={d.when.slice(11, 16)}
-                onChange={(e) =>
-                  e.target.value && set({ when: `${d.when.slice(0, 10)}T${e.target.value}` })
-                }
-                className={`${boxed} w-22 shrink-0`}
-              />
-            </div>
-          </div>
         </div>
-
         <div className="flex flex-col gap-1">
           <label htmlFor={`${ids}-body`} className={label}>
             What was said
@@ -437,55 +475,51 @@ export function LogMessage({
           </div>
         </Field>
 
-        {!reply && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Project">
-              {/* Framed as a field, like Follow up on beside it. */}
-              <div className={`${boxed} flex items-center px-2`}>
-                <ProjectPicker
-                  value={d.projectId}
-                  onPick={(projectId) => set({ projectId })}
-                  none="No project"
-                />
-              </div>
-            </Field>
-            {waits && (
-              <div className="flex min-w-0 flex-col gap-1">
-                <span className={label}>Follow up on</span>
-                <DayField
-                  label="Follow up on"
-                  value={d.followUpOn}
-                  today={today}
-                  clearable={false}
-                  onChange={(followUpOn) => set({ followUpOn })}
-                />
-              </div>
-            )}
+        <Field label="Project">
+          <div className={`${boxed} flex items-center px-2`}>
+            <ProjectPicker
+              value={d.projectId}
+              onPick={(projectId) => set({ projectId })}
+              none="No project"
+            />
           </div>
-        )}
+        </Field>
 
-        {!reply && d.direction === 'sent' && (
-          <label className="flex items-start gap-3 rounded-container bg-communication-bg px-3.5 py-3">
+        {d.direction === 'sent' && (
+          <div className="flex items-start gap-3 rounded-container bg-communication-bg px-3.5 py-3">
             <input
               type="checkbox"
               role="switch"
+              aria-label="Waiting for a reply"
               checked={d.awaiting}
               onChange={(e) =>
                 set({
                   awaiting: e.target.checked,
-                  // Five days on, unless one was set already.
                   followUpOn: d.followUpOn ?? addDays(today, FOLLOW_UP_DAYS),
                 })
               }
               className="relative mt-0.5 h-4.5 w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-line-strong transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-3.5 before:rounded-full before:bg-panel before:transition-transform checked:bg-ink checked:before:translate-x-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-communication"
             />
-            <span className="flex flex-col">
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-ui font-medium text-communication-t">Waiting for a reply</span>
-              <span className="text-meta text-muted">
-                Shows up in Today on the follow-up day if nothing comes back
-              </span>
+              {waits && d.followUpOn ? (
+                <span className="flex items-center gap-2 text-meta text-muted">
+                  Follow up on {weekdayDay(d.followUpOn, today)}
+                  <DayPickButton
+                    label="Follow up on"
+                    text="Change"
+                    today={today}
+                    from={today}
+                    onPick={(followUpOn) => set({ followUpOn })}
+                  />
+                </span>
+              ) : (
+                <span className="text-meta text-muted">
+                  Shows up in Today on the follow-up day if nothing comes back
+                </span>
+              )}
             </span>
-          </label>
+          </div>
         )}
 
         {save.isError && (
@@ -494,7 +528,7 @@ export function LogMessage({
           </p>
         )}
 
-        <div className="mt-auto flex items-center justify-end gap-2 border-t border-line pt-3">
+        <div className="mt-auto flex items-center justify-end gap-2 border-t border-line pt-3 max-lg:hidden">
           <button type="button" onClick={cancel} className={BUTTON.quiet}>
             Cancel
           </button>
@@ -521,5 +555,27 @@ function Field({ label: name, children }: { label: string; children: ReactNode }
 /** Which form it is, for what Esc kept: a new one by where it was opened, else its message's. */
 const keptKey = (what: LogWhat) =>
   what.kind === 'new'
-    ? `message:new:${what.projectId ?? ''}:${what.parties.map((p) => p.id).join(',')}`
+    ? `message:new:${what.projectId ?? ''}:${what.parties.map((p) => partyKey(p)).join(',')}`
     : `message:${what.kind}:${what.kind === 'reply' ? what.to.id : what.message.id}`
+
+/**
+ * "Add to «Onsite dates»? Same subject, with Lena Fischer.": the latest thread with one of these
+ * parties whose title is this subject, asked once the subject has settled.
+ */
+function useSuggestion(d: Draft | null) {
+  const subject = d?.subject.trim() ?? ''
+  const [settled, setSettled] = useState(subject)
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(subject), 400)
+    return () => clearTimeout(t)
+  }, [subject])
+  const keys = (d?.parties ?? []).filter((p) => p.role !== 'bcc').map((p) => partyKey(p))
+  const found = useQuery({
+    ...suggestionQuery(settled, keys),
+    enabled: d !== null && settled !== '' && settled === subject && keys.length > 0,
+  }).data
+  if (!d || !found || settled !== subject) return null
+  const party = found.otherParty.party
+  const name = party ? (party.type === 'address' ? party.address : party.name) : null
+  return { id: found.id, title: titleOf(found, name), with: name ?? 'them' }
+}

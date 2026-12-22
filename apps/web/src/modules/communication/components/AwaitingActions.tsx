@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { problemText } from '../../../platform/http/api'
 import { useSaveGate } from '../../../platform/http/online'
 import { GATED } from '../../../platform/ui/buttonStyles'
-import { KIND_ICON } from '../../../platform/ui/icons'
+import { ReplyIcon } from '../../../platform/ui/icons'
 import { useAccountToday } from '../../../shell/auth'
 import { DayPickButton } from '../../../shell/dates'
 import { communicationKeys, patchMessage } from '../api'
@@ -22,14 +22,17 @@ function useFollowUpOn(message: CommunicationResponse) {
 }
 
 /**
- * What can be done with a message still waiting: log the reply, which
+ * What can be done with a message still waiting: reply, which
  * closes it, or move its follow-up day, to a day picked (Later) or to next Monday.
  */
 export function AwaitingActions({
   message,
   later,
+  threadTitle,
 }: {
   message: CommunicationResponse
+  /** The thread's name for the reply's tag; its subject when not known. */
+  threadTitle?: string | undefined
   /** "Later" picks a day; "monday" moves it to next Monday in one press, as Today does. */
   later: 'pick' | 'monday'
 }) {
@@ -45,11 +48,11 @@ export function AwaitingActions({
         type="button"
         onClick={save.gate(() => setReplying(true))}
         {...save.props}
-        aria-label={`Log the reply to ${about}`}
+        aria-label={`Reply to ${about}`}
         className={SMALL}
       >
-        <KIND_ICON.communication size={12} aria-hidden="true" className="text-communication" />
-        Log the reply
+        <ReplyIcon size={12} aria-hidden="true" className="text-communication" />
+        Reply
       </button>
       {later === 'pick' ? (
         <DayPickButton
@@ -77,7 +80,11 @@ export function AwaitingActions({
       )}
       {replying && (
         <LogMessage
-          what={{ kind: 'reply', to: message }}
+          what={{
+            kind: 'reply',
+            to: message,
+            threadTitle: threadTitle ?? message.subject ?? 'No subject',
+          }}
           onClose={() => setReplying(false)}
           onDone={() => setReplying(false)}
         />
