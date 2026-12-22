@@ -51,7 +51,8 @@ export const emailAddress = z
   .string()
   .trim()
   .max(320)
-  .regex(/^[^\s@,]+@[^\s@,]+$/, 'expected an email address')
+  // As a person's email channel is checked, so an address can become one. No comma: lists use it.
+  .regex(/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/, 'expected an email address')
 
 const role = z.enum(PARTY_ROLES).nullable()
 
@@ -83,8 +84,11 @@ export type Party = z.infer<typeof party>
 const parties = z.array(party).min(1).max(MAX_PARTIES)
 
 /** What two parties are the same one by: a person's or organisation's id, or the address. */
-export const partyKey = (p: { type: string; id?: string; address?: string | null }): string =>
-  p.type === 'address' ? `address:${p.address!.toLowerCase()}` : `${p.type}:${p.id}`
+export const partyKey = (p: {
+  type: string
+  id?: string | undefined
+  address?: string | null | undefined
+}): string => (p.type === 'address' ? `address:${p.address!.toLowerCase()}` : `${p.type}:${p.id}`)
 
 type Stood = { type: Party['type']; role?: PartyRole | null | undefined }
 
@@ -348,7 +352,10 @@ const threadRow = z.object({
 export type ThreadRow = z.infer<typeof threadRow>
 
 /** A party named in a query: `person:<id>`, `organisation:<id>` or `address:<address>`. */
-const partyRef = z.string().transform((value, ctx) => {
+export type PartyRef =
+  { type: 'person' | 'organisation'; id: string } | { type: 'address'; address: string }
+
+const partyRef = z.string().transform((value, ctx): PartyRef => {
   const at = value.indexOf(':')
   const type = value.slice(0, at)
   const rest = value.slice(at + 1)
@@ -365,7 +372,6 @@ const partyRef = z.string().transform((value, ctx) => {
   })
   return z.NEVER
 })
-export type PartyRef = z.output<typeof partyRef>
 
 /**
  * The threads, newest last message first. The filters are read together, and a thread shows when
@@ -399,6 +405,7 @@ export const threadsResponse = z.object({
   total: z.number().int().nonnegative(),
   page: pageInfo,
 })
+export type ThreadsResponse = z.infer<typeof threadsResponse>
 
 /** One thread whole: its messages oldest first, and everyone who has been on it. */
 export const threadResponse = z.object({
@@ -419,6 +426,7 @@ export const threadPartiesQuery = z.object({ q: z.string().trim().max(200).optio
 export const threadPartiesResponse = z.object({
   parties: z.array(z.object({ party: namedParty, threads: z.number().int().positive() })),
 })
+export type ThreadPartiesResponse = z.infer<typeof threadPartiesResponse>
 
 /**
  * "Add to «…»?": the latest thread with one of these parties (`person:<id>,address:<a>`) whose
@@ -435,6 +443,7 @@ export const threadSuggestionQuery = z
   .strict()
 
 export const threadSuggestionResponse = z.object({ thread: threadRow.nullable() })
+export type ThreadSuggestionResponse = z.infer<typeof threadSuggestionResponse>
 
 /** "Add to another thread": where one message could go. */
 export const threadChoicesQuery = z
@@ -448,6 +457,7 @@ export const threadChoicesResponse = z.object({
   sameParty: z.array(threadChoice),
   others: z.array(threadChoice),
 })
+export type ThreadChoicesResponse = z.infer<typeof threadChoicesResponse>
 
 /** Whose address is this: the one person who has it among their email channels. */
 export const addressPersonQuery = z.object({ address: emailAddress }).strict()
@@ -463,6 +473,7 @@ export const addressPersonResponse = z.object({
     })
     .nullable(),
 })
+export type AddressPersonResponse = z.infer<typeof addressPersonResponse>
 
 /** Turns every record with this address into this person. */
 export const assignAddressBody = z.object({ address: emailAddress, personId }).strict()

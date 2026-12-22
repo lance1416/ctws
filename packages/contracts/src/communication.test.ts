@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   createCommunicationBody,
+  emailAddress,
+  MAX_PARTIES,
   otherPartyOf,
   partyProblem,
   replyParties,
   threadListQuery,
   type PartyRole,
+  type ThreadListQuery,
 } from './communication'
 
 const person = (id: string, role: PartyRole | null = null) => ({
@@ -125,6 +128,21 @@ describe('the create body', () => {
     expect(createCommunicationBody.safeParse(body).success).toBe(true)
   })
 
+  it('trims an address and checks that it is one', () => {
+    expect(emailAddress.parse(' a@b.co ')).toBe('a@b.co')
+    expect(emailAddress.safeParse('a@b').success).toBe(false)
+  })
+
+  it(`takes at most ${MAX_PARTIES} parties`, () => {
+    const many = Array.from({ length: MAX_PARTIES + 1 }, (_, i) => ({
+      type: 'address',
+      address: `a${i}@b.co`,
+      role: 'to',
+    }))
+    const body = { direction: 'sent', channel: 'email', parties: many }
+    expect(createCommunicationBody.safeParse(body).success).toBe(false)
+  })
+
   it('refuses a sent email with nobody in To', () => {
     const body = { direction: 'sent', channel: 'email', parties: [{ type: 'person', id }] }
     expect(createCommunicationBody.safeParse(body).success).toBe(false)
@@ -135,7 +153,8 @@ describe('the thread list query', () => {
   const id = '00000000-0000-4000-8000-000000000001'
 
   it('reads a party by type and id, or by address', () => {
-    expect(threadListQuery.parse({ with: `person:${id}`, as: 'cc' }).with).toEqual({
+    const asked: ThreadListQuery = { with: `person:${id}`, as: 'cc' }
+    expect(threadListQuery.parse(asked).with).toEqual({
       type: 'person',
       id,
     })
