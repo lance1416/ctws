@@ -1,7 +1,7 @@
 import { idFrom, type NoteFolderId, type NoteId, noteId, type NoteResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { DangerAction, DangerZone } from '../../../platform/ui/DangerZone'
@@ -30,13 +30,18 @@ export function Note() {
   const notes = useQuery(notesQuery())
   const fresh = id === 'new'
   // The editor of a new note, and the note it made: the same editor stays as the address turns
-  // into the note's own. Coming to `new` again is another editor.
+  // into the note's own. Coming to `new` again is another editor, even from `new`, while the
+  // first is still being made; only this page's own turns of the address keep it.
+  const location = useLocation()
   const [seat, setSeat] = useState<{ n: number; made: NoteId | null }>({ n: 0, made: null })
-  const [at, setAt] = useState(id)
-  if (at !== id) {
-    setAt(id)
-    if (fresh) setSeat({ n: seat.n + 1, made: null })
+  const [at, setAt] = useState({ id, key: location.key })
+  if (at.id !== id || at.key !== location.key) {
+    setAt({ id, key: location.key })
+    if (fresh && (at.id !== id || !isOwnTurn(location.state)))
+      setSeat({ n: seat.n + 1, made: null })
   }
+  const seatNow = useRef(seat.n)
+  seatNow.current = seat.n
   const note = fresh ? undefined : notes.data?.find((n) => n.id === idFrom(noteId, id))
   const [search] = useSearchParams()
   const from = fresh ? notes.data?.find((n) => n.id === search.get('from')) : undefined
@@ -44,7 +49,7 @@ export function Note() {
   // Said as the folder it is made in, so the sidebar can show it there.
   useEffect(() => {
     if (from?.folderId && !search.get('folder'))
-      navigate(`/${NOTES_ID}/new?folder=${from.folderId}`, { replace: true })
+      navigate(`/${NOTES_ID}/new?folder=${from.folderId}`, { replace: true, state: OWN_TURN })
   }, [from, search, navigate])
   const gone = !fresh && notes.isSuccess && !note
   useForgetWhenGone('note', fresh ? null : id, gone)
@@ -74,8 +79,11 @@ export function Note() {
         note={note ?? null}
         folderId={folderId}
         onMade={(made) => {
+          // Made after the address went elsewhere, or after another New note: it is not called
+          // back.
+          if (seatNow.current !== seat.n || window.location.pathname !== `/${NOTES_ID}/new`) return
           setSeat({ n: seat.n, made })
-          navigate(`/${NOTES_ID}/${made}`, { replace: true })
+          navigate(`/${NOTES_ID}/${made}`, { replace: true, state: OWN_TURN })
         }}
         above={
           note ? (
@@ -95,6 +103,11 @@ export function Note() {
     </div>
   )
 }
+
+/** The state of an address this page turned itself, so the editor on it stays. */
+const OWN_TURN = { note: 'same' } as const
+const isOwnTurn = (state: unknown) =>
+  typeof state === 'object' && state !== null && (state as { note?: unknown }).note === 'same'
 
 /** What the note hangs on, and its day when that is a meeting's. */
 function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {

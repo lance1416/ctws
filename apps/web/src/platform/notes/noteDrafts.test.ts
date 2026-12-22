@@ -318,6 +318,20 @@ describe('a note renamed elsewhere while its save is on the way', () => {
   })
 })
 
+describe('signing out', () => {
+  it('is told of words that could not be saved, but not of those on their way', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, ''))
+    type(d, 'One')
+    expect(drafts.failing()).toBe(false)
+    await asked[0]!.answer(DOWN)
+    expect(drafts.failing()).toBe(true)
+    drafts.flush(d, { again: true })
+    await asked[1]!.answer()
+    expect(drafts.failing()).toBe(false)
+  })
+})
+
 describe('a note left', () => {
   it('before its words rest is saved at once', () => {
     const { drafts, asked, open } = setUp()

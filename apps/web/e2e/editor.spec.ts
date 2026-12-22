@@ -676,6 +676,129 @@ test('a note made after its page was left does not call the person back', async 
   await expect(page).toHaveURL(/today$/)
 })
 
+test('a note made after its address has gone elsewhere does not take it back', async ({ page }) => {
+  await registerFreshUser(page)
+  const save = await holdFirstSave(page)
+  await page.goto('/notes/new')
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('One')
+  await save.sent
+  // The address has moved on while the page still shows the note: a slow move to another page.
+  await page.evaluate(() => history.pushState(null, '', '/today'))
+  save.release()
+  await save.landed
+  await expect.poll(() => bodies(page.request)).toEqual(['One'])
+  await page.waitForTimeout(SAVED_AFTER)
+  await expect(page).toHaveURL(/today$/)
+})
+
+test('New note before the first is made opens another, empty', async ({ page }) => {
+  await registerFreshUser(page)
+  const save = await holdFirstSave(page)
+  await page.goto('/notes/new')
+  const title = page.getByRole('textbox', { name: 'Title' })
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await title.fill('T1')
+  await content.click()
+  await page.keyboard.type('first')
+  await save.sent
+  await page.getByLabel('New note', { exact: true }).first().click()
+  await expect(title).toHaveValue('')
+  await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await title.fill('T2')
+  await content.click()
+  await page.keyboard.type('second')
+  save.release()
+  const notes = async () => {
+    const all = (await (await page.request.get('/api/v1/notes')).json()) as {
+      notes: { title: string | null; body: string }[]
+    }
+    return all.notes.map((n) => `${n.title}|${n.body}`).sort()
+  }
+  await expect.poll(notes).toEqual(['T1|first', 'T2|second'])
+  await expect(content).toHaveText('second')
+})
+
+test('a new note is not made in an account that signed in from another tab', async ({
+  page,
+  context,
+}) => {
+  await registerFreshUser(page)
+  await page.route(/\/api\/v1\/notes$/, (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 500, body: '' })
+      : route.fallback(),
+  )
+  await page.goto('/notes/new')
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('X only')
+  const retry = page.getByRole('main').getByRole('button', { name: 'Retry' })
+  await expect(retry).toBeVisible()
+  await page.unroute(/\/api\/v1\/notes$/)
+  // Another tab signs out and in as someone else; this one has not read it yet. Not a page of
+  // its own, or this one, put behind it, reads the account again.
+  const other = context
+  await other.request.post('/api/v1/auth/logout', { headers: WEB })
+  const y = await other.request.post('/api/v1/auth/register', {
+    headers: WEB,
+    data: { email: freshEmail(), password: PASSWORD, timezone: 'UTC' },
+  })
+  expect(y.status()).toBe(201)
+  const posts: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/v1/notes')) posts.push(r.url())
+  })
+  await retry.click()
+  // What X wrote is let go here, as it is when the account change is read.
+  await expect(page.locator('[data-markdown-editor] .cm-content')).not.toContainText('X only')
+  expect(await bodies(other.request)).toEqual([])
+  expect(posts).toEqual([])
+})
+
+test('signing out with a note not saved asks first', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.route(/\/api\/v1\/notes$/, (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.fallback(),
+  )
+  await page.goto('/notes/new')
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('Not kept')
+  await expect(page.getByRole('main').getByRole('button', { name: 'Retry' })).toBeVisible()
+  await pressSignOut(page)
+  const ask = page.getByRole('alertdialog', { name: 'Sign out' })
+  await expect(ask).toContainText('A note isn’t saved')
+  await ask.getByRole('button', { name: 'Keep writing' }).click()
+  await expect(ask).toHaveCount(0)
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toHaveText('Not kept')
+  await expect(page.getByTestId('current-user')).toBeVisible()
+  await pressSignOut(page)
+  await page
+    .getByRole('alertdialog', { name: 'Sign out' })
+    .getByRole('button', { name: 'Sign out anyway' })
+    .click()
+  await expect(page.getByLabel('Email')).toBeVisible()
+})
+
+test('a note that cannot be saved says so in the app’s words', async ({ page, context }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
+  await page.route(/\/api\/v1\/notes\/[^/]+$/, (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 500, body: '' })
+      : route.fallback(),
+  )
+  await page.goto(`/notes/${id}`)
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('One')
+  const said = page.getByRole('main').getByRole('alert')
+  await expect(said).toHaveText('Couldn’t save the note.')
+  await page.unroute(/\/api\/v1\/notes\/[^/]+$/)
+  await context.setOffline(true)
+  await page.keyboard.type(' two')
+  await expect(said).toHaveText('Offline. Nothing can be saved until the connection is back.')
+  await context.setOffline(false)
+})
+
 test('words written offline are saved when the connection is back', async ({ page, context }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })

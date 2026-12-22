@@ -1,10 +1,9 @@
 import type { TaskResponse } from '@ctws/contracts'
 import { useRef, useState } from 'react'
-import { problemText } from '../../../platform/http/api'
 import { FindBar } from '../../../platform/editor/FindBar'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { SaveFailed } from '../../../platform/notes/SaveFailed'
+import { SaveFailed, saveFailedText } from '../../../platform/notes/SaveFailed'
 import { WritingMode } from '../../../platform/notes/WritingMode'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { area } from '../../../platform/ui/formStyles'
@@ -87,7 +86,7 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
         <WritingMode
           heading={task.title}
           source={notes.text}
-          problem={notes.error ? (problemText(notes.error) ?? 'Couldn’t save the note.') : null}
+          problem={notes.error ? saveFailedText(notes.error) : null}
           onChange={notes.change}
           onClose={() => setWriting(false)}
           field={(f) => <MarkdownField {...f} autoFocus className="min-h-[60vh]" />}

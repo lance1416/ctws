@@ -11,6 +11,7 @@ import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
 import { LinkDialog } from '../links/LinkDialog'
+import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { WhyGreyed } from '../../platform/ui/WhyGreyed'
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { BottomBar } from './BottomBar'
@@ -53,6 +54,7 @@ export function Layout() {
   const { pathname } = useLocation()
   const leaveGuard: LeaveGuard = useRef(null)
   const drafts = useNoteDrafts()
+  const [askSignOut, setAskSignOut] = useState(false)
 
   const logout = useMutation({
     mutationFn: async () => {
@@ -97,10 +99,26 @@ export function Layout() {
         <Frame
           leaveGuard={leaveGuard}
           onLogout={() => {
-            // An open form with unsaved edits asks first, and runs the logout if let go.
-            if (!leaveGuard.current?.(() => logout.mutate())) logout.mutate()
+            // A note that could not be saved asks first, as an open form with unsaved edits does;
+            // either runs the logout if let go.
+            const out = () => (drafts.failing() ? setAskSignOut(true) : logout.mutate())
+            if (!leaveGuard.current?.(out)) out()
           }}
         />
+        {askSignOut && (
+          <DeleteConfirm
+            label="Sign out"
+            message="A note isn’t saved. Signing out discards what isn’t saved in it."
+            confirm="Sign out anyway"
+            back="Keep writing"
+            busy={false}
+            onConfirm={() => {
+              setAskSignOut(false)
+              logout.mutate()
+            }}
+            onCancel={() => setAskSignOut(false)}
+          />
+        )}
       </RemindProvider>
     </SubjectProvider>
   )

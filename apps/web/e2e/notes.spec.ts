@@ -230,6 +230,24 @@ test('a note cannot smuggle a script, a handler, a javascript: link or an iframe
 
 // ----------------------------------------------------------------- what is refused (the mermaid path)
 
+test('a diagram’s own stylesheet fetches nothing as it is drawn', async ({ page }) => {
+  const stray: string[] = []
+  page.on('request', (r) => {
+    if (r.url().includes('127.0.0.1:9')) stray.push(r.url())
+  })
+  await seedNote(
+    page,
+    [
+      '```mermaid\n%%{init: {"themeCSS": ".node rect{fill:url(http://127.0.0.1:9/a.png)}"}}%%\ngraph TD\n  A --> B\n```',
+      '```mermaid\n---\nconfig:\n  themeCSS: ".node rect{fill:url(http://127.0.0.1:9/b.png)}"\n---\ngraph TD\n  C --> D\n```',
+      '```mermaid\n%%{init: {"fontFamily": "x;background:url(http://127.0.0.1:9/c.png)"}}%%\ngraph TD\n  E --> F\n```',
+    ].join('\n\n'),
+  )
+  await expect(notesBlock(page).locator('[data-note-diagram="ready"] svg')).toHaveCount(3)
+  await page.waitForLoadState('networkidle')
+  expect(stray).toEqual([])
+})
+
 test('a mermaid diagram cannot break out of its own svg or its own stylesheet', async ({
   page,
 }) => {

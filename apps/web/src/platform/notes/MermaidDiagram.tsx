@@ -55,6 +55,20 @@ export default function MermaidDiagram({ source }: { source: string }) {
           // cannot raise them.
           maxTextSize: 20000,
           maxEdges: 200,
+          // Mermaid's own list, and the CSS a diagram could bring in an init directive or its front
+          // matter: mermaid applies it in the page as it draws, before the svg is sanitised, so
+          // a `url(` in it would be fetched.
+          secure: [
+            'secure',
+            'securityLevel',
+            'startOnLoad',
+            'maxTextSize',
+            'suppressErrorRendering',
+            'maxEdges',
+            'themeCSS',
+            'fontFamily',
+            'altFontFamily',
+          ],
           theme: 'base',
           themeVariables: themeVariables(),
         })
