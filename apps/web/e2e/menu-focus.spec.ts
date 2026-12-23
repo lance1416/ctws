@@ -57,3 +57,31 @@ test('closed by a press in a field, a menu leaves the focus there, and gives it 
   await page.keyboard.press('Escape')
   await expect(status).toBeFocused()
 })
+
+test('on a phone, a sheet that closes gives the focus back to the button that opened it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/people', { name: 'Lena Fischer', city: 'London' })
+  await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    occurredAt: '2025-01-10T09:00:00Z',
+    parties: [{ type: 'person', id, role: 'to' }],
+  })
+  const sheet = page.locator('[data-bottom-sheet]')
+  for (const [at, name] of [
+    [`/people/${id}`, /How often|Keep in touch/],
+    ['/today', /^Capture/],
+    ['/communication', /^Filter/],
+  ] as const) {
+    await page.goto(at)
+    const button = page.getByRole('button', { name }).first()
+    await button.press('Enter')
+    await expect(sheet).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toHaveCount(0)
+    await expect(button).toBeFocused()
+  }
+})
