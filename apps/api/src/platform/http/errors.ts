@@ -21,7 +21,7 @@ export function problemOf(error: DomainError): Problem {
   const { shown } = error
   return 'detail' in shown
     ? plainProblem(status, shown.detail)
-    : { type: shown.type, title: shown.title, status }
+    : { ...shown.members, type: shown.type, title: shown.title, status }
 }
 
 export function handleError(error: FastifyError, _req: FastifyRequest, reply: FastifyReply): void {

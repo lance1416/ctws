@@ -1,6 +1,7 @@
 import {
   type CreateNoteBody,
   EARLIER_DAYS,
+  NOTE_EXISTS,
   type NoteAnchor,
   type NoteId,
   noteId,
@@ -13,6 +14,7 @@ import { lockFor } from '../../platform/db/locks'
 import { addDays, dayNoteTitle, openItems, tickItem, type OpenItem } from '@ctws/core'
 import { newId } from '../../platform/db/ids'
 import { isUniqueViolation } from '../../platform/db/sql'
+import { editedAt } from '../../platform/db/time'
 import { DomainError, NotFound } from '../../platform/errors'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { instantOf } from '../../platform/zone'
@@ -109,9 +111,24 @@ class NoteIdTaken extends DomainError {
 }
 
 /**
- * Writes a new note, or the one already there for this create, and `existing` says which: the note
- * of its id, from the same create sent before, else the one of its meeting's occurrence, which
- * has one. A create whose note has been deleted since does not make it again.
+ * A meeting occurrence has one note, and it was made elsewhere. Its words are not the create's to
+ * write over, so they are given back for the page to join its own to.
+ */
+export class MeetingNoteExists extends DomainError {
+  constructor(there: Note) {
+    const { id, title, body, updatedAt } = there
+    super('conflict', {
+      type: NOTE_EXISTS,
+      title: 'This meeting date already has a note',
+      members: { note: { id, title, body, updatedAt: updatedAt.toISOString() } },
+    })
+  }
+}
+
+/**
+ * Writes a new note. `existing` says it was there already: the note of the create's id, from the
+ * same create sent before, which takes these words. A create whose note has been deleted since
+ * does not make it again, and one for a meeting occurrence that has a note is refused.
  */
 export async function createNote(
   registry: LinkRegistry,
@@ -137,13 +154,7 @@ export async function createNote(
     if (anchorId !== null && occurrenceId !== null) {
       await lockFor(tx, MEETING_NOTE_LOCK, `${ctx.workspaceId}/${anchorId}/${occurrenceId}`)
       const there = await occurrenceNote(tx, ctx.workspaceId, anchorId, occurrenceId)
-      if (there) {
-        // A blank one is not words to put over what is written, nor no title a name to take.
-        const words = body.body.trim() === '' ? {} : { body: body.body }
-        const title = body.title ? { title: body.title } : {}
-        const note = await editNote(registry, tx, ctx, there.id, { ...words, ...title })
-        return { note, existing: true }
-      }
+      if (there) throw new MeetingNoteExists(there)
     }
     // Made in a folder, from the folder's own New note: a note on a thing has none.
     const folderId = body.folderId ?? null
@@ -251,7 +262,11 @@ async function editNote(
   if (Object.keys(set).length === 0 && Object.keys(shelf).length === 0) return row
   const [updated] = await tx
     .update(notes)
-    .set({ ...shelf, ...set, ...(Object.keys(set).length > 0 ? { updatedAt: ctx.now } : {}) })
+    .set({
+      ...shelf,
+      ...set,
+      ...(Object.keys(set).length > 0 ? { updatedAt: editedAt(ctx.now, notes.updatedAt) } : {}),
+    })
     .where(eq(notes.id, id))
     .returning()
   if (set.body !== undefined) await syncMentions(tx, ctx, subject(id), 'body', set.body)
