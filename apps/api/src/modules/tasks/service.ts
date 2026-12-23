@@ -19,7 +19,7 @@ import { newId } from '../../platform/db/ids'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { bury, type Grave } from '../../shell/tombstones'
-import { instant } from '../../platform/db/time'
+import { editedAt } from '../../platform/db/time'
 import { isoOrNull } from '../../platform/values'
 import { assertProjectsVisible, getStage } from '../../shell/projects'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
@@ -76,7 +76,7 @@ async function settleAncestors(
         .set({
           status: derived,
           completedAt: derived === 'done' ? ctx.now : null,
-          updatedAt: ctx.now,
+          updatedAt: editedAt(ctx.now, tasks.updatedAt),
         })
         .where(eq(tasks.id, parent.id))
       await log.append(parent.id, 'status_changed', {
@@ -106,7 +106,7 @@ async function becomeParent(tx: Tx, ctx: Actor, parent: Task): Promise<string | 
   if (parent.scheduledOn === null) return null
   await tx
     .update(tasks)
-    .set({ scheduledOn: null, updatedAt: ctx.now })
+    .set({ scheduledOn: null, updatedAt: editedAt(ctx.now, tasks.updatedAt) })
     .where(eq(tasks.id, parent.id))
   await log.append(parent.id, 'scheduled_changed', { from: parent.scheduledOn, to: null })
   return parent.scheduledOn
@@ -305,7 +305,7 @@ async function editTask(
   }
   if (events.length === 0 && set.notes === undefined && !repeatChanged) return row
 
-  set.updatedAt = ctx.now
+  set.updatedAt = editedAt(ctx.now, tasks.updatedAt)
   let [updated] = await tx.update(tasks).set(set).where(eq(tasks.id, id)).returning()
   const log = taskLog(tx, ctx)
   if (patch.notes !== undefined && set.notes !== undefined)
@@ -400,7 +400,7 @@ async function moveTask(tx: Tx, ctx: Actor, id: TaskId, input: TaskPosition): Pr
       parentId: destParentId,
       projectId: destProjectId,
       rank,
-      updatedAt: ctx.now,
+      updatedAt: editedAt(ctx.now, tasks.updatedAt),
       // A stage is the old project's, so it does not travel.
       ...(projectChanged ? { stageId: null, stageSince: null } : {}),
     })
@@ -418,7 +418,7 @@ async function moveTask(tx: Tx, ctx: Actor, id: TaskId, input: TaskPosition): Pr
       )
       update tasks
       set project_id = ${destProjectId}, stage_id = null, stage_since = null,
-          updated_at = ${instant(ctx.now)}
+          updated_at = ${editedAt(ctx.now, sql`updated_at`)}
       where id in (select id from subtree) and project_id <> ${destProjectId}
     `)
   }
