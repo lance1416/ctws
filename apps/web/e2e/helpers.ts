@@ -1052,6 +1052,23 @@ export const hideTab = (page: Page) =>
     document.dispatchEvent(new Event('visibilitychange'))
   })
 
+/** This tab is come back to: what it shows is read again. */
+export const comeBack = (page: Page) =>
+  page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+/**
+ * Come back to, and the read that starts is answered. One already on its way as the tab is come
+ * back to is not asked for again, and may be from before the change: then it is come back to again.
+ */
+export async function comeBackAndRead(page: Page, read: RegExp) {
+  await expect(async () => {
+    const asked = page.waitForRequest((r) => r.method() === 'GET' && read.test(r.url()), {
+      timeout: 1_000,
+    })
+    await comeBack(page)
+    await (await asked).response()
+  }).toPass()
+}
+
 /** Something held back till the test lets it go: `wait` on one side, `open` on the other. */
 export function gate(): { wait: Promise<void>; open: () => void } {
   let open!: () => void

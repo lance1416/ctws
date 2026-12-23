@@ -330,6 +330,7 @@ export default function MarkdownEditor({
       lookSlot.of(sourceAt.current ? sourceView : livePreview),
       pasteLink,
       EditorView.lineWrapping,
+      EditorView.scrollMargins.of(underTheFoot),
       labelSlot.of(labelled(label)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && !u.transactions.some((t) => t.annotation(fromOutside))) {
@@ -548,6 +549,13 @@ export default function MarkdownEditor({
       className={className}
     />
   )
+}
+
+/** The caret's line is kept above the line at the foot of the window (Toast) while that shows. */
+function underTheFoot(view: EditorView): { bottom: number } | null {
+  const foot = document.querySelector('[data-toast]')
+  const box = foot && scrollerOf(view.dom)?.getBoundingClientRect()
+  return box ? { bottom: Math.max(0, box.bottom - foot.getBoundingClientRect().top) } : null
 }
 
 /** The box that scrolls the editor: the nearest one round it that can. */

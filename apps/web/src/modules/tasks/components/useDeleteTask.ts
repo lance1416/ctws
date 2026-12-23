@@ -1,6 +1,6 @@
-import type { TaskResponse } from '@ctws/contracts'
+import type { TaskId, TaskResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNoteDrafts } from '../../../shell/notes'
 import { useForgetRecent } from '../../../shell/search'
 import { deleteTask, projectTasksQuery, taskKeys } from '../api'
@@ -22,18 +22,20 @@ export function useDeleteTask(
 ) {
   const qc = useQueryClient()
   const [descendants, setDescendants] = useState<number | null>(null)
+  const under = useRef<TaskId[]>([])
   const ask = async () => {
     setDescendants(null)
     try {
       const all = await qc.fetchQuery({ ...projectTasksQuery(task.projectId), staleTime: 0 })
-      let count = 0
+      const below: TaskId[] = []
       let frontier = [task.id]
       while (frontier.length > 0) {
         const kids = all.tasks.filter((t) => t.parentId !== null && frontier.includes(t.parentId))
-        count += kids.length
         frontier = kids.map((t) => t.id)
+        below.push(...frontier)
       }
-      setDescendants(count)
+      under.current = below
+      setDescendants(below.length)
     } catch {
       // Without the count the person would be confirming blind; say so and let them cancel.
       setDescendants(-1)
@@ -52,7 +54,8 @@ export function useDeleteTask(
     },
     onSuccess: () => {
       forget('task', task.id)
-      forgetTask(drafts, task.id)
+      // What was written in them and not saved goes with them, unsaid: they were deleted here.
+      for (const id of [task.id, ...under.current]) forgetTask(drafts, id)
       onDeleted?.()
     },
   })

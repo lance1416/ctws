@@ -661,6 +661,53 @@ describe('the notice that stands', () => {
   })
 })
 
+describe('whether words would be lost with the page', () => {
+  it('not while they wait to be saved, nor while that is on its way', async () => {
+    const { drafts, asked, wait, open } = setUp()
+    const d = open(noteOf(A, 'One'))
+    drafts.write(d, { body: 'One two' })
+    expect(drafts.wouldLose()).toBe(false)
+    wait(SAVE_AFTER_MS)
+    expect(drafts.wouldLose()).toBe(false)
+    await asked[0]!.answer()
+    expect(drafts.wouldLose()).toBe(false)
+  })
+
+  it('once their save has failed, until one lands', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, 'One two')
+    await asked[0]!.answer(DOWN)
+    expect(drafts.wouldLose()).toBe(true)
+    drafts.flush(d, { again: true })
+    await asked[1]!.answer()
+    expect(drafts.wouldLose()).toBe(false)
+  })
+
+  it('offline, as soon as they are written', () => {
+    const { drafts, line, open } = setUp()
+    const d = open(noteOf(A, 'One'))
+    line.off = true
+    expect(drafts.wouldLose()).toBe(false)
+    drafts.write(d, { body: 'One two' })
+    expect(drafts.wouldLose()).toBe(true)
+    drafts.write(d, { body: 'One' })
+    expect(drafts.wouldLose()).toBe(false)
+  })
+
+  it('not those of a deleted note, left and closed at the foot: no page has them', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, 'One two')
+    await asked[0]!.answer(GONE)
+    expect(drafts.wouldLose()).toBe(true)
+    drafts.closed(d)
+    expect(drafts.wouldLose()).toBe(true)
+    drafts.dismiss(d)
+    expect(drafts.wouldLose()).toBe(false)
+  })
+})
+
 describe('a new note that was surely not made', () => {
   it('sent offline, goes by itself when the connection is back', async () => {
     const { drafts, asked, wait, open, type, line } = setUp()
@@ -1691,9 +1738,9 @@ describe('a text longer than a note may be', () => {
     drafts.retry()
     drafts.flush(d, { again: true })
     wait(RETRY_AFTER_MS)
-    expect([asked.length, drafts.hasTooLong(), drafts.hasUnsaved()]).toEqual([0, true, true])
+    expect([asked.length, drafts.wouldLose(), drafts.hasUnsaved()]).toEqual([0, true, true])
     type(d, long(0))
-    expect([bodies(asked)[0]!.length, drafts.hasTooLong()]).toEqual([NOTE_MOST, false])
+    expect([bodies(asked)[0]!.length, drafts.wouldLose()]).toEqual([NOTE_MOST, false])
     await asked[0]!.answer()
     expect(savingWords(d.state)).toBe('Saved')
   })
@@ -1705,6 +1752,24 @@ describe('a text longer than a note may be', () => {
     drafts.closed(d)
     expect(drafts.standing()).toBe(d)
     expect(await drafts.finish(3000)).toBe(false)
+  })
+
+  it('is said at the foot while it is written too, until it fits or that is closed', () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    drafts.write(d, { body: long(1) })
+    expect(drafts.standing()).toBeNull()
+    type(d, long(2))
+    expect(drafts.standing()).toBe(d)
+    // Between one key and the next it stays.
+    drafts.write(d, { body: long(1) })
+    expect(drafts.standing()).toBe(d)
+    drafts.write(d, { body: long(0) })
+    expect([drafts.standing(), asked.length]).toEqual([null, 0])
+    type(d, long(1))
+    drafts.dismiss(d)
+    type(d, long(2))
+    expect(drafts.standing()).toBeNull()
   })
 
   it('as the page goes, does not call back the shorter words on their way', () => {
