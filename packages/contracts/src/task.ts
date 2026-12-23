@@ -328,7 +328,10 @@ export const pushedResponse = z.object({
   ),
 })
 
-/** Wrapping up a day: what was planned for it and had nothing done to it that day. */
+/**
+ * Wrapping up a day: what was open and planned for it when it ended, and had nothing done to it
+ * that day. Each task is answered as it is now.
+ */
 export const untouchedPlanQuery = viewQuery('untouched-plan', { day: calendarDate })
 export const untouchedPlanResponse = z.object({ tasks: z.array(taskResponse) })
 
