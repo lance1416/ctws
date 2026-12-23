@@ -13,14 +13,16 @@ import {
 import { addDays } from '@ctws/core/day'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useMatch } from 'react-router-dom'
 import { forgetDraft, keepDraft, keptDraft } from '../../../platform/ui/drafts'
 import { ApiError } from '../../../platform/http/api'
+import { OFFLINE_WHY, useSaveGate } from '../../../platform/http/online'
 import { refusalText } from '../../../platform/http/retry'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { fromDayTimeInput, toDayTimeInput, weekdayDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
-import { BUTTON, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
+import { BUTTON, GATED, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import { DetailPane } from '../../../platform/ui/DetailPane'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
 import {
@@ -41,6 +43,7 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DayField, DayPickButton } from '../../../shell/dates'
 import { ProjectPicker } from '../../../shell/projects'
 import { MarkdownField } from '../../../shell/links'
+import { touchKey } from '../../people'
 import { LAYER } from '../../../platform/ui/layers'
 import { usePhone } from '../../../platform/ui/phone'
 import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery } from '../api'
@@ -173,6 +176,8 @@ export function LogMessage({
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
   const [link, setLink] = useState<string | null>(null)
   const [nobody, setNobody] = useState(false)
+  // Offline it can still be written; only its last press is greyed, and says why.
+  const gate = useSaveGate()
 
   const save = useMutation({
     mutationFn: async (draft: Draft) => {
@@ -191,7 +196,8 @@ export function LogMessage({
     },
     meta: {
       changes: ['communication', 'person', 'organisation', 'project'],
-      awaits: [communicationKeys.all],
+      // Who is due a word is read again with it: whoever it was with leaves Today's list as it closes.
+      awaits: [communicationKeys.all, touchKey],
       ownsError: true,
     },
     onMutate: (draft) => keepDraft(kept, { draft, opened, sent: true } satisfies Kept),
@@ -237,7 +243,7 @@ export function LogMessage({
             return p ? sentence(p.message) : null
           })()
   const send = () => {
-    if (save.isPending) return
+    if (save.isPending || !gate.online) return
     if (problem) {
       setNobody(true)
       return
@@ -454,6 +460,7 @@ export function LogMessage({
             title={title}
             submit={what.kind === 'edit' ? 'Save' : 'Log'}
             disabled={save.isPending}
+            why={gate.online ? undefined : OFFLINE_WHY}
             onCancel={cancel}
           />
         )}
@@ -622,7 +629,12 @@ export function LogMessage({
           <button type="button" onClick={cancel} className={BUTTON.secondary}>
             Cancel
           </button>
-          <button type="submit" disabled={save.isPending} className={BUTTON.primary}>
+          <button
+            type="submit"
+            disabled={save.isPending}
+            {...gate.props}
+            className={`${BUTTON.primary} ${GATED}`}
+          >
             {what.kind === 'edit' ? (
               <DoneIcon size={16} aria-hidden="true" />
             ) : (
@@ -641,7 +653,7 @@ export function LogMessage({
 const BARE = 'min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted'
 
 /**
- * Beside the page on a desk; on a phone, the whole screen under its Cancel and Log bar, the tab bar
+ * Beside the page on a desk, but over Today, whose list stays where it was; on a phone, the whole screen under its Cancel and Log bar, the tab bar
  * and the page's own bars standing down.
  */
 function Frame({
@@ -655,9 +667,10 @@ function Frame({
   onClose: () => void
   children: ReactNode
 }) {
+  const today = useMatch('/today')
   if (!phone)
     return (
-      <DetailPane label={name} onClose={onClose}>
+      <DetailPane label={name} onClose={onClose} over={today !== null}>
         {children}
       </DetailPane>
     )
