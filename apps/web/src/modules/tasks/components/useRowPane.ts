@@ -49,6 +49,7 @@ export type RowRefs = ReturnType<typeof useRowRefs>
  * When a row leaves a list, focus goes to the nearest row before it, where the eye already was,
  * else after it, else the heading. `expect(id)` before a change that may remove the row, `drop(id)`
  * once it settled with the row still there; the open pane's row is expected until the pane closes.
+ * `forget(id)` when the change itself says where the focus goes.
  */
 function useFocusAfterRemoval({
   rows,
@@ -90,6 +91,10 @@ function useFocusAfterRemoval({
     }, 0)
   }
 
+  const forget = (id: TaskId) => {
+    plans.current.delete(id)
+  }
+
   useEffect(() => {
     if (!open) return
     expect(open)
@@ -97,7 +102,7 @@ function useFocusAfterRemoval({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- expect and drop only touch the ref; this is about the pane opening.
   }, [open])
 
-  return { expect, drop }
+  return { expect, drop, forget }
 }
 
 const is404 = (e: unknown) => e instanceof ApiError && e.status === 404
