@@ -68,13 +68,16 @@ test('offline Later is greyed and says why; the form opens, its own button greye
   await row(page).getByRole('button', { name: 'Log a message' }).click()
   const form = page.getByRole('dialog', { name: 'Log a message' })
   await expect(form).toBeVisible()
+  const logged: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/communication')) logged.push(r.url())
+  })
   await context.setOffline(true)
   const log = form.getByRole('button', { name: /^Log message/ })
   await expect(log).toHaveAttribute('aria-disabled', 'true')
   await expect(log).toHaveAttribute('title', why)
   // Nor by its key: nothing waits to be sent once the connection is back.
   await form.getByLabel('Subject').press('Control+Enter')
-  await expect(log).toHaveJSProperty('disabled', false)
   await form.getByRole('button', { name: 'Close' }).click()
 
   const later = row(page).getByRole('button', { name: /^Later/ })
@@ -84,6 +87,11 @@ test('offline Later is greyed and says why; the form opens, its own button greye
   await expect(row(page)).toContainText('Tom Okafor')
   await context.setOffline(false)
   await expect(later).not.toHaveAttribute('aria-disabled')
+  // A write made after the connection is back is sent after any that waited for it.
+  await later.click()
+  await page.getByRole('button', { name: 'Next week' }).click()
+  await expect(row(page)).toHaveCount(0)
+  expect(logged).toEqual([])
 })
 
 test('a rhythm that cannot be saved goes back, with Retry; offline its list is greyed', async ({

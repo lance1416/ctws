@@ -12,7 +12,8 @@ const blocks = ['Meetings', 'Tasks', 'Recommended reading']
 test('a person with nothing linked: the three empty blocks side by side, tops in line', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1600, height: 900 })
+  // Wide enough for three columns beside the profile, which every person has.
+  await page.setViewportSize({ width: 1920, height: 900 })
   await registerFreshUser(page)
   const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen' })
   await page.goto(`/people/${mira.id}`)

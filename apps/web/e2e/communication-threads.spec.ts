@@ -883,8 +883,9 @@ test('a message that cannot be saved offline says so in the app’s words', asyn
   await expect(dialog.getByRole('alert')).toHaveText(offline)
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await f.getByRole('textbox', { name: 'Subject' }).fill('Kept')
-  await f.getByRole('button', { name: /^Log message/ }).click()
-  await expect(f.getByRole('alert')).toHaveText(offline)
+  const log = f.getByRole('button', { name: /^Log message/ })
+  await expect(log).toHaveAttribute('aria-disabled', 'true')
+  await expect(log).toHaveAttribute('title', offline)
   await context.setOffline(false)
   // The server is out of reach, though the browser has a connection.
   await page.route('**/api/v1/communication', (route) =>
