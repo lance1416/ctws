@@ -88,7 +88,9 @@ function PersonRow({
         className="grid min-h-10 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 rounded-control px-3 hover:bg-hover max-lg:min-h-11"
       >
         <Avatar initials={initials} photo={photo} />
-        <span className={`truncate text-ui text-ink ${strong ? 'font-medium' : ''}`}>{name}</span>
+        <span title={name} className={`truncate text-ui text-ink ${strong ? 'font-medium' : ''}`}>
+          {name}
+        </span>
         <span className="flex items-center gap-3">{children}</span>
       </Link>
     </li>
@@ -231,10 +233,11 @@ function Circles() {
             <Link
               key={c.id}
               to={`/people?circle=${c.id}`}
-              className="inline-flex h-6.5 items-center gap-1.5 rounded-control bg-hover px-2.5 text-ui text-ink hover:bg-select max-lg:tap"
+              title={c.name}
+              className="inline-flex h-6.5 max-w-full items-center gap-1.5 rounded-control bg-hover px-2.5 text-ui text-ink hover:bg-select max-lg:tap"
             >
-              {c.name}
-              <span className="text-meta text-muted tabular-nums">{c.count}</span>
+              <span className="truncate">{c.name}</span>
+              <span className="shrink-0 text-meta text-muted tabular-nums">{c.count}</span>
             </Link>
           ))}
         </div>
