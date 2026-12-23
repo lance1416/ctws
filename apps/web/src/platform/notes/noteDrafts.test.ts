@@ -1063,3 +1063,50 @@ describe('a text written by a name of its own, as a day’s note is, before ther
     expect(sent.map((s) => s.change)).toEqual([{ body: 'One' }, { body: 'One' }])
   })
 })
+
+describe('a save that failed with no word of what was done', () => {
+  it('is not taken for unsent: words put back as they were are sent', async () => {
+    const { drafts, asked, open, type, wait } = setUp()
+    const d = open(noteOf(A, 'One', 'Name'))
+    type(d, 'One two')
+    await asked[0]!.answer(DOWN)
+    drafts.write(d, { body: 'One' })
+    expect(savingWords(d.state)).not.toBe('Saved')
+    wait(SAVE_AFTER_MS)
+    // The body alone is in doubt: the name is not sent over another's.
+    expect(asked[1]!.sent).toEqual({ body: 'One' })
+    await asked[1]!.answer()
+    expect([savingWords(d.state), drafts.hasUnsaved()]).toEqual(['Saved', false])
+    type(d, 'One')
+    expect(asked).toHaveLength(2)
+  })
+
+  it('was not done when the server refused it: words put back are saved as they are', async () => {
+    const { drafts, asked, open, type, wait } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, 'One two')
+    await asked[0]!.answer(REFUSED)
+    drafts.write(d, { body: 'One' })
+    wait(SAVE_AFTER_MS)
+    expect([asked.length, drafts.hasUnsaved()]).toEqual([1, false])
+  })
+
+  it('may have made a day’s note: emptying it sends the blank', async () => {
+    const { drafts, wait } = setUp()
+    const sent: unknown[] = []
+    const d = drafts.take(null, 'day:2026-10-22', {
+      patch: (change) => {
+        sent.push(change)
+        return Promise.reject(DOWN)
+      },
+      saved: () => {},
+    })
+    drafts.opened(d)
+    drafts.write(d, { body: 'One' })
+    wait(SAVE_AFTER_MS)
+    await new Promise((r) => setImmediate(r))
+    drafts.write(d, { body: '' })
+    wait(SAVE_AFTER_MS)
+    expect(sent).toEqual([{ body: 'One' }, { body: '' }])
+  })
+})
