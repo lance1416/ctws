@@ -1110,3 +1110,55 @@ describe('a save that failed with no word of what was done', () => {
     expect(sent).toEqual([{ body: 'One' }, { body: '' }])
   })
 })
+
+describe('a text read as gone, taken away elsewhere', () => {
+  /** Written by a name, as a day's note; its saves are never answered. */
+  function byName() {
+    const { drafts, wait } = setUp()
+    const sent: { change: unknown }[] = []
+    const open = (note: NoteResponse | null) => {
+      const d = drafts.take(note, 'day:2026-10-22', {
+        patch: (change) => {
+          sent.push({ change })
+          return new Promise(() => {})
+        },
+        saved: () => {},
+      })
+      drafts.opened(d)
+      return d
+    }
+    return { drafts, sent, open, wait }
+  }
+
+  it('empties, and the next words make another', async () => {
+    const { drafts, sent, open, wait } = byName()
+    const d = open(noteOf(A, 'One'))
+    drafts.goneElsewhere(d)
+    expect(d.state).toMatchObject({ text: { title: '', body: '' }, id: null, kept: null })
+    expect(savingWords(d.state)).toBe('')
+    drafts.write(d, { body: 'New' })
+    wait(SAVE_AFTER_MS)
+    expect(sent.map((s) => s.change)).toEqual([{ body: 'New' }])
+  })
+
+  it('keeps words not yet saved, and sends them even put back to what they were', () => {
+    const { drafts, sent, open, wait } = byName()
+    const d = open(noteOf(A, 'One'))
+    drafts.write(d, { body: 'One two' })
+    drafts.goneElsewhere(d)
+    expect(d.state.text.body).toBe('One two')
+    // The server has not even these.
+    drafts.write(d, { body: 'One' })
+    wait(SAVE_AFTER_MS)
+    expect(sent.map((s) => s.change)).toEqual([{ body: 'One' }])
+  })
+
+  it('is not heeded while a save is on its way', () => {
+    const { drafts, open, wait } = byName()
+    const d = open(null)
+    drafts.write(d, { body: 'One' })
+    wait(SAVE_AFTER_MS)
+    drafts.goneElsewhere(d)
+    expect([d.state.text.body, savingWords(d.state)]).toEqual(['One', 'Saving…'])
+  })
+})
