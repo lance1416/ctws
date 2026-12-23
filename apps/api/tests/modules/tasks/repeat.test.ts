@@ -1,6 +1,7 @@
-import type { TaskId } from '@ctws/contracts'
+import type { RelationsResponse, ResourceResponse, TaskId } from '@ctws/contracts'
+import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createProject, createTask } from '../../helpers/builders'
+import { createMeeting, createPerson, createProject, createTask } from '../../helpers/builders'
 import { setupWith, tasksOf, type Harness } from '../../helpers/harness'
 
 /**
@@ -356,5 +357,114 @@ describe('opened again', () => {
     expect((await patch(ctx, rent, { status: 'todo' })).json()).toMatchObject({ nextId: null })
     expect((await tasksOf(ctx, p)).map((t) => t.id)).toEqual([rent])
     expect(nextId).toEqual(expect.any(String))
+  })
+})
+
+describe('the next one keeps what was linked and attached by hand', () => {
+  const send = async (ctx: Harness, method: 'POST' | 'DELETE', url: string, payload?: object) => {
+    const res = await ctx.app.inject({
+      method,
+      url: `/api/v1${url}`,
+      headers: ctx.authed,
+      ...(payload ? { payload } : {}),
+    })
+    expect(res.statusCode, res.body).toBeLessThan(300)
+    return res
+  }
+  const get = async <T>(ctx: Harness, url: string) =>
+    (await ctx.app.inject({ method: 'GET', url: `/api/v1${url}`, headers: ctx.authed })).json() as T
+
+  /** What a task has: its links as they are listed, and its resources in order. */
+  const kept = async (ctx: Harness, id: string) => {
+    const { groups } = await get<RelationsResponse>(ctx, `/relations?type=task&id=${id}`)
+    const { resources } = await get<{ resources: ResourceResponse[] }>(
+      ctx,
+      `/resources?type=task&id=${id}`,
+    )
+    return {
+      // Listed newest first: the time each was made is what keeps their order.
+      links: groups
+        .flatMap((g) => g.items.map((i) => [i.id, i.origin, i.note, i.createdAt].join(' | ')))
+        .sort(),
+      resources: resources.map((r) => [r.url, r.name]),
+    }
+  }
+  const rowsOfTask = async (ctx: Harness, id: string) => {
+    const r = await ctx.db.execute(sql`
+      select
+        (select count(*)::int from relations where from_id = ${id} or to_id = ${id}) as links,
+        (select count(*)::int from resources where owner_id = ${id}) as resources`)
+    return r.rows[0]
+  }
+
+  async function weekly() {
+    const ctx = await setup('2026-11-02T02:00:00Z')
+    const p = await createProject(ctx)
+    const ada = await createPerson(ctx, { name: 'Ada' })
+    const bo = await createPerson(ctx, { name: 'Bo' })
+    const sync = await createMeeting(ctx)
+    const report = await createTask(ctx, p, 'Weekly report', undefined, {
+      scheduledOn: '2026-11-02',
+      repeat: { kind: 'rule', rule: 'FREQ=WEEKLY;BYDAY=MO' },
+      notes: `Numbers from [@Bo](ctws://person/${bo.id}) first.`,
+    })
+    const task = { type: 'task', id: report }
+    // One link made on the task, one made on the meeting.
+    await send(ctx, 'POST', '/relations', {
+      from: task,
+      to: { type: 'person', id: ada.id },
+      note: 'Reads it',
+    })
+    await send(ctx, 'POST', '/relations', {
+      from: { type: 'meeting', id: sync.meetingId },
+      to: task,
+    })
+    for (const [url, name] of [
+      ['https://example.org/sheet', 'The sheet'],
+      ['https://example.org/template', null],
+    ]) {
+      await send(ctx, 'POST', '/resources', { owner: task, url, name })
+    }
+    return { ctx, report, ada }
+  }
+
+  it('has the same links and resources, in order, and a mention as its own notes say', async () => {
+    const { ctx, report } = await weekly()
+    const before = await kept(ctx, report)
+    expect(before.links).toHaveLength(3)
+    const { nextId } = (await patch(ctx, report, { status: 'done' })).json()
+    expect(await kept(ctx, nextId)).toEqual(before)
+    // The finished one keeps its own.
+    expect(await kept(ctx, report)).toEqual(before)
+  })
+
+  it('takes the copies away with an untouched next one, and makes them once again', async () => {
+    const { ctx, report } = await weekly()
+    const first = (await patch(ctx, report, { status: 'done' })).json().nextId
+    await patch(ctx, report, { status: 'todo' })
+    expect(await rowsOfTask(ctx, first)).toEqual({ links: 0, resources: 0 })
+    const again = (await patch(ctx, report, { status: 'done' })).json().nextId
+    expect(await rowsOfTask(ctx, again)).toEqual({ links: 3, resources: 2 })
+  })
+
+  it('copies nothing again when the next one was kept', async () => {
+    const { ctx, report, ada } = await weekly()
+    const next = (await patch(ctx, report, { status: 'done' })).json().nextId
+    const { groups } = await get<RelationsResponse>(ctx, `/relations?type=task&id=${next}`)
+    const link = groups.flatMap((g) => g.items).find((i) => i.id === ada.id)!
+    // Touched: a link taken off it.
+    await send(ctx, 'DELETE', `/relations/${link.relationId}`)
+    await patch(ctx, report, { status: 'todo' })
+    await patch(ctx, report, { status: 'done' })
+    expect(await rowsOfTask(ctx, next)).toEqual({ links: 2, resources: 2 })
+    expect((await tasksOf(ctx, (await read(ctx, next)).projectId)).length).toBe(2)
+  })
+
+  it('keeps them too when one occurrence is deleted and the series goes on', async () => {
+    const { ctx, report } = await weekly()
+    const before = await kept(ctx, report)
+    await send(ctx, 'DELETE', `/tasks/${report}?series=keep`)
+    const [next] = await ctx.db.execute(sql`select id from tasks`).then((r) => r.rows)
+    expect(await kept(ctx, String(next!.id))).toEqual(before)
   })
 })
