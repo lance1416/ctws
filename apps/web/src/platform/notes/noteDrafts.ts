@@ -1,4 +1,4 @@
-import { idFrom, noteId, type NoteId, type NoteResponse } from '@ctws/contracts'
+import { documentText, idFrom, noteId, type NoteId, type NoteResponse } from '@ctws/contracts'
 import { newEditor, newUuid } from '../http/saveEditor'
 
 /** What is written in a note: its title ('' for none) and its Markdown. */
@@ -101,10 +101,10 @@ export type NoteDraft = {
   /** Its text as read again, while it could not be taken: a request on its way, words unsaved. */
   read: Written | null
   /**
-   * Told of its note by a refusal and not saved to it since: what the page has read is from before
-   * there was one, so reading none is no news.
+   * Its note as a refusal told of it, until it is saved to or read again: what the page has read is
+   * from before there was one, so reading none is no news.
    */
-  told: boolean
+  told: Written | null
   /** An IME is composing in it: nothing is put in under its hands. */
   composing: boolean
   cancel: (() => void) | null
@@ -158,6 +158,16 @@ const isBlank = (t: NoteText) => t.title.trim() === '' && t.body.trim() === ''
 
 /** Whether something is written that the server is not known to have. */
 const isUnsaved = ({ text, kept }: DraftState) => (kept ? !same(text, kept) : !isBlank(text))
+
+/** The most characters a note may have, as the server counts them. */
+export const NOTE_MOST = documentText.maxLength ?? Infinity
+
+/** Why a text was not sent: it is longer than a note may be. By how much is asked of the text. */
+export class TooLongError extends Error {}
+
+/** How many characters too many are written; none where the server has the text so already. */
+export const overBy = ({ text, kept }: DraftState): number =>
+  kept && sameBody(text, kept) ? 0 : Math.max(0, text.body.length - NOTE_MOST)
 
 /** Without the line ends after the last words, and with one kind of them. */
 const lines = (body: string) => body.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
@@ -268,7 +278,7 @@ export class NoteDrafts {
       tried: null,
       dismissed: false,
       read: null,
-      told: false,
+      told: null,
       composing: false,
       cancel: null,
     }
@@ -329,12 +339,17 @@ export class NoteDrafts {
       if (!d.read || d.read.updatedAt <= note.updatedAt) d.read = note
     }
     if (sending || d.composing) return wait()
+    if (note !== d.told) d.told = null
     const theirs = { title: note.title ?? '', body: note.body }
     // A save with no clear answer had landed: what is written since, blank too, is a change to it.
     if ((d.tried && same(d.tried, theirs)) || (id === null && note.id === d.newId))
       return this.#goOn(d, note, theirs, d.state.text)
-    if (id === null && isUnsaved(d.state))
-      return this.#goOn(d, note, theirs, joined(theirs, d.state.text))
+    if (id === null && isUnsaved(d.state)) {
+      // The words of that save may have been added under theirs: what is written since goes there.
+      const isAdded = d.tried !== null && lines(theirs.body).endsWith(`\n${lines(d.tried.body)}`)
+      const sent = isAdded ? d.tried! : BLANK
+      return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
+    }
     const kept = d.state.kept ?? BLANK
     const text = { ...d.state.text }
     const now = { ...kept }
@@ -404,6 +419,7 @@ export class NoteDrafts {
     d.cancel = null
     if (d.gone || this.#paused || d.state.sending) return
     if (!isUnsaved(d.state)) return this.#settle(d)
+    if (overBy(d.state) > 0) return this.#set(d, { error: new TooLongError() })
     if (this.#isRefused(d) && !how.again) return this.#tell()
     void this.#send(d, { quiet: how.quiet === true, leaving: how.keepalive === true })
   }
@@ -459,7 +475,7 @@ export class NoteDrafts {
       if (d.gone || d.state.sending !== sending) return
       const there = this.#io.madeElsewhere(error)
       if (there) {
-        d.told = true
+        d.told = there
         this.#set(d, { sending: null, error: null })
         this.reread(d, there)
         return this.#takeMissed(d)
@@ -485,7 +501,7 @@ export class NoteDrafts {
     if (d.gone || d.state.sending !== sending) return
     d.refused = null
     d.tried = null
-    d.told = false
+    d.told = null
     if (note === null) {
       if ('patch' in host) this.#another(d)
       this.#set(d, { id: null, kept: null, sending: null, error: null })
@@ -546,14 +562,15 @@ export class NoteDrafts {
    * called back, and should it arrive all the same, its lower number keeps it from landing over
    * the latest. Not when the latest is too long to outlive the page: then the older words are
    * better than neither. A note still being made is made again with the latest words: by its id it
-   * is one note.
+   * is one note. So it is when the page is hidden: it may be ended without a word, and a first
+   * write that does not say so may be refused with nobody there.
    */
   leave(going: boolean): void {
     const latest: NoteChange[] = []
     const rest: NoteDraft[] = []
     for (const d of [...this.#drafts]) {
       const { text, id, kept, sending } = d.state
-      if (!going || !sending) rest.push(d)
+      if (!sending || (!going && id !== null)) rest.push(d)
       else if (!this.#paused) {
         // A first write that does not say the page is leaving may be refused, with nobody there.
         const unsaid = id === null && !sending.leaving
@@ -562,7 +579,7 @@ export class NoteDrafts {
         // A first write says all it has, whatever was sent before it.
         const made = id !== null && ('patch' in d.host || kept)
         const change = made ? changeTo(text, kept ?? BLANK, ...had) : text
-        if (!this.#io.outlives([...latest, change])) continue
+        if (overBy(d.state) > 0 || !this.#io.outlives([...latest, change])) continue
         latest.push(change)
         sending.callBack()
         void this.#send(d, { leaving: true, also: had })
@@ -598,6 +615,11 @@ export class NoteDrafts {
   /** Whether something written is not known to be on the server. */
   hasUnsaved(): boolean {
     return [...this.#drafts].some((d) => isUnsaved(d.state))
+  }
+
+  /** Whether something written is too long to be sent: only on this page, it goes with it. */
+  hasTooLong(): boolean {
+    return [...this.#drafts].some((d) => overBy(d.state) > 0)
   }
 
   /** The note was deleted: there is nothing left to save it to. */

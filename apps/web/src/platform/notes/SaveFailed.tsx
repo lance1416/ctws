@@ -1,26 +1,21 @@
 import { ApiError } from '../http/api'
 import { refusalText } from '../http/retry'
-import type { DraftState } from './noteDrafts'
+import { type DraftState, overBy, TooLongError } from './noteDrafts'
 import { BUTTON } from '../ui/buttonStyles'
 
 /**
  * Under a note that could not be saved: why, in the app's words (offline, or what the server refused),
- * and another try, unless what it was written in is gone.
+ * and another try, unless none could save it.
  */
-export function SaveFailed({
-  state,
-  onRetry,
-}: {
-  state: Pick<DraftState, 'id' | 'error'>
-  onRetry: () => void
-}) {
-  if (!state.error) return null
+export function SaveFailed({ state, onRetry }: { state: DraftState; onRetry: () => void }) {
+  const why = saveFailedText(state)
+  if (!why) return null
   return (
     <div className="flex items-center gap-2">
       <p role="alert" className="text-ui text-stop-t">
-        {saveFailedText(state.error)}
+        {why}
       </p>
-      {!isGone(state) && (
+      {canRetry(state) && (
         <button type="button" onClick={onRetry} className={BUTTON.inline}>
           Retry
         </button>
@@ -29,10 +24,23 @@ export function SaveFailed({
   )
 }
 
-/** Deleted elsewhere since it was opened: no other try can save it. */
-export const isGone = ({ id, error }: Pick<DraftState, 'id' | 'error'>): boolean =>
-  id !== null && error instanceof ApiError && error.status === 404
+/**
+ * Whether another try could save it: not what was deleted elsewhere since it was opened, nor a text
+ * that is too long.
+ */
+export const canRetry = ({ id, error }: DraftState): boolean =>
+  !(error instanceof TooLongError) &&
+  !(id !== null && error instanceof ApiError && error.status === 404)
 
-/** Why a note was not saved: the server's own refusal, or offline, else that it was not. */
-export const saveFailedText = (error: unknown): string =>
-  refusalText(error) ?? 'Couldn’t save the note.'
+/**
+ * Why a note was not saved: by how much it is too long, the server's own refusal, or offline, else
+ * that it was not. Null when it is no longer too long: it is about to be sent.
+ */
+export function saveFailedText(state: DraftState): string | null {
+  const { error } = state
+  if (!error) return null
+  if (!(error instanceof TooLongError)) return refusalText(error) ?? 'Couldn’t save the note.'
+  const over = overBy(state)
+  if (over === 0) return null
+  return `Too long to save. Remove ${over.toLocaleString('en-US')} ${over === 1 ? 'character' : 'characters'}.`
+}

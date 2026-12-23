@@ -43,6 +43,7 @@ const stored = async (page: Page) => {
   return ((await res.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
 }
 
+const READS = /\/api\/v1\/notes(\/days\/[^/]+)?(\?.*)?$/
 const WRITES = /\/api\/v1\/notes(\/days\/[^/]+)?$/
 
 /** A first tab that wrote `Theirs`, and a second that read before it did and reads no more. */
@@ -53,9 +54,7 @@ async function both(page: Page, place: keyof typeof PLACES) {
   const field = await open(other)
   await field.click()
   await expect(other.locator('[data-markdown-editor] .cm-content')).toBeFocused()
-  await other.route(/\/api\/v1\/notes(\/days\/[^/]+)?(\?.*)?$/, (r) =>
-    r.request().method() === 'GET' ? r.abort() : r.fallback(),
-  )
+  await other.route(READS, (r) => (r.request().method() === 'GET' ? r.abort() : r.fallback()))
   const first = await open(page)
   await first.click()
   await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
@@ -112,6 +111,52 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       })
     }
 
+    test('the second put behind another tab during its first save, and never told more: both', async ({
+      page,
+    }) => {
+      const { other } = await both(page, place)
+      const landed = gate()
+      let first = true
+      // The refusal never comes back, and no page is there to hear one: a phone puts an end to a
+      // page behind another without a word to it.
+      await other.route(WRITES, async (r) => {
+        if (r.request().method() === 'GET' || !first) return r.fallback()
+        first = false
+        expect((await r.fetch()).status()).toBe(409)
+        landed.open()
+      })
+      await other.keyboard.type('Mine')
+      await landed.wait
+      await hideTab(other)
+      await keptBoth(page)
+    })
+
+    test('added as the tab was hidden, the answer lost, and written on: not added twice', async ({
+      page,
+    }) => {
+      const { other, field } = await both(page, place)
+      const [landed, lost] = [gate(), gate()]
+      let first = true
+      await other.route(WRITES, async (r) => {
+        if (r.request().method() === 'GET' || !first) return r.fallback()
+        first = false
+        await r.fetch()
+        landed.open()
+        await lost.wait
+        await r.fulfill({ status: 504, body: '' })
+      })
+      await other.keyboard.type('Mine')
+      await hideTab(other)
+      await landed.wait
+      await other.keyboard.type(' more')
+      // It reads again now, as a page come back to does.
+      await other.unroute(READS)
+      lost.open()
+      await expect.poll(() => stored(page)).toEqual(['Theirs\n\nMine more'])
+      expect(await editorText(field)).toBe('Theirs\n\nMine more')
+      await expect(other.getByText('Saved', { exact: true })).toBeVisible()
+    })
+
     test('the second put behind another tab keeps both, and goes on in the one', async ({
       page,
     }) => {
@@ -124,3 +169,28 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
     })
   })
 }
+
+test('a day’s note begun with the same words in two tabs, then emptied in one, is emptied in the other', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const open = await PLACES['a day’s note']()
+  const other = await page.context().newPage()
+  const field = await open(other)
+  const first = await open(page)
+  await first.click()
+  await page.keyboard.type('Same')
+  await expect.poll(() => stored(page)).toEqual(['Same'])
+  await field.click()
+  await other.keyboard.type('Same')
+  await expect(other.getByText('Saved', { exact: true })).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.press('Backspace')
+  await expect.poll(() => stored(page)).toEqual([])
+  await expect(async () => {
+    await other.evaluate(() =>
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+    )
+    expect(await editorText(field)).toBe('')
+  }).toPass()
+})

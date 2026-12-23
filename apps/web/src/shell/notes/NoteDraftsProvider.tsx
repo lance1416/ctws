@@ -24,7 +24,7 @@ import {
   type NoteHost,
   type Written,
 } from '../../platform/notes/noteDrafts'
-import { isGone } from '../../platform/notes/SaveFailed'
+import { canRetry, saveFailedText } from '../../platform/notes/SaveFailed'
 import { useUndo } from '../../platform/ui/undo'
 import { meKey } from '../auth/useMe'
 
@@ -88,14 +88,25 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('online', back)
   }, [drafts])
   const standing = useSyncExternalStore(drafts.subscribe, () => drafts.standing())
-  const why = useSyncExternalStore(drafts.subscribe, () => standing?.state.error)
+  const why = useSyncExternalStore(
+    drafts.subscribe,
+    () => standing && saveFailedText(standing.state),
+  )
+  // A text too long goes nowhere as the page goes: the browser asks first.
+  const tooLong = useSyncExternalStore(drafts.subscribe, () => drafts.hasTooLong())
+  useEffect(() => {
+    if (!tooLong) return
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [tooLong])
   const [lost, setLost] = useState(false)
   useEffect(() => {
     if (lost) return say.stand({ said: LOST, retry: null, close: () => setLost(false) })
     say.stand(
       standing && {
-        said: refusalText(why),
-        retry: isGone(standing.state) ? null : () => drafts.flush(standing, { again: true }),
+        said: why,
+        retry: canRetry(standing.state) ? () => drafts.flush(standing, { again: true }) : null,
         close: () => drafts.dismiss(standing),
       },
     )
