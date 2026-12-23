@@ -317,7 +317,8 @@ export function MoreMessages({
         ))}
       </span>
       <span className="flex-1 text-ui text-ink">
-        {messages.length} {earlier ? 'earlier' : 'more'} messages
+        {messages.length} {earlier ? 'earlier' : 'more'}{' '}
+        {messages.length === 1 ? 'message' : 'messages'}
       </span>
       <span className="font-mono text-meta text-muted tabular-nums max-lg:hidden">
         {day(first.occurredAt)} to {day(last.occurredAt)}

@@ -141,6 +141,56 @@ test('a thread opens at its latest, folds the middle, and an old message link la
   await expect(messages.getByRole('article').filter({ hasText: 'Thanks. Any prep?' })).toBeVisible()
 })
 
+test('R on a thread replies to its latest, and elsewhere still sets a reminder', async ({
+  page,
+}) => {
+  await world(page)
+  // From the list, so the app's own keys were listening long before the page's.
+  await page.goto('/communication')
+  await rows(page).filter({ hasText: 'Onsite dates' }).first().getByRole('link').first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Onsite dates' })).toBeVisible()
+  await page.keyboard.press('r')
+  await expect(form(page)).toContainText('Reply in Onsite dates')
+  await expect(page.getByRole('dialog', { name: /^Remind me/ })).toHaveCount(0)
+
+  const trip = await apiPost(page, '/projects', { name: 'Trip' })
+  const task = await apiPost(page, '/tasks', { title: 'Book the train', projectId: trip.id })
+  await page.goto(`/tasks/${task.id}`)
+  await expect(page.getByText('Book the train').first()).toBeVisible()
+  await page.keyboard.press('r')
+  await expect(page.getByRole('dialog', { name: /^Remind me/ })).toBeVisible()
+})
+
+test('a follow-up in the sidebar is whole, and the party gives way to it', async ({ page }) => {
+  await world(page)
+  const address = 'a.very.long.address.that.does.not.fit@recruiting.example'
+  await log(page, {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Long',
+    occurredAt: '2026-10-07T10:00:00Z',
+    awaitingReply: true,
+    followUpOn: '2026-10-21',
+    parties: [
+      { type: 'address', address, role: 'to' },
+      { type: 'address', address: 'travel@acme.com', role: 'cc' },
+    ],
+  })
+  await page.goto('/communication')
+  const row = page
+    .getByRole('region', { name: 'Awaiting reply' })
+    .locator('[data-thread-row]')
+    .filter({ hasText: 'Long' })
+  const cut = (el: Element) => el.scrollWidth > el.clientWidth
+  const followUp = row.getByText(/^Follow up/)
+  await expect(followUp).toBeVisible()
+  expect(await followUp.evaluate(cut)).toBe(false)
+  expect(await row.getByText(address, { exact: true }).evaluate(cut)).toBe(true)
+  const link = (await row.getByRole('link').boundingBox())!
+  const box = (await followUp.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(link.x + link.width - 8 + 0.5)
+})
+
 test('Reply starts the next message in the thread, to whoever it goes back to', async ({
   page,
 }) => {

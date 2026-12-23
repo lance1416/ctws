@@ -676,7 +676,7 @@ function AddressToPerson({
           if (make && typed.trim()) save.mutate({ name: typed.trim() })
           else if (found[0]) save.mutate({ id: found[0].id, name: found[0].name })
         }}
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-3 px-5 pt-4 pb-4"
       >
         <p className="text-ui text-muted">
           Every message with <span className="font-mono text-ink">{address}</span> becomes theirs.
