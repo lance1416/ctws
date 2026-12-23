@@ -836,5 +836,6 @@ test('a meeting’s words whose first save was lost join the note begun elsewher
     await page.clock.fastForward(16_000)
     expect(await all()).toEqual(['Theirs\n\nMine'])
   }).toPass()
-  expect(await editorText(field)).toBe('Theirs\n\nMine')
+  // Stored by the second try, the words are read after it.
+  await expect.poll(() => editorText(field)).toBe('Theirs\n\nMine')
 })
