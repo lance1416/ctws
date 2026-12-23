@@ -73,7 +73,8 @@ export function Untouched() {
           title={t.title}
           projectId={t.projectId}
           data-untouched={t.id}
-          className="min-h-8.5 max-lg:min-h-14"
+          wraps
+          className="min-h-8.5 max-lg:min-h-14 max-lg:py-1.5"
         >
           {(['keep', 'drop'] as const).map((act) => {
             const word = act === 'keep' ? 'Keep' : 'Drop'
