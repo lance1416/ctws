@@ -1,5 +1,5 @@
 import type { MeetingOccurrence, PersonResponse } from '@ctws/contracts'
-import { avatarInitials } from '@ctws/core'
+import { avatarInitials, currentRole, workplaceOf } from '@ctws/core'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '../../../platform/ui/Avatar'
@@ -20,14 +20,13 @@ const PER_GROUP = 5
 
 type Attendee = { id: string; name: string; person: PersonResponse | undefined }
 
-/** Where someone works now, the first current role; none is "Others". */
-const workplace = (a: Attendee) => a.person?.roles.find((r) => r.to === null)
+const titleOf = (a: Attendee) => (a.person ? currentRole(a.person.roles)?.title : null)
 
-/** The attendees by where they work now, the largest first, "Others" last. */
+/** The attendees by where they work now (none is "Others"), the largest first, "Others" last. */
 function byWorkplace(people: readonly Attendee[]) {
   const groups = new Map<string, Attendee[]>()
   for (const a of people) {
-    const at = workplace(a)?.organisationName ?? ''
+    const at = (a.person && workplaceOf(a.person)) ?? ''
     groups.set(at, [...(groups.get(at) ?? []), a])
   }
   return [...groups.entries()]
@@ -184,10 +183,8 @@ function EveryAttendee({
                       <Avatar initials={initials(a)} photo={a.person?.avatarId ?? null} />
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate text-ui text-ink">{a.name}</span>
-                        {workplace(a)?.title && (
-                          <span className="truncate text-meta text-muted">
-                            {workplace(a)!.title}
-                          </span>
+                        {titleOf(a) && (
+                          <span className="truncate text-meta text-muted">{titleOf(a)}</span>
                         )}
                       </span>
                     </Link>

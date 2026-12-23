@@ -120,11 +120,11 @@ export function Capture() {
       box.current?.focus()
     },
   })
-  // And again once the box can take it: opened before the inbox is read, it is still disabled.
-  const ready = Boolean(fallback?.target)
+  // And again once the box can take it: with nowhere to add to, it is disabled.
+  const shut = trouble !== null
   useEffect(() => {
-    if (open) box.current?.focus()
-  }, [open, ready])
+    if (open && !shut) box.current?.focus()
+  }, [open, shut])
   useEffect(() => {
     const onOpen = (e: Event) => {
       setSwitched((e as CustomEvent<Kind | undefined>).detail ?? null)
@@ -171,6 +171,13 @@ export function Capture() {
   })
   // Offline, nothing can be saved, so Add waits with the line kept.
   const canAdd = title.length > 0 && target !== null && !add.isPending && online
+  // Enter before the projects are read adds the line once they are, if it is not written on.
+  const entered = useRef(false)
+  useEffect(() => {
+    if (!entered.current || !canAdd) return
+    entered.current = false
+    add.mutate(line)
+  })
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Escape') {
@@ -182,10 +189,12 @@ export function Capture() {
     if (e.key === 'Enter' && !e.shiftKey && !composing.composingNow(e)) {
       e.preventDefault()
       if (canAdd) add.mutate(line)
+      else entered.current = target === null
     }
   }
 
   const write = (next: string) => {
+    entered.current = false
     setText(next)
     // What was said about the last line goes once the next one starts.
     setLanded(null)
@@ -352,7 +361,8 @@ export function Capture() {
               {...line_}
               onKeyDown={onKeyDown}
               rows={2}
-              disabled={!fallback?.target}
+              // Written in while the projects are still read; the keys would go to the page instead.
+              disabled={shut}
               look="min-h-16 rounded-container border px-3 py-2.5 text-prose"
               boxLook="resize-none border-line-strong bg-panel placeholder:text-muted disabled:opacity-50"
             />

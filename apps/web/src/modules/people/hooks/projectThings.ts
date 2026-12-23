@@ -1,5 +1,5 @@
 import type { PersonId, ProjectId } from '@ctws/contracts'
-import { avatarInitials } from '@ctws/core'
+import { avatarInitials, workplaceOf } from '@ctws/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { inTurn } from '../../../platform/http/inTurn'
@@ -40,7 +40,7 @@ export function useProjectPeople(projectId: ProjectId): OwnThings {
       title: p.name,
       initials: avatarInitials(p),
       avatarId: p.avatarId,
-      fact: p.org,
+      fact: workplaceOf(p),
     })),
     isPending: people.isPending,
     isError: people.isError,

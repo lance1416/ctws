@@ -105,6 +105,56 @@ test('without an inbox the box is disabled and says what to do', async ({ page }
   await expect(page.getByRole('alert')).toContainText('No inbox to capture into')
 })
 
+test('what is typed before the projects are read is kept, and # lists them once they are', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await makeProject(page, 'Lena')
+  let read = () => {}
+  const held = new Promise<void>((resolve) => (read = resolve))
+  await page.route(/\/api\/v1\/projects(\?|$)/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /^Capture/ }).click()
+  await page.keyboard.type('Write it up #Len')
+  await expect(captureBox(page)).toHaveValue('Write it up #Len')
+  await expect(page.getByRole('listbox', { name: 'Projects' })).toHaveCount(0)
+  read()
+  await expect(page.getByRole('option', { name: 'Lena' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(captureBox(page)).toHaveValue('Write it up #Lena ')
+})
+
+test('Enter before the projects are read adds the line once they are, one time', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Lena')
+  const posts: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/tasks')) posts.push(r.url())
+  })
+  let read = () => {}
+  const held = new Promise<void>((resolve) => (read = resolve))
+  await page.route(/\/api\/v1\/projects(\?|$)/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /^Capture/ }).click()
+  await page.keyboard.type('Write it up #Lena')
+  await page.keyboard.press('Enter')
+  await expect(captureBox(page)).toHaveValue('Write it up #Lena')
+  expect(posts).toEqual([])
+  read()
+  await expect(captureBox(page)).toHaveValue('')
+  await expect(page.getByRole('dialog', { name: 'Capture' })).toContainText('Added to Lena')
+  expect((await serverTasks(page, pid)).map((t) => t.title)).toEqual(['Write it up'])
+  expect(posts).toHaveLength(1)
+})
+
 test('a failed project fetch tells the capture box user why it is disabled', async ({ page }) => {
   await registerFreshUser(page)
   await page.route('**/api/v1/projects', (route) => route.fulfill({ status: 500, json: {} }))

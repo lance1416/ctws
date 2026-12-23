@@ -42,7 +42,7 @@ export const thingWith = <S extends z.ZodRawShape>(shape: S) =>
       initials: z.string(),
       /** Their photo, read at `/avatars/:id`. */
       avatarId: fileId.nullable(),
-      /** Where they work now: the current role that began first; null with no current role. */
+      /** Where they work now (`workplaceOf`). */
       org: z.string().nullable(),
     }),
     // The series' own start, in its own zone: a relation is to the series, not to one occurrence.

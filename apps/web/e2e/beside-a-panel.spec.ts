@@ -273,19 +273,20 @@ test('a name that is cut has the actions under it and is whole in its title', as
   // On the project: the person in People and the subject awaiting a reply.
   await expect(main.getByTitle(whole.person)).toBeVisible()
   await expect(main.getByTitle(LONG.subject)).toBeVisible()
-  // In People the name has the row to its end, until the row's ✕ is shown.
+  // In People the name and where they work have the row to its end, the name the more of it, until
+  // the row's ✕ is shown.
   const theirs = main.getByRole('region', { name: 'People' }).getByRole('listitem')
   const off = theirs.getByRole('button', { name: /^Remove/ })
-  const [end, person] = [theirs, theirs.getByTitle(whole.person)]
-  const room = async () => {
-    const [r, n] = [(await end.boundingBox())!, (await person.boundingBox())!]
-    return r.x + r.width - n.x - n.width
-  }
-  expect(await room()).toBeLessThanOrEqual(16)
+  const [person, firm] = [theirs.getByTitle(whole.person), theirs.getByTitle(whole.organisation)]
+  const [r, n, f] = await Promise.all(
+    [theirs, person, firm].map(async (l) => (await l.boundingBox())!),
+  )
+  expect(r!.x + r!.width - f!.x - f!.width).toBeLessThanOrEqual(16)
+  expect(n!.width).toBeGreaterThan(r!.width / 2)
   await theirs.hover()
   await expect(off).toHaveCSS('opacity', '1')
-  const [n, x] = [(await person.boundingBox())!, (await off.boundingBox())!]
-  expect(x.x).toBeGreaterThanOrEqual(n.x + n.width)
+  const [end, x] = [(await firm.boundingBox())!, (await off.boundingBox())!]
+  expect(x.x).toBeGreaterThanOrEqual(end.x + end.width)
   await page.goto(at.person)
   await expect(main.getByRole('link').getByTitle(LONG.subject)).toBeVisible()
   await expect(main.getByTitle(LONG.organisation)).toBeVisible()

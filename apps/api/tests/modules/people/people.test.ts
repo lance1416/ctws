@@ -186,6 +186,51 @@ describe('people', () => {
     expect(await hits('%')).toEqual([])
   })
 
+  it('places a person by their role now, and by the old organisation only with no role', async () => {
+    const ctx = await setup()
+    const post = async (url: string, payload: object) => {
+      const res = await ctx.app.inject({ method: 'POST', url, headers: web(ctx), payload })
+      expect(res.statusCode, res.body).toBe(201)
+      return res.json() as { id: string }
+    }
+    const { id: organisationId } = await post('/api/v1/organisations', { name: 'Northwind' })
+    const roles = async (id: string, to: string | null) => {
+      const res = await ctx.app.inject({
+        method: 'PUT',
+        url: `/api/v1/people/${id}/roles`,
+        headers: web(ctx),
+        payload: { roles: [{ organisationId, from: '2020-01', to }] },
+      })
+      expect(res.statusCode, res.body).toBe(200)
+    }
+    await createPerson(ctx, { name: 'Ada', org: 'Acme' })
+    await roles((await createPerson(ctx, { name: 'Ben', org: 'Acme' })).id, null)
+    await roles((await createPerson(ctx, { name: 'Cleo' })).id, null)
+    await roles((await createPerson(ctx, { name: 'Dan', org: 'Acme' })).id, '2021-01')
+
+    const get = async (url: string) => {
+      const res = await ctx.app.inject({ method: 'GET', url, headers: ctx.authed })
+      expect(res.statusCode, res.body).toBe(200)
+      return res.json() as {
+        people: PersonResponse[]
+        candidates: { title: string; org: string | null }[]
+      }
+    }
+    const offered = (await get('/api/v1/links?view=candidates&kinds=person')).candidates.map(
+      (c) => [c.title, c.org],
+    )
+    expect(offered).toEqual([
+      ['Ada', 'Acme'],
+      ['Ben', 'Northwind'],
+      ['Cleo', 'Northwind'],
+      ['Dan', null],
+    ])
+    // Found by the organisation the row shows, not by one it does not.
+    const hits = async (q: string) => (await get(`/api/v1/people?q=${q}`)).people.map((p) => p.name)
+    expect(await hits('Acme')).toEqual(['Ada'])
+    expect(await hits('Northwind')).toEqual(['Ben', 'Cleo'])
+  })
+
   it('hides a deleted person from every read, and refuses to delete them twice', async () => {
     const ctx = await setup()
     const person = await createPerson(ctx, { name: '删掉的' })
