@@ -2,6 +2,7 @@ import { api, type ObjectType } from '@ctws/contracts'
 import type { FastifyRequest } from 'fastify'
 import { stagesOf } from '../../shell/projects'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import { SAVE_HEADER, saveOrder } from '../../platform/http/saveOrder'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, todayOf } from '../../shell/auth'
 import { nextAbout, type LinkRegistry } from '../../shell/links'
@@ -50,6 +51,8 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
   app,
   { registry },
 ) => {
+  const inOrder = saveOrder(app.clock)
+
   serve(app, [
     on(api.tasks.calendar, async (req) => {
       const user = currentUser(req)
@@ -204,11 +207,17 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       toTaskResponse(await getTask(app.db, currentUser(req).workspaceId, req.params.id)),
     ),
 
-    on(api.tasks.update, async (req) =>
-      toTaskResponse(
-        await updateTask(app.db, actorOf(req), req.params.id, req.body, calendarOf(req)),
-      ),
-    ),
+    on(api.tasks.update, async (req) => {
+      const actor = actorOf(req)
+      const { id } = req.params
+      const task = await inOrder(
+        req.headers[SAVE_HEADER],
+        `${actor.workspaceId}/${id}`,
+        () => updateTask(app.db, actor, id, req.body, calendarOf(req)),
+        () => getTask(app.db, actor.workspaceId, id),
+      )
+      return toTaskResponse(task)
+    }),
 
     on(api.tasks.remove, async (req) => {
       await deleteTask(app.db, actorOf(req), req.params.id, {

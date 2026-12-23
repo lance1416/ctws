@@ -17,6 +17,7 @@ import { addDays } from '@ctws/core'
 import { events } from '../../../shell/events'
 import { isLeafSql, TASK_COLUMNS, taskRow } from './rows'
 import { visibleTasks } from './scope'
+import { standingEvents } from './standing'
 
 const pushedRow = z.object({
   id: taskId,
@@ -52,7 +53,8 @@ export async function listPushed(
         and ev.occurred_at < ${sqlInstant(t1)}
     ), spans as (
       select id,
-        (array_agg(was order by occurred_at, event_id))[1] as first_was,
+        -- Where there was none, the first one it was given.
+        (array_agg(coalesce(was, now_due) order by occurred_at, event_id))[1] as first_was,
         (array_agg(now_due order by occurred_at desc, event_id desc))[1] as last_due
       from moves group by id
     )
@@ -75,7 +77,8 @@ const untouchedRow = taskRow.extend({ total: z.coerce.number().int() })
 
 /**
  * The review's "Untouched": backlog leaves in live projects with nothing in their log for eight
- * weeks (or made that long ago with nothing since), and not kept in that time. The longest
+ * weeks (or made that long ago with nothing since), and not kept in that time; a change taken back
+ * at once is nothing. The longest
  * untouched first, the first few listed unless all are asked for, and the rest counted: dropping
  * one stays a decision.
  */
@@ -93,7 +96,7 @@ export async function listUntouched(
     join projects p on p.id = t.project_id
     cross join lateral (
       select coalesce(max(ev.occurred_at), t.created_at) as last_at
-      from events ev where ev.object_type = 'task' and ev.object_id = t.id
+      from ${standingEvents(workspaceId, sql`ev.object_id = t.id`)} ev
     ) touched
     where ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
       and p.archived_at is null

@@ -6,8 +6,16 @@ export type NoteText = { title: string; body: string }
 /** What a save sends: only what changed. A blank title is none. */
 type NoteChange = { title?: string | null; body?: string }
 
-/** How a request goes: whether it outlives the page, what calls it back, and whose words it has. */
-export type Send = { keepalive: boolean; signal: AbortSignal; account?: string | undefined }
+/**
+ * How a request goes: whether it outlives the page, what calls it back, whose words it has, and
+ * which editor's save it is, so that the server can tell a late one from the latest.
+ */
+export type Send = {
+  keepalive: boolean
+  signal: AbortSignal
+  account?: string | undefined
+  save?: string | undefined
+}
 
 /** What is read of a thing whose text is written here: a note, or a task, whose notes are its body. */
 export type Written = Pick<NoteResponse, 'id' | 'title' | 'body' | 'updatedAt'>
@@ -31,8 +39,11 @@ export type DraftState = {
   id: NoteId | null
   /** What the server is known to have; null until the note is made. */
   kept: NoteText | null
-  /** The one request on its way, and whether it outlives the page. */
-  sending: { text: NoteText; keepalive: boolean; callBack: () => void } | null
+  /**
+   * The one request on its way, whether it outlives the page, and what those called back before
+   * it had: the server may have any of them.
+   */
+  sending: { text: NoteText; had: NoteText[]; keepalive: boolean; callBack: () => void } | null
   /** Why the last save failed, until one lands. */
   error: unknown
 }
@@ -43,6 +54,9 @@ export type NoteDraft = {
   readonly key: string
   state: DraftState
   host: NoteHost
+  /** Names this editor to the server, and how many saves it has sent. */
+  readonly editor: string
+  saves: number
   /** An editor shows it, so it says its own failure. */
   open: boolean
   /** Let go: deleted, or the account signed out. Nothing more is sent or said for it. */
@@ -92,6 +106,12 @@ const sameBody = (a: NoteText, b: NoteText) =>
   a.body.replace(/\r\n?/g, '\n') === b.body.replace(/\r\n?/g, '\n')
 const same = (a: NoteText, b: NoteText) => sameBody(a, b) && a.title.trim() === b.title.trim()
 const BLANK: NoteText = { title: '', body: '' }
+
+/** Not `randomUUID`, which a page served over plain HTTP does not have. */
+const newEditor = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('')
 
 /** Whether something is written that the server is not known to have. */
 const isUnsaved = ({ text, kept }: DraftState) =>
@@ -167,6 +187,8 @@ export class NoteDrafts {
       key,
       state: { text: kept ?? BLANK, id: from?.id ?? null, kept, sending: null, error: null },
       host,
+      editor: newEditor(),
+      saves: 0,
       open: false,
       gone: false,
       updatedAt: from?.updatedAt ?? '',
@@ -294,17 +316,17 @@ export class NoteDrafts {
     return d.maybeMade && d.state.id === null && isUnsaved(d.state)
   }
 
-  /** `also`: what else the server may have by now, from a request called back. */
+  /** `also`: what else the server may have by now, from requests called back. */
   async #send(
     d: NoteDraft,
-    { quiet, leaving, also }: { quiet?: boolean; leaving?: boolean; also?: NoteText },
+    { quiet, leaving, also = [] }: { quiet?: boolean; leaving?: boolean; also?: NoteText[] },
   ): Promise<void> {
     const { text, id, kept } = d.state
     // One that makes the note outlives the page: it cannot be sent again without making another.
     const keepalive = leaving === true || !d.open || id === null
     const abort = new AbortController()
-    const sending = { text, keepalive, callBack: () => abort.abort() }
-    const how = { keepalive, signal: abort.signal }
+    const sending = { text, had: also, keepalive, callBack: () => abort.abort() }
+    const how = { keepalive, signal: abort.signal, save: `${d.editor}:${++d.saves}` }
     this.#drafts.add(d)
     d.dismissed = false
     this.#set(d, { sending, ...(quiet ? {} : { error: null }) })
@@ -313,12 +335,11 @@ export class NoteDrafts {
     let note: Written
     try {
       const first = { title: text.title.trim() || null, body: text.body }
-      if ('patch' in host)
-        note = await host.patch(changeTo(text, kept ?? BLANK, also ?? kept ?? BLANK), how)
+      if ('patch' in host) note = await host.patch(changeTo(text, kept ?? BLANK, ...also), how)
       else
         note =
           id !== null && kept
-            ? await this.#io.patch(id, changeTo(text, kept, also ?? kept), how)
+            ? await this.#io.patch(id, changeTo(text, kept, ...also), how)
             : // Another tab may have changed the session: one already made is not the other
               // account's to change, but this would be made in it.
               await this.#io.make(() =>
@@ -385,8 +406,9 @@ export class NoteDrafts {
   /**
    * The page may not come back: every note is sent in a request that outlives it. `going`, nothing
    * after this will run, so the latest text goes now, in place of a request on its way: that one is
-   * called back, so it cannot land over it, unless the latest is too long to outlive the page: then
-   * the older words are better than neither. A note still being made has no address to send it to;
+   * called back, and should it arrive all the same, its lower number keeps it from landing over
+   * the latest. Not when the latest is too long to outlive the page: then the older words are
+   * better than neither. A note still being made has no address to send it to;
    * one that may have been made is sent again: twice made is better than lost.
    */
   leave(going: boolean): void {
@@ -397,11 +419,12 @@ export class NoteDrafts {
       if (!going || !sending) rest.push(d)
       else if (id !== null && kept && !this.#paused) {
         if (sending.keepalive && same(sending.text, text)) continue
-        const change = changeTo(text, kept, sending.text)
+        const had = [sending.text, ...sending.had]
+        const change = changeTo(text, kept, ...had)
         if (!this.#io.outlives([...latest, change])) continue
         latest.push(change)
         sending.callBack()
-        void this.#send(d, { leaving: true, also: sending.text })
+        void this.#send(d, { leaving: true, also: had })
       }
     }
     // After those, whose older words were given up for them.

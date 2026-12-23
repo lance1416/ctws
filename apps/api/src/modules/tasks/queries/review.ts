@@ -17,6 +17,7 @@ import { events } from '../../../shell/events'
 import { InvertedWindowError } from '../errors'
 import { localNow } from '../../../platform/db/time'
 import { visibleTasks } from './scope'
+import { standingEvents } from './standing'
 
 type ReviewProject = ReviewResponse['projects'][number]
 
@@ -54,7 +55,8 @@ const stageMovedRow = z.object({
 })
 
 /**
- * What changed state in a window, read from the event log rather than current status, grouped by
+ * What changed state in a window, read from the event log rather than current status, so that a
+ * later change does not rewrite it; what was taken back at once is not in it. Grouped by
  * project. `from` and `to` are days in the account's zone, inclusive; the default is this week to
  * today.
  */
@@ -100,7 +102,7 @@ export async function listReview(
       coalesce((ev.payload ->> 'derived')::boolean, false) as derived,
       t.parent_id,
       pt.title as parent_title
-    from events ev
+    from ${standingEvents(workspaceId)} ev
     join bounds b on true
     join tasks t on t.id = ev.object_id
     join projects p on p.id = t.project_id
@@ -153,7 +155,7 @@ export async function listReview(
       t.id as task_id, t.title, p.id as project_id, p.name as project_name,
       ev.payload ->> 'to' as to_stage,
       to_char(ev.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
-    from events ev
+    from ${standingEvents(workspaceId)} ev
     join bounds b on true
     join tasks t on t.id = ev.object_id
     join projects p on p.id = t.project_id
@@ -209,7 +211,7 @@ export async function listReviewWeeks(
     ),
     finished as (
       select date_trunc('week', ev.occurred_at at time zone ${timezone}) as monday, ev.object_id
-      from events ev
+      from ${standingEvents(workspaceId)} ev
       join tasks t on t.id = ev.object_id
       join projects p on p.id = t.project_id
       where ${scoped(events, workspaceId, 'ev')}

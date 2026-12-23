@@ -64,7 +64,8 @@ test('it shows work that was finished and then reopened', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'CTWS')
   const id = await makeTask(page, pid, '写迁移', { status: 'done' })
-  await page.request.patch(`/api/v1/tasks/${id}`, { headers: WEB, data: { status: 'todo' } })
+  // Not back to where it was, which this soon would be an Undo.
+  await page.request.patch(`/api/v1/tasks/${id}`, { headers: WEB, data: { status: 'in_progress' } })
 
   // Finishing something on Tuesday is work done even if it came back on Thursday.
   await page.goto('/review')

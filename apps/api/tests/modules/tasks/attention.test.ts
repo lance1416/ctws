@@ -115,6 +115,20 @@ describe('Pushed back', () => {
     ).toEqual({ tasks: [] })
   })
 
+  it('counts from the first deadline it had there, when it was set and pushed at once', async () => {
+    const { ctx, at } = await setup('2026-10-12T09:00:00Z')
+    const p = await createProject(ctx, 'Atlas')
+    const id = await createTask(ctx, p, 'Set, then pushed')
+    await call(ctx, 'PATCH', `/tasks/${id}`, { dueAt: '2026-10-20T17:00:00.000Z' })
+    at('2026-10-13T09:00:00Z')
+    await call(ctx, 'PATCH', `/tasks/${id}`, { dueAt: '2026-10-30T17:00:00.000Z' })
+    expect(
+      (await call(ctx, 'GET', '/tasks?view=pushed&from=2026-10-12&to=2026-10-18')).json(),
+    ).toMatchObject({
+      tasks: [{ id, from: '2026-10-20T17:00:00.000Z', to: '2026-10-30T17:00:00.000Z' }],
+    })
+  })
+
   it('leaves out one pulled earlier, or moved and moved back', async () => {
     const { ctx, at } = await setup('2026-10-12T09:00:00Z')
     const p = await createProject(ctx, 'Atlas')
@@ -168,6 +182,24 @@ describe('Untouched', () => {
     at('2026-12-01T09:00:00Z')
     expect((await call(ctx, 'GET', '/tasks?view=untouched')).json()).toMatchObject({
       tasks: [{ id: keep }],
+    })
+  })
+
+  it('takes a change and its Undo for no touch at all', async () => {
+    const { ctx, at } = await setup('2026-08-01T09:00:00Z')
+    const p = await createProject(ctx, 'Atlas')
+    const undone = await backlog(ctx, p, 'Dropped, undone')
+    const back = await backlog(ctx, p, 'Dropped, brought back later')
+    at('2026-10-05T09:00:00Z')
+    await call(ctx, 'PATCH', `/tasks/${undone}`, { status: 'cancelled' })
+    await call(ctx, 'PATCH', `/tasks/${back}`, { status: 'cancelled' })
+    at('2026-10-05T09:00:05Z')
+    await call(ctx, 'PATCH', `/tasks/${undone}`, { status: 'backlog' })
+    at('2026-10-05T09:05:00Z')
+    await call(ctx, 'PATCH', `/tasks/${back}`, { status: 'backlog' })
+    expect((await call(ctx, 'GET', '/tasks?view=untouched')).json()).toMatchObject({
+      tasks: [{ id: undone }],
+      total: 1,
     })
   })
 

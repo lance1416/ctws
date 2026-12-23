@@ -63,6 +63,8 @@ export type CallOptions = {
   keepalive?: boolean | undefined
   /** The account it is for: refused if the browser has signed in as another since. */
   account?: string | undefined
+  /** Which editor's save of a text this is, `<editor>:<n>`: a late one is not written. */
+  save?: string | undefined
 }
 
 /** A browser refuses keepalive bodies over 64 KiB, all those on their way together. */
@@ -116,6 +118,7 @@ async function send<E extends Endpoint>(
   headers.set('x-ctws-client', 'web')
   if (body !== undefined) headers.set('content-type', 'application/json')
   if (options?.account) headers.set('x-ctws-account', options.account)
+  if (options?.save) headers.set('x-ctws-save', options.save)
   const file = options?.file
   if (file) headers.set('content-type', file.type || 'application/octet-stream')
 
