@@ -27,6 +27,7 @@ import type {
   Widget,
   WorkbenchPlace,
   WorkspaceModule,
+  WrapUpContribution,
 } from './contract'
 import type { KeyTable } from '../platform/keyboard/keyTable'
 import { useTimeZone } from './auth/useMe'
@@ -194,6 +195,8 @@ export type Registry = {
   pageSidebars: Record<string, NonNullable<ModulePage['Sidebar']>>
   /** What the review counts of a week, every module's, in order. */
   weekCounts: WeekCount[]
+  wrapUp: WrapUpContribution | null
+  DayNote: ComponentType<{ day: string }> | null
   relations: RegisteredRelation[]
   relationFor: (type: ObjectType) => RegisteredRelation
   /** The modules' full lists for the inspector, by name; none when no module has it. */
@@ -308,6 +311,8 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
       [...offered.values()].flatMap((p) => (p.Sidebar ? [[p.to, p.Sidebar] as const] : [])),
     ),
     weekCounts: modules.flatMap((m) => m.weekCounts ?? []).sort((a, b) => a.order - b.order),
+    wrapUp: modules.find((m) => m.wrapUp)?.wrapUp ?? null,
+    DayNote: modules.find((m) => m.DayNote)?.DayNote ?? null,
     relations,
     listFor: (name) =>
       [remindersList, ...modules.flatMap((m) => m.lists ?? [])].find((l) => l.name === name) ??

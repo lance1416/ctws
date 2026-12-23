@@ -7,6 +7,7 @@ import {
   KIND_ICON,
   PLACE_ICON,
   SETTINGS_ICON,
+  WrapUpIcon,
   type IconComponent,
 } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
@@ -72,6 +73,9 @@ export function More() {
             label={review.label}
             Count={review.MoreCount}
           />
+        )}
+        {registry.wrapUp && (
+          <Row to={registry.wrapUp.to()} icon={WrapUpIcon} label="Wrap up the day" />
         )}
       </Group>
 

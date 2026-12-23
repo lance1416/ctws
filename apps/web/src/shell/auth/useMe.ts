@@ -210,6 +210,25 @@ export function useSetTheme() {
   }
 }
 
+/** When Today starts to offer the wrap-up, `HH:mm`, or null for never; and what sets it. */
+export function useWrapUpAt(): [string | null, (at: string | null, saved?: () => void) => void] {
+  const qc = useQueryClient()
+  const me = useMe()
+  const save = useMutation({
+    mutationFn: (wrapUpAt: string | null) => saveChoice({ wrapUpAt }),
+    meta: { refresh: false },
+    onSuccess: (next) => keepAnswer(qc, next),
+    onError: () => void qc.invalidateQueries({ queryKey: meKey }),
+  })
+  return [
+    me.data?.wrapUpAt ?? null,
+    (wrapUpAt, saved) => {
+      qc.setQueryData<MeResponse | null>(meKey, (was) => (was ? { ...was, wrapUpAt } : was))
+      save.mutate(wrapUpAt, { onSuccess: () => saved?.() })
+    },
+  ]
+}
+
 /**
  * An account that has never chosen a theme takes the one this browser shows, once: nobody's
  * choice is changed by the upgrade, and from then on the account's is the one that counts.

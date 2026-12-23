@@ -29,6 +29,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleDashed,
+  CircleMinus,
   CircleX,
   Clock,
   CloudCheck,
@@ -69,6 +70,7 @@ import {
   MessageSquare,
   MessagesSquare,
   Moon,
+  MoonStar,
   Music,
   PanelLeftOpen,
   PanelRight,
@@ -264,6 +266,11 @@ export const CHANNEL_ICON = {
 } as const satisfies Record<string, IconComponent>
 
 /** When a reminder comes: "3 days before". */
+/** Wrapping up a day, and that day's note. */
+export const WrapUpIcon = MoonStar
+/** Tasks a day moved on, and one it dropped. */
+export const MovedOnIcon = ArrowLeftRight
+export const DroppedIcon = CircleMinus
 /** Communication's filters and threads. */
 export const FilterIcon = ListFilter
 export const DirectionIcon = ArrowLeftRight
