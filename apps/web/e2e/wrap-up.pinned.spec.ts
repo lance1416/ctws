@@ -293,8 +293,10 @@ test('a day gone by: its plan as it was, each task as it is now', async ({ page 
   await still.getByRole('button', { name: 'Plan “Still open” for tomorrow' }).click()
   await expect(still).toContainText('Tomorrow')
   await expect(still.getByRole('button')).toHaveCount(1)
-  const res = await page.request.get(`/api/v1/tasks/${open}`)
-  expect(((await res.json()) as { scheduledOn: string }).scheduledOn).toBe('2026-10-23')
+  // The row says so before the server has answered.
+  await expect
+    .poll(async () => (await page.request.get(`/api/v1/tasks/${open}`)).json())
+    .toMatchObject({ scheduledOn: '2026-10-23' })
 })
 
 test('a day still to come, or one that does not exist, is not wrapped up: today is', async ({
