@@ -1,8 +1,10 @@
 import { taskId, type TaskId } from '@ctws/contracts'
 import { addDays, dayIn, handOn, nextRepeatDay, rankBetween } from '@ctws/core'
-import { and, asc, eq, gt, isNull } from 'drizzle-orm'
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm'
+import { z } from 'zod'
 import type { Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import { rowsOf } from '../../platform/db/raw'
 import type { Actor } from '../../platform/db/scope'
 import { instantOf, localOf } from '../../platform/zone'
 import { copyRelations, syncMentions } from '../../shell/relations'
@@ -19,6 +21,32 @@ const DAY_MS = 86_400_000
 function shiftDue(due: Date, days: number, zone: string): Date {
   const local = localOf(due, zone)
   return instantOf(`${addDays(local.slice(0, 10), days)}${local.slice(10)}`, zone)
+}
+
+/**
+ * For each of these tasks that is a finished occurrence with newer ones, the newest: what a link to
+ * it is about now.
+ */
+async function newestOccurrences(
+  tx: Tx,
+  ctx: Actor,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  if (ids.length === 0) return new Map()
+  const found = rowsOf(
+    await tx.execute(sql`
+      with recursive later(was, id, status, next_id, step) as (
+        select id, id, status, next_id, 0 from tasks
+        where workspace_id = ${ctx.workspaceId} and id in ${ids}
+        union all
+        select l.was, t.id, t.status, t.next_id, l.step + 1
+        from later l join tasks t on t.id = l.next_id and t.deleted_at is null
+        where l.status in ('done', 'cancelled')
+      )
+      select distinct on (was) was, id from later order by was, step desc`),
+    z.object({ was: z.string(), id: z.string() }),
+  )
+  return new Map(found.filter((f) => f.was !== f.id).map((f) => [f.was, f.id]))
 }
 
 /**
@@ -79,7 +107,13 @@ export async function comeRound(
   await tx.update(tasks).set({ nextId: id }).where(eq(tasks.id, row.id))
   // The people, meetings and documents linked by hand are the series', not one occurrence's.
   const was = { type: 'task' as const, id: row.id }
-  await copyRelations(tx, ctx, was, { type: 'task', id })
+  await copyRelations(tx, ctx, was, { type: 'task', id }, (far) =>
+    newestOccurrences(
+      tx,
+      ctx,
+      far.flatMap((e) => (e.type === 'task' ? [e.id] : [])),
+    ),
+  )
   await copyResources(tx, ctx, was, { type: 'task', id })
 
   const log = taskLog(tx, ctx)

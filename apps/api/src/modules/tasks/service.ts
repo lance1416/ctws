@@ -22,7 +22,7 @@ import { bury, type Grave } from '../../shell/tombstones'
 import { instant } from '../../platform/db/time'
 import { isoOrNull } from '../../platform/values'
 import { assertProjectsVisible, getStage } from '../../shell/projects'
-import { syncMentions } from '../../shell/relations'
+import { moveLaterLinks, syncMentions } from '../../shell/relations'
 import {
   BothNeighboursError,
   DependencyCycleError,
@@ -730,6 +730,8 @@ async function takeBackNext(tx: Tx, ctx: Actor, row: Task): Promise<boolean> {
     z.object({ n: z.number() }),
   ) as [{ n: number }]
   if (n !== 0 || (await childStatuses(tx, next.id)).length > 0) return false
+  // Another series' later one may link to it in place of this task: that link comes back.
+  await moveLaterLinks(tx, ctx, next, { type: 'task', id: row.id })
   const graves = await subtreeGraves(tx, ctx.workspaceId, [next.id])
   await bury(tx, ctx, graves)
   await tx.execute(sql`delete from tasks where id = ${next.id}`)
