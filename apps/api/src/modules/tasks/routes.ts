@@ -37,6 +37,7 @@ import {
   listPushed,
   listUntouched,
   listUntouchedPlan,
+  listDay,
 } from './queries'
 
 /** The account's day and zone, which a repeat counts from. */
@@ -86,6 +87,11 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     on(api.tasks.review, async (req) => {
       const user = currentUser(req)
       return listReview(app.db, user.workspaceId, user.timezone, req.query, app.clock())
+    }),
+
+    on(api.tasks.day, async (req) => {
+      const user = currentUser(req)
+      return listDay(app.db, user.workspaceId, user.timezone, req.query.day)
     }),
 
     on(api.tasks.untouchedPlan, async (req) => {

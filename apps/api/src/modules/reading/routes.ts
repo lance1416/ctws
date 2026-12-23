@@ -2,11 +2,13 @@ import { api, type PersonId, type ReadingItemResponse, type WorkspaceId } from '
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
 import { on, serve } from '../../platform/http/serve'
+import { daysUpTo } from '../../platform/zone'
 import { actorOf, currentUser } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
 import { toReadingItemResponse } from './mapper'
 import {
   getReadingItem,
+  listFinishedReading,
   listReadingItems,
   readingEntries,
   type ReadingItemRow,
@@ -61,6 +63,14 @@ export const readingRoutes =
           req.query,
         )
         return { reading: await respond(registry, app.db, workspaceId, rows), page }
+      }),
+
+      on(api.reading.finished, async (req) => {
+        const { workspaceId, timezone } = currentUser(req)
+        const { day } = req.query
+        const window = daysUpTo(day, day, timezone, app.clock())
+        const rows = await listFinishedReading(app.db, workspaceId, window)
+        return { reading: await respond(registry, app.db, workspaceId, rows) }
       }),
 
       on(api.reading.calendar, async (req) => ({

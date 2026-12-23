@@ -319,6 +319,20 @@ export type AwaitingRow = z.infer<typeof awaitingRow>
 
 export const awaitingResponse = z.object({ awaiting: z.array(awaitingRow) })
 
+/** The messages of one day of the account's, for the wrap-up of a day. */
+export const dayMessagesQuery = viewQuery('day', { day: calendarDate })
+
+/** Each message of the day with its thread, newest first. */
+export const dayMessagesResponse = z.object({
+  messages: z.array(
+    communicationResponse.extend({
+      threadTitle: z.string().nullable(),
+      otherParty,
+    }),
+  ),
+})
+export type DayMessagesResponse = z.infer<typeof dayMessagesResponse>
+
 /** "Follow up": those whose follow-up day is today or past, for Today and the Workbench. */
 export const followUpsQuery = viewQuery('followups')
 

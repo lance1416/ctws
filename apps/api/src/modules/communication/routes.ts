@@ -15,6 +15,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
+import { daysUpTo } from '../../platform/zone'
 import { actorOf, currentUser } from '../../shell/auth'
 import { standingOf, type LinkRegistry } from '../../shell/links'
 import { partyNamer, type Namer } from './names'
@@ -22,6 +23,7 @@ import {
   type CommunicationRow,
   getCommunication,
   listAwaiting,
+  listBetween,
   messagesOf,
   organisationsInTouch,
   threadFacts,
@@ -71,26 +73,36 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
   /** What "now" means to the account asking. */
   const at = (req: FastifyRequest) => ({ now: app.clock(), timezone: currentUser(req).timezone })
 
-  /** The messages that threads wait on, each with what its row says of the thread. */
-  async function awaitingRows(req: FastifyRequest, onOrBefore?: string): Promise<AwaitingRow[]> {
-    const { workspaceId } = currentUser(req)
-    const rows = await listAwaiting(app.db, workspaceId, onOrBefore)
+  /** Messages, each with what a row says of its thread. */
+  async function withThreads(workspaceId: WorkspaceId, rows: readonly CommunicationRow[]) {
     const ids = rows.map((r) => r.threadId)
     const threads = await threadFacts(app.db, workspaceId, ids)
     const titles = await threadTitles(app.db, workspaceId, ids)
     const name = await namer(app.db, workspaceId, rows)
-    const { now, timezone } = at(req)
     return rows.map((r) => {
       const facts = threads.get(r.threadId)!
       const message = response(r, name)
       return {
-        ...message,
-        threadTitle: titles.get(r.threadId) ?? facts.firstSubject,
-        messageCount: facts.count,
-        otherParty: otherPartyOf(r.direction, message.parties),
-        ...waitingOn(r, now, timezone),
+        row: r,
+        message: {
+          ...message,
+          threadTitle: titles.get(r.threadId) ?? facts.firstSubject,
+          messageCount: facts.count,
+          otherParty: otherPartyOf(r.direction, message.parties),
+        },
       }
     })
+  }
+
+  /** The messages that threads wait on, with how each stands against today. */
+  async function awaitingRows(req: FastifyRequest, onOrBefore?: string): Promise<AwaitingRow[]> {
+    const { workspaceId } = currentUser(req)
+    const rows = await listAwaiting(app.db, workspaceId, onOrBefore)
+    const { now, timezone } = at(req)
+    return (await withThreads(workspaceId, rows)).map(({ row, message }) => ({
+      ...message,
+      ...waitingOn(row, now, timezone),
+    }))
   }
 
   async function thread(req: FastifyRequest, id: CommunicationThreadId): Promise<ThreadResponse> {
@@ -174,6 +186,14 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     })),
 
     on(api.communication.awaiting, async (req) => ({ awaiting: await awaitingRows(req) })),
+
+    on(api.communication.day, async (req) => {
+      const { workspaceId, timezone } = currentUser(req)
+      const { day } = req.query
+      const window = daysUpTo(day, day, timezone, app.clock())
+      const rows = await listBetween(app.db, workspaceId, window)
+      return { messages: (await withThreads(workspaceId, rows)).map((m) => m.message) }
+    }),
 
     on(api.communication.followUps, async (req) => ({
       awaiting: await awaitingRows(req, dayIn(app.clock(), currentUser(req).timezone)),
