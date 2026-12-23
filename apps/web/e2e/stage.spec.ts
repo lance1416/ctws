@@ -245,12 +245,14 @@ test('a card moved into a folded stage as its pane still closes: the strip has t
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Task details' })).toBeFocused()
   // Both keys before the page has drawn anything, as on a busy computer.
-  await card(page, 'Stripe').evaluate((el: HTMLElement) => {
+  await card(page, 'Stripe').evaluate(async (el: HTMLElement) => {
     const press = (key: string, altKey = false) =>
       document.activeElement!.dispatchEvent(
         new KeyboardEvent('keydown', { key, altKey, bubbles: true, cancelable: true }),
       )
     press('Escape')
+    // What a key leaves to be done at once is done before the next key.
+    await Promise.resolve()
     el.focus()
     press('ArrowRight', true)
   })
