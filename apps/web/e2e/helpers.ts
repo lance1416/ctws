@@ -273,8 +273,23 @@ export async function openTaskPane(page: Page, projectId: string, title: string)
   await expect(page.getByRole('dialog', { name: 'Task details' })).toBeVisible()
 }
 
+let isTestStack = false
+
+/** Stops at a deployed instance: its compose project may have the name this shell says too. */
+function mustBeTestStack(): void {
+  if (isTestStack) return
+  const run = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim()
+  const id = run('compose', 'ps', '-q', 'postgres')
+  if (!id) throw new Error('No postgres in this compose project: set COMPOSE_PROJECT_NAME.')
+  const label = '{{index .Config.Labels "com.docker.compose.project.config_files"}}'
+  if (run('inspect', '-f', label, id).includes('compose.prod'))
+    throw new Error('This compose project is a deployed instance: the e2e does not write to it.')
+  isTestStack = true
+}
+
 /** Runs one statement on the stack's database; the e2e needs `docker compose` and the stack up. */
 function psql(statement: string): string {
+  mustBeTestStack()
   return execFileSync(
     'docker',
     [
