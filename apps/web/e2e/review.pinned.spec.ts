@@ -67,3 +67,19 @@ test('the weeks are under their months, every bar on one scale', async ({ page }
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Week of October 19')
   await expect(page.locator('[data-review-total]')).toHaveText(/2\s*finished\s*so far/)
 })
+
+test('any day of a week in the address opens that week, by its Monday', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const heading = page.getByRole('heading', { level: 1 })
+  for (const [day, week] of [
+    ['2026-10-05', 'Week of October 5'],
+    ['2026-10-07', 'Week of October 5'],
+    ['2026-10-11', 'Week of October 5'],
+    // This week, a day of it still to come; a later week is none, so last week.
+    ['2026-10-25', 'Week of October 19'],
+    ['2026-10-26', 'Week of October 12'],
+  ] as const) {
+    await page.goto(`/review?week=${day}`)
+    await expect(heading).toHaveText(week)
+  }
+})
