@@ -9,6 +9,20 @@ export function requiresCsrfHeader(method: string): boolean {
   return !SAFE_METHODS.has(method)
 }
 
+/** Whether any string in what was sent holds a NUL; walked without recursion, however deep. */
+function hasNul(sent: unknown): boolean {
+  const left = [sent]
+  while (left.length > 0) {
+    const value = left.pop()
+    if (typeof value === 'string') {
+      if (value.includes('\0')) return true
+    } else if (typeof value === 'object' && value !== null && !Buffer.isBuffer(value)) {
+      for (const [key, inner] of Object.entries(value)) left.push(key, inner)
+    }
+  }
+  return false
+}
+
 export async function registerGuards(app: FastifyInstance): Promise<void> {
   /**
    * Only routes that declare `config.rateLimit` are limited, each saying how. Limits are checked
@@ -18,6 +32,12 @@ export async function registerGuards(app: FastifyInstance): Promise<void> {
     global: false,
     timeWindow: '1 minute',
     hook: 'preValidation',
+  })
+
+  // Postgres holds no NUL in text: it is refused here, not by the write that would fail on it.
+  app.addHook('preValidation', async (req, reply) => {
+    if (![req.body, req.query, req.params].some(hasNul)) return
+    return sendProblem(reply, plainProblem(400, 'Text cannot contain the NUL character (U+0000).'))
   })
 
   // CSRF: a browser cannot send a custom header cross-origin without a preflight, and no origin

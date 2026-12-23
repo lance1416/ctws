@@ -158,14 +158,16 @@ const ENTITIES: Record<string, string> = {
   nbsp: ' ',
 }
 
-/** Decodes entities and collapses the source's line breaks and indentation. */
+/** The character an entity numbers; a number that names none becomes U+FFFD. */
+const numbered = (code: number) => (code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd')
+
+/** Decodes entities, drops NUL and collapses the source's line breaks and indentation. */
 function clean(text: string): string {
   return text
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
-    )
-    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => numbered(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec: string) => numbered(Number(dec)))
     .replace(/&([a-z]+);/gi, (whole, name: string) => ENTITIES[name.toLowerCase()] ?? whole)
+    .replaceAll('\0', '')
     .replace(/\s+/g, ' ')
     .trim()
 }

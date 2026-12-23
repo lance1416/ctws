@@ -85,6 +85,10 @@ export const moveResource = (
   to: { beforeId: ResourceResponse['id'] } | { afterId: ResourceResponse['id'] },
 ) => call(api.resources.update, { params: { id }, body: to })
 
+/** Asks for a resource's card to be fetched again, from the page it points at. */
+export const refreshPreview = (id: ResourceResponse['id']) =>
+  call(api.resources.refreshPreview, { params: { id } })
+
 /** Takes the resource off its owner; the page it points at is not touched. */
 export const removeResource = (id: ResourceResponse['id']) =>
   call(api.resources.remove, { params: { id } })
@@ -103,5 +107,12 @@ export function hostPath(url: string): string {
   }
 }
 
-/** What a row of the Resources block is called: its own name, else where it points. */
-export const rowName = (r: Pick<ResourceResponse, 'name' | 'url'>) => r.name ?? hostPath(r.url)
+/** The host alone, without a leading "www.": what a card calls a site that gave no name. */
+export const hostOf = (url: string): string => hostPath(url).split('/')[0]!
+
+/**
+ * What a row of the Resources block is called: its own name, else its page's title, else where it
+ * points.
+ */
+export const rowName = (r: Pick<ResourceResponse, 'name' | 'url' | 'preview'>) =>
+  r.name ?? r.preview?.title ?? hostPath(r.url)

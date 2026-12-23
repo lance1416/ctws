@@ -91,6 +91,7 @@ export const sessionRoutes: FastifyPluginAsyncZod = async (app) => {
     ...account,
     ...(await profileOf(app.db, account.id)),
     photos: app.storage !== null,
+    linkCards: app.previews !== null,
     now: app.clock().toISOString(),
     clockPinned: app.env.clockPinnedAt !== undefined,
     migrationReport: await migrationPending(app.db, account.workspaceId),

@@ -21,6 +21,18 @@ import { type Resource, resources } from './tables'
 /** The thing a resource hangs on. */
 export type Owner = { type: ObjectType; id: string }
 
+/** A card read before stays while it is fetched again; a new address has none until then. */
+function cardOf(r: Resource): ResourceResponse['preview'] {
+  const card = {
+    title: r.previewTitle,
+    siteName: r.previewSite,
+    iconId: r.iconId,
+    imageId: r.imageId,
+  }
+  if (r.previewState === 'done') return card
+  return r.previewState === 'pending' && Object.values(card).some(Boolean) ? card : null
+}
+
 export const toResourceResponse = (r: Resource): ResourceResponse => ({
   id: r.id,
   owner: { type: r.ownerType, id: r.ownerId },
@@ -28,10 +40,7 @@ export const toResourceResponse = (r: Resource): ResourceResponse => ({
   name: r.name,
   rank: r.rank,
   pinnedRank: r.pinnedRank,
-  preview:
-    r.previewState === 'done'
-      ? { title: r.previewTitle, siteName: r.previewSite, iconId: r.iconId, imageId: r.imageId }
-      : null,
+  preview: cardOf(r),
   previewState: r.previewState,
   createdAt: r.createdAt.toISOString(),
 })
@@ -221,6 +230,35 @@ async function insertResource(
     .returning()
   await eventLog(tx, ctx).append(input.owner, 'resource_added', { url: row!.url, name: row!.name })
   return row!
+}
+
+/**
+ * Gives `to` the resources `from` has, in their order: what a repeating task's next one keeps.
+ * Without cards, which only a Resources block shows and a task has none; nothing is logged, since
+ * nobody has done anything to `to` yet.
+ */
+export async function copyResources(tx: Tx, ctx: Actor, from: Owner, to: Owner): Promise<void> {
+  const rows = await tx
+    .select()
+    .from(resources)
+    .where(
+      within(
+        scoped(resources, ctx.workspaceId),
+        eq(resources.ownerType, from.type),
+        eq(resources.ownerId, from.id),
+      ),
+    )
+  if (rows.length === 0) return
+  await tx.insert(resources).values(
+    rows.map((r) => ({
+      ...r,
+      ...NO_PREVIEW,
+      previewState: 'none' as const,
+      id: newId(resourceId),
+      ownerType: to.type,
+      ownerId: to.id,
+    })),
+  )
 }
 
 export async function updateResource(

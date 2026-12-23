@@ -1,9 +1,9 @@
 /**
- * What modules may use of relations: keeping the mentions in a text field in step with it, and
- * what many of their things are related to, of one kind.
+ * What modules may use of relations: keeping the mentions in a text field in step with it,
+ * copying the ones made by hand, and what many of their things are related to, of one kind.
  */
 export { relatedAmong } from './read'
-export { syncMentions } from './store'
+export { copyRelations, syncMentions } from './store'
 
 // For the app.
 export { relationRoutes } from './routes'

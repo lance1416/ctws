@@ -27,7 +27,9 @@ import {
   addResource,
   followable,
   freeDigit,
+  hostPath,
   moveResource,
+  refreshPreview,
   removeResource,
   resourceKeys,
   resourcesQuery,
@@ -36,12 +38,14 @@ import {
   type ResourceOwner,
 } from './api'
 import { useGoOut } from './away'
+import { useLinkCards, useWaitingCards } from './card'
 import { moveRow } from './order'
 import { ResourceForm } from './ResourceForm'
 import { LiftedResource, ResourceRow } from './ResourceRow'
 
 type Resource = ResourceResponse
 type MoveTo = Parameters<typeof moveResource>[1]
+const NONE: Resource[] = []
 const BADGE = { icon: LinkIcon, tint: 'bg-project-bg text-project-t' }
 
 /**
@@ -65,7 +69,11 @@ export function ResourcesBlock({
   const key = resourceKeys.of(owner)
   const all = useQuery(resourcesQuery(owner))
   const goOut = useGoOut()
-  const rows = all.data ?? []
+  // A task's links stay plain rows, and so does every link where the server fetches no cards.
+  const cards = useLinkCards() && owner.type !== 'task'
+  const held = all.data ?? NONE
+  const rows = cards ? held : held.map((r) => ({ ...r, preview: null }))
+  useWaitingCards(owner, cards ? rows : NONE)
   const pins = owner.type === 'project'
   const [adding, setAdding] = useState(false)
   // The row an address already sits in, tinted until the next thing typed.
@@ -101,6 +109,11 @@ export function ResourcesBlock({
     mutationFn: (id: Resource['id']) => removeResource(id),
     meta: { changes: [owner.type], awaits: [key, resourceKeys.pinned], ownsError: true },
     onSuccess: () => setDeleting(null),
+  })
+  // Only the card is read again: nothing of the owner's changed.
+  const refresh = useMutation({
+    mutationFn: (id: Resource['id']) => refreshPreview(id),
+    meta: { changes: [], awaits: [key], ownsError: true },
   })
   const say = useUndo()
   const move = useMutation({
@@ -178,7 +191,7 @@ export function ResourcesBlock({
             verb="Add"
             busy={add.isPending}
             failed={add.isError ? failure(add.error, 'add') : null}
-            notice={hit ? `Already in Resources as "${rowName(hit)}".` : undefined}
+            notice={hit ? `Already in Resources as "${hit.name ?? hostPath(hit.url)}".` : undefined}
             onTyped={() => setHit(null)}
             onSave={(r) => add.mutate(r)}
             onCancel={() => {
@@ -206,7 +219,7 @@ export function ResourcesBlock({
           }}
         >
           <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-            <ul aria-label="Resources" className="flex flex-col">
+            <ul aria-label="Resources" className="@container flex flex-col">
               {rows.map((r, i) =>
                 editing === r.id ? (
                   <li key={r.id} className="border-b border-line last:border-b-0">
@@ -236,6 +249,7 @@ export function ResourcesBlock({
                     onOpen={() => open(r)}
                     onPin={() => togglePin(r)}
                     onEdit={() => setEditing(r.id)}
+                    onRefresh={cards ? () => refresh.mutate(r.id) : null}
                     onDelete={() => setDeleting(r)}
                     onStep={(step) => {
                       if (reorder(i, i + step))
@@ -255,9 +269,10 @@ export function ResourcesBlock({
           </DragOverlay>
         </DndContext>
       )}
-      {(pin.isError || remove.isError) && (
+      {(pin.isError || remove.isError || refresh.isError) && (
         <p role="alert" className="border-t border-line px-3 py-2 text-meta text-stop-t">
-          {refusalText(pin.error ?? remove.error) ?? 'Couldn’t save that. Try again.'}
+          {refusalText(pin.error ?? remove.error ?? refresh.error) ??
+            'Couldn’t save that. Try again.'}
         </p>
       )}
       <p aria-live="polite" className="sr-only">

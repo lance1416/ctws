@@ -6,6 +6,7 @@ import { useRegistry } from '../registry'
 import { useEveryProject } from './api'
 import { MoreMenu } from './ProjectHead'
 import { NewMenu } from '../creates'
+import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
 import { ProjectLinked } from './ProjectLinked'
 import { ProjectSquare } from './ProjectSquare'
@@ -58,6 +59,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
         )}
         <ReminderChip thing={{ type: 'project', id, title: project.name }} className="shrink-0" />
       </div>
+      <LatestLine latest={project.latestLine} />
       <PinnedResources projectId={id} name={project.name} />
       {main && (
         <section aria-label={main.moduleLabel} data-panel={main.moduleLabel} className="min-w-0">

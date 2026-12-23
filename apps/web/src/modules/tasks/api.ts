@@ -8,7 +8,7 @@ import {
   type TaskResponse,
   type UpdateTaskBody,
 } from '@ctws/contracts'
-import { queryOptions } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { call, type CallOptions } from '../../platform/http/api'
 import type { CreateTaskForm } from './logic/taskForm'
 
@@ -36,6 +36,9 @@ export const taskKeys = {
   calendar: (range: Range) => ['tasks', 'calendar', range.from, range.to] as const,
   reviewWeeks: (today: string) => ['tasks', 'review-weeks', today] as const,
   review: (range: Range) => ['tasks', 'review', range.from, range.to] as const,
+  pushed: (range: Range) => ['tasks', 'pushed', range.from, range.to] as const,
+  /** The untouched tasks, the first ten or all. */
+  untouched: ['tasks', 'untouched'] as const,
   dependencies: (id: TaskId) => ['tasks', 'dependencies', id] as const,
 }
 
@@ -115,6 +118,33 @@ export const reviewQuery = (range: Range) =>
     queryFn: ({ signal }) =>
       call(api.tasks.review, { query: { view: 'review', ...range } }, { signal }),
   })
+
+/** The deadlines pushed later in a week. */
+export const pushedQuery = (range: Range) =>
+  queryOptions({
+    queryKey: taskKeys.pushed(range),
+    queryFn: async ({ signal }) =>
+      (await call(api.tasks.pushed, { query: { view: 'pushed', ...range } }, { signal })).tasks,
+  })
+
+export type UntouchedTasks = ResponseOf<typeof api.tasks.untouched>
+
+/** The backlog untouched for eight weeks: the first ten and how many, or every one. */
+export const untouchedQuery = (all: boolean) =>
+  queryOptions({
+    queryKey: [...taskKeys.untouched, all],
+    queryFn: ({ signal }) =>
+      call(
+        api.tasks.untouched,
+        { query: { view: 'untouched', ...(all ? { all: 'true' as const } : {}) } },
+        { signal },
+      ),
+    // The ten stay while the rest come.
+    placeholderData: keepPreviousData,
+  })
+
+/** Leaves an untouched task out of that list for another eight weeks. */
+export const keepTask = (id: TaskId): Promise<void> => call(api.tasks.keep, { params: { id } })
 
 /** The review's weeks with how many each finished; read again on a new day, when one begins. */
 export const reviewWeeksQuery = (today: string) =>

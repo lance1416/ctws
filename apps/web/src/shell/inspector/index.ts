@@ -9,6 +9,7 @@ export {
   PropRow,
   PropRows,
   useInspectorGo,
+  useIsOpen,
   useListAct,
   useNarrowName,
   useShowInInspector,

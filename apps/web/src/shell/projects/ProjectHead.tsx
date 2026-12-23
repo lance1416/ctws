@@ -8,6 +8,7 @@ import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { Segmented } from '../../platform/ui/Segmented'
 import { NewMenu } from '../creates'
 import { projectKeys, updateProject, useEveryProject } from './api'
+import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
 import { ProjectSquare } from './ProjectSquare'
 import { ReminderChip, RemindItem } from '../reminders'
@@ -89,6 +90,7 @@ export function ProjectHead({
           archived={project.isInbox ? null : project.archivedAt !== null}
         />
       </div>
+      <LatestLine latest={project.latestLine} />
       <PinnedResources projectId={id} name={project.name} />
     </div>
   )

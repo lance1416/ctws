@@ -2,6 +2,7 @@
 export {
   archivedProjectsQuery,
   inboxOf,
+  projectLinesQuery,
   projectsQuery,
   putStages,
   useEveryProject,
@@ -12,4 +13,5 @@ export { ProjectChip, ProjectPicker } from './ProjectPicker'
 export { useEditProjectCrumbs, useNewProjectCrumbs } from './ProjectForm'
 export { ProjectPage, useProjectCrumbs } from './ProjectPage'
 export { prefetchProject } from './prefetchProject'
+export { ProjectLine } from './ProjectLine'
 export { ProjectSquare } from './ProjectSquare'
