@@ -18,6 +18,8 @@ export class ApiError extends Error {
     readonly detail?: string,
     /** problem+json's `type`, for a refusal the server names: `urn:ctws:problem:…`. */
     readonly type?: string,
+    /** The refusal whole, for the members a named one has of its own. */
+    readonly problem?: unknown,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -148,6 +150,7 @@ async function send<E extends Endpoint>(
       refusal?.title ?? `HTTP ${res.status}`,
       refusal?.detail,
       refusal?.type,
+      refusal,
     )
   }
   if (!endpoint.response) return { data: undefined as ResponseOf<E>, status: res.status }
@@ -182,7 +185,7 @@ export async function everyPage<P extends { page: PageInfo }>(
  * What a refusal says: the type, title and detail of problem+json, read loosely, since a proxy in front
  * of the API may answer with less. Null when the body is not JSON at all.
  */
-const refusalText = z.object({
+const refusalText = z.looseObject({
   type: z.string().optional(),
   title: z.string().optional(),
   detail: z.string().optional(),

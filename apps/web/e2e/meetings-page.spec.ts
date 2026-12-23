@@ -713,7 +713,7 @@ test('notes that will not be saved by themselves say so where they are read', as
   let down = true
   await page.route(/\/api\/v1\/notes$/, (route) =>
     down && route.request().method() === 'POST'
-      ? route.fulfill({ status: 503, json: { title: 'The server is away' } })
+      ? route.fulfill({ status: 422, json: { title: 'Not taken today' } })
       : route.fallback(),
   )
   const kept = await writeNotes(page)
@@ -721,12 +721,12 @@ test('notes that will not be saved by themselves say so where they are read', as
   await page.getByRole('button', { name: 'Done' }).click()
   const main = page.getByRole('main')
   await expect(main.locator('[data-note-body]')).toHaveText('One')
-  await expect(main.getByRole('alert')).toHaveText('Couldn’t save the note.')
+  await expect(main.getByRole('alert')).toHaveText('Not taken today')
   const foot = page.locator('[data-toast]')
   await expect(foot).toBeVisible()
   // Longer than a line of the moment stays.
   await page.waitForTimeout(6000)
-  await expect(foot).toContainText('Couldn’t save')
+  await expect(foot).toContainText('Not taken today')
   await foot.getByRole('button', { name: 'Close' }).click()
   await expect(foot).toHaveCount(0)
   await expect(main.getByRole('alert')).toBeVisible()

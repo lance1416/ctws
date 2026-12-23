@@ -187,6 +187,30 @@ test('on: Esc in INSERT stays in full screen and in the task’s pane; in NORMAL
   await expect(pane).toHaveCount(0)
 })
 
+test('on: in full screen an Esc straight after a letter is vim’s, and u is not typed', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await vimOn(page)
+  const pid = await makeProject(page, 'P')
+  await makeTask(page, pid, '读一下', { notes: 'One' })
+  await page.goto(`/projects/${pid}`)
+  await openRow(page, '读一下')
+  await taskNotes(page)
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  const layer = page.getByRole('dialog', { name: '读一下' })
+  await expect(layer.locator('[data-markdown-editor] .cm-content')).toBeVisible()
+  await expect(mode(page)).toContainText('NORMAL')
+  // Typed at one go: the editor is still about to ask whether an `@` list is wanted.
+  await page.keyboard.type('A two')
+  await page.keyboard.press('Escape')
+  await expect(mode(page)).toContainText('NORMAL')
+  const writing = page.getByRole('textbox', { name: 'Writing' })
+  await expect.poll(() => editorText(writing)).toBe('One two')
+  await page.keyboard.type('u')
+  await expect.poll(() => editorText(writing)).toBe('One')
+})
+
 test('on: Ctrl F is the note’s find and Ctrl K search, not vim’s paging', async ({ page }) => {
   await registerFreshUser(page)
   await vimOn(page)

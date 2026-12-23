@@ -1,6 +1,6 @@
 import type { NoteFolderId, NoteId, NoteResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import { NEW_NOTE, savingWords } from '../../../platform/notes/noteDrafts'
 import { SaveFailed } from '../../../platform/notes/SaveFailed'
@@ -10,6 +10,7 @@ import { MarkdownField } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts } from '../../../shell/notes'
 import { createNote, notesQuery } from '../api'
 import { FindBar } from '../../../platform/editor/FindBar'
+import { follow } from '../../../platform/editor/follow'
 import {
   OutlineButton,
   OutlineNav,
@@ -72,12 +73,16 @@ export function NoteEditor({
     if (made) onMade?.(made)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it is made.
   }, [made])
-  // Renamed in the sidebar while it is open: the title takes the new name, unless what
-  // is in the box is still being written.
-  useEffect(() => {
-    if (note && note.id === draft.state.id) drafts.renamed(draft, note)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a rename from elsewhere only.
-  }, [note?.title])
+  // A name given elsewhere is put in by the browser with the caret at its end: it goes back to the
+  // word it was in.
+  const titleBox = useRef<HTMLInputElement>(null)
+  const typed = useRef({ title, from: 0, to: 0 })
+  useLayoutEffect(() => {
+    const { title: was, from, to } = typed.current
+    typed.current.title = title
+    if (was === title || document.activeElement !== titleBox.current) return
+    titleBox.current?.setSelectionRange(follow(was, title, from), follow(was, title, to))
+  }, [title])
   const phone = usePhone()
   const headings = useMemo(() => outlineOf(body), [body])
   const editor = useRef<EditorHandle | null>(null)
@@ -109,13 +114,21 @@ export function NoteEditor({
               (styles.css, 16 at least), and this keeps it the title's 26. */}
           <div className="flex items-start gap-2 text-title">
             <input
+              ref={titleBox}
               aria-label="Title"
               // Written where it reads, as the text is: the cursor shows where, no ring round it.
               data-bare
               placeholder={named ?? 'Title'}
               value={title}
               autoFocus={note === null}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                typed.current.title = e.target.value
+                setTitle(e.target.value)
+              }}
+              onSelect={({ currentTarget: { selectionStart, selectionEnd } }) => {
+                typed.current.from = selectionStart ?? 0
+                typed.current.to = selectionEnd ?? 0
+              }}
               className={`min-w-0 flex-1 bg-transparent max-lg:min-h-11 text-title text-ink outline-none placeholder:text-muted ${
                 named ? 'placeholder:text-ink' : ''
               }`}
