@@ -8,6 +8,7 @@ import { Block, BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON, SWIPE } from '../../platform/ui/buttonStyles'
 import { focusAfter } from '../../platform/ui/focusAfter'
 import { CloseIcon, KIND_ICON, MoreIcon, PLACE_ICON, RemindIcon } from '../../platform/ui/icons'
+import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { PhoneSection } from '../../platform/ui/PhoneSection'
 import { SwipeRow } from '../../platform/ui/SwipeRow'
@@ -217,7 +218,7 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
                 <MoreIcon size={16} aria-hidden="true" />
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
-                <DropdownMenu.Content
+                <MenuContent
                   align="end"
                   sideOffset={4}
                   onCloseAutoFocus={(e) => {
@@ -233,7 +234,7 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
                     <CloseIcon size={14} aria-hidden="true" className="text-muted" />
                     Dismiss
                   </DropdownMenu.Item>
-                </DropdownMenu.Content>
+                </MenuContent>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
           </div>

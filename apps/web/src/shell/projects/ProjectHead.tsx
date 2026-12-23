@@ -4,6 +4,7 @@ import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { MoreIcon, type IconComponent } from '../../platform/ui/icons'
+import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { Segmented } from '../../platform/ui/Segmented'
 import { NewMenu } from '../creates'
@@ -125,7 +126,7 @@ export function MoreMenu({
           <MoreIcon size={16} aria-hidden="true" />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={6} className={MENU_SURFACE}>
+          <MenuContent align="end" sideOffset={6} className={MENU_SURFACE}>
             <RemindItem thing={{ type: 'project', id, title: name }} />
             <DropdownMenu.Item
               onSelect={() => navigate(`/projects/${id}/edit`)}
@@ -147,7 +148,7 @@ export function MoreMenu({
                 {archived ? 'Unarchive' : 'Archive'}
               </DropdownMenu.Item>
             )}
-          </DropdownMenu.Content>
+          </MenuContent>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {toggle.isError && (

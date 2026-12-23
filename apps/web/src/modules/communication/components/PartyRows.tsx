@@ -25,6 +25,7 @@ import {
 } from '../../../platform/ui/icons'
 import { LAYER } from '../../../platform/ui/layers'
 import { useUnder } from '../../../platform/ui/useUnder'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { Modal } from '../../../platform/ui/Modal'
 import { Segmented } from '../../../platform/ui/Segmented'
@@ -605,7 +606,7 @@ function Chip({
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content align="start" sideOffset={4} className={`${MENU_SURFACE} w-56`}>
+          <MenuContent align="start" sideOffset={4} className={`${MENU_SURFACE} w-56`}>
             <DropdownMenu.Item onSelect={() => setAsking('make')} className={MENU_ITEM}>
               <NewIcon size={14} aria-hidden="true" />
               Make a person…
@@ -619,7 +620,7 @@ function Chip({
               <CloseIcon size={14} aria-hidden="true" />
               Remove
             </DropdownMenu.Item>
-          </DropdownMenu.Content>
+          </MenuContent>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {full && (

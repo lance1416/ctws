@@ -17,6 +17,7 @@ import {
   RemoveIcon,
   ReplyIcon,
 } from '../../../platform/ui/icons'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { CHANNEL_NAME } from '../logic/filters'
@@ -99,7 +100,7 @@ export function MessageMenu({
         )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={4} className={`${MENU_SURFACE} w-64`}>
+        <MenuContent align="end" sideOffset={4} className={`${MENU_SURFACE} w-64`}>
           <DropdownMenu.Item onSelect={() => actions.reply(m)} className={MENU_ITEM}>
             <ReplyIcon size={14} aria-hidden="true" />
             <span className="flex-1">Reply</span>
@@ -129,7 +130,7 @@ export function MessageMenu({
             <RemoveIcon size={14} aria-hidden="true" />
             Delete
           </DropdownMenu.Item>
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

@@ -1,6 +1,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { ReactNode } from 'react'
 import { CHIP } from './formStyles'
+import { MenuContent } from './MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from './menuSurface'
 import { CloseIcon, ExpandIcon, NewIcon } from './icons'
 import { MenuTick } from './MenuTick'
@@ -49,7 +50,7 @@ export function PickOne<T extends string | null>({
         <ExpandIcon size={16} className="h-3 w-3 shrink-0 text-muted" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={4} className={MENU_SURFACE}>
+        <MenuContent align="start" sideOffset={4} className={MENU_SURFACE}>
           {/* Radios, so the current one is said as checked, not only seen as "Current". */}
           <DropdownMenu.RadioGroup value={current ? (current.value ?? NOTHING) : ''}>
             {choices.map((c) => (
@@ -76,7 +77,7 @@ export function PickOne<T extends string | null>({
               </DropdownMenu.RadioItem>
             ))}
           </DropdownMenu.RadioGroup>
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )
@@ -129,7 +130,7 @@ export function PickMany<T extends string>({
             <NewIcon size={16} className="h-3 w-3" strokeWidth={1.8} />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="start" sideOffset={4} className={MENU_SURFACE}>
+            <MenuContent align="start" sideOffset={4} className={MENU_SURFACE}>
               {rest.map((c) => (
                 <DropdownMenu.Item
                   key={c.value}
@@ -144,7 +145,7 @@ export function PickMany<T extends string>({
                   <span className="truncate">{c.label}</span>
                 </DropdownMenu.Item>
               ))}
-            </DropdownMenu.Content>
+            </MenuContent>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       )}

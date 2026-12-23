@@ -5,6 +5,7 @@ import { nextMonday } from '../../../../platform/time/dates'
 import { useSaveGate } from '../../../../platform/http/online'
 import { BUTTON, GATED } from '../../../../platform/ui/buttonStyles'
 import { ExpandIcon } from '../../../../platform/ui/icons'
+import { MenuContent } from '../../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../../platform/ui/menuSurface'
 import { DayPickButton } from '../../../../shell/dates'
 
@@ -77,7 +78,7 @@ export function MoveAllMenu({
         <ExpandIcon size={12} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className={MENU_SURFACE}>
+        <MenuContent align="end" sideOffset={6} className={MENU_SURFACE}>
           {planDays(day).map((d) => (
             <DropdownMenu.Item
               key={d.label}
@@ -88,7 +89,7 @@ export function MoveAllMenu({
               {d.label === 'Mon' ? 'Next Monday' : d.label}
             </DropdownMenu.Item>
           ))}
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

@@ -15,6 +15,7 @@ import {
   RetryIcon,
   UnpinIcon,
 } from '../../platform/ui/icons'
+import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { followable, hostPath, rowName } from './api'
 import { cardOf, type Card } from './card'
@@ -173,7 +174,7 @@ export function ResourceRow({
             <MoreIcon size={16} aria-hidden="true" />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} className={`${MENU_SURFACE} min-w-56`}>
+            <MenuContent align="end" sideOffset={4} className={`${MENU_SURFACE} min-w-56`}>
               <DropdownMenu.Item onSelect={onOpen} className={MENU_ITEM}>
                 <OpenLinkIcon size={14} aria-hidden="true" className="text-muted" />
                 <span className="flex-1">Open</span>
@@ -219,7 +220,7 @@ export function ResourceRow({
                 <RemoveIcon size={14} aria-hidden="true" />
                 Delete…
               </DropdownMenu.Item>
-            </DropdownMenu.Content>
+            </MenuContent>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </span>

@@ -5,6 +5,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery } from '@tanstack/react-query'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { MoreIcon, PinIcon } from '../../../platform/ui/icons'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { foldersQuery } from '../api'
 import { fileNameOf } from '../logic/download'
@@ -50,7 +51,7 @@ export function NoteMenu({
         <MoreIcon size={16} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+        <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
           {filing && (
             <>
               <DropdownMenu.Label className="px-2 pt-1 pb-0.5 text-meta text-muted">
@@ -70,7 +71,7 @@ export function NoteMenu({
           <DropdownMenu.Item onSelect={() => downloadNote(title, body)} className={MENU_ITEM}>
             Download .md
           </DropdownMenu.Item>
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

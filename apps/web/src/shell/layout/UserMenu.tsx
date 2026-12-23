@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Avatar } from '../../platform/ui/Avatar'
 import { KEY } from '../../platform/ui/buttonStyles'
 import { KeyboardIcon, SETTINGS_ICON, SignOutIcon } from '../../platform/ui/icons'
+import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { initialsOf, useMe } from '../auth/useMe'
 import { settingsPath } from '../settings/paths'
@@ -22,7 +23,7 @@ export function UserMenu({ onHelp, onLogout }: { onHelp: () => void; onLogout: (
         <Avatar initials={initialsOf(me)} photo={me.avatarId} size={32} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={6} className={`${MENU_SURFACE} w-62`}>
+        <MenuContent align="end" sideOffset={6} className={`${MENU_SURFACE} w-62`}>
           <div className="flex items-center gap-2.5 px-2 py-2">
             <Avatar initials={initialsOf(me)} photo={me.avatarId} size={32} />
             <div className="flex min-w-0 flex-col">
@@ -47,7 +48,7 @@ export function UserMenu({ onHelp, onLogout }: { onHelp: () => void; onLogout: (
             <SignOutIcon size={16} aria-hidden="true" className="text-muted" />
             Sign out
           </DropdownMenu.Item>
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )
