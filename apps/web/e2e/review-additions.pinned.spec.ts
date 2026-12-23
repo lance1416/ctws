@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { makeProject, makeTask, projectActivityAt, registerFreshUser, WEB } from './helpers'
+import {
+  gate,
+  LEAVINGS,
+  makeProject,
+  makeTask,
+  projectActivityAt,
+  registerFreshUser,
+  WEB,
+} from './helpers'
 import { undersized } from './targets'
 
 /**
@@ -112,6 +120,202 @@ test('a line that cannot be saved stays in its field, and says so', async ({ pag
   // Left for another place on the page, it is saved, not lost.
   await field.blur()
   await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
+})
+
+/** Every save of a line waits for its answer: through to the server, or refused by the way. */
+async function heldSaves(page: Page) {
+  const sent: (string | null)[] = []
+  const answers: { wait: Promise<void>; open: () => void; lands: boolean }[] = []
+  const nth = (n: number) => (answers[n] ??= { ...gate(), lands: true })
+  await page.route('**/api/v1/projects/*/weeks/*', async (r) => {
+    const answer = nth(sent.length)
+    sent.push((r.request().postDataJSON() as { line: string | null }).line)
+    await answer.wait
+    // One called back by a page that goes has nobody to answer.
+    await (answer.lands ? r.continue() : r.fulfill({ status: 503, body: '' })).catch(() => {})
+  })
+  return {
+    sent,
+    /** Answers the save numbered `n`, from 0, once it has come. */
+    answer: async (n: number, lands: boolean) => {
+      await expect.poll(() => sent.length).toBeGreaterThan(n)
+      nth(n).lands = lands
+      nth(n).open()
+    },
+  }
+}
+
+const WEEK = '2026-10-12'
+const fieldOf = (page: Page, name = 'Atlas') =>
+  lane(page, name).getByRole('textbox', { name: `A line on ${name}` })
+/** The review of the week, a project's field open with `words` in it. */
+async function writing(page: Page, words: string) {
+  await registerFreshUser(page, '/')
+  const pid = await atlas(page)
+  await page.goto(`/review?week=${WEEK}`)
+  await lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }).click()
+  await fieldOf(page).fill(words)
+  return pid
+}
+
+test('a line left while it is tried again is saved, though that try fails', async ({ page }) => {
+  await writing(page, LINE)
+  const saves = await heldSaves(page)
+  await fieldOf(page).press('Enter')
+  await saves.answer(0, false)
+  await lane(page, 'Atlas').getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => saves.sent.length).toBe(2)
+  // On its way, it is not said to have failed.
+  await expect(lane(page, 'Atlas').getByRole('alert')).toHaveCount(0)
+  await fieldOf(page).blur()
+  await saves.answer(1, false)
+  await saves.answer(2, true)
+  await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
+  await expect(lane(page, 'Atlas').getByRole('alert')).toHaveCount(0)
+  expect(await lineOf(page, WEEK)).toEqual([LINE])
+})
+
+test('words written while a line is being saved are saved after it', async ({ page }) => {
+  await writing(page, 'One')
+  const saves = await heldSaves(page)
+  await fieldOf(page).press('Enter')
+  await expect.poll(() => saves.sent).toEqual(['One'])
+  await page.keyboard.type(' two')
+  await expect(fieldOf(page)).toHaveValue('One two')
+  // Still being written, it stays open once the first are saved.
+  await saves.answer(0, true)
+  await expect.poll(() => lineOf(page, WEEK)).toEqual(['One'])
+  await page.keyboard.type(' three')
+  await expect(fieldOf(page)).toBeFocused()
+  await fieldOf(page).press('Enter')
+  await expect.poll(() => saves.sent).toEqual(['One', 'One two three'])
+  await page.keyboard.type(' four')
+  await fieldOf(page).blur()
+  await saves.answer(1, true)
+  await saves.answer(2, true)
+  await expect(
+    lane(page, 'Atlas').getByRole('button', { name: 'One two three four' }),
+  ).toBeVisible()
+  expect(await lineOf(page, WEEK)).toEqual(['One two three four'])
+})
+
+test('Esc while a line is being saved lets go of the rest; the line is what was sent', async ({
+  page,
+}) => {
+  await writing(page, 'One')
+  const saves = await heldSaves(page)
+  await fieldOf(page).press('Enter')
+  await expect.poll(() => saves.sent).toEqual(['One'])
+  await page.keyboard.type(' two')
+  await page.keyboard.press('Escape')
+  const line = lane(page, 'Atlas').getByRole('button', { name: 'One', exact: true })
+  await expect(line).toBeFocused()
+  // Edited again before the answer: both are kept in order.
+  await line.press('Enter')
+  await fieldOf(page).fill('Second')
+  await fieldOf(page).press('Enter')
+  expect(saves.sent).toEqual(['One'])
+  await saves.answer(0, true)
+  await saves.answer(1, true)
+  await expect(lane(page, 'Atlas').getByRole('button', { name: 'Second' })).toBeFocused()
+  expect(await lineOf(page, WEEK)).toEqual(['Second'])
+})
+
+test('a line that fails after its field is gone is said, and tried again', async ({ page }) => {
+  await writing(page, LINE)
+  const saves = await heldSaves(page)
+  await fieldOf(page).press('Enter')
+  await page.getByRole('button', { name: 'Next week' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Week of October 19')
+  await saves.answer(0, false)
+  await saves.answer(1, false)
+  const toast = page.locator('[data-toast]')
+  await expect(toast).toContainText('Couldn’t save')
+  // Still there to read, where it was written.
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await expect(fieldOf(page)).toHaveValue(LINE)
+  await page.getByRole('button', { name: 'Next week' }).click()
+  await saves.answer(2, false)
+  await toast.getByRole('button', { name: 'Retry' }).click()
+  await saves.answer(3, true)
+  await expect.poll(() => lineOf(page, WEEK)).toEqual([LINE])
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
+})
+
+test('a line still being typed is saved as the browser goes back', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await atlas(page)
+  await page.goto('/review')
+  await page.getByRole('button', { name: 'Next week' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Week of October 19')
+  await lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }).click()
+  await fieldOf(page).fill(LINE)
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Week of October 12')
+  await expect.poll(() => lineOf(page, '2026-10-19')).toEqual([LINE])
+})
+
+for (const [how, go] of Object.entries(LEAVINGS))
+  test(`the last words are kept when the page is ${how} with a save on its way`, async ({
+    page,
+    context,
+  }) => {
+    await writing(page, 'One')
+    // The first has landed, but its answer never comes.
+    const landed = gate()
+    let first = true
+    await context.route('**/api/v1/projects/*/weeks/*', async (r) => {
+      if (!first) return r.continue()
+      first = false
+      await r.fetch()
+      landed.open()
+    })
+    await fieldOf(page).press('Enter')
+    await landed.wait
+    await page.keyboard.type(' two')
+    await go(page)
+    await expect
+      .poll(async () => {
+        const res = await context.request.get(`/api/v1/projects/lines?week=${WEEK}`, {
+          headers: WEB,
+        })
+        return ((await res.json()) as { lines: { line: string }[] }).lines.map((l) => l.line)
+      })
+      .toEqual(['One two'])
+  })
+
+test('a line saved while another is on its way shows at once', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await atlas(page)
+  await makeProject(page, 'Thesis')
+  await page.goto(`/review?week=${WEEK}`)
+  const saves = await heldSaves(page)
+  await lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }).click()
+  await fieldOf(page).fill('First')
+  const still = page.locator('[data-review-still="Thesis"]')
+  await still.getByRole('button', { name: 'Add a line on Thesis' }).click()
+  await still.getByRole('textbox').fill('Second')
+  await still.getByRole('textbox').press('Enter')
+  await saves.answer(0, true)
+  await expect(lane(page, 'Atlas').getByRole('button', { name: 'First' })).toBeVisible()
+  await expect(still.getByRole('textbox')).toHaveValue('Second')
+  await saves.answer(1, true)
+  await expect(still.getByRole('button', { name: 'Second' })).toBeVisible()
+})
+
+test('a line refused and then put right is saved', async ({ page }) => {
+  await writing(page, 'One')
+  const saves = await heldSaves(page)
+  await fieldOf(page).press('Enter')
+  await saves.answer(0, false)
+  await expect(lane(page, 'Atlas').getByRole('alert')).toBeVisible()
+  await fieldOf(page).fill('Two')
+  await fieldOf(page).press('Enter')
+  await saves.answer(1, true)
+  await expect(lane(page, 'Atlas').getByRole('button', { name: 'Two' })).toBeFocused()
+  await expect(lane(page, 'Atlas').getByRole('alert')).toHaveCount(0)
+  expect(await lineOf(page, WEEK)).toEqual(['Two'])
 })
 
 test('a project that did not move can have a line too; offline a line is only read', async ({
