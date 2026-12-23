@@ -167,6 +167,23 @@ describe('refreshing after a write', () => {
     stop()
   })
 
+  it('refreshes what an overlapping write waits for too, once the last is done', async () => {
+    const qc = client()
+    const projects = watch(qc, ['projects'])
+    await vi.waitFor(() => expect(projects.read).toHaveBeenCalledTimes(1))
+    let finish!: (v: string) => void
+    const second = new MutationObserver(qc, {
+      mutationFn: () => new Promise<string>((done) => (finish = done)),
+      meta: { changes: ['person'] },
+    }).mutate()
+    await write(qc, { changes: [], awaits: [['projects']] })
+    expect(projects.read).toHaveBeenCalledTimes(1)
+    finish('ok')
+    await second
+    await vi.waitFor(() => expect(projects.read).toHaveBeenCalledTimes(2))
+    projects.stop()
+  })
+
   it('refreshes once for overlapping writes, after the last, what each of them changed', async () => {
     const qc = client()
     const tasks = watch(qc, ['tasks', 'list'])

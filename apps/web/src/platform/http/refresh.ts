@@ -84,7 +84,10 @@ export function refreshAfterWrites(client: () => QueryClient, staleFor: StaleFor
     const qc = client()
     // The write being settled is still counted; one that refreshes nothing (a capture wrapping
     // the write that does) is not waited for.
-    if (qc.isMutating({ predicate: (m) => m.meta?.refresh !== false }) > 1) return
+    if (qc.isMutating({ predicate: (m) => m.meta?.refresh !== false }) > 1) {
+      owed = union(owed, meta?.awaits ?? [])
+      return
+    }
     const stale = owed
     const gone = removed
     owed = []
