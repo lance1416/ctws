@@ -102,9 +102,13 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     on(api.notes.update, async (req) => {
       const actor = actorOf(req)
       const { id } = req.params
+      // A day's note is also written by its day, by the same editor: one order for both.
+      const day = req.headers[SAVE_HEADER]
+        ? (await getNote(app.db, actor.workspaceId, id)).day
+        : null
       const note = await inOrder(
         req.headers[SAVE_HEADER],
-        `${actor.workspaceId}/${id}`,
+        `${actor.workspaceId}/${day ?? id}`,
         () => updateNote(registry, app.db, actor, id, req.body),
         () => getNote(app.db, actor.workspaceId, id),
       )
@@ -141,7 +145,14 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
 
     on(api.notes.putDay, async (req) => {
       const ctx = actorOf(req)
-      const row = await putDayNote(registry, app.db, ctx, req.params.day, req.body.body)
+      const { day } = req.params
+      // By the day, not the note: it can be taken away and made again between two saves.
+      const row = await inOrder(
+        req.headers[SAVE_HEADER],
+        `${ctx.workspaceId}/${day}`,
+        () => putDayNote(registry, app.db, ctx, day, req.body.body),
+        () => dayNote(app.db, ctx.workspaceId, day),
+      )
       return { note: row ? (await respond(registry, app.db, ctx.workspaceId, [row]))[0]! : null }
     }),
 

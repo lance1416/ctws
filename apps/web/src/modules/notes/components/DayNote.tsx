@@ -52,8 +52,7 @@ function Writer({ day, note }: { day: string; note: NoteResponse | null }) {
         qc.setQueryData(queryKey, saved)
         // Taken away with its last word: what is written next makes another.
         const kept = saved ?? was
-        if (!kept) throw new Error('A blank note was sent before there was one')
-        return { ...kept, body }
+        return kept ? { ...kept, body } : null
       }),
     saved: () => {},
   })

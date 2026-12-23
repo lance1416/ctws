@@ -988,3 +988,78 @@ describe('what each save says of itself, for the server to keep them in order', 
     expect(asked.at(-1)!.sent).toEqual({ title: null, body: 'base and more' })
   })
 })
+
+describe('a text written by a name of its own, as a day’s note is, before there is any', () => {
+  type Saved = { change: unknown; how: Send; answer: (failure?: Error | null) => Promise<void> }
+
+  function day() {
+    const set = setUp()
+    const sent: Saved[] = []
+    const written: string[] = []
+    const d = set.drafts.take(null, 'day:2026-10-22', {
+      patch: (change, how) =>
+        new Promise<NoteResponse | null>((resolve, reject) =>
+          sent.push({
+            change,
+            how,
+            answer: async (failure) => {
+              if (failure) reject(failure)
+              else resolve(failure === null ? null : noteOf(A, change.body ?? '', null, 5))
+              await new Promise((r) => setImmediate(r))
+            },
+          }),
+        ),
+      saved: (note) => written.push(note.body),
+    })
+    set.drafts.opened(d)
+    return { ...set, d, sent, written }
+  }
+
+  it('sends what was typed since its first save, as the page goes', () => {
+    const { drafts, d, sent, type } = day()
+    type(d, 'One')
+    drafts.write(d, { body: 'One two' })
+    drafts.leave(true)
+    expect(sent.map((s) => [s.change, s.how.keepalive, s.how.signal.aborted])).toEqual([
+      [{ body: 'One' }, true, true],
+      [{ body: 'One two' }, true, false],
+    ])
+    expect(sent.map((s) => s.how.save?.split(':')[1])).toEqual(['1', '2'])
+  })
+
+  it('sends the blank it was emptied to, as the page goes', () => {
+    const { drafts, d, sent, type } = day()
+    type(d, 'One')
+    drafts.write(d, { body: '' })
+    drafts.leave(true)
+    expect(sent.map((s) => s.change)).toEqual([{ body: 'One' }, { body: '' }])
+  })
+
+  it('takes an answer of no note to a blank save as all saved', async () => {
+    const { drafts, d, sent, written, type, wait } = day()
+    type(d, 'One')
+    drafts.write(d, { body: '' })
+    drafts.leave(true)
+    await sent[1]!.answer(null)
+    wait(RETRY_AFTER_MS)
+    expect([d.state.id, d.state.error, written, drafts.hasUnsaved()]).toEqual([
+      null,
+      null,
+      [],
+      false,
+    ])
+    expect(sent).toHaveLength(2)
+    // The page stayed after all: the next words go as before.
+    type(d, 'Two')
+    await sent[2]!.answer()
+    expect([d.state.kept?.body, savingWords(d.state)]).toEqual(['Two', 'Saved'])
+  })
+
+  it('tries a failed first save again by itself: sent twice it is still one note', async () => {
+    const { d, sent, wait, type } = day()
+    type(d, 'One')
+    await sent[0]!.answer(DOWN)
+    wait(RETRY_AFTER_MS)
+    expect(sent.map((s) => s.change)).toEqual([{ body: 'One' }, { body: 'One' }])
+  })
+})

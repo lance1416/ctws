@@ -9,6 +9,7 @@ import {
 } from '@ctws/contracts'
 import { asc, between, desc, eq, gte, lt } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
+import { lockFor } from '../../platform/db/locks'
 import { addDays, openItems, tickItem, type OpenItem } from '@ctws/core'
 import { newId } from '../../platform/db/ids'
 import { DomainError, NotFound } from '../../platform/errors'
@@ -100,89 +101,100 @@ export async function updateNote(
   id: NoteId,
   patch: UpdateNoteBody,
 ): Promise<Note> {
-  return db.transaction(async (tx) => {
-    const [row] = await tx
-      .select()
-      .from(notes)
-      .where(within(scoped(notes, ctx.workspaceId), eq(notes.id, id)))
-      .for('update')
-    if (!row) throw new NotFound('Note')
-    const log = eventLog(tx, ctx)
-    const set: Partial<Note> = {}
-    if (patch.title !== undefined && patch.title !== row.title) {
-      set.title = patch.title
+  return db.transaction((tx) => editNote(registry, tx, ctx, id, patch))
+}
+
+/** `updateNote`, inside a caller's transaction. */
+async function editNote(
+  registry: LinkRegistry,
+  tx: Tx,
+  ctx: Actor,
+  id: NoteId,
+  patch: UpdateNoteBody,
+): Promise<Note> {
+  const [row] = await tx
+    .select()
+    .from(notes)
+    .where(within(scoped(notes, ctx.workspaceId), eq(notes.id, id)))
+    .for('update')
+  if (!row) throw new NotFound('Note')
+  const log = eventLog(tx, ctx)
+  const set: Partial<Note> = {}
+  if (patch.title !== undefined && patch.title !== row.title) {
+    set.title = patch.title
+    await log.append(subject(id), 'field_changed', {
+      field: 'title',
+      from: row.title,
+      to: patch.title,
+    })
+  }
+  if (patch.anchor !== undefined) {
+    const next = await anchorColumns(registry, tx, ctx, patch.anchor)
+    if (
+      next.anchorType !== row.anchorType ||
+      next.anchorId !== row.anchorId ||
+      next.occurrenceId !== row.occurrenceId
+    ) {
+      Object.assign(set, next)
       await log.append(subject(id), 'field_changed', {
-        field: 'title',
-        from: row.title,
-        to: patch.title,
+        field: 'anchor',
+        from: row.anchorType ? { type: row.anchorType, id: row.anchorId } : null,
+        to: patch.anchor,
       })
     }
-    if (patch.anchor !== undefined) {
-      const next = await anchorColumns(registry, tx, ctx, patch.anchor)
-      if (
-        next.anchorType !== row.anchorType ||
-        next.anchorId !== row.anchorId ||
-        next.occurrenceId !== row.occurrenceId
-      ) {
-        Object.assign(set, next)
-        await log.append(subject(id), 'field_changed', {
-          field: 'anchor',
-          from: row.anchorType ? { type: row.anchorType, id: row.anchorId } : null,
-          to: patch.anchor,
-        })
-      }
+  }
+  if (patch.body !== undefined && patch.body !== row.body) {
+    set.body = patch.body
+    await log.append(subject(id), 'edited', {})
+  }
+  // Where it is kept, not what it says: no edit, so its edited time stays.
+  const shelf: Partial<Note> = {}
+  const anchored = ('anchorType' in set ? set.anchorType : row.anchorType) !== null
+  if (patch.folderId !== undefined && patch.folderId !== row.folderId) {
+    if (patch.folderId !== null) {
+      if (anchored) throw new OnAThing()
+      await folderOf(tx, ctx.workspaceId, patch.folderId)
     }
-    if (patch.body !== undefined && patch.body !== row.body) {
-      set.body = patch.body
-      await log.append(subject(id), 'edited', {})
-    }
-    // Where it is kept, not what it says: no edit, so its edited time stays.
-    const shelf: Partial<Note> = {}
-    const anchored = ('anchorType' in set ? set.anchorType : row.anchorType) !== null
-    if (patch.folderId !== undefined && patch.folderId !== row.folderId) {
-      if (patch.folderId !== null) {
-        if (anchored) throw new OnAThing()
-        await folderOf(tx, ctx.workspaceId, patch.folderId)
-      }
-      shelf.folderId = patch.folderId
-    }
-    if (patch.pinned !== undefined && patch.pinned !== (row.pinnedAt !== null)) {
-      if (patch.pinned && anchored) throw new OnAThing()
-      shelf.pinnedAt = patch.pinned ? ctx.now : null
-    }
-    // Hung on a thing now: it leaves its folder and its pin.
-    if (anchored && row.anchorType === null)
-      Object.assign(shelf, { folderId: null, pinnedAt: null })
-    if (Object.keys(set).length === 0 && Object.keys(shelf).length === 0) return row
-    const [updated] = await tx
-      .update(notes)
-      .set({ ...shelf, ...set, ...(Object.keys(set).length > 0 ? { updatedAt: ctx.now } : {}) })
-      .where(eq(notes.id, id))
-      .returning()
-    if (set.body !== undefined) await syncMentions(tx, ctx, subject(id), 'body', set.body)
-    return updated!
-  })
+    shelf.folderId = patch.folderId
+  }
+  if (patch.pinned !== undefined && patch.pinned !== (row.pinnedAt !== null)) {
+    if (patch.pinned && anchored) throw new OnAThing()
+    shelf.pinnedAt = patch.pinned ? ctx.now : null
+  }
+  // Hung on a thing now: it leaves its folder and its pin.
+  if (anchored && row.anchorType === null) Object.assign(shelf, { folderId: null, pinnedAt: null })
+  if (Object.keys(set).length === 0 && Object.keys(shelf).length === 0) return row
+  const [updated] = await tx
+    .update(notes)
+    .set({ ...shelf, ...set, ...(Object.keys(set).length > 0 ? { updatedAt: ctx.now } : {}) })
+    .where(eq(notes.id, id))
+    .returning()
+  if (set.body !== undefined) await syncMentions(tx, ctx, subject(id), 'body', set.body)
+  return updated!
 }
 
 /** Deletes a note for good: a tombstone that says what it hung on, and the row goes. */
 export async function deleteNote(db: Db, ctx: Actor, id: NoteId): Promise<void> {
-  await db.transaction(async (tx) => {
-    const [current] = await tx
-      .select()
-      .from(notes)
-      .where(within(scoped(notes, ctx.workspaceId), eq(notes.id, id)))
-      .for('update')
-    if (!current) throw new NotFound('Note')
-    await bury(tx, ctx, [
-      {
-        type: 'note',
-        id,
-        title: current.title ?? current.body.split('\n')[0]!.slice(0, 80),
-        place: { parentType: current.anchorType, parentId: current.anchorId },
-      },
-    ])
-    await tx.delete(notes).where(eq(notes.id, id))
-  })
+  await db.transaction((tx) => removeNote(tx, ctx, id))
+}
+
+/** `deleteNote`, inside a caller's transaction. */
+async function removeNote(tx: Tx, ctx: Actor, id: NoteId): Promise<void> {
+  const [current] = await tx
+    .select()
+    .from(notes)
+    .where(within(scoped(notes, ctx.workspaceId), eq(notes.id, id)))
+    .for('update')
+  if (!current) throw new NotFound('Note')
+  await bury(tx, ctx, [
+    {
+      type: 'note',
+      id,
+      title: current.title ?? current.body.split('\n')[0]!.slice(0, 80),
+      place: { parentType: current.anchorType, parentId: current.anchorId },
+    },
+  ])
+  await tx.delete(notes).where(eq(notes.id, id))
 }
 
 /** A day's note, if one was written. */
@@ -195,6 +207,12 @@ export async function dayNote(q: Queryable, workspaceId: WorkspaceId, day: strin
 }
 
 /**
+ * Held by a write of a day's note, for its workspace and day: whether there is one yet is read
+ * before it is written, and there may be none to lock.
+ */
+const DAY_NOTE_LOCK = 7_301_005
+
+/**
  * Writes a day's note: the first words make it, later ones change it, and emptying it takes it
  * away, so a wrap-up left blank leaves no note behind.
  */
@@ -205,13 +223,19 @@ export async function putDayNote(
   day: string,
   body: string,
 ): Promise<Note | null> {
-  const current = await dayNote(db, ctx.workspaceId, day)
-  if (body.trim() === '') {
-    if (current) await deleteNote(db, ctx, current.id)
-    return null
-  }
-  if (current) return updateNote(registry, db, ctx, current.id, { body })
   return db.transaction(async (tx) => {
+    await lockFor(tx, DAY_NOTE_LOCK, `${ctx.workspaceId}/${day}`)
+    // Locked too: it can be written and deleted by its id, without the day's lock.
+    const [current] = await tx
+      .select({ id: notes.id })
+      .from(notes)
+      .where(within(scoped(notes, ctx.workspaceId), eq(notes.day, day)))
+      .for('update')
+    if (body.trim() === '') {
+      if (current) await removeNote(tx, ctx, current.id)
+      return null
+    }
+    if (current) return editNote(registry, tx, ctx, current.id, { body })
     const [row] = await tx
       .insert(notes)
       .values({
