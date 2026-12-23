@@ -197,7 +197,9 @@ export async function createNote(
     }
     const anchored = await anchorColumns(registry, tx, ctx, body.anchor)
     const { anchorId, occurrenceId } = anchored
-    if (anchorId !== null && occurrenceId !== null) {
+    // A create with no id is from a page of before the one note: given another's, it would save
+    // over words it was never shown, so it gets a note of its own.
+    if (body.id && anchorId !== null && occurrenceId !== null) {
       await lockFor(tx, MEETING_NOTE_LOCK, `${ctx.workspaceId}/${anchorId}/${occurrenceId}`)
       // Held, so what is added goes under its words as they are, not as they were.
       const there = await occurrenceNote(tx, ctx.workspaceId, anchorId, occurrenceId, {

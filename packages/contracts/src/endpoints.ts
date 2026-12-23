@@ -1418,9 +1418,11 @@ export const api = {
       path: '/notes',
       summary:
         'Write a note, on its own or hung on a thing: 201 for a new one, 200 for one that was ' +
-        'there: the one of this id, or the one a meeting occurrence has. The words are added ' +
-        'under what it says, once; sent again with the same id, they take the place of those ' +
-        'that id put there, and nothing else is changed. The answer is the note as it is then.',
+        'there: the one of this id, or, for a create with an `id`, the one a meeting occurrence ' +
+        'has. The words are added under what it says, once; sent again with the same id, they ' +
+        'take the place of those that id put there, and nothing else is changed. The answer is ' +
+        'the note as it is then. With no `id`, as pages of an earlier version send it, a meeting ' +
+        'occurrence gets a second note.',
       body: createNoteBody,
       ok: 201,
       existing: true,
