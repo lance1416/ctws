@@ -116,7 +116,7 @@ export function Timeline({
   // so the other tabs stay in reach.
   if (filter.id === 'all' && entries.isSuccess && entries.data.length === 0 && !logs) return null
   return (
-    <section aria-labelledby="timeline-head" className="flex flex-col gap-2">
+    <section aria-labelledby="timeline-head" className="@container/timeline flex flex-col gap-2">
       {/* A narrow page's block names it already. */}
       <div
         className={`flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 ${last ? 'sr-only' : ''}`}
@@ -130,8 +130,9 @@ export function Timeline({
             onClick={() => openNew(log)}
             aria-label="Log a message"
             title="Log a message"
-            // On a phone it stays on the name's line, the tabs a line of their own under.
-            className={`${ICON_BUTTON} order-last ml-auto max-lg:order-none`}
+            // On a phone or in a narrow column it stays on the name's line, the tabs a line of their
+            // own under.
+            className={`${ICON_BUTTON} order-last ml-auto @max-[440px]/timeline:order-none max-lg:order-none`}
           >
             <NewIcon size={16} aria-hidden="true" />
           </button>
@@ -142,7 +143,7 @@ export function Timeline({
             role="tablist"
             aria-label="Show"
             onKeyDown={tabKeys}
-            className="flex flex-wrap gap-0.5 max-lg:order-last max-lg:basis-full"
+            className="flex flex-wrap gap-0.5 @max-[440px]/timeline:order-last @max-[440px]/timeline:basis-full max-lg:order-last max-lg:basis-full"
           >
             {FILTERS.map((f) => (
               <button

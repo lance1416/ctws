@@ -31,7 +31,11 @@ const SHOWN = 10
 export const personThreadsQuery = (personId: PersonId, all: boolean) =>
   threadsQuery({ with: `person:${personId}` }, all, SHOWN)
 
-const COLS = 'grid-cols-[1.75rem_minmax(0,1fr)_3.5rem_4.5rem_10rem]'
+/** By the block's own width: under 540, As and Last are under the title. */
+const COLS =
+  'grid-cols-[1.75rem_minmax(0,1fr)_10rem] @min-[540px]/table:grid-cols-[1.75rem_minmax(0,1fr)_3.5rem_4.5rem_10rem]'
+const WIDE = '@max-[540px]/table:hidden'
+const NARROW = '@min-[540px]/table:hidden'
 
 /**
  * A person's threads, one row each, with the role they had: Bcc in amber. A thread they were only
@@ -82,8 +86,12 @@ export function PersonThreads({ personId, name }: { personId: PersonId; name: st
       >
         <span />
         <span role="columnheader">Thread</span>
-        <span role="columnheader">As</span>
-        <span role="columnheader">Last</span>
+        <span role="columnheader" className={WIDE}>
+          As
+        </span>
+        <span role="columnheader" className={WIDE}>
+          Last
+        </span>
         <span role="columnheader">State</span>
       </div>
       <ul>
@@ -132,20 +140,30 @@ function useRow(row: ThreadRow) {
 function DeskRow({ row }: { row: ThreadRow }) {
   const last = useLastDay()
   const { project, title, state, role } = useRow(row)
+  const as = role && <RoleTag role={role} />
+  const lastAt = (
+    <span className="font-mono text-meta text-muted tabular-nums">{last(row.lastAt)}</span>
+  )
   return (
     <li className="border-b border-line last:border-b-0">
       <Link
         to={`/communication/threads/${row.id}`}
         state={{ title }}
-        className={`grid ${COLS} min-h-11.5 items-center gap-3 px-3 hover:bg-hover`}
+        className={`grid ${COLS} min-h-11.5 items-center gap-3 px-3 py-1.5 hover:bg-hover`}
       >
         <Mark row={row} />
-        <span className="flex min-w-0 items-center gap-2">
-          {project && <ProjectSquare project={project} />}
-          <span className="truncate text-ui text-ink">{title}</span>
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="flex min-w-0 items-center gap-2">
+            {project && <ProjectSquare project={project} />}
+            <span className="truncate text-ui text-ink">{title}</span>
+          </span>
+          <span className={`flex items-center gap-2 ${NARROW}`}>
+            {as}
+            {lastAt}
+          </span>
         </span>
-        <span>{role && <RoleTag role={role} />}</span>
-        <span className="font-mono text-meta text-muted tabular-nums">{last(row.lastAt)}</span>
+        <span className={WIDE}>{as}</span>
+        <span className={WIDE}>{lastAt}</span>
         <span>{state && <StateChip state={state} />}</span>
       </Link>
     </li>
