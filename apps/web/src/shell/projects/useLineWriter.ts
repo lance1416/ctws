@@ -1,7 +1,7 @@
 import type { ProjectId } from '@ctws/contracts'
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { useLeaving } from '../../platform/http/leaving'
+import { askBeforeGoing, useLeaving } from '../../platform/http/leaving'
 import { isOffline } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { useUndo } from '../../platform/ui/undo'
@@ -40,13 +40,28 @@ function hostOf(
   }
 }
 
+/** A new writer. The browser asks before the page goes, on any page, for words it would lose. */
+function writerOf(host: LineHost): LineWriter {
+  const writer = new LineWriter(host)
+  let stop: (() => void) | null = null
+  writer.subscribe(() => {
+    const isOpen = writer.state.typed !== null
+    if (isOpen) stop ??= askBeforeGoing(() => writer.wouldLose(isOffline()))
+    else {
+      stop?.()
+      stop = null
+    }
+  })
+  return writer
+}
+
 /** The writer of a project's line for a week, and what it holds now. */
 export function useLineWriter(id: ProjectId, week: string): [LineWriter, LineState] {
   const qc = useQueryClient()
   const say = useUndo()
   const [writer] = useState(() => {
     const key = `${id}/${week}`
-    const one = writers.get(key) ?? new LineWriter(hostOf(qc, say, id, week))
+    const one = writers.get(key) ?? writerOf(hostOf(qc, say, id, week))
     writers.set(key, one)
     return one
   })

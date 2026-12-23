@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
+  asksBeforeGoing,
   gate,
   LEAVINGS,
   makeProject,
   makeTask,
+  navLink,
   projectActivityAt,
   registerFreshUser,
   WEB,
@@ -121,6 +123,43 @@ test('a line that cannot be saved stays in its field, and says so', async ({ pag
   await field.blur()
   await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
 })
+
+for (const why of ['its save failed', 'there is no connection'] as const)
+  test(`a line not saved because ${why}: the browser asks before the page goes`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page, '/')
+    await atlas(page)
+    await page.goto('/review?week=2026-10-12')
+    await lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }).click()
+    const field = lane(page, 'Atlas').getByRole('textbox', { name: 'A line on Atlas' })
+    const SAVES = '**/api/v1/projects/*/weeks/*'
+    if (why === 'its save failed') await page.route(SAVES, (r) => r.abort())
+    await field.fill(LINE)
+    if (why === 'its save failed') {
+      await field.press('Enter')
+      await expect(lane(page, 'Atlas').getByRole('alert')).toBeVisible()
+    } else await page.context().setOffline(true)
+    await asksBeforeGoing(page)
+    await expect(field).toHaveValue(LINE)
+
+    // On another page too, where nothing shows the line.
+    if (why === 'its save failed') {
+      await navLink(page, 'Notes').click()
+      await expect(page).toHaveURL(/\/notes/)
+      await expect(page.locator('[data-toast]')).toContainText('Couldn’t save')
+      await asksBeforeGoing(page)
+      await page.unroute(SAVES)
+      await page.locator('[data-toast]').getByRole('button', { name: 'Retry' }).click()
+    } else {
+      await page.context().setOffline(false)
+      await field.press('Enter')
+    }
+    // Saved, nothing is asked: a question nobody answers would hold the page.
+    await expect.poll(() => lineOf(page, '2026-10-12')).toEqual([LINE])
+    await page.goto('/review?week=2026-10-12')
+    await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
+  })
 
 /** Every save of a line waits for its answer: through to the server, or refused by the way. */
 async function heldSaves(page: Page) {
