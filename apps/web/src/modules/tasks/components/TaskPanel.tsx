@@ -113,7 +113,11 @@ export function TaskPanel({
           kind={
             <>
               {project && <ProjectSquare project={project} />}
-              <span data-detail-path className="truncate text-ui text-muted">
+              <span
+                data-detail-path
+                title={path.join(' / ')}
+                className="truncate text-ui text-muted"
+              >
                 {path.join(' / ')}
               </span>
             </>
