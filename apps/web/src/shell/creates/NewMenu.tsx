@@ -71,6 +71,7 @@ export function NewMenu({
     if (e.key === 'Escape') {
       e.preventDefault()
       setOpen(false)
+      trigger.current?.focus()
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
       setAt(Math.min(at + 1, shown.length - 1))

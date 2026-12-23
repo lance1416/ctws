@@ -1,4 +1,5 @@
 import type { LinkCandidate } from '@ctws/contracts'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 
@@ -22,7 +23,7 @@ export function TaskFact({ thing }: { thing: LinkCandidate }) {
           <ProjectSquare project={project} />
         </span>
       )}
-      <span className="truncate">{thing.parentTitle ?? thing.projectName}</span>
+      <OneLine>{thing.parentTitle ?? thing.projectName}</OneLine>
     </span>
   )
 }

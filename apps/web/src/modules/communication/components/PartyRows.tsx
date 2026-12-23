@@ -10,9 +10,11 @@ import { avatarInitials } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Fragment, useId, useRef, useState } from 'react'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { ApiError } from '../../../platform/http/api'
 import { refusalText } from '../../../platform/http/retry'
 import { useComposing } from '../../../platform/keyboard/composition'
+import { NameAndFact } from '../../../platform/ui/NameAndFact'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { field } from '../../../platform/ui/formStyles'
@@ -479,10 +481,11 @@ function PartyBox({
               ) : (
                 <OrganisationMark name={formPartyName(o.party)} />
               )}
-              <span className="truncate">{formPartyName(o.party)}</span>
-              {o.email && (
-                <span className="ml-auto truncate font-mono text-meta text-muted">{o.email}</span>
-              )}
+              <NameAndFact
+                className="flex-1"
+                name={<OneLine>{formPartyName(o.party)}</OneLine>}
+                fact={o.email && <OneLine className="font-mono">{o.email}</OneLine>}
+              />
             </li>
           ))}
           {asAddress && (
@@ -574,7 +577,7 @@ function Chip({
         <span className="flex scale-[0.84]">
           <ChipMark party={party} />
         </span>
-        <span className="truncate">{name}</span>
+        <OneLine>{name}</OneLine>
         {x}
       </span>
     )
@@ -587,7 +590,7 @@ function Chip({
             onClick={(e) => e.stopPropagation()}
             className={`${CHIP} border border-dashed font-mono text-ink ${known ? 'border-warn' : 'border-line-strong'}`}
           >
-            <span className="truncate">{name}</span>
+            <OneLine>{name}</OneLine>
             <span
               role="button"
               tabIndex={-1}

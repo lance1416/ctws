@@ -2,6 +2,7 @@ import { addMonths } from '@ctws/core/day'
 import { addDays } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
+import { OneLine } from '../../platform/ui/OneLine'
 import { nextMonday, weekdayDay } from '../../platform/time/dates'
 import { DialogFooter } from '../../platform/ui/DialogFooter'
 import { label as LABEL, textbox } from '../../platform/ui/formStyles'
@@ -76,7 +77,7 @@ function RemindForm({
     <form onSubmit={submit} noValidate aria-label={heading} className="flex flex-col gap-3 p-3.5">
       <p aria-hidden="true" className="flex items-center gap-2 text-ui font-medium text-ink">
         <RemindIcon size={14} className="shrink-0" />
-        <span className="truncate">{heading}</span>
+        <OneLine>{heading}</OneLine>
       </p>
       <div className="flex flex-wrap gap-1.5">
         {QUICK.map((q) => {

@@ -243,3 +243,27 @@ test('Reminders shows five, then All N opens every one beside Today', async ({ p
   await expect(reminders(page).getByRole('button', { name: /^All / })).toHaveCount(0)
   await expect(foot(page).getByRole('button', { name: 'Undo' })).toBeVisible()
 })
+
+test('on a phone the dialog starts under its bar, the days a press away', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 })
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/organisations', { name: 'Northwind Trading' })
+  await page.goto(`/organisations/${id}`)
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: /^Remind me/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Remind me about Northwind Trading' })
+  const bar = dialog.locator('[data-phone-form-bar]')
+  const under = (await bar.boundingBox())!.height
+  const heading = dialog.locator('p').filter({ hasText: 'Remind me about Northwind Trading' })
+  expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(under)
+  const quick = dialog.getByRole('button', { name: 'Tomorrow' })
+  expect((await quick.boundingBox())!.y).toBeGreaterThan(under)
+  await quick.click()
+  await expect(quick).toHaveAttribute('aria-pressed', 'true')
+  // A low screen scrolls to its end.
+  const why = dialog.getByLabel('Why, in a line (optional)')
+  await why.scrollIntoViewIfNeeded()
+  await expect(why).toBeInViewport({ ratio: 1 })
+  await bar.getByRole('button', { name: 'Remind me' }).click()
+  await expect(dialog).toHaveCount(0)
+})

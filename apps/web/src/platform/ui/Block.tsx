@@ -55,7 +55,10 @@ export function Block({
           emptyInHead && (
             // Cut short rather than wrapped; on a phone a long name leaves no room, so it goes
             // under the name. The last letter leans past its own width: room for it before the cut.
-            <span className="min-w-0 truncate pr-0.5 text-meta text-muted italic max-lg:whitespace-normal">
+            <span
+              title={typeof empty === 'string' ? empty : undefined}
+              className="min-w-0 truncate pr-0.5 text-meta text-muted italic max-lg:whitespace-normal"
+            >
               {empty}
             </span>
           )

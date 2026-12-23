@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { OneLine } from './OneLine'
 import { BottomSheet } from './BottomSheet'
 import { usePhone } from './phone'
 import { Button } from './Button'
@@ -49,7 +50,7 @@ export function DeleteConfirm({
               onClick={onConfirm}
               className="min-h-12 w-full justify-center"
             >
-              {confirm}
+              <OneLine>{confirm}</OneLine>
             </Button>
             {also && (
               <Button
@@ -58,7 +59,7 @@ export function DeleteConfirm({
                 onClick={also.onConfirm}
                 className="min-h-12 w-full justify-center"
               >
-                {also.label}
+                <OneLine>{also.label}</OneLine>
               </Button>
             )}
             <Button
@@ -82,12 +83,12 @@ export function DeleteConfirm({
             {back}
           </Button>
           {also && (
-            <Button look="destructive" disabled={busy} onClick={also.onConfirm}>
-              {also.label}
+            <Button look="destructive" disabled={busy} className="min-w-0" onClick={also.onConfirm}>
+              <OneLine>{also.label}</OneLine>
             </Button>
           )}
-          <Button look="destructive" disabled={busy} onClick={onConfirm}>
-            {confirm}
+          <Button look="destructive" disabled={busy} className="min-w-0" onClick={onConfirm}>
+            <OneLine>{confirm}</OneLine>
           </Button>
         </div>
       </div>

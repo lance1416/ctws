@@ -1,3 +1,5 @@
+import { OneLine } from './OneLine'
+
 /**
  * A node's stage. A stage folded by default has a hollow dot and a muted word.
  */
@@ -14,7 +16,7 @@ export function StageLabel({ name, quiet }: { name: string; quiet: boolean }) {
         aria-hidden="true"
         className={`size-1.5 shrink-0 rounded-full ${quiet ? 'border-[1.5px] border-muted' : 'bg-muted'}`}
       />
-      <span className="truncate">{name}</span>
+      <OneLine>{name}</OneLine>
     </span>
   )
 }

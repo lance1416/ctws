@@ -2,6 +2,7 @@ import type { MeetingOccurrence, PersonId } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
 import { addDays } from '@ctws/core/day'
 import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { useTimeZone } from '../../../shell/auth'
@@ -92,7 +93,7 @@ export function useMeetingsWith(personId: PersonId): OwnThings {
       sub: m.location && (
         <span className="inline-flex min-w-0 items-center gap-1">
           <PlacesIcon size={12} aria-hidden="true" className="shrink-0" />
-          <span className="truncate">{m.location}</span>
+          <OneLine>{m.location}</OneLine>
         </span>
       ),
       trail: (

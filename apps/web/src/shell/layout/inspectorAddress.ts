@@ -29,11 +29,15 @@ export const formatInspect = ({ type, id, at }: Inspected): string =>
 /** Room under the page's end, so a row near it can be held too; taken off by calling it. */
 let takeOffRoom = () => {}
 
+/** As long as a page takes to be laid out again beside the inspector, on a slow computer. */
+const SETTLES_MS = 1500
+
 /**
  * Keeps what was pressed where it is on the screen while the page is laid out again: beside the
- * inspector it has fewer columns, and the row would go far up or down it. Until the next press,
- * key or scroll. Where the page ends too soon for that, it is given the room it lacks, until the
- * room is out of sight, the inspector closes, or the page is another.
+ * inspector it has fewer columns, and the row would go far up or down it. The page may settle in
+ * steps, some with no change in its size, so for a time every frame is looked at too. Until the
+ * next press, key or scroll. Where the page ends too soon for that, it is given the room it lacks,
+ * until the room is out of sight, the inspector closes, or the page is another.
  */
 function holdInPlace(el: HTMLElement) {
   const scroller = el.closest('main')
@@ -42,7 +46,7 @@ function holdInPlace(el: HTMLElement) {
   takeOffRoom()
   const off = () => el.getBoundingClientRect().top - top
   const hold = () => {
-    if (!el.isConnected) return
+    if (!el.isConnected || Math.abs(off()) < 1) return
     scroller.scrollTop += off()
     const lacks = off()
     if (lacks < 1) return
@@ -53,9 +57,16 @@ function holdInPlace(el: HTMLElement) {
   hold()
   const laidOut = new ResizeObserver(hold)
   for (const part of scroller.children) laidOut.observe(part)
+  const last = performance.now() + SETTLES_MS
+  const eachFrame = (now: number) => {
+    hold()
+    if (now < last) frame = requestAnimationFrame(eachFrame)
+  }
+  let frame = requestAnimationFrame(eachFrame)
   const until = new AbortController()
   const end = () => {
     laidOut.disconnect()
+    cancelAnimationFrame(frame)
     until.abort()
   }
   for (const input of ['pointerdown', 'keydown', 'wheel', 'touchmove'])

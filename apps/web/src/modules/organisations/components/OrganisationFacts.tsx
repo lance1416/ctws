@@ -1,12 +1,13 @@
 import type { LinkCandidate } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { organisationsQuery } from '../api'
 import { OrganisationMark } from './OrganisationMark'
 
 /** An organisation listed among things of every kind: its type ("Law firm"), or nothing. */
 export function OrganisationFact({ thing }: { thing: LinkCandidate }) {
   return thing.type === 'organisation' && thing.organisationType ? (
-    <span className="truncate">{thing.organisationType}</span>
+    <OneLine>{thing.organisationType}</OneLine>
   ) : null
 }
 

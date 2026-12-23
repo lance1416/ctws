@@ -338,7 +338,7 @@ function lineOf(
         ),
         more: (
           <>
-            <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted">
+            <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted *:min-w-0">
               <span>{CHANNEL_WORDS[m.channel] ?? m.channel}</span>
               {stood.map((line) => (
                 <span key={line}>{line}</span>
@@ -386,7 +386,7 @@ function lineOf(
         kind: 'meeting',
         text: <span className="font-medium">{mt.title}</span>,
         more: (
-          <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted">
+          <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted *:min-w-0">
             <span className="inline-flex items-center gap-1">
               <DurationIcon size={12} aria-hidden="true" />
               {lasted(mt.durationMinutes)}

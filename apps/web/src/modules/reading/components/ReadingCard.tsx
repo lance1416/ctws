@@ -40,16 +40,20 @@ export function ReadingCard({ item }: { item: ReadingItemResponse }) {
         </span>
       </span>
       <span className="flex items-center justify-between gap-3 text-meta text-muted">
-        <span className="flex min-w-0 items-center gap-1.5 truncate">
+        <span className="flex min-w-0 items-center gap-1.5">
           {item.recommendedBy ? (
             <>
-              <KIND_ICON.person size={12} aria-hidden="true" />
-              Recommended by {item.recommendedBy.name}
+              <KIND_ICON.person size={12} aria-hidden="true" className="shrink-0" />
+              <span title={item.recommendedBy.name} className="truncate">
+                Recommended by {item.recommendedBy.name}
+              </span>
             </>
           ) : item.projectName ? (
             <>
-              <KIND_ICON.project size={12} aria-hidden="true" />
-              In {item.projectName}
+              <KIND_ICON.project size={12} aria-hidden="true" className="shrink-0" />
+              <span title={item.projectName} className="truncate">
+                In {item.projectName}
+              </span>
             </>
           ) : null}
         </span>
