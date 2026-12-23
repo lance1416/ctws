@@ -188,6 +188,26 @@ test('a file that is not a picture, or too large, is refused before it is sent',
   await expect(page.getByRole('dialog', { name: 'Crop your photo' })).toHaveCount(0)
 })
 
+test('a photo that cannot be read is said to be, and no crop is offered', async ({ page }) => {
+  await registerFreshUser(page, '/settings/profile')
+  const input = page.locator('input[type=file]')
+  await input.setInputFiles({
+    name: 'me.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from('not a picture'),
+  })
+  const block = page.getByRole('region', { name: 'Photo' })
+  await expect(block).toContainText('That photo can’t be read. Choose another.')
+  await expect(page.getByRole('dialog', { name: 'Crop your photo' })).toHaveCount(0)
+  // One that can be is cropped as ever.
+  await input.setInputFiles(await photoFile(page))
+  await page
+    .getByRole('dialog', { name: 'Crop your photo' })
+    .getByRole('button', { name: 'Cancel' })
+    .click()
+  await expect(block).not.toContainText('can’t be read')
+})
+
 test('a person page offers Change photo on its photo', async ({ page }) => {
   await registerFreshUser(page, '/')
   const res = await page.request.post('/api/v1/people', {

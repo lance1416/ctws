@@ -21,10 +21,25 @@ const NOT_A_PHOTO = 'That file isn’t a JPEG, PNG, WebP or GIF image.'
 export const PHOTOS_OFF = 'Photos need file storage, which this server doesn’t have set up.'
 
 /** What is wrong with a file before it is sent, or null. */
-function photoProblem(file: File): string | null {
+async function photoProblem(file: File): Promise<string | null> {
   if (!KINDS.includes(file.type)) return NOT_A_PHOTO
   if (file.size > PHOTO_MAX_BYTES) return 'Photos can be up to 10 MB.'
-  return null
+  return (await canBeShown(file)) ? null : 'That photo can’t be read. Choose another.'
+}
+
+/** Whether the browser can read the picture: a damaged one, or another file by its name, it cannot. */
+async function canBeShown(file: File): Promise<boolean> {
+  const url = URL.createObjectURL(file)
+  try {
+    return await new Promise<boolean>((done) => {
+      const image = new Image()
+      image.onload = () => done(true)
+      image.onerror = () => done(false)
+      image.src = url
+    })
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 /**
@@ -38,9 +53,9 @@ export function usePhotoPicker(writes: PhotoWrites) {
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const take = (picked: File | undefined) => {
+  const take = async (picked: File | undefined) => {
     if (!picked) return
-    const wrong = photoProblem(picked)
+    const wrong = await photoProblem(picked)
     setProblem(wrong)
     if (!wrong) setFile(picked)
   }
@@ -74,7 +89,7 @@ export function usePhotoPicker(writes: PhotoWrites) {
     /** A file dropped on the photo. */
     drop: (e: DragEvent) => {
       e.preventDefault()
-      take(e.dataTransfer.files[0])
+      void take(e.dataTransfer.files[0])
     },
     remove,
     problem,
@@ -87,7 +102,7 @@ export function usePhotoPicker(writes: PhotoWrites) {
           accept={KINDS.join(',')}
           hidden
           onChange={(e) => {
-            take(e.target.files?.[0])
+            void take(e.target.files?.[0])
             // The same file picked again is a change too.
             e.target.value = ''
           }}
