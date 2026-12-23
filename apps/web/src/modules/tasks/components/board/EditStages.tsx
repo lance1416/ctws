@@ -1,17 +1,13 @@
 import type { ProjectResponse, StageId, StageResponse } from '@ctws/contracts'
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
-import {
-  SortableContext,
-  arrayMove,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable'
-import { useMutation } from '@tanstack/react-query'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useComposing } from '../../../../platform/keyboard/composition'
 import { problemText } from '../../../../platform/http/api'
 import { Button } from '../../../../platform/ui/Button'
 import { DetailHead, DetailPane } from '../../../../platform/ui/DetailPane'
+import { moveBy, moveTo } from '../../../../platform/ui/moved'
 import { boxed } from '../../../../platform/ui/formStyles'
 import { EditIcon, FoldStageIcon, NewIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, putStages } from '../../../../shell/projects'
@@ -19,6 +15,11 @@ import { projectTasksQuery } from '../../api'
 import { Grip } from '../../../../platform/ui/Grip'
 
 type Entry = { id?: StageId; name: string; collapsed?: boolean; mergeInto?: StageId }
+/**
+ * A change to the list, made to whatever it has become by the time it is sent: the whole list goes
+ * at once, so one made to the list as the page first had it would undo a change just before it.
+ */
+type Edit = (now: Entry[]) => Entry[]
 const asEntries = (stages: readonly StageResponse[]): Entry[] =>
   stages.map((s) => ({ id: s.id, name: s.name, collapsed: s.collapsed }))
 const tasksWord = (n: number) => `${n} task${n === 1 ? '' : 's'}`
@@ -39,8 +40,19 @@ export function EditStages({
   stages: readonly StageResponse[]
   onClose: () => void
 }) {
+  const qc = useQueryClient()
+  // Said even when a later change went through.
+  const [failed, setFailed] = useState<unknown>(null)
   const save = useMutation({
-    mutationFn: (next: Entry[]) => putStages(project.id, { stages: next }),
+    mutationFn: async (edit: Edit) => {
+      const { queryKey } = projectTasksQuery(project.id)
+      const now = qc.getQueryData(queryKey)?.stages ?? stages
+      const saved = await putStages(project.id, { stages: edit(asEntries(now)) })
+      await qc.cancelQueries({ queryKey })
+      qc.setQueryData(queryKey, (was) => was && { ...was, stages: saved.stages })
+    },
+    scope: { id: `stages:${project.id}` },
+    onError: setFailed,
     // A rename or a merge reaches the tasks at those stages, and their tree.
     meta: { changes: ['task'], awaits: [projectTasksQuery(project.id).queryKey], ownsError: true },
   })
@@ -48,15 +60,17 @@ export function EditStages({
   const [adding, setAdding] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
-  const write = (next: Entry[]) => save.mutate(next)
-  const entries = asEntries(stages)
+  const write = (edit: Edit) => {
+    setFailed(null)
+    save.mutate(edit)
+  }
+  /** That stage changed, the others as they are. */
+  const change = (id: StageId, to: Partial<Entry>) =>
+    write((now) => now.map((e) => (e.id === id ? { ...e, ...to } : e)))
   const rename = (stage: StageResponse, name: string) => {
     const other = stages.find((s) => s.id !== stage.id && same(s.name, name))
     if (other) setMerging({ from: stage, into: other })
-    else write(entries.map((e) => (e.id === stage.id ? { ...e, name } : e)))
-  }
-  const move = (from: number, to: number) => {
-    if (from !== to && to >= 0 && to < entries.length) write(arrayMove(entries, from, to))
+    else change(stage.id, { name })
   }
 
   return (
@@ -73,20 +87,16 @@ export function EditStages({
           }
           onClose={onClose}
         />
-        {save.isError && (
+        {failed !== null && (
           <p role="alert" className="text-ui text-stop-t">
-            {problemText(save.error) ?? "Couldn't change the stages"}
+            {problemText(failed) ?? "Couldn't change the stages"}
           </p>
         )}
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
           onDragEnd={({ active, over }) => {
-            if (!over) return
-            move(
-              stages.findIndex((s) => s.id === active.id),
-              stages.findIndex((s) => s.id === over.id),
-            )
+            if (over && over.id !== active.id) write((now) => moveTo(now, active.id, over.id))
           }}
         >
           <SortableContext items={stages.map((s) => s.id)} strategy={verticalListSortingStrategy}>
@@ -97,15 +107,12 @@ export function EditStages({
                   stage={stage}
                   busy={save.isPending}
                   onRename={(name) => rename(stage, name)}
-                  onFold={() =>
-                    write(
-                      entries.map((e) =>
-                        e.id === stage.id ? { ...e, collapsed: !stage.collapsed } : e,
-                      ),
-                    )
-                  }
-                  onRemove={() => write(entries.filter((e) => e.id !== stage.id))}
-                  onStep={(step) => move(i, i + step)}
+                  onFold={() => change(stage.id, { collapsed: !stage.collapsed })}
+                  onRemove={() => write((now) => now.filter((e) => e.id !== stage.id))}
+                  onStep={(step) => {
+                    if (stages[i + step] || save.isPending)
+                      write((now) => moveBy(now, stage.id, step))
+                  }}
                   merge={
                     merging?.from.id === stage.id
                       ? {
@@ -113,11 +120,7 @@ export function EditStages({
                           onCancel: () => setMerging(null),
                           onMerge: () => {
                             setMerging(null)
-                            write(
-                              entries.map((e) =>
-                                e.id === stage.id ? { ...e, mergeInto: merging.into.id } : e,
-                              ),
-                            )
+                            change(stage.id, { mergeInto: merging.into.id })
                           },
                         }
                       : null
@@ -132,7 +135,8 @@ export function EditStages({
             onCancel={() => setAdding(false)}
             onAdd={(name) => {
               setAdding(false)
-              if (!stages.some((s) => same(s.name, name))) write([...entries, { name }])
+              if (!stages.some((s) => same(s.name, name)))
+                write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]))
             }}
           />
         ) : (

@@ -4,6 +4,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
+import { inTurn } from '../../../platform/http/inTurn'
 import { problemText } from '../../../platform/http/api'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { KIND_ICON, MoreIcon, WrapUpIcon } from '../../../platform/ui/icons'
@@ -177,7 +178,7 @@ function useRenameNote() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ note, title }: { note: NoteResponse; title: string }) =>
-      patchNote(note.id, { title }),
+      inTurn(`note:${note.id}`, () => patchNote(note.id, { title })),
     meta: { changes: ['note'] },
     onSuccess: (saved) =>
       qc.setQueryData(notesQuery().queryKey, (was: NoteResponse[] = []) =>

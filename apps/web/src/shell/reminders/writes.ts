@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { inTurn, newerWaits } from '../../platform/http/inTurn'
 import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { useUndo } from '../../platform/ui/undo'
@@ -11,6 +12,7 @@ import {
   type Set,
 } from './api'
 
+const turnOf = (thing: Reminded) => `reminder:${thing.type}:${thing.id}`
 const same = (a: Reminded) => (r: Reminder) => r.object.type === a.type && r.object.id === a.id
 
 /**
@@ -46,9 +48,11 @@ export function useReminderWrites() {
 
   const set = useMutation({
     mutationFn: ({ thing, body }: { thing: Reminded; body: Set; today: string }) =>
-      setReminder(thing, body),
+      inTurn(turnOf(thing), () => setReminder(thing, body)),
     onMutate: ({ thing, body, today }) => show(thing, body, today),
     onError: (e, vars, was) => {
+      // One chosen since is what shows, and a Retry would undo it.
+      if (newerWaits(turnOf(vars.thing))) return
       putBack(vars.thing, was)
       say.failed(() => set.mutate(vars), refusalText(e))
     },
@@ -57,9 +61,10 @@ export function useReminderWrites() {
 
   const dismiss = useMutation({
     mutationFn: ({ thing }: { thing: Reminded; today: string; undo?: Reminder }) =>
-      dismissReminder(thing),
+      inTurn(turnOf(thing), () => dismissReminder(thing)),
     onMutate: ({ thing, today }) => show(thing, null, today),
     onError: (e, vars, was) => {
+      if (newerWaits(turnOf(vars.thing))) return
       putBack(vars.thing, was)
       say.failed(() => dismiss.mutate(vars), refusalText(e))
     },
@@ -89,7 +94,9 @@ export function useReminderWrites() {
     },
     /** Takes it away; from Today's block, `undo` is the reminder to offer back. */
     dismiss: (thing: Reminded, today: string, undo?: Reminder) => {
-      if (online()) dismiss.mutate({ thing, today, ...(undo ? { undo } : {}) })
+      if (!online()) return false
+      dismiss.mutate({ thing, today, ...(undo ? { undo } : {}) })
+      return true
     },
   }
 }

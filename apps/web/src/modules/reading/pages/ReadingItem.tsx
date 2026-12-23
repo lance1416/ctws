@@ -110,6 +110,7 @@ function ReadingHead({ item }: { item: ReadingItemResponse }) {
   const link = safeLink(item.url)
   const status = useMutation({
     mutationFn: (to: ReadingStatus) => patchReadingItem(item.id, { status: to }),
+    scope: { id: `reading-status:${item.id}` },
     meta: { changes: ['reading'], awaits: [readingKeys.all], ownsError: true },
   })
   const Icon = item.kind === 'book' ? KIND_ICON.reading : LinkIcon

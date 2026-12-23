@@ -1,5 +1,6 @@
 import type { NoteFolderId, NoteId, NoteResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { inTurn } from '../../../platform/http/inTurn'
 import { notesQuery, patchNote } from '../api'
 
 /**
@@ -16,7 +17,7 @@ export function useShelveNote() {
       id: NoteId
       folderId?: NoteFolderId | null
       pinned?: boolean
-    }) => patchNote(id, shelf),
+    }) => inTurn(`note:${id}`, () => patchNote(id, shelf)),
     meta: { changes: ['note'] },
     onSuccess: (saved) =>
       qc.setQueryData(notesQuery().queryKey, (was: NoteResponse[] = []) =>
