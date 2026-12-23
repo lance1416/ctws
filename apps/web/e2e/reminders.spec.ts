@@ -112,6 +112,37 @@ test('a reminder come due is in Today; Later moves it, Dismiss takes it and Undo
     .toEqual({ onDay: dayOffset(0), why: 'Her birthday plans' })
 })
 
+test('Later and Dismiss put the focus on the next row, and at the end on the head', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  for (const name of ['Ada', 'Bo', 'Cai']) {
+    const p = await apiPost(page, '/people', { name })
+    await remindOn(page, 'person', p.id, dayOffset(0))
+  }
+  await page.goto('/today')
+  const rows = reminders(page).locator('[data-reminder]')
+  await expect(rows).toHaveCount(3)
+  const names = await rows.locator('[title]').allTextContents()
+  const open = (name: string) => row(page, name).getByRole('button', { name })
+
+  await row(page, names[0]!).getByRole('button', { name: 'Dismiss', exact: true }).press('Enter')
+  await expect(rows).toHaveCount(2)
+  await expect(open(names[1]!).first()).toBeFocused()
+
+  // The last of the list: the one before it.
+  await row(page, names[2]!)
+    .getByRole('button', { name: /^Later/ })
+    .press('Enter')
+  await page.locator(`[data-cell="${dayOffset(2)}"]`).press('Enter')
+  await expect(rows).toHaveCount(1)
+  await expect(open(names[1]!).first()).toBeFocused()
+
+  await row(page, names[1]!).getByRole('button', { name: 'Dismiss', exact: true }).press('Enter')
+  await expect(rows).toHaveCount(0)
+  await expect(reminders(page).getByRole('heading', { name: 'Reminders' })).toBeFocused()
+})
+
 test("a person's head shows its reminder, which is changed and removed from there", async ({
   page,
 }) => {

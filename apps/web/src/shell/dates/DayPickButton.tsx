@@ -1,7 +1,8 @@
-import { useState, type MouseEvent } from 'react'
+import { useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { useSaveGate } from '../../platform/http/online'
 import { GATED, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { PLACE_ICON } from '../../platform/ui/icons'
+import { focusAfter } from '../../platform/ui/focusAfter'
 import { Popover } from '../../platform/ui/Popover'
 import { DayGrid, monthOf } from './grids'
 
@@ -15,12 +16,15 @@ export function DayPickButton({
   onPick,
   text,
   from,
+  leaves,
 }: {
   label: string
   today: string
   onPick: (day: string) => void
   /** The first day that can be picked. */
   from?: string
+  /** The row a day picked takes off its list, and this button with it: the focus goes on from it. */
+  leaves?: RefObject<HTMLElement | null>
   /** Words on the button in place of the calendar ("Later"), framed as a row's small action. */
   text?: string
 }) {
@@ -28,6 +32,7 @@ export function DayPickButton({
   // Every day it gives is saved: offline it is greyed and says why.
   const save = useSaveGate()
   const [month, setMonth] = useState(monthOf(from ?? today))
+  const next = useRef<(() => void) | null>(null)
   const button = {
     type: 'button',
     ...save.props,
@@ -42,6 +47,12 @@ export function DayPickButton({
       title={label}
       open={open}
       setOpen={setOpen}
+      onClosed={() => {
+        const go = next.current
+        next.current = null
+        go?.()
+        return go !== null
+      }}
       // The day the arrows go from.
       first='[data-cell][tabindex="0"]'
       className="w-80 p-2"
@@ -67,6 +78,7 @@ export function DayPickButton({
         today={today}
         {...(from ? { from } : {})}
         onPick={(day) => {
+          if (leaves) next.current = focusAfter(leaves.current)
           setOpen(false)
           onPick(day)
         }}

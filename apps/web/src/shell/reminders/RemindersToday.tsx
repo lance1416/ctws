@@ -2,9 +2,11 @@ import { addDays } from '@ctws/core'
 import { FINISHED_TASK_STATUSES } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { monthDay } from '../../platform/time/dates'
 import { Block, BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON, SWIPE } from '../../platform/ui/buttonStyles'
+import { focusAfter } from '../../platform/ui/focusAfter'
 import { CloseIcon, KIND_ICON, MoreIcon, PLACE_ICON, RemindIcon } from '../../platform/ui/icons'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { PhoneSection } from '../../platform/ui/PhoneSection'
@@ -124,10 +126,23 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
   const Mark = registry.relationFor(thing.type).Mark
   const Icon = KIND_ICON[thing.type]
   const later = (onDay: string) => writes.set(thing, { onDay, why: r.why }, today)
-  const dismiss = () => writes.dismiss(thing, today, r)
+  const row = useRef<HTMLLIElement>(null)
+  // Dismissed, the row goes and its buttons with it: the focus goes on to the next.
+  const next = useRef<(() => void) | null>(null)
+  const dismiss = () => {
+    const go = focusAfter(row.current)
+    if (writes.dismiss(thing, today, r)) next.current = go
+  }
+  const goOn = () => {
+    const go = next.current
+    next.current = null
+    go?.()
+    return go !== null
+  }
   const done = finished(r)
   return (
     <li
+      ref={row}
       data-reminder={`${thing.type}:${thing.id}`}
       className="border-b border-line last:border-b-0"
     >
@@ -146,7 +161,10 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
           <button
             key="dismiss"
             type="button"
-            onClick={dismiss}
+            onClick={() => {
+              dismiss()
+              goOn()
+            }}
             aria-label={`Dismiss the reminder about ${thing.title}`}
             className={SWIPE.remove}
           >
@@ -199,7 +217,14 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
                 <MoreIcon size={16} aria-hidden="true" />
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
-                <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+                <DropdownMenu.Content
+                  align="end"
+                  sideOffset={4}
+                  onCloseAutoFocus={(e) => {
+                    if (goOn()) e.preventDefault()
+                  }}
+                  className={MENU_SURFACE}
+                >
                   <DropdownMenu.Item onSelect={() => remind(thing)} className={MENU_ITEM}>
                     <PLACE_ICON.calendar size={14} aria-hidden="true" className="text-muted" />
                     Later…
@@ -219,10 +244,14 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
               today={today}
               from={addDays(today, 1)}
               onPick={later}
+              leaves={row}
             />
             <button
               type="button"
-              onClick={dismiss}
+              onClick={() => {
+                dismiss()
+                goOn()
+              }}
               className="inline-flex h-7 items-center rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover"
             >
               Dismiss
