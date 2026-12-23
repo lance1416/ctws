@@ -21,6 +21,7 @@ import type {
   Selected,
 } from '../../platform/editor/MarkdownEditor'
 import { storedRange } from '../../platform/notes/mention'
+import { isFocusFree } from '../../platform/ui/focusFree'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { useMe } from '../auth/useMe'
@@ -107,6 +108,12 @@ function StandIn({
   const stored = useRef(value)
   stored.current = value
   const area = useRef<HTMLTextAreaElement | null>(null)
+  // As the editor does, and not by `autoFocus`: drawn late, as once a note is read, it takes the
+  // focus only if nothing has it.
+  useLayoutEffect(() => {
+    if (autoFocus && isFocusFree(area.current)) area.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as it is drawn.
+  }, [])
   // As it goes, not as it is typed in: the editor has arrived.
   useLayoutEffect(() => {
     const box = area.current
@@ -131,7 +138,6 @@ function StandIn({
       ref={area}
       aria-label={label}
       {...(placeholder ? { placeholder } : {})}
-      {...(autoFocus ? { autoFocus } : {})}
     />
   )
 }

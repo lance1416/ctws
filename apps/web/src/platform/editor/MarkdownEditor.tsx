@@ -34,6 +34,7 @@ import { isNoteKey } from './noteKeys'
 import { sourceView } from './sourceView'
 import { type EditorAction, type FocusedEditor, holdFocus, passOn, releaseFocus } from './focused'
 import { loadVim, reportMode, useVimKeys, vimAtRest, vimEscape, vimHoldsEscape } from './vim'
+import { isFocusFree } from '../ui/focusFree'
 import { usePhone } from '../ui/phone'
 import { mentionDisplay, type MentionDisplay } from './widgets'
 import './editor.css'
@@ -402,12 +403,7 @@ export default function MarkdownEditor({
       }
     // Arrived late (its code is fetched on first use), it takes the focus only if nothing has it
     // since: a menu opened meanwhile stays open.
-    // So does focus on what is behind the layer the editor is in (full screen): it cannot be used.
-    const active = document.activeElement
-    const layer = host.current?.closest('[role="dialog"]')
-    const free =
-      active === null || active === document.body || (layer != null && !layer.contains(active))
-    if ((autoFocus || given !== null) && free) {
+    if ((autoFocus || given !== null) && isFocusFree(host.current)) {
       created.focus()
       // Taken over in the middle of an `@`: the box's list went with the box; this one asks again.
       const caret = given !== null && given.anchor === given.head
