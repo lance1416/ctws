@@ -7,6 +7,7 @@ import { v7 as uuidv7 } from 'uuid'
 import { z } from 'zod'
 import type { Db, Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
+import { editedAt } from '../../platform/db/time'
 import { resolveCity } from '../cities'
 import { migrationBackup, type MigrationCounts, migrationReports } from './tables'
 
@@ -408,7 +409,8 @@ async function buryLegacy(
   ).length
   await tx.execute(sql`delete from resources where (owner_type, owner_id) in (${ends})`)
   await tx.execute(sql`
-    update notes set anchor_type = null, anchor_id = null, occurrence_id = null, updated_at = ${now}
+    update notes set anchor_type = null, anchor_id = null, occurrence_id = null,
+      updated_at = ${editedAt(now, sql`updated_at`)}
     where (anchor_type, anchor_id) in (${ends})`)
   const idsOf = (type: string) =>
     sql.join(

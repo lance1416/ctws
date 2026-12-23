@@ -2,6 +2,7 @@ import type { ObjectType, TombstonePlace, TombstoneResponse, WorkspaceId } from 
 import { and, eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
+import { editedAt } from '../../platform/db/time'
 import { tombstones } from './tables'
 
 /** One thing going: what it is, what to call it afterwards, and where it was. */
@@ -62,7 +63,8 @@ export async function bury(tx: Tx, ctx: Actor, graves: readonly Grave[]): Promis
     delete from unlinked_dismissed
     where (target_type, target_id) in (${ends}) or (source_type, source_id) in (${ends})`)
   await tx.execute(sql`
-    update notes set anchor_type = null, anchor_id = null, occurrence_id = null, updated_at = ${ctx.now}
+    update notes set anchor_type = null, anchor_id = null, occurrence_id = null,
+      updated_at = ${editedAt(ctx.now, sql`updated_at`)}
     where (anchor_type, anchor_id) in (${ends})`)
 }
 

@@ -5,6 +5,7 @@ import {
   instant,
   nameText,
   patchOf,
+  problem,
   titleText,
   viewQuery,
 } from './common'
@@ -183,3 +184,13 @@ export const earlierResponse = z.object({
 
 /** Tick one item of a note's checklist, as it was read: its line, and its words to be sure. */
 export const tickItemBody = openItem.strict()
+
+/**
+ * The refusal of a create for a meeting's occurrence that has a note, made elsewhere: it is given
+ * with that note, so the page can join its words to it and save there. Nothing was written.
+ */
+export const NOTE_EXISTS = 'urn:ctws:problem:meeting-note-exists'
+export const noteExistsProblem = problem.extend({
+  type: z.literal(NOTE_EXISTS),
+  note: noteResponse.pick({ id: true, title: true, body: true, updatedAt: true }),
+})

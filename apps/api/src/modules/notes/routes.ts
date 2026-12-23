@@ -11,6 +11,7 @@ import { getNote, listNotes, wordCount } from './queries'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders'
 import {
   createNote,
+  MeetingNoteExists,
   dayNote,
   dayNotesBetween,
   deleteNote,
@@ -110,12 +111,14 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         : null
       const place = at ? `${at.meeting}@${at.occurrence}` : id
       const stored = async () => {
-        const note =
-          (id ? await madeNote(app.db, actor.workspaceId, id) : null) ??
-          (at ? await occurrenceNote(app.db, actor.workspaceId, at.meeting, at.occurrence) : null)
+        const note = id ? await madeNote(app.db, actor.workspaceId, id) : null
+        if (note) return { note, existing: true }
+        const there = at
+          ? await occurrenceNote(app.db, actor.workspaceId, at.meeting, at.occurrence)
+          : null
+        if (there) throw new MeetingNoteExists(there)
         // Deleted since the later save: an earlier one does not make it again.
-        if (!note) throw new NotFound('Note')
-        return { note, existing: true }
+        throw new NotFound('Note')
       }
       const made = place
         ? await inOrder(

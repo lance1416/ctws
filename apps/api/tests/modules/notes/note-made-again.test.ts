@@ -103,17 +103,4 @@ describe('a create sent again', () => {
     await post(ctx, { id: ID, body: 'Hello', anchor }, 1)
     expect(await all(ctx)).toMatchObject([{ id: ID, body: 'Hello and more' }])
   })
-
-  it('writes the occurrence’s note where another tab made it, under its id', async () => {
-    const ctx = await setupWith(cleanups)
-    const { meetingId } = await createMeeting(ctx, { startsLocal: AT })
-    const anchor = { type: 'meeting', id: meetingId, occurrenceId: AT }
-    const theirs = (await post(ctx, { body: 'Theirs', anchor })).json<NoteResponse>().id
-    const mine = await post(ctx, { id: ID, body: 'Mine', anchor }, 1)
-    expect(mine.json()).toMatchObject({ id: theirs, body: 'Mine' })
-    expect((await post(ctx, { id: ID, body: 'Mine too', anchor }, 2)).json()).toMatchObject({
-      id: theirs,
-    })
-    expect(await all(ctx)).toMatchObject([{ id: theirs, body: 'Mine too' }])
-  })
 })

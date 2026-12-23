@@ -15,9 +15,12 @@ export type ErrorKind =
 /**
  * Everything of a refusal the client sees; nothing else of the error is sent. Most refusals are
  * the plain problem for their status and say what went wrong in `detail`. One the client tells
- * apart by name has its own `type`, and with it its own `title`.
+ * apart by name has its own `type`, and with it its own `title`, and may have members of its own
+ * beside them (RFC 9457 extension members) for what the client needs to go on.
  */
-export type Shown = { detail: string } | { type: `urn:ctws:problem:${string}`; title: string }
+export type Shown =
+  | { detail: string }
+  | { type: `urn:ctws:problem:${string}`; title: string; members?: Record<string, unknown> }
 
 /** A refusal named by the domain; the HTTP layer decides how it is sent. */
 export class DomainError extends Error {

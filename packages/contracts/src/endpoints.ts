@@ -1417,8 +1417,11 @@ export const api = {
       method: 'POST',
       path: '/notes',
       summary:
-        'Write a note, on its own or hung on a thing: 201 for a new one, 200 for the one there, ' +
-        "now with these words: the same id's, or the meeting occurrence's.",
+        'Write a note, on its own or hung on a thing: 201 for a new one, 200 for the one of ' +
+        'this id, now with these words. A meeting occurrence has one note: a create for one ' +
+        'that has a note of another id is refused with 409, writes nothing, and gives that note ' +
+        'as `note` (id, title, body, updatedAt), with the type ' +
+        '`urn:ctws:problem:meeting-note-exists`.',
       body: createNoteBody,
       ok: 201,
       existing: true,

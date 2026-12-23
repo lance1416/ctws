@@ -1,7 +1,15 @@
-import { sql, type SQL } from 'drizzle-orm'
+import { sql, type SQL, type SQLWrapper } from 'drizzle-orm'
 
 /** An instant as a `timestamptz` literal for raw SQL. */
 export const instant = (now: Date): SQL => sql`${now.toISOString()}::timestamptz`
+
+/**
+ * When a row that was last edited at `had` is edited at `now`: always later than `had`, though the
+ * request that writes may have started before the one that wrote `had`. A page takes the later
+ * edit for the newer.
+ */
+export const editedAt = (now: Date, had: SQLWrapper): SQL<Date> =>
+  sql`greatest(${instant(now)}, ${had} + interval '1 millisecond')`
 
 /** Wall-clock time in `zone` at `now`, as a naive timestamp. */
 export const localNow = (now: Date, zone: string): SQL =>
