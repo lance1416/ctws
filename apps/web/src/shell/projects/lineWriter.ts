@@ -40,6 +40,8 @@ export class LineWriter {
   /** After a save with no good answer, whether the server has it is not known. */
   private unsure = false
   private flight = new AbortController()
+  /** Its account is gone: nothing more is sent, nor said of a save on its way. */
+  private isForgotten = false
 
   constructor(private host: LineHost) {}
 
@@ -72,6 +74,12 @@ export class LineWriter {
   /** Lets go of what is typed. A save already on its way stands. */
   drop() {
     this.set({ typed: null, error: null })
+  }
+
+  /** Lets go of everything: whoever wrote it has signed out, or someone else is signed in. */
+  forget() {
+    this.isForgotten = true
+    this.drop()
   }
 
   /** Saves what is typed, and closes the field once the server has it. */
@@ -128,7 +136,7 @@ export class LineWriter {
         // Left, or asked again, since it was sent: it is tried once more.
         if (this.asked !== asked && this.state.typed !== null) continue
         if (this.state.typed !== null) this.set({ error })
-        if (this.state.typed === null || !this.shown)
+        if (!this.isForgotten && (this.state.typed === null || !this.shown))
           this.host.failed(error, () => this.again(next, send))
         break
       }

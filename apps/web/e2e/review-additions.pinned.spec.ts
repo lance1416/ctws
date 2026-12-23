@@ -1,11 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   asksBeforeGoing,
+  comeBackAndRead,
   gate,
+  goesUnasked,
   LEAVINGS,
+  logOut,
   makeProject,
   makeTask,
   navLink,
+  PASSWORD,
   projectActivityAt,
   registerFreshUser,
   WEB,
@@ -536,6 +540,90 @@ test('a Keep or a Drop that fails puts the row back and says so', async ({ page 
     await expect(old.locator('[data-untouched]')).toHaveCount(1)
     await expect(old.locator('[data-count]')).toHaveText('1')
   }
+})
+
+const SAVES = '**/api/v1/projects/*/weeks/*'
+
+/** Atlas's line for the week of October 12, written and not saved; and the saves sent since. */
+async function unsavedLine(page: Page) {
+  await page.goto('/review?week=2026-10-12')
+  await page.route(SAVES, (r) => r.abort())
+  await lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }).click()
+  const field = lane(page, 'Atlas').getByRole('textbox', { name: 'A line on Atlas' })
+  await field.fill(LINE)
+  await field.press('Enter')
+  await expect(lane(page, 'Atlas').getByRole('alert')).toBeVisible()
+  const sent: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PUT' && /\/weeks\//.test(r.url())) sent.push(r.url())
+  })
+  return { field, sent }
+}
+
+async function signIn(page: Page, email: string) {
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByTestId('current-user')).toBeVisible()
+}
+
+/** The session ends by itself, and the page learns it as it is come back to. */
+async function sessionEnds(page: Page) {
+  await page.request.post('/api/v1/auth/logout', { headers: WEB })
+  await comeBackAndRead(page, /\/auth\/me$/)
+  await expect(page.getByLabel('Email')).toBeVisible()
+}
+
+test('a line not saved does not outlive signing out', async ({ page }) => {
+  const email = await registerFreshUser(page, '/')
+  await atlas(page)
+  const { field, sent } = await unsavedLine(page)
+  await logOut(page)
+  await expect(page.getByLabel('Email')).toBeVisible()
+  sent.length = 0
+  await page.unroute(SAVES)
+  await signIn(page, email)
+  await expect(page.locator('[data-toast]')).toHaveCount(0)
+  await navLink(page, 'Review').click()
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await expect(lane(page, 'Atlas')).toBeVisible()
+  await expect(field).toHaveCount(0)
+  await expect(lane(page, 'Atlas')).not.toContainText(LINE)
+  expect(sent).toEqual([])
+  // Nothing is left to lose: the page goes unasked.
+  await goesUnasked(page)
+})
+
+test('a line not saved is not the next account’s after a session ends by itself', async ({
+  page,
+  browser,
+}) => {
+  await registerFreshUser(page, '/')
+  await atlas(page)
+  const { sent } = await unsavedLine(page)
+  const elsewhere = await browser.newContext()
+  const other = await registerFreshUser(await elsewhere.newPage())
+  await elsewhere.close()
+  await sessionEnds(page)
+  await page.unroute(SAVES)
+  sent.length = 0
+  await signIn(page, other)
+  await expect(page.locator('[data-toast]')).toHaveCount(0)
+  await goesUnasked(page)
+  expect(sent).toEqual([])
+})
+
+test('a line not saved is there when the same account signs in again', async ({ page }) => {
+  const email = await registerFreshUser(page, '/')
+  await atlas(page)
+  const { field } = await unsavedLine(page)
+  await sessionEnds(page)
+  await page.unroute(SAVES)
+  await signIn(page, email)
+  await expect(page).toHaveURL(/review\?week=2026-10-12/)
+  await expect(field).toHaveValue(LINE)
+  await field.press('Enter')
+  await expect.poll(() => lineOf(page, '2026-10-12')).toEqual([LINE])
 })
 
 test('on a phone the line, Keep and Drop are there to press', async ({ page }) => {

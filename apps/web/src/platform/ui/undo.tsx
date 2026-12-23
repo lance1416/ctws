@@ -11,6 +11,7 @@ import {
 import { OFFLINE_WHY } from '../http/online'
 import { refusalText } from '../http/retry'
 import { isTypingTarget } from '../keyboard/keys'
+import { heldForAccount } from './drafts'
 import { Toast } from './Toast'
 
 /** A write done and how to take it back: "Done", and the write that restores what was. */
@@ -106,6 +107,8 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     pending.current = null
     setShown(null)
   }, [])
+  // Undo and Retry are a write of whoever made the change, never the next account's.
+  useEffect(() => heldForAccount(gone), [gone])
   return (
     <UndoContext.Provider value={say}>
       {children}
