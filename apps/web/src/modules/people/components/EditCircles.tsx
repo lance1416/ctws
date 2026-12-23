@@ -64,7 +64,7 @@ export function EditCircles({
         />
         {save.isError && (
           <p role="alert" className="text-ui text-stop-t">
-            {problemText(save.error) ?? "Couldn't change the circles"}
+            {problemText(save.error) ?? 'Couldn’t change the circles'}
           </p>
         )}
         <DndContext

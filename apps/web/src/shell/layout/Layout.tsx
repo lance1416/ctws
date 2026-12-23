@@ -82,7 +82,7 @@ export function Layout() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-ground p-6">
         <p role="alert" className="max-w-prose text-ui text-stop-t">
-          Can't reach the server. Your session is fine -- try again once it is back.
+          Can’t reach the server. Your session is fine -- try again once it is back.
         </p>
       </div>
     )

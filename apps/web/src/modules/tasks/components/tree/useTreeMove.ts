@@ -20,7 +20,7 @@ import type { useCollapsed } from './useCollapsed'
 export const REFUSED = {
   'own-subtree': 'A task cannot move inside itself',
   'too-deep': 'Too deep to move it there',
-  childless: "A repeating task can't hold subtasks",
+  childless: 'A repeating task can’t hold subtasks',
 } as const
 
 /**

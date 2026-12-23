@@ -88,7 +88,7 @@ test('a failed project list shows an error, not an empty list', async ({ page })
 
   const alert = page.getByRole('main').getByRole('alert')
   await expect(alert).toBeVisible()
-  await expect(alert).toContainText("Couldn't load projects")
+  await expect(alert).toContainText('Couldn’t load projects')
 })
 
 /**
@@ -106,7 +106,7 @@ test('a server that cannot be reached says so instead of showing the login page'
   )
   await page.goto('/today')
 
-  await expect(page.getByRole('alert')).toContainText("Can't reach the server")
+  await expect(page.getByRole('alert')).toContainText('Can’t reach the server')
   // Not the login page: the session is still good, and saying otherwise is the defect.
   expect(new URL(page.url()).pathname).not.toBe('/login')
   await expect(page.getByRole('button', { name: 'Create an account' })).toHaveCount(0)
@@ -390,6 +390,6 @@ test('a failed background check of the session keeps the page and its unsaved ed
   const checked = page.waitForResponse('**/api/v1/auth/me')
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
   await checked
-  await expect(page.getByText("Can't reach the server")).toHaveCount(0)
+  await expect(page.getByText('Can’t reach the server')).toHaveCount(0)
   await expect(title).toHaveValue('Half written, then more')
 })

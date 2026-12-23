@@ -43,7 +43,7 @@ export function Projects() {
       </div>
       {projects.isError && (
         <p role="alert" className="text-ui text-stop-t">
-          Couldn't load projects
+          Couldn’t load projects
         </p>
       )}
       <ul

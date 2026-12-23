@@ -51,7 +51,7 @@ export function useInlineAdd({
       setError(null)
       return true
     } catch (e) {
-      setError(problemText(e) ?? "Couldn't create. Press Enter to try again.")
+      setError(problemText(e) ?? 'Couldn’t create. Press Enter to try again.')
       return false
     } finally {
       inFlight.current = false

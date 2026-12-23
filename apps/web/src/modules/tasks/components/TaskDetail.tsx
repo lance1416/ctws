@@ -86,7 +86,7 @@ export function TaskDetailBody({ task, onClose, act, onDeleted }: Props) {
       )}
       {doomed.remove.isError && (
         <p role="alert" className="text-ui text-stop-t">
-          {problemText(doomed.remove.error) ?? "Couldn't delete it"}
+          {problemText(doomed.remove.error) ?? 'Couldn’t delete it'}
         </p>
       )}
     </div>

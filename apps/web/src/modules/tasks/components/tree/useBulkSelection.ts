@@ -40,7 +40,7 @@ export function useBulkSelection({
       }
     } catch (e) {
       const left = selected.size - done.size
-      onError(`${problemText(e) ?? "That didn't work"} (${left} left undone)`)
+      onError(`${problemText(e) ?? 'That didn’t work'} (${left} left undone)`)
     } finally {
       setSelected((prev) => new Set([...prev].filter((id) => onScreen.has(id) && !done.has(id))))
       setBusy(false)

@@ -31,7 +31,7 @@ export function DialogFooter({
     <>
       {error != null && (
         <p role="alert" className="text-ui text-stop-t">
-          {problemText(error) ?? "Couldn't create it. Your answers are still here — try again."}
+          {problemText(error) ?? 'Couldn’t create it. Your answers are still here — try again.'}
         </p>
       )}
       {title && (

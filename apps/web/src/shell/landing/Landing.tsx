@@ -169,7 +169,7 @@ export function Landing() {
           <Shot
             desk={shot('person')}
             phone={shot('phone-person')}
-            alt="Mira Chen's page"
+            alt="Mira Chen’s page"
             className="mt-6 lg:col-span-8 lg:col-start-1 lg:row-start-1 lg:mt-0 lg:h-[78%] lg:rounded-l-none lg:border-l-0"
             imgClassName={`${FILLED} lg:object-right-top`}
           />

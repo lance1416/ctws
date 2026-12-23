@@ -75,7 +75,7 @@ export function EditStages({
         />
         {save.isError && (
           <p role="alert" className="text-ui text-stop-t">
-            {problemText(save.error) ?? "Couldn't change the stages"}
+            {problemText(save.error) ?? 'Couldn’t change the stages'}
           </p>
         )}
         <DndContext

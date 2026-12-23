@@ -143,7 +143,7 @@ function placed(
     for (const w of m.widgets ?? []) {
       const taken = out[w.place]
       if (taken)
-        throw new Error(`"${m.id}" and "${taken.moduleId}" both fill the workbench's ${w.place}`)
+        throw new Error(`"${m.id}" and "${taken.moduleId}" both fill the workbench’s ${w.place}`)
       out[w.place] = { ...w, moduleId: m.id }
     }
   return out

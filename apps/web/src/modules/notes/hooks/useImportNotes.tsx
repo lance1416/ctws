@@ -46,7 +46,7 @@ export function useImportNotes(): {
         })
         made.push(saved.id)
       } catch {
-        refused.push(`${file.name} couldn't be saved. Try again.`)
+        refused.push(`${file.name} couldn’t be saved. Try again.`)
       }
     }
     if (made.length > 0) {

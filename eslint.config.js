@@ -21,6 +21,7 @@ const ctws = {
     'enum-cast': restrictedSyntax,
     'class-names': restrictedSyntax,
     'button-text': restrictedSyntax,
+    apostrophe: restrictedSyntax,
     'shell-entry': restrictedImports,
     'icon-source': restrictedImports,
     'write-changes': restrictedSyntax,
@@ -246,6 +247,21 @@ export default tseslint.config(
       'ctws/button-text': [
         'error',
         ...textRule(`/${cls('text-on-(ink|stop)')}/`, 'A filled button comes from BUTTON.'),
+      ],
+    },
+  },
+  {
+    // Words on the screen have a real apostrophe: after a letter, or after a name put in.
+    files: ['apps/web/src/**/*.{ts,tsx}'],
+    ignores: TESTS,
+    plugins: { ctws },
+    rules: {
+      'ctws/apostrophe': [
+        'error',
+        ...['Literal[value=', 'TemplateElement[value.raw=', 'JSXText[value='].map((node) => ({
+          selector: `${node}/[A-Za-z]'[a-z]|^'s\\b/]`,
+          message: 'Write ’ in a text, not a straight quote.',
+        })),
       ],
     },
   },

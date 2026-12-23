@@ -186,7 +186,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
     open: (id) => setOpenId(id),
     addChild: (row) =>
       byId.get(row.id)?.repeat
-        ? setError("A repeating task can't hold subtasks")
+        ? setError('A repeating task can’t hold subtasks')
         : adder.addChild(row),
     addSibling: (row) => adder.start(row.parentId, row.id),
     move: run,

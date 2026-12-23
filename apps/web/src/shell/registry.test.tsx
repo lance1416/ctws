@@ -118,7 +118,7 @@ describe('the workbench widgets', () => {
 
   it('refuses two widgets for one place', () => {
     const twice = { ...files, widgets: [{ place: 'reading' as const, Component: () => null }] }
-    expect(() => build([notes, twice])).toThrow(/both fill the workbench's reading/)
+    expect(() => build([notes, twice])).toThrow(/both fill the workbench’s reading/)
   })
 })
 

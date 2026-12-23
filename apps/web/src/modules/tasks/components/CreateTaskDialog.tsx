@@ -270,7 +270,7 @@ export function CreateTaskDialog({
         )}
         {create.isError && (
           <p role="alert" className="text-ui text-stop-t">
-            Couldn't create it. Your text is still here — try again.
+            Couldn’t create it. Your text is still here — try again.
           </p>
         )}
 

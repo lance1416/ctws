@@ -49,7 +49,7 @@ export function AddReading({
       )}
       {add.isError && (
         <p role="alert" className="mt-1 text-ui text-stop-t">
-          {problemText(add.error) ?? "Couldn't add that"}
+          {problemText(add.error) ?? 'Couldn’t add that'}
         </p>
       )}
     </div>

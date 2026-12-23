@@ -18,7 +18,7 @@ function set(next: Failure | null): void {
 
 export function reportWriteFailure(error: unknown): void {
   set({
-    text: problemText(error) ?? "Couldn't save the change",
+    text: problemText(error) ?? 'Couldn’t save the change',
     path: typeof window === 'undefined' ? '' : window.location.pathname,
   })
 }

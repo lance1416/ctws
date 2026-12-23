@@ -49,7 +49,7 @@ test('a task without a date, or with subtasks, shows Repeat greyed with the reas
   await page.reload()
   await openDetail(page, '没日子')
   await expect(page.getByRole('button', { name: 'Does not repeat' })).toHaveAccessibleDescription(
-    "Tasks with subtasks can't repeat. Their status comes from the subtasks.",
+    'Tasks with subtasks can’t repeat. Their status comes from the subtasks.',
   )
 })
 
@@ -183,5 +183,5 @@ test('a repeating task takes no subtask, from the row or the keyboard', async ({
   await expect(page.getByRole('button', { name: 'Task: 交房租', exact: true })).toBeFocused()
   await expect(page.getByRole('button', { name: 'Add a subtask to “交房租”' })).toHaveCount(0)
   await page.keyboard.press('Alt+Enter')
-  await expect(page.getByRole('alert')).toHaveText("A repeating task can't hold subtasks")
+  await expect(page.getByRole('alert')).toHaveText('A repeating task can’t hold subtasks')
 })

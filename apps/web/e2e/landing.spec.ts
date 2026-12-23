@@ -29,7 +29,7 @@ test('a shared link to it previews with its name, a line and the picture', async
   const meta = (key: string) =>
     page.locator(`meta[name="${key}"], meta[property="${key}"]`).getAttribute('content')
   const line =
-    "One person's hub. Your work, your life and the things you think of all go in here, and once they are in they know about each other."
+    'One person’s hub. Your work, your life and the things you think of all go in here, and once they are in they know about each other.'
   expect(await meta('description')).toBe(line)
   expect(await meta('og:description')).toBe(line)
   expect(await meta('og:title')).toBe('CTWS: Cheesy Toast Work Space')
