@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   accountZone,
   apiPost,
+  asksBeforeGoing,
   makeProject,
   makeTask,
   navLink,
@@ -174,16 +175,6 @@ test.describe('on a phone', () => {
     )
   })
 })
-
-/** Whether the browser asks before the page goes; it stays. */
-async function asksBeforeGoing(page: Page) {
-  const asked = page.waitForEvent('dialog', { timeout: 5_000 })
-  const going = page.reload({ timeout: 3_000 }).catch(() => null)
-  const dialog = await asked
-  expect(dialog.type()).toBe('beforeunload')
-  await dialog.dismiss()
-  await going
-}
 
 for (const why of ['its save failed', 'there is no connection'] as const)
   test(`a page whose words are not saved because ${why} asks before it goes`, async ({ page }) => {

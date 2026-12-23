@@ -151,6 +151,8 @@ export function StageBoard({
       const to = data.stages[here + (arrow === 'ArrowLeft' ? -1 : 1)]
       if (here < 0 || !to) return
       move(from, to.id)
+      // Its pane may be closing still, and would send the focus to a card beside where it was.
+      pane.focus.forget(from)
       focusNext.current = opened(to) ? { card: from, in: to.id } : { strip: to.id }
       return
     }

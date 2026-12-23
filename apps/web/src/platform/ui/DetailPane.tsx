@@ -12,6 +12,7 @@ import { keyDone } from '../editor/focused'
 import { useWidePane } from './paneLayout'
 import { CloseIcon } from './icons'
 import { LAYER } from './layers'
+import { giveBack, openerNow } from './opener'
 import { InSheet } from './phone'
 
 /**
@@ -34,6 +35,10 @@ export function DetailPane({
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const wide = useWidePane()
+
+  // What opened it has the focus back once it is gone, unless its page has put it somewhere.
+  const [opener] = useState(() => openerNow())
+  useEffect(() => () => giveBack(opener()), [opener])
 
   // The panel is last in the DOM, and Escape only works while focus is inside.
   // A field inside that took focus itself (a search box with `autoFocus`) keeps it.

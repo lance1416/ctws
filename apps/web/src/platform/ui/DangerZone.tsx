@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { BUTTON } from './buttonStyles'
 import { DeleteConfirm } from './DeleteConfirm'
+import { OneLine } from './OneLine'
+import { usePhone } from './phone'
 
 /**
  * Where a thing is destroyed from: last on its surface, apart from the rest; it always asks, once.
@@ -15,7 +17,10 @@ export function DangerZone({ children }: { children: ReactNode }) {
   )
 }
 
-/** The trigger and its question in one place: pressing it replaces it with the question. */
+/**
+ * The trigger and its question in one place. The question is drawn over the page; one asked on the
+ * page itself (a scope, on a desk) takes the trigger's place.
+ */
 export function DangerAction({
   label,
   message,
@@ -49,6 +54,7 @@ export function DangerAction({
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const returning = useRef(false)
+  const phone = usePhone()
 
   const close = () => {
     returning.current = true
@@ -60,7 +66,7 @@ export function DangerAction({
     if (!asking) {
       if (!returning.current) return
       returning.current = false
-      trigger.current?.focus()
+      trigger.current?.focus({ preventScroll: true })
       return
     }
     // A custom question that focuses nothing leaves focus on the box: the trigger has left the DOM
@@ -78,7 +84,8 @@ export function DangerAction({
 
   return (
     <div ref={box} tabIndex={-1} onKeyDown={onKeyDown} className="focus:outline-none">
-      {!asking ? (
+      {/* It stays under a question drawn over the page, which would else be shorter by it. */}
+      {(!asking || !children || phone) && (
         <button
           ref={trigger}
           type="button"
@@ -86,37 +93,39 @@ export function DangerAction({
             onAsk?.()
             setAsking(true)
           }}
-          className={BUTTON.destructive}
+          className={`${BUTTON.destructive} max-w-full`}
         >
-          {label}
+          <OneLine>{label}</OneLine>
         </button>
-      ) : children ? (
-        children(close)
-      ) : (
-        <DeleteConfirm
-          label={confirmLabel}
-          message={message ?? `${label}…`}
-          busy={busy || message === null}
-          // The question closes as it is answered: a refusal is said on the page, beside the
-          // control that asked, and a delete that goes through leaves the page anyway.
-          onConfirm={() => {
-            onConfirm()
-            close()
-          }}
-          onCancel={close}
-          confirm={confirm}
-          back={back}
-          also={
-            also && {
-              label: also.label,
-              onConfirm: () => {
-                also.onConfirm()
-                close()
-              },
-            }
-          }
-        />
       )}
+      {asking &&
+        (children ? (
+          children(close)
+        ) : (
+          <DeleteConfirm
+            label={confirmLabel}
+            message={message ?? `${label}…`}
+            busy={busy || message === null}
+            // The question closes as it is answered: a refusal is said on the page, beside the
+            // control that asked, and a delete that goes through leaves the page anyway.
+            onConfirm={() => {
+              onConfirm()
+              close()
+            }}
+            onCancel={close}
+            confirm={confirm}
+            back={back}
+            also={
+              also && {
+                label: also.label,
+                onConfirm: () => {
+                  also.onConfirm()
+                  close()
+                },
+              }
+            }
+          />
+        ))}
     </div>
   )
 }

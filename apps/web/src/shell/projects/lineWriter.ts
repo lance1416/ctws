@@ -81,6 +81,16 @@ export class LineWriter {
     if (!this.running) void this.run()
   }
 
+  /**
+   * Whether what is typed would go with the page: its save failed, or there is no connection to
+   * send it by. Not a save on its way, which outlives the page.
+   */
+  wouldLose(isOffline: boolean): boolean {
+    const { typed, error } = this.state
+    if (typed === null || (!this.unsure && said(typed) === this.host.line())) return false
+    return isOffline || error !== null
+  }
+
   /** The page is going: nothing can wait for the save on its way to be answered. */
   leave() {
     const { typed, sending } = this.state

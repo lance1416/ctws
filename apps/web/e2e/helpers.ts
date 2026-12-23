@@ -1080,3 +1080,13 @@ export function gate(): { wait: Promise<void>; open: () => void } {
   const wait = new Promise<void>((r) => (open = r))
   return { wait, open }
 }
+
+/** Whether the browser asks before the page goes; it stays. */
+export async function asksBeforeGoing(page: Page) {
+  const asked = page.waitForEvent('dialog', { timeout: 5_000 })
+  const going = page.reload({ timeout: 3_000 }).catch(() => null)
+  const dialog = await asked
+  expect(dialog.type()).toBe('beforeunload')
+  await dialog.dismiss()
+  await going
+}

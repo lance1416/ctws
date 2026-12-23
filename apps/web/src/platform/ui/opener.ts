@@ -1,3 +1,5 @@
+import { isFocusFree } from './focusFree'
+
 /**
  * The control last pressed with a pointer. Safari on macOS does not focus a button that is
  * clicked, so a layer opened by a click would find <body> focused and have nothing to give focus
@@ -15,14 +17,41 @@ if (typeof document !== 'undefined')
     true,
   )
 
+/** What opened a layer, asked as the layer closes: null when nothing of it is on the page. */
+export type Opener = () => Element | null
+
+/** What opened each sheet, by its panel: a sheet's row can go with it as it opens the next. */
+const openedBy = new WeakMap<Element, Opener>()
+
+export function sheetOpenedBy(panel: Element | null, opener: Opener): void {
+  if (panel) openedBy.set(panel, opener)
+}
+
 /**
- * What opened a layer: the focused control, or the one just pressed when focus stayed on <body>.
- * For a menu's item, which goes with its menu, the button the menu is named after.
+ * What opens a layer: the focused control, or the one just pressed when focus stayed on <body>.
+ * For a menu's item, which goes with its menu, the button the menu is named after; for a row of a
+ * sheet that has gone, what opened the sheet.
  */
-export function openerNow(): Element | null {
+export function openerNow(): Opener {
   const active = document.activeElement
-  if (!active || active === document.body)
-    return pressed && performance.now() - pressed.at < 1000 ? pressed.el : active
-  const button = active.closest('[role="menu"]')?.getAttribute('aria-labelledby')
-  return (button && document.getElementById(button)) || active
+  const el =
+    !active || active === document.body
+      ? pressed && performance.now() - pressed.at < 1000
+        ? pressed.el
+        : null
+      : (buttonOf(active.closest('[role="menu"]')) ?? active)
+  const sheet = el?.closest('[data-bottom-sheet]')
+  const before = sheet && openedBy.get(sheet)
+  return () => (el?.isConnected ? el : (before?.() ?? null))
+}
+
+/** The button a menu is named after. */
+export function buttonOf(menu: Element | null | undefined): HTMLElement | null {
+  const id = menu?.getAttribute('aria-labelledby')
+  return id ? document.getElementById(id) : null
+}
+
+/** Gives the focus back to `el` as a layer closes, unless something has it; the page stays put. */
+export function giveBack(el: Element | null | undefined): void {
+  if (el instanceof HTMLElement && isFocusFree(null)) el.focus({ preventScroll: true })
 }

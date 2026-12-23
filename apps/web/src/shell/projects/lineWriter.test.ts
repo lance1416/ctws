@@ -143,4 +143,22 @@ describe('a line’s writer', () => {
     other.writer.save()
     expect(other.saves[0]!.split(':')[0]).not.toBe(editors![0])
   })
+
+  it('would lose its words when their save failed or offline, not when one is on its way', async () => {
+    const t = setUp('Was')
+    const lost = () => [t.writer.wouldLose(false), t.writer.wouldLose(true)]
+    expect(lost()).toEqual([false, false])
+    // Opened, and nothing written yet.
+    t.write('Was')
+    expect(lost()).toEqual([false, false])
+    t.write('One')
+    expect(lost()).toEqual([false, true])
+    t.writer.save()
+    expect(lost()).toEqual([false, true])
+    await t.answer(false)
+    expect(lost()).toEqual([true, true])
+    t.writer.save()
+    await t.answer(true)
+    expect(lost()).toEqual([false, false])
+  })
 })

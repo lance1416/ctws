@@ -1,6 +1,16 @@
 import { api } from '@ctws/contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, call, create, everyPage, OutdatedPageError, outlives } from './api'
+import {
+  ApiError,
+  call,
+  create,
+  everyPage,
+  OutdatedPageError,
+  outlives,
+  problemText,
+  UNREACHABLE,
+} from './api'
+import { OFFLINE_WHY } from './online'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -143,7 +153,23 @@ describe('call', () => {
     )
     const failure = await call(api.auth.me).catch((e: unknown) => e)
     expect(failure).toBeInstanceOf(ApiError)
-    expect(failure).toMatchObject({ status: 502, message: 'HTTP 502' })
+    expect(failure).toMatchObject({ status: 502, message: UNREACHABLE })
+  })
+
+  it('says in words that the server cannot be reached, not the browser’s “Failed to fetch”', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const failure = await call(api.auth.me).catch((e: unknown) => e)
+    expect(problemText(failure)).toBe(UNREACHABLE)
+    vi.stubGlobal('navigator', { onLine: false })
+    expect(problemText(failure)).toBe(OFFLINE_WHY)
+  })
+
+  it('says the server’s own words for a 503 it answers itself', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(json({ title: 'Unavailable', detail: 'No storage.' }, 503)),
+    )
+    expect(problemText(await call(api.auth.me).catch((e: unknown) => e))).toBe('No storage.')
   })
 
   it('throws with the problem title when the response is a problem document', async () => {

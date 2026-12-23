@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { ApiError, call, OutdatedPageError, outlives } from '../../platform/http/api'
-import { useLeaving } from '../../platform/http/leaving'
+import { askBeforeGoing, useLeaving } from '../../platform/http/leaving'
 import { refusalText, retryOnce } from '../../platform/http/retry'
 import {
   type DraftState,
@@ -88,14 +88,10 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
   )
   // Words that would go with the page: the browser asks first.
   const unsaved = useSyncExternalStore(drafts.subscribe, () => drafts.hasUnsaved())
-  useEffect(() => {
-    if (!unsaved) return
-    const ask = (e: BeforeUnloadEvent) => {
-      if (drafts.wouldLose()) e.preventDefault()
-    }
-    window.addEventListener('beforeunload', ask)
-    return () => window.removeEventListener('beforeunload', ask)
-  }, [drafts, unsaved])
+  useEffect(
+    () => (unsaved ? askBeforeGoing(() => drafts.wouldLose()) : undefined),
+    [drafts, unsaved],
+  )
   const [lost, setLost] = useState(false)
   useEffect(() => {
     if (lost) return say.stand({ said: LOST, retry: null, close: () => setLost(false) })
