@@ -1,24 +1,28 @@
 import type { ResourceResponse } from '@ctws/contracts'
 import { useSortable } from '@dnd-kit/sortable'
+import { useState, type ReactNode } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ICON_BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { Grip } from '../../platform/ui/Grip'
 import {
   EditIcon,
+  LinkIcon,
   MoreIcon,
   OpenLinkIcon,
   PinIcon,
   RemoveIcon,
+  RetryIcon,
   UnpinIcon,
 } from '../../platform/ui/icons'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { followable, hostPath, rowName } from './api'
+import { cardOf, type Card } from './card'
 import { ResourceIcon } from './ResourceIcon'
 
 const NINE = 'Nine are pinned, one for each digit'
 
 /**
- * One resource: its service in a tile, its name, and where it points under it; a project's
+ * One resource: its card, or its service in a tile, its name, and where it points under it; a project's
  * pinned one shows its digit, an unpinned one offers Pin on hover. The grip and the "…" show on
  * hover or focus. The link itself takes the keys: Enter opens it, P pins it, Alt and an arrow
  * move it.
@@ -33,6 +37,7 @@ export function ResourceRow({
   onOpen,
   onPin,
   onEdit,
+  onRefresh,
   onDelete,
   onStep,
 }: {
@@ -49,6 +54,7 @@ export function ResourceRow({
   onOpen: () => void
   onPin: () => void
   onEdit: () => void
+  onRefresh: () => void
   onDelete: () => void
   onStep: (step: -1 | 1) => void
 }) {
@@ -168,6 +174,10 @@ export function ResourceRow({
               <EditIcon size={14} aria-hidden="true" className="text-muted" />
               Edit
             </DropdownMenu.Item>
+            <DropdownMenu.Item onSelect={onRefresh} className={MENU_ITEM}>
+              <RetryIcon size={14} aria-hidden="true" className="text-muted" />
+              Refresh preview
+            </DropdownMenu.Item>
             <DropdownMenu.Item
               onSelect={onDelete}
               className={MENU_ITEM.replace('text-ink', 'text-stop-t')}
@@ -182,8 +192,10 @@ export function ResourceRow({
   )
 }
 
-/** A resource as a row shows it: its service in a tile, its name, and where it points. */
+/** A resource as a row shows it: its card, or its service in a tile, its name, where it points. */
 function ResourceFace({ resource: r }: { resource: ResourceResponse }) {
+  const card = cardOf(r)
+  if (card) return <CardFace card={card} />
   return (
     <>
       <span className="grid size-7 shrink-0 place-items-center rounded-control bg-band">
@@ -194,6 +206,54 @@ function ResourceFace({ resource: r }: { resource: ResourceResponse }) {
         <span className="truncate text-meta text-muted">{hostPath(r.url)}</span>
       </span>
     </>
+  )
+}
+
+/**
+ * A link's card: the site's icon and name, the page's title on two lines at most, its picture at
+ * the end where the block is wide enough. A picture that does not load is as if there were none.
+ */
+function CardFace({ card }: { card: Card }) {
+  return (
+    <span data-card className="flex min-w-0 flex-1 items-start gap-3">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.75">
+        <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
+          <Picture
+            key={card.icon}
+            src={card.icon}
+            className="size-4 shrink-0 rounded-small object-contain outline-1 -outline-offset-1 outline-[light-dark(transparent,#ffffff33)]"
+            otherwise={
+              <span className="grid size-4 shrink-0 place-items-center">
+                <LinkIcon size={12} aria-hidden="true" />
+              </span>
+            }
+          />
+          <span className="truncate">{card.site}</span>
+        </span>
+        <span className="line-clamp-2 text-ui wrap-anywhere text-ink">{card.title}</span>
+      </span>
+      <Picture
+        key={card.picture}
+        src={card.picture}
+        className="h-16 w-28 shrink-0 rounded-control object-cover outline-1 -outline-offset-1 outline-line @max-[360px]:hidden"
+      />
+    </span>
+  )
+}
+
+function Picture({
+  src,
+  className,
+  otherwise = null,
+}: {
+  src: string | null
+  className: string
+  otherwise?: ReactNode
+}) {
+  const [failed, setFailed] = useState(false)
+  if (!src || failed) return otherwise
+  return (
+    <img src={src} alt="" draggable={false} onError={() => setFailed(true)} className={className} />
   )
 }
 
