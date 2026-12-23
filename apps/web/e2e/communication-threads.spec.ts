@@ -767,7 +767,11 @@ async function openAddressDialog(
   }
   const dialog = page.getByRole('dialog', { name: item })
   await expect(dialog).toBeVisible()
-  return { form: f, dialog }
+  // Behind the dialog the form is hidden from roles, so it is found by its own box from here.
+  const behind = page
+    .locator('[role="dialog"]')
+    .filter({ has: page.locator('input[aria-label="To"]') })
+  return { form: behind, dialog }
 }
 
 for (const [size, width] of [
