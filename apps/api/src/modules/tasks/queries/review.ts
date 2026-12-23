@@ -17,7 +17,7 @@ import { events } from '../../../shell/events'
 import { InvertedWindowError } from '../errors'
 import { localNow } from '../../../platform/db/time'
 import { visibleTasks } from './scope'
-import { standingEvents } from './standing'
+import { standingEvents, statusChanges } from './standing'
 
 type ReviewProject = ReviewResponse['projects'][number]
 
@@ -102,17 +102,19 @@ export async function listReview(
       coalesce((ev.payload ->> 'derived')::boolean, false) as derived,
       t.parent_id,
       pt.title as parent_title
-    from ${standingEvents(workspaceId)} ev
-    join bounds b on true
+    from ${statusChanges(
+      workspaceId,
+      sql`(ev.occurred_at >= (select t0 from bounds) and ev.occurred_at < (select t1 from bounds))`,
+    )} ev
     join tasks t on t.id = ev.object_id
     join projects p on p.id = t.project_id
     left join tasks pt on pt.id = t.parent_id
     where ${scoped(events, workspaceId, 'ev')}
       and ev.object_type = 'task'
-      and ev.type = 'status_changed'
+      and ev.period
       and ev.payload ->> 'to' in (${sqlValues(RECOUNTED)})
-      and ev.occurred_at >= b.t0
-      and ev.occurred_at < b.t1
+      -- What was started was started; finished and dropped are how the window left it.
+      and (ev.payload ->> 'to' = ${REVIEW_TRANSITIONS.started} or ev.is_last)
       and ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
     order by p.rank, p.id, ev.occurred_at desc, ev.id desc
   `)
@@ -140,7 +142,7 @@ export async function listReview(
       continue
     }
     const list = group[LIST_FOR[r.to_status]]
-    // Once per task per list; rows are newest first, so the latest is kept.
+    // Once per task per list; rows are newest first, so the latest start is kept.
     if (!list.some((e) => e.id === r.task_id))
       list.push({ id: r.task_id, title: r.title, at: r.at, parent })
   }
@@ -186,7 +188,7 @@ const weekRow = z.object({ week: calendarDate, finished: z.coerce.number().int()
  * Every week from the one the workspace's first change is in, or last week if that is later, to
  * this one, newest first, each by its Monday in the account's zone with how many leaves it
  * finished: the review's list of weeks, a week with nothing finished included. Counted as the
- * review counts, once per task in its week.
+ * review counts, by how each week left a task.
  */
 export async function listReviewWeeks(
   q: Queryable,
@@ -210,18 +212,21 @@ export async function listReviewWeeks(
       from first
     ),
     finished as (
-      select date_trunc('week', ev.occurred_at at time zone ${timezone}) as monday, ev.object_id
-      from ${standingEvents(workspaceId)} ev
+      select ev.period as monday, ev.object_id
+      from ${statusChanges(
+        workspaceId,
+        sql`date_trunc('week', ev.occurred_at at time zone ${timezone})`,
+      )} ev
       join tasks t on t.id = ev.object_id
       join projects p on p.id = t.project_id
       where ${scoped(events, workspaceId, 'ev')}
         and ev.object_type = 'task'
-        and ev.type = 'status_changed'
+        and ev.is_last
         and ev.payload ->> 'to' = 'done'
         and not coalesce((ev.payload ->> 'derived')::boolean, false)
         and ${visibleTasks(workspaceId, { task: 't', project: 'p' })}
     )
-    select w.monday::date as week, count(distinct f.object_id) as finished
+    select w.monday::date as week, count(f.object_id) as finished
     from weeks w
     left join finished f on f.monday = w.monday
     group by w.monday

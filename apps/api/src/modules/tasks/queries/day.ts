@@ -17,6 +17,7 @@ import { instant as sqlInstant } from '../../../platform/db/time'
 import { instantOf } from '../../../platform/zone'
 import { events } from '../../../shell/events'
 import { visibleTasks } from './scope'
+import { standingEvents } from './standing'
 
 const status = z.enum(TASK_STATUSES)
 
@@ -48,9 +49,9 @@ function across(changes: readonly Change[]) {
 }
 
 /**
- * One day of the account's, from the change log: each task once, by how the day left it. A parent
- * whose status its children decided is not a thing anybody did, save that one they closed heads
- * them.
+ * One day of the account's, from the change log as it stands: each task once, by how the day left
+ * it (`statusChanges` has the same rule for finished and dropped). A parent whose status its
+ * children decided is not a thing anybody did, save that one they closed heads them.
  */
 export async function listDay(
   q: Queryable,
@@ -75,7 +76,13 @@ export async function listDay(
           and later.type = 'status_changed' and later.occurred_at >= ${t1}
         order by later.occurred_at, later.id limit 1
       ), t.status) as status_then
-    from events ev
+    from ${standingEvents(
+      workspaceId,
+      sql`ev.object_id in (
+        select during.object_id from events during
+        where ${scoped(events, workspaceId, 'during')}
+          and during.occurred_at >= ${t0} and during.occurred_at < ${t1})`,
+    )} ev
     join tasks t on t.id = ev.object_id
     join projects p on p.id = t.project_id
     left join tasks pt on pt.id = t.parent_id
@@ -101,10 +108,13 @@ export async function listDay(
     const last = changes.at(-1)!
     const task = { id: last.task_id, title: last.title, at: last.at }
     const where = { projectId: last.project_id, projectName: last.project_name }
-    const statusAcross = across(changes.filter((c) => c.type === 'status_changed'))
+    const statuses = changes.filter((c) => c.type === 'status_changed')
+    const statusAcross = across(statuses)
+    // Finished or dropped is the day's last status change, whatever the day began with.
+    const left = statuses.at(-1)
     const stage = across(changes.filter((c) => c.type === 'stage_changed'))
 
-    if (statusAcross?.to === 'done') {
+    if (left?.to_value === 'done') {
       let group = report.projects.find((p) => p.projectId === where.projectId)
       if (!group) {
         group = { ...where, finished: [], closedParents: [] }
@@ -114,9 +124,10 @@ export async function listDay(
         last.parent_id && last.parent_title !== null
           ? { id: last.parent_id, title: last.parent_title }
           : null
-      ;(statusAcross.derived ? group.closedParents : group.finished).push({ ...task, parent })
-    } else if (statusAcross?.to === 'cancelled') {
-      if (!statusAcross.derived) report.dropped.push({ ...task, ...where })
+      const list = left.derived ? group.closedParents : group.finished
+      list.push({ ...task, at: left.at, parent })
+    } else if (left?.to_value === 'cancelled') {
+      if (!left.derived) report.dropped.push({ ...task, at: left.at, ...where })
     } else if (!closed(last.status_then)) {
       const made = statusAcross && !statusAcross.derived ? statusAcross : null
       if (!made && !stage) continue

@@ -86,6 +86,9 @@ async function finishAt(id: string, at: string) {
   })
   expect(res.statusCode).toBe(200)
   await ctx.db.execute(sql`update tasks set completed_at = ${at}::timestamptz where id = ${id}`)
+  await ctx.db.execute(sql`
+    update events set occurred_at = ${at}::timestamptz
+    where object_type = 'task' and object_id = ${id} and type = 'status_changed'`)
 }
 
 describe('GET /tasks/movement', () => {

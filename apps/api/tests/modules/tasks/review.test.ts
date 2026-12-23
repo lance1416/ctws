@@ -63,28 +63,6 @@ describe('the weekly review', () => {
     expect(project.dropped.map((t) => t.title)).toEqual(['再开一次会'])
   })
 
-  it('reports a task that was finished and then reopened, which Done cannot', async () => {
-    // Finishing something on Tuesday is work done, even if it came back on Thursday.
-    let now = new Date('2026-10-20T09:00:00Z')
-    const ctx = await appWithUser(undefined, { clock: () => now })
-    cleanups.push(ctx.stop)
-    const pid = await createProject(ctx, '改版')
-    const id = await createTask(ctx, pid, '写迁移')
-    await setStatus(ctx, id, 'done')
-    now = new Date('2026-10-22T09:00:00Z')
-    await setStatus(ctx, id, 'todo')
-
-    const body = await review(ctx)
-    expect(body.projects[0]!.finished.map((t) => t.title)).toEqual(['写迁移'])
-    // While the task itself is plainly not finished.
-    const task = await ctx.app.inject({
-      method: 'GET',
-      url: `/api/v1/tasks/${id}`,
-      headers: ctx.authed,
-    })
-    expect((task.json() as { status: string }).status).toBe('todo')
-  })
-
   it('leaves out a change that was taken back at once, in every list', async () => {
     let now = new Date('2026-10-20T09:00:00Z')
     const ctx = await appWithUser(undefined, { clock: () => now })
