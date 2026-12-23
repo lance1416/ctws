@@ -1,7 +1,6 @@
 import { dayNoteTitle } from '@ctws/core'
 import type { NoteResponse } from '@ctws/contracts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
 import { savingWords } from '../../../platform/notes/noteDrafts'
 import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
@@ -24,7 +23,7 @@ export function DayNote({ day }: { day: string }) {
   return (
     <Block kind="note" title={phone ? 'Notes' : title} className="max-lg:rounded-phone">
       {note.data !== undefined ? (
-        <Writer key={day} day={day} label={title} note={note.data} readAt={note.dataUpdatedAt} />
+        <Writer key={day} day={day} label={title} note={note.data} />
       ) : note.isError ? (
         <BlockFailed what="note" onRetry={() => void note.refetch()} />
       ) : (
@@ -34,18 +33,7 @@ export function DayNote({ day }: { day: string }) {
   )
 }
 
-function Writer({
-  day,
-  label,
-  note,
-  readAt,
-}: {
-  day: string
-  label: string
-  note: NoteResponse | null
-  /** When the note was last read, or written here. */
-  readAt: number
-}) {
+function Writer({ day, label, note }: { day: string; label: string; note: NoteResponse | null }) {
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
   const account = useMe().data?.id
@@ -63,16 +51,8 @@ function Writer({
         return kept ? { ...kept, body } : null
       }),
     saved: () => {},
+    read: () => qc.getQueryData(dayNoteQuery(day).queryKey),
   })
-  // Changed or emptied elsewhere (a mention renamed, another tab), and read again here. As last
-  // read, not as last drawn: a save may have landed between.
-  const sending = state.sending !== null
-  useEffect(() => {
-    const now = qc.getQueryData(dayNoteQuery(day).queryKey)
-    if (now) drafts.reread(draft, now)
-    else if (now === null) drafts.goneElsewhere(draft)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the note is read again, or a save ends.
-  }, [readAt, sending])
   const says = state.text.body === '' && !state.sending ? '' : savingWords(state)
   return (
     <div className="flex flex-col gap-1 px-3.5 pt-3 pb-2">

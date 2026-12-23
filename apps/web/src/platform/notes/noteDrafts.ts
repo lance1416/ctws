@@ -35,7 +35,14 @@ export type NoteHost<N extends Written = Written> = {
    * It has a name of its own to be written by, as a day's note its day, so a save sent twice is
    * still one thing. Null is none kept: blank, and not made.
    */
-  | { patch: (change: NoteChange, how: Send) => Promise<N | null> }
+  | {
+      patch: (change: NoteChange, how: Send) => Promise<N | null>
+      /**
+       * As last read, where null says that it was emptied elsewhere. Asked for as it is looked at:
+       * what the page drew may be from before a save that has landed since.
+       */
+      read?: () => N | null | undefined
+    }
 )
 
 export type DraftState = {
@@ -78,8 +85,10 @@ export type NoteDraft = {
   dismissed: boolean
   /** A name given elsewhere while a request was on its way. */
   rename: Written | null
-  /** Its text as read again while a request was on its way. */
+  /** Its text as read again, while it could not be taken: a request on its way, words unsaved. */
   read: Written | null
+  /** An IME is composing in it: nothing is put in under its hands. */
+  composing: boolean
   cancel: (() => void) | null
 }
 
@@ -207,6 +216,7 @@ export class NoteDrafts {
       dismissed: false,
       rename: null,
       read: null,
+      composing: false,
       cancel: null,
     }
   }
@@ -237,6 +247,7 @@ export class NoteDrafts {
   closed(d: NoteDraft): void {
     d.open = false
     d.dismissed = false
+    d.composing = false
     this.flush(d)
     this.#tell()
   }
@@ -257,7 +268,7 @@ export class NoteDrafts {
    */
   renamed(d: NoteDraft, note: Written): void {
     const { text, kept, sending } = d.state
-    if (sending) {
+    if (sending || d.composing) {
       d.rename = note
       return
     }
@@ -269,18 +280,37 @@ export class NoteDrafts {
   }
 
   /**
-   * Read again, and changed elsewhere since: its text is taken, once a request on its way has
-   * ended, unless one is being written here.
+   * Read again, and changed elsewhere since: its title and its text are taken, each unless it is
+   * being written here. What cannot be taken now waits: for a request on its way, for an IME, for
+   * the words here to be put back to what they were. Once those are saved it is old, and dropped.
    */
   reread(d: NoteDraft, note: Written): void {
-    if (d.state.sending) {
+    const { id, sending } = d.state
+    if (d.gone || note.updatedAt < d.updatedAt) return
+    // Deleted and made again elsewhere, it is another note, which these words are not in.
+    if (!('patch' in d.host) && id !== null && id !== note.id) return
+    const wait = () => {
       if (!d.read || d.read.updatedAt <= note.updatedAt) d.read = note
-      return
     }
-    if (d.gone || isUnsaved(d.state) || note.updatedAt < d.updatedAt) return
+    if (sending || d.composing) return wait()
+    const kept = d.state.kept ?? BLANK
+    const text = { ...d.state.text }
+    // Not made here yet, it is made there: words written here are not written over it.
+    if (!d.state.kept && isUnsaved(d.state)) return wait()
+    const now = { ...kept }
+    const theirs = { title: note.title ?? '', body: note.body }
+    if (text.title.trim() !== kept.title.trim()) wait()
+    else if (theirs.title.trim() !== kept.title.trim()) text.title = now.title = theirs.title
+    if (!sameBody(text, kept)) wait()
+    else if (!sameBody(theirs, kept)) text.body = now.body = theirs.body
     d.updatedAt = note.updatedAt
-    const text = { title: note.title ?? '', body: note.body }
-    if (!d.state.kept || !same(text, d.state.kept)) this.#set(d, { text, kept: text })
+    if (!d.state.kept || !same(now, kept)) this.#set(d, { id: note.id, text, kept: now })
+  }
+
+  /** An IME composes in it, or is done: what came from elsewhere meanwhile is taken then. */
+  composes(d: NoteDraft, composing: boolean): void {
+    d.composing = composing
+    if (!composing && !d.state.sending) this.#takeMissed(d)
   }
 
   /**
@@ -289,14 +319,16 @@ export class NoteDrafts {
    * again after.
    */
   goneElsewhere(d: NoteDraft): void {
-    if (d.gone || d.state.sending || !d.state.kept) return
+    if (d.gone || d.state.sending || d.composing || !d.state.kept) return
     const stays = isUnsaved(d.state)
     d.updatedAt = ''
+    d.read = null
     this.#set(d, { id: null, kept: null, ...(stays ? {} : { text: BLANK }) })
   }
 
   /** The request has ended: what came from elsewhere meanwhile is taken now. */
   #takeMissed(d: NoteDraft): void {
+    if (d.composing) return
     const { rename, read } = d
     d.rename = null
     d.read = null
@@ -433,6 +465,7 @@ export class NoteDrafts {
     d.maybeMade = false
     this.#drafts.delete(d)
     this.#set(d, { error: null })
+    this.#takeMissed(d)
   }
 
   /** The connection is back: what failed goes again. */

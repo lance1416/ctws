@@ -1162,3 +1162,59 @@ describe('a text read as gone, taken away elsewhere', () => {
     expect([d.state.text.body, savingWords(d.state)]).toEqual(['One', 'Saving…'])
   })
 })
+
+describe('a note changed elsewhere, read again here', () => {
+  it('is taken by its parts: the text comes in while the name is being written', async () => {
+    const { drafts, asked, open, wait } = setUp()
+    const d = open(noteOf(A, 'One', 'Prep'))
+    drafts.write(d, { title: 'Mine' })
+    drafts.reread(d, noteOf(A, 'Theirs', 'Prep', 30))
+    expect(d.state.text).toEqual({ title: 'Mine', body: 'Theirs' })
+    wait(SAVE_AFTER_MS)
+    expect(asked.map((a) => a.sent)).toEqual([{ title: 'Mine' }])
+  })
+
+  it('waits for the words here, and is taken when they are put back unsaved', () => {
+    const { drafts, asked, open, wait } = setUp()
+    const d = open(noteOf(A, 'One'))
+    drafts.write(d, { body: 'One!' })
+    drafts.reread(d, noteOf(A, 'Theirs', null, 30))
+    expect(d.state.text.body).toBe('One!')
+    drafts.write(d, { body: 'One' })
+    wait(SAVE_AFTER_MS)
+    expect([d.state.text.body, savingWords(d.state)]).toEqual(['Theirs', 'Saved'])
+    expect(asked).toEqual([])
+  })
+
+  it('waits for an IME, for what a save on its way had missed too', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, 'Oneni')
+    drafts.reread(d, noteOf(A, 'Theirs', null, 30))
+    drafts.composes(d, true)
+    await asked[0]!.answer()
+    expect(d.state.text.body).toBe('Oneni')
+    drafts.composes(d, false)
+    expect(d.state.text.body).toBe('Theirs')
+  })
+
+  it('made there before it is here, is the one written in; never over words of its own', () => {
+    const { drafts, asked, open, wait, type } = setUp()
+    const d = open(null, 'meeting@day')
+    drafts.reread(d, noteOf(A, 'Theirs', null, 30))
+    type(d, 'Theirs, and mine')
+    expect(asked.map((a) => a.id)).toEqual([A])
+    const other = open(null, 'meeting@other')
+    drafts.write(other, { body: 'Mine' })
+    drafts.reread(other, noteOf(B, 'Theirs', null, 30))
+    wait(SAVE_AFTER_MS)
+    expect(asked.at(-1)).toMatchObject({ id: null, sent: { body: 'Mine' } })
+  })
+
+  it('made again under another id is another note', () => {
+    const { drafts, open } = setUp()
+    const d = open(noteOf(A, 'One'))
+    drafts.reread(d, noteOf(B, 'Theirs', null, 30))
+    expect(d.state).toMatchObject({ id: A, text: { body: 'One' } })
+  })
+})

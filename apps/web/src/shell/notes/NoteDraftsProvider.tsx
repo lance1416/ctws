@@ -118,7 +118,38 @@ export function useNoteDrafts(): NoteDrafts {
   return drafts
 }
 
-/** The note an editor writes: its draft and what it holds now, for as long as the editor shows. */
+/** After a composition ends, until the editor has read its last letters. */
+const COMPOSED_AFTER_MS = 100
+
+/** Whether an IME composes anywhere on the page. */
+function useComposingNow(): boolean {
+  const [composing, setComposing] = useState(false)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const start = () => {
+      clearTimeout(timer)
+      setComposing(true)
+    }
+    const end = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => setComposing(false), COMPOSED_AFTER_MS)
+    }
+    document.addEventListener('compositionstart', start)
+    document.addEventListener('compositionend', end)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('compositionstart', start)
+      document.removeEventListener('compositionend', end)
+    }
+  }, [])
+  return composing
+}
+
+/**
+ * The note an editor writes: its draft and what it holds now, for as long as the editor shows.
+ * Read again and changed elsewhere (another tab or device, a mention renamed), it is taken in
+ * here, but never over words not yet saved.
+ */
 export function useNoteDraft<N extends Written>(
   note: N | null,
   key: string,
@@ -136,6 +167,17 @@ export function useNoteDraft<N extends Written>(
     drafts.opened(draft)
     return () => drafts.closed(draft)
   }, [drafts, draft])
+  const composing = useComposingNow()
+  useEffect(() => drafts.composes(draft, composing), [drafts, draft, composing])
+  const read = 'patch' in host ? host.read : undefined
+  // A save on its way may have made what was read as gone: looked at again as it ends.
+  const sending = read !== undefined && state.sending !== null
+  useEffect(() => {
+    const now = read ? read() : note
+    if (now) drafts.reread(draft, now)
+    else if (read && now === null) drafts.goneElsewhere(draft)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the note is read again only.
+  }, [draft, note?.id, note?.title, note?.body, note?.updatedAt, sending, composing])
   return [draft, state]
 }
 
