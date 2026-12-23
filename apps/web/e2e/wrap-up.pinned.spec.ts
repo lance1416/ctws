@@ -364,6 +364,7 @@ test('the note of the day is found again from the calendar and the notes', async
   await page.goto('/notes')
   await expect(page.getByRole('main')).toBeVisible()
   await expect(page.getByText(NOTE)).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Days' })).toHaveCount(0)
 
   await page.goto(PAGE)
   await field.click()
@@ -383,7 +384,7 @@ test('the note of the day is found again from the calendar and the notes', async
   const row = page
     .getByRole('navigation', { name: 'Notes' })
     .getByRole('region', { name: 'Days' })
-    .getByRole('link', { name: NOTE })
+    .getByRole('link', { name: 'Thu, Oct 22' })
   await row.click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Thursday, October 22')
   await expect(field).toContainText('Good day for the redesign.')
@@ -492,7 +493,10 @@ test('a day note of another year is called with its year', async ({ page }) => {
     .getByRole('navigation', { name: 'Notes' })
     .getByRole('region', { name: 'Days' })
     .getByRole('link')
-  await expect(days).toHaveText(['Notes on Wednesday, October 21', LAST_YEAR])
+  await expect(days).toHaveText(['Wed, Oct 21', 'Wed, Oct 22, 2025'])
+  const last = days.last().getByText('Wed, Oct 22, 2025')
+  await expect(last).toHaveAttribute('title', LAST_YEAR)
+  expect(await cut(last)).toBe(false)
   await expect(page.getByRole('main')).toContainText(LAST_YEAR)
   await days.filter({ hasText: '2025' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -508,21 +512,35 @@ test('a day note of another year is called with its year', async ({ page }) => {
   await expect(rows).toHaveText([LAST_YEAR])
 })
 
+const HOUR = 3_600_000
+
+/**
+ * Both clocks put at `from`, the browser's and the one the server says with the account, and what
+ * moves them on together: with one alone, the next read of the account would take the page back.
+ */
+async function clocksFrom(page: Page, from: string): Promise<(ms: number) => Promise<void>> {
+  let now = Date.parse(from)
+  await page.route('**/api/v1/auth/me', async (r) => {
+    const res = await r.fetch()
+    const me = (await res.json()) as object
+    await r.fulfill({ response: res, json: { ...me, now: new Date(now).toISOString() } })
+  })
+  await page.clock.install({ time: new Date(now) })
+  return async (ms) => {
+    now += ms
+    await page.clock.fastForward(ms)
+  }
+}
+
+const noteOf = async (page: Page, day: string) =>
+  ((await (await page.request.get(`/api/v1/notes/days/${day}`)).json()) as { note: unknown }).note
+
 test('open past midnight, it is still the day that was opened, and its words go there', async ({
   page,
 }) => {
   await registerFreshUser(page, '/')
   await theDay(page)
-  // The server's clock and the browser's go on together, or the next read of the account would
-  // take the page back to the day before.
-  let ahead = 0
-  await page.route('**/api/v1/auth/me', async (r) => {
-    const res = await r.fetch()
-    const me = (await res.json()) as { now: string }
-    const now = new Date(Date.parse(me.now) + ahead).toISOString()
-    await r.fulfill({ response: res, json: { ...me, now } })
-  })
-  await page.clock.install({ time: new Date('2026-10-22T00:30:00Z') })
+  const later = await clocksFrom(page, '2026-10-22T00:30:00Z')
   await page.goto(PAGE)
   const field = page.getByRole('textbox', { name: NOTE })
   await field.click()
@@ -530,8 +548,7 @@ test('open past midnight, it is still the day that was opened, and its words go 
   await page.clock.runFor(5_000)
   await expect(block(page, NOTE)).toContainText('Saved')
 
-  ahead = 23 * 3_600_000
-  await page.clock.fastForward(ahead)
+  await later(23 * HOUR)
   // The day has turned: the page no longer speaks of today, and names the day it is.
   await expect(page.getByRole('main')).not.toContainText(/\d\d:\d\d/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Thursday, October 22')
@@ -542,16 +559,44 @@ test('open past midnight, it is still the day that was opened, and its words go 
   await page.keyboard.press('ControlOrMeta+End')
   await page.keyboard.type(' After it.')
   await page.clock.runFor(5_000)
-  const noteOf = async (day: string) =>
-    ((await (await page.request.get(`/api/v1/notes/days/${day}`)).json()) as { note: unknown }).note
   await expect
-    .poll(() => noteOf('2026-10-22'))
+    .poll(() => noteOf(page, '2026-10-22'))
     .toMatchObject({ body: 'Before midnight. After it.' })
-  expect(await noteOf('2026-10-23')).toBeNull()
+  expect(await noteOf(page, '2026-10-23')).toBeNull()
 
   // Opened anew, it is the new day's.
   await page.goto('/today')
   await page.getByRole('main').getByRole('link', { name: 'Wrap up the day' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Friday, October 23')
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+test('open past the last midnight of a year, the day gets its year and keeps the words', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  const later = await clocksFrom(page, '2026-12-31T23:30:00Z')
+  await page.goto(PAGE)
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText('Wrap up Thursday, December 31')
+  await page.getByRole('textbox', { name: 'Notes on Thursday, December 31' }).click()
+  await page.keyboard.type('The old year')
+
+  await later(HOUR)
+  await expect(heading).toHaveText('Wrap up Thursday, December 31, 2026')
+  const field = page.getByRole('textbox', { name: 'Notes on Thursday, December 31, 2026' })
+  // The same field, still being written in.
+  await expect(field).toBeFocused()
+  await page.keyboard.type(', and the new.')
+  await page.clock.runFor(5_000)
+  await expect
+    .poll(() => noteOf(page, '2026-12-31'))
+    .toMatchObject({ body: 'The old year, and the new.' })
+  expect(await noteOf(page, '2027-01-01')).toBeNull()
+
+  await page.goto('/notes')
+  await expect(
+    page.getByRole('navigation', { name: 'Notes' }).getByRole('region', { name: 'Days' }),
+  ).toContainText('Thu, Dec 31, 2026')
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })

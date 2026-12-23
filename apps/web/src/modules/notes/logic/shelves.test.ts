@@ -101,6 +101,8 @@ describe('the notes sidebar’s places', () => {
     const s = shelvesOf([...days, note('Loose')], [], TODAY)
     expect(s.days.map((n) => n.day)).toEqual(['2026-10-22', '2026-10-21'])
     expect(s.loose.map((n) => n.title)).toEqual(['Loose'])
-    expect(shelvesOf(days, [], TODAY, 'october 21').days.map((n) => n.day)).toEqual(['2026-10-21'])
+    // By its whole name, or the short one of its row.
+    for (const words of ['october 21', 'Wed, Oct 21'])
+      expect(shelvesOf(days, [], TODAY, words).days.map((n) => n.day)).toEqual(['2026-10-21'])
   })
 })

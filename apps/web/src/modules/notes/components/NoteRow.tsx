@@ -5,15 +5,18 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
+import { weekdayDay } from '../../../platform/time/dates'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { KIND_ICON, MoreIcon, WrapUpIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
+import { useAccountToday } from '../../../shell/auth'
 import { useDestroy } from '../../../shell/detail'
 import { useNoteDrafts } from '../../../shell/notes'
 import { deleteNote, noteKeys, notesQuery, patchNote } from '../api'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { NOTES_ID } from '../logic/id'
+import type { DayNote } from '../logic/shelves'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 import { downloadNote, MoveToFolder } from './NoteMenu'
 import { RowNameField } from './RowNameField'
@@ -161,15 +164,16 @@ export function NoteRow({
   )
 }
 
-/** A day's note in the sidebar: it opens on that day's wrap-up, and has no menu and no drag. */
-export function DayRow({ note }: { note: NoteResponse }) {
+/** A day's note in the sidebar, by its day alone, short enough to show its year: it opens on that day's wrap-up, and has no menu and no drag. */
+export function DayRow({ note }: { note: DayNote }) {
   const noteTitle = useNoteTitle()
+  const today = useAccountToday()
   return (
     <li data-note-row={note.id}>
       <NavLink to={`/${NOTES_ID}/${note.id}`} className={NOTE_ROW}>
         <WrapUpIcon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT.note}`} />
         <span title={noteTitle(note)} className="truncate">
-          {noteTitle(note)}
+          {weekdayDay(note.day, today)}
         </span>
       </NavLink>
     </li>
