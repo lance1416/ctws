@@ -1,5 +1,5 @@
 import { idFrom, noteId, type NoteId } from '@ctws/contracts'
-import { carry, linesAt, type OwnPart, textBefore, withPart } from '@ctws/core'
+import { carryFrom, linesAt, type OwnPart, partIn, textBefore, withPart } from '@ctws/core'
 import { expect, it } from 'vitest'
 import { newUuid } from '../http/saveEditor'
 import { type NoteDraft, NoteDrafts, type NoteHost, type Send } from './noteDrafts'
@@ -24,6 +24,8 @@ type Asked = {
   how: Send
   outcome: Note | null | Error | undefined
   answered: boolean
+  /** Sent to a server that has since restarted: it is never carried out. */
+  died?: boolean
   resolve: (note: never) => void
   reject: (error: Error) => void
 }
@@ -49,15 +51,26 @@ function server(kind: Kind) {
   let note: Note | null =
     kind === 'note' ? { id: MADE, title: null, body: 'z1\nz2', updatedAt: iso() } : null
   let isWrittenOn = false
+  /** Whether the note is as the first write that made it left it. */
+  let isUntouched = false
   const put = (id: NoteId, body: string) => {
+    isUntouched = false
     const isGone = kind === 'day' && body.trim() === ''
     if (isGone) gone = id
     note = isGone ? null : { id, title: null, body, updatedAt: iso() }
     if (isGone) parts.clear()
   }
+  /** What a first write put in the note, where that is not remembered. */
+  const recovered = (there: Note, id: NoteId, body: string, how: Send): OwnPart | null => {
+    const made = there.id === id
+    if (made && isUntouched) return { words: there.body, made }
+    const sent = (how.from ?? []).map((f) => textBefore(body, f))
+    const words = partIn(there.body, sent, body, made)
+    return words === null ? null : { words, made }
+  }
   const written = ({ first, creates, body = '', how }: Asked, last: number | undefined) => {
     if (first && note) {
-      const part = parts.get(first) ?? null
+      const part = parts.get(first) ?? recovered(note, first, body, how)
       const next = withPart(note.body, body, part)
       if (next === null) return
       if (part && !part.made && linesAt(note.body, part.words) < 0) isWrittenOn = true
@@ -66,15 +79,19 @@ function server(kind: Kind) {
     } else if (first && body.trim() !== '') {
       parts.set(first, { words: body, made: true })
       put(first === gone ? idFrom(noteId, newUuid()) : first, body)
+      isUntouched = true
     } else if (creates) throw GONE
     else if (note && !first) {
-      const from = how.from ?? []
-      const was = from.find((f) => f.save === last) ?? from.find((f) => f.save === null)
-      put(note.id, was ? carry(note.body, textBefore(body, was), body) : body)
+      put(note.id, carryFrom(note.body, body, how.from, last))
     }
   }
   return {
     note: () => note,
+    /** Restarted: nothing is remembered. */
+    forget() {
+      lasts.clear()
+      parts.clear()
+    },
     /**
      * Whether a first write came again when others had written on its own lines: they are not to be
      * told from theirs then, and it is put in once more, rather than lost.
@@ -163,16 +180,20 @@ function type(x: Page, next: () => number) {
   }
 }
 
+type Ways = { alone?: boolean; forgets?: boolean }
+
 /** One run: what went wrong in it, or null, and all that was done. */
-async function run(seed: number): Promise<{ wrong: string | null; log: string[] }> {
+async function run(
+  seed: number,
+  { alone, forgets }: Ways = {},
+): Promise<{ wrong: string | null; log: string[] }> {
   const next = dice(seed * 7919)
   const kind = (['day', 'meeting', 'note'] as const)[Math.floor(next() * 3)]!
   const composes = next() < 0.3
   const wire: Asked[] = []
   const at = server(kind)
-  const pages = (next() < 0.4 ? ['a', 'b', 'c'] : ['a', 'b']).map((n) =>
-    page(n, kind, at.note(), wire),
-  )
+  const names = next() < 0.4 ? ['a', 'b', 'c'] : ['a', 'b']
+  const pages = names.slice(0, alone ? 1 : undefined).map((n) => page(n, kind, at.note(), wire))
   const log: string[] = [kind]
   const say = (x: Page, what: string) => log.push(`${x.name} ${what}: ${JSON.stringify(x.text())}`)
   const answer = async (q: Asked, isLost: boolean) => {
@@ -188,6 +209,11 @@ async function run(seed: number): Promise<{ wrong: string | null; log: string[] 
     const k = next()
     const open = wire.filter((q) => !q.answered)
     const there = at.note()
+    if (forgets && next() < 0.06) {
+      at.forget()
+      for (const q of open) q.died ||= q.outcome === undefined
+      log.push('the server restarts')
+    }
     if (k < 0.28) {
       type(x, next)
       say(x, 'writes')
@@ -206,7 +232,7 @@ async function run(seed: number): Promise<{ wrong: string | null; log: string[] 
       say(x, 'reads')
     } else if (open.length > 0) {
       const q = open[Math.floor(next() * open.length)]!
-      if (q.outcome === undefined && next() < 0.85) {
+      if (q.outcome === undefined && !q.died && next() < 0.85) {
         at.land(q)
         log.push(`${JSON.stringify(q.body)} lands: ${JSON.stringify(at.note()?.body)}`)
         if (next() < 0.4) continue
@@ -221,7 +247,7 @@ async function run(seed: number): Promise<{ wrong: string | null; log: string[] 
   const isBusy = () => wire.some((q) => !q.answered) || pages.some((x) => x.drafts.hasUnsaved())
   for (let i = 0; i < 40 && isBusy(); i++) {
     for (const q of wire.filter((w) => !w.answered)) {
-      if (q.outcome === undefined) at.land(q)
+      if (q.outcome === undefined && !q.died) at.land(q)
       await answer(q, false)
     }
     for (const x of pages) x.wait(15_000)
@@ -254,5 +280,22 @@ it('pages writing in one note lose no word, double none, and end with one text',
   for (let seed = 1; seed <= 3000; seed++) {
     const { wrong, log } = await run(seed)
     expect(wrong, `seed ${seed}\n${log.join('\n')}`).toBeNull()
+  }
+}, 60_000)
+
+it('a page writing alone gets back nothing it deleted, though the server forgets', async () => {
+  for (let seed = 1; seed <= 3000; seed++) {
+    const { wrong, log } = await run(seed, { alone: true, forgets: true })
+    expect(wrong, `seed ${seed}\n${log.join('\n')}`).toBeNull()
+  }
+}, 60_000)
+
+it('pages writing in one note lose no word, though the server forgets', async () => {
+  for (let seed = 1; seed <= 3000; seed++) {
+    const { wrong, log } = await run(seed, { forgets: true })
+    // Which of another's words and its own a page had put there is then at times not to be told:
+    // they may then be doubled or come back, and none are lost.
+    const isBad = wrong !== null && wrong !== 'a word twice' && wrong !== 'a deleted word back'
+    expect(isBad ? wrong : null, `seed ${seed}\n${log.join('\n')}`).toBeNull()
   }
 }, 60_000)

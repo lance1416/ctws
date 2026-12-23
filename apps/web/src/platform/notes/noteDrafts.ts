@@ -41,7 +41,10 @@ export type NoteHost<N extends Written = Written> = {
   saved(written: N): void
 } & (
   | {
-      create: (first: { id: NoteId; title: string | null; body: string }, how: Send) => Promise<N>
+      create: (
+        first: { id: NoteId; title: string | null; body: string; from?: WrittenFrom },
+        how: Send,
+      ) => Promise<N>
     }
   /**
    * It has a name of its own to be written by, as a day's note its day, so a save sent twice is
@@ -471,11 +474,19 @@ export class NoteDrafts {
       keepalive,
       signal: abort.signal,
       save: `${d.editor}:${n}`,
-      ...(id === null || change.body === undefined ? {} : { from: writtenFrom(d) }),
+      // A first write tells of those before it only where one got no answer: it may have landed.
+      ...(change.body === undefined || (id === null && d.unclear.length === 0)
+        ? {}
+        : { from: writtenFrom(d) }),
     }
     let note: Written | null
     try {
-      const first = { id: d.newId, title: text.title.trim() || null, body: text.body }
+      const first = {
+        id: d.newId,
+        title: text.title.trim() || null,
+        body: text.body,
+        ...(how.from && { from: how.from }),
+      }
       if ('patch' in host)
         note = await host.patch(change, id === null ? { ...how, first: d.newId } : how)
       else
@@ -605,7 +616,7 @@ export class NoteDrafts {
         // A first write says all it has, whatever was sent before it.
         const made = id !== null && ('patch' in d.host || kept)
         const change = made ? changeTo(text, kept ?? BLANK, ...had) : text
-        const whole = made ? { ...change, from: writtenFrom(d) } : change
+        const whole = made || d.unclear.length > 0 ? { ...change, from: writtenFrom(d) } : change
         if (overBy(d.state) > 0 || !this.#io.outlives([...latest, whole])) continue
         latest.push(whole)
         sending.callBack()
@@ -716,7 +727,9 @@ export class NoteDrafts {
 
   /** The server may have it: no answer said so, or that it does not. */
   #doubt(d: NoteDraft, text: NoteText, n: number): void {
-    d.unclear = [...d.unclear.filter((u) => u.n !== n), { text, n }].slice(-MOST_UNCLEAR)
+    const all = [...d.unclear.filter((u) => u.n !== n), { text, n }]
+    // The first with no answer stays: it may be the only one that landed.
+    d.unclear = all.length > MOST_UNCLEAR ? [all[0]!, ...all.slice(1 - MOST_UNCLEAR)] : all
   }
 
   #set(d: NoteDraft, next: Partial<DraftState>): void {

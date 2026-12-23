@@ -1420,7 +1420,8 @@ export const api = {
         'Write a note, on its own or hung on a thing: 201 for a new one, 200 for one that was ' +
         'there: the one of this id, or, for a create with an `id`, the one a meeting occurrence ' +
         'has. The words are added under what it says, once; sent again with the same id, they ' +
-        'take the place of those that id put there, and nothing else is changed. The answer is ' +
+        'take the place of those that id put there, and nothing else is changed. `from` tells ' +
+        'what was sent with no answer, in case the server no longer remembers it. The answer is ' +
         'the note as it is then. With no `id`, as pages of an earlier version send it, a meeting ' +
         'occurrence gets a second note.',
       body: createNoteBody,

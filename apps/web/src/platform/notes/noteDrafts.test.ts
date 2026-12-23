@@ -37,6 +37,8 @@ type Asked = {
   keepalive: boolean
   /** Which editor sent it, and its number there. */
   save: string | undefined
+  /** What it says its body was written from. */
+  from: Send['from']
   /** Called back by the page before it was answered. */
   isAborted: () => boolean
   /** Lets the server answer: with the note, one of its own saying, or with a failure. */
@@ -56,13 +58,14 @@ function setUp() {
   const kept = new Map<string, NoteResponse>()
   const ask = (id: typeof A | null, sent: Asked['sent'], how: Send) =>
     new Promise<NoteResponse>((resolve, reject) => {
-      const { keepalive, signal, account, save } = how
+      const { keepalive, signal, account, save, from } = how
       asked.push({
         id,
         sent,
         keepalive,
         account,
         save,
+        from,
         isAborted: () => signal.aborted,
         answer: async (outcome) => {
           if (outcome instanceof Error) reject(outcome)
@@ -853,6 +856,31 @@ describe('a page going', () => {
       'One two three',
       'Saved',
     ])
+  })
+})
+
+describe('saves with no answer', () => {
+  const told = (a: Asked) => a.from?.map((f) => f.save)
+
+  it('are told of, the first of them among the latest when there are too many', async () => {
+    const { asked, open, type } = setUp()
+    const d = open(noteOf(A, 'start'))
+    for (let n = 1; n <= 30; n++) {
+      type(d, `start ${n}`)
+      await asked[n - 1]!.answer(DOWN)
+    }
+    // The text last read, the first save and the latest 18.
+    expect(told(asked[29]!)).toEqual([null, 1, ...Array.from({ length: 18 }, (_, i) => i + 12)])
+  })
+
+  it('are told of by a first write too, and none by the first of all', async () => {
+    const { asked, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    await asked[0]!.answer(DOWN)
+    type(d, 'On')
+    expect(asked.map(told)).toEqual([undefined, [null, 1]])
+    expect((asked[1]!.sent as { from?: unknown }).from).toEqual(asked[1]!.from)
   })
 })
 

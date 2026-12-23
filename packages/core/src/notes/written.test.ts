@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { carry, linesAt, textBefore, textChange, withPart } from './written'
+import { carry, carryFrom, linesAt, textBefore, textChange, withPart } from './written'
 it.each([
   ['Theirs\n\nMine', 'Theirs', 'Theirs THEIRS', 'Theirs THEIRS\n\nMine'],
   ['Theirs THEIRS\n\nMine', 'Theirs\n\nMine', 'Theirs\n\nMine MINE', 'Theirs THEIRS\n\nMine MINE'],
@@ -276,4 +276,58 @@ it('puts changes to different lines where each writer had them', () => {
   }
   wrong.sort((a, b) => JSON.stringify(a).length - JSON.stringify(b).length)
   expect([wrong.length, wrong.slice(0, 5)]).toEqual([0, []])
+})
+
+// The server has forgotten which save it wrote last: what was sent tells what it may have.
+const told = (known: string, sent: string[], body: string) => [
+  { save: null, ...textChange(known, body) },
+  ...sent.map((text, i) => ({ save: i + 1, ...textChange(text, body) })),
+]
+
+it.each([
+  ['the save that landed', 's\nwrong words\nother', 's', ['s\nwrong words'], 's', 's\nother'],
+  ['the text last read, where none did', 's\nother', 's', ['s\nwrong words'], 's', 's\nother'],
+  ['an older text, where the one stored is not told', 's a', 's', ['s a b'], 's a b c', 's a b c'],
+  [
+    'a line break too',
+    'Helo\nthere\nother',
+    'Helo there',
+    ['Helo\nthere'],
+    'Helo there',
+    'Helo there\nother',
+  ],
+])('is written from %s', (_, theirs, known, sent, body, want) => {
+  expect(carryFrom(theirs, body, told(known, sent, body))).toBe(want)
+})
+
+it('takes no word away, whichever of the texts sent is stored', () => {
+  const lost: unknown[] = []
+  for (let run = 1; run <= 4000; run++) {
+    const rnd = dice(run)
+    let made = 0
+    const add = (text: string, who: string) => {
+      const words = text.split(/(?<=[ \n])/)
+      const at = rnd(words.length + 1)
+      const word = `${who}${made++}`
+      words.splice(at, 0, at === words.length ? `${rnd(2) ? ' ' : '\n'}${word}` : `${word} `)
+      return words.join('')
+    }
+    const known = 'k0 k1\nk2'
+    const sent: string[] = []
+    let text = known
+    for (let i = 1 + rnd(4); i > 0; i--) {
+      text = rnd(4) ? add(text, 'w') : text.replace(/w\d+[ \n]?/, '')
+      sent.push(text)
+    }
+    const landed = rnd(sent.length + 1)
+    let theirs = landed === sent.length ? known : sent[landed]!
+    for (let i = rnd(3); i > 0; i--) theirs = add(theirs, 'o')
+    const body = rnd(2) ? add(text, 'w') : text.replace(/w\d+[ \n]?/, '')
+    // At times the one stored is no longer told.
+    const tells = rnd(5) ? sent : sent.filter((_, i) => i !== landed)
+    const got: string[] = carryFrom(theirs, body, told(known, tells, body)).match(/[kwo]\d+/g) ?? []
+    const wanted = [...(body.match(/w\d+/g) ?? []), ...(theirs.match(/o\d+/g) ?? [])]
+    if (wanted.some((w) => !got.includes(w))) lost.push({ known, sent, tells, theirs, body })
+  }
+  expect([lost.length, lost.slice(0, 3)]).toEqual([0, []])
 })
