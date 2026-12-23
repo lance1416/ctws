@@ -819,7 +819,7 @@ export const api = {
       path: '/tasks',
       summary:
         'Backlog leaves nothing has happened to in eight weeks, and not kept in them ' +
-        '(view=untouched): the first ten, and how many there are.',
+        '(view=untouched): the first ten, or all with all=true, and how many there are.',
       query: untouchedQuery,
       ok: 200,
       response: untouchedResponse,

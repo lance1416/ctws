@@ -183,5 +183,9 @@ describe('Untouched', () => {
     const res = (await call(ctx, 'GET', '/tasks?view=untouched')).json()
     expect(res.total).toBe(12)
     expect(res.tasks.map((t: { id: string }) => t.id)).toEqual(made.slice(0, 10))
+    // "N more" opened: every one of them.
+    const all = (await call(ctx, 'GET', '/tasks?view=untouched&all=true')).json()
+    expect(all.total).toBe(12)
+    expect(all.tasks.map((t: { id: string }) => t.id)).toEqual(made)
   })
 })

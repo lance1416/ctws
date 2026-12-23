@@ -72,7 +72,10 @@ export const resourceResponse = z.object({
   /** The order among its owner's resources. */
   rank: z.string(),
   pinnedRank: z.number().int().nullable(),
-  /** The card the page describes; its pictures are read at `/files/:id`. */
+  /**
+   * The card the page describes; its pictures are read at `/files/:id`. While one is fetched
+   * again (`pending`), the card read before stays; a new address has none until it is read.
+   */
   preview: z
     .object({
       title: z.string().nullable(),

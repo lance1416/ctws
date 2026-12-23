@@ -76,9 +76,15 @@ const untouchedRow = taskRow.extend({ total: z.coerce.number().int() })
 /**
  * The review's "Untouched": backlog leaves in live projects with nothing in their log for eight
  * weeks (or made that long ago with nothing since), and not kept in that time. The longest
- * untouched first, the first few listed and the rest counted: dropping one stays a decision.
+ * untouched first, the first few listed unless all are asked for, and the rest counted: dropping
+ * one stays a decision.
  */
-export async function listUntouched(q: Queryable, workspaceId: WorkspaceId, now: Date) {
+export async function listUntouched(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  now: Date,
+  all = false,
+) {
   const since = new Date(now.getTime() - UNTOUCHED_WEEKS * 7 * 86_400_000)
   const result = await q.execute(sql`
     select ${TASK_COLUMNS}, p.name as "projectName", null as "parentTitle",
@@ -96,7 +102,7 @@ export async function listUntouched(q: Queryable, workspaceId: WorkspaceId, now:
       and touched.last_at < ${sqlInstant(since)}
       and (t.kept_at is null or t.kept_at < ${sqlInstant(since)})
     order by touched.last_at, t.id
-    limit ${UNTOUCHED_LISTED}
+    ${all ? sql`` : sql`limit ${UNTOUCHED_LISTED}`}
   `)
   const rows = rowsOf(result, untouchedRow)
   return { rows, total: rows[0]?.total ?? 0 }

@@ -4,7 +4,7 @@ import {
   type ResourceId,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { asc, eq, or } from 'drizzle-orm'
+import { asc, eq, or, sql } from 'drizzle-orm'
 import type { Db } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { iconFrom, pictureFrom } from '../../platform/images'
@@ -148,11 +148,18 @@ export async function previewPending(
 
 /**
  * A picture asked for and missing from the store: the resources that showed it go back to
- * waiting, so the card is fetched again; until then the page shows the plain link.
+ * waiting, so the card is fetched again; until then their cards go without it.
  */
-export async function refetchFor(db: Db, file: FileId): Promise<void> {
-  await db
-    .update(resources)
-    .set({ previewState: 'pending' })
-    .where(or(eq(resources.iconId, file), eq(resources.imageId, file)))
+export async function refetchFor(db: Db, file: FileId, now: Date): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(resources)
+      .set({
+        previewState: 'pending',
+        iconId: sql`nullif(${resources.iconId}, ${file}::uuid)`,
+        imageId: sql`nullif(${resources.imageId}, ${file}::uuid)`,
+      })
+      .where(or(eq(resources.iconId, file), eq(resources.imageId, file)))
+    await letGo(tx, now, [file])
+  })
 }

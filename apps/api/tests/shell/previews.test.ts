@@ -251,7 +251,11 @@ describe('when the address changes, or the card is asked for again', () => {
       url: `/api/v1/resources/${made.id}/refresh-preview`,
       headers: ctx.authed,
     })
-    expect(res.json()).toMatchObject({ previewState: 'pending' })
+    // The card stays as it was while the new one is read.
+    expect(res.json()).toMatchObject({
+      previewState: 'pending',
+      preview: { title: 'Atlas design notes', iconId: expect.any(String) },
+    })
     expect(await settled(ctx, projectId)).toMatchObject({ previewState: 'done' })
   })
 })
@@ -271,7 +275,11 @@ describe('a picture lost from the store', () => {
       headers: ctx.authed,
     })
     expect(lost.statusCode).toBe(404)
-    expect((await listed(ctx, projectId))[0]).toMatchObject({ previewState: 'pending' })
+    // The rest of the card is still shown; the lost picture is not asked for again.
+    expect((await listed(ctx, projectId))[0]).toMatchObject({
+      previewState: 'pending',
+      preview: { title: 'Atlas design notes', iconId: null, imageId: card.preview.imageId },
+    })
     await previewPending(ctx.db, store, previews, () => new Date())
     expect(await settled(ctx, projectId)).toMatchObject({ previewState: 'done' })
   })

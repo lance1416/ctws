@@ -21,6 +21,18 @@ import { type Resource, resources } from './tables'
 /** The thing a resource hangs on. */
 export type Owner = { type: ObjectType; id: string }
 
+/** A card read before stays while it is fetched again; a new address has none until then. */
+function cardOf(r: Resource): ResourceResponse['preview'] {
+  const card = {
+    title: r.previewTitle,
+    siteName: r.previewSite,
+    iconId: r.iconId,
+    imageId: r.imageId,
+  }
+  if (r.previewState === 'done') return card
+  return r.previewState === 'pending' && Object.values(card).some(Boolean) ? card : null
+}
+
 export const toResourceResponse = (r: Resource): ResourceResponse => ({
   id: r.id,
   owner: { type: r.ownerType, id: r.ownerId },
@@ -28,10 +40,7 @@ export const toResourceResponse = (r: Resource): ResourceResponse => ({
   name: r.name,
   rank: r.rank,
   pinnedRank: r.pinnedRank,
-  preview:
-    r.previewState === 'done'
-      ? { title: r.previewTitle, siteName: r.previewSite, iconId: r.iconId, imageId: r.imageId }
-      : null,
+  preview: cardOf(r),
   previewState: r.previewState,
   createdAt: r.createdAt.toISOString(),
 })
