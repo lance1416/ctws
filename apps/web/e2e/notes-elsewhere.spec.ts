@@ -125,7 +125,9 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       expect(await editorText(field)).toBe(theirs)
     })
 
-    test('words not yet saved here stay, and are saved', async ({ page }) => {
+    test('words not yet saved here stay, and are saved in what was changed elsewhere', async ({
+      page,
+    }) => {
       const { id, field, list } = await openAt(page, place, 'One')
       await page.route(`**/api/v1/notes/${id}`, (r) =>
         r.request().method() === 'PATCH' ? r.fulfill({ status: 503, body: '' }) : r.continue(),
@@ -138,7 +140,9 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       expect(await editorText(field)).toBe('One two')
       await page.unroute(`**/api/v1/notes/${id}`)
       await page.getByRole('button', { name: 'Retry' }).click()
-      await expect.poll(() => stored(page, id)).toBe('One two')
+      // Only what was written here is added: the rest is as they made it.
+      await expect.poll(() => stored(page, id)).toBe('Theirs two')
+      expect(await editorText(field)).toBe('Theirs two')
       await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     })
 
@@ -237,10 +241,16 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       await comeBackAndRead(page, list)
       await drawn(page)
       expect(await editorText(field)).toBe('Oneni')
-      // Given up: what came is taken, and nothing is written over it.
+      // Given up: what came is taken, and only these letters go from it.
       await ime.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
-      await expect.poll(() => editorText(field)).toBe('One')
+      await expect.poll(() => editorText(field)).toBe('First\nOne')
+      await expect.poll(() => stored(page, id)).toBe('First\nOne')
+      await page.keyboard.press('ControlOrMeta+Home')
+      await page.keyboard.press('Shift+End')
+      await page.keyboard.press('Delete')
+      await page.keyboard.press('Delete')
       await expect.poll(() => stored(page, id)).toBe('One')
+      await page.keyboard.press('ControlOrMeta+End')
 
       await ime.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 })
       await expect.poll(() => stored(page, id)).toBe('Oneni')
@@ -424,6 +434,7 @@ async function newMeetingNotes(page: Page) {
     /** The same notes begun in another tab. */
     begin: (body: string) =>
       apiPost(page, '/notes', {
+        id: crypto.randomUUID(),
         body,
         anchor: { type: 'meeting', id: meetingId, occurrenceId: startsLocal },
       }),
