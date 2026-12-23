@@ -1577,6 +1577,65 @@ describe('a save not answered, and words added elsewhere since', () => {
   })
 })
 
+describe('a deletion whose save was not answered', () => {
+  it('stays, whatever is read: it is sent again, and the server says what is there', async () => {
+    const { drafts, asked, wait, open, type } = setUp()
+    const d = open(noteOf(A, 'x\na'))
+    type(d, 'a')
+    await asked[0]!.answer(DOWN)
+    drafts.reread(d, noteOf(A, 'x\na', null, 20))
+    drafts.reread(d, noteOf(A, 'x\na\ntheirs', null, 30))
+    expect(d.state.text.body).toBe('a')
+    wait(RETRY_AFTER_MS)
+    expect([asked[1]!.save, asked[1]!.sent.body]).toEqual([asked[0]!.save, 'a'])
+    await asked[1]!.answer(noteOf(A, 'a\ntheirs', null, 31))
+    expect([d.state.text.body, savingWords(d.state)]).toEqual(['a\ntheirs', 'Saved'])
+  })
+
+  it('in a first write too, where the one before it may be the one that landed', async () => {
+    const { drafts, asked, wait, open, type } = setUp()
+    const d = open(null, 'meeting@day')
+    type(d, 'x\na')
+    await asked[0]!.answer(DOWN)
+    type(d, 'a')
+    await asked[1]!.answer(DOWN)
+    drafts.reread(d, noteOf(B, 'theirs\n\nx\na', null, 30))
+    expect(d.state.text.body).toBe('a')
+    wait(RETRY_AFTER_MS)
+    expect(asked[2]!.sent.body).toBe('a')
+  })
+})
+
+describe('an answer with words of others, under an IME', () => {
+  const both = noteOf(A, 'One two\ntheirs', null, 30)
+  async function composing() {
+    const all = setUp()
+    const d = all.open(noteOf(A, 'One'))
+    all.type(d, 'One two')
+    all.drafts.composes(d, true)
+    await all.asked[0]!.answer(both)
+    return { ...all, d }
+  }
+
+  it('waits for its end, and asks nothing again meanwhile', async () => {
+    const { drafts, asked, wait, d } = await composing()
+    for (let i = 0; i < 30; i++) wait(SAVE_AFTER_MS)
+    expect([asked.length, d.state.text.body]).toEqual([1, 'One two'])
+    drafts.composes(d, false)
+    wait(RETRY_AFTER_MS)
+    expect([asked.length, d.state.text.body]).toEqual([1, 'One two\ntheirs'])
+    expect(savingWords(d.state)).toBe('Saved')
+  })
+
+  it('is asked for again where the editor goes before its end', async () => {
+    const { drafts, asked, d } = await composing()
+    drafts.closed(d)
+    expect([asked.length, asked[1]!.save]).toEqual([2, asked[0]!.save])
+    await asked[1]!.answer(both)
+    expect(drafts.hasUnsaved()).toBe(false)
+  })
+})
+
 describe('a text longer than a note may be', () => {
   const long = (over: number) => 'x'.repeat(NOTE_MOST + over)
 
@@ -1624,6 +1683,16 @@ describe('a text longer than a note may be', () => {
     drafts.dismiss(d)
     type(d, long(2))
     expect(drafts.standing()).toBeNull()
+  })
+
+  it('written over the whole window, is not said at the foot: that says it where it is in sight', () => {
+    const { drafts, open, type } = setUp()
+    const d = open(noteOf(A, 'One'))
+    type(d, long(1))
+    drafts.fills(d, true)
+    expect(drafts.standing()).toBeNull()
+    drafts.fills(d, false)
+    expect(drafts.standing()).toBe(d)
   })
 
   it('as the page goes, does not call back the shorter words on their way', () => {

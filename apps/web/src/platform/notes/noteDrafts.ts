@@ -112,6 +112,10 @@ export type NoteDraft = {
   read: Written | null
   /** An IME is composing in it: nothing is put in under its hands. */
   composing: boolean
+  /** The answer to the last save, others' words in it, that came under an IME: taken after it. */
+  met: Written | null
+  /** Written over the whole window, where why it is not saved is always in sight. */
+  full: boolean
   cancel: (() => void) | null
 }
 
@@ -172,10 +176,10 @@ export class TooLongError extends Error {}
 export const overBy = ({ text, kept }: DraftState): number =>
   kept && sameBody(text, kept) ? 0 : Math.max(0, text.body.length - NOTE_MOST)
 
-/** Whether the words of `sent` are whole lines of `theirs`, which is so as it is or with others'. */
-const isIn = (theirs: NoteText, sent: NoteText) =>
-  linesAt(theirs.body, sent.body) >= 0 &&
-  (sent.title.trim() === '' || theirs.title.trim() === sent.title.trim())
+/** Whether the words of `sent` are whole lines of `text`: so they are as put in with others'. */
+const isIn = (text: NoteText, sent: NoteText) =>
+  linesAt(text.body, sent.body) >= 0 &&
+  (sent.title.trim() === '' || text.title.trim() === sent.title.trim())
 
 /** What was written here from `sent` to `now`, written in `theirs`. */
 function carried(theirs: NoteText, sent: NoteText, now: NoteText): NoteText {
@@ -276,6 +280,8 @@ export class NoteDrafts {
       dismissed: false,
       read: null,
       composing: false,
+      met: null,
+      full: false,
       cancel: null,
     }
   }
@@ -307,6 +313,7 @@ export class NoteDrafts {
     d.open = false
     d.dismissed = false
     d.composing = false
+    d.full = false
     this.flush(d)
     this.#tell()
   }
@@ -336,10 +343,17 @@ export class NoteDrafts {
     }
     if (sending || d.composing) return wait()
     const theirs = { title: note.title ?? '', body: note.body }
-    // The save with no clear answer had landed: what is written since, blank too, is a change to it.
+    // The save with no clear answer had landed: what is written since, blank too, is a change to
+    // it. A first write has when its words are there with others', and none of those before it had
+    // them. Else there is no knowing here: it is sent again, and the server knows.
     const sent = d.unclear.at(-1)?.text
-    if (sent && (same(sent, theirs) || isIn(theirs, sent)))
-      return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
+    const hasLanded =
+      sent &&
+      (same(sent, theirs) ||
+        (id === null &&
+          isIn(theirs, sent) &&
+          !d.unclear.slice(0, -1).some((u) => isIn(u.text, sent))))
+    if (hasLanded) return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
     // Until a first write is answered, the server alone knows what of the note is from here.
     if (id === null && (d.state.kept || isUnsaved(d.state))) return wait()
     const kept = d.state.kept ?? BLANK
@@ -360,6 +374,7 @@ export class NoteDrafts {
   /** It is this note, as the server has it: `text` is saved to it, if it differs. */
   #goOn(d: NoteDraft, note: Written, kept: NoteText, text: NoteText): void {
     d.unclear = []
+    d.met = null
     d.updatedAt = note.updatedAt
     this.#set(d, { id: note.id, kept, error: null })
     this.write(d, text)
@@ -369,6 +384,12 @@ export class NoteDrafts {
   composes(d: NoteDraft, composing: boolean): void {
     d.composing = composing
     if (composing || d.state.sending) return
+    const { met } = d
+    const sent = d.unclear.at(-1)?.text
+    if (met && sent) {
+      const theirs = { title: met.title ?? '', body: met.body }
+      this.#goOn(d, met, theirs, carried(theirs, sent, d.state.text))
+    }
     this.#takeMissed(d)
   }
 
@@ -439,6 +460,7 @@ export class NoteDrafts {
     const sending = { text, n, had: also, keepalive, callBack: () => abort.abort() }
     this.#drafts.add(d)
     d.dismissed = false
+    d.met = null
     this.#set(d, { sending, ...(quiet ? {} : { error: null }) })
     const offline = this.#io.isOffline()
     const { host } = d
@@ -493,11 +515,10 @@ export class NoteDrafts {
     const theirs = note && { title: note.title ?? '', body: note.body }
     d.refused = null
     if (theirs && d.composing && !same(theirs, text)) {
-      // Others' words are not put in under an IME: they are read when it is done.
+      // Others' words are not put in under an IME: they are when it is done.
       this.#doubt(d, text, n)
-      d.read = note
+      d.met = note
       this.#set(d, { sending: null, error: null, kept: doubted(kept ?? BLANK, change) })
-      d.cancel ??= this.#io.after(SAVE_AFTER_MS, () => this.flush(d, { quiet: true }))
       return
     }
     d.unclear = []
@@ -523,7 +544,8 @@ export class NoteDrafts {
   /**
    * A note that is not saved, that no editor shows and that will not be sent again by itself: it
    * is said until it is saved, tried again or dismissed. One that is too long is said while it is
-   * written too: its editor's own words are at an end of the text, which may be far off.
+   * written too, but over the whole window: its editor's own words are at an end of the text, which
+   * may be far off.
    */
   standing(): NoteDraft | null {
     if (this.#paused) return null
@@ -532,11 +554,17 @@ export class NoteDrafts {
         !d.dismissed &&
         d.state.error &&
         (d.open
-          ? d.state.error instanceof TooLongError && overBy(d.state) > 0
+          ? !d.full && d.state.error instanceof TooLongError && overBy(d.state) > 0
           : !d.state.sending && !d.cancel)
       )
         return d
     return null
+  }
+
+  /** Written over the whole window, or no longer. */
+  fills(d: NoteDraft, full: boolean): void {
+    d.full = full
+    this.#tell()
   }
 
   dismiss(d: NoteDraft): void {
