@@ -215,7 +215,7 @@ export async function updateTask(
 ): Promise<Task> {
   const { projectId, parentId, beforeId, afterId, ...fields } = body
   return db.transaction(async (tx) => {
-    const mark = await markOf(tx, ctx.workspaceId, id, save)
+    const mark = await markOf(tx, ctx.workspaceId, save)
     if (mark.isLate) return getTask(tx, ctx.workspaceId, id)
     const moved =
       projectId !== undefined && parentId !== undefined
@@ -223,9 +223,9 @@ export async function updateTask(
         : null
     const task =
       Object.keys(fields).length > 0 || !moved
-        ? await editTask(tx, ctx, id, fields, cal, mark.last)
+        ? await editTask(tx, ctx, id, fields, cal, mark.of(id).last)
         : moved
-    await mark.written()
+    await mark.written(id)
     return task
   })
 }

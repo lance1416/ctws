@@ -3,6 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
 import { editedAt } from '../../platform/db/time'
+import { forgetMarks } from '../saves'
 import { tombstones } from './tables'
 
 /** One thing going: what it is, what to call it afterwards, and where it was. */
@@ -58,6 +59,12 @@ export async function bury(tx: Tx, ctx: Actor, graves: readonly Grave[]): Promis
     where (r.owner_type, r.owner_id) in (${ends}) and f.id is not null
     on conflict (file_id) do nothing`)
   await tx.execute(sql`delete from resources where (owner_type, owner_id) in (${ends})`)
+  // A note's are cleared where it is deleted: emptied by a save, its day has another to be written.
+  await forgetMarks(
+    tx,
+    ctx.workspaceId,
+    graves.filter((g) => g.type === 'task').map((g) => g.id),
+  )
   await tx.execute(sql`delete from reminders where (object_type, object_id) in (${ends})`)
   await tx.execute(sql`
     delete from unlinked_dismissed

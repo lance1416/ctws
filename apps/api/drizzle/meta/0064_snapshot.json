@@ -1,5 +1,5 @@
 {
-  "id": "35f59b49-d176-4a55-bea4-e8c2d4a707be",
+  "id": "a5135023-a3b6-43ce-a7fe-f8226e3caa69",
   "prevId": "adeda1d5-d42a-4970-8768-f87b057b3af1",
   "version": "7",
   "dialect": "postgresql",
@@ -4256,12 +4256,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "place": {
-          "name": "place",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
         "editor": {
           "name": "editor",
           "type": "text",
@@ -4273,6 +4267,19 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": true
+        },
+        "wrote": {
+          "name": "wrote",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "placed": {
+          "name": "placed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "title": {
           "name": "title",
@@ -4294,9 +4301,9 @@
         }
       },
       "compositePrimaryKeys": {
-        "save_marks_workspace_id_place_editor_pk": {
-          "name": "save_marks_workspace_id_place_editor_pk",
-          "columns": ["workspace_id", "place", "editor"]
+        "save_marks_workspace_id_editor_pk": {
+          "name": "save_marks_workspace_id_editor_pk",
+          "columns": ["workspace_id", "editor"]
         }
       },
       "uniqueConstraints": {},

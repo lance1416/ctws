@@ -215,25 +215,14 @@ const ALONE_ON_ITS_LINE = /^(?:#{1,6} |```|\|)/
 const isOneWord = (one: string, two: string) => TAIL.test(one.slice(-8)) && HEAD.test(two)
 
 /**
- * Whether `long` is `short` and more after it: the same words, sent again or gone on with. Line
- * ends alone are not words that another writing has.
+ * Whether `long` has all of `short` as whole lines, both put in at one place: it is `short`, begins
+ * with its lines, or ends with the words that begin the line both go on in. Not where it only goes
+ * on within a line: one writer's word would count as the other's, and go when the other takes it
+ * back.
  */
-function goesOn(long: string, short: string): boolean {
-  if (long === short) return true
-  const [all, part] = [trimmed(long), trimmed(short)]
-  return part !== '' && all.startsWith(part) && !isOneWord(part, all.slice(part.length))
-}
-
-/**
- * Whether `long` says all that `short` does where `short` says it, both put in at one place: it
- * ends with it on a line of its own, or goes on from it. Not where the more ends the line `short`
- * goes on in: its words would be taken from that line.
- */
-function saysAll(long: string, short: string): boolean {
-  const isLines = short.endsWith('\n')
-  if (!isLines && long.endsWith(`\n${short}`)) return true
-  return goesOn(long, short) && (isLines || !long.slice(short.length).includes('\n'))
-}
+const holds = (long: string, short: string, isBeforeWords: boolean) =>
+  long === short ||
+  (short.endsWith('\n') ? long.startsWith(short) : isBeforeWords && long.endsWith(`\n${short}`))
 
 /**
  * A part of a merged text: its words, the stretch of the common text it stands for, and whose it
@@ -281,7 +270,7 @@ function inOrder(mine: Piece, theirs: Piece, isBeforeWords: boolean): Piece[] {
 
 /**
  * What the two put in at `at`, in order: what was added there before what was written over what
- * followed, and once where the one says what the other says and more.
+ * followed, and once what the one has of the other's in whole lines.
  */
 function putAt(at: number, mine: Hunk[], theirs: Hunk[], isBeforeWords: boolean): Piece[] {
   const pieces = (of: Hunk[], side: 'mine' | 'theirs') =>
@@ -289,14 +278,14 @@ function putAt(at: number, mine: Hunk[], theirs: Hunk[], isBeforeWords: boolean)
   const [m, t] = [pieces(mine, 'mine'), pieces(theirs, 'theirs')]
   const said = (of: Piece[]) => of.map((p) => p.text).join('')
   if (m.length === 0 || t.length === 0) return [...m, ...t]
-  if (saysAll(said(m), said(t))) return m
-  if (saysAll(said(t), said(m))) return t
+  if (holds(said(m), said(t), isBeforeWords)) return m
+  if (holds(said(t), said(m), isBeforeWords)) return t
   const kind = (of: Piece[], isAdded: boolean) => of.find((p) => (p.to === at) === isAdded)
   return [true, false].flatMap((isAdded) => {
     const [one, two] = [kind(m, isAdded), kind(t, isAdded)]
     if (!one || !two) return [one ?? two].filter((p) => p !== undefined)
-    if (saysAll(one.text, two.text)) return [one]
-    if (saysAll(two.text, one.text)) return [two]
+    if (holds(one.text, two.text, isBeforeWords)) return [one]
+    if (holds(two.text, one.text, isBeforeWords)) return [two]
     return inOrder(one, two, isBeforeWords)
   })
 }
@@ -319,10 +308,12 @@ export function carry(theirs: string, was: string, now: string): string {
   if (after === before || all === after) return theirs
   // Two writings where there was no text: each whole, a blank line between.
   if (before === '') {
-    if (goesOn(after, all)) return now
-    if (after.trim() === '' || goesOn(all, after)) return theirs
+    if (after.trim() === '') return theirs
+    const ofLines = (t: string) => `${trimmed(t)}\n`
+    if (all.trim() === '' || ofLines(after).startsWith(ofLines(all))) return now
+    if (ofLines(all).startsWith(ofLines(after))) return theirs
     // Its last line ends stay, so a line just begun does.
-    return all.trim() === '' ? now : `${trimmed(all)}\n\n${bare(after)}${tail(after)}`
+    return `${trimmed(all)}\n\n${bare(after)}${tail(after)}`
   }
   // With a line end after each, the last line is a line as the others are. No text has no line.
   const lined = (t: string) => (t === '' ? '' : `${t}\n`)
@@ -368,6 +359,9 @@ export function carryFrom(
   return was ? carry(theirs, textBefore(body, was), body) : body
 }
 
+/** What one writer put in a text when last it said all its words, and whether that began it. */
+export type OwnPart = { words: string; made: boolean }
+
 /** Where whole lines of `text` are `words`, the last such place, or -1. */
 export function linesAt(text: string, words: string): number {
   const own = trimmed(words)
@@ -389,4 +383,29 @@ export function linesAt(text: string, words: string): number {
     }
   }
   return found < 0 ? -1 : lines.slice(0, found).reduce((at, line) => at + line.length + 1, 0)
+}
+
+/**
+ * `text` with `words` in the place of their writer's own `part`, or under it, a blank line between,
+ * where that part is not to be found: nothing else of it is changed. Null for no change. Where the
+ * writer's words end the text, their last line ends are kept, so a line just begun stays.
+ */
+export function withPart(text: string, words: string, part: OwnPart | null): string | null {
+  // Put in once already, whatever has been written there since.
+  if (part && plain(words) === plain(part.words)) return null
+  const [body, mine, was] = [trimmed(text), trimmed(words), trimmed(part?.words ?? '')]
+  const isLast = was !== '' && (body === was || body.endsWith(`\n${was}`))
+  /** `merged`, ending as its writer's words do where those are its end, else as `text` did. */
+  const ended = (merged: string) => merged + tail(isLast ? words : text)
+  // Only the line ends differ.
+  if (part && mine === was) return isLast ? ended(body) : null
+  if (part?.made) return ended(carry(body, was, mine))
+  const at = linesAt(body, was)
+  if (at >= 0) {
+    const around = [body.slice(0, at), body.slice(at + was.length)]
+    if (mine !== '') return ended(around.join(mine))
+    return around.map(bare).filter(Boolean).join('\n\n')
+  }
+  if (mine.trim() === '' || (!part && linesAt(body, mine) >= 0)) return null
+  return body.trim() === '' ? words : `${body}\n\n${words}`
 }
