@@ -76,6 +76,8 @@ services:
       # tags that need a full address are left out, and the rest of the page is the same.
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
       BACKUPS_DIR: /backups
+      # Cards for the links you attach: the server visits each linked page (DEPLOY.md section 1).
+      LINK_CARDS: ${LINK_CARDS:-false}
       # File storage for photos. All of bucket and both keys, or none (photos off). The endpoint
       # defaults to the storage service above; set it to R2's or B2's, or set it empty for AWS.
       S3_ENDPOINT: ${S3_ENDPOINT-http://storage:3900}

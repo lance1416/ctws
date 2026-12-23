@@ -14,6 +14,8 @@ IMAGE=ghcr.io/<owner>/ctws:0.33.1
 POSTGRES_PASSWORD=<output of: openssl rand -hex 32>
 # optional: where this deploy is reached, for link previews of the front page
 # PUBLIC_ORIGIN=https://ctws.example.com
+# optional, default false: cards for the links you attach
+# LINK_CARDS=true
 # optional, default ctws
 # POSTGRES_USER=ctws
 # POSTGRES_DB=ctws
@@ -28,6 +30,15 @@ names them in full, and the build cannot know this deploy's address. It is never
 request's Host header, which anyone can set. Without it the page leaves those two tags out and
 everything else is the same; with a value that is not a bare `http(s)://host[:port]`, the API
 refuses to start and says so.
+
+`LINK_CARDS=true` shows a card for each resource link: the page's title and site name and, with
+file storage (below), its icon and picture. **The server itself then visits every linked page**,
+and those sites see its address. It never connects to a private, loopback or link-local address,
+whatever a name resolves to or a page redirects to. Links already there are read after you turn
+it on, five a minute, oldest first, so 300 links take an hour. A page that gives nothing is left
+as a plain link and not asked again; "Refresh preview" asks once more. With the setting off (the
+default) the server visits none of them. It does not govern the title fetched for a pasted
+reading link.
 
 **Use a URL-safe password — `openssl rand -hex 32`, not `-base64`.** Compose assembles
 `DATABASE_URL` by interpolating the password into a URL, so `/`, `+`, `=`, `#` and `?` make that
@@ -139,7 +150,8 @@ and restarts; check `docker compose -f compose.prod.yaml logs api`.
 
 A failed upgrade changes nothing: all the migrations still to run share one transaction. The last
 lines of the log say what failed and, where there are any, which records. Set `IMAGE` back to the
-previous tag and deploy again.
+previous tag and deploy again. If they say the database could not be reached, the image is not at
+fault: check that `postgres` is running and the password is the one it was created with.
 
 ## 4. Cloudflare Tunnel
 
