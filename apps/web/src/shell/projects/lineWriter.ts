@@ -1,9 +1,14 @@
+import { newEditor } from '../../platform/http/saveEditor'
+
 /** What a line's writer needs of the page and the server. */
 export type LineHost = {
   /** The line as the page last read it; null for none. */
   line: () => string | null
-  /** Sends the line, null to take it away. Resolves once the page has it too. */
-  send: (next: string | null, signal: AbortSignal) => Promise<unknown>
+  /**
+   * Sends the line, null to take it away, `save` saying whose save it is and its number.
+   * Resolves once the page has it too.
+   */
+  send: (next: string | null, signal: AbortSignal, save: string) => Promise<unknown>
   /** Said away from the field: the line could not be saved, and how to try again. */
   failed: (error: unknown, retry: () => void) => void
 }
@@ -28,6 +33,7 @@ export class LineWriter {
   state: LineState = { typed: null, sending: null, error: null }
   private listeners = new Set<() => void>()
   private asked = 0
+  private readonly editor = newEditor()
   private sends = 0
   private running = false
   private shown = false
@@ -85,7 +91,11 @@ export class LineWriter {
     this.flight.abort()
     // Sent again by `run` if the page is not gone after all; the words are the same.
     this.asked++
-    void this.host.send(next, new AbortController().signal).catch(() => {})
+    void this.send(next, ++this.sends, new AbortController().signal).catch(() => {})
+  }
+
+  private send(line: string | null, number: number, signal: AbortSignal) {
+    return this.host.send(line, signal, `${this.editor}:${number}`)
   }
 
   private async run() {
@@ -101,7 +111,7 @@ export class LineWriter {
       this.flight = new AbortController()
       this.set({ sending: { line: next }, error: null })
       try {
-        await this.host.send(next, this.flight.signal)
+        await this.send(next, send, this.flight.signal)
         this.unsure = false
       } catch (error) {
         this.unsure = true

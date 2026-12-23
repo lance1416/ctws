@@ -1,4 +1,5 @@
 import type { NoteId, NoteResponse } from '@ctws/contracts'
+import { newEditor } from '../http/saveEditor'
 
 /** What is written in a note: its title ('' for none) and its Markdown. */
 export type NoteText = { title: string; body: string }
@@ -121,12 +122,6 @@ const doubted = (kept: NoteText, change: NoteChange): NoteText => ({
   title: change.title === undefined ? kept.title : UNKNOWN,
   body: change.body === undefined ? kept.body : UNKNOWN,
 })
-
-/** Not `randomUUID`, which a page served over plain HTTP does not have. */
-const newEditor = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =>
-    b.toString(16).padStart(2, '0'),
-  ).join('')
 
 /** Whether something is written that the server is not known to have. */
 const isUnsaved = ({ text, kept }: DraftState) =>

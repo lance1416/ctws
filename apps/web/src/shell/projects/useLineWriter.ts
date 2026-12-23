@@ -20,12 +20,12 @@ function hostOf(
   const { queryKey } = projectLinesQuery(week)
   return {
     line: () => qc.getQueryData(queryKey)?.[id] ?? null,
-    send: (next, signal) =>
+    send: (next, signal, save) =>
       qc
         .getMutationCache()
         .build(qc, {
           mutationFn: async () => {
-            await setProjectLine(id, week, next, { signal, keepalive: true })
+            await setProjectLine(id, week, next, { signal, keepalive: true, save })
             // Shown at once: the read after a write waits for the other writes on their way.
             await qc.cancelQueries({ queryKey })
             qc.setQueryData(queryKey, (was) => was && { ...was, [id]: next ?? undefined })
