@@ -7,6 +7,7 @@ import {
   type ResponseOf,
 } from '@ctws/contracts'
 import { z } from 'zod'
+import { isOffline, OFFLINE_WHY } from './online'
 
 /** A failed request. `status` says which refusal it was; `message` is the server's title. */
 export class ApiError extends Error {
@@ -39,11 +40,13 @@ export class OutdatedPageError extends Error {
 }
 
 /**
- * What to tell a person about a failure: the server's sentence for them, else its title, else the
- * error's own message. Null for no error, or for something thrown that is not an Error.
+ * What to tell a person about a failure: that there is no connection, the server's sentence for
+ * them, else its title, else the error's own message. Null for no error, or for something thrown that is not an Error.
  */
 export function problemText(error: unknown): string | null {
   if (!(error instanceof Error)) return null
+  // A request that got no answer; its own message is the browser's: "Failed to fetch".
+  if (error instanceof TypeError && isOffline()) return OFFLINE_WHY
   return error instanceof ApiError ? (error.detail ?? error.message) : error.message
 }
 

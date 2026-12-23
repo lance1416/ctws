@@ -865,3 +865,34 @@ test('Edit lists who has no role on an old email, to be given one or taken off',
     ['Ben Hale', 'from'],
   ])
 })
+
+test('a message that cannot be saved offline says so in the app’s words', async ({
+  page,
+  context,
+}) => {
+  await registerFreshUser(page)
+  const { form: f, dialog } = await openAddressDialog(
+    page,
+    'nina@harbour.example',
+    'Make a person',
+    'mouse',
+  )
+  const offline = 'Offline. Nothing can be saved until the connection is back.'
+  await context.setOffline(true)
+  await dialog.getByRole('button', { name: 'Make a person' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText(offline)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await f.getByRole('textbox', { name: 'Subject' }).fill('Kept')
+  await f.getByRole('button', { name: /^Log message/ }).click()
+  await expect(f.getByRole('alert')).toHaveText(offline)
+  await context.setOffline(false)
+  // The server is out of reach, though the browser has a connection.
+  await page.route('**/api/v1/communication', (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.fallback(),
+  )
+  await f.getByRole('button', { name: /^Log message/ }).click()
+  await expect(f.getByRole('alert')).toHaveText('Couldn’t log it. What you typed is still here.')
+  await page.unrouteAll()
+  await f.getByRole('button', { name: /^Log message/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Kept' })).toBeVisible()
+})

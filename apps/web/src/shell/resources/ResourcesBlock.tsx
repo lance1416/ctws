@@ -16,7 +16,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
-import { problemText } from '../../platform/http/api'
 import { refusalText } from '../../platform/http/retry'
 import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
@@ -168,7 +167,7 @@ export function ResourcesBlock({
   }
   const full = freeDigit(rows) === null
   const failure = (e: unknown, what: string) =>
-    problemText(e) ?? `Couldn’t ${what} it. What you typed is still here.`
+    refusalText(e) ?? `Couldn’t ${what} it. What you typed is still here.`
 
   const shown = (
     <>
@@ -258,7 +257,7 @@ export function ResourcesBlock({
       )}
       {(pin.isError || remove.isError) && (
         <p role="alert" className="border-t border-line px-3 py-2 text-meta text-stop-t">
-          {problemText(pin.error ?? remove.error) ?? 'Couldn’t save that. Try again.'}
+          {refusalText(pin.error ?? remove.error) ?? 'Couldn’t save that. Try again.'}
         </p>
       )}
       <p aria-live="polite" className="sr-only">

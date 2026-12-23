@@ -72,6 +72,33 @@ test('a project resource without its scheme is kept as https; Pin puts it in the
   await expect.poll(async () => (await held(page, 'project', pid))[0]!.pinnedRank).toBeNull()
 })
 
+test('a link that cannot be added offline says so, and is added once back', async ({
+  page,
+  context,
+}) => {
+  await registerFreshUser(page)
+  const project = await apiPost<{ id: string }>(page, '/projects', { name: 'Atlas' })
+  await page.goto(`/projects/${project.id}`)
+  await block(page).getByRole('button', { name: 'Add a resource' }).click()
+  const form = page.getByRole('form', { name: 'Add a resource' })
+  await form.getByRole('textbox', { name: 'Address' }).fill('github.com/acme')
+  await context.setOffline(true)
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form.getByRole('alert')).toHaveText(
+    'Offline. Nothing can be saved until the connection is back.',
+  )
+  await context.setOffline(false)
+  await page.route(/\/resources$/, (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.fallback(),
+  )
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form.getByRole('alert')).toHaveText('Couldn’t add it. What you typed is still here.')
+  await page.unrouteAll()
+  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form).toHaveCount(0)
+  await expect(block(page).getByRole('listitem')).toHaveCount(1)
+})
+
 test('a link already there is said, and its row is tinted until something is typed', async ({
   page,
 }) => {

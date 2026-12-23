@@ -10,6 +10,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMatch } from 'react-router-dom'
 import { call } from '../../platform/http/api'
+import { refusalText } from '../../platform/http/retry'
 import { DialogFooter } from '../../platform/ui/DialogFooter'
 import { forgetDraft, keepDraft, keptDraft } from '../../platform/ui/drafts'
 import { textbox } from '../../platform/ui/formStyles'
@@ -151,7 +152,8 @@ export function PinLink({
           <p role="alert" className="text-meta text-stop-t">
             {save.error.message.startsWith('Nine')
               ? save.error.message
-              : `Couldn’t ${verb.toLocaleLowerCase()} it. What you typed is still here.`}
+              : (refusalText(save.error) ??
+                `Couldn’t ${verb.toLocaleLowerCase()} it. What you typed is still here.`)}
           </p>
         )}
         <DialogFooter

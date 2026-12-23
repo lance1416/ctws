@@ -10,7 +10,8 @@ import { avatarInitials } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Fragment, useId, useRef, useState } from 'react'
-import { ApiError, problemText } from '../../../platform/http/api'
+import { ApiError } from '../../../platform/http/api'
+import { refusalText } from '../../../platform/http/retry'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
@@ -30,8 +31,8 @@ import { initialsOf, useMe } from '../../../shell/auth'
 import { OrganisationMark, useOrganisations } from '../../organisations'
 import { createPerson, usePeople } from '../../people'
 import { addressPersonQuery, assignAddress, communicationKeys } from '../api'
-import {
 import { ROLE_NAME } from '../logic/filters'
+import {
   formPartyName,
   isFullAddress,
   isRelated,
@@ -96,9 +97,9 @@ export function PartyRows({
       ? (['cc', 'bcc'] as const).filter((r) => !shows(r))
       : []
   const related = parties.filter((p) => isRelated(p, parties))
-  const add = (p: FormParty) => {
   // On an email recorded before there were roles.
   const unplaced = email ? parties.filter((p) => p.role === null && !isRelated(p, parties)) : []
+  const add = (p: FormParty) => {
     let next = [...parties.filter((o) => !sameParty(o, p)), p]
     if (p.type === 'person') {
       const person = people.find((o) => o.id === p.id)
@@ -113,7 +114,6 @@ export function PartyRows({
   }
   const replace = (was: FormParty, by: FormParty) =>
     onChange(parties.map((p) => (sameParty(p, was) ? by : p)))
-  const remove = (gone: FormParty) => {
   /** One From only: whoever had it is listed without a role again. */
   const place = (p: FormParty, role: PartyRole) =>
     onChange(
@@ -122,6 +122,7 @@ export function PartyRows({
         return role === 'from' && o.role === 'from' ? { ...o, role: null } : o
       }),
     )
+  const remove = (gone: FormParty) => {
     const left = parties.filter((p) => !sameParty(p, gone))
     // Its organisation goes with the last person who brought it.
     onChange(
@@ -173,7 +174,6 @@ export function PartyRows({
             ))}
         </Fragment>
       ))}
-      {email && direction === 'received' && (
       {unplaced.length > 0 && (
         <div className={look.row}>
           <span className={look.label}>With</span>
@@ -213,6 +213,7 @@ export function PartyRows({
           </ul>
         </div>
       )}
+      {email && direction === 'received' && (
         <div className={look.row}>
           <span className={look.label}>You</span>
           <Segmented
@@ -261,7 +262,6 @@ export function PartyRows({
   )
 }
 
-/** The rows spaced apart, each box framed: the desk. */
 /** The places on an email of each direction. */
 const ROLES: Record<Direction, readonly PartyRole[]> = {
   sent: ['to', 'cc', 'bcc'],
@@ -271,6 +271,7 @@ const ROLES: Record<Direction, readonly PartyRole[]> = {
 const ROLE_BUTTON =
   'h-6 shrink-0 rounded-control px-1.5 text-ui text-task-t hover:bg-hover max-lg:tap'
 
+/** The rows spaced apart, each box framed: the desk. */
 const SPACED = {
   box: 'flex flex-col gap-1.5',
   row: 'flex items-start gap-2',
@@ -770,7 +771,7 @@ function AddressToPerson({
         )}
         {save.isError && (
           <p role="alert" className="text-meta text-stop-t">
-            {problemText(save.error)}
+            {refusalText(save.error) ?? 'Couldn’t save it. Try again.'}
           </p>
         )}
         <div className="flex justify-end gap-2">

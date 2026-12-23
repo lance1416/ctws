@@ -14,7 +14,8 @@ import { addDays } from '@ctws/core/day'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { forgetDraft, keepDraft, keptDraft } from '../../../platform/ui/drafts'
-import { ApiError, problemText } from '../../../platform/http/api'
+import { ApiError } from '../../../platform/http/api'
+import { refusalText } from '../../../platform/http/retry'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { fromDayTimeInput, toDayTimeInput, weekdayDay } from '../../../platform/time/dates'
@@ -612,7 +613,8 @@ export function LogMessage({
         )}
         {save.isError && (
           <p role="alert" className="text-ui text-stop-t">
-            {problemText(save.error)}
+            {refusalText(save.error) ??
+              `Couldn’t ${what.kind === 'edit' ? 'save' : 'log'} it. What you typed is still here.`}
           </p>
         )}
 
