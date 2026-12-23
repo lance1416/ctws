@@ -54,8 +54,8 @@ export function Block({
         aside={
           emptyInHead && (
             // Cut short rather than wrapped; on a phone a long name leaves no room, so it goes
-            // under the name.
-            <span className="min-w-0 truncate text-meta text-muted italic max-lg:whitespace-normal">
+            // under the name. The last letter leans past its own width: room for it before the cut.
+            <span className="min-w-0 truncate pr-0.5 text-meta text-muted italic max-lg:whitespace-normal">
               {empty}
             </span>
           )
@@ -97,7 +97,7 @@ export function BlockHead({
   const Heading = level
   return (
     <div
-      className={`flex h-10 shrink-0 items-center gap-2 bg-band pr-1.5 pl-3 max-lg:h-auto max-lg:min-h-10 max-lg:flex-wrap max-lg:py-1.5 ${ruled ? 'border-b border-line' : ''}`}
+      className={`@container/head flex h-10 shrink-0 items-center gap-2 bg-band pr-1.5 pl-3 max-lg:h-auto max-lg:min-h-10 max-lg:flex-wrap max-lg:py-1.5 ${ruled ? 'border-b border-line' : ''}`}
     >
       {Icon && (
         <span
@@ -108,7 +108,12 @@ export function BlockHead({
         </span>
       )}
       <span className="flex min-w-0 items-center gap-2 max-lg:flex-wrap max-lg:gap-y-0">
-        <Heading className="shrink-0 text-head whitespace-nowrap text-ink">{title}</Heading>
+        <Heading
+          tabIndex={-1}
+          className="shrink-0 text-head whitespace-nowrap text-ink focus:outline-none"
+        >
+          {title}
+        </Heading>
         {aside}
       </span>
       {count !== undefined && (

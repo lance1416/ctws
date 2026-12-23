@@ -34,6 +34,7 @@ export function BottomBar() {
     <nav
       data-bottom-bar
       aria-label="Main navigation"
+      data-foot
       className={`fixed inset-x-0 bottom-0 ${LAYER.bar} grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-5 items-start border-t border-line bg-chrome pt-1.5 pb-[env(safe-area-inset-bottom)] lg:hidden`}
     >
       <NavLink to={today.to} end={today.end ?? false} className={tab}>

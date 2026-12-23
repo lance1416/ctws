@@ -84,7 +84,9 @@ function Everyone({ circle }: { circle: string | null }) {
                   <li key={p.id} data-person-row={p.id}>
                     <NavLink to={toPerson(p.id, params.toString())} className={ROW}>
                       <Avatar initials={avatarInitials(p)} photo={p.avatarId} />
-                      <span className="flex-1 truncate">{p.name}</span>
+                      <span title={p.name} className="flex-1 truncate">
+                        {p.name}
+                      </span>
                     </NavLink>
                   </li>
                 ))}
@@ -142,7 +144,9 @@ function BirthdayList() {
           <li key={r.personId} data-birthday-row={r.personId}>
             <NavLink to={toPerson(r.personId, params.toString())} className={ROW}>
               <Avatar initials={r.initials} photo={r.avatarId} />
-              <span className="flex-1 truncate">{r.name}</span>
+              <span title={r.name} className="flex-1 truncate">
+                {r.name}
+              </span>
               <span className="shrink-0 text-meta text-muted tabular-nums">{r.inDays} d</span>
             </NavLink>
           </li>

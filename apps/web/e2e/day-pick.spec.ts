@@ -138,6 +138,26 @@ test('an overdue task’s other day, in Today’s block and in its whole list', 
   await expect(list).toBeVisible()
 })
 
+test('in a low window it opens beside its button: a double press plans nothing', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 600 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  await makeTask(page, pid, 'Late 1', { dueAt: dueAgo(20) })
+  await page.goto('/today')
+  const other = page.getByRole('button', { name: 'Plan “Late 1” for another day' })
+  const at = (await other.boundingBox())!
+  await press(page, other)
+  await whole(page)
+  const box = (await month(page).boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(at.x)
+  await page.keyboard.press('Escape')
+  await page.mouse.dblclick(at.x + at.width / 2, at.y + at.height / 2)
+  await expect(page.locator('[data-toast]')).toHaveCount(0)
+  expect((await serverTask(page, pid, 'Late 1')).scheduledOn).toBeNull()
+})
+
 test('on a phone, an overdue task’s other day in the whole list, over its sheet', async ({
   page,
 }) => {

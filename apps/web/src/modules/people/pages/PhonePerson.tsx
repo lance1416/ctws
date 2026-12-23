@@ -111,7 +111,11 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
         <div className="flex items-center gap-3.5">
           <PersonPhoto person={person} />
           <div className="flex min-w-0 flex-col">
-            <h1 tabIndex={-1} className="truncate text-title text-ink focus:outline-none">
+            <h1
+              tabIndex={-1}
+              title={person.name}
+              className="truncate text-title text-ink focus:outline-none"
+            >
               {person.name}
             </h1>
             {person.aliases.length > 0 && (

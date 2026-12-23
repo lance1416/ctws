@@ -502,6 +502,7 @@ function ReplyBar({ data, onReply }: { data: ThreadResponse; onReply: () => void
   const waiting = waits ? data.messages.find((m) => m.id === waits.messageId) : undefined
   const move = useMutation({
     mutationFn: (followUpOn: string) => patchMessage(waiting!.id, { followUpOn }),
+    scope: { id: `follow-up:${waiting?.id}` },
     meta: { changes: ['communication'], awaits: [communicationKeys.all], ownsError: true },
   })
   if (phone)

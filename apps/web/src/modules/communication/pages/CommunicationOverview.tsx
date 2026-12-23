@@ -75,7 +75,7 @@ export function CommunicationOverview() {
       {!filters.awaiting && !nothing && (awaiting.isPending || awaitingRows.length > 0) && (
         <Section
           phone={phone}
-          badge={{ icon: AwaitingIcon, tint: 'bg-communication-bg text-communication' }}
+          badge={{ icon: AwaitingIcon, tint: 'bg-communication-bg text-communication-t' }}
           title="Awaiting reply"
           count={awaiting.isSuccess ? awaitingRows.length : undefined}
         >
@@ -292,7 +292,7 @@ function InTouchLine({ row }: { row: OrganisationInTouch }) {
         to={`/communication/${row.lastContact.communicationId}`}
         className="flex min-w-0 items-center gap-2.5 text-ui text-ink hover:underline max-lg:order-last max-lg:basis-full max-lg:min-h-11"
       >
-        <span className="inline-grid size-6 shrink-0 place-items-center rounded-control bg-communication-bg text-communication">
+        <span className="inline-grid size-6 shrink-0 place-items-center rounded-control bg-communication-bg text-communication-t">
           <Way size={14} aria-hidden="true" />
           <span className="sr-only">
             {row.lastContact.direction === 'sent' ? 'Sent' : 'Received'}

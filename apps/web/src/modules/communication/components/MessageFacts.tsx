@@ -19,7 +19,7 @@ export function MessageMark({ thing }: { thing: LinkCandidate }) {
   if (thing.type !== 'communication') return null
   const Way = thing.direction === 'sent' ? SentIcon : ReceivedIcon
   return (
-    <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication">
+    <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication-t">
       <Way size={14} aria-hidden="true" />
     </span>
   )

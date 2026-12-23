@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   apiPost,
+  gate,
   editorText,
   makeProject,
   makeTask,
@@ -55,6 +56,40 @@ test('off, the editor is the editor: i is typed, and the status bar says nothing
   await page.keyboard.type('i am here')
   await expect.poll(() => stored(page, id)).toBe('i am here')
   await expect(mode(page)).toHaveCount(0)
+})
+
+test('an account read begun before the choice and answered after it leaves the choice', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const answer = gate()
+  const asked = gate()
+  let reads = 0
+  await page.route('**/api/v1/auth/me', async (route) => {
+    // The page's own read, after the one the session starts with.
+    if (route.request().method() !== 'GET' || ++reads !== 2) return route.fallback()
+    const res = await route.fetch()
+    const body = await res.text()
+    asked.open()
+    await answer.wait
+    await route.fulfill({ response: res, body })
+  })
+  await page.goto('/settings/preferences')
+  const on = page.getByRole('radiogroup', { name: 'Vim keys' }).getByRole('radio', { name: 'On' })
+  await asked.wait
+  await on.click()
+  await expect(on).toBeChecked()
+  const late = page.waitForResponse(
+    (r) => r.url().endsWith('/auth/me') && r.request().method() === 'GET',
+  )
+  answer.open()
+  await (await late).finished()
+  // Two frames on, the page has drawn what it was told.
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  )
+  await expect(on).toBeChecked()
+  await expect(page.getByText('Esc goes back to Normal first')).toBeVisible()
 })
 
 test('on: NORMAL, i to INSERT, Esc back, dd deletes the line; the bar says where', async ({

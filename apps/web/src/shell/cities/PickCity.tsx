@@ -1,10 +1,11 @@
 import { LAYER } from '../../platform/ui/layers'
 import type { City } from '@ctws/contracts'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { citiesQuery } from './api'
 import { field } from '../../platform/ui/formStyles'
+import { useUnder } from '../../platform/ui/useUnder'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 
 /**
@@ -54,12 +55,15 @@ export function PickCity({
     setTyping(false)
   }
 
+  const input = useRef<HTMLInputElement>(null)
+  const list = useUnder<HTMLUListElement>(input, listed, { side: 'left', match: true })
   return (
-    <div className="relative">
+    <div>
       <label htmlFor={id} className="mb-1 block text-meta text-muted">
         {label}
       </label>
       <input
+        ref={input}
         id={id}
         value={typing || shown === undefined ? value : shown}
         autoComplete="off"
@@ -101,10 +105,11 @@ export function PickCity({
 
       {listed && (
         <ul
+          ref={list}
           id={listId}
           role="listbox"
           aria-label={`${label}: matches`}
-          className={`absolute ${LAYER.menu} mt-1 max-h-56 w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-56 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {cities.map((c: City, i) => (
             <li
@@ -117,7 +122,8 @@ export function PickCity({
                 e.preventDefault()
                 choose(c)
               }}
-              onMouseEnter={() => setAt(i)}
+              // Not on entering: the list can open under a pointer that rests.
+              onMouseMove={() => setAt(i)}
               className={`cursor-pointer truncate px-3 py-1.5 text-ui text-ink ${
                 i === active ? 'bg-select' : ''
               }`}

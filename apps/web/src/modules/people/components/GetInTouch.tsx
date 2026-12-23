@@ -168,7 +168,9 @@ function DeskRow({ person, today }: RowOf) {
       >
         <Avatar photo={person.avatarId} initials={person.initials} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-ui text-ink">{name}</span>
+          <span title={name} className="truncate text-ui text-ink">
+            {name}
+          </span>
           <span className="flex flex-wrap gap-x-3 text-meta text-muted">
             <span>{lastWords(person.lastInTouch, today)}</span>
             <span>{EVERY[person.every]}</span>
@@ -205,6 +207,7 @@ function DeskRow({ person, today }: RowOf) {
 }
 
 function PhoneRow({ person, today }: RowOf) {
+  const row = useRef<HTMLLIElement>(null)
   const [picking, setPicking] = useState(false)
   const later = useLater(today)
   const save = useSaveGate()
@@ -222,7 +225,7 @@ function PhoneRow({ person, today }: RowOf) {
   const { personId: id, name } = person
   const Log = KIND_ICON.communication
   return (
-    <li data-get-in-touch={id}>
+    <li ref={row} data-get-in-touch={id}>
       <SwipeRow
         actions={[
           <button
@@ -296,6 +299,7 @@ function PhoneRow({ person, today }: RowOf) {
         <LaterSheet
           name={name}
           today={today}
+          row={row}
           onClose={() => setPicking(false)}
           onPick={(day) => {
             setPicking(false)

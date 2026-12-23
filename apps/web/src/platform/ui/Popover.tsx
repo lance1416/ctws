@@ -1,6 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import {
-  useLayoutEffect,
   useRef,
   type ReactElement,
   type ReactNode,
@@ -8,10 +7,7 @@ import {
   type SyntheticEvent,
 } from 'react'
 import { LAYER } from './layers'
-
-/** Between what it opens from and it, and between it and the window's edges. */
-const GAP = 6
-const EDGE = 8
+import { useUnder } from './useUnder'
 
 /** What is pressed in it is not pressed in the row it opened from, a swiped one's included. */
 const stop = (e: SyntheticEvent) => e.stopPropagation()
@@ -19,8 +15,8 @@ const stop = (e: SyntheticEvent) => e.stopPropagation()
 /**
  * A small panel under the button that opens it, or under the row the button is in, their right
  * edges in line: drawn over the page, so the block, list or pane it opens from does not cut it off.
- * Below where there is room, else above, and always whole in the window. Esc, a press outside and
- * a second press of the button close it, and the focus goes back to the button.
+ * Esc, a press outside and a second press of the button close it, and the focus goes back to the
+ * button.
  */
 export function Popover({
   title,
@@ -30,6 +26,7 @@ export function Popover({
   open,
   setOpen,
   first,
+  onClosed,
   className = '',
   children,
 }: {
@@ -44,6 +41,8 @@ export function Popover({
   setOpen: (open: boolean) => void
   /** A selector for what takes the focus, when that is not the first thing in it. */
   first?: string
+  /** Where the focus goes as it closes, when what opened it goes with it; true once it has gone. */
+  onClosed?: () => boolean
   className?: string
   children: ReactNode
 }) {
@@ -55,7 +54,7 @@ export function Popover({
         {trigger}
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Panel at={under ?? button} first={first} className={className}>
+        <Panel at={under ?? button} first={first} onClosed={onClosed} className={className}>
           <Dialog.Title className={titled ? 'truncate text-ui font-medium text-ink' : 'sr-only'}>
             {title}
           </Dialog.Title>
@@ -69,42 +68,17 @@ export function Popover({
 function Panel({
   at,
   first,
+  onClosed,
   className,
   children,
 }: {
   at: RefObject<HTMLElement | null>
   first: string | undefined
+  onClosed: (() => boolean) | undefined
   className: string
   children: ReactNode
 }) {
-  const box = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    const place = () => {
-      const from = at.current?.getBoundingClientRect()
-      if (!from) return
-      const { width, height } = el.getBoundingClientRect()
-      const below = from.bottom + GAP
-      const above = from.top - GAP - height
-      const lowest = window.innerHeight - EDGE - height
-      const furthest = document.documentElement.clientWidth - EDGE - width
-      const top = below <= lowest ? below : above >= EDGE ? above : lowest
-      el.style.top = `${Math.max(EDGE, Math.min(top, lowest))}px`
-      el.style.left = `${Math.max(EDGE, Math.min(from.right - width, furthest))}px`
-    }
-    place()
-    // What it holds can grow (a month of six weeks), and the page can move under it.
-    const sized = new ResizeObserver(place)
-    sized.observe(el)
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      sized.disconnect()
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [at])
+  const box = useUnder<HTMLDivElement>(at, true, { side: 'right' })
   return (
     <Dialog.Content
       ref={box}
@@ -114,6 +88,9 @@ function Panel({
         if (!to) return
         e.preventDefault()
         to.focus()
+      }}
+      onCloseAutoFocus={(e) => {
+        if (onClosed?.()) e.preventDefault()
       }}
       onPointerDown={stop}
       onKeyDown={stop}

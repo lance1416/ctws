@@ -6,6 +6,7 @@ import {
   CakeIcon,
   ContactIcon,
   DurationIcon,
+  KeepInTouchIcon,
   KIND_ICON,
   PlacesIcon,
 } from '../../../platform/ui/icons'
@@ -26,6 +27,8 @@ import { byKind, channelHref, channelLabel } from '../logic/channels'
 import { PEOPLE_ID } from '../logic/id'
 import { theirTime } from '../logic/localTime'
 import { cityAndCountry } from '../logic/places'
+import { FACTS } from './Fact'
+import { KeepInTouchFacts, LastInTouch } from './KeepInTouch'
 import { ReminderChip } from '../../../shell/reminders'
 
 /** A birthday this near is a tag under the name, as on the full page. */
@@ -85,6 +88,7 @@ export function PersonNarrow({ id }: { id: string }) {
                 {soon.next.inDays === 0 ? 'Today' : `In ${soon.next.inDays} days`}
               </span>
             )}
+            <LastInTouch personId={person.id} />
             <ReminderChip thing={{ type: 'person', id, title: person.name }} />
           </>
         }
@@ -106,6 +110,18 @@ export function PersonNarrow({ id }: { id: string }) {
           )}
         </PropRow>
       </PropRows>
+      <section
+        aria-label="Keep in touch"
+        className="flex flex-col gap-2.5 border-t border-line px-4 py-3"
+      >
+        <h3 className="flex items-center gap-2 text-ui font-medium text-ink">
+          <KeepInTouchIcon size={16} aria-hidden="true" className="text-muted" />
+          Keep in touch
+        </h3>
+        <dl className={FACTS}>
+          <KeepInTouchFacts person={person} />
+        </dl>
+      </section>
       <NarrowBlocks
         blocks={[
           ...blocks,

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser } from './helpers'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { apiPost, gate, registerFreshUser, WEB } from './helpers'
 
 /** Get in touch when things go wrong: it cannot be read, a Later cannot be saved, no connection. */
 
@@ -94,6 +94,52 @@ test('offline Later is greyed and says why; the form opens, its own button greye
   expect(logged).toEqual([])
 })
 
+test('of two quick choices the last is kept, for a person and for a circle', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/people', { name: 'Tom Okafor' })
+  await page.request.put('/api/v1/people/circles', {
+    headers: WEB,
+    data: { circles: [{ name: 'Family' }] },
+  })
+  // The first save of each reaches the server only once the second choice is made.
+  const chosen = { person: gate(), circle: gate() }
+  const sent = { person: 0, circle: 0 }
+  await page.route(/\/api\/v1\/people\/(circles\/)?[0-9a-f-]+$/, async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    const of = route.request().url().includes('/circles/') ? 'circle' : 'person'
+    if (++sent[of] === 1) await chosen[of].wait
+    await route.continue()
+  })
+  const twice = async (box: Locator, of: 'person' | 'circle') => {
+    for (const every of ['Every 3 months', 'Every year']) {
+      await box.click()
+      await page.getByRole('menuitemradio', { name: every }).click()
+      await expect(box).toHaveText(every)
+    }
+    // A save that does not wait for the first is with the server by now.
+    await page.evaluate(() => fetch('/api/v1/people'))
+    chosen[of].open()
+    await expect.poll(() => sent[of]).toBe(2)
+    await expect(box).toHaveText('Every year')
+    await page.waitForLoadState('networkidle')
+    await page.reload()
+  }
+  await page.goto(`/people/${id}`)
+  const own = page.getByRole('button', { name: /^How often/ })
+  await twice(own, 'person')
+  await expect(own).toHaveText('Every year')
+
+  await page.goto('/people')
+  const edit = page
+    .getByRole('region', { name: 'Circles', exact: true })
+    .getByRole('button', { name: 'Edit' })
+  await edit.click()
+  const family = page.getByRole('button', { name: /^Keep in touch with Family/ })
+  await twice(family, 'circle')
+  await edit.click()
+  await expect(family).toHaveText('Every year')
+})
+
 test('a rhythm that cannot be saved goes back, with Retry; offline its list is greyed', async ({
   page,
   context,
@@ -125,3 +171,64 @@ test('a rhythm that cannot be saved goes back, with Retry; offline its list is g
   await pick.press('Enter')
   await expect(page.getByRole('menu')).toHaveCount(0)
 })
+
+test('a long name is one line, whole in its title', async ({ page }) => {
+  const LONG = 'Professor Aleksandra Konstantinopoulou-Whitfield de Vasconcelos e Albuquerque'
+  const CLUB = 'Climbing and bouldering on Thursdays with everyone'
+  await registerFreshUser(page)
+  await page.request.put('/api/v1/people/circles', {
+    headers: WEB,
+    data: { circles: [{ name: CLUB }] },
+  })
+  const { id } = await apiPost(page, '/people', { name: LONG, touchEvery: '1w' })
+  await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    occurredAt: '2025-01-10T09:00:00Z',
+    parties: [{ type: 'person', id, role: 'to' }],
+  })
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/people')
+    const circles = page.getByRole('region', { name: 'Circles', exact: true })
+    const chip = circles.getByRole('link', { name: CLUB })
+    await expect(chip).toHaveAttribute('title', CLUB)
+    const [block, at] = [(await circles.boundingBox())!, (await chip.boundingBox())!]
+    expect(at.x + at.width).toBeLessThanOrEqual(block.x + block.width - 12)
+    expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.goto(`/people/${id}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('title', LONG)
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/people')
+  for (const place of [
+    page.getByRole('navigation', { name: 'People' }),
+    page.getByRole('region', { name: 'Not in touch for a while' }),
+  ])
+    await expect(place.getByTitle(LONG)).toBeVisible()
+  await page.goto('/today')
+  await expect(row(page).getByTitle(LONG)).toBeVisible()
+})
+
+for (const width of [1440, 390])
+  test(`one person in To takes no second line, ${width} wide`, async ({ page }) => {
+    await registerFreshUser(page)
+    await apiPost(page, '/people', { name: 'Tom Okafor' })
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/communication')
+    await page
+      .getByRole('main')
+      .getByRole('button', { name: /^Log a message/ })
+      .first()
+      .click()
+    const to = page.getByRole('combobox', { name: 'To' })
+    const empty = (await to.locator('..').boundingBox())!.height
+    await to.pressSequentially('Tom')
+    await page.getByRole('option', { name: /Tom Okafor/ }).click()
+    await expect(page.getByRole('button', { name: 'Remove Tom Okafor' })).toBeVisible()
+    expect((await to.locator('..').boundingBox())!.height).toBe(empty)
+    // Room to type a second one in.
+    await to.pressSequentially('someone@example.com')
+    expect((await to.boundingBox())!.width).toBeGreaterThanOrEqual(96)
+  })

@@ -1,15 +1,18 @@
-import type { PersonResponse } from '@ctws/contracts'
-import { useState, type ComponentType, type ReactNode } from 'react'
+import type { PersonId, PersonResponse } from '@ctws/contracts'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useSaveGate } from '../../../platform/http/online'
 import { shortDay, weekdayDay } from '../../../platform/time/dates'
-import { BlockFailed } from '../../../platform/ui/Block'
+import { Block, BlockFailed, BlockHead } from '../../../platform/ui/Block'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { GATED } from '../../../platform/ui/buttonStyles'
-import { DoneIcon, ForwardIcon, KeepInTouchIcon } from '../../../platform/ui/icons'
+import { DoneIcon, ForwardIcon, InTouchIcon, KeepInTouchIcon } from '../../../platform/ui/icons'
 import { useAccountToday } from '../../../shell/auth'
 import { useRhythm } from '../hooks/useRhythm'
 import { rhythmChoices } from '../logic/rhythm'
+import { personTouchQuery } from '../api'
 import { DueTag } from './DueTag'
+import { Fact } from './Fact'
 import { RhythmPick } from './RhythmPick'
 
 const WHAT = 'days to keep in touch'
@@ -18,13 +21,7 @@ const WHAT = 'days to keep in touch'
  * How often to be in touch with someone, in their profile's facts: the rhythm, the circle it is
  * from when it is not their own, and the next day it falls due.
  */
-export function KeepInTouchFacts({
-  person,
-  Fact,
-}: {
-  person: PersonResponse
-  Fact: ComponentType<{ name: string; children: ReactNode }>
-}) {
+export function KeepInTouchFacts({ person }: { person: PersonResponse }) {
   const today = useAccountToday()
   const { touch, own, set } = useRhythm(person)
   if (!touch.data)
@@ -64,6 +61,78 @@ export function KeepInTouchFacts({
         </Fact>
       )}
     </>
+  )
+}
+
+/**
+ * The same as one bar over a person's blocks, for someone whose profile has nothing else to say:
+ * a column for it would leave the blocks half their width.
+ */
+export function KeepInTouchBar({ person }: { person: PersonResponse }) {
+  const today = useAccountToday()
+  const { touch, own, set } = useRhythm(person)
+  const badge = { icon: KeepInTouchIcon, tint: 'bg-person-bg text-person-t' }
+  if (touch.isError && !touch.data)
+    return (
+      <Block badge={badge} title="Keep in touch">
+        <BlockFailed what={WHAT} onRetry={() => void touch.refetch()} />
+      </Block>
+    )
+  const { fromCircles = null, dueOn = null } = touch.data ?? {}
+  return (
+    <section
+      aria-label="Keep in touch"
+      className="overflow-hidden rounded-container border border-line bg-panel"
+    >
+      <BlockHead
+        {...badge}
+        title="Keep in touch"
+        ruled={false}
+        aside={
+          touch.data ? (
+            <>
+              <RhythmPick
+                label="How often"
+                own={own}
+                circles={fromCircles?.every ?? null}
+                onPick={set}
+              />
+              {own === null && fromCircles && (
+                <span title={fromCircles.name} className="min-w-0 truncate text-meta text-muted">
+                  from {fromCircles.name}
+                </span>
+              )}
+            </>
+          ) : (
+            <span aria-busy="true" />
+          )
+        }
+        actions={
+          dueOn && (
+            <span className="shrink-0 pr-1.5 text-meta text-muted">
+              {dueOn <= today ? (
+                <DueTag on={dueOn} today={today} />
+              ) : (
+                `Next ${shortDay(dueOn, today)}`
+              )}
+            </span>
+          )
+        }
+      />
+    </section>
+  )
+}
+
+/** "Last in touch Oct 20": a message either way or a meeting together; a Bcc is not. */
+export function LastInTouch({ personId }: { personId: PersonId }) {
+  const today = useAccountToday()
+  const last = useQuery(personTouchQuery(personId)).data?.lastInTouch
+  if (!last) return null
+  return (
+    <span className="inline-flex h-5.5 items-center gap-1 rounded-control bg-hover px-2 text-meta font-medium text-muted">
+      <InTouchIcon size={12} aria-hidden="true" />
+      Last in touch {shortDay(last, today)}
+    </span>
   )
 }
 

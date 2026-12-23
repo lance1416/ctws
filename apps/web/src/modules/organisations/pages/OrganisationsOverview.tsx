@@ -168,7 +168,7 @@ function InTouchRow({ row }: { row: OrganisationInTouch }) {
       </span>
       <span className="flex items-center gap-2 text-meta text-muted max-lg:ml-9">
         {/* Either way on the message tint, as the people overview marks them. */}
-        <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication">
+        <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication-t">
           <Way size={14} aria-hidden="true" />
           <span className="sr-only">
             {row.lastContact.direction === 'sent' ? 'Sent' : 'Received'}

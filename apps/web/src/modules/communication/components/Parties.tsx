@@ -135,9 +135,9 @@ export function WayMark({
   const word = direction === 'sent' ? 'Sent' : 'Received'
   const received = direction === 'received'
   const look = boxed
-    ? 'size-6 rounded-control bg-communication-bg text-communication'
+    ? 'size-6 rounded-control bg-communication-bg text-communication-t'
     : tinted && received
-      ? 'size-4.5 rounded-small bg-communication-bg text-communication'
+      ? 'size-4.5 rounded-small bg-communication-bg text-communication-t'
       : `size-4 ${received ? 'text-communication' : 'text-muted'}`
   return (
     <span title={word} className={`inline-grid shrink-0 place-items-center ${look}`}>

@@ -1,27 +1,27 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
-import {
-  SortableContext,
-  arrayMove,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable'
-import { useMutation } from '@tanstack/react-query'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { problemText } from '../../../platform/http/api'
 import { Button } from '../../../platform/ui/Button'
 import { DetailHead, DetailPane } from '../../../platform/ui/DetailPane'
+import { moveBy, moveTo } from '../../../platform/ui/moved'
 import { boxed } from '../../../platform/ui/formStyles'
 import { Grip } from '../../../platform/ui/Grip'
 import { CirclesIcon, KIND_ICON, NewIcon, RemoveIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
-import { refusalText } from '../../../platform/http/retry'
-import { useUndo } from '../../../platform/ui/undo'
-import { peopleKeys, putCircles, setCircleTouch } from '../api'
+import { circlesQuery, peopleKeys, putCircles, setCircleTouch } from '../api'
+import { useTouchEvery } from '../hooks/useTouchEvery'
 import { RhythmPick } from './RhythmPick'
 
 /** One circle as the list has it: its id, name and how many are in it. */
 type Circle = Awaited<ReturnType<typeof putCircles>>[number]
 type Entry = { id?: Circle['id']; name: string }
+/**
+ * A change to the list, made to whatever it has become by the time it is sent: the whole list goes
+ * at once, so one made to the list as the page first had it would undo a change just before it.
+ */
+type Edit = (now: Entry[]) => Entry[]
 const peopleWord = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 
@@ -36,18 +36,28 @@ export function EditCircles({
   circles: readonly Circle[]
   onClose: () => void
 }) {
+  const qc = useQueryClient()
+  // Said even when a later change went through.
+  const [failed, setFailed] = useState<unknown>(null)
   const save = useMutation({
-    mutationFn: (next: Entry[]) => putCircles(next),
+    mutationFn: async (edit: Edit) => {
+      const { queryKey } = circlesQuery()
+      const now = qc.getQueryData(queryKey) ?? circles
+      const saved = await putCircles(edit(now.map((c) => ({ id: c.id, name: c.name }))))
+      await qc.cancelQueries({ queryKey })
+      qc.setQueryData(queryKey, saved)
+    },
+    scope: { id: 'people:circles' },
+    onError: setFailed,
     // A circle renamed or gone is on the people in it, and on the sidebar's filter.
     meta: { changes: ['person'], awaits: [peopleKeys.circles], ownsError: true },
   })
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Circle['id'] | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
-  const entries: Entry[] = circles.map((c) => ({ id: c.id, name: c.name }))
-  const write = (next: Entry[]) => save.mutate(next)
-  const move = (from: number, to: number) => {
-    if (from !== to && to >= 0 && to < entries.length) write(arrayMove(entries, from, to))
+  const write = (edit: Edit) => {
+    setFailed(null)
+    save.mutate(edit)
   }
   const Person = KIND_ICON.person
   return (
@@ -62,20 +72,16 @@ export function EditCircles({
           }
           onClose={onClose}
         />
-        {save.isError && (
+        {failed !== null && (
           <p role="alert" className="text-ui text-stop-t">
-            {problemText(save.error) ?? 'Couldn’t change the circles'}
+            {problemText(failed) ?? 'Couldn’t change the circles'}
           </p>
         )}
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
           onDragEnd={({ active, over }) => {
-            if (!over) return
-            move(
-              circles.findIndex((c) => c.id === active.id),
-              circles.findIndex((c) => c.id === over.id),
-            )
+            if (over && over.id !== active.id) write((now) => moveTo(now, active.id, over.id))
           }}
         >
           <SortableContext items={circles.map((c) => c.id)} strategy={verticalListSortingStrategy}>
@@ -87,15 +93,18 @@ export function EditCircles({
                   busy={save.isPending}
                   taken={(name) => circles.some((c) => c.id !== circle.id && same(c.name, name))}
                   onRename={(name) =>
-                    write(entries.map((e) => (e.id === circle.id ? { ...e, name } : e)))
+                    write((now) => now.map((e) => (e.id === circle.id ? { ...e, name } : e)))
                   }
-                  onStep={(step) => move(i, i + step)}
+                  onStep={(step) => {
+                    if (circles[i + step] || save.isPending)
+                      write((now) => moveBy(now, circle.id, step))
+                  }}
                   deleting={deleting === circle.id}
                   onAsk={() => setDeleting(circle.id)}
                   onCancel={() => setDeleting(null)}
                   onDelete={() => {
                     setDeleting(null)
-                    write(entries.filter((e) => e.id !== circle.id))
+                    write((now) => now.filter((e) => e.id !== circle.id))
                   }}
                 />
               ))}
@@ -107,7 +116,8 @@ export function EditCircles({
             onCancel={() => setAdding(false)}
             onAdd={(name) => {
               setAdding(false)
-              if (!circles.some((c) => same(c.name, name))) write([...entries, { name }])
+              if (!circles.some((c) => same(c.name, name)))
+                write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]))
             }}
           />
         ) : (
@@ -264,11 +274,11 @@ function CircleRow({
 
 /** How often to be in touch with the people in it who have no rhythm of their own. */
 function CircleRhythm({ circle }: { circle: Circle }) {
-  const say = useUndo()
-  const save = useMutation({
-    mutationFn: (touchEvery: Circle['touchEvery']) => setCircleTouch(circle.id, touchEvery),
-    onError: (e, next) => say.failed(() => save.mutate(next), refusalText(e)),
-    meta: { changes: ['person'], awaits: [peopleKeys.circles], ownsError: true },
+  const { own, set } = useTouchEvery({
+    id: circle.id,
+    stored: circle.touchEvery,
+    write: (touchEvery) => setCircleTouch(circle.id, touchEvery),
+    awaits: [peopleKeys.circles],
   })
   return (
     // Under its name, past the grip and the mark.
@@ -277,9 +287,9 @@ function CircleRhythm({ circle }: { circle: Circle }) {
       <RhythmPick
         small
         label={`Keep in touch with ${circle.name}`}
-        own={save.isPending ? save.variables : circle.touchEvery}
+        own={own}
         circles={null}
-        onPick={(next) => save.mutate(next)}
+        onPick={set}
       />
     </div>
   )

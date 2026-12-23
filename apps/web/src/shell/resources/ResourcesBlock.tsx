@@ -14,7 +14,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -100,9 +100,17 @@ export function ResourcesBlock({
     meta: { changes: [owner.type], awaits: [key], ownsError: true },
     onSuccess: () => setEditing(null),
   })
+  // Each is placed among the owner's others, so the owner's go one at a time.
+  const order = { id: `resources:${owner.type}:${owner.id}` }
   const pin = useMutation({
-    mutationFn: ({ id, digit }: { id: Resource['id']; digit: number | null }) =>
-      updateResource(id, { pinnedRank: digit }),
+    mutationFn: async ({ id, on }: { id: Resource['id']; on: boolean }) => {
+      // The digit is the free one as it is sent: a pin just before took the one the page showed.
+      const digit = on ? freeDigit(qc.getQueryData<Resource[]>(key) ?? []) : null
+      const saved = await updateResource(id, { pinnedRank: digit })
+      await qc.cancelQueries({ queryKey: key })
+      qc.setQueryData<Resource[]>(key, (was) => was?.map((r) => (r.id === id ? saved : r)))
+    },
+    scope: order,
     meta: { changes: [owner.type], awaits: [key, resourceKeys.pinned], ownsError: true },
   })
   const remove = useMutation({
@@ -116,9 +124,18 @@ export function ResourcesBlock({
     meta: { changes: [], awaits: [key], ownsError: true },
   })
   const say = useUndo()
+  const last = useRef<{ turn: number; id?: Resource['id'] }>({ turn: 0 })
   const move = useMutation({
-    mutationFn: ({ id, body }: { id: Resource['id']; body: MoveTo; next: Resource[] }) =>
-      moveResource(id, body),
+    mutationFn: ({
+      id,
+      body,
+    }: {
+      id: Resource['id']
+      body: MoveTo
+      next: Resource[]
+      turn: number
+    }) => moveResource(id, body),
+    scope: order,
     onMutate: async ({ next }) => {
       await qc.cancelQueries({ queryKey: key })
       const previous = qc.getQueryData<Resource[]>(key)
@@ -127,8 +144,11 @@ export function ResourcesBlock({
     },
     // Back as the server has it, and the foot offers it again; a move is not undone, only made.
     onError: (e, vars, context) => {
-      if (context?.previous) qc.setQueryData(key, context.previous)
-      say.failed(() => move.mutate(vars), refusalText(e))
+      // With one moved since, the list is read again once that is in; the same link moved again
+      // has nothing to say of the place it was to have before.
+      const newer = vars.turn !== last.current.turn
+      if (!newer && context?.previous) qc.setQueryData(key, context.previous)
+      if (!newer || vars.id !== last.current.id) say.failed(() => move.mutate(vars), refusalText(e))
     },
     meta: { changes: [owner.type], awaits: [key, resourceKeys.pinned], ownsError: true },
   })
@@ -142,7 +162,9 @@ export function ResourcesBlock({
       say.failed(() => {}, OFFLINE_WHY)
       return false
     }
-    move.mutate({ id: rows[from]!.id, body: moved.body, next: moved.rows })
+    const { id } = rows[from]!
+    last.current = { turn: last.current.turn + 1, id }
+    move.mutate({ id, body: moved.body, next: moved.rows, turn: last.current.turn })
     return true
   }
   const sensors = useSensors(
@@ -174,9 +196,8 @@ export function ResourcesBlock({
   }
   const togglePin = (r: Resource) => {
     if (!pins) return
-    if (r.pinnedRank !== null) return pin.mutate({ id: r.id, digit: null })
-    const digit = freeDigit(rows)
-    if (digit !== null) pin.mutate({ id: r.id, digit })
+    if (r.pinnedRank !== null) pin.mutate({ id: r.id, on: false })
+    else if (freeDigit(rows) !== null) pin.mutate({ id: r.id, on: true })
   }
   const full = freeDigit(rows) === null
   const failure = (e: unknown, what: string) =>

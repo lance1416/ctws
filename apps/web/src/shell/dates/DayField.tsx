@@ -7,7 +7,7 @@ import { AlertIcon, CloseIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { MONTHS } from '../../platform/time/dates'
 import { DayGrid, MonthGrid, monthOf } from './grids'
-import { useKeptInside } from './useKeptInside'
+import { useUnder } from '../../platform/ui/useUnder'
 
 /** How a chosen day reads once the field is left: "Oct 29", with the year when it is not this one. */
 function sayDay(day: string, today: string): string {
@@ -81,7 +81,7 @@ export function DayField({
   const [shown, setShown] = useState(() => (value ?? today).slice(0, mode === 'month' ? 4 : 7))
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const calendar = useKeptInside(open)
+  const calendar = useUnder<HTMLDivElement>(box, open, { side: 'left' })
 
   // A value changed from outside (a named-day button, a reset) is said again.
   useEffect(() => {
@@ -204,7 +204,7 @@ export function DayField({
       {open && (
         <div
           ref={calendar}
-          className={`absolute top-full left-0 ${LAYER.menu} mt-1.5 w-80 rounded-container bg-float p-2 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} w-80 rounded-container bg-float p-2 shadow-float`}
         >
           {mode === 'month' ? (
             <MonthGrid

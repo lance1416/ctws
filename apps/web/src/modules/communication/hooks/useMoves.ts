@@ -1,6 +1,7 @@
 import type { CommunicationResponse, CommunicationThreadId } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { inTurn } from '../../../platform/http/inTurn'
 import { refusalText } from '../../../platform/http/retry'
 import { useUndo } from '../../../platform/ui/undo'
 import { communicationKeys, patchMessage, renameThread } from '../api'
@@ -14,7 +15,7 @@ export function useMoves() {
   const navigate = useNavigate()
   const move = useMutation({
     mutationFn: ({ m, to }: { m: CommunicationResponse; to: CommunicationThreadId | null }) =>
-      patchMessage(m.id, { threadId: to }),
+      inTurn(`thread-of:${m.id}`, () => patchMessage(m.id, { threadId: to })),
     meta: { changes: ['communication'], awaits: [communicationKeys.all], ownsError: true },
   })
   const rename = useMutation({

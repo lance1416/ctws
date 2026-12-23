@@ -1,5 +1,6 @@
 import { personId, type ObjectType, type PersonResponse } from '@ctws/contracts'
-import { KeepInTouchFacts } from '../components/KeepInTouch'
+import { KeepInTouchBar, KeepInTouchFacts, LastInTouch } from '../components/KeepInTouch'
+import { Fact, FACTS } from '../components/Fact'
 import { PersonPhoto } from '../components/PersonPhoto'
 import { calledBy } from '../logic/calledBy'
 import { useQuery } from '@tanstack/react-query'
@@ -7,7 +8,7 @@ import { useContext, useRef, type ReactNode } from 'react'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { Link } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { fullDay, MONTHS, shortDay, weekdayOf } from '../../../platform/time/dates'
+import { fullDay, MONTHS, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { useColumns } from '../../../platform/ui/columns'
 import { BUTTON, KEY } from '../../../platform/ui/buttonStyles'
@@ -15,14 +16,13 @@ import {
   CakeIcon,
   ContactIcon,
   EditIcon,
-  InTouchIcon,
   KeepInTouchIcon,
   KIND_ICON,
   PlacesIcon,
   RemindIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
-import { useAccountToday, useTimeZone } from '../../../shell/auth'
+import { useTimeZone } from '../../../shell/auth'
 import type { PrefetchAt } from '../../../shell/layout'
 import { prefetchLinks, useKindBlocks } from '../../../shell/links'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
@@ -103,13 +103,21 @@ function DeskPerson({ person }: { person: PersonResponse }) {
   const across = ready ? Math.max(1, Math.min(3, columns, blocks.length)) : 1
   // A last full row with a hole in it: its last block takes the rest of the row.
   const rest = full % across === 0 ? 1 : across - (full % across) + 1
+  const profiled = hasProfile(person)
   return (
     <div className="flex flex-col gap-4">
       <PersonHead person={person} />
+      {!profiled && <KeepInTouchBar person={person} />}
       {/* The widths are ranges that do not overlap: which of two overlapping ones wins is the
           stylesheet's order, not the screen's. */}
-      <div className="grid items-start gap-4 lg:max-[1799px]:grid-cols-[20rem_minmax(0,1fr)] min-[1800px]:max-[2199px]:grid-cols-[24rem_minmax(0,1fr)] min-[2200px]:grid-cols-[28rem_minmax(0,1fr)]">
-        <Profile person={person} />
+      <div
+        className={`grid items-start gap-4 ${
+          profiled
+            ? 'lg:max-[1799px]:grid-cols-[20rem_minmax(0,1fr)] min-[1800px]:max-[2199px]:grid-cols-[24rem_minmax(0,1fr)] min-[2200px]:grid-cols-[28rem_minmax(0,1fr)]'
+            : ''
+        }`}
+      >
+        {profiled && <Profile person={person} />}
         <div className="flex min-w-0 flex-col gap-4">
           {registry.personBlocks.map((Own, i) => (
             <Own key={i} personId={person.id} name={person.name} />
@@ -140,6 +148,12 @@ function DeskPerson({ person }: { person: PersonResponse }) {
   )
 }
 
+/** Whether there is anything to say of them but how often to be in touch. */
+const hasProfile = (p: PersonResponse): boolean =>
+  p.channels.length > 0 ||
+  p.roles.length > 0 ||
+  Boolean(p.city || p.hometown || p.timeZone || p.birthday || p.note)
+
 function PersonHead({ person }: { person: PersonResponse }) {
   const circles = useQuery(circlesQuery())
   const every = useEveryProject()
@@ -152,7 +166,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <PersonPhoto person={person} />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <h1 tabIndex={-1} className="truncate text-title focus:outline-none">
+        <h1 tabIndex={-1} title={person.name} className="truncate text-title focus:outline-none">
           {person.name}
         </h1>
         <div className="flex flex-wrap items-center gap-1.5 text-ui text-muted">
@@ -179,7 +193,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
               {soon.next.inDays === 0 ? 'Birthday today' : `Birthday in ${soon.next.inDays} days`}
             </span>
           )}
-          <LastInTouch person={person} />
+          <LastInTouch personId={person.id} />
           <ReminderChip thing={{ type: 'person', id: person.id, title: person.name }} />
         </div>
       </div>
@@ -207,19 +221,6 @@ function PersonHead({ person }: { person: PersonResponse }) {
   )
 }
 
-/** "Last in touch Oct 20": a message either way or a meeting together; a Bcc is not. */
-function LastInTouch({ person }: { person: PersonResponse }) {
-  const today = useAccountToday()
-  const last = useQuery(personTouchQuery(person.id)).data?.lastInTouch
-  if (!last) return null
-  return (
-    <span className={`${TAG} bg-hover text-muted`}>
-      <InTouchIcon size={12} aria-hidden="true" />
-      Last in touch {shortDay(last, today)}
-    </span>
-  )
-}
-
 /** Log a message with them, when Communication is here: the page is theirs, so it is with them. */
 function LogWith() {
   const openNew = useContext(NewContext)
@@ -241,7 +242,8 @@ function LogWith() {
 /**
  * The profile: contact, work, keeping in touch, places, birthday and notes, each section under its own heading and
  * parted from the next by a line, so they read as separate things, not one list. A section with
- * nothing to say is left out, but for keeping in touch, which is where that is set.
+ * nothing to say is left out, but for keeping in touch, which is where that is set; with that alone
+ * there is no profile, but `KeepInTouchBar` over the blocks.
  */
 function Profile({ person }: { person: PersonResponse }) {
   // Numbers grouped as their country writes them, once the phone module is here.
@@ -302,7 +304,7 @@ function Profile({ person }: { person: PersonResponse }) {
         </Section>
       )}
       <Section title="Keep in touch" icon={KeepInTouchIcon}>
-        <KeepInTouchFacts person={person} Fact={Fact} />
+        <KeepInTouchFacts person={person} />
       </Section>
       <Places person={person} />
       {person.birthday && <Birthday birthday={person.birthday} />}
@@ -339,24 +341,9 @@ function Section({
         <div>{children}</div>
       ) : (
         // The names start under the section's icon, in a column just wide enough for them.
-        <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-ui">
-          {children}
-        </dl>
+        <dl className={FACTS}>{children}</dl>
       )}
     </section>
-  )
-}
-
-function Fact({ name, children }: { name: string; children: ReactNode }) {
-  return (
-    <div className="contents">
-      {/* Meta's own line, centred on the value's first by its box (h-5 is that line). A long
-          name of its own (a channel's label) is cut short with its whole in the title. */}
-      <dt title={name} className="h-5 truncate text-meta leading-5 text-muted">
-        {name}
-      </dt>
-      <dd className="flex min-w-0 flex-col gap-1.5 text-ink">{children}</dd>
-    </div>
   )
 }
 

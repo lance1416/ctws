@@ -17,6 +17,7 @@ const SMALL = `inline-flex h-7 max-lg:tap items-center gap-1.5 rounded-control b
 function useFollowUpOn(message: CommunicationResponse) {
   return useMutation({
     mutationFn: (followUpOn: string) => patchMessage(message.id, { followUpOn }),
+    scope: { id: `follow-up:${message.id}` },
     meta: { changes: ['communication'], awaits: [communicationKeys.all], ownsError: true },
   })
 }

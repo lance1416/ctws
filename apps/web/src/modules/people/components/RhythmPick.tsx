@@ -44,7 +44,7 @@ export function RhythmPick({
           if (!save.online && e.key !== 'Tab') e.preventDefault()
         }}
         aria-label={`${label}: ${said}`}
-        className={`inline-flex items-center gap-1.5 self-start rounded-control border border-line-strong px-2.5 text-ink hover:bg-hover max-lg:tap ${GATED} ${
+        className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded-control border border-line-strong px-2.5 text-ink hover:bg-hover max-lg:tap ${GATED} ${
           small ? 'h-7 text-meta' : 'h-7.5 text-ui'
         }`}
       >

@@ -68,7 +68,7 @@ test('an overdue day opened and left stays the day it was', async ({ page }) => 
     for (const leave of ['Enter', 'Escape', 'outside']) {
       const menu = await openDay(page, field)
       await expect(menu.getByLabel(`${field}, typed`)).toHaveValue(says)
-      if (leave === 'outside') await page.locator('#task-notes-head').click()
+      if (leave === 'outside') await page.locator('dl').getByText('Status', { exact: true }).click()
       else await page.keyboard.press(leave)
       await expect(menu).toHaveCount(0)
     }
