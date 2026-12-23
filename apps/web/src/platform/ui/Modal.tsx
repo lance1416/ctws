@@ -12,33 +12,10 @@ import { escapeInEditor } from '../editor/focused'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
 import { BUTTON } from './buttonStyles'
 import { LAYER } from './layers'
+import { openerNow } from './opener'
 import { UnsavedAsk } from './UnsavedAsk'
 import { usePhone } from './phone'
 import type { UnsavedGuard } from './unsavedGuard'
-
-/**
- * The control last pressed with a pointer. Safari on macOS does not focus a button that is
- * clicked, so a layer opened by a click would find <body> focused and have nothing to give focus
- * back to; the press itself says where it came from.
- */
-let pressed: { el: Element; at: number } | null = null
-if (typeof document !== 'undefined')
-  document.addEventListener(
-    'pointerdown',
-    (e) => {
-      const el =
-        e.target instanceof Element ? e.target.closest('button, a[href], [role="button"]') : null
-      pressed = el ? { el, at: performance.now() } : null
-    },
-    true,
-  )
-
-/** What opened a layer: the focused control, or the one just pressed when focus stayed on <body>. */
-function openerNow(): Element | null {
-  const active = document.activeElement
-  if (active && active !== document.body) return active
-  return pressed && performance.now() - pressed.at < 1000 ? pressed.el : active
-}
 
 const TABBABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -114,7 +91,7 @@ export function Modal({
           // `max-sm:pt-24`: the top bar stays above the scrim and is two rows tall on a phone.
           className={
             full
-              ? 'fixed inset-0 z-40 flex bg-float pt-[env(safe-area-inset-top)]'
+              ? 'fixed inset-0 z-40 flex bg-float pt-[env(safe-area-inset-top)] has-[[data-phone-form-bar]]:overflow-y-auto has-[[data-phone-form-bar]]:pt-[calc(3.5rem+env(safe-area-inset-top))]'
               : `fixed inset-0 ${LAYER.pane} flex justify-center overflow-y-auto bg-scrim px-4 ${wide ? 'pt-[calc(8vh-1.25rem)] pb-[8vh]' : 'py-[8vh]'} max-lg:pt-4 max-lg:has-[[data-phone-form-bar]]:bg-ground max-lg:has-[[data-phone-form-bar]]:px-0 max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-0`
           }
         >

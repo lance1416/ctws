@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
 import { isFocusFree } from './focusFree'
+import { openerNow } from './opener'
 import { CloseIcon } from './icons'
 import { ICON_BUTTON } from './buttonStyles'
 
@@ -39,7 +40,7 @@ export function BottomSheet({
 }) {
   const panel = useRef<HTMLDivElement>(null)
   // What had the focus as it was drawn, before the sheet takes it: the button that opened it.
-  const [opener] = useState(() => document.activeElement)
+  const [opener] = useState(openerNow)
   const grab = usePullToClose(panel, onClose)
   // The document's single keys stand down while it is up, as under any layer.
   useEffect(() => {
