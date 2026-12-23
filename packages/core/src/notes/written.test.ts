@@ -53,6 +53,45 @@ it.each([
   expect(carry(theirs, was, now)).toBe(want)
 })
 
+// What means one thing stays whole: where both change it, both are there, mine first.
+const ANN = '[@Ann](ctws://person/11111111-1111-4111-8111-111111111111)'
+const BOB = '[@Bob Cat](ctws://person/22222222-2222-4222-8222-222222222222)'
+const CY = '[@Cy](ctws://person/33333333-3333-4333-8333-333333333333)'
+it.each([
+  ['a mention', 'ask _ now', ANN, BOB, CY, ' '],
+  ['a link', 'read _ today', '[doc](https://a.de/x)', '[doc](https://a.de/y)', '[plan](b.md)', ' '],
+  ['an image', '_', '![a](x.png)', '![a](y.png)', '![b](x.png)', ' '],
+  ['an address', 'see _', 'https://a.de/x', 'https://a.de/y', 'https://a.de/z', ' '],
+  ['an address with no end', 'see _.', 'www.a.de', 'www.a.de/y/', 'http://b.de/(z)', ' '],
+  ['a date', 'due _', '2026-12-25', '2026-12-24', '2026-12-31', ' '],
+  ['a time of day', 'at _.', '2026-12-25T14:30', '2026-12-25T15:00', '2026-12-25T09:15', ' '],
+  ['a number', 'pay _ now', '1,500.00', '1,600.00', '2,500.00', ' '],
+  ['a share', '_ done', '40%', '50%', '75%', ' '],
+  ['a version', 'on _', 'v0.34.1', 'v0.34.2', 'v0.35.0', ' '],
+  [
+    'an id',
+    'id _',
+    '0f8fad5b-d9cb-469f-a165-70867728950e',
+    '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    ' ',
+  ],
+  ['a word of Chinese', '_开会', '明天', '后天', '今天', ''],
+])('%s, changed on two sides', (_, around, was, theirs, mine, between) => {
+  const text = (word: string) => around.replace('_', word)
+  const got = carry(text(theirs), text(was), text(mine))
+  expect(got).toBe(text(`${mine}${between}${theirs}`))
+})
+
+it.each([
+  ['Call Ann\n\nthe plan', 'the plan', 'Call the plan', 'Call Ann\n\nCall the plan'],
+  ['Call the plan', 'the plan', 'Call Ann\n\nthe plan', 'Call Ann\n\nCall the plan'],
+  // My line is there as I have it: said once, so a writing sent again is not there twice.
+  ['buy milk\n\nbuy eggs', 'eggs', 'buy eggs', 'buy milk\n\nbuy eggs'],
+])('%j from %j, mine %j: %j', (theirs, was, now, want) => {
+  expect(carry(theirs, was, now)).toBe(want)
+})
+
 /** Numbers that are the same every run. */
 function dice(seed: number) {
   return (n: number) => (seed = (seed * 48271) % 2147483647) % n
@@ -130,6 +169,12 @@ it.each([
   ['one line, all the same words', 'a ', 'a a ', 'b a '],
   ['spaces', ' ', '  ', '\t'],
   ['marks', 'a\u0301', '\u0301', 'e\u0301'],
+  // What could be gone over again and again by the pattern of a link or an address.
+  ['brackets', '[', '[a](', '[x]'],
+  ['one link’s words', '[a ', '[a [b]', '](('],
+  ['addresses', 'www.', 'http://.', 'https://x. '],
+  ['figures', '1.', '1-', '1%'],
+  ['Chinese', '明天开会', '我们去北京', '上海'],
 ])('%s, 100,000 characters each, is soon merged', { timeout: 5000 }, (_, one, two, three) => {
   const long = (s: string) => s.repeat(Math.floor(100_000 / s.length)) + 'x'
   const [was, now, theirs] = [long(one), long(two), long(three)]
