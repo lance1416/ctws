@@ -84,6 +84,8 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       test(`begun in two tabs, the second ${how} at once: both are kept`, async ({ page }) => {
         const { other } = await both(page, place)
         await other.keyboard.type('Mine')
+        // Chrome ends a page that is busy for half a second at its close without telling it.
+        await other.evaluate(() => new Promise((r) => requestIdleCallback(r)))
         await leave(other)
         await keptBoth(page)
       })
