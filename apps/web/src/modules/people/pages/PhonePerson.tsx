@@ -1,4 +1,5 @@
 import type { PersonResponse } from '@ctws/contracts'
+import { workplaceOf } from '@ctws/core'
 import { KeepInTouchRow } from '../components/KeepInTouch'
 import { PersonPhoto } from '../components/PersonPhoto'
 import { calledBy } from '../logic/calledBy'
@@ -32,6 +33,7 @@ import { usePhone as usePhoneNumbers } from '../hooks/usePhone'
 import { byKind, channelHref, channelLabel, KIND_LABEL } from '../logic/channels'
 import { timeApart } from '../logic/localTime'
 import { cityAndCountry } from '../logic/places'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { ReminderChip, RemindSheetRow } from '../../../shell/reminders'
 
 const monthYear = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`
@@ -64,6 +66,8 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
   })
   const working = person.roles.filter((r) => r.to === null)
   const before = person.roles.filter((r) => r.to !== null)
+  // Written on them before there were roles: a name, with no page of its own.
+  const typed = person.roles.length === 0 ? workplaceOf(person) : null
   const channels = byKind(person.channels)
   const phone = channels.find((c) => c.kind === 'phone')
   const email = channels.find((c) => c.kind === 'email')
@@ -125,6 +129,16 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
             )}
           </div>
         </div>
+        {typed && (
+          <span className="flex items-center gap-1.5 text-prose text-muted">
+            <KIND_ICON.organisation
+              size={16}
+              aria-hidden="true"
+              className="shrink-0 text-organisation"
+            />
+            <OneLine className="font-medium text-organisation-t">{typed}</OneLine>
+          </span>
+        )}
         {working.map((r) => (
           <span key={r.organisationId} className="flex items-center gap-1.5 text-prose text-muted">
             <KIND_ICON.organisation size={16} aria-hidden="true" className="text-organisation" />

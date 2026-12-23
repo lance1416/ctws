@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser, fillStart } from './helpers'
+import { apiPost, registerFreshUser, fillStart, WEB } from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -49,6 +49,34 @@ test('a person’s page shows the module’s fields and what they are in', async
     'The Design of Everyday Things',
   )
   await expect(page.getByRole('link', { name: 'Job hunt' })).toBeVisible()
+})
+
+test('an organisation only typed on a person is on their page, their panel and a phone', async ({
+  page,
+}) => {
+  const { person, project } = await world(page)
+  await page.goto(`/people/${person.id}`)
+  const main = page.getByRole('main')
+  await expect(main.getByRole('region', { name: 'Work' })).toContainText('Acme recruiting')
+  await expect(main.getByTitle('Acme recruiting')).toBeVisible()
+  await page.goto(`/projects/${project.id}?inspect=person:${person.id}`)
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(inspector.getByTitle('Acme recruiting')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/people/${person.id}`)
+  await expect(page.getByRole('main').getByTitle('Acme recruiting')).toBeVisible()
+
+  // With a role, even one that has ended, what was typed says nothing.
+  const { id } = await apiPost(page, '/organisations', { name: 'Northwind' })
+  const res = await page.request.put(`/api/v1/people/${person.id}/roles`, {
+    headers: WEB,
+    data: { roles: [{ organisationId: id, from: '2020-01', to: '2021-01' }] },
+  })
+  expect(res.ok(), await res.text()).toBe(true)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/people/${person.id}`)
+  await expect(main.getByRole('region', { name: 'Work' })).toContainText('Northwind')
+  await expect(main.getByText('Acme recruiting')).toHaveCount(0)
 })
 
 test('a meeting from a person opens beside them, and its full page is the meeting’s', async ({

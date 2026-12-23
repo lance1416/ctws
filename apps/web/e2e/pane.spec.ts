@@ -618,6 +618,11 @@ test('the task in the inspector: where it sits, its fields a line each, its reso
   const dialog = page.getByRole('dialog', { name: 'Task details' })
   // The project's square, then the path down to it.
   await expect(dialog.locator('[data-detail-path]')).toHaveText('Job hunt / Amazon / SDE II')
+  // Cut on a narrow panel, it is whole in its title.
+  await expect(dialog.locator('[data-detail-path]')).toHaveAttribute(
+    'title',
+    'Job hunt / Amazon / SDE II',
+  )
   await expect(dialog.locator('[data-detail-title]')).toHaveValue('Prepare the system design round')
   // Every field, with or without a value.
   await expect(dialog.locator('dt')).toHaveText(['Status', 'Planned', 'Due', 'Repeat', 'Stage'])
