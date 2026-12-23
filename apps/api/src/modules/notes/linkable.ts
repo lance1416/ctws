@@ -128,9 +128,11 @@ export const noteLinkable: Linkable = {
       .select({ id: notes.id, title: notes.title, body: notes.body })
       .from(notes)
       .where(within(scoped(notes, workspaceId), where))
-      // The day asked for first: false sorts before true.
+      // The day asked for first, its newest year before the others: false sorts before true.
       .orderBy(
-        ...(asked ? [sql`${asked} is not true`] : []),
+        ...(asked
+          ? [sql`${asked} is not true`, sql`case when ${asked} then ${notes.day} end desc`]
+          : []),
         ...(byWords ? [nameOnly] : []),
         ...orderBy,
       )
