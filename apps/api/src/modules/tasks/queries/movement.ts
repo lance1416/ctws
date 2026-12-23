@@ -3,10 +3,13 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../../platform/db/client'
 import { rowsOf } from '../../../platform/db/raw'
+import { scoped } from '../../../platform/db/scope'
 import { dayStart, localDay, weekStart } from '../../../platform/db/time'
+import { events } from '../../../shell/events'
 import { unarchivedProjects } from '../../../shell/projects'
 import { isLeafSql } from './rows'
 import { lateSql, openTaskCountSql, taskOpenSql } from './scope'
+import { statusChanges } from './standing'
 
 const movementRow = z.object({
   projectId: z.string(),
@@ -41,7 +44,18 @@ export async function listProjectMovement(
   if (projects.length === 0) return []
   const project = sql`m.project_id`
 
+  const inWeek = sql`ev.occurred_at >= ${thisWeek}`
+  const changedThisWeek = sql`ev.object_id in (
+    select since.object_id from events since
+    where ${scoped(events, workspaceId, 'since')}
+      and since.type = 'status_changed' and since.occurred_at >= ${thisWeek})`
+
   const result = await q.execute(sql`
+    with closed as (
+      select ev.object_id from ${statusChanges(workspaceId, inWeek, changedThisWeek)} ev
+      where ${scoped(events, workspaceId, 'ev')}
+        and ev.period and ev.is_last and ev.payload ->> 'to' = 'done'
+    )
     select
       m.project_id as "projectId",
       (
@@ -49,8 +63,9 @@ export async function listProjectMovement(
         where done_t.project_id = ${project}
           and done_t.deleted_at is null
           and done_t.status = 'done'
-          and done_t.completed_at is not null
-          and done_t.completed_at >= ${thisWeek}
+          -- Finished this week as the review counts it, or made already done.
+          and (done_t.id in (select object_id from closed)
+            or (done_t.completed_at >= ${thisWeek} and done_t.completed_at = done_t.created_at))
           and ${isLeafSql('done_t')}
       ) as "doneThisWeek",
       ${openTaskCountSql(project)} as remaining,

@@ -41,3 +41,18 @@ export const standingEvents = (workspaceId: WorkspaceId, only: SQL = sql`true`):
   ) counted
   where run_length % 2 = 1 and from_run_end = 1
 )`
+
+/**
+ * The status changes as the log stands, each saying whether it is the task's last of its period;
+ * `period` is what the changes of one period have alike, said of `ev`. By that one alone a period
+ * has a task as finished (it is to done) or dropped (to cancelled): reopened before the period
+ * ends, it was neither; reopened after, it still was.
+ */
+export const statusChanges = (workspaceId: WorkspaceId, period: SQL, only?: SQL): SQL => sql`(
+  select ev.*, ${period} as period,
+    row_number() over (
+      partition by ev.object_id, ${period} order by ev.occurred_at desc, ev.id desc
+    ) = 1 as is_last
+  from ${standingEvents(workspaceId, only)} ev
+  where ${scoped(events, workspaceId, 'ev')} and ev.type = 'status_changed'
+)`
