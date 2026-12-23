@@ -22,6 +22,12 @@ import { ResourceIcon } from './ResourceIcon'
 
 const GREYED = 'data-[disabled]:opacity-50'
 
+/** The end of a row's words, faded out while its buttons show: Pin and "…", or "…" alone. */
+const FADES_FOR_TWO =
+  'lg:group-focus-within:[mask-image:linear-gradient(to_left,transparent_5.5rem,black_6.5rem)] lg:group-hover:[mask-image:linear-gradient(to_left,transparent_5.5rem,black_6.5rem)] lg:group-has-data-[state=open]:[mask-image:linear-gradient(to_left,transparent_5.5rem,black_6.5rem)]'
+const FADES_FOR_ONE =
+  'lg:group-focus-within:[mask-image:linear-gradient(to_left,transparent_1.75rem,black_2.75rem)] lg:group-hover:[mask-image:linear-gradient(to_left,transparent_1.75rem,black_2.75rem)] lg:group-has-data-[state=open]:[mask-image:linear-gradient(to_left,transparent_1.75rem,black_2.75rem)]'
+
 const NINE = 'Nine are pinned, one for each digit'
 
 /**
@@ -70,7 +76,11 @@ export function ResourceRow({
   // Offline, what saves is greyed in the menu and says why.
   const saves = { disabled: !online, title: online ? undefined : OFFLINE_WHY }
   // On a card, beside the site's name rather than half way down.
-  const top = cardOf(r) ? 'self-start' : ''
+  const card = cardOf(r) !== null
+  const top = card ? 'self-start' : ''
+  // A plain row's words have its whole width: what shows on hover lies over their end, which fades
+  // out under it, and nothing moves.
+  const over = !card && !pinned
   return (
     <li
       ref={setNodeRef}
@@ -117,24 +127,31 @@ export function ResourceRow({
             if (pinned || !pinFull) onPin()
           }
         }}
-        className="flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none"
+        className={`flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none ${over ? (pins ? FADES_FOR_TWO : FADES_FOR_ONE) : ''}`}
       >
         <ResourceFace resource={r} />
       </a>
-      {pins &&
-        (pinned ? (
-          <span
-            role="img"
-            aria-label={`Pinned to the header, key ${r.pinnedRank}`}
-            title={`Pinned to the header. Press ${r.pinnedRank} on the project to open it.`}
-            className={`flex shrink-0 items-center gap-1.5 text-muted ${top}`}
-          >
-            <PinIcon size={14} aria-hidden="true" />
-            <span aria-hidden="true" className={`${KEY} max-lg:hidden`}>
-              {r.pinnedRank}
-            </span>
+      {pins && pinned && (
+        <span
+          role="img"
+          aria-label={`Pinned to the header, key ${r.pinnedRank}`}
+          title={`Pinned to the header. Press ${r.pinnedRank} on the project to open it.`}
+          className={`flex shrink-0 items-center gap-1.5 text-muted ${top}`}
+        >
+          <PinIcon size={14} aria-hidden="true" />
+          <span aria-hidden="true" className={`${KEY} max-lg:hidden`}>
+            {r.pinnedRank}
           </span>
-        ) : (
+        </span>
+      )}
+      <span
+        className={
+          over
+            ? 'flex items-center gap-2.5 lg:absolute lg:top-1/2 lg:right-2 lg:-translate-y-1/2'
+            : 'contents'
+        }
+      >
+        {pins && !pinned && (
           <button
             type="button"
             onClick={onPin}
@@ -146,65 +163,66 @@ export function ResourceRow({
             <PinIcon size={14} aria-hidden="true" />
             Pin
           </button>
-        ))}
-      <DropdownMenu.Root modal={false}>
-        <DropdownMenu.Trigger
-          aria-label={`More for ${name}`}
-          title="More"
-          className={`${ICON_BUTTON} opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 max-lg:opacity-100`}
-        >
-          <MoreIcon size={16} aria-hidden="true" />
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={4} className={`${MENU_SURFACE} min-w-56`}>
-            <DropdownMenu.Item onSelect={onOpen} className={MENU_ITEM}>
-              <OpenLinkIcon size={14} aria-hidden="true" className="text-muted" />
-              <span className="flex-1">Open</span>
-              <kbd className={`${KEY} max-lg:hidden`}>Enter</kbd>
-            </DropdownMenu.Item>
-            {pins && (
-              <DropdownMenu.Item
-                onSelect={onPin}
-                {...saves}
-                disabled={!online || (!pinned && pinFull)}
-                className={`${MENU_ITEM} ${GREYED}`}
-              >
-                {pinned ? (
-                  <UnpinIcon size={14} aria-hidden="true" className="text-muted" />
-                ) : (
-                  <PinIcon size={14} aria-hidden="true" className="text-muted" />
-                )}
-                <span className="flex-1">
-                  {pinned ? 'Unpin from the header' : 'Pin to the header'}
-                </span>
-                <kbd className={`${KEY} max-lg:hidden`}>P</kbd>
+        )}
+        <DropdownMenu.Root modal={false}>
+          <DropdownMenu.Trigger
+            aria-label={`More for ${name}`}
+            title="More"
+            className={`${ICON_BUTTON} opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 max-lg:opacity-100`}
+          >
+            <MoreIcon size={16} aria-hidden="true" />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content align="end" sideOffset={4} className={`${MENU_SURFACE} min-w-56`}>
+              <DropdownMenu.Item onSelect={onOpen} className={MENU_ITEM}>
+                <OpenLinkIcon size={14} aria-hidden="true" className="text-muted" />
+                <span className="flex-1">Open</span>
+                <kbd className={`${KEY} max-lg:hidden`}>Enter</kbd>
               </DropdownMenu.Item>
-            )}
-            <DropdownMenu.Item {...saves} onSelect={onEdit} className={`${MENU_ITEM} ${GREYED}`}>
-              <EditIcon size={14} aria-hidden="true" className="text-muted" />
-              Edit
-            </DropdownMenu.Item>
-            {onRefresh && (
+              {pins && (
+                <DropdownMenu.Item
+                  onSelect={onPin}
+                  {...saves}
+                  disabled={!online || (!pinned && pinFull)}
+                  className={`${MENU_ITEM} ${GREYED}`}
+                >
+                  {pinned ? (
+                    <UnpinIcon size={14} aria-hidden="true" className="text-muted" />
+                  ) : (
+                    <PinIcon size={14} aria-hidden="true" className="text-muted" />
+                  )}
+                  <span className="flex-1">
+                    {pinned ? 'Unpin from the header' : 'Pin to the header'}
+                  </span>
+                  <kbd className={`${KEY} max-lg:hidden`}>P</kbd>
+                </DropdownMenu.Item>
+              )}
+              <DropdownMenu.Item {...saves} onSelect={onEdit} className={`${MENU_ITEM} ${GREYED}`}>
+                <EditIcon size={14} aria-hidden="true" className="text-muted" />
+                Edit
+              </DropdownMenu.Item>
+              {onRefresh && (
+                <DropdownMenu.Item
+                  {...saves}
+                  onSelect={onRefresh}
+                  className={`${MENU_ITEM} ${GREYED}`}
+                >
+                  <RetryIcon size={14} aria-hidden="true" className="text-muted" />
+                  Refresh preview
+                </DropdownMenu.Item>
+              )}
               <DropdownMenu.Item
                 {...saves}
-                onSelect={onRefresh}
-                className={`${MENU_ITEM} ${GREYED}`}
+                onSelect={onDelete}
+                className={`${MENU_ITEM.replace('text-ink', 'text-stop-t')} ${GREYED}`}
               >
-                <RetryIcon size={14} aria-hidden="true" className="text-muted" />
-                Refresh preview
+                <RemoveIcon size={14} aria-hidden="true" />
+                Delete…
               </DropdownMenu.Item>
-            )}
-            <DropdownMenu.Item
-              {...saves}
-              onSelect={onDelete}
-              className={`${MENU_ITEM.replace('text-ink', 'text-stop-t')} ${GREYED}`}
-            >
-              <RemoveIcon size={14} aria-hidden="true" />
-              Delete…
-            </DropdownMenu.Item>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
+      </span>
     </li>
   )
 }
@@ -219,8 +237,12 @@ function ResourceFace({ resource: r }: { resource: ResourceResponse }) {
         <ResourceIcon url={r.url} />
       </span>
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-ui text-ink">{rowName(r)}</span>
-        <span className="truncate text-meta text-muted">{hostPath(r.url)}</span>
+        <span title={rowName(r)} className="truncate text-ui text-ink">
+          {rowName(r)}
+        </span>
+        <span title={hostPath(r.url)} className="truncate text-meta text-muted">
+          {hostPath(r.url)}
+        </span>
       </span>
     </>
   )
