@@ -27,6 +27,7 @@ import { ALL_ROW, TODAY_LISTS } from '../components/TodayLists'
 import { AllInInspector } from '../../../shell/inspector'
 import { RowAction } from '../components/RowAction'
 import { usePhone } from '../../../platform/ui/phone'
+import { WrapUpButton, WrapUpLine } from './wrapUp/WrapUpEntry'
 import { PhoneToday } from './today/PhoneToday'
 
 /** A block shows this many before its "All 12", which opens the rest beside it. */
@@ -133,10 +134,12 @@ function DeskToday() {
           </span>
         )}
         <span aria-hidden="true" className="flex-1" />
+        <WrapUpButton />
         <span data-now-clock className="font-mono text-ui text-muted">
           {nowClock}
         </span>
       </header>
+      <WrapUpLine now={nowClock} />
 
       <Timeline
         items={timed}

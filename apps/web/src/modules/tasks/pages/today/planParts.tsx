@@ -20,27 +20,32 @@ export function PlanButtons({
   task,
   day,
   onMove,
+  late = true,
 }: {
   task: Pick<TodayTaskResponse, 'id' | 'title'>
   day: string
   onMove: (id: TaskId, to: string) => void
+  /** Late, it can be planned for today too; what today did not touch goes on from tomorrow. */
+  late?: boolean
 }) {
   const save = useSaveGate()
   return (
     // The picker's inset given back: its icon ends where the row's other last things end.
     <span className="-mr-1.5 inline-flex items-center gap-1">
-      {planDays(day).map((d) => (
-        <button
-          key={d.label}
-          type="button"
-          onClick={save.gate(() => onMove(task.id, d.to))}
-          {...save.props}
-          aria-label={`Plan “${task.title}” for ${d.label === 'Mon' ? 'next Monday' : d.label.toLocaleLowerCase()}`}
-          className={`inline-flex h-6.5 items-center rounded-control border border-line bg-panel px-2 text-meta font-medium text-ink hover:bg-hover ${GATED}`}
-        >
-          {d.label}
-        </button>
-      ))}
+      {planDays(day)
+        .slice(late ? 0 : 1)
+        .map((d) => (
+          <button
+            key={d.label}
+            type="button"
+            onClick={save.gate(() => onMove(task.id, d.to))}
+            {...save.props}
+            aria-label={`Plan “${task.title}” for ${d.label === 'Mon' ? 'next Monday' : d.label.toLocaleLowerCase()}`}
+            className={`inline-flex h-6.5 items-center rounded-control border border-line bg-panel px-2 text-meta font-medium text-ink hover:bg-hover max-lg:tap ${GATED}`}
+          >
+            {d.label}
+          </button>
+        ))}
       <DayPickButton
         label={`Plan “${task.title}” for another day`}
         today={day}

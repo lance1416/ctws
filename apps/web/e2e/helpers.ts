@@ -372,6 +372,15 @@ export function projectActivityAt(projectId: string, at: string): void {
   }
 }
 
+/** Has a project's tasks made at one instant, for a spec that asks what a day gone by held. */
+export function tasksMadeAt(projectId: string, at: string): void {
+  if (!/^[0-9a-f-]{36}$/.test(projectId) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(at)) {
+    throw new Error('tasksMadeAt: refusing a malformed argument')
+  }
+  const out = psql(`update tasks set created_at = '${at}' where project_id = '${projectId}'`)
+  if (!/UPDATE [1-9]/.test(out)) throw new Error(`tasksMadeAt: no row updated: ${out}`)
+}
+
 /** The app's own picker: a press on the trigger, then a press on the item. */
 export async function pickOne(
   where: Page | Locator,
