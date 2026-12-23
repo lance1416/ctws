@@ -697,3 +697,42 @@ test('a long address in the sidebar is cut, and its direction icon stays in the 
   const icon = (await row.getByTitle('Sent').boundingBox())!
   expect(icon.x + icon.width).toBeLessThanOrEqual(link.x + link.width - 8 + 0.5)
 })
+
+test('a follow-up of a year gone by leaves room for who it is with', async ({ page }) => {
+  await registerFreshUser(page)
+  const cc = (address: string) => ({ type: 'address', address, role: 'cc' })
+  const late = await log(page, {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Offer',
+    occurredAt: '2020-09-20T10:00:00Z',
+    awaitingReply: true,
+    followUpOn: '2020-09-30',
+    parties: [
+      { type: 'address', address: 'talent@harbour.example', role: 'to' },
+      cc('one@harbour.example'),
+      cc('two@harbour.example'),
+    ],
+  })
+  await page.goto('/communication')
+  const row = page
+    .getByRole('region', { name: 'Awaiting reply' })
+    .locator(`[data-thread-row="${late.threadId}"]`)
+  const edge = (await row.getByRole('link').boundingBox())!
+  expect(edge.width).toBeLessThanOrEqual(250)
+  const box = async (text: string) => (await row.getByText(text, { exact: true }).boundingBox())!
+  const [name, more, day] = [
+    await box('talent@harbour.example'),
+    await box('+2 cc'),
+    await box('Follow up was Sep 30, 2020'),
+  ]
+  expect(name.width).toBeGreaterThan(10)
+  // None over another, all inside the row.
+  const apart = (a: typeof name, b: typeof name) =>
+    a.x + a.width <= b.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+  expect(apart(name, more) && apart(more, day) && apart(name, day)).toBe(true)
+  for (const b of [name, more, day]) {
+    expect(b.x + b.width).toBeLessThanOrEqual(edge.x + edge.width - 8 + 0.5)
+    expect(b.y + b.height).toBeLessThanOrEqual(edge.y + edge.height)
+  }
+})

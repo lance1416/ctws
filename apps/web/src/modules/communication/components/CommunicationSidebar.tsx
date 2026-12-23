@@ -98,9 +98,16 @@ function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
               {last(row.lastAt)}
             </span>
           </span>
-          <span className="flex items-center gap-2">
-            <span className={`flex min-w-0 items-baseline ${mine || waits ? 'gap-2' : 'gap-1'}`}>
-              <span className="truncate text-meta text-muted">{partyName(party)}</span>
+          {/* The day goes under a name it leaves no room for: one of a year gone by is long. */}
+          <span className={`flex items-center gap-x-2 ${waits ? 'flex-wrap' : ''}`}>
+            <span
+              className={`flex items-baseline ${mine || waits ? 'gap-2' : 'gap-1'} ${waits ? 'min-w-min flex-1' : 'min-w-0'}`}
+            >
+              <span
+                className={`truncate text-meta text-muted ${waits ? 'w-0 max-w-max min-w-3 grow' : ''}`}
+              >
+                {partyName(party)}
+              </span>
               <MoreParties more={row.otherParty.more} moreCc={row.otherParty.moreCc} />
             </span>
             {waits ? (
