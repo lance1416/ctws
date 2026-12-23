@@ -31,11 +31,16 @@ const SHOWN = 10
 export const personThreadsQuery = (personId: PersonId, all: boolean) =>
   threadsQuery({ with: `person:${personId}` }, all, SHOWN)
 
-/** By the block's own width: under 540, As and Last are under the title. */
+/**
+ * By the block's own width: under 660, As and Last are under the title; under 480 the state is
+ * there too, and the title has the whole line.
+ */
 const COLS =
-  'grid-cols-[1.75rem_minmax(0,1fr)_10rem] @min-[540px]/table:grid-cols-[1.75rem_minmax(0,1fr)_3.5rem_4.5rem_10rem]'
-const WIDE = '@max-[540px]/table:hidden'
-const NARROW = '@min-[540px]/table:hidden'
+  'grid-cols-[1.75rem_minmax(0,1fr)] @min-[480px]/table:grid-cols-[1.75rem_minmax(0,1fr)_12rem] @min-[660px]/table:grid-cols-[1.75rem_minmax(0,1fr)_3.5rem_6rem_12rem]'
+const WIDE = '@max-[660px]/table:hidden'
+const NARROW = '@min-[660px]/table:hidden'
+const STATE = '@max-[480px]/table:hidden'
+const STATE_UNDER = '@min-[480px]/table:hidden'
 
 /**
  * A person's threads, one row each, with the role they had: Bcc in amber. A thread they were only
@@ -92,7 +97,9 @@ export function PersonThreads({ personId, name }: { personId: PersonId; name: st
         <span role="columnheader" className={WIDE}>
           Last
         </span>
-        <span role="columnheader">State</span>
+        <span role="columnheader" className={STATE}>
+          State
+        </span>
       </div>
       <ul>
         {rows.map((t) => (
@@ -141,8 +148,11 @@ function DeskRow({ row }: { row: ThreadRow }) {
   const last = useLastDay()
   const { project, title, state, role } = useRow(row)
   const as = role && <RoleTag role={role} />
+  const chip = state && <StateChip state={state} />
   const lastAt = (
-    <span className="font-mono text-meta text-muted tabular-nums">{last(row.lastAt)}</span>
+    <span className="font-mono text-meta whitespace-nowrap text-muted tabular-nums">
+      {last(row.lastAt)}
+    </span>
   )
   return (
     <li className="border-b border-line last:border-b-0">
@@ -155,16 +165,19 @@ function DeskRow({ row }: { row: ThreadRow }) {
         <span className="flex min-w-0 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-2">
             {project && <ProjectSquare project={project} />}
-            <span className="truncate text-ui text-ink">{title}</span>
+            <span title={title} className="truncate text-ui text-ink">
+              {title}
+            </span>
           </span>
           <span className={`flex items-center gap-2 ${NARROW}`}>
             {as}
             {lastAt}
+            <span className={`ml-auto ${STATE_UNDER}`}>{chip}</span>
           </span>
         </span>
         <span className={WIDE}>{as}</span>
         <span className={WIDE}>{lastAt}</span>
-        <span>{state && <StateChip state={state} />}</span>
+        <span className={STATE}>{chip}</span>
       </Link>
     </li>
   )

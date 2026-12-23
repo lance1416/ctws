@@ -16,7 +16,9 @@ export function LinkedRow({ item }: { item: Item }) {
       className="grid min-h-9 max-lg:min-h-11 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 text-ui text-ink"
     >
       <span className="flex min-w-0 flex-col">
-        <span className="truncate">{item.title}</span>
+        <span title={item.title} className="truncate">
+          {item.title}
+        </span>
         {why && <span className="truncate text-meta text-muted">{why}</span>}
       </span>
       {Fact && (

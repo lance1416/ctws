@@ -1,6 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
+import { isFocusFree } from './focusFree'
 import { CloseIcon } from './icons'
 import { ICON_BUTTON } from './buttonStyles'
 
@@ -32,11 +33,13 @@ export function BottomSheet({
   close?: boolean
   /** A line under the title, muted and cut to fit: what the sheet is about ("Move to" what). */
   about?: string
-  /** Puts the focus where it goes once the sheet has closed. */
+  /** Puts the focus where it goes once the sheet has closed; else it goes to what opened it. */
   onClosed?: () => void
   children: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
+  // What had the focus as it was drawn, before the sheet takes it: the button that opened it.
+  const [opener] = useState(() => document.activeElement)
   const grab = usePullToClose(panel, onClose)
   // The document's single keys stand down while it is up, as under any layer.
   useEffect(() => {
@@ -62,7 +65,11 @@ export function BottomSheet({
               initialFocus.current?.focus()
             })
           }
-          onCloseAutoFocus={onClosed}
+          onCloseAutoFocus={() => {
+            onClosed?.()
+            // Not into a field, which would bring the phone's keyboard up.
+            if (isFocusFree(null) && opener instanceof HTMLButtonElement) opener.focus()
+          }}
           data-bottom-sheet
           className={`fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-phone-sheet bg-float pb-[env(safe-area-inset-bottom)] shadow-float ${
             full ? 'top-[env(safe-area-inset-top)] min-h-0' : 'max-h-[92dvh]'

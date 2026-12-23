@@ -51,45 +51,51 @@ export function ProjectHead({
   }
   return (
     <div className="flex min-w-0 flex-col gap-3.5">
-      {/* On a narrow screen the name has a line of its own, and the controls wrap under it. */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex min-w-0 items-start gap-3">
         {/* Its name and colour are changed on its edit page, not here. */}
-        <div className="flex min-w-0 flex-1 items-center gap-3 max-md:basis-full">
-          <ProjectSquare project={project} size={34} />
+        <ProjectSquare project={project} size={34} />
+        {/* With no room for them beside the whole name, the controls go under it together. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
           <h1
             id="project-heading"
             tabIndex={-1}
-            className="min-w-0 flex-1 truncate text-title text-ink focus:outline-none"
+            title={project.name}
+            className="min-w-72 flex-auto truncate text-title text-ink focus:outline-none"
           >
             {project.name}
           </h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {project.archivedAt && (
+              <span
+                data-project-archived
+                className="inline-flex h-5.5 shrink-0 items-center rounded-control bg-hover px-2 text-meta font-medium text-muted"
+              >
+                Archived
+              </span>
+            )}
+            <ReminderChip
+              thing={{ type: 'project', id, title: project.name }}
+              className="shrink-0"
+            />
+            {/* The inbox is a list to empty, never a board. */}
+            {views.length > 1 && !project.isInbox && (
+              <Segmented
+                label="View"
+                segments={views}
+                current={view}
+                onPick={onView}
+                controls={PROJECT_MAIN}
+              />
+            )}
+            <NewMenu projectName={project.name} className="shrink-0" />
+            {/* The inbox is edited too (its name), but never archived: capture lands there. */}
+            <MoreMenu
+              id={id}
+              name={project.name}
+              archived={project.isInbox ? null : project.archivedAt !== null}
+            />
+          </div>
         </div>
-        {project.archivedAt && (
-          <span
-            data-project-archived
-            className="inline-flex h-5.5 shrink-0 items-center rounded-control bg-hover px-2 text-meta font-medium text-muted"
-          >
-            Archived
-          </span>
-        )}
-        <ReminderChip thing={{ type: 'project', id, title: project.name }} className="shrink-0" />
-        {/* The inbox is a list to empty, never a board. */}
-        {views.length > 1 && !project.isInbox && (
-          <Segmented
-            label="View"
-            segments={views}
-            current={view}
-            onPick={onView}
-            controls={PROJECT_MAIN}
-          />
-        )}
-        <NewMenu projectName={project.name} className="shrink-0" />
-        {/* The inbox is edited too (its name), but never archived: capture lands there. */}
-        <MoreMenu
-          id={id}
-          name={project.name}
-          archived={project.isInbox ? null : project.archivedAt !== null}
-        />
       </div>
       <LatestLine latest={project.latestLine} />
       <PinnedResources projectId={id} name={project.name} />

@@ -74,11 +74,14 @@ export function ProjectLinked({
           </div>
         ))
       ) : (
-        <div
-          data-project-under
-          className="col-span-full grid min-w-0 grid-cols-1 items-start gap-3 sm:grid-cols-2"
-        >
-          {nodes}
+        // Two across by the page's own width: a panel open beside it takes from that.
+        <div className="@container/under col-span-full min-w-0">
+          <div
+            data-project-under
+            className="grid grid-cols-1 items-start gap-3 @min-[640px]/under:grid-cols-2"
+          >
+            {nodes}
+          </div>
         </div>
       )}
       {/* The picker, mounted by the hook while a block's + links a thing. */}

@@ -12,7 +12,9 @@ export function ProjectNamed({ standing }: { standing: ProjectStanding }) {
       className="inline-flex min-w-0 items-center gap-2 text-ui text-ink hover:underline max-lg:tap"
     >
       {project && <ProjectSquare project={project} />}
-      <span className="truncate">{standing.projectName}</span>
+      <span title={standing.projectName} className="truncate">
+        {standing.projectName}
+      </span>
     </Link>
   )
 }
@@ -27,7 +29,9 @@ export function ProjectById({ id, name }: { id: string | null; name: string }) {
       className="inline-flex min-w-0 items-center gap-1.5 text-ink hover:underline max-lg:tap"
     >
       <ProjectSquare project={project} />
-      <span className="truncate">{name}</span>
+      <span title={name} className="truncate">
+        {name}
+      </span>
     </Link>
   )
 }
