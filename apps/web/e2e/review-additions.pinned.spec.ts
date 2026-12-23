@@ -282,8 +282,7 @@ test('on a phone the line, Keep and Drop are there to press', async ({ page }) =
   await page.goto('/review?week=2026-10-19')
   await expect(brief(page, 'Untouched').locator('[data-untouched]')).toHaveCount(2)
   await expect(brief(page, 'Pushed back')).toContainText('Oct 20 → Oct 30')
-  // The tasks in a project's own list are left out: they are shorter than this everywhere.
-  expect((await undersized(page)).filter((t) => !t.includes('Write the notes'))).toEqual([])
+  expect(await undersized(page)).toEqual([])
   const doc = await page.evaluate(() => document.documentElement.scrollWidth)
   expect(doc).toBeLessThanOrEqual(390)
 
