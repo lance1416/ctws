@@ -38,6 +38,7 @@ import { StatusPicker } from './StatusPicker'
 import { TaskMore } from './TaskMore'
 import { TaskNotes } from './TaskNotes'
 import { TaskTitle } from './TaskTitle'
+import { useIsDeleted } from './useRowPane'
 import { useTaskPlace } from './useTaskPlace'
 
 const DUE_CHIP = {
@@ -106,6 +107,7 @@ export function TaskPanel({
   })()
 
   const inSheet = useContext(InSheet)
+  const isDeleted = useIsDeleted(task.id)
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -241,19 +243,24 @@ export function TaskPanel({
 
       <TaskNotes task={task} onLeave={onLeaveNotes} />
 
-      <ResourcesBlock
-        owner={{ type: 'task', id: task.id }}
-        title={task.title}
-        projectId={task.projectId}
-      />
+      {/* Deleted elsewhere, it is open for its unsaved words alone: nothing else of it is left. */}
+      {!isDeleted && (
+        <>
+          <ResourcesBlock
+            owner={{ type: 'task', id: task.id }}
+            title={task.title}
+            projectId={task.projectId}
+          />
 
-      {/* Who or what it is about, after its own fields; the project is already in the head. */}
-      <LinkedChips
-        of={{ type: 'task', id: task.id }}
-        types={['task', 'reading', 'person', 'meeting', 'organisation']}
-      />
+          {/* Who or what it is about, after its own fields; the project is already in the head. */}
+          <LinkedChips
+            of={{ type: 'task', id: task.id }}
+            types={['task', 'reading', 'person', 'meeting', 'organisation']}
+          />
 
-      <Timeline of={{ type: 'task', id: task.id }} />
+          <Timeline of={{ type: 'task', id: task.id }} />
+        </>
+      )}
       {moving && <MoveTask task={task} height={height} onClose={() => setMoving(false)} />}
     </div>
   )
