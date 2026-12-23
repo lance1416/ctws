@@ -795,3 +795,24 @@ for (const [size, width] of [
         await page.reload()
       }
     })
+
+test('a long address stays inside its dialogs and its hint on a phone', async ({ page }) => {
+  await registerFreshUser(page)
+  const address = 'the.very.long.name.of.a.recruiting.team.inbox@harbour-group.example'
+  await apiPost(page, '/people', {
+    givenName: 'Nina',
+    familyName: 'Park',
+    channels: [{ kind: 'email', value: address }],
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const item of ['Make a person', 'Add to a person'] as const) {
+    const { form: f, dialog } = await openAddressDialog(page, address, item, 'mouse')
+    const words = dialog.getByText(address, { exact: true })
+    const [inner, outer] = [(await words.boundingBox())!, (await dialog.boundingBox())!]
+    expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width)
+    const hint = f.locator('p').filter({ hasText: 'is Nina Park’s email.' })
+    const use = (await hint.getByRole('button', { includeHidden: true }).boundingBox())!
+    expect(use.x + use.width).toBeLessThanOrEqual(390)
+    await page.reload()
+  }
+})

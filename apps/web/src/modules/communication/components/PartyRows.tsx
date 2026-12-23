@@ -603,7 +603,7 @@ function AddressHint({
       }`}
     >
       <InfoIcon size={14} aria-hidden="true" className="mt-0.75 shrink-0 text-muted" />
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 wrap-anywhere">
         {party.address} is {known.name}’s email.
       </span>
       <button
@@ -682,7 +682,8 @@ function AddressToPerson({
         className="flex flex-col gap-3 px-5 pt-4 pb-4"
       >
         <p className="text-ui text-muted">
-          Every message with <span className="font-mono text-ink">{address}</span> becomes theirs.
+          Every message with <span className="font-mono wrap-anywhere text-ink">{address}</span>{' '}
+          becomes theirs.
         </p>
         <input
           autoFocus
