@@ -1,8 +1,9 @@
 import { addDays, addMonths } from '@ctws/core/day'
-import { useState, type RefObject } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { useSaveGate } from '../../../platform/http/online'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { GATED } from '../../../platform/ui/buttonStyles'
+import { focusAfter } from '../../../platform/ui/focusAfter'
 import { Popover } from '../../../platform/ui/Popover'
 import { DayGrid, monthOf } from '../../../shell/dates'
 
@@ -65,6 +66,8 @@ export function LaterButton({
   onPick: (day: string) => void
 }) {
   const save = useSaveGate()
+  // A day picked takes the row off its list, and this button with it.
+  const next = useRef<(() => void) | null>(null)
   return (
     <Popover
       title={`Later: ${name}`}
@@ -72,6 +75,12 @@ export function LaterButton({
       under={row}
       open={open}
       setOpen={setOpen}
+      onClosed={() => {
+        const go = next.current
+        next.current = null
+        go?.()
+        return go !== null
+      }}
       className="flex w-80 flex-col gap-2.5 p-3.5"
       trigger={
         <button
@@ -87,7 +96,13 @@ export function LaterButton({
         </button>
       }
     >
-      <Days today={today} onPick={onPick} />
+      <Days
+        today={today}
+        onPick={(day) => {
+          next.current = focusAfter(row.current)
+          onPick(day)
+        }}
+      />
     </Popover>
   )
 }
@@ -96,18 +111,27 @@ export function LaterButton({
 export function LaterSheet({
   name,
   today,
+  row,
   onPick,
   onClose,
 }: {
   name: string
   today: string
+  row: RefObject<HTMLElement | null>
   onPick: (day: string) => void
   onClose: () => void
 }) {
+  const next = useRef<(() => void) | null>(null)
   return (
-    <BottomSheet title={`Later: ${name}`} onClose={onClose}>
+    <BottomSheet title={`Later: ${name}`} onClose={onClose} onClosed={() => next.current?.()}>
       <div className="px-4 pt-1 pb-4">
-        <Days today={today} onPick={onPick} />
+        <Days
+          today={today}
+          onPick={(day) => {
+            next.current = focusAfter(row.current)
+            onPick(day)
+          }}
+        />
       </div>
     </BottomSheet>
   )

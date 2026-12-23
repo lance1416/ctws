@@ -1,0 +1,78 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+
+/** Between what a panel opens from and it, and between it and the window's edges. */
+const GAP = 6
+const EDGE = 8
+
+/** Where the window ends for a panel: at the bar along its foot, which lies over panes and sheets. */
+function floorOf(): number {
+  const bars = [...document.querySelectorAll('[data-foot]')].map((b) => b.getBoundingClientRect())
+  return Math.min(window.innerHeight, ...bars.filter((b) => b.height > 0).map((b) => b.top))
+}
+
+/**
+ * Places an open panel by what it opens from, over the page: a block, list or pane that scrolls or
+ * cuts off what runs past it would cut off a panel placed inside it. Below where there is room,
+ * else above, else beside it, and always whole in the window. The panel is `fixed top-0 left-0`.
+ */
+export function useUnder<T extends HTMLElement>(
+  at: RefObject<HTMLElement | null>,
+  open: boolean,
+  {
+    side,
+    match = false,
+    moved,
+  }: {
+    /** Which edges are in line. */
+    side: 'left' | 'right'
+    /** As wide as what it opens from. */
+    match?: boolean
+    /** Changes when what it opens from has moved in the page: the caret, along a line. */
+    moved?: unknown
+  },
+) {
+  const panel = useRef<T>(null)
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (!open || !el) return
+    const place = () => {
+      const from = at.current?.getBoundingClientRect()
+      if (!from) return
+      if (match) el.style.width = `${from.width}px`
+      const { width, height } = el.getBoundingClientRect()
+      const below = from.bottom + GAP
+      const above = from.top - GAP - height
+      const lowest = floorOf() - EDGE - height
+      const furthest = document.documentElement.clientWidth - EDGE - width
+      let left = side === 'left' ? from.left : from.right - width
+      let top = below <= lowest ? below : above >= EDGE ? above : null
+      if (top === null) {
+        top = Math.min(from.top, lowest)
+        const before = from.left - GAP - width
+        const after = from.right + GAP
+        if (before >= EDGE) left = before
+        else if (after <= furthest) left = after
+      }
+      top = Math.max(EDGE, top)
+      left = Math.max(EDGE, Math.min(left, furthest))
+      el.style.top = `${top}px`
+      el.style.left = `${left}px`
+      // Inside something moved by a transform, `fixed` counts from it and not from the window.
+      const now = el.getBoundingClientRect()
+      if (Math.abs(now.top - top) > 0.5) el.style.top = `${2 * top - now.top}px`
+      if (Math.abs(now.left - left) > 0.5) el.style.left = `${2 * left - now.left}px`
+    }
+    place()
+    // What it holds can grow (a month of six weeks), and the page can move under it.
+    const sized = new ResizeObserver(place)
+    sized.observe(el)
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      sized.disconnect()
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [at, open, side, match, moved])
+  return panel
+}

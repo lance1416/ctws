@@ -30,7 +30,12 @@ export function ListHead({
       >
         <Icon size={14} />
       </span>
-      <h2 className="text-ui font-medium whitespace-nowrap text-ink">{title}</h2>
+      <h2
+        tabIndex={-1}
+        className="text-ui font-medium whitespace-nowrap text-ink focus:outline-none"
+      >
+        {title}
+      </h2>
       <span className="text-meta text-muted tabular-nums">{count}</span>
       <span aria-hidden="true" className="flex-1" />
       {action}

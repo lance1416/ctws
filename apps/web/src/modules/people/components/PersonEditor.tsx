@@ -32,6 +32,7 @@ import {
   type IconComponent,
 } from '../../../platform/ui/icons'
 import { LAYER } from '../../../platform/ui/layers'
+import { useUnder } from '../../../platform/ui/useUnder'
 import { ZoneBox, zoneFrom } from '../../../platform/ui/ZoneBox'
 import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
 import { useUnsavedGuard } from '../../../platform/ui/unsavedGuard'
@@ -825,6 +826,8 @@ function OrganisationBox({
     setTyping(false)
     setChanging(false)
   }
+  const input = useRef<HTMLInputElement>(null)
+  const list = useUnder<HTMLUListElement>(input, open, { side: 'left', match: true })
   if (role.organisationId && !changing)
     return (
       <button
@@ -840,8 +843,9 @@ function OrganisationBox({
       </button>
     )
   return (
-    <div className="relative min-w-0">
+    <div className="min-w-0">
       <input
+        ref={input}
         autoFocus={changing || fresh}
         aria-label={`Organisation of role ${at}`}
         role="combobox"
@@ -883,9 +887,10 @@ function OrganisationBox({
       />
       {open && (
         <ul
+          ref={list}
           id={listId}
           role="listbox"
-          className={`absolute ${LAYER.menu} mt-1 max-h-56 w-full min-w-48 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-56 min-w-48 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {rows.map((o, i) => (
             <li

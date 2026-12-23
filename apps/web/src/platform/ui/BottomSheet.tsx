@@ -19,6 +19,7 @@ export function BottomSheet({
   head = true,
   close = true,
   about,
+  onClosed,
   children,
 }: {
   title: string
@@ -31,6 +32,8 @@ export function BottomSheet({
   close?: boolean
   /** A line under the title, muted and cut to fit: what the sheet is about ("Move to" what). */
   about?: string
+  /** Puts the focus where it goes once the sheet has closed. */
+  onClosed?: () => void
   children: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
@@ -59,6 +62,7 @@ export function BottomSheet({
               initialFocus.current?.focus()
             })
           }
+          onCloseAutoFocus={onClosed}
           data-bottom-sheet
           className={`fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-phone-sheet bg-float pb-[env(safe-area-inset-bottom)] shadow-float ${
             full ? 'top-[env(safe-area-inset-top)] min-h-0' : 'max-h-[92dvh]'
@@ -68,7 +72,10 @@ export function BottomSheet({
             <span aria-hidden="true" className="h-1 w-9 rounded-full bg-line-strong" />
           </div>
           {head ? (
-            <div {...grab} className="flex min-h-11 shrink-0 touch-none items-center gap-2 px-4">
+            <div
+              {...grab}
+              className="flex min-h-11 shrink-0 touch-none items-center gap-2 px-4 py-2"
+            >
               <span className="flex min-w-0 flex-1 flex-col">
                 <Dialog.Title className="line-clamp-2 text-subject text-ink">{title}</Dialog.Title>
                 {about && <span className="truncate text-ui text-muted">{about}</span>}

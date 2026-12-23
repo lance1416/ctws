@@ -11,6 +11,7 @@ export function StatusBar() {
   return (
     <footer
       aria-label="Status"
+      data-foot
       // A bar of the frame, as the top bar: over the pane beside it, and that pane's shadow.
       className={`relative ${LAYER.bar} flex h-6 shrink-0 items-center gap-4 border-t border-line bg-chrome px-3 text-meta text-muted tabular-nums max-lg:hidden`}
     >

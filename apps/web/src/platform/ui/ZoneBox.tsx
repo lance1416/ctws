@@ -1,7 +1,8 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { useComposing } from '../keyboard/composition'
 import { boxed } from './formStyles'
 import { LAYER } from './layers'
+import { useUnder } from './useUnder'
 
 /** Every zone the browser knows, for one typed by hand. */
 const ZONES = Intl.supportedValuesOf('timeZone')
@@ -44,9 +45,12 @@ export function ZoneBox({
   const composing = useComposing()
   const listId = useId()
   const found = zonesMatching(typed).slice(0, 12)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useUnder<HTMLUListElement>(input, found.length > 0, { side: 'left', match: true })
   return (
-    <div className="relative min-w-0">
+    <div className="min-w-0">
       <input
+        ref={input}
         aria-label="Time zone"
         role="combobox"
         aria-expanded={found.length > 0}
@@ -72,9 +76,10 @@ export function ZoneBox({
       />
       {found.length > 0 && (
         <ul
+          ref={list}
           id={listId}
           role="listbox"
-          className={`absolute ${LAYER.menu} mt-1 max-h-56 w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-56 overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {found.map((z) => (
             <li key={z} role="option" aria-selected={z === zone}>

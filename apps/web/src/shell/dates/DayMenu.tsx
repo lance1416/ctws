@@ -1,13 +1,13 @@
 import { addDays } from '@ctws/core/day'
 import { parseDay, whyNotADay } from '@ctws/core'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { nextMonday, shortDay } from '../../platform/time/dates'
 import { boxed, decision } from '../../platform/ui/formStyles'
 import { AlertIcon, ExpandIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { DayGrid, monthOf } from './grids'
-import { useKeptInside } from './useKeptInside'
+import { useUnder } from '../../platform/ui/useUnder'
 
 /** What a day is set to: the day, and its time of day where the field has one. */
 export type DayAndTime = { day: string; time: string | null }
@@ -95,6 +95,7 @@ export function DayMenu({
           time={time}
           today={today}
           leave={leave}
+          at={trigger}
           onDone={(next) => {
             if (next !== undefined) onChange(next)
             close()
@@ -111,6 +112,7 @@ function Menu({
   time,
   today,
   leave,
+  at,
   onDone,
 }: {
   name: string
@@ -118,10 +120,12 @@ function Menu({
   time: string | null | undefined
   today: string
   leave: { current: () => void }
+  /** The button it opens under. */
+  at: RefObject<HTMLElement | null>
   /** Closes it, with what it was set to; nothing for no change. */
   onDone: (next?: DayAndTime | null) => void
 }) {
-  const popover = useKeptInside(true)
+  const popover = useUnder<HTMLDivElement>(at, true, { side: 'left' })
   const composing = useComposing()
   const [month, setMonth] = useState(monthOf(value ?? today))
   const said = value ? shortDay(value, today) : ''
@@ -130,13 +134,11 @@ function Menu({
   const [clock, setClock] = useState(time ?? '')
   const why = useId()
 
-  // In a pane that scrolls, all of it in sight. Focused here rather than with autoFocus, which
-  // scrolls the pane sideways before the popover has been moved inside it.
+  // Focused here rather than with autoFocus, which comes before the popover is in its place.
   const box = useRef<HTMLInputElement>(null)
   useEffect(() => {
     box.current?.focus({ preventScroll: true })
-    popover.current?.scrollIntoView({ block: 'nearest' })
-  }, [popover])
+  }, [])
 
   const given = (day: string): DayAndTime | undefined =>
     day === value && clock === (time ?? '') ? undefined : { day, time: clock || null }
@@ -158,7 +160,7 @@ function Menu({
       ref={popover}
       role="dialog"
       aria-label={name}
-      className={`absolute top-full left-0 ${LAYER.menu} mt-1 w-72 rounded-container bg-float p-2.5 shadow-float max-lg:w-[21.5rem]`}
+      className={`fixed top-0 left-0 ${LAYER.menu} w-72 rounded-container bg-float p-2.5 shadow-float max-lg:w-[21.5rem]`}
     >
       <input
         ref={box}

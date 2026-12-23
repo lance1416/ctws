@@ -13,6 +13,7 @@ import { useComposing } from '../../platform/keyboard/composition'
 import { KEY } from '../../platform/ui/buttonStyles'
 import { caretPoint } from '../../platform/ui/caretPoint'
 import { LAYER } from '../../platform/ui/layers'
+import { useUnder } from '../../platform/ui/useUnder'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import type { Part } from './readLine'
 
@@ -73,7 +74,7 @@ export function CaptureLine({
   // Esc puts the list away until the caret leaves that `#`.
   const [dismissed, setDismissed] = useState<number | null>(null)
   const [pointed, setPointed] = useState(0)
-  const [point, setPoint] = useState({ left: 0, top: 0 })
+  const [point, setPoint] = useState({ left: 0, top: 0, height: 0 })
   const [hovered, setHovered] = useState<{ left: number; top: number } | null>(null)
   const caretAfter = useRef<number | null>(null)
 
@@ -88,6 +89,10 @@ export function CaptureLine({
   const shown = rows.length > 0
   const active = Math.min(pointed, Math.max(rows.length - 1, 0))
 
+  // Where the list opens: the word it is for.
+  const caret = useRef<HTMLSpanElement>(null)
+  const list = useUnder<HTMLUListElement>(caret, shown, { side: 'left', moved: point })
+
   const watch = (el: HTMLTextAreaElement) => {
     const m =
       el.selectionStart === el.selectionEnd
@@ -99,7 +104,11 @@ export function CaptureLine({
     if (next === null || next.from !== dismissed) setDismissed(null)
     if (next) {
       const at = caretPoint(el, next.from)
-      setPoint({ left: el.offsetLeft + at.left, top: el.offsetTop + at.bottom })
+      setPoint({
+        left: el.offsetLeft + at.left,
+        top: el.offsetTop + at.top,
+        height: at.bottom - at.top,
+      })
     }
   }
 
@@ -211,13 +220,14 @@ export function CaptureLine({
           Keep as text
         </span>
       )}
+      <span ref={caret} aria-hidden="true" className="pointer-events-none absolute" style={point} />
       {shown && (
         <ul
+          ref={list}
           id={listId}
           role="listbox"
           aria-label="Projects"
-          style={{ left: point.left, top: point.top }}
-          className={`absolute ${LAYER.menu} mt-1 max-h-72 w-64 max-w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-72 w-64 max-w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {rows.map((p, i) => (
             <li

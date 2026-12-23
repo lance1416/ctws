@@ -16,6 +16,7 @@ import { caretPoint } from '../../platform/ui/caretPoint'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { LAYER } from '../../platform/ui/layers'
+import { useUnder } from '../../platform/ui/useUnder'
 import { useRegistry } from '../registry'
 import { useMe } from '../auth/useMe'
 import { everythingQuery } from '../search/api'
@@ -62,7 +63,7 @@ export function MentionArea({
   // Esc puts the list away until the caret leaves those words.
   const [dismissed, setDismissed] = useState<number | null>(null)
   const [pointed, setPointed] = useState(0)
-  const [point, setPoint] = useState({ left: 0, top: 0 })
+  const [point, setPoint] = useState({ left: 0, top: 0, height: 0 })
   // Where the caret goes once the chosen words are in the box.
   const caretAfter = useRef<number | null>(null)
 
@@ -86,6 +87,10 @@ export function MentionArea({
   const active = Math.min(pointed, Math.max(rows.length - 1, 0))
   const shown = open && rows.length > 0
 
+  // Where the list opens: the word it is for.
+  const caret = useRef<HTMLSpanElement>(null)
+  const list = useUnder<HTMLUListElement>(caret, shown, { side: 'left', moved: point })
+
   /** What the caret is in, read after each change of the text or of the caret. */
   const look = (el: HTMLTextAreaElement) => {
     const next = el.selectionStart === el.selectionEnd ? askedAt(el.value, el.selectionStart) : null
@@ -94,7 +99,11 @@ export function MentionArea({
     if (next === null || next.from !== dismissed) setDismissed(null)
     if (next) {
       const at = caretPoint(el, next.from)
-      setPoint({ left: el.offsetLeft + at.left, top: el.offsetTop + at.bottom })
+      setPoint({
+        left: el.offsetLeft + at.left,
+        top: el.offsetTop + at.top,
+        height: at.bottom - at.top,
+      })
     }
   }
 
@@ -169,13 +178,14 @@ export function MentionArea({
           onBlur?.(e)
         }}
       />
+      <span ref={caret} aria-hidden="true" className="pointer-events-none absolute" style={point} />
       {shown && (
         <ul
+          ref={list}
           id={listId}
           role="listbox"
           aria-label="Mention"
-          style={{ left: point.left, top: point.top }}
-          className={`absolute ${LAYER.menu} mt-1 max-h-72 w-72 max-w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-72 w-72 max-w-full overflow-y-auto rounded-container bg-float py-1 shadow-float`}
         >
           {groups.map((g) => (
             <li key={g.type} role="presentation">

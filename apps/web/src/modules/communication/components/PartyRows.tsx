@@ -24,6 +24,7 @@ import {
   OnePersonIcon,
 } from '../../../platform/ui/icons'
 import { LAYER } from '../../../platform/ui/layers'
+import { useUnder } from '../../../platform/ui/useUnder'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { Modal } from '../../../platform/ui/Modal'
 import { Segmented } from '../../../platform/ui/Segmented'
@@ -236,8 +237,11 @@ export function PartyRows({
             {related.map((o) => (
               <li key={formPartyName(o)} className="flex items-center gap-2 text-ui text-ink">
                 <OrganisationMark name={formPartyName(o)} />
-                <span className="truncate">{formPartyName(o)}</span>
-                <span className="truncate text-meta text-muted">
+                <span title={formPartyName(o)} className="min-w-0 truncate">
+                  {formPartyName(o)}
+                </span>
+                {/* It gives way before the name does. */}
+                <span className="min-w-0 shrink-999 truncate text-meta text-muted">
                   {throughWhom(o, parties, people)}
                 </span>
                 <button
@@ -386,9 +390,12 @@ function PartyBox({
     i < offers.length
       ? choose(offers[i]!.party)
       : choose({ type: 'address', address: typed.trim(), role })
+  const row = useRef<HTMLDivElement>(null)
+  const list = useUnder<HTMLUListElement>(row, count > 0, { side: 'left', match: true })
   return (
-    <div className="relative min-w-0 flex-1">
+    <div className="min-w-0 flex-1">
       <div
+        ref={row}
         // A press in a chip's menu or dialog comes here too, though neither is in it.
         onClick={(e) => {
           if (e.currentTarget.contains(e.target as Node)) box.current?.focus()
@@ -443,15 +450,17 @@ function PartyBox({
           }}
           placeholder={here.length === 0 ? 'Add people' : ''}
           data-bare
-          className="min-w-24 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
+          // Beside a chip it takes what is left of the line, and a line of its own once typed in.
+          className={`${here.length > 0 && typed === '' ? 'min-w-6' : 'min-w-24'} flex-1 bg-transparent text-ui text-ink placeholder:text-muted`}
         />
       </div>
       {count > 0 && (
         <ul
+          ref={list}
           id={listId}
           role="listbox"
           aria-label={`${label}: matches`}
-          className={`absolute top-full left-0 ${LAYER.menu} mt-1 w-full min-w-80 rounded-container bg-float py-1 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} min-w-80 rounded-container bg-float py-1 shadow-float`}
         >
           {offers.map((o, i) => (
             <li
