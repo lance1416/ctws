@@ -48,7 +48,7 @@ export async function listProjectMovement(
   const changedThisWeek = sql`ev.object_id in (
     select since.object_id from events since
     where ${scoped(events, workspaceId, 'since')}
-      and since.type = 'status_changed' and since.occurred_at >= ${thisWeek})`
+      and since.type in ('status_changed', 'created') and since.occurred_at >= ${thisWeek})`
 
   const result = await q.execute(sql`
     with closed as (
@@ -63,9 +63,8 @@ export async function listProjectMovement(
         where done_t.project_id = ${project}
           and done_t.deleted_at is null
           and done_t.status = 'done'
-          -- Finished this week as the review counts it, or made already done.
-          and (done_t.id in (select object_id from closed)
-            or (done_t.completed_at >= ${thisWeek} and done_t.completed_at = done_t.created_at))
+          -- Finished this week as the review counts it.
+          and done_t.id in (select object_id from closed)
           and ${isLeafSql('done_t')}
       ) as "doneThisWeek",
       ${openTaskCountSql(project)} as remaining,

@@ -299,3 +299,60 @@ describe('reading finished on a day', () => {
     expect(counts.json().counts).toMatchObject({ readingFinished: 2 })
   })
 })
+
+describe('reading finished, then set back', () => {
+  async function setup() {
+    const clock = { now: new Date('2026-11-02T08:00:00Z') }
+    const ctx = await setupWith(cleanups, 'me@example.com', { clock: () => clock.now })
+    const item = await createReading(ctx, { kind: 'book', title: 'Dune' })
+    const set = async (at: string, status: string) => {
+      clock.now = new Date(at)
+      expect((await patch(ctx, item.id, { status })).statusCode).toBe(200)
+    }
+    /** What a span of days has as finished: the count, and on one day the list too. */
+    const finished = async (from: string, to = from) => {
+      const res = await ctx.app.inject({
+        url: `/api/v1/review/counts?from=${from}&to=${to}`,
+        headers: ctx.authed,
+      })
+      const n = res.json<{ counts: { readingFinished: number } }>().counts.readingFinished
+      if (from === to) expect(await list(ctx, `?view=finished&day=${from}`)).toHaveLength(n)
+      return n
+    }
+    return { set, finished }
+  }
+
+  it('is not finished in a period it was set back in', async () => {
+    const t = await setup()
+    await t.set('2026-11-03T08:00:00Z', 'done')
+    await t.set('2026-11-03T12:00:00Z', 'reading')
+    expect(await t.finished('2026-11-03')).toBe(0)
+    expect(await t.finished('2026-11-02', '2026-11-08')).toBe(0)
+  })
+
+  it('stays finished in an earlier period', async () => {
+    const t = await setup()
+    await t.set('2026-11-03T08:00:00Z', 'done')
+    await t.set('2026-11-04T08:00:00Z', 'todo')
+    expect(await t.finished('2026-11-03')).toBe(1)
+    expect(await t.finished('2026-11-04')).toBe(0)
+    expect(await t.finished('2026-11-02', '2026-11-08')).toBe(0)
+  })
+
+  it('is one when finished again', async () => {
+    const t = await setup()
+    await t.set('2026-11-03T08:00:00Z', 'done')
+    await t.set('2026-11-03T09:00:00Z', 'reading')
+    await t.set('2026-11-03T10:00:00Z', 'done')
+    expect(await t.finished('2026-11-03')).toBe(1)
+  })
+
+  it('is not finished anew by a slip taken back at once', async () => {
+    const t = await setup()
+    await t.set('2026-11-03T08:00:00Z', 'done')
+    await t.set('2026-11-10T08:00:00Z', 'reading')
+    await t.set('2026-11-10T08:00:20Z', 'done')
+    expect(await t.finished('2026-11-10')).toBe(0)
+    expect(await t.finished('2026-11-03')).toBe(1)
+  })
+})

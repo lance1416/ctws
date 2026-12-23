@@ -45,7 +45,9 @@ async function setup() {
     expect(res.statusCode, res.body).toBe(200)
   }
   const task = (title: string, parentId?: TaskId) => createTask(ctx, project, title, parentId)
-  return { ctx, project, at, set, task, now: () => now }
+  const made = (title: string, status: TaskStatus) =>
+    createTask(ctx, project, title, undefined, { status })
+  return { ctx, project, at, set, task, made, now: () => now }
 }
 
 const get = async <T>(ctx: Harness, query: string) =>
@@ -178,6 +180,78 @@ describe('dropped, then taken back', () => {
     expect((await day(t.ctx, TUE)).dropped).toEqual(['Idea 10:00'])
     expect((await day(t.ctx, WED)).dropped).toEqual([])
     expect((await week(t.ctx)).dropped).toEqual([])
+  })
+})
+
+describe('made already done, or already dropped', () => {
+  it('is finished on the day it was made', async () => {
+    const t = await setup()
+    t.at(TUE)
+    await t.made('Minutes', 'done')
+    expect((await day(t.ctx, TUE)).finished).toEqual(['Minutes 10:00'])
+    expect(await week(t.ctx)).toMatchObject({ finished: ['Minutes 10-20T10:00'], counted: 1 })
+    expect(await thisWeek(t)).toBe(1)
+  })
+
+  it('is dropped on the day it was made', async () => {
+    const t = await setup()
+    t.at(TUE)
+    await t.made('Idea', 'cancelled')
+    expect(await day(t.ctx, TUE)).toMatchObject({ dropped: ['Idea 10:00'], finished: [] })
+    expect(await week(t.ctx)).toMatchObject({ dropped: ['Idea 10-20T10:00'], counted: 0 })
+    expect(await thisWeek(t)).toBe(0)
+  })
+
+  it('does not count in a period that reopened it, and still does on its day', async () => {
+    const t = await setup()
+    t.at(TUE)
+    const done = await t.made('Minutes', 'done')
+    const dropped = await t.made('Idea', 'cancelled')
+    t.at(WED)
+    await t.set(done, 'todo')
+    await t.set(dropped, 'todo')
+    expect((await day(t.ctx, TUE)).finished).toEqual(['Minutes 10:00'])
+    expect((await day(t.ctx, TUE)).dropped).toEqual(['Idea 10:00'])
+    expect(await week(t.ctx)).toMatchObject({ finished: [], dropped: [], counted: 0 })
+    expect(await thisWeek(t)).toBe(0)
+  })
+
+  it('is only moved on the day it was made and reopened', async () => {
+    const t = await setup()
+    t.at(TUE)
+    const id = await t.made('Minutes', 'done')
+    t.at(TUE, '12:00:00')
+    await t.set(id, 'in_progress')
+    const report = await get<DayResponse>(t.ctx, `view=day&day=${TUE}`)
+    expect(report.projects).toEqual([])
+    expect(report.moved).toMatchObject([
+      { title: 'Minutes', fromStatus: 'done', status: 'in_progress' },
+    ])
+  })
+
+  it('keeps its day when reopened and finished again by mistake later', async () => {
+    const t = await setup()
+    t.at(TUE)
+    const id = await t.made('Minutes', 'done')
+    t.at(NEXT_TUE)
+    await t.set(id, 'todo')
+    t.at(NEXT_TUE, '10:00:20')
+    await t.set(id, 'done')
+    expect(await week(t.ctx, '2026-10-26', '2026-11-01')).toMatchObject({ finished: [] })
+    expect(await week(t.ctx)).toMatchObject({ finished: ['Minutes 10-20T10:00'], counted: 1 })
+  })
+
+  it('is not what the next of a repeating task is', async () => {
+    const t = await setup()
+    t.at(TUE)
+    const id = await createTask(t.ctx, t.project, 'Water', undefined, {
+      scheduledOn: TUE,
+      repeat: { kind: 'rule', rule: 'FREQ=DAILY' },
+    })
+    await t.set(id, 'done')
+    expect((await day(t.ctx, TUE)).finished).toEqual(['Water 10:00'])
+    expect(await week(t.ctx)).toMatchObject({ finished: ['Water 10-20T10:00'], counted: 1 })
+    expect(await thisWeek(t)).toBe(1)
   })
 })
 
