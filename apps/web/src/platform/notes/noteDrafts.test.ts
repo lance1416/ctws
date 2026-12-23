@@ -438,8 +438,8 @@ describe('a save that failed', () => {
     expect(d.state.error).toBe(REFUSED)
     wait(RETRY_AFTER_MS)
     drafts.retry()
-    drafts.leave(false)
-    drafts.leave(true)
+    drafts.leave()
+    drafts.leave()
     drafts.closed(d)
     expect(asked).toHaveLength(1)
     // Not said once and gone: it stands until something is done about it.
@@ -529,7 +529,7 @@ describe('a new note that may have been made, its answer lost', () => {
     for (const how of ['closed', 'left', 'online'] as const) {
       const { drafts, asked, d } = await lost()
       if (how === 'closed') drafts.closed(d)
-      else if (how === 'left') drafts.leave(true)
+      else if (how === 'left') drafts.leave()
       else drafts.retry()
       expect(bodies(asked)).toEqual(['One', 'One'])
     }
@@ -582,7 +582,7 @@ describe('the id a new note is made with', () => {
     const d = open(null)
     type(d, 'One')
     drafts.write(d, { body: 'One two' })
-    drafts.leave(true)
+    drafts.leave()
     expect(asked.map((a) => [a.id, madeAs(a), a.sent.body, a.keepalive, a.isAborted()])).toEqual([
       [null, d.newId, 'One', true, true],
       [null, d.newId, 'One two', true, false],
@@ -690,8 +690,8 @@ describe('a page going', () => {
     const { drafts, asked, open } = setUp()
     drafts.write(open(noteOf(A, '')), { body: 'One' })
     drafts.write(open(noteOf(B, '')), { body: 'Two' })
-    drafts.leave(true)
-    drafts.leave(false)
+    drafts.leave()
+    drafts.leave()
     expect(asked.map((a) => [a.id, a.sent.body, a.keepalive])).toEqual([
       [A, 'One', true],
       [B, 'Two', true],
@@ -703,7 +703,7 @@ describe('a page going', () => {
     const d = open(noteOf(A, 'base'))
     type(d, 'One')
     drafts.write(d, { body: 'base' })
-    drafts.leave(true)
+    drafts.leave()
     expect(asked.map((a) => [a.sent.body, a.keepalive])).toEqual([
       ['One', false],
       ['base', true],
@@ -715,7 +715,7 @@ describe('a page going', () => {
     const d = open(noteOf(A, 'base'))
     type(d, 'One')
     drafts.write(d, { body: 'One two' })
-    drafts.leave(true)
+    drafts.leave()
     expect(asked.map((a) => a.isAborted())).toEqual([true, false])
     // The page stayed after all: the answer to the one called back changes nothing.
     await asked[0]!.answer(DOWN)
@@ -731,7 +731,7 @@ describe('a page going', () => {
     type(d, 'One')
     drafts.write(d, { body: 'One two' })
     line.most = 6
-    drafts.leave(true)
+    drafts.leave()
     expect(asked.map((a) => [a.sent.body, a.isAborted()])).toEqual([['One', false]])
     // The page stayed after all: the latest words follow.
     await asked[0]!.answer()
@@ -751,7 +751,7 @@ describe('a page going', () => {
       drafts.write(d, { body: 'One two' })
     }
     line.most = 10
-    drafts.leave(true)
+    drafts.leave()
     expect(asked.map((r) => [r.id, r.sent.body, r.isAborted()])).toEqual([
       [A, 'One', true],
       [B, 'One', false],
@@ -764,11 +764,11 @@ describe('a page going', () => {
     const { drafts, asked, open } = setUp()
     const d = open(noteOf(B, ''))
     drafts.write(d, { body: 'Two' })
-    drafts.leave(false)
+    drafts.leave()
     const made = open(null)
     drafts.write(made, { body: 'One' })
-    drafts.leave(false)
-    drafts.leave(true)
+    drafts.leave()
+    drafts.leave()
     expect(asked.map((a) => [a.sent.body, a.isAborted()])).toEqual([
       ['Two', false],
       ['One', false],
@@ -780,11 +780,11 @@ describe('a page going', () => {
     const d = open(null)
     type(d, 'One')
     // A page hidden may never be told that it goes.
-    drafts.leave(false)
-    drafts.leave(false)
+    drafts.leave()
+    drafts.leave()
     drafts.write(d, { body: 'One two' })
-    drafts.leave(false)
-    drafts.leave(false)
+    drafts.leave()
+    drafts.leave()
     expect(asked.map((a) => [madeAs(a), a.sent.body, a.leaving, a.isAborted()])).toEqual([
       [d.newId, 'One', false, true],
       [d.newId, 'One', true, true],
@@ -792,11 +792,25 @@ describe('a page going', () => {
     ])
   })
 
-  it('hidden, leaves a change to a note on its way its turn', () => {
+  it('hidden, sends the latest words of a note whose save is on its way, each one time', async () => {
     const { drafts, asked, open, type } = setUp()
-    type(open(noteOf(A, 'One')), 'One two')
-    drafts.leave(false)
-    expect(asked.map((a) => a.isAborted())).toEqual([false])
+    const d = open(noteOf(A, 'One'))
+    type(d, 'One two')
+    drafts.write(d, { body: 'One two three' })
+    drafts.leave()
+    drafts.leave()
+    expect(asked.map((a) => [a.sent.body, a.keepalive, a.isAborted()])).toEqual([
+      ['One two', false, true],
+      ['One two three', true, false],
+    ])
+    // Come back to, it has nothing more to send, whichever answers first.
+    await asked[1]!.answer()
+    await asked[0]!.answer()
+    expect([asked.length, d.state.text.body, savingWords(d.state)]).toEqual([
+      2,
+      'One two three',
+      'Saved',
+    ])
   })
 })
 
@@ -908,7 +922,7 @@ describe('deleting and signing out', () => {
     drafts.closed(d)
     wait(RETRY_AFTER_MS)
     drafts.retry()
-    drafts.leave(true)
+    drafts.leave()
     drafts.signedIn('noor')
     wait(RETRY_AFTER_MS)
     expect(asked).toHaveLength(1)
@@ -989,7 +1003,7 @@ describe('what each save says of itself, for the server to keep them in order', 
     const d = open(noteOf(A, 'base'))
     type(d, 'One')
     drafts.write(d, { body: 'One two' })
-    drafts.leave(true)
+    drafts.leave()
     await asked[0]!.answer()
     expect([d.state.kept?.body, savingWords(d.state), saved]).toEqual(['base', 'Saving…', []])
     await asked[1]!.answer()
@@ -1006,10 +1020,10 @@ describe('what each save says of itself, for the server to keep them in order', 
     drafts.write(d, { title: 'Named' })
     wait(SAVE_AFTER_MS)
     drafts.write(d, { title: '' })
-    drafts.leave(true)
+    drafts.leave()
     // The page stayed after all, and more was written before any answer.
     drafts.write(d, { body: 'base and more' })
-    drafts.leave(true)
+    drafts.leave()
     // The server may have the name from the first, and write nothing of the second.
     expect(asked.at(-1)!.sent).toEqual({ title: null, body: 'base and more' })
   })
@@ -1045,7 +1059,7 @@ describe('a text written by a name of its own, as a day’s note is, before ther
     const { drafts, d, sent, type } = day()
     type(d, 'One')
     drafts.write(d, { body: 'One two' })
-    drafts.leave(true)
+    drafts.leave()
     expect(sent.map((s) => [s.change, s.how.keepalive, s.how.signal.aborted])).toEqual([
       [{ body: 'One' }, true, true],
       [{ body: 'One two' }, true, false],
@@ -1057,7 +1071,7 @@ describe('a text written by a name of its own, as a day’s note is, before ther
     const { drafts, d, sent, type } = day()
     type(d, 'One')
     drafts.write(d, { body: '' })
-    drafts.leave(true)
+    drafts.leave()
     expect(sent.map((s) => s.change)).toEqual([{ body: 'One' }, { body: '' }])
   })
 
@@ -1065,7 +1079,7 @@ describe('a text written by a name of its own, as a day’s note is, before ther
     const { drafts, d, sent, written, type, wait } = day()
     type(d, 'One')
     drafts.write(d, { body: '' })
-    drafts.leave(true)
+    drafts.leave()
     await sent[1]!.answer(null)
     wait(RETRY_AFTER_MS)
     expect([d.state.id, d.state.error, written, drafts.hasUnsaved()]).toEqual([
@@ -1362,6 +1376,17 @@ describe('a first save refused, as the place got its note elsewhere', () => {
     ])
   })
 
+  it('two answers lost, and read from between the two: its words are there one time', async () => {
+    const { drafts, asked, wait, d } = begun()
+    await asked[0]!.answer(DOWN)
+    drafts.write(d, { body: 'Mine more' })
+    wait(SAVE_AFTER_MS)
+    // The first was added under theirs; the second is not in what is read.
+    drafts.reread(d, noteOf(B, 'Theirs\n\nMine', null, 31))
+    await asked[1]!.answer(DOWN)
+    expect(d.state.text.body).toBe('Theirs\n\nMine more')
+  })
+
   it('joins once its page has gone too, and has nothing to say', async () => {
     const { drafts, asked, said, d } = begun()
     drafts.closed(d)
@@ -1494,20 +1519,18 @@ describe('a first write, from a page that may not be there for the answer', () =
   }
 
   it('says so when it is sent as the page is hidden, or goes', () => {
-    for (const going of [false, true]) {
-      const { drafts, asked, open } = setUp()
-      drafts.write(open(null, 'meeting@day'), { body: 'One' })
-      drafts.leave(going)
-      expect(asked.map((a) => a.leaving)).toEqual([true])
-    }
+    const { drafts, asked, open } = setUp()
+    drafts.write(open(null, 'meeting@day'), { body: 'One' })
+    drafts.leave()
+    expect(asked.map((a) => a.leaving)).toEqual([true])
   })
 
   it('is sent again to say so where one on its way did not, though with the same words', () => {
     const { drafts, asked, open, type } = setUp()
     const d = open(null, 'meeting@day')
     type(d, 'One')
-    drafts.leave(true)
-    drafts.leave(true)
+    drafts.leave()
+    drafts.leave()
     expect(asked.map((a) => [madeAs(a), a.sent.body, a.leaving, a.isAborted()])).toEqual([
       [d.newId, 'One', false, true],
       [d.newId, 'One', true, false],
@@ -1517,7 +1540,7 @@ describe('a first write, from a page that may not be there for the answer', () =
   it('by name, is sent again in the same way, with all its words', () => {
     const { drafts, d, sent, type } = day()
     type(d, 'One')
-    drafts.leave(true)
+    drafts.leave()
     expect(sent.map((s) => [s.change, s.how.leaving, s.how.first])).toEqual([
       [{ body: 'One' }, false, d.newId],
       [{ body: 'One' }, true, d.newId],
@@ -1626,7 +1649,7 @@ describe('words added under a note made elsewhere, the answer lost', () => {
     const all = setUp()
     const d = all.open(null, 'meeting@day')
     all.drafts.write(d, { body: 'mine' })
-    all.drafts.leave(false)
+    all.drafts.leave()
     all.drafts.write(d, { body: 'mine more' })
     await all.asked[0]!.answer(DOWN)
     return { ...all, d }
@@ -1689,7 +1712,7 @@ describe('a text longer than a note may be', () => {
     const d = open(noteOf(A, 'One'))
     type(d, 'One two')
     drafts.write(d, { body: long(1) })
-    drafts.leave(true)
+    drafts.leave()
     expect(asked.map((a) => [a.sent.body, a.isAborted()])).toEqual([['One two', false]])
   })
 

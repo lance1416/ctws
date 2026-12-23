@@ -68,8 +68,10 @@ export function BottomSheet({
           }
           onCloseAutoFocus={() => {
             onClosed?.()
-            // Not into a field, which would bring the phone's keyboard up.
-            if (isFocusFree(null) && opener instanceof HTMLButtonElement) opener.focus()
+            // Not into a field, which would bring the phone's keyboard up; and the page stays
+            // where a press in the sheet took it, the button out of sight or not.
+            if (isFocusFree(null) && opener instanceof HTMLButtonElement)
+              opener.focus({ preventScroll: true })
           }}
           data-bottom-sheet
           className={`fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-phone-sheet bg-float pb-[env(safe-area-inset-bottom)] shadow-float ${

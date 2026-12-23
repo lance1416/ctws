@@ -542,6 +542,37 @@ for (const [how, leave] of Object.entries(LEAVINGS)) {
   })
 }
 
+test('a page hidden while a save is on the way has sent the words after it', async ({
+  browser,
+  baseURL,
+}) => {
+  const line = await slowLine(baseURL!)
+  const context = await browser.newContext({ baseURL: line.url })
+  try {
+    const page = await context.newPage()
+    await registerFreshUser(page)
+    const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
+    await page.goto(`/notes/${id}`)
+    await page.locator('[data-markdown-editor] .cm-content').click()
+    await page.keyboard.type('One')
+    await expect.poll(() => line.saves).toEqual(['One'])
+    await page.keyboard.type(' two')
+    // A phone may end it now without another word to it.
+    await hideTab(page)
+    await expect.poll(() => bodies(context.request)).toEqual(['One two'])
+    // The first arrives after all, and goes over nothing; come back to, the page writes on.
+    await line.deliverHeld()
+    expect(await bodies(context.request)).toEqual(['One two'])
+    await page.keyboard.type(' three')
+    await expect.poll(() => bodies(context.request)).toEqual(['One two three'])
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+    expect(line.saves).toEqual(['One', 'One two', 'One two three'])
+  } finally {
+    await context.close()
+    line.close()
+  }
+})
+
 const LEAVING_WHILE_MADE = {
   ...LEAVINGS,
   'left for another site': (page: Page) => page.goto('about:blank'),

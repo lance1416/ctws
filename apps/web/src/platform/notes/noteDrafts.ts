@@ -96,6 +96,8 @@ export type NoteDraft = {
   refused: NoteText | null
   /** The words of a save with no clear answer: read back, it had landed. */
   tried: NoteText | null
+  /** The words of every such save since the last clear answer. */
+  doubtful: NoteText[]
   /** Its standing notice was closed. */
   dismissed: boolean
   /** Its text as read again, while it could not be taken: a request on its way, words unsaved. */
@@ -276,6 +278,7 @@ export class NoteDrafts {
       updatedAt: from?.updatedAt ?? '',
       refused: null,
       tried: null,
+      doubtful: [],
       dismissed: false,
       read: null,
       told: null,
@@ -345,9 +348,9 @@ export class NoteDrafts {
     if ((d.tried && same(d.tried, theirs)) || (id === null && note.id === d.newId))
       return this.#goOn(d, note, theirs, d.state.text)
     if (id === null && isUnsaved(d.state)) {
-      // The words of that save may have been added under theirs: what is written since goes there.
-      const isAdded = d.tried !== null && lines(theirs.body).endsWith(`\n${lines(d.tried.body)}`)
-      const sent = isAdded ? d.tried! : BLANK
+      // The words of one of those may have been added under theirs: what is written since goes there.
+      const sent =
+        d.doubtful.findLast((t) => lines(theirs.body).endsWith(`\n${lines(t.body)}`)) ?? BLANK
       return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
     }
     const kept = d.state.kept ?? BLANK
@@ -368,6 +371,7 @@ export class NoteDrafts {
   /** It is this note, as the server has it: `text` is saved to it, if it differs. */
   #goOn(d: NoteDraft, note: Written, kept: NoteText, text: NoteText): void {
     d.tried = null
+    d.doubtful = []
     d.updatedAt = note.updatedAt
     this.#set(d, { id: note.id, kept, error: null })
     this.write(d, text)
@@ -483,7 +487,7 @@ export class NoteDrafts {
       const refused = this.#io.isRefusal(error)
       d.refused = refused ? text : null
       const landed = this.#io.mayHaveLanded(error, offline)
-      if (landed) d.tried = text
+      if (landed) d.doubtful.push((d.tried = text))
       if (!refused)
         d.cancel ??= this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
       this.#set(d, {
@@ -501,6 +505,7 @@ export class NoteDrafts {
     if (d.gone || d.state.sending !== sending) return
     d.refused = null
     d.tried = null
+    d.doubtful = []
     d.told = null
     if (note === null) {
       if ('patch' in host) this.#another(d)
@@ -557,20 +562,19 @@ export class NoteDrafts {
   }
 
   /**
-   * The page may not come back: every note is sent in a request that outlives it. `going`, nothing
-   * after this will run, so the latest text goes now, in place of a request on its way: that one is
-   * called back, and should it arrive all the same, its lower number keeps it from landing over
-   * the latest. Not when the latest is too long to outlive the page: then the older words are
-   * better than neither. A note still being made is made again with the latest words: by its id it
-   * is one note. So it is when the page is hidden: it may be ended without a word, and a first
-   * write that does not say so may be refused with nobody there.
+   * The page may not come back: every note is sent in a request that outlives it. It is going, or
+   * hidden, when it may be ended without a word: nothing after this may run, so the latest text
+   * goes now, in place of a request on its way. That one is called back, and should it arrive all
+   * the same, its lower number keeps it from landing over the latest. Not when the latest is too
+   * long to outlive the page: then the older words are better than neither. A note still being
+   * made is made again with the latest words: by its id it is one note.
    */
-  leave(going: boolean): void {
+  leave(): void {
     const latest: NoteChange[] = []
     const rest: NoteDraft[] = []
     for (const d of [...this.#drafts]) {
       const { text, id, kept, sending } = d.state
-      if (!sending || (!going && id !== null)) rest.push(d)
+      if (!sending) rest.push(d)
       else if (!this.#paused) {
         // A first write that does not say the page is leaving may be refused, with nobody there.
         const unsaid = id === null && !sending.leaving

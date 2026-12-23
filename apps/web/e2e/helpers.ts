@@ -983,6 +983,62 @@ export async function lateLine(to: string) {
   }
 }
 
+/**
+ * A line of its own for a tab that goes. After `cutReads`, no read of a note comes back; after
+ * `holdRefusal`, neither does the first write's answer, a refusal, until `letGo`; `refused` is when
+ * the server gave it. Outside the browser: a `page.route` would put the test between a page that
+ * goes and its last request.
+ */
+export async function cutLine(to: string) {
+  const [refused, letGo] = [gate(), gate()]
+  let isCut = false
+  let holds = false
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => {
+      const isNote = /^\/api\/v1\/notes(\/days\/[^/]+)?(\?.*)?$/.test(req.url ?? '')
+      const isRead = req.method === 'GET'
+      if (isCut && isNote && isRead) return void req.socket.destroy()
+      const isHeld = holds && isNote && !isRead
+      if (isHeld) holds = false
+      const passed = http.request(
+        new URL(req.url ?? '/', to),
+        { method: req.method, headers: req.headers },
+        (answer) => {
+          const pass = () => {
+            // The page that asked may be gone by now.
+            if (res.destroyed) return void answer.resume()
+            res.writeHead(answer.statusCode ?? 502, answer.headers)
+            answer.pipe(res)
+          }
+          if (!isHeld) return pass()
+          if (answer.statusCode === 409) refused.open()
+          void letGo.wait.then(pass)
+        },
+      )
+      passed.on('error', () => res.destroy())
+      passed.end(Buffer.concat(chunks))
+    })
+  })
+  await new Promise<void>((ready) => server.listen(0, 'localhost', ready))
+  return {
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
+    cutReads: (cut = true) => {
+      isCut = cut
+    },
+    holdRefusal: () => {
+      holds = true
+    },
+    refused: refused.wait,
+    letGo: letGo.open,
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
+
 /** The ways a page goes before its pause is over, each leaving words written a moment ago. */
 export const LEAVINGS = {
   reloaded: (page: Page) => page.reload(),

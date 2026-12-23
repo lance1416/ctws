@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   accountZone,
   apiPost,
+  cutLine,
   editorText,
   gate,
   hideTab,
@@ -17,7 +18,7 @@ import {
 
 const START = '2026-09-11T10:30'
 
-/** Opens the box, in any tab, on a place that has no note yet. */
+/** Opens the box, in any tab and over any line, on a place that has no note yet. */
 const PLACES = {
   'a meeting’s notes': async (page: Page) => {
     const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
@@ -26,16 +27,18 @@ const PLACES = {
       timeZone: await accountZone(page),
       durationMinutes: 30,
     })
-    return async (tab: Page) => {
-      await tab.goto(`/meetings/${meetingId}?at=${START}`)
+    return async (tab: Page, line = '') => {
+      await tab.goto(`${line}/meetings/${meetingId}?at=${START}`)
       await tab.getByRole('button', { name: 'Write the notes' }).click()
       return tab.getByRole('textbox', { name: 'Notes for this meeting' })
     }
   },
-  'a day’s note': async () => async (tab: Page) => {
-    await tab.goto('/today/wrap-up')
-    return tab.getByRole('textbox', { name: /^Notes on / })
-  },
+  'a day’s note':
+    async () =>
+    async (tab: Page, line = '') => {
+      await tab.goto(`${line}/today/wrap-up`)
+      return tab.getByRole('textbox', { name: /^Notes on / })
+    },
 }
 
 const stored = async (page: Page) => {
@@ -43,18 +46,23 @@ const stored = async (page: Page) => {
   return ((await res.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
 }
 
-const READS = /\/api\/v1\/notes(\/days\/[^/]+)?(\?.*)?$/
 const WRITES = /\/api\/v1\/notes(\/days\/[^/]+)?$/
+
+let line: Awaited<ReturnType<typeof cutLine>>
+test.beforeEach(async ({ baseURL }) => {
+  line = await cutLine(baseURL!)
+})
+test.afterEach(() => line.close())
 
 /** A first tab that wrote `Theirs`, and a second that read before it did and reads no more. */
 async function both(page: Page, place: keyof typeof PLACES) {
   await registerFreshUser(page)
   const open = await PLACES[place](page)
   const other = await page.context().newPage()
-  const field = await open(other)
+  const field = await open(other, line.url)
   await field.click()
   await expect(other.locator('[data-markdown-editor] .cm-content')).toBeFocused()
-  await other.route(READS, (r) => (r.request().method() === 'GET' ? r.abort() : r.fallback()))
+  line.cutReads()
   const first = await open(page)
   await first.click()
   await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
@@ -92,23 +100,11 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
 
       test(`the second ${how} before its refusal is back: both are kept`, async ({ page }) => {
         const { other } = await both(page, place)
-        const [landed, lost] = [gate(), gate()]
-        let held = false
-        await other.route(WRITES, async (r) => {
-          const request = r.request()
-          if (request.method() === 'GET' || held) return r.fallback()
-          held = true
-          const response = await r.fetch()
-          expect(response.status()).toBe(409)
-          landed.open()
-          await lost.wait
-          // The page that asked may be gone by now.
-          await r.fulfill({ response }).catch(() => {})
-        })
+        line.holdRefusal()
         await other.keyboard.type('Mine')
-        await landed.wait
+        await line.refused
         await leave(other)
-        lost.open()
+        line.letGo()
         await keptBoth(page)
       })
     }
@@ -152,7 +148,7 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       await landed.wait
       await other.keyboard.type(' more')
       // It reads again now, as a page come back to does.
-      await other.unroute(READS)
+      line.cutReads(false)
       lost.open()
       await expect.poll(() => stored(page)).toEqual(['Theirs\n\nMine more'])
       expect(await editorText(field)).toBe('Theirs\n\nMine more')

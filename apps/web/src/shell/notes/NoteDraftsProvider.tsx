@@ -81,7 +81,7 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
         },
       }),
   )
-  useLeaving((going) => drafts.leave(going))
+  useLeaving(() => drafts.leave())
   useEffect(() => {
     const back = () => drafts.retry()
     window.addEventListener('online', back)

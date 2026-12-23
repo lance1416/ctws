@@ -124,6 +124,8 @@ test('the outline and the note’s actions are one sheet: a heading a tap away, 
   const sheet = page.getByRole('dialog', { name: 'Outline' })
   await sheet.getByRole('button', { name: 'Two' }).click()
   await expect(sheet).toHaveCount(0)
+  // The focus goes back to the button at the top, and the page does not go with it.
+  await expect(page.getByRole('button', { name: 'Outline' })).toBeFocused()
   await expect(page.locator('[data-markdown-editor] .cm-line', { hasText: 'Two' })).toBeInViewport()
 
   await page.getByRole('button', { name: 'More' }).click()

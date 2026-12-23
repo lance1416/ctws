@@ -462,22 +462,30 @@ for (const when of ['before', 'after'] as const)
     await expect.poll(all).toEqual(['Again'])
   })
 
-test('a note put back to its old words after a save’s answer is lost has them on the server', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const { id, field } = await openAt(page, 'a note’s page', 'One')
-  const save = await loseAnswer(page, 'PATCH')
-  await page.keyboard.type('!')
-  await save.landed
-  expect(await stored(page, id)).toBe('One!')
-  save.lose()
-  await expect(page.getByRole('alert')).toBeVisible()
-  await page.keyboard.press('Backspace')
-  await expect.poll(() => stored(page, id)).toBe('One')
-  expect(await editorText(field)).toBe('One')
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-})
+// The note is read again as the save fails, and that finds the words there or does not come back.
+for (const found of [true, false])
+  test(`a note put back to its old words after a save’s answer is lost, its words ${found ? 'read back' : 'not found yet'}, has them on the server`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const { id, field } = await openAt(page, 'a note’s page', 'One')
+    if (!found)
+      await page.route(/\/api\/v1\/notes(\/[^/]+)?(\?.*)?$/, (r) =>
+        r.request().method() === 'GET' ? undefined : r.fallback(),
+      )
+    const save = await loseAnswer(page, 'PATCH')
+    await page.keyboard.type('!')
+    await save.landed
+    expect(await stored(page, id)).toBe('One!')
+    save.lose()
+    const saved = page.getByText('Saved', { exact: true })
+    await expect(found ? saved : page.getByRole('alert')).toBeVisible()
+    await page.keyboard.press('Backspace')
+    await expect.poll(() => stored(page, id)).toBe('One')
+    expect(await editorText(field)).toBe('One')
+    await expect(saved).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
 
 // The page names a note as its editor opens, so a create sent again is the same note.
 for (const how of ['more is written', 'Retry is pressed'] as const)
