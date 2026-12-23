@@ -9,7 +9,7 @@ import {
   type WrittenFrom,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { and, asc, between, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
+import { asc, between, desc, eq, gte, lt } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { lockFor } from '../../platform/db/locks'
 import {
@@ -21,7 +21,6 @@ import {
   carry,
   textBefore,
   withPart,
-  type OwnPart,
 } from '@ctws/core'
 import { newId } from '../../platform/db/ids'
 import { isUniqueViolation } from '../../platform/db/sql'
@@ -29,10 +28,11 @@ import { editedAt } from '../../platform/db/time'
 import { DomainError, NotFound } from '../../platform/errors'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { instantOf } from '../../platform/zone'
-import { eventLog, events } from '../../shell/events'
+import { eventLog } from '../../shell/events'
 import { bury, getTombstone } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { syncMentions } from '../../shell/relations'
+import type { FirstWrites, Part } from './firstWrites'
 import { folderOf } from './folders'
 import { type Note, notes } from './tables'
 
@@ -103,7 +103,7 @@ export async function occurrenceNote(
   return row ?? null
 }
 
-/** The note a create with this id made, if it is still there. */
+/** The note of this id, which a create with that id made, if it is still there. */
 export async function madeNote(
   q: Queryable,
   workspaceId: WorkspaceId,
@@ -128,67 +128,52 @@ class NoteIdTaken extends DomainError {
 /** What a page sends until it knows of its note: all its words, under one id each time. */
 type FirstWrite = { id?: NoteId | undefined; title?: string | null | undefined; body: string }
 
-/** What a first write put in a note when last it was carried out, and whether that made the note. */
-type Part = OwnPart & { title: string | null }
-
-async function partOf(tx: Tx, ctx: Actor, note: NoteId, create: NoteId): Promise<Part | null> {
-  const [last] = await tx
-    .select({ payload: events.payload })
-    .from(events)
-    .where(
-      within(
-        scoped(events, ctx.workspaceId),
-        and(
-          eq(events.objectType, 'note'),
-          eq(events.objectId, note),
-          inArray(events.type, ['created', 'joined']),
-          sql`${events.payload} ->> 'create' = ${create}`,
-        ),
-      ),
-    )
-    .orderBy(desc(events.occurredAt), desc(events.id))
-    .limit(1)
-  if (!last) return null
-  const { words, title, made } = last.payload as Part
-  return { words, title, made }
+/**
+ * What this first write's page last put in `there`: as remembered, or, of a note it made that
+ * none has written on since, all of it.
+ */
+function partOf(firsts: FirstWrites, ctx: Actor, there: Note, create: NoteId): Part | null {
+  const kept = firsts.get(ctx.workspaceId, there.id, create)
+  if (kept) return kept
+  const isUntouched = there.updatedAt.getTime() === there.createdAt.getTime()
+  if (there.id !== create || !isUntouched) return null
+  return { words: there.body, title: there.title, made: true }
 }
 
-/**
- * A first write meets the note there is: one it made itself, its answer lost, or one made
- * elsewhere. Its page does not know what the note says now, so it changes only what it put there
- * itself, or adds its words once.
+/** The note as a first write left it, and what is to be remembered of that write once committed. */
+type Met = { note: Note; part: Part | null }
+
+/*
+ * No save writes over words its page has not seen:
+ * - a later save says what it was written from, and only what it changed since is changed
+ *   (`writtenIn`);
+ * - a first write, which has seen nothing, replaces only what it put there itself, and else adds
+ *   its words under what is there, once (`meet`);
+ * - a save that its editor has since replaced, or sent already, is not written (`saveOrder`).
  */
+
+/** A first write meets the note there is: one it made itself, its answer lost, or another's. */
 async function meet(
   registry: LinkRegistry,
   tx: Tx,
   ctx: Actor,
+  firsts: FirstWrites,
   there: Note,
   write: FirstWrite,
-): Promise<Note> {
-  const part = write.id ? await partOf(tx, ctx, there.id, write.id) : null
+): Promise<Met> {
+  const part = write.id ? partOf(firsts, ctx, there, write.id) : null
   const body = withPart(there.body, write.body, part)
   const named = write.title ?? null
   // A name given elsewhere since is not this write's to change.
   const isNamed = write.title !== undefined && named !== (part?.title ?? null)
   const title = isNamed && there.title === (part?.title ?? null) ? named : undefined
-  if (body === null && title === undefined) return there
-  if (write.id) {
-    await eventLog(tx, ctx).append(subject(there.id), 'joined', {
-      create: write.id,
-      title: named,
-      words: write.body,
-      made: part?.made ?? false,
-    })
-  }
-  return editNote(registry, tx, ctx, there.id, {
+  if (body === null && title === undefined) return { note: there, part: null }
+  const note = await editNote(registry, tx, ctx, there.id, {
     ...(body === null ? {} : { body }),
     ...(title === undefined ? {} : { title }),
   })
+  return { note, part: { words: write.body, title: named, made: part?.made ?? false } }
 }
-
-/** What is kept of a first write that made its note, for `partOf`. */
-const firstPart = ({ id, title, body }: FirstWrite) =>
-  id ? { create: id, title: title ?? null, words: body, made: true } : {}
 
 /**
  * Writes a new note. `existing` says it was there already: the note of the create's id, from the
@@ -200,13 +185,14 @@ export async function createNote(
   registry: LinkRegistry,
   db: Db,
   ctx: Actor,
+  firsts: FirstWrites,
   body: CreateNoteBody,
 ): Promise<{ note: Note; existing: boolean }> {
-  return db.transaction(async (tx) => {
+  const done = await db.transaction(async (tx): Promise<Met & { existing: boolean }> => {
     if (body.id) {
       await lockFor(tx, NOTE_MADE_LOCK, body.id)
       const made = await madeNote(tx, ctx.workspaceId, body.id, { held: true })
-      if (made) return { note: await meet(registry, tx, ctx, made, body), existing: true }
+      if (made) return { ...(await meet(registry, tx, ctx, firsts, made, body)), existing: true }
       if (await getTombstone(tx, ctx.workspaceId, subject(body.id))) throw new NotFound('Note')
     }
     const anchored = await anchorColumns(registry, tx, ctx, body.anchor)
@@ -217,9 +203,7 @@ export async function createNote(
       const there = await occurrenceNote(tx, ctx.workspaceId, anchorId, occurrenceId, {
         held: true,
       })
-      if (there) {
-        return { note: await meet(registry, tx, ctx, there, body), existing: true }
-      }
+      if (there) return { ...(await meet(registry, tx, ctx, firsts, there, body)), existing: true }
     }
     if (body.id && body.body.trim() === '' && !body.title) throw new NotFound('Note')
     // Made in a folder, from the folder's own New note: a note on a thing has none.
@@ -246,11 +230,14 @@ export async function createNote(
       })
     await eventLog(tx, ctx).append(subject(row!.id), 'created', {
       to: { title: row!.title, anchor: body.anchor ?? null },
-      ...firstPart(body),
     })
     await syncMentions(tx, ctx, subject(row!.id), 'body', row!.body)
-    return { note: row!, existing: false }
+    const part = { words: body.body, title: body.title ?? null, made: true }
+    return { note: row!, part, existing: false }
   })
+  // Only once committed: remembered too soon, a failed write would not be made again.
+  if (body.id && done.part) firsts.put(ctx.workspaceId, done.note.id, body.id, done.part)
+  return { note: done.note, existing: done.existing }
 }
 
 /**
@@ -354,8 +341,14 @@ async function editNote(
 }
 
 /** Deletes a note for good: a tombstone that says what it hung on, and the row goes. */
-export async function deleteNote(db: Db, ctx: Actor, id: NoteId): Promise<void> {
+export async function deleteNote(
+  db: Db,
+  ctx: Actor,
+  firsts: FirstWrites,
+  id: NoteId,
+): Promise<void> {
   await db.transaction((tx) => removeNote(tx, ctx, id))
+  firsts.forget(ctx.workspaceId, id)
 }
 
 /** `deleteNote`, inside a caller's transaction. */
@@ -404,11 +397,13 @@ export async function putDayNote(
   registry: LinkRegistry,
   db: Db,
   ctx: Actor,
+  firsts: FirstWrites,
   day: string,
   { body: sent, id, from }: PutDayNoteBody,
   last?: number,
 ): Promise<Note | null> {
-  return db.transaction(async (tx) => {
+  type Done = { note: Note | null; part?: Part; taken?: NoteId }
+  const done = await db.transaction(async (tx): Promise<Done> => {
     await lockFor(tx, DAY_NOTE_LOCK, `${ctx.workspaceId}/${day}`)
     // Locked too: it can be written and deleted by its id, without the day's lock.
     const [current] = await tx
@@ -417,17 +412,18 @@ export async function putDayNote(
       .where(within(scoped(notes, ctx.workspaceId), eq(notes.day, day)))
       .for('update')
     if (current && id !== undefined) {
-      const met = await meet(registry, tx, ctx, current, { id, body: sent })
-      if (met.body.trim() !== '') return met
-      await removeNote(tx, ctx, met.id)
-      return null
+      const met = await meet(registry, tx, ctx, firsts, current, { id, body: sent })
+      if (met.note.body.trim() !== '')
+        return { note: met.note, ...(met.part && { part: met.part }) }
+      await removeNote(tx, ctx, current.id)
+      return { note: null, taken: current.id }
     }
     const body = current ? writtenIn(current.body, sent, from, last) : sent
     if (body.trim() === '') {
       if (current) await removeNote(tx, ctx, current.id)
-      return null
+      return { note: null, ...(current && { taken: current.id }) }
     }
-    if (current) return editNote(registry, tx, ctx, current.id, { body })
+    if (current) return { note: await editNote(registry, tx, ctx, current.id, { body }) }
     // Emptied since, it is another note: the id of the one that went is not used again.
     const named = id !== undefined && !(await getTombstone(tx, ctx.workspaceId, subject(id)))
     const [row] = await tx
@@ -445,13 +441,13 @@ export async function putDayNote(
       .catch((error: unknown) => {
         throw isUniqueViolation(error) ? new NoteIdTaken() : error
       })
-    await eventLog(tx, ctx).append(subject(row!.id), 'created', {
-      to: { title: null, day },
-      ...firstPart({ id, body }),
-    })
+    await eventLog(tx, ctx).append(subject(row!.id), 'created', { to: { title: null, day } })
     await syncMentions(tx, ctx, subject(row!.id), 'body', body)
-    return row!
+    return { note: row!, part: { words: body, title: null, made: true } }
   })
+  if (done.taken) firsts.forget(ctx.workspaceId, done.taken)
+  if (id && done.note && done.part) firsts.put(ctx.workspaceId, done.note.id, id, done.part)
+  return done.note
 }
 
 /** The days with a note of their own between two days, both included. */
@@ -519,12 +515,12 @@ export async function tickNoteItem(
   id: NoteId,
   item: OpenItem,
 ): Promise<Note> {
-  const [row] = await db
-    .select({ body: notes.body })
-    .from(notes)
-    .where(within(scoped(notes, ctx.workspaceId), eq(notes.id, id)))
-  if (!row) throw new NotFound('Note')
-  const body = tickItem(row.body, item)
-  if (body === null) throw new ItemMovedError()
-  return updateNote(registry, db, ctx, id, { body })
+  return db.transaction(async (tx) => {
+    // Held, so that the tick goes in the words as they are when it is written.
+    const row = await madeNote(tx, ctx.workspaceId, id, { held: true })
+    if (!row) throw new NotFound('Note')
+    const body = tickItem(row.body, item)
+    if (body === null) throw new ItemMovedError()
+    return editNote(registry, tx, ctx, id, { body })
+  })
 }
