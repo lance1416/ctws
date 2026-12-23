@@ -407,6 +407,65 @@ test('near the end of the page too, a row pressed stays where it is, and the pag
   expect(await main.evaluate((el) => el.style.paddingBottom)).toBe('')
 })
 
+for (const [how, inProgress, planned, height] of [
+  ['full', 4, 9, null],
+  ['short', 0, 1, null],
+  // As tall in two columns as in three: only its columns change, not its size.
+  ['level', 4, 9, 1784],
+] as const)
+  test(`on a ${how} Today a row pressed stays where it is, whatever the width`, async ({
+    page,
+  }) => {
+    test.slow()
+    await registerFreshUser(page)
+    await seven(page)
+    const pid = (await apiPost(page, '/projects', { name: 'Atlas' })).id
+    for (let i = 1; i <= inProgress + planned; i++) {
+      const { id } = await apiPost(page, '/tasks', {
+        projectId: pid,
+        title: `T${i}`,
+        scheduledOn: '2026-10-22',
+      })
+      if (i > inProgress) continue
+      const began = await page.request.patch(`/api/v1/tasks/${id}`, {
+        headers: WEB,
+        data: { status: 'in_progress' },
+      })
+      expect(began.ok(), await began.text()).toBe(true)
+    }
+    const beside = page.getByRole('complementary', { name: 'Inspector' })
+    const tom = row(page, 'Tom Okafor').getByRole('link')
+    const top = async () => Math.round((await tom.boundingBox())!.y)
+    for (const width of [1100, 1280, 1300, 1340, 1400, 1440, 1500, 1560, 1600]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/today')
+      if (height)
+        await page.addStyleTag({ content: `main > div { flex: none; height: ${height}px }` })
+      await expect(page.getByRole('main').getByText('T1', { exact: true })).toBeVisible()
+      await tom.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+      const before = await top()
+      await tom.click()
+      await expect(beside.getByText('Last in touch Sep 3')).toBeVisible()
+      // Looked at for as long as the page takes to settle, not only at the end.
+      await page.waitForTimeout(600)
+      expect(Math.abs((await top()) - before), `at ${width}`).toBeLessThanOrEqual(1)
+    }
+
+    // The wheel has the page at once: nothing brings the row back.
+    await page.goto('/today')
+    await tom.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    const main = page.getByRole('main')
+    const scrolled = () => main.evaluate((el) => el.scrollTop)
+    await tom.click()
+    await expect(beside.getByText('Last in touch Sep 3')).toBeVisible()
+    await main.hover()
+    const [at, was] = [await scrolled(), await top()]
+    await page.mouse.wheel(0, at > 40 ? -40 : 40)
+    await page.waitForTimeout(600)
+    expect(Math.abs((await top()) - was)).toBe(Math.abs((await scrolled()) - at))
+    if (how !== 'short') expect(await scrolled()).not.toBe(at)
+  })
+
 test('a day picked in Later puts the focus on the next row, and at the end on the head', async ({
   page,
 }) => {
@@ -465,6 +524,11 @@ test.describe('on a phone', () => {
     await page.getByRole('menuitem', { name: 'Later…' }).click()
     const sheet = later(page, 'Grace Wood')
     await expect(sheet).toHaveAttribute('data-bottom-sheet')
+    // Closed with no day picked, it gives the focus back to the row's menu button.
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    await expect(row(page, 'Grace Wood').getByRole('button', { name: /^More/ })).toBeFocused()
+    await row(page, 'Grace Wood').getByRole('button', { name: /^More/ }).click()
+    await page.getByRole('menuitem', { name: 'Later…' }).click()
     await sheet.locator('[data-cell="2026-10-30"]').click()
     await expect(sheet).toHaveCount(0)
     await expect(row(page, 'Grace Wood')).toHaveCount(0)
