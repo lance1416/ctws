@@ -1,12 +1,16 @@
 import type { NoteResponse } from '@ctws/contracts'
-import { monthDay } from '../../../platform/time/dates'
+import { longDay, monthDay } from '../../../platform/time/dates'
+
+/** A day's note has no other name. */
+export const dayNoteTitle = (day: string) => `Notes on ${longDay(day)}`
 
 /**
- * What a note is called in a list: its title; on one meeting, the meeting and that day ("Atlas
+ * What a note is called in a list: a day's, that day; its title; on one meeting, the meeting and that day ("Atlas
  * weekly, Oct 19"), so a series' notes are told apart; else its first line without its
  * Markdown, else what it hangs on; an empty one says so. A title of its own always wins.
  */
-export function noteTitle(note: Pick<NoteResponse, 'title' | 'body' | 'anchor'>): string {
+export function noteTitle(note: Pick<NoteResponse, 'title' | 'body' | 'anchor' | 'day'>): string {
+  if (note.day) return dayNoteTitle(note.day)
   if (note.title) return note.title
   const a = note.anchor
   if (a?.type === 'meeting' && a.title && a.occurrenceId)

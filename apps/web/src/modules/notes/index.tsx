@@ -3,9 +3,12 @@ import { thingPage, topPage } from '../../shell/layout'
 import { NoteNarrow } from './components/NoteNarrow'
 import { KIND_ICON } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
-import { noteKeys } from './api'
+import { dayNotesQuery, noteKeys } from './api'
 import { NotesCount, NotesSidebar } from './components/NotesSidebar'
 import { NOTES_ID } from './logic/id'
+import { DayNote } from './components/DayNote'
+import { useDayNoteEntries } from './hooks/dayNoteEntries'
+import { dayNoteTitle } from './logic/title'
 const Note = lazyPage(() => import('./pages/Note').then((m) => m.Note))
 const NotesOverview = lazyPage(() => import('./pages/NotesOverview').then((m) => m.NotesOverview))
 
@@ -44,6 +47,14 @@ export const notesModule: WorkspaceModule = {
   ],
   chords: [{ id: 'notes', key: 'n', label: 'Notes', resolve: () => `/${NOTES_ID}`, order: 55 }],
   weekCounts: [{ key: 'meetingsWithNotes', label: 'With notes', icon: KIND_ICON.note, order: 20 }],
+  DayNote,
+  // Only the mark on a day that has one; the day opens its wrap-up.
+  calendar: {
+    label: 'Notes',
+    useEntries: useDayNoteEntries,
+    prefetch: (qc, range) => void qc.prefetchQuery(dayNotesQuery(range)),
+    show: (e) => ({ to: `/${NOTES_ID}/${e.id}`, label: 'note', title: dayNoteTitle(e.day) }),
+  },
   relations: [
     {
       type: 'note',

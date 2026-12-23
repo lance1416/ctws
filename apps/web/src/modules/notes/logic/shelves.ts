@@ -15,8 +15,8 @@ export type Shelf = {
 }
 
 /**
- * The notes sidebar's places: the pinned, the folders as a tree, the notes in none, and those hung
- * on other things. A pinned note in a folder is listed twice, under Pinned and first in its folder;
+ * The notes sidebar's places: the pinned, the folders as a tree, the notes in none, those hung
+ * on other things, and the days'. A pinned note in a folder is listed twice, under Pinned and first in its folder;
  * one in none, under Pinned only. `filter` keeps the notes whose name has its words; a folder with
  * none of them left under it goes too.
  */
@@ -29,6 +29,8 @@ export function shelvesOf(
   folders: Shelf[]
   loose: NoteResponse[]
   onThings: NoteResponse[]
+  /** Those of a day, the latest day first. */
+  days: NoteResponse[]
 } {
   const words = filter.trim().toLowerCase()
   const kept = words ? notes.filter((n) => noteTitle(n).toLowerCase().includes(words)) : notes
@@ -58,8 +60,11 @@ export function shelvesOf(
     pinned,
     folders: top.map(shelfOf).filter((s) => !words || s.count > 0),
     // A folder another tab has just deleted leaves its notes here until the list catches up.
-    loose: unpinned.filter((n) => n.anchor === null && (!n.folderId || !known.has(n.folderId))),
+    loose: unpinned.filter(
+      (n) => n.day === null && n.anchor === null && (!n.folderId || !known.has(n.folderId)),
+    ),
     onThings: unpinned.filter((n) => n.anchor !== null),
+    days: kept.filter((n) => n.day !== null).sort((a, b) => b.day!.localeCompare(a.day!)),
   }
 }
 
