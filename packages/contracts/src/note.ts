@@ -7,6 +7,7 @@ import {
   patchOf,
   titleText,
   viewQuery,
+  writtenFrom,
 } from './common'
 import { meetingId, noteFolderId, noteId, objectId } from './id'
 import { localTime } from './meeting'
@@ -46,25 +47,6 @@ const noteFields = {
   body: documentText,
   anchor: anchor.nullable(),
 }
-
-/**
- * What a body was written from: each text the note may have had by then, told by the one change
- * from it to the body, and by the number of the save that wrote it, null for the text last read.
- */
-const writtenFrom = z
-  .array(
-    z
-      .object({
-        save: z.number().int().positive().nullable(),
-        at: z.number().int().nonnegative(),
-        // From a note that two writers have made longer than one save may be.
-        taken: z.string().max(400_000),
-        put: z.number().int().nonnegative(),
-      })
-      .strict(),
-  )
-  .max(20)
-export type WrittenFrom = z.infer<typeof writtenFrom>
 
 export const createNoteBody = z
   .object({
