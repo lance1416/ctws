@@ -184,6 +184,27 @@ export async function taskNotes(page: Page): Promise<Locator> {
   return pane.getByRole('textbox', { name: 'Notes', exact: true })
 }
 
+/** The places a task's notes are written in, in any tab and over any line, and the box there. */
+export const TASK_NOTES = {
+  'a task’s notes': async (tab: Page, pid: string, line = '') => {
+    await tab.goto(`${line}/projects/${pid}`)
+    await openRow(tab, 'Pick a mover')
+    return taskNotes(tab)
+  },
+  'a task’s notes in the inspector': async (tab: Page, pid: string, line = '', id = '') => {
+    await tab.goto(`${line}/projects/${pid}?inspect=task:${id}`)
+    return tab
+      .getByLabel('Inspector', { exact: true })
+      .getByRole('textbox', { name: 'Notes', exact: true })
+  },
+  'a task’s notes in full screen': async (tab: Page, pid: string, line = '') => {
+    await tab.goto(`${line}/projects/${pid}`)
+    await openRow(tab, 'Pick a mover')
+    await tab.getByRole('button', { name: 'Full screen' }).click()
+    return tab.getByRole('textbox', { name: 'Writing' })
+  },
+}
+
 /** Does one thing to the open task and returns the body it saved. */
 async function savedBy(page: Page, act: () => Promise<unknown>): Promise<Record<string, unknown>> {
   const done = taskPatched(page)
