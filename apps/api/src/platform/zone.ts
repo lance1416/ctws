@@ -1,3 +1,4 @@
+import { addDays } from '@ctws/core'
 import { TZDate } from '@date-fns/tz'
 
 /** A wall-clock time with no zone, `YYYY-MM-DDTHH:mm`: a meeting's local start, an occurrence's id. */
@@ -27,4 +28,16 @@ export function localOf(instant: Date, timeZone: string): LocalTime {
     `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}` +
     `T${pad(at.getHours())}:${pad(at.getMinutes())}`
   )
+}
+
+/**
+ * The instants of the days `from` to `to` in a zone, both included, or up to now where that is
+ * sooner: what has not happened yet is not of the day. Half open, so now itself is let in by the
+ * next millisecond.
+ */
+export function daysUpTo(from: string, to: string, timeZone: string, now: Date) {
+  const start = instantOf(`${from}T00:00`, timeZone)
+  const end = instantOf(`${addDays(to, 1)}T00:00`, timeZone)
+  const justAfterNow = new Date(now.getTime() + 1)
+  return { from: start, to: end < justAfterNow ? end : justAfterNow }
 }

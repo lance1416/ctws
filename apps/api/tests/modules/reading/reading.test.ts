@@ -267,3 +267,35 @@ describe('who recommended it', () => {
     expect(res.statusCode).toBe(404)
   })
 })
+
+describe('reading finished on a day', () => {
+  it('is what was marked done in that day of the account, once each', async () => {
+    const clock = { now: new Date('2026-11-03T15:59:00Z') }
+    const ctx = await setupWith(cleanups, 'me@example.com', {
+      clock: () => clock.now,
+      timezone: 'Asia/Shanghai',
+    })
+    const book = (title: string) => createReading(ctx, { kind: 'book', title })
+    const finish = async (at: string, id: string) => {
+      clock.now = new Date(at)
+      expect((await patch(ctx, id, { status: 'done' })).statusCode).toBe(200)
+    }
+    const before = await book('The evening before')
+    const dune = await book('Dune')
+    const emma = await book('Emma')
+    await finish('2026-11-03T15:59:00Z', before.id)
+    await finish('2026-11-03T16:00:00Z', dune.id)
+    await finish('2026-11-04T08:00:00Z', emma.id)
+    clock.now = new Date('2026-11-05T08:00:00Z')
+
+    expect((await list(ctx, '?view=finished&day=2026-11-04')).map((r) => r.title)).toEqual([
+      'Emma',
+      'Dune',
+    ])
+    const counts = await ctx.app.inject({
+      url: '/api/v1/review/counts?from=2026-11-04&to=2026-11-04',
+      headers: ctx.authed,
+    })
+    expect(counts.json().counts).toMatchObject({ readingFinished: 2 })
+  })
+})
