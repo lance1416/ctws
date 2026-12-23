@@ -33,14 +33,13 @@ function cardOf(r: Resource): ResourceResponse['preview'] {
 }
 
 /**
- * With fetching off nothing is on its way: a link not read yet is a plain one, and stays waiting
- * in its row for when fetching is on.
+ * With fetching off every link is a plain one. Its row keeps what it was, waiting or read, for
+ * when fetching is on.
  */
 export const toResourceResponse = (
   r: Resource,
   { previews }: { previews: boolean },
 ): ResourceResponse => {
-  const waits = r.previewState === 'pending' && !previews
   return {
     id: r.id,
     owner: { type: r.ownerType, id: r.ownerId },
@@ -48,8 +47,8 @@ export const toResourceResponse = (
     name: r.name,
     rank: r.rank,
     pinnedRank: r.pinnedRank,
-    preview: waits ? null : cardOf(r),
-    previewState: waits ? 'none' : r.previewState,
+    preview: previews ? cardOf(r) : null,
+    previewState: previews ? r.previewState : 'none',
     createdAt: r.createdAt.toISOString(),
   }
 }

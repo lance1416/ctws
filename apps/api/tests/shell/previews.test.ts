@@ -314,6 +314,19 @@ describe('a fetch that goes wrong', () => {
   })
 })
 
+describe('a card read before the switch was turned off', () => {
+  it('is a plain link while it is off', async () => {
+    const ctx = await setupWith(cleanups, 'me@example.com', { storage: store })
+    const projectId = await createProject(ctx, 'Atlas')
+    await add(ctx, { type: 'project', id: projectId }, `${site.url}/post`)
+    await ctx.db.execute(
+      sql`update resources set preview_state = 'done', preview_title = 'Atlas design notes'`,
+    )
+    expect(await listed(ctx, projectId)).toMatchObject([{ previewState: 'none', preview: null }])
+    expect(site.hits).toEqual([])
+  })
+})
+
 describe('when the address changes, or the card is asked for again', () => {
   it('fetches the new page and lets the old pictures go', async () => {
     const { ctx, projectId } = await setup()
