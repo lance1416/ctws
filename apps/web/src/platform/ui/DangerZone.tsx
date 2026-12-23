@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { BUTTON } from './buttonStyles'
 import { DeleteConfirm } from './DeleteConfirm'
+import { OneLine } from './OneLine'
 import { usePhone } from './phone'
 
 /**
@@ -92,9 +93,9 @@ export function DangerAction({
             onAsk?.()
             setAsking(true)
           }}
-          className={BUTTON.destructive}
+          className={`${BUTTON.destructive} max-w-full`}
         >
-          {label}
+          <OneLine>{label}</OneLine>
         </button>
       )}
       {asking &&
