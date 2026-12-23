@@ -41,6 +41,7 @@ async function setup() {
     async cleared() {
       await ctx.db.execute(sql`delete from notes`)
       await ctx.db.execute(sql`delete from tombstones`)
+      await ctx.db.execute(sql`delete from save_marks`)
       await restart()
     },
   }

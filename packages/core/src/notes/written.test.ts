@@ -11,8 +11,9 @@ it.each([
   ['x\r\ny', 'x\ny', 'x\ny z', 'x\ny z'],
   ['same', 'a', 'same', 'same'],
   ['See the red one', 'See my old one', 'See a new one', 'See a new the red one'],
-  ['One two three', 'One', 'One two', 'One two three'],
-  ['One two', 'One', 'One two three', 'One two three'],
+  // Gone on with in a line, it is another writing: neither word counts as the other's.
+  ['One two three', 'One', 'One two', 'One two two three'],
+  ['One two', 'One', 'One two three', 'One two three two'],
 ])('%j from %j, mine %j: %j', (theirs, was, now, want) => {
   expect(carry(theirs, was, now)).toBe(want)
 })
@@ -38,17 +39,63 @@ it.each([
   ['a\n- b\n- c', 'a\n- b\n- ', 'a\n- ', 'a\n- c'],
   ['foo bar end', 'foo bar', 'foo', 'foo end'],
   // Both write at one place.
-  ['Theirs.', '', 'Mine.', 'Mine.\n\nTheirs.'],
-  ['- theirs', '', '- mine', '- mine\n\n- theirs'],
+  ['Theirs.', '', 'Mine.', 'Theirs.\n\nMine.'],
+  ['- theirs', '', '- mine', '- theirs\n\n- mine'],
+  ['Theirs\n\n\n', '', 'Mine', 'Theirs\n\nMine'],
+  // A line just begun stays, and no words are no writing.
+  ['Theirs', '', 'Mine\n', 'Theirs\n\nMine\n'],
+  ['Theirs', '', ' \n', 'Theirs'],
+  // Gone on with in whole lines, it is the one writing; within a line, another.
+  ['start', '', 'start\nmore', 'start\nmore'],
+  ['start', '', 'start more', 'start\n\nstart more'],
   ['x\nTheirs', 'x\n', 'x\nMine.', 'x\nMine. Theirs'],
   ['x\n- b\n', 'x\n', 'x\nmine', 'x\nmine\n- b\n'],
   ['x\n- ab', 'x\n', 'x\n- a', 'x\n- a\n- ab'],
   // Chinese goes on with no space, and no space comes into it.
-  ['上海很好', '', '上海', '上海很好'],
-  ['我去北京', '我去', '我去北京很好', '我去北京很好'],
+  ['上海很好', '', '上海', '上海很好\n\n上海'],
+  ['我去北京', '我去', '我去北京很好', '我去北京很好北京'],
   // A character written as several is one.
   ['a 👨‍👩‍👧 b', 'a 👨‍👩‍👧 b', 'a 👨‍👩‍👦 b', 'a 👨‍👩‍👦 b'],
   ['a b', 'a 👨‍👩‍👧 b', 'a 👨‍👩‍👦 b', 'a 👨‍👩‍👦b'],
+])('%j from %j, mine %j: %j', (theirs, was, now, want) => {
+  expect(carry(theirs, was, now)).toBe(want)
+})
+
+// What means one thing stays whole: where both change it, both are there, mine first.
+const ANN = '[@Ann](ctws://person/11111111-1111-4111-8111-111111111111)'
+const BOB = '[@Bob Cat](ctws://person/22222222-2222-4222-8222-222222222222)'
+const CY = '[@Cy](ctws://person/33333333-3333-4333-8333-333333333333)'
+it.each([
+  ['a mention', 'ask _ now', ANN, BOB, CY, ' '],
+  ['a link', 'read _ today', '[doc](https://a.de/x)', '[doc](https://a.de/y)', '[plan](b.md)', ' '],
+  ['an image', '_', '![a](x.png)', '![a](y.png)', '![b](x.png)', ' '],
+  ['an address', 'see _', 'https://a.de/x', 'https://a.de/y', 'https://a.de/z', ' '],
+  ['an address with no end', 'see _.', 'www.a.de', 'www.a.de/y/', 'http://b.de/(z)', ' '],
+  ['a date', 'due _', '2026-12-25', '2026-12-24', '2026-12-31', ' '],
+  ['a time of day', 'at _.', '2026-12-25T14:30', '2026-12-25T15:00', '2026-12-25T09:15', ' '],
+  ['a number', 'pay _ now', '1,500.00', '1,600.00', '2,500.00', ' '],
+  ['a share', '_ done', '40%', '50%', '75%', ' '],
+  ['a version', 'on _', 'v0.34.1', 'v0.34.2', 'v0.35.0', ' '],
+  [
+    'an id',
+    'id _',
+    '0f8fad5b-d9cb-469f-a165-70867728950e',
+    '7c9e6679-7425-40de-944b-e07fc1f90ae7',
+    'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+    ' ',
+  ],
+  ['a word of Chinese', '_开会', '明天', '后天', '今天', ''],
+])('%s, changed on two sides', (_, around, was, theirs, mine, between) => {
+  const text = (word: string) => around.replace('_', word)
+  const got = carry(text(theirs), text(was), text(mine))
+  expect(got).toBe(text(`${mine}${between}${theirs}`))
+})
+
+it.each([
+  ['Call Ann\n\nthe plan', 'the plan', 'Call the plan', 'Call Ann\n\nCall the plan'],
+  ['Call the plan', 'the plan', 'Call Ann\n\nthe plan', 'Call Ann\n\nCall the plan'],
+  // My line is there as I have it: said once, so a writing sent again is not there twice.
+  ['buy milk\n\nbuy eggs', 'eggs', 'buy eggs', 'buy milk\n\nbuy eggs'],
 ])('%j from %j, mine %j: %j', (theirs, was, now, want) => {
   expect(carry(theirs, was, now)).toBe(want)
 })
@@ -130,16 +177,33 @@ it.each([
   ['one line, all the same words', 'a ', 'a a ', 'b a '],
   ['spaces', ' ', '  ', '\t'],
   ['marks', 'a\u0301', '\u0301', 'e\u0301'],
+  // What could be gone over again and again by the pattern of a link or an address.
+  ['brackets', '[', '[a](', '[x]'],
+  ['one link’s words', '[a ', '[a [b]', '](('],
+  ['addresses', 'www.', 'http://.', 'https://x. '],
+  ['figures', '1.', '1-', '1%'],
+  ['Chinese', '明天开会', '我们去北京', '上海'],
 ])('%s, 100,000 characters each, is soon merged', { timeout: 5000 }, (_, one, two, three) => {
   const long = (s: string) => s.repeat(Math.floor(100_000 / s.length)) + 'x'
   const [was, now, theirs] = [long(one), long(two), long(three)]
   const got = carry(theirs, was, now)
   withPart(got, now, { words: was, made: false })
   withPart(got, now, { words: was, made: true })
+  carryFrom(got, now, [{ save: null, ...textChange(was, now) }])
   linesAt(was, long(two).slice(50_000))
   // Sure to overrun the test's time where a step is quadratic.
   expect(got.length).toBeGreaterThan(0)
 })
+// What one wrote is not taken for the other's like words: taking it away again leaves theirs.
+it.each([
+  ['Call the bank', '', 'Call', 'Call the bank\n\nCall'],
+  ['Call Ann and the plan', 'the plan', 'Call the plan', 'Call Call Ann and the plan'],
+  ['see Annex', 'see', 'see Ann', 'see Ann Annex'],
+])('%j from %j, mine %j: %j, and mine can be taken back', (theirs, was, mine, both) => {
+  expect(carry(theirs, was, mine)).toBe(both)
+  expect(carry(both, mine, was)).toBe(theirs)
+})
+
 it('does not break a line that two writers changed', () => {
   expect(carry('One, by another\n\nMore', 'One, and on', 'One, at last')).toBe(
     'One, at last by another\n\nMore',
@@ -278,26 +342,17 @@ it('puts changes to different lines where each writer had them', () => {
   expect([wrong.length, wrong.slice(0, 5)]).toEqual([0, []])
 })
 
-// The server has forgotten which save it wrote last: what was sent tells what it may have.
 const told = (known: string, sent: string[], body: string) => [
   { save: null, ...textChange(known, body) },
   ...sent.map((text, i) => ({ save: i + 1, ...textChange(text, body) })),
 ]
 
 it.each([
-  ['the save that landed', 's\nwrong words\nother', 's', ['s\nwrong words'], 's', 's\nother'],
-  ['the text last read, where none did', 's\nother', 's', ['s\nwrong words'], 's', 's\nother'],
-  ['an older text, where the one stored is not told', 's a', 's', ['s a b'], 's a b c', 's a b c'],
-  [
-    'a line break too',
-    'Helo\nthere\nother',
-    'Helo there',
-    ['Helo\nthere'],
-    'Helo there',
-    'Helo there\nother',
-  ],
-])('is written from %s', (_, theirs, known, sent, body, want) => {
-  expect(carryFrom(theirs, body, told(known, sent, body))).toBe(want)
+  ['the save written last', 's\nwrong words\nother', 1, 's', 's\nother'],
+  ['the text last read, where none is written', 's\nother', undefined, 's', 's\nother'],
+  ['the text last read, where the one written is not told', 's a', 7, 's a b c', 's a b c a'],
+])('is written from %s', (_, theirs, last, body, want) => {
+  expect(carryFrom(theirs, body, told('s', ['s\nwrong words'], body), last)).toBe(want)
 })
 
 it('takes no word away, whichever of the texts sent is stored', () => {
@@ -325,50 +380,14 @@ it('takes no word away, whichever of the texts sent is stored', () => {
     const body = rnd(2) ? add(text, 'w') : text.replace(/w\d+[ \n]?/, '')
     // At times the one stored is no longer told.
     const tells = rnd(5) ? sent : sent.filter((_, i) => i !== landed)
-    const got: string[] = carryFrom(theirs, body, told(known, tells, body)).match(/[kwo]\d+/g) ?? []
+    const last = landed === sent.length ? undefined : landed + 1
+    const from = told(known, tells, body).map((f, i) => ({
+      ...f,
+      save: i === 0 ? null : sent.indexOf(tells[i - 1]!) + 1,
+    }))
+    const got: string[] = carryFrom(theirs, body, from, last).match(/[kwo]\d+/g) ?? []
     const wanted = [...(body.match(/w\d+/g) ?? []), ...(theirs.match(/o\d+/g) ?? [])]
     if (wanted.some((w) => !got.includes(w))) lost.push({ known, sent, tells, theirs, body })
   }
   expect([lost.length, lost.slice(0, 3)]).toEqual([0, []])
-})
-
-it('takes a line of another’s only where a text not stored is wholly in what is', () => {
-  // All write the same few words, so one that never landed can look as if it had.
-  const few = ['call', 'the', 'about', 'bank', 'party', 'Ann', 'loan', 'new']
-  const taken: unknown[] = []
-  for (let run = 1; run <= 6000; run++) {
-    const rnd = dice(run)
-    const line = () => Array.from({ length: 1 + rnd(5) }, () => few[rnd(few.length)]!).join(' ')
-    const known = Array.from({ length: 1 + rnd(2) }, line).join('\n')
-    let text = known
-    const edit = () => {
-      const lines = text.split('\n')
-      if (rnd(3) === 0 && lines.length > 1) lines.splice(1 + rnd(lines.length - 1), 1)
-      else lines.push(line())
-      return (text = lines.join('\n'))
-    }
-    const sent = Array.from({ length: 1 + rnd(3) }, edit)
-    // Which of the texts is stored; most often the one last read.
-    const had = [known, ...sent]
-    const stored = rnd(2) ? 0 : 1 + rnd(sent.length)
-    const others = Array.from({ length: 1 + rnd(2) }, line)
-    const theirs = [had[stored]!, ...others].join('\n')
-    const body = edit()
-    const isAllThere = (got: string) => {
-      const lines = got.split('\n')
-      return others.every((o) => lines.includes(o) && lines.splice(lines.indexOf(o), 1))
-    }
-    // Where the merge keeps them from the true base, only another text wholly there can mislead.
-    const isMisleading = had.some((t, i) => {
-      const there = theirs.split(/\s+/)
-      return (
-        i !== stored &&
-        t.split(/\s+/).every((w) => there.includes(w) && there.splice(there.indexOf(w), 1))
-      )
-    })
-    if (isMisleading || !isAllThere(carry(theirs, had[stored]!, body))) continue
-    if (!isAllThere(carryFrom(theirs, body, told(known, sent, body))))
-      taken.push({ known, sent, stored, theirs, body })
-  }
-  expect([taken.length, taken.slice(0, 3)]).toEqual([0, []])
 })

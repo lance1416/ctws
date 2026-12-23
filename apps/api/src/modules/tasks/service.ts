@@ -10,11 +10,13 @@ import {
   type WorkspaceId,
   projectId,
 } from '@ctws/contracts'
-import { derivedStatus, rankBetween } from '@ctws/core'
+import { carryFrom, derivedStatus, rankBetween } from '@ctws/core'
 import { and, asc, desc, eq, gt, isNull, lt, ne, sql } from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
+import type { Save } from '../../platform/http/saveOrder'
+import { markOf } from '../../shell/saves'
 import { newId } from '../../platform/db/ids'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
@@ -195,12 +197,13 @@ export async function createTask(
 /** A task's own fields: everything a PATCH carries but its position. */
 type Fields = Pick<
   UpdateTaskBody,
-  'title' | 'notes' | 'status' | 'scheduledOn' | 'dueAt' | 'stageId' | 'repeat'
+  'title' | 'notes' | 'status' | 'scheduledOn' | 'dueAt' | 'stageId' | 'repeat' | 'from'
 >
 
 /**
  * Applies a PATCH in one transaction: the move first, when it names a position, then the task's
- * own fields. A refused move leaves the fields as they were.
+ * own fields. A refused move leaves the fields as they were. A `save` that this editor has since
+ * replaced, or sent already, writes nothing.
  */
 export async function updateTask(
   db: Db,
@@ -208,15 +211,33 @@ export async function updateTask(
   id: TaskId,
   body: UpdateTaskBody,
   cal: Calendar,
+  save: Save | null = null,
 ): Promise<Task> {
   const { projectId, parentId, beforeId, afterId, ...fields } = body
   return db.transaction(async (tx) => {
+    const mark = await markOf(tx, ctx.workspaceId, save)
+    if (mark.isLate) return getTask(tx, ctx.workspaceId, id)
     const moved =
       projectId !== undefined && parentId !== undefined
         ? await moveTask(tx, ctx, id, { projectId, parentId, beforeId, afterId })
         : null
-    return Object.keys(fields).length > 0 || !moved ? editTask(tx, ctx, id, fields, cal) : moved
+    const task =
+      Object.keys(fields).length > 0 || !moved
+        ? await editTask(tx, ctx, id, fields, cal, mark.of(id).last)
+        : moved
+    await mark.written(id)
+    return task
   })
+}
+
+/**
+ * The notes a patch leaves. Told what they were written from, only what changed since is changed
+ * (`carryFrom`), as in a note; else they are as sent.
+ */
+function notesAfter(stored: string | null, { notes, from }: Fields, last?: number) {
+  if (notes === undefined || !from) return notes
+  const joined = carryFrom(stored ?? '', notes ?? '', from, last)
+  return joined.trim() === '' ? null : joined
 }
 
 /**
@@ -230,6 +251,7 @@ async function editTask(
   id: TaskId,
   patch: Fields,
   cal: Calendar,
+  last?: number,
 ): Promise<Task> {
   const row = await lockTask(tx, ctx.workspaceId, id)
 
@@ -258,9 +280,8 @@ async function editTask(
     set.title = patch.title
     events.push({ type: 'title_changed', payload: { from: row.title, to: patch.title } })
   }
-  if (patch.notes !== undefined && patch.notes !== row.notes) {
-    set.notes = patch.notes
-  }
+  const notes = notesAfter(row.notes, patch, last)
+  if (notes !== undefined && notes !== row.notes) set.notes = notes
   if (patch.status !== undefined && patch.status !== row.status) {
     set.status = patch.status
     // completed_at means "currently done", so leaving done clears it.

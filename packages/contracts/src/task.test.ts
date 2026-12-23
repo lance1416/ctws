@@ -86,6 +86,17 @@ describe('updateTaskBody', () => {
   })
 })
 
+describe('notes told from what they were', () => {
+  it('takes each text the notes may have had, the one last read with no number', () => {
+    const from = [
+      { save: null, at: 0, taken: '', put: 4 },
+      { save: 3, at: 4, taken: ' x', put: 0 },
+    ]
+    expect(updateTaskBody.safeParse({ notes: 'some', from }).success).toBe(true)
+    expect(updateTaskBody.safeParse({ notes: 'some', from: [{ at: 0 }] }).success).toBe(false)
+  })
+})
+
 describe('a position in updateTaskBody', () => {
   const pid = '01931b9c-5d7e-7c3a-8f2e-1a2b3c4d5e6f'
 

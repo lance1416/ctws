@@ -38,15 +38,33 @@ export function textChange(was: string, now: string): TextChange {
 export const textBefore = (now: string, { at, taken, put }: TextChange): string =>
   now.slice(0, at) + taken + now.slice(at + put)
 
-/** Words, each letter of a script that writes none apart, and every other character alone. */
+/** The letters of a script that puts no spaces between its words. */
 const LONE = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}'
-// Then a flag, and a character with what is joined on to it: an accent, a skin tone, another emoji.
+// What means one thing as a whole, and would mean nothing put together from two.
+/** A link, an image or a mention: its words and its address. */
+const LINK = '!?\\[(?:[^\\[\\]\\n]|\\[[^\\[\\]\\n]*\\])*\\]\\((?:[^()\\n]|\\([^()\\n]*\\))*\\)'
+/** An address, without the marks that end the sentence it is in. */
+const ADDRESS =
+  '(?:https?://|ctws://|mailto:|www\\.)(?:[^\\s()<>\\[\\]]|\\([^\\s()<>\\[\\]]*\\))+(?<![.,;:!?\'"*_~])'
+const ID = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
+// A word, and with it what is between two figures (a date, a time, a sum, a version) or a share.
+const WORD = `(?:(?![${LONE}])[\\p{L}\\p{N}\\p{M}_]|(?<=\\p{N})(?:[.,:/-](?=\\p{N})|%))+`
+// Then a run of letters written with no spaces, a flag, and a character with what is joined on to
+// it: an accent, a skin tone, another emoji.
 const WORDS = new RegExp(
-  `(?:(?![${LONE}])[\\p{L}\\p{N}\\p{M}_])+|\\p{Regional_Indicator}{2}|` +
+  `${LINK}|${ADDRESS}|${ID}|${WORD}|(?:[${LONE}]\\p{M}*){2,1000}|\\p{Regional_Indicator}{2}|` +
     `[\\s\\S](?:[\\p{M}\\u{1F3FB}-\\u{1F3FF}]|\\u200D[\\s\\S])*`,
   'gu',
 )
-const wordsOf = (text: string): string[] => text.match(WORDS) ?? []
+const RUN = new RegExp(`^[${LONE}]`, 'u')
+/** Where one word ends and the next begins in a script that does not show it. */
+const unspaced = new Intl.Segmenter('zh', { granularity: 'word' })
+const wordsOf = (text: string): string[] =>
+  (text.match(WORDS) ?? []).flatMap((word) =>
+    word.length > 1 && RUN.test(word)
+      ? Array.from(unspaced.segment(word), (piece) => piece.segment)
+      : word,
+  )
 const linesOf = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? []
 
 /** Characters of the one text that went, and what came for them. */
@@ -184,7 +202,10 @@ function changes(was: string, now: string): Hunk[] {
 
 // A letter or digit of a script that puts spaces between its words, at an end of a text.
 const HEAD = new RegExp(`^(?![${LONE}])[\\p{L}\\p{N}]`, 'u')
-const TAIL = new RegExp(`(?![${LONE}])[\\p{L}\\p{N}]\\p{M}*$`, 'u')
+const TAIL = new RegExp(`(?:(?![${LONE}])[\\p{L}\\p{N}]\\p{M}*|\\p{N}%)$`, 'u')
+// A link or an address at an end of a text: run into what another wrote, it is one no longer.
+const LINKED = /^(?:!?\[[^\n]*\]\(|https?:\/\/|www\.)/
+const LINK_LAST = /(?:\]\([^\n]*\)|(?:https?:\/\/|www\.)\S*)$/
 /** What begins a block of Markdown, which is one only at the start of a line. */
 const BLOCK = /^(?:#{1,6} |[-*+] |\d{1,9}[.)] |> |```|\|)/
 /** A line that takes no words after it: a heading, a fence, a row of a table. */
@@ -194,14 +215,14 @@ const ALONE_ON_ITS_LINE = /^(?:#{1,6} |```|\|)/
 const isOneWord = (one: string, two: string) => TAIL.test(one.slice(-8)) && HEAD.test(two)
 
 /**
- * Whether `long` is `short` and more after it: the same words, sent again or gone on with. Line
- * ends alone are not words that another writing has.
+ * Whether `long` has all of `short` as whole lines, both put in at one place: it is `short`, begins
+ * with its lines, or ends with the words that begin the line both go on in. Not where it only goes
+ * on within a line: one writer's word would count as the other's, and go when the other takes it
+ * back.
  */
-function goesOn(long: string, short: string): boolean {
-  if (long === short) return true
-  const [all, part] = [trimmed(long), trimmed(short)]
-  return part !== '' && all.startsWith(part) && !isOneWord(part, all.slice(part.length))
-}
+const holds = (long: string, short: string, isBeforeWords: boolean) =>
+  long === short ||
+  (short.endsWith('\n') ? long.startsWith(short) : isBeforeWords && long.endsWith(`\n${short}`))
 
 /**
  * A part of a merged text: its words, the stretch of the common text it stands for, and whose it
@@ -231,6 +252,7 @@ function seam(one: Piece, two: Piece, gone: string): string {
   const isBlock = BLOCK.test(two.text) || ALONE_ON_ITS_LINE.test(lastLine)
   if (isTwoWriters && isBlock) return '\n'
   if (/\s/.test(last) || /\s/.test(first)) return ''
+  if (isTwoWriters && (LINKED.test(two.text) || LINK_LAST.test(one.text.slice(-2000)))) return ' '
   if (isOneWord(one.text, two.text)) return ' '
   return isTwoWriters && /[.,;:!?]/.test(last) && HEAD.test(two.text) ? ' ' : ''
 }
@@ -248,7 +270,7 @@ function inOrder(mine: Piece, theirs: Piece, isBeforeWords: boolean): Piece[] {
 
 /**
  * What the two put in at `at`, in order: what was added there before what was written over what
- * followed, and once where the one says what the other says and more.
+ * followed, and once what the one has of the other's in whole lines.
  */
 function putAt(at: number, mine: Hunk[], theirs: Hunk[], isBeforeWords: boolean): Piece[] {
   const pieces = (of: Hunk[], side: 'mine' | 'theirs') =>
@@ -256,14 +278,14 @@ function putAt(at: number, mine: Hunk[], theirs: Hunk[], isBeforeWords: boolean)
   const [m, t] = [pieces(mine, 'mine'), pieces(theirs, 'theirs')]
   const said = (of: Piece[]) => of.map((p) => p.text).join('')
   if (m.length === 0 || t.length === 0) return [...m, ...t]
-  if (goesOn(said(m), said(t))) return m
-  if (goesOn(said(t), said(m))) return t
+  if (holds(said(m), said(t), isBeforeWords)) return m
+  if (holds(said(t), said(m), isBeforeWords)) return t
   const kind = (of: Piece[], isAdded: boolean) => of.find((p) => (p.to === at) === isAdded)
   return [true, false].flatMap((isAdded) => {
     const [one, two] = [kind(m, isAdded), kind(t, isAdded)]
     if (!one || !two) return [one ?? two].filter((p) => p !== undefined)
-    if (goesOn(one.text, two.text)) return [one]
-    if (goesOn(two.text, one.text)) return [two]
+    if (holds(one.text, two.text, isBeforeWords)) return [one]
+    if (holds(two.text, one.text, isBeforeWords)) return [two]
     return inOrder(one, two, isBeforeWords)
   })
 }
@@ -278,6 +300,7 @@ function byPlace(found: Hunk[]): Map<number, Hunk[]> {
 /**
  * What was written from `was` to `now`, written in `theirs`, which was written from `was` too: all
  * that either put in is there, in the order its writer had it, and only what `was` had can go.
+ * Where there was no text, `theirs` is first: it is there already.
  */
 export function carry(theirs: string, was: string, now: string): string {
   const [all, before, after] = [plain(theirs), plain(was), plain(now)]
@@ -285,9 +308,12 @@ export function carry(theirs: string, was: string, now: string): string {
   if (after === before || all === after) return theirs
   // Two writings where there was no text: each whole, a blank line between.
   if (before === '') {
-    if (goesOn(after, all)) return now
-    if (goesOn(all, after)) return theirs
-    return [bare(after), bare(all)].filter(Boolean).join('\n\n')
+    if (after.trim() === '') return theirs
+    const ofLines = (t: string) => `${trimmed(t)}\n`
+    if (all.trim() === '' || ofLines(after).startsWith(ofLines(all))) return now
+    if (ofLines(all).startsWith(ofLines(after))) return theirs
+    // Its last line ends stay, so a line just begun does.
+    return `${trimmed(all)}\n\n${bare(after)}${tail(after)}`
   }
   // With a line end after each, the last line is a line as the others are. No text has no line.
   const lined = (t: string) => (t === '' ? '' : `${t}\n`)
@@ -319,52 +345,9 @@ export function carry(theirs: string, was: string, now: string): string {
   return after.trim() === '' ? bare(text) : text
 }
 
-/** A word, not a mark. */
-const LETTERED = /[\p{L}\p{N}]/u
-/** More than the words any note has: one that `theirs` lacks outweighs all that it has besides. */
-const MISSING = 1e6
-/** And a word to be dropped outweighs any number of those. */
-const LOSS = 1e12
-
-/** How often each word and mark is in a text, the spaces between them apart. */
-function counted(text: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const word of wordsOf(plain(text)))
-    if (word !== ' ' && word !== '\t') counts.set(word, (counts.get(word) ?? 0) + 1)
-  return counts
-}
-
-/**
- * Which of `had`, texts a writer may have left in `theirs`, it most likely did: the one that is
- * `theirs`, else the one that leaves the least to other writers. Before all else, one with a word
- * that the writer still has in `mine` and `theirs` has not is passed over: carried from it, that
- * word would be dropped. The first of equals.
- */
-function likeliest(theirs: string, had: readonly string[], mine: string): number {
-  if (had.length < 2) return 0
-  const exact = had.findIndex((text) => trimmed(text) === trimmed(theirs))
-  if (exact >= 0) return exact
-  const [there, kept] = [counted(theirs), counted(mine)]
-  let [best, least] = [0, Infinity]
-  had.forEach((text, n) => {
-    const words = counted(text)
-    let cost = 0
-    for (const [word, times] of words) {
-      const has = there.get(word) ?? 0
-      cost += (LETTERED.test(word) ? MISSING : 1) * Math.max(0, times - has)
-      if (LETTERED.test(word))
-        cost += LOSS * Math.max(0, Math.min(times, kept.get(word) ?? 0) - has)
-    }
-    for (const [word, times] of there) cost += Math.max(0, times - (words.get(word) ?? 0))
-    if (cost < least) [best, least] = [n, cost]
-  })
-  return best
-}
-
 /**
  * `theirs`, with what was written to make `body`: from the text that this editor's `last` save
- * left, where `from` tells it, or else the one it last read. Where the last save is not known,
- * from whichever of the texts in `from` `theirs` was most likely written from.
+ * written left, where `from` tells it, or else the one it last read, with no number.
  */
 export function carryFrom(
   theirs: string,
@@ -372,34 +355,8 @@ export function carryFrom(
   from: readonly (TextChange & { save: number | null })[] = [],
   last?: number,
 ): string {
-  const told =
-    last === undefined
-      ? undefined
-      : (from.find((f) => f.save === last) ?? from.find((f) => f.save === null))
-  const had = (told ? [told] : from).map((f) => textBefore(body, f))
-  return had.length === 0 ? body : carry(theirs, had[likeliest(theirs, had, body)]!, body)
-}
-
-/** Whether `words` are the last block of `text`: so they are as put under what was there. */
-function closes(text: string, words: string): boolean {
-  const [all, own] = [trimmed(text), trimmed(words)]
-  return own !== '' && (all === own || all.endsWith(`\n\n${own}`))
-}
-
-/**
- * Which of `sent`, what a writer may have put in `theirs` with no answer, oldest first, is its own
- * part of it, where that is not remembered: of a note it made, the one `theirs` was most likely
- * written from; of another's, the latest that still ends it. Null where none is to be told.
- */
-export function partIn(
-  theirs: string,
-  sent: readonly string[],
-  mine: string,
-  isMade: boolean,
-): string | null {
-  if (!isMade) return sent.findLast((words) => closes(theirs, words)) ?? null
-  const had = ['', ...sent]
-  return had[likeliest(theirs, had, mine)] || null
+  const was = from.find((f) => f.save === last) ?? from.find((f) => f.save === null)
+  return was ? carry(theirs, textBefore(body, was), body) : body
 }
 
 /** What one writer put in a text when last it said all its words, and whether that began it. */

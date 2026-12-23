@@ -884,7 +884,9 @@ export const api = {
     update: endpoint({
       method: 'PATCH',
       path: '/tasks/:id',
-      summary: "Change a task's own fields, or move it to another parent, project or slot.",
+      summary:
+        "Change a task's own fields, or move it to another parent, project or slot. With `from`, " +
+        'only what changed in the notes is changed.',
       params: taskParams,
       body: updateTaskBody,
       ok: 200,

@@ -10,7 +10,15 @@ import {
   type TaskId,
 } from './id'
 import { WINDOW_REFUSED, windowIsBounded } from './calendar'
-import { calendarDate, documentText, instant, patchOf, titleText, viewQuery } from './common'
+import {
+  calendarDate,
+  documentText,
+  instant,
+  patchOf,
+  titleText,
+  viewQuery,
+  writtenFrom,
+} from './common'
 import { repeat } from './repeat'
 import { pageInfo } from './page'
 import { stageResponse } from './project'
@@ -109,7 +117,15 @@ const taskFields = {
  * A task's own fields, and its position. A position is checked as a whole: the tree stays
  * acyclic, within depth, and on one project. No rank: the server computes it.
  */
-export const updateTaskBody = patchOf({ ...taskFields, ...taskPosition }).refine(
+export const updateTaskBody = patchOf({
+  ...taskFields,
+  ...taskPosition,
+  /**
+   * With it, only what `notes` changed is changed: what others wrote since stays, as in a note.
+   * Each text is told against `notes` as sent, null as ''. Notes left blank are stored as null.
+   */
+  from: writtenFrom,
+}).refine(
   (b) =>
     !POSITION_KEYS.some((k) => k in b) || (b.projectId !== undefined && b.parentId !== undefined),
   {

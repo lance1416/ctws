@@ -25,6 +25,12 @@ export type Served = {
 }
 
 /**
+ * For a route that takes a save of a long text: it tells what it was written from, several texts
+ * beside its own, each of any length.
+ */
+export const LONG_SAVE = { bodyLimit: 8 * 1024 * 1024 }
+
+/**
  * Pairs an endpoint with its handler. The handler returns the success body (nothing for a 204);
  * the status is the endpoint's own unless the handler sets another it declares. A 201 says where
  * the new thing is read, by the endpoint's `location`.
