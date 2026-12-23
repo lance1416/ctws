@@ -1,5 +1,5 @@
 import { idFrom, noteId, type NoteId } from '@ctws/contracts'
-import { carry, carryFrom } from '@ctws/core'
+import { carry, carryFrom, linesAt } from '@ctws/core'
 import { expect, it } from 'vitest'
 import { newUuid } from '../http/saveEditor'
 import { type NoteDraft, NoteDrafts, type NoteHost, type Send } from './noteDrafts'
@@ -58,9 +58,10 @@ function server(kind: Kind) {
   const written = ({ first, creates, body = '', how }: Asked, last: number | undefined) => {
     if (note) {
       const { from } = how
-      // Nothing of a first write is there yet: all of it is new.
+      // Nothing of a first write is there yet: all of it is new, but for what others wrote so too.
       const isNew = first !== null && last === undefined
-      put(note.id, isNew ? carry(note.body, '', body) : carryFrom(note.body, body, from, last))
+      if (!isNew) put(note.id, carryFrom(note.body, body, from, last))
+      else if (linesAt(note.body, body) < 0) put(note.id, carry(note.body, '', body))
     } else if (first && body.trim() !== '')
       put(first === gone ? idFrom(noteId, newUuid()) : first, body)
     else if (creates) throw GONE
