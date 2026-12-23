@@ -157,3 +157,12 @@ describe('days across a DST boundary', () => {
     expect(dayEndIso('2026-11-01', NY)).toBe('2026-11-02T04:59:00.000Z')
   })
 })
+
+describe('when it fell due', () => {
+  it('names a near day, else the date', async () => {
+    const { dueLine } = await load()
+    expect(dueLine('2026-10-21', '2026-10-22')).toBe('Due yesterday')
+    expect(dueLine('2026-10-22', '2026-10-22')).toBe('Due today')
+    expect(dueLine('2026-10-19', '2026-10-22')).toBe('Due Oct 19')
+  })
+})

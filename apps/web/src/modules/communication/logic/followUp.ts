@@ -24,12 +24,6 @@ export function followUpLine(on: string, today: string): string {
   return near ? `Follow up ${near.toLocaleLowerCase()}` : `Follow up ${shortDay(on, today)}`
 }
 
-/** When it fell due, as Today's Follow up says it: "Due yesterday", "Due Oct 20". */
-export function dueLine(on: string, today: string): string {
-  const near = nearDay(on, today)
-  return near ? `Due ${near.toLocaleLowerCase()}` : `Due ${shortDay(on, today)}`
-}
-
 /** The Monday after today: the day "Follow up Mon" moves a follow-up to. */
 export function nextMonday(today: string): string {
   let day = addDays(today, 1)

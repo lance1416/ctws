@@ -1,7 +1,7 @@
 import { avatarInitials } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { shortDay, ymd } from '../../../platform/time/dates'
+import { dueLine, shortDay, ymd } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
@@ -13,7 +13,6 @@ import { AllInInspector, ListHead } from '../../../shell/inspector'
 import { OrganisationMark } from '../../organisations'
 import { usePeople } from '../../people'
 import { followUpsQuery } from '../api'
-import { dueLine } from '../logic/followUp'
 import { AwaitingActions } from './AwaitingActions'
 
 /**

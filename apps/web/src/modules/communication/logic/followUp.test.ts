@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  dueLine,
-  followUpChip,
-  followUpLine,
-  followUpTone,
-  nextMonday,
-  nextWords,
-} from './followUp'
+import { followUpChip, followUpLine, followUpTone, nextMonday, nextWords } from './followUp'
 
 // Thursday 22 October 2026.
 const TODAY = '2026-10-22'
@@ -19,16 +12,13 @@ describe('a follow-up day', () => {
     expect(followUpTone('2026-10-26', TODAY)).toBe('later')
   })
 
-  it('is said on the chip, in the sidebar and on Today', () => {
+  it('is said on the chip and in the sidebar', () => {
     expect(followUpChip('2026-10-21', TODAY)).toBe('Oct 21')
     expect(followUpChip('2026-10-23', TODAY)).toBe('Tomorrow')
     expect(followUpChip('2026-10-26', TODAY)).toBe('Mon, Oct 26')
     expect(followUpLine('2026-10-21', TODAY)).toBe('Follow up was Oct 21')
     expect(followUpLine('2026-10-23', TODAY)).toBe('Follow up tomorrow')
     expect(followUpLine('2026-10-26', TODAY)).toBe('Follow up Oct 26')
-    expect(dueLine('2026-10-21', TODAY)).toBe('Due yesterday')
-    expect(dueLine(TODAY, TODAY)).toBe('Due today')
-    expect(dueLine('2026-10-19', TODAY)).toBe('Due Oct 19')
   })
 
   it('moves to the next Monday, a week on when today is one', () => {
