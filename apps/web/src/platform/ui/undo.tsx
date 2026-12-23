@@ -33,8 +33,8 @@ type Say = {
   stand: (standing: Standing | null) => void
 }
 
-/** What a line that stays says, and what Retry and closing it do. */
-type Standing = { said: string | null; retry: () => void; close: () => void }
+/** What a line that stays says, what Retry does, unless it can do nothing, and closing it. */
+type Standing = { said: string | null; retry: (() => void) | null; close: () => void }
 
 const COULD_NOT_SAVE = 'Couldn’t save. Try again'
 
@@ -137,7 +137,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         ))}
       {/* A line of the moment is read first; this one is there again after it. */}
       {!shown && standing && (
-        <Toast stands onGone={standing.close} action={{ label: 'Retry', onPress: standing.retry }}>
+        <Toast
+          stands
+          onGone={standing.close}
+          {...(standing.retry ? { action: { label: 'Retry', onPress: standing.retry } } : {})}
+        >
           {standing.said ?? COULD_NOT_SAVE}
         </Toast>
       )}

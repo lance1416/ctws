@@ -56,7 +56,7 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
           <FullScreenIcon size={16} aria-hidden="true" />
         </button>
       </div>
-      <SaveFailed error={notes.error} onRetry={notes.retry} />
+      <SaveFailed state={notes.state} onRetry={notes.retry} />
       {finding !== null && (
         <div className="mb-2">
           <FindBar editor={editor.current} nonce={finding} onClose={() => setFinding(null)} />
@@ -86,7 +86,7 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
         <WritingMode
           heading={task.title}
           source={notes.text}
-          problem={notes.error ? saveFailedText(notes.error) : null}
+          problem={notes.state.error ? saveFailedText(notes.state.error) : null}
           onChange={notes.change}
           onClose={() => setWriting(false)}
           field={(f) => <MarkdownField {...f} autoFocus className="min-h-[60vh]" />}

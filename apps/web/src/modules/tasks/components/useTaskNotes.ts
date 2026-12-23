@@ -13,7 +13,7 @@ import { asNotes, saveWritten } from './taskDrafts'
 export function useTaskNotes(task: TaskResponse): {
   text: string
   says: ReturnType<typeof savingWords>
-  error: DraftState['error']
+  state: DraftState
   change: (next: string) => void
   retry: () => void
 } {
@@ -37,7 +37,7 @@ export function useTaskNotes(task: TaskResponse): {
     text: body,
     // Nothing written, and nothing to say of it.
     says: body === '' && !state.sending ? '' : savingWords(state),
-    error: state.error,
+    state,
     change: (next) => drafts.write(draft, { body: next }),
     retry: () => drafts.flush(draft, { again: true }),
   }

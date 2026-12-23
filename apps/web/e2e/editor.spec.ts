@@ -1311,6 +1311,21 @@ test('up and down walk every line of a note, one at a time, in and out of every 
   }
 })
 
+test('a note deleted elsewhere says so, with no Retry that could not work', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
+  await page.goto(`/notes/${id}`)
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await content.click()
+  expect((await page.request.delete(`/api/v1/notes/${id}`, { headers: WEB })).ok()).toBe(true)
+  await page.keyboard.type('Too late')
+  // The page is the deleted note's by then: the foot of the window says what became of the words.
+  await expect(foot(page)).toContainText('Note not found')
+  await expect(foot(page).getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await foot(page).getByRole('button', { name: 'Close' }).click()
+  await expect(foot(page)).toHaveCount(0)
+})
+
 test('<br> is a line break but on the cursor’s line, in a table’s cell too', async ({ page }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', {

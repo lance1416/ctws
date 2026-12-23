@@ -158,7 +158,7 @@ export function NoteEditor({
             source={source}
             fallback={{ rows: 18, className: `${area} min-h-80` }}
           />
-          <SaveFailed error={state.error} onRetry={() => drafts.flush(draft, { again: true })} />
+          <SaveFailed state={state} onRetry={() => drafts.flush(draft, { again: true })} />
           {below}
         </div>
       </div>

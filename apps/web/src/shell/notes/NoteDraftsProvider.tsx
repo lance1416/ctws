@@ -18,6 +18,7 @@ import {
   type NoteHost,
   type Written,
 } from '../../platform/notes/noteDrafts'
+import { isGone } from '../../platform/notes/SaveFailed'
 import { useUndo } from '../../platform/ui/undo'
 import { meKey } from '../auth/useMe'
 
@@ -80,7 +81,7 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
     say.stand(
       standing && {
         said: refusalText(why),
-        retry: () => drafts.flush(standing, { again: true }),
+        retry: isGone(standing.state) ? null : () => drafts.flush(standing, { again: true }),
         close: () => drafts.dismiss(standing),
       },
     )

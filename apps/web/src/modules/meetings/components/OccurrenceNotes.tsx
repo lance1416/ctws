@@ -125,7 +125,7 @@ export function OccurrenceNotes({
             <span className="text-meta text-muted" aria-live="polite">
               {savingWords(unsaved.state)}
             </span>
-            <SaveFailed error={unsaved.state.error} onRetry={unsaved.retry} />
+            <SaveFailed state={unsaved.state} onRetry={unsaved.retry} />
           </div>
         )}
       </Block>
@@ -236,7 +236,7 @@ function Writer({
           Done
         </button>
       </div>
-      <SaveFailed error={state.error} onRetry={() => drafts.flush(draft, { again: true })} />
+      <SaveFailed state={state} onRetry={() => drafts.flush(draft, { again: true })} />
     </div>
   )
 }
