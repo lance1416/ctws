@@ -329,7 +329,10 @@ function PartyBox({
   return (
     <div className="relative min-w-0 flex-1">
       <div
-        onClick={() => box.current?.focus()}
+        // A press in a chip's menu or dialog comes here too, though neither is in it.
+        onClick={(e) => {
+          if (e.currentTarget.contains(e.target as Node)) box.current?.focus()
+        }}
         aria-invalid={invalid || undefined}
         data-field={bare || undefined}
         className={

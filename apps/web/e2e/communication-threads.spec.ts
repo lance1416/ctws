@@ -736,3 +736,62 @@ test('a follow-up of a year gone by leaves room for who it is with', async ({ pa
     expect(b.y + b.height).toBeLessThanOrEqual(edge.y + edge.height)
   }
 })
+
+/** The form with an address in To, and its menu's dialog opened. */
+async function openAddressDialog(
+  page: Page,
+  address: string,
+  item: 'Make a person' | 'Add to a person',
+  by: 'mouse' | 'keys',
+) {
+  await page.goto('/communication')
+  // An empty page offers it twice.
+  await main(page)
+    .getByRole('button', { name: /^Log a message/ })
+    .first()
+    .click()
+  const f = form(page)
+  await f.getByRole('combobox', { name: 'To' }).fill(address)
+  await page.getByRole('option', { name: /Use as an address/ }).click()
+  const chip = f.locator('button[aria-haspopup="menu"]').filter({ hasText: address })
+  const choice = page.getByRole('menuitem', { name: item })
+  if (by === 'mouse') {
+    await chip.click()
+    await choice.click()
+  } else {
+    await chip.press('Enter')
+    await expect(page.getByRole('menuitem').first()).toBeFocused()
+    if (item === 'Add to a person') await page.keyboard.press('ArrowDown')
+    await expect(choice).toBeFocused()
+    await page.keyboard.press('Enter')
+  }
+  const dialog = page.getByRole('dialog', { name: item })
+  await expect(dialog).toBeVisible()
+  return { form: f, dialog }
+}
+
+for (const [size, width] of [
+  ['a computer', 1440],
+  ['a phone', 390],
+] as const)
+  for (const by of ['mouse', 'keys'] as const)
+    test(`an address’s dialogs are typed in at once, on ${size}, opened by ${by}`, async ({
+      page,
+    }) => {
+      await registerFreshUser(page)
+      await page.setViewportSize({ width, height: 844 })
+      for (const [item, box] of [
+        ['Make a person', 'Name'],
+        ['Add to a person', 'Find a person'],
+      ] as const) {
+        const { form: f, dialog } = await openAddressDialog(page, 'nina@harbour.example', item, by)
+        const input = dialog.getByRole('textbox', { name: box })
+        await expect(input).toBeFocused()
+        await page.keyboard.type('Zoe')
+        await expect(input).toHaveValue(/Zoe$/)
+        // A press in it stays in it.
+        await dialog.getByText('Every message with').click()
+        await expect(f.locator('input[aria-label="To"]')).not.toBeFocused()
+        await page.reload()
+      }
+    })
