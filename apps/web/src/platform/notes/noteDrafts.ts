@@ -351,7 +351,14 @@ export class NoteDrafts {
     if (sent && same(sent, theirs))
       return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
     // Until a first write is answered, the server alone knows what of the note is from here.
-    if (id === null && (d.state.kept || isUnsaved(d.state))) return wait()
+    if (id === null && (d.state.kept || isUnsaved(d.state))) {
+      wait()
+      // One that failed is asked again now, not at its next try: the note is there, and so is the
+      // line. Once for each text read, or one that goes on failing would be sent without a pause.
+      if (!d.state.error || note.updatedAt <= d.updatedAt) return
+      d.updatedAt = note.updatedAt
+      return this.flush(d, { quiet: true })
+    }
     const kept = d.state.kept ?? BLANK
     const text = { ...d.state.text }
     const now = { ...kept }

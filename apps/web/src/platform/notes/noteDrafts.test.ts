@@ -1644,6 +1644,25 @@ describe('a deletion whose save was not answered', () => {
   })
 })
 
+describe('a first write not answered, and the note read since with more in it', () => {
+  const both = noteOf(B, 'Theirs\n\nMine', null, 30)
+
+  it('is sent again at once, one time for each text read', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null, 'meeting@day')
+    type(d, 'Mine')
+    await asked[0]!.answer(DOWN)
+    drafts.reread(d, both)
+    expect([asked.length, asked[1]!.save]).toEqual([2, asked[0]!.save])
+    await asked[1]!.answer(DOWN)
+    drafts.reread(d, both)
+    expect(asked).toHaveLength(2)
+    drafts.reread(d, noteOf(B, 'Theirs too\n\nMine', null, 31))
+    await asked[2]!.answer(noteOf(B, 'Theirs too\n\nMine', null, 31))
+    expect([d.state.text.body, savingWords(d.state)]).toEqual(['Theirs too\n\nMine', 'Saved'])
+  })
+})
+
 describe('a first write sent again with a new line begun since', () => {
   for (const there of ['Mine', 'Theirs\n\nMine'])
     it(`keeps the empty line the caret is on, in ${JSON.stringify(there)}`, async () => {

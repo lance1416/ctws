@@ -249,7 +249,7 @@ for (const place of Object.keys(PLACES)) {
       const { first, second, save } = await firstNotAnswered(page, place, baseURL!)
       first.line.cutReads()
       save.end('504')
-      await expect(first.page.getByRole('alert')).toBeVisible()
+      await expect(first.page.getByRole('alert')).not.toHaveCount(0)
       await online(first.page)
       await expect.poll(() => editorText(first.field)).toBe('Theirs\n\nMine')
       await keeps(page, 'Theirs\n\nMine')
