@@ -38,15 +38,33 @@ export function textChange(was: string, now: string): TextChange {
 export const textBefore = (now: string, { at, taken, put }: TextChange): string =>
   now.slice(0, at) + taken + now.slice(at + put)
 
-/** Words, each letter of a script that writes none apart, and every other character alone. */
+/** The letters of a script that puts no spaces between its words. */
 const LONE = '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}'
-// Then a flag, and a character with what is joined on to it: an accent, a skin tone, another emoji.
+// What means one thing as a whole, and would mean nothing put together from two.
+/** A link, an image or a mention: its words and its address. */
+const LINK = '!?\\[(?:[^\\[\\]\\n]|\\[[^\\[\\]\\n]*\\])*\\]\\((?:[^()\\n]|\\([^()\\n]*\\))*\\)'
+/** An address, without the marks that end the sentence it is in. */
+const ADDRESS =
+  '(?:https?://|ctws://|mailto:|www\\.)(?:[^\\s()<>\\[\\]]|\\([^\\s()<>\\[\\]]*\\))+(?<![.,;:!?\'"*_~])'
+const ID = '[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
+// A word, and with it what is between two figures (a date, a time, a sum, a version) or a share.
+const WORD = `(?:(?![${LONE}])[\\p{L}\\p{N}\\p{M}_]|(?<=\\p{N})(?:[.,:/-](?=\\p{N})|%))+`
+// Then a run of letters written with no spaces, a flag, and a character with what is joined on to
+// it: an accent, a skin tone, another emoji.
 const WORDS = new RegExp(
-  `(?:(?![${LONE}])[\\p{L}\\p{N}\\p{M}_])+|\\p{Regional_Indicator}{2}|` +
+  `${LINK}|${ADDRESS}|${ID}|${WORD}|(?:[${LONE}]\\p{M}*){2,1000}|\\p{Regional_Indicator}{2}|` +
     `[\\s\\S](?:[\\p{M}\\u{1F3FB}-\\u{1F3FF}]|\\u200D[\\s\\S])*`,
   'gu',
 )
-const wordsOf = (text: string): string[] => text.match(WORDS) ?? []
+const RUN = new RegExp(`^[${LONE}]`, 'u')
+/** Where one word ends and the next begins in a script that does not show it. */
+const unspaced = new Intl.Segmenter('zh', { granularity: 'word' })
+const wordsOf = (text: string): string[] =>
+  (text.match(WORDS) ?? []).flatMap((word) =>
+    word.length > 1 && RUN.test(word)
+      ? Array.from(unspaced.segment(word), (piece) => piece.segment)
+      : word,
+  )
 const linesOf = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? []
 
 /** Characters of the one text that went, and what came for them. */
@@ -184,7 +202,10 @@ function changes(was: string, now: string): Hunk[] {
 
 // A letter or digit of a script that puts spaces between its words, at an end of a text.
 const HEAD = new RegExp(`^(?![${LONE}])[\\p{L}\\p{N}]`, 'u')
-const TAIL = new RegExp(`(?![${LONE}])[\\p{L}\\p{N}]\\p{M}*$`, 'u')
+const TAIL = new RegExp(`(?:(?![${LONE}])[\\p{L}\\p{N}]\\p{M}*|\\p{N}%)$`, 'u')
+// A link or an address at an end of a text: run into what another wrote, it is one no longer.
+const LINKED = /^(?:!?\[[^\n]*\]\(|https?:\/\/|www\.)/
+const LINK_LAST = /(?:\]\([^\n]*\)|(?:https?:\/\/|www\.)\S*)$/
 /** What begins a block of Markdown, which is one only at the start of a line. */
 const BLOCK = /^(?:#{1,6} |[-*+] |\d{1,9}[.)] |> |```|\|)/
 /** A line that takes no words after it: a heading, a fence, a row of a table. */
@@ -201,6 +222,17 @@ function goesOn(long: string, short: string): boolean {
   if (long === short) return true
   const [all, part] = [trimmed(long), trimmed(short)]
   return part !== '' && all.startsWith(part) && !isOneWord(part, all.slice(part.length))
+}
+
+/**
+ * Whether `long` says all that `short` does where `short` says it, both put in at one place: it
+ * ends with it on a line of its own, or goes on from it. Not where the more ends the line `short`
+ * goes on in: its words would be taken from that line.
+ */
+function saysAll(long: string, short: string): boolean {
+  const isLines = short.endsWith('\n')
+  if (!isLines && long.endsWith(`\n${short}`)) return true
+  return goesOn(long, short) && (isLines || !long.slice(short.length).includes('\n'))
 }
 
 /**
@@ -231,6 +263,7 @@ function seam(one: Piece, two: Piece, gone: string): string {
   const isBlock = BLOCK.test(two.text) || ALONE_ON_ITS_LINE.test(lastLine)
   if (isTwoWriters && isBlock) return '\n'
   if (/\s/.test(last) || /\s/.test(first)) return ''
+  if (isTwoWriters && (LINKED.test(two.text) || LINK_LAST.test(one.text.slice(-2000)))) return ' '
   if (isOneWord(one.text, two.text)) return ' '
   return isTwoWriters && /[.,;:!?]/.test(last) && HEAD.test(two.text) ? ' ' : ''
 }
@@ -256,14 +289,14 @@ function putAt(at: number, mine: Hunk[], theirs: Hunk[], isBeforeWords: boolean)
   const [m, t] = [pieces(mine, 'mine'), pieces(theirs, 'theirs')]
   const said = (of: Piece[]) => of.map((p) => p.text).join('')
   if (m.length === 0 || t.length === 0) return [...m, ...t]
-  if (goesOn(said(m), said(t))) return m
-  if (goesOn(said(t), said(m))) return t
+  if (saysAll(said(m), said(t))) return m
+  if (saysAll(said(t), said(m))) return t
   const kind = (of: Piece[], isAdded: boolean) => of.find((p) => (p.to === at) === isAdded)
   return [true, false].flatMap((isAdded) => {
     const [one, two] = [kind(m, isAdded), kind(t, isAdded)]
     if (!one || !two) return [one ?? two].filter((p) => p !== undefined)
-    if (goesOn(one.text, two.text)) return [one]
-    if (goesOn(two.text, one.text)) return [two]
+    if (saysAll(one.text, two.text)) return [one]
+    if (saysAll(two.text, one.text)) return [two]
     return inOrder(one, two, isBeforeWords)
   })
 }
