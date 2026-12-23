@@ -4,12 +4,17 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { askBeforeGoing, useLeaving } from '../../platform/http/leaving'
 import { isOffline } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
+import { heldForAccount } from '../../platform/ui/drafts'
 import { useUndo } from '../../platform/ui/undo'
 import { projectKeys, projectLinesQuery, setProjectLine } from './api'
 import { type LineHost, type LineState, LineWriter } from './lineWriter'
 
 /** Each line's writer, kept as its field comes and goes: another week, another page. */
 const writers = new Map<string, LineWriter>()
+heldForAccount(() => {
+  for (const writer of writers.values()) writer.forget()
+  writers.clear()
+})
 
 function hostOf(
   qc: QueryClient,

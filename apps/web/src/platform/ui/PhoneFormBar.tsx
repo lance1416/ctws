@@ -69,7 +69,12 @@ export function PhoneFormBar({
     >
       {back}
       {/* The page's name on a phone, where its own head stands down (styles.css). */}
-      <h1 className="min-w-0 flex-1 truncate text-center text-ui font-medium text-ink">{title}</h1>
+      <h1
+        className="min-w-0 flex-1 truncate text-center text-ui font-medium text-ink"
+        title={title}
+      >
+        {title}
+      </h1>
       <button
         type="submit"
         disabled={disabled && !why}

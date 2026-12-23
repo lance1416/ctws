@@ -9,6 +9,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { area, field, label } from '../../../platform/ui/formStyles'
 import { DoneIcon, KIND_ICON, PlacesIcon, type IconComponent } from '../../../platform/ui/icons'
 import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
@@ -113,8 +114,8 @@ export function OrganisationEditor({
     >
       <div data-form-head className="col-start-1 row-start-1 flex min-w-0 items-center gap-3">
         <OrganisationMark name={d.name} size={56} />
-        <h1 tabIndex={-1} className="truncate text-title focus:outline-none">
-          {organisation ? `Edit ${organisation.name}` : 'New organisation'}
+        <h1 tabIndex={-1} className="flex min-w-0 text-title focus:outline-none">
+          <OneLine>{organisation ? `Edit ${organisation.name}` : 'New organisation'}</OneLine>
         </h1>
       </div>
 

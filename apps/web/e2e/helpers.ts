@@ -2,7 +2,14 @@ import type { ProjectMovementResponse } from '@ctws/contracts'
 import { execFileSync } from 'node:child_process'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
+import {
+  type Dialog,
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+} from '@playwright/test'
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 
@@ -1110,4 +1117,17 @@ export async function asksBeforeGoing(page: Page) {
   expect(dialog.type()).toBe('beforeunload')
   await dialog.dismiss()
   await going
+}
+
+/** The page goes without the browser asking. */
+export async function goesUnasked(page: Page) {
+  const asked: string[] = []
+  const answer = (d: Dialog) => {
+    asked.push(d.type())
+    void d.accept()
+  }
+  page.on('dialog', answer)
+  await page.reload()
+  page.off('dialog', answer)
+  expect(asked).toEqual([])
 }

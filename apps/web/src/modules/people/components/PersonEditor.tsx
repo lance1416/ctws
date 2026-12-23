@@ -19,6 +19,7 @@ import { useDebouncedValue } from '../../../platform/time/useDebouncedValue'
 import { useNow } from '../../../platform/time/useNow'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BUTTON, CHOSEN, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
 import {
   CakeIcon,
@@ -319,8 +320,8 @@ export function PersonEditor({
           <Avatar initials={initials} size={56} />
         )}
         <div className="flex min-w-0 flex-col">
-          <h1 tabIndex={-1} className="truncate text-title focus:outline-none">
-            {person ? `Edit ${person.name}` : 'New person'}
+          <h1 tabIndex={-1} className="flex min-w-0 text-title focus:outline-none">
+            <OneLine>{person ? `Edit ${person.name}` : 'New person'}</OneLine>
           </h1>
           <p data-name-preview className="text-meta text-muted">
             {named
@@ -838,7 +839,7 @@ function OrganisationBox({
       >
         <span className="inline-flex h-5.5 min-w-0 items-center gap-1 rounded-control bg-organisation-bg px-2 text-meta font-medium text-organisation-t">
           <OrganisationIcon size={12} aria-hidden="true" className="shrink-0" />
-          <span className="truncate">{role.organisationName}</span>
+          <OneLine>{role.organisationName}</OneLine>
         </span>
       </button>
     )

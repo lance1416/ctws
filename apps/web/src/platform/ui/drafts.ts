@@ -6,6 +6,8 @@
 const PREFIX = 'ctws.draft.'
 /** Whose they are: a session can end under the page, and someone else sign in. */
 const OWNER = 'ctws.draft-owner'
+/** The owner this page last heard of, for a browser that refuses storage. */
+let known: string | null = null
 
 /** Storage the browser may refuse (a private window): then there is nothing kept. */
 function store(): Storage | null {
@@ -37,8 +39,18 @@ export function keepDraft(key: string, values: unknown) {
 
 export const forgetDraft = (key: string) => keepDraft(key, null)
 
+/** What else of an account's is held in memory over every page, and lets go of it when told to. */
+const holders = new Set<() => void>()
+
+/** `forget` runs when the account signs out, or another signs in. Returns what stops that. */
+export function heldForAccount(forget: () => void): () => void {
+  holders.add(forget)
+  return () => void holders.delete(forget)
+}
+
 /** Signing out: the next to sign in may be someone else. */
 export function forgetDrafts() {
+  for (const forget of [...holders]) forget()
   const s = store()
   if (!s) return
   for (const key of Object.keys(s)) if (key.startsWith(PREFIX)) s.removeItem(key)
@@ -47,11 +59,20 @@ export function forgetDrafts() {
 /** `account` is signed in, before any form of its is drawn: another's drafts go, its own stay. */
 export function draftsAre(account: string) {
   const s = store()
+  const owner = known ?? storedOwner(s)
+  known = account
+  if (owner && owner !== account) forgetDrafts()
   try {
-    const owner = s?.getItem(OWNER)
-    if (owner && owner !== account) forgetDrafts()
     s?.setItem(OWNER, account)
   } catch {
-    // Refused: nothing is kept either.
+    // Refused: nothing is kept there either.
+  }
+}
+
+function storedOwner(s: Storage | null): string | null {
+  try {
+    return s?.getItem(OWNER) ?? null
+  } catch {
+    return null
   }
 }

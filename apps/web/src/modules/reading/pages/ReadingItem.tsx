@@ -292,7 +292,7 @@ function EditPage({ item }: { item: ReadingItemResponse }) {
   })
   return (
     <div className="flex min-h-full max-w-3xl shrink-0 flex-col gap-4">
-      <h1 data-form-head tabIndex={-1} className="text-title focus:outline-none">
+      <h1 data-form-head tabIndex={-1} className="text-title wrap-anywhere focus:outline-none">
         Edit {readingLabel(item)}
       </h1>
       <UnsavedAsk guard={guard} />
