@@ -1416,9 +1416,12 @@ export const api = {
     create: endpoint({
       method: 'POST',
       path: '/notes',
-      summary: 'Write a note, on its own or hung on a thing.',
+      summary:
+        'Write a note, on its own or hung on a thing: 201 for a new one, 200 for a meeting ' +
+        "occurrence's note that was there, now with these words.",
       body: createNoteBody,
       ok: 201,
+      existing: true,
       response: noteResponse,
       location: itemAt('/notes/:id'),
       refusals: [404, 409],

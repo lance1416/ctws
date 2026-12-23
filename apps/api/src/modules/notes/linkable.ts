@@ -2,13 +2,24 @@ import { idFrom, noteId } from '@ctws/contracts'
 import { dayNoteTitle } from '@ctws/core'
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
-import { LIKE_ESCAPE, likePattern } from '../../platform/db/sql'
+import { LIKE_ESCAPE, likePattern, textMatches } from '../../platform/db/sql'
 import { todayIn } from '../../shell/auth'
 import { countWhere, matchingOr, wanted, type Linkable } from '../../shell/links'
 import { notes } from './tables'
 
 /** What a text is looked for in. */
 const TEXT = ['notes.title', 'notes.body']
+
+const MONTH =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+/**
+ * A text that asks for a date: a month, with its day and year if said, or a date in figures, or a
+ * day's note's whole name. Any other ("notes", "20") is in every such name by chance.
+ */
+const ASKS_A_DATE = new RegExp(
+  `^(?:(?:notes on )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day, )?${MONTH}(?: \\d{1,2}(?:, \\d{4})?)?|\\d{4}-\\d{2}(?:-\\d{2})?)$`,
+  'i',
+)
 
 /** A day's note's name as `dayNoteTitle` says it, with the year; null for another note. */
 const dayName = sql`'Notes on ' || to_char(${notes.day}, 'FMDay, FMMonth FMDD, YYYY')`
@@ -54,20 +65,26 @@ export const noteLinkable: Linkable = {
     return found.map((r) => r.id)
   },
   rows: async (q, workspaceId, want) => {
+    const text = 'text' in want ? want.text : ''
+    // Asked for by another text, a day's note is ranked by its words, and one that only its name
+    // answers comes after all the rest.
+    const byWords = text !== '' && !ASKS_A_DATE.test(text.trim())
+    const name = sql`coalesce(${notes.title}, left(${notes.body}, 80))`
     const { where, orderBy, limit, offset } = wanted(
       want,
       {
         id: notes.id,
-        title: sql`coalesce(${dayName}, ${notes.title}, left(${notes.body}, 80))`,
+        title: byWords ? name : sql`coalesce(${dayName}, ${name})`,
         text: TEXT,
       },
       [desc(notes.updatedAt), desc(notes.id)],
     )
+    const nameOnly = sql`(${notes.day} is not null and not ${textMatches(['notes.body'], text)})`
     const found = await q
       .select({ id: notes.id, title: notes.title, body: notes.body })
       .from(notes)
       .where(within(scoped(notes, workspaceId), where))
-      .orderBy(...orderBy)
+      .orderBy(...(byWords ? [nameOnly] : []), ...orderBy)
       .limit(limit)
       .offset(offset)
     return found.map((r) => ({

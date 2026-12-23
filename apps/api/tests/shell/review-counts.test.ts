@@ -45,16 +45,17 @@ describe('GET /review/counts', () => {
     // Later today has not been held yet; last week was another week.
     await createMeeting(ctx, { startsLocal: '2026-10-22T15:00', timeZone: 'Europe/London' })
     await createMeeting(ctx, { startsLocal: '2026-10-15T10:00', timeZone: 'Europe/London' })
-    // Two notes on one meeting are one meeting with notes.
-    for (const body of ['Went well.', 'Next: the onsite.'])
-      expect(
-        (
-          await post(ctx, '/notes', {
-            body,
-            anchor: { type: 'meeting', id: held.meetingId, occurrenceId: held.recurrenceId },
-          })
-        ).statusCode,
-      ).toBe(201)
+    // Two notes on one meeting are one meeting with notes: one is hung there beside the other.
+    const anchor = { type: 'meeting', id: held.meetingId, occurrenceId: held.recurrenceId }
+    expect((await post(ctx, '/notes', { body: 'Went well.', anchor })).statusCode).toBe(201)
+    const other = await post(ctx, '/notes', { body: 'Next: the onsite.' })
+    const hung = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/notes/${other.json<{ id: string }>().id}`,
+      headers: ctx.authed,
+      payload: { anchor },
+    })
+    expect(hung.statusCode, hung.body).toBe(200)
 
     const priya = await createPerson(ctx, { name: 'Priya Nair' })
     const message = (direction: string, occurredAt: string) =>

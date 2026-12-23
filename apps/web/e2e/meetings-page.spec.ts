@@ -646,6 +646,34 @@ for (const [how, leave] of Object.entries(LEAVINGS))
     expect(await kept()).toEqual(['One'])
   })
 
+test('two tabs writing a meeting’s first notes make one, with the last words', async ({
+  page,
+  context,
+}) => {
+  await registerFreshUser(page)
+  const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
+  const other = await context.newPage()
+  const tabs = [page, other]
+  // Both have the box open before either has written.
+  for (const tab of tabs) {
+    await tab.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
+    await tab.getByRole('button', { name: 'Write the notes' }).click()
+  }
+  for (const [n, tab] of tabs.entries()) {
+    const saved = tab.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/notes'),
+    )
+    await tab.getByRole('textbox', { name: 'Notes for this meeting' }).fill(`From tab ${n + 1}`)
+    expect((await saved).status()).toBe(n === 0 ? 201 : 200)
+    await expect(tab.getByText('Saved', { exact: true })).toBeVisible()
+  }
+  const read = await page.request.get('/api/v1/notes', { headers: WEB })
+  const { notes } = (await read.json()) as { notes: { body: string }[] }
+  expect(notes.map((n) => n.body)).toEqual(['From tab 2'])
+  await page.reload()
+  await expect(page.getByRole('main')).toContainText('From tab 2')
+})
+
 test('notes put away before their save fails are said, kept, and saved by Retry', async ({
   page,
 }) => {

@@ -10,7 +10,7 @@ import {
 import { asc, between, desc, eq, gte, lt } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { lockFor } from '../../platform/db/locks'
-import { addDays, openItems, tickItem, type OpenItem } from '@ctws/core'
+import { addDays, dayNoteTitle, openItems, tickItem, type OpenItem } from '@ctws/core'
 import { newId } from '../../platform/db/ids'
 import { DomainError, NotFound } from '../../platform/errors'
 import { type Actor, scoped, within } from '../../platform/db/scope'
@@ -55,14 +55,59 @@ async function anchorColumns(
   return { anchorType: anchor.type, anchorId: anchor.id, occurrenceId, heldAt }
 }
 
+/** Held by a first save of a meeting's note, for its workspace, meeting and occurrence. */
+const MEETING_NOTE_LOCK = 7_301_006
+
+/**
+ * The note of one occurrence of a meeting, if written: the one its page shows, where there are
+ * several from before there could be only one.
+ */
+export async function occurrenceNote(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  meetingId: string,
+  occurrenceId: string,
+): Promise<Note | null> {
+  const [row] = await q
+    .select()
+    .from(notes)
+    .where(
+      within(
+        scoped(notes, workspaceId),
+        eq(notes.anchorType, 'meeting'),
+        eq(notes.anchorId, meetingId),
+        eq(notes.occurrenceId, occurrenceId),
+      ),
+    )
+    .orderBy(desc(notes.updatedAt), desc(notes.id))
+    .limit(1)
+  return row ?? null
+}
+
+/**
+ * Writes a new note. An occurrence of a meeting has one: a second first save, from another tab or
+ * one that lost the answer, writes that one, and `existing` says so.
+ */
 export async function createNote(
   registry: LinkRegistry,
   db: Db,
   ctx: Actor,
   body: CreateNoteBody,
-): Promise<Note> {
+): Promise<{ note: Note; existing: boolean }> {
   return db.transaction(async (tx) => {
     const anchored = await anchorColumns(registry, tx, ctx, body.anchor)
+    const { anchorId, occurrenceId } = anchored
+    if (anchorId !== null && occurrenceId !== null) {
+      await lockFor(tx, MEETING_NOTE_LOCK, `${ctx.workspaceId}/${anchorId}/${occurrenceId}`)
+      const there = await occurrenceNote(tx, ctx.workspaceId, anchorId, occurrenceId)
+      if (there) {
+        // A blank one is not words to put over what is written, nor no title a name to take.
+        const words = body.body.trim() === '' ? {} : { body: body.body }
+        const title = body.title ? { title: body.title } : {}
+        const note = await editNote(registry, tx, ctx, there.id, { ...words, ...title })
+        return { note, existing: true }
+      }
+    }
     // Made in a folder, from the folder's own New note: a note on a thing has none.
     const folderId = body.folderId ?? null
     if (folderId !== null) {
@@ -86,7 +131,7 @@ export async function createNote(
       to: { title: row!.title, anchor: body.anchor ?? null },
     })
     await syncMentions(tx, ctx, subject(row!.id), 'body', row!.body)
-    return row!
+    return { note: row!, existing: false }
   })
 }
 
@@ -190,7 +235,10 @@ async function removeNote(tx: Tx, ctx: Actor, id: NoteId): Promise<void> {
     {
       type: 'note',
       id,
-      title: current.title ?? current.body.split('\n')[0]!.slice(0, 80),
+      // A day's note is its date's, with the year: what is left of it is read in later years too.
+      title: current.day
+        ? dayNoteTitle(current.day, '')
+        : (current.title ?? current.body.split('\n')[0]!.slice(0, 80)),
       place: { parentType: current.anchorType, parentId: current.anchorId },
     },
   ])

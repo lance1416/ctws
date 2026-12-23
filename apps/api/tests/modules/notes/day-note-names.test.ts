@@ -68,6 +68,57 @@ describe("a day note's name", () => {
     expect((await found(ctx, 'first')).names).toEqual(['Notes on Friday, January 1'])
   })
 
+  it('finds after the words what is found only by a name that is no date asked for', async () => {
+    let now = new Date('2026-10-01T12:00:00Z')
+    const ctx = await setupWith(cleanups, undefined, { clock: () => now })
+    for (const [title, body] of [
+      ['Release notes', 'for the 20 of us'],
+      ['Autumn', 'the plan for october'],
+    ]) {
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/notes',
+        headers: ctx.authed,
+        payload: { title, body },
+      })
+      expect(res.statusCode, res.body).toBe(201)
+    }
+    // Written later, so they come first where nothing else tells them apart.
+    now = new Date('2026-10-23T12:00:00Z')
+    await write(ctx, '2026-10-22', 'Ship the draft')
+    await write(ctx, '2026-10-21', 'Took notes for 20 minutes')
+    const named = 'Notes on Thursday, October 22'
+    const said = 'Notes on Wednesday, October 21'
+    for (const text of ['notes', '20']) {
+      const { names, total } = await found(ctx, text)
+      expect(names, text).toEqual([expect.anything(), expect.anything(), named])
+      expect(names.slice(0, 2).sort(), text).toEqual([said, 'Release notes'].sort())
+      expect(total, text).toBe(3)
+    }
+    // A date asked for is answered by the days' names, as before.
+    for (const text of ['October', 'Oct 22', 'October 22', '2026-10-22', named])
+      expect((await found(ctx, text)).names[0], text).toMatch(/^Notes on /)
+    expect((await found(ctx, 'October')).names.at(-1)).toBe('Autumn')
+  })
+
+  it('is what is left of a deleted one, with its year', async () => {
+    const ctx = await setup()
+    const made = async (day: string) => {
+      await write(ctx, day, '# Ship\nthe draft')
+      return (await get<{ note: { id: string } }>(ctx, `/notes/days/${day}`)).note.id
+    }
+    const blanked = await made('2026-10-22')
+    await write(ctx, '2026-10-22', '')
+    const deleted = await made('2026-10-21')
+    await ctx.app.inject({ method: 'DELETE', url: `/api/v1/notes/${deleted}`, headers: ctx.authed })
+    expect((await get<{ title: string }>(ctx, `/tombstones/note/${blanked}`)).title).toBe(
+      'Notes on Thursday, October 22, 2026',
+    )
+    expect((await get<{ title: string }>(ctx, `/tombstones/note/${deleted}`)).title).toBe(
+      'Notes on Wednesday, October 21, 2026',
+    )
+  })
+
   it('is said where the note is mentioned from', async () => {
     const ctx = await setup()
     const ada = await createPerson(ctx, { name: 'Ada' })

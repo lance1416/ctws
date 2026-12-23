@@ -2,6 +2,7 @@ import { api, idFrom, type NoteResponse, objectType, type WorkspaceId } from '@c
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
+import { NotFound } from '../../platform/errors'
 import { SAVE_HEADER, saveOrder } from '../../platform/http/saveOrder'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../../shell/auth'
@@ -14,6 +15,7 @@ import {
   dayNotesBetween,
   deleteNote,
   earlierItems,
+  occurrenceNote,
   putDayNote,
   tickNoteItem,
   updateNote,
@@ -76,6 +78,9 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
   const say = async (req: FastifyRequest, row: Note) =>
     (await respond(registry, app.db, currentUser(req).workspaceId, [row]))[0]!
   const inOrder = saveOrder(app.clock)
+  // What a save writes, for the order of an editor's saves: a day's note is also written by its
+  // day, and a meeting's by its occurrence, before the editor knows the note.
+  const placeOf = (n: Note) => n.day ?? (n.occurrenceId ? `${n.anchorId}@${n.occurrenceId}` : n.id)
 
   serve(app, [
     on(api.notes.list, async (req) => {
@@ -95,21 +100,39 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       say(req, await getNote(app.db, currentUser(req).workspaceId, req.params.id)),
     ),
 
-    on(api.notes.create, async (req) =>
-      say(req, await createNote(registry, app.db, actorOf(req), req.body)),
-    ),
+    on(api.notes.create, async (req, reply) => {
+      const actor = actorOf(req)
+      const { anchor } = req.body
+      const write = () => createNote(registry, app.db, actor, req.body)
+      const occurrence = anchor?.occurrenceId
+      const made = occurrence
+        ? await inOrder(
+            req.headers[SAVE_HEADER],
+            actor.workspaceId,
+            `${actor.workspaceId}/${anchor.id}@${occurrence}`,
+            write,
+            async () => {
+              const note = await occurrenceNote(app.db, actor.workspaceId, anchor.id, occurrence)
+              // Deleted since the later save: an earlier one does not make it again.
+              if (!note) throw new NotFound('Note')
+              return { note, existing: true }
+            },
+          )
+        : await write()
+      if (made.existing) reply.code(200)
+      return say(req, made.note)
+    }),
 
     on(api.notes.update, async (req) => {
       const actor = actorOf(req)
       const { id } = req.params
-      // A day's note is also written by its day, by the same editor: one order for both.
-      const day = req.headers[SAVE_HEADER]
-        ? (await getNote(app.db, actor.workspaceId, id)).day
-        : null
+      const place = req.headers[SAVE_HEADER]
+        ? placeOf(await getNote(app.db, actor.workspaceId, id))
+        : id
       const note = await inOrder(
         req.headers[SAVE_HEADER],
         actor.workspaceId,
-        `${actor.workspaceId}/${day ?? id}`,
+        `${actor.workspaceId}/${place}`,
         () => updateNote(registry, app.db, actor, id, req.body),
         () => getNote(app.db, actor.workspaceId, id),
       )
