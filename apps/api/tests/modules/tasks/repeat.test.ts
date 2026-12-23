@@ -341,3 +341,20 @@ describe('the rules Product settled', () => {
     expect(await tasksOf(ctx, p)).toHaveLength(2)
   })
 })
+
+describe('opened again', () => {
+  it('takes back an untouched next one whose notes mention somebody', async () => {
+    const ctx = await setup('2026-11-01T02:00:00Z')
+    const p = await createProject(ctx)
+    const rent = await createTask(ctx, p, 'Pay rent', undefined, {
+      scheduledOn: '2026-11-01',
+      repeat: MONTHLY_1ST,
+      // What the mention logs on the next one as it is made is not somebody working on it.
+      notes: 'Ask [@Bo](ctws://person/00000000-0000-4000-8000-000000000001) first.',
+    })
+    const { nextId } = (await patch(ctx, rent, { status: 'done' })).json()
+    expect((await patch(ctx, rent, { status: 'todo' })).json()).toMatchObject({ nextId: null })
+    expect((await tasksOf(ctx, p)).map((t) => t.id)).toEqual([rent])
+    expect(nextId).toEqual(expect.any(String))
+  })
+})

@@ -718,12 +718,16 @@ async function takeBackNext(tx: Tx, ctx: Actor, row: Task): Promise<boolean> {
   if (row.nextId === null) return false
   const [next] = await tx.select().from(tasks).where(eq(tasks.id, row.nextId)).for('update')
   if (!next || next.status !== 'todo' || next.deletedAt !== null) return false
+  // What its own notes mention is logged as it is made: that is not somebody working on it.
   const [{ n }] = rowsOf(
     await tx.execute(sql`
-      select count(*)::int as n from events where object_type = 'task' and object_id = ${next.id}`),
+      select count(*)::int as n from events
+      where object_type = 'task' and object_id = ${next.id} and type <> 'created'
+        and not (type = 'relation_added' and payload ->> 'origin' = 'mention'
+          and occurred_at = ${next.createdAt.toISOString()}::timestamptz)`),
     z.object({ n: z.number() }),
   ) as [{ n: number }]
-  if (n !== 1 || (await childStatuses(tx, next.id)).length > 0) return false
+  if (n !== 0 || (await childStatuses(tx, next.id)).length > 0) return false
   const graves = await subtreeGraves(tx, ctx.workspaceId, [next.id])
   await bury(tx, ctx, graves)
   await tx.execute(sql`delete from tasks where id = ${next.id}`)
