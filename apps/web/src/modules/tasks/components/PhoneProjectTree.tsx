@@ -1,6 +1,7 @@
 import type { ProjectId, TaskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useContext } from 'react'
+import { isUnread } from '../../../platform/http/gone'
 import { ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
@@ -49,7 +50,7 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
   const today = ymd(useNow(), timeZone)
   const openNew = useContext(NewContext)
   const creator = useRegistry().creates.find((c) => c.kind === 'task')
-  if (tasks.isError) return <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
+  if (isUnread(tasks)) return <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
   if (tasks.isPending) return <SkeletonRows rows={4} />
   const byId = new Map(all.map((t) => [t.id, t]))
   const counts = leafCounts(all)

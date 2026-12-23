@@ -1,5 +1,7 @@
 import { idFrom, taskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { isGone } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { useCloseInspector, useListAct, useNarrowName } from '../../../shell/inspector'
 import { taskQuery } from '../api'
 import { TaskDetailBody } from './TaskDetail'
@@ -27,9 +29,10 @@ export function TaskNarrow({ id }: { id: string }) {
     next?.focus()
   }
   // Deleted elsewhere, it stays as it was while its notes have words not yet saved.
-  if (task.isError && !(task.data && isUnsaved))
+  if (isGone(task.error) && !(task.data && isUnsaved))
     return <p className="p-4 text-ui text-muted">This task is not here any more.</p>
-  if (!task.data) return null
+  if (!task.data)
+    return task.isError ? <BlockFailed what="task" onRetry={() => void task.refetch()} /> : null
   return (
     <div className="flex flex-1 flex-col p-5">
       <TaskDetailBody task={task.data} onClose={close} act={act} onDeleted={deleted} />

@@ -3,6 +3,7 @@ import { clockTime } from '@ctws/core/clock'
 import { addDays } from '@ctws/core/day'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { isUnread } from '../../../../platform/http/gone'
 import { longDay, ymd } from '../../../../platform/time/dates'
 import { useNow } from '../../../../platform/time/useNow'
 import { BottomSheet } from '../../../../platform/ui/BottomSheet'
@@ -104,7 +105,7 @@ export function PhoneToday() {
       </PhoneHead>
       <WrapUpLine now={clockTime(now, timeZone)} />
 
-      {today.isError ? (
+      {isUnread(today) ? (
         <BlockFailed what="tasks for today" onRetry={() => void today.refetch()} />
       ) : today.isPending ? (
         <SkeletonRows rows={4} />

@@ -2,6 +2,7 @@ import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useRef, useState, type CSSProperties } from 'react'
+import { isUnread } from '../../../platform/http/gone'
 import { longDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
@@ -154,7 +155,7 @@ function DeskToday() {
         style={{ '--columns': columns, '--tasks': taskColumns, '--side': side } as CSSProperties}
       >
         <div className="flex min-w-0 flex-col gap-3 lg:col-span-(--tasks)">
-          {today.isError ? (
+          {isUnread(today) ? (
             <Block title="Today">
               <BlockFailed what="tasks for today" onRetry={() => void today.refetch()} />
             </Block>
