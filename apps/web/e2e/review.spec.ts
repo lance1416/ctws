@@ -60,17 +60,17 @@ test('the review is a destination: each line of work a row, split by what happen
   await expect(page.locator('[data-no-movement]')).toContainText('Quiet')
 })
 
-test('it shows work that was finished and then reopened', async ({ page }) => {
+test('what was finished and then reopened is not the week’s finished work', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'CTWS')
   const id = await makeTask(page, pid, '写迁移', { status: 'done' })
   // Not back to where it was, which this soon would be an Undo.
   await page.request.patch(`/api/v1/tasks/${id}`, { headers: WEB, data: { status: 'in_progress' } })
 
-  // Finishing something on Tuesday is work done even if it came back on Thursday.
   await page.goto('/review')
   await thisWeek(page)
-  await expect(cell(page, 'CTWS', 'finished')).toContainText('写迁移')
+  await expect(cell(page, 'CTWS', 'started')).toContainText('写迁移')
+  await expect(cell(page, 'CTWS', 'finished')).not.toContainText('写迁移')
 })
 
 test('the Done view is gone: the weeks end with the weeks, and its address is the review', async ({
