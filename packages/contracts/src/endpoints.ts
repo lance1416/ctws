@@ -1124,7 +1124,7 @@ export const api = {
     touchLater: endpoint({
       method: 'POST',
       path: '/people/:id/touch-later',
-      summary: 'Not due again until a day, unless you are in touch before it.',
+      summary: 'Not due again until a day, unless you are in touch before it; null takes it back.',
       params: personParams,
       body: touchLaterBody,
       ok: 200,

@@ -73,13 +73,6 @@ function v6Bytes(ip: string): number[] | null {
 function publicV6(ip: string): boolean {
   const b = v6Bytes(ip)
   if (!b) return false
-  if (b.every((x) => x === 0)) return false // ::
-  if (b.slice(0, 15).every((x) => x === 0) && b[15] === 1) return false // ::1
-  if ((b[0]! & 0xfe) === 0xfc) return false // fc00::/7, unique local
-  if (b[0] === 0xfe && (b[1]! & 0xc0) === 0x80) return false // fe80::/10, link-local
-  if (b[0] === 0xff) return false // ff00::/8, multicast
-  if (b[0] === 0x01 && b.slice(1, 8).every((x) => x === 0)) return false // 100::/64, discard
-
   // IPv4 embedded five ways: the inner address is checked too, or ::ffff:10.0.0.1 gets through.
   const asV4 = (bytes: number[]) => bytes.join('.')
   const zeros = (from: number, to: number) => b.slice(from, to).every((x) => x === 0)
@@ -88,10 +81,12 @@ function publicV6(ip: string): boolean {
   if (zeros(0, 12)) return publicV4(asV4(b.slice(12))) // ::/96, IPv4-compatible
   const translated = zeros(0, 8) && b[8] === 0xff && b[9] === 0xff && zeros(10, 12)
   if (translated) return publicV4(asV4(b.slice(12))) // ::ffff:0:0/96
-  const nat64 = b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b
-  if (nat64) return publicV4(asV4(b.slice(12)))
+  const nat64 = b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b && zeros(4, 12)
+  if (nat64) return publicV4(asV4(b.slice(12))) // 64:ff9b::/96
   if (b[0] === 0x20 && b[1] === 0x02) return publicV4(asV4(b.slice(2, 6))) // 2002::/16, 6to4
-  return true
+  // Everything else public is global unicast, 2000::/3: loopback, unique-local, link- and
+  // site-local, multicast and the local NAT64 prefix are all outside it.
+  return (b[0]! & 0xe0) === 0x20
 }
 
 /** Whether an address is on the public internet; every resolved candidate is checked. */

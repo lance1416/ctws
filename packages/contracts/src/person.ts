@@ -243,14 +243,21 @@ export const setCircleTouchBody = z.object({ touchEvery: touchEvery.nullable() }
  * time you were in touch (a message either way, or a meeting held together), and the day it falls
  * due. Days are the account's.
  */
+const rhythm = touchEvery.exclude(['off'])
+
 export const personTouchResponse = z.object({
-  every: touchEvery.exclude(['off']).nullable(),
+  every: rhythm.nullable(),
   from: z
     .discriminatedUnion('kind', [
       z.object({ kind: z.literal('person') }),
       z.object({ kind: z.literal('circle'), circleId, name: z.string() }),
     ])
     .nullable(),
+  /**
+   * What their circles give, whether or not it holds: their own rhythm, `off` included, overrides
+   * it. Null when no circle of theirs has one.
+   */
+  fromCircles: z.object({ every: rhythm, circleId, name: z.string() }).nullable(),
   lastInTouch: calendarDate.nullable(),
   dueOn: calendarDate.nullable(),
 })
@@ -263,14 +270,16 @@ export const getInTouchResponse = z.object({
       name: z.string(),
       initials: z.string(),
       avatarId: fileId.nullable(),
+      /** The rhythm that holds for them. */
+      every: rhythm,
       lastInTouch: calendarDate.nullable(),
       dueOn: calendarDate,
     }),
   ),
 })
 
-/** "Later": not until this day, unless you are in touch before it. */
-export const touchLaterBody = z.object({ until: calendarDate }).strict()
+/** "Later": not until this day, unless you are in touch before it. Null takes it back. */
+export const touchLaterBody = z.object({ until: calendarDate.nullable() }).strict()
 
 /**
  * The circles as a whole list, in order: one with an `id` is renamed, one without is new, one

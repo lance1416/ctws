@@ -343,7 +343,7 @@ export async function setTouchLater(
   db: Db,
   ctx: Actor,
   id: PersonId,
-  later: { until: string; since: Date | null },
+  later: { until: string | null; since: Date | null },
 ): Promise<void> {
   await db
     .update(people)

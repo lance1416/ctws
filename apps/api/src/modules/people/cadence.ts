@@ -32,6 +32,7 @@ function after(day: string, every: Every): string {
 export type Touch = {
   every: Every | null
   from: { kind: 'person' } | { kind: 'circle'; circleId: CircleId; name: string } | null
+  fromCircles: { every: Every; circleId: CircleId; name: string } | null
   lastInTouch: string | null
   dueOn: string | null
 }
@@ -64,6 +65,10 @@ function touchFor(
   zone: string,
 ): Touch {
   const lastInTouch = last ? dayIn(last, zone) : null
+  const held = theirCircles
+    .flatMap((c) => (c.touchEvery && c.touchEvery !== 'off' ? [{ ...c, every: c.touchEvery }] : []))
+    .sort((a, b) => ORDER.indexOf(a.every) - ORDER.indexOf(b.every) || a.rank - b.rank)[0]
+  const fromCircles = held ? { every: held.every, circleId: held.id, name: held.name } : null
   let every: Every | null = null
   let from: Touch['from'] = null
   let setAt: Date | null = null
@@ -73,19 +78,12 @@ function touchFor(
       from = { kind: 'person' }
       setAt = person.touchSetAt
     }
-  } else {
-    const held = theirCircles
-      .flatMap((c) =>
-        c.touchEvery && c.touchEvery !== 'off' ? [{ ...c, every: c.touchEvery }] : [],
-      )
-      .sort((a, b) => ORDER.indexOf(a.every) - ORDER.indexOf(b.every) || a.rank - b.rank)[0]
-    if (held) {
-      every = held.every
-      from = { kind: 'circle', circleId: held.id, name: held.name }
-      setAt = held.touchSetAt
-    }
+  } else if (held) {
+    every = held.every
+    from = { kind: 'circle', circleId: held.id, name: held.name }
+    setAt = held.touchSetAt
   }
-  if (every === null) return { every: null, from: null, lastInTouch, dueOn: null }
+  if (every === null) return { every, from, fromCircles, lastInTouch, dueOn: null }
   const since = lastInTouch ?? (setAt ? dayIn(setAt, zone) : null)
   let dueOn = since ? after(since, every) : null
   const laterHolds =
@@ -93,7 +91,7 @@ function touchFor(
     (person.touchLaterSince?.getTime() ?? null) === (last?.getTime() ?? null)
   if (laterHolds && dueOn !== null && person.touchLaterUntil! > dueOn)
     dueOn = person.touchLaterUntil
-  return { every, from, lastInTouch, dueOn }
+  return { every, from, fromCircles, lastInTouch, dueOn }
 }
 
 /** The people's facts, and the circles each is in, for working out their rhythm. */
@@ -195,13 +193,14 @@ export async function dueForTouch(
     .flatMap((p) => {
       const l = last.get(p.id)
       const t = touchFor(p, circlesOf.get(p.id) ?? [], l ? new Date(l.at) : null, zone)
-      if (t.dueOn === null || t.dueOn > today) return []
+      if (t.every === null || t.dueOn === null || t.dueOn > today) return []
       return [
         {
           personId: p.id,
           name: p.name,
           initials: avatarInitials(p),
           avatarId: p.avatarId,
+          every: t.every,
           lastInTouch: t.lastInTouch,
           dueOn: t.dueOn,
         },

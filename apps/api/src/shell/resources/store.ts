@@ -1,6 +1,5 @@
 import {
   type ObjectType,
-  type PreviewState,
   type ResourceId,
   resourceId,
   type ResourceResponse,
@@ -33,17 +32,27 @@ function cardOf(r: Resource): ResourceResponse['preview'] {
   return r.previewState === 'pending' && Object.values(card).some(Boolean) ? card : null
 }
 
-export const toResourceResponse = (r: Resource): ResourceResponse => ({
-  id: r.id,
-  owner: { type: r.ownerType, id: r.ownerId },
-  url: r.url,
-  name: r.name,
-  rank: r.rank,
-  pinnedRank: r.pinnedRank,
-  preview: cardOf(r),
-  previewState: r.previewState,
-  createdAt: r.createdAt.toISOString(),
-})
+/**
+ * With fetching off nothing is on its way: a link not read yet is a plain one, and stays waiting
+ * in its row for when fetching is on.
+ */
+export const toResourceResponse = (
+  r: Resource,
+  { previews }: { previews: boolean },
+): ResourceResponse => {
+  const waits = r.previewState === 'pending' && !previews
+  return {
+    id: r.id,
+    owner: { type: r.ownerType, id: r.ownerId },
+    url: r.url,
+    name: r.name,
+    rank: r.rank,
+    pinnedRank: r.pinnedRank,
+    preview: waits ? null : cardOf(r),
+    previewState: waits ? 'none' : r.previewState,
+    createdAt: r.createdAt.toISOString(),
+  }
+}
 
 /** Only a project pins resources in its head. */
 class OnlyProjectsPin extends DomainError {
@@ -164,9 +173,6 @@ async function getResource(
   return row
 }
 
-/** A new address's card: waiting to be fetched, or never, with fetching off. */
-const waiting = (opts: { previews: boolean }): PreviewState => (opts.previews ? 'pending' : 'none')
-
 /** The same address however it is written: its host's case, a trailing slash, an empty fragment. */
 function sameAddress(a: string, b: string): boolean {
   const norm = (u: string) => URL.parse(u)?.href ?? u
@@ -195,18 +201,16 @@ export async function addResource(
   tx: Tx,
   ctx: Actor,
   input: { owner: Owner; url: string; name?: string | null | undefined },
-  opts: { previews: boolean },
 ): Promise<Resource & { existing: boolean }> {
   const had = await resourceAt(tx, input.owner, input.url)
   if (had) return { ...had, existing: true }
-  return { ...(await insertResource(tx, ctx, input, opts)), existing: false }
+  return { ...(await insertResource(tx, ctx, input)), existing: false }
 }
 
 async function insertResource(
   tx: Tx,
   ctx: Actor,
   input: { owner: Owner; url: string; name?: string | null | undefined },
-  opts: { previews: boolean },
 ): Promise<Resource> {
   const [last] = await tx
     .select({ rank: resources.rank })
@@ -224,7 +228,6 @@ async function insertResource(
       url: input.url,
       name: input.name ?? null,
       rank: rankBetween(last?.rank ?? null, null),
-      previewState: waiting(opts),
       createdAt: ctx.now,
     })
     .returning()
@@ -234,8 +237,8 @@ async function insertResource(
 
 /**
  * Gives `to` the resources `from` has, in their order: what a repeating task's next one keeps.
- * Without cards, which only a Resources block shows and a task has none; nothing is logged, since
- * nobody has done anything to `to` yet.
+ * Each gets a card of its own, so no picture is shared; nothing is logged, since nobody has done
+ * anything to `to` yet.
  */
 export async function copyResources(tx: Tx, ctx: Actor, from: Owner, to: Owner): Promise<void> {
   const rows = await tx
@@ -253,7 +256,8 @@ export async function copyResources(tx: Tx, ctx: Actor, from: Owner, to: Owner):
     rows.map((r) => ({
       ...r,
       ...NO_PREVIEW,
-      previewState: 'none' as const,
+      // A link already read in vain stays so; any other is read for itself, pictures and all.
+      previewState: r.previewState === 'none' ? ('none' as const) : ('pending' as const),
       id: newId(resourceId),
       ownerType: to.type,
       ownerId: to.id,
@@ -266,7 +270,6 @@ export async function updateResource(
   ctx: Actor,
   id: ResourceId,
   patch: UpdateResourceBody,
-  opts: { previews: boolean },
 ): Promise<Resource> {
   const row = await getResource(tx, ctx.workspaceId, id)
   if (patch.pinnedRank !== undefined && patch.pinnedRank !== null && row.ownerType !== 'project') {
@@ -294,7 +297,7 @@ export async function updateResource(
   if (moved) await letGo(tx, ctx.now, [row.iconId, row.imageId])
   const set = {
     ...(patch.url !== undefined ? { url: patch.url } : {}),
-    ...(moved ? { ...NO_PREVIEW, previewState: waiting(opts) } : {}),
+    ...(moved ? { ...NO_PREVIEW, previewState: 'pending' as const } : {}),
     ...(patch.name !== undefined ? { name: patch.name } : {}),
     ...(patch.pinnedRank !== undefined ? { pinnedRank: patch.pinnedRank } : {}),
     ...(neighbourId !== undefined

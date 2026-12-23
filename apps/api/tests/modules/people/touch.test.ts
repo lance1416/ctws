@@ -80,11 +80,18 @@ describe('a circle every month', () => {
     expect(await due(ctx)).toEqual([])
     onDay('2026-11-02')
     expect(await due(ctx)).toMatchObject([
-      { personId: lena.id, name: 'Lena Fischer', lastInTouch: '2026-10-02', dueOn: '2026-11-02' },
+      {
+        personId: lena.id,
+        name: 'Lena Fischer',
+        every: '1m',
+        lastInTouch: '2026-10-02',
+        dueOn: '2026-11-02',
+      },
     ])
     expect(await touch(ctx, lena.id)).toMatchObject({
       every: '1m',
       from: { kind: 'circle', circleId: Friends, name: 'Friends' },
+      fromCircles: { every: '1m', circleId: Friends, name: 'Friends' },
       lastInTouch: '2026-10-02',
       dueOn: '2026-11-02',
     })
@@ -101,7 +108,13 @@ describe('a circle every month', () => {
     await call(ctx, 'PATCH', `/people/${lena.id}`, { touchEvery: 'off' })
     onDay('2026-12-01')
     expect(await due(ctx)).toEqual([])
-    expect(await touch(ctx, lena.id)).toMatchObject({ every: null, from: null, dueOn: null })
+    // "Off, even for circles": her circle's rhythm is still told, for the list she picks from.
+    expect(await touch(ctx, lena.id)).toMatchObject({
+      every: null,
+      from: null,
+      fromCircles: { every: '1w', name: 'Friends' },
+      dueOn: null,
+    })
   })
 
   it('gives way to the most frequent of her circles, named on her page', async () => {
@@ -122,7 +135,11 @@ describe('a circle every month', () => {
     await setCircle(ctx, Friends!, '1w')
     const lena = await createPerson(ctx, { name: 'Lena Fischer', circleIds: [Friends!] })
     await call(ctx, 'PATCH', `/people/${lena.id}`, { touchEvery: '3m' })
-    expect(await touch(ctx, lena.id)).toMatchObject({ every: '3m', from: { kind: 'person' } })
+    expect(await touch(ctx, lena.id)).toMatchObject({
+      every: '3m',
+      from: { kind: 'person' },
+      fromCircles: { every: '1w', name: 'Friends' },
+    })
   })
 })
 
@@ -152,6 +169,28 @@ describe('the last time in touch', () => {
   })
 })
 
+describe('who a message reaches', () => {
+  it('counts a person in Cc, and not one only in Bcc', async () => {
+    const { ctx, onDay } = await setup()
+    const copied = await createPerson(ctx, { name: 'Copied', touchEvery: '1m' })
+    const hidden = await createPerson(ctx, { name: 'Hidden', touchEvery: '1m' })
+    const sent = await call(ctx, 'POST', '/communication', {
+      direction: 'sent',
+      channel: 'email',
+      occurredAt: '2026-10-02T08:00:00Z',
+      parties: [
+        { type: 'address', address: 'a@example.org', role: 'to' },
+        { type: 'person', id: copied.id, role: 'cc' },
+        { type: 'person', id: hidden.id, role: 'bcc' },
+      ],
+    })
+    expect(sent.statusCode, sent.body).toBe(201)
+    onDay('2026-10-09')
+    expect(await touch(ctx, copied.id)).toMatchObject({ lastInTouch: '2026-10-02' })
+    expect(await touch(ctx, hidden.id)).toMatchObject({ lastInTouch: null, dueOn: '2026-11-02' })
+  })
+})
+
 describe('Later', () => {
   it('puts her off until the day chosen, and is over once you are in touch', async () => {
     const { ctx, onDay } = await setup()
@@ -169,6 +208,18 @@ describe('Later', () => {
     await message(ctx, lena.id, '2026-11-09T08:00:00Z')
     expect(await touch(ctx, lena.id)).toMatchObject({ dueOn: '2026-12-09' })
   })
+
+  it('is taken back with no day, and she is due when she was', async () => {
+    const { ctx, onDay } = await setup()
+    const lena = await createPerson(ctx, { name: 'Lena Fischer', touchEvery: '1m' })
+    await message(ctx, lena.id, '2026-10-02T08:00:00Z')
+    onDay('2026-11-05')
+    await call(ctx, 'POST', `/people/${lena.id}/touch-later`, { until: '2026-11-20' })
+    const undone = await call(ctx, 'POST', `/people/${lena.id}/touch-later`, { until: null })
+    expect(undone.statusCode, undone.body).toBe(200)
+    expect(undone.json()).toMatchObject({ dueOn: '2026-11-02' })
+    expect(await due(ctx)).toMatchObject([{ personId: lena.id, dueOn: '2026-11-02' }])
+  })
 })
 
 describe('without a rhythm', () => {
@@ -181,6 +232,7 @@ describe('without a rhythm', () => {
     expect(await touch(ctx, lena.id)).toEqual({
       every: null,
       from: null,
+      fromCircles: null,
       lastInTouch: '2026-01-02',
       dueOn: null,
     })
