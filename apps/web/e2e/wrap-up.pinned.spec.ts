@@ -363,3 +363,77 @@ test('on a phone it is in More, in one column, each thing 44 to press', async ({
   await page.getByRole('main').getByRole('link', { name: '4 finished' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Thu, Oct 22')
 })
+
+test('a day note of another year is called with its year', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  for (const day of ['2025-10-22', '2026-10-21'])
+    await page.request.put(`/api/v1/notes/days/${day}`, { headers: WEB, data: { body: day } })
+  const LAST_YEAR = 'Notes on Wednesday, October 22, 2025'
+  await page.goto('/notes')
+  const days = page
+    .getByRole('navigation', { name: 'Notes' })
+    .getByRole('region', { name: 'Days' })
+    .getByRole('link')
+  await expect(days).toHaveText(['Notes on Wednesday, October 21', LAST_YEAR])
+  await expect(page.getByRole('main')).toContainText(LAST_YEAR)
+  await days.filter({ hasText: '2025' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Wrap up Wednesday, October 22, 2025',
+  )
+  await expect(page.getByRole('textbox', { name: LAST_YEAR })).toContainText('2025-10-22')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/notes')
+  const rows = page.getByRole('main').getByRole('region', { name: 'Days' }).getByRole('link')
+  await expect(rows).toHaveCount(2)
+  await page.getByRole('main').getByRole('searchbox').fill('2025')
+  await expect(rows).toHaveText([LAST_YEAR])
+})
+
+test('open past midnight, it is still the day that was opened, and its words go there', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  await theDay(page)
+  // The server's clock and the browser's go on together, or the next read of the account would
+  // take the page back to the day before.
+  let ahead = 0
+  await page.route('**/api/v1/auth/me', async (r) => {
+    const res = await r.fetch()
+    const me = (await res.json()) as { now: string }
+    const now = new Date(Date.parse(me.now) + ahead).toISOString()
+    await r.fulfill({ response: res, json: { ...me, now } })
+  })
+  await page.clock.install({ time: new Date('2026-10-22T00:30:00Z') })
+  await page.goto(PAGE)
+  const field = page.getByRole('textbox', { name: NOTE })
+  await field.click()
+  await page.keyboard.type('Before midnight.')
+  await page.clock.runFor(5_000)
+  await expect(block(page, NOTE)).toContainText('Saved')
+
+  ahead = 23 * 3_600_000
+  await page.clock.fastForward(ahead)
+  // The day has turned: the page no longer speaks of today, and names the day it is.
+  await expect(page.getByRole('main')).not.toContainText(/\d\d:\d\d/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Thursday, October 22')
+  await expect(block(page, 'Finished').locator('[data-count]')).toHaveText('4')
+
+  await expect(field).toContainText('Before midnight.')
+  await field.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' After it.')
+  await page.clock.runFor(5_000)
+  const noteOf = async (day: string) =>
+    ((await (await page.request.get(`/api/v1/notes/days/${day}`)).json()) as { note: unknown }).note
+  await expect
+    .poll(() => noteOf('2026-10-22'))
+    .toMatchObject({ body: 'Before midnight. After it.' })
+  expect(await noteOf('2026-10-23')).toBeNull()
+
+  // Opened anew, it is the new day's.
+  await page.goto('/today')
+  await page.getByRole('main').getByRole('link', { name: 'Wrap up the day' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Friday, October 23')
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})

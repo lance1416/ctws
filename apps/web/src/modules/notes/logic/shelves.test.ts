@@ -2,6 +2,7 @@ import type { NoteFolderResponse, NoteResponse } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
 import { everyShelf, shelvesOf } from './shelves'
 
+const TODAY = '2026-10-31'
 const AT = '2026-10-31T09:00:00.000Z'
 let n = 0
 const id = () => `01a19000-0000-7000-8000-${String(++n).padStart(12, '0')}`
@@ -46,7 +47,7 @@ describe('the notes sidebar’s places', () => {
   ]
 
   it('lists the pinned first, newest pin on top, and each in its folder too', () => {
-    const s = shelvesOf(notes, [job, ideas])
+    const s = shelvesOf(notes, [job, ideas], TODAY)
     expect(titles(s.pinned)).toEqual(['Questions for the onsite', 'System design prep'])
     expect(s.folders.map((f) => [f.folder.name, titles(f.notes)])).toEqual([
       ['Job hunt prep', ['Salary bands']],
@@ -62,7 +63,7 @@ describe('the notes sidebar’s places', () => {
   })
 
   it('filters by name, and leaves out a folder with nothing left in it', () => {
-    const s = shelvesOf(notes, [job, ideas], 'SALARY')
+    const s = shelvesOf(notes, [job, ideas], TODAY, 'SALARY')
     expect(s.folders.map((f) => f.folder.name)).toEqual(['Job hunt prep'])
     expect([s.pinned, s.loose, s.onThings].map((l) => l.length)).toEqual([0, 0, 0])
   })
@@ -73,6 +74,7 @@ describe('the notes sidebar’s places', () => {
     const s = shelvesOf(
       [note('Stripe', { folderId: offers.id }), note('Rent', { folderId: london.id }), ...notes],
       [job, ideas, offers, london],
+      TODAY,
     )
     const top = s.folders.find((f) => f.folder.name === 'Job hunt prep')!
     expect(top.count).toBe(4)
@@ -87,7 +89,7 @@ describe('the notes sidebar’s places', () => {
   })
 
   it('keeps a note whose folder is gone among those in none', () => {
-    const s = shelvesOf([note('Orphan', { folderId: folder('Gone').id })], [job])
+    const s = shelvesOf([note('Orphan', { folderId: folder('Gone').id })], [job], TODAY)
     expect(titles(s.loose)).toEqual(['Orphan'])
   })
 
@@ -96,9 +98,9 @@ describe('the notes sidebar’s places', () => {
       note('', { title: null, day: '2026-10-21' }),
       note('', { title: null, day: '2026-10-22' }),
     ]
-    const s = shelvesOf([...days, note('Loose')], [])
+    const s = shelvesOf([...days, note('Loose')], [], TODAY)
     expect(s.days.map((n) => n.day)).toEqual(['2026-10-22', '2026-10-21'])
     expect(s.loose.map((n) => n.title)).toEqual(['Loose'])
-    expect(shelvesOf(days, [], 'october 21').days.map((n) => n.day)).toEqual(['2026-10-21'])
+    expect(shelvesOf(days, [], TODAY, 'october 21').days.map((n) => n.day)).toEqual(['2026-10-21'])
   })
 })

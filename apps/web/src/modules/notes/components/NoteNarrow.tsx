@@ -7,11 +7,12 @@ import { useTimeZone } from '../../../shell/auth'
 import { InspectLink, NarrowHead } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
 import { notesQuery } from '../api'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 import { ReminderChip } from '../../../shell/reminders'
 
 /** A note in the inspector, read only; Edit opens its page to write. */
 export function NoteNarrow({ id }: { id: string }) {
+  const noteTitle = useNoteTitle()
   const notes = useQuery(notesQuery())
   const zone = useTimeZone()
   const relationFor = useRegistry().relationFor

@@ -119,7 +119,7 @@ function DayWrapUp({ day, today }: { day: string; today: string }) {
           tabIndex={-1}
           className="flex-1 text-title text-ink focus:outline-none"
         >
-          Wrap up {longDay(day)}
+          Wrap up {longDay(day, today)}
         </h1>
         {isToday && <Clock />}
       </header>

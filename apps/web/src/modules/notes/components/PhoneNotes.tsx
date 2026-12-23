@@ -5,11 +5,12 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { CollapseIcon, KIND_ICON, NewIcon, PinIcon, WrapUpIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
+import { useAccountToday } from '../../../shell/auth'
 import { FilteredEmpty, MORE_PATH, PhoneHead, SidebarFilter } from '../../../shell/layout'
 import { foldersQuery, notesQuery } from '../api'
 import { NOTES_ID } from '../logic/id'
 import { everyShelf, shelvesOf, type Shelf } from '../logic/shelves'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 
 const ROW = 'flex min-h-12 items-center gap-3 px-4 text-prose text-ink active:bg-hover'
 const CARD = 'overflow-hidden rounded-phone border border-line bg-panel'
@@ -23,7 +24,8 @@ export function PhoneNotes() {
   const folders = useQuery(foldersQuery())
   const [params] = useSearchParams()
   const [typed, setTyped] = useState('')
-  const s = shelvesOf(notes.data ?? [], folders.data ?? [], typed)
+  const today = useAccountToday()
+  const s = shelvesOf(notes.data ?? [], folders.data ?? [], today, typed)
   const shelves = everyShelf(s.folders)
   const open = shelves.find((f) => f.folder.id === params.get('folder'))
   const over = open && shelves.find((f) => f.folder.id === open.folder.parentId)
@@ -157,6 +159,7 @@ function FolderRow({ shelf: { folder, count } }: { shelf: Shelf }) {
 
 /** A note, by name, with its kind's mark: a note's own, or what it hangs on. */
 function NoteRow({ note }: { note: NoteResponse }) {
+  const noteTitle = useNoteTitle()
   const type = note.anchor?.type ?? 'note'
   const Icon = note.day ? WrapUpIcon : KIND_ICON[type]
   return (
