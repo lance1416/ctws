@@ -361,7 +361,7 @@ function KindBlock({
           >
             <NewIcon size={14} aria-hidden="true" />
             {/* In a narrow block the words beside its name have the room. */}
-            <span className="@max-[25rem]/head:hidden">{addSays}</span>
+            <span className="lg:@max-[25rem]/head:hidden">{addSays}</span>
           </button>
         ) : (
           <button

@@ -470,7 +470,7 @@ function PartyBox({
               aria-selected={i === active}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(i)}
-              onMouseEnter={() => setAt(i)}
+              onMouseMove={() => setAt(i)}
               className={`flex min-h-9 cursor-pointer items-center gap-2.5 px-3 text-ui text-ink ${i === active ? 'bg-select' : ''}`}
             >
               {o.avatar ? (
@@ -491,7 +491,7 @@ function PartyBox({
               aria-selected={active === offers.length}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(offers.length)}
-              onMouseEnter={() => setAt(offers.length)}
+              onMouseMove={() => setAt(offers.length)}
               className={`flex min-h-9 cursor-pointer items-center gap-2.5 border-t border-line px-3 text-ui text-ink ${
                 active === offers.length ? 'bg-select' : ''
               }`}

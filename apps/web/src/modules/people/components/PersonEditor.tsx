@@ -903,7 +903,7 @@ function OrganisationBox({
                 e.preventDefault()
                 choose(o)
               }}
-              onMouseEnter={() => setPointed(i)}
+              onMouseMove={() => setPointed(i)}
               className={`flex cursor-pointer items-center gap-2 truncate px-3 py-1.5 text-ui ${
                 o ? 'text-ink' : 'text-muted'
               } ${i === active ? 'bg-select' : ''}`}

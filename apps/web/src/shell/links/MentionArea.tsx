@@ -241,7 +241,7 @@ function MentionRow({
         e.preventDefault()
         onChoose()
       }}
-      onMouseEnter={onPoint}
+      onMouseMove={onPoint}
       className={`flex h-8 cursor-pointer items-center gap-2 px-3 text-ui text-ink ${
         active ? 'bg-select' : ''
       }`}

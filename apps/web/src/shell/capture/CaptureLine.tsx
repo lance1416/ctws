@@ -239,7 +239,7 @@ export function CaptureLine({
                 e.preventDefault()
                 choose(p)
               }}
-              onMouseEnter={() => setPointed(i)}
+              onMouseMove={() => setPointed(i)}
               className={`flex h-8 cursor-pointer items-center gap-2 px-3 text-ui text-ink ${
                 i === active ? 'bg-select' : ''
               }`}

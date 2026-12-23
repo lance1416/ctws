@@ -122,7 +122,8 @@ export function PickCity({
                 e.preventDefault()
                 choose(c)
               }}
-              onMouseEnter={() => setAt(i)}
+              // Not on entering: the list can open under a pointer that rests.
+              onMouseMove={() => setAt(i)}
               className={`cursor-pointer truncate px-3 py-1.5 text-ui text-ink ${
                 i === active ? 'bg-select' : ''
               }`}
