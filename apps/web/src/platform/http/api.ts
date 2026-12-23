@@ -39,14 +39,21 @@ export class OutdatedPageError extends Error {
   }
 }
 
+/** Said when a request got no answer while there is a connection, or only the proxy's. */
+export const UNREACHABLE = 'Can’t reach the server. Try again.'
+
+/** A proxy's own answer for a server that is down or does not answer it. */
+const GATEWAY = [502, 503, 504]
+
 /**
- * What to tell a person about a failure: that there is no connection, the server's sentence for
- * them, else its title, else the error's own message. Null for no error, or for something thrown that is not an Error.
+ * What to tell a person about a failure: that there is no connection or no server, the server's
+ * sentence for them, else its title, else the error's own message. Null for no error, or for
+ * something thrown that is not an Error.
  */
 export function problemText(error: unknown): string | null {
   if (!(error instanceof Error)) return null
   // A request that got no answer; its own message is the browser's: "Failed to fetch".
-  if (error instanceof TypeError && isOffline()) return OFFLINE_WHY
+  if (error instanceof TypeError) return isOffline() ? OFFLINE_WHY : UNREACHABLE
   return error instanceof ApiError ? (error.detail ?? error.message) : error.message
 }
 
@@ -145,7 +152,7 @@ async function send<E extends Endpoint>(
     const refusal = parseProblem(text)
     throw new ApiError(
       res.status,
-      refusal?.title ?? `HTTP ${res.status}`,
+      refusal?.title ?? (GATEWAY.includes(res.status) ? UNREACHABLE : `HTTP ${res.status}`),
       refusal?.detail,
       refusal?.type,
     )
