@@ -2,6 +2,7 @@ import { api, idFrom, type NoteResponse, objectType, type WorkspaceId } from '@c
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
+import { SAVE_HEADER, saveOrder } from '../../platform/http/saveOrder'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
@@ -74,6 +75,8 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
 ) => {
   const say = async (req: FastifyRequest, row: Note) =>
     (await respond(registry, app.db, currentUser(req).workspaceId, [row]))[0]!
+  const inOrder = saveOrder(app.clock)
+
   serve(app, [
     on(api.notes.list, async (req) => {
       const { workspaceId } = currentUser(req)
@@ -96,9 +99,17 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       say(req, await createNote(registry, app.db, actorOf(req), req.body)),
     ),
 
-    on(api.notes.update, async (req) =>
-      say(req, await updateNote(registry, app.db, actorOf(req), req.params.id, req.body)),
-    ),
+    on(api.notes.update, async (req) => {
+      const actor = actorOf(req)
+      const { id } = req.params
+      const note = await inOrder(
+        req.headers[SAVE_HEADER],
+        `${actor.workspaceId}/${id}`,
+        () => updateNote(registry, app.db, actor, id, req.body),
+        () => getNote(app.db, actor.workspaceId, id),
+      )
+      return say(req, note)
+    }),
 
     on(api.notes.remove, async (req) => {
       await deleteNote(app.db, actorOf(req), req.params.id)
