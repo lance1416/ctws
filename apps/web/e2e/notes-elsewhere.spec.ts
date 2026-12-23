@@ -369,3 +369,84 @@ test('a meeting’s notes begun elsewhere come into the empty box here, and stay
   const all = await page.request.get(`/api/v1/notes?anchor=meeting:${meeting}`)
   expect(((await all.json()) as { notes: unknown[] }).notes).toHaveLength(1)
 })
+
+/** The next save that `method` makes lands, and its answer, once let go, is a gateway's. */
+async function loseAnswer(page: Page, method: string) {
+  const [landed, lost] = [gate(), gate()]
+  let first = true
+  await page.route(/\/api\/v1\/notes(\/[^/]+)?$/, async (r) => {
+    if (r.request().method() !== method || !first) return r.fallback()
+    first = false
+    await r.fetch()
+    landed.open()
+    await lost.wait
+    await r.fulfill({ status: 504, body: '' })
+  })
+  return { landed: landed.wait, lose: lost.open }
+}
+const clear = async (page: Page, field: Locator) => {
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.press('Backspace')
+  await expect.poll(() => editorText(field)).toBe('')
+}
+
+/** A meeting with no notes yet, the box open. */
+async function newMeetingNotes(page: Page) {
+  const startsLocal = '2026-09-11T10:30'
+  const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
+    title: 'Weekly sync',
+    startsLocal,
+    timeZone: await accountZone(page),
+    durationMinutes: 30,
+  })
+  await page.goto(`/meetings/${meetingId}?at=${startsLocal}`)
+  await page.getByRole('button', { name: 'Write the notes' }).click()
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+  return {
+    field: page.getByRole('textbox', { name: 'Notes for this meeting' }),
+    all: async () => {
+      const res = await page.request.get(`/api/v1/notes?anchor=meeting:${meetingId}`)
+      return ((await res.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
+    },
+  }
+}
+
+for (const when of ['before', 'after'] as const)
+  test(`a meeting’s first words deleted ${when} their save’s answer is lost are deleted for good`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const { field, all } = await newMeetingNotes(page)
+    const save = await loseAnswer(page, 'POST')
+    await page.keyboard.type('Hello')
+    await save.landed
+    if (when === 'before') await clear(page, field)
+    save.lose()
+    if (when === 'after') {
+      // Found on the server, it is saved after all.
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+      await clear(page, field)
+    }
+    await expect.poll(all).toEqual([''])
+    await drawn(page)
+    expect(await editorText(field)).toBe('')
+    await page.keyboard.type('Again')
+    await expect.poll(all).toEqual(['Again'])
+  })
+
+test('a note put back to its old words after a save’s answer is lost has them on the server', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id, field } = await openAt(page, 'a note’s page', 'One')
+  const save = await loseAnswer(page, 'PATCH')
+  await page.keyboard.type('!')
+  await save.landed
+  expect(await stored(page, id)).toBe('One!')
+  save.lose()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.keyboard.press('Backspace')
+  await expect.poll(() => stored(page, id)).toBe('One')
+  expect(await editorText(field)).toBe('One')
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+})

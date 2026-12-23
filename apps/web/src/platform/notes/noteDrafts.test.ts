@@ -1252,3 +1252,51 @@ describe('a note changed elsewhere, read again here', () => {
     expect(d.state).toMatchObject({ id: A, text: { body: 'One' } })
   })
 })
+
+describe('a first save that landed, its answer lost, and the note found on reading again', () => {
+  for (const when of ['before', 'after'] as const)
+    it(`words deleted ${when} the note is found are deleted in it`, async () => {
+      const { drafts, asked, open, type, wait } = setUp()
+      const d = open(null, 'meeting@day')
+      type(d, 'Hello')
+      await asked[0]!.answer(DOWN)
+      const found = noteOf(A, 'Hello', null, 30)
+      if (when === 'after') drafts.reread(d, found)
+      drafts.write(d, { body: '' })
+      if (when === 'before') drafts.reread(d, found)
+      expect(d.state.text.body).toBe('')
+      wait(SAVE_AFTER_MS)
+      expect(asked.slice(1)).toMatchObject([{ id: A, sent: { body: '' } }])
+    })
+
+  it('is the one written in, and saved, without another', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null, 'meeting@day')
+    type(d, 'Hello')
+    await asked[0]!.answer(DOWN)
+    drafts.reread(d, noteOf(A, 'Hello', null, 30))
+    expect(savingWords(d.state)).toBe('Saved')
+    type(d, 'Hello again')
+    expect(asked.slice(1)).toMatchObject([{ id: A, sent: { body: 'Hello again' } }])
+  })
+
+  it('a note there with other words is not taken for it', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null, 'meeting@day')
+    type(d, 'Hello')
+    await asked[0]!.answer(DOWN)
+    drafts.reread(d, noteOf(A, 'Theirs', null, 30))
+    expect(d.state).toMatchObject({ id: null, text: { body: 'Hello' }, error: DOWN })
+  })
+})
+
+it('a note put back to its old words after a save of others was not answered sends them', async () => {
+  const { drafts, asked, open, type, wait } = setUp()
+  const d = open(noteOf(A, 'One'))
+  type(d, 'Two')
+  await asked[0]!.answer(DOWN)
+  drafts.reread(d, noteOf(A, 'Two', null, 30))
+  drafts.write(d, { body: 'One' })
+  wait(SAVE_AFTER_MS)
+  expect(asked.slice(1)).toMatchObject([{ id: A, sent: { body: 'One' } }])
+})

@@ -81,6 +81,8 @@ export type NoteDraft = {
   refused: NoteText | null
   /** A try to make it got no clear answer: the server may have it, so it is not sent again by itself but as the last chance. */
   maybeMade: boolean
+  /** The words of that try: a note read with them is the one it made. */
+  tried: NoteText | null
   /** Its standing notice was closed. */
   dismissed: boolean
   /** A name given elsewhere while a request was on its way. */
@@ -213,6 +215,7 @@ export class NoteDrafts {
       updatedAt: from?.updatedAt ?? '',
       refused: null,
       maybeMade: false,
+      tried: null,
       dismissed: false,
       rename: null,
       read: null,
@@ -293,18 +296,31 @@ export class NoteDrafts {
       if (!d.read || d.read.updatedAt <= note.updatedAt) d.read = note
     }
     if (sending || d.composing) return wait()
+    const theirs = { title: note.title ?? '', body: note.body }
+    if (!d.state.kept && d.tried && same(d.tried, theirs)) return this.#found(d, note, theirs)
     const kept = d.state.kept ?? BLANK
     const text = { ...d.state.text }
     // Not made here yet, it is made there: words written here are not written over it.
     if (!d.state.kept && isUnsaved(d.state)) return wait()
     const now = { ...kept }
-    const theirs = { title: note.title ?? '', body: note.body }
     if (text.title.trim() !== kept.title.trim()) wait()
     else if (theirs.title.trim() !== kept.title.trim()) text.title = now.title = theirs.title
     if (!sameBody(text, kept)) wait()
     else if (!sameBody(theirs, kept)) text.body = now.body = theirs.body
     d.updatedAt = note.updatedAt
     if (!d.state.kept || !same(now, kept)) this.#set(d, { id: note.id, text, kept: now })
+  }
+
+  /**
+   * The try with no clear answer had made it: it is this note, and what is written since, blank
+   * too, is a change to it.
+   */
+  #found(d: NoteDraft, note: Written, kept: NoteText): void {
+    d.tried = null
+    d.maybeMade = false
+    d.updatedAt = note.updatedAt
+    this.#set(d, { id: note.id, kept, error: null })
+    this.write(d, {})
   }
 
   /** An IME composes in it, or is done: what came from elsewhere meanwhile is taken then. */
@@ -410,7 +426,10 @@ export class NoteDrafts {
       const landed = this.#io.mayHaveLanded(error, offline)
       // With no id and no name to be written by, there is nothing to send again.
       const addressed = id !== null || 'patch' in host
-      if (landed && !addressed) d.maybeMade = true
+      if (landed && !addressed) {
+        d.maybeMade = true
+        d.tried = text
+      }
       const byItself = !refused && !this.#waitsForPerson(d)
       if (byItself)
         d.cancel ??= this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
@@ -428,6 +447,7 @@ export class NoteDrafts {
     // Called back, another took its place: that one's answer counts.
     if (d.gone || d.state.sending !== sending) return
     d.refused = null
+    d.tried = null
     if (note === null) {
       this.#set(d, { id: null, kept: null, sending: null, error: null })
       this.#takeMissed(d)
