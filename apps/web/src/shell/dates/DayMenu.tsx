@@ -6,6 +6,8 @@ import { nextMonday, shortDay } from '../../platform/time/dates'
 import { boxed, decision } from '../../platform/ui/formStyles'
 import { AlertIcon, ExpandIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
+import { giveBack } from '../../platform/ui/opener'
+import { usePhone } from '../../platform/ui/phone'
 import { DayGrid, monthOf } from './grids'
 import { useUnder } from '../../platform/ui/useUnder'
 
@@ -39,6 +41,7 @@ export function DayMenu({
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  const phone = usePhone()
   // What closing by a press outside does: the open menu says, as it holds what was typed.
   const leave = useRef<() => void>(() => {})
   useEffect(() => {
@@ -47,10 +50,12 @@ export function DayMenu({
       if (box.current?.contains(e.target as Node)) return
       leave.current()
       setOpen(false)
+      // The press takes the focus off the page once it is told.
+      if (phone) setTimeout(() => giveBack(trigger.current))
     }
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
+  }, [open, phone])
   const close = () => {
     setOpen(false)
     trigger.current?.focus()

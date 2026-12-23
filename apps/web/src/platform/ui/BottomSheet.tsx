@@ -1,8 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
-import { isFocusFree } from './focusFree'
-import { openerNow } from './opener'
+import { giveBack, openerNow, sheetOpenedBy } from './opener'
 import { CloseIcon } from './icons'
 import { ICON_BUTTON } from './buttonStyles'
 
@@ -40,7 +39,7 @@ export function BottomSheet({
 }) {
   const panel = useRef<HTMLDivElement>(null)
   // What had the focus as it was drawn, before the sheet takes it: the button that opened it.
-  const [opener] = useState(openerNow)
+  const [opener] = useState(() => openerNow())
   const grab = usePullToClose(panel, onClose)
   // The document's single keys stand down while it is up, as under any layer.
   useEffect(() => {
@@ -57,7 +56,10 @@ export function BottomSheet({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-scrim" />
         <Dialog.Content
-          ref={panel}
+          ref={(el) => {
+            panel.current = el
+            sheetOpenedBy(el, opener)
+          }}
           aria-describedby={undefined}
           onOpenAutoFocus={
             initialFocus &&
@@ -70,8 +72,8 @@ export function BottomSheet({
             onClosed?.()
             // Not into a field, which would bring the phone's keyboard up; and the page stays
             // where a press in the sheet took it, the button out of sight or not.
-            if (isFocusFree(null) && opener instanceof HTMLButtonElement)
-              opener.focus({ preventScroll: true })
+            const el = opener()
+            if (el instanceof HTMLButtonElement) giveBack(el)
           }}
           data-bottom-sheet
           className={`fixed inset-x-0 bottom-0 z-40 flex flex-col rounded-t-phone-sheet bg-float pb-[env(safe-area-inset-bottom)] shadow-float ${

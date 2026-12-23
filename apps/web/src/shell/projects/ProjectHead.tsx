@@ -127,7 +127,7 @@ export function MoreMenu({
   })
   return (
     <div className="relative flex shrink-0 flex-col items-end">
-      <DropdownMenu.Root>
+      <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger aria-label="More" className={ICON_BUTTON}>
           <MoreIcon size={16} aria-hidden="true" />
         </DropdownMenu.Trigger>

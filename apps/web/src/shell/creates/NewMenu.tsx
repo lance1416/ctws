@@ -3,6 +3,8 @@ import { useComposing } from '../../platform/keyboard/composition'
 import { BUTTON, KEY, KEY_ON_INK, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
+import { giveBack } from '../../platform/ui/opener'
+import { usePhone } from '../../platform/ui/phone'
 import type { Creator } from '../contract'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import type { Subject } from '../layout/subject'
@@ -45,17 +47,21 @@ export function NewMenu({
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  const phone = usePhone()
   useEffect(() => {
     if (open) input.current?.focus()
   }, [open])
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
+      if (!box.current || box.current.contains(e.target as Node)) return
+      setOpen(false)
+      // The press takes the focus off the page once it is told.
+      if (phone) setTimeout(() => giveBack(trigger.current))
     }
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
+  }, [open, phone])
 
   const { shown, hidden } = menuOrder(registry.creates, open ? recentKinds() : [], typed)
   const pick = (creator: Creator) => {

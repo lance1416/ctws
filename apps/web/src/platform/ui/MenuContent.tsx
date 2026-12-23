@@ -1,17 +1,19 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useRef, type ComponentProps } from 'react'
-import { isFocusFree } from './focusFree'
+import { buttonOf, giveBack } from './opener'
+import { usePhone } from './phone'
 
 /**
  * What a menu's button opens. The focus goes back to the button a moment after the menu closes, but
- * not from what has taken it since: the menu opened again, or what its item opened.
+ * not from what has taken it since: the menu opened again, or what its item opened. On a desk a
+ * press elsewhere leaves the focus to where it was pressed; on a phone that press only closes.
  */
 export function MenuContent({
   onCloseAutoFocus,
   onInteractOutside,
   ...rest
 }: ComponentProps<typeof DropdownMenu.Content>) {
-  // Closed by a press elsewhere, the menu leaves the focus alone by itself.
+  const phone = usePhone()
   const outside = useRef(false)
   return (
     <DropdownMenu.Content
@@ -22,8 +24,10 @@ export function MenuContent({
       }}
       onCloseAutoFocus={(e) => {
         onCloseAutoFocus?.(e)
-        if (!outside.current && !isFocusFree(null)) e.preventDefault()
+        if (!e.defaultPrevented && (phone || !outside.current))
+          giveBack(buttonOf(e.currentTarget as Element))
         outside.current = false
+        e.preventDefault()
       }}
     />
   )
