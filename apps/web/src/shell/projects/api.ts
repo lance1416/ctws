@@ -30,6 +30,7 @@ async function listProjects(archived: boolean, signal: AbortSignal): Promise<Pro
 export const projectKeys = {
   all: ['projects'] as const,
   archived: ['projects', 'archived'] as const,
+  lines: (week: string) => ['projects', 'lines', week] as const,
 }
 
 export const projectsQuery = () =>
@@ -68,6 +69,25 @@ export function createProject(body: {
 export function deleteProject(id: ProjectId): Promise<void> {
   return call(api.projects.remove, { params: { id } })
 }
+
+/** Each project's line for one week, by its Monday, under the project's id. */
+export const projectLinesQuery = (week: string) =>
+  queryOptions({
+    queryKey: projectKeys.lines(week),
+    queryFn: async ({ signal }) => {
+      const { lines } = await call(api.projects.lines, { query: { week } }, { signal })
+      return Object.fromEntries(lines.map((l) => [l.projectId, l.line])) as Partial<
+        Record<ProjectId, string>
+      >
+    },
+  })
+
+/** Says in a line how a project goes in a week; null takes it away. */
+export const setProjectLine = (
+  id: ProjectId,
+  week: string,
+  line: string | null,
+): Promise<ProjectResponse> => call(api.projects.setLine, { params: { id, week }, body: { line } })
 
 /** The quick-capture destination, found by the `isInbox` flag: the user may rename it. */
 export function inboxOf(projects: ProjectResponse[]): ProjectResponse | undefined {

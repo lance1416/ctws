@@ -1,0 +1,300 @@
+import { expect, test, type Page } from '@playwright/test'
+import { makeProject, makeTask, projectActivityAt, registerFreshUser, WEB } from './helpers'
+import { undersized } from './targets'
+
+/**
+ * What the review adds to a week: a line on how each project goes, the deadlines pushed back and
+ * the backlog nobody touched. On the server pinned at Thursday, October 22, 2026, 00:30 UTC.
+ */
+test.use({ timezoneId: 'Europe/London', viewport: { width: 1440, height: 900 } })
+
+const patch = async (page: Page, path: string, data: object) => {
+  const res = await page.request.patch(`/api/v1${path}`, { headers: WEB, data })
+  expect(res.ok(), `${path}: ${res.status()}`).toBe(true)
+}
+const lineOf = async (page: Page, week: string) => {
+  const res = await page.request.get(`/api/v1/projects/lines?week=${week}`, { headers: WEB })
+  return ((await res.json()) as { lines: { line: string }[] }).lines.map((l) => l.line)
+}
+const statusOf = async (page: Page, id: string) => {
+  const res = await page.request.get(`/api/v1/tasks/${id}`, { headers: WEB })
+  return ((await res.json()) as { status: string }).status
+}
+const lane = (page: Page, name: string) => page.locator(`[data-review-lane="${name}"]`)
+const brief = (page: Page, name: string) =>
+  page
+    .getByRole('complementary', { name: 'This week in brief' })
+    .getByRole('region', { name, exact: true })
+const LINE = 'Waiting on the landlord; quote by Friday'
+
+/** A project with work finished in the week of October 12 and in the one after. */
+async function atlas(page: Page) {
+  const pid = await makeProject(page, 'Atlas')
+  await makeTask(page, pid, 'Ship the page list', { status: 'done' })
+  projectActivityAt(pid, '2026-10-14T10:00:00Z')
+  await makeTask(page, pid, 'Write the notes', { status: 'done' })
+  return pid
+}
+
+test('a line on a project belongs to its week, and the project page has the latest', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  const pid = await atlas(page)
+  await page.goto(`/projects/${pid}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Atlas' })).toBeVisible()
+  await expect(page.locator('[data-latest-line]')).toHaveCount(0)
+
+  await page.goto('/review?week=2026-10-12')
+  const add = lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' })
+  await lane(page, 'Atlas').hover()
+  await add.click()
+  const field = lane(page, 'Atlas').getByRole('textbox', { name: 'A line on Atlas' })
+  await expect(field).toBeFocused()
+
+  // Esc lets go of what was typed.
+  await field.fill('Not this')
+  await field.press('Escape')
+  await expect(field).toHaveCount(0)
+  await expect(add).toBeFocused()
+
+  await add.press('Enter')
+  await field.fill(LINE)
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  const line = lane(page, 'Atlas').getByRole('button', { name: LINE })
+  await expect(line).toBeFocused()
+  expect(await lineOf(page, '2026-10-12')).toEqual([LINE])
+
+  // Another week has none.
+  await page.getByRole('button', { name: 'Next week' }).click()
+  await expect(lane(page, 'Atlas')).toBeVisible()
+  await expect(lane(page, 'Atlas')).not.toContainText(LINE)
+
+  await page.goto(`/projects/${pid}`)
+  const latest = page.locator('[data-latest-line]')
+  await expect(latest).toContainText(LINE)
+  await latest.getByRole('link', { name: 'Week of Oct 12' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Week of October 12')
+  await expect(line).toBeVisible()
+
+  // Emptied, it is taken away.
+  await line.click()
+  await field.fill('')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect(line).toHaveCount(0)
+  expect(await lineOf(page, '2026-10-12')).toEqual([])
+})
+
+test('a line that cannot be saved stays in its field, and says so', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await atlas(page)
+  await page.goto('/review?week=2026-10-12')
+  let refused = 0
+  await page.route('**/api/v1/projects/*/weeks/*', async (r) => {
+    await r.fulfill({ status: 503, body: '' })
+    refused++
+  })
+  await lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }).click()
+  const field = lane(page, 'Atlas').getByRole('textbox', { name: 'A line on Atlas' })
+  await field.fill(LINE)
+  await field.press('Enter')
+  const failed = lane(page, 'Atlas').getByRole('alert')
+  await expect(failed).toHaveText(/Couldn’t save\.\s*Try again/)
+  await expect(field).toHaveValue(LINE)
+  // Tried again and refused again: by the count, since the words are the same.
+  await failed.getByRole('button', { name: 'Try again' }).click()
+  await expect.poll(() => refused).toBe(2)
+  await expect(field).toBeEditable()
+  await expect(failed).toBeVisible()
+  await page.unroute('**/api/v1/projects/*/weeks/*')
+  // Left for another place on the page, it is saved, not lost.
+  await field.blur()
+  await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
+})
+
+test('a project that did not move can have a line too; offline a line is only read', async ({
+  page,
+  context,
+}) => {
+  await registerFreshUser(page, '/')
+  await atlas(page)
+  await makeProject(page, 'Thesis')
+  await page.goto('/review?week=2026-10-12')
+  const still = page.locator('[data-review-still="Thesis"]')
+  await still.getByRole('button', { name: 'Add a line on Thesis' }).click()
+  await still.getByRole('textbox', { name: 'A line on Thesis' }).fill(LINE)
+  await page.keyboard.press('Enter')
+  const line = still.getByRole('button', { name: LINE })
+  await expect(line).toBeVisible()
+  await expect(lane(page, 'Thesis')).toHaveCount(0)
+
+  await context.setOffline(true)
+  await expect(line).toHaveAttribute('aria-disabled', 'true')
+  await expect(line).toHaveAttribute('title', /^Offline\./)
+  await line.click({ force: true })
+  await expect(still.getByRole('textbox')).toHaveCount(0)
+  await context.setOffline(false)
+})
+
+test('each part of the panel waits and fails by itself', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await atlas(page)
+  let down = true
+  await page.route(/\/api\/v1\/tasks\?view=(pushed|untouched)/, (r) =>
+    down ? r.fulfill({ status: 500, body: '' }) : r.continue(),
+  )
+  await page.goto('/review?week=2026-10-12')
+  await expect(lane(page, 'Atlas')).toBeVisible()
+  for (const name of ['Pushed back', 'Untouched'])
+    await expect(brief(page, name).getByRole('alert')).toHaveText(
+      /Couldn’t load them\s*Try again/,
+      {
+        timeout: 15_000,
+      },
+    )
+  down = false
+  await brief(page, 'Pushed back').getByRole('button', { name: 'Try again' }).click()
+  await expect(brief(page, 'Pushed back').locator('[data-count]')).toHaveText('0')
+  await expect(brief(page, 'Untouched').getByRole('alert')).toBeVisible()
+})
+
+test('a deadline pushed twice in a week is one line, from the first day to the last', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Job hunt')
+  const id = await makeTask(page, pid, 'Submit the application', {
+    dueAt: '2026-10-23T12:00:00Z',
+  })
+  projectActivityAt(pid, '2026-10-01T10:00:00Z')
+  await patch(page, `/tasks/${id}`, { dueAt: '2026-10-28T12:00:00Z' })
+  await patch(page, `/tasks/${id}`, { dueAt: '2026-10-30T12:00:00Z' })
+  // The plan rolls by itself: it is not a deadline.
+  await makeTask(page, pid, 'Planned later', { scheduledOn: '2026-10-29' })
+
+  await page.goto('/review?week=2026-10-19')
+  const pushed = brief(page, 'Pushed back')
+  await expect(pushed.locator('[data-count]')).toHaveText('1')
+  await expect(pushed.getByRole('listitem')).toHaveText([/Submit the application.*Oct 23 → Oct 30/])
+  // In order, what else the week held at the end.
+  await expect(
+    page.getByRole('complementary', { name: 'This week in brief' }).getByRole('heading'),
+  ).toHaveText(['Stages moved', 'Pushed back', 'Untouched', 'Also this week'])
+  await pushed.getByRole('link', { name: 'Submit the application' }).click()
+  await expect(page).toHaveURL(/\/review/)
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(inspector).toBeVisible()
+  // The panel stays in view beside it.
+  await expect(pushed).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(inspector).toHaveCount(0)
+  await expect(pushed.getByRole('link', { name: 'Submit the application' })).toBeFocused()
+})
+
+test('Untouched: Keep and Drop take the row away; Drop can be undone', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Thesis')
+  const ids: string[] = []
+  for (let n = 1; n <= 12; n++)
+    ids.push(
+      await makeTask(page, pid, `Old idea ${String(n).padStart(2, '0')}`, { status: 'backlog' }),
+    )
+  projectActivityAt(pid, '2026-08-01T10:00:00Z')
+  await makeTask(page, pid, 'New idea', { status: 'backlog' })
+
+  await page.goto('/review?week=2026-10-19')
+  const old = brief(page, 'Untouched')
+  const count = old.locator('[data-count]')
+  const row = (title: string) => old.locator('[data-untouched]').filter({ hasText: title })
+  await expect(count).toHaveText('12')
+  await expect(old.locator('[data-untouched]')).toHaveCount(10)
+  await expect(old).not.toContainText('New idea')
+
+  // The rest open under it.
+  await old.getByRole('button', { name: '2 more' }).click()
+  await expect(old.locator('[data-untouched]')).toHaveCount(12)
+  await expect(old.getByRole('button', { name: /more$/ })).toHaveCount(0)
+
+  await row('Old idea 01').getByRole('button', { name: 'Keep Old idea 01' }).click()
+  await expect(row('Old idea 01')).toHaveCount(0)
+  await expect(count).toHaveText('11')
+  await expect(page.locator('[data-toast]')).toHaveCount(0)
+  // The next one's, so a run of them is one key.
+  await expect(old.getByRole('button', { name: 'Keep Old idea 02' })).toBeFocused()
+  expect(await statusOf(page, ids[0]!)).toBe('backlog')
+
+  await row('Old idea 02').getByRole('button', { name: 'Drop Old idea 02' }).click()
+  await expect(row('Old idea 02')).toHaveCount(0)
+  await expect(count).toHaveText('10')
+  await expect(page.locator('[data-toast]')).toContainText('Dropped Old idea 02')
+  await expect.poll(() => statusOf(page, ids[1]!)).toBe('cancelled')
+  await expect(lane(page, 'Thesis').locator('[data-review-cell="dropped"]')).toContainText(
+    'Old idea 02',
+  )
+  await page.locator('[data-toast]').getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(() => statusOf(page, ids[1]!)).toBe('backlog')
+
+  // Offline, neither is taken.
+  await page.context().setOffline(true)
+  const keep = old.getByRole('button', { name: 'Keep Old idea 03' })
+  await expect(keep).toHaveAttribute('aria-disabled', 'true')
+  await keep.click({ force: true })
+  await expect(row('Old idea 03')).toHaveCount(1)
+  await page.context().setOffline(false)
+
+  // Kept, it is not listed on the next visit.
+  await page.reload()
+  await expect(row('Old idea 03')).toBeVisible()
+  await expect(row('Old idea 01')).toHaveCount(0)
+})
+
+test('a Keep or a Drop that fails puts the row back and says so', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Thesis')
+  await makeTask(page, pid, 'Old idea', { status: 'backlog' })
+  projectActivityAt(pid, '2026-08-01T10:00:00Z')
+  await page.goto('/review')
+  const old = brief(page, 'Untouched')
+  await page.route(/\/api\/v1\/tasks\/[^?]+$/, (r) =>
+    r.request().method() === 'GET' ? r.continue() : r.fulfill({ status: 503, body: '' }),
+  )
+  for (const press of ['Keep', 'Drop']) {
+    await old.getByRole('button', { name: `${press} Old idea` }).click()
+    await expect(page.locator('[data-toast]')).toContainText('Couldn’t save')
+    await expect(old.locator('[data-untouched]')).toHaveCount(1)
+    await expect(old.locator('[data-count]')).toHaveText('1')
+  }
+})
+
+test('on a phone the line, Keep and Drop are there to press', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const pid = await atlas(page)
+  const thesis = await makeProject(page, 'Thesis')
+  for (const n of [1, 2]) await makeTask(page, thesis, `Old idea ${n}`, { status: 'backlog' })
+  const id = await makeTask(page, thesis, 'Submit the application', {
+    dueAt: '2026-10-20T12:00:00Z',
+  })
+  projectActivityAt(thesis, '2026-08-01T10:00:00Z')
+  await patch(page, `/tasks/${id}`, { dueAt: '2026-10-30T12:00:00Z' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/review?week=2026-10-19')
+  await expect(brief(page, 'Untouched').locator('[data-untouched]')).toHaveCount(2)
+  await expect(brief(page, 'Pushed back')).toContainText('Oct 20 → Oct 30')
+  // The tasks in a project's own list are left out: they are shorter than this everywhere.
+  expect((await undersized(page)).filter((t) => !t.includes('Write the notes'))).toEqual([])
+  const doc = await page.evaluate(() => document.documentElement.scrollWidth)
+  expect(doc).toBeLessThanOrEqual(390)
+
+  // No hover on a phone: Add a line is there.
+  const add = lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' })
+  await expect(add).toHaveCSS('opacity', '1')
+  await add.click()
+  const field = lane(page, 'Atlas').getByRole('textbox', { name: 'A line on Atlas' })
+  await field.fill(LINE)
+  await field.press('Enter')
+  await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
+  await page.goto(`/projects/${pid}`)
+  await expect(page.locator('[data-latest-line]')).toContainText(LINE)
+})
