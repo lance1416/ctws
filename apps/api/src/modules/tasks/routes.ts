@@ -200,7 +200,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     }),
 
     on(api.tasks.create, async (req) =>
-      toTaskResponse(await createTask(app.db, actorOf(req), req.body)),
+      toTaskResponse(await createTask(app.db, actorOf(req), req.body, calendarOf(req))),
     ),
 
     on(api.tasks.get, async (req) =>

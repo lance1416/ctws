@@ -56,6 +56,49 @@ describe('done, a repeating task comes round', () => {
     expect((await tasksOf(ctx, p)).map((t) => t.id)).toEqual([rent, nextId])
   })
 
+  it('comes round when made already done or dropped, as when marked so at once', async () => {
+    const ctx = await setup('2026-11-01T02:00:00Z')
+    const p = await createProject(ctx)
+    for (const status of ['done', 'cancelled'] as const) {
+      const made = await createTask(ctx, p, `Rent ${status}`, undefined, {
+        scheduledOn: '2026-11-01',
+        repeat: MONTHLY_1ST,
+        status,
+      })
+      const { nextId } = await read(ctx, made)
+      expect(nextId, status).toEqual(expect.any(String))
+      expect(await read(ctx, nextId), status).toMatchObject({
+        title: `Rent ${status}`,
+        status: 'todo',
+        scheduledOn: '2026-12-01',
+        nextId: null,
+      })
+      // Opened again, the next one goes, as of one marked so later.
+      await patch(ctx, made, { status: 'todo' })
+      expect((await read(ctx, made)).nextId, status).toBeNull()
+    }
+    expect((await tasksOf(ctx, p)).length).toBe(2)
+  })
+
+  it('answers the making with the next one it made', async () => {
+    const ctx = await setup('2026-11-01T02:00:00Z')
+    const projectId = await createProject(ctx)
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/tasks',
+      headers: ctx.authed,
+      payload: {
+        projectId,
+        title: 'Pay rent',
+        status: 'done',
+        scheduledOn: '2026-11-01',
+        repeat: MONTHLY_1ST,
+      },
+    })
+    expect(res.statusCode, res.body).toBe(201)
+    expect(res.json().nextId).toEqual(expect.any(String))
+  })
+
   it('counts a while after done from the day it was done', async () => {
     // Done Nov 9, three days late: the next is Nov 12.
     const ctx = await setup('2026-11-09T02:00:00Z')

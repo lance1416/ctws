@@ -114,9 +114,15 @@ async function becomeParent(tx: Tx, ctx: Actor, parent: Task): Promise<string | 
 
 /**
  * Appends a task after its last sibling. Under a parent it takes the parent's project; the
- * requested project must still be visible, as on move.
+ * requested project must still be visible, as on move. A repeating one made done or cancelled
+ * makes its next one, as if marked so at once.
  */
-export async function createTask(db: Db, ctx: Actor, input: CreateTaskBody): Promise<Task> {
+export async function createTask(
+  db: Db,
+  ctx: Actor,
+  input: CreateTaskBody,
+  cal: Calendar,
+): Promise<Task> {
   return db.transaction(async (tx) => {
     await lockTaskTree(tx, ctx.workspaceId)
     await assertProjectsVisible(tx, ctx.workspaceId, [input.projectId])
@@ -178,9 +184,11 @@ export async function createTask(db: Db, ctx: Actor, input: CreateTaskBody): Pro
     })
     if (stage)
       await taskLog(tx, ctx).append(row!.id, 'stage_changed', { from: null, to: stage.name })
+    const closed = row!.status === 'done' || row!.status === 'cancelled'
+    const next = closed ? await comeRound(tx, ctx, row!, cal) : null
     await settleAncestors(tx, ctx, row!.parentId)
     if (row!.notes) await syncMentions(tx, ctx, { type: 'task', id: row!.id }, 'notes', row!.notes)
-    return row!
+    return next ? { ...row!, nextId: next } : row!
   })
 }
 
