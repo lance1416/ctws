@@ -65,10 +65,13 @@ describe('the weekly review', () => {
 
   it('reports a task that was finished and then reopened, which Done cannot', async () => {
     // Finishing something on Tuesday is work done, even if it came back on Thursday.
-    const ctx = await setup()
+    let now = new Date('2026-10-20T09:00:00Z')
+    const ctx = await appWithUser(undefined, { clock: () => now })
+    cleanups.push(ctx.stop)
     const pid = await createProject(ctx, '改版')
     const id = await createTask(ctx, pid, '写迁移')
     await setStatus(ctx, id, 'done')
+    now = new Date('2026-10-22T09:00:00Z')
     await setStatus(ctx, id, 'todo')
 
     const body = await review(ctx)
@@ -80,6 +83,44 @@ describe('the weekly review', () => {
       headers: ctx.authed,
     })
     expect((task.json() as { status: string }).status).toBe('todo')
+  })
+
+  it('leaves out a change that was taken back at once, in every list', async () => {
+    let now = new Date('2026-10-20T09:00:00Z')
+    const ctx = await appWithUser(undefined, { clock: () => now })
+    cleanups.push(ctx.stop)
+    const pid = await createProject(ctx, 'Atlas')
+    const later = (seconds: number) => (now = new Date(now.getTime() + seconds * 1000))
+    const takenBack = async (title: string, to: string) => {
+      const id = await createTask(ctx, pid, title)
+      await setStatus(ctx, id, to)
+      later(5)
+      await setStatus(ctx, id, 'todo')
+      return id
+    }
+    await takenBack('Done, undone', 'done')
+    await takenBack('Started, undone', 'in_progress')
+    const dropped = await takenBack('Dropped, undone', 'cancelled')
+    expect((await review(ctx)).projects).toEqual([])
+
+    // Undone and then dropped again is dropped.
+    later(5)
+    await setStatus(ctx, dropped, 'cancelled')
+    expect((await review(ctx)).projects[0]!.dropped.map((t) => t.title)).toEqual([
+      'Dropped, undone',
+    ])
+
+    // Taking back the finishing of a started task does not start it over again.
+    const long = await createTask(ctx, pid, 'Started long ago')
+    now = new Date('2026-10-06T09:00:00Z')
+    await setStatus(ctx, long, 'in_progress')
+    now = new Date('2026-10-21T09:00:00Z')
+    await setStatus(ctx, long, 'done')
+    later(5)
+    await setStatus(ctx, long, 'in_progress')
+    const { projects } = await review(ctx)
+    expect(projects[0]!.finished).toEqual([])
+    expect(projects[0]!.started).toEqual([])
   })
 
   it('counts a task once per list however often it moved', async () => {
@@ -216,6 +257,10 @@ describe('the weeks under review', () => {
     await setStatus(clocked, again, 'done')
     await setStatus(clocked, again, 'todo')
     await setStatus(clocked, again, 'done')
+    // Finished and taken back at once is nothing finished.
+    const undone = await createTask(clocked, pid, 'undone')
+    await setStatus(clocked, undone, 'done')
+    await setStatus(clocked, undone, 'todo')
     now = new Date('2026-10-22T10:00:00Z')
 
     const res = await clocked.app.inject({

@@ -185,6 +185,24 @@ describe('Untouched', () => {
     })
   })
 
+  it('takes a change and its Undo for no touch at all', async () => {
+    const { ctx, at } = await setup('2026-08-01T09:00:00Z')
+    const p = await createProject(ctx, 'Atlas')
+    const undone = await backlog(ctx, p, 'Dropped, undone')
+    const back = await backlog(ctx, p, 'Dropped, brought back later')
+    at('2026-10-05T09:00:00Z')
+    await call(ctx, 'PATCH', `/tasks/${undone}`, { status: 'cancelled' })
+    await call(ctx, 'PATCH', `/tasks/${back}`, { status: 'cancelled' })
+    at('2026-10-05T09:00:05Z')
+    await call(ctx, 'PATCH', `/tasks/${undone}`, { status: 'backlog' })
+    at('2026-10-05T09:05:00Z')
+    await call(ctx, 'PATCH', `/tasks/${back}`, { status: 'backlog' })
+    expect((await call(ctx, 'GET', '/tasks?view=untouched')).json()).toMatchObject({
+      tasks: [{ id: undone }],
+      total: 1,
+    })
+  })
+
   it('lists ten, the longest untouched first, and counts the rest', async () => {
     const { ctx, at } = await setup('2026-07-01T09:00:00Z')
     const p = await createProject(ctx, 'Atlas')

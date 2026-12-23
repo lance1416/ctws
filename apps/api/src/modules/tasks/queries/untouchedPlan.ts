@@ -11,6 +11,7 @@ import { events } from '../../../shell/events'
 import { migrationReports } from '../../../shell/migration'
 import { isLeafSql, TASK_COLUMNS, taskRow } from './rows'
 import { visibleTasks } from './scope'
+import { standingEvents } from './standing'
 
 /**
  * Wrapping up a day: leaves that were open and planned for it when it ended, and that nothing was
@@ -76,8 +77,8 @@ export async function listUntouchedPlan(
         order by later.occurred_at, later.id limit 1
       ), ${isLeafSql('t')})
       and not exists (
-        select 1 from ${own('ev')}
-          and ev.occurred_at >= ${t0} and ev.occurred_at < ${t1}
+        select 1 from ${standingEvents(workspaceId, sql`ev.object_id = t.id`)} ev
+        where ev.occurred_at >= ${t0} and ev.occurred_at < ${t1}
       )
       -- Not proven: nothing logged before the upgrade, and a day it handed down to this place.
       and not (

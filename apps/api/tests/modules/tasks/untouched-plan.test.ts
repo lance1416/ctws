@@ -106,6 +106,16 @@ describe('planned and not touched, on a day that is over', () => {
     expect(await untouched(ctx, '2026-11-04')).toEqual(['Leaf then'])
   })
 
+  it('takes a change and its Undo that day for nothing done', async () => {
+    const { ctx, at, project } = await setup()
+    const id = await planned(ctx, project, 'Ticked by mistake', '2026-11-04')
+    at('2026-11-04T01:00:00Z')
+    await patch(ctx, id, { status: 'done' })
+    at('2026-11-04T01:00:05Z')
+    await patch(ctx, id, { status: 'todo' })
+    expect(await untouched(ctx, '2026-11-04')).toEqual(['Ticked by mistake'])
+  })
+
   it('ends the day at the account’s midnight', async () => {
     const { ctx, at, project } = await setup()
     const before = await planned(ctx, project, 'Moved before midnight', '2026-11-04')
