@@ -1,6 +1,7 @@
 import { idFrom, noteId, type NoteId } from '@ctws/contracts'
 import { carry, linesAt, type OwnPart, textBefore, withPart } from '@ctws/core'
 import { expect, it } from 'vitest'
+import { newUuid } from '../http/saveEditor'
 import { type NoteDraft, NoteDrafts, type NoteHost, type Send } from './noteDrafts'
 
 /**
@@ -43,12 +44,16 @@ function server(kind: Kind) {
   const iso = () => String(clock++).padStart(9, '0')
   const lasts = new Map<string, number>()
   const parts = new Map<string, OwnPart>()
+  /** The one that went last: its id is not used again. */
+  let gone: NoteId | null = null
   let note: Note | null =
     kind === 'note' ? { id: MADE, title: null, body: 'z1\nz2', updatedAt: iso() } : null
   let isWrittenOn = false
   const put = (id: NoteId, body: string) => {
-    note = kind === 'day' && body.trim() === '' ? null : { id, title: null, body, updatedAt: iso() }
-    if (!note) parts.clear()
+    const isGone = kind === 'day' && body.trim() === ''
+    if (isGone) gone = id
+    note = isGone ? null : { id, title: null, body, updatedAt: iso() }
+    if (isGone) parts.clear()
   }
   const written = ({ first, creates, body = '', how }: Asked, last: number | undefined) => {
     if (first && note) {
@@ -56,11 +61,11 @@ function server(kind: Kind) {
       const next = withPart(note.body, body, part)
       if (next === null) return
       if (part && !part.made && linesAt(note.body, part.words) < 0) isWrittenOn = true
-      parts.set(first, { words: body, made: part?.made ?? false })
       put(note.id, next)
+      if (note) parts.set(first, { words: body, made: part?.made ?? false })
     } else if (first && body.trim() !== '') {
       parts.set(first, { words: body, made: true })
-      put(first, body)
+      put(first === gone ? idFrom(noteId, newUuid()) : first, body)
     } else if (creates) throw GONE
     else if (note && !first) {
       const from = how.from ?? []
