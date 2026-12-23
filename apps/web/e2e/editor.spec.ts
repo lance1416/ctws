@@ -1310,3 +1310,26 @@ test('up and down walk every line of a note, one at a time, in and out of every 
     if (n < lines.length - 1) await page.keyboard.press('ArrowDown')
   }
 })
+
+test('<br> is a line break but on the cursor’s line, in a table’s cell too', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', {
+    title: 'Breaks',
+    body: 'first\n\none<br>two\n\n| a |\n| --- |\n| left<br>right |\n\nlast',
+  })
+  await page.goto(`/notes/${id}`)
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await expect(content).toContainText('one')
+  await expect(content).not.toContainText('<br>')
+  const line = content.locator('.cm-line').nth(2)
+  const last = content.locator('.cm-line').last()
+  const height = async (l: typeof line) => (await l.boundingBox())!.height
+  expect(await height(line)).toBeCloseTo(2 * (await height(last)), 0)
+  await expect(content.locator('td')).toHaveText('left\nright', { useInnerText: true })
+  // The cursor on the line shows what is written there.
+  await line.click()
+  await expect(line).toHaveText('one<br>two')
+  await page.keyboard.press('End')
+  await page.keyboard.type('!')
+  await expect.poll(async () => (await bodies(page.request))[0]!.split('\n')[2]).toBe('one<br>two!')
+})

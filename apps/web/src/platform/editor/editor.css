@@ -265,6 +265,8 @@
   border: 1px solid var(--color-line);
   padding: 0.375rem 0.625rem;
   text-align: start;
+  /* A `<br>` in a cell is a line's end in its words. */
+  white-space: pre-line;
 }
 
 .cm-md-table th {

@@ -103,6 +103,28 @@ describe('the live preview', () => {
     expect(drawn('cost `$5 and $6`\n\n‸').some(([, what]) => what === 'MathWidget')).toBe(false)
   })
 
+  it('breaks the line at a <br> off the line, and shows it on it', () => {
+    expect(drawn('one<br>two<BR /> three\n\n‸')).toEqual([
+      ['', 'cm-md-active'],
+      ['<br>', 'BreakWidget'],
+      ['<BR /> ', 'BreakWidget'],
+    ])
+    expect(drawn('one<br>tw‸o').some(([, what]) => what === 'BreakWidget')).toBe(false)
+    // At a line's end, and alone on one, the line breaks there already.
+    expect(drawn('one<br>\ntwo\n\n‸')).toContainEqual(['<br>', 'hidden'])
+    expect(drawn('one\n\n<br>\ntwo<br>three\n\n‸')).toEqual(
+      expect.arrayContaining([
+        ['<br>', 'hidden'],
+        ['<br>', 'BreakWidget'],
+      ]),
+    )
+    for (const text of ['`one<br>two`', 'one\\<br>two', 'one<br class="x">two', '<b>a</b>'])
+      expect(
+        drawn(`${text}\n\n‸`).some(([t, what]) => /<br/.test(t) && what !== 'cm-md-code'),
+        text,
+      ).toBe(false)
+  })
+
   it('gives a fence a head with its language until the cursor enters it', () => {
     const away = drawn('```ts\nconst a = 1\n```\n\n‸')
     expect(away).toContainEqual(['```ts', 'CodeHeadWidget'])

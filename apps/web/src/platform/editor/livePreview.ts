@@ -11,6 +11,7 @@ import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
 import {
+  BreakWidget,
   BulletWidget,
   CheckboxWidget,
   CodeHeadWidget,
@@ -35,6 +36,9 @@ import {
 const BLOCK_MATH = /^\$\$([\s\S]+?)\$\$$/
 /** `$…$` within a line, not `$$`, not a lone price. */
 const INLINE_MATH = /(?<![$\\])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\$)/g
+
+/** `<br>`, as a note is read: with attributes it is HTML like any other, and no break. */
+const BR = /<br\s*\/?>/gi
 
 const hide = Decoration.replace({})
 const mark = Decoration.mark({ class: 'cm-md-mark' })
@@ -145,6 +149,10 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
         case 'Link':
           link(state, n.node, isActive(n.from), out)
           return false
+        case 'HTMLTag':
+        case 'HTMLBlock':
+          breaks(state, n.from, n.to, isActive, out)
+          return
         case 'Task':
           return
         case 'ListMark': {
@@ -284,6 +292,35 @@ function link(state: EditorState, node: SyntaxNode, active: boolean, out: Range<
   const cursorIn = touches(state, url.from, url.to)
   if (!cursorIn && address.length - scheme > 1)
     out.push(Decoration.replace({ widget: new EllipsisWidget() }).range(url.from + scheme, url.to))
+}
+
+/**
+ * Every `<br>` from `from`, which must start with one, to `to`: the line it breaks, or nothing at
+ * a line's end, which breaks there already. Alone on its line it opens a block of HTML that runs on
+ * down to the next blank one.
+ */
+function breaks(
+  state: EditorState,
+  from: number,
+  to: number,
+  isActive: (pos: number) => boolean,
+  out: Range<Decoration>[],
+) {
+  const text = state.sliceDoc(from, to)
+  if (text.trimStart().search(BR) !== 0) return
+  for (const m of text.matchAll(BR)) {
+    const at = from + m.index
+    const end = at + m[0].length
+    if (isActive(at)) continue
+    const rest = state.sliceDoc(end, state.doc.lineAt(at).to)
+    if (rest.trim() === '') {
+      out.push(hide.range(at, end))
+      continue
+    }
+    // The space after it would start the next line.
+    const words = end + rest.length - rest.trimStart().length
+    out.push(Decoration.replace({ widget: new BreakWidget() }).range(at, words))
+  }
 }
 
 /** A fenced block: its code in mono; its fences a head with the language and Copy, until entered. */

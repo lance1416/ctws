@@ -64,6 +64,19 @@ export class BulletWidget extends WidgetType {
   }
 }
 
+/** `<br>` as the line it breaks. */
+export class BreakWidget extends WidgetType {
+  override eq() {
+    return true
+  }
+  override get lineBreaks() {
+    return 1
+  }
+  toDOM() {
+    return document.createElement('br')
+  }
+}
+
 /** `---` as the rule it is. */
 export class RuleWidget extends WidgetType {
   override eq() {
@@ -202,6 +215,7 @@ const cellWords = (source: string) =>
     .trim()
     .replace(/\[(@?[^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__|\*|_|~~|`)/g, '')
+    .replace(/\s*<br\s*\/?>\s*/gi, '\n')
 
 /** A cell: its words as they read, and where its text starts, counted from the table's start. */
 type Cell = { words: string; at: number }

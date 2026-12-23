@@ -8,7 +8,11 @@ const NoteMarkdown = lazy(() => import('./NoteMarkdown'))
 
 export function NoteBody({ source }: { source: string }) {
   return (
-    <Suspense fallback={<p className="whitespace-pre-wrap text-ink">{source}</p>}>
+    <Suspense
+      fallback={
+        <p className="whitespace-pre-wrap text-ink">{source.replace(/<br\s*\/?>\n?/gi, '\n')}</p>
+      }
+    >
       <NoteMarkdown source={source} />
     </Suspense>
   )
