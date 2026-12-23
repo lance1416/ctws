@@ -50,8 +50,9 @@ describe('saves of one editor', () => {
     expect(late.statusCode).toBe(200)
     expect(late.json()).toMatchObject({ id, body: 'One two' })
     expect(await bodyOf(ctx, id)).toBe('One two')
-    // The same number again is the same save again.
-    await patch(ctx, `/notes/${id}`, { body: 'One two three' }, `${EDITOR}:2`)
+    // The same number again is the same save again: not written over what came after it.
+    await patch(ctx, `/notes/${id}`, { body: 'One two three' }, 'editor-two-0002:1')
+    await patch(ctx, `/notes/${id}`, { body: 'One two' }, `${EDITOR}:2`)
     expect(await bodyOf(ctx, id)).toBe('One two three')
   })
 

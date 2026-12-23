@@ -5,7 +5,6 @@ import {
   instant,
   nameText,
   patchOf,
-  problem,
   titleText,
   viewQuery,
 } from './common'
@@ -48,6 +47,24 @@ const noteFields = {
   anchor: anchor.nullable(),
 }
 
+/**
+ * What a body was written from: each text the note may have had by then, told by the one change
+ * from it to the body, and by the number of the save that wrote it, null for the text last read.
+ */
+const writtenFrom = z
+  .array(
+    z
+      .object({
+        save: z.number().int().positive().nullable(),
+        at: z.number().int().nonnegative(),
+        taken: documentText,
+        put: z.number().int().nonnegative(),
+      })
+      .strict(),
+  )
+  .max(20)
+export type WrittenFrom = z.infer<typeof writtenFrom>
+
 export const createNoteBody = z
   .object({
     /**
@@ -70,6 +87,8 @@ export const updateNoteBody = patchOf({
   folderId: noteFolderId.nullable(),
   /** Pinned to the top of the list, a note on its own only (409). */
   pinned: z.boolean(),
+  /** With it, only what the body changed is changed: what others wrote since stays. */
+  from: writtenFrom,
 })
 export type UpdateNoteBody = z.infer<typeof updateNoteBody>
 
@@ -156,7 +175,9 @@ export const dayNoteParams = z.object({ day: calendarDate }).strict()
  * A day's note as written; an empty body takes the note away, so leaving one blank keeps none. A
  * page that knows of no note for the day names the one its words are to make.
  */
-export const putDayNoteBody = z.object({ body: documentText, id: noteId.optional() }).strict()
+export const putDayNoteBody = z
+  .object({ body: documentText, id: noteId.optional(), from: writtenFrom.optional() })
+  .strict()
 
 export type PutDayNoteBody = z.infer<typeof putDayNoteBody>
 
@@ -189,14 +210,3 @@ export const earlierResponse = z.object({
 
 /** Tick one item of a note's checklist, as it was read: its line, and its words to be sure. */
 export const tickItemBody = openItem.strict()
-
-/**
- * The refusal of a first write for a meeting occurrence or a day that has a note, made elsewhere:
- * it is given with that note, so the page can join its words to it and save there. Nothing was
- * written.
- */
-export const NOTE_EXISTS = 'urn:ctws:problem:note-exists'
-export const noteExistsProblem = problem.extend({
-  type: z.literal(NOTE_EXISTS),
-  note: noteResponse.pick({ id: true, title: true, body: true, updatedAt: true }),
-})

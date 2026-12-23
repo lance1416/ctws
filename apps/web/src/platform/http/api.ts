@@ -18,8 +18,6 @@ export class ApiError extends Error {
     readonly detail?: string,
     /** problem+json's `type`, for a refusal the server names: `urn:ctws:problem:…`. */
     readonly type?: string,
-    /** The refusal whole, for the members a named one has of its own. */
-    readonly problem?: unknown,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -67,8 +65,6 @@ export type CallOptions = {
   account?: string | undefined
   /** Which editor's save of a text this is, `<editor>:<n>`: a late one is not written. */
   save?: string | undefined
-  /** A save from a page that may not be there for the answer: hidden, or going. */
-  leaving?: boolean | undefined
 }
 
 /** A browser refuses keepalive bodies over 64 KiB, all those on their way together. */
@@ -123,7 +119,6 @@ async function send<E extends Endpoint>(
   if (body !== undefined) headers.set('content-type', 'application/json')
   if (options?.account) headers.set('x-ctws-account', options.account)
   if (options?.save) headers.set('x-ctws-save', options.save)
-  if (options?.leaving) headers.set('x-ctws-leaving', '1')
   const file = options?.file
   if (file) headers.set('content-type', file.type || 'application/octet-stream')
 
@@ -153,7 +148,6 @@ async function send<E extends Endpoint>(
       refusal?.title ?? `HTTP ${res.status}`,
       refusal?.detail,
       refusal?.type,
-      refusal,
     )
   }
   if (!endpoint.response) return { data: undefined as ResponseOf<E>, status: res.status }
@@ -188,7 +182,7 @@ export async function everyPage<P extends { page: PageInfo }>(
  * What a refusal says: the type, title and detail of problem+json, read loosely, since a proxy in front
  * of the API may answer with less. Null when the body is not JSON at all.
  */
-const refusalText = z.looseObject({
+const refusalText = z.object({
   type: z.string().optional(),
   title: z.string().optional(),
   detail: z.string().optional(),

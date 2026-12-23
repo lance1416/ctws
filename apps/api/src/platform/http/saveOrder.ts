@@ -1,7 +1,5 @@
 /** Which editor's save this is, and its number among that editor's: `<editor>:<n>`. */
 export const SAVE_HEADER = 'x-ctws-save'
-/** Sent by a page that may not be there for the answer, whatever that is: hidden, or going. */
-export const LEAVING_HEADER = 'x-ctws-leaving'
 const SAVE = /^([A-Za-z0-9_-]{8,64}):([1-9]\d{0,14})$/
 
 const KEPT_MS = 10 * 60_000
@@ -11,7 +9,9 @@ const KEPT = { each: 500, all: 20_000 }
 /**
  * Keeps one editor's saves of a thing in the order it made them, not the order they arrive: one
  * its page called back can still get here after the one sent in its place. A save with a lower
- * number than one already written is not written, and is answered with what is stored.
+ * number than one already written is not written, and is answered with what is stored. Nor is one
+ * with the same number: it is the same save again, its answer lost, and what was written on the
+ * thing since is not its to replace.
  *
  * Only this process knows the numbers, and not for long: the two requests are moments apart. A
  * header that is not one is not heeded.
@@ -25,7 +25,8 @@ export function saveOrder(clock: () => Date, most = KEPT) {
     header: string | string[] | undefined,
     account: string,
     thing: string,
-    write: () => Promise<T>,
+    /** Given the number of this editor's last save written, where there is one. */
+    write: (last?: number) => Promise<T>,
     stored: () => Promise<T>,
   ): Promise<T> {
     const save = typeof header === 'string' ? SAVE.exec(header) : null
@@ -35,8 +36,8 @@ export function saveOrder(clock: () => Date, most = KEPT) {
     // One at a time, so that a number counts once its write has committed and not before.
     const turn = (writing.get(key) ?? Promise.resolve()).then(async () => {
       const last = written.last(account, key)
-      if (last !== undefined && n < last) return stored()
-      const result = await write()
+      if (last !== undefined && n <= last) return stored()
+      const result = await write(last)
       written.keep(account, key, n)
       return result
     })

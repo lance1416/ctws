@@ -1417,12 +1417,10 @@ export const api = {
       method: 'POST',
       path: '/notes',
       summary:
-        'Write a note, on its own or hung on a thing: 201 for a new one, 200 for the one of ' +
-        'this id, now with these words. A meeting occurrence has one note: a create for one ' +
-        'that has a note of another id is refused with 409, writes nothing, and gives that note ' +
-        'as `note` (id, title, body, updatedAt), with the type `urn:ctws:problem:note-exists`. ' +
-        'Sent with `x-ctws-leaving` by a page that will not be there for the answer, the words ' +
-        'are added under that note instead, once, and it is answered with 200.',
+        'Write a note, on its own or hung on a thing: 201 for a new one, 200 for one that was ' +
+        'there: the one of this id, or the one a meeting occurrence has. The words are added ' +
+        'under what it says, once; sent again with the same id, they take the place of those ' +
+        'that id put there, and nothing else is changed. The answer is the note as it is then.',
       body: createNoteBody,
       ok: 201,
       existing: true,
@@ -1481,8 +1479,8 @@ export const api = {
       path: '/notes/days/:day',
       summary:
         "Write a day's note; an empty body takes it away. A page that knows of no note for the " +
-        'day sends the `id` its words are to make one under: where the day has another, it is ' +
-        'refused with 409 as a create is, and `x-ctws-leaving` adds the words under that one.',
+        'day sends the `id` its words are to make one under: where the day has one, they go in ' +
+        'it as those of a create do.',
       params: dayNoteParams,
       body: putDayNoteBody,
       ok: 200,
