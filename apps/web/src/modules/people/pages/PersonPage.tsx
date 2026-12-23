@@ -112,7 +112,7 @@ function DeskPerson({ person }: { person: PersonResponse }) {
       {/* By the page's own width, which a panel open beside it takes from: under 640 the profile is
           over the blocks. */}
       <div
-        className={`grid items-start gap-4 ${
+        className={`grid grid-cols-[minmax(0,1fr)] items-start gap-4 ${
           profiled
             ? '@min-[640px]/person:grid-cols-[17.5rem_minmax(0,1fr)] @min-[720px]/person:grid-cols-[20rem_minmax(0,1fr)] @min-[1456px]/person:grid-cols-[24rem_minmax(0,1fr)] @min-[1856px]/person:grid-cols-[28rem_minmax(0,1fr)]'
             : ''
@@ -164,65 +164,72 @@ function PersonHead({ person }: { person: PersonResponse }) {
   const projects = person.projects.flatMap((p) => every.data?.find((e) => e.id === p.id) ?? [])
   const soon = person.birthday && person.birthday.next.inDays <= SOON_DAYS ? person.birthday : null
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="flex items-start gap-4">
       <PersonPhoto person={person} />
-      {/* With no room for them beside the name, the actions go under it together. */}
-      <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
-        <h1 tabIndex={-1} title={person.name} className="truncate text-title focus:outline-none">
-          {person.name}
-        </h1>
-        <div className="flex flex-wrap items-center gap-1.5 text-ui text-muted">
-          {now.map((r) => (
-            <span
-              key={r.organisationId}
-              className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
-            >
-              {r.title && <span>{r.title}</span>}
-              <Link
-                to={orgTo(r.organisationId)}
-                className={`${TAG} bg-organisation-bg text-organisation-t hover:underline max-lg:tap`}
+      {/* With no room for them beside the whole name, the actions go under it together. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex min-w-72 flex-auto flex-col gap-1">
+          <h1 tabIndex={-1} title={person.name} className="truncate text-title focus:outline-none">
+            {person.name}
+          </h1>
+          {/* No say in how wide this is: the name has it. */}
+          <div className="flex w-0 min-w-full flex-wrap items-center gap-1.5 text-ui text-muted">
+            {now.map((r) => (
+              <span
+                key={r.organisationId}
+                className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
               >
-                <KIND_ICON.organisation size={12} aria-hidden="true" />
-                <span className="truncate">{r.organisationName}</span>
-              </Link>
-            </span>
-          ))}
-          {theirs.map((c) => (
-            <span key={c.id} className={`${TAG} bg-hover text-muted`}>
-              <span className="truncate">{c.name}</span>
-            </span>
-          ))}
-          {soon && (
-            <span className={`${TAG} bg-person-bg text-person-t`}>
-              <CakeIcon size={12} aria-hidden="true" />
-              {soon.next.inDays === 0 ? 'Birthday today' : `Birthday in ${soon.next.inDays} days`}
+                {r.title && <span>{r.title}</span>}
+                <Link
+                  to={orgTo(r.organisationId)}
+                  className={`${TAG} bg-organisation-bg text-organisation-t hover:underline max-lg:tap`}
+                >
+                  <KIND_ICON.organisation size={12} aria-hidden="true" />
+                  <span title={r.organisationName} className="truncate">
+                    {r.organisationName}
+                  </span>
+                </Link>
+              </span>
+            ))}
+            {theirs.map((c) => (
+              <span key={c.id} className={`${TAG} bg-hover text-muted`}>
+                <span title={c.name} className="truncate">
+                  {c.name}
+                </span>
+              </span>
+            ))}
+            {soon && (
+              <span className={`${TAG} bg-person-bg text-person-t`}>
+                <CakeIcon size={12} aria-hidden="true" />
+                {soon.next.inDays === 0 ? 'Birthday today' : `Birthday in ${soon.next.inDays} days`}
+              </span>
+            )}
+            <LastInTouch personId={person.id} />
+            <ReminderChip thing={{ type: 'person', id: person.id, title: person.name }} />
+          </div>
+        </div>
+        <div className="flex items-center gap-x-4">
+          {projects.length > 0 && (
+            <span className="flex items-center gap-1 text-meta text-muted">
+              In
+              {/* The one that moved last first; the rest are "+N". */}
+              {projects.slice(0, SHOWN_PROJECTS).map((p) => (
+                <Link key={p.id} to={`/projects/${p.id}`} title={p.name}>
+                  <ProjectSquare project={p} />
+                </Link>
+              ))}
+              {projects.length > SHOWN_PROJECTS && (
+                <MoreProjects person={person} more={projects.length - SHOWN_PROJECTS} />
+              )}
             </span>
           )}
-          <LastInTouch personId={person.id} />
-          <ReminderChip thing={{ type: 'person', id: person.id, title: person.name }} />
+          <LogWith />
+          <Link to={`/people/${person.id}/edit`} className={BUTTON.secondary}>
+            <EditIcon size={16} aria-hidden="true" />
+            Edit
+          </Link>
+          <RemindMore thing={{ type: 'person', id: person.id, title: person.name }} />
         </div>
-      </div>
-      <div className="flex items-center gap-x-4">
-        {projects.length > 0 && (
-          <span className="flex items-center gap-1 text-meta text-muted">
-            In
-            {/* The one that moved last first; the rest are "+N". */}
-            {projects.slice(0, SHOWN_PROJECTS).map((p) => (
-              <Link key={p.id} to={`/projects/${p.id}`} title={p.name}>
-                <ProjectSquare project={p} />
-              </Link>
-            ))}
-            {projects.length > SHOWN_PROJECTS && (
-              <MoreProjects person={person} more={projects.length - SHOWN_PROJECTS} />
-            )}
-          </span>
-        )}
-        <LogWith />
-        <Link to={`/people/${person.id}/edit`} className={BUTTON.secondary}>
-          <EditIcon size={16} aria-hidden="true" />
-          Edit
-        </Link>
-        <RemindMore thing={{ type: 'person', id: person.id, title: person.name }} />
       </div>
     </div>
   )
@@ -261,67 +268,71 @@ function Profile({ person }: { person: PersonResponse }) {
   return (
     <aside
       aria-label="Profile"
-      className="flex flex-col divide-y divide-line rounded-container border border-line bg-panel"
+      className="overflow-hidden rounded-container border border-line bg-panel"
     >
-      {person.channels.length > 0 && (
-        <Section title="Contact" icon={ContactIcon}>
-          {/* By kind, email first, as written within a kind; a long address is cut, not wrapped. */}
-          {byKind(person.channels).map((c, i) => (
-            <Fact key={`${c.kind}-${i}`} name={c.label ?? KIND_LABEL[c.kind]}>
-              <a
-                href={channelHref(c.kind, c.value)}
-                data-channel={c.kind}
-                title={c.value}
-                className={`block truncate text-ink hover:underline ${c.kind === 'phone' ? 'font-mono' : ''}`}
-              >
-                {channelLabel(
-                  c.kind,
-                  c.value,
-                  phone ? (v) => phone.formatPhone(v, region) : undefined,
-                )}
-              </a>
-            </Fact>
-          ))}
+      {/* Over the blocks, two across. Each section's own line is over it and at its left, and the
+          first ones' are out of sight. */}
+      <div className="-mt-px -ml-px flex flex-col *:border-t *:border-l *:border-line @max-[640px]/person:grid @max-[640px]/person:grid-cols-2 @max-[640px]/person:*:last:odd:col-span-2">
+        {person.channels.length > 0 && (
+          <Section title="Contact" icon={ContactIcon}>
+            {/* By kind, email first, as written within a kind; a long address is cut, not wrapped. */}
+            {byKind(person.channels).map((c, i) => (
+              <Fact key={`${c.kind}-${i}`} name={c.label ?? KIND_LABEL[c.kind]}>
+                <a
+                  href={channelHref(c.kind, c.value)}
+                  data-channel={c.kind}
+                  title={c.value}
+                  className={`block truncate text-ink hover:underline ${c.kind === 'phone' ? 'font-mono' : ''}`}
+                >
+                  {channelLabel(
+                    c.kind,
+                    c.value,
+                    phone ? (v) => phone.formatPhone(v, region) : undefined,
+                  )}
+                </a>
+              </Fact>
+            ))}
+          </Section>
+        )}
+        {person.roles.length > 0 && (
+          <Section title="Work" icon={KIND_ICON.organisation}>
+            {now.length > 0 && (
+              <Fact name="Now">
+                {now.map((r) => (
+                  <Role
+                    key={r.organisationId}
+                    role={r}
+                    when={r.from ? `Since ${monthYear(r.from)}` : null}
+                  />
+                ))}
+              </Fact>
+            )}
+            {before.length > 0 && (
+              <Fact name="Before">
+                {before.map((r) => (
+                  <Role
+                    key={`${r.organisationId}-${r.to}`}
+                    role={r}
+                    when={`${r.from ? `${monthYear(r.from)} to ` : 'To '}${monthYear(r.to!)}`}
+                  />
+                ))}
+              </Fact>
+            )}
+          </Section>
+        )}
+        <Section title="Keep in touch" icon={KeepInTouchIcon}>
+          <KeepInTouchFacts person={person} />
         </Section>
-      )}
-      {person.roles.length > 0 && (
-        <Section title="Work" icon={KIND_ICON.organisation}>
-          {now.length > 0 && (
-            <Fact name="Now">
-              {now.map((r) => (
-                <Role
-                  key={r.organisationId}
-                  role={r}
-                  when={r.from ? `Since ${monthYear(r.from)}` : null}
-                />
-              ))}
-            </Fact>
-          )}
-          {before.length > 0 && (
-            <Fact name="Before">
-              {before.map((r) => (
-                <Role
-                  key={`${r.organisationId}-${r.to}`}
-                  role={r}
-                  when={`${r.from ? `${monthYear(r.from)} to ` : 'To '}${monthYear(r.to!)}`}
-                />
-              ))}
-            </Fact>
-          )}
-        </Section>
-      )}
-      <Section title="Keep in touch" icon={KeepInTouchIcon}>
-        <KeepInTouchFacts person={person} />
-      </Section>
-      <Places person={person} />
-      {person.birthday && <Birthday birthday={person.birthday} />}
-      {person.note && (
-        <Section title="Notes" icon={KIND_ICON.note} prose>
-          <div className="text-prose">
-            <NoteBody source={person.note} />
-          </div>
-        </Section>
-      )}
+        <Places person={person} />
+        {person.birthday && <Birthday birthday={person.birthday} />}
+        {person.note && (
+          <Section title="Notes" icon={KIND_ICON.note} prose>
+            <div className="text-prose">
+              <NoteBody source={person.note} />
+            </div>
+          </Section>
+        )}
+      </div>
     </aside>
   )
 }

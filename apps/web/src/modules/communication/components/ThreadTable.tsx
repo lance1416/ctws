@@ -20,8 +20,8 @@ const NARROW = '@min-[660px]/table:hidden'
 
 const COLS = (withCol: boolean) =>
   withCol
-    ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_9rem] @min-[660px]/table:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_5.25rem_10.75rem] @min-[840px]/table:grid-cols-[14.375rem_minmax(0,1fr)_1.75rem_5.25rem_2.75rem_10.75rem]'
-    : 'grid-cols-[minmax(0,1fr)_9rem] @min-[660px]/table:grid-cols-[minmax(0,1fr)_5.25rem_10.75rem] @min-[840px]/table:grid-cols-[minmax(0,1fr)_1.75rem_5.25rem_2.75rem_10.75rem]'
+    ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_9rem] @min-[660px]/table:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_6.75rem_12rem] @min-[840px]/table:grid-cols-[14.375rem_minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12rem]'
+    : 'grid-cols-[minmax(0,1fr)_9rem] @min-[660px]/table:grid-cols-[minmax(0,1fr)_6.75rem_12rem] @min-[840px]/table:grid-cols-[minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12rem]'
 
 /** The day of a thread's last message, as a row says it. */
 export function useLastDay() {
@@ -95,7 +95,9 @@ function ThreadLine({
   const lastAt = (
     <span className="inline-flex items-center gap-1.5">
       <WayMark direction={row.direction} />
-      <span className="font-mono text-meta text-muted tabular-nums">{last(row.lastAt)}</span>
+      <span className="font-mono text-meta whitespace-nowrap text-muted tabular-nums">
+        {last(row.lastAt)}
+      </span>
     </span>
   )
   return (
@@ -109,7 +111,9 @@ function ThreadLine({
         <span className="flex min-w-0 flex-col">
           <span className="flex min-w-0 items-center gap-2 text-ui text-ink">
             {project && <ProjectSquare project={project} />}
-            <span className="truncate">{title}</span>
+            <span title={title} className="truncate">
+              {title}
+            </span>
           </span>
           <span className={`self-end ${NARROW}`}>{lastAt}</span>
         </span>

@@ -512,8 +512,9 @@ function PartyBox({
   )
 }
 
+/** The longest leaves the box its narrowest beside it, so one name is one line. */
 const CHIP =
-  'inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-control pr-1 pl-1.5 text-meta'
+  'inline-flex h-6 max-w-[calc(100%-1.875rem)] min-w-0 items-center gap-1 rounded-control pr-1 pl-1.5 text-meta'
 
 /** Me, on the row of a received email I stood on. */
 function YouChip() {

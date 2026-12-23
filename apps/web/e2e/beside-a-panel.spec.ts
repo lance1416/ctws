@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
 
 /**
@@ -63,6 +63,11 @@ const faults = (page: Page) =>
       return Infinity
     }
     if (main.scrollWidth > main.clientWidth) out.push('the page scrolls sideways')
+    // The panel lies over the page's own padding: past that, a block is under it.
+    const end = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight)
+    for (const box of main.querySelectorAll('section, aside, button'))
+      if (!box.closest('[role="dialog"]') && box.getBoundingClientRect().right > end + 1)
+        out.push(`"${words(box)}" is under the panel`)
     for (const cut of main.querySelectorAll<HTMLElement>('.truncate')) {
       if (cut.closest('[role="dialog"], .sr-only') || !cut.textContent?.trim()) continue
       if (cut.scrollWidth > cut.clientWidth && cut.clientWidth < 40 && cut.offsetParent)
@@ -88,12 +93,27 @@ const faults = (page: Page) =>
     return [...new Set(out)]
   })
 
+const SHORT = {
+  person: ['Lena', 'Fischer'],
+  organisation: 'Northwind Trading Company',
+  project: 'Job hunt',
+  role: 'Engineering manager',
+  subject: 'Onsite dates and who is in the panel',
+}
+const LONG: typeof SHORT = {
+  person: ['Professor Aleksandra', 'Konstantinopoulou-Whitfield de Vasconcelos e Albuquerque'],
+  organisation: 'Rijksinstituut voor Volksgezondheid en Milieu, Centre for Epidemiology',
+  project: 'Replication of the 2019 longitudinal cohort study with the second wave of answers',
+  role: 'Head of the longitudinal cohort studies programme',
+  subject: 'Data sharing agreement for the 2019 cohort, second draft with the changes from legal',
+}
+
 /** A person, their organisation and a project, with something in each of their blocks. */
-async function world(page: Page) {
+async function world(page: Page, names: typeof SHORT) {
   await registerFreshUser(page)
-  const project = await makeProject(page, 'Job hunt')
+  const project = await makeProject(page, names.project)
   const northwind = await apiPost(page, '/organisations', {
-    name: 'Northwind Trading Company',
+    name: names.organisation,
     type: 'Company',
     city: 'London, United Kingdom',
     website: 'https://northwind.example/careers',
@@ -104,26 +124,26 @@ async function world(page: Page) {
   })
   const { circles } = (await res.json()) as { circles: { id: string }[] }
   const lena = await apiPost(page, '/people', {
-    givenName: 'Lena',
-    familyName: 'Fischer',
+    givenName: names.person[0]!,
+    familyName: names.person[1]!,
     channels: [{ kind: 'email', value: 'lena.fischer@northwind.example' }],
     circleIds: [circles[0]!.id],
     projectIds: [project],
   })
   const roles = await page.request.put(`/api/v1/people/${lena.id}/roles`, {
     headers: WEB,
-    data: { roles: [{ organisationId: northwind.id, title: 'Engineering manager' }] },
+    data: { roles: [{ organisationId: northwind.id, title: names.role }] },
   })
   expect(roles.ok(), await roles.text()).toBe(true)
-  for (const [i, subject] of ['Onsite dates and who is in the panel', 'Portfolio review'].entries())
+  for (const [i, subject] of [names.subject, 'Portfolio review'].entries())
     await apiPost(page, '/communication', {
       direction: i ? 'received' : 'sent',
       channel: 'email',
       subject,
       body: 'Could we move to Wednesday?',
-      occurredAt: '2026-10-05T10:00:00Z',
+      occurredAt: '2020-12-11T10:00:00Z',
       projectId: project,
-      ...(i ? {} : { awaitingReply: true, followUpOn: '2026-10-12' }),
+      ...(i ? {} : { awaitingReply: true, followUpOn: '2020-12-18' }),
       parties: [{ type: 'person', id: lena.id, role: i ? 'from' : 'to' }],
     })
   return {
@@ -133,23 +153,147 @@ async function world(page: Page) {
   }
 }
 
-for (const which of ['person', 'organisation', 'project'] as const)
-  test(`the page of a ${which} with Log a message open beside it, 1100 to 1600`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1600, height: 900 })
-    const at = await world(page)
-    await page.goto(at[which])
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    for (const open of [false, true]) {
-      if (open) {
-        await page.locator('body').press('n')
-        await page.keyboard.press('x')
-        await expect(page.getByRole('dialog', { name: 'Log a message' })).toBeVisible()
+for (const [length, names] of [
+  ['', SHORT],
+  [' with a long name', LONG],
+] as const)
+  for (const which of ['person', 'organisation', 'project'] as const)
+    test(`the page of a ${which}${length} with Log a message open beside it, 1100 to 1600`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      const at = await world(page, names)
+      await page.goto(at[which])
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      for (const open of [false, true]) {
+        if (open) {
+          await page.locator('body').press('n')
+          await page.keyboard.press('x')
+          await expect(page.getByRole('dialog', { name: 'Log a message' })).toBeVisible()
+        }
+        for (const width of [1600, 1520, 1440, 1360, 1280, 1200, 1100]) {
+          await page.setViewportSize({ width, height: 900 })
+          await expect.poll(() => faults(page), `${which} at ${width}`).toEqual([])
+        }
       }
-      for (const width of [1600, 1520, 1440, 1360, 1280, 1200, 1100]) {
-        await page.setViewportSize({ width, height: 900 })
-        await expect.poll(() => faults(page), `${which} at ${width}`).toEqual([])
-      }
-    }
-  })
+    })
+
+const open = async (page: Page, at: string, width: number) => {
+  await page.setViewportSize({ width, height: 900 })
+  await page.goto(at)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.locator('body').press('n')
+  await page.keyboard.press('x')
+  await expect(page.getByRole('dialog', { name: 'Log a message' })).toBeVisible()
+}
+
+test('what a page of 538, 698 and 858 beside the panel looks like', async ({ page }) => {
+  const at = await world(page, SHORT)
+  const main = page.getByRole('main')
+  const box = async (l: Locator) => {
+    const b = (await l.boundingBox())!
+    return { ...b, right: b.x + b.width, bottom: b.y + b.height }
+  }
+  const name = main.getByRole('heading', { level: 1 })
+  const edit = main.getByRole('link', { name: 'Edit', exact: true })
+  const table = main.getByRole('region', { name: 'Communication', exact: true })
+  const row = table.getByRole('listitem').filter({ hasText: SHORT.subject })
+  const title = row.getByText(SHORT.subject)
+  const state = row.getByText(/^Follow up was/).filter({ visible: true })
+  const last = row.getByText('Dec 11, 2020').filter({ visible: true })
+
+  // 538: the profile over the blocks, two across; the state a column; the actions under the name.
+  await open(page, at.person, 1280)
+  const contact = main.getByRole('region', { name: 'Contact' })
+  const work = main.getByRole('region', { name: 'Work' })
+  expect((await box(contact)).y).toBe((await box(work)).y)
+  expect((await box(contact)).bottom).toBeLessThan((await box(table)).y)
+  expect((await box(last)).y).toBeGreaterThan((await box(title)).y)
+  expect((await box(state)).x).toBeGreaterThan((await box(title)).right)
+  expect((await box(state)).y).toBeLessThan((await box(last)).y)
+  expect((await box(edit)).y).toBeGreaterThan((await box(name)).bottom)
+
+  // 698: the profile at the left; the state on the second line, at its end.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect.poll(async () => (await box(contact)).right < (await box(table)).x).toBe(true)
+  expect((await box(contact)).width).toBeCloseTo(279, 0)
+  expect((await box(state)).y).toBeGreaterThan((await box(title)).y + 12)
+  expect((await box(row)).right - (await box(state)).right).toBeLessThan(30)
+
+  // Wide, the day and its year are one line in their own column.
+  await page.setViewportSize({ width: 1840, height: 900 })
+  await expect.poll(async () => (await box(last)).x > (await box(title)).right).toBe(true)
+  expect((await box(last)).height).toBeLessThan(24)
+
+  // So they are on Communication, where the state is whole too.
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/communication')
+    const thread = main.locator('[data-thread]').filter({ hasText: SHORT.subject }).first()
+    const day = thread.getByText('Dec 11, 2020').filter({ visible: true })
+    expect((await box(day)).height).toBeLessThan(24)
+    const chip = thread.getByText(/^Follow up was/).filter({ visible: true })
+    expect((await box(chip)).right).toBeLessThanOrEqual((await box(thread)).right - 12)
+  }
+
+  // An organisation's profile and a project's blocks go by the same widths.
+  await open(page, at.organisation, 1280)
+  // The actions are in line with the name.
+  const log = main.getByRole('button', { name: /^Log a message N/ })
+  expect((await box(log)).y).toBeGreaterThan((await box(name)).bottom)
+  expect((await box(log)).x).toBe((await box(name)).x)
+  const about = main.getByRole('region', { name: 'About' })
+  const people = main.getByRole('region', { name: 'People' })
+  expect((await box(about)).y).toBe((await box(people)).y)
+  await open(page, at.project, 1280)
+  const awaiting = main.getByRole('region', { name: 'Awaiting reply' })
+  const theirs = main.getByRole('region', { name: 'People' })
+  await expect(theirs).toBeVisible()
+  expect((await box(awaiting)).x).toBe((await box(theirs)).x)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect.poll(async () => (await box(awaiting)).y === (await box(theirs)).y).toBe(true)
+})
+
+test('a name that is cut has the actions under it and is whole in its title', async ({ page }) => {
+  const at = await world(page, LONG)
+  const main = page.getByRole('main')
+  const name = main.getByRole('heading', { level: 1 })
+  const whole = {
+    person: LONG.person.join(' '),
+    organisation: LONG.organisation,
+    project: LONG.project,
+  }
+  for (const which of ['person', 'organisation', 'project'] as const) {
+    await open(page, at[which], 1600)
+    await expect(name).toHaveAttribute('title', whole[which])
+    const action = main.getByRole('button', { name: 'More', exact: true })
+    const [n, a] = [(await name.boundingBox())!, (await action.boundingBox())!]
+    expect(a.y, which).toBeGreaterThan(n.y + n.height)
+  }
+  // On the project: the person in People and the subject awaiting a reply.
+  await expect(main.getByTitle(whole.person)).toBeVisible()
+  await expect(main.getByTitle(LONG.subject)).toBeVisible()
+  // In People the name has the row to its end, until the row's ✕ is shown.
+  const theirs = main.getByRole('region', { name: 'People' }).getByRole('listitem')
+  const off = theirs.getByRole('button', { name: /^Remove/ })
+  const [end, person] = [theirs, theirs.getByTitle(whole.person)]
+  const room = async () => {
+    const [r, n] = [(await end.boundingBox())!, (await person.boundingBox())!]
+    return r.x + r.width - n.x - n.width
+  }
+  expect(await room()).toBeLessThanOrEqual(16)
+  await theirs.hover()
+  await expect(off).toHaveCSS('opacity', '1')
+  const [n, x] = [(await person.boundingBox())!, (await off.boundingBox())!]
+  expect(x.x).toBeGreaterThanOrEqual(n.x + n.width)
+  await page.goto(at.person)
+  await expect(main.getByRole('link').getByTitle(LONG.subject)).toBeVisible()
+  await expect(main.getByTitle(LONG.organisation)).toBeVisible()
+  await page.goto(at.organisation)
+  await expect(main.getByTitle(whole.person)).toBeVisible()
+
+  // And in To, with room left beside it to type: one line.
+  await open(page, at.organisation, 1280)
+  const to = page.getByRole('combobox', { name: 'To' }).locator('..')
+  expect((await to.boundingBox())!.height).toBeLessThanOrEqual(36)
+})

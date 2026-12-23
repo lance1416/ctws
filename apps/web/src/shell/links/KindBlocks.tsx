@@ -264,7 +264,9 @@ function KindBlock({
           }
         >
           {/* The row's hover takes in its ✕, so the ✕ reads as the row's. */}
-          <div className={`group flex min-w-0 items-center ${join ? 'pr-1.5 hover:bg-hover' : ''}`}>
+          <div
+            className={`group flex min-w-0 items-center ${join ? `${GIVES_ROOM} hover:bg-hover` : ''}`}
+          >
             {/* With its ✕, the row takes the hover whole; the link adds none of its own. */}
             <ThingRow
               row={t}
@@ -314,7 +316,9 @@ function KindBlock({
             )
           }
         >
-          <div className="group flex min-w-0 items-center pr-1.5 hover:bg-hover">
+          <div
+            className={`group flex min-w-0 items-center hover:bg-hover ${item.origin === 'manual' ? GIVES_ROOM : ''}`}
+          >
             {Linked ? (
               <OpensBeside
                 thing={{ type: item.type, id: item.id }}
@@ -403,6 +407,9 @@ function KindBlock({
   )
 }
 
+/** A row whose ✕ lies over its end: the title has the room until the ✕ is shown. */
+const GIVES_ROOM = 'relative lg:focus-within:pr-7 lg:hover:pr-7 lg:[@media(hover:none)]:pr-7'
+
 /** A row's way off the block, shown on hover: unlink it, or take it off the project. */
 function TakeOff({
   label,
@@ -422,7 +429,7 @@ function TakeOff({
       onClick={onClick}
       aria-label={label}
       title={title}
-      className={`${ICON_BUTTON} opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-lg:hidden [@media(hover:none)]:opacity-100`}
+      className={`${ICON_BUTTON} absolute right-1.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-lg:hidden [@media(hover:none)]:opacity-100`}
     >
       <CloseIcon size={14} aria-hidden="true" />
     </button>
@@ -447,6 +454,9 @@ function ThingRow({
 }) {
   // A kind with no word to lead with (reading) gives its title the room.
   const lead = row.initials || row.mark || row.lead !== undefined
+  const end =
+    row.trail ??
+    (row.fact && <span className="min-w-0 truncate text-meta text-muted">{row.fact}</span>)
   return (
     <OpensBeside
       thing={{ type: kind, id: row.id, ...(atOf(row.to) ? { at: atOf(row.to)! } : {}) }}
@@ -454,7 +464,13 @@ function ThingRow({
       act={act}
       data-linked={row.id}
       className={`grid min-h-9 min-w-0 flex-1 items-center max-lg:min-h-11 gap-x-3 px-3 text-ui text-ink ${hover ? 'hover:bg-hover' : ''} ${
-        lead ? 'grid-cols-[auto_minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto]'
+        lead
+          ? end
+            ? 'grid-cols-[auto_minmax(0,1fr)_auto]'
+            : 'grid-cols-[auto_minmax(0,1fr)]'
+          : end
+            ? 'grid-cols-[minmax(0,1fr)_auto]'
+            : 'grid-cols-[minmax(0,1fr)]'
       }`}
     >
       {row.initials ? (
@@ -463,21 +479,26 @@ function ThingRow({
         <span className="flex text-muted">{row.mark}</span>
       ) : (
         lead && (
-          // As wide as "Nov 21 10:00", so the titles after a weekday and after a date line up.
-          <span className="flex min-w-[12ch] items-center gap-2.5 font-mono text-meta whitespace-nowrap text-muted">
-            {row.lead ?? ''}
+          <span className="flex items-center gap-2.5 font-mono text-meta whitespace-nowrap text-muted">
+            {/* As wide as "Nov 21 10:00", so the titles after a weekday and after a date line up;
+                before an avatar, as "Nov 21". */}
+            <span className={row.withInitials ? 'min-w-[6ch]' : 'min-w-[12ch]'}>
+              {row.lead ?? ''}
+            </span>
             {row.withInitials && <Avatar initials={row.withInitials} />}
           </span>
         )
       )}
       {/* On a phone, a row's two steps. */}
       <span className="flex min-w-0 flex-col py-1.5">
-        <span className="truncate max-lg:text-row">{row.title}</span>
+        <span title={row.title} className="truncate max-lg:text-row">
+          {row.title}
+        </span>
         {row.sub && (
           <span className="truncate text-meta text-muted max-lg:text-row-sub">{row.sub}</span>
         )}
       </span>
-      {row.trail ?? <span className="min-w-0 truncate text-meta text-muted">{row.fact ?? ''}</span>}
+      {end}
     </OpensBeside>
   )
 }

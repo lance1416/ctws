@@ -54,7 +54,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
       <OrganisationHead organisation={o} />
       {/* By the page's own width, as a person's is. */}
       <div
-        className={`grid items-start gap-4 ${profiled ? 'lg:@min-[640px]/organisation:grid-cols-[17.5rem_minmax(0,1fr)]' : ''}`}
+        className={`grid grid-cols-[minmax(0,1fr)] items-start gap-4 ${profiled ? 'lg:@min-[640px]/organisation:grid-cols-[17.5rem_minmax(0,1fr)]' : ''}`}
       >
         {profiled && <Profile organisation={o} />}
         {/* On the page's ground, as a person's is: a timeline is no block. */}
@@ -75,46 +75,53 @@ function OrganisationHead({ organisation: o }: { organisation: OrganisationRespo
   const openNew = useContext(NewContext)
   const log = useRegistry().creates.find((c) => c.kind === 'communication')
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:flex-nowrap lg:items-start">
       <OrganisationMark name={o.name} size={56} />
       {/* On a phone the name takes the rest of its line and wraps; the buttons go under, on the
-          left; so they do on a desk with no room beside it. */}
-      <div className="flex min-w-0 flex-1 flex-col gap-1 lg:basis-72 max-lg:basis-[calc(100%-5rem)]">
-        <h1
-          tabIndex={-1}
-          className="truncate text-title focus:outline-none max-lg:overflow-visible max-lg:whitespace-normal"
-        >
-          {o.name}
-        </h1>
-        <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-          {o.type && (
-            <span className={TAG}>
-              <TypeIcon size={12} aria-hidden="true" />
-              <span className="truncate">{o.type}</span>
-            </span>
-          )}
-          {o.city && (
-            <span className={TAG}>
-              <PlacesIcon size={12} aria-hidden="true" />
-              <span className="truncate">{o.city}</span>
-            </span>
-          )}
-          <ReminderChip thing={{ type: 'organisation', id: o.id, title: o.name }} />
+          left. On a desk with no room beside the whole name they go under it, in line with it. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2 max-lg:contents">
+        <div className="flex flex-col gap-1 max-lg:min-w-0 max-lg:flex-1 max-lg:basis-[calc(100%-5rem)] lg:min-w-72 lg:flex-auto">
+          <h1
+            title={o.name}
+            tabIndex={-1}
+            className="truncate text-title focus:outline-none max-lg:overflow-visible max-lg:whitespace-normal"
+          >
+            {o.name}
+          </h1>
+          <div className="flex flex-wrap items-center gap-1.5 empty:hidden lg:w-0 lg:min-w-full">
+            {o.type && (
+              <span className={TAG}>
+                <TypeIcon size={12} aria-hidden="true" />
+                <span title={o.type} className="truncate">
+                  {o.type}
+                </span>
+              </span>
+            )}
+            {o.city && (
+              <span className={TAG}>
+                <PlacesIcon size={12} aria-hidden="true" />
+                <span title={o.city} className="truncate">
+                  {o.city}
+                </span>
+              </span>
+            )}
+            <ReminderChip thing={{ type: 'organisation', id: o.id, title: o.name }} />
+          </div>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {log && (
-          <button type="button" onClick={() => openNew(log)} className={BUTTON.secondary}>
-            <KIND_ICON.communication size={16} aria-hidden="true" />
-            Log a message
-            <kbd className={`${KEY} max-lg:hidden`}>{keyLabel('N X')}</kbd>
-          </button>
-        )}
-        <Link to={`/organisations/${o.id}/edit`} className={BUTTON.secondary}>
-          <EditIcon size={16} aria-hidden="true" />
-          Edit
-        </Link>
-        <RemindMore thing={{ type: 'organisation', id: o.id, title: o.name }} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {log && (
+            <button type="button" onClick={() => openNew(log)} className={BUTTON.secondary}>
+              <KIND_ICON.communication size={16} aria-hidden="true" />
+              Log a message
+              <kbd className={`${KEY} max-lg:hidden`}>{keyLabel('N X')}</kbd>
+            </button>
+          )}
+          <Link to={`/organisations/${o.id}/edit`} className={BUTTON.secondary}>
+            <EditIcon size={16} aria-hidden="true" />
+            Edit
+          </Link>
+          <RemindMore thing={{ type: 'organisation', id: o.id, title: o.name }} />
+        </div>
       </div>
     </div>
   )
@@ -126,7 +133,8 @@ function Profile({ organisation: o }: { organisation: OrganisationResponse }) {
   return (
     <aside
       aria-label="Profile"
-      className="flex flex-col gap-5 rounded-container border border-line bg-panel p-4"
+      // Over the blocks, two across.
+      className="flex flex-col gap-5 rounded-container border border-line bg-panel p-4 lg:@max-[640px]/organisation:grid lg:@max-[640px]/organisation:grid-cols-2 lg:@max-[640px]/organisation:*:last:odd:col-span-2"
     >
       {(o.website || o.city) && (
         <Section title="About" icon={KIND_ICON.organisation}>
@@ -198,7 +206,7 @@ function Section({
   children: ReactNode
 }) {
   return (
-    <section aria-label={title} className="flex flex-col gap-2.5">
+    <section aria-label={title} className="flex min-w-0 flex-col gap-2.5">
       <h2 className="flex items-center gap-2 text-ui font-medium text-ink">
         <Icon size={16} aria-hidden="true" className="text-muted" />
         {title}
@@ -249,8 +257,14 @@ function Holder({
       <Link to={to} className="flex min-w-0 items-center gap-2.5 hover:underline max-lg:min-h-11">
         <Avatar initials={holder.initials} photo={holder.avatarId} />
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-ui text-ink">{holder.name}</span>
-          {holder.title && <span className="truncate text-meta text-muted">{holder.title}</span>}
+          <span title={holder.name} className="truncate text-ui text-ink">
+            {holder.name}
+          </span>
+          {holder.title && (
+            <span title={holder.title} className="truncate text-meta text-muted">
+              {holder.title}
+            </span>
+          )}
         </span>
       </Link>
     </li>
