@@ -216,6 +216,8 @@ test('on: Ctrl F is the note’s find and Ctrl K search, not vim’s paging', as
   await vimOn(page)
   await openNote(page, 'A ledger.\n\nThe ledger.')
   await page.locator('[data-markdown-editor] .cm-line').first().click()
+  // Its keys are fetched on first use; until then a Mac's Ctrl K is the editor's own.
+  await expect(mode(page)).toContainText('NORMAL')
   await page.keyboard.press('ControlOrMeta+f')
   await expect(page.getByRole('search', { name: 'Find in this note' })).toBeVisible()
   await page.keyboard.press('Escape')
