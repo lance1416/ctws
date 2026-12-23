@@ -147,6 +147,23 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     })
 
+    test('saved, the answer lost: words added elsewhere since come in, and are not removed', async ({
+      page,
+    }) => {
+      const { id, field, list } = await openAt(page, place, 'One')
+      const save = await loseAnswer(page, 'PATCH')
+      await page.keyboard.type(' two')
+      await save.landed
+      save.lose()
+      // Its own words are read back: it is saved after all.
+      await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+      await expect(page.getByRole('alert')).toHaveCount(0)
+      await change(page, id, { body: 'One two three' })
+      await comeBackAndRead(page, list)
+      await expect.poll(() => editorText(field)).toBe('One two three')
+      expect(await stored(page, id)).toBe('One two three')
+    })
+
     test('typed and taken back before it was saved, what came meanwhile is taken', async ({
       page,
     }) => {
@@ -384,6 +401,10 @@ async function loseAnswer(page: Page, method: string) {
   })
   return { landed: landed.wait, lose: lost.open }
 }
+const everyNote = async (page: Page) => {
+  const res = await page.request.get('/api/v1/notes')
+  return ((await res.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
+}
 const clear = async (page: Page, field: Locator) => {
   await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.press('Backspace')
@@ -404,6 +425,13 @@ async function newMeetingNotes(page: Page) {
   await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
   return {
     field: page.getByRole('textbox', { name: 'Notes for this meeting' }),
+    list: /\/api\/v1\/notes\?anchor=/,
+    /** The same notes begun in another tab. */
+    begin: (body: string) =>
+      apiPost(page, '/notes', {
+        body,
+        anchor: { type: 'meeting', id: meetingId, occurrenceId: startsLocal },
+      }),
     all: async () => {
       const res = await page.request.get(`/api/v1/notes?anchor=meeting:${meetingId}`)
       return ((await res.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
@@ -466,9 +494,7 @@ for (const how of ['more is written', 'Retry is pressed'] as const)
     else await page.getByRole('button', { name: 'Retry' }).click()
     await expect(page).toHaveURL(/\/notes\/[0-9a-f-]{36}$/)
     await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-    const res = await page.request.get('/api/v1/notes')
-    const { notes } = (await res.json()) as { notes: { body: string }[] }
-    expect(notes.map((n) => n.body)).toEqual([how === 'more is written' ? 'Hello world' : 'Hello'])
+    expect(await everyNote(page)).toEqual([how === 'more is written' ? 'Hello world' : 'Hello'])
   })
 
 test('a meeting’s words written on before the note is found go into the one note', async ({
@@ -486,4 +512,178 @@ test('a meeting’s words written on before the note is found go into the one no
   await page.keyboard.type(' and more')
   await expect.poll(all).toEqual(['Hello and more'])
   expect(await editorText(field)).toBe('Hello and more')
+})
+
+test('a new note whose answer is lost is sent again by itself, and is one note', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await page.clock.install()
+  await page.goto('/notes/new')
+  await page.getByRole('textbox', { name: 'Note', exact: true }).click()
+  const save = await loseAnswer(page, 'POST')
+  await page.keyboard.type('Hello')
+  await save.landed
+  save.lose()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.clock.fastForward(16_000)
+  await expect(page).toHaveURL(/\/notes\/[0-9a-f-]{36}$/)
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  expect(await everyNote(page)).toEqual(['Hello'])
+})
+
+test('a new note whose answer is lost, emptied and left, keeps none of its words', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await page.goto('/notes/new')
+  const field = page.getByRole('textbox', { name: 'Note', exact: true })
+  await field.click()
+  const save = await loseAnswer(page, 'POST')
+  await page.keyboard.type('Hello')
+  await save.landed
+  save.lose()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await clear(page, field)
+  await page.getByRole('link', { name: 'Today', exact: true }).first().click()
+  await expect.poll(() => everyNote(page)).toEqual([''])
+})
+
+test('a note deleted elsewhere keeps the words not yet saved here in sight', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id, field, list } = await openAt(page, 'a note’s page', 'One')
+  expect((await page.request.delete(`/api/v1/notes/${id}`, { headers: WEB })).ok()).toBe(true)
+  await page.keyboard.type(' two')
+  await expect(page.getByRole('alert')).toContainText('Note not found')
+  await comeBackAndRead(page, list)
+  await drawn(page)
+  expect(await editorText(field)).toBe('One two')
+  await expect(field).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  // Put back as they were, there is nothing to keep.
+  for (let i = 0; i < ' two'.length; i++) await page.keyboard.press('Backspace')
+  await expect(page.locator('[data-deleted-notice]')).toBeVisible()
+})
+
+test('lines added above elsewhere leave the text here where it was on the screen', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const lines = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}.`)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { body: lines.join('\n\n') })
+  await page.goto(`/notes/${id}`)
+  const field = page.getByRole('textbox', { name: 'Note', exact: true })
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeVisible()
+  const main = page.getByRole('main')
+  const line = page.locator('[data-markdown-editor] .cm-line').filter({ hasText: 'Line 70.' })
+  const top = async () => (await line.boundingBox())!.y
+  const addAbove = async (words: string) => {
+    lines.unshift(...Array.from({ length: 5 }, () => words))
+    await change(page, id, { body: lines.join('\n\n') })
+    // Only the lines near the window are drawn, so the page's own height tells that they are in.
+    const tall = await main.evaluate((el) => el.scrollHeight)
+    await comeBackAndRead(page, /\/api\/v1\/notes(\?limit=\d+)?$/)
+    await expect.poll(() => main.evaluate((el) => el.scrollHeight)).toBeGreaterThan(tall + 50)
+  }
+  await main.evaluate((el) => el.scrollTo(0, el.scrollHeight / 2))
+  await line.click()
+  let was = await top()
+  await addAbove('Added.')
+  await expect.poll(async () => Math.abs((await top()) - was)).toBeLessThanOrEqual(1)
+  // The caret out of sight, or nowhere: the text at the top of the window stays.
+  await field.blur()
+  await main.evaluate((el) => el.scrollBy(0, 300))
+  await drawn(page)
+  was = await top()
+  await addAbove('Added too.')
+  await expect.poll(async () => Math.abs((await top()) - was)).toBeLessThanOrEqual(1)
+})
+
+test('a name changed elsewhere leaves the caret in its word', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id, list } = await openAt(page, 'a note’s page', 'One')
+  const title = page.getByRole('textbox', { name: 'Title' })
+  await title.click()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await change(page, id, { title: 'Prep for Friday' })
+  await comeBackAndRead(page, list)
+  await expect(title).toHaveValue('Prep for Friday')
+  await page.keyboard.type('re')
+  await expect(title).toHaveValue('Prerep for Friday')
+})
+
+test('two tabs begin one meeting’s notes: one note, with the words of both', async ({
+  page,
+  context,
+}) => {
+  await registerFreshUser(page)
+  const first = await newMeetingNotes(page)
+  const other = await context.newPage()
+  await other.goto(page.url())
+  await other.getByRole('button', { name: 'Write the notes' }).click()
+  await expect(other.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+  const theirs = other.getByRole('textbox', { name: 'Notes for this meeting' })
+  // Both have the box open before either has written.
+  await page.keyboard.type('From one')
+  await expect.poll(first.all).toEqual(['From one'])
+  const refused = other.waitForResponse((r) => r.request().method() === 'POST')
+  await other.keyboard.type('From two')
+  expect((await refused).status()).toBe(409)
+  await expect.poll(() => editorText(theirs)).toBe('From one\n\nFrom two')
+  // Undo takes back the words of this tab, never those of the other.
+  await other.keyboard.type(', and on')
+  await expect.poll(first.all).toEqual(['From one\n\nFrom two, and on'])
+  await expect(other.getByText('Saved', { exact: true })).toBeVisible()
+  for (let i = 0; i < 5; i++) await other.keyboard.press('ControlOrMeta+z')
+  await expect.poll(async () => (await first.all())[0]).toMatch(/^From one\n*$/)
+  await comeBackAndRead(page, first.list)
+  await expect.poll(async () => (await editorText(first.field)).trim()).toBe('From one')
+})
+
+for (const read of ['not read here', 'read here'] as const)
+  test(`a meeting’s notes begun here and elsewhere, ${read}: theirs, then the words here`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const { field, all, begin, list } = await newMeetingNotes(page)
+    const theirs = 'Agenda\nBudget'
+    if (read === 'not read here') await begin(theirs)
+    await page.keyboard.type('Mine')
+    if (read === 'read here') {
+      await begin(theirs)
+      await comeBackAndRead(page, list)
+    }
+    await expect.poll(() => editorText(field)).toBe(`${theirs}\n\nMine`)
+    await page.keyboard.type(', and more')
+    await expect.poll(all).toEqual([`${theirs}\n\nMine, and more`])
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
+    expect(await editorText(field)).toBe(`${theirs}\n\nMine, and more`)
+  })
+
+test('a meeting’s words whose first save was lost join the note begun elsewhere one time', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await page.clock.install()
+  const { field, all, begin } = await newMeetingNotes(page)
+  let tries = 0
+  // Neither the first nor the refusal comes back.
+  await page.route(/\/api\/v1\/notes$/, async (r) => {
+    if (r.request().method() !== 'POST' || ++tries > 2) return r.fallback()
+    if (tries === 2) await r.fetch()
+    await r.fulfill({ status: 504, body: '' })
+  })
+  await page.keyboard.type('Mine')
+  await page.clock.runFor(1_000)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await begin('Theirs')
+  await page.clock.fastForward(16_000)
+  await expect.poll(() => tries).toBe(2)
+  await expect(async () => {
+    await page.clock.fastForward(16_000)
+    expect(await all()).toEqual(['Theirs\n\nMine'])
+  }).toPass()
+  expect(await editorText(field)).toBe('Theirs\n\nMine')
 })

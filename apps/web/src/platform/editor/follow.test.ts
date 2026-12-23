@@ -13,6 +13,10 @@ describe('a cursor in a text that changed elsewhere', () => {
     expect(after('Call\nAsk| Sakura', 'Ask Sakura')).toBe('Ask| Sakura')
   })
 
+  it('goes with its text when another is put ahead of it, though both begin alike', () => {
+    expect(after('# Plan|\nB', '# Plan\nA\n\n# Plan\nB')).toBe('# Plan\nA\n\n# Plan|\nB')
+  })
+
   it('stays when the text changed on both sides of it', () => {
     expect(after('One\nAsk| Sakura\nPack', 'Zero\nOne\nAsk Sakura\nPack twice')).toBe(
       'Zero\nOne\nAsk| Sakura\nPack twice',

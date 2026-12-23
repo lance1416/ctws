@@ -1,4 +1,10 @@
-import { api, type MeResponse, type NoteId, type ObjectType } from '@ctws/contracts'
+import {
+  api,
+  type MeResponse,
+  noteExistsProblem,
+  type NoteId,
+  type ObjectType,
+} from '@ctws/contracts'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createContext,
@@ -57,6 +63,9 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
           }),
         isRefusal: (e) =>
           e instanceof OutdatedPageError || (e instanceof ApiError && !retryOnce(0, e)),
+        isMissing: (e) => e instanceof ApiError && e.status === 404,
+        madeElsewhere: (e) =>
+          (e instanceof ApiError && noteExistsProblem.safeParse(e.problem).data?.note) || null,
         outlives,
         isOffline: () => navigator.onLine === false,
         // A refusal by the server did nothing. A gateway that gave up waiting, a line that dropped

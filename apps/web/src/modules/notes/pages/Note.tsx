@@ -10,6 +10,7 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
+import { NEW_NOTE } from '../../../platform/notes/noteDrafts'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { DangerAction, DangerZone } from '../../../platform/ui/DangerZone'
 import { KIND_ICON } from '../../../platform/ui/icons'
@@ -17,7 +18,7 @@ import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
-import { useNoteDrafts } from '../../../shell/notes'
+import { useNoteDrafts, useUnsavedNote } from '../../../shell/notes'
 import { useRegistry } from '../../../shell/registry'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { deleteNote, noteKeys, notesQuery } from '../api'
@@ -51,7 +52,12 @@ export function Note() {
   }
   const seatNow = useRef(seat.n)
   seatNow.current = seat.n
-  const note = fresh ? undefined : notes.data?.find((n) => n.id === idFrom(noteId, id))
+  const found = fresh ? undefined : notes.data?.find((n) => n.id === idFrom(noteId, id))
+  // Deleted elsewhere with words written here not yet saved: it stays as it was, and they with it.
+  const lastFound = useRef(found)
+  if (found) lastFound.current = found
+  const unsaved = useUnsavedNote(fresh ? null : idFrom(noteId, id), NEW_NOTE)
+  const note = found ?? (unsaved && lastFound.current?.id === id ? lastFound.current : undefined)
   const [search] = useSearchParams()
   const from = fresh ? notes.data?.find((n) => n.id === search.get('from')) : undefined
   const folderId = (search.get('folder') ?? from?.folderId ?? null) as NoteFolderId | null
@@ -104,9 +110,9 @@ export function Note() {
           )
         }
         below={
-          note && (
+          found && (
             <DangerZone>
-              <DeleteNote note={note} onDeleted={() => navigate(`/${NOTES_ID}`)} />
+              <DeleteNote note={found} onDeleted={() => navigate(`/${NOTES_ID}`)} />
             </DangerZone>
           )
         }

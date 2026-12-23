@@ -21,9 +21,11 @@ function likeness(a: string, b: string): number {
 
 /**
  * Where a place in a text is once the text has changed elsewhere: in the same word of the same line,
- * wherever that line is now. A changed line is known by what is left of it.
+ * wherever that line is now. A changed line is known by what is left of it. Text all put in ahead
+ * of the old moves it whole, though the two begin alike.
  */
 export function follow(was: string, now: string, at: number): number {
+  if (now.endsWith(`\n${was}`)) return at + now.length - was.length
   const before = was.split('\n')
   const after = now.split('\n')
   const line = was.slice(0, at).split('\n').length - 1

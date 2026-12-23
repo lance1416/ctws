@@ -707,8 +707,11 @@ for (const when of ['before', 'after'] as const)
     await expect.poll(() => noteOf(page, DAY)).toMatchObject({ body: 'Hello' })
     if (when === 'before') await clear()
     lost.open()
-    await expect(note.getByRole('alert')).toBeVisible()
-    if (when === 'after') await clear()
+    if (when === 'after') {
+      // Read back on the server, it is saved after all.
+      await expect(note.getByText('Saved', { exact: true })).toBeVisible()
+      await clear()
+    }
     // Sent again by itself, at the latest after the pause a failed save has.
     await expect.poll(() => noteOf(page, DAY), { timeout: 20_000 }).toBeNull()
     await expect(note.getByRole('alert')).toHaveCount(0)

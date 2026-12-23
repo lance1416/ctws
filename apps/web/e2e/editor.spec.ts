@@ -929,13 +929,17 @@ test('words written offline are saved when the connection is back', async ({ pag
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
 })
 
-test('a new note whose answer is lost is sent again only as the page goes', async ({ page }) => {
+test('a new note whose answer is lost goes again by itself from any page, and is one note', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   let tries = 0
+  let down = true
   // The server makes it, and the gateway before it gives up waiting.
   await page.route(/\/api\/v1\/notes$/, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback()
     tries++
+    if (!down) return route.fallback()
     await route.fetch()
     await route.fulfill({ status: 504, body: 'Gateway Timeout' })
   })
@@ -943,26 +947,26 @@ test('a new note whose answer is lost is sent again only as the page goes', asyn
   await page.goto('/notes/new')
   await page.locator('[data-markdown-editor] .cm-content').click()
   await page.keyboard.type('One')
-  const retry = page.getByRole('main').getByRole('button', { name: 'Retry' })
-  await expect(retry).toBeVisible()
-  await page.clock.fastForward(60_000)
-  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(page.getByRole('main').getByRole('button', { name: 'Retry' })).toBeVisible()
   await navLink(page, 'Today').click()
   await expect(foot(page).getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect.poll(() => tries).toBe(2)
+  // Each try is some seconds after the last has failed.
+  const goesAgain = () => {
+    const before = tries
+    return expect(async () => {
+      await page.clock.fastForward(16_000)
+      expect(tries).toBeGreaterThan(before)
+    }).toPass()
+  }
+  await goesAgain()
+  down = false
+  await goesAgain()
+  await expect(foot(page)).toHaveCount(0)
+  const sent = tries
   await page.clock.fastForward(60_000)
-  // It will not go by itself, so its notice does not either.
-  await expect(foot(page).getByRole('button', { name: 'Retry' })).toBeVisible()
-  await hideTab(page)
-  expect(tries).toBe(1)
+  expect(tries).toBe(sent)
   expect(await bodies(page.request)).toEqual(['One'])
-  // The page goes, and its words with it: sent one last time, twice made is better than lost.
-  // Straight to the server: a page that is gone has no routes.
-  await page.unrouteAll()
-  await page.reload()
-  await expect.poll(() => bodies(page.request)).toEqual(['One', 'One'])
-  // A third would have been sent by now.
-  await new Promise((r) => setTimeout(r, SAVED_AFTER))
-  expect(await bodies(page.request)).toEqual(['One', 'One'])
 })
 
 /** The page asks who is signed in, as it does when its tab is come back to. */
@@ -1401,7 +1405,12 @@ test('a note deleted elsewhere says so, with no Retry that could not work', asyn
   await content.click()
   expect((await page.request.delete(`/api/v1/notes/${id}`, { headers: WEB })).ok()).toBe(true)
   await page.keyboard.type('Too late')
-  // The page is the deleted note's by then: the foot of the window says what became of the words.
+  const main = page.getByRole('main')
+  await expect(main.getByRole('alert')).toContainText('Note not found')
+  await expect(content).toHaveText('Too late')
+  await expect(main.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  // Left, the foot of the window says what became of the words.
+  await navLink(page, 'Today').click()
   await expect(foot(page)).toContainText('Note not found')
   await expect(foot(page).getByRole('button', { name: 'Retry' })).toHaveCount(0)
   await foot(page).getByRole('button', { name: 'Close' }).click()
