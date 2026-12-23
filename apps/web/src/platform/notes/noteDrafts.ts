@@ -534,12 +534,20 @@ export class NoteDrafts {
 
   /**
    * A note that is not saved, that no editor shows and that will not be sent again by itself: it
-   * is said until it is saved, tried again or dismissed.
+   * is said until it is saved, tried again or dismissed. One that is too long is said while it is
+   * written too: its editor's own words are at an end of the text, which may be far off.
    */
   standing(): NoteDraft | null {
     if (this.#paused) return null
     for (const d of this.#drafts)
-      if (!d.open && !d.dismissed && d.state.error && !d.state.sending && !d.cancel) return d
+      if (
+        !d.dismissed &&
+        d.state.error &&
+        (d.open
+          ? d.state.error instanceof TooLongError && overBy(d.state) > 0
+          : !d.state.sending && !d.cancel)
+      )
+        return d
     return null
   }
 
@@ -621,9 +629,18 @@ export class NoteDrafts {
     return [...this.#drafts].some((d) => isUnsaved(d.state))
   }
 
-  /** Whether something written is too long to be sent: only on this page, it goes with it. */
-  hasTooLong(): boolean {
-    return [...this.#drafts].some((d) => overBy(d.state) > 0)
+  /**
+   * Whether something written would go with the page: too long, its save failed, or no connection
+   * to send it by. Not a save that waits or is on its way, which outlives the page. Nor the words
+   * of a deleted note whose notice was closed: no page has them any more.
+   */
+  wouldLose(): boolean {
+    const isOffline = this.#io.isOffline()
+    return [...this.#drafts].some((d) => {
+      const { error } = d.state
+      if (!isUnsaved(d.state) || (d.dismissed && !d.open && this.#io.isMissing(error))) return false
+      return isOffline || Boolean(error) || overBy(d.state) > 0
+    })
   }
 
   /** The note was deleted: there is nothing left to save it to. */

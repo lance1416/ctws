@@ -115,6 +115,7 @@ export function KeyboardRow() {
     <div
       role="toolbar"
       aria-label="Formatting"
+      data-keyboard-row
       // On the keyboard's bar; with no keyboard (a hardware one), above the tab bar (BottomBar).
       style={
         foot !== null

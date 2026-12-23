@@ -11,8 +11,8 @@ const ACTION_MS = 5000
 const CLEAR_PX = 12
 
 /**
- * On a phone, how far up the line stands when something rises over the tab bar: the keyboard, or
- * a bottom sheet. Null while neither is up, and on a computer: the stylesheet places it then.
+ * On a phone, how far up the line stands when something rises over the tab bar: the keyboard, the
+ * editor's row over it, or a bottom sheet. Null while neither is up, and on a computer: the stylesheet places it then.
  */
 function useRaisedFoot(): number | null {
   const [bottom, setBottom] = useState<number | null>(null)
@@ -25,7 +25,9 @@ function useRaisedFoot(): number | null {
       const sheets = [...document.querySelectorAll<HTMLElement>('[data-bottom-sheet]')]
       const sheetTop = Math.min(...sheets.map((s) => s.getBoundingClientRect().top))
       const sheet = sheets.length > 0 ? window.innerHeight - sheetTop : 0
-      const over = Math.max(keyboard, sheet)
+      const row = document.querySelector('[data-keyboard-row]')
+      const rowed = row ? window.innerHeight - row.getBoundingClientRect().top : 0
+      const over = Math.max(keyboard, rowed, sheet)
       setBottom(over > 0 ? over + CLEAR_PX : null)
     }
     measure()
