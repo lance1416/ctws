@@ -31,6 +31,8 @@ type Asked = {
   id: string | null
   sent: { title?: string | null; body?: string }
   keepalive: boolean
+  /** Which editor sent it, and its number there. */
+  save: string | undefined
   /** Called back by the page before it was answered. */
   isAborted: () => boolean
   /** Lets the server answer: with the note, or with a failure. */
@@ -48,13 +50,15 @@ function setUp() {
   const line = { off: false, most: Infinity }
   let tick = 1
   const kept = new Map<string, NoteResponse>()
-  const ask = (id: typeof A | null, sent: Asked['sent'], { keepalive, signal, account }: Send) =>
+  const ask = (id: typeof A | null, sent: Asked['sent'], how: Send) =>
     new Promise<NoteResponse>((resolve, reject) => {
+      const { keepalive, signal, account, save } = how
       asked.push({
         id,
         sent,
         keepalive,
         account,
+        save,
         isAborted: () => signal.aborted,
         answer: async (failure) => {
           if (failure) reject(failure)
@@ -908,5 +912,79 @@ describe('deleting and signing out', () => {
     drafts.signedIn('mira')
     expect(asked).toHaveLength(1)
     expect(drafts.find(A, NEW_NOTE)).toBeNull()
+  })
+})
+
+describe('what each save says of itself, for the server to keep them in order', () => {
+  const parts = (save: string | undefined) => {
+    const [, editor, n] = /^([0-9a-f]{24}):(\d+)$/.exec(save ?? '') ?? []
+    return { editor, n: Number(n) }
+  }
+
+  it('is its editor and a number that rises with every send, a retry’s too', async () => {
+    const { asked, wait, open, type } = setUp()
+    const d = open(noteOf(B, ''))
+    type(d, 'One')
+    await asked[0]!.answer(DOWN)
+    wait(RETRY_AFTER_MS)
+    await asked[1]!.answer()
+    type(d, 'One two')
+    const saves = asked.map((a) => parts(a.save))
+    expect(new Set(saves.map((s) => s.editor)).size).toBe(1)
+    expect(saves.map((s) => s.n)).toEqual([1, 2, 3])
+  })
+
+  it('names another editor for another draft, and for the same note opened afresh', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const first = open(noteOf(B, ''))
+    type(first, 'One')
+    type(open(noteOf(C, '')), 'Two')
+    await asked[0]!.answer()
+    drafts.closed(first)
+    type(open(noteOf(B, 'One')), 'One more')
+    expect(new Set(asked.map((a) => parts(a.save).editor)).size).toBe(3)
+  })
+
+  it('goes on rising from the request that made the note to the changes after it', async () => {
+    const { asked, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    await asked[0]!.answer()
+    type(d, 'One two')
+    expect(asked.map((a) => [a.id, parts(a.save).n])).toEqual([
+      [null, 1],
+      [A, 2],
+    ])
+    expect(parts(asked[1]!.save).editor).toBe(parts(asked[0]!.save).editor)
+  })
+
+  it('a request called back and answered all the same is not taken for saved', async () => {
+    const { drafts, asked, saved, open, type } = setUp()
+    const d = open(noteOf(A, 'base'))
+    type(d, 'One')
+    drafts.write(d, { body: 'One two' })
+    drafts.leave(true)
+    await asked[0]!.answer()
+    expect([d.state.kept?.body, savingWords(d.state), saved]).toEqual(['base', 'Saving…', []])
+    await asked[1]!.answer()
+    expect([d.state.kept?.body, savingWords(d.state), saved]).toEqual([
+      'One two',
+      'Saved',
+      ['One two'],
+    ])
+  })
+
+  it('carries what every request called back before it had changed', () => {
+    const { drafts, asked, open, wait } = setUp()
+    const d = open(noteOf(A, 'base'))
+    drafts.write(d, { title: 'Named' })
+    wait(SAVE_AFTER_MS)
+    drafts.write(d, { title: '' })
+    drafts.leave(true)
+    // The page stayed after all, and more was written before any answer.
+    drafts.write(d, { body: 'base and more' })
+    drafts.leave(true)
+    // The server may have the name from the first, and write nothing of the second.
+    expect(asked.at(-1)!.sent).toEqual({ title: null, body: 'base and more' })
   })
 })
