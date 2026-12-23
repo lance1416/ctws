@@ -1,4 +1,5 @@
 import type { NoteResponse } from '@ctws/contracts'
+import { textChange } from '@ctws/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMeeting } from '../../helpers/builders'
 import { setupWith, type Harness } from '../../helpers/harness'
@@ -19,7 +20,7 @@ const MINE = '6f1c1a52-58a4-4a53-9d2e-0b7c4f3a9e10'
 const THEIRS = '7a2d3b63-69b5-4b64-8e3f-1c8d5a4b0f21'
 const THIRD = '8b3e4c74-70c6-4c75-9f40-2d9e6b5c1032'
 
-type Sent = { id?: string; body: string }
+type Sent = { id?: string; body: string; from?: object[] }
 type How = { save?: string }
 
 const headers = (ctx: Harness, { save }: How) => ({
@@ -28,6 +29,26 @@ const headers = (ctx: Harness, { save }: How) => ({
 })
 
 type Answer = { statusCode: number; body: string; json: () => unknown }
+
+/**
+ * A page as the web writes its first words: one editor for an id, its number one more each time,
+ * and what it sent before told as having had no answer.
+ */
+function pages() {
+  const sent = new Map<string, string[]>()
+  return (id: string, body: string): [Sent, How] => {
+    const before = sent.get(id) ?? []
+    sent.set(id, [...before, body])
+    const from = [
+      { save: null, ...textChange('', body) },
+      ...before.map((text, n) => ({ save: n + 1, ...textChange(text, body) })),
+    ]
+    return [
+      { id, body, ...(before.length > 0 && { from }) },
+      { save: `editor-${id.slice(0, 8)}:${before.length + 1}` },
+    ]
+  }
+}
 
 /** A place with one note: how a page writes there first, and reads what is there. */
 type Place = {
@@ -88,7 +109,8 @@ describe.each(PLACES)('a first write of $name that has a note', (place) => {
   async function setup(theirs = 'Theirs') {
     const ctx = await setupWith(cleanups)
     const at = await place.make(ctx)
-    const made = await at.first({ id: THEIRS, body: theirs })
+    const page = pages()
+    const made = await at.first(...page(THEIRS, theirs))
     expect(made.statusCode, made.body).toBeLessThan(300)
     const bodies = async () => (await at.notes()).map((n) => n.body)
     const patch = async (body: string) => {
@@ -102,7 +124,7 @@ describe.each(PLACES)('a first write of $name that has a note', (place) => {
       expect(res.statusCode, res.body).toBe(200)
     }
     const join = async (body: string, id = MINE) => {
-      const res = await at.first({ id, body })
+      const res = await at.first(...page(id, body))
       expect(res.statusCode, res.body).toBe(200)
       return res
     }
@@ -153,12 +175,13 @@ describe.each(PLACES)('a first write of $name that has a note', (place) => {
     expect(await bodies()).toEqual(['Theirs'])
   })
 
-  it('adds later words under, where those it added have been written over', async () => {
+  it('puts in only what it wrote since, where those it added have been written over', async () => {
     const { join, patch, bodies } = await setup()
     await join('Mine')
     await patch('Rewritten')
     await join('Mine and more')
-    expect(await bodies()).toEqual(['Rewritten\n\nMine and more'])
+    // As for any later save: the words another wrote over do not come back.
+    expect(await bodies()).toEqual(['Rewritten and more'])
   })
 
   it('adds nothing that is already its end, nor blank words', async () => {
@@ -201,11 +224,13 @@ describe.each(PLACES)('a first write of $name that has a note', (place) => {
 describe('the first words of a day', () => {
   async function setup() {
     const ctx = await setupWith(cleanups)
-    const put = async (payload: Sent) => {
+    const page = pages()
+    const put = async ({ id, body }: Sent) => {
+      const [payload, how] = id ? page(id, body) : [{ body }, {}]
       const res = await ctx.app.inject({
         method: 'PUT',
         url: `/api/v1/notes/days/${DAY}`,
-        headers: ctx.authed,
+        headers: headers(ctx, how),
         payload,
       })
       return { status: res.statusCode, note: res.json<{ note: NoteResponse | null }>().note }
