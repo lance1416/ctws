@@ -1,5 +1,6 @@
 import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import { SAVE_HEADER, saveOrder } from '../../platform/http/saveOrder'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../auth/authenticated'
 import type { ProjectColumns } from '../module'
@@ -14,6 +15,8 @@ export const projectRoutes: FastifyPluginAsyncZod<{
   columns: ProjectColumns
   graves: ProjectGraves
 }> = async (app, { columns, graves }) => {
+  const inOrder = saveOrder(app.clock)
+
   serve(app, [
     on(api.projects.list, async (req) => {
       const { rows, page } = await listProjects(
@@ -66,13 +69,22 @@ export const projectRoutes: FastifyPluginAsyncZod<{
 
     on(api.projects.setLine, async (req) => {
       const ctx = actorOf(req)
-      await app.db.transaction(async (tx) => {
-        await getProjectRow(tx, ctx.workspaceId, req.params.id, columns)
-        await setLine(tx, ctx, req.params.id, req.params.week, req.body.line)
-      })
+      const { id, week } = req.params
+      // A save that a later one has passed is not written: either way the answer is what is stored.
+      await inOrder(
+        req.headers[SAVE_HEADER],
+        ctx.workspaceId,
+        `${ctx.workspaceId}/${id}/${week}`,
+        () =>
+          app.db.transaction(async (tx) => {
+            await getProjectRow(tx, ctx.workspaceId, id, columns)
+            await setLine(tx, ctx, id, week, req.body.line)
+          }),
+        async () => {},
+      )
       return toProjectResponse(
-        await getProjectRow(app.db, ctx.workspaceId, req.params.id, columns),
-        await listStages(app.db, ctx.workspaceId, req.params.id),
+        await getProjectRow(app.db, ctx.workspaceId, id, columns),
+        await listStages(app.db, ctx.workspaceId, id),
       )
     }),
 

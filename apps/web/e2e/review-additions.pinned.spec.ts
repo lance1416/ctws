@@ -285,6 +285,33 @@ for (const [how, go] of Object.entries(LEAVINGS))
       .toEqual(['One two'])
   })
 
+for (const [how, go] of Object.entries(LEAVINGS))
+  test(`a first save that arrives after the page is ${how} does not replace the last words`, async ({
+    page,
+    context,
+  }) => {
+    await writing(page, 'One')
+    // The first is held on the way, and delivered when the last words are stored.
+    let held: { url: string; headers: Record<string, string>; data: string } | undefined
+    await context.route('**/api/v1/projects/*/weeks/*', async (r) => {
+      if (held) return r.continue()
+      const asked = r.request()
+      held = { url: asked.url(), headers: asked.headers(), data: asked.postData()! }
+    })
+    await fieldOf(page).press('Enter')
+    await expect.poll(() => held?.data).toBe('{"line":"One"}')
+    await page.keyboard.type(' two')
+    await go(page)
+    const stored = async () => {
+      const res = await context.request.get(`/api/v1/projects/lines?week=${WEEK}`, { headers: WEB })
+      return ((await res.json()) as { lines: { line: string }[] }).lines.map((l) => l.line)
+    }
+    await expect.poll(stored).toEqual(['One two'])
+    const late = await context.request.put(held!.url, { headers: held!.headers, data: held!.data })
+    expect(late.status()).toBe(200)
+    expect(await stored()).toEqual(['One two'])
+  })
+
 test('a line saved while another is on its way shows at once', async ({ page }) => {
   await registerFreshUser(page, '/')
   await atlas(page)

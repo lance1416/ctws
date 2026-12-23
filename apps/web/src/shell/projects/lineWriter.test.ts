@@ -5,12 +5,14 @@ import { LineWriter } from './lineWriter'
 function setUp(line: string | null = null) {
   const server = { line }
   const sent: (string | null)[] = []
+  const saves: string[] = []
   const waiting: ((lands: boolean) => void)[] = []
   const retries: (() => void)[] = []
   const host = {
     line: () => server.line,
-    send: (next: string | null, signal: AbortSignal) => {
+    send: (next: string | null, signal: AbortSignal, save: string) => {
       sent.push(next)
+      saves.push(save)
       return new Promise<void>((done, fail) => {
         signal.addEventListener('abort', () => fail(new Error('aborted')))
         waiting.push((lands) => {
@@ -30,7 +32,7 @@ function setUp(line: string | null = null) {
     await new Promise((done) => setTimeout(done))
   }
   const write = (words: string) => writer.write(words)
-  return { writer, server, sent, retries, hide, answer, write }
+  return { writer, server, sent, saves, retries, hide, answer, write }
 }
 
 describe('a line’s writer', () => {
@@ -121,5 +123,24 @@ describe('a line’s writer', () => {
     t.write('One two')
     t.writer.leave()
     expect(t.sent).toEqual(['One', 'One two'])
+  })
+
+  it('numbers its saves as they are made, the one as the page goes too', async () => {
+    const t = setUp()
+    t.write('One')
+    t.writer.save()
+    t.write('One two')
+    t.writer.leave()
+    await t.answer(false)
+    await t.answer(true)
+    await t.answer(true)
+    expect(t.sent).toEqual(['One', 'One two', 'One two'])
+    const [editors, numbers] = [0, 1].map((i) => t.saves.map((s) => s.split(':')[i]!))
+    expect(new Set(editors).size).toBe(1)
+    expect(numbers).toEqual(['1', '2', '3'])
+    const other = setUp()
+    other.write('One')
+    other.writer.save()
+    expect(other.saves[0]!.split(':')[0]).not.toBe(editors![0])
   })
 })

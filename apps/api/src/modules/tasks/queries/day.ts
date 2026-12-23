@@ -109,7 +109,8 @@ export async function listDay(
     const task = { id: last.task_id, title: last.title, at: last.at }
     const where = { projectId: last.project_id, projectName: last.project_name }
     const statuses = changes.filter((c) => c.type === 'status_changed')
-    const statusAcross = across(statuses)
+    // Being made so is not a move made that day.
+    const statusAcross = across(statuses.filter((c) => c.from_value !== null))
     // Finished or dropped is the day's last status change, whatever the day began with.
     const left = statuses.at(-1)
     const stage = across(changes.filter((c) => c.type === 'stage_changed'))

@@ -1,46 +1,29 @@
 import type { WorkspaceId } from '@ctws/contracts'
 import { sql, type SQL } from 'drizzle-orm'
 import { scoped } from '../../../platform/db/scope'
-import { events } from '../../../shell/events'
+import { events, standing } from '../../../shell/events'
 
-/** A change reversed this soon was taken back, by the Undo offered with it or at once by hand. */
-const TAKEN_BACK_WITHIN = '1 minute'
+/** A task made already done or dropped took that status then, from none. */
+const MADE_CLOSED = sql`ev.type = 'created'
+  and ev.payload -> 'to' ->> 'status' in ('done', 'cancelled')`
 
 /**
- * The task log as it stands: a change and the taking back of it are not in it, as if neither had
- * happened. Of a run of changes each reversing the one before, an odd one is left, the last.
- * A table in itself, to be read as `events` is; `only` narrows it, to whole tasks at a time.
+ * The task log as it stands (see `standing`), where making a task done or dropped is a status
+ * change too. `only` narrows it, to whole tasks at a time.
  */
-export const standingEvents = (workspaceId: WorkspaceId, only: SQL = sql`true`): SQL => sql`(
-  select * from (
-    select runs.*,
-      count(*) over (partition by object_id, type, run) as run_length,
-      row_number() over (
-        partition by object_id, type, run order by occurred_at desc, id desc
-      ) as from_run_end
-    from (
-      select steps.*,
-        count(*) filter (where not reverses) over (
-          partition by object_id, type order by occurred_at, id
-        ) as run
-      from (
-        select ev.*,
-          coalesce(
-            ev.type in ('status_changed', 'scheduled_changed', 'due_changed', 'stage_changed', 'moved')
-              and ev.payload -> 'from' = lag(ev.payload -> 'to') over same
-              and ev.payload -> 'to' = lag(ev.payload -> 'from') over same
-              and ev.occurred_at - lag(ev.occurred_at) over same
-                <= ${TAKEN_BACK_WITHIN}::interval,
-            false
-          ) as reverses
-        from events ev
-        where ${scoped(events, workspaceId, 'ev')} and ev.object_type = 'task' and ${only}
-        window same as (partition by ev.object_id, ev.type order by ev.occurred_at, ev.id)
-      ) steps
-    ) runs
-  ) counted
-  where run_length % 2 = 1 and from_run_end = 1
-)`
+export const standingEvents = (workspaceId: WorkspaceId, only: SQL = sql`true`): SQL =>
+  standing(
+    sql`
+      select ev.id, ev.workspace_id, ev.object_type, ev.object_id, ev.occurred_at,
+        case when ${MADE_CLOSED} then 'status_changed' else ev.type end as type,
+        case when ${MADE_CLOSED}
+          then jsonb_build_object('from', null, 'to', ev.payload -> 'to' -> 'status')
+          else ev.payload
+        end as payload
+      from events ev
+      where ${scoped(events, workspaceId, 'ev')} and ev.object_type = 'task' and ${only}`,
+    sql`ev.type in ('status_changed', 'scheduled_changed', 'due_changed', 'stage_changed', 'moved')`,
+  )
 
 /**
  * The status changes as the log stands, each saying whether it is the task's last of its period;
