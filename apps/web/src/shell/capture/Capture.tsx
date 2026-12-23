@@ -6,7 +6,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BUTTON, KEY, KEY_ON_INK, LINK } from '../../platform/ui/buttonStyles'
 import { useOnline } from '../../platform/http/online'
@@ -23,6 +23,7 @@ import {
 } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { MenuContent } from '../../platform/ui/MenuContent'
+import { useUndo } from '../../platform/ui/undo'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import type { CaptureTarget } from '../contract'
 import { KIND_TEXT } from '../../platform/ui/kinds'
@@ -135,6 +136,14 @@ export function Capture() {
     return () => window.removeEventListener(OPEN, onOpen)
   }, [])
 
+  // The box says how a line went; closed before it was known, the foot of the window does.
+  const foot = useUndo()
+  const navigate = useNavigate()
+  const sayNotAdded = () =>
+    foot.tell('Couldn’t add that. It is still in Capture.', {
+      label: 'Open',
+      onPress: () => setOpen(true),
+    })
   const add = useMutation({
     mutationFn: async (sent: string) => {
       const due = dates.due
@@ -159,7 +168,8 @@ export function Capture() {
     // `submit` refreshes the lists that now hold the line itself.
     meta: { refresh: false, ownsError: true },
     onSuccess: ({ sent, name, to }) => {
-      setLanded({ name, to, on: pathname })
+      if (open) setLanded({ name, to, on: pathname })
+      else foot.tell(`Added to ${name}`, { label: 'Open', onPress: () => void navigate(to) })
       // Emptied only if it still holds what was sent: what was typed since is the next line.
       setText((now) => (now.trim() === sent ? '' : now))
       setSwitched(null)
@@ -168,15 +178,21 @@ export function Capture() {
       setKept(new Set())
       box.current?.focus()
     },
+    onError: () => {
+      if (!open) sayNotAdded()
+    },
   })
   // Offline, nothing can be saved, so Add waits with the line kept.
-  const canAdd = title.length > 0 && target !== null && !add.isPending && online
-  // Enter before the projects are read adds the line once they are, if it is not written on.
+  // A "#" alone is a project not yet named.
+  const canAdd = title.length > 0 && title !== '#' && target !== null && !add.isPending && online
+  // Enter before the projects are read adds the line once they are, if it is not written on; the
+  // box may be closed by then.
   const entered = useRef(false)
   useEffect(() => {
-    if (!entered.current || !canAdd) return
+    if (!entered.current || (!canAdd && !trouble)) return
     entered.current = false
-    add.mutate(line)
+    if (canAdd) add.mutate(line)
+    else if (!open) sayNotAdded()
   })
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -189,7 +205,7 @@ export function Capture() {
     if (e.key === 'Enter' && !e.shiftKey && !composing.composingNow(e)) {
       e.preventDefault()
       if (canAdd) add.mutate(line)
-      else entered.current = target === null
+      else entered.current = target === null && title !== '#' && online
     }
   }
 
