@@ -108,6 +108,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         : null
       const note = await inOrder(
         req.headers[SAVE_HEADER],
+        actor.workspaceId,
         `${actor.workspaceId}/${day ?? id}`,
         () => updateNote(registry, app.db, actor, id, req.body),
         () => getNote(app.db, actor.workspaceId, id),
@@ -149,6 +150,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       // By the day, not the note: it can be taken away and made again between two saves.
       const row = await inOrder(
         req.headers[SAVE_HEADER],
+        ctx.workspaceId,
         `${ctx.workspaceId}/${day}`,
         () => putDayNote(registry, app.db, ctx, day, req.body.body),
         () => dayNote(app.db, ctx.workspaceId, day),

@@ -130,27 +130,47 @@ describe('saves of one editor', () => {
 
 describe('what is remembered of saves', () => {
   const written = (name: string) => () => Promise.resolve(name)
+  const save = (
+    inOrder: ReturnType<typeof saveOrder>,
+    account: string,
+    editor: string,
+    n: number,
+  ) => inOrder(`${editor}:${n}`, account, 'thing', written('written'), written('stored'))
 
-  it('holds so many editors, letting go of the longest unheard from', async () => {
-    const inOrder = saveOrder(() => new Date(0), 2)
-    const save = (editor: string, n: number) =>
-      inOrder(`${editor}:${n}`, 'thing', written('written'), written('stored'))
-    await save('editor-a1', 5)
-    await save('editor-b2', 5)
-    await save('editor-c3', 5)
-    expect(await save('editor-c3', 4)).toBe('stored')
-    expect(await save('editor-a1', 4)).toBe('written')
+  it('holds so many editors of an account, letting go of the longest unheard from', async () => {
+    const inOrder = saveOrder(() => new Date(0), { each: 2, all: 10 })
+    await save(inOrder, 'one', 'editor-a1', 5)
+    await save(inOrder, 'one', 'editor-b2', 5)
+    await save(inOrder, 'one', 'editor-c3', 5)
+    expect(await save(inOrder, 'one', 'editor-c3', 4)).toBe('stored')
+    expect(await save(inOrder, 'one', 'editor-a1', 4)).toBe('written')
+  })
+
+  it('lets go of none of an account’s for another’s', async () => {
+    const inOrder = saveOrder(() => new Date(0), { each: 2, all: 10 })
+    await save(inOrder, 'one', 'editor-a1', 5)
+    for (const editor of ['editor-b2', 'editor-c3', 'editor-d4', 'editor-e5'])
+      await save(inOrder, 'two', editor, 5)
+    expect(await save(inOrder, 'one', 'editor-a1', 4)).toBe('stored')
+  })
+
+  it('holds so many in all, letting go of an account’s that has the most', async () => {
+    const inOrder = saveOrder(() => new Date(0), { each: 3, all: 4 })
+    await save(inOrder, 'small', 'editor-a1', 5)
+    for (const account of ['two', 'three'])
+      for (const editor of ['editor-b2', 'editor-c3', 'editor-d4'])
+        await save(inOrder, account, editor, 5)
+    expect(await save(inOrder, 'small', 'editor-a1', 4)).toBe('stored')
+    expect(await save(inOrder, 'two', 'editor-b2', 4)).toBe('written')
   })
 
   it('forgets after ten minutes', async () => {
     let now = 0
     const inOrder = saveOrder(() => new Date(now))
-    const save = (n: number) =>
-      inOrder(`editor-a1:${n}`, 'thing', written('written'), written('stored'))
-    await save(5)
+    await save(inOrder, 'one', 'editor-a1', 5)
     now = 9 * 60_000
-    expect(await save(4)).toBe('stored')
+    expect(await save(inOrder, 'one', 'editor-a1', 4)).toBe('stored')
     now = 11 * 60_000
-    expect(await save(4)).toBe('written')
+    expect(await save(inOrder, 'one', 'editor-a1', 4)).toBe('written')
   })
 })
