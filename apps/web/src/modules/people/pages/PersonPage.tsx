@@ -1,4 +1,5 @@
 import { personId, type ObjectType, type PersonResponse } from '@ctws/contracts'
+import { KeepInTouchFacts } from '../components/KeepInTouch'
 import { PersonPhoto } from '../components/PersonPhoto'
 import { calledBy } from '../logic/calledBy'
 import { useQuery } from '@tanstack/react-query'
@@ -15,6 +16,7 @@ import {
   ContactIcon,
   EditIcon,
   InTouchIcon,
+  KeepInTouchIcon,
   KIND_ICON,
   PlacesIcon,
   RemindIcon,
@@ -71,6 +73,7 @@ export function prefetchPerson({ qc, params, today, registry }: PrefetchAt): voi
   const id = parsed.data
   void qc.prefetchQuery(peopleQuery())
   void qc.prefetchQuery(circlesQuery())
+  void qc.prefetchQuery(personTouchQuery(id))
   prefetchLinks(qc, { type: 'person', id }, personLinkKinds(registry))
   for (const things of registry.personThings) things.prefetch?.(qc, id, today)
   prefetchTimeline(qc, { type: 'person', id })
@@ -93,7 +96,6 @@ function DeskPerson({ person }: { person: PersonResponse }) {
     sayAdd: true,
     resources: { title: person.name, projectId: null },
   })
-  const profiled = hasProfile(person)
   // As many columns as the blocks' own width holds, three at most, empty blocks counted too. Still
   // being read, the blocks are one bar across.
   const holder = useRef<HTMLDivElement>(null)
@@ -104,13 +106,10 @@ function DeskPerson({ person }: { person: PersonResponse }) {
   return (
     <div className="flex flex-col gap-4">
       <PersonHead person={person} />
-      {/* With nothing to profile, the panel is not drawn and the blocks take the width.
-          The widths are ranges that do not overlap: which of two overlapping ones wins is the
+      {/* The widths are ranges that do not overlap: which of two overlapping ones wins is the
           stylesheet's order, not the screen's. */}
-      <div
-        className={`grid items-start gap-4 ${profiled ? 'lg:max-[1799px]:grid-cols-[20rem_minmax(0,1fr)] min-[1800px]:max-[2199px]:grid-cols-[24rem_minmax(0,1fr)] min-[2200px]:grid-cols-[28rem_minmax(0,1fr)]' : ''}`}
-      >
-        {profiled && <Profile person={person} />}
+      <div className="grid items-start gap-4 lg:max-[1799px]:grid-cols-[20rem_minmax(0,1fr)] min-[1800px]:max-[2199px]:grid-cols-[24rem_minmax(0,1fr)] min-[2200px]:grid-cols-[28rem_minmax(0,1fr)]">
+        <Profile person={person} />
         <div className="flex min-w-0 flex-col gap-4">
           {registry.personBlocks.map((Own, i) => (
             <Own key={i} personId={person.id} name={person.name} />
@@ -240,9 +239,9 @@ function LogWith() {
 }
 
 /**
- * The profile: contact, work, places, birthday and notes, each section under its own heading and
+ * The profile: contact, work, keeping in touch, places, birthday and notes, each section under its own heading and
  * parted from the next by a line, so they read as separate things, not one list. A section with
- * nothing to say is left out.
+ * nothing to say is left out, but for keeping in touch, which is where that is set.
  */
 function Profile({ person }: { person: PersonResponse }) {
   // Numbers grouped as their country writes them, once the phone module is here.
@@ -302,6 +301,9 @@ function Profile({ person }: { person: PersonResponse }) {
           )}
         </Section>
       )}
+      <Section title="Keep in touch" icon={KeepInTouchIcon}>
+        <KeepInTouchFacts person={person} Fact={Fact} />
+      </Section>
       <Places person={person} />
       {person.birthday && <Birthday birthday={person.birthday} />}
       {person.note && (
@@ -424,14 +426,5 @@ function Birthday({ birthday: b }: { birthday: NonNullable<PersonResponse['birth
         </div>
       </div>
     </section>
-  )
-}
-
-/** Whether there is anything for the profile panel to say. */
-function hasProfile(p: PersonResponse): boolean {
-  return (
-    p.channels.length > 0 ||
-    p.roles.length > 0 ||
-    Boolean(p.city || p.hometown || p.timeZone || p.birthday || p.note)
   )
 }

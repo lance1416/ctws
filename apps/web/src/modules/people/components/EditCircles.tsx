@@ -14,7 +14,10 @@ import { boxed } from '../../../platform/ui/formStyles'
 import { Grip } from '../../../platform/ui/Grip'
 import { CirclesIcon, KIND_ICON, NewIcon, RemoveIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
-import { peopleKeys, putCircles } from '../api'
+import { refusalText } from '../../../platform/http/retry'
+import { useUndo } from '../../../platform/ui/undo'
+import { peopleKeys, putCircles, setCircleTouch } from '../api'
+import { RhythmPick } from './RhythmPick'
 
 /** One circle as the list has it: its id, name and how many are in it. */
 type Circle = Awaited<ReturnType<typeof putCircles>>[number]
@@ -228,6 +231,7 @@ function CircleRow({
           <RemoveIcon size={14} aria-hidden="true" />
         </button>
       </div>
+      <CircleRhythm circle={circle} />
       {clash && (
         <p role="alert" className="mb-1 ml-8 text-meta text-stop-t">
           There is a circle called {typed} already.
@@ -255,6 +259,29 @@ function CircleRow({
         </div>
       )}
     </li>
+  )
+}
+
+/** How often to be in touch with the people in it who have no rhythm of their own. */
+function CircleRhythm({ circle }: { circle: Circle }) {
+  const say = useUndo()
+  const save = useMutation({
+    mutationFn: (touchEvery: Circle['touchEvery']) => setCircleTouch(circle.id, touchEvery),
+    onError: (e, next) => say.failed(() => save.mutate(next), refusalText(e)),
+    meta: { changes: ['person'], awaits: [peopleKeys.circles], ownsError: true },
+  })
+  return (
+    // Under its name, past the grip and the mark.
+    <div className="flex items-center gap-2 pb-2.5 pl-14 text-meta text-muted">
+      Keep in touch
+      <RhythmPick
+        small
+        label={`Keep in touch with ${circle.name}`}
+        own={save.isPending ? save.variables : circle.touchEvery}
+        circles={null}
+        onPick={(next) => save.mutate(next)}
+      />
+    </div>
   )
 }
 
