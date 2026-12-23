@@ -74,6 +74,10 @@ const from = (known: string | null, unclear: Unanswered[], body: string) => [
   ...unclear.map((u, i) => ({ save: i + 1, ...textChange(u.body, body) })),
 ]
 
+// Never landed, and another writes some of the same words: they are the other's, and stay.
+const UNSENT = 'start\nCall Ann about the party'
+const OTHERS = 'start\nCall the bank about the loan'
+
 const KINDS = ['note', 'meeting', 'day'] as const
 type Kind = (typeof KINDS)[number]
 
@@ -119,6 +123,16 @@ const CASES: [string, Unanswered[], string][] = [
 ]
 
 describe.each(KINDS)('a %s saved again after the server forgot', (kind) => {
+  it('takes no word of another’s for one it sent that never landed', async () => {
+    const at = await setup()
+    const note = await written(at, kind, 'start')
+    // No restart: no save of this editor has been written, so none is the last.
+    await note.save({ body: OTHERS })
+    const res = await note.save({ body: 'start', from: from('start', [lost(UNSENT)], 'start') }, 2)
+    expect(res.statusCode, res.body).toBe(200)
+    expect(await note.body()).toBe(OTHERS)
+  })
+
   it.each(CASES)('%s', async (_, unclear, body) => {
     const at = await setup()
     for (const others of [false, true])
@@ -207,6 +221,16 @@ describe.each(KINDS)('a first write of a %s sent again after the server forgot',
         expect(res.statusCode, res.body).toBeLessThan(300)
         expect(shown(res).body, `${forget}, met: ${meet}`).toBe(meet ? `Theirs\n\n${body}` : body)
       }
+  })
+
+  it('takes no word of another’s for one it sent that never landed', async () => {
+    const at = await setup()
+    await first(at, kind, 'start', [], 1)
+    const made = kind === 'day' ? `/days/${DAY}` : `/${MINE}`
+    await send(at.ctx(), kind === 'day' ? 'PUT' : 'PATCH', made, { body: OTHERS })
+    await at.restart()
+    await first(at, kind, 'start', [lands('start'), lost(UNSENT)], 3)
+    expect(await bodyOf(at.ctx(), MINE)).toBe(OTHERS)
   })
 
   it('keeps what another wrote since in the note it made', async () => {

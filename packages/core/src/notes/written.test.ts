@@ -331,3 +331,44 @@ it('takes no word away, whichever of the texts sent is stored', () => {
   }
   expect([lost.length, lost.slice(0, 3)]).toEqual([0, []])
 })
+
+it('takes a line of another’s only where a text not stored is wholly in what is', () => {
+  // All write the same few words, so one that never landed can look as if it had.
+  const few = ['call', 'the', 'about', 'bank', 'party', 'Ann', 'loan', 'new']
+  const taken: unknown[] = []
+  for (let run = 1; run <= 6000; run++) {
+    const rnd = dice(run)
+    const line = () => Array.from({ length: 1 + rnd(5) }, () => few[rnd(few.length)]!).join(' ')
+    const known = Array.from({ length: 1 + rnd(2) }, line).join('\n')
+    let text = known
+    const edit = () => {
+      const lines = text.split('\n')
+      if (rnd(3) === 0 && lines.length > 1) lines.splice(1 + rnd(lines.length - 1), 1)
+      else lines.push(line())
+      return (text = lines.join('\n'))
+    }
+    const sent = Array.from({ length: 1 + rnd(3) }, edit)
+    // Which of the texts is stored; most often the one last read.
+    const had = [known, ...sent]
+    const stored = rnd(2) ? 0 : 1 + rnd(sent.length)
+    const others = Array.from({ length: 1 + rnd(2) }, line)
+    const theirs = [had[stored]!, ...others].join('\n')
+    const body = edit()
+    const isAllThere = (got: string) => {
+      const lines = got.split('\n')
+      return others.every((o) => lines.includes(o) && lines.splice(lines.indexOf(o), 1))
+    }
+    // Where the merge keeps them from the true base, only another text wholly there can mislead.
+    const isMisleading = had.some((t, i) => {
+      const there = theirs.split(/\s+/)
+      return (
+        i !== stored &&
+        t.split(/\s+/).every((w) => there.includes(w) && there.splice(there.indexOf(w), 1))
+      )
+    })
+    if (isMisleading || !isAllThere(carry(theirs, had[stored]!, body))) continue
+    if (!isAllThere(carryFrom(theirs, body, told(known, sent, body))))
+      taken.push({ known, sent, stored, theirs, body })
+  }
+  expect([taken.length, taken.slice(0, 3)]).toEqual([0, []])
+})

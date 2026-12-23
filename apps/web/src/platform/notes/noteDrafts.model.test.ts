@@ -163,16 +163,20 @@ function page(name: string, kind: Kind, there: Note | null, wire: Asked[]) {
 }
 type Page = ReturnType<typeof page>
 
+/** Words that every writer writes, beside the one that is only this one's. */
+const SHARED = ['', 'the ', 'call ', 'call the ', 'about the ']
+
 /** Something typed: a word at an end or on a line of its own, at times one of its own deleted. */
 function type(x: Page, next: () => number) {
   const word = `${x.name}${x.words.length + 1}`
   x.words.push(word)
+  const said = `${SHARED[Math.floor(next() * SHARED.length)]!}${word}`
   const body = x.text()
   const k = next()
   const write = (text: string) => x.drafts.write(x.d, { body: text })
-  if (body === '') write(word)
-  else if (k < 0.7) write(`${body} ${word}`)
-  else write(k < 0.85 ? `${body}\n${word}` : `${word} ${body}`)
+  if (body === '') write(said)
+  else if (k < 0.7) write(`${body} ${said}`)
+  else write(k < 0.85 ? `${body}\n${said}` : `${said} ${body}`)
   if (next() < 0.12) {
     const own = x.words[Math.floor(next() * x.words.length)]!
     x.cut.push(own)

@@ -321,8 +321,10 @@ export function carry(theirs: string, was: string, now: string): string {
 
 /** A word, not a mark. */
 const LETTERED = /[\p{L}\p{N}]/u
-/** More than any two texts differ by: a word to be dropped outweighs it all. */
-const LOSS = 1e7
+/** More than the words any note has: one that `theirs` lacks outweighs all that it has besides. */
+const MISSING = 1e6
+/** And a word to be dropped outweighs any number of those. */
+const LOSS = 1e12
 
 /** How often each word and mark is in a text, the spaces between them apart. */
 function counted(text: string): Map<string, number> {
@@ -349,7 +351,7 @@ function likeliest(theirs: string, had: readonly string[], mine: string): number
     let cost = 0
     for (const [word, times] of words) {
       const has = there.get(word) ?? 0
-      cost += Math.max(0, times - has)
+      cost += (LETTERED.test(word) ? MISSING : 1) * Math.max(0, times - has)
       if (LETTERED.test(word))
         cost += LOSS * Math.max(0, Math.min(times, kept.get(word) ?? 0) - has)
     }
