@@ -272,11 +272,11 @@ export default function MarkdownEditor({
     escape: () => {
       const v = view.current
       if (!v) return false
-      if (completionStatus(v.state)) {
-        closeCompletion(v)
-        return true
-      }
-      if (!vimHoldsEscape(v)) return false
+      // A list shown takes it; one only about to be asked for, as after every letter, does not
+      // take vim's.
+      const list = completionStatus(v.state)
+      if (list) closeCompletion(v)
+      if (list === 'active' || !vimHoldsEscape(v)) return list !== null
       vimEscape(v)
       return true
     },
@@ -399,12 +399,7 @@ export default function MarkdownEditor({
         findStep: (step) => findStep(created, step),
         findDone: () => findDone(created),
         act: asFocused.act,
-        inSight: () => {
-          const box = created.dom.getBoundingClientRect()
-          const shown = scrollerOf(created.dom)?.getBoundingClientRect().top ?? 0
-          const y = Math.min(Math.max(box.top, shown) + 1, box.bottom - 1)
-          return created.lineBlockAtHeight(y - created.documentTop).from
-        },
+        inSight: () => firstInSight(created),
       }
     // Arrived late (its code is fetched on first use), it takes the focus only if nothing has it
     // since: a menu opened meanwhile stays open.
@@ -522,6 +517,10 @@ export default function MarkdownEditor({
     const place = (at: number) =>
       arriving.current && at === was.length ? value.length : follow(was, value, at)
     const { anchor, head } = v.state.selection.main
+    // What is read or written stays where it is on the screen, whatever is put in above it; at the
+    // text's start nothing is, and what is new there shows.
+    const held = v.hasFocus && isInSight(v, head) ? head : firstInSight(v)
+    const top = held === 0 ? null : lineTop(v, held)
     v.dispatch({
       changes: difference(was, value),
       selection: { anchor: place(anchor), head: place(head) },
@@ -532,6 +531,12 @@ export default function MarkdownEditor({
     // Written in the box it replaced and arriving a beat late: an `@` being typed asks again.
     // Only when no list is open: asking again restarts one, and its guard against a quick Enter.
     if (v.hasFocus && mentions && completionStatus(v.state) === null) startCompletion(v)
+    if (top !== null)
+      return holdLine(
+        v,
+        held === head ? v.state.selection.main.head : follow(was, value, held),
+        top,
+      )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run for a new value only.
   }, [value])
 
@@ -551,6 +556,29 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
     if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at
   }
   return document.scrollingElement as HTMLElement | null
+}
+
+/** Where the part of the window that shows the editor starts and ends. */
+function sightOf(view: EditorView): { top: number; bottom: number } {
+  const box = scrollerOf(view.dom)?.getBoundingClientRect()
+  return {
+    top: Math.max(0, box?.top ?? 0),
+    bottom: Math.min(window.innerHeight, box?.bottom ?? Infinity),
+  }
+}
+
+/** Where in the text the top of what shows of the editor is. */
+function firstInSight(view: EditorView): number {
+  const box = view.dom.getBoundingClientRect()
+  const y = Math.min(Math.max(box.top, sightOf(view).top) + 1, box.bottom - 1)
+  return view.lineBlockAtHeight(y - view.documentTop).from
+}
+
+/** Whether the line at `pos` shows. */
+function isInSight(view: EditorView, pos: number): boolean {
+  const { top, bottom } = sightOf(view)
+  const line = lineTop(view, pos)
+  return line >= top && line < bottom
 }
 
 /**
