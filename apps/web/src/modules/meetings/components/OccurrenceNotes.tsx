@@ -208,7 +208,7 @@ function Writer({
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
   const [draft, state] = useNoteDraft(note, draftKey(m), {
-    create: ({ body }, how) => writeOccurrenceNote(m.meetingId, m.recurrenceId, body, how),
+    create: (first, how) => writeOccurrenceNote(m.meetingId, m.recurrenceId, first, how),
     saved: (saved) =>
       qc.setQueryData(seriesNotesQuery(m.meetingId).queryKey, (was: NoteResponse[] = []) => [
         saved,

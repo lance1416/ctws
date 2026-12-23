@@ -1,5 +1,5 @@
-import type { NoteId, NoteResponse } from '@ctws/contracts'
-import { newEditor } from '../http/saveEditor'
+import { idFrom, noteId, type NoteId, type NoteResponse } from '@ctws/contracts'
+import { newEditor, newUuid } from '../http/saveEditor'
 
 /** What is written in a note: its title ('' for none) and its Markdown. */
 export type NoteText = { title: string; body: string }
@@ -29,7 +29,7 @@ export type NoteHost<N extends Written = Written> = {
   saved(written: N): void
 } & (
   | {
-      create: (first: { title: string | null; body: string }, how: Send) => Promise<N>
+      create: (first: { id: NoteId; title: string | null; body: string }, how: Send) => Promise<N>
     }
   /**
    * It has a name of its own to be written by, as a day's note its day, so a save sent twice is
@@ -69,6 +69,8 @@ export type NoteDraft = {
   readonly key: string
   state: DraftState
   host: NoteHost
+  /** The id a note made by it has, sent with each try to make it: they make one. */
+  readonly newId: NoteId
   /** Names this editor to the server, and how many saves it has sent. */
   readonly editor: string
   saves: number
@@ -79,7 +81,10 @@ export type NoteDraft = {
   updatedAt: string
   /** What a refusal was the answer to: not sent again as it is. */
   refused: NoteText | null
-  /** A try to make it got no clear answer: the server may have it, so it is not sent again by itself but as the last chance. */
+  /**
+   * A try to make it got no clear answer: a read may find it, and it goes again as the person
+   * writes or asks, not by itself. Sent again, it is still one note.
+   */
   maybeMade: boolean
   /** The words of that try: a note read with them is the one it made. */
   tried: NoteText | null
@@ -208,6 +213,7 @@ export class NoteDrafts {
       key,
       state: { text: kept ?? BLANK, id: from?.id ?? null, kept, sending: null, error: null },
       host,
+      newId: idFrom(noteId, newUuid()),
       editor: newEditor(),
       saves: 0,
       open: false,
@@ -297,7 +303,8 @@ export class NoteDrafts {
     }
     if (sending || d.composing) return wait()
     const theirs = { title: note.title ?? '', body: note.body }
-    if (!d.state.kept && d.tried && same(d.tried, theirs)) return this.#found(d, note, theirs)
+    if (!d.state.kept && (note.id === d.newId || (d.tried && same(d.tried, theirs))))
+      return this.#found(d, note, theirs)
     const kept = d.state.kept ?? BLANK
     const text = { ...d.state.text }
     // Not made here yet, it is made there: words written here are not written over it.
@@ -384,7 +391,6 @@ export class NoteDrafts {
     return d.refused !== null && same(d.refused, d.state.text)
   }
 
-  /** Sending it by itself could make the note once more each time. */
   #waitsForPerson(d: NoteDraft): boolean {
     return d.maybeMade && d.state.id === null && isUnsaved(d.state)
   }
@@ -395,7 +401,7 @@ export class NoteDrafts {
     { quiet, leaving, also = [] }: { quiet?: boolean; leaving?: boolean; also?: NoteText[] },
   ): Promise<void> {
     const { text, id, kept } = d.state
-    // One that makes the note outlives the page: it cannot be sent again without making another.
+    // One that makes the note outlives the page: nothing else has its words.
     const keepalive = leaving === true || !d.open || id === null
     const abort = new AbortController()
     const sending = { text, had: also, keepalive, callBack: () => abort.abort() }
@@ -408,7 +414,7 @@ export class NoteDrafts {
     const change = changeTo(text, kept ?? BLANK, ...also)
     let note: Written | null
     try {
-      const first = { title: text.title.trim() || null, body: text.body }
+      const first = { id: d.newId, title: text.title.trim() || null, body: text.body }
       if ('patch' in host) note = await host.patch(change, how)
       else
         note =
@@ -501,9 +507,8 @@ export class NoteDrafts {
    * after this will run, so the latest text goes now, in place of a request on its way: that one is
    * called back, and should it arrive all the same, its lower number keeps it from landing over
    * the latest. Not when the latest is too long to outlive the page: then the older words are
-   * better than neither. A note still being made has no address to send it to,
-   * unless it is written by a name; one that may have been made is sent again: twice made is better
-   * than lost.
+   * better than neither. A note still being made is made again with the latest words: by its id it
+   * is one note.
    */
   leave(going: boolean): void {
     const latest: NoteChange[] = []
@@ -511,10 +516,12 @@ export class NoteDrafts {
     for (const d of [...this.#drafts]) {
       const { text, id, kept, sending } = d.state
       if (!going || !sending) rest.push(d)
-      else if (('patch' in d.host || (id !== null && kept)) && !this.#paused) {
+      else if (!this.#paused) {
         if (sending.keepalive && same(sending.text, text)) continue
         const had = [sending.text, ...sending.had]
-        const change = changeTo(text, kept ?? BLANK, ...had)
+        // A create says all it has, whatever was sent before it.
+        const made = 'patch' in d.host || (id !== null && kept)
+        const change = made ? changeTo(text, kept ?? BLANK, ...had) : text
         if (!this.#io.outlives([...latest, change])) continue
         latest.push(change)
         sending.callBack()
@@ -556,7 +563,9 @@ export class NoteDrafts {
   /** The note was deleted: there is nothing left to save it to. */
   deleted(id: NoteId): void {
     this.#deleted.add(id)
-    for (const d of [...this.#drafts]) if (d.state.id === id) this.#drop(d)
+    // One whose create was never answered is that note too.
+    for (const d of [...this.#drafts])
+      if (d.state.id === id || (d.state.id === null && d.newId === id)) this.#drop(d)
     this.#answers.delete(id)
   }
 

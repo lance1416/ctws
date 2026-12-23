@@ -12,11 +12,12 @@ import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { lockFor } from '../../platform/db/locks'
 import { addDays, dayNoteTitle, openItems, tickItem, type OpenItem } from '@ctws/core'
 import { newId } from '../../platform/db/ids'
+import { isUniqueViolation } from '../../platform/db/sql'
 import { DomainError, NotFound } from '../../platform/errors'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { instantOf } from '../../platform/zone'
 import { eventLog } from '../../shell/events'
-import { bury } from '../../shell/tombstones'
+import { bury, getTombstone } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { syncMentions } from '../../shell/relations'
 import { folderOf } from './folders'
@@ -55,6 +56,9 @@ async function anchorColumns(
   return { anchorType: anchor.type, anchorId: anchor.id, occurrenceId, heldAt }
 }
 
+/** Held by a create with an id of its own, for that id: taken before the occurrence's. */
+const NOTE_MADE_LOCK = 7_301_007
+
 /** Held by a first save of a meeting's note, for its workspace, meeting and occurrence. */
 const MEETING_NOTE_LOCK = 7_301_006
 
@@ -84,9 +88,30 @@ export async function occurrenceNote(
   return row ?? null
 }
 
+/** The note a create with this id made, if it is still there. */
+export async function madeNote(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  id: NoteId,
+): Promise<Note | null> {
+  const [row] = await q
+    .select()
+    .from(notes)
+    .where(within(scoped(notes, workspaceId), eq(notes.id, id)))
+  return row ?? null
+}
+
+/** The id a create names is taken by something its account cannot see. */
+class NoteIdTaken extends DomainError {
+  constructor() {
+    super('conflict', { detail: 'That id is taken' })
+  }
+}
+
 /**
- * Writes a new note. An occurrence of a meeting has one: a second first save, from another tab or
- * one that lost the answer, writes that one, and `existing` says so.
+ * Writes a new note, or the one already there for this create, and `existing` says which: the note
+ * of its id, from the same create sent before, else the one of its meeting's occurrence, which
+ * has one. A create whose note has been deleted since does not make it again.
  */
 export async function createNote(
   registry: LinkRegistry,
@@ -95,6 +120,18 @@ export async function createNote(
   body: CreateNoteBody,
 ): Promise<{ note: Note; existing: boolean }> {
   return db.transaction(async (tx) => {
+    if (body.id) {
+      await lockFor(tx, NOTE_MADE_LOCK, body.id)
+      if (await madeNote(tx, ctx.workspaceId, body.id)) {
+        // The same editor's, later: all it says is what the note is to be.
+        const note = await editNote(registry, tx, ctx, body.id, {
+          body: body.body,
+          ...(body.title === undefined ? {} : { title: body.title }),
+        })
+        return { note, existing: true }
+      }
+      if (await getTombstone(tx, ctx.workspaceId, subject(body.id))) throw new NotFound('Note')
+    }
     const anchored = await anchorColumns(registry, tx, ctx, body.anchor)
     const { anchorId, occurrenceId } = anchored
     if (anchorId !== null && occurrenceId !== null) {
@@ -117,7 +154,7 @@ export async function createNote(
     const [row] = await tx
       .insert(notes)
       .values({
-        id: newId(noteId),
+        id: body.id ?? newId(noteId),
         workspaceId: ctx.workspaceId,
         title: body.title ?? null,
         body: body.body,
@@ -127,6 +164,9 @@ export async function createNote(
         updatedAt: ctx.now,
       })
       .returning()
+      .catch((error: unknown) => {
+        throw isUniqueViolation(error) ? new NoteIdTaken() : error
+      })
     await eventLog(tx, ctx).append(subject(row!.id), 'created', {
       to: { title: row!.title, anchor: body.anchor ?? null },
     })

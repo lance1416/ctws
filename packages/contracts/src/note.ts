@@ -49,6 +49,11 @@ const noteFields = {
 
 export const createNoteBody = z
   .object({
+    /**
+     * Made in the page as its editor opens: a create sent again with it, its answer lost, writes
+     * that note and makes no other.
+     */
+    id: noteId,
     ...noteFields,
     /** Made in a folder: a note on its own only (409). */
     folderId: noteFolderId.nullable(),

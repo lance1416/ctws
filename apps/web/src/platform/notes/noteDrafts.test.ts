@@ -114,6 +114,9 @@ function setUp() {
 
 const bodies = (asked: Asked[]) => asked.map((a) => a.sent.body)
 
+/** The id a create said the note is to have. */
+const madeAs = (a: Asked) => (a.sent as { id?: string }).id
+
 describe('a note being written', () => {
   it('that is no note is saved by its own host, one save at a time', async () => {
     const { drafts, asked, wait } = setUp()
@@ -585,6 +588,61 @@ describe('a new note that may have been made, its answer lost', () => {
   })
 })
 
+describe('the id a new note is made with', () => {
+  it('is the same in each try to make it, and another’s is another', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    await asked[0]!.answer(DOWN)
+    type(d, 'One two')
+    await asked[1]!.answer(DOWN)
+    drafts.flush(d, { again: true })
+    type(open(null), 'Other')
+    expect(asked.map(madeAs)).toEqual([
+      d.newId,
+      d.newId,
+      d.newId,
+      expect.not.stringMatching(d.newId),
+    ])
+    expect(asked[3]!.sent).toMatchObject({ body: 'Other' })
+  })
+
+  it('lets a note still being made go again with the latest words as the page goes', () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    drafts.write(d, { body: 'One two' })
+    drafts.leave(true)
+    expect(asked.map((a) => [a.id, madeAs(a), a.sent.body, a.keepalive, a.isAborted()])).toEqual([
+      [null, d.newId, 'One', true, true],
+      [null, d.newId, 'One two', true, false],
+    ])
+  })
+
+  it('finds its note by it, whatever words it has by then', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null, 'weekly@monday')
+    type(d, 'One')
+    await asked[0]!.answer(DOWN)
+    drafts.write(d, { body: 'One two' })
+    drafts.reread(d, noteOf(d.newId, 'One, and a word of theirs'))
+    expect(d.state.id).toBe(d.newId)
+  })
+
+  it('is let go of with the note, though its answer never came', async () => {
+    const { drafts, asked, wait, open, type } = setUp()
+    const d = open(null)
+    type(d, 'One')
+    drafts.closed(d)
+    await asked[0]!.answer(DOWN)
+    drafts.deleted(d.newId)
+    drafts.flush(d, { again: true })
+    wait(RETRY_AFTER_MS)
+    expect(asked).toHaveLength(1)
+    expect(drafts.standing()).toBeNull()
+  })
+})
+
 describe('the notice that stands', () => {
   it('is only for a note no editor shows, that will not be sent by itself', async () => {
     const { drafts, asked, open, type } = setUp()
@@ -747,7 +805,7 @@ describe('a page going', () => {
     ])
   })
 
-  it('leaves alone a request that outlives it with the same words, and one making the note', () => {
+  it('leaves alone a request that outlives it with the same words', () => {
     const { drafts, asked, open } = setUp()
     const d = open(noteOf(B, ''))
     drafts.write(d, { body: 'Two' })
@@ -755,7 +813,6 @@ describe('a page going', () => {
     const made = open(null)
     drafts.write(made, { body: 'One' })
     drafts.leave(false)
-    drafts.write(made, { body: 'One two' })
     drafts.leave(true)
     expect(asked.map((a) => [a.sent.body, a.isAborted()])).toEqual([
       ['Two', false],
@@ -763,14 +820,18 @@ describe('a page going', () => {
     ])
   })
 
-  it('hidden, keeps its turn; and never makes a new note twice', () => {
+  it('hidden, keeps its turn; going, makes a new note again under the one id', () => {
     const { drafts, asked, open, type } = setUp()
     const d = open(null)
     type(d, 'One')
     drafts.write(d, { body: 'One two' })
     drafts.leave(false)
+    expect(asked).toHaveLength(1)
     drafts.leave(true)
-    expect(asked.map((a) => a.keepalive)).toEqual([true])
+    expect(asked.map((a) => [madeAs(a), a.sent.body])).toEqual([
+      [d.newId, 'One'],
+      [d.newId, 'One two'],
+    ])
   })
 })
 

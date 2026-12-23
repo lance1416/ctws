@@ -450,3 +450,40 @@ test('a note put back to its old words after a save’s answer is lost has them 
   expect(await editorText(field)).toBe('One')
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
 })
+
+// The page names a note as its editor opens, so a create sent again is the same note.
+for (const how of ['more is written', 'Retry is pressed'] as const)
+  test(`a new note whose answer is lost is one note when ${how}`, async ({ page }) => {
+    await registerFreshUser(page)
+    await page.goto('/notes/new')
+    await page.getByRole('textbox', { name: 'Note', exact: true }).click()
+    const save = await loseAnswer(page, 'POST')
+    await page.keyboard.type('Hello')
+    await save.landed
+    save.lose()
+    await expect(page.getByRole('alert')).toBeVisible()
+    if (how === 'more is written') await page.keyboard.type(' world')
+    else await page.getByRole('button', { name: 'Retry' }).click()
+    await expect(page).toHaveURL(/\/notes\/[0-9a-f-]{36}$/)
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+    const res = await page.request.get('/api/v1/notes')
+    const { notes } = (await res.json()) as { notes: { body: string }[] }
+    expect(notes.map((n) => n.body)).toEqual([how === 'more is written' ? 'Hello world' : 'Hello'])
+  })
+
+test('a meeting’s words written on before the note is found go into the one note', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { field, all } = await newMeetingNotes(page)
+  // What would find it never comes back.
+  await page.route(/\/api\/v1\/notes\?anchor=/, () => {})
+  const save = await loseAnswer(page, 'POST')
+  await page.keyboard.type('Hello')
+  await save.landed
+  save.lose()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.keyboard.type(' and more')
+  await expect.poll(all).toEqual(['Hello and more'])
+  expect(await editorText(field)).toBe('Hello and more')
+})

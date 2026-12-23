@@ -1417,8 +1417,8 @@ export const api = {
       method: 'POST',
       path: '/notes',
       summary:
-        'Write a note, on its own or hung on a thing: 201 for a new one, 200 for a meeting ' +
-        "occurrence's note that was there, now with these words.",
+        'Write a note, on its own or hung on a thing: 201 for a new one, 200 for the one there, ' +
+        "now with these words: the same id's, or the meeting occurrence's.",
       body: createNoteBody,
       ok: 201,
       existing: true,

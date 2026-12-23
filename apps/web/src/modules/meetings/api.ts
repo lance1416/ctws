@@ -8,6 +8,7 @@ import {
   ruleEndingAt,
   type UpdateSeriesBody,
   type MeetingId,
+  type NoteId,
   type NoteResponse,
 } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
@@ -86,12 +87,12 @@ export const seriesNotesQuery = (meetingId: MeetingId) =>
 export function writeOccurrenceNote(
   meetingId: MeetingId,
   occurrenceId: string,
-  body: string,
+  { id, body }: { id: NoteId; body: string },
   options?: CallOptions,
 ): Promise<NoteResponse> {
   return call(
     api.notes.create,
-    { body: { body, anchor: { type: 'meeting', id: meetingId, occurrenceId } } },
+    { body: { id, body, anchor: { type: 'meeting', id: meetingId, occurrenceId } } },
     options,
   )
 }

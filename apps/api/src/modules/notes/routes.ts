@@ -15,6 +15,7 @@ import {
   dayNotesBetween,
   deleteNote,
   earlierItems,
+  madeNote,
   occurrenceNote,
   putDayNote,
   tickNoteItem,
@@ -102,21 +103,27 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
 
     on(api.notes.create, async (req, reply) => {
       const actor = actorOf(req)
-      const { anchor } = req.body
+      const { id, anchor } = req.body
       const write = () => createNote(registry, app.db, actor, req.body)
-      const occurrence = anchor?.occurrenceId
-      const made = occurrence
+      const at = anchor?.occurrenceId
+        ? { meeting: anchor.id, occurrence: anchor.occurrenceId }
+        : null
+      const place = at ? `${at.meeting}@${at.occurrence}` : id
+      const stored = async () => {
+        const note =
+          (id ? await madeNote(app.db, actor.workspaceId, id) : null) ??
+          (at ? await occurrenceNote(app.db, actor.workspaceId, at.meeting, at.occurrence) : null)
+        // Deleted since the later save: an earlier one does not make it again.
+        if (!note) throw new NotFound('Note')
+        return { note, existing: true }
+      }
+      const made = place
         ? await inOrder(
             req.headers[SAVE_HEADER],
             actor.workspaceId,
-            `${actor.workspaceId}/${anchor.id}@${occurrence}`,
+            `${actor.workspaceId}/${place}`,
             write,
-            async () => {
-              const note = await occurrenceNote(app.db, actor.workspaceId, anchor.id, occurrence)
-              // Deleted since the later save: an earlier one does not make it again.
-              if (!note) throw new NotFound('Note')
-              return { note, existing: true }
-            },
+            stored,
           )
         : await write()
       if (made.existing) reply.code(200)
