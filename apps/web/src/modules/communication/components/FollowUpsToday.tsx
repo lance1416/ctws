@@ -1,8 +1,6 @@
-import { avatarInitials } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { dueLine, shortDay, ymd } from '../../../platform/time/dates'
-import { Avatar } from '../../../platform/ui/Avatar'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
 import { FollowUpIcon } from '../../../platform/ui/icons'
@@ -11,9 +9,9 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { InspectorList } from '../../../shell/contract'
 import { AllInInspector, ListHead } from '../../../shell/inspector'
 import { OrganisationMark } from '../../organisations'
-import { usePeople } from '../../people'
 import { followUpsQuery } from '../api'
 import { AwaitingActions } from './AwaitingActions'
+import { PartyMark } from './Parties'
 
 /**
  * Follow up on Today: the messages whose follow-up day has come with no
@@ -51,11 +49,9 @@ export function FollowUpsToday({ today }: { today: string }) {
 
 /** One message to chase: who, when sent and when it fell due, then its two ways on. */
 function FollowUpRow({ message: m, today }: { message: CommunicationResponse; today: string }) {
-  const people = usePeople()
   const timeZone = useTimeZone()
   const person = m.parties.find((p) => p.type === 'person')
   const org = m.parties.find((p) => p.type === 'organisation')
-  const known = person ? people.data?.find((p) => p.id === person.id) : undefined
   const who = person ?? org
   const sent = ymd(new Date(m.occurredAt), timeZone)
   return (
@@ -69,14 +65,7 @@ function FollowUpRow({ message: m, today }: { message: CommunicationResponse; to
         to={`/communication/${m.id}`}
         className="flex min-w-0 items-center gap-2 max-lg:min-h-11"
       >
-        {person ? (
-          <Avatar
-            photo={known?.avatarId ?? null}
-            initials={known ? avatarInitials(known) : ([...person.name][0] ?? '')}
-          />
-        ) : (
-          <OrganisationMark name={org?.name ?? '?'} />
-        )}
+        {person ? <PartyMark party={person} /> : <OrganisationMark name={org?.name ?? '?'} />}
         <span className="flex min-w-0 flex-1 flex-col">
           {/* On a phone, a row's two steps. */}
           <span className="truncate text-ui text-ink max-lg:text-row">

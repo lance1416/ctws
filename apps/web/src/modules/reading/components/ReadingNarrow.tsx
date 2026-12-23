@@ -16,7 +16,7 @@ import {
 import { useRegistry } from '../../../shell/registry'
 import { Timeline } from '../../../shell/timeline'
 import { readingQuery } from '../api'
-import { initialsOf, READING_STATUS_LABEL, readingLabel } from '../logic/item'
+import { READING_STATUS_LABEL, readingLabel } from '../logic/item'
 import { READING_ID } from '../logic/id'
 import { SINCE_WORDS } from '../pages/ReadingItem'
 import { byline } from './ReadingCard'
@@ -70,7 +70,7 @@ export function ReadingNarrow({ id }: { id: string }) {
               to={`/people/${item.recommendedBy.id}`}
               className="inline-flex items-center gap-1.5 hover:underline"
             >
-              <Avatar initials={initialsOf(item.recommendedBy.name)} />
+              <Avatar initials={item.recommendedBy.initials} />
               {item.recommendedBy.name}
             </InspectLink>
           )}

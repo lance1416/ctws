@@ -1,13 +1,11 @@
-import { avatarInitials } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Avatar } from '../../../platform/ui/Avatar'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { useRowsThatFit } from '../../../shell/workbench'
 import { OrganisationMark } from '../../organisations'
-import { usePeople } from '../../people'
 import { followUpsQuery } from '../api'
 import { COMMUNICATION_ID } from '../logic/id'
+import { PartyMark } from '../components/Parties'
 
 /** Waiting this many days or more, the wait is amber. */
 const LONG_WAIT = 4
@@ -21,7 +19,6 @@ const ROW_PX = 48
  */
 export function AwaitingReply() {
   const due = useQuery(followUpsQuery())
-  const people = usePeople()
   // The longest wait first: it is the one to chase.
   const rows = [...(due.data ?? [])].sort((a, b) => b.waitingDays - a.waitingDays)
   const [list, fits] = useRowsThatFit(ROW_PX, 5)
@@ -42,7 +39,6 @@ export function AwaitingReply() {
           {rows.slice(0, fits).map((m) => {
             const person = m.parties.find((p) => p.type === 'person')
             const org = m.parties.find((p) => p.type === 'organisation')
-            const known = person ? people.data?.find((p) => p.id === person.id) : undefined
             const who = person ?? org
             return (
               <li key={m.id}>
@@ -52,10 +48,7 @@ export function AwaitingReply() {
                   className="grid h-12 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-control px-3 hover:bg-hover"
                 >
                   {person ? (
-                    <Avatar
-                      initials={known ? avatarInitials(known) : ([...person.name][0] ?? '')}
-                      photo={known?.avatarId ?? null}
-                    />
+                    <PartyMark party={person} />
                   ) : (
                     <OrganisationMark name={org?.name ?? '?'} />
                   )}

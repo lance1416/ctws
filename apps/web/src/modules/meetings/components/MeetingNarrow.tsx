@@ -127,7 +127,7 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
                       key={a.id}
                       mark={
                         <Avatar
-                          initials={person ? avatarInitials(person) : ([...a.name][0] ?? '?')}
+                          initials={person ? avatarInitials(person) : null}
                           photo={a.avatarId}
                         />
                       }

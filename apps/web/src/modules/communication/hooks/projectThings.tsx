@@ -6,8 +6,8 @@ import { monthDay, nearDay, ymd } from '../../../platform/time/dates'
 import { FollowUpIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { awaitingQuery } from '../api'
+import { PartyMark } from '../components/Parties'
 import { followUpChip } from '../logic/followUp'
-import { initialsOf } from '../logic/initials'
 
 /**
  * Awaiting reply in a project: the messages filed under it still awaiting
@@ -25,7 +25,7 @@ export function useProjectAwaiting(projectId: ProjectId): OwnThings {
         // One line: the day it was sent, who with, what, and when to chase
         // it; a day gone by is a nudge in warn, not a missed deadline in red.
         lead: monthDay(ymd(new Date(m.occurredAt), timeZone)),
-        withInitials: initialsOf(m.parties[0]?.name ?? ''),
+        withMark: m.parties[0] && <PartyMark party={m.parties[0]} />,
         title: m.subject ?? 'No subject',
         trail: m.followUpOn ? (
           <span

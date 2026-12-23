@@ -534,10 +534,7 @@ function ChipMark({ party }: { party: Exclude<FormParty, { type: 'address' }> })
   const person = usePeople().data?.find((p) => p.id === party.id)
   if (party.type === 'organisation') return <OrganisationMark name={party.name} />
   return (
-    <Avatar
-      photo={person?.avatarId ?? null}
-      initials={person ? avatarInitials(person) : ([...party.name][0] ?? '')}
-    />
+    <Avatar photo={person?.avatarId ?? null} initials={person ? avatarInitials(person) : null} />
   )
 }
 

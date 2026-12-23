@@ -212,8 +212,8 @@ type OwnThing = {
   avatarId?: string | null
   /** A mark in the first column instead: a book's or a link's. */
   mark?: ReactNode
-  /** Who it is with, an avatar after the lead's words (a message: its day, then them). */
-  withInitials?: string | null
+  /** Who it is with, their mark after the lead's words (a message: its day, then them). */
+  withMark?: ReactNode
   /** A word or two at the row's end. */
   fact?: string | null
   /** A second line under the title: a meeting's place, a book's author. */

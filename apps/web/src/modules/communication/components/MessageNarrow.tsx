@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { monthDay, ymd } from '../../../platform/time/dates'
-import { Avatar } from '../../../platform/ui/Avatar'
 import {
   CHANNEL_ICON,
   FollowUpIcon,
@@ -17,12 +16,12 @@ import { InspectLink, NarrowHead, PropRow, PropRows } from '../../../shell/inspe
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { messageQuery } from '../api'
 import { followUpChip, followUpTone } from '../logic/followUp'
-import { initialsOf } from '../logic/initials'
 import { COMMUNICATION_ID } from '../logic/id'
 import { TONE } from '../pages/CommunicationOverview'
 import { AwaitingActions } from './AwaitingActions'
 import { CHANNEL_WORDS } from './LogMessage'
 import { ReminderChip } from '../../../shell/reminders'
+import { PartyMark } from './Parties'
 
 /**
  * A message in the inspector; while a reply is awaited, with Log the reply and the follow-up's
@@ -84,7 +83,7 @@ export function MessageNarrow({ id }: { id: string }) {
                       to={`/${p.type === 'person' ? 'people' : 'organisations'}/${p.id}`}
                       className="inline-flex items-center gap-1.5 hover:underline"
                     >
-                      {p.type === 'person' && <Avatar initials={initialsOf(p.name)} />}
+                      {p.type === 'person' && <PartyMark party={p} />}
                       {p.name}
                     </InspectLink>
                   ),

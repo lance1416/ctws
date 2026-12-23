@@ -242,8 +242,8 @@ describe('who recommended it', () => {
       expect(res.statusCode, res.body).toBe(200)
       return (res.json() as ReadingItemResponse).recommendedBy
     }
-    expect(await set(mira)).toEqual({ id: mira, name: 'Mira' })
-    expect(await set(james)).toEqual({ id: james, name: 'James' })
+    expect(await set(mira)).toEqual({ id: mira, name: 'Mira', initials: 'MI' })
+    expect(await set(james)).toEqual({ id: james, name: 'James', initials: 'JA' })
     expect(await set(null)).toBeNull()
 
     const lines = await ctx.db.execute(sql`

@@ -67,7 +67,7 @@ export const readingItemResponse = z.object({
   planOn: calendarDate.nullable(),
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
-  recommendedBy: z.object({ id: personId, name: z.string() }).nullable(),
+  recommendedBy: z.object({ id: personId, name: z.string(), initials: z.string() }).nullable(),
   /** What the page itself says, kept apart from `title`; a title someone typed wins. */
   fetchedTitle: z.string().nullable(),
   fetchedSummary: z.string().nullable(),

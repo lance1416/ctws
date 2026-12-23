@@ -36,7 +36,7 @@ import { Timeline } from '../../../shell/timeline'
 import { patchReadingItem, readingKeys, readingQuery } from '../api'
 import { byline } from '../components/ReadingCard'
 import { DeleteReading, ReadingForm, STATUS_CHOICES } from '../components/ReadingForm'
-import { initialsOf, readingLabel, recentEntry } from '../logic/item'
+import { readingLabel, recentEntry } from '../logic/item'
 import { ReminderChip, RemindMore } from '../../../shell/reminders'
 
 /** The item the address names, or that there is none. */
@@ -212,7 +212,7 @@ function Profile({ item }: { item: ReadingItemResponse }) {
             data-recommended-by={item.recommendedBy.id}
             className="flex items-center gap-2 pl-6 text-ui text-ink hover:underline max-lg:min-h-11"
           >
-            <Avatar initials={initialsOf(item.recommendedBy.name)} />
+            <Avatar initials={item.recommendedBy.initials} />
             {item.recommendedBy.name}
           </Link>
         </Section>

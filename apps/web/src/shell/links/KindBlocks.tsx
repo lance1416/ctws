@@ -39,7 +39,7 @@ type Row = {
   initials?: string | null
   avatarId?: string | null
   mark?: ReactNode
-  withInitials?: string | null
+  withMark?: ReactNode
   fact?: string | null
   sub?: ReactNode
   trail?: ReactNode
@@ -482,10 +482,8 @@ function ThingRow({
           <span className="flex items-center gap-2.5 font-mono text-meta whitespace-nowrap text-muted">
             {/* As wide as "Nov 21 10:00", so the titles after a weekday and after a date line up;
                 before an avatar, as "Nov 21". */}
-            <span className={row.withInitials ? 'min-w-[6ch]' : 'min-w-[12ch]'}>
-              {row.lead ?? ''}
-            </span>
-            {row.withInitials && <Avatar initials={row.withInitials} />}
+            <span className={row.withMark ? 'min-w-[6ch]' : 'min-w-[12ch]'}>{row.lead ?? ''}</span>
+            {row.withMark}
           </span>
         )
       )}
