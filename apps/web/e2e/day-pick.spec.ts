@@ -110,6 +110,50 @@ test('by the window’s lower edge it opens upwards; a press outside, the button
   await expect(last).toBeFocused()
 })
 
+test('opened upwards, it stays whole as the window is made lower', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await registerFreshUser(page)
+  for (const name of ['Ada', 'Ben', 'Cy', 'Dot', 'Eve']) await remind(page, name)
+  await page.goto('/today')
+  const last = later(page, 'Eve')
+  await last.evaluate((el) => el.scrollIntoView({ block: 'end' }))
+  await press(page, last)
+  await whole(page)
+  expect((await month(page).boundingBox())!.y).toBeLessThan((await last.boundingBox())!.y)
+  await page.setViewportSize({ width: 1440, height: 500 })
+  await expect
+    .poll(async () => {
+      const box = (await month(page).boundingBox())!
+      return box.y >= 0 && box.y + box.height <= 500
+    })
+    .toBe(true)
+})
+
+test('closed and opened again at once, the open month keeps the focus', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  await remind(page, 'Ada')
+  await page.goto('/today')
+  const ada = later(page, 'Ada')
+  await press(page, ada)
+  await expect(month(page).locator('[data-cell]:focus')).toHaveCount(1)
+  // The page is busy: what is left for a moment after comes late, once the button is pressed twice.
+  await page.evaluate(() => {
+    const later = window.setTimeout.bind(window)
+    window.setTimeout = ((run: () => void, ms = 0, ...rest: []) =>
+      later(run, ms + 500, ...rest)) as typeof window.setTimeout
+  })
+  await press(page, ada)
+  await expect(month(page)).toHaveCount(0)
+  await press(page, ada)
+  await expect(month(page).locator('[data-cell]:focus')).toHaveCount(1)
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 200)))
+  await expect(month(page).locator('[data-cell]:focus')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(month(page)).toHaveCount(0)
+  await expect(ada).toBeFocused()
+})
+
 test('an overdue task’s other day, in Today’s block and in its whole list', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 700 })
   await registerFreshUser(page)

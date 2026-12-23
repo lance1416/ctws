@@ -1111,6 +1111,40 @@ describe('a save that failed with no word of what was done', () => {
   })
 })
 
+describe('a first save by name that landed, its answer lost, and the day read as empty before it', () => {
+  for (const when of ['after', 'before'] as const)
+    it(`words deleted ${when} the answer are deleted on the server too`, async () => {
+      const { drafts, wait } = setUp()
+      const sent: { change: unknown; done: (failure?: Error) => Promise<void> }[] = []
+      const d = drafts.take(null, 'day:2026-10-22', {
+        patch: (change) =>
+          new Promise((resolve, reject) =>
+            sent.push({
+              change,
+              done: async (failure) => {
+                if (failure) reject(failure)
+                else resolve(null)
+                await new Promise((r) => setImmediate(r))
+              },
+            }),
+          ),
+        saved: () => {},
+      })
+      drafts.opened(d)
+      drafts.write(d, { body: 'One' })
+      wait(SAVE_AFTER_MS)
+      if (when === 'before') drafts.write(d, { body: '' })
+      await sent[0]!.done(DOWN)
+      drafts.goneElsewhere(d)
+      if (when === 'after') drafts.write(d, { body: '' })
+      expect(drafts.hasUnsaved()).toBe(true)
+      wait(RETRY_AFTER_MS)
+      expect(sent.map((s) => s.change)).toEqual([{ body: 'One' }, { body: '' }])
+      await sent[1]!.done()
+      expect([d.state.kept, d.state.error, drafts.hasUnsaved()]).toEqual([null, null, false])
+    })
+})
+
 describe('a text read as gone, taken away elsewhere', () => {
   /** Written by a name, as a day's note; its saves are never answered. */
   function byName() {

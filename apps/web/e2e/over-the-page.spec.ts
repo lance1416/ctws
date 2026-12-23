@@ -1,5 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, headNew, makeProject, openCapture, registerFreshUser } from './helpers'
+import {
+  apiPost,
+  headNew,
+  makeProject,
+  makeTask,
+  openCapture,
+  openTaskPane,
+  registerFreshUser,
+} from './helpers'
 
 /**
  * What a box or a button opens lies over the page, whole in the window: the block, the list or the
@@ -104,3 +112,36 @@ for (const size of [
     await whole(page.getByRole('listbox'))
   })
 }
+
+/** Whether a press in the middle of it, where it is drawn, is its own. */
+const pressable = (l: Locator) =>
+  l.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+  })
+
+test('in a very low window a calendar scrolls, so that its last things can be pressed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 460 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  await makeTask(page, pid, 'Send the contract')
+  const reach = async (last: Locator) => {
+    const box = (await month(page).boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + 200)
+    await page.mouse.wheel(0, 400)
+    await expect.poll(() => pressable(last)).toBe(true)
+  }
+  await openTaskPane(page, pid, 'Send the contract')
+  await page.getByRole('button', { name: /^Due/ }).last().click()
+  await whole(month(page))
+  await reach(page.getByLabel('Due time'))
+
+  await page.goto(`/projects/${pid}`)
+  await headNew(page).first().click()
+  await page.getByRole('menuitem', { name: /^Task\b/ }).click()
+  await page.getByRole('button', { name: 'Open the calendar' }).last().click()
+  await whole(month(page))
+  await reach(month(page).locator('[data-cell]').last())
+})
