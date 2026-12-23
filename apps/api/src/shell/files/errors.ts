@@ -5,7 +5,7 @@ export class UnsupportedImageError extends DomainError {
   constructor() {
     super('invalid', {
       type: 'urn:ctws:problem:unsupported-image',
-      title: "That file isn't a JPEG, PNG, WebP or GIF image.",
+      title: 'That file isn’t a JPEG, PNG, WebP or GIF image.',
     })
   }
 }
@@ -25,7 +25,7 @@ export class PhotosOffError extends DomainError {
   constructor() {
     super('unavailable', {
       type: 'urn:ctws:problem:photos-off',
-      title: "Photos need file storage, which this server doesn't have set up.",
+      title: 'Photos need file storage, which this server doesn’t have set up.',
     })
   }
 }
