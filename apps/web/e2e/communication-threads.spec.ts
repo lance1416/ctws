@@ -148,7 +148,8 @@ test('R on a thread replies to its latest, and elsewhere still sets a reminder',
   // From the list, so the app's own keys were listening long before the page's.
   await page.goto('/communication')
   await rows(page).filter({ hasText: 'Onsite dates' }).first().getByRole('link').first().click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Onsite dates' })).toBeVisible()
+  // The title shows before the messages, and until they come there is nothing to reply to.
+  await expect(page.getByRole('list', { name: 'Messages' })).toBeVisible()
   await page.keyboard.press('r')
   await expect(form(page)).toContainText('Reply in Onsite dates')
   await expect(page.getByRole('dialog', { name: /^Remind me/ })).toHaveCount(0)
