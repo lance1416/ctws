@@ -14,9 +14,8 @@ import { boxed } from '../../../platform/ui/formStyles'
 import { Grip } from '../../../platform/ui/Grip'
 import { CirclesIcon, KIND_ICON, NewIcon, RemoveIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
-import { refusalText } from '../../../platform/http/retry'
-import { useUndo } from '../../../platform/ui/undo'
 import { peopleKeys, putCircles, setCircleTouch } from '../api'
+import { useTouchEvery } from '../hooks/useTouchEvery'
 import { RhythmPick } from './RhythmPick'
 
 /** One circle as the list has it: its id, name and how many are in it. */
@@ -264,11 +263,11 @@ function CircleRow({
 
 /** How often to be in touch with the people in it who have no rhythm of their own. */
 function CircleRhythm({ circle }: { circle: Circle }) {
-  const say = useUndo()
-  const save = useMutation({
-    mutationFn: (touchEvery: Circle['touchEvery']) => setCircleTouch(circle.id, touchEvery),
-    onError: (e, next) => say.failed(() => save.mutate(next), refusalText(e)),
-    meta: { changes: ['person'], awaits: [peopleKeys.circles], ownsError: true },
+  const { own, set } = useTouchEvery({
+    id: circle.id,
+    stored: circle.touchEvery,
+    write: (touchEvery) => setCircleTouch(circle.id, touchEvery),
+    awaits: [peopleKeys.circles],
   })
   return (
     // Under its name, past the grip and the mark.
@@ -277,9 +276,9 @@ function CircleRhythm({ circle }: { circle: Circle }) {
       <RhythmPick
         small
         label={`Keep in touch with ${circle.name}`}
-        own={save.isPending ? save.variables : circle.touchEvery}
+        own={own}
         circles={null}
-        onPick={(next) => save.mutate(next)}
+        onPick={set}
       />
     </div>
   )
