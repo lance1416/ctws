@@ -1,0 +1,125 @@
+import { describe, expect, it, vi } from 'vitest'
+import { LineWriter } from './lineWriter'
+
+/** A server that answers when told to, and the page's field on it. */
+function setUp(line: string | null = null) {
+  const server = { line }
+  const sent: (string | null)[] = []
+  const waiting: ((lands: boolean) => void)[] = []
+  const retries: (() => void)[] = []
+  const host = {
+    line: () => server.line,
+    send: (next: string | null, signal: AbortSignal) => {
+      sent.push(next)
+      return new Promise<void>((done, fail) => {
+        signal.addEventListener('abort', () => fail(new Error('aborted')))
+        waiting.push((lands) => {
+          if (!lands) return fail(new Error('refused'))
+          server.line = next
+          done()
+        })
+      })
+    },
+    failed: (_: unknown, retry: () => void) => void retries.push(retry),
+  }
+  const writer = new LineWriter(host)
+  const hide = writer.show(host)
+  const answer = async (lands: boolean) => {
+    await vi.waitFor(() => expect(waiting).not.toHaveLength(0))
+    waiting.shift()!(lands)
+    await new Promise((done) => setTimeout(done))
+  }
+  const write = (words: string) => writer.write(words)
+  return { writer, server, sent, retries, hide, answer, write }
+}
+
+describe('a line’s writer', () => {
+  it('left while a second try is on its way, tries once more when that fails', async () => {
+    const t = setUp()
+    t.write('One')
+    t.writer.save()
+    await t.answer(false)
+    expect(t.writer.state).toMatchObject({ typed: 'One', error: new Error('refused') })
+    t.writer.save()
+    t.writer.save()
+    await t.answer(false)
+    expect(t.sent).toEqual(['One', 'One', 'One'])
+    await t.answer(false)
+    // Not for ever: it says so, and waits to be asked.
+    expect(t.sent).toHaveLength(3)
+    expect(t.writer.state).toMatchObject({ typed: 'One', sending: null })
+    expect(t.writer.state.error).not.toBeNull()
+  })
+
+  it('sends the words written meanwhile after the answer, when asked to save them', async () => {
+    const t = setUp()
+    t.write('One')
+    t.writer.save()
+    t.write('One two')
+    t.writer.save()
+    expect(t.sent).toEqual(['One'])
+    await t.answer(true)
+    expect(t.writer.state.typed).toBe('One two')
+    await t.answer(true)
+    expect(t.server.line).toBe('One two')
+    expect(t.writer.state).toEqual({ typed: null, sending: null, error: null })
+  })
+
+  it('stays open with words still being written when the first are saved', async () => {
+    const t = setUp()
+    t.write('One')
+    t.writer.save()
+    t.write('One tw')
+    await t.answer(true)
+    expect(t.sent).toEqual(['One'])
+    expect(t.writer.state).toEqual({ typed: 'One tw', sending: null, error: null })
+  })
+
+  it('let go, says when the save on its way fails; a newer line is not written over', async () => {
+    const t = setUp('Was')
+    t.write('One')
+    t.writer.save()
+    t.writer.drop()
+    await t.answer(false)
+    expect(t.retries).toHaveLength(1)
+    t.write('Two')
+    t.writer.save()
+    await t.answer(true)
+    t.retries[0]!()
+    expect(t.sent).toEqual(['One', 'Two'])
+  })
+
+  it('off the page, sends what was being typed, and a failure can be tried again', async () => {
+    const t = setUp()
+    t.write('One')
+    t.hide()
+    expect(t.sent).toEqual(['One'])
+    await t.answer(false)
+    t.retries[0]!()
+    await t.answer(true)
+    expect(t.server.line).toBe('One')
+  })
+
+  it('put back to what it was after a save with no answer, is sent all the same', async () => {
+    const t = setUp('Was')
+    t.write('One')
+    t.writer.save()
+    await t.answer(false)
+    t.write('Was')
+    t.writer.save()
+    expect(t.sent).toEqual(['One', 'Was'])
+    await t.answer(true)
+    expect(t.writer.state.typed).toBeNull()
+  })
+
+  it('as the page goes, sends the last words without waiting for the first', () => {
+    const t = setUp()
+    t.write('One')
+    t.writer.save()
+    t.writer.leave()
+    expect(t.sent).toEqual(['One'])
+    t.write('One two')
+    t.writer.leave()
+    expect(t.sent).toEqual(['One', 'One two'])
+  })
+})

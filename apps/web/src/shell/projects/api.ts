@@ -7,7 +7,7 @@ import {
   type StagesResponse,
 } from '@ctws/contracts'
 import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query'
-import { call, everyPage } from '../../platform/http/api'
+import { call, type CallOptions, everyPage } from '../../platform/http/api'
 
 /** Live or archived projects, with the counts the server's modules add to each. */
 async function listProjects(archived: boolean, signal: AbortSignal): Promise<ProjectResponse[]> {
@@ -87,7 +87,9 @@ export const setProjectLine = (
   id: ProjectId,
   week: string,
   line: string | null,
-): Promise<ProjectResponse> => call(api.projects.setLine, { params: { id, week }, body: { line } })
+  how: CallOptions,
+): Promise<ProjectResponse> =>
+  call(api.projects.setLine, { params: { id, week }, body: { line } }, how)
 
 /** The quick-capture destination, found by the `isInbox` flag: the user may rename it. */
 export function inboxOf(projects: ProjectResponse[]): ProjectResponse | undefined {
