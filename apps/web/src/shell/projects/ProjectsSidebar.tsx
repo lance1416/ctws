@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Fragment, useState } from 'react'
 import { Link, NavLink, useMatch } from 'react-router-dom'
+import { OneLine } from '../../platform/ui/OneLine'
 import { archivedProjectsQuery, useProjects } from './api'
 import { useRegistry } from '../registry'
 import { SidebarHead } from '../layout/Sidebar'
@@ -64,7 +65,7 @@ export function ProjectsSidebar() {
         {inbox && (
           <NavLink to={`/projects/${inbox.id}`} className={row}>
             <ProjectSquare project={inbox} />
-            <span className="flex-1 truncate">{inbox.name}</span>
+            <OneLine className="flex-1">{inbox.name}</OneLine>
             <Waiting n={registry.projectCount?.(inbox) ?? 0} />
           </NavLink>
         )}
@@ -72,7 +73,7 @@ export function ProjectsSidebar() {
           <Fragment key={p.id}>
             <NavLink to={`/projects/${p.id}`} className={row}>
               <ProjectSquare project={p} />
-              <span className="flex-1 truncate">{p.name}</span>
+              <OneLine className="flex-1">{p.name}</OneLine>
               <Waiting n={registry.projectCount?.(p) ?? 0} />
             </NavLink>
             {Outline && p.id === open && <Outline projectId={p.id} />}
@@ -101,7 +102,7 @@ export function ProjectsSidebar() {
               archived.data.map((p) => (
                 <NavLink key={p.id} to={`/projects/${p.id}`} className={row}>
                   <ProjectSquare project={p} />
-                  <span className="flex-1 truncate text-muted">{p.name}</span>
+                  <OneLine className="flex-1 text-muted">{p.name}</OneLine>
                 </NavLink>
               ))}
           </>

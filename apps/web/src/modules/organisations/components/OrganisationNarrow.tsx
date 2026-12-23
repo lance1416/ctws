@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { KIND_ICON, PlacesIcon, TypeIcon } from '../../../platform/ui/icons'
 import { NarrowBlocks, NarrowHead, NarrowRow, PropRow, PropRows } from '../../../shell/inspector'
@@ -11,7 +12,7 @@ import { OrganisationMark } from './OrganisationMark'
 import { StageOf } from './Standing'
 import { ReminderChip } from '../../../shell/reminders'
 
-const TAG = 'inline-flex h-5.5 items-center gap-1 rounded-small bg-hover px-2 text-muted'
+const TAG = 'inline-flex h-5.5 max-w-full items-center gap-1 rounded-small bg-hover px-2 text-muted'
 
 /** An organisation in the inspector. */
 export function OrganisationNarrow({ id }: { id: string }) {
@@ -31,14 +32,14 @@ export function OrganisationNarrow({ id }: { id: string }) {
           <>
             {o.type && (
               <span className={TAG}>
-                <TypeIcon size={12} aria-hidden="true" />
-                {o.type}
+                <TypeIcon size={12} className="shrink-0" aria-hidden="true" />
+                <OneLine>{o.type}</OneLine>
               </span>
             )}
             {o.city && (
               <span className={TAG}>
-                <PlacesIcon size={12} aria-hidden="true" />
-                {o.city}
+                <PlacesIcon size={12} className="shrink-0" aria-hidden="true" />
+                <OneLine>{o.city}</OneLine>
               </span>
             )}
             <ReminderChip thing={{ type: 'organisation', id, title: o.name }} />

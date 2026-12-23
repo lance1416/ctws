@@ -1,6 +1,7 @@
 import type { LinkCandidate } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { KIND_ICON } from '../../../platform/ui/icons'
 import { peopleQuery } from '../api'
@@ -29,7 +30,7 @@ export function PersonFact({ thing }: { thing: LinkCandidate }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <Building size={14} aria-hidden="true" className="shrink-0" />
-      <span className="truncate">{thing.org}</span>
+      <OneLine>{thing.org}</OneLine>
     </span>
   )
 }

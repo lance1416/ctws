@@ -1,5 +1,7 @@
 import { linkWords } from '@ctws/core'
 import { Link } from 'react-router-dom'
+import { OneLine } from '../../platform/ui/OneLine'
+import { NameAndFact } from '../../platform/ui/NameAndFact'
 import { BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { CloseIcon, KIND_ICON, NewIcon } from '../../platform/ui/icons'
@@ -164,15 +166,17 @@ function LinkedLine({ item }: { item: Item }) {
     <Link
       to={where.to(item.id)}
       data-linked={item.id}
-      className="flex min-w-0 flex-1 items-baseline gap-2 rounded-control px-2 py-1.5 text-ui text-ink hover:bg-hover"
+      className="grid min-w-0 flex-1 rounded-control px-2 py-1.5 text-ui text-ink hover:bg-hover"
     >
-      <span className="min-w-0 flex-[2] truncate">{item.title}</span>
-      {Fact && (
-        <span className="min-w-0 shrink truncate text-meta text-muted">
-          <Fact thing={item} />
-        </span>
-      )}
-      {why && <span className="min-w-0 shrink truncate text-meta text-muted">{why}</span>}
+      <NameAndFact
+        name={<OneLine>{item.title}</OneLine>}
+        fact={
+          <>
+            {Fact && <Fact thing={item} />}
+            {why && <OneLine>{why}</OneLine>}
+          </>
+        }
+      />
     </Link>
   )
 }

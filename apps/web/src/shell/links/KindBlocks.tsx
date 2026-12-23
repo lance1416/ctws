@@ -1,6 +1,8 @@
 import type { LinkCandidate, ObjectType } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useContext, useState, type ComponentType, type ReactNode } from 'react'
+import { OneLine } from '../../platform/ui/OneLine'
+import { NameAndFact } from '../../platform/ui/NameAndFact'
 import { Avatar } from '../../platform/ui/Avatar'
 import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { Waiting } from '../../platform/ui/Waiting'
@@ -454,9 +456,6 @@ function ThingRow({
 }) {
   // A kind with no word to lead with (reading) gives its title the room.
   const lead = row.initials || row.mark || row.lead !== undefined
-  const end =
-    row.trail ??
-    (row.fact && <span className="min-w-0 truncate text-meta text-muted">{row.fact}</span>)
   return (
     <OpensBeside
       thing={{ type: kind, id: row.id, ...(atOf(row.to) ? { at: atOf(row.to)! } : {}) }}
@@ -464,13 +463,7 @@ function ThingRow({
       act={act}
       data-linked={row.id}
       className={`grid min-h-9 min-w-0 flex-1 items-center max-lg:min-h-11 gap-x-3 px-3 text-ui text-ink ${hover ? 'hover:bg-hover' : ''} ${
-        lead
-          ? end
-            ? 'grid-cols-[auto_minmax(0,1fr)_auto]'
-            : 'grid-cols-[auto_minmax(0,1fr)]'
-          : end
-            ? 'grid-cols-[minmax(0,1fr)_auto]'
-            : 'grid-cols-[minmax(0,1fr)]'
+        lead ? 'grid-cols-[auto_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'
       }`}
     >
       {row.initials ? (
@@ -487,16 +480,27 @@ function ThingRow({
           </span>
         )
       )}
-      {/* On a phone, a row's two steps. */}
-      <span className="flex min-w-0 flex-col py-1.5">
-        <span title={row.title} className="truncate max-lg:text-row">
-          {row.title}
-        </span>
-        {row.sub && (
-          <span className="truncate text-meta text-muted max-lg:text-row-sub">{row.sub}</span>
-        )}
-      </span>
-      {end}
+      <NameAndFact
+        className="py-1.5"
+        name={
+          <>
+            {/* On a phone, a row's two steps. */}
+            <span title={row.title} className="truncate max-lg:text-row">
+              {row.title}
+            </span>
+            {typeof row.sub === 'string' ? (
+              <OneLine className="text-meta text-muted max-lg:text-row-sub">{row.sub}</OneLine>
+            ) : (
+              row.sub && (
+                <span className="flex min-w-0 text-meta text-muted max-lg:text-row-sub">
+                  {row.sub}
+                </span>
+              )
+            )}
+          </>
+        }
+        fact={row.trail ?? row.fact}
+      />
     </OpensBeside>
   )
 }

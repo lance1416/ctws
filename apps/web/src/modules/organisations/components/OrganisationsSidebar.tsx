@@ -1,6 +1,7 @@
 import type { OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { organisationsQuery, overviewQuery } from '../api'
 import { fileLetter, OTHER, pluralType } from '../logic/types'
 import { OrganisationMark } from './OrganisationMark'
@@ -62,7 +63,7 @@ export function OrganisationsSidebar() {
                     className={ROW}
                   >
                     <OrganisationMark name={o.name} />
-                    <span className="flex-1 truncate">{o.name}</span>
+                    <OneLine className="flex-1">{o.name}</OneLine>
                   </NavLink>
                 </li>
               ))}
@@ -82,11 +83,11 @@ function TypeTab({ to, on, children }: { to: string; on: boolean; children: stri
     <Link
       to={to}
       aria-current={on ? 'true' : undefined}
-      className={`inline-flex h-7 items-center rounded-control px-2.5 text-meta font-medium ${
+      className={`inline-flex h-7 max-w-full items-center rounded-control px-2.5 text-meta font-medium ${
         on ? 'bg-select text-ink' : 'text-muted hover:bg-hover hover:text-ink'
       }`}
     >
-      {children}
+      <OneLine>{children}</OneLine>
     </Link>
   )
 }

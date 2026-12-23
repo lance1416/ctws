@@ -1,6 +1,7 @@
 import type { ObjectType } from '@ctws/contracts'
 import { createContext, useContext, useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { NameAndFact } from '../../platform/ui/NameAndFact'
 import type { IconComponent } from '../../platform/ui/icons'
 import { useInspector } from '../layout/inspectorAddress'
 import { useRegistry } from '../registry'
@@ -94,7 +95,9 @@ export function NarrowHead({
     <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 px-4 pt-4 pb-3">
       <span className="flex min-h-6.5 items-center">{mark}</span>
       <div className="flex min-w-0 flex-col gap-1.5">
-        <h2 className="line-clamp-2 text-subject text-ink">{title}</h2>
+        <h2 title={title} className="line-clamp-2 text-subject text-ink">
+          {title}
+        </h2>
         {tags && <div className="flex flex-wrap items-center gap-1.5 text-meta">{tags}</div>}
       </div>
     </div>
@@ -125,7 +128,12 @@ export function PropRow({
     <div className="grid min-h-8 grid-cols-[16px_76px_minmax(0,1fr)_auto] items-center gap-x-2.5 text-ui">
       <Icon size={16} aria-hidden="true" className="text-muted" />
       <dt className="text-meta text-muted">{label}</dt>
-      <dd className="min-w-0 truncate text-ink">{children}</dd>
+      <dd
+        title={typeof children === 'string' ? children : undefined}
+        className="min-w-0 truncate text-ink"
+      >
+        {children}
+      </dd>
       {action ?? <span />}
     </div>
   )
@@ -206,21 +214,26 @@ export function NarrowRow({
   mark: ReactNode
   thing: Inspectable
   to: string
-  title: ReactNode
+  title: string
   fact?: ReactNode
 }) {
   return (
-    <li className="grid min-h-8 grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2.5">
+    <li className="relative grid min-h-8 grid-cols-[20px_minmax(0,1fr)] items-center gap-x-2.5">
       <span className="flex items-center justify-center">{mark}</span>
-      <InspectLink
-        thing={thing}
-        to={to}
-        title={typeof title === 'string' ? title : undefined}
-        className="min-w-0 truncate text-ui text-ink hover:underline max-lg:flex max-lg:min-h-11 max-lg:items-center"
-      >
-        {title}
-      </InspectLink>
-      <span className="min-w-0 text-meta text-muted">{fact}</span>
+      <NameAndFact
+        name={
+          // On a phone the whole row is the press.
+          <InspectLink
+            thing={thing}
+            to={to}
+            title={title}
+            className="flex min-w-0 items-center text-ui text-ink hover:underline max-lg:min-h-11 max-lg:after:absolute max-lg:after:inset-0"
+          >
+            <span className="truncate">{title}</span>
+          </InspectLink>
+        }
+        fact={fact}
+      />
     </li>
   )
 }

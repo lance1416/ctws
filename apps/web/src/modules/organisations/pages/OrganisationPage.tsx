@@ -3,6 +3,7 @@ import { useContext, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { NoteBody } from '../../../platform/notes/NoteBody'
+import { NameAndFact } from '../../../platform/ui/NameAndFact'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BUTTON, KEY } from '../../../platform/ui/buttonStyles'
 import {
@@ -175,9 +176,8 @@ function Profile({ organisation: o }: { organisation: OrganisationResponse }) {
         <Section title="In projects" icon={KIND_ICON.project}>
           <ul className="flex flex-col gap-2 pl-6">
             {o.inProjects.map((s) => (
-              <li key={s.projectId} className="flex min-w-0 items-center justify-between gap-2">
-                <ProjectNamed standing={s} />
-                <StageOf standing={s} />
+              <li key={s.projectId} className="min-w-0">
+                <NameAndFact name={<ProjectNamed standing={s} />} fact={<StageOf standing={s} />} />
               </li>
             ))}
           </ul>

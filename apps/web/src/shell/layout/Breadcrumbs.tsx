@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
+import { OneLine } from '../../platform/ui/OneLine'
 import { CollapseIcon } from '../../platform/ui/icons'
 import { usePage, type Crumbs } from './page'
 import { placeOf, type Place } from './places'
@@ -55,7 +56,7 @@ function Here({ place, useCrumbs }: { place: Place | null; useCrumbs: () => Crum
         {!place && steps.length === 0 && 'icon' in here && here.icon && (
           <here.icon size={14} aria-hidden="true" className="shrink-0 text-muted" />
         )}
-        <span className="truncate">{here.label}</span>
+        <OneLine>{here.label}</OneLine>
       </span>
     </>
   )

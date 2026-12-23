@@ -1,4 +1,5 @@
 import { avatarInitials } from '@ctws/core'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { calledBy } from '../logic/calledBy'
 import { useNow } from '../../../platform/time/useNow'
 import { Avatar } from '../../../platform/ui/Avatar'
@@ -33,7 +34,7 @@ import { ReminderChip } from '../../../shell/reminders'
 
 /** A birthday this near is a tag under the name, as on the full page. */
 const SOON_DAYS = 30
-const TAG = 'inline-flex h-5.5 items-center gap-1 rounded-small px-2 font-medium'
+const TAG = 'inline-flex h-5.5 max-w-full items-center gap-1 rounded-small px-2 font-medium'
 
 /** A person in the inspector. */
 export function PersonNarrow({ id }: { id: string }) {
@@ -70,15 +71,18 @@ export function PersonNarrow({ id }: { id: string }) {
         tags={
           <>
             {work.map((r) => (
-              <span key={r.organisationId} className="inline-flex items-center gap-1.5 text-muted">
+              <span
+                key={r.organisationId}
+                className="flex max-w-full flex-wrap items-center gap-1.5 text-muted *:min-w-0"
+              >
                 {r.title && <span>{r.title}</span>}
                 <InspectLink
                   thing={{ type: 'organisation', id: r.organisationId }}
                   to={`/organisations/${r.organisationId}`}
                   className={`${TAG} bg-organisation-bg text-organisation-t hover:underline max-lg:tap`}
                 >
-                  <KIND_ICON.organisation size={12} aria-hidden="true" />
-                  {r.organisationName}
+                  <KIND_ICON.organisation size={12} className="shrink-0" aria-hidden="true" />
+                  <OneLine>{r.organisationName}</OneLine>
                 </InspectLink>
               </span>
             ))}
@@ -96,7 +100,11 @@ export function PersonNarrow({ id }: { id: string }) {
       <PropRows>
         <PropRow icon={ContactIcon} label="Email">
           {email && (
-            <a href={channelHref(email.kind, email.value)} className="hover:underline max-lg:tap">
+            <a
+              href={channelHref(email.kind, email.value)}
+              title={email.value}
+              className="hover:underline max-lg:tap"
+            >
               {channelLabel(email.kind, email.value)}
             </a>
           )}

@@ -1,5 +1,6 @@
 import type { ThreadRow } from '@ctws/contracts'
 import { Link } from 'react-router-dom'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { CHANNEL_ICON } from '../../../platform/ui/icons'
@@ -146,7 +147,7 @@ function ThreadLine({
         {party ? <PartyMark party={party} size={32} /> : <span className="size-8" />}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex items-baseline gap-2">
-            <span className="flex-1 truncate text-row-head text-ink">{title}</span>
+            <OneLine className="flex-1 text-row-head text-ink">{title}</OneLine>
             <span className="font-mono text-meta text-muted tabular-nums">{last(row.lastAt)}</span>
           </span>
           <span className="flex min-w-0 items-center gap-2">

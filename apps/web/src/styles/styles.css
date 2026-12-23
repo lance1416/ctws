@@ -333,6 +333,8 @@
    1/8 em at each join and nothing where the author typed a space. `normal` is not the initial
    value in Chromium, so it has to be asked for. */
 body {
+  /* A word longer than its line goes on to the next, not out of its box. */
+  overflow-wrap: break-word;
   @apply bg-ground text-ui text-ink;
   font-family: var(--font-sans);
   text-autospace: normal;

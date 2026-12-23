@@ -2,6 +2,7 @@ import type { PersonId, ThreadRow } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { Block } from '../../../platform/ui/Block'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
@@ -194,7 +195,7 @@ function PhoneRow({ row }: { row: ThreadRow }) {
       >
         <Mark row={row} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-row-head text-ink">{title}</span>
+          <OneLine className="text-row-head text-ink">{title}</OneLine>
           {state && <span className="text-row-sub text-muted">{state.words}</span>}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">

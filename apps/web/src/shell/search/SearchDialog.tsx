@@ -974,12 +974,17 @@ function SearchRow({
       >
         {apart ?? row.mark ?? <KindBadge type={row.type} />}
       </span>
-      <span data-said className={`truncate ${compact ? '' : 'max-lg:col-span-2'}`}>
+      <span
+        data-said
+        title={row.title}
+        className={`truncate ${compact ? '' : 'max-lg:col-span-2'}`}
+      >
         <Matched text={row.title} words={words} />
       </span>
       <span
         data-said
-        className={`min-w-0 truncate text-muted ${compact ? 'max-w-40' : 'max-lg:text-meta'}`}
+        // The fact cuts itself short; in a picker's narrow row it leaves the name about half.
+        className={`flex min-w-0 text-muted ${compact ? 'max-w-34' : 'max-lg:text-meta'}`}
       >
         {row.meta}
       </span>
