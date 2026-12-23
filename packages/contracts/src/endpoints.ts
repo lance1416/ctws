@@ -1431,7 +1431,11 @@ export const api = {
     update: endpoint({
       method: 'PATCH',
       path: '/notes/:id',
-      summary: 'Change a note; the body is what autosave writes.',
+      summary:
+        'Change a note; the body is what autosave writes. With `from`, only what the body changed ' +
+        'since it was read is changed, and words written elsewhere since stay; without, the body ' +
+        'takes the place of all. A save numbered no higher than one already written (`x-ctws-save`) ' +
+        'is not written.',
       params: noteParams,
       body: updateNoteBody,
       ok: 200,

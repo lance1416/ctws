@@ -57,7 +57,8 @@ const writtenFrom = z
       .object({
         save: z.number().int().positive().nullable(),
         at: z.number().int().nonnegative(),
-        taken: documentText,
+        // From a note that two writers have made longer than one save may be.
+        taken: z.string().max(400_000),
         put: z.number().int().nonnegative(),
       })
       .strict(),
