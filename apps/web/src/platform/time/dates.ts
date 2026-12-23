@@ -76,6 +76,12 @@ export function dayPhrase(day: string, today: string): string {
   return nearDay(day, today) ?? shortDay(day, today)
 }
 
+/** When it fell due, as Today's blocks say it: "Due yesterday", "Due Oct 20". */
+export function dueLine(on: string, today: string): string {
+  const near = nearDay(on, today)
+  return near ? `Due ${near.toLocaleLowerCase()}` : `Due ${shortDay(on, today)}`
+}
+
 /** `Fri, Oct 2`, or `Fri, Jan 2, 2027` outside this year. */
 export function weekdayDay(day: string, today: string): string {
   return `${weekdayOf(day, true)}, ${shortDay(day, today)}`

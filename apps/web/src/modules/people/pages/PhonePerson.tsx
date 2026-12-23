@@ -1,11 +1,12 @@
 import type { PersonResponse } from '@ctws/contracts'
+import { KeepInTouchRow } from '../components/KeepInTouch'
 import { PersonPhoto } from '../components/PersonPhoto'
 import { calledBy } from '../logic/calledBy'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { MONTHS, weekdayOf } from '../../../platform/time/dates'
+import { MONTHS, shortDay, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
@@ -15,16 +16,17 @@ import {
   CHANNEL_ICON,
   CirclesIcon,
   EditIcon,
+  InTouchIcon,
   KIND_ICON,
   MoreIcon,
   TimeZoneIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
-import { useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useKindBlocks } from '../../../shell/links'
 import { useRegistry } from '../../../shell/registry'
 import { Timeline } from '../../../shell/timeline'
-import { circlesQuery } from '../api'
+import { circlesQuery, personTouchQuery } from '../api'
 import { DeletePerson } from '../components/DeletePerson'
 import { usePhone as usePhoneNumbers } from '../hooks/usePhone'
 import { byKind, channelHref, channelLabel, KIND_LABEL } from '../logic/channels'
@@ -44,6 +46,8 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
   const region = numbers?.currentRegion()
   const now = useNow()
   const mine = useTimeZone()
+  const today = useAccountToday()
+  const last = useQuery(personTouchQuery(person.id)).data?.lastInTouch
   const owned = registry.personThings.map((t) => ({ kind: t.kind, ...t.useThings(person.id) }))
   const { blocks, picker } = useKindBlocks({
     of: { type: 'person', id: person.id },
@@ -67,7 +71,6 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
   const apart = person.timeZone ? timeApart(now, person.timeZone, mine) : null
   const city = person.city ? person.city.split(', ')[0] : null
   const b = person.birthday
-  const card = Boolean(apart || b || phone || theirs.length > 0)
   // Every way to reach them past the first number and address, the buttons' (links, others).
   const others = channels.filter((c) => c !== phone && c !== email)
   const moreAbout = Boolean(
@@ -154,62 +157,66 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
         />
       </div>
 
-      {card && (
-        <ul aria-label="Profile" className="rounded-phone border border-line bg-panel py-1">
-          {apart && (
-            <Line icon={TimeZoneIcon}>
-              <span className="text-prose text-ink">
-                {apart.clock}
-                {city && ` in ${city}`}
+      <ul aria-label="Profile" className="rounded-phone border border-line bg-panel py-1">
+        {apart && (
+          <Line icon={TimeZoneIcon}>
+            <span className="text-prose text-ink">
+              {apart.clock}
+              {city && ` in ${city}`}
+            </span>
+            <span className="text-ui text-muted">{apart.apart}</span>
+          </Line>
+        )}
+        {b && (
+          <Line
+            icon={CakeIcon}
+            tone="text-person"
+            trail={
+              <span className="inline-flex h-6 items-center rounded-control bg-person-bg px-2 text-ui font-medium text-person-t">
+                {b.next.inDays === 0 ? 'Today' : `in ${b.next.inDays} days`}
               </span>
-              <span className="text-ui text-muted">{apart.apart}</span>
-            </Line>
-          )}
-          {b && (
-            <Line
-              icon={CakeIcon}
-              tone="text-person"
-              trail={
-                <span className="inline-flex h-6 items-center rounded-control bg-person-bg px-2 text-ui font-medium text-person-t">
-                  {b.next.inDays === 0 ? 'Today' : `in ${b.next.inDays} days`}
-                </span>
-              }
+            }
+          >
+            <span className="text-prose text-ink">
+              {weekdayOf(b.next.day, true)}, {MONTHS[Number(b.next.day.slice(5, 7)) - 1]}{' '}
+              {Number(b.next.day.slice(8, 10))}
+            </span>
+            {b.lunarDate && (
+              <span className="text-ui text-muted">{b.lunarDate.replace(/^农历/, '')}</span>
+            )}
+          </Line>
+        )}
+        {phone && (
+          <Line icon={CHANNEL_ICON.call}>
+            <a
+              href={channelHref('phone', phone.value)}
+              className="flex min-h-11 items-center font-mono text-prose text-ink"
             >
-              <span className="text-prose text-ink">
-                {weekdayOf(b.next.day, true)}, {MONTHS[Number(b.next.day.slice(5, 7)) - 1]}{' '}
-                {Number(b.next.day.slice(8, 10))}
-              </span>
-              {b.lunarDate && (
-                <span className="text-ui text-muted">{b.lunarDate.replace(/^农历/, '')}</span>
-              )}
-            </Line>
-          )}
-          {phone && (
-            <Line icon={CHANNEL_ICON.call}>
-              <a
-                href={channelHref('phone', phone.value)}
-                className="flex min-h-11 items-center font-mono text-prose text-ink"
-              >
-                {say(phone.value)}
-              </a>
-            </Line>
-          )}
-          {theirs.length > 0 && (
-            <Line icon={CirclesIcon}>
-              <span className="flex flex-wrap gap-1.5">
-                {theirs.map((c) => (
-                  <span
-                    key={c.id}
-                    className="inline-flex h-6.5 items-center rounded-control bg-hover px-2.5 text-ui text-muted"
-                  >
-                    {c.name}
-                  </span>
-                ))}
-              </span>
-            </Line>
-          )}
-        </ul>
-      )}
+              {say(phone.value)}
+            </a>
+          </Line>
+        )}
+        <KeepInTouchRow person={person} />
+        {last && (
+          <Line icon={InTouchIcon}>
+            <span className="text-prose text-ink">Last in touch {shortDay(last, today)}</span>
+          </Line>
+        )}
+        {theirs.length > 0 && (
+          <Line icon={CirclesIcon}>
+            <span className="flex flex-wrap gap-1.5">
+              {theirs.map((c) => (
+                <span
+                  key={c.id}
+                  className="inline-flex h-6.5 items-center rounded-control bg-hover px-2.5 text-ui text-muted"
+                >
+                  {c.name}
+                </span>
+              ))}
+            </span>
+          </Line>
+        )}
+      </ul>
 
       <Timeline of={{ type: 'person', id: person.id }} filters logs />
 

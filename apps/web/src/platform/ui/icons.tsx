@@ -49,6 +49,7 @@ import {
   GitPullRequest,
   Globe,
   Heading,
+  Handshake,
   History,
   Hourglass,
   Image,
@@ -220,6 +221,8 @@ export const CakeIcon = Cake
 /** The people overview's blocks: in touch lately, not for a while, the circles. */
 export const InTouchIcon = History
 export const OutOfTouchIcon = Clock
+/** How often to be in touch with someone, and who is due. */
+export const KeepInTouchIcon = Handshake
 /** How long something lasts: a meeting's "45m". */
 export const DurationIcon = Clock
 export const CirclesIcon = UsersRound

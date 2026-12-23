@@ -90,14 +90,11 @@ test('a reminder come due is in Today; Later moves it, Dismiss takes it and Undo
 
   // Later, to a day in the grid: gone from Today, kept with its line.
   await row(page, 'Lena Fischer')
-    .locator('[aria-expanded]')
-    .getByText('Later', { exact: true })
+    .getByRole('button', { name: /^Later/ })
     .click()
   // It comes back on a later day than today's.
-  await expect(row(page, 'Lena Fischer').locator(`[data-cell="${dayOffset(0)}"]`)).toBeDisabled()
-  await row(page, 'Lena Fischer')
-    .locator(`[data-cell="${dayOffset(2)}"]`)
-    .click()
+  await expect(page.locator(`[data-cell="${dayOffset(0)}"]`)).toBeDisabled()
+  await page.locator(`[data-cell="${dayOffset(2)}"]`).click()
   await expect(row(page, 'Lena Fischer')).toHaveCount(0)
   await expect
     .poll(() => kept(page, 'person', lena.id))
