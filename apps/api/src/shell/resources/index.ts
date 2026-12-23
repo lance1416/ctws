@@ -2,5 +2,5 @@
 export { resourceRoutes } from './routes'
 export { outsidePreviewer, previewPending, refetchFor, type Previewer } from './preview'
 
-// For modules: what a resource says on another module's rows.
-export { pullRequestsOf } from './store'
+// For modules: what a resource says on another module's rows, and copying one thing's to another.
+export { copyResources, pullRequestsOf } from './store'

@@ -232,6 +232,35 @@ async function insertResource(
   return row!
 }
 
+/**
+ * Gives `to` the resources `from` has, in their order: what a repeating task's next one keeps.
+ * Without cards, which only a Resources block shows and a task has none; nothing is logged, since
+ * nobody has done anything to `to` yet.
+ */
+export async function copyResources(tx: Tx, ctx: Actor, from: Owner, to: Owner): Promise<void> {
+  const rows = await tx
+    .select()
+    .from(resources)
+    .where(
+      within(
+        scoped(resources, ctx.workspaceId),
+        eq(resources.ownerType, from.type),
+        eq(resources.ownerId, from.id),
+      ),
+    )
+  if (rows.length === 0) return
+  await tx.insert(resources).values(
+    rows.map((r) => ({
+      ...r,
+      ...NO_PREVIEW,
+      previewState: 'none' as const,
+      id: newId(resourceId),
+      ownerType: to.type,
+      ownerId: to.id,
+    })),
+  )
+}
+
 export async function updateResource(
   tx: Tx,
   ctx: Actor,

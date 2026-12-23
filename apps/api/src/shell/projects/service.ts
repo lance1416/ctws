@@ -14,6 +14,7 @@ import { eventLog } from '../events'
 import { bury, type Grave } from '../tombstones'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { type Actor, scoped } from '../../platform/db/scope'
+import { lockMessages } from '../../platform/db/locks'
 import { instant } from '../../platform/db/time'
 import { InboxProtectedError } from './errors'
 import { lockProject } from './queries'
@@ -137,6 +138,8 @@ export async function deleteProject(
 ): Promise<void> {
   const { workspaceId } = ctx
   await db.transaction(async (tx) => {
+    // It unfiles messages, so no write to a message may be half done meanwhile.
+    await lockMessages(tx, workspaceId)
     const existing = await lockProject(tx, workspaceId, id)
     if (existing.isInbox) throw new InboxProtectedError()
     const tasks = await graves(tx, workspaceId, id)

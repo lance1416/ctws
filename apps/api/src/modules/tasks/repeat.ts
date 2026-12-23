@@ -5,7 +5,8 @@ import type { Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import type { Actor } from '../../platform/db/scope'
 import { instantOf, localOf } from '../../platform/zone'
-import { syncMentions } from '../../shell/relations'
+import { copyRelations, syncMentions } from '../../shell/relations'
+import { copyResources } from '../../shell/resources'
 import { taskLog } from './log'
 import { type Task, tasks } from './tables'
 
@@ -76,6 +77,10 @@ export async function comeRound(
     })
     .returning()
   await tx.update(tasks).set({ nextId: id }).where(eq(tasks.id, row.id))
+  // The people, meetings and documents linked by hand are the series', not one occurrence's.
+  const was = { type: 'task' as const, id: row.id }
+  await copyRelations(tx, ctx, was, { type: 'task', id })
+  await copyResources(tx, ctx, was, { type: 'task', id })
 
   const log = taskLog(tx, ctx)
   await log.append(id, 'created', {

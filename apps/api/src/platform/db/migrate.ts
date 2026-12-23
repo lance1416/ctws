@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { sql } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { closeDb, createDb } from './client'
 
@@ -14,16 +15,45 @@ function resolveMigrationsFolder(): string {
   return dir
 }
 
+/** The database's own words for a failure; a refused connection has them in its parts. */
+function reason(error: unknown): { message: string; detail?: string | undefined } {
+  const cause = (error instanceof Error && error.cause) || error
+  const first = cause instanceof AggregateError ? cause.errors[0] : cause
+  const { message, detail } = first as { message?: string; detail?: string }
+  return { message: message || String(first), detail }
+}
+
+/** What the log ends with when there is no database to upgrade: the image is not at fault. */
+function unreachable(error: unknown): string {
+  return [
+    'The database could not be reached. Nothing was changed.',
+    `What failed: ${reason(error).message}`,
+    'Check that the database is running and that DATABASE_URL is right, then deploy again.',
+  ].join('\n')
+}
+
+/** Whether the database answers at all, asked on a fresh connection. */
+async function answers(connectionString: string): Promise<boolean> {
+  const db = createDb(connectionString)
+  try {
+    await db.execute(sql`select 1`)
+    return true
+  } catch {
+    return false
+  } finally {
+    await closeDb(db)
+  }
+}
+
 /**
  * What the log ends with when the image cannot upgrade: every migration still to run shares one
  * transaction, so a failure leaves the database as the previous version had it.
  */
 function stopped(error: unknown): string {
-  const cause = (error instanceof Error && error.cause) || error
-  const { message, detail } = cause as { message?: string; detail?: string }
+  const { message, detail } = reason(error)
   return [
     'The database upgrade stopped. Nothing was changed.',
-    `What failed: ${message || String(cause)}`,
+    `What failed: ${message}`,
     ...(detail ? [`Records: ${detail}`] : []),
     'The version you ran before still works on this database: set IMAGE back to it and deploy again.',
   ].join('\n')
@@ -46,7 +76,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     await runMigrations(url)
   } catch (error) {
     console.error(error)
-    console.error(stopped(error))
+    console.error((await answers(url)) ? stopped(error) : unreachable(error))
     process.exitCode = 1
   }
 }
