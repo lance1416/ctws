@@ -52,6 +52,7 @@ describe('the reading form', () => {
       id: '6f1c2a3b-0000-4000-8000-000000000001',
       name: 'Mira Chen',
       initials: 'MC',
+      avatarId: null,
     } as const
     expect(readingForm.parse({ ...link, recommendedBy: mira })).toMatchObject({
       recommendedById: mira.id,

@@ -212,7 +212,7 @@ function Profile({ item }: { item: ReadingItemResponse }) {
             data-recommended-by={item.recommendedBy.id}
             className="flex items-center gap-2 pl-6 text-ui text-ink hover:underline max-lg:min-h-11"
           >
-            <Avatar initials={item.recommendedBy.initials} />
+            <Avatar initials={item.recommendedBy.initials} photo={item.recommendedBy.avatarId} />
             {item.recommendedBy.name}
           </Link>
         </Section>

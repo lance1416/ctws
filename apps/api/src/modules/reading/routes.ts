@@ -44,7 +44,7 @@ async function respond(
       .rows(q, workspaceId, { ids, limit: ids.length })) {
       if (who.type !== 'person') continue
       const id = who.id as PersonId
-      names.set(id, { id, name: who.title, initials: who.initials })
+      names.set(id, { id, name: who.title, initials: who.initials, avatarId: who.avatarId })
     }
   }
   return rows.map((r) => toReadingItemResponse(r, names))

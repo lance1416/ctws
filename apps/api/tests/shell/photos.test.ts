@@ -220,6 +220,32 @@ describe("a person's photo", () => {
     expect((await call(other, 'GET', `/api/v1/avatars/${avatarId}`)).statusCode).toBe(404)
   })
 
+  it('goes with them where they are named as having recommended something', async () => {
+    const { ctx } = await setup()
+    const lena = await createPerson(ctx, { name: 'Lena' })
+    const made = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/reading',
+      headers: ctx.authed,
+      payload: { kind: 'book', title: 'Emma' },
+    })
+    const url = `/api/v1/reading/${made.json().id}`
+    const named = await ctx.app.inject({
+      method: 'PATCH',
+      url,
+      headers: ctx.authed,
+      payload: { recommendedById: lena.id },
+    })
+    expect(named.json().recommendedBy).toMatchObject({ id: lena.id, avatarId: null })
+    const { avatarId } = (
+      await put(ctx, `/api/v1/people/${lena.id}/avatar?${CROP}`, await phonePhoto())
+    ).json()
+    expect(avatarId).toEqual(expect.any(String))
+    expect((await call(ctx, 'GET', url)).json().recommendedBy.avatarId).toBe(avatarId)
+    const list = (await call(ctx, 'GET', '/api/v1/reading')).json()
+    expect(list.reading[0].recommendedBy.avatarId).toBe(avatarId)
+  })
+
   it('is put back only on the one it was taken off', async () => {
     const { ctx } = await setup()
     const lena = await createPerson(ctx, { name: 'Lena' })

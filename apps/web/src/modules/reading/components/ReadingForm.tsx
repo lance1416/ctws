@@ -188,7 +188,7 @@ function RecommendedBy({
         className="-mx-1.5 flex h-8 min-w-0 items-center rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:min-h-11"
       >
         {/* The person as a tag, their avatar and name, as on the item's page. */}
-        {value && <Avatar initials={value.initials} />}
+        {value && <Avatar initials={value.initials} photo={value.avatarId} />}
         <span className={`ml-1.5 truncate ${value ? '' : 'text-muted'}`}>
           {value?.name ?? 'Nobody'}
         </span>
@@ -214,7 +214,12 @@ function RecommendedBy({
           error={null}
           onPick={(thing) => {
             if (thing.type !== 'person') return
-            onPick({ id: idFrom(personId, thing.id), name: thing.title, initials: thing.initials })
+            onPick({
+              id: idFrom(personId, thing.id),
+              name: thing.title,
+              initials: thing.initials,
+              avatarId: thing.avatarId,
+            })
             setPicking(false)
           }}
           onClose={() => setPicking(false)}

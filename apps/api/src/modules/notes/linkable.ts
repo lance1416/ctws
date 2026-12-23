@@ -1,6 +1,6 @@
 import { idFrom, noteId } from '@ctws/contracts'
 import { dayNoteTitle } from '@ctws/core'
-import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
 import { LIKE_ESCAPE, likePattern, textMatches } from '../../platform/db/sql'
 import { todayIn } from '../../shell/auth'
@@ -11,15 +11,57 @@ import { notes } from './tables'
 const TEXT = ['notes.title', 'notes.body']
 
 const MONTH =
-  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** As a day's note's name starts: its "Notes on", and its weekday. */
+const NAMED = '(?:notes on )?(?:(mon|tues|wednes|thurs|fri|satur|sun)day, )?'
+const NTH = '(?:st|nd|rd|th)?'
+
+/** A day in full: the month first, the day first, or in figures. */
+const MONTH_FIRST = new RegExp(`^${NAMED}(${MONTH})\\.? (\\d{1,2})${NTH}(?:,? (\\d{4}))?$`, 'i')
+const DAY_FIRST = new RegExp(`^(\\d{1,2})${NTH} (${MONTH})\\.?(?:,? (\\d{4}))?$`, 'i')
+const IN_FIGURES = /^(\d{4})-(\d{1,2})-(\d{1,2})$/
+
 /**
- * A text that asks for a date: a month, with its day and year if said, or a date in figures, or a
- * day's note's whole name. Any other ("notes", "20") is in every such name by chance.
+ * A text that asks for more than one date: a month, or one of a year in figures. Any other
+ * ("notes", "20") is in every day's name by chance.
  */
-const ASKS_A_DATE = new RegExp(
-  `^(?:(?:notes on )?(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day, )?${MONTH}(?: \\d{1,2}(?:, \\d{4})?)?|\\d{4}-\\d{2}(?:-\\d{2})?)$`,
-  'i',
-)
+const ASKS_A_MONTH = new RegExp(`^(?:${NAMED}${MONTH}|\\d{4}-\\d{2})$`, 'i')
+
+/**
+ * What a day's note of the day `text` asks for in full meets, whatever the year where none is
+ * said; null for any other text. Its name is not searched then: "Dec 2" is in "Dec 22".
+ */
+function dayAsked(text: string): SQL | null {
+  const t = text.trim()
+  const figures = IN_FIGURES.exec(t)
+  const monthFirst = MONTH_FIRST.exec(t)
+  const dayFirst = DAY_FIRST.exec(t)
+  const said = figures
+    ? { year: figures[1], month: Number(figures[2]), day: figures[3] }
+    : monthFirst
+      ? {
+          weekday: monthFirst[1],
+          month: monthOf(monthFirst[2]!),
+          day: monthFirst[3],
+          year: monthFirst[4],
+        }
+      : dayFirst
+        ? { day: dayFirst[1], month: monthOf(dayFirst[2]!), year: dayFirst[3] }
+        : null
+  if (!said) return null
+  return and(
+    sql`to_char(${notes.day}, 'FMMM-FMDD') = ${`${said.month}-${Number(said.day)}`}`,
+    said.year ? sql`to_char(${notes.day}, 'YYYY') = ${said.year}` : undefined,
+    'weekday' in said && said.weekday
+      ? sql`to_char(${notes.day}, 'FMDay') ilike ${`${said.weekday}day`}`
+      : undefined,
+  )!
+}
+
+/** 1 to 12, from a month's name or the start of it. */
+const monthOf = (name: string) =>
+  MONTHS.findIndex((m) => m.toLowerCase() === name.slice(0, 3).toLowerCase()) + 1
 
 /** A day's note's name as `dayNoteTitle` says it, with the year; null for another note. */
 const dayName = sql`'Notes on ' || to_char(${notes.day}, 'FMDay, FMMonth FMDD, YYYY')`
@@ -45,10 +87,11 @@ export const noteLinkable: Linkable = {
         within(
           scoped(notes, workspaceId),
           or(
-            and(
-              isNotNull(notes.day),
-              sql`${dayWords} ilike ${likePattern(text)} escape ${LIKE_ESCAPE}`,
-            ),
+            dayAsked(text) ??
+              and(
+                isNotNull(notes.day),
+                sql`${dayWords} ilike ${likePattern(text)} escape ${LIKE_ESCAPE}`,
+              ),
             meetings.length === 0
               ? undefined
               : and(
@@ -68,7 +111,8 @@ export const noteLinkable: Linkable = {
     const text = 'text' in want ? want.text : ''
     // Asked for by another text, a day's note is ranked by its words, and one that only its name
     // answers comes after all the rest.
-    const byWords = text !== '' && !ASKS_A_DATE.test(text.trim())
+    const asked = dayAsked(text)
+    const byWords = text !== '' && !asked && !ASKS_A_MONTH.test(text.trim())
     const name = sql`coalesce(${notes.title}, left(${notes.body}, 80))`
     const { where, orderBy, limit, offset } = wanted(
       want,
@@ -84,7 +128,12 @@ export const noteLinkable: Linkable = {
       .select({ id: notes.id, title: notes.title, body: notes.body })
       .from(notes)
       .where(within(scoped(notes, workspaceId), where))
-      .orderBy(...(byWords ? [nameOnly] : []), ...orderBy)
+      // The day asked for first: false sorts before true.
+      .orderBy(
+        ...(asked ? [sql`${asked} is not true`] : []),
+        ...(byWords ? [nameOnly] : []),
+        ...orderBy,
+      )
       .limit(limit)
       .offset(offset)
     return found.map((r) => ({
@@ -138,8 +187,6 @@ export const noteLinkable: Linkable = {
     return rows.map((r) => (named.has(r.id) ? { ...r, title: named.get(r.id)! } : r))
   },
 }
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** `Oct 19` from `2026-10-19`, as the web says a day. */
 const monthDay = (day: string) =>
