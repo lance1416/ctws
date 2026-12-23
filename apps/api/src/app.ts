@@ -145,7 +145,9 @@ export async function buildApp(opts: {
         authenticated(authed)
         acceptFileBodies(authed)
         await authed.register(sessionRoutes)
-        await authed.register(photoRoutes, { onMissing: (id) => refetchFor(app.db, id) })
+        await authed.register(photoRoutes, {
+          onMissing: (id) => refetchFor(app.db, id, app.clock()),
+        })
         await authed.register(adminRoutes)
         await authed.register(projectRoutes, { columns, graves })
         await authed.register(linkRoutes, { registry })

@@ -152,6 +152,42 @@ export async function removeRelation(tx: Tx, ctx: Actor, id: RelationId): Promis
 }
 
 /**
+ * Gives `to` the relations made by hand on `from`, at either end, as they were made: what a
+ * repeating task's next one keeps. Nothing is logged, since nobody has done anything to `to` yet.
+ * A mention belongs to the text that makes it and is not copied.
+ */
+export async function copyRelations(
+  tx: Tx,
+  ctx: Actor,
+  from: Endpoint,
+  to: Endpoint,
+): Promise<void> {
+  const rows = await tx
+    .select()
+    .from(relations)
+    .where(
+      within(
+        scoped(relations, ctx.workspaceId),
+        eq(relations.origin, 'manual'),
+        or(
+          and(eq(relations.fromType, from.type), eq(relations.fromId, from.id)),
+          and(eq(relations.toType, from.type), eq(relations.toId, from.id)),
+        ),
+      ),
+    )
+  if (rows.length === 0) return
+  await tx.insert(relations).values(
+    rows.map((r) => ({
+      ...r,
+      id: newId(relationId),
+      ...(r.fromType === from.type && r.fromId === from.id
+        ? { fromType: to.type, fromId: to.id }
+        : { toType: to.type, toId: to.id }),
+    })),
+  )
+}
+
+/**
  * Makes the mention relations from one field of one thing match the text it now holds:
  * a sentence that newly mentions something adds one, a sentence that no longer does removes it.
  * Mentions of things this workspace cannot see are kept too: the read drops what it cannot

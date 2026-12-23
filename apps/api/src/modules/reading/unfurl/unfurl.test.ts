@@ -79,6 +79,11 @@ describe('unfurl', () => {
     expect(await unfurl(url, { allow: anywhere })).toEqual({ title: 'A & B — C', summary: null })
   })
 
+  it('keeps no character the database refuses, whatever the page holds', async () => {
+    const { url } = await serve(html('<title>A\u0000B &#0; C &#x110000; D</title>'))
+    expect((await unfurl(url, { allow: anywhere }))?.title).toBe('AB C \ufffd D')
+  })
+
   it('decodes a page that is not UTF-8', async () => {
     // GBK is still common, and read as UTF-8 it makes a garbled title.
     const { url } = await serve((_req, res) => {
