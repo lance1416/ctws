@@ -1,3 +1,4 @@
+import { dayNoteTitle } from '@ctws/core'
 import type { NoteResponse } from '@ctws/contracts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
@@ -6,11 +7,10 @@ import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { area } from '../../../platform/ui/formStyles'
 import { usePhone } from '../../../platform/ui/phone'
-import { useMe } from '../../../shell/auth'
+import { useAccountToday, useMe } from '../../../shell/auth'
 import { MarkdownField } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts, written } from '../../../shell/notes'
 import { dayNoteQuery, putDayNote } from '../api'
-import { dayNoteTitle } from '../logic/title'
 
 /**
  * A day's note, written in place and saved as it is typed. Nothing written makes no note, and one
@@ -20,10 +20,11 @@ import { dayNoteTitle } from '../logic/title'
 export function DayNote({ day }: { day: string }) {
   const phone = usePhone()
   const note = useQuery(dayNoteQuery(day))
+  const title = dayNoteTitle(day, useAccountToday())
   return (
-    <Block kind="note" title={phone ? 'Notes' : dayNoteTitle(day)} className="max-lg:rounded-phone">
+    <Block kind="note" title={phone ? 'Notes' : title} className="max-lg:rounded-phone">
       {note.data !== undefined ? (
-        <Writer key={day} day={day} note={note.data} />
+        <Writer key={day} day={day} label={title} note={note.data} />
       ) : note.isError ? (
         <BlockFailed what="note" onRetry={() => void note.refetch()} />
       ) : (
@@ -33,7 +34,7 @@ export function DayNote({ day }: { day: string }) {
   )
 }
 
-function Writer({ day, note }: { day: string; note: NoteResponse | null }) {
+function Writer({ day, label, note }: { day: string; label: string; note: NoteResponse | null }) {
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
   const account = useMe().data?.id
@@ -61,7 +62,7 @@ function Writer({ day, note }: { day: string; note: NoteResponse | null }) {
       <MarkdownField
         value={state.text.body}
         onChange={(body) => drafts.write(draft, { body })}
-        label={dayNoteTitle(day)}
+        label={label}
         placeholder="Write, or type @ to mention someone"
         className="min-h-24"
         fallback={{ rows: 4, className: area }}

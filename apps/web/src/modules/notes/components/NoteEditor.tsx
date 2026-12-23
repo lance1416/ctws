@@ -21,7 +21,7 @@ import { outlineOf } from '../../../platform/editor/outline'
 import { readableWidth } from '../../../platform/editor/measure'
 import { SourceButton } from '../../../platform/editor/SourceButton'
 import { useNoteChoice } from '../../../shell/auth'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 import { FolderTag, NoteMenu, PinButton } from './NoteMenu'
 import { PhoneNoteBar } from './PhoneNoteBar'
 import { ReminderChip } from '../../../shell/reminders'
@@ -46,6 +46,7 @@ export function NoteEditor({
   above?: ReactNode
   below?: ReactNode
 }) {
+  const titleOf = useNoteTitle()
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
   const [draft, state] = useNoteDraft(note, NEW_NOTE, {
@@ -63,7 +64,7 @@ export function NoteEditor({
   // box says so.
   const named =
     body.trim() || note?.anchor
-      ? noteTitle({ day: null, title: null, body, anchor: note?.anchor ?? null })
+      ? titleOf({ day: null, title: null, body, anchor: note?.anchor ?? null })
       : null
   // Only while it is open: someone who has gone on to another page stays there.
   const made = note === null ? state.id : null
@@ -137,7 +138,7 @@ export function NoteEditor({
           </div>
           <div className="-mt-1 flex min-h-5.5 items-center gap-2">
             <FolderTag folderId={note?.folderId ?? folderId} noteId={note?.id ?? null} />
-            {note && <ReminderChip thing={{ type: 'note', id: note.id, title: noteTitle(note) }} />}
+            {note && <ReminderChip thing={{ type: 'note', id: note.id, title: titleOf(note) }} />}
             <p className="text-meta text-muted" aria-live="polite">
               {savingWords(state)}
             </p>

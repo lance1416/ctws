@@ -1,3 +1,4 @@
+import { useAccountToday } from '../../../shell/auth'
 import type { NoteFolderId, NoteFolderResponse, NoteResponse } from '@ctws/contracts'
 import { FOLDER_DEPTH, mayGoInto } from '@ctws/core'
 import {
@@ -26,7 +27,7 @@ import { useShelveNote } from '../hooks/useShelveNote'
 import { NOTES_ID } from '../logic/id'
 import { deleteQuestion } from '../logic/folderDelete'
 import { everyShelf, type Shelf, shelvesOf } from '../logic/shelves'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 import { RowNameField } from './RowNameField'
 import { dragOf, dropOn, FolderRow } from './FolderRow'
 import { carriesFiles, useImportNotes } from '../hooks/useImportNotes'
@@ -50,6 +51,7 @@ type Dragged = { note: NoteResponse } | { folder: NoteFolderResponse }
  * folder does the same by keys.
  */
 export function NotesSidebar() {
+  const titleOf = useNoteTitle()
   const notes = useQuery(notesQuery())
   const folders = useQuery(foldersQuery())
   const actions = useFolderActions()
@@ -79,7 +81,8 @@ export function NotesSidebar() {
   const all = notes.data ?? []
   const fs = folders.data ?? []
   const filtering = typed.trim() !== ''
-  const s = shelvesOf(all, fs, typed)
+  const today = useAccountToday()
+  const s = shelvesOf(all, fs, today, typed)
   const current = all.find((n) => n.id === here)
   const parentOf = new Map(fs.map((f) => [f.id, f.parentId]))
   const chain = (id: NoteFolderId | null | undefined): NoteFolderId[] => {
@@ -149,7 +152,7 @@ export function NotesSidebar() {
   const announcements = dragAnnouncements({
     name: (id) => {
       const it = carried(id)
-      return !it ? '' : 'note' in it ? noteTitle(it.note) : it.folder.name
+      return !it ? '' : 'note' in it ? titleOf(it.note) : it.folder.name
     },
     from: (id) => {
       const it = carried(id)
@@ -417,7 +420,7 @@ export function NotesSidebar() {
                       aria-hidden="true"
                       className={`shrink-0 ${KIND_TEXT.note}`}
                     />
-                    <span className="truncate">{noteTitle(dragged.note)}</span>
+                    <span className="truncate">{titleOf(dragged.note)}</span>
                   </>
                 ) : (
                   <>

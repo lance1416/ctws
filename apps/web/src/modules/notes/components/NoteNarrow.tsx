@@ -7,11 +7,12 @@ import { useTimeZone } from '../../../shell/auth'
 import { InspectLink, NarrowHead } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
 import { notesQuery } from '../api'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 import { ReminderChip } from '../../../shell/reminders'
 
 /** A note in the inspector, read only; Edit opens its page to write. */
 export function NoteNarrow({ id }: { id: string }) {
+  const titleOf = useNoteTitle()
   const notes = useQuery(notesQuery())
   const zone = useTimeZone()
   const relationFor = useRegistry().relationFor
@@ -26,7 +27,7 @@ export function NoteNarrow({ id }: { id: string }) {
     <>
       <NarrowHead
         mark={<KIND_ICON.note size={20} aria-hidden="true" className={KIND_TEXT.note} />}
-        title={noteTitle(note)}
+        title={titleOf(note)}
         tags={
           <>
             {on && on.title && (
@@ -45,7 +46,7 @@ export function NoteNarrow({ id }: { id: string }) {
             <span className="font-mono text-muted tabular-nums">
               {monthDay(ymd(new Date(day), zone))}
             </span>
-            <ReminderChip thing={{ type: 'note', id, title: noteTitle(note) }} />
+            <ReminderChip thing={{ type: 'note', id, title: titleOf(note) }} />
           </>
         }
       />

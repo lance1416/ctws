@@ -14,7 +14,7 @@ import { useNoteDrafts } from '../../../shell/notes'
 import { deleteNote, noteKeys, notesQuery, patchNote } from '../api'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { NOTES_ID } from '../logic/id'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 import { downloadNote, MoveToFolder } from './NoteMenu'
 import { RowNameField } from './RowNameField'
 
@@ -39,6 +39,7 @@ export function NoteRow({
   /** Where to go once it is gone: the next note in the list. */
   onDeleted: () => void
 }) {
+  const titleOf = useNoteTitle()
   const type = note.anchor?.type ?? 'note'
   const Icon = KIND_ICON[type]
   const own = note.anchor === null
@@ -56,7 +57,7 @@ export function NoteRow({
   const [menu, setMenu] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [asking, setAsking] = useState(false)
-  const title = noteTitle(note)
+  const title = titleOf(note)
 
   if (renaming)
     return (
@@ -162,11 +163,12 @@ export function NoteRow({
 
 /** A day's note in the sidebar: it opens on that day's wrap-up, and has no menu and no drag. */
 export function DayRow({ note }: { note: NoteResponse }) {
+  const titleOf = useNoteTitle()
   return (
     <li data-note-row={note.id}>
       <NavLink to={`/${NOTES_ID}/${note.id}`} className={NOTE_ROW}>
         <WrapUpIcon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT.note}`} />
-        <span className="truncate">{noteTitle(note)}</span>
+        <span className="truncate">{titleOf(note)}</span>
       </NavLink>
     </li>
   )

@@ -12,7 +12,7 @@ import { foldersInTree } from '../logic/shelves'
 import { askNewFolder, askReveal } from '../hooks/sidebarAsk'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { RemindItem } from '../../../shell/reminders'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 
 /** Hands the browser the note's text as a `.md` file named for it. */
 export function downloadNote(title: string, body: string) {
@@ -42,6 +42,7 @@ export function NoteMenu({
   source: boolean
   onSource: () => void
 }) {
+  const titleOf = useNoteTitle()
   const filing = note !== null && note.anchor === null
   return (
     <DropdownMenu.Root modal={false}>
@@ -60,7 +61,7 @@ export function NoteMenu({
             </>
           )}
           {note && (
-            <RemindItem thing={{ type: 'note', id: note.id, title: title || noteTitle(note) }} />
+            <RemindItem thing={{ type: 'note', id: note.id, title: title || titleOf(note) }} />
           )}
           <DropdownMenu.Item onSelect={onSource} className={MENU_ITEM}>
             {sourceWords(source)}

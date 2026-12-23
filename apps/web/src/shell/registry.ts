@@ -30,7 +30,7 @@ import type {
   WrapUpContribution,
 } from './contract'
 import type { KeyTable } from '../platform/keyboard/keyTable'
-import { useTimeZone } from './auth/useMe'
+import { useAccountToday, useTimeZone } from './auth/useMe'
 import { said } from './calendar/said'
 import { linkKeys } from './links/api'
 import { resourceKeys } from './resources/api'
@@ -158,13 +158,14 @@ function calendarProvider(moduleId: string, c: CalendarContribution): CalendarPr
     ...(c.prefetch ? { prefetch: c.prefetch } : {}),
     useEntries: function useShownEntries(range) {
       const accountZone = useTimeZone()
+      const today = useAccountToday()
       const { entries, isError, retry } = c.useEntries(range)
       return {
         isError,
         retry,
         entries: entries.map((e) => {
           const one = said(e, accountZone)
-          return { ...one, ...c.show(one), key: entryKey(e) }
+          return { ...one, ...c.show(one, today), key: entryKey(e) }
         }),
       }
     },

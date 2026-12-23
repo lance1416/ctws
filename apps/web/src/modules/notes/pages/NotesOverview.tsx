@@ -15,7 +15,7 @@ import { notesQuery } from '../api'
 import { carriesFiles, MARKDOWN_ACCEPT, useImportNotes } from '../hooks/useImportNotes'
 import { PhoneNotes } from '../components/PhoneNotes'
 import { NOTES_ID } from '../logic/id'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 
 /** Recent shows this many before "All N". */
 const SHOWN = 5
@@ -25,6 +25,7 @@ const SHOWN = 5
  * phone has no sidebar: its list is the places themselves.
  */
 export function NotesOverview() {
+  const titleOf = useNoteTitle()
   const notes = useQuery(notesQuery())
   const zone = useTimeZone()
   const phone = usePhone()
@@ -105,7 +106,7 @@ export function NotesOverview() {
                   // On a phone two lines: the note, then what it hangs on and when.
                   className="grid min-h-9 grid-cols-[minmax(0,2fr)_minmax(0,1fr)_3.5rem] items-center gap-x-3 px-3 text-ui hover:bg-hover max-lg:min-h-14 max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-y-0.5 max-lg:py-2"
                 >
-                  <span className="truncate text-ink max-lg:col-span-2">{noteTitle(n)}</span>
+                  <span className="truncate text-ink max-lg:col-span-2">{titleOf(n)}</span>
                   <Anchor note={n} />
                   <span className="text-right font-mono text-meta text-muted tabular-nums">
                     {monthDay(ymd(new Date(n.updatedAt), zone))}

@@ -347,7 +347,7 @@ export type CalendarContribution = {
    * Where an entry goes and the words for its date, and its title when the module words it: the
    * server says only what and which it is.
    */
-  show: (entry: SaidEntry) => { to: string; label: string; title?: string }
+  show: (entry: SaidEntry, today: string) => { to: string; label: string; title?: string }
   /**
    * What opens over the grid when an entry is clicked: the address parameters that name it, and
    * the pane that reads them back. Without it the entry links to its `to`.

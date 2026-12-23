@@ -23,6 +23,7 @@ export type Shelf = {
 export function shelvesOf(
   notes: readonly NoteResponse[],
   folders: readonly NoteFolderResponse[],
+  today: string,
   filter = '',
 ): {
   pinned: NoteResponse[]
@@ -33,7 +34,9 @@ export function shelvesOf(
   days: NoteResponse[]
 } {
   const words = filter.trim().toLowerCase()
-  const kept = words ? notes.filter((n) => noteTitle(n).toLowerCase().includes(words)) : notes
+  const kept = words
+    ? notes.filter((n) => noteTitle(n, today).toLowerCase().includes(words))
+    : notes
   const pinned = kept
     .filter((n) => n.pinnedAt !== null)
     .sort((a, b) => b.pinnedAt!.localeCompare(a.pinnedAt!))

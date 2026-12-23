@@ -17,7 +17,7 @@ import { foldersInTree } from '../logic/shelves'
 import { downloadNote } from './NoteMenu'
 import { sourceWords } from '../../../platform/editor/SourceButton'
 import { useRemind } from '../../../shell/reminders'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 
 const ROW =
   'flex min-h-12 w-full items-center gap-3 px-4 text-left text-prose text-ink active:bg-hover'
@@ -44,6 +44,7 @@ export function PhoneNoteBar({
   source: boolean
   onSource: () => void
 }) {
+  const titleOf = useNoteTitle()
   const [sheet, setSheet] = useState<'actions' | 'folders' | null>(null)
   const shelve = useShelveNote()
   const remind = useRemind()
@@ -140,7 +141,7 @@ export function PhoneNoteBar({
                   type="button"
                   onClick={() => {
                     setSheet(null)
-                    remind({ type: 'note', id: note.id, title: title || noteTitle(note) })
+                    remind({ type: 'note', id: note.id, title: title || titleOf(note) })
                   }}
                   className={ROW}
                 >

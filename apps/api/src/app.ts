@@ -126,7 +126,7 @@ export async function buildApp(opts: {
   app.get('/api/v1/openapi.json', { schema: { hide: true } }, async () => app.swagger())
 
   const { modules } = opts
-  const registry = linkRegistry([...modules.map((m) => m.linkable), projectLinkable])
+  const registry = linkRegistry([...modules.map((m) => m.linkable), projectLinkable], app.clock)
   const columns = Object.assign({}, ...modules.map((m) => m.projectColumns ?? {}))
   const sources = [
     ...modules.flatMap((m) => m.timelineSources?.(registry) ?? []),
