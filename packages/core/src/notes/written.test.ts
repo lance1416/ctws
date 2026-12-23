@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { carry, carryFrom, linesAt, textBefore, textChange } from './written'
+import { carry, carryFrom, linesAt, textBefore, textChange, withPart } from './written'
 it.each([
   ['Theirs\n\nMine', 'Theirs', 'Theirs THEIRS', 'Theirs THEIRS\n\nMine'],
   ['Theirs THEIRS\n\nMine', 'Theirs\n\nMine', 'Theirs\n\nMine MINE', 'Theirs THEIRS\n\nMine MINE'],
@@ -11,8 +11,9 @@ it.each([
   ['x\r\ny', 'x\ny', 'x\ny z', 'x\ny z'],
   ['same', 'a', 'same', 'same'],
   ['See the red one', 'See my old one', 'See a new one', 'See a new the red one'],
-  ['One two three', 'One', 'One two', 'One two three'],
-  ['One two', 'One', 'One two three', 'One two three'],
+  // Gone on with in a line, it is another writing: neither word counts as the other's.
+  ['One two three', 'One', 'One two', 'One two two three'],
+  ['One two', 'One', 'One two three', 'One two three two'],
 ])('%j from %j, mine %j: %j', (theirs, was, now, want) => {
   expect(carry(theirs, was, now)).toBe(want)
 })
@@ -24,6 +25,12 @@ it('goes back', () => {
     ['one two', ''],
   ] as const)
     expect(textBefore(b, textChange(a, b))).toBe(a)
+})
+it('part', () => {
+  expect(withPart('One, theirs', 'One two', { words: 'One', made: true })).toBe('One two, theirs')
+  expect(withPart('A\n\nMine\n\nB', 'Mine2', { words: 'Mine', made: false })).toBe(
+    'A\n\nMine2\n\nB',
+  )
 })
 // Words of the two writers do not run together, and what one makes a block stays one.
 it.each([
@@ -38,14 +45,15 @@ it.each([
   // A line just begun stays, and no words are no writing.
   ['Theirs', '', 'Mine\n', 'Theirs\n\nMine\n'],
   ['Theirs', '', ' \n', 'Theirs'],
-  // Gone on with, it is the one writing.
-  ['start', '', 'start more', 'start more'],
+  // Gone on with in whole lines, it is the one writing; within a line, another.
+  ['start', '', 'start\nmore', 'start\nmore'],
+  ['start', '', 'start more', 'start\n\nstart more'],
   ['x\nTheirs', 'x\n', 'x\nMine.', 'x\nMine. Theirs'],
   ['x\n- b\n', 'x\n', 'x\nmine', 'x\nmine\n- b\n'],
   ['x\n- ab', 'x\n', 'x\n- a', 'x\n- a\n- ab'],
   // Chinese goes on with no space, and no space comes into it.
-  ['上海很好', '', '上海', '上海很好'],
-  ['我去北京', '我去', '我去北京很好', '我去北京很好'],
+  ['上海很好', '', '上海', '上海很好\n\n上海'],
+  ['我去北京', '我去', '我去北京很好', '我去北京很好北京'],
   // A character written as several is one.
   ['a 👨‍👩‍👧 b', 'a 👨‍👩‍👧 b', 'a 👨‍👩‍👦 b', 'a 👨‍👩‍👦 b'],
   ['a b', 'a 👨‍👩‍👧 b', 'a 👨‍👩‍👦 b', 'a 👨‍👩‍👦b'],
@@ -179,16 +187,48 @@ it.each([
   const long = (s: string) => s.repeat(Math.floor(100_000 / s.length)) + 'x'
   const [was, now, theirs] = [long(one), long(two), long(three)]
   const got = carry(theirs, was, now)
-  carry(got, '', now)
+  withPart(got, now, { words: was, made: false })
+  withPart(got, now, { words: was, made: true })
   carryFrom(got, now, [{ save: null, ...textChange(was, now) }])
   linesAt(was, long(two).slice(50_000))
   // Sure to overrun the test's time where a step is quadratic.
   expect(got.length).toBeGreaterThan(0)
 })
+// What one wrote is not taken for the other's like words: taking it away again leaves theirs.
+it.each([
+  ['Call the bank', '', 'Call', 'Call the bank\n\nCall'],
+  ['Call Ann and the plan', 'the plan', 'Call the plan', 'Call Call Ann and the plan'],
+  ['see Annex', 'see', 'see Ann', 'see Ann Annex'],
+])('%j from %j, mine %j: %j, and mine can be taken back', (theirs, was, mine, both) => {
+  expect(carry(theirs, was, mine)).toBe(both)
+  expect(carry(both, mine, was)).toBe(theirs)
+})
+
 it('does not break a line that two writers changed', () => {
   expect(carry('One, by another\n\nMore', 'One, and on', 'One, at last')).toBe(
     'One, at last by another\n\nMore',
   )
+})
+
+// The line ends a writer has just typed stay where nothing comes after them: the caret is there.
+it.each([
+  ['Mine', 'Mine\n', true, 'Mine\n'],
+  ['Theirs\n\nMine', 'Mine\n', false, 'Theirs\n\nMine\n'],
+  ['Mine', 'Mine mo\n', true, 'Mine mo\n'],
+  ['Theirs\n\nMine', 'Mine mo\n', false, 'Theirs\n\nMine mo\n'],
+  // Words of others after the part: its line ends go, and theirs stay.
+  ['Mine\n\nTheirs\n', 'Mine mo\n\n\n', false, 'Mine mo\n\nTheirs\n'],
+  ['Mine\n\nTheirs\n', 'Mine mo\n\n\n', true, 'Mine mo\n\nTheirs\n'],
+  ['Mine\n\nTheirs', 'Mine\n', false, null],
+  ['Mine\n\nTheirs', 'Mine\n', true, null],
+  // Rewritten since, words sent again with one more line end are not added again.
+  ['Rewritten', 'Mine\n', false, null],
+  ['Mine', 'Mine', true, null],
+])('a part in %j, now %j, made %j: %j', (text, words, made, want) => {
+  expect(withPart(text, words, { words: 'Mine', made })).toBe(want)
+})
+it('takes a line end back out of the text', () => {
+  expect(withPart('Mine\n', 'Mine', { words: 'Mine\n', made: true })).toBe('Mine')
 })
 
 // Order. What is added above or below a changed line stays there, whoever wrote which.
@@ -310,7 +350,7 @@ const told = (known: string, sent: string[], body: string) => [
 it.each([
   ['the save written last', 's\nwrong words\nother', 1, 's', 's\nother'],
   ['the text last read, where none is written', 's\nother', undefined, 's', 's\nother'],
-  ['the text last read, where the one written is not told', 's a', 7, 's a b c', 's a b c'],
+  ['the text last read, where the one written is not told', 's a', 7, 's a b c', 's a b c a'],
 ])('is written from %s', (_, theirs, last, body, want) => {
   expect(carryFrom(theirs, body, told('s', ['s\nwrong words'], body), last)).toBe(want)
 })

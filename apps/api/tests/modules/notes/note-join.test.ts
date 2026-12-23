@@ -175,13 +175,47 @@ describe.each(PLACES)('a first write of $name that has a note', (place) => {
     expect(await bodies()).toEqual(['Theirs'])
   })
 
-  it('puts in only what it wrote since, where those it added have been written over', async () => {
+  it('adds later words under, where those it added have been written over', async () => {
     const { join, patch, bodies } = await setup()
     await join('Mine')
     await patch('Rewritten')
     await join('Mine and more')
-    // As for any later save: the words another wrote over do not come back.
-    expect(await bodies()).toEqual(['Rewritten and more'])
+    expect(await bodies()).toEqual(['Rewritten\n\nMine and more'])
+  })
+
+  // In another's note only its own part, whole where it stands, is this page's to change.
+  it.each([
+    [
+      'the other wrote like words into its part',
+      'Call the bank',
+      'Call the plumber',
+      'Call the bank\n\nCall the plumber today',
+      'Call Ann',
+      'Call the bank\n\nCall the plumber today\n\nCall Ann',
+    ],
+    [
+      'it has emptied its page, and the other wrote into its part',
+      'Call the bank',
+      'Call the plumber',
+      'Call the bank\n\nCall the good plumber',
+      '',
+      'Call the bank\n\nCall the good plumber',
+    ],
+    // Its words were there already, so none of the note is its own.
+    [
+      'its words were a line of the other’s',
+      'Milk\nBread',
+      'Milk',
+      'Milk\nBread',
+      'Milk and eggs',
+      'Milk\nBread\n\nMilk and eggs',
+    ],
+  ])('leaves the other’s words alone where %s', async (_, theirs, sent, then, next, want) => {
+    const { join, patch, bodies } = await setup(theirs)
+    await join(sent)
+    if (then !== theirs) await patch(then)
+    await join(next)
+    expect(await bodies()).toEqual([want])
   })
 
   it('adds nothing that is already its end, nor blank words', async () => {
