@@ -1,5 +1,8 @@
-import type { TaskId } from '@ctws/contracts'
+import { idFrom, taskId, type TaskId } from '@ctws/contracts'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
+import { stillThereQuery } from '../api'
+import { useHasUnsavedNotes } from './useTaskNotes'
 
 /**
  * The rows a list draws, by id: each row's focus carrier registers through `ref(id)`, so the list
@@ -100,7 +103,8 @@ function useFocusAfterRemoval({
  * A list of tasks and the pane one of them is open in. The pane's task is looked up in the list on
  * each render, so one that has left it (deleted, moved, finished off the page) closes its pane;
  * nobody took that step, so the open id is put right in place. Closed, focus goes back to the row
- * it was opened from; when the pane takes its task away, to a neighbouring row.
+ * it was opened from; when the pane takes its task away, to a neighbouring row. A task deleted
+ * elsewhere while its notes have words not yet saved stays open as it was, and they with it.
  */
 export function useRowPane<T extends { id: TaskId }>({
   rows,
@@ -121,7 +125,14 @@ export function useRowPane<T extends { id: TaskId }>({
   heading: () => HTMLElement | null
 }) {
   const focus = useFocusAfterRemoval({ rows, heading, open: openId })
-  const openTask = tasks.find((t) => t.id === openId)
+  const found = tasks.find((t) => t.id === openId)
+  const last = useRef(found)
+  if (found) last.current = found
+  const id = openId ?? idFrom(taskId, '')
+  const isUnsaved = useHasUnsavedNotes(id)
+  const isMissing = settled && !found && isUnsaved && last.current?.id === openId
+  const there = useQuery({ ...stillThereQuery(id), enabled: isMissing })
+  const openTask = found ?? (isMissing && !there.isSuccess ? last.current : undefined)
   useEffect(() => {
     if (openId && settled && !openTask) setOpenId(null, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- setOpenId may be new each render; this reacts to the data.

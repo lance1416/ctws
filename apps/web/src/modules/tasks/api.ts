@@ -65,6 +65,14 @@ export const taskQuery = (id: TaskId) =>
     queryFn: ({ signal }) => call(api.tasks.get, { params: { id } }, { signal }),
   })
 
+/** Whether a task that has left its list was deleted (404), or is only elsewhere: asked each time. */
+export const stillThereQuery = (id: TaskId) =>
+  queryOptions({
+    queryKey: [...taskKeys.one(id), 'there'],
+    queryFn: ({ signal }) => call(api.tasks.get, { params: { id } }, { signal }),
+    gcTime: 0,
+  })
+
 /**
  * The scope of the writes that move rows at once, before the server answers: they go out one at a
  * time, so two quick moves land in the order they were made.
