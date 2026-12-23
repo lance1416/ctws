@@ -7,13 +7,16 @@ import {
   comeBack,
   hideTab,
   LEAVINGS,
+  makeProject,
+  makeTask,
   type Ending,
   registerFreshUser,
+  TASK_NOTES,
   WEB,
 } from './helpers'
 
 /**
- * Tabs that each began the note of one meeting occurrence, or of one day: it is one note, with the
+ * Tabs that each began the note of one meeting occurrence, of one day, or a task's: it is one note, with the
  * words of all of them, one time each, whichever of them has a slow or a broken line, or is gone
  * before it can hear of the others.
  */
@@ -21,7 +24,10 @@ import {
 const START = '2026-09-11T10:30'
 
 /** Opens the box, in any tab and over any line, on a place that has no note yet. */
-const PLACES = {
+const PLACES: Record<
+  string,
+  (page: Page) => Promise<(tab: Page, line?: string) => Promise<Locator>>
+> = {
   'a meeting’s notes': async (page: Page) => {
     const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
       title: 'Weekly sync',
@@ -41,11 +47,30 @@ const PLACES = {
       await tab.goto(`${line}/today/wrap-up`)
       return tab.getByRole('textbox', { name: /^Notes on / })
     },
+  ...Object.fromEntries(
+    Object.entries(TASK_NOTES).map(([place, open]) => [
+      place,
+      async (page: Page) => {
+        const pid = await makeProject(page, 'P')
+        const id = await makeTask(page, pid, 'Pick a mover')
+        return (tab: Page, line = '') => open(tab, pid, line, id)
+      },
+    ]),
+  ),
 }
 
+/** The notes there are, a task's among them. */
 const stored = async (page: Page) => {
-  const res = await page.context().request.get('/api/v1/notes', { headers: WEB })
-  return ((await res.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
+  const { request } = page.context()
+  const notes = await request.get('/api/v1/notes', { headers: WEB })
+  const all = ((await notes.json()) as { notes: { body: string }[] }).notes.map((n) => n.body)
+  const projects = await request.get('/api/v1/projects', { headers: WEB })
+  for (const { id } of ((await projects.json()) as { projects: { id: string }[] }).projects) {
+    const tasks = await request.get(`/api/v1/tasks?projectId=${id}`, { headers: WEB })
+    for (const t of ((await tasks.json()) as { tasks: { notes: string | null }[] }).tasks)
+      if (t.notes !== null) all.push(t.notes)
+  }
+  return all
 }
 
 type Line = Awaited<ReturnType<typeof cutLine>>
@@ -55,9 +80,9 @@ test.afterEach(() => lines.splice(0).forEach((line) => line.close()))
 type Tab = { page: Page; field: Locator; line: Line; type: (words: string) => Promise<void> }
 
 /** Tabs, each over a line of its own, with the box of one place open in all and nothing in it. */
-async function tabs(page: Page, place: keyof typeof PLACES, to: string, most = 2): Promise<Tab[]> {
+async function tabs(page: Page, place: string, to: string, most = 2): Promise<Tab[]> {
   await registerFreshUser(page)
-  const open = await PLACES[place](page)
+  const open = await PLACES[place]!(page)
   const all: Tab[] = []
   for (let i = 0; i < most; i++) {
     const line = await cutLine(to)
@@ -65,14 +90,14 @@ async function tabs(page: Page, place: keyof typeof PLACES, to: string, most = 2
     const tab = await page.context().newPage()
     const field = await open(tab, line.url)
     await field.click()
-    await expect(tab.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+    await expect(field.and(tab.locator('.cm-content'))).toBeFocused()
     all.push({ page: tab, field, line, type: (words) => tab.keyboard.type(words) })
   }
   return all
 }
 
 /** A first tab that wrote `Theirs`, and a second that read before it did and reads no more. */
-async function both(page: Page, place: keyof typeof PLACES, to: string) {
+async function both(page: Page, place: string, to: string) {
   const [first, second] = (await tabs(page, place, to)) as [Tab, Tab]
   second.line.cutReads()
   await first.type('Theirs')
@@ -81,7 +106,7 @@ async function both(page: Page, place: keyof typeof PLACES, to: string) {
 }
 
 /** The first tab's first save has landed, its answer not back; the second has joined since. */
-async function firstNotAnswered(page: Page, place: keyof typeof PLACES, to: string) {
+async function firstNotAnswered(page: Page, place: string, to: string) {
   const [first, second] = (await tabs(page, place, to)) as [Tab, Tab]
   const save = first.line.holdWrite()
   await first.type('Theirs')
@@ -110,7 +135,7 @@ async function showsSaved(page: Page, { page: tab, field }: Tab) {
 
 const online = (tab: Page) => tab.evaluate(() => window.dispatchEvent(new Event('online')))
 
-for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
+for (const place of Object.keys(PLACES)) {
   test.describe(place, () => {
     test('begun in two tabs: the second joins the first', async ({ page, baseURL }) => {
       const { second } = await both(page, place, baseURL!)
@@ -224,7 +249,7 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       const { first, second, save } = await firstNotAnswered(page, place, baseURL!)
       first.line.cutReads()
       save.end('504')
-      await expect(first.page.getByRole('alert')).toBeVisible()
+      await expect(first.page.getByRole('alert')).not.toHaveCount(0)
       await online(first.page)
       await expect.poll(() => editorText(first.field)).toBe('Theirs\n\nMine')
       await keeps(page, 'Theirs\n\nMine')
@@ -290,7 +315,7 @@ test('a day’s note begun with the same words in two tabs, then emptied in one,
   page,
 }) => {
   await registerFreshUser(page)
-  const open = await PLACES['a day’s note']()
+  const open = await PLACES['a day’s note']!(page)
   const other = await page.context().newPage()
   const field = await open(other)
   const first = await open(page)

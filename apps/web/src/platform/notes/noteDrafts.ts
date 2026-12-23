@@ -6,7 +6,7 @@ import {
   type NoteResponse,
   type WrittenFrom,
 } from '@ctws/contracts'
-import { carry, linesAt, textChange } from '@ctws/core'
+import { carry, textChange } from '@ctws/core'
 import { newEditor, newUuid } from '../http/saveEditor'
 
 /** What is written in a note: its title ('' for none) and its Markdown. */
@@ -150,8 +150,12 @@ export const RETRY_AFTER_MS = 15_000
 /** The key of a note made on its own: each New note is another, so it is not found by it. */
 export const NEW_NOTE = 'new'
 
-/** The same words: an editor writes a line's end one way, whichever the note came with. */
+/**
+ * The same words: an editor writes a line's end one way, whichever the note came with; and lines
+ * with nothing on them are none, which is how they may be kept.
+ */
 const sameBody = (a: NoteText, b: NoteText) =>
+  (a.body.trim() === '' && b.body.trim() === '') ||
   a.body.replace(/\r\n?/g, '\n') === b.body.replace(/\r\n?/g, '\n')
 const same = (a: NoteText, b: NoteText) => sameBody(a, b) && a.title.trim() === b.title.trim()
 const BLANK: NoteText = { title: '', body: '' }
@@ -178,11 +182,6 @@ export class TooLongError extends Error {}
 /** How many characters too many are written; none where the server has the text so already. */
 export const overBy = ({ text, kept }: DraftState): number =>
   kept && sameBody(text, kept) ? 0 : Math.max(0, text.body.length - NOTE_MOST)
-
-/** Whether the words of `sent` are whole lines of `text`: so they are as put in with others'. */
-const isIn = (text: NoteText, sent: NoteText) =>
-  linesAt(text.body, sent.body) >= 0 &&
-  (sent.title.trim() === '' || text.title.trim() === sent.title.trim())
 
 /** What was written here from `sent` to `now`, written in `theirs`. */
 function carried(theirs: NoteText, sent: NoteText, now: NoteText): NoteText {
@@ -347,18 +346,20 @@ export class NoteDrafts {
     if (sending || d.composing) return wait()
     const theirs = { title: note.title ?? '', body: note.body }
     // The save with no clear answer had landed: what is written since, blank too, is a change to
-    // it. A first write has when its words are there with others', and none of those before it had
-    // them. Else there is no knowing here: it is sent again, and the server knows.
+    // it. Else there is no knowing here: it is sent again, and the server knows.
     const sent = d.unclear.at(-1)?.text
-    const hasLanded =
-      sent &&
-      (same(sent, theirs) ||
-        (id === null &&
-          isIn(theirs, sent) &&
-          !d.unclear.slice(0, -1).some((u) => isIn(u.text, sent))))
-    if (hasLanded) return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
+    if (sent && same(sent, theirs))
+      return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
+    // Not at its next try but now: what was read says that the line is back. Once for each text
+    // read, or one that goes on failing would be sent without a pause.
+    const isBack = sent && d.state.error && note.updatedAt > d.updatedAt
     // Until a first write is answered, the server alone knows what of the note is from here.
-    if (id === null && (d.state.kept || isUnsaved(d.state))) return wait()
+    if (id === null && (d.state.kept || isUnsaved(d.state))) {
+      wait()
+      if (!isBack) return
+      d.updatedAt = note.updatedAt
+      return this.flush(d, { quiet: true })
+    }
     const kept = d.state.kept ?? BLANK
     const text = { ...d.state.text }
     const now = { ...kept }
@@ -372,6 +373,7 @@ export class NoteDrafts {
     else if (!sameBody(theirs, kept)) text.body = now.body = theirs.body
     d.updatedAt = note.updatedAt
     if (!d.state.kept || !same(now, kept)) this.#set(d, { id: note.id, text, kept: now })
+    if (isBack) this.flush(d, { quiet: true })
   }
 
   /** It is this note, as the server has it: `text` is saved to it, if it differs. */
@@ -474,10 +476,7 @@ export class NoteDrafts {
       keepalive,
       signal: abort.signal,
       save: `${d.editor}:${n}`,
-      // A first write tells of those before it only where one got no answer: it may have landed.
-      ...(change.body === undefined || (id === null && d.unclear.length === 0)
-        ? {}
-        : { from: writtenFrom(d) }),
+      ...(change.body === undefined ? {} : { from: writtenFrom(d) }),
     }
     let note: Written | null
     try {
@@ -616,7 +615,7 @@ export class NoteDrafts {
         // A first write says all it has, whatever was sent before it.
         const made = id !== null && ('patch' in d.host || kept)
         const change = made ? changeTo(text, kept ?? BLANK, ...had) : text
-        const whole = made || d.unclear.length > 0 ? { ...change, from: writtenFrom(d) } : change
+        const whole = { ...change, from: writtenFrom(d) }
         if (overBy(d.state) > 0 || !this.#io.outlives([...latest, whole])) continue
         latest.push(whole)
         sending.callBack()

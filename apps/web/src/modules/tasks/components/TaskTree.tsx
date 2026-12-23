@@ -11,6 +11,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { byRank } from '@ctws/core/rank'
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
+import { isUnread } from '../../../platform/http/gone'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { dragAnnouncements, type DragPlace } from '../../../platform/ui/dragWords'
@@ -279,7 +280,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
 
   // Reading or not read: the tree's own block says so, and never draws an empty project with its
   // "New task".
-  if (tasks.isError)
+  if (isUnread(tasks))
     return (
       <div className="rounded-container border border-line bg-panel">
         <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />

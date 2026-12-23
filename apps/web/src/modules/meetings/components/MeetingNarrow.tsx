@@ -4,6 +4,7 @@ import { clockTime } from '@ctws/core/clock'
 import { useQuery } from '@tanstack/react-query'
 import { weekdayDay } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { DurationIcon, JoinIcon, KIND_ICON, PlacesIcon } from '../../../platform/ui/icons'
 import { KIND_ON_TINT, KIND_TEXT, KIND_TINT } from '../../../platform/ui/kinds'
@@ -48,9 +49,12 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
     ...earlierQuery(idFrom(meetingId, id), m?.startsLocal.slice(0, 10) ?? today),
     enabled: !!m?.rrule,
   })
-  if (found.isError || (found.isSuccess && !m))
+  if (found.isSuccess && !m)
     return <p className="p-4 text-ui text-muted">This meeting is not here any more.</p>
-  if (!m) return null
+  if (!m)
+    return found.isError ? (
+      <BlockFailed what="meeting" onRetry={() => void found.refetch()} />
+    ) : null
   const project = m.projectId ? projects.data?.find((p) => p.id === m.projectId) : null
   const starts = new Date(m.startsAt)
   const note = notes.data?.find((n) => n.anchor?.occurrenceId === m.recurrenceId) ?? null

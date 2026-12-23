@@ -23,11 +23,12 @@ export function useTaskNotes(task: TaskResponse): {
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
   const [draft, state] = useNoteDraft(asNotes(task), keyOf(task.id), {
-    patch: ({ body = '' }, how) =>
-      written(qc, ['task'], async () =>
-        // Blank notes are none.
-        asNotes(await patchTask(task.id, { notes: body.trim() ? body : null }, how)),
-      ),
+    patch: ({ body = '' }, { from, ...how }) =>
+      written(qc, ['task'], async () => {
+        const saved = asNotes(await patchTask(task.id, { notes: body, from }, how))
+        // Blank notes are kept as none: the lines begun here stay.
+        return saved.body === '' && body.trim() === '' ? { ...saved, body } : saved
+      }),
     saved: ({ task: saved }) => qc.setQueryData(taskKeys.one(saved.id), saved),
   })
   const { body } = state.text

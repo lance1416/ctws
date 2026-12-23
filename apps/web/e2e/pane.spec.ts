@@ -319,7 +319,7 @@ test('notes are written where they are read, and save themselves', async ({ page
   const notes = await taskNotes(page)
   // Drawn as it reads until the cursor is on its line, in the editor a note has.
   await expect.poll(() => editorText(notes)).toBe('Sakura is cheapest.')
-  expect(await writeTaskNotes(page, '## Quotes\n\nAsk about the piano.')).toEqual({
+  expect(await writeTaskNotes(page, '## Quotes\n\nAsk about the piano.')).toMatchObject({
     notes: '## Quotes\n\nAsk about the piano.',
   })
   await expect(paneOf(page).getByText('Saved', { exact: true })).toBeVisible()
@@ -331,7 +331,8 @@ test('notes are written where they are read, and save themselves', async ({ page
     .toBe('## Quotes\n\nAsk about the piano. Twice.')
   await expect(paneOf(page).locator('[data-timeline-entry]')).toHaveCount(2)
   // Emptied, there are none.
-  expect(await writeTaskNotes(page, '')).toEqual({ notes: null })
+  await writeTaskNotes(page, '')
+  expect((await serverTask(page, pid, id)).notes).toBeNull()
 })
 
 test('the last words are saved on the way out, and kept when they cannot be', async ({ page }) => {

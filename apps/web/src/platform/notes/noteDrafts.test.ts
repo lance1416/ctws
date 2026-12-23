@@ -1,5 +1,5 @@
 import { idFrom, noteId, type NoteResponse } from '@ctws/contracts'
-import { withPart } from '@ctws/core'
+import { carryFrom } from '@ctws/core'
 import { describe, expect, it } from 'vitest'
 import {
   NEW_NOTE,
@@ -216,6 +216,15 @@ describe('a note being written', () => {
     await asked[0]!.answer()
     expect(asked).toHaveLength(1)
     expect(d.state.text.title).toBe('Prep list ')
+  })
+
+  it('keeps empty lines begun here, which are kept as no text and read back so', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, ''))
+    type(d, '\n\n')
+    expect(asked).toHaveLength(0)
+    drafts.reread(d, noteOf(A, '', null, 5))
+    expect(d.state.text.body).toBe('\n\n')
   })
 
   it('takes the same words with other line ends as no change', () => {
@@ -873,13 +882,13 @@ describe('saves with no answer', () => {
     expect(told(asked[29]!)).toEqual([null, 1, ...Array.from({ length: 18 }, (_, i) => i + 12)])
   })
 
-  it('are told of by a first write too, and none by the first of all', async () => {
+  it('are told of by a first write too', async () => {
     const { asked, open, type } = setUp()
     const d = open(null)
     type(d, 'One')
     await asked[0]!.answer(DOWN)
     type(d, 'On')
-    expect(asked.map(told)).toEqual([undefined, [null, 1]])
+    expect(asked.map(told)).toEqual([[null], [null, 1]])
     expect((asked[1]!.sent as { from?: unknown }).from).toEqual(asked[1]!.from)
   })
 })
@@ -1635,18 +1644,38 @@ describe('a deletion whose save was not answered', () => {
   })
 })
 
-describe('a first write sent again with a new line begun since', () => {
-  for (const [there, made] of [
-    ['Mine', true],
-    ['Theirs\n\nMine', false],
+describe('a save not answered, and the note read since with more in it', () => {
+  const both = noteOf(B, 'Theirs\n\nMine', null, 30)
+
+  for (const [what, note] of [
+    ['first write', null],
+    ['save', noteOf(B, 'Theirs')],
   ] as const)
+    it(`is sent again at once, one time for each text read: a ${what}`, async () => {
+      const { drafts, asked, open, type } = setUp()
+      const d = open(note, 'meeting@day')
+      type(d, note ? 'Theirs\n\nMin' : 'Mine')
+      await asked[0]!.answer(DOWN)
+      drafts.reread(d, both)
+      expect([asked.length, asked[1]!.save]).toEqual([2, asked[0]!.save])
+      await asked[1]!.answer(DOWN)
+      drafts.reread(d, both)
+      expect(asked).toHaveLength(2)
+      drafts.reread(d, noteOf(B, 'Theirs too\n\nMine', null, 31))
+      await asked[2]!.answer(noteOf(B, 'Theirs too\n\nMine', null, 31))
+      expect([d.state.text.body, savingWords(d.state)]).toEqual(['Theirs too\n\nMine', 'Saved'])
+    })
+})
+
+describe('a first write sent again with a new line begun since', () => {
+  for (const there of ['Mine', 'Theirs\n\nMine'])
     it(`keeps the empty line the caret is on, in ${JSON.stringify(there)}`, async () => {
       const { asked, open, type } = setUp()
       const d = open(null, 'meeting@day')
       type(d, 'Mine')
       await asked[0]!.answer(DOWN)
       type(d, 'Mine\n')
-      const body = withPart(there, asked[1]!.sent.body!, { words: 'Mine', made }) ?? there
+      const body = carryFrom(there, asked[1]!.sent.body!, asked[1]!.from, 1)
       await asked[1]!.answer(noteOf(B, body, null, 30))
       expect([d.state.text.body, savingWords(d.state)]).toEqual([`${there}\n`, 'Saved'])
     })

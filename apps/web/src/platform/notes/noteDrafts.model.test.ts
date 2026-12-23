@@ -1,5 +1,5 @@
 import { idFrom, noteId, type NoteId } from '@ctws/contracts'
-import { carryFrom, linesAt, type OwnPart, partIn, textBefore, withPart } from '@ctws/core'
+import { carry, carryFrom, linesAt } from '@ctws/core'
 import { expect, it } from 'vitest'
 import { newUuid } from '../http/saveEditor'
 import { type NoteDraft, NoteDrafts, type NoteHost, type Send } from './noteDrafts'
@@ -17,7 +17,7 @@ const MADE = idFrom(noteId, '0199f0d6-0000-7000-8000-00000000000a')
 type Kind = 'day' | 'meeting' | 'note'
 type Note = { id: NoteId; title: null; body: string; updatedAt: string }
 type Asked = {
-  /** A first write's own id, which names its part of the note. */
+  /** The id a first write gives the note, should it make it. */
   first: NoteId | null
   creates: boolean
   body: string | undefined
@@ -44,59 +44,30 @@ const settled = () => new Promise((r) => setImmediate(r))
 function server(kind: Kind) {
   let clock = 1
   const iso = () => String(clock++).padStart(9, '0')
+  /** The last save of each editor, kept as the note is. */
   const lasts = new Map<string, number>()
-  const parts = new Map<string, OwnPart>()
   /** The one that went last: its id is not used again. */
   let gone: NoteId | null = null
   let note: Note | null =
     kind === 'note' ? { id: MADE, title: null, body: 'z1\nz2', updatedAt: iso() } : null
-  let isWrittenOn = false
-  /** Whether the note is as the first write that made it left it. */
-  let isUntouched = false
   const put = (id: NoteId, body: string) => {
-    isUntouched = false
     const isGone = kind === 'day' && body.trim() === ''
     if (isGone) gone = id
     note = isGone ? null : { id, title: null, body, updatedAt: iso() }
-    if (isGone) parts.clear()
-  }
-  /** What a first write put in the note, where that is not remembered. */
-  const recovered = (there: Note, id: NoteId, body: string, how: Send): OwnPart | null => {
-    const made = there.id === id
-    if (made && isUntouched) return { words: there.body, made }
-    const sent = (how.from ?? []).map((f) => textBefore(body, f))
-    const words = partIn(there.body, sent, body, made)
-    return words === null ? null : { words, made }
   }
   const written = ({ first, creates, body = '', how }: Asked, last: number | undefined) => {
-    if (first && note) {
-      const part = parts.get(first) ?? recovered(note, first, body, how)
-      const next = withPart(note.body, body, part)
-      if (next === null) return
-      if (part && !part.made && linesAt(note.body, part.words) < 0) isWrittenOn = true
-      put(note.id, next)
-      if (note) parts.set(first, { words: body, made: part?.made ?? false })
-    } else if (first && body.trim() !== '') {
-      parts.set(first, { words: body, made: true })
+    if (note) {
+      const { from } = how
+      // Nothing of a first write is there yet: all of it is new, but for what others wrote so too.
+      const isNew = first !== null && last === undefined
+      if (!isNew) put(note.id, carryFrom(note.body, body, from, last))
+      else if (linesAt(note.body, body) < 0) put(note.id, carry(note.body, '', body))
+    } else if (first && body.trim() !== '')
       put(first === gone ? idFrom(noteId, newUuid()) : first, body)
-      isUntouched = true
-    } else if (creates) throw GONE
-    else if (note && !first) {
-      put(note.id, carryFrom(note.body, body, how.from, last))
-    }
+    else if (creates) throw GONE
   }
   return {
     note: () => note,
-    /** Restarted: nothing is remembered. */
-    forget() {
-      lasts.clear()
-      parts.clear()
-    },
-    /**
-     * Whether a first write came again when others had written on its own lines: they are not to be
-     * told from theirs then, and it is put in once more, rather than lost.
-     */
-    isWrittenOn: () => isWrittenOn,
     land(q: Asked) {
       const [editor, n] = q.how.save!.split(':') as [string, string]
       const last = lasts.get(editor)
@@ -184,12 +155,12 @@ function type(x: Page, next: () => number) {
   }
 }
 
-type Ways = { alone?: boolean; forgets?: boolean }
+type Ways = { alone?: boolean; restarts?: boolean }
 
 /** One run: what went wrong in it, or null, and all that was done. */
 async function run(
   seed: number,
-  { alone, forgets }: Ways = {},
+  { alone, restarts }: Ways = {},
 ): Promise<{ wrong: string | null; log: string[] }> {
   const next = dice(seed * 7919)
   const kind = (['day', 'meeting', 'note'] as const)[Math.floor(next() * 3)]!
@@ -213,8 +184,7 @@ async function run(
     const k = next()
     const open = wire.filter((q) => !q.answered)
     const there = at.note()
-    if (forgets && next() < 0.06) {
-      at.forget()
+    if (restarts && next() < 0.06) {
       for (const q of open) q.died ||= q.outcome === undefined
       log.push('the server restarts')
     }
@@ -270,7 +240,7 @@ async function run(
     ? 'not saved'
     : words.some((w) => !cut.includes(w) && times(w) === 0)
       ? 'a word lost'
-      : !at.isWrittenOn() && words.some((w) => times(w) > 1)
+      : words.some((w) => times(w) > 1)
         ? 'a word twice'
         : cut.some((w) => times(w) > 0)
           ? 'a deleted word back'
@@ -287,19 +257,16 @@ it('pages writing in one note lose no word, double none, and end with one text',
   }
 }, 60_000)
 
-it('a page writing alone gets back nothing it deleted, though the server forgets', async () => {
+it('a page writing alone gets back nothing it deleted, though the server restarts', async () => {
   for (let seed = 1; seed <= 3000; seed++) {
-    const { wrong, log } = await run(seed, { alone: true, forgets: true })
+    const { wrong, log } = await run(seed, { alone: true, restarts: true })
     expect(wrong, `seed ${seed}\n${log.join('\n')}`).toBeNull()
   }
 }, 60_000)
 
-it('pages writing in one note lose no word, though the server forgets', async () => {
+it('pages writing in one note lose no word and double none, though the server restarts', async () => {
   for (let seed = 1; seed <= 3000; seed++) {
-    const { wrong, log } = await run(seed, { forgets: true })
-    // Which of another's words and its own a page had put there is then at times not to be told:
-    // they may then be doubled or come back, and none are lost.
-    const isBad = wrong !== null && wrong !== 'a word twice' && wrong !== 'a deleted word back'
-    expect(isBad ? wrong : null, `seed ${seed}\n${log.join('\n')}`).toBeNull()
+    const { wrong, log } = await run(seed, { restarts: true })
+    expect(wrong, `seed ${seed}\n${log.join('\n')}`).toBeNull()
   }
 }, 60_000)

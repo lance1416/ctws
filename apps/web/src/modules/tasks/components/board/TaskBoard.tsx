@@ -19,6 +19,7 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { isUnread } from '../../../../platform/http/gone'
 import { ymd } from '../../../../platform/time/dates'
 import { useDelayed } from '../../../../platform/time/useDelayed'
 import { useNow } from '../../../../platform/time/useNow'
@@ -76,13 +77,13 @@ const landed = (tasks: readonly TaskResponse[], id: TaskId, to: TaskStatus) =>
 export function TaskBoard({ projectId, add }: { projectId: ProjectId; add: ReactNode }) {
   const tasks = useQuery(projectTasksQuery(projectId))
   const [params, setParams] = useSearchParams()
-  if (tasks.isError)
+  if (isUnread(tasks))
     return (
       <div className="rounded-container border border-line bg-panel">
         <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
       </div>
     )
-  if (!tasks.isSuccess) return <BoardLoading />
+  if (!tasks.data) return <BoardLoading />
   // By stage only where some node has one; the choice is in the address, as the view is.
   const hasStages = tasks.data.tasks.some((t) => t.stageId !== null)
   const byStage = hasStages && params.get('columns') === 'stage'

@@ -1,10 +1,10 @@
 import { communicationId, idFrom } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { DeletedNotice } from '../../../shell/detail'
 import { messageQuery } from '../api'
-import { isGone } from '../logic/gone'
 
 /**
  * `/communication/:id`, one message's address (search, the calendar, links in notes): its thread,

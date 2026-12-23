@@ -1,8 +1,10 @@
 import { communicationId, idFrom } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { isGone } from '../../../platform/http/gone'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { monthDay, ymd } from '../../../platform/time/dates'
+import { BlockFailed } from '../../../platform/ui/Block'
 import {
   CHANNEL_ICON,
   FollowUpIcon,
@@ -33,9 +35,12 @@ export function MessageNarrow({ id }: { id: string }) {
   const zone = useTimeZone()
   const projects = useEveryProject()
   const m = message.data
-  if (message.isError)
+  if (isGone(message.error))
     return <p className="p-4 text-ui text-muted">This message is not here any more.</p>
-  if (!m) return null
+  if (!m)
+    return message.isError ? (
+      <BlockFailed what="message" onRetry={() => void message.refetch()} />
+    ) : null
   const Way = m.direction === 'sent' ? SentIcon : ReceivedIcon
   const Channel = CHANNEL_ICON[m.channel]
   const project = m.projectId ? projects.data?.find((p) => p.id === m.projectId) : null
