@@ -204,7 +204,7 @@ export function DayField({
       {open && (
         <div
           ref={calendar}
-          className={`fixed top-0 left-0 ${LAYER.menu} w-80 rounded-container bg-float p-2 shadow-float`}
+          className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--room) overflow-y-auto w-80 rounded-container bg-float p-2 shadow-float`}
         >
           {mode === 'month' ? (
             <MonthGrid

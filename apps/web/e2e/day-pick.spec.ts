@@ -110,6 +110,25 @@ test('by the window’s lower edge it opens upwards; a press outside, the button
   await expect(last).toBeFocused()
 })
 
+test('opened upwards, it stays whole as the window is made lower', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await registerFreshUser(page)
+  for (const name of ['Ada', 'Ben', 'Cy', 'Dot', 'Eve']) await remind(page, name)
+  await page.goto('/today')
+  const last = later(page, 'Eve')
+  await last.evaluate((el) => el.scrollIntoView({ block: 'end' }))
+  await press(page, last)
+  await whole(page)
+  expect((await month(page).boundingBox())!.y).toBeLessThan((await last.boundingBox())!.y)
+  await page.setViewportSize({ width: 1440, height: 500 })
+  await expect
+    .poll(async () => {
+      const box = (await month(page).boundingBox())!
+      return box.y >= 0 && box.y + box.height <= 500
+    })
+    .toBe(true)
+})
+
 test('closed and opened again at once, the open month keeps the focus', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await registerFreshUser(page)

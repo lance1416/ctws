@@ -286,10 +286,12 @@ export class NoteDrafts {
   /**
    * Read as gone: emptied elsewhere, where a blank one is not kept. Words not yet saved stay, and
    * make it again. Not heeded while a request is on its way, which may have made it since: read it
-   * again after.
+   * again after. Nor after a save that may have made it: the read may be older, and what is
+   * written now, blank too, is still to be sent.
    */
   goneElsewhere(d: NoteDraft): void {
-    if (d.gone || d.state.sending || !d.state.kept) return
+    const { kept, sending } = d.state
+    if (d.gone || sending || !kept || kept.body === UNKNOWN || kept.title === UNKNOWN) return
     const stays = isUnsaved(d.state)
     d.updatedAt = ''
     this.#set(d, { id: null, kept: null, ...(stays ? {} : { text: BLANK }) })

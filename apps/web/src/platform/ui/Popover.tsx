@@ -111,7 +111,7 @@ function Panel({
       }}
       onPointerDown={stop}
       onKeyDown={stop}
-      className={`fixed top-0 left-0 ${LAYER.menu} max-h-[calc(100dvh-1rem)] overflow-y-auto rounded-container bg-float shadow-float focus:outline-none ${className}`}
+      className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--room) overflow-y-auto rounded-container bg-float shadow-float focus:outline-none ${className}`}
     >
       {children}
     </Dialog.Content>

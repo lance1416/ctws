@@ -160,7 +160,7 @@ function Menu({
       ref={popover}
       role="dialog"
       aria-label={name}
-      className={`fixed top-0 left-0 ${LAYER.menu} w-72 rounded-container bg-float p-2.5 shadow-float max-lg:w-[21.5rem]`}
+      className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--room) overflow-y-auto w-72 rounded-container bg-float p-2.5 shadow-float max-lg:w-[21.5rem]`}
     >
       <input
         ref={box}
