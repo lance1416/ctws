@@ -1,6 +1,7 @@
 import { API_BASE, type ResourceResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { useMe } from '../auth'
 import { hostOf, resourceKeys, rowName, type ResourceOwner } from './api'
 
 /** A link's card: the site over the title, with whichever pictures were kept. */
@@ -21,6 +22,9 @@ export function cardOf(r: ResourceResponse): Card | null {
     picture: fileUrl(r.preview.imageId),
   }
 }
+
+/** Whether this server fetches cards at all. */
+export const useLinkCards = () => useMe().data?.linkCards ?? false
 
 /** When a waiting card is looked for, in ms from its asking: the server gives one a few seconds. */
 const LOOKS = [500, 1000, 2000, 4000, 8000, 16_000]

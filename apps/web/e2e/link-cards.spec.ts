@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
+import { apiPost, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
 
 /**
  * A resource's card. The server fetches cards only from public addresses, so here its answers are
@@ -31,7 +31,12 @@ const done = (preview: Partial<Preview> = {}): State => ({
 const pending: State = { previewState: 'pending', preview: null }
 
 /** The server's answers about resources, each with the card `cards` gives its address. */
-async function withCards(page: Page, cards: Record<string, State>) {
+async function withCards(page: Page, cards: Record<string, State>, on = true) {
+  await page.route('**/api/v1/auth/me', async (route) => {
+    const res = await route.fetch()
+    if (!res.ok()) return route.fulfill({ response: res })
+    await route.fulfill({ response: res, json: { ...(await res.json()), linkCards: on } })
+  })
   const asked = { refresh: 0, outside: [] as string[] }
   page.on('request', (r) => {
     const { hostname, protocol } = new URL(r.url())
@@ -105,7 +110,8 @@ test('a link that gets no card stays a plain row, whole, and says nothing is wro
 }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Atlas')
-  // As the server answers with cards off, a private address, or a page that failed.
+  // As the server answers for a private address, or a page that failed.
+  await withCards(page, {})
   await hang(page, 'project', pid, 'https://handbook.example.test/start', 'Team handbook')
   await hang(page, 'project', pid, NOTES)
   await page.goto(`/projects/${pid}`)
@@ -196,6 +202,59 @@ test('Refresh preview keeps the card until the new one is there', async ({ page 
   await expect(card.locator('[data-card] img')).toHaveCount(2)
   cards[NOTES] = done({ title: 'Atlas design notes, revised' })
   await expect(row(page, 'Atlas design notes, revised')).toBeVisible()
+})
+
+test('where the server fetches no cards every link is plain, and there is nothing to refresh', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  // One read before the server was told to stop.
+  await withCards(page, { [NOTES]: done() }, false)
+  await hang(page, 'project', pid, NOTES)
+  await page.goto(`/projects/${pid}`)
+  const plain = row(page, 'example.test/notes')
+  await expect(plain).toBeVisible()
+  await expect(block(page).locator('[data-card]')).toHaveCount(0)
+  await plain.hover()
+  await plain.getByRole('button', { name: /^More for/ }).click()
+  await expect(page.getByRole('menuitem')).toHaveText([
+    /^Open/,
+    /^Pin to the header/,
+    'Edit',
+    'Delete…',
+  ])
+})
+
+test('a task’s links stay plain rows', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const id = await makeTask(page, pid, 'Ship the page list')
+  await withCards(page, { [NOTES]: done() })
+  await hang(page, 'task', id, NOTES)
+  await page.goto(`/projects/${pid}?task=${id}`)
+  await expect(row(page, 'example.test/notes')).toBeVisible()
+  await expect(block(page).locator('[data-card]')).toHaveCount(0)
+})
+
+test('offline, the menu greys what saves and says why', async ({ page, context }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  await withCards(page, { [NOTES]: done() })
+  await hang(page, 'project', pid, NOTES)
+  await page.goto(`/projects/${pid}`)
+  const card = row(page, 'Atlas design notes')
+  await expect(card).toBeVisible()
+  await context.setOffline(true)
+  await card.hover()
+  await card.getByRole('button', { name: /^More for/ }).click()
+  const item = (name: RegExp) => page.getByRole('menuitem', { name })
+  await expect(item(/^Open/)).not.toHaveAttribute('aria-disabled', 'true')
+  for (const name of [/^Pin to/, /^Edit/, /^Refresh preview/, /^Delete/]) {
+    await expect(item(name)).toHaveAttribute('aria-disabled', 'true')
+    await expect(item(name)).toHaveAttribute('title', /^Offline\./)
+  }
+  await context.setOffline(false)
 })
 
 test('a block under 360 wide has no picture, and the title its width; on a phone too', async ({

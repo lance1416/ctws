@@ -38,13 +38,14 @@ import {
   type ResourceOwner,
 } from './api'
 import { useGoOut } from './away'
-import { useWaitingCards } from './card'
+import { useLinkCards, useWaitingCards } from './card'
 import { moveRow } from './order'
 import { ResourceForm } from './ResourceForm'
 import { LiftedResource, ResourceRow } from './ResourceRow'
 
 type Resource = ResourceResponse
 type MoveTo = Parameters<typeof moveResource>[1]
+const NONE: Resource[] = []
 const BADGE = { icon: LinkIcon, tint: 'bg-project-bg text-project-t' }
 
 /**
@@ -68,8 +69,11 @@ export function ResourcesBlock({
   const key = resourceKeys.of(owner)
   const all = useQuery(resourcesQuery(owner))
   const goOut = useGoOut()
-  const rows = all.data ?? []
-  useWaitingCards(owner, rows)
+  // A task's links stay plain rows, and so does every link where the server fetches no cards.
+  const cards = useLinkCards() && owner.type !== 'task'
+  const held = all.data ?? NONE
+  const rows = cards ? held : held.map((r) => ({ ...r, preview: null }))
+  useWaitingCards(owner, cards ? rows : NONE)
   const pins = owner.type === 'project'
   const [adding, setAdding] = useState(false)
   // The row an address already sits in, tinted until the next thing typed.
@@ -245,7 +249,7 @@ export function ResourcesBlock({
                     onOpen={() => open(r)}
                     onPin={() => togglePin(r)}
                     onEdit={() => setEditing(r.id)}
-                    onRefresh={() => refresh.mutate(r.id)}
+                    onRefresh={cards ? () => refresh.mutate(r.id) : null}
                     onDelete={() => setDeleting(r)}
                     onStep={(step) => {
                       if (reorder(i, i + step))

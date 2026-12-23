@@ -2,6 +2,7 @@ import type { ResourceResponse } from '@ctws/contracts'
 import { useSortable } from '@dnd-kit/sortable'
 import { useState, type ReactNode } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { OFFLINE_WHY, useSaveGate } from '../../platform/http/online'
 import { ICON_BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { Grip } from '../../platform/ui/Grip'
 import {
@@ -18,6 +19,8 @@ import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { followable, hostPath, rowName } from './api'
 import { cardOf, type Card } from './card'
 import { ResourceIcon } from './ResourceIcon'
+
+const GREYED = 'data-[disabled]:opacity-50'
 
 const NINE = 'Nine are pinned, one for each digit'
 
@@ -54,7 +57,8 @@ export function ResourceRow({
   onOpen: () => void
   onPin: () => void
   onEdit: () => void
-  onRefresh: () => void
+  /** Null where links have no cards. */
+  onRefresh: (() => void) | null
   onDelete: () => void
   onStep: (step: -1 | 1) => void
 }) {
@@ -62,6 +66,11 @@ export function ResourceRow({
     useSortable({ id: r.id })
   const name = rowName(r)
   const pinned = r.pinnedRank !== null
+  const { online } = useSaveGate()
+  // Offline, what saves is greyed in the menu and says why.
+  const saves = { disabled: !online, title: online ? undefined : OFFLINE_WHY }
+  // On a card, beside the site's name rather than half way down.
+  const top = cardOf(r) ? 'self-start' : ''
   return (
     <li
       ref={setNodeRef}
@@ -118,7 +127,7 @@ export function ResourceRow({
             role="img"
             aria-label={`Pinned to the header, key ${r.pinnedRank}`}
             title={`Pinned to the header. Press ${r.pinnedRank} on the project to open it.`}
-            className="flex shrink-0 items-center gap-1.5 text-muted"
+            className={`flex shrink-0 items-center gap-1.5 text-muted ${top}`}
           >
             <PinIcon size={14} aria-hidden="true" />
             <span aria-hidden="true" className={`${KEY} max-lg:hidden`}>
@@ -132,7 +141,7 @@ export function ResourceRow({
             disabled={pinFull}
             aria-label={`Pin ${name} to the header`}
             title={pinFull ? NINE : `Pin ${name} to the header`}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-control px-1.5 text-meta text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-band hover:text-ink focus-visible:opacity-100 disabled:opacity-0 max-lg:hidden"
+            className={`flex h-7 shrink-0 items-center gap-1 rounded-control px-1.5 text-meta text-muted opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-band hover:text-ink focus-visible:opacity-100 disabled:opacity-0 max-lg:hidden ${top}`}
           >
             <PinIcon size={14} aria-hidden="true" />
             Pin
@@ -156,8 +165,9 @@ export function ResourceRow({
             {pins && (
               <DropdownMenu.Item
                 onSelect={onPin}
-                disabled={!pinned && pinFull}
-                className={`${MENU_ITEM} data-[disabled]:opacity-50`}
+                {...saves}
+                disabled={!online || (!pinned && pinFull)}
+                className={`${MENU_ITEM} ${GREYED}`}
               >
                 {pinned ? (
                   <UnpinIcon size={14} aria-hidden="true" className="text-muted" />
@@ -170,17 +180,24 @@ export function ResourceRow({
                 <kbd className={`${KEY} max-lg:hidden`}>P</kbd>
               </DropdownMenu.Item>
             )}
-            <DropdownMenu.Item onSelect={onEdit} className={MENU_ITEM}>
+            <DropdownMenu.Item {...saves} onSelect={onEdit} className={`${MENU_ITEM} ${GREYED}`}>
               <EditIcon size={14} aria-hidden="true" className="text-muted" />
               Edit
             </DropdownMenu.Item>
-            <DropdownMenu.Item onSelect={onRefresh} className={MENU_ITEM}>
-              <RetryIcon size={14} aria-hidden="true" className="text-muted" />
-              Refresh preview
-            </DropdownMenu.Item>
+            {onRefresh && (
+              <DropdownMenu.Item
+                {...saves}
+                onSelect={onRefresh}
+                className={`${MENU_ITEM} ${GREYED}`}
+              >
+                <RetryIcon size={14} aria-hidden="true" className="text-muted" />
+                Refresh preview
+              </DropdownMenu.Item>
+            )}
             <DropdownMenu.Item
+              {...saves}
               onSelect={onDelete}
-              className={MENU_ITEM.replace('text-ink', 'text-stop-t')}
+              className={`${MENU_ITEM.replace('text-ink', 'text-stop-t')} ${GREYED}`}
             >
               <RemoveIcon size={14} aria-hidden="true" />
               Delete…
@@ -228,9 +245,13 @@ function CardFace({ card }: { card: Card }) {
               </span>
             }
           />
-          <span className="truncate">{card.site}</span>
+          <span title={card.site} className="truncate">
+            {card.site}
+          </span>
         </span>
-        <span className="line-clamp-2 text-ui wrap-anywhere text-ink">{card.title}</span>
+        <span title={card.title} className="line-clamp-2 text-ui wrap-anywhere text-ink">
+          {card.title}
+        </span>
       </span>
       <Picture
         key={card.picture}
