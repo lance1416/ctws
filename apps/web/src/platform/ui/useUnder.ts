@@ -13,7 +13,8 @@ function floorOf(): number {
 /**
  * Places an open panel by what it opens from, over the page: a block, list or pane that scrolls or
  * cuts off what runs past it would cut off a panel placed inside it. Below where there is room,
- * else above, else beside it, and always whole in the window. The panel is `fixed top-0 left-0`.
+ * else above, else beside it, and always whole in the window. The panel is `fixed top-0 left-0`;
+ * one that can be taller than a low window is `max-h-(--room) overflow-y-auto`.
  */
 export function useUnder<T extends HTMLElement>(
   at: RefObject<HTMLElement | null>,
@@ -38,14 +39,16 @@ export function useUnder<T extends HTMLElement>(
     const place = () => {
       const from = at.current?.getBoundingClientRect()
       if (!from) return
+      const floor = floorOf()
+      el.style.setProperty('--room', `${floor - 2 * EDGE}px`)
       if (match) el.style.width = `${from.width}px`
       const { width, height } = el.getBoundingClientRect()
       const below = from.bottom + GAP
       const above = from.top - GAP - height
-      const lowest = floorOf() - EDGE - height
+      const lowest = floor - EDGE - height
       const furthest = document.documentElement.clientWidth - EDGE - width
       let left = side === 'left' ? from.left : from.right - width
-      let top = below <= lowest ? below : above >= EDGE ? above : null
+      let top = below <= lowest ? below : above >= EDGE && above <= lowest ? above : null
       if (top === null) {
         top = Math.min(from.top, lowest)
         const before = from.left - GAP - width
