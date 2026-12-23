@@ -319,6 +319,87 @@ export function carry(theirs: string, was: string, now: string): string {
   return after.trim() === '' ? bare(text) : text
 }
 
+/** A word, not a mark. */
+const LETTERED = /[\p{L}\p{N}]/u
+/** More than any two texts differ by: a word to be dropped outweighs it all. */
+const LOSS = 1e7
+
+/** How often each word and mark is in a text, the spaces between them apart. */
+function counted(text: string): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const word of wordsOf(plain(text)))
+    if (word !== ' ' && word !== '\t') counts.set(word, (counts.get(word) ?? 0) + 1)
+  return counts
+}
+
+/**
+ * Which of `had`, texts a writer may have left in `theirs`, it most likely did: the one that is
+ * `theirs`, else the one that leaves the least to other writers. Before all else, one with a word
+ * that the writer still has in `mine` and `theirs` has not is passed over: carried from it, that
+ * word would be dropped. The first of equals.
+ */
+function likeliest(theirs: string, had: readonly string[], mine: string): number {
+  if (had.length < 2) return 0
+  const exact = had.findIndex((text) => trimmed(text) === trimmed(theirs))
+  if (exact >= 0) return exact
+  const [there, kept] = [counted(theirs), counted(mine)]
+  let [best, least] = [0, Infinity]
+  had.forEach((text, n) => {
+    const words = counted(text)
+    let cost = 0
+    for (const [word, times] of words) {
+      const has = there.get(word) ?? 0
+      cost += Math.max(0, times - has)
+      if (LETTERED.test(word))
+        cost += LOSS * Math.max(0, Math.min(times, kept.get(word) ?? 0) - has)
+    }
+    for (const [word, times] of there) cost += Math.max(0, times - (words.get(word) ?? 0))
+    if (cost < least) [best, least] = [n, cost]
+  })
+  return best
+}
+
+/**
+ * `theirs`, with what was written to make `body`: from the text that this editor's `last` save
+ * left, where `from` tells it, or else the one it last read. Where the last save is not known,
+ * from whichever of the texts in `from` `theirs` was most likely written from.
+ */
+export function carryFrom(
+  theirs: string,
+  body: string,
+  from: readonly (TextChange & { save: number | null })[] = [],
+  last?: number,
+): string {
+  const told =
+    last === undefined
+      ? undefined
+      : (from.find((f) => f.save === last) ?? from.find((f) => f.save === null))
+  const had = (told ? [told] : from).map((f) => textBefore(body, f))
+  return had.length === 0 ? body : carry(theirs, had[likeliest(theirs, had, body)]!, body)
+}
+
+/** Whether `words` are the last block of `text`: so they are as put under what was there. */
+function closes(text: string, words: string): boolean {
+  const [all, own] = [trimmed(text), trimmed(words)]
+  return own !== '' && (all === own || all.endsWith(`\n\n${own}`))
+}
+
+/**
+ * Which of `sent`, what a writer may have put in `theirs` with no answer, oldest first, is its own
+ * part of it, where that is not remembered: of a note it made, the one `theirs` was most likely
+ * written from; of another's, the latest that still ends it. Null where none is to be told.
+ */
+export function partIn(
+  theirs: string,
+  sent: readonly string[],
+  mine: string,
+  isMade: boolean,
+): string | null {
+  if (!isMade) return sent.findLast((words) => closes(theirs, words)) ?? null
+  const had = ['', ...sent]
+  return had[likeliest(theirs, had, mine)] || null
+}
+
 /** What one writer put in a text when last it said all its words, and whether that began it. */
 export type OwnPart = { words: string; made: boolean }
 

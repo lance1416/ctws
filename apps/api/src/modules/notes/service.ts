@@ -18,7 +18,8 @@ import {
   openItems,
   tickItem,
   type OpenItem,
-  carry,
+  carryFrom,
+  partIn,
   textBefore,
   withPart,
 } from '@ctws/core'
@@ -126,18 +127,34 @@ class NoteIdTaken extends DomainError {
 }
 
 /** What a page sends until it knows of its note: all its words, under one id each time. */
-type FirstWrite = { id?: NoteId | undefined; title?: string | null | undefined; body: string }
+type FirstWrite = {
+  id?: NoteId | undefined
+  title?: string | null | undefined
+  body: string
+  /** With it, what it sent with no answer: it may have put any of those there. */
+  from?: WrittenFrom | undefined
+}
 
 /**
  * What this first write's page last put in `there`: as remembered, or, of a note it made that
- * none has written on since, all of it.
+ * none has written on since, all of it, or as the texts it sent tell (`partIn`).
  */
-function partOf(firsts: FirstWrites, ctx: Actor, there: Note, create: NoteId): Part | null {
-  const kept = firsts.get(ctx.workspaceId, there.id, create)
+function partOf(
+  firsts: FirstWrites,
+  ctx: Actor,
+  there: Note,
+  { id, body, from = [] }: FirstWrite & { id: NoteId },
+): Part | null {
+  const kept = firsts.get(ctx.workspaceId, there.id, id)
   if (kept) return kept
+  const made = there.id === id
   const isUntouched = there.updatedAt.getTime() === there.createdAt.getTime()
-  if (there.id !== create || !isUntouched) return null
-  return { words: there.body, title: there.title, made: true }
+  if (made && isUntouched) return { words: there.body, title: there.title, made }
+  const sent = from.map((f) => textBefore(body, f))
+  const words = partIn(there.body, sent, body, made)
+  if (words === null) return null
+  // A name is only known to be this page's where all the words still are.
+  return { words, title: made && words === there.body ? there.title : null, made }
 }
 
 /** The note as a first write left it, and what is to be remembered of that write once committed. */
@@ -146,7 +163,7 @@ type Met = { note: Note; part: Part | null }
 /*
  * No save writes over words its page has not seen:
  * - a later save says what it was written from, and only what it changed since is changed
- *   (`writtenIn`);
+ *   (`carryFrom`);
  * - a first write, which has seen nothing, replaces only what it put there itself, and else adds
  *   its words under what is there, once (`meet`);
  * - a save that its editor has since replaced, or sent already, is not written (`saveOrder`).
@@ -161,7 +178,7 @@ async function meet(
   there: Note,
   write: FirstWrite,
 ): Promise<Met> {
-  const part = write.id ? partOf(firsts, ctx, there, write.id) : null
+  const part = write.id ? partOf(firsts, ctx, there, { ...write, id: write.id }) : null
   const body = withPart(there.body, write.body, part)
   const named = write.title ?? null
   // A name given elsewhere since is not this write's to change.
@@ -243,15 +260,6 @@ export async function createNote(
 }
 
 /**
- * `theirs`, the body there is, with what was written to make `body`: from the text that this
- * editor's `last` save left, where it says it does not know of that one, or that it last read.
- */
-function writtenIn(theirs: string, body: string, from: WrittenFrom = [], last?: number): string {
-  const was = from.find((f) => f.save === last) ?? from.find((f) => f.save === null)
-  return was ? carry(theirs, textBefore(body, was), body) : body
-}
-
-/**
  * Patches a note. The body is autosaved, so a body change is logged once as `edited` with no old
  * value rather than as a diff per keystroke; a title or anchor change is logged with both values.
  */
@@ -307,7 +315,7 @@ async function editNote(
     }
   }
   const body =
-    patch.body === undefined ? undefined : writtenIn(row.body, patch.body, patch.from, last)
+    patch.body === undefined ? undefined : carryFrom(row.body, patch.body, patch.from, last)
   if (body !== undefined && body !== row.body) {
     set.body = body
     await log.append(subject(id), 'edited', {})
@@ -414,13 +422,13 @@ export async function putDayNote(
       .where(within(scoped(notes, ctx.workspaceId), eq(notes.day, day)))
       .for('update')
     if (current && id !== undefined) {
-      const met = await meet(registry, tx, ctx, firsts, current, { id, body: sent })
+      const met = await meet(registry, tx, ctx, firsts, current, { id, body: sent, from })
       if (met.note.body.trim() !== '')
         return { note: met.note, ...(met.part && { part: met.part }) }
       await removeNote(tx, ctx, current.id)
       return { note: null, taken: current.id }
     }
-    const body = current ? writtenIn(current.body, sent, from, last) : sent
+    const body = current ? carryFrom(current.body, sent, from, last) : sent
     if (body.trim() === '') {
       if (current) await removeNote(tx, ctx, current.id)
       return { note: null, ...(current && { taken: current.id }) }

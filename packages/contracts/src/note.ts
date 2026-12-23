@@ -76,6 +76,8 @@ export const createNoteBody = z
     ...noteFields,
     /** Made in a folder: a note on its own only (409). */
     folderId: noteFolderId.nullable(),
+    /** What it sent with no answer, where it did: it may have put any of those there. */
+    from: writtenFrom,
   })
   .partial()
   .required({ body: true })

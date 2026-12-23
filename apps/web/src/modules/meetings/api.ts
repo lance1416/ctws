@@ -10,6 +10,7 @@ import {
   type MeetingId,
   type NoteId,
   type NoteResponse,
+  type WrittenFrom,
 } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import { queryOptions, skipToken } from '@tanstack/react-query'
@@ -87,12 +88,12 @@ export const seriesNotesQuery = (meetingId: MeetingId) =>
 export function writeOccurrenceNote(
   meetingId: MeetingId,
   occurrenceId: string,
-  { id, body }: { id: NoteId; body: string },
+  { id, body, from }: { id: NoteId; body: string; from?: WrittenFrom },
   options?: CallOptions,
 ): Promise<NoteResponse> {
   return call(
     api.notes.create,
-    { body: { id, body, anchor: { type: 'meeting', id: meetingId, occurrenceId } } },
+    { body: { id, body, from, anchor: { type: 'meeting', id: meetingId, occurrenceId } } },
     options,
   )
 }
