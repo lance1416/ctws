@@ -10,7 +10,7 @@ Copy `compose.prod.yaml` to the server and create `.env` next to it (compose rea
 automatically):
 
 ```
-IMAGE=ghcr.io/<owner>/ctws:0.33.0
+IMAGE=ghcr.io/<owner>/ctws:0.33.1
 POSTGRES_PASSWORD=<output of: openssl rand -hex 32>
 # optional: where this deploy is reached, for link previews of the front page
 # PUBLIC_ORIGIN=https://ctws.example.com
