@@ -1,6 +1,6 @@
 /** Tasks' reads, one file per view; the rest of the module reads through here. */
 export { type CalendarRow, listTaskCalendar } from './calendar'
-export { listPushed, listUntouched, listUntouchedPlan } from './attention'
+export { listPushed, listUntouched } from './attention'
 export { listDay } from './day'
 export { blockersFor, taskDependencyLists } from './dependencies'
 export { projectBoard } from './list'
@@ -10,3 +10,4 @@ export { listReview, listReviewWeeks } from './review'
 export { getTask, lockTask, openTaskCountSql, parentTaskCountSql, visibleTasks } from './scope'
 export { searchTasks, type SearchTask } from './search'
 export { listToday, type TodayTask } from './today'
+export { listUntouchedPlan } from './untouchedPlan'
