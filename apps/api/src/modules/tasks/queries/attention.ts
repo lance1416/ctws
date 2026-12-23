@@ -52,7 +52,8 @@ export async function listPushed(
         and ev.occurred_at < ${sqlInstant(t1)}
     ), spans as (
       select id,
-        (array_agg(was order by occurred_at, event_id))[1] as first_was,
+        -- Where there was none, the first one it was given.
+        (array_agg(coalesce(was, now_due) order by occurred_at, event_id))[1] as first_was,
         (array_agg(now_due order by occurred_at desc, event_id desc))[1] as last_due
       from moves group by id
     )
