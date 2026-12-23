@@ -897,7 +897,10 @@ export async function slowLine(to: string) {
     req.on('data', (chunk: Buffer) => chunks.push(chunk))
     req.on('end', () => {
       const body = Buffer.concat(chunks)
-      if (req.method === 'PATCH' && /^\/api\/v1\/notes\/[^/]+$/.test(req.url ?? ''))
+      const savesText =
+        (req.method === 'PATCH' && /^\/api\/v1\/notes\/[^/]+$/.test(req.url ?? '')) ||
+        (req.method === 'PUT' && /^\/api\/v1\/notes\/days\/[^/]+$/.test(req.url ?? ''))
+      if (savesText)
         if (saves.push((JSON.parse(body.toString()) as { body: string }).body) === 1) {
           deliverHeld = () =>
             new Promise((done, failed) => {
@@ -905,8 +908,11 @@ export async function slowLine(to: string) {
                 new URL(req.url ?? '/', to),
                 { method: req.method, headers: req.headers },
                 (answer) => {
-                  answer.resume()
                   answer.on('end', () => done(answer.statusCode ?? 0))
+                  // To the page too, if it still listens.
+                  if (res.destroyed) return void answer.resume()
+                  res.writeHead(answer.statusCode ?? 502, answer.headers)
+                  answer.pipe(res)
                 },
               )
               late.on('error', failed)

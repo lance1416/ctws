@@ -625,6 +625,33 @@ test('a save called back that arrives all the same does not take the last words 
   }
 })
 
+test('a day note keeps what was typed while its first save was on the way', async ({
+  browser,
+  baseURL,
+}) => {
+  const line = await slowLine(baseURL!)
+  const context = await browser.newContext({ baseURL: line.url })
+  try {
+    const page = await context.newPage()
+    await registerFreshUser(page)
+    await page.goto('/today/wrap-up')
+    await page.locator('[data-markdown-editor] .cm-content').click()
+    await page.keyboard.type('One')
+    await expect.poll(() => line.saves).toEqual(['One'])
+    // Held outside the browser, where calling it back does not reach.
+    const late = new Promise((done) => setTimeout(done, 1500)).then(() => line.deliverHeld())
+    await page.keyboard.type(' two NEWEST')
+    await page.close()
+    expect(await late).toBe(200)
+    // The browser holds the second back until the first is answered, gone page or not.
+    await expect.poll(() => line.saves).toEqual(['One', 'One two NEWEST'])
+    await expect.poll(() => bodies(context.request)).toEqual(['One two NEWEST'])
+  } finally {
+    await context.close()
+    line.close()
+  }
+})
+
 test('a tab put behind another saves a note at once, however long it is', async ({ page }) => {
   await registerFreshUser(page)
   // More than a request that outlives its page may carry.

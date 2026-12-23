@@ -25,7 +25,7 @@ import { meKey } from '../auth/useMe'
 const Drafts = createContext<NoteDrafts | null>(null)
 
 /** As any other write: what reads notes is read again once it has landed. */
-export const written = <N extends Written>(
+export const written = <N extends Written | null>(
   qc: QueryClient,
   changes: ObjectType[],
   write: () => Promise<N>,
