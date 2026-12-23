@@ -861,18 +861,35 @@ export async function holdFirstSave(page: Page) {
  * The app at `to` behind a slow line of its own: the first write of a note is never answered, and
  * `saves` are the bodies of all that arrived, in order. The line is outside the browser, where what
  * a page sends as it goes can be seen; `page.route` holds a request inside it. After
- * `holdAccount`, nor is a read of the account.
+ * `holdAccount`, nor is a read of the account. `deliverHeld` lets the first write arrive after
+ * all, late, as one called back by its page can, and answers its status.
  */
 export async function slowLine(to: string) {
   const saves: string[] = []
   let accountHeld = false
+  let deliverHeld: () => Promise<number> = () => Promise.reject(new Error('nothing is held'))
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => chunks.push(chunk))
     req.on('end', () => {
       const body = Buffer.concat(chunks)
       if (req.method === 'PATCH' && /^\/api\/v1\/notes\/[^/]+$/.test(req.url ?? ''))
-        if (saves.push((JSON.parse(body.toString()) as { body: string }).body) === 1) return
+        if (saves.push((JSON.parse(body.toString()) as { body: string }).body) === 1) {
+          deliverHeld = () =>
+            new Promise((done, failed) => {
+              const late = http.request(
+                new URL(req.url ?? '/', to),
+                { method: req.method, headers: req.headers },
+                (answer) => {
+                  answer.resume()
+                  answer.on('end', () => done(answer.statusCode ?? 0))
+                },
+              )
+              late.on('error', failed)
+              late.end(body)
+            })
+          return
+        }
       if (accountHeld && req.method === 'GET' && req.url === '/api/v1/auth/me') return
       const passed = http.request(
         new URL(req.url ?? '/', to),
@@ -890,6 +907,7 @@ export async function slowLine(to: string) {
   return {
     url: `http://localhost:${(server.address() as AddressInfo).port}`,
     saves,
+    deliverHeld: () => deliverHeld(),
     holdAccount: () => {
       accountHeld = true
     },

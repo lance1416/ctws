@@ -597,6 +597,31 @@ test('a save still on its way as the page goes does not land over the last words
   expect(await stored(page, id)).toBe('One two')
 })
 
+test('a save called back that arrives all the same does not take the last words off', async ({
+  browser,
+  baseURL,
+}) => {
+  const line = await slowLine(baseURL!)
+  const context = await browser.newContext({ baseURL: line.url })
+  try {
+    const page = await context.newPage()
+    await registerFreshUser(page)
+    const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
+    await page.goto(`/notes/${id}`)
+    await page.locator('[data-markdown-editor] .cm-content').click()
+    await page.keyboard.type('One')
+    await expect.poll(() => line.saves).toEqual(['One'])
+    await page.keyboard.type(' two')
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
+    await expect.poll(() => stored(page, id)).toBe('One two')
+    expect(await line.deliverHeld()).toBe(200)
+    expect(await stored(page, id)).toBe('One two')
+  } finally {
+    await context.close()
+    line.close()
+  }
+})
+
 test('a tab put behind another saves a note at once, however long it is', async ({ page }) => {
   await registerFreshUser(page)
   // More than a request that outlives its page may carry.
