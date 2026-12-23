@@ -152,8 +152,13 @@ export const noteFoldersResponse = z.object({ folders: z.array(noteFolderRespons
 
 export const dayNoteParams = z.object({ day: calendarDate }).strict()
 
-/** A day's note as written; an empty body takes the note away, so leaving one blank keeps none. */
-export const putDayNoteBody = z.object({ body: documentText }).strict()
+/**
+ * A day's note as written; an empty body takes the note away, so leaving one blank keeps none. A
+ * page that knows of no note for the day names the one its words are to make.
+ */
+export const putDayNoteBody = z.object({ body: documentText, id: noteId.optional() }).strict()
+
+export type PutDayNoteBody = z.infer<typeof putDayNoteBody>
 
 export const dayNoteResponse = z.object({ note: noteResponse.nullable() })
 
@@ -186,10 +191,11 @@ export const earlierResponse = z.object({
 export const tickItemBody = openItem.strict()
 
 /**
- * The refusal of a create for a meeting's occurrence that has a note, made elsewhere: it is given
- * with that note, so the page can join its words to it and save there. Nothing was written.
+ * The refusal of a first write for a meeting occurrence or a day that has a note, made elsewhere:
+ * it is given with that note, so the page can join its words to it and save there. Nothing was
+ * written.
  */
-export const NOTE_EXISTS = 'urn:ctws:problem:meeting-note-exists'
+export const NOTE_EXISTS = 'urn:ctws:problem:note-exists'
 export const noteExistsProblem = problem.extend({
   type: z.literal(NOTE_EXISTS),
   note: noteResponse.pick({ id: true, title: true, body: true, updatedAt: true }),

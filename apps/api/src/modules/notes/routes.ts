@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
-import { SAVE_HEADER, saveOrder } from '../../platform/http/saveOrder'
+import { LEAVING_HEADER, SAVE_HEADER, saveOrder } from '../../platform/http/saveOrder'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
@@ -11,7 +11,7 @@ import { getNote, listNotes, wordCount } from './queries'
 import { createFolder, deleteFolder, listFolders, updateFolder } from './folders'
 import {
   createNote,
-  MeetingNoteExists,
+  NoteExists,
   dayNote,
   dayNotesBetween,
   deleteNote,
@@ -105,7 +105,8 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     on(api.notes.create, async (req, reply) => {
       const actor = actorOf(req)
       const { id, anchor } = req.body
-      const write = () => createNote(registry, app.db, actor, req.body)
+      const leaving = req.headers[LEAVING_HEADER] !== undefined
+      const write = () => createNote(registry, app.db, actor, req.body, leaving)
       const at = anchor?.occurrenceId
         ? { meeting: anchor.id, occurrence: anchor.occurrenceId }
         : null
@@ -116,7 +117,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         const there = at
           ? await occurrenceNote(app.db, actor.workspaceId, at.meeting, at.occurrence)
           : null
-        if (there) throw new MeetingNoteExists(there)
+        if (there) throw new NoteExists(there)
         // Deleted since the later save: an earlier one does not make it again.
         throw new NotFound('Note')
       }
@@ -185,7 +186,15 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         req.headers[SAVE_HEADER],
         ctx.workspaceId,
         `${ctx.workspaceId}/${day}`,
-        () => putDayNote(registry, app.db, ctx, day, req.body.body),
+        () =>
+          putDayNote(
+            registry,
+            app.db,
+            ctx,
+            day,
+            req.body,
+            req.headers[LEAVING_HEADER] !== undefined,
+          ),
         () => dayNote(app.db, ctx.workspaceId, day),
       )
       return { note: row ? (await respond(registry, app.db, ctx.workspaceId, [row]))[0]! : null }

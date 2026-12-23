@@ -40,10 +40,11 @@ type Asked = {
   keepalive: boolean
   /** Which editor sent it, and its number there. */
   save: string | undefined
+  leaving: boolean
   /** Called back by the page before it was answered. */
   isAborted: () => boolean
-  /** Lets the server answer: with the note, or with a failure. */
-  answer: (failure?: Error) => Promise<void>
+  /** Lets the server answer: with the note, one of its own saying, or with a failure. */
+  answer: (with_?: Error | NoteResponse) => Promise<void>
 }
 
 /** A server that answers when told to, and a clock moved by hand. */
@@ -59,16 +60,18 @@ function setUp() {
   const kept = new Map<string, NoteResponse>()
   const ask = (id: typeof A | null, sent: Asked['sent'], how: Send) =>
     new Promise<NoteResponse>((resolve, reject) => {
-      const { keepalive, signal, account, save } = how
+      const { keepalive, leaving, signal, account, save } = how
       asked.push({
         id,
         sent,
         keepalive,
         account,
         save,
+        leaving,
         isAborted: () => signal.aborted,
-        answer: async (failure) => {
-          if (failure) reject(failure)
+        answer: async (outcome) => {
+          if (outcome instanceof Error) reject(outcome)
+          else if (outcome) resolve(outcome)
           else {
             const to = id ?? A
             const was = kept.get(to)
@@ -1453,4 +1456,154 @@ describe('a save that landed, its answer lost, and its own words read back', () 
     wait(SAVE_AFTER_MS)
     expect(asked[1]!.sent).toEqual({ title: 'Prep' })
   })
+})
+
+describe('a first write, from a page that may not be there for the answer', () => {
+  /** A day's note, written by its name, before there is any. */
+  function day() {
+    const set = setUp()
+    const sent: { change: unknown; how: Send; answer: (note: NoteResponse) => Promise<void> }[] = []
+    const d = set.drafts.take(null, 'day:2026-10-22', {
+      patch: (change, how) =>
+        new Promise<NoteResponse>((resolve) =>
+          sent.push({
+            change,
+            how,
+            answer: async (note) => {
+              resolve(note)
+              await new Promise((r) => setImmediate(r))
+            },
+          }),
+        ),
+      saved: () => {},
+    })
+    set.drafts.opened(d)
+    return { ...set, d, sent }
+  }
+
+  it('says so when it is sent as the page is hidden, or goes', () => {
+    for (const going of [false, true]) {
+      const { drafts, asked, open } = setUp()
+      drafts.write(open(null, 'meeting@day'), { body: 'One' })
+      drafts.leave(going)
+      expect(asked.map((a) => a.leaving)).toEqual([true])
+    }
+  })
+
+  it('is sent again to say so where one on its way did not, though with the same words', () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(null, 'meeting@day')
+    type(d, 'One')
+    drafts.leave(true)
+    drafts.leave(true)
+    expect(asked.map((a) => [madeAs(a), a.sent.body, a.leaving, a.isAborted()])).toEqual([
+      [d.newId, 'One', false, true],
+      [d.newId, 'One', true, false],
+    ])
+  })
+
+  it('by name, is sent again in the same way, with all its words', () => {
+    const { drafts, d, sent, type } = day()
+    type(d, 'One')
+    drafts.leave(true)
+    expect(sent.map((s) => [s.change, s.how.leaving, s.how.first])).toEqual([
+      [{ body: 'One' }, false, d.newId],
+      [{ body: 'One' }, true, d.newId],
+    ])
+  })
+
+  it('by name, names the id while no note is known, and not after', async () => {
+    const { d, sent, type } = day()
+    type(d, 'One')
+    await sent[0]!.answer(noteOf(d.newId, 'One', null, 5))
+    type(d, 'One two')
+    expect(sent.map((s) => s.how.first)).toEqual([d.newId, undefined])
+  })
+})
+
+describe('a first write answered with the note its words were added under', () => {
+  const added = noteOf(B, 'Theirs\n\nMine', null, 30)
+
+  it('goes on in that note, with its words', async () => {
+    const { drafts, asked, wait, open, type } = setUp()
+    const d = open(null, 'meeting@day')
+    type(d, 'Mine')
+    await asked[0]!.answer(added)
+    expect(d.state).toMatchObject({ id: B, text: { body: 'Theirs\n\nMine' } })
+    expect(savingWords(d.state)).toBe('Saved')
+    wait(SAVE_AFTER_MS)
+    expect(asked).toHaveLength(1)
+    drafts.write(d, { body: 'Theirs\n\nMine!' })
+    wait(SAVE_AFTER_MS)
+    expect(asked[1]).toMatchObject({ id: B, sent: { body: 'Theirs\n\nMine!' } })
+  })
+
+  it('puts what was written meanwhile where its words went, not over theirs', async () => {
+    const { drafts, asked, wait, open, type } = setUp()
+    const d = open(null, 'meeting@day')
+    type(d, 'Mine')
+    drafts.write(d, { body: 'Mine, more' })
+    await asked[0]!.answer(added)
+    expect(d.state).toMatchObject({ id: B, text: { body: 'Theirs\n\nMine, more' } })
+    wait(SAVE_AFTER_MS)
+    expect(asked[1]).toMatchObject({ id: B, sent: { body: 'Theirs\n\nMine, more' } })
+  })
+})
+
+describe('a first write by name, where the note was made elsewhere', () => {
+  const theirs = noteOf(B, 'Theirs', null, 30)
+  function begun() {
+    const set = setUp()
+    const sent: unknown[] = []
+    const d = set.drafts.take(null, 'day:2026-10-22', {
+      patch: (change) => {
+        sent.push(change)
+        return sent.length === 1
+          ? Promise.reject(new There(theirs))
+          : new Promise<NoteResponse>(() => {})
+      },
+      saved: () => {},
+    })
+    set.drafts.opened(d)
+    return { ...set, d, sent }
+  }
+
+  it('refused, joins as a create does', async () => {
+    const { drafts, wait, d, sent } = begun()
+    drafts.write(d, { body: 'Mine' })
+    wait(SAVE_AFTER_MS)
+    await new Promise((r) => setImmediate(r))
+    expect(d.state).toMatchObject({ id: B, text: { body: 'Theirs\n\nMine' }, error: null })
+    wait(SAVE_AFTER_MS)
+    expect(sent).toEqual([{ body: 'Mine' }, { body: 'Theirs\n\nMine' }])
+  })
+
+  it('is not taken away by what the page had read before there was one', async () => {
+    const { drafts, wait, d, sent } = begun()
+    drafts.write(d, { body: 'Mine' })
+    wait(SAVE_AFTER_MS)
+    await new Promise((r) => setImmediate(r))
+    drafts.goneElsewhere(d)
+    expect(d.state).toMatchObject({ id: B, text: { body: 'Theirs\n\nMine' } })
+    wait(SAVE_AFTER_MS)
+    expect(sent).toEqual([{ body: 'Mine' }, { body: 'Theirs\n\nMine' }])
+  })
+
+  it('read before it is sent, is joined with no first write', () => {
+    const { drafts, wait, d, sent } = begun()
+    drafts.write(d, { body: 'Mine' })
+    drafts.reread(d, theirs)
+    expect(d.state).toMatchObject({ id: B, text: { body: 'Theirs\n\nMine' } })
+    wait(SAVE_AFTER_MS)
+    expect(sent).toEqual([{ body: 'Theirs\n\nMine' }])
+  })
+})
+
+it('words that theirs already ends with are not added to it again', () => {
+  const { drafts, asked, wait, open } = setUp()
+  const d = open(null, 'meeting@day')
+  drafts.write(d, { body: 'Ship it\n' })
+  drafts.reread(d, noteOf(B, 'Theirs\r\n\r\nShip it', null, 30))
+  wait(SAVE_AFTER_MS)
+  expect([d.state.id, d.state.text.body, asked.length]).toEqual([B, 'Theirs\r\n\r\nShip it', 0])
 })
