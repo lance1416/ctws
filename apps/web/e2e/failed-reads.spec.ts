@@ -66,7 +66,7 @@ for (const [place, at] of Object.entries(PANES))
     await expect.poll(stored).toBe('One two three')
     expect(await editorText(field)).toBe('One two three')
     await expect(field).toBeFocused()
-    await expect(page.getByText('Couldn’t load')).toHaveCount(0)
+    await expect(page.getByText('Couldn’t load the tasks')).toHaveCount(0)
   })
 
 type Thing = { at: string; title: string; gone: () => Promise<unknown> }

@@ -350,12 +350,13 @@ export class NoteDrafts {
     const sent = d.unclear.at(-1)?.text
     if (sent && same(sent, theirs))
       return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
+    // Not at its next try but now: what was read says that the line is back. Once for each text
+    // read, or one that goes on failing would be sent without a pause.
+    const isBack = sent && d.state.error && note.updatedAt > d.updatedAt
     // Until a first write is answered, the server alone knows what of the note is from here.
     if (id === null && (d.state.kept || isUnsaved(d.state))) {
       wait()
-      // One that failed is asked again now, not at its next try: the note is there, and so is the
-      // line. Once for each text read, or one that goes on failing would be sent without a pause.
-      if (!d.state.error || note.updatedAt <= d.updatedAt) return
+      if (!isBack) return
       d.updatedAt = note.updatedAt
       return this.flush(d, { quiet: true })
     }
@@ -372,6 +373,7 @@ export class NoteDrafts {
     else if (!sameBody(theirs, kept)) text.body = now.body = theirs.body
     d.updatedAt = note.updatedAt
     if (!d.state.kept || !same(now, kept)) this.#set(d, { id: note.id, text, kept: now })
+    if (isBack) this.flush(d, { quiet: true })
   }
 
   /** It is this note, as the server has it: `text` is saved to it, if it differs. */
