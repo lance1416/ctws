@@ -169,7 +169,6 @@ for (const place of Object.keys(PLACES))
     }) => {
       const { stored, tab } = await twoTabs(page, place, baseURL!)
       const [first, second] = [await tab(), await tab()]
-      first.line.cutReads()
       await first.type(' mine')
       await expect.poll(stored).toBe('One mine')
       await second.type(' theirs')
