@@ -297,3 +297,43 @@ test('a name that is cut has the actions under it and is whole in its title', as
   const to = page.getByRole('combobox', { name: 'To' }).locator('..')
   expect((await to.boundingBox())!.height).toBeLessThanOrEqual(36)
 })
+
+test('on Communication beside a panel the state is on the second line, whole, at its end', async ({
+  page,
+}) => {
+  const at = await world(page, SHORT)
+  // As long as a day and a state get.
+  const wide = {
+    subject: 'Notice period',
+    day: 'Nov 28, 2020',
+    state: 'Follow up was Nov 30, 2020',
+  }
+  await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: wide.subject,
+    occurredAt: '2020-11-28T10:00:00Z',
+    awaitingReply: true,
+    followUpOn: '2020-11-30',
+    parties: [{ type: 'person', id: at.person.split('/').pop(), role: 'to' }],
+  })
+  const thread = page
+    .getByRole('region', { name: 'Awaiting reply' })
+    .locator('[data-thread]')
+    .filter({ hasText: wide.subject })
+  const seen = (text: string | RegExp) => thread.getByText(text).filter({ visible: true })
+  await open(page, '/communication', 1280)
+  await expect(seen(SHORT.person.join(' '))).toBeVisible()
+  const row = (await thread.boundingBox())!
+  const title = (await seen(wide.subject).boundingBox())!
+  const day = (await seen(wide.day).boundingBox())!
+  const state = (await seen(wide.state).boundingBox())!
+  expect(state.y).toBeGreaterThan(title.y + 12)
+  expect(Math.abs(state.y + state.height / 2 - day.y - day.height / 2)).toBeLessThan(3)
+  expect(day.x + day.width).toBeLessThan(state.x)
+  const end = row.x + row.width - state.x - state.width
+  expect(end).toBeGreaterThanOrEqual(12)
+  expect(end).toBeLessThan(24)
+  const cut = await seen(SHORT.person.join(' ')).evaluate((e) => e.scrollWidth - e.clientWidth)
+  expect(cut).toBe(0)
+})

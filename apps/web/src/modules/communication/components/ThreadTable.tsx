@@ -9,19 +9,27 @@ import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { CHANNEL_NAME } from '../logic/filters'
 import { followUpLine } from '../logic/followUp'
 import { rowState, titleOf } from '../logic/threads'
-import { MoreParties, PartyMark, partyName, StateChip, WayMark, WithCell } from './Parties'
+import {
+  MoreParties,
+  PartyMark,
+  partyName,
+  StateChip,
+  UnderTitle,
+  WayMark,
+  WithCell,
+} from './Parties'
 
 /** A table goes by its own width: with a pane open beside the page it gives up columns. */
 export const TABLE = '@container/table'
-/** Below 840 the channel and the count go; below 660 Last moves under the title. */
+/** Below 840 the channel and the count go; below 660 Last and State move under the title. */
 const WIDE = '@max-[840px]/table:hidden'
 const MIDDLE = '@max-[660px]/table:hidden'
 const NARROW = '@min-[660px]/table:hidden'
 
 const COLS = (withCol: boolean) =>
   withCol
-    ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_9rem] @min-[660px]/table:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_6.75rem_12rem] @min-[840px]/table:grid-cols-[14.375rem_minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12rem]'
-    : 'grid-cols-[minmax(0,1fr)_9rem] @min-[660px]/table:grid-cols-[minmax(0,1fr)_6.75rem_12rem] @min-[840px]/table:grid-cols-[minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12rem]'
+    ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)] @min-[660px]/table:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_6.75rem_12rem] @min-[840px]/table:grid-cols-[14.375rem_minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12rem]'
+    : 'grid-cols-[minmax(0,1fr)] @min-[660px]/table:grid-cols-[minmax(0,1fr)_6.75rem_12rem] @min-[840px]/table:grid-cols-[minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12rem]'
 
 /** The day of a thread's last message, as a row says it. */
 export function useLastDay() {
@@ -59,7 +67,7 @@ export function ThreadTable({
         <span className={WIDE} />
         <span className={MIDDLE}>Last</span>
         <span className={`text-right ${WIDE}`}>Msgs</span>
-        <span>State</span>
+        <span className={MIDDLE}>State</span>
       </div>
       {loading ? (
         <LoadingRows cols={cols} withCol={withCol} />
@@ -108,14 +116,16 @@ function ThreadLine({
         className={`grid min-h-11.5 items-center gap-x-3 px-3 py-1.5 hover:bg-hover max-lg:hidden ${cols}`}
       >
         {withCol && <WithCell other={row.otherParty} />}
-        <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 flex-col gap-1">
           <span className="flex min-w-0 items-center gap-2 text-ui text-ink">
             {project && <ProjectSquare project={project} />}
             <span title={title} className="truncate">
               {title}
             </span>
           </span>
-          <span className={`self-end ${NARROW}`}>{lastAt}</span>
+          <UnderTitle state={state} className={NARROW}>
+            {lastAt}
+          </UnderTitle>
         </span>
         <span className={`text-muted ${WIDE}`} title={CHANNEL_NAME[row.channel]}>
           <Channel size={14} aria-hidden="true" />
@@ -125,7 +135,7 @@ function ThreadLine({
         <span className={`text-right text-ui text-ink tabular-nums ${WIDE}`}>
           {row.messageCount}
         </span>
-        <span className="flex min-w-0">{state && <StateChip state={state} />}</span>
+        <span className={`flex min-w-0 ${MIDDLE}`}>{state && <StateChip state={state} />}</span>
       </Link>
       {/* A phone's card: the title and its date, then who and how it stands. */}
       <Link
@@ -181,7 +191,7 @@ function LoadingRows({ cols, withCol }: { cols: string; withCol: boolean }) {
           <span className={WIDE} />
           <span className={`h-2.5 w-12 rounded-small bg-line ${MIDDLE}`} />
           <span className={WIDE} />
-          <span />
+          <span className={MIDDLE} />
         </div>
       ))}
     </div>
