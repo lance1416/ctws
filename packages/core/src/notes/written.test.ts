@@ -58,7 +58,7 @@ function dice(seed: number) {
   return (n: number) => (seed = (seed * 48271) % 2147483647) % n
 }
 
-it('keeps every word either writer put in', () => {
+it('keeps every word either writer put in, each writer’s in its order', () => {
   const between = [
     ' ',
     ' ',
@@ -102,7 +102,13 @@ it('keeps every word either writer put in', () => {
       ...common.filter((w) => mine.includes(w) && other.includes(w)),
     ]
     const made_up = got.filter((w) => !mine.includes(w) && !other.includes(w))
-    if (made_up.length > 0 || wanted.some((w) => !got.includes(w))) lost.push({ was, now, theirs })
+    /** Whether the words a writer put in stand in the result as that writer had them. */
+    const isInOrder = (side: string[]) => {
+      let at = 0
+      return side.filter((w) => !common.includes(w)).every((w) => (at = got.indexOf(w, at) + 1) > 0)
+    }
+    const isWrong = made_up.length > 0 || wanted.some((w) => !got.includes(w))
+    if (isWrong || !isInOrder(mine) || !isInOrder(other)) lost.push({ was, now, theirs })
   }
   expect(lost).toEqual([])
 })
@@ -159,4 +165,115 @@ it.each([
 })
 it('takes a line end back out of the text', () => {
   expect(withPart('Mine\n', 'Mine', { words: 'Mine\n', made: true })).toBe('Mine')
+})
+
+// Order. What is added above or below a changed line stays there, whoever wrote which.
+it.each([
+  ['a\nFirst\nOneni\nb', 'a\nOneni\nb', 'a\nOne\nb', 'a\nFirst\nOne\nb'],
+  ['First\nOne', 'One', 'Ones', 'First\nOnes'],
+  ['> First\nOne two', 'One two', 'Two one two', '> First\nTwo one two'],
+  // The first and last line, the first and last word.
+  ['one two\nthree', 'one two\nthree\n', 'one two\nthree\nfour', 'one two\nthree\nfour'],
+  ['one two\nthree', 'one two', 'ones two', 'ones two\nthree'],
+  ['one two\nthree', 'one two', 'one twos', 'one twos\nthree'],
+  ['top\nb\nc', 'b\nc', 'b\ncs', 'top\nb\ncs'],
+  ['a\nb\nend', 'a\nb', 'a\nbs', 'a\nbs\nend'],
+  ['a\nb\n', 'a\nb', 'as\nb', 'as\nb\n'],
+  // The last line taken away, and one added.
+  ['a', 'a\nb', 'as\nb', 'as'],
+  // A list item or a heading directly above a changed one.
+  ['- new\n- one item', '- one item', '- one items', '- new\n- one items'],
+  ['## Head\nbody text', 'body text', 'Body text', '## Head\nBody text'],
+  // A line divided in two, and two joined.
+  ['One two\nthree', 'One two\nthree', 'One\ntwo\nthree', 'One\ntwo\nthree'],
+  ['One 2\nx', 'One two\nx', 'One\ntwo\nx', 'One\n2\nx'],
+  ['Uno two', 'One two', 'One\ntwo', 'Uno\ntwo'],
+  ['one\ntwo more', 'one\ntwo', 'one two', 'one two more'],
+  ['ones\ntwo', 'one\ntwo', 'one two', 'ones two'],
+  // A paragraph divided, or made a list, with words changed in it elsewhere.
+  ['One two\n\nthree four', 'One two three four', 'One two three fours', 'One two\n\nthree fours'],
+  ['- One\n- two\n- three', 'One two three', 'One two threes', '- One\n- two\n- threes'],
+  // A line taken away by one and written on by the other is a line still.
+  ['One, two by another\n\nMine', 'One, two', '', ' by another\n\nMine'],
+  // A word taken away by one, while the other joins its line to the first, is gone.
+  ['aa0 cc3\n', 'aa0\n\nbb1\ndd2！cc3\n', 'aa0\n\nbb1\n', 'aa0 '],
+  // Chinese.
+  ['新的\n我去北京', '我去北京', '我们去北京', '新的\n我们去北京'],
+  ['我去北京\n好', '我去北京', '我去上海', '我去上海\n好'],
+])('%j from %j, mine %j: %j, either way round', (one, was, other, want) => {
+  expect(carry(one, was, other)).toBe(want)
+  expect(carry(other, was, one)).toBe(want)
+})
+
+it('puts changes to different lines where each writer had them', () => {
+  const wrong: unknown[] = []
+  for (let run = 1; run <= 6000; run++) {
+    const rnd = dice(run)
+    const word = () =>
+      rnd(5)
+        ? Array.from({ length: 3 + rnd(4) }, () => 'abcdefghijklmnopqrstuvwxyz'[rnd(26)]).join('')
+        : String.fromCodePoint(0x4e00 + rnd(5000))
+    const line = () =>
+      (rnd(5) ? '' : ['- ', '> ', '## '][rnd(3)]!) +
+      Array.from({ length: 1 + rnd(3) }, word).join(' ')
+    const base = Array.from({ length: rnd(6) }, line)
+    // Each line is one writer's to change, and each gap between lines one writer's to add in.
+    const owner = base.map(() => rnd(2))
+    const gap = Array.from({ length: base.length + 1 }, () => rnd(2))
+    const changed = (l: string): string | null => {
+      const words = l.split(' ')
+      const first = /^(-|>|##)$/.test(words[0]!) ? 1 : 0
+      const at = rnd(2) ? first : first + rnd(words.length - first)
+      const kind = rnd(7)
+      if (kind === 0) words.splice(at, 0, word())
+      else if (kind === 1 && words[at]!.length > 1) words[at] = words[at]!.slice(0, -1)
+      else if (kind === 2) words[at] = `${words[at]!}s`
+      else if (kind === 3 && words.length - first > 1) words[at] = word()
+      else if (kind === 4) words.push(word())
+      // Taken away.
+      else if (kind === 5) return null
+      // Divided in two.
+      else if (kind === 6 && words.length - first > 1) {
+        const cut = first + 1 + rnd(words.length - first - 1)
+        return `${words.slice(0, cut).join(' ')}\n${words.slice(cut).join(' ')}`
+      } else words[at] = `${words[at]!},`
+      return words.join(' ')
+    }
+    const edits = base.map((l) => (rnd(2) ? changed(l) : l))
+    const added = gap.map(() => (rnd(3) ? [] : Array.from({ length: 1 + rnd(2) }, line)))
+    const end = rnd(2) ? '\n' : ''
+    // Lines one writer took away, with others added and none of its kept between, read the same
+    // as lines changed: which of them is which is not to be known from the text.
+    const isUnknowable = [0, 1].some((writer) => {
+      let [isGone, isAdded] = [false, false]
+      return gap.some((who, i) => {
+        isAdded ||= who === writer && added[i]!.length > 0
+        const line = i < base.length && owner[i] === writer ? edits[i]! : base[i]
+        isGone ||= line === null
+        const found = isGone && isAdded
+        if (line !== null && line === base[i]) [isGone, isAdded] = [false, false]
+        return found
+      })
+    })
+    if (isUnknowable) continue
+    const text = (writer: number[]) => {
+      const lines = gap.flatMap((who, i) => {
+        const own = i < base.length ? [writer.includes(owner[i]!) ? edits[i]! : base[i]!] : []
+        return [...(writer.includes(who) ? added[i]! : []), ...own.filter((l) => l !== null)]
+      })
+      return lines.length > 0 ? lines.join('\n') + end : ''
+    }
+    const [was, now, theirs, want] = [[], [0], [1], [0, 1]].map(text) as [
+      string,
+      string,
+      string,
+      string,
+    ]
+    // Line ends after the last words are the last writer's own to have or not.
+    const bare = (t: string) => t.replace(/\n+$/, '')
+    const got = carry(theirs, was, now)
+    if (bare(got) !== bare(want)) wrong.push({ was, now, theirs, got, want })
+  }
+  wrong.sort((a, b) => JSON.stringify(a).length - JSON.stringify(b).length)
+  expect([wrong.length, wrong.slice(0, 5)]).toEqual([0, []])
 })
