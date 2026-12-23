@@ -22,7 +22,7 @@ export const readingForm = z
     status: z.enum(READING_STATUSES),
     planOn: z.string().nullable(),
     projectId: projectId.nullable(),
-    recommendedBy: z.object({ id: personId, name: z.string() }).nullable(),
+    recommendedBy: z.object({ id: personId, name: z.string(), initials: z.string() }).nullable(),
   })
   .refine((v) => v.kind === 'link' || v.title.trim() !== '', { path: ['title'] })
   .transform((v): UpdateReadingItemBody => ({

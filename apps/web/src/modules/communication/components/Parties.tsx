@@ -1,4 +1,5 @@
 import type { Direction, NamedParty, PartyRole, ThreadRow } from '@ctws/contracts'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '../../../platform/ui/Avatar'
 import {
@@ -116,6 +117,34 @@ export function StateChip({ state }: { state: RowState }) {
     >
       <Icon size={12} aria-hidden="true" />
       {state.words}
+    </span>
+  )
+}
+
+/**
+ * A row's second line where its table has no room for all its columns: what it is given, then the
+ * state at the end, on a line of its own if the two do not fit.
+ */
+export function UnderTitle({
+  state,
+  className,
+  stateClass = '',
+  children,
+}: {
+  state: RowState | null
+  className: string
+  /** Where the state has a column before the rest do. */
+  stateClass?: string
+  children: ReactNode
+}) {
+  return (
+    <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ${className}`}>
+      {children}
+      {state && (
+        <span className={`ml-auto flex ${stateClass}`}>
+          <StateChip state={state} />
+        </span>
+      )}
     </span>
   )
 }

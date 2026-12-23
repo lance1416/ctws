@@ -5,7 +5,7 @@ import { on, serve } from '../../platform/http/serve'
 import { daysUpTo } from '../../platform/zone'
 import { actorOf, currentUser } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
-import { toReadingItemResponse } from './mapper'
+import { type Recommender, toReadingItemResponse } from './mapper'
 import {
   getReadingItem,
   listFinishedReading,
@@ -37,12 +37,14 @@ async function respond(
   rows: readonly ReadingItemRow[],
 ): Promise<ReadingItemResponse[]> {
   const ids = [...new Set(rows.flatMap((r) => (r.recommendedBy ? [r.recommendedBy] : [])))]
-  const names = new Map<PersonId, string>()
+  const names = new Map<PersonId, Recommender>()
   if (ids.length > 0) {
     for (const who of await registry
       .of('person')
       .rows(q, workspaceId, { ids, limit: ids.length })) {
-      names.set(who.id as PersonId, who.title)
+      if (who.type !== 'person') continue
+      const id = who.id as PersonId
+      names.set(id, { id, name: who.title, initials: who.initials })
     }
   }
   return rows.map((r) => toReadingItemResponse(r, names))

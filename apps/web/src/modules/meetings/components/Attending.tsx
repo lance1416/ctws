@@ -47,7 +47,7 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
     ...a,
     person: people.data?.find((p) => p.id === a.id),
   }))
-  const initials = (a: Attendee) => (a.person ? avatarInitials(a.person) : ([...a.name][0] ?? '?'))
+  const initials = (a: Attendee) => (a.person ? avatarInitials(a.person) : null)
   const count = attendees.length + 1
   return (
     <section aria-label="Attending" className="flex flex-col gap-2.5">
@@ -125,7 +125,7 @@ function EveryAttendee({
   onClose,
 }: {
   attendees: Attendee[]
-  initials: (a: Attendee) => string
+  initials: (a: Attendee) => string | null
   onClose: () => void
 }) {
   const [asked, setAsked] = useState('')

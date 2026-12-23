@@ -7,7 +7,7 @@ import {
 } from '@ctws/contracts'
 import { problemText } from '../../../platform/http/api'
 import { deleteReadingItem, readingKeys } from '../api'
-import { initialsOf, READING_STATUS_LABEL, readingLabel } from '../logic/item'
+import { READING_STATUS_LABEL, readingLabel } from '../logic/item'
 import { ProjectPicker } from '../../../shell/projects'
 import { ymd } from '../../../platform/time/dates'
 import { planChoices, type PlanDay } from '../logic/plans'
@@ -188,7 +188,7 @@ function RecommendedBy({
         className="-mx-1.5 flex h-8 min-w-0 items-center rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:min-h-11"
       >
         {/* The person as a tag, their avatar and name, as on the item's page. */}
-        {value && <Avatar initials={initialsOf(value.name)} />}
+        {value && <Avatar initials={value.initials} />}
         <span className={`ml-1.5 truncate ${value ? '' : 'text-muted'}`}>
           {value?.name ?? 'Nobody'}
         </span>
@@ -213,7 +213,8 @@ function RecommendedBy({
           busy={false}
           error={null}
           onPick={(thing) => {
-            onPick({ id: idFrom(personId, thing.id), name: thing.title })
+            if (thing.type !== 'person') return
+            onPick({ id: idFrom(personId, thing.id), name: thing.title, initials: thing.initials })
             setPicking(false)
           }}
           onClose={() => setPicking(false)}

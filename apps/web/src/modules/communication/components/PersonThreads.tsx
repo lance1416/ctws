@@ -21,7 +21,7 @@ import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { threadsQuery } from '../api'
 import { rowState, titleOf } from '../logic/threads'
-import { partyName, RoleTag, StateChip } from './Parties'
+import { partyName, RoleTag, StateChip, UnderTitle } from './Parties'
 import { useLastDay } from './ThreadTable'
 
 /** The block's first page; "All N" reads the rest. */
@@ -169,11 +169,10 @@ function DeskRow({ row }: { row: ThreadRow }) {
               {title}
             </span>
           </span>
-          <span className={`flex items-center gap-2 ${NARROW}`}>
+          <UnderTitle state={state} className={NARROW} stateClass={STATE_UNDER}>
             {as}
             {lastAt}
-            <span className={`ml-auto ${STATE_UNDER}`}>{chip}</span>
-          </span>
+          </UnderTitle>
         </span>
         <span className={WIDE}>{as}</span>
         <span className={WIDE}>{lastAt}</span>

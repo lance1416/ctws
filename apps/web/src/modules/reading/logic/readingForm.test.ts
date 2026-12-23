@@ -48,7 +48,11 @@ describe('the reading form', () => {
   })
 
   it('sends who recommended it as their id, and nobody as null', () => {
-    const mira = { id: '6f1c2a3b-0000-4000-8000-000000000001', name: 'Mira Chen' } as const
+    const mira = {
+      id: '6f1c2a3b-0000-4000-8000-000000000001',
+      name: 'Mira Chen',
+      initials: 'MC',
+    } as const
     expect(readingForm.parse({ ...link, recommendedBy: mira })).toMatchObject({
       recommendedById: mira.id,
     })

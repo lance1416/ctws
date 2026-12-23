@@ -1,10 +1,12 @@
 import type { PersonId, ReadingItemResponse } from '@ctws/contracts'
 import type { ReadingItemRow } from './queries'
 
+export type Recommender = NonNullable<ReadingItemResponse['recommendedBy']>
+
 /** `names` says who the recommenders are, read through the registry by the routes. */
 export function toReadingItemResponse(
   r: ReadingItemRow,
-  names: ReadonlyMap<PersonId, string> = new Map(),
+  names: ReadonlyMap<PersonId, Recommender> = new Map(),
 ): ReadingItemResponse {
   return {
     id: r.id,
@@ -16,10 +18,7 @@ export function toReadingItemResponse(
     planOn: r.planOn,
     projectId: r.projectId,
     projectName: r.projectName,
-    recommendedBy:
-      r.recommendedBy !== null && names.has(r.recommendedBy)
-        ? { id: r.recommendedBy, name: names.get(r.recommendedBy)! }
-        : null,
+    recommendedBy: (r.recommendedBy !== null && names.get(r.recommendedBy)) || null,
     fetchedTitle: r.fetchedTitle,
     fetchedSummary: r.fetchedSummary,
     statusSince: r.statusSince.toISOString(),
