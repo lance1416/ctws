@@ -155,6 +155,97 @@ test('Enter before the projects are read adds the line once they are, one time',
   expect(posts).toHaveLength(1)
 })
 
+for (const how of ['are read', 'cannot be read'] as const)
+  test(`Enter then Escape before the projects ${how}: the foot says how the line went`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'Lena')
+    let read = () => {}
+    const held = new Promise<void>((resolve) => (read = resolve))
+    await page.route(/\/api\/v1\/projects(\?|$)/, async (route) => {
+      await held
+      if (how === 'are read') await route.continue()
+      else await route.fulfill({ status: 500, json: {} })
+    })
+    await page.reload()
+    await page.getByRole('button', { name: /^Capture/ }).click()
+    await page.keyboard.type('Write it up #Lena')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect(captureBox(page)).toHaveCount(0)
+    read()
+    const foot = page.locator('[data-toast]')
+    if (how === 'are read') {
+      await expect(foot).toContainText('Added to Lena')
+      expect((await serverTasks(page, pid)).map((t) => t.title)).toEqual(['Write it up'])
+      await foot.getByRole('button', { name: 'Open' }).click()
+      await expect(page).toHaveURL(new RegExp(`/projects/${pid}`))
+    } else {
+      await expect(foot).toContainText('Couldn’t add that. It is still in Capture.')
+      expect(await serverTasks(page, pid)).toEqual([])
+      await foot.getByRole('button', { name: 'Open' }).click()
+      await expect(captureBox(page)).toHaveValue('Write it up #Lena')
+      await expect(page.getByRole('status')).toContainText('Inbox unavailable')
+    }
+  })
+
+test('a line refused after Escape is said at the foot, and is in the box again', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  let refuse = () => {}
+  const held = new Promise<void>((resolve) => (refuse = resolve))
+  await page.route('**/api/v1/tasks', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await held
+    await route.fulfill({ status: 500, json: {} })
+  })
+  const box = await openCapture(page)
+  await box.fill('Write it up')
+  await box.press('Enter')
+  await box.press('Escape')
+  await expect(captureBox(page)).toHaveCount(0)
+  refuse()
+  await page.locator('[data-toast]').getByRole('button', { name: 'Open' }).click()
+  await expect(captureBox(page)).toHaveValue('Write it up')
+  await expect(page.getByRole('dialog', { name: 'Capture' })).toContainText('Couldn’t save')
+})
+
+test('a line of only # adds nothing; one not finished is words', async ({ page }) => {
+  await registerFreshUser(page)
+  await makeProject(page, 'Heritage')
+  const posts: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/tasks')) posts.push(r.url())
+  })
+  let read = () => {}
+  const held = new Promise<void>((resolve) => (read = resolve))
+  await page.route(/\/api\/v1\/projects(\?|$)/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.reload()
+  await page.getByRole('button', { name: /^Capture/ }).click()
+  await page.keyboard.type('#')
+  await page.keyboard.press('Enter')
+  read()
+  // Its projects are offered, and nothing was added.
+  await expect(page.getByRole('option', { name: 'Heritage' })).toBeVisible()
+  await expect(captureBox(page)).toHaveValue('#')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
+  const box = page.getByRole('dialog', { name: 'Capture' })
+  await expect(box.getByRole('button', { name: /^Add/ })).toBeDisabled()
+  expect(posts).toEqual([])
+
+  // The list stays put away for this "#".
+  await captureBox(page).fill('#Heri')
+  await page.keyboard.press('Enter')
+  await expect(box).toContainText('Added to Inbox')
+  expect(posts).toHaveLength(1)
+})
+
 test('a failed project fetch tells the capture box user why it is disabled', async ({ page }) => {
   await registerFreshUser(page)
   await page.route('**/api/v1/projects', (route) => route.fulfill({ status: 500, json: {} }))

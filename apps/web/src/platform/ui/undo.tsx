@@ -29,6 +29,8 @@ type Say = {
    * offers to try again.
    */
   failed: (retry: () => void, refused?: string | null) => void
+  /** What happened out of sight, and one thing to do about it. */
+  tell: (said: string, action: { label: string; onPress: () => void }) => void
   /** Something still not saved, said for as long as it is; null once there is nothing. */
   stand: (standing: Standing | null) => void
 }
@@ -47,6 +49,7 @@ const UndoContext = createContext<Say | null>(null)
  */
 export function UndoProvider({ children }: { children: ReactNode }) {
   type Shown =
+    | { kind: 'told'; said: string; action: { label: string; onPress: () => void }; n: number }
     | (Undoable & { kind: 'done'; n: number })
     | { kind: 'failed'; retry: () => void; refused: string | null; offline?: boolean; n: number }
   const [shown, setShown] = useState<Shown | null>(null)
@@ -77,7 +80,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       pending.current = done
       setShown({ kind: 'done', ...done, n: ++count.current })
     }
-    return { offer, failed, stand, takeBack }
+    const tell: Say['tell'] = (said, action) => {
+      pending.current = null
+      setShown({ kind: 'told', said, action, n: ++count.current })
+    }
+    return { offer, failed, tell, stand, takeBack }
   }, [])
   const { takeBack } = say
 
@@ -102,6 +109,21 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   return (
     <UndoContext.Provider value={say}>
       {children}
+      {shown?.kind === 'told' && (
+        <Toast
+          key={shown.n}
+          onGone={gone}
+          action={{
+            label: shown.action.label,
+            onPress: () => {
+              setShown(null)
+              shown.action.onPress()
+            },
+          }}
+        >
+          {shown.said}
+        </Toast>
+      )}
       {shown?.kind === 'done' && (
         <Toast
           key={shown.n}
@@ -151,5 +173,12 @@ export function UndoProvider({ children }: { children: ReactNode }) {
 
 /** The foot's line for this page's writes; outside the provider (a test), a no-op. */
 export function useUndo(): Say {
-  return useContext(UndoContext) ?? { offer: () => {}, failed: () => {}, stand: () => {} }
+  return (
+    useContext(UndoContext) ?? {
+      offer: () => {},
+      failed: () => {},
+      tell: () => {},
+      stand: () => {},
+    }
+  )
 }

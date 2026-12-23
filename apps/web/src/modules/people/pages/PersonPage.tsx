@@ -1,3 +1,4 @@
+import { workplaceOf } from '@ctws/core'
 import { personId, type ObjectType, type PersonResponse } from '@ctws/contracts'
 import { KeepInTouchBar, KeepInTouchFacts, LastInTouch } from '../components/KeepInTouch'
 import { Fact, FACTS } from '../components/Fact'
@@ -38,6 +39,7 @@ import { byKind, channelHref, channelLabel, KIND_LABEL } from '../logic/channels
 import { LEAD_LABELS } from '../logic/labels'
 import { theirTime } from '../logic/localTime'
 import { cityAndCountry } from '../logic/places'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { ReminderChip, RemindMore } from '../../../shell/reminders'
 
 /** A birthday this near shows on the head, as the overview's block counts near. */
@@ -153,6 +155,7 @@ function DeskPerson({ person }: { person: PersonResponse }) {
 const hasProfile = (p: PersonResponse): boolean =>
   p.channels.length > 0 ||
   p.roles.length > 0 ||
+  workplaceOf(p) !== null ||
   Boolean(p.city || p.hometown || p.timeZone || p.birthday || p.note)
 
 function PersonHead({ person }: { person: PersonResponse }) {
@@ -160,6 +163,8 @@ function PersonHead({ person }: { person: PersonResponse }) {
   const every = useEveryProject()
   const orgTo = useRegistry().relationFor('organisation').to
   const now = person.roles.filter((r) => r.to === null)
+  // Written on them before there were roles: a name, with no page of its own.
+  const typed = person.roles.length === 0 ? workplaceOf(person) : null
   const theirs = person.circleIds.flatMap((id) => circles.data?.find((c) => c.id === id) ?? [])
   const projects = person.projects.flatMap((p) => every.data?.find((e) => e.id === p.id) ?? [])
   const soon = person.birthday && person.birthday.next.inDays <= SOON_DAYS ? person.birthday : null
@@ -191,6 +196,12 @@ function PersonHead({ person }: { person: PersonResponse }) {
                 </Link>
               </span>
             ))}
+            {typed && (
+              <span className={`${TAG} bg-organisation-bg text-organisation-t`}>
+                <KIND_ICON.organisation size={12} aria-hidden="true" className="shrink-0" />
+                <OneLine>{typed}</OneLine>
+              </span>
+            )}
             {theirs.map((c) => (
               <span key={c.id} className={`${TAG} bg-hover text-muted`}>
                 <span title={c.name} className="truncate">
@@ -265,6 +276,7 @@ function Profile({ person }: { person: PersonResponse }) {
   const region = phone?.currentRegion()
   const now = person.roles.filter((r) => r.to === null)
   const before = person.roles.filter((r) => r.to !== null)
+  const typed = person.roles.length === 0 ? workplaceOf(person) : null
   return (
     <aside
       aria-label="Profile"
@@ -294,8 +306,9 @@ function Profile({ person }: { person: PersonResponse }) {
             ))}
           </Section>
         )}
-        {person.roles.length > 0 && (
+        {(person.roles.length > 0 || typed) && (
           <Section title="Work" icon={KIND_ICON.organisation}>
+            {typed && <Fact name="Now">{typed}</Fact>}
             {now.length > 0 && (
               <Fact name="Now">
                 {now.map((r) => (

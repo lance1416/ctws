@@ -1,4 +1,4 @@
-import { avatarInitials } from '@ctws/core'
+import { avatarInitials, workplaceOf } from '@ctws/core'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { calledBy } from '../logic/calledBy'
 import { useNow } from '../../../platform/time/useNow'
@@ -61,6 +61,8 @@ export function PersonNarrow({ id }: { id: string }) {
     return <p className="p-4 text-ui text-muted">This person is not here any more.</p>
   if (!person) return null
   const work = person.roles.filter((r) => r.to === null)
+  // Written on them before there were roles: a name, with no page of its own.
+  const typed = person.roles.length === 0 ? workplaceOf(person) : null
   const email = byKind(person.channels).find((c) => c.kind === 'email')
   const soon = person.birthday && person.birthday.next.inDays <= SOON_DAYS ? person.birthday : null
   return (
@@ -86,6 +88,12 @@ export function PersonNarrow({ id }: { id: string }) {
                 </InspectLink>
               </span>
             ))}
+            {typed && (
+              <span className={`${TAG} bg-organisation-bg text-organisation-t`}>
+                <KIND_ICON.organisation size={12} className="shrink-0" aria-hidden="true" />
+                <OneLine>{typed}</OneLine>
+              </span>
+            )}
             {soon && (
               <span className={`${TAG} bg-person-bg text-person-t`}>
                 <CakeIcon size={12} aria-hidden="true" />

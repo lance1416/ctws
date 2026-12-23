@@ -103,7 +103,8 @@ describe("a day note's name", () => {
 
   it('asked for in full is that day first, and another only for its words', async () => {
     const ctx = await setup('2026-12-23T12:00:00Z')
-    for (const day of ['2025-12-02', '2026-12-02']) await write(ctx, day, 'Quiet')
+    // The oldest written last: the year decides, not what was written lately.
+    for (const day of ['2026-12-02', '2025-12-02']) await write(ctx, day, 'Quiet')
     for (const day of ['2026-12-20', '2026-12-21', '2026-12-22']) await write(ctx, day, 'Busy')
     // Written last, so it would come first where nothing else told them apart.
     await write(ctx, '2026-12-19', 'Moved to Dec 2')
@@ -111,11 +112,10 @@ describe("a day note's name", () => {
     const last = 'Notes on Tuesday, December 2, 2025'
     const said = 'Notes on Saturday, December 19'
     const short = await found(ctx, 'Dec 2')
-    expect(short.names.slice(0, 2).sort()).toEqual([current, last].sort())
-    expect([short.names.slice(2), short.total]).toEqual([[said], 3])
+    expect(short).toEqual({ names: [current, last, said], total: 3 })
     for (const text of ['December 2', '2 Dec', 'dec 2nd', '2 December', 'Dec. 2']) {
       const { names } = await found(ctx, text)
-      expect(names.slice(0, 2).sort(), text).toEqual([current, last].sort())
+      expect(names.slice(0, 2), text).toEqual([current, last])
       expect(
         names.filter((n) => n !== current && n !== last && n !== said),
         text,
