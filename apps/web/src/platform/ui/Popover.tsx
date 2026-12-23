@@ -17,24 +17,29 @@ const EDGE = 8
 const stop = (e: SyntheticEvent) => e.stopPropagation()
 
 /**
- * A small panel under the button that opens it, their right edges in line: drawn over the page, so
- * the block, list or pane the button is in does not cut it off. Under the button where there is
- * room, else over it, and always whole in the window. Esc, a press outside and a second press of
- * the button close it, and the focus goes back to the button.
+ * A small panel under the button that opens it, or under the row the button is in, their right
+ * edges in line: drawn over the page, so the block, list or pane it opens from does not cut it off.
+ * Below where there is room, else above, and always whole in the window. Esc, a press outside and
+ * a second press of the button close it, and the focus goes back to the button.
  */
 export function Popover({
   title,
+  titled = false,
   trigger,
+  under,
   open,
   setOpen,
   first,
   className = '',
   children,
 }: {
-  /** Its name for a screen reader. */
+  /** Its name, for a screen reader; with `titled`, at its top too. */
   title: string
+  titled?: boolean
   /** The button; a press it has prevented does not open it. */
   trigger: ReactElement
+  /** What it opens under, when that is more than the button. */
+  under?: RefObject<HTMLElement | null>
   open: boolean
   setOpen: (open: boolean) => void
   /** A selector for what takes the focus, when that is not the first thing in it. */
@@ -50,8 +55,10 @@ export function Popover({
         {trigger}
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Panel at={button} first={first} className={className}>
-          <Dialog.Title className="sr-only">{title}</Dialog.Title>
+        <Panel at={under ?? button} first={first} className={className}>
+          <Dialog.Title className={titled ? 'truncate text-ui font-medium text-ink' : 'sr-only'}>
+            {title}
+          </Dialog.Title>
           {children}
         </Panel>
       </Dialog.Portal>
