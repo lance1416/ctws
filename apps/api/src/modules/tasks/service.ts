@@ -15,6 +15,8 @@ import { and, asc, desc, eq, gt, isNull, lt, ne, sql } from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
+import type { Save } from '../../platform/http/saveOrder'
+import { markOf } from '../../shell/saves'
 import { newId } from '../../platform/db/ids'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
@@ -200,8 +202,8 @@ type Fields = Pick<
 
 /**
  * Applies a PATCH in one transaction: the move first, when it names a position, then the task's
- * own fields. A refused move leaves the fields as they were. `last` is the number of this editor's
- * last save written, where there is one.
+ * own fields. A refused move leaves the fields as they were. A `save` that this editor has since
+ * replaced, or sent already, writes nothing.
  */
 export async function updateTask(
   db: Db,
@@ -209,17 +211,22 @@ export async function updateTask(
   id: TaskId,
   body: UpdateTaskBody,
   cal: Calendar,
-  last?: number,
+  save: Save | null = null,
 ): Promise<Task> {
   const { projectId, parentId, beforeId, afterId, ...fields } = body
   return db.transaction(async (tx) => {
+    const mark = await markOf(tx, ctx.workspaceId, id, save)
+    if (mark.isLate) return getTask(tx, ctx.workspaceId, id)
     const moved =
       projectId !== undefined && parentId !== undefined
         ? await moveTask(tx, ctx, id, { projectId, parentId, beforeId, afterId })
         : null
-    return Object.keys(fields).length > 0 || !moved
-      ? editTask(tx, ctx, id, fields, cal, last)
-      : moved
+    const task =
+      Object.keys(fields).length > 0 || !moved
+        ? await editTask(tx, ctx, id, fields, cal, mark.last)
+        : moved
+    await mark.written()
+    return task
   })
 }
 

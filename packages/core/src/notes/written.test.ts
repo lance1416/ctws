@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { carry, carryFrom, linesAt, textBefore, textChange, withPart } from './written'
+import { carry, carryFrom, linesAt, textBefore, textChange } from './written'
 it.each([
   ['Theirs\n\nMine', 'Theirs', 'Theirs THEIRS', 'Theirs THEIRS\n\nMine'],
   ['Theirs THEIRS\n\nMine', 'Theirs\n\nMine', 'Theirs\n\nMine MINE', 'Theirs THEIRS\n\nMine MINE'],
@@ -25,12 +25,6 @@ it('goes back', () => {
   ] as const)
     expect(textBefore(b, textChange(a, b))).toBe(a)
 })
-it('part', () => {
-  expect(withPart('One, theirs', 'One two', { words: 'One', made: true })).toBe('One two, theirs')
-  expect(withPart('A\n\nMine\n\nB', 'Mine2', { words: 'Mine', made: false })).toBe(
-    'A\n\nMine2\n\nB',
-  )
-})
 // Words of the two writers do not run together, and what one makes a block stays one.
 it.each([
   // One deletes what was between two words.
@@ -38,8 +32,14 @@ it.each([
   ['a\n- b\n- c', 'a\n- b\n- ', 'a\n- ', 'a\n- c'],
   ['foo bar end', 'foo bar', 'foo', 'foo end'],
   // Both write at one place.
-  ['Theirs.', '', 'Mine.', 'Mine.\n\nTheirs.'],
-  ['- theirs', '', '- mine', '- mine\n\n- theirs'],
+  ['Theirs.', '', 'Mine.', 'Theirs.\n\nMine.'],
+  ['- theirs', '', '- mine', '- theirs\n\n- mine'],
+  ['Theirs\n\n\n', '', 'Mine', 'Theirs\n\nMine'],
+  // A line just begun stays, and no words are no writing.
+  ['Theirs', '', 'Mine\n', 'Theirs\n\nMine\n'],
+  ['Theirs', '', ' \n', 'Theirs'],
+  // Gone on with, it is the one writing.
+  ['start', '', 'start more', 'start more'],
   ['x\nTheirs', 'x\n', 'x\nMine.', 'x\nMine. Theirs'],
   ['x\n- b\n', 'x\n', 'x\nmine', 'x\nmine\n- b\n'],
   ['x\n- ab', 'x\n', 'x\n- a', 'x\n- a\n- ab'],
@@ -134,8 +134,8 @@ it.each([
   const long = (s: string) => s.repeat(Math.floor(100_000 / s.length)) + 'x'
   const [was, now, theirs] = [long(one), long(two), long(three)]
   const got = carry(theirs, was, now)
-  withPart(got, now, { words: was, made: false })
-  withPart(got, now, { words: was, made: true })
+  carry(got, '', now)
+  carryFrom(got, now, [{ save: null, ...textChange(was, now) }])
   linesAt(was, long(two).slice(50_000))
   // Sure to overrun the test's time where a step is quadratic.
   expect(got.length).toBeGreaterThan(0)
@@ -144,27 +144,6 @@ it('does not break a line that two writers changed', () => {
   expect(carry('One, by another\n\nMore', 'One, and on', 'One, at last')).toBe(
     'One, at last by another\n\nMore',
   )
-})
-
-// The line ends a writer has just typed stay where nothing comes after them: the caret is there.
-it.each([
-  ['Mine', 'Mine\n', true, 'Mine\n'],
-  ['Theirs\n\nMine', 'Mine\n', false, 'Theirs\n\nMine\n'],
-  ['Mine', 'Mine mo\n', true, 'Mine mo\n'],
-  ['Theirs\n\nMine', 'Mine mo\n', false, 'Theirs\n\nMine mo\n'],
-  // Words of others after the part: its line ends go, and theirs stay.
-  ['Mine\n\nTheirs\n', 'Mine mo\n\n\n', false, 'Mine mo\n\nTheirs\n'],
-  ['Mine\n\nTheirs\n', 'Mine mo\n\n\n', true, 'Mine mo\n\nTheirs\n'],
-  ['Mine\n\nTheirs', 'Mine\n', false, null],
-  ['Mine\n\nTheirs', 'Mine\n', true, null],
-  // Rewritten since, words sent again with one more line end are not added again.
-  ['Rewritten', 'Mine\n', false, null],
-  ['Mine', 'Mine', true, null],
-])('a part in %j, now %j, made %j: %j', (text, words, made, want) => {
-  expect(withPart(text, words, { words: 'Mine', made })).toBe(want)
-})
-it('takes a line end back out of the text', () => {
-  expect(withPart('Mine\n', 'Mine', { words: 'Mine\n', made: true })).toBe('Mine')
 })
 
 // Order. What is added above or below a changed line stays there, whoever wrote which.
@@ -278,26 +257,17 @@ it('puts changes to different lines where each writer had them', () => {
   expect([wrong.length, wrong.slice(0, 5)]).toEqual([0, []])
 })
 
-// The server has forgotten which save it wrote last: what was sent tells what it may have.
 const told = (known: string, sent: string[], body: string) => [
   { save: null, ...textChange(known, body) },
   ...sent.map((text, i) => ({ save: i + 1, ...textChange(text, body) })),
 ]
 
 it.each([
-  ['the save that landed', 's\nwrong words\nother', 's', ['s\nwrong words'], 's', 's\nother'],
-  ['the text last read, where none did', 's\nother', 's', ['s\nwrong words'], 's', 's\nother'],
-  ['an older text, where the one stored is not told', 's a', 's', ['s a b'], 's a b c', 's a b c'],
-  [
-    'a line break too',
-    'Helo\nthere\nother',
-    'Helo there',
-    ['Helo\nthere'],
-    'Helo there',
-    'Helo there\nother',
-  ],
-])('is written from %s', (_, theirs, known, sent, body, want) => {
-  expect(carryFrom(theirs, body, told(known, sent, body))).toBe(want)
+  ['the save written last', 's\nwrong words\nother', 1, 's', 's\nother'],
+  ['the text last read, where none is written', 's\nother', undefined, 's', 's\nother'],
+  ['the text last read, where the one written is not told', 's a', 7, 's a b c', 's a b c'],
+])('is written from %s', (_, theirs, last, body, want) => {
+  expect(carryFrom(theirs, body, told('s', ['s\nwrong words'], body), last)).toBe(want)
 })
 
 it('takes no word away, whichever of the texts sent is stored', () => {
@@ -325,50 +295,14 @@ it('takes no word away, whichever of the texts sent is stored', () => {
     const body = rnd(2) ? add(text, 'w') : text.replace(/w\d+[ \n]?/, '')
     // At times the one stored is no longer told.
     const tells = rnd(5) ? sent : sent.filter((_, i) => i !== landed)
-    const got: string[] = carryFrom(theirs, body, told(known, tells, body)).match(/[kwo]\d+/g) ?? []
+    const last = landed === sent.length ? undefined : landed + 1
+    const from = told(known, tells, body).map((f, i) => ({
+      ...f,
+      save: i === 0 ? null : sent.indexOf(tells[i - 1]!) + 1,
+    }))
+    const got: string[] = carryFrom(theirs, body, from, last).match(/[kwo]\d+/g) ?? []
     const wanted = [...(body.match(/w\d+/g) ?? []), ...(theirs.match(/o\d+/g) ?? [])]
     if (wanted.some((w) => !got.includes(w))) lost.push({ known, sent, tells, theirs, body })
   }
   expect([lost.length, lost.slice(0, 3)]).toEqual([0, []])
-})
-
-it('takes a line of another’s only where a text not stored is wholly in what is', () => {
-  // All write the same few words, so one that never landed can look as if it had.
-  const few = ['call', 'the', 'about', 'bank', 'party', 'Ann', 'loan', 'new']
-  const taken: unknown[] = []
-  for (let run = 1; run <= 6000; run++) {
-    const rnd = dice(run)
-    const line = () => Array.from({ length: 1 + rnd(5) }, () => few[rnd(few.length)]!).join(' ')
-    const known = Array.from({ length: 1 + rnd(2) }, line).join('\n')
-    let text = known
-    const edit = () => {
-      const lines = text.split('\n')
-      if (rnd(3) === 0 && lines.length > 1) lines.splice(1 + rnd(lines.length - 1), 1)
-      else lines.push(line())
-      return (text = lines.join('\n'))
-    }
-    const sent = Array.from({ length: 1 + rnd(3) }, edit)
-    // Which of the texts is stored; most often the one last read.
-    const had = [known, ...sent]
-    const stored = rnd(2) ? 0 : 1 + rnd(sent.length)
-    const others = Array.from({ length: 1 + rnd(2) }, line)
-    const theirs = [had[stored]!, ...others].join('\n')
-    const body = edit()
-    const isAllThere = (got: string) => {
-      const lines = got.split('\n')
-      return others.every((o) => lines.includes(o) && lines.splice(lines.indexOf(o), 1))
-    }
-    // Where the merge keeps them from the true base, only another text wholly there can mislead.
-    const isMisleading = had.some((t, i) => {
-      const there = theirs.split(/\s+/)
-      return (
-        i !== stored &&
-        t.split(/\s+/).every((w) => there.includes(w) && there.splice(there.indexOf(w), 1))
-      )
-    })
-    if (isMisleading || !isAllThere(carry(theirs, had[stored]!, body))) continue
-    if (!isAllThere(carryFrom(theirs, body, told(known, sent, body))))
-      taken.push({ known, sent, stored, theirs, body })
-  }
-  expect([taken.length, taken.slice(0, 3)]).toEqual([0, []])
 })

@@ -278,6 +278,7 @@ function byPlace(found: Hunk[]): Map<number, Hunk[]> {
 /**
  * What was written from `was` to `now`, written in `theirs`, which was written from `was` too: all
  * that either put in is there, in the order its writer had it, and only what `was` had can go.
+ * Where there was no text, `theirs` is first: it is there already.
  */
 export function carry(theirs: string, was: string, now: string): string {
   const [all, before, after] = [plain(theirs), plain(was), plain(now)]
@@ -286,8 +287,9 @@ export function carry(theirs: string, was: string, now: string): string {
   // Two writings where there was no text: each whole, a blank line between.
   if (before === '') {
     if (goesOn(after, all)) return now
-    if (goesOn(all, after)) return theirs
-    return [bare(after), bare(all)].filter(Boolean).join('\n\n')
+    if (after.trim() === '' || goesOn(all, after)) return theirs
+    // Its last line ends stay, so a line just begun does.
+    return all.trim() === '' ? now : `${trimmed(all)}\n\n${bare(after)}${tail(after)}`
   }
   // With a line end after each, the last line is a line as the others are. No text has no line.
   const lined = (t: string) => (t === '' ? '' : `${t}\n`)
@@ -319,52 +321,9 @@ export function carry(theirs: string, was: string, now: string): string {
   return after.trim() === '' ? bare(text) : text
 }
 
-/** A word, not a mark. */
-const LETTERED = /[\p{L}\p{N}]/u
-/** More than the words any note has: one that `theirs` lacks outweighs all that it has besides. */
-const MISSING = 1e6
-/** And a word to be dropped outweighs any number of those. */
-const LOSS = 1e12
-
-/** How often each word and mark is in a text, the spaces between them apart. */
-function counted(text: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const word of wordsOf(plain(text)))
-    if (word !== ' ' && word !== '\t') counts.set(word, (counts.get(word) ?? 0) + 1)
-  return counts
-}
-
-/**
- * Which of `had`, texts a writer may have left in `theirs`, it most likely did: the one that is
- * `theirs`, else the one that leaves the least to other writers. Before all else, one with a word
- * that the writer still has in `mine` and `theirs` has not is passed over: carried from it, that
- * word would be dropped. The first of equals.
- */
-function likeliest(theirs: string, had: readonly string[], mine: string): number {
-  if (had.length < 2) return 0
-  const exact = had.findIndex((text) => trimmed(text) === trimmed(theirs))
-  if (exact >= 0) return exact
-  const [there, kept] = [counted(theirs), counted(mine)]
-  let [best, least] = [0, Infinity]
-  had.forEach((text, n) => {
-    const words = counted(text)
-    let cost = 0
-    for (const [word, times] of words) {
-      const has = there.get(word) ?? 0
-      cost += (LETTERED.test(word) ? MISSING : 1) * Math.max(0, times - has)
-      if (LETTERED.test(word))
-        cost += LOSS * Math.max(0, Math.min(times, kept.get(word) ?? 0) - has)
-    }
-    for (const [word, times] of there) cost += Math.max(0, times - (words.get(word) ?? 0))
-    if (cost < least) [best, least] = [n, cost]
-  })
-  return best
-}
-
 /**
  * `theirs`, with what was written to make `body`: from the text that this editor's `last` save
- * left, where `from` tells it, or else the one it last read. Where the last save is not known,
- * from whichever of the texts in `from` `theirs` was most likely written from.
+ * written left, where `from` tells it, or else the one it last read, with no number.
  */
 export function carryFrom(
   theirs: string,
@@ -372,38 +331,9 @@ export function carryFrom(
   from: readonly (TextChange & { save: number | null })[] = [],
   last?: number,
 ): string {
-  const told =
-    last === undefined
-      ? undefined
-      : (from.find((f) => f.save === last) ?? from.find((f) => f.save === null))
-  const had = (told ? [told] : from).map((f) => textBefore(body, f))
-  return had.length === 0 ? body : carry(theirs, had[likeliest(theirs, had, body)]!, body)
+  const was = from.find((f) => f.save === last) ?? from.find((f) => f.save === null)
+  return was ? carry(theirs, textBefore(body, was), body) : body
 }
-
-/** Whether `words` are the last block of `text`: so they are as put under what was there. */
-function closes(text: string, words: string): boolean {
-  const [all, own] = [trimmed(text), trimmed(words)]
-  return own !== '' && (all === own || all.endsWith(`\n\n${own}`))
-}
-
-/**
- * Which of `sent`, what a writer may have put in `theirs` with no answer, oldest first, is its own
- * part of it, where that is not remembered: of a note it made, the one `theirs` was most likely
- * written from; of another's, the latest that still ends it. Null where none is to be told.
- */
-export function partIn(
-  theirs: string,
-  sent: readonly string[],
-  mine: string,
-  isMade: boolean,
-): string | null {
-  if (!isMade) return sent.findLast((words) => closes(theirs, words)) ?? null
-  const had = ['', ...sent]
-  return had[likeliest(theirs, had, mine)] || null
-}
-
-/** What one writer put in a text when last it said all its words, and whether that began it. */
-export type OwnPart = { words: string; made: boolean }
 
 /** Where whole lines of `text` are `words`, the last such place, or -1. */
 export function linesAt(text: string, words: string): number {
@@ -426,29 +356,4 @@ export function linesAt(text: string, words: string): number {
     }
   }
   return found < 0 ? -1 : lines.slice(0, found).reduce((at, line) => at + line.length + 1, 0)
-}
-
-/**
- * `text` with `words` in the place of their writer's own `part`, or under it, a blank line between,
- * where that part is not to be found: nothing else of it is changed. Null for no change. Where the
- * writer's words end the text, their last line ends are kept, so a line just begun stays.
- */
-export function withPart(text: string, words: string, part: OwnPart | null): string | null {
-  // Put in once already, whatever has been written there since.
-  if (part && plain(words) === plain(part.words)) return null
-  const [body, mine, was] = [trimmed(text), trimmed(words), trimmed(part?.words ?? '')]
-  const isLast = was !== '' && (body === was || body.endsWith(`\n${was}`))
-  /** `merged`, ending as its writer's words do where those are its end, else as `text` did. */
-  const ended = (merged: string) => merged + tail(isLast ? words : text)
-  // Only the line ends differ.
-  if (part && mine === was) return isLast ? ended(body) : null
-  if (part?.made) return ended(carry(body, was, mine))
-  const at = linesAt(body, was)
-  if (at >= 0) {
-    const around = [body.slice(0, at), body.slice(at + was.length)]
-    if (mine !== '') return ended(around.join(mine))
-    return around.map(bare).filter(Boolean).join('\n\n')
-  }
-  if (mine.trim() === '' || (!part && linesAt(body, mine) >= 0)) return null
-  return body.trim() === '' ? words : `${body}\n\n${words}`
 }

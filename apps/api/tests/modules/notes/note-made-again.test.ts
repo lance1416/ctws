@@ -1,4 +1,5 @@
 import type { NoteResponse } from '@ctws/contracts'
+import { textChange } from '@ctws/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMeeting } from '../../helpers/builders'
 import { secondUser, setupWith, type Harness } from '../../helpers/harness'
@@ -38,11 +39,20 @@ describe('a create sent again', () => {
     const first = await post(ctx, { id: ID, title: null, body: 'One' }, 1)
     expect(first.statusCode, first.body).toBe(201)
     expect(first.json()).toMatchObject({ id: ID, body: 'One' })
-    const again = await post(ctx, { id: ID, title: 'Plan', body: 'One two' }, 2)
+    /** What it says it sent with no answer, as the web does. */
+    const sent = (body: string, ...before: string[]) => [
+      { save: null, ...textChange('', body) },
+      ...before.map((text, n) => ({ save: n + 1, ...textChange(text, body) })),
+    ]
+    const again = await post(
+      ctx,
+      { id: ID, title: 'Plan', body: 'One two', from: sent('One two', 'One') },
+      2,
+    )
     expect(again.statusCode, again.body).toBe(200)
     expect(await all(ctx)).toMatchObject([{ id: ID, title: 'Plan', body: 'One two' }])
     // Emptied since, it is written empty.
-    await post(ctx, { id: ID, title: null, body: '' }, 3)
+    await post(ctx, { id: ID, title: null, body: '', from: sent('', 'One', 'One two') }, 3)
     expect(await all(ctx)).toMatchObject([{ id: ID, title: null, body: '' }])
   })
 
