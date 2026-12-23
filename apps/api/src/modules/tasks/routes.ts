@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import { stagesOf } from '../../shell/projects'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
-import { on, serve } from '../../platform/http/serve'
+import { LONG_SAVE, on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, todayOf } from '../../shell/auth'
 import { nextAbout, type LinkRegistry } from '../../shell/links'
 import { relatedAmong } from '../../shell/relations'
@@ -205,17 +205,21 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       toTaskResponse(await getTask(app.db, currentUser(req).workspaceId, req.params.id)),
     ),
 
-    on(api.tasks.update, async (req) => {
-      const task = await updateTask(
-        app.db,
-        actorOf(req),
-        req.params.id,
-        req.body,
-        calendarOf(req),
-        saveOf(req.headers[SAVE_HEADER]),
-      )
-      return toTaskResponse(task)
-    }),
+    on(
+      api.tasks.update,
+      async (req) => {
+        const task = await updateTask(
+          app.db,
+          actorOf(req),
+          req.params.id,
+          req.body,
+          calendarOf(req),
+          saveOf(req.headers[SAVE_HEADER]),
+        )
+        return toTaskResponse(task)
+      },
+      LONG_SAVE,
+    ),
 
     on(api.tasks.remove, async (req) => {
       await deleteTask(app.db, actorOf(req), req.params.id, {

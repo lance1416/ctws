@@ -3,7 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
 import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
-import { on, serve } from '../../platform/http/serve'
+import { LONG_SAVE, on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../../shell/auth'
 import type { LinkRegistry } from '../../shell/links'
 import { getNote, listNotes, wordCount } from './queries'
@@ -75,8 +75,6 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
 ) => {
   const say = async (req: FastifyRequest, row: Note) =>
     (await respond(registry, app.db, currentUser(req).workspaceId, [row]))[0]!
-  // A save tells what it was written from: several texts beside its own, each of any length.
-  const long = { bodyLimit: 8 * 1024 * 1024 }
 
   serve(app, [
     on(api.notes.list, async (req) => {
@@ -96,17 +94,16 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       say(req, await getNote(app.db, currentUser(req).workspaceId, req.params.id)),
     ),
 
-    on(api.notes.create, async (req, reply) => {
-      const made = await createNote(
-        registry,
-        app.db,
-        actorOf(req),
-        req.body,
-        saveOf(req.headers[SAVE_HEADER]),
-      )
-      if (made.existing) reply.code(200)
-      return say(req, made.note)
-    }),
+    on(
+      api.notes.create,
+      async (req, reply) => {
+        const save = saveOf(req.headers[SAVE_HEADER])
+        const made = await createNote(registry, app.db, actorOf(req), req.body, save)
+        if (made.existing) reply.code(200)
+        return say(req, made.note)
+      },
+      LONG_SAVE,
+    ),
 
     on(
       api.notes.update,
@@ -115,7 +112,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         const note = await updateNote(registry, app.db, actorOf(req), req.params.id, req.body, save)
         return say(req, note)
       },
-      long,
+      LONG_SAVE,
     ),
 
     on(api.notes.remove, async (req) => {
@@ -154,7 +151,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         const row = await putDayNote(registry, app.db, ctx, req.params.day, req.body, save)
         return { note: row ? (await respond(registry, app.db, ctx.workspaceId, [row]))[0]! : null }
       },
-      long,
+      LONG_SAVE,
     ),
 
     on(api.notes.calendar, async (req) => {
