@@ -31,6 +31,7 @@ import { OrganisationMark, useOrganisations } from '../../organisations'
 import { createPerson, usePeople } from '../../people'
 import { addressPersonQuery, assignAddress, communicationKeys } from '../api'
 import {
+import { ROLE_NAME } from '../logic/filters'
   formPartyName,
   isFullAddress,
   isRelated,
@@ -96,6 +97,8 @@ export function PartyRows({
       : []
   const related = parties.filter((p) => isRelated(p, parties))
   const add = (p: FormParty) => {
+  // On an email recorded before there were roles.
+  const unplaced = email ? parties.filter((p) => p.role === null && !isRelated(p, parties)) : []
     let next = [...parties.filter((o) => !sameParty(o, p)), p]
     if (p.type === 'person') {
       const person = people.find((o) => o.id === p.id)
@@ -111,6 +114,14 @@ export function PartyRows({
   const replace = (was: FormParty, by: FormParty) =>
     onChange(parties.map((p) => (sameParty(p, was) ? by : p)))
   const remove = (gone: FormParty) => {
+  /** One From only: whoever had it is listed without a role again. */
+  const place = (p: FormParty, role: PartyRole) =>
+    onChange(
+      parties.map((o) => {
+        if (sameParty(o, p)) return { ...o, role }
+        return role === 'from' && o.role === 'from' ? { ...o, role: null } : o
+      }),
+    )
     const left = parties.filter((p) => !sameParty(p, gone))
     // Its organisation goes with the last person who brought it.
     onChange(
@@ -142,7 +153,7 @@ export function PartyRows({
                     key={r}
                     type="button"
                     onClick={() => setAsked((was) => new Set([...was, r]))}
-                    className="h-6 rounded-control px-1.5 text-ui text-task-t hover:bg-hover max-lg:tap"
+                    className={ROLE_BUTTON}
                   >
                     {r === 'cc' ? 'Cc' : 'Bcc'}
                   </button>
@@ -163,6 +174,45 @@ export function PartyRows({
         </Fragment>
       ))}
       {email && direction === 'received' && (
+      {unplaced.length > 0 && (
+        <div className={look.row}>
+          <span className={look.label}>With</span>
+          <ul aria-label="With" className="flex min-w-0 flex-1 flex-col gap-1 py-1">
+            {unplaced.map((p) => (
+              <li
+                key={formPartyName(p)}
+                className="flex items-center gap-1 text-ui text-ink max-lg:min-h-11"
+              >
+                {p.type !== 'address' && <ChipMark party={p} />}
+                <span
+                  className={`mr-auto ml-1 truncate ${p.type === 'address' ? 'font-mono text-meta' : ''}`}
+                >
+                  {formPartyName(p)}
+                </span>
+                {ROLES[direction].map((role) => (
+                  <button
+                    key={role}
+                    type="button"
+                    aria-label={`${ROLE_NAME[role]}: ${formPartyName(p)}`}
+                    onClick={() => place(p, role)}
+                    className={ROLE_BUTTON}
+                  >
+                    {ROLE_NAME[role]}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-label={`Remove ${formPartyName(p)}`}
+                  onClick={() => remove(p)}
+                  className="inline-grid size-6 shrink-0 place-items-center rounded-small text-muted hover:bg-hover hover:text-ink max-lg:tap"
+                >
+                  <CloseIcon size={12} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
         <div className={look.row}>
           <span className={look.label}>You</span>
           <Segmented
@@ -212,6 +262,15 @@ export function PartyRows({
 }
 
 /** The rows spaced apart, each box framed: the desk. */
+/** The places on an email of each direction. */
+const ROLES: Record<Direction, readonly PartyRole[]> = {
+  sent: ['to', 'cc', 'bcc'],
+  received: ['from', 'to', 'cc'],
+}
+
+const ROLE_BUTTON =
+  'h-6 shrink-0 rounded-control px-1.5 text-ui text-task-t hover:bg-hover max-lg:tap'
+
 const SPACED = {
   box: 'flex flex-col gap-1.5',
   row: 'flex items-start gap-2',

@@ -816,3 +816,52 @@ test('a long address stays inside its dialogs and its hint on a phone', async ({
     await page.reload()
   }
 })
+
+test('Edit lists who has no role on an old email, to be given one or taken off', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const person = (givenName: string) =>
+    apiPost(page, '/people', { givenName, familyName: 'Hale' }) as Promise<{ id: string }>
+  const [ada, ben, cleo] = [await person('Ada'), await person('Ben'), await person('Cleo')]
+  const old = await log(page, {
+    direction: 'received',
+    channel: 'email',
+    subject: 'Minutes',
+    occurredAt: '2026-10-01T10:00:00Z',
+    parties: [
+      { type: 'person', id: ada.id, role: 'from' },
+      { type: 'person', id: ben.id, role: null },
+      { type: 'person', id: cleo.id, role: null },
+    ],
+  })
+  // As one recorded before there were roles: no one has any.
+  let bare = true
+  await page.route(/\/api\/v1\/communication\//, async (route) => {
+    if (!bare || route.request().method() !== 'GET') return route.fallback()
+    const res = await route.fetch()
+    const text = (await res.text()).replaceAll('"role":"from"', '"role":null')
+    await route.fulfill({ response: res, body: text })
+  })
+  const f = await editing(page, old)
+  const bareRow = f.getByRole('list', { name: 'With' })
+  await expect(bareRow.getByRole('listitem')).toHaveCount(3)
+  await bareRow.getByRole('button', { name: 'Remove Cleo Hale' }).click()
+  await bareRow.getByRole('button', { name: 'From: Ada Hale' }).click()
+  // One is From: the next one takes it, and the first is listed again.
+  await bareRow.getByRole('button', { name: 'From: Ben Hale' }).click()
+  await expect(bareRow.getByRole('listitem')).toHaveCount(1)
+  await bareRow.getByRole('button', { name: 'To: Ada Hale' }).click()
+  await expect(bareRow).toHaveCount(0)
+  bare = false
+  await f.getByRole('button', { name: /^Save/ }).click()
+  await expect(f).toHaveCount(0)
+  const { parties } = await get<{ parties: { name: string; role: string | null }[] }>(
+    page,
+    `/communication/${old.id}`,
+  )
+  expect(parties.map((p) => [p.name, p.role]).sort()).toEqual([
+    ['Ada Hale', 'to'],
+    ['Ben Hale', 'from'],
+  ])
+})
