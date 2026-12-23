@@ -100,6 +100,25 @@ export const patchOf = <Shape extends z.ZodRawShape>(shape: Shape) =>
     .strict()
     .refine((b) => Object.keys(b).length > 0, { message: 'expected at least one field' })
 
+/**
+ * What a body was written from: each text it may have had by then, told by the one change
+ * from it to the body, and by the number of the save that wrote it, null for the text last read.
+ */
+export const writtenFrom = z
+  .array(
+    z
+      .object({
+        save: z.number().int().positive().nullable(),
+        at: z.number().int().nonnegative(),
+        // From words that two writers have made longer than one save may be.
+        taken: z.string().max(400_000),
+        put: z.number().int().nonnegative(),
+      })
+      .strict(),
+  )
+  .max(20)
+export type WrittenFrom = z.infer<typeof writtenFrom>
+
 /** RFC 9457 problem details: the shape of every refusal. */
 export const problem = z
   .object({
