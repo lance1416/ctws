@@ -5,6 +5,11 @@ import type { DayResponse } from '@ctws/contracts'
 export const WRAP_UP = '/today/wrap-up'
 export const wrapUpPath = (day?: string) => (day ? `${WRAP_UP}?day=${day}` : WRAP_UP)
 
+/** Said by Today's ways in, so that a phone's way back is there. */
+export const FROM_TODAY = { wrapUpFrom: 'today' }
+export const isFromToday = (state: unknown) =>
+  (state as Partial<typeof FROM_TODAY> | null)?.wrapUpFrom === FROM_TODAY.wrapUpFrom
+
 /** What a day did to a task that is still open, each change as "To do → In progress". */
 export function movesOf({
   status,

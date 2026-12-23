@@ -13,7 +13,10 @@ export type OpensTask = {
 /** The rows of a block here: a rule between each. */
 export const DAY_ROWS = 'divide-y divide-line'
 
-/** One task of the day: its status, its name opening it, and what the day did to it. */
+/**
+ * One task of the day: its status, its name opening it, and what the day did to it. The whole row
+ * opens the task but for what else in it is pressed.
+ */
 export function DayRow({
   id,
   title,
@@ -21,55 +24,78 @@ export function DayRow({
   opens,
   under,
   trailing,
+  acts = false,
   inset = false,
-  struck = status === 'cancelled',
 }: {
   id: TaskId
   title: string
   status: TaskStatus
   opens: OpensTask
-  /** On a phone, a second line under the name. */
+  /** A second line under the name, on a phone. */
   under?: ReactNode
+  /** At the row's end, where there is room for a line. */
   trailing?: ReactNode
+  /** Its end is pressed: it is there on a phone too, on the second line, which the desk then has. */
+  acts?: boolean
   /** Under its parent's line. */
   inset?: boolean
-  struck?: boolean
 }) {
   return (
     <li
       data-day-task={id}
-      className={`flex min-h-11 items-center gap-2.5 pr-3.5 ${inset ? 'pl-9' : 'pl-3.5'} ${
-        opens.openId === id ? 'bg-select' : 'hover:bg-hover'
-      }`}
+      className={`relative grid min-h-11 grid-cols-[16px_minmax(0,1fr)_auto] content-center items-center gap-x-2.5 py-1 pr-3.5 has-[[data-opens]:focus-visible]:outline-2 has-[[data-opens]:focus-visible]:-outline-offset-2 has-[[data-opens]:focus-visible]:outline-task ${inset ? 'pl-9' : 'pl-3.5'} ${acts ? 'max-lg:gap-y-1 max-lg:py-1.5' : ''} ${opens.openId === id ? 'bg-select' : 'hover:bg-hover'}`}
     >
-      <StatusMark status={status} size={16} />
+      <span
+        className={`col-start-1 row-start-1 flex ${under ? (acts ? 'row-end-3' : 'max-lg:row-end-3') : ''}`}
+      >
+        <StatusMark status={status} size={16} />
+      </span>
       <button
         ref={opens.rowRef(id)}
         type="button"
+        data-opens
+        title={title}
         onClick={() => opens.open(id)}
-        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center py-1 text-left"
+        className={`col-start-2 row-start-1 truncate text-left text-ui outline-none after:absolute after:inset-0 max-lg:-col-end-1 max-lg:text-row ${
+          status === 'cancelled' ? 'text-muted line-through' : 'text-ink'
+        }`}
       >
+        {title}
+      </button>
+      {under && (
         <span
-          className={`max-w-full truncate text-ui max-lg:text-row ${
-            struck ? 'text-muted line-through' : 'text-ink'
+          className={`col-start-2 row-start-2 flex min-w-0 text-meta text-muted ${
+            acts ? '' : 'max-lg:-col-end-1 lg:hidden'
           }`}
         >
-          {title}
+          {under}
         </span>
-        {under && <span className="text-meta text-muted lg:hidden">{under}</span>}
-      </button>
-      {trailing}
+      )}
+      {trailing && (
+        <span
+          className={`relative col-start-3 flex items-center ${
+            acts ? 'row-start-2 lg:row-span-2 lg:row-start-1' : 'row-start-1 max-lg:hidden'
+          }`}
+        >
+          {trailing}
+        </span>
+      )}
     </li>
   )
 }
 
-/** A task's project, by its square, and its name beside it where there is room for a line. */
-export function ProjectOf({ id, name }: { id: string; name?: string }) {
+/** A task's project: its square, and its name beside it where there is room for a line. */
+export function ProjectOf({ id, named = false }: { id: string; named?: boolean }) {
   const project = useEveryProject().data?.find((p) => p.id === id)
+  if (!project) return null
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
-      {project && <ProjectSquare project={project} />}
-      {name !== undefined && <span className="truncate">{name}</span>}
+    <span className="flex min-w-0 items-center gap-1.5">
+      <ProjectSquare project={project} />
+      {named && (
+        <span title={project.name} className="truncate">
+          {project.name}
+        </span>
+      )}
     </span>
   )
 }

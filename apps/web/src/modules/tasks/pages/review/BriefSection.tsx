@@ -87,6 +87,7 @@ export function BriefTask({
   title,
   projectId,
   under,
+  wraps = false,
   className = '',
   children,
   ...rest
@@ -96,6 +97,8 @@ export function BriefTask({
   projectId: ProjectId
   /** Said on a second line. */
   under?: ReactNode
+  /** On a phone its name takes two lines, beside what leaves it little room. */
+  wraps?: boolean
   className?: string
   children?: ReactNode
 } & Record<`data-${string}`, string>) {
@@ -112,9 +115,14 @@ export function BriefTask({
           thing={{ type: 'task', id }}
           to={`/projects/${projectId}?task=${id}`}
           title={title}
-          className="truncate hover:underline max-lg:tap"
+          className="block w-full text-left hover:underline max-lg:tap"
         >
-          {title}
+          {/* Cut inside it: cut itself, it would be pressed no higher than its words. */}
+          <span
+            className={`truncate ${wraps ? 'block max-lg:line-clamp-2 max-lg:whitespace-normal' : 'block'}`}
+          >
+            {title}
+          </span>
         </OpensBeside>
         {under}
       </span>

@@ -96,12 +96,13 @@ export function monthTitle(month: string): string {
   }).format(new Date(`${month}-15T12:00:00Z`))
 }
 
-/** `Friday, October 2`: a day as a page's heading. */
-export function longDay(day: string): string {
+/** `Friday, October 2`: a day as a page's heading; with its year outside the year of `today`. */
+export function longDay(day: string, today = day): string {
   return new Intl.DateTimeFormat('en-US', {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
+    ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }),
     timeZone: 'UTC',
   }).format(new Date(`${day}T12:00:00Z`))
 }

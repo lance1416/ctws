@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   apiPost,
   makeProject,
@@ -145,6 +145,121 @@ test('what was not touched is planned on, can be undone, and comes back when it 
   await expect(page.locator('[data-day-task]', { hasText: 'Book the room' })).toHaveCount(0)
 })
 
+/** Whether what is in it is cut short, and drawn so with "…". */
+const cut = (l: Locator) =>
+  l.evaluate(
+    (el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis',
+  )
+
+const LONG_PROJECT = 'Applications to graduate programmes in Europe and North America'
+const LONG_TASK = 'Rewrite the long summary of everything the search redesign changed, for the team'
+
+/** A project and tasks with long names: one finished, one moved, one dropped, one not touched. */
+async function longDay(page: Page) {
+  const pid = await makeProject(page, LONG_PROJECT)
+  const names = ['finished', 'moved', 'dropped'].map((w) => `${LONG_TASK}, ${w}`)
+  const [done, moved, dropped] = [
+    await makeTask(page, pid, names[0]!),
+    await makeTask(page, pid, names[1]!),
+    await makeTask(page, pid, names[2]!),
+  ]
+  await makeTask(page, pid, LONG_TASK, { scheduledOn: '2026-10-22' })
+  projectActivityAt(pid, '2026-10-21T10:00:00Z')
+  await patch(page, `/tasks/${done}`, { status: 'done' })
+  await patch(page, `/tasks/${moved}`, { status: 'in_progress' })
+  await patch(page, `/tasks/${dropped}`, { status: 'cancelled' })
+}
+
+test('every row says its project, and a cut name is whole on hover', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await longDay(page)
+  await page.goto(PAGE)
+  // Moved: the move, then the square at the far right, as in Dropped.
+  const moved = block(page, 'Moved').locator('[data-day-task]')
+  const square = moved.getByText('AG', { exact: true }).locator('visible=true')
+  const droppedSquare = block(page, 'Dropped')
+    .getByText('AG', { exact: true })
+    .locator('visible=true')
+  const at = async (l: Locator) => (await l.boundingBox())!
+  expect((await at(square)).x).toBe((await at(droppedSquare)).x)
+  const move = moved.getByText('To do → In progress').locator('visible=true')
+  const m = await at(move)
+  expect(m.x + m.width).toBeLessThan((await at(square)).x)
+
+  // Not touched: the project on a second line, the days at its right.
+  const left = block(page, '1 planned and not touched').locator('[data-day-task]')
+  const name = left.getByRole('button', { name: LONG_TASK, exact: true })
+  const project = left.getByText(LONG_PROJECT)
+  await expect(name).toHaveAttribute('title', LONG_TASK)
+  expect(await cut(name)).toBe(true)
+  expect(await cut(project)).toBe(true)
+  expect((await at(project)).y).toBeGreaterThan((await at(name)).y)
+  const tomorrow = left.getByRole('button', { name: /for tomorrow$/ })
+  const p = await at(project)
+  expect(p.x + p.width).toBeLessThan((await at(tomorrow)).x)
+})
+
+test('on a phone long names are cut inside the card, and the days have a line of their own', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page, '/')
+  await longDay(page)
+  await page.goto(PAGE)
+  await expect(block(page, '1 planned and not touched')).toBeVisible()
+  for (const name of ['Finished', 'Moved', 'Dropped', '1 planned and not touched']) {
+    const row = block(page, name).locator('[data-day-task]')
+    const project = row.getByText(LONG_PROJECT)
+    expect(await cut(project), name).toBe(true)
+    const card = (await row.boundingBox())!
+    const box = (await project.boundingBox())!
+    expect(box.x + box.width, name).toBeLessThan(card.x + card.width)
+    // Its mark first, its name on the first line, its project under the name.
+    const mark = (await row.getByRole('img').first().boundingBox())!
+    const words = (await row.locator('[data-opens]').boundingBox())!
+    expect(mark.x + mark.width, name).toBeLessThan(words.x)
+    expect(words.y + words.height, name).toBeLessThanOrEqual(box.y + 1)
+  }
+  // Two facts, the project cut and the move whole.
+  const moved = block(page, 'Moved').locator('[data-day-task]')
+  const move = moved.getByText('To do → In progress').locator('visible=true')
+  expect(await cut(move)).toBe(false)
+  const project = (await moved.getByText(LONG_PROJECT).boundingBox())!
+  expect((await move.boundingBox())!.x - project.x - project.width).toBeGreaterThanOrEqual(8)
+
+  const left = block(page, '1 planned and not touched').locator('[data-day-task]')
+  const name = (await left.getByRole('button', { name: LONG_TASK, exact: true }).boundingBox())!
+  const row = (await left.boundingBox())!
+  expect(name.x + name.width).toBeGreaterThan(row.x + row.width - 20)
+  const tomorrow = left.getByRole('button', { name: /for tomorrow$/ })
+  expect((await tomorrow.boundingBox())!.y).toBeGreaterThanOrEqual(name.y + name.height)
+  expect(await undersized(page)).toEqual([])
+  // Each is pressed for itself, the row for the task.
+  await tomorrow.click()
+  await expect(page.getByText('Plan changed')).toBeVisible()
+  await expect(left).toHaveCount(0)
+  await moved.click({ position: { x: 200, y: 6 } })
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue(`${LONG_TASK}, moved`)
+})
+
+test('on a phone the way back is where it was opened from', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page, '/')
+  await patch(page, '/auth/me', { wrapUpAt: '01:00' })
+  const main = page.getByRole('main')
+  const entry = main.getByRole('link', { name: 'Wrap up the day' })
+  await page.goto('/today')
+  await entry.click()
+  await main.getByRole('link', { name: 'Today', exact: true }).click()
+  await expect(page).toHaveURL(/\/today$/)
+  await page.goto('/more')
+  await entry.click()
+  await main.getByRole('link', { name: 'More', exact: true }).click()
+  await expect(page).toHaveURL(/\/more$/)
+  await page.goto(`${PAGE}?day=2026-10-21`)
+  await expect(main.getByRole('link', { name: 'More', exact: true })).toBeVisible()
+})
+
 test('offline the days to plan for are greyed', async ({ page, context }) => {
   await registerFreshUser(page, '/')
   await theDay(page)
@@ -171,7 +286,7 @@ test('a day gone by: its plan as it was, each task as it is now', async ({ page 
   const closed = rows.filter({ hasText: 'Finished since' })
   await expect(closed.getByRole('img', { name: 'Done' })).toBeVisible()
   await expect(closed.getByRole('button')).toHaveCount(1)
-  await expect(closed.getByText('Finished since')).toHaveCSS('text-decoration-line', 'line-through')
+  await expect(closed.getByText('Finished since')).toHaveCSS('text-decoration-line', 'none')
   // Planned ahead it stays, for it was planned that day, and says for when.
   const still = rows.filter({ hasText: 'Still open' })
   await still.getByRole('button', { name: 'Plan “Still open” for tomorrow' }).click()
@@ -360,6 +475,83 @@ test('on a phone it is in More, in one column, each thing 44 to press', async ({
   await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Draw the page list')
   await page.keyboard.press('Escape')
   await page.goto('/calendar?day=2026-10-22')
-  await page.getByRole('main').getByRole('link', { name: '4 finished' }).click()
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: /^Wrap-up\s*4 finished$/ })
+    .click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Thu, Oct 22')
+})
+
+test('a day note of another year is called with its year', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  for (const day of ['2025-10-22', '2026-10-21'])
+    await page.request.put(`/api/v1/notes/days/${day}`, { headers: WEB, data: { body: day } })
+  const LAST_YEAR = 'Notes on Wednesday, October 22, 2025'
+  await page.goto('/notes')
+  const days = page
+    .getByRole('navigation', { name: 'Notes' })
+    .getByRole('region', { name: 'Days' })
+    .getByRole('link')
+  await expect(days).toHaveText(['Notes on Wednesday, October 21', LAST_YEAR])
+  await expect(page.getByRole('main')).toContainText(LAST_YEAR)
+  await days.filter({ hasText: '2025' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Wrap up Wednesday, October 22, 2025',
+  )
+  await expect(page.getByRole('textbox', { name: LAST_YEAR })).toContainText('2025-10-22')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/notes')
+  const rows = page.getByRole('main').getByRole('region', { name: 'Days' }).getByRole('link')
+  await expect(rows).toHaveCount(2)
+  await page.getByRole('main').getByRole('searchbox').fill('2025')
+  await expect(rows).toHaveText([LAST_YEAR])
+})
+
+test('open past midnight, it is still the day that was opened, and its words go there', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  await theDay(page)
+  // The server's clock and the browser's go on together, or the next read of the account would
+  // take the page back to the day before.
+  let ahead = 0
+  await page.route('**/api/v1/auth/me', async (r) => {
+    const res = await r.fetch()
+    const me = (await res.json()) as { now: string }
+    const now = new Date(Date.parse(me.now) + ahead).toISOString()
+    await r.fulfill({ response: res, json: { ...me, now } })
+  })
+  await page.clock.install({ time: new Date('2026-10-22T00:30:00Z') })
+  await page.goto(PAGE)
+  const field = page.getByRole('textbox', { name: NOTE })
+  await field.click()
+  await page.keyboard.type('Before midnight.')
+  await page.clock.runFor(5_000)
+  await expect(block(page, NOTE)).toContainText('Saved')
+
+  ahead = 23 * 3_600_000
+  await page.clock.fastForward(ahead)
+  // The day has turned: the page no longer speaks of today, and names the day it is.
+  await expect(page.getByRole('main')).not.toContainText(/\d\d:\d\d/)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Thursday, October 22')
+  await expect(block(page, 'Finished').locator('[data-count]')).toHaveText('4')
+
+  await expect(field).toContainText('Before midnight.')
+  await field.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' After it.')
+  await page.clock.runFor(5_000)
+  const noteOf = async (day: string) =>
+    ((await (await page.request.get(`/api/v1/notes/days/${day}`)).json()) as { note: unknown }).note
+  await expect
+    .poll(() => noteOf('2026-10-22'))
+    .toMatchObject({ body: 'Before midnight. After it.' })
+  expect(await noteOf('2026-10-23')).toBeNull()
+
+  // Opened anew, it is the new day's.
+  await page.goto('/today')
+  await page.getByRole('main').getByRole('link', { name: 'Wrap up the day' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Friday, October 23')
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })

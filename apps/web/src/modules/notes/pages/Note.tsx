@@ -23,7 +23,7 @@ import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { deleteNote, noteKeys, notesQuery } from '../api'
 import { NoteEditor } from '../components/NoteEditor'
 import { NOTES_ID } from '../logic/id'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 
 /**
  * `/notes/:id`: one note, written in place, or what happened to it; `/notes/new`
@@ -32,6 +32,7 @@ import { noteTitle } from '../logic/title'
  * editor the first words were typed in stays as the address turns into the note's own.
  */
 export function Note() {
+  const noteTitle = useNoteTitle()
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const notes = useQuery(notesQuery())
@@ -148,6 +149,7 @@ function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
 }
 
 function DeleteNote({ note, onDeleted }: { note: NoteResponse; onDeleted: () => void }) {
+  const noteTitle = useNoteTitle()
   const drafts = useNoteDrafts()
   const drop = useDestroy({
     type: 'note',

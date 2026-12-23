@@ -130,7 +130,7 @@ function Week() {
 
       {review.isError && (
         <p role="alert" className="text-ui text-stop-t">
-          Couldn't load the review
+          Couldn’t load the review
         </p>
       )}
 
@@ -222,7 +222,9 @@ function PhoneLane({ project: p, week, line }: LaneProps) {
       <div className="group flex flex-col">
         <h2 className="flex items-center gap-2 text-prose font-medium text-ink">
           {project && <ProjectSquare project={project} />}
-          <span className="min-w-0 truncate">{p.projectName}</span>
+          <span title={p.projectName} className="min-w-0 truncate">
+            {p.projectName}
+          </span>
         </h2>
         <ProjectLine
           key={week}
@@ -288,7 +290,9 @@ function Lane({ project: p, week, line }: LaneProps) {
       <div className="flex min-w-0 flex-col gap-1.5 self-start">
         <span className="flex items-center gap-2 text-ui font-medium text-ink">
           {project && <ProjectSquare project={project} />}
-          <span className="min-w-0 truncate">{p.projectName}</span>
+          <span title={p.projectName} className="min-w-0 truncate">
+            {p.projectName}
+          </span>
         </span>
         <ProjectLine
           key={week}

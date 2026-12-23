@@ -15,7 +15,7 @@ import { notesQuery } from '../api'
 import { carriesFiles, MARKDOWN_ACCEPT, useImportNotes } from '../hooks/useImportNotes'
 import { PhoneNotes } from '../components/PhoneNotes'
 import { NOTES_ID } from '../logic/id'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 
 /** Recent shows this many before "All N". */
 const SHOWN = 5
@@ -25,6 +25,7 @@ const SHOWN = 5
  * phone has no sidebar: its list is the places themselves.
  */
 export function NotesOverview() {
+  const noteTitle = useNoteTitle()
   const notes = useQuery(notesQuery())
   const zone = useTimeZone()
   const phone = usePhone()

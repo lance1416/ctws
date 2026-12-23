@@ -21,7 +21,7 @@ import { outlineOf } from '../../../platform/editor/outline'
 import { readableWidth } from '../../../platform/editor/measure'
 import { SourceButton } from '../../../platform/editor/SourceButton'
 import { useNoteChoice } from '../../../shell/auth'
-import { noteTitle } from '../logic/title'
+import { useNoteTitle } from '../hooks/useNoteTitle'
 import { FolderTag, NoteMenu, PinButton } from './NoteMenu'
 import { PhoneNoteBar } from './PhoneNoteBar'
 import { ReminderChip } from '../../../shell/reminders'
@@ -46,6 +46,7 @@ export function NoteEditor({
   above?: ReactNode
   below?: ReactNode
 }) {
+  const noteTitle = useNoteTitle()
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
   const [draft, state] = useNoteDraft(note, NEW_NOTE, {

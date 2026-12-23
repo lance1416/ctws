@@ -8,7 +8,6 @@ import { NotesCount, NotesSidebar } from './components/NotesSidebar'
 import { NOTES_ID } from './logic/id'
 import { DayNote } from './components/DayNote'
 import { useDayNoteEntries } from './hooks/dayNoteEntries'
-import { dayNoteTitle } from './logic/title'
 const Note = lazyPage(() => import('./pages/Note').then((m) => m.Note))
 const NotesOverview = lazyPage(() => import('./pages/NotesOverview').then((m) => m.NotesOverview))
 
@@ -53,7 +52,7 @@ export const notesModule: WorkspaceModule = {
     label: 'Notes',
     useEntries: useDayNoteEntries,
     prefetch: (qc, range) => void qc.prefetchQuery(dayNotesQuery(range)),
-    show: (e) => ({ to: `/${NOTES_ID}/${e.id}`, label: 'note', title: dayNoteTitle(e.day) }),
+    show: (e) => ({ to: `/${NOTES_ID}/${e.id}`, label: 'note' }),
   },
   relations: [
     {

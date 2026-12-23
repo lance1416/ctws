@@ -78,6 +78,8 @@ describe('weekdayDay and longDay', () => {
     expect(weekdayDay('2026-10-02', '2026-10-10')).toBe('Fri, Oct 2')
     expect(weekdayDay('2027-01-01', '2026-12-30')).toBe('Fri, Jan 1, 2027')
     expect(longDay('2026-10-02')).toBe('Friday, October 2')
+    expect(longDay('2025-10-22', '2026-10-02')).toBe('Wednesday, October 22, 2025')
+    expect(longDay('2026-01-01', '2026-10-02')).toBe('Thursday, January 1')
   })
 })
 
