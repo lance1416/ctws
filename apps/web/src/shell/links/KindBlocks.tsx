@@ -356,10 +356,12 @@ function KindBlock({
             type="button"
             onClick={add.run}
             aria-label={add.label}
+            title={add.label}
             className="inline-flex h-7 items-center gap-1 rounded-control px-2 text-ui text-muted hover:bg-hover hover:text-ink max-lg:min-h-11"
           >
             <NewIcon size={14} aria-hidden="true" />
-            {addSays}
+            {/* In a narrow block the words beside its name have the room. */}
+            <span className="@max-[25rem]/head:hidden">{addSays}</span>
           </button>
         ) : (
           <button

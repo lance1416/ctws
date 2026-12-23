@@ -203,6 +203,7 @@ test('a person is in touch as their circles say, until they have a rhythm of the
   const { circles } = (await put.json()) as { circles: { id: string; name: string }[] }
   const { id } = await apiPost(page, '/people', {
     name: 'Lena Fischer',
+    city: 'London',
     circleIds: circles.map((c) => c.id),
   })
   await wrote(page, id, '2026-10-20')
@@ -268,7 +269,7 @@ test('someone with no rhythm has the section with Off; a Bcc is not being in tou
   ])
   await menu.filter({ hasText: 'Every month' }).click()
   // Never in touch: counted from the day it was set.
-  await expect(keep).toContainText('Sun, Nov 22')
+  await expect(keep).toContainText('Next Nov 22')
 
   await wrote(page, id, '2026-09-03')
   await wrote(page, id, '2026-10-20', 'bcc')
@@ -291,7 +292,113 @@ test('a meeting held with them is being in touch, at once', async ({ page }) => 
   await form.getByRole('button', { name: /^Create/ }).click()
   await expect(form).toHaveCount(0)
   await expect(page.getByText('Last in touch Oct 20')).toBeVisible()
-  await expect(keep).toContainText('Fri, Nov 20')
+  await expect(keep).toContainText('Next Nov 20')
+})
+
+test('with nothing else to say of them, one bar over the blocks, which take the whole width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  const put = await page.request.put('/api/v1/people/circles', {
+    headers: WEB,
+    data: { circles: [{ name: 'Family' }] },
+  })
+  const { circles } = (await put.json()) as { circles: { id: string }[] }
+  await page.request.patch(`/api/v1/people/circles/${circles[0]!.id}`, {
+    headers: WEB,
+    data: { touchEvery: '1w' },
+  })
+  const { id } = await apiPost(page, '/people', { name: 'Zoe Marsh', circleIds: [circles[0]!.id] })
+  await wrote(page, id, '2026-10-20')
+  await page.goto(`/people/${id}`)
+  const keep = page.getByRole('region', { name: 'Keep in touch' })
+  await expect(keep).toContainText('from Family')
+  await expect(keep).toContainText('Next Oct 27')
+  await expect(page.getByRole('complementary', { name: 'Profile' })).toHaveCount(0)
+  const bar = (await keep.boundingBox())!
+  const block = page.getByRole('region', { name: 'Communication', exact: true })
+  const first = (await block.boundingBox())!
+  expect(first.x).toBe(bar.x)
+  expect(first.y).toBeGreaterThan(bar.y + bar.height)
+  expect(first.width).toBe(bar.width)
+  await keep.getByRole('button', { name: 'How often: Every week' }).click()
+  await page.getByRole('menuitemradio', { name: 'Every 3 months' }).click()
+  await expect(keep).toContainText('Next Jan 20')
+
+  // With anything else to say of them it is a section of their profile.
+  await page.request.patch(`/api/v1/people/${id}`, { headers: WEB, data: { city: 'London' } })
+  await page.reload()
+  const profile = page.getByRole('complementary', { name: 'Profile' })
+  await expect(profile.getByRole('region', { name: 'Keep in touch' })).toBeVisible()
+  await expect(keep).toHaveCount(1)
+})
+
+test('a row pressed stays where it is as the person opens beside, with how often to change there', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  await seven(page)
+  const pid = (await apiPost(page, '/projects', { name: 'Atlas' })).id
+  for (let i = 1; i <= 5; i++)
+    await apiPost(page, '/tasks', { projectId: pid, title: `T${i}`, scheduledOn: '2026-10-22' })
+  await page.reload()
+  const tom = row(page, 'Tom Okafor').getByRole('link')
+  const before = (await tom.boundingBox())!
+  await tom.click()
+  const beside = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(beside.getByText('Last in touch Sep 3')).toBeVisible()
+  // The page is one column now, the tasks over the blocks, and the row has not moved.
+  await expect(page.locator('[data-today-columns="2"]')).toBeVisible()
+  await expect
+    .poll(async () => Math.abs((await tom.boundingBox())!.y - before.y))
+    .toBeLessThanOrEqual(1)
+
+  const keep = beside.getByRole('region', { name: 'Keep in touch' })
+  await expect(keep).toContainText('Due Oct 3')
+  await keep.getByRole('button', { name: 'How often: Every month' }).click()
+  await page.getByRole('menuitemradio', { name: 'Every 3 months' }).click()
+  await expect(keep).toContainText('Thu, Dec 3')
+  await expect(row(page, 'Tom Okafor')).toHaveCount(0)
+})
+
+test('a day picked in Later puts the focus on the next row, and at the end on the head', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await someone(page, 'Tom Okafor', '1m', '2026-09-03')
+  await someone(page, 'Grace Wood', '2w', '2026-10-06')
+  await someone(page, 'Ben Evans', '1w', '2026-10-14')
+  await page.reload()
+  const put = async (name: string) => {
+    await row(page, name)
+      .getByRole('button', { name: /^Later/ })
+      .press('Enter')
+    await later(page, name).getByRole('button', { name: 'Next week' }).press('Enter')
+    await expect(row(page, name)).toHaveCount(0)
+  }
+  await put('Grace Wood')
+  await expect(row(page, 'Ben Evans').getByRole('link')).toBeFocused()
+  // The last of the list: the one before it.
+  await put('Ben Evans')
+  await expect(row(page, 'Tom Okafor').getByRole('link')).toBeFocused()
+  await put('Tom Okafor')
+  await expect(block(page).getByRole('heading', { name: 'Get in touch' })).toBeFocused()
+})
+
+test('Later near the foot of a low window opens at the left, clear of the row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 560 })
+  await registerFreshUser(page)
+  await someone(page, 'Tom Okafor', '1m', '2026-09-03')
+  await page.reload()
+  const tom = row(page, 'Tom Okafor')
+  await tom.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await tom.getByRole('button', { name: /^Later/ }).click()
+  const box = (await later(page, 'Tom Okafor').boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual((await tom.boundingBox())!.x)
 })
 
 test.describe('on a phone', () => {

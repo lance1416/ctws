@@ -26,6 +26,28 @@ export function parseInspect(value: string | null): Inspected | null {
 export const formatInspect = ({ type, id, at }: Inspected): string =>
   `${type}:${id}${at ? `@${at}` : ''}`
 
+/**
+ * Keeps what was pressed where it is on the screen while the page is laid out again: beside the
+ * inspector it has fewer columns, and the row would go far up or down it. Until the next press,
+ * key or scroll.
+ */
+function holdInPlace(el: HTMLElement) {
+  const scroller = el.closest('main')
+  if (!scroller) return
+  const top = el.getBoundingClientRect().top
+  const laidOut = new ResizeObserver(() => {
+    if (el.isConnected) scroller.scrollTop += el.getBoundingClientRect().top - top
+  })
+  for (const part of scroller.children) laidOut.observe(part)
+  const until = new AbortController()
+  const end = () => {
+    laidOut.disconnect()
+    until.abort()
+  }
+  for (const input of ['pointerdown', 'keydown', 'wheel', 'touchmove'])
+    window.addEventListener(input, end, { capture: true, passive: true, signal: until.signal })
+}
+
 /** The element that opened the inspector, so closing can hand focus back to it. */
 let opener: HTMLElement | null = null
 /**
@@ -58,6 +80,7 @@ export function useInspector(): {
     open,
     show: (thing, act) => {
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      if (opener) holdInPlace(opener)
       openedWith = act ? { key: formatInspect(thing), act } : null
       withParams((next) => next.set(INSPECT, formatInspect(thing)))
     },
@@ -65,6 +88,7 @@ export function useInspector(): {
     close: () => {
       withParams((next) => next.delete(INSPECT))
       opener?.focus()
+      if (opener) holdInPlace(opener)
       opener = null
     },
   }

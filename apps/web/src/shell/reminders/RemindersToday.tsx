@@ -166,10 +166,14 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
             </span>
             <button
               type="button"
-              onClick={() => show({ type: thing.type, id: thing.id })}
+              onClick={(e) => {
+                e.currentTarget.focus({ preventScroll: true })
+                show({ type: thing.type, id: thing.id })
+              }}
               className="flex min-w-0 flex-1 flex-col text-left max-lg:min-h-11"
             >
               <span
+                title={thing.title}
                 className={`truncate text-ui max-lg:text-row ${done ? 'text-muted line-through' : 'text-ink'}`}
               >
                 {thing.title}

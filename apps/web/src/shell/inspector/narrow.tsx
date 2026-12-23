@@ -50,24 +50,27 @@ export function InspectLink({
   thing,
   to,
   className,
+  title,
   children,
 }: {
   thing: Inspectable
   to: string
   className?: string | undefined
+  title?: string | undefined
   children: ReactNode
 }) {
   const inspector = useContext(InspectorContext)
   return inspector ? (
     <button
       type="button"
+      title={title}
       onClick={() => inspector.go(thing)}
       className={`text-left ${className ?? ''}`}
     >
       {children}
     </button>
   ) : (
-    <Link to={to} className={className}>
+    <Link to={to} title={title} className={className}>
       {children}
     </Link>
   )
@@ -212,6 +215,7 @@ export function NarrowRow({
       <InspectLink
         thing={thing}
         to={to}
+        title={typeof title === 'string' ? title : undefined}
         className="min-w-0 truncate text-ui text-ink hover:underline max-lg:flex max-lg:min-h-11 max-lg:items-center"
       >
         {title}
@@ -263,6 +267,8 @@ export function OpensBeside({
       onClick={(e) => {
         if (!narrow || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
         e.preventDefault()
+        // Not every browser focuses a link it is pressed on; closing gives the focus back to it.
+        e.currentTarget.focus({ preventScroll: true })
         show(thing, act)
       }}
       {...rest}
