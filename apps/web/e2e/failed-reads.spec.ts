@@ -26,8 +26,13 @@ async function failReads(page: Page) {
     await route.fulfill({ status: 503, body: '' })
   })
   return {
-    /** A read has failed and its retry too, so the page has been told. */
-    told: () => expect.poll(() => failed).toBeGreaterThanOrEqual(2),
+    /** Reads have failed, and are not tried again any more: the page has been told. */
+    told: () =>
+      expect(async () => {
+        const were = failed
+        await page.waitForTimeout(1_500)
+        expect([were > 1, failed]).toEqual([true, were])
+      }).toPass(),
     mend: () => page.unroute(reads),
   }
 }
@@ -75,12 +80,13 @@ const THINGS: Record<string, (page: Page) => Promise<Thing>> = {
     }
   },
   message: async (page) => {
+    const person = await apiPost<{ id: string }>(page, '/people', { givenName: 'Ana' })
     const id = await apiPost<{ id: string }>(page, '/communication', {
       direction: 'sent',
       channel: 'email',
       subject: 'The lease',
       occurredAt: '2026-09-11T10:30:00Z',
-      parties: [],
+      parties: [{ type: 'person', id: person.id, role: 'to' }],
     }).then((m) => m.id)
     return {
       at: `communication:${id}`,
