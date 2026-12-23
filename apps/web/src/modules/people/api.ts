@@ -1,16 +1,20 @@
 import {
   api,
   type BirthdayPreviewResponse,
+  type CircleId,
   type CreatePersonBody,
   type OrganisationId,
   type PersonResponse,
   type PersonRoleInput,
   type PutCirclesBody,
   type RemindLead,
+  type TouchEvery,
+  type getInTouchResponse,
   type UpdatePersonBody,
   type PersonId,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
+import type { z } from 'zod'
 import { call, everyPage } from '../../platform/http/api'
 
 /** A birthday as the form holds it, before the server works out what it means. */
@@ -100,6 +104,17 @@ export const personTouchQuery = (id: PersonId) =>
     queryFn: ({ signal }) => call(api.people.touchOf, { params: { id } }, { signal }),
   })
 
+/** Someone due a word, as Today's Get in touch has them. */
+export type GetInTouch = z.infer<typeof getInTouchResponse>['people'][number]
+
+/** Everyone due a word on this day, the longest overdue first. */
+export const getInTouchQuery = (today: string) =>
+  queryOptions({
+    queryKey: [...peopleKeys.touch, 'due', today] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.people.getInTouch, { query: { view: 'get-in-touch' } }, { signal })).people,
+  })
+
 /** The circles, in your order, with how many people are in each. */
 export const circlesQuery = () =>
   queryOptions({
@@ -142,6 +157,14 @@ export function putRoles(id: PersonId, roles: PersonRoleInput[]): Promise<Person
 export async function putCircles(circles: PutCirclesBody['circles']) {
   return (await call(api.people.putCircles, { body: { circles } })).circles
 }
+
+/** How often to be in touch with the people in a circle who have no rhythm of their own. */
+export const setCircleTouch = (id: CircleId, touchEvery: TouchEvery | null) =>
+  call(api.people.setCircleTouch, { params: { id }, body: { touchEvery } })
+
+/** Not due again until a day, unless you are in touch before it. */
+export const touchLater = (id: PersonId, until: string) =>
+  call(api.people.touchLater, { params: { id }, body: { until } })
 
 /** Organisations whose name or type matches `q`, for a role's organisation. */
 export const organisationSearchQuery = (q: string) =>

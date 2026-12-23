@@ -5,10 +5,17 @@ import { KIND_ICON } from '../../platform/ui/icons'
 import { thingPage, topPage } from '../../shell/layout'
 import type { WorkspaceModule } from '../../shell/contract'
 import { useProjectPeople } from './hooks/projectThings'
-import { birthdayCalendarQuery, birthdaysQuery, peopleKeys, peopleQuery } from './api'
+import {
+  birthdayCalendarQuery,
+  birthdaysQuery,
+  getInTouchQuery,
+  peopleKeys,
+  peopleQuery,
+} from './api'
 import { UpcomingBirthdays } from './widgets/UpcomingBirthdays'
 import { NextBirthdayLine, PeopleCount } from './components/PeopleKind'
 import { BirthdaysPhone, BirthdaysToday } from './components/BirthdaysToday'
+import { getInTouchList, GetInTouchPhone, GetInTouchToday } from './components/GetInTouch'
 import { NewPerson } from './components/NewPerson'
 import { PersonFact, PersonMark, PersonMentionMark } from './components/PersonFacts'
 import { useBirthdayEntries } from './hooks/contributions'
@@ -24,6 +31,8 @@ const People = lazyPage(() => import('./pages/People').then((m) => m.People))
 // For other modules: a meeting picks its attendees from this list.
 export { createPerson } from './api'
 export { usePeople } from './hooks/usePeople'
+/** What says when you were last in touch, and who is due: a message logged changes it. */
+export const touchKey = peopleKeys.touch
 
 /**
  * People, with Birthdays as a tab, search, birthday calendar entries and a birthday card.
@@ -77,6 +86,15 @@ export const peopleModule: WorkspaceModule = {
   ],
   today: [
     {
+      id: 'get-in-touch',
+      // After Reminders, the shell's.
+      order: 16,
+      Block: GetInTouchToday,
+      Phone: GetInTouchPhone,
+      prefetch: (qc, today) => void qc.prefetchQuery(getInTouchQuery(today)),
+      key: (today) => getInTouchQuery(today).queryKey,
+    },
+    {
       id: 'birthdays',
       order: 40,
       Block: BirthdaysToday,
@@ -93,7 +111,7 @@ export const peopleModule: WorkspaceModule = {
       prefetch: (qc) => void qc.prefetchQuery(peopleQuery()),
     },
   },
-  lists: [...peopleLists, personProjectsList],
+  lists: [...peopleLists, getInTouchList, personProjectsList],
   relations: [
     {
       type: 'person',
@@ -109,5 +127,9 @@ export const peopleModule: WorkspaceModule = {
     },
   ],
   // A person names the projects they are on.
-  reads: [{ queryKey: peopleKeys.all, of: ['person', 'project'] }],
+  reads: [
+    { queryKey: peopleKeys.all, of: ['person', 'project'] },
+    // A meeting held, or a message, is being in touch.
+    { queryKey: peopleKeys.touch, of: ['meeting', 'communication'] },
+  ],
 }

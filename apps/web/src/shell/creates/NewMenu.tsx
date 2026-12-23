@@ -5,11 +5,15 @@ import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import type { Creator } from '../contract'
 import { KIND_TEXT } from '../../platform/ui/kinds'
+import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
 import { menuOrder, recentKinds } from './recent'
 
-/** How a New was asked for: whether its page opens once made, and the day it is for, from a calendar. */
-export type NewHow = { opens: boolean; day?: string }
+/**
+ * How a New was asked for: whether its page opens once made, the day it is for, from a calendar,
+ * and the thing it is about, when that is a row's and not the page's.
+ */
+export type NewHow = { opens: boolean; day?: string; about?: Subject }
 
 /**
  * How the frame opens a creator, for the menu, the `N` keys and the blocks' `+`. What is made

@@ -197,7 +197,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                     {creating?.creator.Dialog && (
                       <creating.creator.Dialog
                         projectId={projectId}
-                        about={subject}
+                        about={creating.about ?? subject}
                         opens={creating.opens}
                         day={creating.day ?? null}
                         onClose={() => setCreating(null)}
