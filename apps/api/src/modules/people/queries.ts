@@ -8,7 +8,7 @@ import {
   type ProjectId,
 } from '@ctws/contracts'
 import type { BirthdayCalendar } from '@ctws/core'
-import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { asc, eq, inArray, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { rowsOf } from '../../platform/db/raw'
 import { replaceRows } from '../../platform/db/replace'
@@ -16,7 +16,7 @@ import type { Queryable, Tx } from '../../platform/db/client'
 import { scoped, within } from '../../platform/db/scope'
 import { textMatches } from '../../platform/db/sql'
 import { groupBy } from '../../platform/values'
-import { monthOf, rolesOf } from '../organisations'
+import { hasRole, monthOf, rolesOf, worksAt } from '../organisations'
 import {
   circles,
   people,
@@ -296,6 +296,24 @@ export async function lockPerson(
   return getPerson(tx, workspaceId, id)
 }
 
+/**
+ * What a text finds a person by: their name, an alias they go by ("Wendy" finds 李雯), where they
+ * work (`workplaceOf`), or a way to reach them.
+ */
+export const foundBy = (text: string): SQL => sql`(
+  ${textMatches(['people.name'], text)}
+  or ${worksAt(text)}
+  or (${textMatches(['people.org'], text)} and not ${hasRole})
+  or exists (
+    select 1 from person_aliases al
+    where al.person_id = people.id and ${textMatches(['al.name'], text)}
+  )
+  or exists (
+    select 1 from person_channels ch
+    where ch.person_id = people.id and ${textMatches(['ch.value'], text)}
+  )
+)`
+
 /** By any name, organisation or address: "the one at @example.com" is a common question. */
 export async function searchPeople(
   q: Queryable,
@@ -307,22 +325,7 @@ export async function searchPeople(
   const rows = await q
     .select()
     .from(people)
-    .where(
-      within(
-        scoped(people, workspaceId),
-        sql`(
-          ${textMatches(['people.name', 'people.org'], query)}
-          or exists (
-            select 1 from person_aliases al
-            where al.person_id = people.id and ${textMatches(['al.name'], query)}
-          )
-          or exists (
-            select 1 from person_channels ch
-            where ch.person_id = people.id and ${textMatches(['ch.value'], query)}
-          )
-        )`,
-      ),
-    )
+    .where(within(scoped(people, workspaceId), foundBy(query)))
     .orderBy(asc(people.name), asc(people.id))
     .limit(span.limit)
     .offset(span.offset)

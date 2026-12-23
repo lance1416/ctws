@@ -1,5 +1,5 @@
 import { type OrganisationId, type PersonId, type WorkspaceId } from '@ctws/contracts'
-import { asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { type Page, type PageAsked, pageOf, spanOf } from '../../platform/db/page'
@@ -139,6 +139,15 @@ export async function rolesOf(
     (r) => ({ ...r.role, organisationName: r.organisationName }),
   )
 }
+
+/** Whether the row of `people` has a role now at an organisation a text names. */
+export const worksAt = (text: string): SQL => sql`exists (
+  select 1 from person_roles r join organisations o on o.id = r.organisation_id
+  where r.person_id = people.id and r.to_month is null and ${textMatches(['o.name'], text)}
+)`
+
+/** Whether the row of `people` has any role, current or past. */
+export const hasRole = sql`exists (select 1 from person_roles r where r.person_id = people.id)`
 
 /** Every id names an organisation in this workspace, or none is used. */
 export async function assertOrganisationsVisible(

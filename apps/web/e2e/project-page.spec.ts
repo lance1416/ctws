@@ -1,6 +1,9 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
+  accountZone,
   apiPost,
+  dayInZone,
+  WEB,
   headNew,
   makeProject,
   makeTask,
@@ -511,4 +514,47 @@ test('M does nothing on a row outside the inbox', async ({ page }) => {
   await page.getByRole('button', { name: 'Task: A line', exact: true }).focus()
   await page.keyboard.press('m')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('a person’s row says where their role is now, the old organisation only with no role', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const { id: firm } = await apiPost(page, '/organisations', { name: 'Northwind' })
+  const ids: string[] = []
+  for (const [name, org, to] of [
+    ['Ada Moss', 'Acme', undefined],
+    ['Ben Hale', 'Acme', null],
+    ['Dan Ross', 'Acme', '2021-01'],
+  ] as const) {
+    const { id } = await apiPost(page, '/people', { name, org, projectIds: [pid] })
+    ids.push(id)
+    if (to === undefined) continue
+    const res = await page.request.put(`/api/v1/people/${id}/roles`, {
+      headers: WEB,
+      data: { roles: [{ organisationId: firm, title: 'Head', from: '2020-01', to }] },
+    })
+    expect(res.ok(), await res.text()).toBe(true)
+  }
+  const said = async (within: Locator) => {
+    await expect(within).toContainText(/Ada Moss\s*Acme/)
+    await expect(within).toContainText(/Ben Hale\s*Northwind/)
+    await expect(within).toContainText('Dan Ross')
+    await expect(within.getByText('Acme')).toHaveCount(1)
+  }
+  await page.goto(`/projects/${pid}`)
+  await said(page.getByRole('main').getByRole('region', { name: 'People', exact: true }))
+  // The same in the inspector of a meeting they are at.
+  const zone = await accountZone(page)
+  const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
+    title: 'Planning',
+    startsLocal: `${dayInZone(zone)}T10:00`,
+    timeZone: zone,
+    durationMinutes: 30,
+    attendeeIds: ids,
+  })
+  await page.goto(`/projects/${pid}?inspect=meeting:${meetingId}`)
+  await said(page.getByLabel('Inspector'))
 })

@@ -1,5 +1,5 @@
 import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
-import { avatarInitials } from '@ctws/core'
+import { avatarInitials, workplaceOf } from '@ctws/core'
 import { clockTime } from '@ctws/core/clock'
 import { useQuery } from '@tanstack/react-query'
 import { weekdayDay } from '../../../platform/time/dates'
@@ -55,8 +55,10 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
   const starts = new Date(m.startsAt)
   const note = notes.data?.find((n) => n.anchor?.occurrenceId === m.recurrenceId) ?? null
   const before = earlier.data ?? []
-  const workplace = (personId: string) =>
-    people.data?.find((p) => p.id === personId)?.roles.find((r) => r.to === null)?.organisationName
+  const workplace = (personId: string) => {
+    const person = people.data?.find((p) => p.id === personId)
+    return person && workplaceOf(person)
+  }
 
   return (
     <>

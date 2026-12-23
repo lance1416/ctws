@@ -1,31 +1,13 @@
-import { avatarInitials, currentRole } from '@ctws/core'
+import { avatarInitials, workplaceOf } from '@ctws/core'
 import type { PersonId } from '@ctws/contracts'
-import { asc, eq, sql, type SQL } from 'drizzle-orm'
-import { startsWith, textMatches } from '../../platform/db/sql'
+import { asc, eq, sql } from 'drizzle-orm'
+import { startsWith } from '../../platform/db/sql'
 import { scoped, within } from '../../platform/db/scope'
 import { countWhere, wanted, type Linkable } from '../../shell/links'
 import { rolesOf } from '../organisations'
+import { foundBy } from './queries'
 import { addEmail } from './service'
 import { people, personAliases, personChannels } from './tables'
-
-/**
- * What a text finds a person by: their name, an alias they go by ("Wendy" finds 李雯), or
- * a way to reach them; as the people module's own search reads it.
- */
-const byText = (text: string): SQL | undefined =>
-  text === ''
-    ? undefined
-    : sql`(
-        ${textMatches(['people.name', 'people.org'], text)}
-        or exists (
-          select 1 from person_aliases al
-          where al.person_id = people.id and ${textMatches(['al.name'], text)}
-        )
-        or exists (
-          select 1 from person_channels ch
-          where ch.person_id = people.id and ${textMatches(['ch.value'], text)}
-        )
-      )`
 
 export const personLinkable: Linkable = {
   type: 'person',
@@ -54,7 +36,11 @@ export const personLinkable: Linkable = {
   },
   addEmail: (tx, actor, id, address) => addEmail(tx, actor, id as PersonId, address),
   count: (q, workspaceId, text) =>
-    countWhere(q, people, within(scoped(people, workspaceId), byText(text))),
+    countWhere(
+      q,
+      people,
+      within(scoped(people, workspaceId), text === '' ? undefined : foundBy(text)),
+    ),
   rows: async (q, workspaceId, want) => {
     const {
       where: byIds,
@@ -75,7 +61,7 @@ export const personLinkable: Linkable = {
       },
       [asc(people.name), asc(people.id)],
     )
-    const where = 'text' in want ? byText(want.text) : byIds
+    const where = 'text' in want ? (want.text === '' ? undefined : foundBy(want.text)) : byIds
     const found = await q
       .select({
         id: people.id,
@@ -83,6 +69,7 @@ export const personLinkable: Linkable = {
         givenName: people.givenName,
         familyName: people.familyName,
         avatarId: people.avatarId,
+        org: people.org,
       })
       .from(people)
       .where(within(scoped(people, workspaceId), where))
@@ -100,10 +87,14 @@ export const personLinkable: Linkable = {
       title: r.name,
       initials: avatarInitials(r),
       avatarId: r.avatarId,
-      org:
-        currentRole(
-          (roles.get(r.id) ?? []).map((x) => ({ ...x, from: x.fromMonth, to: x.toMonth })),
-        )?.organisationName ?? null,
+      org: workplaceOf({
+        org: r.org,
+        roles: (roles.get(r.id) ?? []).map((x) => ({
+          organisationName: x.organisationName,
+          from: x.fromMonth,
+          to: x.toMonth,
+        })),
+      }),
     }))
   },
 }

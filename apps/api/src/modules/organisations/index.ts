@@ -8,6 +8,6 @@ export const organisationsModule = fixedModule({
   linkable: organisationLinkable,
 })
 
-// For the people module: a person's roles are written and read through here.
-export { monthOf, rolesOf } from './queries'
+// For the people module: a person's roles are written, read and searched through here.
+export { hasRole, monthOf, rolesOf, worksAt } from './queries'
 export { putRoles, removeRolesOf } from './service'

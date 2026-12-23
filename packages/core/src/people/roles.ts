@@ -12,3 +12,15 @@ export function currentRole<R extends { from: string | null; to: string | null }
     .sort((a, b) => a.from!.localeCompare(b.from!))
   return started[0] ?? current[0] ?? null
 }
+
+/**
+ * Where a person's row says they work: their current role's organisation. The name written on the
+ * person before there were roles counts only while they have none, current or past.
+ */
+export function workplaceOf(p: {
+  org: string | null
+  roles: readonly { from: string | null; to: string | null; organisationName: string }[]
+}): string | null {
+  if (p.roles.length === 0) return p.org
+  return currentRole(p.roles)?.organisationName ?? null
+}
