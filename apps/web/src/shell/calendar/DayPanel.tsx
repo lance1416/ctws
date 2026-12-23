@@ -13,15 +13,17 @@ import {
   JoinIcon,
   KIND_ICON,
   ToDoIcon,
+  WrapUpIcon,
   type IconComponent,
 } from '../../platform/ui/icons'
-import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
+import { KIND_ON_TINT, KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { NewContext } from '../creates'
 import { useEveryProject } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import { useRegistry } from '../registry'
 import type { DayParts, Placed } from './dayParts'
 import { useLunarName } from './lunarName'
+import { WrapUpOf } from './WrapUpOf'
 
 /** One day of the calendar, and a meeting or a task made on it. */
 export function DayPanel({
@@ -39,7 +41,7 @@ export function DayPanel({
   onClose?: () => void
 }) {
   const lunar = useLunarName(day)
-  const { creates } = useRegistry()
+  const { creates, wrapUp } = useRegistry()
   const openNew = useContext(NewContext)
   const make = [
     { kind: 'meeting', label: 'New meeting', icon: KIND_ICON.meeting },
@@ -79,6 +81,13 @@ export function DayPanel({
         {day === today && <span className="text-meta text-muted">Today</span>}
       </div>
 
+      {wrapUp && day <= today && (
+        <Section icon={WrapUpIcon} title="Wrap-up" tint={`${KIND_TINT.note} ${KIND_ON_TINT.note}`}>
+          <li>
+            <WrapUpOf day={day} wrapUp={wrapUp} />
+          </li>
+        </Section>
+      )}
       {parts.meetings.length > 0 && (
         <Section
           icon={KIND_ICON.meeting}

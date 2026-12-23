@@ -434,6 +434,11 @@ describe('the next one keeps what was linked and attached by hand', () => {
     expect(before.links).toHaveLength(3)
     const { nextId } = (await patch(ctx, report, { status: 'done' })).json()
     expect(await kept(ctx, nextId)).toEqual(before)
+    // Its links are read for themselves when the server reads links at all.
+    const cards = await ctx.db.execute(
+      sql`select preview_state as s from resources where owner_id = ${nextId}`,
+    )
+    expect(cards.rows).toEqual([{ s: 'pending' }, { s: 'pending' }])
     // The finished one keeps its own.
     expect(await kept(ctx, report)).toEqual(before)
   })

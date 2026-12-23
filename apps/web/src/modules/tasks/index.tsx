@@ -35,8 +35,11 @@ import { TaskNarrow } from './components/TaskNarrow'
 import { ProjectNarrowTasks } from './components/ProjectNarrowTasks'
 import { ReviewWeeks } from './pages/ReviewWeeks'
 import { Today } from './pages/Today'
+import { useFinishedOn } from './hooks/useFinishedOn'
+import { WRAP_UP, wrapUpPath } from './logic/wrapUp'
 import { NowWidget } from './widgets/Now'
 import { repeatName } from './logic/repeat'
+const WrapUp = lazyPage(() => import('./pages/WrapUp').then((m) => m.WrapUp))
 const Review = lazyPage(() => import('./pages/Review').then((m) => m.Review))
 
 // Today and Review live here, not in the shell: they are defined by task semantics.
@@ -96,8 +99,16 @@ export const taskModule: WorkspaceModule = {
         },
       } satisfies PageHandle,
     },
+    {
+      path: WRAP_UP,
+      element: <WrapUp />,
+      handle: {
+        useCrumbs: () => [{ label: 'Today', to: '/today' }, { label: 'Wrap up' }],
+      } satisfies PageHandle,
+    },
     { path: '/review', element: <Review />, handle: topPage('Review') },
   ],
+  wrapUp: { to: wrapUpPath, useFinished: useFinishedOn },
   routes: [{ path: ':id', element: <OpenTask /> }],
   capture: { kind: 'task', useTarget: useInboxCapture, repeatName },
   creates: [{ kind: 'task', key: 't', label: 'Task', Dialog: NewTask }],

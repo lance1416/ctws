@@ -1,7 +1,14 @@
 import { idFrom, type NoteFolderId, type NoteId, noteId, type NoteResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { DangerAction, DangerZone } from '../../../platform/ui/DangerZone'
@@ -28,6 +35,7 @@ export function Note() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const notes = useQuery(notesQuery())
+  const { wrapUp } = useRegistry()
   const fresh = id === 'new'
   // The editor of a new note, and the note it made: the same editor stays as the address turns
   // into the note's own. Coming to `new` again is another editor, even from `new`, while the
@@ -65,6 +73,8 @@ export function Note() {
         }
       : null,
   )
+  // A day's is written where the day is wrapped up.
+  if (note?.day && wrapUp) return <Navigate to={wrapUp.to(note.day)} replace />
   if (gone) return <DeletedNotice type="note" id={id} />
   if (!fresh && !note) return null
   return (

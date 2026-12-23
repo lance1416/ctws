@@ -23,6 +23,7 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
   { registry },
 ) => {
   const previews = { previews: app.previews !== null }
+  const answer = (row: Resource) => toResourceResponse(row, previews)
   /**
    * Starts fetching a waiting card at once, without the request waiting for it; the minute's
    * round picks up any this misses (the server stopping halfway, say).
@@ -38,12 +39,12 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
       const { workspaceId } = currentUser(req)
       if (!(await exists(registry, app.db, workspaceId, req.query))) throw new NotFound('Object')
       const rows = await resourcesOf(app.db, workspaceId, req.query)
-      return { resources: rows.map(toResourceResponse) }
+      return { resources: rows.map(answer) }
     }),
 
     on(api.resources.pinned, async (req) => {
       const rows = await pinnedOnActiveProjects(app.db, currentUser(req).workspaceId)
-      return { resources: rows.map(toResourceResponse) }
+      return { resources: rows.map(answer) }
     }),
 
     on(api.resources.create, async (req, reply) => {
@@ -52,19 +53,19 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
         if (!(await exists(registry, tx, ctx.workspaceId, req.body.owner))) {
           throw new NotFound('Object')
         }
-        return addResource(tx, ctx, req.body, previews)
+        return addResource(tx, ctx, req.body)
       })
       if (row.existing) reply.code(200)
       else fetchCard(row)
-      return toResourceResponse(row)
+      return answer(row)
     }),
 
     on(api.resources.update, async (req) => {
       const row = await app.db.transaction((tx) =>
-        updateResource(tx, actorOf(req), req.params.id, req.body, previews),
+        updateResource(tx, actorOf(req), req.params.id, req.body),
       )
       fetchCard(row)
-      return toResourceResponse(row)
+      return answer(row)
     }),
 
     on(api.resources.refreshPreview, async (req) => {
@@ -72,7 +73,7 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
         refreshPreview(tx, actorOf(req), req.params.id, previews),
       )
       fetchCard(row)
-      return toResourceResponse(row)
+      return answer(row)
     }),
 
     on(api.resources.remove, async (req) => {

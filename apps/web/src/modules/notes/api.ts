@@ -18,6 +18,27 @@ export const noteKeys = {
   folders: ['notes', 'folders'] as const,
 }
 
+/** A day's own note, or null while nothing is written of it. */
+export const dayNoteQuery = (day: string) =>
+  queryOptions({
+    queryKey: ['notes', 'day', day] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.notes.day, { params: { day } }, { signal })).note,
+  })
+
+/** Writes a day's note; blank, it is taken away, and the answer is null. */
+export const putDayNote = async (day: string, body: string, options?: CallOptions) =>
+  (await call(api.notes.putDay, { params: { day }, body: { body } }, options)).note
+
+/** The days with a note of their own, for the calendar. */
+export const dayNotesQuery = (range: { from: string; to: string }) =>
+  queryOptions({
+    queryKey: ['notes', 'calendar', range.from, range.to] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.notes.calendar, { query: { view: 'calendar', ...range } }, { signal }))
+        .entries,
+  })
+
 /** Every note, the latest edited first. */
 export const notesQuery = () =>
   queryOptions({

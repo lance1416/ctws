@@ -1,18 +1,23 @@
 import { clockTime } from '@ctws/core/clock'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useVimKeys } from '../../platform/editor/vim'
 import { useNow } from '../../platform/time/useNow'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
+import { BUTTON } from '../../platform/ui/buttonStyles'
 import { boxed } from '../../platform/ui/formStyles'
 import {
   AlertIcon,
+  DoneIcon,
   EditIcon,
   ExpandIcon,
   ForwardIcon,
   LightIcon,
   PlaceIcon,
+  WrapUpIcon,
 } from '../../platform/ui/icons'
+import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { usePhone } from '../../platform/ui/phone'
 import { Segmented } from '../../platform/ui/Segmented'
 import { onSchemeChange, readTheme, type Theme } from '../../platform/ui/theme'
@@ -25,6 +30,7 @@ import {
   useNoteChoice,
   useSetTheme,
   useSetVimKeys,
+  useWrapUpAt,
 } from '../auth/useMe'
 import { Rows, SettingRow, SettingsBlock, SettingsPage, useSaved } from './parts'
 
@@ -61,6 +67,9 @@ export function Preferences() {
           <VimKeysRow />
           <LineLengthRow />
         </Rows>
+      </SettingsBlock>
+      <SettingsBlock icon={WrapUpIcon} title="Wrap-up">
+        <RemindMeRow />
       </SettingsBlock>
     </SettingsPage>
   )
@@ -240,6 +249,70 @@ function LineLengthRow() {
           segments={FULL_READABLE}
           current={readable ? 'readable' : 'full'}
           onPick={(id) => setReadable(id === 'readable', markSaved)}
+        />
+        {saved}
+      </div>
+    </SettingRow>
+  )
+}
+
+/** The time it is turned on at: none is kept while it is off. */
+const WRAP_UP_AT = '18:00'
+/** Every half hour of the day. */
+const HALF_HOURS = Array.from(
+  { length: 48 },
+  (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`,
+)
+
+/** When Today starts to offer the wrap-up, or that it never does. */
+function RemindMeRow() {
+  const [at, setAt] = useWrapUpAt()
+  const [saved, markSaved] = useSaved()
+  return (
+    <SettingRow name="Remind me at" deskHint hint="A line on Today after this time.">
+      <div className="flex items-center gap-2.5">
+        {at !== null && (
+          <DropdownMenu.Root modal={false}>
+            <DropdownMenu.Trigger
+              aria-label={`Remind me at ${at}`}
+              className={`${BUTTON.secondary} font-normal tabular-nums`}
+            >
+              {at}
+              <ExpandIcon size={14} aria-hidden="true" className="text-muted" />
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content align="start" sideOffset={4} className={MENU_SURFACE}>
+                <DropdownMenu.RadioGroup
+                  value={at}
+                  onValueChange={(next) => setAt(next, markSaved)}
+                >
+                  {(HALF_HOURS.includes(at) ? HALF_HOURS : [...HALF_HOURS, at].sort()).map((t) => (
+                    <DropdownMenu.RadioItem
+                      key={t}
+                      value={t}
+                      className={`${MENU_ITEM} justify-between tabular-nums`}
+                      // The menu opens at the time there is, not at midnight.
+                      ref={(el) => {
+                        if (el && t === at) el.scrollIntoView({ block: 'center' })
+                      }}
+                    >
+                      {t}
+                      <DropdownMenu.ItemIndicator>
+                        <DoneIcon size={14} aria-hidden="true" />
+                      </DropdownMenu.ItemIndicator>
+                    </DropdownMenu.RadioItem>
+                  ))}
+                </DropdownMenu.RadioGroup>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        )}
+        <Segmented
+          label="Remind me"
+          picks
+          segments={OFF_ON}
+          current={at === null ? 'off' : 'on'}
+          onPick={(id) => setAt(id === 'on' ? (at ?? WRAP_UP_AT) : null, markSaved)}
         />
         {saved}
       </div>

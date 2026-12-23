@@ -216,6 +216,115 @@ describe('with fetching off', () => {
     await new Promise((later) => setTimeout(later, 200))
     expect(site.hits).toEqual([])
   })
+
+  it('asks nothing of anyone when an address changes, a card is asked for or links are listed', async () => {
+    const ctx = await setupWith(cleanups, 'me@example.com', { storage: store })
+    const projectId = await createProject(ctx, 'Atlas')
+    const made = await add(ctx, { type: 'project', id: projectId }, await aPage('/one'))
+    for (const [method, url, payload] of [
+      ['PATCH', `/resources/${made.id}`, { url: `${site.url}/two` }],
+      ['POST', `/resources/${made.id}/refresh-preview`, undefined],
+    ] as const) {
+      const res = await ctx.app.inject({
+        method,
+        url: `/api/v1${url}`,
+        headers: ctx.authed,
+        ...(payload ? { payload } : {}),
+      })
+      expect(res.json()).toMatchObject({ previewState: 'none', preview: null })
+    }
+    expect(await listed(ctx, projectId)).toMatchObject([{ previewState: 'none', preview: null }])
+    await new Promise((later) => setTimeout(later, 200))
+    expect(site.hits).toEqual([])
+  })
+
+  it('reads the links added meanwhile once it is on, a few at a time', async () => {
+    const ctx = await setupWith(cleanups, 'me@example.com', { storage: store })
+    const projectId = await createProject(ctx, 'Atlas')
+    await aPage()
+    for (let i = 0; i < 7; i++) {
+      routes.set(`/p${i}`, send('text/html', `<title>Page ${i}</title>`))
+      await add(ctx, { type: 'project', id: projectId }, `${site.url}/p${i}`)
+    }
+    const states = async () =>
+      (await listed(ctx, projectId)).map((r: { previewState: string }) => r.previewState)
+    expect(await states()).toEqual(Array(7).fill('none'))
+
+    // The server started again with the switch on: its first round.
+    await previewPending(ctx.db, store, previews, () => new Date())
+    const read = await ctx.db.execute(
+      sql`select count(*)::int as n from resources where preview_state = 'done'`,
+    )
+    expect(read.rows[0]!.n).toBe(5)
+  })
+})
+
+describe('a fetch that goes wrong', () => {
+  /** Links waiting for the next round, added with fetching off. */
+  async function waiting(paths: string[]) {
+    const ctx = await setupWith(cleanups, 'me@example.com', {})
+    const projectId = await createProject(ctx, 'Atlas')
+    for (const path of paths) {
+      await add(ctx, { type: 'project', id: projectId }, `${site.url}${path}`)
+    }
+    const rows = async () =>
+      (
+        await ctx.db.execute(
+          sql`select preview_state as state, preview_title as title, icon_id as icon
+              from resources order by rank`,
+        )
+      ).rows
+    return { ctx, rows }
+  }
+  const round = (ctx: Harness, objects: ObjectStore, previewer = previews) =>
+    previewPending(ctx.db, objects, previewer, () => new Date())
+
+  it('is not tried again, and the others are read', async () => {
+    await aPage('/two')
+    const { ctx, rows } = await waiting(['/one', '/two'])
+    // A title the database refuses: writing the card down fails.
+    const broken = {
+      ...previews,
+      page: async (url: string) =>
+        url.endsWith('/one')
+          ? { facts: { title: '\u0000', summary: null, siteName: null, icon: null, image: null } }
+          : previews.page(url),
+    }
+    await round(ctx, store, broken)
+    expect(await rows()).toMatchObject([
+      { state: 'none' },
+      { state: 'done', title: 'Atlas design notes' },
+    ])
+  })
+
+  it('keeps the title when a picture cannot be stored', async () => {
+    await aPage('/one')
+    const { ctx, rows } = await waiting(['/one'])
+    const full = { ...store, put: () => Promise.reject(new Error('disk full')) }
+    await round(ctx, full)
+    expect(await rows()).toEqual([{ state: 'done', title: 'Atlas design notes', icon: null }])
+  })
+
+  it('waits, fetching nothing, while the store does not answer', async () => {
+    await aPage('/one')
+    const { ctx, rows } = await waiting(['/one'])
+    await round(ctx, { ...store, probe: () => Promise.resolve('unreachable' as const) })
+    expect(site.hits).toEqual([])
+    expect(await rows()).toMatchObject([{ state: 'pending' }])
+  })
+})
+
+describe('a card read before the switch was turned off', () => {
+  it('is a plain link while it is off', async () => {
+    const ctx = await setupWith(cleanups, 'me@example.com', { storage: store })
+    const projectId = await createProject(ctx, 'Atlas')
+    await add(ctx, { type: 'project', id: projectId }, `${site.url}/post`)
+    await ctx.db.execute(
+      sql`update resources set preview_state = 'done', preview_title = 'Atlas design notes'`,
+    )
+    expect(await listed(ctx, projectId)).toMatchObject([{ previewState: 'none', preview: null }])
+    expect(site.hits).toEqual([])
+  })
 })
 
 describe('when the address changes, or the card is asked for again', () => {

@@ -51,6 +51,13 @@ describe('isPublicAddress', () => {
     expect(isPublicAddress('2606:4700:4700::1111', 6)).toBe(true)
   })
 
+  it('refuses every IPv6 address outside the global unicast block', () => {
+    // Site-local, the local NAT64 prefix (which can wrap 10.0.0.1 anywhere in it), SRv6.
+    for (const ip of ['fec0::1', '64:ff9b:1::a00:1', '64:ff9b:1:a00:0:100::', '5f00::1']) {
+      expect(isPublicAddress(ip, 6), ip).toBe(false)
+    }
+  })
+
   it('refuses the IPv4-compatible and IPv4-translated forms too', () => {
     for (const ip of [
       '::7f00:1',

@@ -63,7 +63,7 @@ export function NoteEditor({
   // box says so.
   const named =
     body.trim() || note?.anchor
-      ? noteTitle({ title: null, body, anchor: note?.anchor ?? null })
+      ? noteTitle({ day: null, title: null, body, anchor: note?.anchor ?? null })
       : null
   // Only while it is open: someone who has gone on to another page stays there.
   const made = note === null ? state.id : null

@@ -26,6 +26,7 @@ import { useRegistry } from '../registry'
 import { useInspector } from '../layout/inspectorAddress'
 import { lunarWindowQuery } from './api'
 import { useLunarName } from './lunarName'
+import { WrapUpOf } from './WrapUpOf'
 import { dayParts, type Placed } from './dayParts'
 import { lunarSquareName, monthRange, monthSquares, shiftMonth, WEEKDAYS } from './monthGrid'
 
@@ -37,6 +38,8 @@ const DOTS = [
   { kind: 'birthday', tone: 'bg-person' },
   { kind: 'reminder', tone: 'bg-warn' },
 ] as const
+/** A day with a note of its own says so after those, however many there are. */
+const NOTED = { kind: 'day-note', tone: 'bg-note' } as const
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
@@ -137,7 +140,10 @@ export function PhoneCalendar() {
         {squares.map(({ day, inMonth }) => {
           const name = lunarSquareName(lunar.data?.days[day], lunar.data?.festivals[day])
           const kinds = new Set((byDay.get(day) ?? []).map((e) => e.kind))
-          const dots = DOTS.filter((d) => kinds.has(d.kind)).slice(0, 3)
+          const dots = [
+            ...DOTS.filter((d) => kinds.has(d.kind)).slice(0, 3),
+            ...(kinds.has(NOTED.kind) ? [NOTED] : []),
+          ]
           const isToday = day === today
           return (
             <button
@@ -181,6 +187,11 @@ export function PhoneCalendar() {
           {longDay(chosen)}
           {chosenLunar && <span className="font-normal text-muted">{chosenLunar}</span>}
         </h2>
+        {registry.wrapUp && chosen <= today && (
+          <div className="overflow-hidden rounded-phone border border-line bg-panel px-3.5">
+            <WrapUpOf day={chosen} wrapUp={registry.wrapUp} />
+          </div>
+        )}
         <DayList parts={parts} />
       </section>
       {soon && <Toast onGone={() => setSoon(false)}>Coming later</Toast>}

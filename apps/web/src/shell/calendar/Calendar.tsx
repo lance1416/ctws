@@ -22,7 +22,7 @@ import {
   KIND_ICON,
   RepeatIcon,
 } from '../../platform/ui/icons'
-import { KIND_ON_TINT, KIND_TINT } from '../../platform/ui/kinds'
+import { KIND_ON_TINT, KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useTimeZone } from '../auth/useMe'
 import { useEveryProject } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
@@ -338,6 +338,7 @@ function Square({
 }) {
   const parts = dayParts(entries)
   const lines = squareLines(parts)
+  const noted = entries.some((e) => e.kind === 'day-note')
   // Clicking anywhere on a square chooses its day, except on a line, which opens its thing; the
   // day's number is the button that does it from the keyboard.
   return (
@@ -369,6 +370,16 @@ function Square({
             {!inMonth && day.endsWith('-01') ? monthDay(day) : Number(day.slice(8))}
           </span>
         </button>
+        {noted && (
+          <span className="mr-auto ml-1.5 self-center">
+            <KIND_ICON.note
+              size={12}
+              role="img"
+              aria-label="Wrap-up note"
+              className={KIND_TEXT.note}
+            />
+          </span>
+        )}
         {lunar && (
           <span
             data-lunar-day

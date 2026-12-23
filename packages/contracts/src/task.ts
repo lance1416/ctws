@@ -275,6 +275,43 @@ export const reviewQuery = viewQuery('review', {
   to: calendarDate.optional(),
 }).refine(windowIsBounded, { message: WINDOW_REFUSED, path: ['to'] })
 
+/** One day's tasks, for the wrap-up of a day. */
+export const dayQuery = viewQuery('day', { day: calendarDate })
+
+const dayTask = { id: taskId, title: z.string(), projectId, projectName: z.string(), at: instant }
+
+/**
+ * A day of the account's, read from the change log. Each task is listed once, by how the day left
+ * it against how the day found it; one that ended the day as it began is not listed. What happens
+ * later does not change it, though a task deleted since is gone from it.
+ */
+export const dayResponse = z.object({
+  day: calendarDate,
+  /** Leaves finished, by project, with the parents that closed with them as headings. */
+  projects: z.array(
+    z.object({
+      projectId,
+      projectName: z.string(),
+      finished: z.array(reviewTask),
+      closedParents: z.array(reviewTask),
+    }),
+  ),
+  /** Changed status or stage and still open. */
+  moved: z.array(
+    z.object({
+      ...dayTask,
+      /** As the day ended. */
+      status: taskStatus,
+      /** As the day found it; null when only the stage moved. */
+      fromStatus: taskStatus.nullable(),
+      /** Stage names; null when the stage did not move. */
+      stage: z.object({ from: z.string().nullable(), to: z.string().nullable() }).nullable(),
+    }),
+  ),
+  dropped: z.array(z.object(dayTask)),
+})
+export type DayResponse = z.infer<typeof dayResponse>
+
 /** A window's deadlines pushed later: the review's "Pushed back". */
 export const pushedQuery = viewQuery('pushed', { from: calendarDate, to: calendarDate }).refine(
   windowIsBounded,
@@ -291,7 +328,10 @@ export const pushedResponse = z.object({
   ),
 })
 
-/** Wrapping up a day: what was planned for it and had nothing done to it that day. */
+/**
+ * Wrapping up a day: what was open and planned for it when it ended, and had nothing done to it
+ * that day. Each task is answered as it is now.
+ */
 export const untouchedPlanQuery = viewQuery('untouched-plan', { day: calendarDate })
 export const untouchedPlanResponse = z.object({ tasks: z.array(taskResponse) })
 

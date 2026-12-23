@@ -149,12 +149,22 @@ export function SkeletonRows({ rows = 3 }: { rows?: number }) {
 }
 
 /** One block's failure stays in the block, with the way to try again. */
-export function BlockFailed({ what, onRetry }: { what: string; onRetry: () => void }) {
+export function BlockFailed({
+  what,
+  phrase = `the ${what}`,
+  onRetry,
+}: {
+  /** What did not load: "note" for “Couldn’t load the note.” */
+  what?: string
+  /** The same as a phrase of its own: "what was finished". */
+  phrase?: string
+  onRetry: () => void
+}) {
   return (
     <div className="flex items-center gap-2.5 px-3.5 py-4">
       <p role="alert" className="flex flex-1 items-start gap-2 text-ui text-stop-t">
         <AlertIcon size={14} aria-hidden="true" className="mt-0.75 shrink-0" />
-        Couldn’t load the {what}.
+        Couldn’t load {phrase}.
       </p>
       <button type="button" onClick={onRetry} className={`${BUTTON.small} h-7 px-2.5 text-meta`}>
         <RetryIcon size={14} aria-hidden="true" />

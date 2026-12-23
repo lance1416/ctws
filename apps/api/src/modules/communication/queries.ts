@@ -10,7 +10,7 @@ import {
   projectId,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { and, asc, desc, eq, inArray, lte, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, lt, lte, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
@@ -303,6 +303,26 @@ export async function listAwaiting(
       ),
     )
     .orderBy(asc(communications.followUpOn), asc(communications.occurredAt), asc(communications.id))
+  return hydrate(q, workspaceId, rows)
+}
+
+/** The messages that happened in a window, newest first. */
+export async function listBetween(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  window: { from: Date; to: Date },
+): Promise<CommunicationRow[]> {
+  const rows = await q
+    .select()
+    .from(communications)
+    .where(
+      within(
+        scoped(communications, workspaceId),
+        gte(communications.occurredAt, window.from),
+        lt(communications.occurredAt, window.to),
+      ),
+    )
+    .orderBy(desc(communications.occurredAt), desc(communications.id))
   return hydrate(q, workspaceId, rows)
 }
 

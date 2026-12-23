@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
-import { KIND_ICON, MoreIcon } from '../../../platform/ui/icons'
+import { KIND_ICON, MoreIcon, WrapUpIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
 import { useDestroy } from '../../../shell/detail'
@@ -156,6 +156,18 @@ export function NoteRow({
           onCancel={() => setAsking(false)}
         />
       )}
+    </li>
+  )
+}
+
+/** A day's note in the sidebar: it opens on that day's wrap-up, and has no menu and no drag. */
+export function DayRow({ note }: { note: NoteResponse }) {
+  return (
+    <li data-note-row={note.id}>
+      <NavLink to={`/${NOTES_ID}/${note.id}`} className={NOTE_ROW}>
+        <WrapUpIcon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT.note}`} />
+        <span className="truncate">{noteTitle(note)}</span>
+      </NavLink>
     </li>
   )
 }

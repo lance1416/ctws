@@ -34,6 +34,14 @@ export const readingQuery = ({ unfiled = false }: { unfiled?: boolean } = {}) =>
       ).flatMap((p) => p.reading),
   })
 
+/** What was marked finished on a day, the latest first, for its wrap-up. */
+export const finishedReadingQuery = (day: string) =>
+  queryOptions({
+    queryKey: ['reading', 'finished', day] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.reading.finished, { query: { view: 'finished', day } }, { signal })).reading,
+  })
+
 /** Calendar entries; the day is the server's, in the account's zone. */
 export const readingCalendarQuery = (range: { from: string; to: string }) =>
   queryOptions({

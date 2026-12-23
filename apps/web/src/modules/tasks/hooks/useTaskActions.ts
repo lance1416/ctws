@@ -152,7 +152,7 @@ export function useTaskActions({
       const hit = data?.tasks.find((t) => t.id === id)
       if (hit) return hit
     }
-    for (const key of [taskKeys.todays, READY] as const)
+    for (const key of [taskKeys.todays, READY, taskKeys.untouchedPlans] as const)
       for (const [, data] of qc.getQueriesData<(Held & { id: TaskId })[]>({ queryKey: key })) {
         const hit = data?.find((t) => t.id === id)
         if (hit) return hit

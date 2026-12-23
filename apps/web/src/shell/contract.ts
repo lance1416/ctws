@@ -61,6 +61,10 @@ export type WorkspaceModule = {
   lists?: readonly InspectorList[]
   /** What it counts of a week, for the review. */
   weekCounts?: readonly WeekCount[]
+  /** The page a day is wrapped up on. One module has it. */
+  wrapUp?: WrapUpContribution
+  /** The day's own note, written in place on that page: a block. One module has it. */
+  DayNote?: ComponentType<{ day: string }>
   /**
    * What the module's queries show, by key prefix: a write that changes one of those kinds of
    * thing refreshes them, and no write that changes none of them does.
@@ -394,7 +398,22 @@ export type ModulePage = {
  * One thing a module counts of a week for the review's "Also this week": the name the
  * server counts it by, its words and its icon, and where it goes among the others.
  */
-export type WeekCount = { key: string; label: string; icon: IconComponent; order: number }
+export type WeekCount = {
+  key: string
+  label: string
+  icon: IconComponent
+  order: number
+  /** Counted of a day too, for its wrap-up: the colour of its icon there, and which they are. */
+  day?: { tone: string; List: ComponentType<{ day: string }> }
+}
+
+/** Where a day is wrapped up, and what the calendar says of it. */
+export type WrapUpContribution = {
+  /** The page's address: a day's, or today's without one. */
+  to: (day?: string) => string
+  /** A hook: how many tasks were finished on a day; undefined until it is known. */
+  useFinished: (day: string) => number | undefined
+}
 
 /** A kind of thing, as Things lists it. */
 export type KindEntry = {

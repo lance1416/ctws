@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { noteTitle } from './title'
 
-const note = (over: object) => ({ title: null, body: '', anchor: null, ...over })
+const note = (over: object) => ({ title: null, body: '', anchor: null, day: null, ...over })
 
 describe('noteTitle', () => {
   it('is the title, else the first line said plainly, else what it hangs on', () => {
@@ -14,6 +14,12 @@ describe('noteTitle', () => {
       ),
     ).toBe('Notes on Intro call')
     expect(noteTitle(note({}))).toBe('Empty note')
+  })
+
+  it('is its day for a day’s note, whatever is written', () => {
+    expect(noteTitle(note({ day: '2026-10-22', body: 'A good one' }))).toBe(
+      'Notes on Thursday, October 22',
+    )
   })
 })
 

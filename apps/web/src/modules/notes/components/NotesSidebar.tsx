@@ -30,10 +30,12 @@ import { noteTitle } from '../logic/title'
 import { RowNameField } from './RowNameField'
 import { dragOf, dropOn, FolderRow } from './FolderRow'
 import { carriesFiles, useImportNotes } from '../hooks/useImportNotes'
-import { NOTE_ROW, NoteRow } from './NoteRow'
+import { DayRow, NOTE_ROW, NoteRow } from './NoteRow'
 
 /** How many notes on other things are listed before their "All N". */
 const ON_THINGS_SHOWN = 5
+/** And of the days'. */
+const DAYS_SHOWN = 5
 
 /** How long a dragged row rests on a closed folder before it opens to take it in. */
 const OPEN_AFTER_MS = 600
@@ -59,6 +61,7 @@ export function NotesSidebar() {
   const [opened, setOpened] = useState<ReadonlySet<NoteFolderId>>(new Set())
   const [closed, setClosed] = useState<ReadonlySet<NoteFolderId>>(new Set())
   const [allOnThings, setAllOnThings] = useState(false)
+  const [allDays, setAllDays] = useState(false)
   const [dragged, setDragged] = useState<Dragged | null>(null)
   const [refused, setRefused] = useState(false)
   const [overId, setOverId] = useState<string | null>(null)
@@ -178,6 +181,7 @@ export function NotesSidebar() {
   }
 
   const onThings = allOnThings || filtering ? s.onThings : s.onThings.slice(0, ON_THINGS_SHOWN)
+  const days = allDays || filtering ? s.days : s.days.slice(0, DAYS_SHOWN)
   const shelves = everyShelf(s.folders)
   // The notes as they are listed, for the one after a note deleted from the list.
   const order = [
@@ -200,7 +204,7 @@ export function NotesSidebar() {
   )
   const newNote = (folderId: NoteFolderId) => navigate(`/${NOTES_ID}/new?folder=${folderId}`)
   const nothing =
-    s.pinned.length + s.loose.length + s.onThings.length === 0 &&
+    s.pinned.length + s.loose.length + s.onThings.length + s.days.length === 0 &&
     shelves.every((f) => f.count === 0)
 
   const branch = (shelf: Shelf, depth: number): ReactNode => {
@@ -373,6 +377,24 @@ export function NotesSidebar() {
                     className={`${NOTE_ROW({ isActive: false })} w-[calc(100%-0.75rem)] pl-8 text-muted`}
                   >
                     All {s.onThings.length} on other things
+                  </button>
+                </li>
+              )}
+            </Section>
+          )}
+          {s.days.length > 0 && (
+            <Section title="Days">
+              {days.map((n) => (
+                <DayRow key={n.id} note={n} />
+              ))}
+              {days.length < s.days.length && (
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => setAllDays(true)}
+                    className={`${NOTE_ROW({ isActive: false })} w-[calc(100%-0.75rem)] pl-8 text-muted`}
+                  >
+                    All {s.days.length} days
                   </button>
                 </li>
               )}

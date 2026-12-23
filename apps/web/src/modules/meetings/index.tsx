@@ -8,7 +8,9 @@ import { meetingCalendarQuery, meetingKeys } from './api'
 import { CalendarOccurrence } from './components/OccurrencePane'
 import { MeetingsMoreCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
-import { MEETINGS_ID } from './logic/id'
+import { MEETINGS_ID, occurrencePath } from './logic/id'
+import { KIND_TEXT } from '../../platform/ui/kinds'
+import { MeetingsHeld } from './components/MeetingsHeld'
 import { MeetingNarrow } from './components/MeetingNarrow'
 import { MeetingFact } from './components/MeetingFact'
 import { NewMeeting } from './components/NewMeeting'
@@ -61,7 +63,7 @@ export const meetingModule: WorkspaceModule = {
     // A meeting agreed elsewhere says where, and its time on that clock.
     // Its page is the occurrence's; clicked, it opens there in the inspector.
     show: (e) => ({
-      to: `/${MEETINGS_ID}/${e.id}${e.recurrenceId ? `?${new URLSearchParams({ at: e.recurrenceId })}` : ''}`,
+      to: occurrencePath(e.id, e.recurrenceId),
       label: e.zone ? `meeting · ${e.zone} ${e.zoneTime}` : 'Meetings',
     }),
     // The pane over the grid, for an address that still names one; nothing in the app links it.
@@ -70,7 +72,15 @@ export const meetingModule: WorkspaceModule = {
       Pane: CalendarOccurrence,
     },
   },
-  weekCounts: [{ key: 'meetingsHeld', label: 'Meetings held', icon: KIND_ICON.meeting, order: 10 }],
+  weekCounts: [
+    {
+      key: 'meetingsHeld',
+      label: 'Meetings held',
+      icon: KIND_ICON.meeting,
+      order: 10,
+      day: { tone: KIND_TEXT.meeting, List: MeetingsHeld },
+    },
+  ],
   widgets: [{ place: 'meetings', Component: NextMeetings }],
   project: {
     Things: {

@@ -1,4 +1,5 @@
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
+import { clockTime } from '@ctws/core/clock'
 import { addDays } from '@ctws/core/day'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
@@ -30,6 +31,7 @@ import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
 import { useTaskActions } from '../../hooks/useTaskActions'
 import { carriedFrom, dueMark } from '../../logic/todayMarks'
 import { todaySegments } from '../../logic/today'
+import { WrapUpLine } from '../wrapUp/WrapUpEntry'
 
 /** How far a row slides left to show its two buttons, each 84 wide. */
 const OPEN_PX = 168
@@ -47,7 +49,8 @@ const SHOWN = 5
  */
 export function PhoneToday() {
   const timeZone = useTimeZone()
-  const day = ymd(useNow(), timeZone)
+  const now = useNow()
+  const day = ymd(now, timeZone)
   const today = useQuery(todayQuery(day))
   const lunar = useLunarName(day)
   const registry = useRegistry()
@@ -99,6 +102,7 @@ export function PhoneToday() {
           )}
         </p>
       </PhoneHead>
+      <WrapUpLine now={clockTime(now, timeZone)} />
 
       {today.isError ? (
         <BlockFailed what="tasks for today" onRetry={() => void today.refetch()} />

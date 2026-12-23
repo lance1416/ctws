@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { CollapseIcon, KIND_ICON, NewIcon, PinIcon } from '../../../platform/ui/icons'
+import { CollapseIcon, KIND_ICON, NewIcon, PinIcon, WrapUpIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { FilteredEmpty, MORE_PATH, PhoneHead, SidebarFilter } from '../../../shell/layout'
 import { foldersQuery, notesQuery } from '../api'
@@ -71,7 +71,7 @@ export function PhoneNotes() {
     )
 
   const nothing =
-    s.pinned.length + s.loose.length + s.onThings.length === 0 &&
+    s.pinned.length + s.loose.length + s.onThings.length + s.days.length === 0 &&
     s.folders.every((f) => f.count === 0)
   return (
     <div className="flex flex-col gap-3">
@@ -101,6 +101,13 @@ export function PhoneNotes() {
       {s.onThings.length > 0 && (
         <Place title="On other things">
           {s.onThings.map((n) => (
+            <NoteRow key={n.id} note={n} />
+          ))}
+        </Place>
+      )}
+      {s.days.length > 0 && (
+        <Place title="Days">
+          {s.days.map((n) => (
             <NoteRow key={n.id} note={n} />
           ))}
         </Place>
@@ -151,7 +158,7 @@ function FolderRow({ shelf: { folder, count } }: { shelf: Shelf }) {
 /** A note, by name, with its kind's mark: a note's own, or what it hangs on. */
 function NoteRow({ note }: { note: NoteResponse }) {
   const type = note.anchor?.type ?? 'note'
-  const Icon = KIND_ICON[type]
+  const Icon = note.day ? WrapUpIcon : KIND_ICON[type]
   return (
     <li data-note-row={note.id}>
       <Link to={`/${NOTES_ID}/${note.id}`} className={ROW}>

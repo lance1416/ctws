@@ -102,8 +102,9 @@ export async function previewOne(
           .then((b) => (b ? pictureFrom(b) : null))
           .catch(() => null)
       : null
-  const iconId = await keep(db, store, row.workspaceId, icon, now())
-  const imageId = await keep(db, store, row.workspaceId, picture, now())
+  // A picture that cannot be kept is left off: the card is not fetched again for it.
+  const iconId = await keep(db, store, row.workspaceId, icon, now()).catch(() => null)
+  const imageId = await keep(db, store, row.workspaceId, picture, now()).catch(() => null)
   const something = Boolean(facts?.title || facts?.siteName || iconId || imageId)
 
   await db.transaction(async (tx) => {
@@ -130,20 +131,29 @@ export async function previewOne(
 /** How many waiting cards one round fetches: a backlog fills in over minutes, not in a burst. */
 const BATCH = 5
 
-/** Fetches the cards still waiting, oldest first. */
+/**
+ * Fetches the cards still waiting, oldest first. One that fails is given up as a plain link, so it
+ * is not asked for again every round or in the way of the rest. While the store does not answer
+ * nothing is fetched, or the cards would be written without their pictures.
+ */
 export async function previewPending(
   db: Db,
   store: ObjectStore | null,
   previewer: Previewer,
   now: () => Date,
 ): Promise<void> {
+  if (store && (await store.probe()) === 'unreachable') return
   const waiting = await db
     .select({ id: resources.id })
     .from(resources)
     .where(eq(resources.previewState, 'pending'))
     .orderBy(asc(resources.createdAt), asc(resources.id))
     .limit(BATCH)
-  for (const r of waiting) await previewOne(db, store, previewer, r.id, now)
+  for (const r of waiting) {
+    await previewOne(db, store, previewer, r.id, now).catch(() =>
+      db.update(resources).set({ previewState: 'none' }).where(eq(resources.id, r.id)),
+    )
+  }
 }
 
 /**

@@ -325,7 +325,7 @@ function Cell({
   const [all, setAll] = useState(false)
   const shown = all ? lines : lines.slice(0, PER_CELL)
   return (
-    <ul data-review-cell={label} className="flex min-w-0 flex-col gap-1">
+    <ul data-review-cell={label} className="flex min-w-0 flex-col gap-1 max-lg:gap-0">
       {shown.map((line) =>
         line.kind === 'task' ? (
           <li key={line.task.id}>
@@ -340,7 +340,7 @@ function Cell({
           <button
             type="button"
             onClick={() => setAll(true)}
-            className="pl-6 text-meta text-muted hover:text-ink"
+            className="pl-6 text-meta text-muted hover:text-ink max-lg:min-h-11 max-lg:w-full max-lg:text-left"
           >
             {`${lines.length - shown.length} more`}
           </button>
@@ -364,7 +364,7 @@ function Item({
 }) {
   const dropped = status === 'cancelled'
   return (
-    <span className="grid min-h-6 grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2">
+    <span className="grid min-h-6 grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2 max-lg:items-center">
       <span className="flex h-5 items-center">
         <StatusMark status={status} size={14} />
       </span>
@@ -372,7 +372,7 @@ function Item({
       <OpensBeside
         thing={{ type: 'task', id }}
         to={`/projects/${projectId}?task=${id}`}
-        className={`text-left text-ui hover:underline ${dropped ? 'text-muted line-through' : 'text-ink'}`}
+        className={`text-left text-ui hover:underline max-lg:flex max-lg:min-h-11 max-lg:items-center ${dropped ? 'text-muted line-through' : 'text-ink'}`}
       >
         {title}
       </OpensBeside>
@@ -398,7 +398,7 @@ function Parent({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="grid min-h-6 grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-x-2 text-left max-lg:min-h-11"
+        className="grid min-h-6 grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-x-2 text-left max-lg:min-h-11 max-lg:items-center"
       >
         <span className="flex h-5 items-center text-muted">
           <Toggle size={14} aria-hidden="true" />
@@ -413,7 +413,7 @@ function Parent({
         </span>
       </button>
       {open && (
-        <ul className="flex flex-col gap-1 pl-6">
+        <ul className="flex flex-col gap-1 pl-6 max-lg:gap-0">
           {line.tasks.map((t) => (
             <li key={t.id}>
               <Item id={t.id} title={t.title} status={status} projectId={projectId} />

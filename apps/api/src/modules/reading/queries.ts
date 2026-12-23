@@ -15,6 +15,7 @@ import { scoped, within } from '../../platform/db/scope'
 import { sqlValues, textMatches } from '../../platform/db/sql'
 import { dayEntry } from '../../shell/calendar'
 import { projectNameSql } from '../../shell/projects'
+import { finishedIn } from './finished'
 import { readingItems } from './tables'
 import { NotFound } from '../../platform/errors'
 import { type Page, type PageAsked, pageOf, spanOf } from '../../platform/db/page'
@@ -77,6 +78,24 @@ export async function listReadingItems(
     .offset(span.offset)
   const { rows: page, ...info } = pageOf(rows, asked)
   return { rows: page.map(rowOf), ...info }
+}
+
+/** What was marked done in a window, the latest first. */
+export async function listFinishedReading(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  window: { from: Date; to: Date },
+): Promise<ReadingItemRow[]> {
+  const rows = await q
+    .select(withProject)
+    .from(readingItems)
+    .innerJoin(
+      sql`(${finishedIn(workspaceId, window)}) as finished`,
+      sql`finished.id = ${readingItems.id}`,
+    )
+    .where(scoped(readingItems, workspaceId))
+    .orderBy(sql`finished.at desc`, desc(readingItems.id))
+  return rows.map(rowOf)
 }
 
 /** One live item in this workspace. Missing, deleted and foreign ids all read as not found. */

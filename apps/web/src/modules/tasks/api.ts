@@ -36,6 +36,10 @@ export const taskKeys = {
   calendar: (range: Range) => ['tasks', 'calendar', range.from, range.to] as const,
   reviewWeeks: (today: string) => ['tasks', 'review-weeks', today] as const,
   review: (range: Range) => ['tasks', 'review', range.from, range.to] as const,
+  day: (day: string) => ['tasks', 'day', day] as const,
+  /** What a day had planned and not touched, whichever day. */
+  untouchedPlans: ['tasks', 'untouched-plan'] as const,
+  untouchedPlan: (day: string) => [...taskKeys.untouchedPlans, day] as const,
   pushed: (range: Range) => ['tasks', 'pushed', range.from, range.to] as const,
   /** The untouched tasks, the first ten or all. */
   untouched: ['tasks', 'untouched'] as const,
@@ -117,6 +121,22 @@ export const reviewQuery = (range: Range) =>
     queryKey: taskKeys.review(range),
     queryFn: ({ signal }) =>
       call(api.tasks.review, { query: { view: 'review', ...range } }, { signal }),
+  })
+
+/** One day read from the change log: finished, moved and dropped, each task once. */
+export const dayTasksQuery = (day: string) =>
+  queryOptions({
+    queryKey: taskKeys.day(day),
+    queryFn: ({ signal }) => call(api.tasks.day, { query: { view: 'day', day } }, { signal }),
+  })
+
+/** What was planned for a day and had nothing done to it, each task as it is now. */
+export const untouchedPlanQuery = (day: string) =>
+  queryOptions({
+    queryKey: taskKeys.untouchedPlan(day),
+    queryFn: async ({ signal }) =>
+      (await call(api.tasks.untouchedPlan, { query: { view: 'untouched-plan', day } }, { signal }))
+        .tasks,
   })
 
 /** The deadlines pushed later in a week. */
