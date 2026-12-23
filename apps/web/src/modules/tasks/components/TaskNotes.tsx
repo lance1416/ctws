@@ -86,7 +86,7 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
         <WritingMode
           heading={task.title}
           source={notes.text}
-          problem={notes.state.error ? saveFailedText(notes.state.error) : null}
+          problem={saveFailedText(notes.state)}
           onChange={notes.change}
           onClose={() => setWriting(false)}
           field={(f) => <MarkdownField {...f} autoFocus className="min-h-[60vh]" />}
