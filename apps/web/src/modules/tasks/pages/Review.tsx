@@ -1,8 +1,8 @@
-import type { ProjectId, ReviewResponse, TaskStatus } from '@ctws/contracts'
+import type { ProjectId, ProjectResponse, ReviewResponse, TaskStatus } from '@ctws/contracts'
 import { usePhone } from '../../../platform/ui/phone'
 import { addDays } from '@ctws/core/day'
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
@@ -12,11 +12,15 @@ import {
   ExpandIcon,
   ForwardIcon,
   InTouchIcon,
-  type IconComponent,
 } from '../../../platform/ui/icons'
-import { BlockHead } from '../../../platform/ui/Block'
 import { StageLabel } from '../../../platform/ui/StageLabel'
-import { useProjects, ProjectSquare, useEveryProject } from '../../../shell/projects'
+import {
+  ProjectLine,
+  projectLinesQuery,
+  ProjectSquare,
+  useEveryProject,
+  useProjects,
+} from '../../../shell/projects'
 import { OpensBeside } from '../../../shell/inspector'
 import { useAlsoThisWeek } from '../../../shell/review'
 import { reviewQuery } from '../api'
@@ -24,6 +28,9 @@ import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { useReviewWeek } from '../hooks/useReviewWeek'
 import { cellLines, type CellLine } from '../logic/review'
+import { BriefSection, BriefTask } from './review/BriefSection'
+import { PushedBack } from './review/PushedBack'
+import { Untouched } from './review/Untouched'
 import { ReviewWeeks } from './ReviewWeeks'
 
 /** Lines a cell shows before the rest fold into "N more". */
@@ -36,6 +43,8 @@ const LANES = [
 ] as const satisfies readonly { list: string; label: string; status: TaskStatus }[]
 
 type ReviewProject = ReviewResponse['projects'][number]
+/** A project's row, and what was said of it that week. */
+type LaneProps = { project: ReviewProject; week: string; line: string | undefined }
 
 const LANE_GRID = 'grid grid-cols-[168px_repeat(3,minmax(0,1fr))] gap-x-4 px-3.5'
 
@@ -73,6 +82,7 @@ function Week() {
   const data = review.data
   const live = useProjects()
   const total = data?.projects.reduce((n, p) => n + p.finished.length, 0) ?? 0
+  const lines = useQuery(projectLinesQuery(monday)).data ?? {}
   const moved = new Set(data?.projects.map((p) => p.projectId))
   const still = (live.data ?? []).filter((p) => !p.isInbox && !moved.has(p.id))
 
@@ -127,7 +137,7 @@ function Week() {
       {data && phone && (
         <div className="flex flex-col gap-3">
           {data.projects.map((p) => (
-            <PhoneLane key={p.projectId} project={p} />
+            <PhoneLane key={p.projectId} project={p} week={monday} line={lines[p.projectId]} />
           ))}
           {data.projects.length === 0 && (
             <p className="px-1 text-ui text-muted">Nothing happened this week</p>
@@ -140,12 +150,9 @@ function Week() {
               className="flex flex-col gap-2 rounded-phone border border-line bg-panel p-3.5"
             >
               <h2 className="text-ui font-medium text-muted">No movement</h2>
-              <ul className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <ul className="flex flex-col gap-2">
                 {still.map((p) => (
-                  <li key={p.id} className="flex items-center gap-2 text-ui text-ink">
-                    <ProjectSquare project={p} />
-                    {p.name}
-                  </li>
+                  <Still key={p.id} project={p} week={monday} line={lines[p.id]} />
                 ))}
               </ul>
             </section>
@@ -172,7 +179,7 @@ function Week() {
                 ))}
               </div>
               {data.projects.map((p) => (
-                <Lane key={p.projectId} project={p} />
+                <Lane key={p.projectId} project={p} week={monday} line={lines[p.projectId]} />
               ))}
               {data.projects.length === 0 && (
                 <p className="px-3.5 py-3 text-ui text-muted">Nothing happened this week</p>
@@ -183,12 +190,9 @@ function Week() {
                   className={`${LANE_GRID} items-center border-t border-line py-3 first:border-t-0`}
                 >
                   <span className="text-meta font-medium text-muted">No movement</span>
-                  <ul className="col-span-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <ul className="col-span-3 flex flex-wrap items-start gap-x-4 gap-y-2">
                     {still.map((p) => (
-                      <li key={p.id} className="flex items-center gap-2 text-ui text-ink">
-                        <ProjectSquare project={p} />
-                        {p.name}
-                      </li>
+                      <Still key={p.id} project={p} week={monday} line={lines[p.id]} />
                     ))}
                   </ul>
                 </div>
@@ -206,7 +210,7 @@ function Week() {
  * A project's week on a phone: a card, its square and name on top, then what was finished, started
  * and dropped, a section each and only where there is some, five rows a section.
  */
-function PhoneLane({ project: p }: { project: ReviewProject }) {
+function PhoneLane({ project: p, week, line }: LaneProps) {
   const project = useEveryProject().data?.find((x) => x.id === p.projectId)
   const closed = new Set(p.closedParents.map((c) => c.id))
   return (
@@ -215,10 +219,19 @@ function PhoneLane({ project: p }: { project: ReviewProject }) {
       data-review-lane={p.projectName}
       className="flex flex-col gap-3 rounded-phone border border-line bg-panel p-3.5"
     >
-      <h2 className="flex items-center gap-2 text-prose font-medium text-ink">
-        {project && <ProjectSquare project={project} />}
-        <span className="min-w-0 truncate">{p.projectName}</span>
-      </h2>
+      <div className="group flex flex-col">
+        <h2 className="flex items-center gap-2 text-prose font-medium text-ink">
+          {project && <ProjectSquare project={project} />}
+          <span className="min-w-0 truncate">{p.projectName}</span>
+        </h2>
+        <ProjectLine
+          key={week}
+          projectId={p.projectId}
+          name={p.projectName}
+          week={week}
+          line={line ?? null}
+        />
+      </div>
       {LANES.filter(({ list }) => p[list].length > 0).map(({ list, label, status }) => (
         <div key={list} className="flex flex-col gap-1.5">
           <h3 className="flex items-center gap-1.5 text-ui font-medium text-muted">
@@ -238,20 +251,53 @@ function PhoneLane({ project: p }: { project: ReviewProject }) {
   )
 }
 
+/** A project that did not move: its square and name, and the line under it. */
+function Still({
+  project: p,
+  week,
+  line,
+}: {
+  project: ProjectResponse
+  week: string
+  line: string | undefined
+}) {
+  return (
+    <li
+      data-review-still={p.name}
+      className="group flex max-w-72 flex-col gap-1 text-ui text-ink max-lg:max-w-none"
+    >
+      <span className="flex items-center gap-2">
+        <ProjectSquare project={p} />
+        {p.name}
+      </span>
+      <ProjectLine key={week} projectId={p.id} name={p.name} week={week} line={line ?? null} />
+    </li>
+  )
+}
+
 /** One project's row: its square and name, then a cell for each of the three lists. */
-function Lane({ project: p }: { project: ReviewProject }) {
+function Lane({ project: p, week, line }: LaneProps) {
   const every = useEveryProject()
   const project = every.data?.find((x) => x.id === p.projectId)
   const closed = new Set(p.closedParents.map((c) => c.id))
   return (
     <div
       data-review-lane={p.projectName}
-      className={`${LANE_GRID} border-t border-line py-3 first:border-t-0`}
+      className={`group ${LANE_GRID} border-t border-line py-3 first:border-t-0`}
     >
-      <span className="flex items-center gap-2 self-start text-ui font-medium text-ink">
-        {project && <ProjectSquare project={project} />}
-        <span className="min-w-0 truncate">{p.projectName}</span>
-      </span>
+      <div className="flex min-w-0 flex-col gap-1.5 self-start">
+        <span className="flex items-center gap-2 text-ui font-medium text-ink">
+          {project && <ProjectSquare project={project} />}
+          <span className="min-w-0 truncate">{p.projectName}</span>
+        </span>
+        <ProjectLine
+          key={week}
+          projectId={p.projectId}
+          name={p.projectName}
+          week={week}
+          line={line ?? null}
+        />
+      </div>
       {LANES.map(({ list, status }) => (
         <Cell
           key={list}
@@ -379,7 +425,10 @@ function Parent({
   )
 }
 
-/** The panel beside the table, one block with no rules: the stages that moved, and the rest. */
+/**
+ * The panel beside the table, one block in four parts: the stages that moved, the deadlines pushed
+ * back, the untouched backlog, and the counts of the rest.
+ */
 function Brief({
   stages,
   range,
@@ -387,47 +436,35 @@ function Brief({
   stages: ReviewResponse['stagesMoved']
   range: { from: string; to: string }
 }) {
-  const every = useEveryProject()
   const also = useAlsoThisWeek(range)
   const phone = usePhone()
   return (
     <aside
       aria-label="This week in brief"
-      className="flex flex-col rounded-container border border-line bg-panel pb-2"
+      className="flex flex-col overflow-hidden rounded-container border border-line bg-panel max-lg:rounded-phone"
     >
       {/* On a phone, not drawn when none moved; the desk keeps its 0. */}
       {(stages.length > 0 || !phone) && (
         <BriefSection icon={ByStageIcon} title="Stages moved" count={stages.length}>
-          {stages.map((s) => {
-            const project = every.data?.find((p) => p.id === s.projectId)
-            return (
-              <li
-                key={`${s.taskId}:${s.at}`}
-                className="flex min-h-8 items-center gap-2.5 px-3.5 text-ui text-ink"
-              >
-                {project && <ProjectSquare project={project} />}
-                <OpensBeside
-                  thing={{ type: 'task', id: s.taskId }}
-                  to={`/projects/${s.projectId}?task=${s.taskId}`}
-                  className="min-w-0 flex-1 truncate hover:underline"
-                >
-                  {s.title}
-                </OpensBeside>
-                <StageLabel name={s.to} quiet={false} />
-              </li>
-            )
-          })}
+          {stages.map((s) => (
+            <BriefTask
+              key={`${s.taskId}:${s.at}`}
+              id={s.taskId}
+              title={s.title}
+              projectId={s.projectId}
+            >
+              <StageLabel name={s.to} quiet={false} />
+            </BriefTask>
+          ))}
         </BriefSection>
       )}
-      <BriefSection icon={InTouchIcon} title="Also this week">
-        {also.isError && (
-          <li className="px-3.5 text-ui text-stop-t">
-            Couldn't count them{' '}
-            <button type="button" onClick={also.retry} className="text-ink underline">
-              Try again
-            </button>
-          </li>
-        )}
+      <PushedBack range={range} />
+      <Untouched />
+      <BriefSection
+        icon={InTouchIcon}
+        title="Also this week"
+        failed={also.isError ? { said: 'Couldn’t count them', retry: also.retry } : null}
+      >
         {also.rows?.map(({ key, label, icon: Icon, count }) => (
           <li
             key={key}
@@ -441,24 +478,5 @@ function Brief({
         ))}
       </BriefSection>
     </aside>
-  )
-}
-
-function BriefSection({
-  icon,
-  title,
-  count,
-  children,
-}: {
-  icon: IconComponent
-  title: string
-  count?: number
-  children: ReactNode
-}) {
-  return (
-    <section aria-label={title} className="pt-1">
-      <BlockHead icon={icon} tint="bg-hover text-muted" title={title} ruled={false} count={count} />
-      <ul className="flex flex-col pb-1.5">{children}</ul>
-    </section>
   )
 }

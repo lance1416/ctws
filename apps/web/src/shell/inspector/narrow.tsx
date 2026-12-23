@@ -221,6 +221,12 @@ export function NarrowRow({
   )
 }
 
+/** Whether the inspector shows `thing` now, for the row that opened it. */
+export function useIsOpen(thing: Inspectable): boolean {
+  const { open } = useInspector()
+  return open?.type === thing.type && open.id === thing.id
+}
+
 /**
  * A linked thing on a full page: a link to its page, which a plain click opens in the
  * inspector instead, where its kind has a narrow page; the page you are on stays put.

@@ -587,8 +587,11 @@ test('a save still on its way as the page goes does not land over the last words
   await page.keyboard.type('One')
   await save.sent
   await page.keyboard.type(' two')
+  const calledBack = page.waitForEvent('requestfailed', (r) => r.method() === 'PATCH')
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')))
   await expect.poll(() => stored(page, id)).toBe('One two')
+  // Let go before the browser has heard of it, the one held would still be sent.
+  await calledBack
   // Nothing more comes from a page that has gone.
   await page.route(/\/api\/v1\/notes\/[^/]+$/, (route) => route.abort())
   save.release()
