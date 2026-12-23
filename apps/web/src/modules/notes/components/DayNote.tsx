@@ -13,8 +13,8 @@ import { dayNoteQuery, putDayNote } from '../api'
 
 /**
  * A day's note, written in place and saved as it is typed. Nothing written makes no note, and one
- * emptied is taken away. It is not opened for writing until it has been read: what was typed
- * before would replace what is there.
+ * emptied is taken away. It is not opened for writing until it has been read: the box holds what
+ * is there.
  */
 export function DayNote({ day }: { day: string }) {
   const phone = usePhone()
@@ -38,17 +38,16 @@ function Writer({ day, label, note }: { day: string; label: string; note: NoteRe
   const drafts = useNoteDrafts()
   const account = useMe().data?.id
   const [draft, state] = useNoteDraft(note, `day:${day}`, {
-    patch: ({ body = '' }, how) =>
+    patch: ({ body = '' }, { first, ...how }) =>
       written(qc, ['note'], async () => {
         const { queryKey } = dayNoteQuery(day)
         const was = qc.getQueryData(queryKey)
-        const saved = await putDayNote(day, body, { ...how, account })
+        const saved = await putDayNote(day, { body, id: first }, { ...how, account })
         // One asked for before this landed says what was, so an empty one read after it is news.
         await qc.cancelQueries({ queryKey })
         qc.setQueryData(queryKey, saved)
         // Taken away with its last word: what is written next makes another.
-        const kept = saved ?? was
-        return kept ? { ...kept, body } : null
+        return saved ?? (was ? { ...was, body } : null)
       }),
     saved: () => {},
     read: () => qc.getQueryData(dayNoteQuery(day).queryKey),

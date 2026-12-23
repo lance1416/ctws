@@ -1,5 +1,7 @@
 /** Which editor's save this is, and its number among that editor's: `<editor>:<n>`. */
 export const SAVE_HEADER = 'x-ctws-save'
+/** Sent by a page that may not be there for the answer, whatever that is: hidden, or going. */
+export const LEAVING_HEADER = 'x-ctws-leaving'
 const SAVE = /^([A-Za-z0-9_-]{8,64}):([1-9]\d{0,14})$/
 
 const KEPT_MS = 10 * 60_000
