@@ -24,7 +24,7 @@ export function DayNote({ day }: { day: string }) {
   return (
     <Block kind="note" title={phone ? 'Notes' : title} className="max-lg:rounded-phone">
       {note.data !== undefined ? (
-        <Writer key={day} day={day} label={title} note={note.data} />
+        <Writer key={day} day={day} label={title} note={note.data} readAt={note.dataUpdatedAt} />
       ) : note.isError ? (
         <BlockFailed what="note" onRetry={() => void note.refetch()} />
       ) : (
@@ -34,7 +34,18 @@ export function DayNote({ day }: { day: string }) {
   )
 }
 
-function Writer({ day, label, note }: { day: string; label: string; note: NoteResponse | null }) {
+function Writer({
+  day,
+  label,
+  note,
+  readAt,
+}: {
+  day: string
+  label: string
+  note: NoteResponse | null
+  /** When the note was last read, or written here. */
+  readAt: number
+}) {
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
   const account = useMe().data?.id
@@ -44,6 +55,8 @@ function Writer({ day, label, note }: { day: string; label: string; note: NoteRe
         const { queryKey } = dayNoteQuery(day)
         const was = qc.getQueryData(queryKey)
         const saved = await putDayNote(day, body, { ...how, account })
+        // One asked for before this landed says what was, so an empty one read after it is news.
+        await qc.cancelQueries({ queryKey })
         qc.setQueryData(queryKey, saved)
         // Taken away with its last word: what is written next makes another.
         const kept = saved ?? was
@@ -51,11 +64,15 @@ function Writer({ day, label, note }: { day: string; label: string; note: NoteRe
       }),
     saved: () => {},
   })
-  // Changed elsewhere (a mention renamed, another tab), and read again here.
+  // Changed or emptied elsewhere (a mention renamed, another tab), and read again here. As last
+  // read, not as last drawn: a save may have landed between.
+  const sending = state.sending !== null
   useEffect(() => {
-    if (note) drafts.reread(draft, note)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the note is read again only.
-  }, [note?.body, note?.updatedAt])
+    const now = qc.getQueryData(dayNoteQuery(day).queryKey)
+    if (now) drafts.reread(draft, now)
+    else if (now === null) drafts.goneElsewhere(draft)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the note is read again, or a save ends.
+  }, [readAt, sending])
   const says = state.text.body === '' && !state.sending ? '' : savingWords(state)
   return (
     <div className="flex flex-col gap-1 px-3.5 pt-3 pb-2">

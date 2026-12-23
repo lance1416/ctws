@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   apiPost,
+  gate,
   makeProject,
   makeReading,
   makeTask,
@@ -292,8 +293,10 @@ test('a day gone by: its plan as it was, each task as it is now', async ({ page 
   await still.getByRole('button', { name: 'Plan “Still open” for tomorrow' }).click()
   await expect(still).toContainText('Tomorrow')
   await expect(still.getByRole('button')).toHaveCount(1)
-  const res = await page.request.get(`/api/v1/tasks/${open}`)
-  expect(((await res.json()) as { scheduledOn: string }).scheduledOn).toBe('2026-10-23')
+  // The row says so before the server has answered.
+  await expect
+    .poll(async () => (await page.request.get(`/api/v1/tasks/${open}`)).json())
+    .toMatchObject({ scheduledOn: '2026-10-23' })
 })
 
 test('a day still to come, or one that does not exist, is not wrapped up: today is', async ({
@@ -607,3 +610,119 @@ test('open past the last midnight of a year, the day gets its year and keeps the
   ).toContainText('Thu, Dec 31, 2026')
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
+
+const DAY = '2026-10-22'
+const DAY_API = `**/api/v1/notes/days/${DAY}`
+/** Written in another tab: blank, the note is taken away. */
+const writtenElsewhere = async (page: Page, body: string) => {
+  const res = await page.request.put(`/api/v1/notes/days/${DAY}`, { headers: WEB, data: { body } })
+  expect(res.ok()).toBe(true)
+}
+/** This tab is come back to: the day's note is read again. */
+const comeBack = (page: Page) =>
+  page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+const comeBackAndRead = async (page: Page) => {
+  const read = page.waitForResponse(
+    (r) => r.url().endsWith(`/notes/days/${DAY}`) && r.request().method() === 'GET',
+  )
+  await comeBack(page)
+  await read
+}
+
+test('a day’s note emptied in another tab empties here, and what is written next is new', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  await writtenElsewhere(page, 'Old words')
+  await page.goto(PAGE)
+  const note = block(page, NOTE)
+  const field = note.getByRole('textbox')
+  await expect(field).toHaveText('Old words')
+  await writtenElsewhere(page, '')
+  await comeBackAndRead(page)
+  await expect(field).not.toContainText('Old words')
+  await expect(note.getByText('Saved')).toHaveCount(0)
+  await field.click()
+  await page.keyboard.type('New')
+  await expect(note.getByText('Saved')).toBeVisible()
+  expect(await noteOf(page, DAY)).toMatchObject({ body: 'New' })
+  // Emptied and written again there, it is read here as any other change.
+  await writtenElsewhere(page, '')
+  await writtenElsewhere(page, 'Theirs')
+  await comeBackAndRead(page)
+  await expect(field).toHaveText('Theirs')
+})
+
+test('a day’s note emptied in another tab keeps the words not yet saved here', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await writtenElsewhere(page, 'One')
+  await page.goto(PAGE)
+  const note = block(page, NOTE)
+  const field = note.getByRole('textbox')
+  await expect(field).toHaveText('One')
+  await writtenElsewhere(page, '')
+  // Its save fails, so the words are still only here as the note is read again.
+  await page.route(DAY_API, (r) =>
+    r.request().method() === 'PUT' ? r.fulfill({ status: 503, body: '' }) : r.continue(),
+  )
+  await field.click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' two')
+  const failed = note.getByRole('alert')
+  await expect(failed).toBeVisible()
+  await comeBackAndRead(page)
+  await expect(field).toHaveText('One two')
+  await page.unroute(DAY_API)
+  await note.getByRole('button', { name: 'Retry' }).click()
+  await expect(note.getByText('Saved')).toBeVisible()
+  expect(await noteOf(page, DAY)).toMatchObject({ body: 'One two' })
+})
+
+for (const when of ['before', 'after'] as const)
+  test(`a day read as empty before its first save, and heard of ${when} the save is answered, keeps the words`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page, '/')
+    await page.goto(PAGE)
+    const note = block(page, NOTE)
+    const field = note.getByRole('textbox')
+    await expect(field).toBeVisible()
+    const [asked, read, save] = [gate(), gate(), gate()]
+    let old = true
+    await page.route(DAY_API, async (r) => {
+      if (r.request().method() === 'PUT') {
+        const answer = await r.fetch()
+        await save.wait
+        return r.fulfill({ response: answer })
+      }
+      if (!old) return r.continue()
+      old = false
+      const answer = await r.fetch()
+      asked.open()
+      await read.wait
+      // The page may have called it back.
+      await r.fulfill({ response: answer }).catch(() => {})
+    })
+    await comeBack(page)
+    await asked.wait
+    await field.click()
+    await page.keyboard.type('First words')
+    await expect.poll(() => noteOf(page, DAY)).toMatchObject({ body: 'First words' })
+    if (when === 'before') {
+      const heard = page.waitForResponse(
+        (r) => r.url().endsWith(`/notes/days/${DAY}`) && r.request().method() === 'GET',
+      )
+      read.open()
+      await heard
+      await expect(field).toHaveText('First words')
+      save.open()
+    } else {
+      save.open()
+      await expect(note.getByText('Saved')).toBeVisible()
+      read.open()
+    }
+    await expect(note.getByText('Saved')).toBeVisible()
+    await comeBackAndRead(page)
+    await expect(field).toHaveText('First words')
+    await expect(note.getByText('Saved')).toBeVisible()
+  })
