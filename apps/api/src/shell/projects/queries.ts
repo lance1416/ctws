@@ -45,19 +45,21 @@ export async function unarchivedProjects(
 
 /**
  * Every id names a live project in this workspace, or none is used. A foreign id reads as not
- * found, never as a refusal that confirms it exists.
+ * found, never as a refusal that confirms it exists. For a write that files something in them: the
+ * projects are held until its transaction ends, and a delete under way is waited for.
  */
 export async function assertProjectsVisible(
-  q: Queryable,
+  tx: Tx,
   workspaceId: WorkspaceId,
   ids: readonly ProjectId[],
 ): Promise<void> {
   const unique = [...new Set(ids)]
   if (unique.length === 0) return
-  const rows = await q
+  const rows = await tx
     .select({ id: projects.id })
     .from(projects)
     .where(within(scoped(projects, workspaceId), inArray(projects.id, unique)))
+    .for('key share')
   if (rows.length !== unique.length) throw new NotFound('Project')
 }
 
