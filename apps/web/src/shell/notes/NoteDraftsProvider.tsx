@@ -36,6 +36,9 @@ export const written = <N extends Written>(
     .execute(undefined)
 const NOTES: ObjectType[] = ['note', 'meeting']
 
+/** Said once, until closed: what was written is neither shown to this account nor saved in it. */
+const LOST = 'Account changed. Your unsaved note was lost.'
+
 /** Holds the notes being written, over every page, so what is typed outlives the page it is on. */
 export function NoteDraftsProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
@@ -77,7 +80,9 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
   }, [drafts])
   const standing = useSyncExternalStore(drafts.subscribe, () => drafts.standing())
   const why = useSyncExternalStore(drafts.subscribe, () => standing?.state.error)
+  const [lost, setLost] = useState(false)
   useEffect(() => {
+    if (lost) return say.stand({ said: LOST, retry: null, close: () => setLost(false) })
     say.stand(
       standing && {
         said: refusalText(why),
@@ -85,17 +90,19 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
         close: () => drafts.dismiss(standing),
       },
     )
-  }, [drafts, say, standing, why])
+  }, [drafts, say, standing, why, lost])
   // Learned as the answer comes, before a page is drawn from it: no editor opens on the notes of
   // whoever was signed in before.
   useEffect(() => {
     const learn = () => {
       const me = qc.getQueryData<MeResponse | null>(meKey)
       if (me === undefined) return
-      if (me === null) drafts.signedOut()
-      else if (drafts.signedIn(me.id))
-        // Changed in another tab: what was read here is the other account's.
-        qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
+      if (me === null) return drafts.signedOut()
+      const hadUnsaved = drafts.hasUnsaved()
+      if (!drafts.signedIn(me.id)) return
+      // Changed in another tab: what was read here is the other account's.
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== meKey[0] })
+      if (hadUnsaved) setLost(true)
     }
     learn()
     return qc.getQueryCache().subscribe((e) => {

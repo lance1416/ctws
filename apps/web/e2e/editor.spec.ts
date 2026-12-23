@@ -753,6 +753,8 @@ test('New note before the first is made opens another, empty', async ({ page }) 
   await expect(content).toHaveText('second')
 })
 
+const LOST = 'Account changed. Your unsaved note was lost.'
+
 test('a new note is not made in an account that signed in from another tab', async ({
   page,
   context,
@@ -782,10 +784,16 @@ test('a new note is not made in an account that signed in from another tab', asy
   // What X wrote is let go here, as it is when the account change is read.
   await expect(page.locator('[data-markdown-editor] .cm-content')).not.toContainText('X only')
   expect(await bodies(other.request)).toEqual([])
+  // Not without a word: it stays until it is closed, and offers nothing that cannot be done.
+  await expect(foot(page)).toHaveText(LOST)
+  await expect(foot(page).getByRole('button', { name: 'Retry' })).toHaveCount(0)
   // What is written next is the other account's.
   await page.locator('[data-markdown-editor] .cm-content').click()
   await page.keyboard.type('Y writes')
   await expect.poll(() => bodies(other.request)).toEqual(['Y writes'])
+  await expect(foot(page)).toHaveText(LOST)
+  await foot(page).getByRole('button', { name: 'Close' }).click()
+  await expect(foot(page)).toHaveCount(0)
 })
 
 test('signing out with a note not saved asks first', async ({ page }) => {
@@ -942,6 +950,7 @@ test('an account changed in another tab leaves a fresh editor here', async ({ pa
   expect(res.status()).toBe(201)
   await comeBack(page)
   await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await expect(foot(page)).toHaveText(LOST)
   await content.click()
   await page.keyboard.type('Mine')
   await expect.poll(() => bodies(page.request)).toEqual(['Mine'])
@@ -1309,6 +1318,24 @@ test('up and down walk every line of a note, one at a time, in and out of every 
     await expect(active, `down, at line ${n + 1}`).toHaveText(lines[n]!)
     if (n < lines.length - 1) await page.keyboard.press('ArrowDown')
   }
+})
+
+test('an account changed in another tab says nothing when all was saved', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/notes/new')
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await content.click()
+  await page.keyboard.type('Private')
+  await expect.poll(() => bodies(page.request)).toEqual(['Private'])
+  await expect(page.getByRole('main').getByText('Saved', { exact: true })).toBeVisible()
+  const res = await page.request.post('/api/v1/auth/register', {
+    headers: WEB,
+    data: { email: freshEmail(), password: PASSWORD, timezone: 'Europe/London' },
+  })
+  expect(res.status()).toBe(201)
+  await comeBack(page)
+  await expect(page.locator('[data-markdown-editor]').getByText('Private')).toHaveCount(0)
+  await expect(foot(page)).toHaveCount(0)
 })
 
 test('a note deleted elsewhere says so, with no Retry that could not work', async ({ page }) => {

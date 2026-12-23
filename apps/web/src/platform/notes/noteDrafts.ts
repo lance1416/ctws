@@ -416,8 +416,7 @@ export class NoteDrafts {
     for (const d of [...this.#drafts]) this.flush(d, { last: true })
     const isBusy = () =>
       [...this.#drafts].some(({ state: s }) => s.sending || (isUnsaved(s) && !s.error))
-    const isAllSaved = () => ![...this.#drafts].some((d) => isUnsaved(d.state))
-    if (!isBusy()) return isAllSaved()
+    if (!isBusy()) return !this.hasUnsaved()
     await new Promise<void>((done) => {
       const end = () => {
         cancel()
@@ -429,7 +428,12 @@ export class NoteDrafts {
         if (!isBusy()) end()
       })
     })
-    return isAllSaved()
+    return !this.hasUnsaved()
+  }
+
+  /** Whether something written is not known to be on the server. */
+  hasUnsaved(): boolean {
+    return [...this.#drafts].some((d) => isUnsaved(d.state))
   }
 
   /** The note was deleted: there is nothing left to save it to. */
