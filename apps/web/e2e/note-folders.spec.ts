@@ -20,6 +20,23 @@ async function newFolder(page: Page, name: string) {
   await expect(sidebar(page).getByRole('button', { name, exact: true })).toBeVisible()
 }
 
+test('the note arriving does not take the focus from a name being written', async ({ page }) => {
+  await registerFreshUser(page)
+  const note = await apiPost<{ id: string }>(page, '/notes', { title: 'Shape Up', body: 'x' })
+  // The list is slow to come, so the note is drawn after the row for a new folder is.
+  await page.route(
+    (url) => url.pathname === '/api/v1/notes',
+    async (route) => {
+      await new Promise((r) => setTimeout(r, 1000))
+      await route.continue()
+    },
+  )
+  await page.goto(`/notes/${note.id}`)
+  await section(page, 'Folders').getByRole('button', { name: 'New folder' }).click()
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'New folder' })).toBeFocused()
+})
+
 test('a folder made in the sidebar takes a note by its "…", and its tag shows it there', async ({
   page,
 }) => {
