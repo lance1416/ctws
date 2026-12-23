@@ -1,16 +1,4 @@
-/** How many of the first `most` items two sequences share from the front, or from the back. */
-function shared(a: ArrayLike<string>, b: ArrayLike<string>, most: number, fromBack = false) {
-  let n = 0
-  while (n < most && (fromBack ? a[a.length - 1 - n] === b[b.length - 1 - n] : a[n] === b[n])) n++
-  return n
-}
-
-/** What two sequences share at the front, then at the back, no item counted twice. */
-export function ends(a: ArrayLike<string>, b: ArrayLike<string>) {
-  const most = Math.min(a.length, b.length)
-  const front = shared(a, b, most)
-  return { front, back: shared(a, b, most - front, true) }
-}
+import { ends } from '@ctws/core'
 
 /** How alike two lines are, 1 for the same. */
 function likeness(a: string, b: string): number {

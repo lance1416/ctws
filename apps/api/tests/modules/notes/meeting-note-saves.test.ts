@@ -1,11 +1,12 @@
-import { NOTE_EXISTS, noteExistsProblem, type NoteResponse } from '@ctws/contracts'
+import type { NoteResponse } from '@ctws/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMeeting } from '../../helpers/builders'
 import { setupWith, type Harness } from '../../helpers/harness'
 
 /**
  * A meeting's occurrence has one note. A create for one that has a note, from another tab or
- * device, is refused with that note and changes nothing: its page has the words of both to join.
+ * device, adds its words to that one, and is answered with it. A create with no id, as an older
+ * page sends it, makes a second note: that page would save over words it was never shown.
  */
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -44,11 +45,11 @@ const post = (
     },
   })
 
-const patch = (ctx: Harness, id: string, body: string, n: number) =>
+const patch = (ctx: Harness, id: string, body: string, n: number, editor = EDITOR) =>
   ctx.app.inject({
     method: 'PATCH',
     url: `/api/v1/notes/${id}`,
-    headers: { ...ctx.authed, ...saveHeader(n, EDITOR) },
+    headers: { ...ctx.authed, ...saveHeader(n, editor) },
     payload: { body },
   })
 
@@ -60,64 +61,58 @@ const notesOn = async (ctx: Harness, meetingId: string) =>
 const bodies = async (ctx: Harness, meetingId: string) =>
   (await notesOn(ctx, meetingId)).map((n) => n.body)
 
-/** A refusal as the page reads it, whole. */
-const refused = (res: Awaited<ReturnType<typeof post>>) => {
-  expect(res.statusCode, res.body).toBe(409)
-  expect(res.headers['content-type']).toContain('application/problem+json')
-  return noteExistsProblem.parse(res.json())
-}
-
 describe('a create for an occurrence that has a note', () => {
-  it('is refused with that note, and changes nothing', async () => {
+  it('adds its words to that note, and is answered with it', async () => {
     const { ctx, meeting } = await setup()
     const full = 'Decided: ship Friday.\n\n- [ ] tell Lena\n- [ ] freeze the schema'
     const first = await post(ctx, meeting, { id: THEIRS, title: 'Minutes', body: full })
     expect(first.statusCode, first.body).toBe(201)
-    const made = first.json<NoteResponse>()
-    const again = await post(ctx, meeting, { id: MINE, body: 'x' }, { n: 1, editor: OTHER })
-    expect(refused(again)).toEqual({
-      type: NOTE_EXISTS,
-      title: 'This meeting date already has a note',
-      status: 409,
-      note: { id: THEIRS, title: 'Minutes', body: full, updatedAt: made.updatedAt },
-    })
-    expect(await notesOn(ctx, meeting)).toEqual([made])
+    const send = () => post(ctx, meeting, { id: MINE, body: 'x' }, { n: 1, editor: OTHER })
+    for (const again of [await send(), await send()]) {
+      expect(again.statusCode, again.body).toBe(200)
+      expect(again.json()).toMatchObject({
+        id: THEIRS,
+        title: 'Minutes',
+        body: `${full}\n\nx`,
+      })
+    }
+    expect(await bodies(ctx, meeting)).toEqual([`${full}\n\nx`])
   })
 
-  it('is refused again when sent again, and when it names no note', async () => {
-    const { ctx, meeting } = await setup()
-    await post(ctx, meeting, { id: THEIRS, body: 'Theirs' })
-    const send = () => post(ctx, meeting, { id: MINE, body: 'Mine' }, { n: 1, editor: OTHER })
-    refused(await send())
-    expect(refused(await send()).note.body).toBe('Theirs')
-    expect(refused(await post(ctx, meeting, { body: 'Mine' })).note.id).toBe(THEIRS)
-    expect(await bodies(ctx, meeting)).toEqual(['Theirs'])
-  })
-
-  it('leaves both texts known when two first creates meet', async () => {
+  it('has both texts, once, when two first creates meet', async () => {
     const { ctx, meeting } = await setup()
     const sent = [
       { id: MINE, body: 'Mine' },
       { id: THEIRS, body: 'Theirs' },
     ]
     const answers = await Promise.all(sent.map((p) => post(ctx, meeting, p)))
-    expect(answers.map((a) => a.statusCode).sort()).toEqual([201, 409])
-    const won = answers.findIndex((a) => a.statusCode === 201)
-    // The one refused is told the other's words, and still has its own.
-    expect(refused(answers[1 - won]!).note).toMatchObject(sent[won]!)
-    expect(await bodies(ctx, meeting)).toEqual([sent[won]!.body])
+    expect(answers.map((a) => a.statusCode).sort()).toEqual([200, 201])
+    const [body, ...more] = await bodies(ctx, meeting)
+    expect([body!.split('\n\n').sort(), more]).toEqual([['Mine', 'Theirs'], []])
   })
-
   it('makes one note of twenty at once', async () => {
     const { ctx, meeting } = await setup()
     const answers = await Promise.all(
-      Array.from({ length: 20 }, (_, i) => post(ctx, meeting, { body: `words ${i}` })),
+      Array.from({ length: 20 }, (_, i) =>
+        post(ctx, meeting, {
+          id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+          body: `words ${i}`,
+        }),
+      ),
     )
-    expect(answers.map((a) => a.statusCode).sort()).toEqual([
-      201,
-      ...Array.from({ length: 19 }, () => 409),
-    ])
+    expect(answers.map((a) => a.statusCode).sort()).toEqual(
+      [201, ...Array.from({ length: 19 }, () => 200)].sort(),
+    )
     expect(await notesOn(ctx, meeting)).toHaveLength(1)
+  })
+
+  it('makes a second note for one with no id, and its saves leave the first alone', async () => {
+    const { ctx, meeting } = await setup()
+    await post(ctx, meeting, { id: THEIRS, body: 'Theirs' })
+    const older = await post(ctx, meeting, { body: 'Mine' }, { n: 1, editor: OTHER })
+    expect(older.statusCode, older.body).toBe(201)
+    await patch(ctx, older.json<NoteResponse>().id, 'Mine, and on', 2, OTHER)
+    expect((await bodies(ctx, meeting)).sort()).toEqual(['Mine, and on', 'Theirs'])
   })
 
   it('is a note to each occurrence, and to the series as many as are made', async () => {
@@ -146,20 +141,51 @@ describe("the order of a meeting note's saves", () => {
     await patch(ctx, MINE, 'One two three', 3)
     await post(ctx, meeting, { id: MINE, body: 'One two' }, { n: 2 })
     expect(await bodies(ctx, meeting)).toEqual(['One two three'])
-    await post(ctx, meeting, { id: MINE, body: 'Five' }, { n: 5 })
-    await patch(ctx, MINE, 'Four', 4)
-    expect(await bodies(ctx, meeting)).toEqual(['Five'])
   })
 
-  it('refuses a late create that another note has passed', async () => {
+  it('writes nothing for a late create that a save of the note has passed', async () => {
     const { ctx, meeting } = await setup()
     await post(ctx, meeting, { id: THEIRS, body: 'Theirs' })
-    // Joined in the page and saved to that note; the create it was refused for arrives last.
     await patch(ctx, THEIRS, 'Theirs and mine', 2)
-    refused(await post(ctx, meeting, { id: MINE, body: 'Mine' }, { n: 1 }))
+    const late = await post(ctx, meeting, { id: MINE, body: 'Mine' }, { n: 1 })
+    expect(late.statusCode, late.body).toBe(200)
     expect(await bodies(ctx, meeting)).toEqual(['Theirs and mine'])
   })
 
+  it('changes only what the body changed, where it says what it was written from', async () => {
+    const { ctx, meeting } = await setup()
+    await post(ctx, meeting, { id: MINE, body: 'One' }, { n: 1 })
+    await post(ctx, meeting, { id: THEIRS, body: 'Theirs' }, { n: 1, editor: OTHER })
+    const save = (body: string, n: number, from: object[]) =>
+      ctx.app.inject({
+        method: 'PATCH',
+        url: `/api/v1/notes/${MINE}`,
+        headers: { ...ctx.authed, ...saveHeader(n, EDITOR) },
+        payload: { body, from },
+      })
+    // From the text it last read, `One`: the other's words are not known to it.
+    const read = { save: null, at: 3, taken: '' }
+    const two = await save('One two', 2, [{ ...read, put: 4 }])
+    expect(two.json()).toMatchObject({ body: 'One two\n\nTheirs' })
+    // That answer lost, from the save it may have written.
+    const three = await save('One two three', 3, [
+      { ...read, put: 10 },
+      { save: 2, at: 7, taken: '', put: 6 },
+    ])
+    expect(three.json()).toMatchObject({ body: 'One two three\n\nTheirs' })
+    // Its own words taken away, and no others.
+    const none = await save('', 4, [{ save: null, at: 0, taken: 'One two three', put: 0 }])
+    expect(none.json()).toMatchObject({ body: 'Theirs' })
+  })
+
+  it('does not write a save again over what came after it', async () => {
+    const { ctx, meeting } = await setup()
+    await post(ctx, meeting, { id: MINE, body: 'One' })
+    await patch(ctx, MINE, 'One two', 2)
+    await patch(ctx, MINE, 'One two three', 1, OTHER)
+    await patch(ctx, MINE, 'One two', 2)
+    expect(await bodies(ctx, meeting)).toEqual(['One two three'])
+  })
   it('does not make a deleted note again from a save that a later one passed', async () => {
     const { ctx, meeting } = await setup()
     await post(ctx, meeting, { body: 'Two' }, { n: 2 })

@@ -1,7 +1,4 @@
-import { ends } from './follow'
-
-/** Lines compared with lines at the most: over it, all between the first and last change is one. */
-const MOST = 1_000_000
+import { ends, paired } from '@ctws/core'
 
 type Change = { from: number; to: number; insert: string }
 
@@ -48,34 +45,4 @@ export function difference(was: string, now: string): Change[] {
   }
   put()
   return changes
-}
-
-/** Two lists of lines side by side: as many equal ones paired as can be, the rest each alone. */
-function paired(a: string[], b: string[]): [string | undefined, string | undefined][] {
-  const alone: [string | undefined, string | undefined][] = [
-    ...a.map((l): [string, undefined] => [l, undefined]),
-    ...b.map((l): [undefined, string] => [undefined, l]),
-  ]
-  if (a.length === 0 || b.length === 0 || a.length * b.length > MOST) return alone
-  const width = b.length + 1
-  // How many can still be paired from line i of the one and j of the other on.
-  const left = new Uint32Array((a.length + 1) * width)
-  for (let i = a.length - 1; i >= 0; i--)
-    for (let j = b.length - 1; j >= 0; j--)
-      left[i * width + j] =
-        a[i] === b[j]
-          ? left[(i + 1) * width + j + 1]! + 1
-          : Math.max(left[(i + 1) * width + j]!, left[i * width + j + 1]!)
-  const out: typeof alone = []
-  let [i, j] = [0, 0]
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) out.push([a[i++], b[j++]])
-    else if (
-      j >= b.length ||
-      (i < a.length && left[(i + 1) * width + j]! >= left[i * width + j + 1]!)
-    )
-      out.push([a[i++], undefined])
-    else out.push([undefined, b[j++]])
-  }
-  return out
 }

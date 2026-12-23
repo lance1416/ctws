@@ -6,6 +6,7 @@ import {
   type NoteFolderResponse,
   type NoteId,
   type NoteResponse,
+  type PutDayNoteBody,
   type UpdateNoteBody,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
@@ -28,13 +29,10 @@ export const dayNoteQuery = (day: string) =>
 
 /**
  * Writes a day's note; blank, it is taken away, and the answer is null. `id` comes from a page
- * that knows of no note for the day: where there is another, it is refused.
+ * that knows of no note for the day.
  */
-export const putDayNote = async (
-  day: string,
-  body: { body: string; id?: NoteId | undefined },
-  options?: CallOptions,
-) => (await call(api.notes.putDay, { params: { day }, body }, options)).note
+export const putDayNote = async (day: string, body: PutDayNoteBody, options?: CallOptions) =>
+  (await call(api.notes.putDay, { params: { day }, body }, options)).note
 
 /** The days with a note of their own, for the calendar. */
 export const dayNotesQuery = (range: { from: string; to: string }) =>

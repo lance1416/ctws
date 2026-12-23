@@ -125,7 +125,9 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       expect(await editorText(field)).toBe(theirs)
     })
 
-    test('words not yet saved here stay, and are saved', async ({ page }) => {
+    test('words not yet saved here stay, and are saved in what was changed elsewhere', async ({
+      page,
+    }) => {
       const { id, field, list } = await openAt(page, place, 'One')
       await page.route(`**/api/v1/notes/${id}`, (r) =>
         r.request().method() === 'PATCH' ? r.fulfill({ status: 503, body: '' }) : r.continue(),
@@ -138,7 +140,9 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       expect(await editorText(field)).toBe('One two')
       await page.unroute(`**/api/v1/notes/${id}`)
       await page.getByRole('button', { name: 'Retry' }).click()
-      await expect.poll(() => stored(page, id)).toBe('One two')
+      // Only what was written here is added: the rest is as they made it.
+      await expect.poll(() => stored(page, id)).toBe('Theirs two')
+      expect(await editorText(field)).toBe('Theirs two')
       await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     })
 
@@ -237,10 +241,16 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       await comeBackAndRead(page, list)
       await drawn(page)
       expect(await editorText(field)).toBe('Oneni')
-      // Given up: what came is taken, and nothing is written over it.
+      // Given up: what came is taken, and only these letters go from it.
       await ime.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
-      await expect.poll(() => editorText(field)).toBe('One')
+      await expect.poll(() => editorText(field)).toBe('First\nOne')
+      await expect.poll(() => stored(page, id)).toBe('First\nOne')
+      await page.keyboard.press('ControlOrMeta+Home')
+      await page.keyboard.press('Shift+End')
+      await page.keyboard.press('Delete')
+      await page.keyboard.press('Delete')
       await expect.poll(() => stored(page, id)).toBe('One')
+      await page.keyboard.press('ControlOrMeta+End')
 
       await ime.send('Input.imeSetComposition', { text: 'ni', selectionStart: 2, selectionEnd: 2 })
       await expect.poll(() => stored(page, id)).toBe('Oneni')
@@ -424,6 +434,7 @@ async function newMeetingNotes(page: Page) {
     /** The same notes begun in another tab. */
     begin: (body: string) =>
       apiPost(page, '/notes', {
+        id: crypto.randomUUID(),
         body,
         anchor: { type: 'meeting', id: meetingId, occurrenceId: startsLocal },
       }),
@@ -701,6 +712,46 @@ test('lines added above elsewhere leave the text here where it was on the screen
   await expect.poll(async () => Math.abs((await top()) - was)).toBeLessThanOrEqual(1)
 })
 
+test('lines added above elsewhere come in with a save’s answer, under words still being typed', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const lines = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}.`)
+  const { id } = await apiPost<{ id: string }>(page, '/notes', { body: lines.join('\n\n') })
+  await page.goto(`/notes/${id}`)
+  const field = page.getByRole('textbox', { name: 'Note', exact: true })
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeVisible()
+  const main = page.getByRole('main')
+  await main.evaluate((el) => el.scrollTo(0, el.scrollHeight / 2))
+  const line = page.locator('[data-markdown-editor] .cm-line').filter({ hasText: 'Line 70.' })
+  await line.click()
+  await page.keyboard.press('End')
+  // This tab does not read them: it hears of them by the answer to its own save.
+  const above = Array.from({ length: 5 }, (_, i) => `Added ${i + 1}.`)
+  await change(page, id, { body: [...above, ...lines].join('\n\n') })
+  const was = (await line.boundingBox())!.y
+  const tall = await main.evaluate((el) => el.scrollHeight)
+  const save = await heldSave(page, id)
+  await page.keyboard.type(' One')
+  await save.sent
+  await page.keyboard.type(' two')
+  save.answer()
+  // A letter at a time, before the lines are in, as they come and after.
+  const typed = ' three four five six seven eight nine ten.'
+  await page.keyboard.type(typed, { delay: 25 })
+  await expect.poll(() => main.evaluate((el) => el.scrollHeight)).toBeGreaterThan(tall + 50)
+  expect(Math.abs((await line.boundingBox())!.y - was)).toBeLessThanOrEqual(1)
+  const before = [...above, ...lines].join('\n\n')
+  lines[69] += ` One two${typed}`
+  await expect.poll(() => stored(page, id)).toBe([...above, ...lines].join('\n\n'))
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await expect(line).toHaveText(lines[69]!)
+  // Undo takes back what was typed here, and never what came in.
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => stored(page, id)).toBe(before)
+  await expect(field).toBeFocused()
+})
+
 test('a name changed elsewhere leaves the caret in its word', async ({ page }) => {
   await registerFreshUser(page)
   const { id, list } = await openAt(page, 'a note’s page', 'One')
@@ -729,9 +780,7 @@ test('two tabs begin one meeting’s notes: one note, with the words of both', a
   // Both have the box open before either has written.
   await page.keyboard.type('From one')
   await expect.poll(first.all).toEqual(['From one'])
-  const refused = other.waitForResponse((r) => r.request().method() === 'POST')
   await other.keyboard.type('From two')
-  expect((await refused).status()).toBe(409)
   await expect.poll(() => editorText(theirs)).toBe('From one\n\nFrom two')
   // Undo takes back the words of this tab, never those of the other.
   await other.keyboard.type(', and on')
@@ -787,5 +836,6 @@ test('a meeting’s words whose first save was lost join the note begun elsewher
     await page.clock.fastForward(16_000)
     expect(await all()).toEqual(['Theirs\n\nMine'])
   }).toPass()
-  expect(await editorText(field)).toBe('Theirs\n\nMine')
+  // Stored by the second try, the words are read after it.
+  await expect.poll(() => editorText(field)).toBe('Theirs\n\nMine')
 })

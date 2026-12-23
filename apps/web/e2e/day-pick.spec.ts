@@ -189,6 +189,9 @@ test('in a low window it opens beside its button: a double press plans nothing',
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Atlas')
   await makeTask(page, pid, 'Late 1', { dueAt: dueAgo(20) })
+  // No line that offers the wrap-up, which in the evening is over the rows: lower down there is
+  // room for the month above the button.
+  await page.request.patch('/api/v1/auth/me', { headers: WEB, data: { wrapUpAt: null } })
   await page.goto('/today')
   const other = page.getByRole('button', { name: 'Plan “Late 1” for another day' })
   const at = (await other.boundingBox())!

@@ -1,12 +1,12 @@
-import { NOTE_EXISTS, type NoteResponse } from '@ctws/contracts'
+import type { NoteResponse } from '@ctws/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMeeting } from '../../helpers/builders'
 import { setupWith, type Harness } from '../../helpers/harness'
 
 /**
- * A meeting occurrence and a day have one note each. A page that knows of none, and finds that
- * there is one, joins its words to it; one that is leaving will not be there to, so says so, and
- * the server adds them under it: once.
+ * A meeting occurrence and a day have one note each. A page that knows of none sends its words
+ * under an id of its own, until it is answered: they are put in the note there is, once, and
+ * nothing that others wrote there is taken away.
  */
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -20,11 +20,10 @@ const THEIRS = '7a2d3b63-69b5-4b64-8e3f-1c8d5a4b0f21'
 const THIRD = '8b3e4c74-70c6-4c75-9f40-2d9e6b5c1032'
 
 type Sent = { id?: string; body: string }
-type How = { leaving?: boolean; save?: string }
+type How = { save?: string }
 
-const headers = (ctx: Harness, { leaving, save }: How) => ({
+const headers = (ctx: Harness, { save }: How) => ({
   ...ctx.authed,
-  ...(leaving ? { 'x-ctws-leaving': '1' } : {}),
   ...(save ? { 'x-ctws-save': save } : {}),
 })
 
@@ -103,24 +102,14 @@ describe.each(PLACES)('a first write of $name that has a note', (place) => {
       expect(res.statusCode, res.body).toBe(200)
     }
     const join = async (body: string, id = MINE) => {
-      const res = await at.first({ id, body }, { leaving: true })
+      const res = await at.first({ id, body })
       expect(res.statusCode, res.body).toBe(200)
       return res
     }
     return { ctx, ...at, bodies, patch, join }
   }
 
-  it('is refused with that note, and writes nothing', async () => {
-    const { first, bodies } = await setup()
-    for (const body of ['Mine', '']) {
-      const res = await first({ id: MINE, body })
-      expect(res.statusCode, res.body).toBe(409)
-      expect(res.json()).toMatchObject({ type: NOTE_EXISTS, note: { body: 'Theirs' } })
-    }
-    expect(await bodies()).toEqual(['Theirs'])
-  })
-
-  it('from a page that leaves adds its words under, after a blank line', async () => {
+  it('adds its words under, after a blank line', async () => {
     const { join, bodies } = await setup('Theirs\n')
     const res = await join('Mine\nmore')
     const joined = 'Theirs\n\nMine\nmore'
@@ -128,25 +117,38 @@ describe.each(PLACES)('a first write of $name that has a note', (place) => {
     expect(await bodies()).toEqual([joined])
   })
 
-  it('adds them once, sent again as it was, saying it leaves or not', async () => {
-    const { join, first, patch, bodies } = await setup()
+  it('adds them once, sent again as it was', async () => {
+    const { join, patch, bodies } = await setup()
     await join('Mine')
     await join('Mine')
-    expect((await first({ id: MINE, body: 'Mine' })).statusCode).toBe(200)
     expect(await bodies()).toEqual(['Theirs\n\nMine'])
     // Not after others have written on, either.
     await patch('Theirs\n\nMine\n\nand on')
     await join('Mine')
     expect(await bodies()).toEqual(['Theirs\n\nMine\n\nand on'])
+    // Nor are theirs taken away by later ones.
+    await join('Mine and more')
+    expect(await bodies()).toEqual(['Theirs\n\nMine and more\n\nand on'])
   })
 
+  it('takes nothing of others from the note it made itself, sent again', async () => {
+    const { join, bodies, patch } = await setup()
+    await join('Mine')
+    await join('Theirs', THEIRS)
+    expect(await bodies()).toEqual(['Theirs\n\nMine'])
+    await join('Theirs, and on', THEIRS)
+    expect(await bodies()).toEqual(['Theirs, and on\n\nMine'])
+    await patch('Theirs, by another\n\nMine')
+    await join('Theirs, at last', THEIRS)
+    expect(await bodies()).toEqual(['Theirs, at last by another\n\nMine'])
+    await join('', THEIRS)
+    expect(await bodies()).toEqual([' by another\n\nMine'])
+  })
   it('takes later words of the same id in the place of those it added', async () => {
-    const { join, first, bodies } = await setup()
+    const { join, bodies } = await setup()
     await join('Mine')
     await join('Mine and more')
     expect(await bodies()).toEqual(['Theirs\n\nMine and more'])
-    expect((await first({ id: MINE, body: 'Mine, all of it' })).statusCode).toBe(200)
-    expect(await bodies()).toEqual(['Theirs\n\nMine, all of it'])
     await join('')
     expect(await bodies()).toEqual(['Theirs'])
   })
@@ -190,7 +192,7 @@ describe.each(PLACES)('a first write of $name that has a note', (place) => {
   it('writes nothing for one that its own later save has passed', async () => {
     const { first, bodies } = await setup()
     const save = (n: number) => `editor-two-0002:${n}`
-    await first({ id: MINE, body: 'Mine, later' }, { leaving: true, save: save(2) })
+    await first({ id: MINE, body: 'Mine, later' }, { save: save(2) })
     await first({ id: MINE, body: 'Mine' }, { save: save(1) })
     expect(await bodies()).toEqual(['Theirs\n\nMine, later'])
   })

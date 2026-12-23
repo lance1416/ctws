@@ -38,11 +38,11 @@ function Writer({ day, label, note }: { day: string; label: string; note: NoteRe
   const drafts = useNoteDrafts()
   const account = useMe().data?.id
   const [draft, state] = useNoteDraft(note, `day:${day}`, {
-    patch: ({ body = '' }, { first, ...how }) =>
+    patch: ({ body = '' }, { first, from, ...how }) =>
       written(qc, ['note'], async () => {
         const { queryKey } = dayNoteQuery(day)
         const was = qc.getQueryData(queryKey)
-        const saved = await putDayNote(day, { body, id: first }, { ...how, account })
+        const saved = await putDayNote(day, { body, id: first, from }, { ...how, account })
         // One asked for before this landed says what was, so an empty one read after it is news.
         await qc.cancelQueries({ queryKey })
         qc.setQueryData(queryKey, saved)

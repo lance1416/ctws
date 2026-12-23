@@ -25,6 +25,10 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
   const [finding, setFinding] = useState<number | null>(null)
   const find = () => setFinding((n) => (n ?? 0) + 1)
   const [writing, setWriting] = useState(false)
+  const fill = (full: boolean) => {
+    setWriting(full)
+    notes.fills(full)
+  }
   const choices = useNoteChoices()
   return (
     <section aria-labelledby="task-notes-head" className="border-t border-line pt-3">
@@ -48,7 +52,7 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
         )}
         <button
           type="button"
-          onClick={() => setWriting(true)}
+          onClick={() => fill(true)}
           aria-label="Full screen"
           title="Full screen"
           className={`${ICON_BUTTON} -mr-1.5`}
@@ -88,7 +92,7 @@ export function TaskNotes({ task, onLeave }: { task: TaskResponse; onLeave: () =
           source={notes.text}
           problem={saveFailedText(notes.state)}
           onChange={notes.change}
-          onClose={() => setWriting(false)}
+          onClose={() => fill(false)}
           field={(f) => <MarkdownField {...f} autoFocus className="min-h-[60vh]" />}
           choices={choices}
         />

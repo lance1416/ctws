@@ -17,6 +17,8 @@ export function useTaskNotes(task: TaskResponse): {
   state: DraftState
   change: (next: string) => void
   retry: () => void
+  /** Written over the whole window, or no longer. */
+  fills: (full: boolean) => void
 } {
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
@@ -36,6 +38,7 @@ export function useTaskNotes(task: TaskResponse): {
     state,
     change: (next) => drafts.write(draft, { body: next }),
     retry: () => drafts.flush(draft, { again: true }),
+    fills: (full) => drafts.fills(draft, full),
   }
 }
 

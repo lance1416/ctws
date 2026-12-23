@@ -1,10 +1,4 @@
-import {
-  api,
-  type MeResponse,
-  noteExistsProblem,
-  type NoteId,
-  type ObjectType,
-} from '@ctws/contracts'
+import { api, type MeResponse, type NoteId, type ObjectType } from '@ctws/contracts'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   createContext,
@@ -53,7 +47,9 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
     () =>
       new NoteDrafts({
         patch: (id, body, how) =>
-          written(qc, NOTES, () => call(api.notes.update, { params: { id }, body }, how)),
+          written(qc, NOTES, () =>
+            call(api.notes.update, { params: { id }, body: { ...body, from: how.from } }, how),
+          ),
         make: (create) =>
           written(qc, NOTES, create).catch((e: unknown) => {
             // Refused as another account's: this tab has not read the change yet, and does now.
@@ -64,8 +60,6 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
         isRefusal: (e) =>
           e instanceof OutdatedPageError || (e instanceof ApiError && !retryOnce(0, e)),
         isMissing: (e) => e instanceof ApiError && e.status === 404,
-        madeElsewhere: (e) =>
-          (e instanceof ApiError && noteExistsProblem.safeParse(e.problem).data?.note) || null,
         outlives,
         isOffline: () => navigator.onLine === false,
         // A refusal by the server did nothing. A gateway that gave up waiting, a line that dropped

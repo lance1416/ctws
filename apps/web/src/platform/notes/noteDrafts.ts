@@ -1,4 +1,12 @@
-import { documentText, idFrom, noteId, type NoteId, type NoteResponse } from '@ctws/contracts'
+import {
+  documentText,
+  idFrom,
+  noteId,
+  type NoteId,
+  type NoteResponse,
+  type WrittenFrom,
+} from '@ctws/contracts'
+import { carry, linesAt, textChange } from '@ctws/core'
 import { newEditor, newUuid } from '../http/saveEditor'
 
 /** What is written in a note: its title ('' for none) and its Markdown. */
@@ -13,16 +21,13 @@ type NoteChange = { title?: string | null; body?: string }
  */
 export type Send = {
   keepalive: boolean
-  /**
-   * The page may not be there for the answer: hidden, or going. Refused for a note made
-   * elsewhere, it could not join the two, so the server does.
-   */
-  leaving: boolean
   signal: AbortSignal
   account?: string | undefined
   save?: string | undefined
   /** Written by a name, with no note known to be there: the id its note is to have. */
   first?: NoteId | undefined
+  /** What its body was written from: others' words that it does not know of are to stay. */
+  from?: WrittenFrom | undefined
 }
 
 /** What is read of a thing whose text is written here: a note, or a task, whose notes are its body. */
@@ -62,14 +67,14 @@ export type DraftState = {
    */
   kept: NoteText | null
   /**
-   * The one request on its way, whether it outlives the page, and what those called back before
-   * it had: the server may have any of them.
+   * The one request on its way, its number, whether it outlives the page, and what those called
+   * back before it had: the server may have any of them.
    */
   sending: {
     text: NoteText
+    n: number
     had: NoteText[]
     keepalive: boolean
-    leaving: boolean
     callBack: () => void
   } | null
   /** Why the last save failed, until one lands. */
@@ -94,21 +99,23 @@ export type NoteDraft = {
   updatedAt: string
   /** What a refusal was the answer to: not sent again as it is. */
   refused: NoteText | null
-  /** The words of a save with no clear answer: read back, it had landed. */
-  tried: NoteText | null
-  /** The words of every such save since the last clear answer. */
-  doubtful: NoteText[]
+  /** The body as last read or answered, which what is written here was written from. */
+  known: string
+  /**
+   * The saves since with no clear answer: the server may have any. The last one sent again with
+   * the same words has the same number, and is not written over what came after it.
+   */
+  unclear: { text: NoteText; n: number }[]
   /** Its standing notice was closed. */
   dismissed: boolean
   /** Its text as read again, while it could not be taken: a request on its way, words unsaved. */
   read: Written | null
-  /**
-   * Its note as a refusal told of it, until it is saved to or read again: what the page has read is
-   * from before there was one, so reading none is no news.
-   */
-  told: Written | null
   /** An IME is composing in it: nothing is put in under its hands. */
   composing: boolean
+  /** The answer to the last save, others' words in it, that came under an IME: taken after it. */
+  met: Written | null
+  /** Written over the whole window, where why it is not saved is always in sight. */
+  full: boolean
   cancel: (() => void) | null
 }
 
@@ -120,8 +127,6 @@ type Io = {
   isRefusal: (error: unknown) => boolean
   /** Whether it was refused because there is no such note. */
   isMissing: (error: unknown) => boolean
-  /** The note its place got elsewhere, where a create was refused for it. */
-  madeElsewhere: (error: unknown) => Written | null
   isOffline: () => boolean
   /** Whether requests with these, sent now, would all be finished though the page is gone. */
   outlives: (changes: NoteChange[]) => boolean
@@ -171,33 +176,17 @@ export class TooLongError extends Error {}
 export const overBy = ({ text, kept }: DraftState): number =>
   kept && sameBody(text, kept) ? 0 : Math.max(0, text.body.length - NOTE_MOST)
 
-/** Without the line ends after the last words, and with one kind of them. */
-const lines = (body: string) => body.replace(/\r\n?/g, '\n').replace(/\n+$/, '')
+/** Whether the words of `sent` are whole lines of `text`: so they are as put in with others'. */
+const isIn = (text: NoteText, sent: NoteText) =>
+  linesAt(text.body, sent.body) >= 0 &&
+  (sent.title.trim() === '' || text.title.trim() === sent.title.trim())
 
-/**
- * Two notes begun for one place, as one: theirs, a blank line, then the words written here, unless
- * theirs ends with those already. The server does the same for a page that has gone.
- */
-function joined(theirs: NoteText, mine: NoteText): NoteText {
-  const title = theirs.title.trim() ? theirs.title : mine.title
-  const [body, words] = [lines(theirs.body), lines(mine.body)]
-  if (words.trim() === '' || body === words || body.endsWith(`\n${words}`))
-    return { title, body: theirs.body }
-  if (theirs.body.trim() === '') return { title, body: mine.body }
-  return { title, body: `${theirs.body.replace(/[\r\n]+$/, '')}\n\n${mine.body}` }
-}
-
-/**
- * Where the server added `sent` under a note made elsewhere, which is `theirs` now: what is
- * written here since, `now`, goes where `sent` went.
- */
+/** What was written here from `sent` to `now`, written in `theirs`. */
 function carried(theirs: NoteText, sent: NoteText, now: NoteText): NoteText {
-  const title = theirs.title.trim() ? theirs.title : now.title
-  if (sameBody(now, sent)) return { title, body: theirs.body }
-  const [body, was] = [lines(theirs.body), lines(sent.body)]
-  if (was === '' || !body.endsWith(was)) return joined(theirs, now)
-  const before = body.slice(0, -was.length)
-  return { title, body: lines(now.body) === '' ? lines(before) : before + now.body }
+  const isNamed = now.title.trim() !== sent.title.trim()
+  const isTheirs = theirs.title.trim() !== sent.title.trim()
+  const title = isNamed || !isTheirs ? now.title : theirs.title
+  return { title, body: carry(theirs.body, sent.body, now.body) }
 }
 
 /** What to send so the server, which has one of `has`, has `text`. */
@@ -208,6 +197,15 @@ function changeTo(text: NoteText, ...has: NoteText[]): NoteChange {
     ...(has.some((h) => !sameBody(h, text)) ? { body: text.body } : {}),
   }
 }
+
+/** The most saves with no clear answer that are told of: with the text last read, 20. */
+const MOST_UNCLEAR = 19
+
+/** Each text the server may have now, as the change from it to what is written here. */
+const writtenFrom = ({ known, unclear, state: { text } }: NoteDraft): WrittenFrom => [
+  { save: null, ...textChange(known, text.body) },
+  ...unclear.map((u) => ({ save: u.n, ...textChange(u.text.body, text.body) })),
+]
 
 /** What an editor says of its note's saving: nothing while it has failed, which is said apart. */
 export function savingWords(s: DraftState): '' | 'Saving…' | 'Saved' {
@@ -277,12 +275,13 @@ export class NoteDrafts {
       gone: false,
       updatedAt: from?.updatedAt ?? '',
       refused: null,
-      tried: null,
-      doubtful: [],
+      known: kept?.body ?? '',
+      unclear: [],
       dismissed: false,
       read: null,
-      told: null,
       composing: false,
+      met: null,
+      full: false,
       cancel: null,
     }
   }
@@ -314,6 +313,7 @@ export class NoteDrafts {
     d.open = false
     d.dismissed = false
     d.composing = false
+    d.full = false
     this.flush(d)
     this.#tell()
   }
@@ -342,17 +342,20 @@ export class NoteDrafts {
       if (!d.read || d.read.updatedAt <= note.updatedAt) d.read = note
     }
     if (sending || d.composing) return wait()
-    if (note !== d.told) d.told = null
     const theirs = { title: note.title ?? '', body: note.body }
-    // A save with no clear answer had landed: what is written since, blank too, is a change to it.
-    if ((d.tried && same(d.tried, theirs)) || (id === null && note.id === d.newId))
-      return this.#goOn(d, note, theirs, d.state.text)
-    if (id === null && isUnsaved(d.state)) {
-      // The words of one of those may have been added under theirs: what is written since goes there.
-      const sent =
-        d.doubtful.findLast((t) => lines(theirs.body).endsWith(`\n${lines(t.body)}`)) ?? BLANK
-      return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
-    }
+    // The save with no clear answer had landed: what is written since, blank too, is a change to
+    // it. A first write has when its words are there with others', and none of those before it had
+    // them. Else there is no knowing here: it is sent again, and the server knows.
+    const sent = d.unclear.at(-1)?.text
+    const hasLanded =
+      sent &&
+      (same(sent, theirs) ||
+        (id === null &&
+          isIn(theirs, sent) &&
+          !d.unclear.slice(0, -1).some((u) => isIn(u.text, sent))))
+    if (hasLanded) return this.#goOn(d, note, theirs, carried(theirs, sent, d.state.text))
+    // Until a first write is answered, the server alone knows what of the note is from here.
+    if (id === null && (d.state.kept || isUnsaved(d.state))) return wait()
     const kept = d.state.kept ?? BLANK
     const text = { ...d.state.text }
     const now = { ...kept }
@@ -370,8 +373,8 @@ export class NoteDrafts {
 
   /** It is this note, as the server has it: `text` is saved to it, if it differs. */
   #goOn(d: NoteDraft, note: Written, kept: NoteText, text: NoteText): void {
-    d.tried = null
-    d.doubtful = []
+    d.unclear = []
+    d.met = null
     d.updatedAt = note.updatedAt
     this.#set(d, { id: note.id, kept, error: null })
     this.write(d, text)
@@ -380,7 +383,14 @@ export class NoteDrafts {
   /** An IME composes in it, or is done: what came from elsewhere meanwhile is taken then. */
   composes(d: NoteDraft, composing: boolean): void {
     d.composing = composing
-    if (!composing && !d.state.sending) this.#takeMissed(d)
+    if (composing || d.state.sending) return
+    const { met } = d
+    const sent = d.unclear.at(-1)?.text
+    if (met && sent) {
+      const theirs = { title: met.title ?? '', body: met.body }
+      this.#goOn(d, met, theirs, carried(theirs, sent, d.state.text))
+    }
+    this.#takeMissed(d)
   }
 
   /**
@@ -391,7 +401,7 @@ export class NoteDrafts {
    */
   goneElsewhere(d: NoteDraft): void {
     const { kept, sending } = d.state
-    if (d.gone || sending || d.composing || d.told || !kept) return
+    if (d.gone || sending || d.composing || !kept) return
     if (kept.body === UNKNOWN || kept.title === UNKNOWN) return
     const stays = isUnsaved(d.state)
     d.updatedAt = ''
@@ -425,7 +435,7 @@ export class NoteDrafts {
     if (!isUnsaved(d.state)) return this.#settle(d)
     if (overBy(d.state) > 0) return this.#set(d, { error: new TooLongError() })
     if (this.#isRefused(d) && !how.again) return this.#tell()
-    void this.#send(d, { quiet: how.quiet === true, leaving: how.keepalive === true })
+    void this.#send(d, { quiet: how.quiet === true, keepalive: how.keepalive === true })
   }
 
   #isRefused(d: NoteDraft): boolean {
@@ -437,24 +447,32 @@ export class NoteDrafts {
     d: NoteDraft,
     {
       quiet,
-      leaving = false,
+      keepalive: outlives = false,
       also = [],
-    }: { quiet?: boolean; leaving?: boolean; also?: NoteText[] },
+    }: { quiet?: boolean; keepalive?: boolean; also?: NoteText[] },
   ): Promise<void> {
     const { text, id, kept } = d.state
     // One that makes the note outlives the page: nothing else has its words.
-    const keepalive = leaving || !d.open || id === null
+    const keepalive = outlives || !d.open || id === null
     const abort = new AbortController()
-    const sending = { text, had: also, keepalive, leaving, callBack: () => abort.abort() }
-    const how = { keepalive, leaving, signal: abort.signal, save: `${d.editor}:${++d.saves}` }
+    const last = d.unclear.at(-1)
+    const n = last && same(last.text, text) ? last.n : ++d.saves
+    const sending = { text, n, had: also, keepalive, callBack: () => abort.abort() }
     this.#drafts.add(d)
     d.dismissed = false
+    d.met = null
     this.#set(d, { sending, ...(quiet ? {} : { error: null }) })
     const offline = this.#io.isOffline()
     const { host } = d
     const change = changeTo(text, kept ?? BLANK, ...also)
     // A first write says all its words, whatever was sent before it.
     if (id === null) change.body = text.body
+    const how = {
+      keepalive,
+      signal: abort.signal,
+      save: `${d.editor}:${n}`,
+      ...(id === null || change.body === undefined ? {} : { from: writtenFrom(d) }),
+    }
     let note: Written | null
     try {
       const first = { id: d.newId, title: text.title.trim() || null, body: text.body }
@@ -464,30 +482,21 @@ export class NoteDrafts {
         note =
           id !== null && kept
             ? await this.#io.patch(id, change, how)
-            : kept && isBlank(text)
-              ? // It may have been made, and is blank since: emptied there, but never made blank.
-                await this.#io.patch(d.newId, change, how).catch((error: unknown) => {
-                  if (this.#io.isMissing(error)) return null
+            : // Another tab may have changed the session: one already made is not the other
+              // account's to change, but this would be made in it.
+              await this.#io
+                .make(() => host.create(first, { ...how, account: this.#account ?? undefined }))
+                .catch((error: unknown) => {
+                  // It may have been made, and is blank since: it was not.
+                  if (isBlank(text) && this.#io.isMissing(error)) return null
                   throw error
                 })
-              : // Another tab may have changed the session: one already made is not the other
-                // account's to change, but this would be made in it.
-                await this.#io.make(() =>
-                  host.create(first, { ...how, account: this.#account ?? undefined }),
-                )
     } catch (error) {
       if (d.gone || d.state.sending !== sending) return
-      const there = this.#io.madeElsewhere(error)
-      if (there) {
-        d.told = there
-        this.#set(d, { sending: null, error: null })
-        this.reread(d, there)
-        return this.#takeMissed(d)
-      }
       const refused = this.#io.isRefusal(error)
       d.refused = refused ? text : null
       const landed = this.#io.mayHaveLanded(error, offline)
-      if (landed) d.doubtful.push((d.tried = text))
+      if (landed) this.#doubt(d, text, n)
       if (!refused)
         d.cancel ??= this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
       this.#set(d, {
@@ -503,12 +512,18 @@ export class NoteDrafts {
     }
     // Called back, another took its place: that one's answer counts.
     if (d.gone || d.state.sending !== sending) return
+    const theirs = note && { title: note.title ?? '', body: note.body }
     d.refused = null
-    d.tried = null
-    d.doubtful = []
-    d.told = null
-    if (note === null) {
-      if ('patch' in host) this.#another(d)
+    if (theirs && d.composing && !same(theirs, text)) {
+      // Others' words are not put in under an IME: they are when it is done.
+      this.#doubt(d, text, n)
+      d.met = note
+      this.#set(d, { sending: null, error: null, kept: doubted(kept ?? BLANK, change) })
+      return
+    }
+    d.unclear = []
+    if (note === null || theirs === null) {
+      this.#another(d)
       this.#set(d, { id: null, kept: null, sending: null, error: null })
       this.#takeMissed(d)
       // Blank still, it is done with; words typed since follow.
@@ -518,15 +533,9 @@ export class NoteDrafts {
     d.updatedAt = note.updatedAt
     this.#answers.set(note.id, note)
     d.host.saved(note)
-    // A first write answered with other words was added under a note made elsewhere.
-    const theirs = { title: note.title ?? '', body: note.body }
-    const has =
-      id === null && !sameBody(theirs, text)
-        ? { kept: theirs, text: carried(theirs, text, d.state.text) }
-        : { kept: text }
-    this.#set(d, { id: note.id, ...has, sending: null, error: null })
-    // The answer has the name too, if it was given before this landed.
-    this.reread(d, note)
+    // Answered with other words too, it was put in with them, or had been before they were written.
+    const now = carried(theirs, text, d.state.text)
+    this.#set(d, { id: note.id, kept: theirs, text: now, sending: null, error: null })
     this.#takeMissed(d)
     // Still being typed, it waits for the pause; else the latest text follows at once.
     if (!d.cancel) this.flush(d)
@@ -535,7 +544,8 @@ export class NoteDrafts {
   /**
    * A note that is not saved, that no editor shows and that will not be sent again by itself: it
    * is said until it is saved, tried again or dismissed. One that is too long is said while it is
-   * written too: its editor's own words are at an end of the text, which may be far off.
+   * written too, but over the whole window: its editor's own words are at an end of the text, which
+   * may be far off.
    */
   standing(): NoteDraft | null {
     if (this.#paused) return null
@@ -544,11 +554,17 @@ export class NoteDrafts {
         !d.dismissed &&
         d.state.error &&
         (d.open
-          ? d.state.error instanceof TooLongError && overBy(d.state) > 0
+          ? !d.full && d.state.error instanceof TooLongError && overBy(d.state) > 0
           : !d.state.sending && !d.cancel)
       )
         return d
     return null
+  }
+
+  /** Written over the whole window, or no longer. */
+  fills(d: NoteDraft, full: boolean): void {
+    d.full = full
+    this.#tell()
   }
 
   dismiss(d: NoteDraft): void {
@@ -584,17 +600,17 @@ export class NoteDrafts {
       const { text, id, kept, sending } = d.state
       if (!sending) rest.push(d)
       else if (!this.#paused) {
-        // A first write that does not say the page is leaving may be refused, with nobody there.
-        const unsaid = id === null && !sending.leaving
-        if (sending.keepalive && !unsaid && same(sending.text, text)) continue
+        if (sending.keepalive && same(sending.text, text)) continue
         const had = [sending.text, ...sending.had]
         // A first write says all it has, whatever was sent before it.
         const made = id !== null && ('patch' in d.host || kept)
         const change = made ? changeTo(text, kept ?? BLANK, ...had) : text
-        if (overBy(d.state) > 0 || !this.#io.outlives([...latest, change])) continue
-        latest.push(change)
+        const whole = made ? { ...change, from: writtenFrom(d) } : change
+        if (overBy(d.state) > 0 || !this.#io.outlives([...latest, whole])) continue
+        latest.push(whole)
         sending.callBack()
-        void this.#send(d, { leaving: true, also: had })
+        this.#doubt(d, sending.text, sending.n)
+        void this.#send(d, { keepalive: true, also: had })
       }
     }
     // After those, whose older words were given up for them.
@@ -698,7 +714,13 @@ export class NoteDrafts {
     this.#set(d, { sending: null })
   }
 
+  /** The server may have it: no answer said so, or that it does not. */
+  #doubt(d: NoteDraft, text: NoteText, n: number): void {
+    d.unclear = [...d.unclear.filter((u) => u.n !== n), { text, n }].slice(-MOST_UNCLEAR)
+  }
+
   #set(d: NoteDraft, next: Partial<DraftState>): void {
+    if (next.kept !== undefined && next.kept?.body !== UNKNOWN) d.known = next.kept?.body ?? ''
     d.state = { ...d.state, ...next }
     this.#tell()
   }
