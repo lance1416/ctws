@@ -9,6 +9,7 @@ import {
   RepeatIcon,
   StopRepeatIcon,
 } from '../../../platform/ui/icons'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { RemindItem } from '../../../shell/reminders'
 
@@ -38,7 +39,7 @@ export function TaskMore({
         <MoreIcon size={16} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+        <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
           <RemindItem thing={{ type: 'task', id: task.id, title: task.title }} />
           {task.repeat && (
             <>
@@ -69,7 +70,7 @@ export function TaskMore({
             <RemoveIcon size={14} aria-hidden="true" />
             Delete…
           </DropdownMenu.Item>
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

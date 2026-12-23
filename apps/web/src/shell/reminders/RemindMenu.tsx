@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { weekdayDay, monthDay } from '../../platform/time/dates'
 import { ICON_BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { CloseIcon, MoreIcon, PLACE_ICON, RemindIcon } from '../../platform/ui/icons'
+import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { useAccountToday } from '../auth'
 import type { Subject } from '../layout/subject'
@@ -34,9 +35,9 @@ export function RemindMore({ thing, className = '' }: { thing: Subject; classNam
         <MoreIcon size={16} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+        <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
           <RemindItem thing={thing} />
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )
@@ -73,7 +74,7 @@ function Chip({
         Reminder on {monthDay(r.onDay)}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={4} className={`${MENU_SURFACE} w-64`}>
+        <MenuContent align="start" sideOffset={4} className={`${MENU_SURFACE} w-64`}>
           <DropdownMenu.Label className="flex flex-col gap-0.5 border-b border-line px-2 pt-1.5 pb-2.5 mb-1">
             <span className="text-ui font-medium text-ink">{weekdayDay(r.onDay, today)}</span>
             {r.why && <span className="text-meta text-muted">{r.why}</span>}
@@ -86,7 +87,7 @@ function Chip({
             <CloseIcon size={14} aria-hidden="true" className="text-muted" />
             Remove reminder
           </DropdownMenu.Item>
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

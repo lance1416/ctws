@@ -5,6 +5,7 @@ import { type ReactNode, useRef, useState } from 'react'
 import { problemText } from '../../../platform/http/api'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { CollapseIcon, MoreIcon, NewIcon } from '../../../platform/ui/icons'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { useFolderActions } from '../hooks/useFolderActions'
 import { MARKDOWN_ACCEPT } from '../hooks/useImportNotes'
@@ -125,7 +126,7 @@ export function FolderRow({
               <MoreIcon size={14} aria-hidden="true" />
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+              <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
                 <DropdownMenu.Item onSelect={onNewNote} className={MENU_ITEM}>
                   New note
                   <span className="ml-auto pl-4 text-meta text-muted">N N</span>
@@ -148,7 +149,7 @@ export function FolderRow({
                 >
                   Delete…
                 </DropdownMenu.Item>
-              </DropdownMenu.Content>
+              </MenuContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
           <span

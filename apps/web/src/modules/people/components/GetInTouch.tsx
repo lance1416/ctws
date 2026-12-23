@@ -7,6 +7,7 @@ import { Avatar } from '../../../platform/ui/Avatar'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { GATED, ICON_BUTTON, SWIPE } from '../../../platform/ui/buttonStyles'
 import { KeepInTouchIcon, KIND_ICON, MoreIcon, PLACE_ICON } from '../../../platform/ui/icons'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { usePhone } from '../../../platform/ui/phone'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
@@ -274,7 +275,7 @@ function PhoneRow({ person, today }: RowOf) {
               <MoreIcon size={16} aria-hidden="true" />
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+              <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
                 <DropdownMenu.Item
                   onSelect={pick}
                   disabled={!save.online}
@@ -290,7 +291,7 @@ function PhoneRow({ person, today }: RowOf) {
                     Log a message
                   </DropdownMenu.Item>
                 )}
-              </DropdownMenu.Content>
+              </MenuContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </div>

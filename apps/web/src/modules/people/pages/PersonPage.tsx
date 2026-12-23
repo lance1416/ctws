@@ -43,7 +43,8 @@ import { ReminderChip, RemindMore } from '../../../shell/reminders'
 /** A birthday this near shows on the head, as the overview's block counts near. */
 const SOON_DAYS = 30
 
-const TAG = 'inline-flex h-5.5 items-center gap-1 rounded-control px-2 text-meta font-medium'
+const TAG =
+  'inline-flex h-5.5 max-w-full min-w-0 items-center gap-1 rounded-control px-2 text-meta font-medium whitespace-nowrap'
 
 /** "Mar 2026", from a role's `YYYY-MM`. */
 const monthYear = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`
@@ -105,15 +106,15 @@ function DeskPerson({ person }: { person: PersonResponse }) {
   const rest = full % across === 0 ? 1 : across - (full % across) + 1
   const profiled = hasProfile(person)
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container/person flex flex-col gap-4">
       <PersonHead person={person} />
       {!profiled && <KeepInTouchBar person={person} />}
-      {/* The widths are ranges that do not overlap: which of two overlapping ones wins is the
-          stylesheet's order, not the screen's. */}
+      {/* By the page's own width, which a panel open beside it takes from: under 640 the profile is
+          over the blocks. */}
       <div
         className={`grid items-start gap-4 ${
           profiled
-            ? 'lg:max-[1799px]:grid-cols-[20rem_minmax(0,1fr)] min-[1800px]:max-[2199px]:grid-cols-[24rem_minmax(0,1fr)] min-[2200px]:grid-cols-[28rem_minmax(0,1fr)]'
+            ? '@min-[640px]/person:grid-cols-[17.5rem_minmax(0,1fr)] @min-[720px]/person:grid-cols-[20rem_minmax(0,1fr)] @min-[1456px]/person:grid-cols-[24rem_minmax(0,1fr)] @min-[1856px]/person:grid-cols-[28rem_minmax(0,1fr)]'
             : ''
         }`}
       >
@@ -165,26 +166,30 @@ function PersonHead({ person }: { person: PersonResponse }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <PersonPhoto person={person} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      {/* With no room for them beside the name, the actions go under it together. */}
+      <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
         <h1 tabIndex={-1} title={person.name} className="truncate text-title focus:outline-none">
           {person.name}
         </h1>
         <div className="flex flex-wrap items-center gap-1.5 text-ui text-muted">
           {now.map((r) => (
-            <span key={r.organisationId} className="inline-flex items-center gap-1.5">
+            <span
+              key={r.organisationId}
+              className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1"
+            >
               {r.title && <span>{r.title}</span>}
               <Link
                 to={orgTo(r.organisationId)}
                 className={`${TAG} bg-organisation-bg text-organisation-t hover:underline max-lg:tap`}
               >
                 <KIND_ICON.organisation size={12} aria-hidden="true" />
-                {r.organisationName}
+                <span className="truncate">{r.organisationName}</span>
               </Link>
             </span>
           ))}
           {theirs.map((c) => (
             <span key={c.id} className={`${TAG} bg-hover text-muted`}>
-              {c.name}
+              <span className="truncate">{c.name}</span>
             </span>
           ))}
           {soon && (
@@ -197,26 +202,28 @@ function PersonHead({ person }: { person: PersonResponse }) {
           <ReminderChip thing={{ type: 'person', id: person.id, title: person.name }} />
         </div>
       </div>
-      {projects.length > 0 && (
-        <span className="flex items-center gap-1 text-meta text-muted">
-          In
-          {/* The one that moved last first; the rest are "+N". */}
-          {projects.slice(0, SHOWN_PROJECTS).map((p) => (
-            <Link key={p.id} to={`/projects/${p.id}`} title={p.name}>
-              <ProjectSquare project={p} />
-            </Link>
-          ))}
-          {projects.length > SHOWN_PROJECTS && (
-            <MoreProjects person={person} more={projects.length - SHOWN_PROJECTS} />
-          )}
-        </span>
-      )}
-      <LogWith />
-      <Link to={`/people/${person.id}/edit`} className={BUTTON.secondary}>
-        <EditIcon size={16} aria-hidden="true" />
-        Edit
-      </Link>
-      <RemindMore thing={{ type: 'person', id: person.id, title: person.name }} />
+      <div className="flex items-center gap-x-4">
+        {projects.length > 0 && (
+          <span className="flex items-center gap-1 text-meta text-muted">
+            In
+            {/* The one that moved last first; the rest are "+N". */}
+            {projects.slice(0, SHOWN_PROJECTS).map((p) => (
+              <Link key={p.id} to={`/projects/${p.id}`} title={p.name}>
+                <ProjectSquare project={p} />
+              </Link>
+            ))}
+            {projects.length > SHOWN_PROJECTS && (
+              <MoreProjects person={person} more={projects.length - SHOWN_PROJECTS} />
+            )}
+          </span>
+        )}
+        <LogWith />
+        <Link to={`/people/${person.id}/edit`} className={BUTTON.secondary}>
+          <EditIcon size={16} aria-hidden="true" />
+          Edit
+        </Link>
+        <RemindMore thing={{ type: 'person', id: person.id, title: person.name }} />
+      </div>
     </div>
   )
 }

@@ -17,6 +17,7 @@ import {
   PlaceIcon,
   WrapUpIcon,
 } from '../../platform/ui/icons'
+import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { usePhone } from '../../platform/ui/phone'
 import { Segmented } from '../../platform/ui/Segmented'
@@ -281,7 +282,7 @@ function RemindMeRow() {
               <ExpandIcon size={14} aria-hidden="true" className="text-muted" />
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content align="start" sideOffset={4} className={MENU_SURFACE}>
+              <MenuContent align="start" sideOffset={4} className={MENU_SURFACE}>
                 <DropdownMenu.RadioGroup
                   value={at}
                   onValueChange={(next) => setAt(next, markSaved)}
@@ -303,7 +304,7 @@ function RemindMeRow() {
                     </DropdownMenu.RadioItem>
                   ))}
                 </DropdownMenu.RadioGroup>
-              </DropdownMenu.Content>
+              </MenuContent>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         )}

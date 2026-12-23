@@ -17,6 +17,7 @@ import {
   RepeatIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useKindBlocks } from '../../../shell/links'
@@ -204,14 +205,14 @@ function More({ meeting: m }: { meeting: MeetingOccurrence }) {
           <MoreIcon size={16} aria-hidden="true" />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+          <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
             <RemindItem thing={{ type: 'meeting', id: m.meetingId, title: m.title }} />
             {m.rrule && (
               <DropdownMenu.Item onSelect={() => cancel.mutate()} className={MENU_ITEM}>
                 Cancel this one
               </DropdownMenu.Item>
             )}
-          </DropdownMenu.Content>
+          </MenuContent>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {cancel.isError && (

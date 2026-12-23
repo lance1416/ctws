@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { boxed } from '../../platform/ui/formStyles'
 import { ExpandIcon } from '../../platform/ui/icons'
 import { MenuTick } from '../../platform/ui/MenuTick'
+import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 
 /** How far back the list goes; an earlier year is typed. */
@@ -97,7 +98,7 @@ export function YearBox({
           <ExpandIcon size={12} aria-hidden="true" />
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+          <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
             <DropdownMenu.RadioGroup value={String(year)}>
               {Array.from({ length: LISTED + 1 }, (_, i) => thisYear - i).map((y) => (
                 <DropdownMenu.RadioItem
@@ -119,7 +120,7 @@ export function YearBox({
                 </DropdownMenu.RadioItem>
               ))}
             </DropdownMenu.RadioGroup>
-          </DropdownMenu.Content>
+          </MenuContent>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
     </span>

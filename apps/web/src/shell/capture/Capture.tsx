@@ -22,6 +22,7 @@ import {
   RepeatIcon,
 } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
+import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import type { CaptureTarget } from '../contract'
 import { KIND_TEXT } from '../../platform/ui/kinds'
@@ -422,7 +423,7 @@ export function Capture() {
                   <ExpandIcon size={12} aria-hidden="true" />
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Portal>
-                  <DropdownMenu.Content align="start" sideOffset={6} className={MENU_SURFACE}>
+                  <MenuContent align="start" sideOffset={6} className={MENU_SURFACE}>
                     <DropdownMenu.Item onSelect={() => pickPlace(null)} className={MENU_ITEM}>
                       {kind === 'task' ? (
                         <InboxIcon size={14} aria-hidden="true" className="text-project" />
@@ -443,7 +444,7 @@ export function Capture() {
                           <span className="truncate">{p.name}</span>
                         </DropdownMenu.Item>
                       ))}
-                  </DropdownMenu.Content>
+                  </MenuContent>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
               {picking || (handDay && date) ? (

@@ -129,7 +129,7 @@ export function LastInTouch({ personId }: { personId: PersonId }) {
   const last = useQuery(personTouchQuery(personId)).data?.lastInTouch
   if (!last) return null
   return (
-    <span className="inline-flex h-5.5 items-center gap-1 rounded-control bg-hover px-2 text-meta font-medium text-muted">
+    <span className="inline-flex h-5.5 items-center gap-1 rounded-control bg-hover px-2 text-meta font-medium whitespace-nowrap text-muted">
       <InTouchIcon size={12} aria-hidden="true" />
       Last in touch {shortDay(last, today)}
     </span>

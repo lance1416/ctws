@@ -4,6 +4,7 @@ import { Fragment } from 'react'
 import { useSaveGate } from '../../../platform/http/online'
 import { GATED } from '../../../platform/ui/buttonStyles'
 import { DoneIcon, ExpandIcon } from '../../../platform/ui/icons'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { rhythmChoices } from '../logic/rhythm'
 
@@ -52,7 +53,7 @@ export function RhythmPick({
         <ExpandIcon size={12} aria-hidden="true" className="shrink-0 text-muted" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={4} className={MENU_SURFACE}>
+        <MenuContent align="start" sideOffset={4} className={MENU_SURFACE}>
           <DropdownMenu.RadioGroup value={value ?? FOLLOW}>
             {choices.map((c) => (
               <Fragment key={c.value ?? FOLLOW}>
@@ -74,7 +75,7 @@ export function RhythmPick({
               </Fragment>
             ))}
           </DropdownMenu.RadioGroup>
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

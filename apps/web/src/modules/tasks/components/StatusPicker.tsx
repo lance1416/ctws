@@ -2,6 +2,7 @@ import { TASK_STATUSES, type TaskStatus } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ExpandIcon } from '../../../platform/ui/icons'
 import { MenuTick } from '../../../platform/ui/MenuTick'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
 
@@ -53,7 +54,7 @@ export function StatusPicker({
         <ExpandIcon size={12} aria-hidden="true" className="shrink-0 text-muted" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
+        <MenuContent
           align="start"
           sideOffset={4}
           className={MENU_SURFACE}
@@ -76,7 +77,7 @@ export function StatusPicker({
               {s === status && <MenuTick />}
             </DropdownMenu.Item>
           ))}
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

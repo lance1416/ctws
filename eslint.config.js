@@ -328,8 +328,14 @@ function classNameRules() {
     // heights: a menu and its rows take the shared look.
     {
       selector:
-        "JSXOpeningElement[name.object.name='DropdownMenu'][name.property.name='Content']:not(:has(JSXAttribute[name.name='className'] Identifier[name='MENU_SURFACE']))",
+        "JSXOpeningElement[name.name='MenuContent']:not(:has(JSXAttribute[name.name='className'] Identifier[name='MENU_SURFACE']))",
       message: 'A menu takes MENU_SURFACE, which carries its layer.',
+    },
+    // Radix's own gives the focus back late, from whatever has taken it since.
+    {
+      selector:
+        "JSXOpeningElement[name.object.name='DropdownMenu'][name.property.name='Content']:not(:has(JSXSpreadAttribute))",
+      message: 'A menu is a MenuContent, which leaves the focus where it was taken.',
     },
     {
       selector:

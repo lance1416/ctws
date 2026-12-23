@@ -10,6 +10,7 @@ import { problemText } from '../../../platform/http/api'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { KIND_ICON, MoreIcon, WrapUpIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
 import { useAccountToday } from '../../../shell/auth'
 import { useDestroy } from '../../../shell/detail'
@@ -110,7 +111,7 @@ export function NoteRow({
             <MoreIcon size={14} aria-hidden="true" />
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+            <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
               <DropdownMenu.Item onSelect={() => setRenaming(true)} className={MENU_ITEM}>
                 Rename
               </DropdownMenu.Item>
@@ -147,7 +148,7 @@ export function NoteRow({
               >
                 Delete…
               </DropdownMenu.Item>
-            </DropdownMenu.Content>
+            </MenuContent>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </div>

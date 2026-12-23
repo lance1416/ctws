@@ -4,6 +4,7 @@ import { boxed } from '../../../platform/ui/formStyles'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { CloseIcon, NewIcon, REACH_ICON } from '../../../platform/ui/icons'
 import { MenuTick } from '../../../platform/ui/MenuTick'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { byKind, channelPlaceholder, KIND_CHOICES, KIND_LABEL } from '../logic/channels'
 import { usePhone } from '../hooks/usePhone'
@@ -200,7 +201,7 @@ function KindButton({
         <Icon size={14} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={4} className={MENU_SURFACE}>
+        <MenuContent align="start" sideOffset={4} className={MENU_SURFACE}>
           {KIND_CHOICES.map((choice) => {
             const ChoiceIcon = REACH_ICON[choice.value]
             return (
@@ -217,7 +218,7 @@ function KindButton({
               </DropdownMenu.Item>
             )
           })}
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

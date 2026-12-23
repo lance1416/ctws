@@ -363,6 +363,50 @@ test('a row pressed stays where it is as the person opens beside, with how often
   await expect(row(page, 'Tom Okafor')).toHaveCount(0)
 })
 
+test('near the end of the page too, a row pressed stays where it is, and the page ends where it did', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await registerFreshUser(page)
+  await seven(page)
+  const pid = (await apiPost(page, '/projects', { name: 'Atlas' })).id
+  for (let i = 1; i <= 3; i++)
+    await apiPost(page, '/tasks', { projectId: pid, title: `T${i}`, scheduledOn: '2026-10-22' })
+  await page.reload()
+  const main = page.getByRole('main')
+  const length = () => main.evaluate((el) => el.scrollHeight)
+  const grace = row(page, 'Grace Wood').getByRole('link')
+  await expect(grace).toBeVisible()
+  const alone = await length()
+  await grace.scrollIntoViewIfNeeded()
+  const before = (await grace.boundingBox())!
+  await grace.click()
+  const beside = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(beside.getByText('Last in touch Oct 6')).toBeVisible()
+  await expect(page.locator('[data-today-columns="2"]')).toBeVisible()
+  const still = () =>
+    expect
+      .poll(async () => Math.abs((await grace.boundingBox())!.y - before.y))
+      .toBeLessThanOrEqual(1)
+  await still()
+  // The next press moves nothing either, and another row's page opens as still.
+  await beside.getByRole('heading').first().click()
+  await still()
+  const nina = row(page, 'Nina Roth').getByRole('link')
+  const at = (await nina.boundingBox())!
+  await nina.click()
+  await expect(beside.getByText('Last in touch Sep 10')).toBeVisible()
+  await expect
+    .poll(async () => Math.abs((await nina.boundingBox())!.y - at.y))
+    .toBeLessThanOrEqual(1)
+
+  // Closed, the page is as long as it was; so is the next page.
+  await page.keyboard.press('Escape')
+  await expect(beside).toHaveCount(0)
+  await expect.poll(length).toBe(alone)
+  expect(await main.evaluate((el) => el.style.paddingBottom)).toBe('')
+})
+
 test('a day picked in Later puts the focus on the next row, and at the end on the head', async ({
   page,
 }) => {

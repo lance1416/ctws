@@ -110,14 +110,14 @@ export function BlockHead({
       <span className="flex min-w-0 items-center gap-2 max-lg:flex-wrap max-lg:gap-y-0">
         <Heading
           tabIndex={-1}
-          className="shrink-0 text-head whitespace-nowrap text-ink focus:outline-none"
+          className="max-w-full shrink-0 truncate text-head text-ink focus:outline-none"
         >
           {title}
         </Heading>
         {aside}
       </span>
       {count !== undefined && (
-        <span data-count className="text-meta text-muted tabular-nums">
+        <span data-count className="shrink-0 text-meta text-muted tabular-nums">
           {count}
         </span>
       )}

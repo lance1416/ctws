@@ -9,6 +9,7 @@ import { shortDay, weekdayOf } from '../../../platform/time/dates'
 import { Block } from '../../../platform/ui/Block'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { BUTTON, ICON_BUTTON } from '../../../platform/ui/buttonStyles'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { area } from '../../../platform/ui/formStyles'
 import { CollapseIcon, ExpandIcon, MoreIcon, OpenFullIcon } from '../../../platform/ui/icons'
@@ -88,13 +89,13 @@ export function OccurrenceNotes({
                       <MoreIcon size={16} aria-hidden="true" />
                     </DropdownMenu.Trigger>
                     <DropdownMenu.Portal>
-                      <DropdownMenu.Content align="end" sideOffset={4} className={MENU_SURFACE}>
+                      <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
                         {heads.map((h) => (
                           <DropdownMenu.Item key={h} onSelect={() => goTo(h)} className={MENU_ITEM}>
                             {h}
                           </DropdownMenu.Item>
                         ))}
-                      </DropdownMenu.Content>
+                      </MenuContent>
                     </DropdownMenu.Portal>
                   </DropdownMenu.Root>
                 </span>

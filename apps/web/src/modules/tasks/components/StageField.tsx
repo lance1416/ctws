@@ -6,6 +6,7 @@ import { useComposing } from '../../../platform/keyboard/composition'
 import { boxed } from '../../../platform/ui/formStyles'
 import { ExpandIcon, NewIcon } from '../../../platform/ui/icons'
 import { MenuTick } from '../../../platform/ui/MenuTick'
+import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { putStages } from '../../../shell/projects'
@@ -71,7 +72,7 @@ export function StagePicker({
         />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content
+        <MenuContent
           align="start"
           sideOffset={4}
           className={`${MENU_SURFACE} max-w-72`}
@@ -104,7 +105,7 @@ export function StagePicker({
             <NewIcon size={14} aria-hidden="true" className="text-muted" />
             New stage…
           </DropdownMenu.Item>
-        </DropdownMenu.Content>
+        </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )

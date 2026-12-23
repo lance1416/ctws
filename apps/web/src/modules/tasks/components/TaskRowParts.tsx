@@ -16,7 +16,7 @@ export const opensOnClick = (e: MouseEvent) => !(e.target as HTMLElement).closes
  * two-line title moves no column.
  */
 export const TREE_ROW =
-  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_44px_80px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_44px_80px] @[800px]/tree:grid-cols-[minmax(0,1fr)_112px_44px_96px_80px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_44px_96px_80px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_132px_104px_100px]'
+  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_80px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_80px] @[800px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_96px_80px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_96px_80px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_132px_104px_100px]'
 
 /** The tree's block, which the columns measure. */
 export const TREE_BOX = '@container/tree'
