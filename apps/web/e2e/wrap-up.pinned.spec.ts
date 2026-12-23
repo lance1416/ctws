@@ -679,6 +679,44 @@ test('a day’s note emptied in another tab keeps the words not yet saved here',
 })
 
 for (const when of ['before', 'after'] as const)
+  test(`words deleted ${when} a first save’s answer is lost are gone from the server as well`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page, '/')
+    await page.goto(PAGE)
+    const note = block(page, NOTE)
+    const field = note.getByRole('textbox')
+    await expect(field).toBeVisible()
+    // The first save lands, and its answer does not come back.
+    const lost = gate()
+    let saves = 0
+    await page.route(DAY_API, async (r) => {
+      if (r.request().method() !== 'PUT' || ++saves > 1) return r.continue()
+      await r.fetch()
+      await lost.wait
+      await r.fulfill({ status: 504, body: '' })
+    })
+    const clear = async () => {
+      await field.click()
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.press('Backspace')
+      await expect(field).not.toContainText('Hello')
+    }
+    await field.click()
+    await page.keyboard.type('Hello')
+    await expect.poll(() => noteOf(page, DAY)).toMatchObject({ body: 'Hello' })
+    if (when === 'before') await clear()
+    lost.open()
+    await expect(note.getByRole('alert')).toBeVisible()
+    if (when === 'after') await clear()
+    // Sent again by itself, at the latest after the pause a failed save has.
+    await expect.poll(() => noteOf(page, DAY), { timeout: 20_000 }).toBeNull()
+    await expect(note.getByRole('alert')).toHaveCount(0)
+    await comeBackAndRead(page)
+    await expect(field).not.toContainText('Hello')
+  })
+
+for (const when of ['before', 'after'] as const)
   test(`a day read as empty before its first save, and heard of ${when} the save is answered, keeps the words`, async ({
     page,
   }) => {
