@@ -111,12 +111,17 @@ export function useKeyTable<A extends string>(
  * an overlay is open. A single key (`c`, `?`, `[`) also obeys the off switch and never fires while
  * typing; a press with a modifier (Ctrl K) is a command and works from inside a field too.
  * `claim` sees a single key that passed before any other listener does, and a press it claims goes
- * no further; `skipped` hears a single key that did not pass.
+ * no further; `skipped` hears a single key that did not pass. `yields` is for the app's own keys: a
+ * page's key of the same name is asked first, whichever of the two was mounted first.
  */
 export function useDocumentKeys<A extends string>(
   table: KeyTable<A>,
   handlers: Handlers<A, KeyboardEvent>,
-  { claim, skipped }: { claim?: (e: KeyboardEvent) => boolean; skipped?: () => void } = {},
+  {
+    claim,
+    skipped,
+    yields = false,
+  }: { claim?: (e: KeyboardEvent) => boolean; skipped?: () => void; yields?: boolean } = {},
 ): void {
   const enabled = useShortcutsEnabled()
   /** null when the press may run; otherwise why it may not. */
@@ -140,11 +145,13 @@ export function useDocumentKeys<A extends string>(
     run(table, handlers, e)
   })
   useEffect(() => {
+    // The window hears a press after every listener of the document.
+    const at = yields ? window : document
     document.addEventListener('keydown', onClaim, true)
-    document.addEventListener('keydown', onKey)
+    at.addEventListener('keydown', onKey as EventListener)
     return () => {
       document.removeEventListener('keydown', onClaim, true)
-      document.removeEventListener('keydown', onKey)
+      at.removeEventListener('keydown', onKey as EventListener)
     }
-  }, [])
+  }, [yields])
 }

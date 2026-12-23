@@ -88,6 +88,7 @@ export function Shortcuts({
         return true
       },
       skipped: forget,
+      yields: true,
     },
   )
 
