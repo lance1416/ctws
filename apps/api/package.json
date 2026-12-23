@@ -11,7 +11,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1161.0",
+    "@aws-sdk/client-s3": "3.1191.0",
     "@ctws/contracts": "workspace:*",
     "@ctws/core": "workspace:*",
     "@date-fns/tz": "1.5.0",
@@ -19,24 +19,24 @@
     "@fastify/rate-limit": "11.2.1",
     "@fastify/static": "10.1.12",
     "@fastify/swagger": "9.9.2",
-    "@node-rs/argon2": "2.2.1",
+    "@node-rs/argon2": "2.2.2",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.7",
     "fastify-type-provider-zod": "7.0.0",
     "pg": "8.23.1",
     "rrule": "2.8.1",
-    "sharp": "0.35.5",
-    "uuid": "14.0.2",
+    "sharp": "0.35.6",
+    "uuid": "14.0.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@testcontainers/postgresql": "12.2.1",
-    "@types/node": "26.6.3",
+    "@testcontainers/postgresql": "12.2.3",
+    "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",
-    "testcontainers": "12.2.1",
+    "testcontainers": "12.2.3",
     "tsup": "8.5.1",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "vitest": "5.0.5"
   }
 }
