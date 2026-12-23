@@ -31,6 +31,14 @@ export const overviewQuery = () =>
       call(api.communication.overview, { query: { view: 'overview' } }, { signal }),
   })
 
+/** One day's messages, newest first, for its wrap-up. */
+export const dayMessagesQuery = (day: string) =>
+  queryOptions({
+    queryKey: ['communication', 'day', day] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.communication.day, { query: { view: 'day', day } }, { signal })).messages,
+  })
+
 /** The last message of every thread that waits, the soonest follow-up first. */
 export const awaitingQuery = () =>
   queryOptions({

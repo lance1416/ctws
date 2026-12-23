@@ -2,6 +2,8 @@ import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
 import { ReadingNarrow } from './components/ReadingNarrow'
 import { KIND_ICON } from '../../platform/ui/icons'
+import { KIND_TEXT } from '../../platform/ui/kinds'
+import { FinishedThatDay } from './components/FinishedThatDay'
 import type { WorkspaceModule } from '../../shell/contract'
 import { useRecommendedBy } from './hooks/personThings'
 import { useProjectReading } from './hooks/projectThings'
@@ -70,7 +72,13 @@ export const readingModule: WorkspaceModule = {
     show: (e) => ({ to: `/${READING_ID}/${e.id}`, label: 'to read' }),
   },
   weekCounts: [
-    { key: 'readingFinished', label: 'Reading finished', icon: KIND_ICON.reading, order: 50 },
+    {
+      key: 'readingFinished',
+      label: 'Reading finished',
+      icon: KIND_ICON.reading,
+      order: 50,
+      day: { tone: KIND_TEXT.reading, List: FinishedThatDay },
+    },
   ],
   widgets: [{ place: 'reading', Component: ReadingNow }],
   // A project's page lists its reading.
