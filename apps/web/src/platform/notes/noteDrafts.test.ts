@@ -1,4 +1,5 @@
 import { idFrom, noteId, type NoteResponse } from '@ctws/contracts'
+import { withPart } from '@ctws/core'
 import { describe, expect, it } from 'vitest'
 import {
   NEW_NOTE,
@@ -1604,6 +1605,23 @@ describe('a deletion whose save was not answered', () => {
     wait(RETRY_AFTER_MS)
     expect(asked[2]!.sent.body).toBe('a')
   })
+})
+
+describe('a first write sent again with a new line begun since', () => {
+  for (const [there, made] of [
+    ['Mine', true],
+    ['Theirs\n\nMine', false],
+  ] as const)
+    it(`keeps the empty line the caret is on, in ${JSON.stringify(there)}`, async () => {
+      const { asked, open, type } = setUp()
+      const d = open(null, 'meeting@day')
+      type(d, 'Mine')
+      await asked[0]!.answer(DOWN)
+      type(d, 'Mine\n')
+      const body = withPart(there, asked[1]!.sent.body!, { words: 'Mine', made }) ?? there
+      await asked[1]!.answer(noteOf(B, body, null, 30))
+      expect([d.state.text.body, savingWords(d.state)]).toEqual([`${there}\n`, 'Saved'])
+    })
 })
 
 describe('an answer with words of others, under an IME', () => {
