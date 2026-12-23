@@ -1,26 +1,22 @@
 // @vitest-environment node
 import type { TaskStatus } from '@ctws/contracts'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { ymd } from '../../../platform/time/dates'
+import { instantPhrase, lateNote, moveDueToDay, overdueLabel } from './dueDates'
 
-// Fixed non-UTC zone (+05:30, no DST), so the tests prove something on a UTC CI host too. The
-// modules are imported once here, after the zone is set, so no test pays for the cold import.
-beforeAll(async () => {
+// Fixed non-UTC zone (+05:30, no DST), so the tests prove something on a UTC CI host too; set
+// before the modules are read.
+vi.hoisted(() => {
   process.env.TZ = 'Asia/Kolkata'
-  await load()
 })
 
-const load = async () => ({
-  ...(await import('../../../platform/time/dates')),
-  ...(await import('./dueDates')),
-})
 const TZ = 'Asia/Kolkata'
 
 // 2026-10-03 (a Saturday), 12:00 local.
 const NOW = () => new Date(2026, 9, 3, 12, 0)
 
 describe('overdue label', () => {
-  it('counts calendar days in the account zone, not elapsed milliseconds', async () => {
-    const { overdueLabel } = await load()
+  it('counts calendar days in the account zone, not elapsed milliseconds', () => {
     // Due 23:30 on the 3rd (+05:30); it is 00:10 on the 4th. Forty minutes, but already a day late.
     expect(overdueLabel('2026-10-03T18:00:00.000Z', TZ, new Date('2026-10-03T18:40:00.000Z'))).toBe(
       '1 day late',
@@ -34,8 +30,7 @@ describe('overdue label', () => {
     )
   })
 
-  it('counts across a month boundary', async () => {
-    const { overdueLabel } = await load()
+  it('counts across a month boundary', () => {
     expect(overdueLabel('2026-09-30T12:00:00.000Z', TZ, new Date('2026-10-02T12:00:00.000Z'))).toBe(
       '2 days late',
     )
@@ -49,24 +44,21 @@ describe('lateNote', () => {
     ...over,
   })
 
-  it('says nothing for a dateless task, nor for finished ones however late', async () => {
-    const { lateNote } = await load()
+  it('says nothing for a dateless task, nor for finished ones however late', () => {
     expect(lateNote(task({}), TZ, NOW())).toBeNull()
     const old = '2026-09-01T00:00:00.000Z'
     for (const status of ['done', 'cancelled'] as const)
       expect(lateNote(task({ status, dueAt: old }), TZ, NOW())).toBeNull()
   })
 
-  it('an overdue deadline says how late it is, in calendar days', async () => {
-    const { lateNote } = await load()
+  it('an overdue deadline says how late it is, in calendar days', () => {
     // 2026-10-01 09:00 local is two calendar days before the 3rd.
     expect(lateNote(task({ dueAt: new Date(2026, 9, 1, 9, 0).toISOString() }), TZ, NOW())).toBe(
       '2 days late',
     )
   })
 
-  it('a deadline earlier today is not late (the server only tests the day boundary)', async () => {
-    const { lateNote } = await load()
+  it('a deadline earlier today is not late (the server only tests the day boundary)', () => {
     expect(
       lateNote(task({ dueAt: new Date(2026, 9, 3, 8, 0).toISOString() }), TZ, NOW()),
     ).toBeNull()
@@ -77,8 +69,7 @@ describe('lateNote', () => {
 })
 
 describe('instantPhrase', () => {
-  it('a deadline a minute before midnight still says 23:59, not the next day', async () => {
-    const { instantPhrase } = await load()
+  it('a deadline a minute before midnight still says 23:59, not the next day', () => {
     // A clock printed from a UTC getter in +05:30 would read 18:29 here, and a rounded-small one 00:00
     // of the 9th.
     expect(instantPhrase(new Date(2026, 9, 8, 23, 59).toISOString(), '2026-10-03', TZ)).toBe(
@@ -88,16 +79,14 @@ describe('instantPhrase', () => {
 })
 
 describe('moveDueToDay', () => {
-  it('moves the day and keeps the local time of day, across a month end', async () => {
-    const { moveDueToDay } = await load()
+  it('moves the day and keeps the local time of day, across a month end', () => {
     const due = new Date(2026, 9, 1, 9, 45, 30).toISOString() // Oct 1st, 09:45:30 local
     const moved = new Date(moveDueToDay(due, '2026-11-02', TZ))
     expect([moved.getFullYear(), moved.getMonth(), moved.getDate()]).toEqual([2026, 10, 2])
     expect([moved.getHours(), moved.getMinutes(), moved.getSeconds()]).toEqual([9, 45, 30])
   })
 
-  it('keeps a late-evening time on the chosen LOCAL day (not the UTC day)', async () => {
-    const { moveDueToDay } = await load()
+  it('keeps a late-evening time on the chosen LOCAL day (not the UTC day)', () => {
     // 00:15 local in +05:30 is 18:45 UTC of the day before, where a UTC-based implementation
     // goes wrong.
     const due = new Date(2026, 9, 1, 0, 15).toISOString()
@@ -130,8 +119,7 @@ describe('the account timezone decides, even when the browser is in another one'
     expect(serverDay(NOW_CROSS)).toBe('2026-10-04')
   })
 
-  it('the row wording and the server segment agree', async () => {
-    const { instantPhrase, lateNote, ymd } = await load()
+  it('the row wording and the server segment agree', () => {
     expect(serverSaysOverdue(DUE, NOW_CROSS)).toBe(false)
     // Not late, because the server does not think so either.
     expect(lateNote({ status: 'todo', dueAt: DUE }, ACCOUNT, NOW_CROSS)).toBeNull()
@@ -139,8 +127,7 @@ describe('the account timezone decides, even when the browser is in another one'
     expect(instantPhrase(DUE, ymd(NOW_CROSS, ACCOUNT), ACCOUNT)).toBe('Today, 00:30')
   })
 
-  it('when the account really is late, both say so, with the account day count', async () => {
-    const { instantPhrase, lateNote, ymd } = await load()
+  it('when the account really is late, both say so, with the account day count', () => {
     // 23:00 on the 1st in New York: three calendar days before the 4th, there.
     const late = '2026-10-02T03:00:00.000Z'
     expect(serverSaysOverdue(late, NOW_CROSS)).toBe(true)
@@ -148,8 +135,7 @@ describe('the account timezone decides, even when the browser is in another one'
     expect(instantPhrase(late, ymd(NOW_CROSS, ACCOUNT), ACCOUNT)).toBe('Oct 1, 23:00')
   })
 
-  it('a deadline moved to a day lands on that day in the account calendar', async () => {
-    const { moveDueToDay } = await load()
+  it('a deadline moved to a day lands on that day in the account calendar', () => {
     const moved = moveDueToDay(DUE, '2026-10-09', ACCOUNT)
     expect(serverDay(new Date(moved))).toBe('2026-10-09')
     // The wall clock it was given is kept, in that zone.
@@ -172,8 +158,7 @@ describe('the account timezone decides, even when the browser is in another one'
 describe('deadlines across a DST boundary', () => {
   const NY = 'America/New_York'
 
-  it('counts calendar days over the 23-hour and the 25-hour day alike', async () => {
-    const { overdueLabel } = await load()
+  it('counts calendar days over the 23-hour and the 25-hour day alike', () => {
     // Spring forward: 2026-03-08 is 23 hours long in New York. Due 20:00 on the 7th, now 10:00 on
     // the 9th -- 47 wall-clock hours, and two calendar days.
     expect(overdueLabel('2026-03-08T01:00:00.000Z', NY, new Date('2026-03-09T14:00:00.000Z'))).toBe(
@@ -195,15 +180,13 @@ describe('deadlines across a DST boundary', () => {
     )
   })
 
-  it('prints the wall clock on either side of the jump, not a shifted one', async () => {
-    const { instantPhrase } = await load()
+  it('prints the wall clock on either side of the jump, not a shifted one', () => {
     // 06:30 UTC on the 8th is 01:30 EST (before the jump); 07:30 UTC is 03:30 EDT (after it).
     expect(instantPhrase('2026-03-08T06:30:00.000Z', '2026-03-10', NY)).toBe('Mar 8, 01:30')
     expect(instantPhrase('2026-03-08T07:30:00.000Z', '2026-03-10', NY)).toBe('Mar 8, 03:30')
   })
 
-  it('moving a deadline keeps its wall clock across the jump, not its offset', async () => {
-    const { moveDueToDay } = await load()
+  it('moving a deadline keeps its wall clock across the jump, not its offset', () => {
     // 09:00 on March 6th is EST (-05:00) = 14:00 UTC; on March 9th the same 09:00 is EDT (-04:00)
     // = 13:00 UTC. Keeping the instant's offset would have moved the clock by an hour.
     expect(moveDueToDay('2026-03-06T14:00:00.000Z', '2026-03-09', NY)).toBe(

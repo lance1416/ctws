@@ -12,7 +12,7 @@ import { escapeInEditor } from '../editor/focused'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
 import { BUTTON } from './buttonStyles'
 import { LAYER } from './layers'
-import { openerNow } from './opener'
+import { giveBack, openerNow, type Opener } from './opener'
 import { UnsavedAsk } from './UnsavedAsk'
 import { usePhone } from './phone'
 import type { UnsavedGuard } from './unsavedGuard'
@@ -60,7 +60,7 @@ export function Modal({
 }) {
   // These layers have no trigger element (`?` and `n` are keys), so the opener is captured during
   // render, before Radix moves focus into the panel, and focus goes back to it on close.
-  const opener = useRef<Element | null>(null)
+  const opener = useRef<Opener | null>(null)
   if (opener.current === null) opener.current = openerNow()
 
   // The document-level single keys (`/`, `f`, `?`, the `g` chords) stand down under a layer.
@@ -144,9 +144,7 @@ export function Modal({
               e.preventDefault()
               // Someone else may own the keyboard by now (closing help and pressing `f` opens
               // search); only a focus that fell to <body> is ours to put back.
-              if (document.activeElement && document.activeElement !== document.body) return
-              const el = opener.current
-              if (el instanceof HTMLElement && el.isConnected) el.focus()
+              giveBack(opener.current?.())
             }}
             onOpenAutoFocus={
               initialFocus &&

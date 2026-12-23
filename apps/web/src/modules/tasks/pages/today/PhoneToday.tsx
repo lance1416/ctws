@@ -18,6 +18,7 @@ import {
 } from '../../../../platform/ui/icons'
 import { PhoneSection } from '../../../../platform/ui/PhoneSection'
 import { StatusMark } from '../../../../platform/ui/StatusMark'
+import { focusAfter } from '../../../../platform/ui/focusAfter'
 import { useTimeZone } from '../../../../shell/auth'
 import { useLunarName } from '../../../../shell/calendar'
 import { DayGrid, monthOf } from '../../../../shell/dates'
@@ -197,10 +198,26 @@ function PickADay({
   onClose: () => void
 }) {
   const [month, setMonth] = useState(monthOf(today))
+  // The day picked takes the row off its list, and the button that opened this with it.
+  const next = useRef<(() => void) | null>(null)
   return (
-    <BottomSheet title="Move to" about={task.title} onClose={onClose}>
+    <BottomSheet
+      title="Move to"
+      about={task.title}
+      onClose={onClose}
+      onClosed={() => next.current?.()}
+    >
       <div className="px-3 pb-4">
-        <DayGrid month={month} setMonth={setMonth} value={null} today={today} onPick={onPick} />
+        <DayGrid
+          month={month}
+          setMonth={setMonth}
+          value={null}
+          today={today}
+          onPick={(day) => {
+            next.current = focusAfter(document.querySelector(`[data-phone-row="${task.id}"]`))
+            onPick(day)
+          }}
+        />
       </div>
     </BottomSheet>
   )

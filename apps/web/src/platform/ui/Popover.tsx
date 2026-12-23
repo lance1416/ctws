@@ -8,6 +8,8 @@ import {
   type SyntheticEvent,
 } from 'react'
 import { LAYER } from './layers'
+import { giveBack } from './opener'
+import { usePhone } from './phone'
 import { useUnder } from './useUnder'
 
 /** What is pressed in it is not pressed in the row it opened from, a swiped one's included. */
@@ -17,7 +19,7 @@ const stop = (e: SyntheticEvent) => e.stopPropagation()
  * A small panel under the button that opens it, or under the row the button is in, their right
  * edges in line: drawn over the page, so the block, list or pane it opens from does not cut it off.
  * Esc, a press outside and a second press of the button close it, and the focus goes back to the
- * button.
+ * button; from a press outside, only on a phone.
  */
 export function Popover({
   title,
@@ -64,6 +66,7 @@ export function Popover({
       <Dialog.Portal>
         <Panel
           at={under ?? button}
+          button={button}
           first={first}
           openAgain={() => openNow.current}
           onClosed={onClosed}
@@ -81,6 +84,7 @@ export function Popover({
 
 function Panel({
   at,
+  button,
   first,
   openAgain,
   onClosed,
@@ -88,12 +92,15 @@ function Panel({
   children,
 }: {
   at: RefObject<HTMLElement | null>
+  button: RefObject<HTMLButtonElement | null>
   first: string | undefined
   openAgain: () => boolean
   onClosed: (() => boolean) | undefined
   className: string
   children: ReactNode
 }) {
+  const phone = usePhone()
+  const outside = useRef(false)
   const box = useUnder<HTMLDivElement>(at, true, { side: 'right' })
   return (
     <Dialog.Content
@@ -105,9 +112,15 @@ function Panel({
         e.preventDefault()
         to.focus()
       }}
+      onInteractOutside={() => {
+        outside.current = true
+      }}
       onCloseAutoFocus={(e) => {
+        const pressedOutside = outside.current
+        outside.current = false
         // Told a moment after it closed: opened again since, the new one keeps the focus.
-        if (openAgain() || onClosed?.()) e.preventDefault()
+        if (openAgain() || onClosed?.()) return e.preventDefault()
+        if (pressedOutside && phone) giveBack(button.current)
       }}
       onPointerDown={stop}
       onKeyDown={stop}

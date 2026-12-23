@@ -1,5 +1,6 @@
 import { OBJECT_TYPES, type ObjectType } from '@ctws/contracts'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { openerNow } from '../../platform/ui/opener'
 import type { ListAct } from '../inspector/narrow'
 
 /**
@@ -126,7 +127,8 @@ export function useInspector(): {
   return {
     open,
     show: (thing, act) => {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      const from = openerNow()()
+      opener = from instanceof HTMLElement ? from : null
       if (opener) holdInPlace(opener)
       openedWith = act ? { key: formatInspect(thing), act } : null
       withParams((next) => next.set(INSPECT, formatInspect(thing)))

@@ -242,6 +242,8 @@ function Board({
   const move = (task: TaskResponse, to: TaskStatus, { keys }: { keys: boolean }) => {
     if (task.status === to) return
     actions.setStatus(task.id, to)
+    // Its pane may be closing still, and would send the focus to a card beside where it was.
+    if (keys) pane.focus.forget(task.id)
     if (!opened(to)) {
       if (keys) focusNext.current = { strip: to }
       return

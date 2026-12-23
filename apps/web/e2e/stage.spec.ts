@@ -233,6 +233,35 @@ test('a card moved with Alt and an arrow keeps the focus, or its folded stage ha
   await expect(column(page, onsite!).locator('[data-stage-title]')).toHaveText(['Stripe'])
 })
 
+test('a card moved into a folded stage as its pane still closes: the strip has the focus', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Job hunt')
+  const [applied, rejected] = await stagesOf(page, pid, ['Applied', 'Rejected'], ['Rejected'])
+  await node(page, pid, 'Stripe', { stageId: applied!.id })
+  await openStageBoard(page, pid)
+  await card(page, 'Stripe').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Task details' })).toBeFocused()
+  // Both keys before the page has drawn anything, as on a busy computer.
+  await card(page, 'Stripe').evaluate(async (el: HTMLElement) => {
+    const press = (key: string, altKey = false) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, altKey, bubbles: true, cancelable: true }),
+      )
+    press('Escape')
+    // What a key leaves to be done at once is done before the next key.
+    await Promise.resolve()
+    el.focus()
+    press('ArrowRight', true)
+  })
+  await expect(card(page, 'Stripe')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Task details' })).toHaveCount(0)
+  await expect(page.locator('[data-toast]')).toContainText('Stage changed')
+  await expect(page.locator(`[data-stage-strip="${rejected!.id}"]`)).toBeFocused()
+})
+
 test('Edit stages renames, merges, folds, removes, adds and reorders, as the whole list', async ({
   page,
 }) => {
