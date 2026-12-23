@@ -218,6 +218,15 @@ describe('a note being written', () => {
     expect(d.state.text.title).toBe('Prep list ')
   })
 
+  it('keeps empty lines begun here, which are kept as no text and read back so', async () => {
+    const { drafts, asked, open, type } = setUp()
+    const d = open(noteOf(A, ''))
+    type(d, '\n\n')
+    expect(asked).toHaveLength(0)
+    drafts.reread(d, noteOf(A, '', null, 5))
+    expect(d.state.text.body).toBe('\n\n')
+  })
+
   it('takes the same words with other line ends as no change', () => {
     const { drafts, asked, wait, open } = setUp()
     const d = open(noteOf(A, 'One\r\nTwo\rThree', 'Prep'))

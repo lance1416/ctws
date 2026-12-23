@@ -150,8 +150,12 @@ export const RETRY_AFTER_MS = 15_000
 /** The key of a note made on its own: each New note is another, so it is not found by it. */
 export const NEW_NOTE = 'new'
 
-/** The same words: an editor writes a line's end one way, whichever the note came with. */
+/**
+ * The same words: an editor writes a line's end one way, whichever the note came with; and lines
+ * with nothing on them are none, which is how they may be kept.
+ */
 const sameBody = (a: NoteText, b: NoteText) =>
+  (a.body.trim() === '' && b.body.trim() === '') ||
   a.body.replace(/\r\n?/g, '\n') === b.body.replace(/\r\n?/g, '\n')
 const same = (a: NoteText, b: NoteText) => sameBody(a, b) && a.title.trim() === b.title.trim()
 const BLANK: NoteText = { title: '', body: '' }
