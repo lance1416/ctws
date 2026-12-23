@@ -262,18 +262,17 @@ for (const [how, go] of Object.entries(LEAVINGS))
     context,
   }) => {
     await writing(page, 'One')
-    // Slow, not held: a page that has gone cannot be told to let one through.
-    let slow = true
+    // The first has landed, but its answer never comes.
+    const landed = gate()
+    let first = true
     await context.route('**/api/v1/projects/*/weeks/*', async (r) => {
-      if (slow) {
-        slow = false
-        await new Promise(() => {})
-      }
-      await r.continue()
+      if (!first) return r.continue()
+      first = false
+      await r.fetch()
+      landed.open()
     })
-    const sent = page.waitForRequest('**/api/v1/projects/*/weeks/*')
     await fieldOf(page).press('Enter')
-    await sent
+    await landed.wait
     await page.keyboard.type(' two')
     await go(page)
     await expect
