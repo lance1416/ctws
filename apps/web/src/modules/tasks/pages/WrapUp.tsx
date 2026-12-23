@@ -3,7 +3,7 @@ import { clockTime } from '@ctws/core/clock'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
-import { longDay, weekdayDay, ymd } from '../../../platform/time/dates'
+import { dayIn, longDay, weekdayDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { usePhone } from '../../../platform/ui/phone'
 import { useTimeZone } from '../../../shell/auth'
@@ -21,8 +21,6 @@ import { Dropped, Finished, Moved, NothingDone } from './wrapUp/DayTasks'
 import type { OpensTask } from './wrapUp/DayRow'
 import { NotTouched } from './wrapUp/NotTouched'
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-
 /**
  * A day wrapped up: what it finished, moved and dropped, its own note, what else it held, and what
  * was planned and not touched. Only the note is written. Any day up to today, by `?day=`.
@@ -37,8 +35,8 @@ export function WrapUp() {
   const [back] = useState(
     isFromToday(state) ? { to: '/today', label: 'Today' } : { to: MORE_PATH, label: 'More' },
   )
-  const asked = params.get('day')
-  const day = asked && DAY.test(asked) && asked <= today ? asked : opened
+  const asked = dayIn(params.get('day'))
+  const day = asked && asked <= today ? asked : opened
   return <DayWrapUp key={day} day={day} today={today} back={back} />
 }
 

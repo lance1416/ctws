@@ -83,7 +83,7 @@ export default function MermaidDiagram({ source }: { source: string }) {
         setState('ready')
       } catch (err) {
         if (!live) return
-        setFailure(err instanceof Error ? err.message : "Couldn't draw the diagram")
+        setFailure(err instanceof Error ? err.message : 'Couldn’t draw the diagram')
         setState('failed')
       }
     })()
@@ -97,7 +97,7 @@ export default function MermaidDiagram({ source }: { source: string }) {
       {state === 'drawing' && <p className="my-3 text-ui text-muted">Drawing…</p>}
       {state === 'failed' && (
         <div className="my-3">
-          <p className="text-ui text-stop-t">Couldn't draw the diagram: {failure}</p>
+          <p className="text-ui text-stop-t">Couldn’t draw the diagram: {failure}</p>
           <pre className="mt-1 overflow-x-auto rounded-control bg-ground p-3 text-ui">
             <code>{source}</code>
           </pre>

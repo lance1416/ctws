@@ -42,7 +42,7 @@ export function NoteMenu({
   source: boolean
   onSource: () => void
 }) {
-  const noteTitle = useNoteTitle()
+  const titleOf = useNoteTitle()
   const filing = note !== null && note.anchor === null
   return (
     <DropdownMenu.Root modal={false}>
@@ -61,7 +61,7 @@ export function NoteMenu({
             </>
           )}
           {note && (
-            <RemindItem thing={{ type: 'note', id: note.id, title: title || noteTitle(note) }} />
+            <RemindItem thing={{ type: 'note', id: note.id, title: title || titleOf(note) }} />
           )}
           <DropdownMenu.Item onSelect={onSource} className={MENU_ITEM}>
             {sourceWords(source)}

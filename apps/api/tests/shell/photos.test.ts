@@ -110,7 +110,7 @@ describe('the account photo', () => {
     expect(res.statusCode).toBe(400)
     expect(res.json()).toMatchObject({
       type: 'urn:ctws:problem:unsupported-image',
-      title: "That file isn't a JPEG, PNG, WebP or GIF image.",
+      title: 'That file isn’t a JPEG, PNG, WebP or GIF image.',
     })
   })
 
@@ -259,7 +259,7 @@ describe('a server with no storage', () => {
     expect(res.statusCode).toBe(503)
     expect(res.json()).toMatchObject({
       type: 'urn:ctws:problem:photos-off',
-      title: "Photos need file storage, which this server doesn't have set up.",
+      title: 'Photos need file storage, which this server doesn’t have set up.',
     })
     expect((await createPerson(ctx, { name: 'Lena' })).avatarId).toBeNull()
   })

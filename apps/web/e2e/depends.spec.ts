@@ -154,7 +154,7 @@ test('a dependency removal that fails says so', async ({ page }) => {
     r.request().method() === 'DELETE' ? r.fulfill({ status: 500, body: '{}' }) : r.continue(),
   )
   await pane(page).getByRole('button', { name: 'Remove dependency “Green CI”' }).click()
-  await expect(pane(page).getByRole('alert')).toContainText("Couldn't remove that dependency")
+  await expect(pane(page).getByRole('alert')).toContainText('Couldn’t remove that dependency')
   await expect(waitingFor(page)).toHaveCount(1)
 })
 

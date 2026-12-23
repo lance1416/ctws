@@ -15,7 +15,7 @@ describe('a .md file as a note', () => {
     expect(isMarkdownFile('Plan.txt')).toBe(false)
     expect(noteFromFile('Photo.png', bytes('x'))).toEqual({
       ok: false,
-      why: "Photo.png isn't a .md file.",
+      why: 'Photo.png isn’t a .md file.',
     })
   })
 
@@ -23,7 +23,7 @@ describe('a .md file as a note', () => {
     const latin1 = new Uint8Array([0x63, 0x61, 0x66, 0xe9]).buffer
     expect(noteFromFile('Ideas.md', latin1)).toEqual({
       ok: false,
-      why: "Ideas.md isn't UTF-8 text. Save it as UTF-8 and import it again.",
+      why: 'Ideas.md isn’t UTF-8 text. Save it as UTF-8 and import it again.',
     })
   })
 

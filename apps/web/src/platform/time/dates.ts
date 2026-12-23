@@ -1,6 +1,7 @@
 import { TZDate } from '@date-fns/tz'
 import { differenceInCalendarDays, format, nextMonday as nextMondayFn } from 'date-fns'
 
+import { calendarDate } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 
 /** A calendar day as "YYYY-MM-DD": the shape days are stored and sent in. */
@@ -48,6 +49,10 @@ export const MONTHS = [
   'Nov',
   'Dec',
 ] as const
+
+/** A day as an address says it (`?day=`), or null when it is none or does not exist: Feb 30. */
+export const dayIn = (said: string | null): string | null =>
+  calendarDate.safeParse(said).data ?? null
 
 /** `Oct 8`, without the year. */
 export function monthDay(day: string): string {

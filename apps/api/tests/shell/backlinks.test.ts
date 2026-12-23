@@ -26,7 +26,10 @@ afterEach(async () => {
 })
 
 describe('every kind of thing has a module that answers for it', () => {
-  const registry = linkRegistry([...apiModules({}).map((m) => m.linkable), projectLinkable])
+  const registry = linkRegistry(
+    [...apiModules({}).map((m) => m.linkable), projectLinkable],
+    () => new Date(0),
+  )
 
   it('answers for every object type, in page order', () => {
     expect(registry.order).toEqual([
@@ -43,11 +46,13 @@ describe('every kind of thing has a module that answers for it', () => {
   })
 
   it('refuses a set that leaves a type unanswered', () => {
-    expect(() => linkRegistry(registry.all.slice(1))).toThrow(/missing: task/)
+    expect(() => linkRegistry(registry.all.slice(1), registry.now)).toThrow(/missing: task/)
   })
 
   it('refuses a set that answers for a type twice, and names it', () => {
-    expect(() => linkRegistry([...registry.all, projectLinkable])).toThrow(/duplicated: project/)
+    expect(() => linkRegistry([...registry.all, projectLinkable], registry.now)).toThrow(
+      /duplicated: project/,
+    )
   })
 })
 

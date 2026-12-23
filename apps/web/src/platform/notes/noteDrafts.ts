@@ -41,7 +41,10 @@ export type DraftState = {
   text: NoteText
   /** Null until the note is made. */
   id: NoteId | null
-  /** What the server is known to have; null until the note is made. */
+  /**
+   * What the server is known to have; null until the note is made. `UNKNOWN` where a save that
+   * failed may have changed it.
+   */
   kept: NoteText | null
   /**
    * The one request on its way, whether it outlives the page, and what those called back before
@@ -110,6 +113,14 @@ const sameBody = (a: NoteText, b: NoteText) =>
   a.body.replace(/\r\n?/g, '\n') === b.body.replace(/\r\n?/g, '\n')
 const same = (a: NoteText, b: NoteText) => sameBody(a, b) && a.title.trim() === b.title.trim()
 const BLANK: NoteText = { title: '', body: '' }
+/** No words anyone writes, so what has it is sent again whatever is written. */
+const UNKNOWN = '\u0000'
+
+/** `kept` after a save of `change` that may have been carried out. */
+const doubted = (kept: NoteText, change: NoteChange): NoteText => ({
+  title: change.title === undefined ? kept.title : UNKNOWN,
+  body: change.body === undefined ? kept.body : UNKNOWN,
+})
 
 /** Not `randomUUID`, which a page served over plain HTTP does not have. */
 const newEditor = () =>
@@ -336,14 +347,15 @@ export class NoteDrafts {
     this.#set(d, { sending, ...(quiet ? {} : { error: null }) })
     const offline = this.#io.isOffline()
     const { host } = d
+    const change = changeTo(text, kept ?? BLANK, ...also)
     let note: Written | null
     try {
       const first = { title: text.title.trim() || null, body: text.body }
-      if ('patch' in host) note = await host.patch(changeTo(text, kept ?? BLANK, ...also), how)
+      if ('patch' in host) note = await host.patch(change, how)
       else
         note =
           id !== null && kept
-            ? await this.#io.patch(id, changeTo(text, kept, ...also), how)
+            ? await this.#io.patch(id, change, how)
             : // Another tab may have changed the session: one already made is not the other
               // account's to change, but this would be made in it.
               await this.#io.make(() =>
@@ -353,12 +365,18 @@ export class NoteDrafts {
       if (d.gone || d.state.sending !== sending) return
       const refused = this.#io.isRefusal(error)
       d.refused = refused ? text : null
-      if (id === null && !('patch' in host) && this.#io.mayHaveLanded(error, offline))
-        d.maybeMade = true
+      const landed = this.#io.mayHaveLanded(error, offline)
+      // With no id and no name to be written by, there is nothing to send again.
+      const addressed = id !== null || 'patch' in host
+      if (landed && !addressed) d.maybeMade = true
       const byItself = !refused && !this.#waitsForPerson(d)
       if (byItself)
         d.cancel ??= this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
-      this.#set(d, { sending: null, error })
+      this.#set(d, {
+        sending: null,
+        error,
+        ...(landed && addressed ? { kept: doubted(d.state.kept ?? BLANK, change) } : {}),
+      })
       this.#takeMissed(d)
       if (!d.cancel && refused && !this.#isRefused(d)) return this.flush(d)
       if (byItself && !d.open && !quiet)

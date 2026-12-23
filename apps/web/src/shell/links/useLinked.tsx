@@ -62,7 +62,7 @@ export function useLinked(
   )
   // Nothing at all while loading: a skeleton would flash on every pane that opens.
   const unshown = links.isError ? (
-    <PanelEmpty>Couldn't load the links.</PanelEmpty>
+    <PanelEmpty>Couldn’t load the links.</PanelEmpty>
   ) : groups.length === 0 && links.isLoading ? null : groups.length === 0 ? (
     <div className="flex flex-col gap-1">
       <PanelEmpty>Nothing linked yet.</PanelEmpty>

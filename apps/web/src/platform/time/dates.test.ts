@@ -72,6 +72,15 @@ describe('nearDay', () => {
   })
 })
 
+describe('dayIn', () => {
+  it('is the day an address says, and nothing for one that does not exist', async () => {
+    const { dayIn } = await load()
+    expect(dayIn('2028-02-29')).toBe('2028-02-29')
+    for (const said of [null, '', 'abc', '2026-02-30', '2026-13-01', '2026-10-22T00:00'])
+      expect(dayIn(said)).toBeNull()
+  })
+})
+
 describe('weekdayDay and longDay', () => {
   it('write the weekday before the date, the year only across it', async () => {
     const { weekdayDay, longDay } = await load()

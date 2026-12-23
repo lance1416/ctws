@@ -77,7 +77,7 @@ class KeyTaken extends DomainError {
 /** A drag named a neighbour that is not one of the same thing's resources. */
 class NotANeighbour extends DomainError {
   constructor() {
-    super('unprocessable', { detail: "the neighbour is not one of the same thing's resources" })
+    super('unprocessable', { detail: 'the neighbour is not one of the same thing’s resources' })
   }
 }
 

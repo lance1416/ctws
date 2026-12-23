@@ -32,7 +32,7 @@ import { useNoteTitle } from '../hooks/useNoteTitle'
  * editor the first words were typed in stays as the address turns into the note's own.
  */
 export function Note() {
-  const noteTitle = useNoteTitle()
+  const titleOf = useNoteTitle()
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const notes = useQuery(notesQuery())
@@ -62,13 +62,13 @@ export function Note() {
   }, [from, search, navigate])
   const gone = !fresh && notes.isSuccess && !note
   useForgetWhenGone('note', fresh ? null : id, gone)
-  useSubjectOf(note ? { type: 'note', id: note.id, title: noteTitle(note) } : null)
+  useSubjectOf(note ? { type: 'note', id: note.id, title: titleOf(note) } : null)
   useRecordRecent(
     note
       ? {
           type: 'note',
           id: note.id,
-          title: noteTitle(note),
+          title: titleOf(note),
           to: `/${NOTES_ID}/${note.id}`,
           kind: 'Note',
         }
@@ -83,7 +83,7 @@ export function Note() {
     // it, `data-paper`), and its foot leaves room for the row over the keyboard, which sits on the
     // tab bar when there is no keyboard.
     <div data-paper className="flex min-h-full shrink-0 flex-col max-lg:pb-14">
-      <h1 className="sr-only">{note ? noteTitle(note) : 'New note'}</h1>
+      <h1 className="sr-only">{note ? titleOf(note) : 'New note'}</h1>
       {/* The one editor, on a phone too. */}
       <NoteEditor
         key={note && note.id !== seat.made ? note.id : `new:${seat.n}`}
@@ -149,7 +149,7 @@ function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
 }
 
 function DeleteNote({ note, onDeleted }: { note: NoteResponse; onDeleted: () => void }) {
-  const noteTitle = useNoteTitle()
+  const titleOf = useNoteTitle()
   const drafts = useNoteDrafts()
   const drop = useDestroy({
     type: 'note',
@@ -161,10 +161,10 @@ function DeleteNote({ note, onDeleted }: { note: NoteResponse; onDeleted: () => 
   return (
     <>
       <DangerAction
-        label={`Delete ${noteTitle(note)}`}
+        label={`Delete ${titleOf(note)}`}
         confirmLabel="Confirm deleting this note"
-        message={`Delete ${noteTitle(note)}? The note goes. What it hangs on stays.`}
-        confirm={`Delete ${noteTitle(note)}`}
+        message={`Delete ${titleOf(note)}? The note goes. What it hangs on stays.`}
+        confirm={`Delete ${titleOf(note)}`}
         busy={drop.isPending}
         onConfirm={() => drop.mutate()}
       />

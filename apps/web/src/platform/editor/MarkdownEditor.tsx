@@ -176,6 +176,10 @@ async function offered(
   }
 }
 
+/** The editor's name, as a screen reader says it. */
+const labelled = (label: string) =>
+  EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true' })
+
 /**
  * The one Markdown editor. The value is the note as stored, mentions and all: nothing is translated
  * on the way in or out. Loaded only where writing starts (`LazyMarkdownEditor`), never where a note
@@ -243,6 +247,7 @@ export default function MarkdownEditor({
   const vimOn = vimKeys && !phone
   const [vimSlot] = useState(() => new Compartment())
   const [lookSlot] = useState(() => new Compartment())
+  const [labelSlot] = useState(() => new Compartment())
   const sourceAt = useRef(source)
 
   /** Ctrl F, where the page has a find bar; the browser's otherwise. */
@@ -320,7 +325,7 @@ export default function MarkdownEditor({
       lookSlot.of(sourceAt.current ? sourceView : livePreview),
       pasteLink,
       EditorView.lineWrapping,
-      EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true' }),
+      labelSlot.of(labelled(label)),
       EditorView.updateListener.of((u) => {
         if (u.docChanged && !u.transactions.some((t) => t.annotation(fromOutside))) {
           const text = u.state.doc.toString()
@@ -431,6 +436,11 @@ export default function MarkdownEditor({
     reportMode(v, v.hasFocus)
     return holdLine(v, head, top)
   }, [source, lookSlot])
+
+  // What it is called can change while it is written in: a day's note as the year turns.
+  useEffect(() => {
+    view.current?.dispatch({ effects: labelSlot.reconfigure(labelled(label)) })
+  }, [label, labelSlot])
 
   // Vim's keys taken on or off; fetched the first time they are wanted.
   useEffect(() => {

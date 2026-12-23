@@ -174,3 +174,22 @@ test('on a MacBook Air the chosen day opens over the grid and closes with Esc', 
   await expect(pane).toHaveCount(0)
   await expect(thursday).toBeFocused()
 })
+
+test('an address with a day that does not exist opens the present', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const heading = page.getByRole('heading', { level: 1 })
+  for (const said of ['abc', '2026-02-30']) {
+    await page.goto(`/calendar?day=${said}`)
+    await expect(heading).toHaveText('October 2026')
+    // None is chosen, so no panel is open over the grid.
+    await expect(square(page, '2026-10-22')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Plan a task' })).toHaveCount(0)
+    // The review opens on last week, as without one.
+    await page.goto(`/review?week=${said}`)
+    await expect(heading).toHaveText('Week of October 12')
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/calendar?day=2026-02-30')
+  await expect(heading).toHaveText('October')
+  await expect(page.getByRole('region', { name: 'Thursday, October 22' })).toBeVisible()
+})

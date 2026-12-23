@@ -1,5 +1,10 @@
 import type { NoteFolderResponse, NoteResponse } from '@ctws/contracts'
+import { dayNoteShortTitle } from '@ctws/core'
 import { noteTitle } from './title'
+
+/** A note that is a day's. */
+export type DayNote = NoteResponse & { day: string }
+const isDayNote = (n: NoteResponse): n is DayNote => n.day !== null
 
 /**
  * One folder: its pinned notes, newest pin first, then the folders in it, by name, then its other
@@ -31,12 +36,13 @@ export function shelvesOf(
   loose: NoteResponse[]
   onThings: NoteResponse[]
   /** Those of a day, the latest day first. */
-  days: NoteResponse[]
+  days: DayNote[]
 } {
   const words = filter.trim().toLowerCase()
-  const kept = words
-    ? notes.filter((n) => noteTitle(n, today).toLowerCase().includes(words))
-    : notes
+  // A day's is found by the short name its row has too: "Oct 22".
+  const names = (n: NoteResponse) =>
+    [noteTitle(n, today), n.day ? dayNoteShortTitle(n.day, today) : ''].map((s) => s.toLowerCase())
+  const kept = words ? notes.filter((n) => names(n).some((s) => s.includes(words))) : notes
   const pinned = kept
     .filter((n) => n.pinnedAt !== null)
     .sort((a, b) => b.pinnedAt!.localeCompare(a.pinnedAt!))
@@ -67,7 +73,7 @@ export function shelvesOf(
       (n) => n.day === null && n.anchor === null && (!n.folderId || !known.has(n.folderId)),
     ),
     onThings: unpinned.filter((n) => n.anchor !== null),
-    days: kept.filter((n) => n.day !== null).sort((a, b) => b.day!.localeCompare(a.day!)),
+    days: kept.filter(isDayNote).sort((a, b) => b.day.localeCompare(a.day)),
   }
 }
 

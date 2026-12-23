@@ -319,7 +319,7 @@ test('a task link that fails for another reason does not say the task is gone', 
   const id = '00000000-0000-4000-8000-000000000000'
   await page.route(`**/api/v1/tasks/${id}`, (r) => r.fulfill({ status: 503, body: '{}' }))
   await page.goto(`/tasks/${id}`)
-  await expect(page.getByRole('alert')).toContainText("Couldn't open this task")
+  await expect(page.getByRole('alert')).toContainText('Couldn’t open this task')
   await page.unroute(`**/api/v1/tasks/${id}`)
   await page.goto(`/tasks/${id}`)
   await expect(page.getByRole('alert')).toContainText('This task was deleted')

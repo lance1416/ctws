@@ -2,7 +2,8 @@ import type { NoteFolderResponse, NoteResponse } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
 import { everyShelf, shelvesOf } from './shelves'
 
-const TODAY = '2026-10-31'
+const TODAY = '2026-12-23'
+
 const AT = '2026-10-31T09:00:00.000Z'
 let n = 0
 const id = () => `01a19000-0000-7000-8000-${String(++n).padStart(12, '0')}`
@@ -101,6 +102,8 @@ describe('the notes sidebar’s places', () => {
     const s = shelvesOf([...days, note('Loose')], [], TODAY)
     expect(s.days.map((n) => n.day)).toEqual(['2026-10-22', '2026-10-21'])
     expect(s.loose.map((n) => n.title)).toEqual(['Loose'])
-    expect(shelvesOf(days, [], TODAY, 'october 21').days.map((n) => n.day)).toEqual(['2026-10-21'])
+    // By its whole name, or the short one of its row.
+    for (const words of ['october 21', 'Wed, Oct 21'])
+      expect(shelvesOf(days, [], TODAY, words).days.map((n) => n.day)).toEqual(['2026-10-21'])
   })
 })

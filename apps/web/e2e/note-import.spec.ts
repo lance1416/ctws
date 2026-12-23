@@ -83,7 +83,7 @@ test('those that cannot come in are listed with why, and the rest come in anyway
   const said = toast(page)
   await expect(said).toContainText('1 note imported into Not in a folder')
   await expect(said).toContainText(
-    "Latin.md isn't UTF-8 text. Save it as UTF-8 and import it again.",
+    'Latin.md isn’t UTF-8 text. Save it as UTF-8 and import it again.',
   )
   await expect(said).toContainText('Long.md is longer than a note can hold (100,000 characters).')
   // There is more to read than a few seconds allow: it stays until closed.
@@ -110,7 +110,7 @@ test('dropped on a folder they go in it; dropped elsewhere in the sidebar, in no
   ])
   const said = toast(page)
   await expect(said).toContainText('1 note imported into Not in a folder')
-  await expect(said).toContainText("Photo.png isn't a .md file.")
+  await expect(said).toContainText('Photo.png isn’t a .md file.')
   const notes = await kept(page)
   expect(notes.find((n) => n.title === 'Garden')?.folderId).toBe(folder.id)
   expect(notes.find((n) => n.title === 'Trip')?.folderId).toBeNull()

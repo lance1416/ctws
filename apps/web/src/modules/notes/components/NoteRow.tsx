@@ -1,4 +1,5 @@
 import type { NoteResponse } from '@ctws/contracts'
+import { dayNoteShortTitle } from '@ctws/core'
 import { useDraggable } from '@dnd-kit/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -9,11 +10,13 @@ import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { KIND_ICON, MoreIcon, WrapUpIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
+import { useAccountToday } from '../../../shell/auth'
 import { useDestroy } from '../../../shell/detail'
 import { useNoteDrafts } from '../../../shell/notes'
 import { deleteNote, noteKeys, notesQuery, patchNote } from '../api'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { NOTES_ID } from '../logic/id'
+import type { DayNote } from '../logic/shelves'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 import { downloadNote, MoveToFolder } from './NoteMenu'
 import { RowNameField } from './RowNameField'
@@ -39,7 +42,7 @@ export function NoteRow({
   /** Where to go once it is gone: the next note in the list. */
   onDeleted: () => void
 }) {
-  const noteTitle = useNoteTitle()
+  const titleOf = useNoteTitle()
   const type = note.anchor?.type ?? 'note'
   const Icon = KIND_ICON[type]
   const own = note.anchor === null
@@ -57,7 +60,7 @@ export function NoteRow({
   const [menu, setMenu] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [asking, setAsking] = useState(false)
-  const title = noteTitle(note)
+  const title = titleOf(note)
 
   if (renaming)
     return (
@@ -161,15 +164,19 @@ export function NoteRow({
   )
 }
 
-/** A day's note in the sidebar: it opens on that day's wrap-up, and has no menu and no drag. */
-export function DayRow({ note }: { note: NoteResponse }) {
-  const noteTitle = useNoteTitle()
+/**
+ * A day's note in the sidebar, by its short name: it opens on that day's wrap-up, and has no menu
+ * and no drag.
+ */
+export function DayRow({ note }: { note: DayNote }) {
+  const titleOf = useNoteTitle()
+  const today = useAccountToday()
   return (
     <li data-note-row={note.id}>
       <NavLink to={`/${NOTES_ID}/${note.id}`} className={NOTE_ROW}>
         <WrapUpIcon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT.note}`} />
-        <span title={noteTitle(note)} className="truncate">
-          {noteTitle(note)}
+        <span title={titleOf(note)} className="truncate">
+          {dayNoteShortTitle(note.day, today)}
         </span>
       </NavLink>
     </li>

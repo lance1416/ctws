@@ -51,7 +51,7 @@ type Dragged = { note: NoteResponse } | { folder: NoteFolderResponse }
  * folder does the same by keys.
  */
 export function NotesSidebar() {
-  const noteTitle = useNoteTitle()
+  const titleOf = useNoteTitle()
   const notes = useQuery(notesQuery())
   const folders = useQuery(foldersQuery())
   const actions = useFolderActions()
@@ -152,7 +152,7 @@ export function NotesSidebar() {
   const announcements = dragAnnouncements({
     name: (id) => {
       const it = carried(id)
-      return !it ? '' : 'note' in it ? noteTitle(it.note) : it.folder.name
+      return !it ? '' : 'note' in it ? titleOf(it.note) : it.folder.name
     },
     from: (id) => {
       const it = carried(id)
@@ -420,7 +420,7 @@ export function NotesSidebar() {
                       aria-hidden="true"
                       className={`shrink-0 ${KIND_TEXT.note}`}
                     />
-                    <span className="truncate">{noteTitle(dragged.note)}</span>
+                    <span className="truncate">{titleOf(dragged.note)}</span>
                   </>
                 ) : (
                   <>

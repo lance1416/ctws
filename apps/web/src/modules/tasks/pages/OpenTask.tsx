@@ -30,7 +30,7 @@ export function OpenTask() {
     <p role="alert" className={`mt-4 ${HANG} text-ui text-muted`}>
       {gone
         ? 'There is no such task.'
-        : "Couldn't open this task. Check that the server is running."}
+        : 'Couldn’t open this task. Check that the server is running.'}
     </p>
   )
 }

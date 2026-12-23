@@ -15,12 +15,12 @@ export type Imported = { ok: true; title: string | null; body: string } | { ok: 
  * over it, or bytes that are not UTF-8, are refused with what to do.
  */
 export function noteFromFile(name: string, bytes: ArrayBuffer): Imported {
-  if (!isMarkdownFile(name)) return { ok: false, why: `${name} isn't a .md file.` }
+  if (!isMarkdownFile(name)) return { ok: false, why: `${name} isn’t a .md file.` }
   let body: string
   try {
     body = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
-    return { ok: false, why: `${name} isn't UTF-8 text. Save it as UTF-8 and import it again.` }
+    return { ok: false, why: `${name} isn’t UTF-8 text. Save it as UTF-8 and import it again.` }
   }
   if (body.length > BODY_MAX)
     return { ok: false, why: `${name} is longer than a note can hold (100,000 characters).` }

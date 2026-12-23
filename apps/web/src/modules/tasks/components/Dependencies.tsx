@@ -87,14 +87,14 @@ export function DependencyRows({
       setError(
         e instanceof ApiError && e.status === 409
           ? 'That would leave the two waiting on each other'
-          : "Couldn't add that dependency",
+          : 'Couldn’t add that dependency',
       ),
   })
   const drop = useMutation({
     mutationFn: (blockerId: TaskId) => removeDependency(taskId, blockerId),
     meta: { changes: ['task'], awaits, ownsError: true },
     onSuccess: () => setError(null),
-    onError: () => setError("Couldn't remove that dependency"),
+    onError: () => setError('Couldn’t remove that dependency'),
   })
 
   const blockedBy = lists.data?.blockedBy ?? []

@@ -473,3 +473,71 @@ describe('the next one keeps what was linked and attached by hand', () => {
     expect(await kept(ctx, String(next!.id))).toEqual(before)
   })
 })
+
+describe('two repeating tasks linked to each other', () => {
+  const post = async (ctx: Harness, payload: object) => {
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/relations',
+      headers: ctx.authed,
+      payload,
+    })
+    expect(res.statusCode, res.body).toBeLessThan(300)
+  }
+  const linksOf = async (ctx: Harness, id: string) => {
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/relations?type=task&id=${id}`,
+      headers: ctx.authed,
+    })
+    return res.json<RelationsResponse>().groups.flatMap((g) => g.items.map((i) => i.id))
+  }
+  const done = async (ctx: Harness, id: string) =>
+    (await patch(ctx, id as TaskId, { status: 'done' })).json<{ nextId: TaskId }>().nextId
+
+  async function linked() {
+    const ctx = await setup('2026-11-02T02:00:00Z')
+    const p = await createProject(ctx)
+    const repeat = { kind: 'rule', rule: 'FREQ=DAILY' } as const
+    const fields = { scheduledOn: '2026-11-02', repeat }
+    const a = await createTask(ctx, p, 'Run', undefined, fields)
+    const b = await createTask(ctx, p, 'Stretch', undefined, fields)
+    await post(ctx, { from: { type: 'task', id: a }, to: { type: 'task', id: b }, note: 'After' })
+    return { ctx, a: a as string, b: b as string }
+  }
+
+  it('each new one is linked to the newest of the other alone, however long it goes', async () => {
+    let { ctx, a, b } = await linked()
+    for (let round = 0; round < 20; round++) {
+      a = await done(ctx, a)
+      expect(await linksOf(ctx, a), `run ${round}`).toEqual([b])
+      b = await done(ctx, b)
+      expect(await linksOf(ctx, b), `stretch ${round}`).toEqual([a])
+    }
+  })
+
+  it('gathers what older ones collected into one link', async () => {
+    const { ctx, a, b } = await linked()
+    const a2 = await done(ctx, a)
+    await post(ctx, { from: { type: 'task', id: b }, to: { type: 'task', id: a2 } })
+    expect((await linksOf(ctx, b)).sort()).toEqual([a, a2].sort())
+    expect(await linksOf(ctx, await done(ctx, b))).toEqual([a2])
+  })
+
+  it('gives the link back when the one it was moved to is taken back', async () => {
+    const { ctx, a, b } = await linked()
+    const a2 = await done(ctx, a)
+    const b2 = await done(ctx, b)
+    expect(await linksOf(ctx, b2)).toEqual([a2])
+    await patch(ctx, a as TaskId, { status: 'todo' })
+    expect(await linksOf(ctx, b2)).toEqual([a])
+    expect((await linksOf(ctx, a)).sort()).toEqual([b, b2].sort())
+  })
+
+  it('leaves a link to an older one of its own series as it was made', async () => {
+    const { ctx, a } = await linked()
+    const a2 = await done(ctx, a)
+    await post(ctx, { from: { type: 'task', id: a2 }, to: { type: 'task', id: a } })
+    expect(await linksOf(ctx, await done(ctx, a2))).toContain(a)
+  })
+})

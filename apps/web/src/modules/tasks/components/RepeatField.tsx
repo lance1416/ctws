@@ -5,7 +5,7 @@ import { Field } from './InspectorField'
 import { RepeatEditor } from './RepeatEditor'
 
 const NO_DATE = 'Set a plan or due date first. The rule counts from it.'
-const PARENT = "Tasks with subtasks can't repeat. Their status comes from the subtasks."
+const PARENT = 'Tasks with subtasks can’t repeat. Their status comes from the subtasks.'
 
 /**
  * How the task repeats, changed where it is read. A task that cannot repeat keeps the control,

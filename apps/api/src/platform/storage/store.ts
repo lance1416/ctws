@@ -17,7 +17,7 @@ export class StorageUnreachable extends DomainError {
   constructor() {
     super('unavailable', {
       type: 'urn:ctws:problem:storage-unreachable',
-      title: "The file storage isn't answering.",
+      title: 'The file storage isn’t answering.',
     })
   }
 }

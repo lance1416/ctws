@@ -173,7 +173,7 @@ export function RepeatEditor({
       </div>
       {save.isError && (
         <p role="alert" className="text-ui text-stop-t">
-          {problemText(save.error) ?? "Couldn't save it. Try again."}
+          {problemText(save.error) ?? 'Couldn’t save it. Try again.'}
         </p>
       )}
       <div className="flex items-center justify-end gap-2 border-t border-line pt-3">
