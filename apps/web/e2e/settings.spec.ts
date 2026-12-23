@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { registerFreshUser, WEB } from './helpers'
+import { lateLine, registerFreshUser, WEB } from './helpers'
 
 // The settings against the server with file storage, so photos are on.
 test.use({ viewport: { width: 1440, height: 900 } })
@@ -219,6 +219,48 @@ test('the single-key switch here is the one in the key list', async ({ page }) =
   await all.getByLabel('Filter keys').fill('settings')
   await expect(all).toContainText('Settings')
   await expect(all).not.toContainText('Workbench')
+})
+
+test.describe('a choice made just before the page is reloaded', () => {
+  let line: Awaited<ReturnType<typeof lateLine>>
+  test.beforeEach(async ({ baseURL }) => {
+    line = await lateLine(baseURL!)
+  })
+  test.afterEach(() => line.close())
+
+  for (const [name, to, at, field, value] of [
+    ['Line length', 'Readable', 'preferences', 'readableLines', true],
+    ['Vim keys', 'On', 'preferences', 'vimKeys', true],
+    ['Theme', 'Dark', 'preferences', 'theme', 'dark'],
+    ['Single-key shortcuts', 'Off', 'shortcuts', 'singleKeyShortcuts', false],
+  ] as const)
+    test(`${name} is kept`, async ({ page }) => {
+      await registerFreshUser(page, '/')
+      await page.goto(`${line.url}/settings/${at}`)
+      await page.getByRole('radiogroup', { name }).getByRole('radio', { name: to }).click()
+      await page.reload()
+      await expect
+        .poll(async () => {
+          const res = await page.request.get('/api/v1/auth/me')
+          return ((await res.json()) as Record<string, unknown>)[field]
+        })
+        .toBe(value)
+    })
+
+  test('the time zone is kept', async ({ page }) => {
+    await registerFreshUser(page, '/')
+    await page.goto(`${line.url}/settings/preferences`)
+    await page.getByRole('button', { name: 'Time zone' }).click()
+    await page.getByRole('combobox', { name: 'Time zone' }).fill('Tokyo')
+    await page.getByRole('option', { name: /Tokyo/ }).click()
+    await page.reload()
+    await expect
+      .poll(async () => {
+        const res = await page.request.get('/api/v1/auth/me')
+        return ((await res.json()) as { timezone: string }).timezone
+      })
+      .toBe('Asia/Tokyo')
+  })
 })
 
 test('an account that began in the new layout has no report to show', async ({ page }) => {

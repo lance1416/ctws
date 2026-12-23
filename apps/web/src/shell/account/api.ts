@@ -11,8 +11,6 @@ export const migrationQuery = () =>
     queryFn: ({ signal }) => call(api.migration.get, {}, { signal }),
   })
 
-export const setTimeZone = (timezone: string) => call(api.auth.updateMe, { body: { timezone } })
-
 export const changePassword = (current: string, next: string) =>
   call(api.auth.changePassword, { body: { current, next } })
 

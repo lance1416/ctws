@@ -1,4 +1,4 @@
-import { api, type MeResponse, type Theme } from '@ctws/contracts'
+import { api, type MeResponse, type RequestOf, type Theme } from '@ctws/contracts'
 import {
   type QueryClient,
   queryOptions,
@@ -90,11 +90,15 @@ export function keepAnswer(qc: QueryClient, next: MeResponse): void {
   qc.setQueryData<MeResponse | null>(meKey, (was) => (was?.id === next.id ? next : was))
 }
 
+/** A choice kept with the account: the page shows it at once, so it outlives a reload just after. */
+export const saveChoice = (body: Required<RequestOf<typeof api.auth.updateMe>>['body']) =>
+  call(api.auth.updateMe, { body }, { keepalive: true })
+
 /** Single keys on or off, kept with the account: at once here, then on the server. */
 export function useSetSingleKeys() {
   const qc = useQueryClient()
   const save = useMutation({
-    mutationFn: (on: boolean) => call(api.auth.updateMe, { body: { singleKeyShortcuts: on } }),
+    mutationFn: (on: boolean) => saveChoice({ singleKeyShortcuts: on }),
     // Nothing else reads it: the account comes back in the answer.
     meta: { refresh: false },
     onSuccess: (me) => keepAnswer(qc, me),
@@ -112,7 +116,7 @@ export function useSetSingleKeys() {
 export function useSetVimKeys() {
   const qc = useQueryClient()
   const save = useMutation({
-    mutationFn: (on: boolean) => call(api.auth.updateMe, { body: { vimKeys: on } }),
+    mutationFn: (on: boolean) => saveChoice({ vimKeys: on }),
     meta: { refresh: false },
     onSuccess: (me) => keepAnswer(qc, me),
     onError: () => void qc.invalidateQueries({ queryKey: meKey }),
@@ -143,7 +147,7 @@ export function useNoteChoice(
   const qc = useQueryClient()
   const me = useMe()
   const save = useMutation({
-    mutationFn: (on: boolean) => call(api.auth.updateMe, { body: { [name]: on } }),
+    mutationFn: (on: boolean) => saveChoice({ [name]: on }),
     meta: { refresh: false },
     onSuccess: (next) => keepAnswer(qc, next),
     onError: () => void qc.invalidateQueries({ queryKey: meKey }),
@@ -173,7 +177,7 @@ export function useNoteChoices() {
 export function useSetTheme() {
   const qc = useQueryClient()
   const save = useMutation({
-    mutationFn: (theme: Theme) => call(api.auth.updateMe, { body: { theme } }),
+    mutationFn: (theme: Theme) => saveChoice({ theme }),
     meta: { refresh: false },
     onSuccess: (me) => keepAnswer(qc, me),
     onError: () => void qc.invalidateQueries({ queryKey: meKey }),

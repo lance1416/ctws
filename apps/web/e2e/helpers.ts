@@ -900,6 +900,41 @@ export async function slowLine(to: string) {
   }
 }
 
+/**
+ * A line to the server on which a change to the account takes a while to arrive, and never does
+ * if the browser gives it up first.
+ */
+export async function lateLine(to: string) {
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => {
+      const pass = () => {
+        if (res.destroyed) return
+        const passed = http.request(
+          new URL(req.url ?? '/', to),
+          { method: req.method, headers: req.headers },
+          (answer) => {
+            res.writeHead(answer.statusCode ?? 502, answer.headers)
+            answer.pipe(res)
+          },
+        )
+        passed.on('error', () => res.destroy())
+        passed.end(Buffer.concat(chunks))
+      }
+      setTimeout(pass, req.method === 'PATCH' && req.url === '/api/v1/auth/me' ? 500 : 0)
+    })
+  })
+  await new Promise<void>((ready) => server.listen(0, 'localhost', ready))
+  return {
+    url: `http://localhost:${(server.address() as AddressInfo).port}`,
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
+
 /** The ways a page goes before its pause is over, each leaving words written a moment ago. */
 export const LEAVINGS = {
   reloaded: (page: Page) => page.reload(),

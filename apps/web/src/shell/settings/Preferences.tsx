@@ -17,8 +17,15 @@ import { usePhone } from '../../platform/ui/phone'
 import { Segmented } from '../../platform/ui/Segmented'
 import { onSchemeChange, readTheme, type Theme } from '../../platform/ui/theme'
 import { ZoneBox, zoneFrom } from '../../platform/ui/ZoneBox'
-import { setTimeZone } from '../account/api'
-import { keepAnswer, meKey, useMe, useNoteChoice, useSetTheme, useSetVimKeys } from '../auth/useMe'
+import {
+  keepAnswer,
+  meKey,
+  saveChoice,
+  useMe,
+  useNoteChoice,
+  useSetTheme,
+  useSetVimKeys,
+} from '../auth/useMe'
 import { Rows, SettingRow, SettingsBlock, SettingsPage, useSaved } from './parts'
 
 const THEMES = [
@@ -80,7 +87,7 @@ function TimeZoneRow({ zone }: { zone: string }) {
   const [changing, setChanging] = useState(false)
   const [typed, setTyped] = useState('')
   const save = useMutation({
-    mutationFn: setTimeZone,
+    mutationFn: (timezone: string) => saveChoice({ timezone }),
     // It reads what it changed again itself.
     meta: { refresh: false, ownsError: true },
     onSuccess: async (me) => {
