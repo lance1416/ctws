@@ -1,6 +1,5 @@
 import type { TaskResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
 import { type DraftState, savingWords } from '../../../platform/notes/noteDrafts'
 import { useNoteDraft, useNoteDrafts, written } from '../../../shell/notes'
 import { taskKeys } from '../api'
@@ -27,11 +26,6 @@ export function useTaskNotes(task: TaskResponse): {
       ),
     saved: ({ task: saved }) => qc.setQueryData(taskKeys.one(saved.id), saved),
   })
-  // Changed elsewhere (a mention renamed, another tab), and read again here.
-  useEffect(() => {
-    drafts.reread(draft, asNotes(task))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the task is read again only.
-  }, [task.notes, task.updatedAt])
   const { body } = state.text
   return {
     text: body,

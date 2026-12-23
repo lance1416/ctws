@@ -177,6 +177,9 @@ async function offered(
   }
 }
 
+/** How late words typed in the box the editor replaced may reach it: they are its own to undo. */
+const ARRIVING_MS = 500
+
 /** The editor's name, as a screen reader says it. */
 const labelled = (label: string) =>
   EditorView.contentAttributes.of({ 'aria-label': label, 'aria-multiline': 'true' })
@@ -234,7 +237,8 @@ export default function MarkdownEditor({
   // may come a keystroke late, and an echo is not news. Each comes back once: the same words again
   // are someone else's.
   const written = useRef<string[]>([])
-  // Typed in the box it replaced, words may still be on their way here: until any have come.
+  // Typed in the box it replaced, words may still be on their way here: until any have come, or a
+  // moment has passed and what comes is from elsewhere.
   const arriving = useRef(false)
   const moved = useRef(onCursor)
   moved.current = onCursor
@@ -363,6 +367,7 @@ export default function MarkdownEditor({
     // mode comes straight after and takes it too.
     const given = takeOver?.current ?? null
     arriving.current = given !== null
+    const arrived = setTimeout(() => (arriving.current = false), ARRIVING_MS)
     if (takeOver && given !== null) setTimeout(() => (takeOver.current = null))
     const created = new EditorView({
       parent: host.current!,
@@ -410,6 +415,7 @@ export default function MarkdownEditor({
       if (caret && mentions && completionStatus(created.state) === null) startCompletion(created)
     }
     return () => {
+      clearTimeout(arrived)
       reportMode(created, false)
       releaseFocus(asFocused)
       created.destroy()

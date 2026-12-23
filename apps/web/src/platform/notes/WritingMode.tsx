@@ -53,7 +53,7 @@ export function WritingMode({
   choices,
 }: {
   heading: string
-  /** Read once, on opening: a refetch behind the layer never replaces what is being typed. */
+  /** As the caller holds it: what is typed here comes back, and what was changed elsewhere. */
   source: string
   /** Why the text is not saved, when a caller saves it from in here. */
   problem?: string | null
@@ -62,8 +62,7 @@ export function WritingMode({
   field: (props: WritingField) => ReactNode
   choices: PageChoices
 }) {
-  const [text, setText] = useState(source)
-  const headings = useMemo(() => outlineOf(text), [text])
+  const headings = useMemo(() => outlineOf(source), [source])
   const editor = useRef<EditorHandle | null>(null)
   const current = useSectionInSight(editor, headings)
   const outline = useOutline(choices.outlineShown, choices.setOutlineShown)
@@ -144,11 +143,8 @@ export function WritingMode({
                   />
                 )}
                 {field({
-                  value: text,
-                  onChange: (next) => {
-                    setText(next)
-                    onChange(next)
-                  },
+                  value: source,
+                  onChange,
                   // Not "Notes": the pane's own field is still mounted behind this layer.
                   label: 'Writing',
                   handle: editor,
