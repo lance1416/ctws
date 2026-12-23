@@ -267,6 +267,29 @@ test.describe('a choice made just before the page is reloaded', () => {
         .toBe(value)
     })
 
+  for (const [name, to, at] of [
+    ['Line length', 'Readable', 'preferences'],
+    ['Vim keys', 'On', 'preferences'],
+    ['Theme', 'Dark', 'preferences'],
+    ['Single-key shortcuts', 'Off', 'shortcuts'],
+  ] as const)
+    test(`${name} is shown as chosen, though the account is read before it lands`, async ({
+      page,
+    }) => {
+      await registerFreshUser(page, '/')
+      await page.goto(`${line.url}/settings/${at}`)
+      const choice = page.getByRole('radiogroup', { name }).getByRole('radio', { name: to })
+      await choice.click()
+      await page.reload()
+      await expect(choice).toBeChecked()
+      if (name === 'Theme') await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+      // And still once every write has landed.
+      await page.waitForLoadState('networkidle')
+      await expect(choice).toBeChecked()
+      await page.reload()
+      await expect(choice).toBeChecked()
+    })
+
   test('the time zone is kept', async ({ page }) => {
     await registerFreshUser(page, '/')
     await page.goto(`${line.url}/settings/preferences`)

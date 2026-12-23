@@ -1,4 +1,4 @@
-import { api, type MeResponse, type RequestOf, type Theme } from '@ctws/contracts'
+import { api, type MeResponse, type Theme } from '@ctws/contracts'
 import {
   type QueryClient,
   queryOptions,
@@ -9,6 +9,7 @@ import {
 import { avatarInitials } from '@ctws/core'
 import { useEffect } from 'react'
 import type { PhotoWrites } from '../photos/Photo'
+import { choiceSent, instantNow, withChoices, type Choice } from './choices'
 import { ApiError, call } from '../../platform/http/api'
 import { setVimKeys } from '../../platform/editor/vim'
 import { draftsAre } from '../../platform/ui/drafts'
@@ -44,7 +45,9 @@ export const meQuery = () =>
     queryKey: meKey,
     queryFn: async ({ signal }) => {
       try {
-        const me = await call(api.auth.me, {}, { signal })
+        const readFrom = instantNow()
+        const { me, again } = withChoices(await call(api.auth.me, {}, { signal }), readFrom)
+        if (again) void saveChoice(again).catch(() => {})
         draftsAre(me.id)
         // A pinned server (acceptance, UAT) says what the present is; every date follows it.
         // Otherwise the browser's own clock is the present.
@@ -90,9 +93,27 @@ export function keepAnswer(qc: QueryClient, next: MeResponse): void {
   qc.setQueryData<MeResponse | null>(meKey, (was) => (was?.id === next.id ? next : was))
 }
 
+/** The choice sent last: they go one at a time, so two quick ones land as they were made. */
+let last: Promise<unknown> = Promise.resolve()
+
 /** A choice kept with the account: the page shows it at once, so it outlives a reload just after. */
-export const saveChoice = (body: Required<RequestOf<typeof api.auth.updateMe>>['body']) =>
-  call(api.auth.updateMe, { body }, { keepalive: true })
+export function saveChoice(choice: Choice): Promise<MeResponse> {
+  const answered = choiceSent(choice)
+  const turn = last.then(async () => {
+    const from = instantNow()
+    try {
+      const me = await call(api.auth.updateMe, { body: choice }, { keepalive: true })
+      answered(true)
+      // One made since, still on its way, stays as chosen.
+      return withChoices(me, from).me
+    } catch (e) {
+      answered(false)
+      throw e
+    }
+  })
+  last = turn.catch(() => {})
+  return turn
+}
 
 /** Single keys on or off, kept with the account: at once here, then on the server. */
 export function useSetSingleKeys() {
