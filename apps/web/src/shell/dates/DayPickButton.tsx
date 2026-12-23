@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { useSaveGate } from '../../platform/http/online'
 import { GATED, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { PLACE_ICON } from '../../platform/ui/icons'
-import { LAYER } from '../../platform/ui/layers'
+import { Popover } from '../../platform/ui/Popover'
 import { DayGrid, monthOf } from './grids'
 
 /**
@@ -27,68 +27,50 @@ export function DayPickButton({
   const [open, setOpen] = useState(false)
   // Every day it gives is saved: offline it is greyed and says why.
   const save = useSaveGate()
-  const [month, setMonth] = useState(monthOf(today))
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
-  }, [open])
+  const [month, setMonth] = useState(monthOf(from ?? today))
+  const button = {
+    type: 'button',
+    ...save.props,
+    // Prevented, it does not open.
+    onClick: (e: MouseEvent) => {
+      if (!save.online) e.preventDefault()
+    },
+    'aria-label': label,
+  } as const
   return (
-    <div
-      ref={box}
-      className="relative"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && open) {
-          e.preventDefault()
-          e.stopPropagation()
-          setOpen(false)
-        }
-      }}
+    <Popover
+      title={label}
+      open={open}
+      setOpen={setOpen}
+      // The day the arrows go from.
+      first='[data-cell][tabindex="0"]'
+      className="w-80 p-2"
+      trigger={
+        text ? (
+          <button
+            {...button}
+            className={`inline-flex h-7 items-center rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover max-lg:tap ${GATED}`}
+          >
+            {text}
+          </button>
+        ) : (
+          <button {...button} className={`${ICON_BUTTON} size-6.5 ${GATED}`}>
+            <PLACE_ICON.calendar size={14} aria-hidden="true" />
+          </button>
+        )
+      }
     >
-      {text ? (
-        <button
-          type="button"
-          onClick={save.gate(() => setOpen(!open))}
-          {...save.props}
-          aria-label={label}
-          aria-expanded={open}
-          className={`inline-flex h-7 items-center rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover max-lg:tap ${GATED}`}
-        >
-          {text}
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={save.gate(() => setOpen(!open))}
-          {...save.props}
-          aria-label={label}
-          aria-expanded={open}
-          className={`${ICON_BUTTON} size-6.5 ${GATED}`}
-        >
-          <PLACE_ICON.calendar size={14} aria-hidden="true" />
-        </button>
-      )}
-      {open && (
-        <div
-          className={`absolute top-full right-0 ${LAYER.menu} mt-1.5 w-80 rounded-container bg-float p-2 shadow-float`}
-        >
-          <DayGrid
-            month={month}
-            setMonth={setMonth}
-            value={null}
-            today={today}
-            {...(from ? { from } : {})}
-            onPick={(day) => {
-              setOpen(false)
-              onPick(day)
-            }}
-          />
-        </div>
-      )}
-    </div>
+      <DayGrid
+        month={month}
+        setMonth={setMonth}
+        value={null}
+        today={today}
+        {...(from ? { from } : {})}
+        onPick={(day) => {
+          setOpen(false)
+          onPick(day)
+        }}
+      />
+    </Popover>
   )
 }
