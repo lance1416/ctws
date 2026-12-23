@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { longDay, ymd } from '../../platform/time/dates'
+import { dayIn, longDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
 import { CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import {
@@ -41,8 +41,6 @@ const DOTS = [
 /** A day with a note of its own says so after those, however many there are. */
 const NOTED = { kind: 'day-note', tone: 'bg-note' } as const
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-
 /** Calls are named by their service, as a person says them; anything else by its host. */
 const CALLS: [RegExp, string][] = [
   [/(^|\.)meet\.google\.com$/, 'Google Meet'],
@@ -62,8 +60,7 @@ export function PhoneCalendar() {
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
   const [params, setParams] = useSearchParams()
-  const asked = params.get('day')
-  const chosen = asked && DAY.test(asked) ? asked : today
+  const chosen = dayIn(params.get('day')) ?? today
   const [cursor, setCursor] = useState(chosen)
   const [soon, setSoon] = useState(false)
   const registry = useRegistry()

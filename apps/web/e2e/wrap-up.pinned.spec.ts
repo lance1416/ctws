@@ -296,8 +296,15 @@ test('a day gone by: its plan as it was, each task as it is now', async ({ page 
   expect(((await res.json()) as { scheduledOn: string }).scheduledOn).toBe('2026-10-23')
 })
 
-test('a day still to come is not wrapped up: today is', async ({ page }) => {
+test('a day still to come, or one that does not exist, is not wrapped up: today is', async ({
+  page,
+}) => {
   await registerFreshUser(page, '/')
+  for (const said of ['abc', '2026-02-30']) {
+    await page.goto(`${PAGE}?day=${said}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Thursday, October 22')
+    await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0)
+  }
   await page.goto(`${PAGE}?day=2026-10-30`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Wrap up Thursday, October 22')
   await expect(page.getByRole('main')).toContainText('Nothing finished or moved today.')

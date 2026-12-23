@@ -1,9 +1,7 @@
 import { addDays } from '@ctws/core/day'
 import { useSearchParams } from 'react-router-dom'
-import { nextMonday } from '../../../platform/time/dates'
+import { dayIn, nextMonday } from '../../../platform/time/dates'
 import { useAccountToday } from '../../../shell/auth'
-
-const MONDAY = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * The week under review, by its Monday, in the address (`?week=`) so the weeks in the sidebar and
@@ -14,8 +12,8 @@ export function useReviewWeek() {
   const [params, setParams] = useSearchParams()
   const thisMonday = addDays(nextMonday(useAccountToday()), -7)
   const lastMonday = addDays(thisMonday, -7)
-  const asked = params.get('week')
-  const monday = asked && MONDAY.test(asked) && asked <= thisMonday ? asked : lastMonday
+  const asked = dayIn(params.get('week'))
+  const monday = asked && asked <= thisMonday ? asked : lastMonday
   const show = (week: string) =>
     setParams((prev) => {
       const next = new URLSearchParams(prev)

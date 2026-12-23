@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { longDay, monthDay, ymd } from '../../platform/time/dates'
+import { dayIn, longDay, monthDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
 import { BUTTON, CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { DetailPane } from '../../platform/ui/DetailPane'
@@ -52,7 +52,6 @@ const PER_SQUARE = 3
  * its names. Under it, a chosen day opens over the grid.
  */
 const RESIDENT_QUERY = '(min-width: 1920px)'
-const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 /** The arrow keys' steps through the grid, in days. */
 const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
@@ -90,8 +89,7 @@ function DeskCalendar() {
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
   const [params, setParams] = useSearchParams()
-  const asked = params.get('day')
-  const picked = asked && DAY.test(asked) ? asked : null
+  const picked = dayIn(params.get('day'))
   const [cursor, setCursor] = useState(picked ?? today)
   const resident = useResident()
   const chosen = picked ?? (resident ? today : null)
