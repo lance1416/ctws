@@ -70,7 +70,7 @@ export function ReadingNarrow({ id }: { id: string }) {
               to={`/people/${item.recommendedBy.id}`}
               className="inline-flex items-center gap-1.5 hover:underline"
             >
-              <Avatar initials={item.recommendedBy.initials} />
+              <Avatar initials={item.recommendedBy.initials} photo={item.recommendedBy.avatarId} />
               {item.recommendedBy.name}
             </InspectLink>
           )}

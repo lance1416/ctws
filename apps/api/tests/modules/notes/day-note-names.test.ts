@@ -101,6 +101,37 @@ describe("a day note's name", () => {
     expect((await found(ctx, 'October')).names.at(-1)).toBe('Autumn')
   })
 
+  it('asked for in full is that day first, and another only for its words', async () => {
+    const ctx = await setup('2026-12-23T12:00:00Z')
+    for (const day of ['2025-12-02', '2026-12-02']) await write(ctx, day, 'Quiet')
+    for (const day of ['2026-12-20', '2026-12-21', '2026-12-22']) await write(ctx, day, 'Busy')
+    // Written last, so it would come first where nothing else told them apart.
+    await write(ctx, '2026-12-19', 'Moved to Dec 2')
+    const current = 'Notes on Wednesday, December 2'
+    const last = 'Notes on Tuesday, December 2, 2025'
+    const said = 'Notes on Saturday, December 19'
+    const short = await found(ctx, 'Dec 2')
+    expect(short.names.slice(0, 2).sort()).toEqual([current, last].sort())
+    expect([short.names.slice(2), short.total]).toEqual([[said], 3])
+    for (const text of ['December 2', '2 Dec', 'dec 2nd', '2 December', 'Dec. 2']) {
+      const { names } = await found(ctx, text)
+      expect(names.slice(0, 2).sort(), text).toEqual([current, last].sort())
+      expect(
+        names.filter((n) => n !== current && n !== last && n !== said),
+        text,
+      ).toEqual([])
+    }
+    for (const [text, name] of [
+      ['2026-12-2', current],
+      ['2026-12-02', current],
+      ['2 December 2025', last],
+      ['Dec 2, 2026', current],
+      [current, current],
+    ])
+      expect(await found(ctx, text!), text).toEqual({ names: [name], total: 1 })
+    expect((await found(ctx, 'Dec 22')).names).toEqual(['Notes on Tuesday, December 22'])
+  })
+
   it('is what is left of a deleted one, with its year', async () => {
     const ctx = await setup()
     const made = async (day: string) => {

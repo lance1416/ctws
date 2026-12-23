@@ -6,6 +6,7 @@ import {
   makeProject,
   makeReading,
   registerFreshUser,
+  WEB,
 } from './helpers'
 
 test('a person has the same initials wherever they are drawn', async ({ page }) => {
@@ -76,4 +77,39 @@ test('a person has the same initials wherever they are drawn', async ({ page }) 
   await expect(
     page.getByRole('dialog', { name: 'Log a message' }).getByText('AK', { exact: true }),
   ).toBeVisible()
+})
+
+test('who recommended something is shown by their photo', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id: person } = await apiPost(page, '/people', { givenName: 'Aiko' })
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    canvas.getContext('2d')!.fillRect(8, 8, 48, 48)
+    return canvas.toDataURL('image/png').split(',')[1]!
+  })
+  const put = await page.request.put(`/api/v1/people/${person}/avatar?x=0&y=0&size=64`, {
+    headers: { ...WEB, 'content-type': 'image/png' },
+    data: Buffer.from(png, 'base64'),
+  })
+  expect(put.ok(), `${put.status()}`).toBe(true)
+  const { avatarId } = (await put.json()) as { avatarId: string }
+  const reading = await makeReading(page, { kind: 'book', title: 'Emma' })
+  const photo = `img[src$="/avatars/${avatarId}"]`
+
+  // Picked in the form, saved, and then read on the page and in the inspector.
+  await page.goto(`/reading/${reading}`)
+  const main = page.getByRole('main')
+  await main.getByRole('link', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Recommended by: Nobody' }).click()
+  await page.getByRole('combobox').fill('Aiko')
+  await page.getByRole('option', { name: /Aiko/ }).click()
+  const picked = page.getByRole('button', { name: 'Recommended by: Aiko' })
+  await expect(picked.locator(photo)).toBeVisible()
+  await page.getByRole('button', { name: /^Save/ }).click()
+  await expect(main.locator(`[data-recommended-by] ${photo}`)).toBeVisible()
+  await main.getByRole('link', { name: 'Edit', exact: true }).click()
+  await expect(picked.locator(photo)).toBeVisible()
+  await page.goto(`/people?inspect=reading:${reading}`)
+  await expect(page.getByLabel('Inspector').locator(photo)).toBeVisible()
 })

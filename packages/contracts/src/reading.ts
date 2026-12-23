@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { personId, projectId, readingId } from './id'
+import { fileId, personId, projectId, readingId } from './id'
 import { calendarDate, instant, nameText, patchOf, titleText, viewQuery } from './common'
 import { LIST_PAGE, pageInfo, pageQuery } from './page'
 
@@ -67,7 +67,15 @@ export const readingItemResponse = z.object({
   planOn: calendarDate.nullable(),
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
-  recommendedBy: z.object({ id: personId, name: z.string(), initials: z.string() }).nullable(),
+  recommendedBy: z
+    .object({
+      id: personId,
+      name: z.string(),
+      initials: z.string(),
+      /** Their photo, read at `/avatars/:id`; null shows the initials. */
+      avatarId: fileId.nullable(),
+    })
+    .nullable(),
   /** What the page itself says, kept apart from `title`; a title someone typed wins. */
   fetchedTitle: z.string().nullable(),
   fetchedSummary: z.string().nullable(),
