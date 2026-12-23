@@ -31,6 +31,7 @@ import { find, findDone, findInNote, type Found, findStep } from './find'
 import { follow } from './follow'
 import { livePreview, stepIntoBlock } from './livePreview'
 import { isNoteKey } from './noteKeys'
+import { ownText } from './ownText'
 import { sourceView } from './sourceView'
 import { type EditorAction, type FocusedEditor, holdFocus, passOn, releaseFocus } from './focused'
 import { loadVim, reportMode, useVimKeys, vimAtRest, vimEscape, vimHoldsEscape } from './vim'
@@ -330,6 +331,7 @@ export default function MarkdownEditor({
       lookSlot.of(sourceAt.current ? sourceView : livePreview),
       pasteLink,
       EditorView.lineWrapping,
+      ownText,
       EditorView.scrollMargins.of(underTheFoot),
       labelSlot.of(labelled(label)),
       EditorView.updateListener.of((u) => {
@@ -523,7 +525,7 @@ export default function MarkdownEditor({
     const held = v.hasFocus && isInSight(v, head) ? head : firstInSight(v)
     const top = held === 0 ? null : lineTop(v, held)
     v.dispatch({
-      changes: difference(was, value),
+      changes: difference(was, value, v.state.field(ownText)),
       selection: { anchor: place(anchor), head: place(head) },
       // Not this editor's to undo, which would save the text without it; its own late words are.
       annotations: [fromOutside.of(true), Transaction.addToHistory.of(arriving.current)],
