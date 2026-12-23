@@ -168,7 +168,9 @@ export function DayRow({ note }: { note: NoteResponse }) {
     <li data-note-row={note.id}>
       <NavLink to={`/${NOTES_ID}/${note.id}`} className={NOTE_ROW}>
         <WrapUpIcon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT.note}`} />
-        <span className="truncate">{noteTitle(note)}</span>
+        <span title={noteTitle(note)} className="truncate">
+          {noteTitle(note)}
+        </span>
       </NavLink>
     </li>
   )

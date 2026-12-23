@@ -22,7 +22,9 @@ function DayMessages({ day, direction }: { day: string; direction: Direction }) 
             title={m.subject ?? m.threadTitle ?? 'No subject'}
             under={
               <>
-                {partyName(m.otherParty.party)}{' '}
+                <span title={partyName(m.otherParty.party)} className="truncate">
+                  {partyName(m.otherParty.party)}
+                </span>
                 <MoreParties more={m.otherParty.more} moreCc={m.otherParty.moreCc} />
               </>
             }

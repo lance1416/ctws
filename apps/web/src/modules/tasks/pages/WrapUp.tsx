@@ -2,7 +2,7 @@ import type { TaskId } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { longDay, weekdayDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { usePhone } from '../../../platform/ui/phone'
@@ -10,6 +10,7 @@ import { useTimeZone } from '../../../shell/auth'
 import { useShowInInspector } from '../../../shell/inspector'
 import { MORE_PATH, PhoneHead } from '../../../shell/layout'
 import { useRegistry } from '../../../shell/registry'
+import { isFromToday } from '../logic/wrapUp'
 import { dayTasksQuery, taskQuery, untouchedPlanQuery } from '../api'
 import { TaskDetail } from '../components/TaskDetail'
 import { useTaskParam } from '../components/tree/useTreeParams'
@@ -31,12 +32,26 @@ export function WrapUp() {
   const [params] = useSearchParams()
   // The day it was opened on: past midnight it is still that day being wrapped up.
   const [opened] = useState(today)
+  // As it was opened: a task shown from here is a step of its own, which says nothing of it.
+  const { state } = useLocation()
+  const [back] = useState(
+    isFromToday(state) ? { to: '/today', label: 'Today' } : { to: MORE_PATH, label: 'More' },
+  )
   const asked = params.get('day')
   const day = asked && DAY.test(asked) && asked <= today ? asked : opened
-  return <DayWrapUp key={day} day={day} today={today} />
+  return <DayWrapUp key={day} day={day} today={today} back={back} />
 }
 
-function DayWrapUp({ day, today }: { day: string; today: string }) {
+function DayWrapUp({
+  day,
+  today,
+  back,
+}: {
+  day: string
+  today: string
+  /** Where a phone goes back to. */
+  back: { to: string; label: string }
+}) {
   const phone = usePhone()
   const { DayNote } = useRegistry()
   const tasks = useQuery(dayTasksQuery(day))
@@ -99,10 +114,7 @@ function DayWrapUp({ day, today }: { day: string; today: string }) {
   if (phone)
     return (
       <div className="flex flex-col gap-3">
-        <PhoneHead
-          title={`Wrap up ${weekdayDay(day, today)}`}
-          back={{ to: MORE_PATH, label: 'More' }}
-        />
+        <PhoneHead title={`Wrap up ${weekdayDay(day, today)}`} back={back} />
         {finished}
         {note}
         {moved}

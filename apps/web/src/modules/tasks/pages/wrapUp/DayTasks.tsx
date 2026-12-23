@@ -47,12 +47,12 @@ export function Finished({
 
 function FinishedIn({ project: p, opens }: { project: DayProject; opens: OpensTask }) {
   const lines = cellLines(p.finished, new Set(p.closedParents.map((c) => c.id)))
-  const under = <ProjectOf id={p.projectId} name={p.projectName} />
+  const under = <ProjectOf id={p.projectId} named />
   return (
     <section aria-label={p.projectName}>
       {/* On a phone each row says its project itself. */}
       <h3 className="flex items-center px-3.5 pt-3 pb-0.5 text-head text-ink max-lg:hidden">
-        <ProjectOf id={p.projectId} name={p.projectName} />
+        <ProjectOf id={p.projectId} named />
       </h3>
       <ul className={DAY_ROWS}>
         {lines.map((line) =>
@@ -99,13 +99,15 @@ function Under({
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex items-center gap-2">
-            <span className="truncate text-head text-ink">{line.parent.title}</span>
+            <span title={line.parent.title} className="truncate text-head text-ink">
+              {line.parent.title}
+            </span>
             <span className="inline-flex h-5 shrink-0 items-center rounded-small bg-go-bg px-2 text-meta font-medium text-go-t tabular-nums lg:ml-auto">
               {line.tasks.length}
             </span>
           </span>
-          <span className="text-meta text-muted lg:hidden">
-            <ProjectOf id={project.projectId} name={project.projectName} />
+          <span className="flex min-w-0 text-meta text-muted lg:hidden">
+            <ProjectOf id={project.projectId} named />
           </span>
         </span>
       </button>
@@ -131,11 +133,15 @@ export function Moved({ tasks, opens }: { tasks: DayResponse['moved']; opens: Op
     >
       <ul className={DAY_ROWS}>
         {tasks.map((t) => {
-          const moves = movesOf(t).map((m) => (
-            <span key={m} className="whitespace-nowrap">
-              {m}
+          const moves = (
+            <span className="flex max-w-60 shrink-0 flex-col text-meta text-muted max-lg:max-w-48 lg:items-end">
+              {movesOf(t).map((m) => (
+                <span key={m} title={m} className="max-w-full truncate">
+                  {m}
+                </span>
+              ))}
             </span>
-          ))
+          )
           return (
             <DayRow
               key={t.id}
@@ -143,10 +149,16 @@ export function Moved({ tasks, opens }: { tasks: DayResponse['moved']; opens: Op
               title={t.title}
               status={t.status}
               opens={opens}
-              under={<span className="flex flex-wrap gap-x-3">{moves}</span>}
-              trailing={
-                <span className="flex shrink-0 flex-col items-end text-meta text-muted max-lg:hidden">
+              under={
+                <span className="flex min-w-0 items-center gap-3">
+                  <ProjectOf id={t.projectId} named />
                   {moves}
+                </span>
+              }
+              trailing={
+                <span className="flex items-center gap-2.5">
+                  {moves}
+                  <ProjectOf id={t.projectId} />
                 </span>
               }
             />
@@ -174,12 +186,8 @@ export function Dropped({ tasks, opens }: { tasks: DayResponse['dropped']; opens
             title={t.title}
             status="cancelled"
             opens={opens}
-            under={<ProjectOf id={t.projectId} name={t.projectName} />}
-            trailing={
-              <span className="flex max-lg:hidden">
-                <ProjectOf id={t.projectId} />
-              </span>
-            }
+            under={<ProjectOf id={t.projectId} named />}
+            trailing={<ProjectOf id={t.projectId} />}
           />
         ))}
       </ul>

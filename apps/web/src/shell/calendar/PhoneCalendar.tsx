@@ -189,7 +189,7 @@ export function PhoneCalendar() {
         </h2>
         {registry.wrapUp && chosen <= today && (
           <div className="overflow-hidden rounded-phone border border-line bg-panel px-3.5">
-            <WrapUpOf day={chosen} wrapUp={registry.wrapUp} />
+            <WrapUpOf day={chosen} wrapUp={registry.wrapUp} named />
           </div>
         )}
         <DayList parts={parts} />

@@ -7,7 +7,7 @@ import { ICON_BUTTON } from '../../../../platform/ui/buttonStyles'
 import { CollapseIcon, ExpandIcon, PLACE_ICON } from '../../../../platform/ui/icons'
 import { isFinished } from '../../logic/status'
 import { PlanButtons } from '../today/planParts'
-import { DAY_ROWS, DayRow, type OpensTask } from './DayRow'
+import { DAY_ROWS, DayRow, type OpensTask, ProjectOf } from './DayRow'
 
 /**
  * What was planned for the day and had nothing done to it, each with another day to plan it for.
@@ -75,7 +75,8 @@ export function NotTouched({
               title={t.title}
               status={t.status}
               opens={opens}
-              struck={isFinished(t.status)}
+              acts
+              under={<ProjectOf id={t.projectId} named />}
               trailing={
                 isFinished(t.status) ? null : t.scheduledOn !== null &&
                   t.scheduledOn >= today &&
@@ -84,7 +85,10 @@ export function NotTouched({
                     {dayPhrase(t.scheduledOn, today)}
                   </span>
                 ) : (
-                  <PlanButtons task={t} day={today} onMove={planFor} late={false} />
+                  // The picker is 44 to press and drawn smaller: the line keeps the height it shows.
+                  <span className="max-lg:-my-2.5">
+                    <PlanButtons task={t} day={today} onMove={planFor} late={false} />
+                  </span>
                 )
               }
             />

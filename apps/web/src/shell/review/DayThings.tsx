@@ -40,8 +40,12 @@ export function DayThing({
       >
         {lead}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate max-lg:text-row">{title}</span>
-          {under && <span className="truncate text-meta text-muted">{under}</span>}
+          <span title={title} className="truncate max-lg:text-row">
+            {title}
+          </span>
+          {under && (
+            <span className="flex min-w-0 items-baseline gap-1 text-meta text-muted">{under}</span>
+          )}
         </span>
         {time && <span className="shrink-0 font-mono text-meta text-muted">{time}</span>}
       </Link>
