@@ -15,10 +15,10 @@ const rolesOf = async (page: Page, id: string, roles: object[]) => {
 }
 
 /** Words drawn past what cuts them, or past the window, that no "…" or title says. */
-const spilt = (page: Page) =>
-  page.evaluate(() => {
+const spilt = (page: Page, within = 'body') =>
+  page.evaluate((within) => {
     const out: string[] = []
-    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    const walk = document.createTreeWalker(document.querySelector(within)!, NodeFilter.SHOW_TEXT)
     while (walk.nextNode()) {
       const text = walk.currentNode as Text
       const own = text.parentElement!
@@ -38,7 +38,7 @@ const spilt = (page: Page) =>
     const main = document.querySelector('main')!
     if (main.scrollWidth > main.clientWidth) out.push('the page scrolls sideways')
     return [...new Set(out)]
-  })
+  }, within)
 
 test('a name cut with "…" is whole in its title, wherever it is', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -131,6 +131,27 @@ test('one word longer than its place goes on to the next line', async ({ page })
       await page.goto(at, { waitUntil: 'networkidle' })
       await expect(page.getByRole('main').getByText(WORD.slice(0, 60)).first()).toBeAttached()
       await expect.poll(() => spilt(page), `${at} at ${width}`).toEqual([])
+    }
+  // The pages that change them, and the others whose head is "Edit" and the name.
+  const zone = await accountZone(page)
+  const { id: item } = await apiPost(page, '/reading', { kind: 'book', title: WORD })
+  const { meetingId: meeting } = await apiPost(page, '/meetings', {
+    title: WORD,
+    startsLocal: `${dayInZone(zone)}T10:00`,
+    timeZone: zone,
+    durationMinutes: 30,
+  })
+  for (const width of [1440, 1280, 390])
+    for (const at of [
+      `/organisations/${firm}/edit`,
+      `/people/${person}/edit`,
+      `/reading/${item}/edit`,
+      `/meetings/${meeting}/edit?at=${dayInZone(zone)}T10:00&scope=one`,
+    ]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(at, { waitUntil: 'networkidle' })
+      await expect(page.locator('[data-form-head]')).toBeAttached()
+      await expect.poll(() => spilt(page, 'main'), `${at} at ${width}`).toEqual([])
     }
   // What is asked before it is deleted.
   for (const width of [1280, 390]) {
