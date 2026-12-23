@@ -109,7 +109,7 @@ function Mark({ row }: { row: ThreadRow }) {
       ? 'text-muted'
       : row.direction === 'sent'
         ? 'bg-hover text-muted'
-        : 'bg-communication-bg text-communication'
+        : 'bg-communication-bg text-communication-t'
   return (
     <span
       title={row.direction === 'sent' ? 'Sent' : 'Received'}

@@ -115,7 +115,7 @@ function MeetingHead({ meeting: m }: { meeting: MeetingOccurrence }) {
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <span
         aria-hidden="true"
-        className="inline-grid size-14 shrink-0 place-items-center rounded-container bg-meeting-bg text-meeting"
+        className="inline-grid size-14 shrink-0 place-items-center rounded-container bg-meeting-bg text-meeting-t"
       >
         <KIND_ICON.meeting size={24} />
       </span>

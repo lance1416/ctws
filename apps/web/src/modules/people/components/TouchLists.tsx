@@ -26,13 +26,13 @@ export const HOW: Record<
   'sent' | 'received' | 'meeting',
   { icon: IconComponent; tint: string; word: string }
 > = {
-  sent: { icon: SentIcon, tint: 'bg-communication-bg text-communication', word: 'Message sent' },
+  sent: { icon: SentIcon, tint: 'bg-communication-bg text-communication-t', word: 'Message sent' },
   received: {
     icon: ReceivedIcon,
-    tint: 'bg-communication-bg text-communication',
+    tint: 'bg-communication-bg text-communication-t',
     word: 'Message received',
   },
-  meeting: { icon: KIND_ICON.meeting, tint: 'bg-meeting-bg text-meeting', word: 'Met' },
+  meeting: { icon: KIND_ICON.meeting, tint: 'bg-meeting-bg text-meeting-t', word: 'Met' },
 }
 
 export function Mark({

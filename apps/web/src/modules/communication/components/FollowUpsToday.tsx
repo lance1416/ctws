@@ -23,7 +23,7 @@ import { AwaitingActions } from './AwaitingActions'
 export function FollowUpsToday({ today }: { today: string }) {
   const followUps = useQuery(followUpsQuery())
   const rows = followUps.data ?? []
-  const badge = { icon: FollowUpIcon, tint: 'bg-communication-bg text-communication' }
+  const badge = { icon: FollowUpIcon, tint: 'bg-communication-bg text-communication-t' }
   if (followUps.isError)
     return (
       <Block badge={badge} title="Follow up">
@@ -107,7 +107,7 @@ function FollowUpsList() {
   return (
     <>
       <ListHead
-        badge={{ icon: FollowUpIcon, tint: 'bg-communication-bg text-communication' }}
+        badge={{ icon: FollowUpIcon, tint: 'bg-communication-bg text-communication-t' }}
         title="Follow up"
         count={rows.length}
       />

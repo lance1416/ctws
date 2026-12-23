@@ -445,7 +445,7 @@ export function LogMessage({
         className="flex min-h-full flex-col gap-4"
       >
         <div data-form-head className="flex items-center gap-2">
-          <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication">
+          <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication-t">
             <KIND_ICON.communication size={14} aria-hidden="true" />
           </span>
           <h2 className="flex-1 text-ui font-medium text-ink">{title}</h2>
@@ -537,7 +537,7 @@ export function LogMessage({
                 <label htmlFor={`${ids}-body`} className={`${GROUPED.label} pt-px`}>
                   Said
                 </label>
-                {said(`${BARE} min-h-24 max-h-[calc(12*1.5rem)] overflow-y-auto`)}
+                {said(`${BARE} min-h-24 max-h-[calc(12*1.5rem)] overflow-x-hidden overflow-y-auto`)}
               </div>
               <div className={GROUPED.row}>
                 <span className={GROUPED.label}>Attached</span>
