@@ -214,7 +214,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
         req.headers[SAVE_HEADER],
         actor.workspaceId,
         `${actor.workspaceId}/${id}`,
-        () => updateTask(app.db, actor, id, req.body, calendarOf(req)),
+        (last) => updateTask(app.db, actor, id, req.body, calendarOf(req), last),
         () => getTask(app.db, actor.workspaceId, id),
       )
       return toTaskResponse(task)
