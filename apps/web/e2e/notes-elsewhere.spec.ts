@@ -2,12 +2,15 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   accountZone,
   apiPost,
+  comeBack,
+  comeBackAndRead,
   editorText,
   gate,
   makeProject,
   makeTask,
   openRow,
   registerFreshUser,
+  taskNotes,
   WEB,
 } from './helpers'
 
@@ -74,14 +77,6 @@ const change = async (page: Page, id: string, data: object) => {
 const stored = async (page: Page, id: string) =>
   ((await (await page.request.get(`/api/v1/notes/${id}`)).json()) as { body: string }).body
 
-/** This tab is come back to: what it shows is read again. */
-const comeBack = (page: Page) =>
-  page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
-async function comeBackAndRead(page: Page, list: RegExp) {
-  const read = page.waitForResponse((r) => r.request().method() === 'GET' && list.test(r.url()))
-  await comeBack(page)
-  await read
-}
 /** Until the page has drawn what it was last told. */
 const drawn = (page: Page) =>
   page.evaluate(
@@ -571,6 +566,105 @@ test('a note deleted elsewhere keeps the words not yet saved here in sight', asy
   // Put back as they were, there is nothing to keep.
   for (let i = 0; i < ' two'.length; i++) await page.keyboard.press('Backspace')
   await expect(page.locator('[data-deleted-notice]')).toBeVisible()
+})
+
+for (const [when, words] of [
+  ['before its notes could be saved', 'Couldn’t save the note.'],
+  ['as its notes are written', 'Task not found'],
+] as const)
+  test(`a task deleted elsewhere ${when} keeps the words in sight, and says why`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'P')
+    const id = await makeTask(page, pid, 'Pick a mover', { notes: 'One' })
+    await page.goto(`/projects/${pid}`)
+    await openRow(page, 'Pick a mover')
+    const field = await taskNotes(page)
+    await field.click()
+    await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+End')
+    const remove = async () =>
+      expect((await page.request.delete(`/api/v1/tasks/${id}`, { headers: WEB })).ok()).toBe(true)
+    const pane = page.getByLabel('Task details', { exact: true })
+    const said = pane.getByRole('alert')
+    if (words === 'Task not found') await remove()
+    else
+      await page.route(`**/api/v1/tasks/${id}`, (r) =>
+        r.request().method() === 'PATCH' ? r.fulfill({ status: 503, body: '' }) : r.fallback(),
+      )
+    await page.keyboard.type(' two')
+    await expect(pane.getByText(words, { exact: true })).toBeVisible()
+    if (words !== 'Task not found') await remove()
+    await comeBackAndRead(page, /\/api\/v1\/tasks\?projectId=/)
+    await expect(page.locator('[data-row-title]')).toHaveCount(0)
+    await drawn(page)
+    expect(await editorText(field)).toBe('One two')
+    await expect(field).toBeFocused()
+    if (words !== 'Task not found') {
+      await page.unroute(`**/api/v1/tasks/${id}`)
+      await pane.getByRole('button', { name: 'Retry' }).click()
+    }
+    await expect(said).toHaveText('Task not found')
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+    // Closed, the foot says what became of the words.
+    await pane.getByRole('button', { name: 'Close' }).click()
+    await expect(pane).toHaveCount(0)
+    const foot = page.locator('[data-toast]')
+    await expect(foot).toContainText('Task not found')
+    await expect(foot.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  })
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 393, height: 852 }, hasTouch: true })
+
+  test('a task deleted elsewhere as its notes are written keeps the words in its sheet', async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'P')
+    const id = await makeTask(page, pid, 'Pick a mover', { notes: 'One' })
+    await page.goto(`/projects/${pid}?inspect=task:${id}`)
+    const sheet = page.getByLabel('Inspector', { exact: true })
+    const field = sheet.getByRole('textbox', { name: 'Notes', exact: true })
+    await field.click()
+    await expect(sheet.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+End')
+    const gone = await page.request.delete(`/api/v1/tasks/${id}`, { headers: WEB })
+    expect(gone.ok()).toBe(true)
+    await page.keyboard.type(' two')
+    await expect(sheet.getByText('Task not found')).toBeVisible()
+    await comeBackAndRead(page, new RegExp(`/api/v1/tasks/${id}$`))
+    await drawn(page)
+    expect(await editorText(field)).toBe('One two')
+    await expect(sheet.getByRole('alert')).toHaveText('Task not found')
+    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  })
+})
+
+test('a task that leaves its list with its notes on their way closes its pane', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const id = await makeTask(page, pid, 'Pick a mover', { notes: 'One' })
+  const other = await makeProject(page, 'Q')
+  await page.goto(`/projects/${pid}`)
+  await openRow(page, 'Pick a mover')
+  await (await taskNotes(page)).click()
+  await page.route(`**/api/v1/tasks/${id}`, (r) =>
+    r.request().method() === 'PATCH' ? r.fulfill({ status: 503, body: '' }) : r.fallback(),
+  )
+  await page.keyboard.type('Two ')
+  const pane = page.getByLabel('Task details', { exact: true })
+  await expect(pane.getByRole('alert')).toBeVisible()
+  const moved = await page.request.patch(`/api/v1/tasks/${id}`, {
+    headers: WEB,
+    data: { projectId: other, parentId: null },
+  })
+  expect(moved.ok(), await moved.text()).toBe(true)
+  await comeBackAndRead(page, /\/api\/v1\/tasks\?projectId=/)
+  await expect(pane).toHaveCount(0)
 })
 
 test('lines added above elsewhere leave the text here where it was on the screen', async ({

@@ -1,9 +1,10 @@
 import type { TaskResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '../../../platform/http/api'
 import type { NoteHost } from '../../../platform/notes/noteDrafts'
 import { useNoteDrafts, useUnsavedNote, written } from '../../../shell/notes'
-import { taskKeys } from '../api'
-import { asTitle, saveWritten, titleId, type WrittenTask } from './taskDrafts'
+import { patchTask, taskKeys } from '../api'
+import { asTitle, titleId, type WrittenTask } from './taskDrafts'
 
 /**
  * A task's title that could not be sent as it was left, or was still being typed as the page went:
@@ -22,8 +23,12 @@ export function useTaskTitle(task: TaskResponse): {
     patch: ({ title }, how) =>
       written(qc, ['task'], async () =>
         // Never blank: the box puts an emptied title back.
-        asTitle(await saveWritten(drafts, task.id, title ? { title } : {}, how)),
-      ),
+        asTitle(await patchTask(task.id, title ? { title } : {}, how)),
+      ).catch((e: unknown) => {
+        // Its task was deleted: there is nothing to name.
+        if (e instanceof ApiError && e.status === 404) drafts.deleted(titleId(task.id))
+        throw e
+      }),
     saved: ({ task: saved }) => qc.setQueryData(taskKeys.one(saved.id), saved),
   }
   return {

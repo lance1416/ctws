@@ -86,14 +86,16 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
     drafts.subscribe,
     () => standing && saveFailedText(standing.state),
   )
-  // A text too long goes nowhere as the page goes: the browser asks first.
-  const tooLong = useSyncExternalStore(drafts.subscribe, () => drafts.hasTooLong())
+  // Words that would go with the page: the browser asks first.
+  const unsaved = useSyncExternalStore(drafts.subscribe, () => drafts.hasUnsaved())
   useEffect(() => {
-    if (!tooLong) return
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
+    if (!unsaved) return
+    const ask = (e: BeforeUnloadEvent) => {
+      if (drafts.wouldLose()) e.preventDefault()
+    }
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
-  }, [tooLong])
+  }, [drafts, unsaved])
   const [lost, setLost] = useState(false)
   useEffect(() => {
     if (lost) return say.stand({ said: LOST, retry: null, close: () => setLost(false) })

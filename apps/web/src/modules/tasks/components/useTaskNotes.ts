@@ -1,9 +1,11 @@
-import type { TaskResponse } from '@ctws/contracts'
+import type { TaskId, TaskResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { type DraftState, savingWords } from '../../../platform/notes/noteDrafts'
-import { useNoteDraft, useNoteDrafts, written } from '../../../shell/notes'
-import { taskKeys } from '../api'
-import { asNotes, saveWritten } from './taskDrafts'
+import { useNoteDraft, useNoteDrafts, useUnsavedNote, written } from '../../../shell/notes'
+import { patchTask, taskKeys } from '../api'
+import { asNotes, notesId } from './taskDrafts'
+
+const keyOf = (id: TaskId) => `task:${id}`
 
 /**
  * A task's notes as they are written, held and saved with every other note: one save at a time, the
@@ -18,11 +20,11 @@ export function useTaskNotes(task: TaskResponse): {
 } {
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
-  const [draft, state] = useNoteDraft(asNotes(task), `task:${task.id}`, {
+  const [draft, state] = useNoteDraft(asNotes(task), keyOf(task.id), {
     patch: ({ body = '' }, how) =>
       written(qc, ['task'], async () =>
         // Blank notes are none.
-        asNotes(await saveWritten(drafts, task.id, { notes: body.trim() ? body : null }, how)),
+        asNotes(await patchTask(task.id, { notes: body.trim() ? body : null }, how)),
       ),
     saved: ({ task: saved }) => qc.setQueryData(taskKeys.one(saved.id), saved),
   })
@@ -36,3 +38,7 @@ export function useTaskNotes(task: TaskResponse): {
     retry: () => drafts.flush(draft, { again: true }),
   }
 }
+
+/** Whether its notes have words that are not saved, or not known to be. */
+export const useHasUnsavedNotes = (id: TaskId): boolean =>
+  useUnsavedNote(notesId(id), keyOf(id)) !== null

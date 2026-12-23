@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   apiPost,
+  comeBack,
+  comeBackAndRead,
   gate,
   makeProject,
   makeReading,
@@ -619,15 +621,7 @@ const writtenElsewhere = async (page: Page, body: string) => {
   expect(res.ok()).toBe(true)
 }
 /** This tab is come back to: the day's note is read again. */
-const comeBack = (page: Page) =>
-  page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
-const comeBackAndRead = async (page: Page) => {
-  const read = page.waitForResponse(
-    (r) => r.url().endsWith(`/notes/days/${DAY}`) && r.request().method() === 'GET',
-  )
-  await comeBack(page)
-  await read
-}
+const comeBackToDay = (page: Page) => comeBackAndRead(page, new RegExp(`/notes/days/${DAY}$`))
 
 test('a day’s note emptied in another tab empties here, and what is written next is new', async ({
   page,
@@ -639,7 +633,7 @@ test('a day’s note emptied in another tab empties here, and what is written ne
   const field = note.getByRole('textbox')
   await expect(field).toHaveText('Old words')
   await writtenElsewhere(page, '')
-  await comeBackAndRead(page)
+  await comeBackToDay(page)
   await expect(field).not.toContainText('Old words')
   await expect(note.getByText('Saved')).toHaveCount(0)
   await field.click()
@@ -649,7 +643,7 @@ test('a day’s note emptied in another tab empties here, and what is written ne
   // Emptied and written again there, it is read here as any other change.
   await writtenElsewhere(page, '')
   await writtenElsewhere(page, 'Theirs')
-  await comeBackAndRead(page)
+  await comeBackToDay(page)
   await expect(field).toHaveText('Theirs')
 })
 
@@ -670,7 +664,7 @@ test('a day’s note emptied in another tab keeps the words not yet saved here',
   await page.keyboard.type(' two')
   const failed = note.getByRole('alert')
   await expect(failed).toBeVisible()
-  await comeBackAndRead(page)
+  await comeBackToDay(page)
   await expect(field).toHaveText('One two')
   await page.unroute(DAY_API)
   await note.getByRole('button', { name: 'Retry' }).click()
@@ -715,7 +709,7 @@ for (const when of ['before', 'after'] as const)
     // Sent again by itself, at the latest after the pause a failed save has.
     await expect.poll(() => noteOf(page, DAY), { timeout: 20_000 }).toBeNull()
     await expect(note.getByRole('alert')).toHaveCount(0)
-    await comeBackAndRead(page)
+    await comeBackToDay(page)
     await expect(field).not.toContainText('Hello')
   })
 
@@ -763,7 +757,7 @@ for (const when of ['before', 'after'] as const)
       read.open()
     }
     await expect(note.getByText('Saved')).toBeVisible()
-    await comeBackAndRead(page)
+    await comeBackToDay(page)
     await expect(field).toHaveText('First words')
     await expect(note.getByText('Saved')).toBeVisible()
   })
