@@ -110,6 +110,31 @@ test('by the window’s lower edge it opens upwards; a press outside, the button
   await expect(last).toBeFocused()
 })
 
+test('closed and opened again at once, the open month keeps the focus', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  await remind(page, 'Ada')
+  await page.goto('/today')
+  const ada = later(page, 'Ada')
+  await press(page, ada)
+  await expect(month(page).locator('[data-cell]:focus')).toHaveCount(1)
+  // The page is busy: what is left for a moment after comes late, once the button is pressed twice.
+  await page.evaluate(() => {
+    const later = window.setTimeout.bind(window)
+    window.setTimeout = ((run: () => void, ms = 0, ...rest: []) =>
+      later(run, ms + 500, ...rest)) as typeof window.setTimeout
+  })
+  await press(page, ada)
+  await expect(month(page)).toHaveCount(0)
+  await press(page, ada)
+  await expect(month(page).locator('[data-cell]:focus')).toHaveCount(1)
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 200)))
+  await expect(month(page).locator('[data-cell]:focus')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(month(page)).toHaveCount(0)
+  await expect(ada).toBeFocused()
+})
+
 test('an overdue task’s other day, in Today’s block and in its whole list', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 700 })
   await registerFreshUser(page)

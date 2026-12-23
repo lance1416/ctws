@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import {
+  useLayoutEffect,
   useRef,
   type ReactElement,
   type ReactNode,
@@ -47,6 +48,13 @@ export function Popover({
   children: ReactNode
 }) {
   const button = useRef<HTMLButtonElement>(null)
+  const openNow = useRef(false)
+  useLayoutEffect(() => {
+    openNow.current = open
+    return () => {
+      openNow.current = false
+    }
+  }, [open])
   return (
     // Not modal: the page is still there to be pressed.
     <Dialog.Root open={open} onOpenChange={setOpen} modal={false}>
@@ -54,7 +62,13 @@ export function Popover({
         {trigger}
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Panel at={under ?? button} first={first} onClosed={onClosed} className={className}>
+        <Panel
+          at={under ?? button}
+          first={first}
+          openAgain={() => openNow.current}
+          onClosed={onClosed}
+          className={className}
+        >
           <Dialog.Title className={titled ? 'truncate text-ui font-medium text-ink' : 'sr-only'}>
             {title}
           </Dialog.Title>
@@ -68,12 +82,14 @@ export function Popover({
 function Panel({
   at,
   first,
+  openAgain,
   onClosed,
   className,
   children,
 }: {
   at: RefObject<HTMLElement | null>
   first: string | undefined
+  openAgain: () => boolean
   onClosed: (() => boolean) | undefined
   className: string
   children: ReactNode
@@ -90,7 +106,8 @@ function Panel({
         to.focus()
       }}
       onCloseAutoFocus={(e) => {
-        if (onClosed?.()) e.preventDefault()
+        // Told a moment after it closed: opened again since, the new one keeps the focus.
+        if (openAgain() || onClosed?.()) e.preventDefault()
       }}
       onPointerDown={stop}
       onKeyDown={stop}
