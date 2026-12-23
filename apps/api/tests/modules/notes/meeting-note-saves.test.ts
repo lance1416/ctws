@@ -5,7 +5,8 @@ import { setupWith, type Harness } from '../../helpers/harness'
 
 /**
  * A meeting's occurrence has one note. A create for one that has a note, from another tab or
- * device, adds its words to that one, and is answered with it.
+ * device, adds its words to that one, and is answered with it. A create with no id, as an older
+ * page sends it, makes a second note: that page would save over words it was never shown.
  */
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -92,12 +93,26 @@ describe('a create for an occurrence that has a note', () => {
   it('makes one note of twenty at once', async () => {
     const { ctx, meeting } = await setup()
     const answers = await Promise.all(
-      Array.from({ length: 20 }, (_, i) => post(ctx, meeting, { body: `words ${i}` })),
+      Array.from({ length: 20 }, (_, i) =>
+        post(ctx, meeting, {
+          id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+          body: `words ${i}`,
+        }),
+      ),
     )
     expect(answers.map((a) => a.statusCode).sort()).toEqual(
       [201, ...Array.from({ length: 19 }, () => 200)].sort(),
     )
     expect(await notesOn(ctx, meeting)).toHaveLength(1)
+  })
+
+  it('makes a second note for one with no id, and its saves leave the first alone', async () => {
+    const { ctx, meeting } = await setup()
+    await post(ctx, meeting, { id: THEIRS, body: 'Theirs' })
+    const older = await post(ctx, meeting, { body: 'Mine' }, { n: 1, editor: OTHER })
+    expect(older.statusCode, older.body).toBe(201)
+    await patch(ctx, older.json<NoteResponse>().id, 'Mine, and on', 2, OTHER)
+    expect((await bodies(ctx, meeting)).sort()).toEqual(['Mine, and on', 'Theirs'])
   })
 
   it('is a note to each occurrence, and to the series as many as are made', async () => {
