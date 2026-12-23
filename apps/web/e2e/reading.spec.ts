@@ -543,7 +543,10 @@ for (const [where, viewport] of [
     await page.getByRole('button', { name: 'Add reading' }).click()
     const box = page.getByRole('dialog', { name: 'Capture' })
     const asked: string[] = []
-    page.on('request', (r) => asked.push(`${r.method()} ${r.url()}`))
+    // A font of the page may still be on its way.
+    page.on('request', (r) => {
+      if (r.resourceType() !== 'font') asked.push(`${r.method()} ${r.url()}`)
+    })
     for (const name of ['Search books by title', 'Scan a barcode', 'Set up Share to CTWS']) {
       await box.getByRole('button', { name }).click()
       await expect(box.getByRole('status').filter({ hasText: 'Coming later' })).toBeVisible()
