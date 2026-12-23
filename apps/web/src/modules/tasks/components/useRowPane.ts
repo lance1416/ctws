@@ -1,6 +1,6 @@
 import { idFrom, taskId, type TaskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../../platform/http/api'
 import { stillThereQuery, taskQuery } from '../api'
 import { useHasUnsavedNotes } from './useTaskNotes'
@@ -102,11 +102,16 @@ function useFocusAfterRemoval({
 
 const is404 = (e: unknown) => e instanceof ApiError && e.status === 404
 
-/** Whether an open task was found to be deleted elsewhere, by whichever read of it says so. */
+/**
+ * Whether an open task was found to be deleted elsewhere, by whichever read of it says so. Once it
+ * was, it stays so: asked again, a read forgets its answer until the next.
+ */
 export function useIsDeleted(id: TaskId): boolean {
   const there = useQuery({ ...stillThereQuery(id), enabled: false })
   const one = useQuery({ ...taskQuery(id), enabled: false })
-  return is404(there.error) || is404(one.error)
+  const [isDeleted, setIsDeleted] = useState(false)
+  if (!isDeleted && (is404(there.error) || is404(one.error))) setIsDeleted(true)
+  return isDeleted
 }
 
 /**
