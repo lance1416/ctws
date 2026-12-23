@@ -2,7 +2,8 @@ import type { NoteFolderResponse, NoteResponse } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
 import { everyShelf, shelvesOf } from './shelves'
 
-const TODAY = '2026-10-31'
+const TODAY = '2026-12-23'
+
 const AT = '2026-10-31T09:00:00.000Z'
 let n = 0
 const id = () => `01a19000-0000-7000-8000-${String(++n).padStart(12, '0')}`

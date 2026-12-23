@@ -6,9 +6,11 @@ export type LinkRegistry = {
   all: readonly Linkable[]
   order: readonly ObjectType[]
   of(type: ObjectType): Linkable
+  /** The app clock's now, for a name that depends on the day. */
+  now(): Date
 }
 
-export function linkRegistry(linkables: readonly Linkable[]): LinkRegistry {
+export function linkRegistry(linkables: readonly Linkable[], now: () => Date): LinkRegistry {
   const byType = new Map(linkables.map((l) => [l.type, l]))
   const missing = OBJECT_TYPES.filter((t) => !byType.has(t))
   const duplicated = [...byType.keys()].filter(
@@ -48,6 +50,7 @@ export function linkRegistry(linkables: readonly Linkable[]): LinkRegistry {
     all: linkables.map(named),
     order: linkables.map((l) => l.type),
     of: (type) => wrapped.get(type)!,
+    now,
   }
   return registry
 }

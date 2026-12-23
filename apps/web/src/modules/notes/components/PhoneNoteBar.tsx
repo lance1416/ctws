@@ -44,7 +44,7 @@ export function PhoneNoteBar({
   source: boolean
   onSource: () => void
 }) {
-  const noteTitle = useNoteTitle()
+  const titleOf = useNoteTitle()
   const [sheet, setSheet] = useState<'actions' | 'folders' | null>(null)
   const shelve = useShelveNote()
   const remind = useRemind()
@@ -141,7 +141,7 @@ export function PhoneNoteBar({
                   type="button"
                   onClick={() => {
                     setSheet(null)
-                    remind({ type: 'note', id: note.id, title: title || noteTitle(note) })
+                    remind({ type: 'note', id: note.id, title: title || titleOf(note) })
                   }}
                   className={ROW}
                 >

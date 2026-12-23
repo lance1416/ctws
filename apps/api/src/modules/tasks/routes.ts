@@ -212,6 +212,7 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
       const { id } = req.params
       const task = await inOrder(
         req.headers[SAVE_HEADER],
+        actor.workspaceId,
         `${actor.workspaceId}/${id}`,
         () => updateTask(app.db, actor, id, req.body, calendarOf(req)),
         () => getTask(app.db, actor.workspaceId, id),

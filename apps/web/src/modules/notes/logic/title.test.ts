@@ -1,30 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { noteTitle } from './title'
 
-const TODAY = '2026-10-31'
 const note = (over: object) => ({ title: null, body: '', anchor: null, day: null, ...over })
+const named = (over: object) => noteTitle(note(over), '2026-12-23')
 
 describe('noteTitle', () => {
   it('is the title, else the first line said plainly, else what it hangs on', () => {
-    expect(noteTitle(note({ title: 'Onsite prep' }), TODAY)).toBe('Onsite prep')
-    expect(noteTitle(note({ body: '\n## Updates\n- one' }), TODAY)).toBe('Updates')
-    expect(noteTitle(note({ body: '- **Ask** about the SDK' }), TODAY)).toBe('Ask about the SDK')
+    expect(named({ title: 'Onsite prep' })).toBe('Onsite prep')
+    expect(named({ body: '\n## Updates\n- one' })).toBe('Updates')
+    expect(named({ body: '- **Ask** about the SDK' })).toBe('Ask about the SDK')
     expect(
-      noteTitle(
-        note({ anchor: { type: 'meeting', id: 'x', occurrenceId: null, title: 'Intro call' } }),
-        TODAY,
-      ),
+      named({ anchor: { type: 'meeting', id: 'x', occurrenceId: null, title: 'Intro call' } }),
     ).toBe('Notes on Intro call')
-    expect(noteTitle(note({}), TODAY)).toBe('Empty note')
-  })
-
-  it('is its day for a day’s note, whatever is written', () => {
-    expect(noteTitle(note({ day: '2026-10-22', body: 'A good one' }), TODAY)).toBe(
-      'Notes on Thursday, October 22',
-    )
-    expect(noteTitle(note({ day: '2025-10-22' }), TODAY)).toBe(
-      'Notes on Wednesday, October 22, 2025',
-    )
+    expect(named({})).toBe('Empty note')
   })
 })
 
@@ -37,14 +25,19 @@ describe('a meeting note', () => {
   }
 
   it('is called by its meeting and that day, its headings not taken for a name', () => {
-    expect(noteTitle(note({ anchor, body: '## Updates\n- one' }), TODAY)).toBe(
-      'Atlas weekly, Oct 19',
-    )
+    expect(named({ anchor, body: '## Updates\n- one' })).toBe('Atlas weekly, Oct 19')
   })
 
   it('keeps a title of its own', () => {
-    expect(noteTitle(note({ anchor, title: 'Hiring plan', body: '## Updates' }), TODAY)).toBe(
-      'Hiring plan',
+    expect(named({ anchor, title: 'Hiring plan', body: '## Updates' })).toBe('Hiring plan')
+  })
+
+  it('of a day’s note is the date, with the year when it is not this one', () => {
+    expect(noteTitle(note({ day: '2026-10-22', title: 'x' }), '2026-12-23')).toBe(
+      'Notes on Thursday, October 22',
+    )
+    expect(noteTitle(note({ day: '2025-10-22' }), '2026-12-23')).toBe(
+      'Notes on Wednesday, October 22, 2025',
     )
   })
 })

@@ -1,5 +1,5 @@
 import type { NoteFolderResponse, NoteResponse } from '@ctws/contracts'
-import { weekdayDay } from '../../../platform/time/dates'
+import { dayNoteShortTitle } from '@ctws/core'
 import { noteTitle } from './title'
 
 /** A note that is a day's. */
@@ -41,7 +41,7 @@ export function shelvesOf(
   const words = filter.trim().toLowerCase()
   // A day's is found by the short name its row has too: "Oct 22".
   const names = (n: NoteResponse) =>
-    [noteTitle(n, today), ...(n.day ? [weekdayDay(n.day, today)] : [])].map((s) => s.toLowerCase())
+    [noteTitle(n, today), n.day ? dayNoteShortTitle(n.day, today) : ''].map((s) => s.toLowerCase())
   const kept = words ? notes.filter((n) => names(n).some((s) => s.includes(words))) : notes
   const pinned = kept
     .filter((n) => n.pinnedAt !== null)

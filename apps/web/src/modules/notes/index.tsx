@@ -1,3 +1,4 @@
+import { dayNoteTitle } from '@ctws/core'
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
 import { NoteNarrow } from './components/NoteNarrow'
@@ -52,7 +53,11 @@ export const notesModule: WorkspaceModule = {
     label: 'Notes',
     useEntries: useDayNoteEntries,
     prefetch: (qc, range) => void qc.prefetchQuery(dayNotesQuery(range)),
-    show: (e) => ({ to: `/${NOTES_ID}/${e.id}`, label: 'note' }),
+    show: (e, today) => ({
+      to: `/${NOTES_ID}/${e.id}`,
+      label: 'note',
+      title: dayNoteTitle(e.day, today),
+    }),
   },
   relations: [
     {

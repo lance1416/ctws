@@ -159,14 +159,14 @@ function FolderRow({ shelf: { folder, count } }: { shelf: Shelf }) {
 
 /** A note, by name, with its kind's mark: a note's own, or what it hangs on. */
 function NoteRow({ note }: { note: NoteResponse }) {
-  const noteTitle = useNoteTitle()
+  const titleOf = useNoteTitle()
   const type = note.anchor?.type ?? 'note'
   const Icon = note.day ? WrapUpIcon : KIND_ICON[type]
   return (
     <li data-note-row={note.id}>
       <Link to={`/${NOTES_ID}/${note.id}`} className={ROW}>
         <Icon size={20} aria-hidden="true" className={`shrink-0 ${KIND_TEXT[type]}`} />
-        <span className="flex-1 truncate">{noteTitle(note)}</span>
+        <span className="flex-1 truncate">{titleOf(note)}</span>
         <CollapseIcon size={16} aria-hidden="true" className="text-muted" />
       </Link>
     </li>

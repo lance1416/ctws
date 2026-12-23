@@ -6,7 +6,7 @@ import {
   type WorkspaceId,
 } from '@ctws/contracts'
 import { mentionsIn } from '@ctws/core'
-import { and, eq, inArray, or } from 'drizzle-orm'
+import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { NotFound } from '../../platform/errors'
@@ -155,12 +155,16 @@ export async function removeRelation(tx: Tx, ctx: Actor, id: RelationId): Promis
  * Gives `to` the relations made by hand on `from`, at either end, as they were made: what a
  * repeating task's next one keeps. Nothing is logged, since nobody has done anything to `to` yet.
  * A mention belongs to the text that makes it and is not copied.
+ *
+ * `newer` says which of the things at the far ends have one that stands for them now, by their ids:
+ * the copy goes to that one, once for each.
  */
 export async function copyRelations(
   tx: Tx,
   ctx: Actor,
   from: Endpoint,
   to: Endpoint,
+  newer: (far: Endpoint[]) => Promise<ReadonlyMap<string, string>>,
 ): Promise<void> {
   const rows = await tx
     .select()
@@ -176,15 +180,65 @@ export async function copyRelations(
       ),
     )
   if (rows.length === 0) return
-  await tx.insert(relations).values(
-    rows.map((r) => ({
+  const isFrom = (r: (typeof rows)[number]) => r.fromType === from.type && r.fromId === from.id
+  const ends = rows.map((r) =>
+    isFrom(r) ? { type: r.toType, id: r.toId } : { type: r.fromType, id: r.fromId },
+  )
+  const stands = await newer(ends)
+  const copies = new Map<string, Relation>()
+  // Those that stay as they are first: one moved onto the same far end gives way to it.
+  const moved = (i: number) => Number(stands.has(ends[i]!.id))
+  for (const i of rows.map((_, i) => i).sort((a, b) => moved(a) - moved(b))) {
+    const r = rows[i]!
+    const end = ends[i]!
+    // Never onto the pair's own ends: a link to an older one of the same series stays.
+    const stand = stands.get(end.id)
+    const id = stand && stand !== from.id && stand !== to.id ? stand : end.id
+    const key = `${end.type}:${id}`
+    if (copies.has(key)) continue
+    copies.set(key, {
       ...r,
       id: newId(relationId),
-      ...(r.fromType === from.type && r.fromId === from.id
-        ? { fromType: to.type, fromId: to.id }
-        : { toType: to.type, toId: to.id }),
-    })),
-  )
+      ...(isFrom(r)
+        ? { fromType: to.type, fromId: to.id, toId: id }
+        : { toType: to.type, toId: to.id, fromId: id }),
+    })
+  }
+  await tx.insert(relations).values([...copies.values()])
+}
+
+/**
+ * Puts on `to` the relations by hand that `from`, a task about to go, has with tasks made after it
+ * and that `to` has not.
+ */
+export async function moveLaterLinks(
+  tx: Tx,
+  ctx: Actor,
+  from: { id: string; createdAt: Date },
+  to: Endpoint,
+): Promise<void> {
+  const since = from.createdAt.toISOString()
+  for (const [near, far] of [
+    ['from', 'to'],
+    ['to', 'from'],
+  ] as const) {
+    const [type, id, otherType, otherId] = [
+      `${near}_type`,
+      `${near}_id`,
+      `${far}_type`,
+      `${far}_id`,
+    ].map((name) => sql.identifier(name))
+    await tx.execute(sql`
+      update relations r set ${id} = ${to.id}
+      where r.workspace_id = ${ctx.workspaceId} and r.origin = 'manual'
+        and r.${type} = 'task' and r.${id} = ${from.id} and r.${otherType} = 'task'
+        and r.${otherId} <> ${to.id}
+        and r.${otherId} in (select id from tasks where created_at >= ${since}::timestamptz)
+        and not exists (
+          select 1 from relations x where x.origin = 'manual'
+            and ((x.from_id = ${to.id} and x.to_id = r.${otherId})
+              or (x.to_id = ${to.id} and x.from_id = r.${otherId})))`)
+  }
 }
 
 /**

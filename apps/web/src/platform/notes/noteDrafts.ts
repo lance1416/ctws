@@ -30,14 +30,21 @@ export type NoteHost<N extends Written = Written> = {
   | {
       create: (first: { title: string | null; body: string }, how: Send) => Promise<N>
     }
-  | { patch: (change: NoteChange, how: Send) => Promise<N> }
+  /**
+   * It has a name of its own to be written by, as a day's note its day, so a save sent twice is
+   * still one thing. Null is none kept: blank, and not made.
+   */
+  | { patch: (change: NoteChange, how: Send) => Promise<N | null> }
 )
 
 export type DraftState = {
   text: NoteText
   /** Null until the note is made. */
   id: NoteId | null
-  /** What the server is known to have; null until the note is made. */
+  /**
+   * What the server is known to have; null until the note is made. `UNKNOWN` where a save that
+   * failed may have changed it.
+   */
   kept: NoteText | null
   /**
    * The one request on its way, whether it outlives the page, and what those called back before
@@ -106,6 +113,14 @@ const sameBody = (a: NoteText, b: NoteText) =>
   a.body.replace(/\r\n?/g, '\n') === b.body.replace(/\r\n?/g, '\n')
 const same = (a: NoteText, b: NoteText) => sameBody(a, b) && a.title.trim() === b.title.trim()
 const BLANK: NoteText = { title: '', body: '' }
+/** No words anyone writes, so what has it is sent again whatever is written. */
+const UNKNOWN = '\u0000'
+
+/** `kept` after a save of `change` that may have been carried out. */
+const doubted = (kept: NoteText, change: NoteChange): NoteText => ({
+  title: change.title === undefined ? kept.title : UNKNOWN,
+  body: change.body === undefined ? kept.body : UNKNOWN,
+})
 
 /** Not `randomUUID`, which a page served over plain HTTP does not have. */
 const newEditor = () =>
@@ -332,14 +347,15 @@ export class NoteDrafts {
     this.#set(d, { sending, ...(quiet ? {} : { error: null }) })
     const offline = this.#io.isOffline()
     const { host } = d
-    let note: Written
+    const change = changeTo(text, kept ?? BLANK, ...also)
+    let note: Written | null
     try {
       const first = { title: text.title.trim() || null, body: text.body }
-      if ('patch' in host) note = await host.patch(changeTo(text, kept ?? BLANK, ...also), how)
+      if ('patch' in host) note = await host.patch(change, how)
       else
         note =
           id !== null && kept
-            ? await this.#io.patch(id, changeTo(text, kept, ...also), how)
+            ? await this.#io.patch(id, change, how)
             : // Another tab may have changed the session: one already made is not the other
               // account's to change, but this would be made in it.
               await this.#io.make(() =>
@@ -349,11 +365,18 @@ export class NoteDrafts {
       if (d.gone || d.state.sending !== sending) return
       const refused = this.#io.isRefusal(error)
       d.refused = refused ? text : null
-      if (id === null && this.#io.mayHaveLanded(error, offline)) d.maybeMade = true
+      const landed = this.#io.mayHaveLanded(error, offline)
+      // With no id and no name to be written by, there is nothing to send again.
+      const addressed = id !== null || 'patch' in host
+      if (landed && !addressed) d.maybeMade = true
       const byItself = !refused && !this.#waitsForPerson(d)
       if (byItself)
         d.cancel ??= this.#io.after(RETRY_AFTER_MS, () => this.flush(d, { quiet: true }))
-      this.#set(d, { sending: null, error })
+      this.#set(d, {
+        sending: null,
+        error,
+        ...(landed && addressed ? { kept: doubted(d.state.kept ?? BLANK, change) } : {}),
+      })
       this.#takeMissed(d)
       if (!d.cancel && refused && !this.#isRefused(d)) return this.flush(d)
       if (byItself && !d.open && !quiet)
@@ -363,6 +386,13 @@ export class NoteDrafts {
     // Called back, another took its place: that one's answer counts.
     if (d.gone || d.state.sending !== sending) return
     d.refused = null
+    if (note === null) {
+      this.#set(d, { id: null, kept: null, sending: null, error: null })
+      this.#takeMissed(d)
+      // Blank still, it is done with; words typed since follow.
+      if (!d.cancel && (!isUnsaved(d.state) || !same(d.state.text, text))) this.flush(d)
+      return
+    }
     d.updatedAt = note.updatedAt
     this.#answers.set(note.id, note)
     d.host.saved(note)
@@ -408,8 +438,9 @@ export class NoteDrafts {
    * after this will run, so the latest text goes now, in place of a request on its way: that one is
    * called back, and should it arrive all the same, its lower number keeps it from landing over
    * the latest. Not when the latest is too long to outlive the page: then the older words are
-   * better than neither. A note still being made has no address to send it to;
-   * one that may have been made is sent again: twice made is better than lost.
+   * better than neither. A note still being made has no address to send it to,
+   * unless it is written by a name; one that may have been made is sent again: twice made is better
+   * than lost.
    */
   leave(going: boolean): void {
     const latest: NoteChange[] = []
@@ -417,10 +448,10 @@ export class NoteDrafts {
     for (const d of [...this.#drafts]) {
       const { text, id, kept, sending } = d.state
       if (!going || !sending) rest.push(d)
-      else if (id !== null && kept && !this.#paused) {
+      else if (('patch' in d.host || (id !== null && kept)) && !this.#paused) {
         if (sending.keepalive && same(sending.text, text)) continue
         const had = [sending.text, ...sending.had]
-        const change = changeTo(text, kept, ...had)
+        const change = changeTo(text, kept ?? BLANK, ...had)
         if (!this.#io.outlives([...latest, change])) continue
         latest.push(change)
         sending.callBack()
