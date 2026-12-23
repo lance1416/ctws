@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { appWithUser, secondUser, type Harness } from '../../helpers/harness'
+import { outsidePreviewer } from '../../../src/shell/resources'
+import { appWithUser, secondUser, setupWith, type Harness } from '../../helpers/harness'
 
 /**
  * Who the account says it is: a name in a person's three parts, shown the way a person's is, and
@@ -134,5 +135,13 @@ describe('photos', () => {
   it('are off on a server with no storage', async () => {
     const ctx = await setup()
     expect(await me(ctx)).toMatchObject({ photos: false })
+  })
+})
+
+describe('link cards', () => {
+  it('are off unless the server fetches them', async () => {
+    expect(await me(await setup())).toMatchObject({ linkCards: false })
+    const on = await setupWith(cleanups, 'me@example.com', { previews: outsidePreviewer() })
+    expect(await me(on)).toMatchObject({ linkCards: true })
   })
 })

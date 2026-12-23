@@ -119,6 +119,11 @@ export const meResponse = userResponse.extend({
    * everyone shows as initials.
    */
   photos: z.boolean(),
+  /**
+   * Whether this server reads links for their cards. False: every link is a plain one and
+   * there is nothing to refresh.
+   */
+  linkCards: z.boolean(),
   /** Null until the account has chosen one, and shown as `system` until then. */
   theme: z.enum(THEMES).nullable(),
   /** When Today offers to wrap up the day, `HH:mm` in the account's zone; null: never. */
