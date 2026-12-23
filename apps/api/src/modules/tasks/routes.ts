@@ -100,7 +100,12 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     }),
 
     on(api.tasks.untouched, async (req) => {
-      const { rows, total } = await listUntouched(app.db, currentUser(req).workspaceId, app.clock())
+      const { rows, total } = await listUntouched(
+        app.db,
+        currentUser(req).workspaceId,
+        app.clock(),
+        req.query.all !== undefined,
+      )
       return { tasks: rows.map(toTaskResponse), total }
     }),
 

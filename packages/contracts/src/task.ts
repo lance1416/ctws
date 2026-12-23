@@ -296,7 +296,10 @@ export const untouchedPlanQuery = viewQuery('untouched-plan', { day: calendarDat
 export const untouchedPlanResponse = z.object({ tasks: z.array(taskResponse) })
 
 /** The review's "Untouched": backlog leaves nothing has happened to in eight weeks. */
-export const untouchedQuery = viewQuery('untouched')
+export const untouchedQuery = viewQuery('untouched', {
+  /** Every one, for "N more" opened; otherwise the first `UNTOUCHED_LISTED`. */
+  all: z.literal('true').optional(),
+})
 export const UNTOUCHED_WEEKS = 8
 /** How many are listed; the rest are counted, for "N more". */
 export const UNTOUCHED_LISTED = 10
