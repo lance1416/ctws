@@ -3,6 +3,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useVimKeys } from '../../platform/editor/vim'
+import { isOtherAccount, problemText } from '../../platform/http/api'
 import { useNow } from '../../platform/time/useNow'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { BUTTON } from '../../platform/ui/buttonStyles'
@@ -111,7 +112,11 @@ function TimeZoneRow({ zone }: { zone: string }) {
     setChanging(false)
     if (next && next !== zone) save.mutate(next)
   }
-  const problem = save.isError ? `Couldn’t change it. It is still ${zone}.` : null
+  const problem = isOtherAccount(save.error)
+    ? problemText(save.error)
+    : save.isError
+      ? `Couldn’t change it. It is still ${zone}.`
+      : null
   const box = (
     <ZoneBox
       zone={zone}

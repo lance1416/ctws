@@ -26,6 +26,8 @@ const PAGE = `${performance.timeOrigin}:${Math.random()}`
 export const instantNow = () => performance.timeOrigin + performance.now()
 
 let account: string | null = null
+/** The account as the server has it, for a choice it refuses. */
+let answered: MeResponse | null = null
 
 function read(): Kept['sent'] {
   try {
@@ -82,6 +84,7 @@ export function withChoices(
   account = me.id
   const sent = read()
   const over: Record<string, unknown> = {}
+  const landed: Record<string, unknown> = {}
   const again: Record<string, unknown> = {}
   const now = instantNow()
   for (const [field, s] of entries(sent)) {
@@ -90,11 +93,22 @@ export function withChoices(
       continue
     }
     over[field] = s.value
+    if (s.landed !== null) landed[field] = s.value
     if (s.landed === null && s.page !== PAGE) again[field] = s.value
   }
   write(sent)
+  answered = { ...me, ...landed } as MeResponse
   return {
     me: { ...me, ...over } as MeResponse,
     again: Object.keys(again).length > 0 ? (again as Choice) : null,
   }
+}
+
+/** What a refused choice goes back to: one made since and still on its way, else the server's. */
+export function asKept(choice: Choice): Choice {
+  const sent = read()
+  const back: Record<string, unknown> = {}
+  for (const field of Object.keys(choice) as Field[])
+    back[field] = sent[field] ? sent[field].value : answered?.[field]
+  return back as Choice
 }
