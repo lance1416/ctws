@@ -640,8 +640,12 @@ test('a line not saved does not outlive signing out', async ({ page }) => {
   await signIn(page, email)
   await expect(page.locator('[data-toast]')).toHaveCount(0)
   await navLink(page, 'Review').click()
-  await page.getByRole('button', { name: 'Previous week' }).click()
+  // It opens on last week, the one the line was for.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Week of October 12')
   await expect(lane(page, 'Atlas')).toBeVisible()
+  await expect(
+    lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }),
+  ).toBeAttached()
   await expect(field).toHaveCount(0)
   await expect(lane(page, 'Atlas')).not.toContainText(LINE)
   expect(sent).toEqual([])

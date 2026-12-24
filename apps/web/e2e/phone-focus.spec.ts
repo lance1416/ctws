@@ -47,13 +47,16 @@ const fingerBeside = async (page: Page) => {
   await isReady(page)
   const [x, y] = await placeBeside(page)
   const cdp = await page.context().newCDPSession(page)
+  // Listened for before the finger is down: the click can come before a later listener is there.
+  await page.evaluate(() => {
+    const { dataset } = document.documentElement
+    delete dataset.clicked
+    addEventListener('click', () => (dataset.clicked = ''), { once: true, capture: true })
+  })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
   await page.waitForTimeout(150)
-  const lifted = page.evaluate(
-    () => new Promise((done) => addEventListener('click', () => done(null), { once: true })),
-  )
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await lifted
+  await expect(page.locator('html[data-clicked]')).toHaveCount(1)
 }
 const CLOSED = {
   'by Esc': (page: Page) => page.keyboard.press('Escape'),
@@ -140,6 +143,30 @@ test('a menu’s button has the focus back, and what the menu opened gives it ba
     [named(page.getByRole('main'), 'New')],
     ['by Esc', 'by a tap beside it', 'by a finger beside it'],
   )
+})
+
+test('a long press beside a menu, which ends in no click: the button has the focus, and a later press takes it', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/organisations', { name: 'Stripe' })
+  const more = named(page.getByRole('main'), 'More')
+  const cdp = await page.context().newCDPSession(page)
+  for (const later of ['a tap', 'a mouse'] as const) {
+    await page.goto(`/organisations/${id}`)
+    await more.tap()
+    await isReady(page)
+    const [x, y] = await placeBeside(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await expect(layers(page)).toHaveCount(0)
+    // The browser takes a long press for itself: the page is told that the touch is over.
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    await expect(more, `before ${later}`).toBeFocused()
+    await page.evaluate(() => new Promise((done) => setTimeout(done)))
+    if (later === 'a tap') await page.touchscreen.tap(x, y)
+    else await page.mouse.click(x, y)
+    await expect(more, `after ${later}`).not.toBeFocused()
+  }
 })
 
 test('a row of a sheet that opens the next: the button of the first has the focus back', async ({
