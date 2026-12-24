@@ -142,7 +142,7 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       await page.getByRole('button', { name: 'Retry' }).click()
       // Only what was written here is added: the rest is as they made it.
       await expect.poll(() => stored(page, id)).toBe('Theirs two')
-      expect(await editorText(field)).toBe('Theirs two')
+      await expect.poll(() => editorText(field)).toBe('Theirs two')
       await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     })
 
@@ -819,23 +819,32 @@ test('a meeting’s words whose first save was lost join the note begun elsewher
   await registerFreshUser(page)
   await page.clock.install()
   const { field, all, begin } = await newMeetingNotes(page)
-  let tries = 0
-  // Neither the first nor the refusal comes back.
+  // Each try's own number, and what is stored once it is over.
+  const tries: { save: string | undefined; after: string[] }[] = []
+  let asked = 0
+  // The first never comes to the server; the second is stored, and its answer is lost.
   await page.route(/\/api\/v1\/notes$/, async (r) => {
-    if (r.request().method() !== 'POST' || ++tries > 2) return r.fallback()
-    if (tries === 2) await r.fetch()
-    await r.fulfill({ status: 504, body: '' })
+    if (r.request().method() !== 'POST') return r.fallback()
+    const n = ++asked
+    const answer = n > 1 ? await r.fetch() : null
+    tries.push({ save: r.request().headers()['x-ctws-save'], after: await all() })
+    if (answer && n > 2) await r.fulfill({ response: answer })
+    else await r.fulfill({ status: 504, body: '' })
   })
   await page.keyboard.type('Mine')
   await page.clock.runFor(1_000)
   await expect(page.getByRole('alert')).toBeVisible()
   await begin('Theirs')
   await page.clock.fastForward(16_000)
-  await expect.poll(() => tries).toBe(2)
-  await expect(async () => {
-    await page.clock.fastForward(16_000)
-    expect(await all()).toEqual(['Theirs\n\nMine'])
-  }).toPass()
-  // Stored by the second try, the words are read after it.
-  await expect.poll(() => editorText(field)).toBe('Theirs\n\nMine')
+  // The second try's words are read, which does not say whose they are: it is asked again at once,
+  // under the same number, and that adds nothing.
+  await expect.poll(() => tries.length).toBeGreaterThanOrEqual(3)
+  const both = ['Theirs\n\nMine']
+  expect(tries.map((t) => t.after)).toEqual([[], ...tries.slice(1).map(() => both)])
+  expect(tries[0]!.save).toBeTruthy()
+  expect(new Set(tries.map((t) => t.save)).size).toBe(1)
+  await expect.poll(() => editorText(field)).toBe(both[0])
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(await all()).toEqual(both)
 })
