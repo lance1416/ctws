@@ -142,7 +142,7 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       await page.getByRole('button', { name: 'Retry' }).click()
       // Only what was written here is added: the rest is as they made it.
       await expect.poll(() => stored(page, id)).toBe('Theirs two')
-      expect(await editorText(field)).toBe('Theirs two')
+      await expect.poll(() => editorText(field)).toBe('Theirs two')
       await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     })
 
