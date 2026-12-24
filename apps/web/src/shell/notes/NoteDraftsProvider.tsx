@@ -8,7 +8,13 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { ApiError, call, OutdatedPageError, outlives } from '../../platform/http/api'
+import {
+  ApiError,
+  call,
+  isOtherAccount,
+  OutdatedPageError,
+  outlives,
+} from '../../platform/http/api'
 import { askBeforeGoing, useLeaving } from '../../platform/http/leaving'
 import { refusalText, retryOnce } from '../../platform/http/retry'
 import {
@@ -53,8 +59,7 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
         make: (create) =>
           written(qc, NOTES, create).catch((e: unknown) => {
             // Refused as another account's: this tab has not read the change yet, and does now.
-            if (e instanceof ApiError && e.type === 'urn:ctws:problem:other-account')
-              void qc.invalidateQueries({ queryKey: meKey })
+            if (isOtherAccount(e)) void qc.invalidateQueries({ queryKey: meKey })
             throw e
           }),
         isRefusal: (e) =>

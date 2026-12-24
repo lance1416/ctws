@@ -8,6 +8,7 @@ import { MONTHS, monthDay, weekdayOf, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BackIcon } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { earlierQuery, meetingsQuery, seriesNotesQuery, seriesQuery } from '../api'
 import { MEETINGS_ID } from '../logic/id'
@@ -72,7 +73,7 @@ function Everything() {
                     </span>
                     <span className="text-muted">{clockTime(start, zone)}</span>
                   </span>
-                  <span className="truncate text-ui text-ink">{m.title}</span>
+                  <OneLine className="text-ui text-ink">{m.title}</OneLine>
                 </NavLink>
               </li>
             )
@@ -91,7 +92,7 @@ function Everything() {
                 <span className="font-mono text-meta text-muted tabular-nums">
                   {monthDay(ymd(new Date(m.startsAt), zone))}
                 </span>
-                <span className="truncate text-ui text-muted">{m.title}</span>
+                <OneLine className="text-ui text-muted">{m.title}</OneLine>
               </NavLink>
             </li>
           ))}
@@ -137,7 +138,7 @@ function Series({ id }: { id: string }) {
         >
           <BackIcon size={16} aria-hidden="true" />
         </Link>
-        <span className="flex-1 truncate text-ui font-medium text-ink">{title}</span>
+        <OneLine className="flex-1 text-ui font-medium text-ink">{title}</OneLine>
         <span className="pr-1.5 text-meta text-muted tabular-nums">{rows.length}</span>
       </div>
       {[...months].map(([month, list]) => (

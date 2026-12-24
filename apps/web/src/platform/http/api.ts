@@ -1,4 +1,5 @@
 import {
+  api,
   API_BASE,
   type Endpoint,
   href,
@@ -7,7 +8,7 @@ import {
   type ResponseOf,
 } from '@ctws/contracts'
 import { z } from 'zod'
-import { isOffline, OFFLINE_WHY } from './online'
+import { isOffline, NoAnswerError, OFFLINE_WHY } from './online'
 
 /** A failed request. `status` says which refusal it was; `message` is the server's title. */
 export class ApiError extends Error {
@@ -39,6 +40,10 @@ export class OutdatedPageError extends Error {
   }
 }
 
+/** The write was for the account this page shows, and the browser has signed in as another since. */
+export const isOtherAccount = (error: unknown): boolean =>
+  error instanceof ApiError && error.type === 'urn:ctws:problem:other-account'
+
 /** Said when a request got no answer while there is a connection, or only the proxy's. */
 export const UNREACHABLE = 'Can’t reach the server. Try again.'
 
@@ -52,8 +57,7 @@ const GATEWAY = [502, 503, 504]
  */
 export function problemText(error: unknown): string | null {
   if (!(error instanceof Error)) return null
-  // A request that got no answer; its own message is the browser's: "Failed to fetch".
-  if (error instanceof TypeError) return isOffline() ? OFFLINE_WHY : UNREACHABLE
+  if (error instanceof NoAnswerError) return isOffline() ? OFFLINE_WHY : UNREACHABLE
   return error instanceof ApiError ? (error.detail ?? error.message) : error.message
 }
 
@@ -68,11 +72,26 @@ export type CallOptions = {
    * as any other: it is lost if the page goes first.
    */
   keepalive?: boolean | undefined
-  /** The account it is for: refused if the browser has signed in as another since. */
+  /** The account it is for, when it is not the one the page shows now. */
   account?: string | undefined
   /** Which editor's save of a text this is, `<editor>:<n>`: a late one is not written. */
   save?: string | undefined
 }
+
+/** The account whose page is on screen; null when nobody's is, or it is not known yet. */
+let shown: string | null = null
+export const accountShown = () => shown ?? undefined
+export function accountIsShown(account: string | null): void {
+  shown = account
+}
+
+/** These say who is signed in, whoever was. */
+const OF_NO_ACCOUNT: readonly Endpoint[] = [api.auth.register, api.auth.login, api.auth.logout]
+
+/** Whose a write is: refused if the browser has signed in as another since. A read is anyone's. */
+const accountOf = (endpoint: Endpoint, options: CallOptions | undefined) =>
+  options?.account ??
+  (endpoint.method === 'GET' || OF_NO_ACCOUNT.includes(endpoint) ? undefined : accountShown())
 
 /** A browser refuses keepalive bodies over 64 KiB, all those on their way together. */
 const KEEPALIVE_MOST = 60 * 1024
@@ -124,7 +143,8 @@ async function send<E extends Endpoint>(
   // The client half of the CSRF check: the API refuses unsafe methods without it.
   headers.set('x-ctws-client', 'web')
   if (body !== undefined) headers.set('content-type', 'application/json')
-  if (options?.account) headers.set('x-ctws-account', options.account)
+  const account = accountOf(endpoint, options)
+  if (account) headers.set('x-ctws-account', account)
   if (options?.save) headers.set('x-ctws-save', options.save)
   const file = options?.file
   if (file) headers.set('content-type', file.type || 'application/octet-stream')
@@ -145,6 +165,9 @@ async function send<E extends Endpoint>(
       ...(options?.signal ? { signal: options.signal } : {}),
     })
     text = res.status === 204 ? '' : await res.text()
+  } catch (error) {
+    // What the browser throws for it. One called back (AbortError) is as it was.
+    throw error instanceof TypeError ? new NoAnswerError(error) : error
   } finally {
     if (keepalive) onTheirWay -= size
   }

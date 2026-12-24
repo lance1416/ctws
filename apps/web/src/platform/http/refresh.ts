@@ -7,6 +7,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
+import { isOtherAccount } from './api'
 import { clearWriteFailure, reportWriteFailure } from './writeFailure'
 
 declare module '@tanstack/react-query' {
@@ -101,6 +102,7 @@ export function refreshAfterWrites(client: () => QueryClient, staleFor: StaleFor
     },
     onSuccess: (_data, _variables, _context, mutation) => refresh(mutation.meta, true),
     onSettled: (_data, error, _variables, _context, mutation) =>
-      error ? refresh(mutation.meta, false) : undefined,
+      // Refused as another account's, it changed nothing, and what is read now is not this page's.
+      error && !isOtherAccount(error) ? refresh(mutation.meta, false) : undefined,
   })
 }

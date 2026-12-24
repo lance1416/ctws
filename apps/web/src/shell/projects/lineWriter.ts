@@ -89,6 +89,24 @@ export class LineWriter {
     if (!this.running) void this.run()
   }
 
+  /** Saves what is typed, waiting for the answer at most so long; whether nothing is left unsaved. */
+  async finish(most: number): Promise<boolean> {
+    this.save()
+    if (this.state.sending)
+      await new Promise<void>((done) => {
+        const end = () => {
+          clearTimeout(timer)
+          stop()
+          done()
+        }
+        const timer = setTimeout(end, most)
+        const stop = this.subscribe(() => {
+          if (!this.state.sending) end()
+        })
+      })
+    return this.state.typed === null
+  }
+
   /**
    * Whether what is typed would go with the page: its save failed, or there is no connection to
    * send it by. Not a save on its way, which outlives the page.

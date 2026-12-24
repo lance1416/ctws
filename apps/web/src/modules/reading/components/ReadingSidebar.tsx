@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { BackIcon, KIND_ICON, LinkIcon } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
+import { OneLine } from '../../../platform/ui/OneLine'
 import { readingQuery } from '../api'
 import { isToRead, readingLabel } from '../logic/item'
 
@@ -59,7 +60,7 @@ export function ReadingSidebar() {
                     <li key={i.id} data-reading-row={i.id}>
                       <NavLink to={`/reading/${i.id}${keep}`} className={ROW}>
                         <Icon size={14} aria-hidden="true" className="shrink-0 text-reading" />
-                        <span className="flex-1 truncate">{readingLabel(i)}</span>
+                        <OneLine className="flex-1">{readingLabel(i)}</OneLine>
                       </NavLink>
                     </li>
                   )

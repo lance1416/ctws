@@ -16,6 +16,10 @@ heldForAccount(() => {
   writers.clear()
 })
 
+/** Saves every line being written, waiting at most so long; whether none is left unsaved. */
+export const finishLines = async (most: number): Promise<boolean> =>
+  (await Promise.all([...writers.values()].map((w) => w.finish(most)))).every(Boolean)
+
 function hostOf(
   qc: QueryClient,
   say: ReturnType<typeof useUndo>,

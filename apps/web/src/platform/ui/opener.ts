@@ -51,7 +51,33 @@ export function buttonOf(menu: Element | null | undefined): HTMLElement | null {
   return id ? document.getElementById(id) : null
 }
 
-/** Gives the focus back to `el` as a layer closes, unless something has it; the page stays put. */
+/** A finger is on the glass, or was a moment ago: the browser's mousedown for it is still to come. */
+let isTouching = false
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => (isTouching = e.pointerType === 'touch'), true)
+  document.addEventListener('mousedown', () => (isTouching = false), true)
+}
+
+const CONTROL = 'a[href], button, input, textarea, select, [contenteditable="true"], [tabindex="0"]'
+
+/**
+ * Gives the focus back to `el` as a layer closes, unless something has it; the page stays put. A
+ * layer closes as the finger comes down beside it, and the tap's own mousedown, on nothing, comes
+ * once it is up: that does not take the focus away again.
+ */
 export function giveBack(el: Element | null | undefined): void {
-  if (el instanceof HTMLElement && isFocusFree(null)) el.focus({ preventScroll: true })
+  if (!(el instanceof HTMLElement) || !isFocusFree(null)) return
+  el.focus({ preventScroll: true })
+  if (!isTouching) return
+  const tap = new AbortController()
+  const on = { capture: true, signal: tap.signal }
+  document.addEventListener('pointerdown', () => tap.abort(), on)
+  document.addEventListener(
+    'mousedown',
+    (e) => {
+      tap.abort()
+      if (!(e.target instanceof Element && e.target.closest(CONTROL))) e.preventDefault()
+    },
+    on,
+  )
 }
