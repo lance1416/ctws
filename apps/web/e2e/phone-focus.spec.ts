@@ -22,9 +22,9 @@ const named = (at: Page | Locator, name: string | RegExp) =>
 const item = (page: Page, name: string) => page.getByRole('menuitem', { name })
 const layers = (page: Page) => page.locator('[role="dialog"], [role="menu"]')
 
-/** Taps the page where there is nothing to press. */
-const tapBeside = async (page: Page) => {
-  const [x, y] = await page.evaluate(() => {
+/** A place on the page where there is nothing to press. */
+const placeBeside = (page: Page) =>
+  page.evaluate(() => {
     for (let y = 70; y < innerHeight - 90; y += 6)
       for (const x of [innerWidth - 4, 4]) {
         const at = document.elementFromPoint(x, y)
@@ -33,11 +33,32 @@ const tapBeside = async (page: Page) => {
       }
     throw new Error('Nowhere to tap beside it')
   })
-  await page.touchscreen.tap(x, y)
+/** A layer takes the focus as it opens, and listens for a press beside it from the next turn on. */
+const isReady = async (page: Page) => {
+  await expect(layers(page).last().locator(':scope:focus, :focus')).toHaveCount(1)
+  await page.evaluate(() => new Promise((done) => setTimeout(done)))
+}
+const tapBeside = async (page: Page) => {
+  await isReady(page)
+  await page.touchscreen.tap(...(await placeBeside(page)))
+}
+/** As a finger taps: on the glass until the layer has closed, and then for a moment more. */
+const fingerBeside = async (page: Page) => {
+  await isReady(page)
+  const [x, y] = await placeBeside(page)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  await page.waitForTimeout(150)
+  const lifted = page.evaluate(
+    () => new Promise((done) => addEventListener('click', () => done(null), { once: true })),
+  )
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await lifted
 }
 const CLOSED = {
   'by Esc': (page: Page) => page.keyboard.press('Escape'),
   'by a tap beside it': tapBeside,
+  'by a finger beside it': fingerBeside,
   'by its button': (page: Page) =>
     layers(page)
       .last()
@@ -51,7 +72,12 @@ async function comesBack(
   page: Page,
   path: string,
   steps: Locator[],
-  how: (keyof typeof CLOSED)[] = ['by Esc', 'by a tap beside it', 'by its button'],
+  how: (keyof typeof CLOSED)[] = [
+    'by Esc',
+    'by a tap beside it',
+    'by a finger beside it',
+    'by its button',
+  ],
 ) {
   const [button, ...deeper] = steps as [Locator, ...Locator[]]
   for (const by of how) {
@@ -92,7 +118,7 @@ test('a menu’s button has the focus back, and what the menu opened gives it ba
     `/reading/${book}`,
     `/projects/${project}`,
   ]) {
-    await comesBack(page, path, [more], ['by Esc', 'by a tap beside it'])
+    await comesBack(page, path, [more], ['by Esc', 'by a tap beside it', 'by a finger beside it'])
     // A picker on a phone is the whole screen: there is no beside it.
     await comesBack(page, path, [more, item(page, 'Remind me…')], ['by Esc', 'by its button'])
   }
@@ -100,7 +126,7 @@ test('a menu’s button has the focus back, and what the menu opened gives it ba
     page,
     `/reading/${book}`,
     [named(page, /^Status/)],
-    ['by Esc', 'by a tap beside it'],
+    ['by Esc', 'by a tap beside it', 'by a finger beside it'],
   )
   await comesBack(
     page,
@@ -112,7 +138,7 @@ test('a menu’s button has the focus back, and what the menu opened gives it ba
     page,
     `/projects/${project}`,
     [named(page.getByRole('main'), 'New')],
-    ['by Esc', 'by a tap beside it'],
+    ['by Esc', 'by a tap beside it', 'by a finger beside it'],
   )
 })
 
