@@ -97,6 +97,8 @@ test('a name cut with "…" is whole in its title, wherever it is', async ({ pag
 })
 
 test('one word longer than its place goes on to the next line', async ({ page }) => {
+  // 26 pages, one after the other.
+  test.slow()
   await page.setViewportSize({ width: 1280, height: 900 })
   await registerFreshUser(page)
   const { id: firm } = await apiPost(page, '/organisations', {
