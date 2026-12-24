@@ -9,8 +9,8 @@ import {
 import { avatarInitials } from '@ctws/core'
 import { useEffect } from 'react'
 import type { PhotoWrites } from '../photos/Photo'
-import { choiceSent, instantNow, withChoices, type Choice } from './choices'
-import { accountShown, ApiError, call } from '../../platform/http/api'
+import { asKept, choiceSent, instantNow, withChoices, type Choice } from './choices'
+import { accountShown, ApiError, call, isOtherAccount } from '../../platform/http/api'
 import { setVimKeys } from '../../platform/editor/vim'
 import { draftsAre } from '../../platform/ui/drafts'
 import { applyTheme, readTheme } from '../../platform/ui/theme'
@@ -33,6 +33,21 @@ export function useRegistrationOpen(): boolean {
   return asked.data?.open ?? false
 }
 
+/** What this browser showed under an account with no theme: a refused one goes back to it. */
+let unchosenTheme: Theme = 'system'
+
+/** The page's own copies of what the account chose, for the keyboard, the editor and the scheme. */
+function copyToPage({
+  singleKeyShortcuts,
+  vimKeys,
+  theme,
+}: Omit<Choice, 'theme'> & { theme?: Theme | null | undefined }): void {
+  if (singleKeyShortcuts !== undefined) setShortcutsEnabled(singleKeyShortcuts)
+  if (vimKeys !== undefined) setVimKeys(vimKeys)
+  // Until the account has a theme, this browser's stands.
+  if (theme) applyTheme(theme)
+}
+
 /** The signed-in user's key. No write but signing in or out changes what it reads. */
 export const meKey = ['me'] as const
 
@@ -52,12 +67,8 @@ export const meQuery = () =>
         // A pinned server (acceptance, UAT) says what the present is; every date follows it.
         // Otherwise the browser's own clock is the present.
         if (me.clockPinned) setServerNow(me.now)
-        // Single keys on or off is the account's; the keyboard reads this copy of it.
-        setShortcutsEnabled(me.singleKeyShortcuts)
-        // So are vim's keys in the editor.
-        setVimKeys(me.vimKeys)
-        // And the theme, once the account has one; until then this browser's stands.
-        if (me.theme) applyTheme(me.theme)
+        copyToPage(me)
+        if (me.theme === null) unchosenTheme = readTheme()
         return me
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) return null
@@ -115,37 +126,44 @@ export function saveChoice(choice: Choice, account = accountShown()): Promise<Me
   return turn
 }
 
-/** Single keys on or off, kept with the account: at once here, then on the server. */
-export function useSetSingleKeys() {
+/** Makes a choice kept with the account: the page has it at once, before the press's render. */
+function useChoose() {
   const qc = useQueryClient()
+  const show = (choice: Choice) => {
+    copyToPage(choice)
+    qc.setQueryData<MeResponse | null>(meKey, (was) => was && ({ ...was, ...choice } as MeResponse))
+  }
   const save = useMutation({
-    mutationFn: (on: boolean) => saveChoice({ singleKeyShortcuts: on }),
+    mutationFn: (choice: Choice) => saveChoice(choice),
     // Nothing else reads it: the account comes back in the answer.
     meta: { refresh: false },
     onSuccess: (me) => keepAnswer(qc, me),
-    // Not kept: the account says what it still is.
-    onError: () => void qc.invalidateQueries({ queryKey: meKey }),
+    onError: (e, choice) => {
+      // Not kept: the account says what it still is.
+      if (!isOtherAccount(e)) return void qc.invalidateQueries({ queryKey: meKey })
+      // Refused as another account's, it is put back here: to read who is signed in would make the
+      // page theirs, with the choice still in this browser for them to take and what was said gone.
+      const kept = asKept(choice)
+      show(kept)
+      if (kept.theme === null) applyTheme(unchosenTheme)
+    },
   })
-  // Said at once, before the press's render: the switch is drawn from it.
-  return (on: boolean, saved?: () => void) => {
-    setShortcutsEnabled(on)
-    save.mutate(on, { onSuccess: () => saved?.() })
+  return (choice: Choice, saved?: () => void) => {
+    show(choice)
+    save.mutate(choice, { onSuccess: () => saved?.() })
   }
 }
 
-/** Vim's keys in the editor on or off, kept with the account: at once here, then saved. */
+/** Single keys on or off, kept with the account. */
+export function useSetSingleKeys() {
+  const choose = useChoose()
+  return (on: boolean, saved?: () => void) => choose({ singleKeyShortcuts: on }, saved)
+}
+
+/** Vim's keys in the editor on or off, kept with the account. */
 export function useSetVimKeys() {
-  const qc = useQueryClient()
-  const save = useMutation({
-    mutationFn: (on: boolean) => saveChoice({ vimKeys: on }),
-    meta: { refresh: false },
-    onSuccess: (me) => keepAnswer(qc, me),
-    onError: () => void qc.invalidateQueries({ queryKey: meKey }),
-  })
-  return (on: boolean, saved?: () => void) => {
-    setVimKeys(on)
-    save.mutate(on, { onSuccess: () => saved?.() })
-  }
+  const choose = useChoose()
+  return (on: boolean, saved?: () => void) => choose({ vimKeys: on }, saved)
 }
 
 /** The account's choices for how a note is laid out. */
@@ -158,29 +176,13 @@ const UNCHOSEN: Record<NoteChoice, boolean> = {
   sourceView: false,
 }
 
-/**
- * One of those choices and its switch, kept with the account: the page takes it at once, then the
- * server; a write that fails puts back what the account still says.
- */
+/** One of those choices and its switch, kept with the account. */
 export function useNoteChoice(
   name: NoteChoice,
 ): [boolean, (on: boolean, saved?: () => void) => void] {
-  const qc = useQueryClient()
   const me = useMe()
-  const save = useMutation({
-    mutationFn: (on: boolean) => saveChoice({ [name]: on }),
-    meta: { refresh: false },
-    onSuccess: (next) => keepAnswer(qc, next),
-    onError: () => void qc.invalidateQueries({ queryKey: meKey }),
-  })
-  const on = me.data?.[name] ?? UNCHOSEN[name]
-  return [
-    on,
-    (next: boolean, saved?: () => void) => {
-      qc.setQueryData<MeResponse | null>(meKey, (was) => (was ? { ...was, [name]: next } : was))
-      save.mutate(next, { onSuccess: () => saved?.() })
-    },
-  ]
+  const choose = useChoose()
+  return [me.data?.[name] ?? UNCHOSEN[name], (on, saved) => choose({ [name]: on }, saved)]
 }
 
 /** The three together, as a whole page of writing elsewhere (full screen) takes them. */
@@ -196,37 +198,15 @@ export function useNoteChoices() {
  * browser signed in to it follows.
  */
 export function useSetTheme() {
-  const qc = useQueryClient()
-  const save = useMutation({
-    mutationFn: (theme: Theme) => saveChoice({ theme }),
-    meta: { refresh: false },
-    onSuccess: (me) => keepAnswer(qc, me),
-    onError: () => void qc.invalidateQueries({ queryKey: meKey }),
-  })
-  return (theme: Theme, saved?: () => void) => {
-    applyTheme(theme)
-    qc.setQueryData<MeResponse | null>(meKey, (was) => (was ? { ...was, theme } : was))
-    save.mutate(theme, { onSuccess: () => saved?.() })
-  }
+  const choose = useChoose()
+  return (theme: Theme, saved?: () => void) => choose({ theme }, saved)
 }
 
 /** When Today starts to offer the wrap-up, `HH:mm`, or null for never; and what sets it. */
 export function useWrapUpAt(): [string | null, (at: string | null, saved?: () => void) => void] {
-  const qc = useQueryClient()
   const me = useMe()
-  const save = useMutation({
-    mutationFn: (wrapUpAt: string | null) => saveChoice({ wrapUpAt }),
-    meta: { refresh: false },
-    onSuccess: (next) => keepAnswer(qc, next),
-    onError: () => void qc.invalidateQueries({ queryKey: meKey }),
-  })
-  return [
-    me.data?.wrapUpAt ?? null,
-    (wrapUpAt, saved) => {
-      qc.setQueryData<MeResponse | null>(meKey, (was) => (was ? { ...was, wrapUpAt } : was))
-      save.mutate(wrapUpAt, { onSuccess: () => saved?.() })
-    },
-  ]
+  const choose = useChoose()
+  return [me.data?.wrapUpAt ?? null, (wrapUpAt, saved) => choose({ wrapUpAt }, saved)]
 }
 
 /**
@@ -234,15 +214,18 @@ export function useWrapUpAt(): [string | null, (at: string | null, saved?: () =>
  * choice is changed by the upgrade, and from then on the account's is the one that counts.
  */
 export function useAdoptBrowserTheme() {
+  const qc = useQueryClient()
   const me = useMe().data
-  const setTheme = useSetTheme()
   const unchosen = me !== undefined && me !== null && me.theme === null ? me.id : null
   useEffect(() => {
     if (unchosen === null || adopted.has(unchosen)) return
     adopted.add(unchosen)
-    setTheme(readTheme())
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- setTheme is new each render.
-  }, [unchosen])
+    // Nobody pressed anything: it is not said when it fails, nor clears what is said of a press.
+    void saveChoice({ theme: readTheme() }, unchosen).then(
+      (next) => keepAnswer(qc, next),
+      () => {},
+    )
+  }, [unchosen, qc])
 }
 
 /**

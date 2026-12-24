@@ -1109,6 +1109,48 @@ export function gate(): { wait: Promise<void>; open: () => void } {
   return { wait, open }
 }
 
+/** What a write for the account before says, in the page of that account. */
+export const OTHER_ACCOUNT = 'Not saved: another account is signed in now.'
+
+/**
+ * Signs the browser in as someone else, as another tab does, and this page has not read it. They
+ * have chosen nothing, unless `chosen` says what.
+ * Returns the writes this page sends from then on, by how each was answered.
+ */
+export async function signInElsewhere(
+  page: Page,
+  chosen?: object,
+): Promise<() => Promise<(number | undefined)[]>> {
+  // The reads of a page just loaded are in: one of who is signed in, sent later, would be theirs.
+  await page.waitForLoadState('networkidle')
+  // Not signed out first: a read answered between the two would send the page to sign in.
+  const other = await page.request.post('/api/v1/auth/register', {
+    headers: WEB,
+    data: { email: freshEmail(), password: PASSWORD, timezone: 'UTC' },
+  })
+  expect(other.status()).toBe(201)
+  if (chosen) {
+    const kept = await page.request.patch('/api/v1/auth/me', { headers: WEB, data: chosen })
+    expect(kept.ok()).toBe(true)
+  }
+  const sent: Request[] = []
+  page.on('request', (r) => {
+    if (r.method() !== 'GET') sent.push(r)
+  })
+  return async () => {
+    await allSeen(page)
+    return Promise.all(sent.map(async (r) => (await r.response())?.status()))
+  }
+}
+
+/** Waits until the test has seen all that the page has asked: one more, asked last, is back. */
+export async function allSeen(page: Page): Promise<void> {
+  const path = '/api/v1/auth/registration'
+  const last = page.waitForResponse((r) => new URL(r.url()).pathname === path)
+  await page.evaluate(async (at) => void (await fetch(at)), path)
+  await last
+}
+
 /** Whether the browser asks before the page goes; it stays. */
 export async function asksBeforeGoing(page: Page) {
   const asked = page.waitForEvent('dialog', { timeout: 5_000 })

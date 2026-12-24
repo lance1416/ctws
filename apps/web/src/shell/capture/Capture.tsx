@@ -145,12 +145,6 @@ export function Capture() {
   const navigate = useNavigate()
   const sayNotAdded = (why = 'Couldn’t add that. It is still in Capture.') =>
     foot.tell(why, { label: 'Open', onPress: () => setOpen(true) })
-  // Signed out since, there is no Capture for it to be in.
-  const isHere = useRef(false)
-  useEffect(() => {
-    isHere.current = true
-    return () => void (isHere.current = false)
-  }, [])
   const add = useMutation({
     mutationFn: async (sent: string) => {
       const due = dates.due
@@ -185,10 +179,12 @@ export function Capture() {
       setKept(new Set())
       box.current?.focus()
     },
-    onError: (e) => {
-      if (!open && isHere.current) sayNotAdded(otherAccount(e))
-    },
   })
+  // Decided as the failure is drawn, not as it comes: closed in between, the box never showed it.
+  useEffect(() => {
+    if (add.error && !open) sayNotAdded(otherAccount(add.error))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Closed later, the box has said it.
+  }, [add.error])
   // Offline, nothing can be saved, so Add waits with the line kept.
   // A "#" alone is a project not yet named.
   const canAdd = title.length > 0 && title !== '#' && target !== null && !add.isPending && online

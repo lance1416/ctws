@@ -72,3 +72,21 @@ test('of two quick choices the later one stands while the first is answered', as
   first(true)
   expect(withChoices(me({ theme: 'light' }), now()).me.theme).toBe('dark')
 })
+
+test('a refused choice goes back to what the server has, or to one made since', async () => {
+  const { asKept, choiceSent, withChoices } = await page()
+  const readFrom = now()
+  withChoices(me(), readFrom)
+  const first = choiceSent({ theme: 'light' })
+  const second = choiceSent({ theme: 'dark' })
+  first(false)
+  expect(asKept({ theme: 'light' })).toEqual({ theme: 'dark' })
+  second(false)
+  expect(asKept({ theme: 'dark' })).toEqual({ theme: 'system' })
+  // One that landed is the server's, also for a read begun before it did.
+  vi.advanceTimersByTime(10)
+  choiceSent({ vimKeys: true })(true)
+  withChoices(me(), readFrom)
+  choiceSent({ vimKeys: false })(false)
+  expect(asKept({ vimKeys: false })).toEqual({ vimKeys: true })
+})
