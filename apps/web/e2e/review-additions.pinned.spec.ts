@@ -2,7 +2,6 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   asksBeforeGoing,
   comeBackAndRead,
-  freshEmail,
   gate,
   goesUnasked,
   LEAVINGS,
@@ -10,10 +9,12 @@ import {
   makeProject,
   makeTask,
   navLink,
+  OTHER_ACCOUNT,
   PASSWORD,
   pressSignOut,
   projectActivityAt,
   registerFreshUser,
+  signInElsewhere,
   WEB,
 } from './helpers'
 import { undersized } from './targets'
@@ -157,12 +158,15 @@ for (const why of ['its save failed', 'there is no connection'] as const)
       await asksBeforeGoing(page)
       await page.unroute(SAVES)
       await page.locator('[data-toast]').getByRole('button', { name: 'Retry' }).click()
+      await expect(page.locator('[data-toast]')).toHaveCount(0)
     } else {
       await page.context().setOffline(false)
       await field.press('Enter')
+      await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
     }
-    // Saved, nothing is asked: a question nobody answers would hold the page.
+    // Saved, and the page knows it, nothing is asked: a question nobody answers would hold it.
     await expect.poll(() => lineOf(page, '2026-10-12')).toEqual([LINE])
+    await goesUnasked(page)
     await page.goto('/review?week=2026-10-12')
     await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
   })
@@ -581,26 +585,17 @@ test('a line not written for the account signed in now says so, and is not sent 
 }) => {
   await registerFreshUser(page, '/')
   await atlas(page)
-  await page.goto('/review?week=2026-10-12', { waitUntil: 'networkidle' })
+  await page.clock.install()
+  await page.goto('/review?week=2026-10-12')
   await lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }).click()
   const field = lane(page, 'Atlas').getByRole('textbox', { name: 'A line on Atlas' })
   await field.fill(LINE)
-  await page.request.post('/api/v1/auth/logout', { headers: WEB })
-  await page.request.post('/api/v1/auth/register', {
-    headers: WEB,
-    data: { email: freshEmail(), password: PASSWORD, timezone: 'UTC' },
-  })
-  const answers: number[] = []
-  page.on('response', (r) => {
-    if (r.request().method() === 'PUT') answers.push(r.status())
-  })
+  const answers = await signInElsewhere(page)
   await field.press('Enter')
-  await expect(lane(page, 'Atlas').getByRole('alert')).toContainText(
-    'Not saved: another account is signed in now.',
-  )
+  await expect(lane(page, 'Atlas').getByRole('alert')).toContainText(OTHER_ACCOUNT)
   await expect(field).toHaveValue(LINE)
-  await page.waitForTimeout(1500)
-  expect(answers).toEqual([409])
+  await page.clock.fastForward('01:00')
+  expect(await answers()).toEqual([409])
   await comeBackAndRead(page, /\/auth\/me$/)
   await expect(page.getByText(LINE)).toHaveCount(0)
   await expect(field).toHaveCount(0)

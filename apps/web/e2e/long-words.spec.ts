@@ -150,7 +150,7 @@ test('one word longer than its place goes on to the next line', async ({ page })
     ]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(at, { waitUntil: 'networkidle' })
-      await expect(page.locator('[data-form-head]')).toBeAttached()
+      await expect(page.locator('[data-form-head]')).toContainText(WORD.slice(0, 60))
       await expect.poll(() => spilt(page), `${at} at ${width}`).toEqual([])
     }
   // What is asked before it is deleted.

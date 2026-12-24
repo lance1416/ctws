@@ -42,7 +42,7 @@ const tapBeside = async (page: Page) => {
   await isReady(page)
   await page.touchscreen.tap(...(await placeBeside(page)))
 }
-/** As a finger taps: on the glass until the layer has closed, and then for a moment more. */
+/** As a finger taps: on the glass until what goes as it touches has gone, and is drawn so. */
 const fingerBeside = async (page: Page) => {
   await isReady(page)
   const [x, y] = await placeBeside(page)
@@ -54,7 +54,9 @@ const fingerBeside = async (page: Page) => {
     addEventListener('click', () => (dataset.clicked = ''), { once: true, capture: true })
   })
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-  await page.waitForTimeout(150)
+  await page.evaluate(
+    () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+  )
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect(page.locator('html[data-clicked]')).toHaveCount(1)
 }
@@ -88,7 +90,12 @@ async function comesBack(
     await button.scrollIntoViewIfNeeded()
     const at = (await button.boundingBox())!.y
     await button.tap()
-    for (const step of deeper) await step.tap()
+    for (const step of deeper) {
+      // The one it is in goes first: until then it is the one layer there is.
+      const before = await layers(page).last().elementHandle()
+      await step.tap()
+      await expect.poll(() => before!.evaluate((el) => el.isConnected)).toBe(false)
+    }
     await expect(layers(page), `${path} opened`).toHaveCount(1)
     await CLOSED[by](page)
     await expect(layers(page), `${path} closed ${by}`).toHaveCount(0)
