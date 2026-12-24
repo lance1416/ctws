@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError, OutdatedPageError } from './api'
+import { NoAnswerError } from './online'
 import { refusalText, retryOnce } from './retry'
 
 describe('retryOnce', () => {
   it.each([
-    ['no answer at all', new TypeError('Failed to fetch')],
+    ['no answer at all', new NoAnswerError()],
     ['a server error', new ApiError(502, 'Bad Gateway')],
     ['a rate limit', new ApiError(429, 'Too Many Requests')],
   ])('asks again once after %s', (_, error) => {
@@ -30,7 +31,7 @@ describe('refusalText', () => {
     expect(refusalText(new ApiError(409, 'Conflict'))).toBe('Conflict')
     expect(refusalText(new ApiError(503, 'HTTP 503'))).toBeNull()
     expect(refusalText(new ApiError(429, 'Too Many Requests'))).toBeNull()
-    expect(refusalText(new TypeError('Failed to fetch'))).toBeNull()
+    expect(refusalText(new NoAnswerError())).toBeNull()
   })
 
   it('says a write that went through on an outdated page is not to be sent again', () => {

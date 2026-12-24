@@ -21,6 +21,14 @@ export function useOnline(): boolean {
   return online
 }
 
+/** A request that got no answer: no connection, or no server at the other end of it. */
+export class NoAnswerError extends Error {
+  constructor(cause?: unknown) {
+    super('No answer', { cause })
+    this.name = 'NoAnswerError'
+  }
+}
+
 /** Whether the browser says it has no connection, read at the moment of asking. */
 export const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
@@ -28,7 +36,7 @@ export const isOffline = () => typeof navigator !== 'undefined' && navigator.onL
  * A write that answers before the server does, refused at once while offline: what it would show
  * is never shown, so nothing moves and moves back.
  */
-export const offlineRefusal = () => new TypeError('offline')
+export const offlineRefusal = () => new NoAnswerError()
 
 /** Why a save does nothing while offline, said where it is hovered. */
 export const OFFLINE_WHY = 'Offline. Nothing can be saved until the connection is back.'

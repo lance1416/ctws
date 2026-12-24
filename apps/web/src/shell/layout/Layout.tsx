@@ -4,9 +4,9 @@ import { useNoteDrafts } from '../notes'
 import { PinLink } from '../resources/PinLink'
 import { forgetDrafts } from '../../platform/ui/drafts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
-import { call } from '../../platform/http/api'
+import { accountIsShown, call } from '../../platform/http/api'
 import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
@@ -22,6 +22,7 @@ import { Inspector } from './Inspector'
 import { BackOnline } from './Online'
 import { BackFromNote } from '../resources/BackFrom'
 import { LeaveGuardContext, type LeaveGuard } from '../../platform/ui/leaveGuard'
+import { finishLines } from '../projects/useLineWriter'
 import { placeOf } from './places'
 import { useRemembered } from './remembered'
 import { Shortcuts } from '../shortcuts/Shortcuts'
@@ -56,6 +57,13 @@ export function Layout() {
   const drafts = useNoteDrafts()
   const [askSignOut, setAskSignOut] = useState(false)
 
+  // Once its page is drawn, not as the answer comes: until then a press is still the one before's.
+  const account = me.data?.id ?? null
+  useLayoutEffect(() => {
+    accountIsShown(account)
+    return () => accountIsShown(null)
+  }, [account])
+
   const logout = useMutation({
     mutationFn: () => call(api.auth.logout),
     meta: { refresh: false },
@@ -71,7 +79,8 @@ export function Layout() {
   // What was typed a moment ago is saved while the session still may be used; what could not be
   // saved asks first, as an open form with unsaved edits does.
   const signOut = async () => {
-    if (await drafts.finish(LAST_SAVES_MS)) logout.mutate()
+    const saved = await Promise.all([drafts.finish(LAST_SAVES_MS), finishLines(LAST_SAVES_MS)])
+    if (saved.every(Boolean)) logout.mutate()
     else setAskSignOut(true)
   }
 
@@ -110,7 +119,7 @@ export function Layout() {
         {askSignOut && (
           <DeleteConfirm
             label="Sign out"
-            message="A note isn’t saved. Signing out discards what isn’t saved in it."
+            message="Something you wrote isn’t saved. Signing out discards what isn’t saved."
             confirm="Sign out anyway"
             back="Keep writing"
             busy={false}

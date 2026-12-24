@@ -10,7 +10,7 @@ import { avatarInitials } from '@ctws/core'
 import { useEffect } from 'react'
 import type { PhotoWrites } from '../photos/Photo'
 import { choiceSent, instantNow, withChoices, type Choice } from './choices'
-import { ApiError, call } from '../../platform/http/api'
+import { accountShown, ApiError, call } from '../../platform/http/api'
 import { setVimKeys } from '../../platform/editor/vim'
 import { draftsAre } from '../../platform/ui/drafts'
 import { applyTheme, readTheme } from '../../platform/ui/theme'
@@ -47,7 +47,7 @@ export const meQuery = () =>
       try {
         const readFrom = instantNow()
         const { me, again } = withChoices(await call(api.auth.me, {}, { signal }), readFrom)
-        if (again) void saveChoice(again).catch(() => {})
+        if (again) void saveChoice(again, me.id).catch(() => {})
         draftsAre(me.id)
         // A pinned server (acceptance, UAT) says what the present is; every date follows it.
         // Otherwise the browser's own clock is the present.
@@ -97,12 +97,12 @@ export function keepAnswer(qc: QueryClient, next: MeResponse): void {
 let last: Promise<unknown> = Promise.resolve()
 
 /** A choice kept with the account: the page shows it at once, so it outlives a reload just after. */
-export function saveChoice(choice: Choice): Promise<MeResponse> {
+export function saveChoice(choice: Choice, account = accountShown()): Promise<MeResponse> {
   const answered = choiceSent(choice)
   const turn = last.then(async () => {
     const from = instantNow()
     try {
-      const me = await call(api.auth.updateMe, { body: choice }, { keepalive: true })
+      const me = await call(api.auth.updateMe, { body: choice }, { keepalive: true, account })
       answered(true)
       // One made since, still on its way, stays as chosen.
       return withChoices(me, from).me

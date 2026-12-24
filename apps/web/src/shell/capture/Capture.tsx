@@ -9,6 +9,7 @@ import { useComposing } from '../../platform/keyboard/composition'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BUTTON, KEY, KEY_ON_INK, LINK } from '../../platform/ui/buttonStyles'
+import { isOtherAccount, problemText } from '../../platform/http/api'
 import { useOnline } from '../../platform/http/online'
 import {
   AlertIcon,
@@ -38,6 +39,9 @@ import { DayField } from '../dates'
 import { ReadingImports } from './ReadingImports'
 
 type Kind = 'task' | 'reading'
+
+/** What a line refused as another account's says; undefined for any other failure. */
+const otherAccount = (e: unknown) => (isOtherAccount(e) ? (problemText(e) ?? undefined) : undefined)
 
 /** The event a page's own Add sends to open the box on one kind: "Add reading". */
 const OPEN = 'ctws:capture'
@@ -139,11 +143,14 @@ export function Capture() {
   // The box says how a line went; closed before it was known, the foot of the window does.
   const foot = useUndo()
   const navigate = useNavigate()
-  const sayNotAdded = () =>
-    foot.tell('Couldn’t add that. It is still in Capture.', {
-      label: 'Open',
-      onPress: () => setOpen(true),
-    })
+  const sayNotAdded = (why = 'Couldn’t add that. It is still in Capture.') =>
+    foot.tell(why, { label: 'Open', onPress: () => setOpen(true) })
+  // Signed out since, there is no Capture for it to be in.
+  const isHere = useRef(false)
+  useEffect(() => {
+    isHere.current = true
+    return () => void (isHere.current = false)
+  }, [])
   const add = useMutation({
     mutationFn: async (sent: string) => {
       const due = dates.due
@@ -178,8 +185,8 @@ export function Capture() {
       setKept(new Set())
       box.current?.focus()
     },
-    onError: () => {
-      if (!open) sayNotAdded()
+    onError: (e) => {
+      if (!open && isHere.current) sayNotAdded(otherAccount(e))
     },
   })
   // Offline, nothing can be saved, so Add waits with the line kept.
@@ -292,7 +299,7 @@ export function Capture() {
       )}
       {add.isError && (
         <p role="alert" className="flex items-center gap-2 text-stop-t">
-          Couldn’t save. What you typed is still here.
+          {otherAccount(add.error) ?? 'Couldn’t save. What you typed is still here.'}
           <button
             type="button"
             onClick={() => add.mutate(line)}

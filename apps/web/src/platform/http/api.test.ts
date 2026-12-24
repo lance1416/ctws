@@ -1,6 +1,7 @@
 import { api } from '@ctws/contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  accountIsShown,
   ApiError,
   call,
   create,
@@ -162,6 +163,40 @@ describe('call', () => {
     expect(problemText(failure)).toBe(UNREACHABLE)
     vi.stubGlobal('navigator', { onLine: false })
     expect(problemText(failure)).toBe(OFFLINE_WHY)
+  })
+
+  it('says so for an answer cut off as it is read, and of no other fault', async () => {
+    const cut = { status: 200, text: () => Promise.reject(new TypeError('network error')) }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(cut))
+    expect(problemText(await call(api.auth.me).catch((e: unknown) => e))).toBe(UNREACHABLE)
+    expect(problemText(new TypeError('x is undefined'))).toBe('x is undefined')
+    const stopped = new DOMException('Stopped', 'AbortError')
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(stopped))
+    await expect(call(api.auth.me)).rejects.toBe(stopped)
+  })
+
+  it('says whose every write is, once the page shows an account', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => json(ME))
+    vi.stubGlobal('fetch', fetchMock)
+    const said = async (send: () => Promise<unknown>) => {
+      await send().catch(() => {})
+      const init = fetchMock.mock.lastCall![1] as RequestInit
+      return new Headers(init.headers).get('x-ctws-account')
+    }
+    const save = () => call(api.auth.updateMe, { body: { vimKeys: true } })
+    const body = { email: 'p@example.com', password: 'x' }
+    expect(await said(save)).toBeNull()
+    accountIsShown('a')
+    expect(await said(save)).toBe('a')
+    expect(await said(() => call(api.auth.updateMe, { body: {} }, { account: 'b' }))).toBe('b')
+    expect(await said(() => call(api.auth.me))).toBeNull()
+    expect(await said(() => call(api.auth.login, { body }))).toBeNull()
+    expect(
+      await said(() => call(api.auth.register, { body: { ...body, timezone: 'UTC' } })),
+    ).toBeNull()
+    expect(await said(() => call(api.auth.logout))).toBeNull()
+    accountIsShown(null)
+    expect(await said(save)).toBeNull()
   })
 
   it('says the server’s own words for a 503 it answers itself', async () => {

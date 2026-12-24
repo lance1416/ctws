@@ -893,7 +893,7 @@ test('signing out with a note not saved asks first', async ({ page }) => {
   await expect(page.getByRole('main').getByRole('button', { name: 'Retry' })).toBeVisible()
   await pressSignOut(page)
   const ask = page.getByRole('alertdialog', { name: 'Sign out' })
-  await expect(ask).toContainText('A note isn’t saved')
+  await expect(ask).toContainText('Something you wrote isn’t saved')
   await ask.getByRole('button', { name: 'Keep writing' }).click()
   await expect(ask).toHaveCount(0)
   await expect(page.locator('[data-markdown-editor] .cm-content')).toHaveText('Not kept')

@@ -162,6 +162,21 @@ describe('a line’s writer', () => {
     expect(lost()).toEqual([false, false])
   })
 
+  it('finishes once its save is answered, or not in time, and says whether all is saved', async () => {
+    const t = setUp()
+    expect(await t.writer.finish(1000)).toBe(true)
+    t.write('One')
+    const refused = t.writer.finish(1000)
+    await t.answer(false)
+    expect(await refused).toBe(false)
+    const saved = t.writer.finish(1000)
+    await t.answer(true)
+    expect(await saved).toBe(true)
+    t.write('Two')
+    expect(await t.writer.finish(1)).toBe(false)
+    expect(t.writer.state.typed).toBe('Two')
+  })
+
   it('forgotten, sends nothing more, and says nothing of a save on its way', async () => {
     const t = setUp()
     t.write('One')

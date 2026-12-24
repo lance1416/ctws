@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   asksBeforeGoing,
   comeBackAndRead,
+  freshEmail,
   gate,
   goesUnasked,
   LEAVINGS,
@@ -10,6 +11,7 @@ import {
   makeTask,
   navLink,
   PASSWORD,
+  pressSignOut,
   projectActivityAt,
   registerFreshUser,
   WEB,
@@ -574,11 +576,64 @@ async function sessionEnds(page: Page) {
   await expect(page.getByLabel('Email')).toBeVisible()
 }
 
+test('a line not written for the account signed in now says so, and is not sent again', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  await atlas(page)
+  await page.goto('/review?week=2026-10-12', { waitUntil: 'networkidle' })
+  await lane(page, 'Atlas').getByRole('button', { name: 'Add a line on Atlas' }).click()
+  const field = lane(page, 'Atlas').getByRole('textbox', { name: 'A line on Atlas' })
+  await field.fill(LINE)
+  await page.request.post('/api/v1/auth/logout', { headers: WEB })
+  await page.request.post('/api/v1/auth/register', {
+    headers: WEB,
+    data: { email: freshEmail(), password: PASSWORD, timezone: 'UTC' },
+  })
+  const answers: number[] = []
+  page.on('response', (r) => {
+    if (r.request().method() === 'PUT') answers.push(r.status())
+  })
+  await field.press('Enter')
+  await expect(lane(page, 'Atlas').getByRole('alert')).toContainText(
+    'Not saved: another account is signed in now.',
+  )
+  await expect(field).toHaveValue(LINE)
+  await page.waitForTimeout(1500)
+  expect(answers).toEqual([409])
+  await comeBackAndRead(page, /\/auth\/me$/)
+  await expect(page.getByText(LINE)).toHaveCount(0)
+  await expect(field).toHaveCount(0)
+  await goesUnasked(page)
+})
+
+test('signing out with a line not saved asks first; one that can be is saved', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await atlas(page)
+  const { field } = await unsavedLine(page)
+  await pressSignOut(page)
+  const ask = page.getByRole('alertdialog', { name: 'Sign out' })
+  await expect(ask).toContainText('Something you wrote isn’t saved')
+  await ask.getByRole('button', { name: 'Keep writing' }).click()
+  await expect(field).toHaveValue(LINE)
+  // Saved as it signs out, once it can be.
+  await page.unroute(SAVES)
+  const saved = page.waitForResponse((r) => r.request().method() === 'PUT')
+  await logOut(page)
+  expect((await saved).ok()).toBe(true)
+  await expect(page.getByLabel('Email')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+})
+
 test('a line not saved does not outlive signing out', async ({ page }) => {
   const email = await registerFreshUser(page, '/')
   await atlas(page)
   const { field, sent } = await unsavedLine(page)
-  await logOut(page)
+  await pressSignOut(page)
+  await page
+    .getByRole('alertdialog', { name: 'Sign out' })
+    .getByRole('button', { name: 'Sign out anyway' })
+    .click()
   await expect(page.getByLabel('Email')).toBeVisible()
   sent.length = 0
   await page.unroute(SAVES)
