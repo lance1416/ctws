@@ -68,8 +68,62 @@ export const loadVim = () =>
     if (isMac) m.Vim.mapCommand('<C-v>', 'idle', 'idle', {}, { context: 'insert' })
     m.Vim.defineAction('openLink', (cm) => openLinkAtCursor(cm.cm6))
     m.Vim.mapCommand('gx', 'action', 'openLink', {}, { context: 'normal' })
+    m.Vim.defineAction('putOver', putOver)
+    for (const [key, after] of [
+      ['p', true],
+      ['P', false],
+    ] as const)
+      m.Vim.mapCommand(key, 'action', 'putOver', { after, isEdit: true }, PUT_OVER)
     return (ready = m)
   }))
+
+const PUT_OVER = { context: 'visual', isEdit: true }
+
+type VimAction = Parameters<VimModule['Vim']['defineAction']>[1]
+
+/**
+ * `p` and `P` over a selection. The package puts a copied block there wrong: it takes the block's
+ * letters for its lines. So the selection goes first, and the block is put where it was as in
+ * NORMAL, which the package does right. What is no block is the package's own.
+ */
+const putOver: VimAction = function (this: Record<string, VimAction>, cm, args, vim) {
+  const { Vim } = ready!
+  const registers = Vim.getRegisterController()
+  const register = registers.getRegister(args.registerName)
+  if (!register.blockwise) return this.paste!(cm, args, vim)
+  const times = args.repeat ?? 1
+  // As in Vim, `p` keeps what was there to put next, and `P` what was copied.
+  const keep = (gone: string, lines: boolean, block: boolean) => {
+    if (args.after) registers.unnamedRegister.setText(gone, lines, block)
+  }
+  if (vim.visualLine) {
+    // Over whole lines it is lines of its own.
+    const first = Math.min(vim.sel.anchor.line, vim.sel.head.line)
+    const last = Math.max(vim.sel.anchor.line, vim.sel.head.line)
+    const from = { line: first, ch: 0 }
+    const to = { line: last, ch: cm.getLine(last).length }
+    const put = (block: string) => {
+      const gone = cm.getRange(from, to)
+      Vim.exitVisualMode(cm, false)
+      cm.replaceRange(Array<string>(times).fill(block).join('\n'), from, to)
+      cm.setCursor(first, 0)
+      keep(`${gone}\n`, true, false)
+    }
+    if (args.registerName === '+') void navigator.clipboard.readText().then(put)
+    else put(register.toString())
+    return
+  }
+  const { visualBlock } = vim
+  const gone = cm.getSelection()
+  const selections = cm.listSelections()
+  const { anchor, head } = selections[0]!
+  Vim.exitVisualMode(cm, false)
+  cm.replaceSelections(selections.map(() => ''))
+  cm.setCursor(cm.indexFromPos(anchor) < cm.indexFromPos(head) ? anchor : head)
+  // Each at the same place, before the last: the package's own count joins the blocks' ends.
+  for (let i = 0; i < times; i++) this.paste!(cm, { ...args, after: false, repeat: 1 }, vim)
+  keep(gone, false, visualBlock)
+}
 
 /**
  * Vim's scrolling is of the box round the editor. The package takes the editor for its own

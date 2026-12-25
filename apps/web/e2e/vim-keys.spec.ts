@@ -531,3 +531,90 @@ test('vim turned off in another tab leaves a visual block’s one selection, not
   await text(page).toBe('abcd\nefgh\niXl\nmnop')
   await expect.poll(() => stored(page, id)).toBe('abcd\nefgh\niXl\nmnop')
 })
+
+/** A block copied by `yank` put over the selection `over`, from the text's start: as Vim does it. */
+const BLOCK_PUTS = [
+  ['as wide and as tall', 'jy', '2l', 'j', 'abad\nefeh\nijkl\nmnop'],
+  ['narrower', 'jy', 'l', 'jl', 'aad\neeh\nijkl\nmnop'],
+  ['wider', 'jly', '3l', 'j', 'abcab\nefgef\nijkl\nmnop'],
+  ['shorter', 'jy', 'l', 'jj', 'aacd\neegh\nikl\nmnop'],
+  ['longer', 'jjjy', '2l', 'j', 'abad\nefeh\nijikl\nmnmop'],
+  ['past the note’s end', 'jjy', '2jl', 'j', 'abcd\nefgh\niakl\nmeop\n i'],
+] as const
+
+for (const [what, yank, to, over, read] of BLOCK_PUTS)
+  test(`a copied block ${what} is put over a block, by p and by P, in one step`, async ({
+    page,
+  }) => {
+    await open(page, LINUX, GRID)
+    for (const put of ['p', 'P']) {
+      await page.keyboard.type('gg0')
+      await page.keyboard.press('Control+v')
+      await page.keyboard.type(`${yank}gg0${to}`)
+      await page.keyboard.press('Control+v')
+      await page.keyboard.type(over)
+      await expect(mode(page)).toContainText('V-BLOCK')
+      await page.keyboard.type(put)
+      await text(page).toBe(read)
+      await expect(mode(page)).toContainText('NORMAL')
+      await page.keyboard.press('u')
+      await text(page).toBe(GRID)
+    }
+  })
+
+test('after a block is put over another, p puts what was there, and P what was copied', async ({
+  page,
+}) => {
+  await open(page, LINUX, GRID)
+  const put = async (keys: string) => {
+    await page.keyboard.press('Control+v')
+    await page.keyboard.type('jygg02l')
+    await page.keyboard.press('Control+v')
+    await page.keyboard.type(keys)
+  }
+  await put('jp')
+  await expect(mode(page)).toContainText('Ln 1, Col 3')
+  await page.keyboard.type('0p')
+  await text(page).toBe('acbad\negfeh\nijkl\nmnop')
+  await page.keyboard.type('uugg0')
+  await text(page).toBe(GRID)
+  await put('jP')
+  await page.keyboard.type('0p')
+  await text(page).toBe('aabad\neefeh\nijkl\nmnop')
+})
+
+test('a copied block is put over letters, and over whole lines as lines of its own', async ({
+  page,
+}) => {
+  await open(page, LINUX, GRID)
+  const put = async (keys: string, read: string) => {
+    await page.keyboard.type('gg0')
+    await page.keyboard.press('Control+v')
+    await page.keyboard.type(`jy${keys}`)
+    await text(page).toBe(read)
+    await page.keyboard.press('u')
+    await text(page).toBe(GRID)
+  }
+  await put('jlvjp', 'abcd\neakl\nmenop')
+  await put('jVp', 'abcd\na\ne\nijkl\nmnop')
+  await put('GVp', 'abcd\nefgh\nijkl\na\ne')
+  await put('jlvj2p', 'abcd\neaakl\nmeenop')
+  await put('jV2p', 'abcd\na\ne\na\ne\nijkl\nmnop')
+  // Text that is no block goes over a selection as it did.
+  await page.keyboard.type('gg0yljlvlp')
+  await text(page).toBe('abcd\neah\nijkl\nmnop')
+})
+
+test('a block copied to the clipboard is put over a block and over lines', async ({ page }) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await open(page, LINUX, GRID)
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('j"+ygg02l')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('j"+p')
+  await text(page).toBe('abad\nefeh\nijkl\nmnop')
+  await page.keyboard.press('u')
+  await text(page).toBe(GRID)
+  await page.keyboard.type('ggjV"+p')
+  await text(page).toBe('abcd\na\ne\nijkl\nmnop')
+})
