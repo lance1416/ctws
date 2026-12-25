@@ -166,24 +166,11 @@ test('the button after a link opens it, and is no part of the text', async ({ pa
   await page.keyboard.press('ArrowLeft')
   await expect(place(page)).toContainText('Ln 1, Col 31')
 
+  await page.keyboard.press('ControlOrMeta+a')
   const copied = await note(page).evaluate((el) => {
-    let text = ''
-    el.addEventListener('copy', (e) => (text = e.clipboardData?.getData('text/plain') ?? ''), {
-      once: true,
-    })
-    return new Promise<string>((done) => {
-      window.addEventListener('copy', () => setTimeout(() => done(text)), { once: true })
-      document.execCommand('selectAll')
-      setTimeout(() => {
-        el.dispatchEvent(
-          new ClipboardEvent('copy', {
-            bubbles: true,
-            cancelable: true,
-            clipboardData: new DataTransfer(),
-          }),
-        )
-      }, 100)
-    })
+    const clipboardData = new DataTransfer()
+    el.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData }))
+    return clipboardData.getData('text/plain')
   })
   expect(copied).toBe('a [b](https://example.com/plan)c\nend')
   await expect.poll(() => editorText(note(page))).toContain('c\nend')
