@@ -517,11 +517,13 @@ test('vim turned off in another tab leaves a visual block’s one selection, not
   await expect(page.locator('.cm-selectionBackground')).toHaveCount(3)
 
   const other = await page.context().newPage()
-  await other.goto('/login')
-  await other.evaluate(() => localStorage.setItem('ctws.editor.vim', '0'))
+  // The account's choice, which every tab takes over as it opens.
+  await page.request.patch('/api/v1/auth/me', { headers: WEB, data: { vimKeys: false } })
+  await other.goto('/')
+  await expect.poll(() => other.evaluate(() => localStorage.getItem('ctws.editor.vim'))).toBe('0')
   await other.close()
 
-  await expect(mode(page)).toHaveCount(0)
+  await expect(page.locator('.cm-vimMode')).toHaveCount(0)
   await expect(page.locator('.cm-selectionBackground')).toHaveCount(1)
   await note(page).focus()
   await page.keyboard.type('X')
