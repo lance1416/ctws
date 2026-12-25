@@ -209,3 +209,53 @@ test('the help lists the keys that open a link', async ({ page }) => {
   await expect(help.getByText('Open the link while you write')).toBeVisible()
   await expect(help.getByText('Open the link the cursor is on')).toBeVisible()
 })
+
+test('a link in a table opens: drawn, by its button and by Ctrl click; in the source, by gx', async ({
+  page,
+}) => {
+  const id = await open(
+    page,
+    [
+      'start',
+      '',
+      '| Plan | Where |',
+      '| - | - |',
+      '| the **[big plan](https://example.com/plan)** now | https://example.com/a_b_c |',
+      '| [bad](javascript:alert(1)) | `https://example.com/code` |',
+    ].join('\n'),
+    { vim: true },
+  )
+  await press(page, 'start')
+  await expect(mode(page)).toContainText('NORMAL')
+  const cells = page.locator('.cm-md-table td')
+  await expect(cells).toHaveText([
+    'the big plan now',
+    'https://example.com/a_b_c',
+    'bad',
+    'https://example.com/code',
+  ])
+  await expect(openers(page)).toHaveCount(2)
+  const where = await mode(page).textContent()
+  expect(await opened(page, () => openers(page).first().click())).toBe('https://example.com/plan')
+  expect(await opened(page, () => press(page, 'big plan', { mod: true }))).toBe(
+    'https://example.com/plan',
+  )
+  expect(await opened(page, () => press(page, 'example.com/a_b', { mod: true }))).toBe(
+    'https://example.com/a_b_c',
+  )
+  await expect(mode(page)).toHaveText(where!)
+
+  // A plain press on it goes into the table, whose source `gx` reads.
+  await press(page, 'big plan')
+  await expect(mode(page)).toContainText('Ln 5')
+  for (const [keys, address] of [
+    ['0fb', 'https://example.com/plan'],
+    ['$F_', 'https://example.com/a_b_c'],
+  ] as const) {
+    await page.keyboard.type(`${keys}g`)
+    expect(await opened(page, () => page.keyboard.type('x'))).toBe(address)
+  }
+  expect(page.context().pages()).toHaveLength(1)
+  const res = await page.request.get(`/api/v1/notes/${id}`)
+  expect(((await res.json()) as { body: string }).body).toContain('[big plan]')
+})

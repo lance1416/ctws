@@ -2,7 +2,7 @@ import type { ObjectType } from '@ctws/contracts'
 import { type EditorState, Facet } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { openAddress } from './links'
+import { linkOf, openAddress, opens } from './links'
 
 /**
  * How a mention is drawn and what a press on it does, given by whoever puts the editor on a page
@@ -128,9 +128,23 @@ function openIcon(): SVGElement {
   return svg
 }
 
+/** The button that opens `address`. Not a stop of Tab, which leaves the editor. */
+function openButton(address: string): HTMLButtonElement {
+  const open = document.createElement('button')
+  open.type = 'button'
+  open.tabIndex = -1
+  open.className = 'cm-md-open'
+  open.title = address
+  open.setAttribute('aria-label', 'Open link')
+  open.append(openIcon())
+  keepCursor(open)
+  open.addEventListener('click', () => openAddress(address))
+  return open
+}
+
 /**
  * After a link, what opens it with a plain press, a finger's too. Beside the text and no part of
- * it: the cursor passes it by, and it is not copied. Not a stop of Tab, which leaves the editor.
+ * it: the cursor passes it by, and it is not copied.
  */
 export class OpenLinkWidget extends WidgetType {
   constructor(readonly address: string) {
@@ -140,16 +154,7 @@ export class OpenLinkWidget extends WidgetType {
     return other.address === this.address
   }
   toDOM() {
-    const open = document.createElement('button')
-    open.type = 'button'
-    open.tabIndex = -1
-    open.className = 'cm-md-open'
-    open.title = this.address
-    open.setAttribute('aria-label', 'Open link')
-    open.append(openIcon())
-    keepCursor(open)
-    open.addEventListener('click', () => openAddress(this.address))
-    return open
+    return openButton(this.address)
   }
   override ignoreEvent() {
     return true
@@ -266,13 +271,39 @@ export class CodeHeadWidget extends WidgetType {
 /** A cell's words as they read: the marks around them gone, a mention its words. */
 const cellWords = (source: string) =>
   source
-    .trim()
-    .replace(/\[(@?[^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[(@?[^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
     .replace(/(\*\*|__|\*|_|~~|`)/g, '')
     .replace(/\s*<br\s*\/?>\s*/gi, '\n')
 
+/** Part of a cell's words: plain, or a link's with the address it opens. */
+type CellPart = { words: string; address?: string }
+
 /** A cell: its words as they read, and where its text starts, counted from the table's start. */
-type Cell = { words: string; at: number }
+type Cell = { parts: readonly CellPart[]; at: number }
+
+function cellParts(state: EditorState, cell: SyntaxNode): CellPart[] {
+  const parts: CellPart[] = []
+  let done = cell.from
+  const plain = (to: number) => {
+    const words = cellWords(state.sliceDoc(done, to))
+    if (words) parts.push({ words })
+  }
+  cell.cursor().iterate((n) => {
+    const link = linkOf(state, n.node)
+    // A picture's address is not a link of its own.
+    if (!link || n.node.parent?.name === 'Image') return
+    plain(link.from)
+    const [open, close] = n.node.getChildren('LinkMark')
+    // An address on its own is its words, whatever marks its letters look like.
+    const words =
+      open && close ? state.sliceDoc(open.to, close.from) : state.sliceDoc(link.from, link.to)
+    parts.push({ words: n.name === 'Link' ? cellWords(words) : words, address: link.address })
+    done = link.to
+    return false
+  })
+  plain(cell.to)
+  return parts
+}
 
 /**
  * A table drawn as its grid, its figures lined up. A press on a cell puts the cursor at that
@@ -288,7 +319,7 @@ export class TableWidget extends WidgetType {
       if (row.name !== 'TableHeader' && row.name !== 'TableRow') continue
       rows.push(
         row.getChildren('TableCell').map((c) => ({
-          words: cellWords(state.sliceDoc(c.from, c.to)),
+          parts: cellParts(state, c),
           at: c.from - from,
         })),
       )
@@ -305,11 +336,24 @@ export class TableWidget extends WidgetType {
     table.className = 'cm-md-table'
     this.rows.forEach((cells, i) => {
       const tr = document.createElement('tr')
-      for (const { words, at } of cells) {
+      for (const { parts, at } of cells) {
         const cell = document.createElement(i === 0 ? 'th' : 'td')
-        cell.textContent = words
+        for (const { words, address } of parts) {
+          if (address === undefined) {
+            cell.append(words)
+            continue
+          }
+          const link = document.createElement('span')
+          link.className = 'cm-md-link'
+          link.textContent = words
+          link.addEventListener('click', (e) => opens(e) && openAddress(address))
+          cell.append(link, openButton(address))
+        }
         cell.addEventListener('mousedown', (e) => {
           e.preventDefault()
+          // A press that opens a link leaves the cursor where it is.
+          const on = e.target as HTMLElement
+          if (on.closest('button') || (opens(e) && on.closest('.cm-md-link'))) return
           view.dispatch({ selection: { anchor: view.posAtDOM(box) + at } })
           view.focus()
         })

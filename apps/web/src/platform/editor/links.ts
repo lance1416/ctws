@@ -80,7 +80,8 @@ function linkUnder(view: EditorView, e: MouseEvent): TextLink | null {
   return null
 }
 
-const opens = (e: MouseEvent) =>
+/** Whether a press is one that opens a link, rather than putting the cursor in it. */
+export const opens = (e: MouseEvent) =>
   e.button === 0 && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey
 
 /**
