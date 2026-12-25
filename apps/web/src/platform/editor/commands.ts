@@ -102,8 +102,8 @@ const nextCell: StateCommand = ({ state, dispatch }) => {
 export const pasteLink = EditorView.domEventHandlers({
   paste(event, view) {
     const text = event.clipboardData?.getData('text/plain').trim() ?? ''
-    const range = view.state.selection.main
-    if (range.empty || !/^https?:\/\/\S+$/.test(text)) return false
+    const { main: range, ranges } = view.state.selection
+    if (ranges.length > 1 || range.empty || !/^https?:\/\/\S+$/.test(text)) return false
     const words = view.state.sliceDoc(range.from, range.to)
     if (words.includes('\n')) return false
     event.preventDefault()

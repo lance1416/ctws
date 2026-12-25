@@ -14,7 +14,7 @@ export function isBareKey(e: { ctrlKey: boolean; metaKey: boolean; altKey: boole
 }
 
 /** Apple keyboards have no Ctrl or Alt in those places: the help and the hints say ⌘ and ⌥. */
-const isMac: boolean =
+export const isMac: boolean =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 /** How a row's keys are shown on this machine. */

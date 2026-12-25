@@ -15,6 +15,7 @@ import { languages } from '@codemirror/language-data'
 import {
   Annotation,
   Compartment,
+  EditorSelection,
   EditorState,
   Prec,
   StateEffect,
@@ -32,9 +33,20 @@ import { follow } from './follow'
 import { livePreview, stepIntoBlock } from './livePreview'
 import { isNoteKey } from './noteKeys'
 import { ownText } from './ownText'
+import { scrollerOf, sightOf } from './sight'
 import { sourceView } from './sourceView'
 import { type EditorAction, type FocusedEditor, holdFocus, passOn, releaseFocus } from './focused'
-import { loadVim, reportMode, useVimKeys, vimAtRest, vimEscape, vimHoldsEscape } from './vim'
+import {
+  holdBlock,
+  loadVim,
+  reportMode,
+  scrollsPage,
+  useVimKeys,
+  vimAtRest,
+  vimEscape,
+  vimHoldsEscape,
+} from './vim'
+import { isMac } from '../keyboard/keys'
 import { isFocusFree } from '../ui/focusFree'
 import { usePhone } from '../ui/phone'
 import { mentionDisplay, type MentionDisplay } from './widgets'
@@ -118,25 +130,20 @@ const mentionStart = (context: { matchBefore: CompletionContext['matchBefore'] }
   return typed ? typed.from + typed.text.indexOf('@') : null
 }
 
-/** Esc on an open list: noted, so the list stays away; the list's own Esc then closes it. */
-const putAwayKey = Prec.highest(
-  keymap.of([
-    {
-      key: 'Escape',
-      run: (view) => {
-        if (completionStatus(view.state) !== 'active') return false
-        const head = view.state.selection.main.head
-        const line = view.state.doc.lineAt(head)
-        const typed = MENTION_QUERY.exec(line.text.slice(0, head - line.from))
-        if (typed) {
-          const at = line.from + typed.index + typed[0].indexOf('@')
-          view.dispatch({ effects: putAway.of(at) })
-        }
-        return false
-      },
-    },
-  ]),
-)
+/** Esc on an open list: closed, and noted, so it stays away. False with none open. */
+function putAwayList(view: EditorView): boolean {
+  if (completionStatus(view.state) !== 'active') return false
+  const head = view.state.selection.main.head
+  const line = view.state.doc.lineAt(head)
+  const typed = MENTION_QUERY.exec(line.text.slice(0, head - line.from))
+  if (typed) {
+    const at = line.from + typed.index + typed[0].indexOf('@')
+    view.dispatch({ effects: putAway.of(at) })
+  }
+  return closeCompletion(view)
+}
+
+const putAwayKey = Prec.highest(keymap.of([{ key: 'Escape', run: putAwayList }]))
 
 function mentionSource(mentions: EditorMentions) {
   // No `@` being typed is said at once, not as a promise: a pending list would take the next Esc
@@ -177,6 +184,9 @@ async function offered(
     }),
   }
 }
+
+/** Vim's keys for a line down or up. */
+const LINE_STEPS: Partial<Record<string, 1 | -1>> = { j: 1, k: -1, ArrowDown: 1, ArrowUp: -1 }
 
 /** How late words typed in the box the editor replaced may reach it: they are its own to undo. */
 const ARRIVING_MS = 500
@@ -457,9 +467,13 @@ export default function MarkdownEditor({
       if (gone || !at) return
       at.dispatch({
         effects: vimSlot.reconfigure([
-          // Ahead of vim's own: Esc in NORMAL is the page's, and Ctrl F and Ctrl Shift K stay
-          // the editor's, not vim's paging.
-          Prec.highest([
+          // The visual block is a selection on each of its lines. A press never adds one.
+          EditorState.allowMultipleSelections.of(true),
+          EditorView.clickAddsSelectionRange.of(() => false),
+          // Ahead of vim's own, as handlers and not a keymap: one keymap here would bring all of
+          // the editor's ahead of vim, and a Mac's has Emacs's Ctrl keys. What vim has no use for
+          // goes on to them after it.
+          Prec.highest(
             EditorView.domEventHandlers({
               keydown: (e, editor) => {
                 // Ctrl K is search everywhere, never vim's: passed on untouched.
@@ -473,15 +487,26 @@ export default function MarkdownEditor({
                   passOn(e)
                   return true
                 }
-                // j and k into a block drawn whole, as the arrows go: vim steps over it.
-                if ((e.key === 'j' || e.key === 'k') && !mod && !e.altKey && vimAtRest(editor))
-                  return stepIntoBlock(editor, e.key === 'j' ? 1 : -1)
+                // Ctrl F is the page's find bar, where it has one, not vim's paging; on a Mac the
+                // bar has Cmd F, and Ctrl F is vim's.
+                if (!isMac && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f')
+                  return findKey.run()
+                // Into a block drawn whole, which vim steps over.
+                const step = LINE_STEPS[e.key]
+                if (step && !mod && !e.altKey && !e.shiftKey && vimAtRest(editor))
+                  return stepIntoBlock(editor, step)
                 if (e.key !== 'Escape') return false
+                if (putAwayList(editor)) return true
                 // A list about to be asked for (CodeMirror waits a beat after each key) would take
                 // a quick Esc; in INSERT that Esc is vim's.
                 if (completionStatus(editor.state) === 'pending') closeCompletion(editor)
                 if (vimHoldsEscape(editor)) return false
-                if (completionStatus(editor.state)) return false
+                // Cursors added by key: back to the one first.
+                const { main, ranges } = editor.state.selection
+                if (ranges.length > 1) {
+                  editor.dispatch({ selection: main })
+                  return true
+                }
                 if (escapes.current) {
                   escapes.current()
                   e.preventDefault()
@@ -492,12 +517,13 @@ export default function MarkdownEditor({
                 return true
               },
             }),
-            keymap.of([findKey, { key: 'Shift-Mod-k', run: insertLink }]),
-          ]),
+          ),
           vim(),
         ]),
       })
-      getCM(at)?.on('vim-mode-change', () => reportMode(at, at.hasFocus))
+      const cm = getCM(at)
+      if (cm) scrollsPage(cm, at)
+      cm?.on('vim-mode-change', () => reportMode(at, at.hasFocus))
       reportMode(at, at.hasFocus)
     })
     return () => {
@@ -519,17 +545,24 @@ export default function MarkdownEditor({
     // editor arrived, it goes on from their end.
     const place = (at: number) =>
       arriving.current && at === was.length ? value.length : follow(was, value, at)
-    const { anchor, head } = v.state.selection.main
+    const { ranges, main, mainIndex } = v.state.selection
+    const { head } = main
     // What is read or written stays where it is on the screen, whatever is put in above it; at the
     // text's start nothing is, and what is new there shows.
     const held = v.hasFocus && isInSight(v, head) ? head : firstInSight(v)
     const top = held === 0 ? null : lineTop(v, held)
+    const blockHeld = holdBlock(v, place)
     v.dispatch({
       changes: difference(was, value, v.state.field(ownText)),
-      selection: { anchor: place(anchor), head: place(head) },
+      // Each of them: vim's visual block is a selection on every line it takes.
+      selection: EditorSelection.create(
+        ranges.map((r) => EditorSelection.range(place(r.anchor), place(r.head))),
+        mainIndex,
+      ),
       // Not this editor's to undo, which would save the text without it; its own late words are.
       annotations: [fromOutside.of(true), Transaction.addToHistory.of(arriving.current)],
     })
+    blockHeld()
     arriving.current = false
     // Written in the box it replaced and arriving a beat late: an `@` being typed asks again.
     // Only when no list is open: asking again restarts one, and its guard against a quick Enter.
@@ -558,23 +591,6 @@ function underTheFoot(view: EditorView): { bottom: number } | null {
   const foot = document.querySelector('[data-toast]')
   const box = foot && scrollerOf(view.dom)?.getBoundingClientRect()
   return box ? { bottom: Math.max(0, box.bottom - foot.getBoundingClientRect().top) } : null
-}
-
-/** The box that scrolls the editor: the nearest one round it that can. */
-function scrollerOf(el: HTMLElement): HTMLElement | null {
-  for (let at = el.parentElement; at; at = at.parentElement) {
-    if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at
-  }
-  return document.scrollingElement as HTMLElement | null
-}
-
-/** Where the part of the window that shows the editor starts and ends. */
-function sightOf(view: EditorView): { top: number; bottom: number } {
-  const box = scrollerOf(view.dom)?.getBoundingClientRect()
-  return {
-    top: Math.max(0, box?.top ?? 0),
-    bottom: Math.min(window.innerHeight, box?.bottom ?? Infinity),
-  }
 }
 
 /** Where in the text the top of what shows of the editor is. */

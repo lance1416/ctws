@@ -1,5 +1,7 @@
+import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { scrollerOf, sightOf } from './sight'
 
 /**
  * Vim's keys in the editor: off unless the account turns them on, never on a phone. The account
@@ -51,7 +53,44 @@ let loaded: Promise<VimModule> | null = null
 let ready: VimModule | null = null
 
 /** The keys, fetched once, where an editor first takes them. */
-export const loadVim = () => (loaded ??= import('@replit/codemirror-vim').then((m) => (ready = m)))
+export const loadVim = () =>
+  (loaded ??= import('@replit/codemirror-vim').then((m) => {
+    // Vim's two that the package leaves out: a Mac's editor would delete a letter for the one, and
+    // change two round for the other.
+    m.Vim.map('<C-h>', 'h', '')
+    m.Vim.mapCommand('<C-t>', 'idle', 'idle', {}, {})
+    return (ready = m)
+  }))
+
+/**
+ * Vim's scrolling is of the box round the editor. The package takes the editor for its own
+ * scroller, but here it is as tall as its text: half of that is half the note, not half the window.
+ */
+export function scrollsPage(cm: InstanceType<VimModule['CodeMirror']>, view: EditorView): void {
+  const own = { info: cm.getScrollInfo.bind(cm), by: cm.findPosV.bind(cm) }
+  const tall = () => {
+    const { top, bottom } = sightOf(view)
+    return Math.max(0, bottom - top)
+  }
+  cm.getScrollInfo = () => ({
+    ...own.info(),
+    // Where the window's top is in the text, as the package counts places in it.
+    top: sightOf(view).top - view.contentDOM.getBoundingClientRect().top,
+    clientHeight: tall(),
+  })
+  cm.scrollTo = (_x, y) => {
+    if (y != null) scrollerOf(view.dom)?.scrollBy({ top: y - cm.getScrollInfo().top })
+  }
+  cm.findPosV = (start, amount, unit, goal) => {
+    if (unit !== 'page') return own.by(start, amount, unit, goal)
+    // Two lines of the last page stay in sight, as in vim.
+    const page = Math.max(view.defaultLineHeight, tall() - 2 * view.defaultLineHeight)
+    let at = EditorSelection.cursor(cm.indexFromPos(start))
+    for (let i = 0; i < Math.round(Math.abs(amount)); i++)
+      at = view.moveVertically(at, amount > 0, page)
+    return cm.posFromIndex(at.head)
+  }
+}
 
 /** What vim of an editor is doing, if it has vim. */
 function vimOf(view: EditorView) {
@@ -63,10 +102,10 @@ function vimOf(view: EditorView) {
  * when it has vim's keys, and whether it shows the source.
  */
 export type EditorMode = {
-  mode: 'NORMAL' | 'INSERT' | 'VISUAL' | 'REPLACE' | null
+  mode: 'NORMAL' | 'INSERT' | 'VISUAL' | 'V-LINE' | 'V-BLOCK' | 'REPLACE' | null
   line: number
   column: number
-  /** In VISUAL, the lines the selection takes. */
+  /** The lines the selection takes, a block's from its first to its last. */
   lines: number
   source: boolean
 }
@@ -91,7 +130,7 @@ export function reportMode(view: EditorView, hasFocus: boolean): void {
     return
   }
   focused = view
-  const sel = view.state.selection.main
+  const { main: sel, ranges } = view.state.selection
   const line = view.state.doc.lineAt(sel.head)
   const vim = vimOf(view)
   const next: EditorMode = {
@@ -100,13 +139,20 @@ export function reportMode(view: EditorView, hasFocus: boolean): void {
       : vim.insertMode
         ? 'INSERT'
         : vim.visualMode
-          ? 'VISUAL'
+          ? vim.visualLine
+            ? 'V-LINE'
+            : vim.visualBlock
+              ? 'V-BLOCK'
+              : 'VISUAL'
           : vim.mode === 'replace'
             ? 'REPLACE'
             : 'NORMAL',
     line: line.number,
     column: sel.head - line.from + 1,
-    lines: view.state.doc.lineAt(sel.to).number - view.state.doc.lineAt(sel.from).number + 1,
+    lines:
+      view.state.doc.lineAt(ranges.at(-1)!.to).number -
+      view.state.doc.lineAt(ranges[0]!.from).number +
+      1,
     source: view.dom.classList.contains('cm-src'),
   }
   if (JSON.stringify(next) !== JSON.stringify(shown)) {
@@ -142,6 +188,22 @@ export function vimHoldsEscape(view: EditorView | null = focused): boolean {
 export function vimAtRest(view: EditorView): boolean {
   const vim = vimOf(view)
   return Boolean(vim) && !vimHoldsEscape(view)
+}
+
+/**
+ * The visual block's two corners as text is put in from outside, each at `place` of where it was:
+ * vim reads a selection it did not make as one range, and would act on the last line alone. Called
+ * before the change; what it returns, after.
+ */
+export function holdBlock(view: EditorView, place: (at: number) => number): () => void {
+  const cm = ready?.getCM(view)
+  const vim = cm?.state.vim
+  if (!cm || !vim?.visualBlock) return () => {}
+  const anchor = place(cm.indexFromPos(vim.sel.anchor))
+  const head = place(cm.indexFromPos(vim.sel.head))
+  return () => {
+    vim.sel = { anchor: cm.posFromIndex(anchor), head: cm.posFromIndex(head) }
+  }
 }
 
 /** Vim's own Esc, as if pressed in the editor: out of INSERT or VISUAL, or a command dropped. */

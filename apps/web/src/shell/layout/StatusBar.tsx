@@ -27,10 +27,12 @@ const MODE_TINT: Record<NonNullable<EditorMode['mode']>, string> = {
   NORMAL: 'text-ink',
   INSERT: 'text-task-t',
   VISUAL: 'text-meeting-t',
+  'V-LINE': 'text-meeting-t',
+  'V-BLOCK': 'text-meeting-t',
   REPLACE: 'text-stop-t',
 }
 
-/** `NORMAL  Ln 6, Col 42  Source`; in VISUAL, how many lines the selection takes. */
+/** `NORMAL  Ln 6, Col 42  Source`; in VISUAL and its two kinds, how many lines the selection takes. */
 function EditorPlace({ mode, line, column, lines, source }: EditorMode) {
   return (
     <span
@@ -40,7 +42,7 @@ function EditorPlace({ mode, line, column, lines, source }: EditorMode) {
     >
       {mode && <span className={`font-mono font-medium ${MODE_TINT[mode]}`}>{mode}</span>}
       <span className="text-muted">
-        {mode === 'VISUAL'
+        {mode === 'VISUAL' || mode === 'V-LINE' || mode === 'V-BLOCK'
           ? `${lines} ${lines === 1 ? 'line' : 'lines'}`
           : `Ln ${line}, Col ${column}`}
       </span>

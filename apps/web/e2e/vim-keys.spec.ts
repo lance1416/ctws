@@ -1,0 +1,324 @@
+import { expect, test, type Page } from '@playwright/test'
+import { apiPost, comeBackAndRead, editorText, registerFreshUser, WEB } from './helpers'
+
+/**
+ * Vim's keys come before the editor's own, on a Mac too, where the editor has Emacs's Ctrl keys:
+ * Ctrl V is the visual block and not a page down, Ctrl D half a page and not a letter gone. The
+ * page is told which machine it is on, so a Mac is tested wherever the tests run.
+ */
+
+const MAC = 'MacIntel'
+const LINUX = 'Linux x86_64'
+
+const mode = (page: Page) => page.locator('footer[aria-label="Status"] [data-vim-mode]')
+const note = (page: Page) => page.getByRole('textbox', { name: 'Note' })
+
+/** A note open in vim's NORMAL on such a machine, the cursor at its start. */
+async function open(page: Page, platform: string, body: string): Promise<string> {
+  await page.addInitScript(
+    (p) => Object.defineProperty(navigator, 'platform', { get: () => p }),
+    platform,
+  )
+  await registerFreshUser(page)
+  await page.request.patch('/api/v1/auth/me', { headers: WEB, data: { vimKeys: true } })
+  const made = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body })
+  await page.goto(`/notes/${made.id}`)
+  await note(page).focus()
+  await expect(mode(page)).toContainText('NORMAL')
+  await page.keyboard.type('gg0')
+  await expect(mode(page)).toContainText('Ln 1, Col 1')
+  return made.id
+}
+
+const text = (page: Page) => expect.poll(() => editorText(note(page)))
+
+async function stored(page: Page, id: string): Promise<string> {
+  const res = await page.request.get(`/api/v1/notes/${id}`)
+  return ((await res.json()) as { body: string }).body
+}
+
+const GRID = 'abcd\nefgh\nijkl\nmnop'
+
+for (const platform of [MAC, LINUX]) {
+  test.describe(`on ${platform}`, () => {
+    test('Ctrl V is the visual block, drawn down its columns, and the bar says so', async ({
+      page,
+    }) => {
+      await open(page, platform, GRID)
+      await page.keyboard.press('l')
+      await page.keyboard.press('Control+v')
+      await expect(mode(page)).toContainText('V-BLOCK')
+      await page.keyboard.type('jjl')
+      await expect(mode(page)).toContainText('3 lines')
+      await expect(page.locator('.cm-selectionBackground')).toHaveCount(3)
+      await page.keyboard.press('Escape')
+      await expect(mode(page)).toContainText('NORMAL')
+      await expect(mode(page)).toContainText('Ln 3, Col 3')
+      await page.keyboard.press('Shift+V')
+      await expect(mode(page)).toContainText('V-LINE')
+      await page.keyboard.press('v')
+      await expect(mode(page)).toHaveText(/^VISUAL/)
+    })
+
+    test('a block is deleted, changed, put before, put after, replaced, copied and put', async ({
+      page,
+    }) => {
+      await open(page, platform, GRID)
+      const block = async (keys: string) => {
+        await page.keyboard.type('gg0l')
+        await page.keyboard.press('Control+v')
+        await expect(mode(page)).toContainText('V-BLOCK')
+        await page.keyboard.type(keys)
+      }
+      const undone = async () => {
+        await expect(mode(page)).toContainText('NORMAL')
+        await page.keyboard.press('u')
+        // One step, whatever was done down the lines.
+        await text(page).toBe(GRID)
+      }
+      await block('jjld')
+      await text(page).toBe('ad\neh\nil\nmnop')
+      await undone()
+      await block('jjlcXY')
+      await page.keyboard.press('Escape')
+      await text(page).toBe('aXYd\neXYh\niXYl\nmnop')
+      // A change is two steps back, as `cw` is: the words typed, then what they replaced.
+      await page.keyboard.press('u')
+      await text(page).toBe('ad\neh\nil\nmnop')
+      await undone()
+      await block('jjIX')
+      await page.keyboard.press('Escape')
+      await text(page).toBe('aXbcd\neXfgh\niXjkl\nmnop')
+      await undone()
+      await block('jjAX')
+      await page.keyboard.press('Escape')
+      await text(page).toBe('abXcd\nefXgh\nijXkl\nmnop')
+      await undone()
+      await block('jjlr-')
+      await text(page).toBe('a--d\ne--h\ni--l\nmnop')
+      await undone()
+      await block('jlyP')
+      await text(page).toBe('abcbcd\nefgfgh\nijkl\nmnop')
+      await undone()
+      await block('j$d')
+      await text(page).toBe('a\ne\nijkl\nmnop')
+      await undone()
+      // The other end of the block moves after `o`.
+      await block('jlohd')
+      await text(page).toBe('d\nh\nijkl\nmnop')
+      await undone()
+    })
+
+    test('vim’s Ctrl keys move, and change nothing', async ({ page }) => {
+      const lines = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`)
+      const id = await open(page, platform, lines.join('\n'))
+      await page.keyboard.type('10gg0ll')
+      await expect(mode(page)).toContainText('Ln 10, Col 3')
+      const line = async () => Number(/Ln (\d+)/.exec((await mode(page).textContent()) ?? '')?.[1])
+      await page.keyboard.press('Control+d')
+      // Half the window, not half the note.
+      await expect.poll(line).toBeGreaterThan(15)
+      expect(await line()).toBeLessThan(40)
+      await page.keyboard.press('Control+u')
+      await expect.poll(line).toBeLessThan(15)
+      if (platform === MAC) {
+        await page.keyboard.press('Control+f')
+        await expect.poll(line).toBeGreaterThan(25)
+        expect(await line()).toBeLessThan(80)
+        await page.keyboard.press('Control+b')
+        await expect.poll(line).toBeLessThan(15)
+      }
+      // The line of the cursor to the top of the window, and to the foot of it.
+      await page.keyboard.type('100gg')
+      const at = page.locator('.cm-line').filter({ hasText: /^line 100$/ })
+      const y = async () => (await at.boundingBox())?.y ?? NaN
+      await expect(at).toBeInViewport()
+      await page.keyboard.type('zt')
+      await expect.poll(y).toBeLessThan(200)
+      await page.keyboard.type('zb')
+      await expect.poll(y).toBeGreaterThan(400)
+      await page.keyboard.type('10gg0ll')
+      await page.keyboard.press('Control+h')
+      await expect(mode(page)).toContainText('Ln 10, Col 2')
+      for (const key of ['Backspace', 'Control+t']) await page.keyboard.press(key)
+      await expect(mode(page)).toContainText('Ln 10, Col 1')
+      await page.keyboard.press('Enter')
+      await expect(mode(page)).toContainText('Ln 11, Col 1')
+      await page.keyboard.press('Control+o')
+      for (const key of ['Control+e', 'Control+y']) await page.keyboard.press(key)
+      await page.keyboard.type('iX')
+      await expect.poll(() => stored(page, id)).toContain('X')
+      expect((await stored(page, id)).replace('X', '')).toBe(lines.join('\n'))
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('u')
+      await text(page).not.toContain('X')
+      await page.keyboard.press('Control+r')
+      await text(page).toContain('X')
+    })
+
+    test('what is typed in INSERT is the editor’s: a list, a table’s Tab, bold, a link, undo', async ({
+      page,
+    }) => {
+      const mod = platform === MAC ? 'Meta' : 'Control'
+      const id = await open(page, platform, '- one\n\n| A | B |\n| - | - |\n| 1 | 2 |')
+      await page.keyboard.press('A')
+      await page.keyboard.press('Enter')
+      await page.keyboard.type('two')
+      await expect.poll(() => stored(page, id)).toContain('- one\n- two\n')
+      await page.keyboard.press(`${mod}+z`)
+      await text(page).not.toContain('two')
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('u')
+
+      // Down with the arrow, into the drawn table: its source, the cursor on its first line.
+      await page.keyboard.type('gg0')
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('ArrowDown')
+      await expect(mode(page)).toContainText('Ln 3, Col 1')
+      await page.keyboard.press('i')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      await expect(mode(page)).toContainText('Ln 3, Col 7')
+      await page.keyboard.press('ArrowUp')
+      await page.keyboard.press('ArrowUp')
+      await expect(mode(page)).toContainText('Ln 1')
+      await page.keyboard.press('End')
+      await page.keyboard.type(' ')
+      await page.keyboard.press(`${mod}+b`)
+      await page.keyboard.type('big')
+      await text(page).toContain('- one **big**')
+      await page.keyboard.press('End')
+      await page.keyboard.press(`${mod}+Shift+K`)
+      await page.keyboard.type('words')
+      await text(page).toContain('- one **big**[words]()')
+    })
+
+    test('the @ list takes its arrows, Enter and Esc', async ({ page }) => {
+      await open(page, platform, 'Ask')
+      await apiPost(page, '/people', { name: 'Mira Chen' })
+      await apiPost(page, '/people', { name: 'Mira Stone' })
+      await page.keyboard.press('A')
+      await page.keyboard.type(' @Mira')
+      const rows = page.getByRole('listbox').getByRole('option')
+      await expect(rows).toHaveCount(2)
+      const second = (await rows.nth(1).textContent()) ?? ''
+      await expect(rows.first()).toHaveAttribute('aria-selected', 'true')
+      // The list takes no key in its first moment, against a quick Enter.
+      await expect(async () => {
+        await page.keyboard.press('ArrowDown')
+        await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true', { timeout: 200 })
+      }).toPass()
+      await page.keyboard.press('Enter')
+      await text(page).toContain(`@${/Mira \w+/.exec(second)![0]}`)
+      await expect(mode(page)).toContainText('INSERT')
+      await page.keyboard.type('@Mira')
+      await expect(rows).toHaveCount(2)
+      await page.keyboard.press('Escape')
+      await expect(rows).toHaveCount(0)
+      await expect(mode(page)).toContainText('INSERT')
+      await page.keyboard.press('Escape')
+      await expect(mode(page)).toContainText('NORMAL')
+    })
+
+    test('the find bar and search keep their keys, in NORMAL and in INSERT', async ({ page }) => {
+      const mod = platform === MAC ? 'Meta' : 'Control'
+      await open(page, platform, 'A ledger.')
+      const bar = page.getByRole('search', { name: 'Find in this note' })
+      for (const into of ['', 'i']) {
+        await note(page).focus()
+        if (into) await page.keyboard.press(into)
+        await page.keyboard.press(`${mod}+f`)
+        await expect(bar).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(bar).toHaveCount(0)
+      }
+      await note(page).focus()
+      await page.keyboard.press('Control+k')
+      await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible()
+    })
+  })
+}
+
+test('Ctrl V in INSERT is the browser’s paste, and in NORMAL never one', async ({ page }) => {
+  await open(page, LINUX, 'one')
+  await page.evaluate(() => {
+    const seen: boolean[] = []
+    Object.assign(window, { seen })
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'v') setTimeout(() => seen.push(e.defaultPrevented))
+      },
+      true,
+    )
+  })
+  const seen = () => page.evaluate(() => (window as unknown as { seen: boolean[] }).seen)
+  await page.keyboard.press('Control+v')
+  await expect(mode(page)).toContainText('V-BLOCK')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('i')
+  await expect(mode(page)).toContainText('INSERT')
+  await page.keyboard.press('Control+v')
+  await expect.poll(seen).toEqual([true, false])
+})
+
+test('a block down drawn lines shows their marks, and what is typed goes on each, and is saved', async ({
+  page,
+}) => {
+  const id = await open(page, MAC, '- **one**\n- *two*\n\n- three\n\nlast')
+  await text(page).toBe('- **one**\n• two\n\n• three\n\nlast')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('jjj')
+  await text(page).toBe('- **one**\n- *two*\n\n- three\n\nlast')
+  await page.keyboard.type('I> ')
+  await page.keyboard.press('Escape')
+  await expect.poll(() => stored(page, id)).toBe('> - **one**\n> - *two*\n> \n> - three\n\nlast')
+  await page.keyboard.press('u')
+  await expect.poll(() => stored(page, id)).toBe('- **one**\n- *two*\n\n- three\n\nlast')
+})
+
+test('an IME composes in INSERT, its Enter its own; the cursors added by key go at Esc', async ({
+  page,
+}) => {
+  const id = await open(page, MAC, 'one\ntwo')
+  await page.keyboard.press('A')
+  await expect(mode(page)).toContainText('INSERT')
+  const ime = await page.context().newCDPSession(page)
+  for (const words of ['n', 'ni'])
+    await ime.send('Input.imeSetComposition', {
+      text: words,
+      selectionStart: words.length,
+      selectionEnd: words.length,
+    })
+  await ime.send('Input.insertText', { text: '你' })
+  await expect.poll(() => stored(page, id)).toBe('one你\ntwo')
+  await expect(mode(page)).toContainText('INSERT')
+  await page.keyboard.press('Escape')
+
+  const cursors = page.locator('.cm-fat-cursor')
+  await expect(cursors).toHaveCount(1)
+  await page.keyboard.press('Meta+Alt+ArrowDown')
+  await expect(cursors).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expect(cursors).toHaveCount(1)
+  await expect(note(page)).toBeFocused()
+})
+
+test('a block stays on its letters as text from elsewhere comes in above it', async ({ page }) => {
+  const id = await open(page, MAC, GRID)
+  await page.keyboard.type('jl')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('jl')
+  await expect(mode(page)).toContainText('2 lines')
+  const res = await page.request.patch(`/api/v1/notes/${id}`, {
+    headers: WEB,
+    data: { body: `new\nnewer\n${GRID}` },
+  })
+  expect(res.ok()).toBe(true)
+  await comeBackAndRead(page, /\/api\/v1\/notes(\?limit=\d+)?$/)
+  await text(page).toBe(`new\nnewer\n${GRID}`)
+  await expect(page.locator('.cm-selectionBackground')).toHaveCount(2)
+  await expect(mode(page)).toContainText('V-BLOCK')
+  await page.keyboard.press('d')
+  await text(page).toBe('new\nnewer\nabcd\neh\nil\nmnop')
+})
