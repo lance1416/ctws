@@ -47,6 +47,24 @@ async function opened(page: Page, press: () => Promise<void>) {
   return url
 }
 
+/**
+ * `nothing` opens nothing. A tab comes late, so having none yet proves nothing: `next` then opens
+ * another address, and that is the only tab.
+ */
+async function opensNothing(
+  page: Page,
+  nothing: () => Promise<void>,
+  next: { press: () => Promise<void>; address: string },
+) {
+  const tabs: Page[] = []
+  const count = (tab: Page) => void tabs.push(tab)
+  page.context().on('page', count)
+  await nothing()
+  expect(await opened(page, next.press)).toBe(next.address)
+  expect(tabs).toHaveLength(1)
+  page.context().off('page', count)
+}
+
 /** The middle of some words of the editor, where a person would press them. */
 async function middleOf(page: Page, words: string) {
   const box = await note(page).evaluate((el, find) => {
@@ -100,9 +118,17 @@ for (const vim of [false, true]) {
     await each()
 
     // A plain press is the cursor's.
-    await press(page, 'the plan')
-    await expect(place(page)).toContainText('Ln 2')
-    expect(page.context().pages()).toHaveLength(1)
+    await opensNothing(
+      page,
+      async () => {
+        await press(page, 'the plan')
+        await expect(place(page)).toContainText('Ln 2')
+      },
+      {
+        press: () => press(page, 'example.com/angle', { mod: true }),
+        address: 'https://example.com/angle',
+      },
+    )
   })
 }
 
@@ -112,14 +138,87 @@ test('what is code, or not the web’s, opens nothing, and has no button', async
   await press(page, 'start')
   // The three that open something.
   await expect(openers(page)).toHaveCount(3)
-  await press(page, 'example.com/code', { mod: true })
-  await expect(place(page)).toContainText('Ln 5')
-  await press(page, 'this one', { mod: true })
-  await expect(place(page)).toContainText('Ln 6')
-  // The space beside a link is not the link.
-  await press(page, 'first', { mod: true })
+  const angle = {
+    press: () => press(page, 'example.com/angle', { mod: true }),
+    address: 'https://example.com/angle',
+  }
+  for (const [words, line] of [
+    ['example.com/code', 'Ln 5'],
+    ['this one', 'Ln 6'],
+  ] as const)
+    await opensNothing(
+      page,
+      async () => {
+        await press(page, words, { mod: true })
+        await expect(place(page)).toContainText(line)
+      },
+      angle,
+    )
+})
+
+test('Ctrl click opens the link it was pressed on, whatever is under it when it is let go', async ({
+  page,
+}) => {
+  await open(page, BODY)
+  const bare = {
+    press: () => press(page, 'example.com/bare', { mod: true }),
+    address: 'https://example.com/bare',
+  }
+  // Beside a link: the press shows the line's source, which moves the address under the pointer.
+  await press(page, 'start')
+  await expect(place(page)).toContainText('Ln 1')
+  await opensNothing(
+    page,
+    async () => {
+      await press(page, 'first', { mod: true })
+      await expect(place(page)).toContainText('Ln 2')
+    },
+    bare,
+  )
+
+  // On it, drawn and then with its marks shown.
+  await press(page, 'start')
+  await expect(place(page)).toContainText('Ln 1')
+  const plan = () => press(page, 'the plan', { mod: true })
+  expect(await opened(page, plan)).toBe('https://example.com/plan')
+  await expect(place(page)).toContainText('Ln 1')
+  await press(page, 'first')
   await expect(place(page)).toContainText('Ln 2')
-  expect(page.context().pages()).toHaveLength(1)
+  expect(await opened(page, plan)).toBe('https://example.com/plan')
+
+  // Moved between the press and the release, on the same link and off it.
+  await press(page, 'start')
+  await expect(place(page)).toContainText('Ln 1')
+  for (const to of ['the plan', 'first', 'example.com/angle']) {
+    await opensNothing(
+      page,
+      async () => {
+        const from = await middleOf(page, 'the plan')
+        const end = await middleOf(page, to)
+        await page.keyboard.down('ControlOrMeta')
+        await page.mouse.move(from.x - 15, from.y)
+        await page.mouse.down()
+        await page.mouse.move(end.x, end.y, { steps: 4 })
+        await page.mouse.up()
+        await page.keyboard.up('ControlOrMeta')
+      },
+      bare,
+    )
+  }
+
+  // The button, let go of somewhere else.
+  await opensNothing(
+    page,
+    async () => {
+      const box = (await openers(page).first().boundingBox())!
+      const end = await middleOf(page, 'first')
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(end.x, end.y, { steps: 4 })
+      await page.mouse.up()
+    },
+    bare,
+  )
 })
 
 test('vim’s gx opens the link the cursor is on, drawn or in the source, and nothing elsewhere', async ({
@@ -139,11 +238,15 @@ test('vim’s gx opens the link the cursor is on, drawn or in the source, and no
     }
     expect(await at('2gg0fp')).toBe('https://example.com/plan')
     expect(await at('3gg0fa')).toBe('https://example.com/angle')
-    expect(await at('4gg0fb')).toBe('https://example.com/bare')
-    for (const nowhere of ['1gg0', '5gg0fc', '6gg0fo']) await page.keyboard.type(`${nowhere}gx`)
-    await expect(mode(page)).toContainText('Ln 6')
+    await opensNothing(
+      page,
+      async () => {
+        for (const nowhere of ['1gg0', '5gg0fc', '6gg0fo']) await page.keyboard.type(`${nowhere}gx`)
+        await expect(mode(page)).toContainText('Ln 6')
+      },
+      { press: () => page.keyboard.type('4gg0fbgx'), address: 'https://example.com/bare' },
+    )
   }
-  expect(page.context().pages()).toHaveLength(1)
   const res = await page.request.get(`/api/v1/notes/${id}`)
   expect(((await res.json()) as { body: string }).body).toBe(BODY)
 })
@@ -245,17 +348,35 @@ test('a link in a table opens: drawn, by its button and by Ctrl click; in the so
   )
   await expect(mode(page)).toHaveText(where!)
 
-  // A plain press on it goes into the table, whose source `gx` reads.
-  await press(page, 'big plan')
-  await expect(mode(page)).toContainText('Ln 5')
-  for (const [keys, address] of [
-    ['0fb', 'https://example.com/plan'],
-    ['$F_', 'https://example.com/a_b_c'],
-  ] as const) {
-    await page.keyboard.type(`${keys}g`)
-    expect(await opened(page, () => page.keyboard.type('x'))).toBe(address)
+  // Pressed and moved is no click.
+  const other = {
+    press: () => press(page, 'example.com/a_b', { mod: true }),
+    address: 'https://example.com/a_b_c',
   }
-  expect(page.context().pages()).toHaveLength(1)
+  await opensNothing(
+    page,
+    async () => {
+      const { x, y } = await middleOf(page, 'big plan')
+      await page.keyboard.down('ControlOrMeta')
+      await page.mouse.move(x - 15, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 5, y, { steps: 4 })
+      await page.mouse.up()
+      await page.keyboard.up('ControlOrMeta')
+    },
+    other,
+  )
+
+  // A plain press on it goes into the table, whose source `gx` reads.
+  await opensNothing(
+    page,
+    async () => {
+      await press(page, 'big plan')
+      await expect(mode(page)).toContainText('Ln 5')
+    },
+    { press: () => page.keyboard.type('$F_gx'), address: 'https://example.com/a_b_c' },
+  )
+  expect(await opened(page, () => page.keyboard.type('0fbgx'))).toBe('https://example.com/plan')
   const res = await page.request.get(`/api/v1/notes/${id}`)
   expect(((await res.json()) as { body: string }).body).toContain('[big plan]')
 })
@@ -285,17 +406,17 @@ test('an address in a link’s words is only words: the link’s own opens, or n
   ])
   expect(await opened(page, () => press(page, 'example.com/shown', { mod: true }))).toBe(real)
 
-  // Each refused, by Ctrl click and by `gx`, before the one that opens: only that one does.
-  const tabs: string[] = []
-  page.context().on('page', (tab) => tabs.push(tab.url()))
-  const before = page.context().pages().length
-  await press(page, 'example.com/bad', { mod: true })
-  await note(page).focus()
-  await page.keyboard.type('gg4jfhgx')
-  await expect(mode(page)).toContainText('Ln 5')
-  await page.keyboard.type('G0fSgx')
-  await expect(mode(page)).toContainText('Ln 10')
-  expect(await opened(page, () => page.keyboard.type('gg2jfhgx'))).toBe(real)
-  expect(tabs).toHaveLength(1)
-  expect(page.context().pages()).toHaveLength(before)
+  // Refused, by Ctrl click and by `gx`.
+  await opensNothing(
+    page,
+    async () => {
+      await press(page, 'example.com/bad', { mod: true })
+      await note(page).focus()
+      await page.keyboard.type('gg4jfhgx')
+      await expect(mode(page)).toContainText('Ln 5')
+      await page.keyboard.type('G0fSgx')
+      await expect(mode(page)).toContainText('Ln 10')
+    },
+    { press: () => page.keyboard.type('gg2jfhgx'), address: real },
+  )
 })

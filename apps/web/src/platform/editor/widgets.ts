@@ -2,7 +2,7 @@ import type { ObjectType } from '@ctws/contracts'
 import { type EditorState, Facet } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { linkOf, linkParts, openAddress, opens } from './links'
+import { linkOf, linkParts, openAddress, pressLink, releaseLink } from './links'
 
 /**
  * How a mention is drawn and what a press on it does, given by whoever puts the editor on a page
@@ -366,14 +366,16 @@ export class TableWidget extends WidgetType {
           const link = document.createElement('span')
           link.className = 'cm-md-link'
           link.textContent = words
-          link.addEventListener('click', (e) => opens(e) && openAddress(address))
+          link.dataset.address = address
+          link.addEventListener('click', releaseLink)
           cell.append(link, openButton(address))
         }
         cell.addEventListener('mousedown', (e) => {
           e.preventDefault()
           // A press that opens a link leaves the cursor where it is.
           const on = e.target as HTMLElement
-          if (on.closest('button') || (opens(e) && on.closest('.cm-md-link'))) return
+          const link = on.closest<HTMLElement>('.cm-md-link')
+          if (pressLink(e, link?.dataset.address) || on.closest('button')) return
           view.dispatch({ selection: { anchor: view.posAtDOM(box) + at } })
           view.focus()
         })

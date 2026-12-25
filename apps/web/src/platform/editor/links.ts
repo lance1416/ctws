@@ -102,18 +102,40 @@ function linkUnder(view: EditorView, e: MouseEvent): TextLink | null {
 }
 
 /** Whether a press is one that opens a link, rather than putting the cursor in it. */
-export const opens = (e: MouseEvent) =>
+const opens = (e: MouseEvent) =>
   e.button === 0 && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey
+
+/** What the button went down on, if on a link and to open it. */
+let pressed: { address: string; x: number; y: number } | null = null
+
+/** How far the pointer may slip in a click; further is a drag. */
+const SLIP = 4
+
+/**
+ * The button goes down, on the link of this address or on none. That settles what the click may
+ * open: the press may show the line's source, and move an address under the pointer. Says whether
+ * the press is the link's.
+ */
+export function pressLink(e: MouseEvent, address: string | undefined): boolean {
+  pressed = address !== undefined && opens(e) ? { address, x: e.clientX, y: e.clientY } : null
+  return pressed !== null
+}
+
+/** The click that ends it: opens the link pressed, unless the pointer was moved. */
+export function releaseLink(e: MouseEvent): boolean {
+  const link = pressed
+  pressed = null
+  if (!link) return false
+  if (opens(e) && Math.hypot(e.clientX - link.x, e.clientY - link.y) <= SLIP)
+    openAddress(link.address)
+  return true
+}
 
 /**
  * Ctrl click, ⌘ on a Mac, on a link opens it. The press is the link's alone, so the cursor stays; a
  * plain one is the cursor's.
  */
 export const followLinks = EditorView.domEventHandlers({
-  mousedown: (e, view) => opens(e) && linkUnder(view, e) !== null,
-  click: (e, view) => {
-    const link = opens(e) ? linkUnder(view, e) : null
-    if (link) openAddress(link.address)
-    return link !== null
-  },
+  mousedown: (e, view) => pressLink(e, opens(e) ? linkUnder(view, e)?.address : undefined),
+  click: releaseLink,
 })
