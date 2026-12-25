@@ -54,8 +54,13 @@
   color: var(--color-muted);
 }
 
+/* CodeMirror's own, on a focused editor, is a pale lilac in the dark too, white words and all. */
 [data-markdown-editor] .cm-selectionBackground,
-[data-markdown-editor] .cm-focused .cm-selectionBackground {
+[data-markdown-editor]
+  .cm-editor.cm-focused
+  > .cm-scroller
+  > .cm-selectionLayer
+  .cm-selectionBackground {
   background: var(--color-select);
 }
 

@@ -334,3 +334,24 @@ test('the block cursor on an italic letter shows that letter, not an upright one
   await expect(cursor).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
   await expect(cursor).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`in ${colorScheme}`, () => {
+    test.use({ colorScheme })
+    test('what is selected is on the app’s select colour, and is read on it', async ({ page }) => {
+      await open(page, MAC, GRID)
+      await page.keyboard.type('vll')
+      const select = await page.evaluate(() => {
+        const probe = document.body.appendChild(document.createElement('i'))
+        probe.style.backgroundColor = 'var(--color-select)'
+        const colour = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return colour
+      })
+      await expect(page.locator('.cm-selectionBackground').first()).toHaveCSS(
+        'background-color',
+        select,
+      )
+    })
+  })
+}
