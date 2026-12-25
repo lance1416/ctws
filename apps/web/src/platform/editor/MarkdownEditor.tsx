@@ -327,9 +327,9 @@ export default function MarkdownEditor({
         findKey,
         {
           key: 'Escape',
-          // Not while vim holds it: its Esc is back to NORMAL first.
-          run: (v) => {
-            if (!escapes.current || vimHoldsEscape(v)) return false
+          // With vim's keys on, vim has been asked first, below.
+          run: () => {
+            if (!escapes.current) return false
             escapes.current()
             return true
           },
@@ -504,7 +504,13 @@ export default function MarkdownEditor({
                 // A list about to be asked for (CodeMirror waits a beat after each key) would take
                 // a quick Esc; in INSERT that Esc is vim's.
                 if (completionStatus(editor.state) === 'pending') closeCompletion(editor)
-                if (vimHoldsEscape(editor)) return false
+                // Done here, and goes no further: vim drops half a command but leaves the key to
+                // whoever is next, and asked again then, it holds nothing any more.
+                if (vimHoldsEscape(editor)) {
+                  vimEscape(editor)
+                  e.stopPropagation()
+                  return true
+                }
                 // Cursors added by key: back to the one first.
                 const { main, ranges } = editor.state.selection
                 if (ranges.length > 1) {

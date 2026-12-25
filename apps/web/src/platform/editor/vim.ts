@@ -301,7 +301,13 @@ export function useEditorMode(): EditorMode | null {
 export function vimHoldsEscape(view: EditorView | null = focused): boolean {
   const vim = view && vimOf(view)
   if (!vim) return false
-  const pending = vim.inputState.keyBuffer.length > 0 || Boolean(vim.inputState.operator)
+  const { keyBuffer, operator, prefixRepeat, motionRepeat, registerName } = vim.inputState
+  const pending =
+    keyBuffer.length > 0 ||
+    prefixRepeat.length > 0 ||
+    motionRepeat.length > 0 ||
+    Boolean(operator) ||
+    registerName !== undefined
   return vim.insertMode || vim.visualMode || pending
 }
 
@@ -330,5 +336,5 @@ export function holdBlock(view: EditorView, place: (at: number) => number): () =
 /** Vim's own Esc, as if pressed in the editor: out of INSERT or VISUAL, or a command dropped. */
 export function vimEscape(view: EditorView): void {
   const cm = ready?.getCM(view)
-  if (cm && ready) ready.Vim.handleKey(cm, '<Esc>', 'user')
+  if (cm && ready) ready.Vim.multiSelectHandleKey(cm, '<Esc>', 'user')
 }

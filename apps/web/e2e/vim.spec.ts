@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   apiPost,
   gate,
@@ -9,6 +9,7 @@ import {
   WEB,
   openRow,
   taskNotes,
+  TASK_NOTES,
 } from './helpers'
 
 /**
@@ -292,3 +293,108 @@ test('on: j and k move one line at a time past a code block, a table and a formu
     await expect.poll(() => typedOn('Y'), block[0]).toBe(block[0])
   }
 })
+
+/** Each way to have half a command typed. */
+const HALF_TYPED = [
+  ...['d', 'c', 'y', 'g', 'z', 'f', '"', 'r', 'm', 'q', '@', '>'],
+  ...['2', '12', '2d', 'd2', '2d3', '2g', 'dg', 'di', '"a', '"ad', '2"a', '"a2'],
+]
+
+const WORDS = 'one two three\nfour five'
+
+/** Every place with vim's keys: how to open it with those words, and what one plain Esc does. */
+const PLACES: Record<
+  string,
+  (page: Page) => Promise<{ text: Locator; left: (text: Locator) => Promise<void> }>
+> = {
+  'the note page': async (page) => {
+    await openNote(page, WORDS)
+    return {
+      text: page.getByRole('textbox', { name: 'Note' }),
+      // Nothing holds the note but its page: the editor keeps the keys.
+      left: (text) => expect(text).toBeFocused(),
+    }
+  },
+  'a meeting’s notes': async (page) => {
+    const made = await apiPost<{ meetingId: string }>(page, '/meetings', {
+      title: 'Atlas weekly',
+      startsLocal: '2026-09-11T10:30',
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+    })
+    await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
+    await page
+      .getByRole('button', { name: /Write|Edit the notes/ })
+      .first()
+      .click()
+    const text = page.getByRole('textbox', { name: 'Notes for this meeting' })
+    await expect(mode(page)).toContainText('NORMAL')
+    await page.keyboard.type('i')
+    await page.keyboard.type(WORDS)
+    await page.keyboard.press('Escape')
+    return { text, left: (notes) => expect(notes).toHaveCount(0) }
+  },
+  ...Object.fromEntries(
+    Object.entries(TASK_NOTES).map(([where, go]) => [
+      where,
+      async (page: Page) => {
+        const pid = await makeProject(page, 'P')
+        const id = await makeTask(page, pid, 'Pick a mover', { notes: WORDS })
+        const text = await go(page, pid, '', id)
+        return {
+          text,
+          left: (notes: Locator) =>
+            where.includes('full screen')
+              ? expect(notes).toHaveCount(0)
+              : // Out of the notes, and what holds them stays.
+                expect(notes)
+                  .not.toBeFocused()
+                  .then(() => expect(notes).toBeVisible()),
+        }
+      },
+    ]),
+  ),
+  'a message being logged': async (page) => {
+    await page.goto('/communication')
+    await page
+      .getByRole('button', { name: /^Log a message/ })
+      .first()
+      .click()
+    const text = page
+      .getByRole('dialog', { name: 'Log a message' })
+      .getByRole('textbox', { name: 'What was said' })
+    await text.click()
+    await expect(mode(page)).toContainText('NORMAL')
+    await page.keyboard.type('i')
+    await page.keyboard.type(WORDS)
+    await page.keyboard.press('Escape')
+    return {
+      text,
+      left: (said) => expect(said).toHaveCount(0),
+    }
+  },
+}
+
+for (const [where, go] of Object.entries(PLACES))
+  test(`on: in ${where}, Esc drops half a command and stays; the next one leaves`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    await vimOn(page)
+    const { text, left } = await go(page)
+    await text.focus()
+    await expect(mode(page)).toContainText('NORMAL')
+    await page.keyboard.type('gg0')
+    await expect(mode(page)).toContainText('Ln 1, Col 1')
+    for (const half of HALF_TYPED) {
+      await page.keyboard.type(`0${half}`)
+      await page.keyboard.press('Escape')
+      // A step to the right, once: the editor has the keys still, and nothing of the half is left.
+      await page.keyboard.type('l')
+      await expect(mode(page), half).toHaveText(/^NORMAL.*Ln 1, Col 2/)
+      await expect(text, half).toBeFocused()
+      await expect.poll(() => editorText(text), half).toBe(WORDS)
+    }
+    await page.keyboard.press('Escape')
+    await left(text)
+  })
