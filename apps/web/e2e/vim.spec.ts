@@ -67,7 +67,11 @@ test('an account read begun before the choice and answered after it leaves the c
   let reads = 0
   await page.route('**/api/v1/auth/me', async (route) => {
     // The page's own read, after the one the session starts with.
-    if (route.request().method() !== 'GET' || ++reads !== 2) return route.fallback()
+    const request = route.request()
+    // One sent by the page left behind is not counted: the one held would then be the first here,
+    // which this page waits for before it shows anything.
+    const own = request.method() === 'GET' && request.frame().url().endsWith('/preferences')
+    if (!own || ++reads !== 2) return route.fallback()
     const res = await route.fetch()
     const body = await res.text()
     asked.open()
