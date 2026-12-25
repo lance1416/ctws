@@ -3,8 +3,8 @@ const OPENED = new Set(['http:', 'https:', 'mailto:'])
 
 /**
  * The address to follow, or null for one that opens nothing. Read as the browser reads it, which
- * drops the tabs and line ends that would hide a `javascript:`; the read view keeps such an address
- * off its links too. One with no scheme goes nowhere: it would be a page of this app.
+ * drops the tabs and line ends that would hide a `javascript:`. One with no scheme is none: the read
+ * view alone follows those that are the app's own.
  */
 export function webAddress(address: string): string | null {
   try {

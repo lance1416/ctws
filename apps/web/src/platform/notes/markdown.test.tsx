@@ -151,6 +151,38 @@ describe("a note's own Markdown", () => {
     expect(html).toContain('rel="noreferrer noopener"')
   })
 
+  it('opens the web, a letter, a page of the app and a place in the note, and nothing else', () => {
+    for (const address of [
+      'https://example.com/a',
+      'http://example.com',
+      'mailto:mira@example.com',
+      '/notes/0199f1a2-0000-7000-8000-000000000001',
+      '#there',
+    ])
+      expect(render(`[words](${address})`), address).toContain(`href="${address}"`)
+    for (const address of [
+      'javascript:alert(1)',
+      'data:text/html,hi',
+      'irc://example.com/a',
+      'xmpp:mira@example.com',
+      'tel:123',
+      '//example.com',
+      'example.com',
+    ]) {
+      const html = render(`[words](${address})`)
+      expect(html, address).not.toContain('<a')
+      expect(html, address).toContain('words')
+    }
+  })
+
+  it('keeps an address on its own, and a footnote and the way back from it', () => {
+    expect(render('see www.example.com')).toContain('href="http://www.example.com"')
+    expect(render('ask mira@example.com')).toContain('href="mailto:mira@example.com"')
+    const html = render('A claim.[^1]\n\n[^1]: Its source.')
+    expect(html).toMatch(/href="#[^"]*fn-1"/)
+    expect(html).toMatch(/href="#[^"]*fnref-1"/)
+  })
+
   // A mention is the reader's to draw, and never a link that leaves.
   const MIRA = '0199f1a2-0000-7000-8000-000000000001'
   const mention = `Ask [@Mira Chen](ctws://person/${MIRA}) which questions came up.`

@@ -9,6 +9,7 @@ import { MERMAID_LANG, noteFeatures } from './features'
 import { remarkBr } from './lineBreaks'
 import { MentionContext, mentionOf } from './mention'
 import { noteSchema } from './schema'
+import { webAddress } from './webAddress'
 import './notes.css'
 
 /**
@@ -23,8 +24,17 @@ const BASE_REHYPE: PluggableList = [[rehypeSanitize, noteSchema]]
 /** A line ends where it was ended, as in the editor: a pasted signature keeps its two lines. */
 const REMARK: PluggableList = [remarkGfm, remarkMath, remarkBr, remarkBreaks]
 
-/** The library's own URL check, letting a mention's address through to `NoteLink`. */
-const keepMentions = (url: string) => (mentionOf(url) ? url : defaultUrlTransform(url))
+/** A page of the app, or a place in the note: a footnote's own links are these. */
+const WITHIN = /^(?:#|\/(?![/\\]))/
+
+/**
+ * Where a link may go: a mention to `NoteLink`, the addresses the editor opens, and the app's own.
+ * Anything else has no address, and is its words. A picture's address is the library's to check.
+ */
+const linkAddress = (url: string, attribute: string) => {
+  if (attribute !== 'href') return defaultUrlTransform(url)
+  return mentionOf(url) || webAddress(url) || WITHIN.test(url) ? url : ''
+}
 
 /** A link in a note: a mention drawn as the reader draws them, else a way out of the app. */
 function NoteLink({ href, children }: { href: string | undefined; children: ReactNode }) {
@@ -35,6 +45,7 @@ function NoteLink({ href, children }: { href: string | undefined; children: Reac
     // Without a reader to draw it, the words alone: its address goes nowhere outside the app.
     return draw ? draw({ ...mention, words }) : <span>{children}</span>
   }
+  if (!href) return <span>{children}</span>
   return (
     <a href={href} target="_blank" rel="noreferrer noopener">
       {children}
@@ -161,7 +172,7 @@ export default function NoteMarkdown({ source }: { source: string }): ReactNode 
         remarkPlugins={REMARK}
         rehypePlugins={rehypePlugins}
         components={components}
-        urlTransform={keepMentions}
+        urlTransform={linkAddress}
       >
         {source}
       </Markdown>
