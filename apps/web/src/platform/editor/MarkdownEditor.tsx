@@ -30,6 +30,7 @@ import { editorKeys, history, insertLink, pasteLink, toggleLineMark } from './co
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
 import { follow } from './follow'
+import { followLinks } from './links'
 import { livePreview, stepIntoBlock } from './livePreview'
 import { isNoteKey } from './noteKeys'
 import { ownText } from './ownText'
@@ -340,6 +341,7 @@ export default function MarkdownEditor({
       syntaxHighlighting(codeColours),
       lookSlot.of(sourceAt.current ? sourceView : livePreview),
       pasteLink,
+      followLinks,
       EditorView.lineWrapping,
       ownText,
       EditorView.scrollMargins.of(underTheFoot),

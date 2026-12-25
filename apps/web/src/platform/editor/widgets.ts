@@ -2,6 +2,7 @@ import type { ObjectType } from '@ctws/contracts'
 import { type EditorState, Facet } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
+import { openAddress } from './links'
 
 /**
  * How a mention is drawn and what a press on it does, given by whoever puts the editor on a page
@@ -99,6 +100,59 @@ export class EllipsisWidget extends WidgetType {
     s.className = 'cm-md-mark'
     s.textContent = '…'
     return s
+  }
+}
+
+/** The app's icon for following an address out of it, drawn without React as every widget is. */
+const OPEN_ICON = [
+  'M15 3h6v6',
+  'M10 14 21 3',
+  'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6',
+]
+
+function openIcon(): SVGElement {
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(ns, 'svg')
+  for (const [name, value] of Object.entries({
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  }))
+    svg.setAttribute(name, value)
+  for (const d of OPEN_ICON)
+    svg.appendChild(document.createElementNS(ns, 'path')).setAttribute('d', d)
+  return svg
+}
+
+/**
+ * After a link, what opens it with a plain press, a finger's too. Beside the text and no part of
+ * it: the cursor passes it by, and it is not copied. Not a stop of Tab, which leaves the editor.
+ */
+export class OpenLinkWidget extends WidgetType {
+  constructor(readonly address: string) {
+    super()
+  }
+  override eq(other: OpenLinkWidget) {
+    return other.address === this.address
+  }
+  toDOM() {
+    const open = document.createElement('button')
+    open.type = 'button'
+    open.tabIndex = -1
+    open.className = 'cm-md-open'
+    open.title = this.address
+    open.setAttribute('aria-label', 'Open link')
+    open.append(openIcon())
+    keepCursor(open)
+    open.addEventListener('click', () => openAddress(this.address))
+    return open
+  }
+  override ignoreEvent() {
+    return true
   }
 }
 

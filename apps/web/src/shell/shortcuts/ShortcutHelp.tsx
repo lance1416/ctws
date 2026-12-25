@@ -125,6 +125,7 @@ export function useKeyGroups(filter: string) {
         { keys: OUTLINE_KEYS, does: 'Hide or show the outline', presses: {} },
         { keys: 'Ctrl+F', does: 'Find in the note', presses: {} },
         { keys: SOURCE_KEYS, does: 'Show the source, or the note drawn', presses: {} },
+        { keys: 'Ctrl+Click', does: 'Open the link while you write', presses: {} },
       ],
     },
     // Vim's own, a few to start from; no `:w`, as notes save as they are typed.
@@ -139,6 +140,7 @@ export function useKeyGroups(filter: string) {
               { keys: 'Esc', does: 'Back to Normal; again, close what is open', presses: {} },
               { keys: 'dd', does: 'Delete the line', presses: {} },
               { keys: 'u', does: 'Undo', presses: {} },
+              { keys: 'gx', does: 'Open the link the cursor is on', presses: {} },
             ],
           },
         ]

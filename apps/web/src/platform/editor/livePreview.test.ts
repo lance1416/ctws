@@ -86,6 +86,27 @@ describe('the live preview', () => {
     expect(here).toContainEqual(['stripe.com/docs', 'EllipsisWidget'])
   })
 
+  it('draws an address on its own as a link, its <> marks, and puts what opens a link after it', () => {
+    const away = drawn('see <https://a.example/b> and www.a.example\n\n‸')
+    expect(away).toContainEqual(['https://a.example/b', 'cm-md-link'])
+    expect(away).toContainEqual(['<', 'hidden'])
+    expect(away).toContainEqual(['www.a.example', 'cm-md-link'])
+    const openers = (text: string) =>
+      drawn(text).filter(([, what]) => what === 'OpenLinkWidget').length
+    expect(openers('see <https://a.example/b> and www.a.example\n\n‸')).toBe(2)
+    expect(openers('[a](https://a.example)‸')).toBe(1)
+    for (const none of [
+      '[a](javascript:alert(1))',
+      '[a](data:text/html,b)',
+      '`https://a.example`',
+      '```\nhttps://a.example\n```',
+      '![a](https://a.example/b.png)',
+      '[a]: https://a.example',
+      '[@Mira Chen](ctws://person/01a18f86-c7d2-7431-b071-f14f685fdd6f)',
+    ])
+      expect(openers(`${none}\n\n‸`), none).toBe(0)
+  })
+
   it('draws a table and a formula block whole until the cursor enters them', () => {
     const table = '| Thing | Size |\n| --- | --- |\n| Payments | 40 |'
     expect(drawn(`${table}\n\n‸`)).toContainEqual([table, 'TableWidget'])

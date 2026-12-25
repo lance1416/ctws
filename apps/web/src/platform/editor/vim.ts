@@ -1,6 +1,7 @@
 import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { openLinkAtCursor } from './links'
 import { scrollerOf, sightOf } from './sight'
 
 /**
@@ -59,6 +60,8 @@ export const loadVim = () =>
     // change two round for the other.
     m.Vim.map('<C-h>', 'h', '')
     m.Vim.mapCommand('<C-t>', 'idle', 'idle', {}, {})
+    m.Vim.defineAction('openLink', (cm) => openLinkAtCursor(cm.cm6))
+    m.Vim.mapCommand('gx', 'action', 'openLink', {}, { context: 'normal' })
     return (ready = m)
   }))
 

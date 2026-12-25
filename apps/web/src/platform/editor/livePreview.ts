@@ -10,6 +10,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
+import { linkOf } from './links'
 import {
   BreakWidget,
   BulletWidget,
@@ -18,6 +19,7 @@ import {
   EllipsisWidget,
   MathWidget,
   MentionWidget,
+  OpenLinkWidget,
   RuleWidget,
   TableWidget,
 } from './widgets'
@@ -148,6 +150,10 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
           return
         case 'Link':
           link(state, n.node, isActive(n.from), out)
+          return false
+        case 'Autolink':
+        case 'URL':
+          address(state, n.node, isActive(n.from), out)
           return false
         case 'HTMLTag':
         case 'HTMLBlock':
@@ -281,6 +287,7 @@ function link(state: EditorState, node: SyntaxNode, active: boolean, out: Range<
     return
   }
   out.push(style('cm-md-link').range(open.to, close.from))
+  opener(state, node, out)
   if (!active) {
     out.push(hide.range(node.from, open.to), hide.range(close.from, node.to))
     return
@@ -292,6 +299,25 @@ function link(state: EditorState, node: SyntaxNode, active: boolean, out: Range<
   const cursorIn = touches(state, url.from, url.to)
   if (!cursorIn && address.length - scheme > 1)
     out.push(Decoration.replace({ widget: new EllipsisWidget() }).range(url.from + scheme, url.to))
+}
+
+/** An address on its own, as the reader links it: its `<` and `>` marks, on the cursor's line. */
+function address(state: EditorState, node: SyntaxNode, active: boolean, out: Range<Decoration>[]) {
+  // One that opens nothing is text; so is where `[words][name]` is said to go, and a picture's.
+  if (!linkOf(state, node) || /^(LinkReference|Image)$/.test(node.parent?.name ?? '')) return
+  const url = node.getChild('URL') ?? node
+  out.push(style('cm-md-link').range(url.from, url.to))
+  for (const m of node.getChildren('LinkMark')) out.push((active ? mark : hide).range(m.from, m.to))
+  opener(state, node, out)
+}
+
+/** The button after a link that opens it, where it opens anything. */
+function opener(state: EditorState, node: SyntaxNode, out: Range<Decoration>[]) {
+  const link = linkOf(state, node)
+  if (link)
+    out.push(
+      Decoration.widget({ widget: new OpenLinkWidget(link.address), side: 1 }).range(node.to),
+    )
 }
 
 /**

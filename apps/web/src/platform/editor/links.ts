@@ -1,0 +1,97 @@
+import { syntaxTree } from '@codemirror/language'
+import type { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import type { SyntaxNode } from '@lezer/common'
+import { isMac } from '../keyboard/keys'
+import { webAddress } from '../notes/webAddress'
+
+/** A link in the text: from its first mark to its last, and the address it opens. */
+export type TextLink = { from: number; to: number; address: string }
+
+/** An address as Markdown writes it inside a link: its `<…>`, escapes and `&amp;` taken off. */
+const written = (address: string) =>
+  address
+    .replace(/^<(.*)>$/, '$1')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
+    .replace(/&amp;/g, '&')
+
+/** An address on its own, with the scheme it goes without: `www.…`, `mira@…`. */
+const complete = (address: string) =>
+  /^www\./i.test(address)
+    ? `http://${address}`
+    : /^[^\s:/]+@/.test(address)
+      ? `mailto:${address}`
+      : address
+
+/**
+ * The link a node of the text is, if it opens anything: `[words](address)`, `<address>`, or an
+ * address on its own. A mention is not one: it opens nothing outside the app.
+ */
+export function linkOf(state: EditorState, node: SyntaxNode): TextLink | null {
+  const url = node.name === 'URL' ? node : node.getChild('URL')
+  if (!url || !['Link', 'Autolink', 'URL'].includes(node.name)) return null
+  const text = state.sliceDoc(url.from, url.to)
+  const address = webAddress(node.name === 'Link' ? written(text) : complete(text))
+  return address ? { from: node.from, to: node.to, address } : null
+}
+
+const CODE = new Set(['InlineCode', 'FencedCode', 'CodeBlock'])
+
+/** The link the character at `pos` is in; none in code, where an address is only text. */
+export function linkAt(state: EditorState, pos: number): TextLink | null {
+  let found: TextLink | null = null
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) {
+    if (CODE.has(n.name)) return null
+    // The widest: the address inside `[words](address)` is that link's.
+    found = linkOf(state, n) ?? found
+  }
+  return found
+}
+
+/** A new tab, as a link of the read view opens one: it knows nothing of this page. */
+export function openAddress(address: string): void {
+  const a = document.createElement('a')
+  a.href = address
+  a.target = '_blank'
+  a.rel = 'noopener noreferrer'
+  a.click()
+}
+
+/** Opens the link the cursor is on, for vim's `gx`. */
+export function openLinkAtCursor(view: EditorView): void {
+  const link = linkAt(view.state, view.state.selection.main.head)
+  if (link) openAddress(link.address)
+}
+
+/** The link under the pointer: under one of its characters, not in the space beside it. */
+function linkUnder(view: EditorView, e: MouseEvent): TextLink | null {
+  const near = view.posAtCoords({ x: e.clientX, y: e.clientY })
+  if (near === null) return null
+  for (const pos of [near, near - 1]) {
+    const box = pos < 0 ? null : view.coordsForChar(pos)
+    const inside =
+      box &&
+      e.clientX >= box.left &&
+      e.clientX <= box.right &&
+      e.clientY >= box.top &&
+      e.clientY <= box.bottom
+    if (inside) return linkAt(view.state, pos)
+  }
+  return null
+}
+
+const opens = (e: MouseEvent) =>
+  e.button === 0 && (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey
+
+/**
+ * Ctrl click, ⌘ on a Mac, on a link opens it. The press is the link's alone, so the cursor stays; a
+ * plain one is the cursor's.
+ */
+export const followLinks = EditorView.domEventHandlers({
+  mousedown: (e, view) => opens(e) && linkUnder(view, e) !== null,
+  click: (e, view) => {
+    const link = opens(e) ? linkUnder(view, e) : null
+    if (link) openAddress(link.address)
+    return link !== null
+  },
+})
