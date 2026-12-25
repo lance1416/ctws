@@ -459,7 +459,9 @@ export default function MarkdownEditor({
     const v = view.current
     if (!v) return
     if (!vimOn) {
-      v.dispatch({ effects: vimSlot.reconfigure([]) })
+      // A visual block is a selection on each of its lines, and only vim may have more than one:
+      // left there, the next letter would replace them all.
+      v.dispatch({ selection: v.state.selection.asSingle(), effects: vimSlot.reconfigure([]) })
       reportMode(v, false)
       return
     }

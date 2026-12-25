@@ -506,3 +506,26 @@ test('Ctrl E and Y scroll a line, and H, M, L and zz go by the window, not the n
   await page.keyboard.press('Shift+M')
   await expect.poll(async () => Math.abs((await line()) - (top + last) / 2)).toBeLessThan(3)
 })
+
+test('vim turned off in another tab leaves a visual block’s one selection, not one on each line', async ({
+  page,
+}) => {
+  const id = await open(page, LINUX, GRID)
+  await page.keyboard.press('l')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('jjl')
+  await expect(page.locator('.cm-selectionBackground')).toHaveCount(3)
+
+  const other = await page.context().newPage()
+  await other.goto('/login')
+  await other.evaluate(() => localStorage.setItem('ctws.editor.vim', '0'))
+  await other.close()
+
+  await expect(mode(page)).toHaveCount(0)
+  await expect(page.locator('.cm-selectionBackground')).toHaveCount(1)
+  await note(page).focus()
+  await page.keyboard.type('X')
+  // The block's last line, where the cursor was: `jk` goes, and the lines above keep theirs.
+  await text(page).toBe('abcd\nefgh\niXl\nmnop')
+  await expect.poll(() => stored(page, id)).toBe('abcd\nefgh\niXl\nmnop')
+})
