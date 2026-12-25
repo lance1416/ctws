@@ -68,63 +68,103 @@ export const loadVim = () =>
     if (isMac) m.Vim.mapCommand('<C-v>', 'idle', 'idle', {}, { context: 'insert' })
     m.Vim.defineAction('openLink', (cm) => openLinkAtCursor(cm.cm6))
     m.Vim.mapCommand('gx', 'action', 'openLink', {}, { context: 'normal' })
-    m.Vim.defineAction('putOver', putOver)
-    for (const [key, after] of [
-      ['p', true],
-      ['P', false],
-    ] as const)
-      m.Vim.mapCommand(key, 'action', 'putOver', { after, isEdit: true }, PUT_OVER)
+    m.Vim.defineAction('put', put)
+    m.Vim.mapCommand('p', 'action', 'put', { after: true, isEdit: true }, { isEdit: true })
+    m.Vim.mapCommand('P', 'action', 'put', { after: false, isEdit: true }, { isEdit: true })
     escapeOnce(m.Vim)
     return (ready = m)
   }))
 
-const PUT_OVER = { context: 'visual', isEdit: true }
-
 type VimApi = VimModule['Vim']
 type VimAction = Parameters<VimApi['defineAction']>[1]
+type VimEditor = Parameters<VimAction>[0]
 
 /**
- * `p` and `P` over a selection. The package puts a copied block there wrong: it takes the block's
- * letters for its lines. So the selection goes first, and the block is put where it was as in
- * NORMAL, which the package does right. What is no block is the package's own.
+ * A block's lines written down from `line` at column `ch`, `times` over: a line too short to reach
+ * the column is filled up to it, and one narrower than the block to its width where text follows.
  */
-const putOver: VimAction = function (this: Record<string, VimAction>, cm, args, vim) {
+function writeBlock(cm: VimEditor, line: number, ch: number, block: string, times: number): void {
+  const rows = block.split('\n')
+  const width = Math.max(...rows.map((row) => row.length))
+  rows.forEach((row, i) => {
+    const at = line + i
+    if (at > cm.lastLine()) cm.replaceRange('\n', { line: at - 1, ch: cm.getLine(at - 1).length })
+    const { length } = cm.getLine(at)
+    const full = row.padEnd(width)
+    const words = full.repeat(times - 1) + (length > ch ? full : row)
+    cm.replaceRange(' '.repeat(Math.max(0, ch - length)) + words, {
+      line: at,
+      ch: Math.min(ch, length),
+    })
+  })
+  cm.setCursor(line, ch)
+}
+
+/**
+ * `p` and `P` of a copied block. The package's own takes the block's letters for its lines over a
+ * selection, and joins the blocks' ends for a count. What is no block is the package's.
+ */
+const put: VimAction = function (this: Record<string, VimAction>, cm, args, vim) {
   const { Vim } = ready!
   const registers = Vim.getRegisterController()
   const register = registers.getRegister(args.registerName)
   if (!register.blockwise) return this.paste!(cm, args, vim)
   const times = args.repeat ?? 1
-  // As in Vim, `p` keeps what was there to put next, and `P` what was copied.
-  const keep = (gone: string, lines: boolean, block: boolean) => {
-    if (args.after) registers.unnamedRegister.setText(gone, lines, block)
-  }
-  if (vim.visualLine) {
-    // Over whole lines it is lines of its own.
-    const first = Math.min(vim.sel.anchor.line, vim.sel.head.line)
-    const last = Math.max(vim.sel.anchor.line, vim.sel.head.line)
-    const from = { line: first, ch: 0 }
-    const to = { line: last, ch: cm.getLine(last).length }
-    const put = (block: string) => {
+  const over = vim.visualMode
+
+  const write = (block: string) => {
+    const now = cm.state.vim
+    // A clipboard answers late: the selection it was asked for may have been given up.
+    if (!now || now.visualMode !== over) return
+    // As in Vim, `p` over a selection keeps what was there to put next, and `P` what was copied.
+    const keep = (gone: string, lines: boolean, asBlock: boolean) => {
+      if (args.after) registers.unnamedRegister.setText(gone, lines, asBlock)
+    }
+    if (!over) {
+      const { line, ch } = cm.getCursor()
+      writeBlock(
+        cm,
+        line,
+        Math.min(cm.getLine(line).length, ch + (args.after ? 1 : 0)),
+        block,
+        times,
+      )
+      return
+    }
+    if (now.visualLine) {
+      // Over whole lines it is lines of its own.
+      const first = Math.min(now.sel.anchor.line, now.sel.head.line)
+      const last = Math.max(now.sel.anchor.line, now.sel.head.line)
+      const from = { line: first, ch: 0 }
+      const to = { line: last, ch: cm.getLine(last).length }
       const gone = cm.getRange(from, to)
       Vim.exitVisualMode(cm, false)
       cm.replaceRange(Array<string>(times).fill(block).join('\n'), from, to)
       cm.setCursor(first, 0)
       keep(`${gone}\n`, true, false)
+      return
     }
-    if (args.registerName === '+') void navigator.clipboard.readText().then(put)
-    else put(register.toString())
-    return
+    const { visualBlock } = now
+    const gone = cm.getSelection()
+    const selections = cm.listSelections()
+    const { anchor, head } = selections[0]!
+    const start = cm.indexFromPos(anchor) < cm.indexFromPos(head) ? anchor : head
+    Vim.exitVisualMode(cm, false)
+    cm.replaceSelections(selections.map(() => ''))
+    writeBlock(cm, start.line, start.ch, block, times)
+    keep(gone, false, visualBlock)
   }
-  const { visualBlock } = vim
-  const gone = cm.getSelection()
-  const selections = cm.listSelections()
-  const { anchor, head } = selections[0]!
-  Vim.exitVisualMode(cm, false)
-  cm.replaceSelections(selections.map(() => ''))
-  cm.setCursor(cm.indexFromPos(anchor) < cm.indexFromPos(head) ? anchor : head)
-  // Each at the same place, before the last: the package's own count joins the blocks' ends.
-  for (let i = 0; i < times; i++) this.paste!(cm, { ...args, after: false, repeat: 1 }, vim)
-  keep(gone, false, visualBlock)
+
+  if (args.registerName !== '+') return write(register.toString())
+  navigator.clipboard.readText().then(
+    (block) =>
+      cm.operation(() => {
+        cm.curOp!.isVimOp = true
+        write(block)
+      }),
+    // Refused: nothing is put, and nothing goes.
+    () => {},
+  )
 }
 
 /**

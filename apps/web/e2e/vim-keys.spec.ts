@@ -658,3 +658,138 @@ test('a block copied to the clipboard is put over a block and over lines', async
   await page.keyboard.type('ggjV"+p')
   await text(page).toBe('abcd\na\ne\nijkl\nmnop')
 })
+
+test('a copied block is put in NORMAL as many times as asked, each line kept to its column', async ({
+  page,
+}) => {
+  await open(page, LINUX, GRID)
+  const put = async (keys: string, read: string, at: string) => {
+    await page.keyboard.type('gg0')
+    await page.keyboard.press('Control+v')
+    await page.keyboard.type(`jly${keys}`)
+    await text(page).toBe(read)
+    await expect(mode(page)).toContainText(at)
+    await page.keyboard.press('u')
+    await text(page).toBe(GRID)
+  }
+  await put('p', 'aabbcd\neeffgh\nijkl\nmnop', 'Ln 1, Col 2')
+  await put('2p', 'aababbcd\neefeffgh\nijkl\nmnop', 'Ln 1, Col 2')
+  await put('2P', 'abababcd\nefefefgh\nijkl\nmnop', 'Ln 1, Col 1')
+  await put('$2p', 'abcdabab\nefghefef\nijkl\nmnop', 'Ln 1, Col 5')
+  await put('G2p', 'abcd\nefgh\nijkl\nmababnop\n efef', 'Ln 4, Col 2')
+})
+
+test('a block of uneven lines is filled out where text follows, and not at a line’s end', async ({
+  page,
+}) => {
+  const uneven = 'abcd\nef\nijkl\nm'
+  await open(page, LINUX, uneven)
+  const put = async (keys: string, read: string) => {
+    await page.keyboard.type('gg0')
+    await page.keyboard.press('Control+v')
+    await page.keyboard.type(`jj$y${keys}`)
+    await text(page).toBe(read)
+    await page.keyboard.press('u')
+    await text(page).toBe(uneven)
+  }
+  await put('gg0P', 'abcdabcd\nef  ef\nijklijkl\nm')
+  await put('gg02P', 'abcdabcdabcd\nef  ef  ef\nijklijklijkl\nm')
+  await put('gg$2p', 'abcdabcdabcd\nef  ef  ef\nijklijklijkl\nm')
+  await put('gg0lvp', 'aabcdcd\neef  f\niijkljkl\nm')
+})
+
+test('. after a block is put puts it again, and p what there is to put, not nothing', async ({
+  page,
+}) => {
+  await open(page, LINUX, GRID)
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('jyp')
+  await text(page).toBe('aabcd\neefgh\nijkl\nmnop')
+  await page.keyboard.type('.')
+  await text(page).toBe('aaabcd\neeefgh\nijkl\nmnop')
+  await page.keyboard.type('uugg0')
+  await text(page).toBe(GRID)
+
+  // Over a selection, then again with none: the block now copied is `c` and `g`, what was there.
+  await page.keyboard.type('2l')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('jp')
+  await text(page).toBe('abad\nefeh\nijkl\nmnop')
+  await page.keyboard.type('0.')
+  await text(page).toBe('acbad\negfeh\nijkl\nmnop')
+  await page.keyboard.type('0p')
+  await text(page).toBe('accbad\neggfeh\nijkl\nmnop')
+})
+
+/** The clipboard, answered when the test says so: with the block copied, or not at all. */
+async function holdClipboard(page: Page) {
+  await page.evaluate(() => {
+    const asked = new Promise<string>((yes, no) =>
+      Object.assign(window, { clipboardSays: yes, clipboardRefuses: () => no(new Error('no')) }),
+    )
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { readText: () => asked, writeText: () => Promise.resolve() },
+    })
+  })
+  type Held = { clipboardSays: (text: string) => void; clipboardRefuses: () => void }
+  return {
+    answer: () => page.evaluate(() => (window as unknown as Held).clipboardSays('a\ne')),
+    refuse: () => page.evaluate(() => (window as unknown as Held).clipboardRefuses()),
+  }
+}
+
+test.describe('a block put from a clipboard that is slow or refused', () => {
+  const ask = async (page: Page, over: 'Control+v' | 'Shift+V') => {
+    const id = await open(page, LINUX, GRID)
+    const clipboard = await holdClipboard(page)
+    await page.keyboard.press('Control+v')
+    await page.keyboard.type('j"+ygg02l')
+    await page.keyboard.press(over)
+    await page.keyboard.type('j"+p')
+    return { id, clipboard }
+  }
+  const SAYS = { 'Control+v': 'V-BLOCK', 'Shift+V': 'V-LINE' } as const
+
+  for (const over of ['Control+v', 'Shift+V'] as const) {
+    test(`refused, over ${SAYS[over]}: nothing changes`, async ({ page }) => {
+      const errors: Error[] = []
+      page.on('pageerror', (e) => errors.push(e))
+      const { clipboard } = await ask(page, over)
+      await clipboard.refuse()
+      await expect(mode(page)).toContainText(SAYS[over])
+      await text(page).toBe(GRID)
+      // The selection is still there, and is what `d` takes.
+      await page.keyboard.press('d')
+      await text(page).toBe(over === 'Shift+V' ? 'ijkl\nmnop' : 'abd\nefh\nijkl\nmnop')
+      expect(errors).toEqual([])
+    })
+
+    test(`slow, over ${SAYS[over]}: put over the selection as it is by then`, async ({ page }) => {
+      const { id, clipboard } = await ask(page, over)
+      await text(page).toBe(GRID)
+      const res = await page.request.patch(`/api/v1/notes/${id}`, {
+        headers: WEB,
+        data: { body: `new\nnewer\n${GRID}` },
+      })
+      expect(res.ok()).toBe(true)
+      await comeBackAndRead(page, /\/api\/v1\/notes(\?limit=\d+)?$/)
+      await text(page).toBe(`new\nnewer\n${GRID}`)
+      await expect(mode(page)).toContainText(SAYS[over])
+      await clipboard.answer()
+      await text(page).toBe(
+        over === 'Shift+V' ? 'new\nnewer\na\ne\nijkl\nmnop' : 'new\nnewer\nabad\nefeh\nijkl\nmnop',
+      )
+      await expect(mode(page)).toContainText('NORMAL')
+    })
+  }
+
+  test('answered with the selection given up, it changes nothing', async ({ page }) => {
+    const { clipboard } = await ask(page, 'Control+v')
+    await page.keyboard.press('Escape')
+    await expect(mode(page)).toContainText('NORMAL')
+    await clipboard.answer()
+    await page.keyboard.type('x')
+    // Only the `x`, where the cursor was left.
+    await text(page).toBe('abcd\nefh\nijkl\nmnop')
+  })
+})
