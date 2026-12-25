@@ -8,11 +8,14 @@ const LINK = /!?\[((?:[^[\]]|\[[^[\]]*\])*)\]\((?:<[^<>]*>|(?:[^()]|\([^()]*\))*
 const NAMED = /!?\[([^[\]]+)\]\[[^[\]]*\]/g
 const ADDRESS = /<([a-z][a-z0-9+.-]*:[^\s<>]*|[^\s<>@]+@[^\s<>]+)>/gi
 
-/** Marks round words: `*` and `~~` anywhere, `_` only where a word starts and ends. */
+/**
+ * Marks round words: `*` and `~~` anywhere, `_` only where a word starts and ends. Each stops at
+ * the next one that opens, so marks never closed are not each read on to the line's end.
+ */
 const ROUND = [
   /(\*{1,3})(?=\S)((?:(?!\*).)*?\S)\1/g,
   /(~~?)(?=\S)((?:(?!~).)*?\S)\1/g,
-  /(?<![\p{L}\p{N}_])(_{1,3})(?=\S)((?:(?!_{2}).)*?\S)\1(?![\p{L}\p{N}_])/gu,
+  /(?<![\p{L}\p{N}_])(_{1,3})(?=\S)((?:(?!_{2}|(?<![\p{L}\p{N}_])_(?=\S)).)*?\S)\1(?![\p{L}\p{N}_])/gu,
 ]
 
 /** Stands for a piece already read while the marks round it are taken off. */

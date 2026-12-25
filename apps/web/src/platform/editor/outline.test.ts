@@ -23,6 +23,9 @@ describe('a note’s outline', () => {
       ['With [@Mira Chen](ctws://person/01a18f86-c7d2-7431-b071-f14f685fdd6f)', 'With @Mira Chen'],
       ['**Bold *and* italic**, _thin_ and ~~gone~~', 'Bold and italic, thin and gone'],
       ['***both*** and __bold__', 'both and bold'],
+      ['_a _b_ c_ and _snake_case x_', 'a b c and snake_case x'],
+      ['__bold _and thin_ too__', 'bold and thin too'],
+      ['An _open word and __another', 'An _open word and __another'],
       ['Set `retry_after*2*` in snake_case_name', 'Set retry_after*2* in snake_case_name'],
       ['`[a](b)` is a link', '[a](b) is a link'],
       ['2 * 3 * 4, \\*not\\* italic', '2 * 3 * 4, *not* italic'],
@@ -31,6 +34,12 @@ describe('a note’s outline', () => {
       ['Cost [draft] (maybe)', 'Cost [draft] (maybe)'],
     ] as const)
       expect(words(heading), heading).toBe(read)
+  })
+
+  it('reads a very long heading of marks never closed', () => {
+    // Each read on to the end takes longer than a test may.
+    const heading = '_a '.repeat(60_000).trim()
+    expect(outlineOf(`## ${heading}`)[0]?.words).toBe(heading)
   })
 
   it('leaves out what is inside a code fence, and a `#` with no words', () => {
