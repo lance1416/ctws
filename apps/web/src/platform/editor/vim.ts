@@ -74,12 +74,14 @@ export const loadVim = () =>
       ['P', false],
     ] as const)
       m.Vim.mapCommand(key, 'action', 'putOver', { after, isEdit: true }, PUT_OVER)
+    escapeOnce(m.Vim)
     return (ready = m)
   }))
 
 const PUT_OVER = { context: 'visual', isEdit: true }
 
-type VimAction = Parameters<VimModule['Vim']['defineAction']>[1]
+type VimApi = VimModule['Vim']
+type VimAction = Parameters<VimApi['defineAction']>[1]
 
 /**
  * `p` and `P` over a selection. The package puts a copied block there wrong: it takes the block's
@@ -123,6 +125,22 @@ const putOver: VimAction = function (this: Record<string, VimAction>, cm, args, 
   // Each at the same place, before the last: the package's own count joins the blocks' ends.
   for (let i = 0; i < times; i++) this.paste!(cm, { ...args, after: false, repeat: 1 }, vim)
   keep(gone, false, visualBlock)
+}
+
+/**
+ * Esc out of a selection, once. The package moves the cursor there outside an operation of its
+ * own, hears that as someone else's move, and leaves VISUAL a second time, forgetting for `gv`
+ * whether it was lines or a block. Its Ctrl [ is inside one, and so is this.
+ */
+function escapeOnce(Vim: VimApi): void {
+  const handle = Vim.handleKey.bind(Vim)
+  Vim.handleKey = (cm, key, origin) => {
+    if (key !== '<Esc>' || !cm.state.vim?.visualMode) return handle(cm, key, origin)
+    return cm.operation(() => {
+      cm.curOp!.isVimOp = true
+      return handle(cm, key, origin)
+    })
+  }
 }
 
 /**

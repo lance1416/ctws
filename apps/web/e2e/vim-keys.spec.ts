@@ -605,6 +605,46 @@ test('a copied block is put over letters, and over whole lines as lines of its o
   await text(page).toBe('abcd\neah\nijkl\nmnop')
 })
 
+for (const leave of ['Escape', 'Control+[']) {
+  test(`gv after ${leave} takes the same lines, block or letters again`, async ({ page }) => {
+    await open(page, LINUX, GRID)
+    const again = async (key: string, move: string, says: string, read: string) => {
+      await page.keyboard.type('gg0l')
+      await page.keyboard.press(key)
+      await page.keyboard.type(move)
+      await expect(mode(page)).toContainText(says)
+      await page.keyboard.press(leave)
+      await expect(mode(page)).toContainText('NORMAL')
+      await page.keyboard.type('Ggv')
+      await expect(mode(page)).toContainText(says)
+      await expect(mode(page)).toContainText('2 lines')
+      await page.keyboard.press('d')
+      await text(page).toBe(read)
+      await page.keyboard.press('u')
+      await text(page).toBe(GRID)
+    }
+    await again('Shift+V', 'j', 'V-LINE', 'ijkl\nmnop')
+    await again('Control+v', 'jl', 'V-BLOCK', 'ad\neh\nijkl\nmnop')
+    await again('v', 'j', 'VISUAL', 'agh\nijkl\nmnop')
+  })
+
+  test(`${leave} out of INSERT steps left once; . and gi go on from there`, async ({ page }) => {
+    await open(page, LINUX, GRID)
+    await page.keyboard.type('2lixy')
+    await expect(mode(page)).toContainText('INSERT')
+    await page.keyboard.press(leave)
+    await expect(mode(page)).toContainText('NORMAL')
+    await expect(mode(page)).toContainText('Ln 1, Col 4')
+    await page.keyboard.type('j.')
+    await text(page).toBe('abxycd\nefgxyh\nijkl\nmnop')
+    await expect(mode(page)).toContainText('Ln 2, Col 5')
+    await page.keyboard.type('gggiz')
+    await page.keyboard.press(leave)
+    await text(page).toBe('abxycd\nefgxyzh\nijkl\nmnop')
+    await expect(mode(page)).toContainText('Ln 2, Col 6')
+  })
+}
+
 test('a block copied to the clipboard is put over a block and over lines', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await open(page, LINUX, GRID)
