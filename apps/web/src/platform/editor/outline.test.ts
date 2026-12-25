@@ -11,6 +11,28 @@ describe('a note’s outline', () => {
     ])
   })
 
+  it('shows the words of a link, of code, of a mention and of what is marked, as they read', () => {
+    const words = (heading: string) => outlineOf(`## ${heading}`)[0]?.words
+    for (const [heading, read] of [
+      ['A [plan](https://example.com/a) to read', 'A plan to read'],
+      ['A [**big** plan](https://example.com/a_(b) "Title")', 'A big plan'],
+      ['[a [b] c](<https://example.com/a b>)', 'a [b] c'],
+      ['See [the plan][1]', 'See the plan'],
+      ['See <https://example.com/a_b_c>', 'See https://example.com/a_b_c'],
+      ['See https://example.com/a_b_c', 'See https://example.com/a_b_c'],
+      ['With [@Mira Chen](ctws://person/01a18f86-c7d2-7431-b071-f14f685fdd6f)', 'With @Mira Chen'],
+      ['**Bold *and* italic**, _thin_ and ~~gone~~', 'Bold and italic, thin and gone'],
+      ['***both*** and __bold__', 'both and bold'],
+      ['Set `retry_after*2*` in snake_case_name', 'Set retry_after*2* in snake_case_name'],
+      ['`[a](b)` is a link', '[a](b) is a link'],
+      ['2 * 3 * 4, \\*not\\* italic', '2 * 3 * 4, *not* italic'],
+      ['三点**开会**了', '三点开会了'],
+      ['A picture ![of it](https://example.com/a.png)', 'A picture of it'],
+      ['Cost [draft] (maybe)', 'Cost [draft] (maybe)'],
+    ] as const)
+      expect(words(heading), heading).toBe(read)
+  })
+
   it('leaves out what is inside a code fence, and a `#` with no words', () => {
     const text = '```sh\n# a comment\n```\n#\n#nospace\n## Real'
     expect(outlineOf(text).map((h) => h.words)).toEqual(['Real'])

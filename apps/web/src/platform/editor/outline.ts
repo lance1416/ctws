@@ -1,3 +1,5 @@
+import { headingWords } from './headingWords'
+
 /** One heading of a note, as its outline lists it. */
 export type Heading = {
   /** Its words, without its marks. */
@@ -26,7 +28,7 @@ export function outlineOf(text: string): Heading[] {
     } else if (opens) fence = opens
     else {
       const m = ATX.exec(line)
-      const words = m?.[2]?.replace(/[*_`~]/g, '').trim()
+      const words = m && headingWords(m[2]!)
       if (m && words) out.push({ words, depth: m[1]!.length <= 2 ? 1 : 2, offset })
     }
     offset += line.length + 1
