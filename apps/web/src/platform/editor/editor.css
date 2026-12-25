@@ -375,10 +375,27 @@
   }
 }
 
-/* Vim's block cursor. The package themes it pink at a higher rank, hence `!important`. */
+/* Vim's block cursor: a ground on the letter as it is in the text. The package themes it pink at a
+   higher rank, hence `!important`, and draws a letter of its own, upright on an italic one; that one
+   does not show. The cursor lies over the text, so it is blended: the ground takes its colour, and
+   the letter keeps its own. */
+[data-markdown-editor] .cm-vimCursorLayer {
+  mix-blend-mode: multiply;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) [data-markdown-editor] .cm-vimCursorLayer {
+    mix-blend-mode: screen;
+  }
+}
+
+:root[data-theme='dark'] [data-markdown-editor] .cm-vimCursorLayer {
+  mix-blend-mode: screen;
+}
+
 [data-markdown-editor] .cm-fat-cursor {
   background: color-mix(in srgb, var(--color-task) 35%, transparent) !important;
-  color: inherit !important;
+  color: transparent !important;
 }
 
 [data-markdown-editor] .cm-editor:not(.cm-focused) .cm-fat-cursor {

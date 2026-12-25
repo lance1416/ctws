@@ -322,3 +322,15 @@ test('a block stays on its letters as text from elsewhere comes in above it', as
   await page.keyboard.press('d')
   await text(page).toBe('new\nnewer\nabcd\neh\nil\nmnop')
 })
+
+test('the block cursor on an italic letter shows that letter, not an upright one over it', async ({
+  page,
+}) => {
+  await open(page, MAC, 'some *falling* words')
+  await page.keyboard.type('ff')
+  const cursor = page.locator('.cm-fat-cursor')
+  await expect(cursor).toHaveText('f')
+  // Its own copy of the letter is there for its width, and does not show; its ground does.
+  await expect(cursor).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
+  await expect(cursor).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+})
