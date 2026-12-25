@@ -1,6 +1,7 @@
 import { EditorSelection } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { isMac } from '../keyboard/keys'
 import { openLinkAtCursor } from './links'
 import { scrollerOf, sightOf } from './sight'
 
@@ -60,6 +61,11 @@ export const loadVim = () =>
     // change two round for the other.
     m.Vim.map('<C-h>', 'h', '')
     m.Vim.mapCommand('<C-t>', 'idle', 'idle', {}, {})
+    // The editor's own that would write in NORMAL.
+    m.Vim.map('<S-CR>', '<CR>', '')
+    for (const key of ['<C-A-h>', '<A-BS>', '<M-BS>']) m.Vim.mapCommand(key, 'idle', 'idle', {}, {})
+    // A Mac's page down, in the middle of typing; elsewhere it is the paste key.
+    if (isMac) m.Vim.mapCommand('<C-v>', 'idle', 'idle', {}, { context: 'insert' })
     m.Vim.defineAction('openLink', (cm) => openLinkAtCursor(cm.cm6))
     m.Vim.mapCommand('gx', 'action', 'openLink', {}, { context: 'normal' })
     return (ready = m)

@@ -362,3 +362,56 @@ for (const colorScheme of ['light', 'dark'] as const) {
     })
   })
 }
+
+test('on a Mac no Ctrl key jumps or deletes in INSERT but vim’s own', async ({ page }) => {
+  const id = await open(
+    page,
+    MAC,
+    Array.from({ length: 90 }, (_, i) => `one two ${i + 1}`).join('\n'),
+  )
+  const at = (place: string) => expect(mode(page)).toHaveText(`INSERT${place}`)
+  const first = async () => (await stored(page, id)).split('\n')[1]
+  await page.keyboard.type('jwi')
+  await at('Ln 2, Col 5')
+  await page.keyboard.press('Control+v')
+  await at('Ln 2, Col 5')
+  // Along the line, or one line: no further.
+  for (const [key, place] of [
+    ['e', 'Ln 2, Col 10'],
+    ['a', 'Ln 2, Col 1'],
+    ['f', 'Ln 2, Col 2'],
+    ['b', 'Ln 2, Col 1'],
+    ['n', 'Ln 3, Col 1'],
+    ['p', 'Ln 2, Col 1'],
+  ] as const) {
+    await page.keyboard.press(`Control+${key}`)
+    await at(place)
+  }
+  // Vim's: in, and out again; the word before; the line before; a letter before.
+  await page.keyboard.press('Control+e')
+  await page.keyboard.press('Control+t')
+  await expect.poll(first).toBe('  one two 2')
+  await page.keyboard.press('Control+d')
+  await expect.poll(first).toBe('one two 2')
+  await page.keyboard.press('Control+h')
+  await expect.poll(first).toBe('one two ')
+  await page.keyboard.press('Control+w')
+  await expect.poll(first).toBe('one ')
+  await page.keyboard.press('Control+u')
+  await expect.poll(first).toBe('')
+  // One command of NORMAL, and back.
+  await page.keyboard.press('Control+o')
+  await page.keyboard.press('j')
+  await expect(mode(page)).toContainText('INSERTLn 3')
+  expect((await stored(page, id)).split('\n')).toHaveLength(90)
+})
+
+test('in NORMAL no key but vim’s changes the text on a Mac', async ({ page }) => {
+  const id = await open(page, MAC, GRID)
+  await page.keyboard.type('jll')
+  for (const key of ['Control+Alt+h', 'Alt+Backspace', 'Meta+Backspace', 'Shift+Enter'])
+    await page.keyboard.press(key)
+  await page.keyboard.type('gg0iX')
+  await expect.poll(() => stored(page, id)).toContain('X')
+  expect(await stored(page, id)).toBe(`X${GRID}`)
+})
