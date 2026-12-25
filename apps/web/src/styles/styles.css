@@ -129,6 +129,9 @@
   --color-line-strong: light-dark(#858b96, #737373);
   --color-hover: light-dark(rgb(30 31 34 / 0.05), rgb(255 255 255 / 0.06));
   --color-select: light-dark(rgb(30 31 34 / 0.09), rgb(255 255 255 / 0.1));
+  /* Selected text in the editor: task's colour, well under the block cursor's 35%. Laid over the
+     text and blended with it (editor.css), or code's colours would not read on it. */
+  --color-selected-text: light-dark(rgb(53 116 240 / 0.2), rgb(137 198 255 / 0.2));
   /* Two greys of text: ink, and muted for all that is said quieter, which reads at 4.5:1 on
      every surface, bare, hovered, selected and both at once. */
   --color-ink: light-dark(#1e1f22, #f5f5f5);

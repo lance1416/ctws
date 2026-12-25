@@ -61,7 +61,15 @@
   > .cm-scroller
   > .cm-selectionLayer
   .cm-selectionBackground {
-  background: var(--color-select);
+  background: var(--color-selected-text);
+}
+
+/* Over the text, not behind it: code and the cursor's line have grounds that would hide it. Blended,
+   so that the ground takes its colour and the letters stay as strong as they were. */
+[data-markdown-editor] .cm-selectionLayer {
+  z-index: 1 !important;
+  pointer-events: none;
+  mix-blend-mode: multiply;
 }
 
 /* What the cursor's line shows: the marks themselves. */
@@ -418,12 +426,14 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) [data-markdown-editor] .cm-vimCursorLayer {
+  :root:not([data-theme='light'])
+    [data-markdown-editor]
+    :is(.cm-selectionLayer, .cm-vimCursorLayer) {
     mix-blend-mode: screen;
   }
 }
 
-:root[data-theme='dark'] [data-markdown-editor] .cm-vimCursorLayer {
+:root[data-theme='dark'] [data-markdown-editor] :is(.cm-selectionLayer, .cm-vimCursorLayer) {
   mix-blend-mode: screen;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { contrast } from '@ctws/palette'
-import { KINDS, STATES, SURFACES, color, over, type Scheme } from './tokens'
+import { KINDS, STATES, SURFACES, blended, color, over, type Scheme } from './tokens'
 
 /**
  * Every coloured word reads at 4.5:1 wherever it can land. A token that passes on the page can
@@ -62,6 +62,25 @@ describe.each(['light', 'dark'] as const)('text in %s', (scheme) => {
     )
     const where = grounds(['hover']).filter(([at]) => /^(panel|ground)/.test(at))
     expect(failing(code, where)).toEqual([])
+  })
+
+  it('what the editor writes in reads while it is selected, on the page, a panel and a code block', () => {
+    const tint = read('selected-text', scheme)
+    const texts = ['ink', 'muted', 'task-t', 'person-t'].concat(
+      ['keyword', 'string', 'number', 'comment', 'fn', 'attr', 'punct'].map((n) => `code-${n}`),
+    )
+    const fails = ['ground', 'chrome', 'panel'].flatMap((s) => {
+      const surface = read(s, scheme)
+      // The page shows through the editor, and there the tint is laid plainly: the less strong.
+      const grounds = [blended(tint, surface, scheme), over(tint, surface)]
+      return texts.flatMap((t) =>
+        grounds
+          .map((bg) => contrast(blended(tint, read(t, scheme), scheme), bg))
+          .filter((r) => r < 4.5)
+          .map((r) => `${t} on ${s}: ${r.toFixed(2)}`),
+      )
+    })
+    expect(fails).toEqual([])
   })
 
   it('the text of a filled button reads on its fill', () => {

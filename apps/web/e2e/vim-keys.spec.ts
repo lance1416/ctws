@@ -338,12 +338,14 @@ test('the block cursor on an italic letter shows that letter, not an upright one
 for (const colorScheme of ['light', 'dark'] as const) {
   test.describe(`in ${colorScheme}`, () => {
     test.use({ colorScheme })
-    test('what is selected is on the app’s select colour, and is read on it', async ({ page }) => {
-      await open(page, MAC, GRID)
-      await page.keyboard.type('vll')
+    test('what is selected is on its own tint, code too, over the text and not behind it', async ({
+      page,
+    }) => {
+      await open(page, MAC, '```\nabcd\nefgh\n```')
+      await page.keyboard.type('jvjl')
       const select = await page.evaluate(() => {
         const probe = document.body.appendChild(document.createElement('i'))
-        probe.style.backgroundColor = 'var(--color-select)'
+        probe.style.backgroundColor = 'var(--color-selected-text)'
         const colour = getComputedStyle(probe).backgroundColor
         probe.remove()
         return colour
@@ -352,6 +354,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
         'background-color',
         select,
       )
+      // A block of code has a ground of its own, which hid a selection drawn behind it.
+      const over = await page
+        .locator('.cm-selectionLayer')
+        .evaluate((el) => Number(getComputedStyle(el).zIndex))
+      expect(over).toBeGreaterThan(0)
     })
   })
 }

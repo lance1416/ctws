@@ -62,6 +62,23 @@ export const over = (layer: string, surface: string): string => {
   )
 }
 
+/**
+ * A translucent layer laid over what is drawn and blended with it, as the editor's selection is:
+ * multiplied in light, screened in dark. For a text's colour and for the ground under it alike.
+ */
+export const blended = (layer: string, under: string, scheme: Scheme): string => {
+  const [lr, lg, lb, a] = rgba(layer)
+  const [ur, ug, ub] = rgba(under)
+  const mix = (l: number, u: number) =>
+    scheme === 'light' ? (l * u) / 255 : 255 - ((255 - l) * (255 - u)) / 255
+  const [r, g, b] = [mix(lr, ur), mix(lg, ug), mix(lb, ub)].map(Math.round) as [
+    number,
+    number,
+    number,
+  ]
+  return over(`rgb(${r} ${g} ${b} / ${a})`, under)
+}
+
 export const SURFACES = ['ground', 'chrome', 'panel', 'float'] as const
 export const KINDS = [
   'task',
