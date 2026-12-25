@@ -10,7 +10,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
-import { linkOf } from './links'
+import { linkOf, linkParts } from './links'
 import {
   BreakWidget,
   BulletWidget,
@@ -149,8 +149,8 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
           out.push((isActive(n.from) ? mark : hide).range(n.from, n.to))
           return
         case 'Link':
-          link(state, n.node, isActive(n.from), out)
-          return false
+          // Brackets that are no link are text, and an address in them is a link of its own.
+          return link(state, n.node, isActive(n.from), out) ? false : undefined
         case 'Autolink':
         case 'URL':
           address(state, n.node, isActive(n.from), out)
@@ -256,15 +256,20 @@ function insideCode(state: EditorState, pos: number): boolean {
 
 /**
  * `[words](address)`: a mention a chip, its words, or the words with their marks; any other link
- * underlined words, its address shown on the cursor's line, cut short.
+ * underlined words, its address shown on the cursor's line, cut short. False for brackets that are
+ * no link.
  */
-function link(state: EditorState, node: SyntaxNode, active: boolean, out: Range<Decoration>[]) {
+function link(
+  state: EditorState,
+  node: SyntaxNode,
+  active: boolean,
+  out: Range<Decoration>[],
+): boolean {
   const doc = state.doc
-  const marks = node.getChildren('LinkMark')
-  const url = node.getChild('URL')
-  const open = marks[0]
-  const close = marks[1]
-  if (!open || !close || !url) return
+  const parts = linkParts(node)
+  if (!parts) return false
+  const { open, close, url } = parts
+  if (!url) return true
   const address = doc.sliceString(url.from, url.to)
   const mention = mentionOf(address)
   const words = doc.sliceString(open.to, close.from)
@@ -276,7 +281,7 @@ function link(state: EditorState, node: SyntaxNode, active: boolean, out: Range<
           node.to,
         ),
       )
-      return
+      return true
     }
     // On the cursor's line the words alone, as they were typed: its address is nobody's to read.
     const at = words.startsWith('@') ? 1 : 0
@@ -284,13 +289,13 @@ function link(state: EditorState, node: SyntaxNode, active: boolean, out: Range<
     if (at) out.push(mark.range(open.to, open.to + at))
     out.push(style('cm-md-mention').range(open.to + at, close.from))
     out.push(hide.range(close.from, node.to))
-    return
+    return true
   }
   out.push(style('cm-md-link').range(open.to, close.from))
   opener(state, node, out)
   if (!active) {
     out.push(hide.range(node.from, open.to), hide.range(close.from, node.to))
-    return
+    return true
   }
   out.push(mark.range(node.from, open.to), mark.range(close.from, node.to))
   // The address past its scheme is long and nobody reads it while writing: `https://…`, until the
@@ -299,6 +304,7 @@ function link(state: EditorState, node: SyntaxNode, active: boolean, out: Range<
   const cursorIn = touches(state, url.from, url.to)
   if (!cursorIn && address.length - scheme > 1)
     out.push(Decoration.replace({ widget: new EllipsisWidget() }).range(url.from + scheme, url.to))
+  return true
 }
 
 /** An address on its own, as the reader links it: its `<` and `>` marks, on the cursor's line. */

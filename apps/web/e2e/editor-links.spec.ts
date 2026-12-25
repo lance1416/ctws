@@ -259,3 +259,43 @@ test('a link in a table opens: drawn, by its button and by Ctrl click; in the so
   const res = await page.request.get(`/api/v1/notes/${id}`)
   expect(((await res.json()) as { body: string }).body).toContain('[big plan]')
 })
+
+test('an address in a link’s words is only words: the link’s own opens, or nothing does', async ({
+  page,
+}) => {
+  const link = '[https://example.com/shown](https://example.com/real)'
+  const refused = '[https://example.com/bad](javascript:alert(1))'
+  await open(
+    page,
+    `start\n\nread ${link} now\n\nnot ${refused} ever\n\n| A | B |\n| - | - |\n| ${link} | ${refused} |\n| [Site](www.example.com) | end |`,
+    { vim: true },
+  )
+  await expect(mode(page)).toContainText('NORMAL')
+  const real = 'https://example.com/real'
+  // One button in the text and one in the table.
+  await expect(openers(page)).toHaveCount(2)
+  for (const at of [0, 1])
+    expect(await opened(page, () => openers(page).nth(at).click())).toBe(real)
+  const cells = page.locator('.cm-md-table td')
+  await expect(cells).toHaveText([
+    'https://example.com/shown',
+    'https://example.com/bad',
+    'Site',
+    'end',
+  ])
+  expect(await opened(page, () => press(page, 'example.com/shown', { mod: true }))).toBe(real)
+
+  // Each refused, by Ctrl click and by `gx`, before the one that opens: only that one does.
+  const tabs: string[] = []
+  page.context().on('page', (tab) => tabs.push(tab.url()))
+  const before = page.context().pages().length
+  await press(page, 'example.com/bad', { mod: true })
+  await note(page).focus()
+  await page.keyboard.type('gg4jfhgx')
+  await expect(mode(page)).toContainText('Ln 5')
+  await page.keyboard.type('G0fSgx')
+  await expect(mode(page)).toContainText('Ln 10')
+  expect(await opened(page, () => page.keyboard.type('gg2jfhgx'))).toBe(real)
+  expect(tabs).toHaveLength(1)
+  expect(page.context().pages()).toHaveLength(before)
+})

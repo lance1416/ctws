@@ -2,7 +2,7 @@ import type { ObjectType } from '@ctws/contracts'
 import { type EditorState, Facet } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { linkOf, openAddress, opens } from './links'
+import { linkOf, linkParts, openAddress, opens } from './links'
 
 /**
  * How a mention is drawn and what a press on it does, given by whoever puts the editor on a page
@@ -281,6 +281,18 @@ type CellPart = { words: string; address?: string }
 /** A cell: its words as they read, and where its text starts, counted from the table's start. */
 type Cell = { parts: readonly CellPart[]; at: number }
 
+/** A link's words as they read, an address in them letter for letter. */
+function linkWords(state: EditorState, node: SyntaxNode, from: number, to: number): string {
+  let words = ''
+  let done = from
+  node.cursor().iterate((n) => {
+    if (n.name !== 'URL' || n.from < done || n.to > to) return
+    words += cellWords(state.sliceDoc(done, n.from)) + state.sliceDoc(n.from, n.to)
+    done = n.to
+  })
+  return words + cellWords(state.sliceDoc(done, to))
+}
+
 function cellParts(state: EditorState, cell: SyntaxNode): CellPart[] {
   const parts: CellPart[] = []
   let done = cell.from
@@ -289,17 +301,25 @@ function cellParts(state: EditorState, cell: SyntaxNode): CellPart[] {
     if (words) parts.push({ words })
   }
   cell.cursor().iterate((n) => {
-    const link = linkOf(state, n.node)
     // A picture's address is not a link of its own.
-    if (!link || n.node.parent?.name === 'Image') return
-    plain(link.from)
-    const [open, close] = n.node.getChildren('LinkMark')
-    // An address on its own is its words, whatever marks its letters look like.
-    const words =
-      open && close ? state.sliceDoc(open.to, close.from) : state.sliceDoc(link.from, link.to)
-    parts.push({ words: n.name === 'Link' ? cellWords(words) : words, address: link.address })
-    done = link.to
-    return false
+    if (n.node.parent?.name === 'Image') return
+    const link = linkOf(state, n.node)
+    const own = linkParts(n.node)
+    if (own?.url) {
+      // Its words, whether or not its address opens anything.
+      plain(n.from)
+      const words = linkWords(state, n.node, own.open.to, own.close.from)
+      parts.push(link ? { words, address: link.address } : { words })
+      done = n.to
+    } else if (link) {
+      plain(link.from)
+      // An address on its own is its words, whatever marks its letters look like.
+      const [open, close] = n.node.getChildren('LinkMark')
+      const [from, to] = open && close ? [open.to, close.from] : [link.from, link.to]
+      parts.push({ words: state.sliceDoc(from, to), address: link.address })
+      done = link.to
+    }
+    if (own || link) return false
   })
   plain(cell.to)
   return parts

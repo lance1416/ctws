@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Range, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, highlightActiveLine } from '@codemirror/view'
 import { mentionOf } from '../notes/mention'
+import { linkParts } from './links'
 
 /** What Markdown writes to mark something up: shown, in the marks' grey. */
 const MARKS = new Set([
@@ -36,9 +37,8 @@ function decorations(state: EditorState): DecorationSet {
         out.push(heading.range(state.doc.lineAt(node.from).from))
       } else if (node.name === 'Link') {
         // `[words](address)`: the words a mention's or a link's colour, the rest marks.
-        const marks = node.node.getChildren('LinkMark')
-        const url = node.node.getChild('URL')
-        const [open, close] = marks
+        const [open, close] = node.node.getChildren('LinkMark')
+        const url = linkParts(node.node)?.url
         if (open && close && open.to < close.from) {
           const address = url ? state.sliceDoc(url.from, url.to) : ''
           out.push((mentionOf(address) ? mentioned : linked).range(open.to, close.from))
