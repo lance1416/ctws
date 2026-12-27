@@ -49,6 +49,14 @@ describe('the live preview', () => {
     expect(drawn('## Pl‸an')).toContainEqual(['', 'cm-md-h2'])
   })
 
+  it('draws a link and a mention with no words, as they are while one is typed', () => {
+    const person = 'ctws://person/01a18f86-c7d2-7431-b071-f14f685fdd6f'
+    for (const text of ['[](https://a.com)', `[](${person})`, `[@](${person})`]) {
+      expect(() => drawn(`‸${text}`), text).not.toThrow()
+      expect(() => drawn(`${text}\n\n‸`), text).not.toThrow()
+    }
+  })
+
   it('hides bold and code marks off the line, styling the words either way', () => {
     const away = drawn('say **soon** and `x`\n\n‸')
     expect(away).toContainEqual(['**', 'hidden'])

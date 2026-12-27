@@ -287,11 +287,11 @@ function link(
     const at = words.startsWith('@') ? 1 : 0
     out.push(hide.range(node.from, open.to))
     if (at) out.push(mark.range(open.to, open.to + at))
-    out.push(style('cm-md-mention').range(open.to + at, close.from))
+    if (open.to + at < close.from) out.push(style('cm-md-mention').range(open.to + at, close.from))
     out.push(hide.range(close.from, node.to))
     return true
   }
-  out.push(style('cm-md-link').range(open.to, close.from))
+  if (open.to < close.from) out.push(style('cm-md-link').range(open.to, close.from))
   opener(state, node, out)
   if (!active) {
     out.push(hide.range(node.from, open.to), hide.range(close.from, node.to))
