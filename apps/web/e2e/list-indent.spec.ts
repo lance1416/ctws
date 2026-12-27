@@ -105,6 +105,10 @@ async function openNote(page: Page, body: string, { vim = false } = {}) {
   return note.id
 }
 
+/** A long note is read as Markdown a part at a time: until every line of a list is known as one. */
+const allRead = (page: Page, lines: [string, number][]) =>
+  expect(page.locator('.cm-md-item')).toHaveCount(lines.filter(([, at]) => at > 0).length)
+
 async function openPane(page: Page, body: string) {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Job hunt')
@@ -128,8 +132,7 @@ for (const [where, viewport, open] of PLACES)
     test('every row of an item starts where its words do', async ({ page }) => {
       await open(page, BODY)
       await page.locator('.cm-line', { hasText: 'The end.' }).click()
-      // A long note is read a part at a time: its last list is.
-      await expect(page.locator('.cm-md-quote')).toHaveCount(3)
+      await allRead(page, LINES)
       const got = await rows(page)
       expect(got).toHaveLength(LINES.length)
       const off: string[] = []
@@ -154,7 +157,7 @@ for (const [where, viewport, open] of PLACES)
       const end = page.locator('.cm-line', { hasText: 'The end.' })
       await end.click()
       await expect(end).toHaveClass(/cm-md-active/)
-      await expect(page.locator('.cm-md-quote')).toHaveCount(3)
+      await allRead(page, plain)
       const before = await rows(page)
       const moved: string[] = []
       for (const [i, [text]] of plain.entries()) {
@@ -206,6 +209,7 @@ test('the same in full screen, in a meeting’s notes and in a message', async (
   const body = `- one ${long}\n  - two ${long}\n- [ ] three ${long}\n\nend`
   const inPlace = async (editor: Locator) => {
     await editor.locator('.cm-line', { hasText: 'end' }).click()
+    await expect(editor.locator('.cm-md-item')).toHaveCount(3)
     const check = async () => {
       const got = (await rowsOf(editor)).slice(0, 3)
       for (const [i, at] of [24, 48, 26].entries()) {
@@ -235,7 +239,10 @@ test('the same in full screen, in a meeting’s notes and in a message', async (
 
   const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen' })
   await page.goto(`/people/${mira.id}`)
-  await page.getByRole('button', { name: /^Log a message/ }).click()
+  await page
+    .getByRole('button', { name: /^Log a message/ })
+    .first()
+    .click()
   await page.getByRole('textbox', { name: 'What was said' }).fill(body)
   await inPlace(page.locator('[data-markdown-editor]'))
 })
