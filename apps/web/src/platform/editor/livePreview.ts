@@ -465,6 +465,10 @@ export const livePreview = StateField.define<Preview>({
       focus: (_, view) => view.dispatch({ effects: focusMoved.of(true) }),
       blur: (_, view) => view.dispatch({ effects: focusMoved.of(false) }),
     }),
+    EditorView.domEventHandlers({
+      compositionstart: (_, view) => void (view.dom.dataset.composing = ''),
+      compositionend: (_, view) => void delete view.dom.dataset.composing,
+    }),
     EditorView.decorations.from(field, (p) => p.all),
     EditorView.outerDecorations.from(field, (p) => p.outer),
     // A chip or a box is one thing to the cursor: it steps over it and deletes it whole.

@@ -504,10 +504,175 @@ test('what is before the words is one piece, and a long address starts beside it
     await expect(page.locator('.cm-md-lead')).toHaveCount(4)
     // The joiner after it is outside its boxes, or a line could break there.
     await expect(page.locator('.cm-md-box .cm-md-lead')).toHaveCount(0)
-    await expect(page.locator('.cm-md-lead > .cm-md-box:last-of-type')).toHaveCount(4)
+    await expect(page.locator('.cm-md-lead > .cm-md-space:last-child')).toHaveCount(4)
     const got = (await rows(page)).filter((r) => r.lefts.length > 1)
     expect(got).toHaveLength(3)
     for (const { lefts, tall } of got) expect(tall).toBe(lefts.length * 24)
+  }
+})
+
+/** Where an input method's letters are drawn, each on its own, and how. */
+const composed = (page: Page, letters: string) =>
+  page.locator('.cm-content').evaluate(async (content, letters) => {
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    const left = content.getBoundingClientRect().left + 8
+    const walk = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+      const at = n.data.indexOf(letters)
+      if (at < 0) continue
+      const rects = [...letters].map((_, i) => {
+        const range = document.createRange()
+        range.setStart(n, at + i)
+        range.setEnd(n, at + i + 1)
+        const r = range.getBoundingClientRect()
+        return { x: r.left - left, w: r.width, y: Math.round(r.top) }
+      })
+      const { fontFamily, fontSize, fontWeight, color, letterSpacing } = getComputedStyle(
+        n.parentElement!,
+      )
+      const look = [fontFamily, fontSize, fontWeight, color, letterSpacing].join()
+      return { x: rects[0]!.x, rects, look }
+    }
+    throw new Error(`no ${letters}`)
+  }, letters)
+
+/** The text, where in it the letters go, and where they are to be drawn. */
+const COMPOSED: [string, number][] = [
+  ['- ‸', 24],
+  ['10. ‸', 27.4],
+  ['- [ ] ‸', 26],
+  ['- one\n- ‸', 24],
+  ['- one\n  - ‸', 48],
+  ['- one\n\t- ‸', 48],
+  ['> - ‸', 40],
+  ['> 1. ‸', 40],
+  ['- a\n  > - ‸', 64],
+  ['> ‸', 16],
+  // A quote keeps the spaces it is given.
+  ['>  ‸', 20.2],
+  ['-   ‸', 24],
+  ['- one\n  ‸', 24],
+  ['- one\n ‸', 24],
+  ['- one\n\t‸', 24],
+  ['- one\n    ‸', 24],
+  ['> - one\n>   ‸', 40],
+  ['- ‸word', 24],
+  ['- [ ] ‸word', 26],
+  ['  - ‸word', 24],
+  ['- one\n  ‸joined', 24],
+  ['> ‸quoted', 16],
+]
+for (const vim of [false, true])
+  test(`an input method’s letters are drawn where the word will be, as it will be, ${vim ? 'in vim' : 'without vim'}`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'composition is driven through Chromium’s protocol')
+    test.setTimeout(120_000)
+    await openNote(page, 'start', { vim })
+    const note = page.getByRole('textbox', { name: 'Note' })
+    const cdp = await page.context().newCDPSession(page)
+    await note.focus()
+    if (vim) await inNormal(page)
+    const off: string[] = []
+    for (const [text, at] of COMPOSED) {
+      const what = JSON.stringify(text)
+      if (vim) await page.keyboard.type('ggdG')
+      else {
+        await page.keyboard.press('ControlOrMeta+a')
+        await page.keyboard.press('Backspace')
+      }
+      if (vim) await page.keyboard.type('i')
+      // Pasted, so that no line is given a mark of its own.
+      await note.evaluate(
+        (el, text) => {
+          const data = new DataTransfer()
+          data.setData('text/plain', text)
+          el.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+          )
+        },
+        text.replace('‸', ''),
+      )
+      for (let i = text.indexOf('‸'); i < text.length - 1; i++)
+        await page.keyboard.press('ArrowLeft')
+      const base = await page.evaluate(() => {
+        const { fontFamily, fontSize, fontWeight } = getComputedStyle(
+          document.querySelector('.cm-scroller')!,
+        )
+        return [fontFamily, fontSize, fontWeight].join()
+      })
+      for (const letters of ['z', 'zhong', 'zhong wen']) {
+        await cdp.send('Input.imeSetComposition', {
+          text: letters,
+          selectionStart: letters.length,
+          selectionEnd: letters.length,
+        })
+        const got = await composed(page, letters)
+        const says = (why: string) => off.push(`${what} ${letters}: ${why}`)
+        if (Math.abs(got.x - at) > 0.6) says(`at ${got.x}`)
+        if (!got.look.startsWith(base)) says(got.look)
+        got.rects.forEach((r, i) => {
+          const last = got.rects[i - 1]
+          if (r.w < 2 || r.w > 14 || (last && Math.abs(r.x - last.x - last.w) > 0.1))
+            says(`${i} is ${r.w} wide at ${r.x}`)
+        })
+      }
+      const before = await composed(page, 'zhong wen')
+      await cdp.send('Input.insertText', { text: '中文' })
+      const after = await composed(page, '中文')
+      if (Math.abs(after.x - before.x) > 0.6) off.push(`${what}: from ${before.x} to ${after.x}`)
+      if (after.look !== before.look) off.push(`${what}: ${before.look} to ${after.look}`)
+      if (vim) await page.keyboard.press('Escape')
+    }
+    expect(off).toEqual([])
+  })
+
+test('an input method’s long line wraps under the words', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'composition is driven through Chromium’s protocol')
+  await page.setViewportSize({ width: 390, height: 900 })
+  await openNote(page, '- [ ] ')
+  await page.getByRole('textbox', { name: 'Note' }).focus()
+  await page.keyboard.press('ControlOrMeta+End')
+  const cdp = await page.context().newCDPSession(page)
+  const text = 'xian xie chu gu suan de shu zi zai shuo ming wei shen me xuan ze zhe ge fang an'
+  await cdp.send('Input.imeSetComposition', {
+    text,
+    selectionStart: text.length,
+    selectionEnd: text.length,
+  })
+  const { rects } = await composed(page, text)
+  const width = await page.locator('.cm-content').evaluate((c) => c.clientWidth - 16)
+  const starts = rects.filter((r, i) => i === 0 || r.y > rects[i - 1]!.y)
+  expect(starts.length).toBeGreaterThan(1)
+  for (const { x } of starts) expect(x).toBeCloseTo(26, 0)
+  for (const [i, r] of rects.entries())
+    if (text[i] !== ' ') expect(r.x + r.w).toBeLessThan(width + 1)
+})
+
+test('the cursor goes on, never back, over what is before a quote’s words', async ({ page }) => {
+  await openNote(page, 'start\n\n- a\n  > - b\n  > c\n\n- > d\n\n> > - e')
+  await page.getByRole('textbox', { name: 'Note' }).focus()
+  for (const [line, letters] of [
+    [3, 6],
+    [4, 4],
+    [6, 4],
+    [8, 6],
+  ] as const) {
+    // Its first place, as Home may stop at its first letter: on from the end of the line before.
+    await page
+      .locator('.cm-line')
+      .nth(line - 1)
+      .click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('ArrowRight')
+    let { x } = await cursor(page)
+    for (let i = 0; i < letters; i++) {
+      await page.keyboard.press('ArrowRight')
+      const next = (await cursor(page)).x
+      expect(next, `line ${line}, ${i}`).toBeGreaterThan(x + 0.5)
+      x = next
+    }
   }
 })
 

@@ -9,6 +9,9 @@ import type { SyntaxNodeRef } from '@lezer/common'
  * it, so nothing moves as the cursor comes and goes. All from the text: nothing on the page is
  * measured. In rem.
  *
+ * The last space before the words is in the text's own type, in no box of a fixed width: an input
+ * method writes its letters into it, and they are to be drawn as the word they become.
+ *
  * Only a line that is typed in: one at the edge, which Markdown joins to the item over it all the
  * same, stays at the edge, as it is where a list is left.
  */
@@ -28,6 +31,9 @@ const GAP = 0.25
 /** What a quote's marks may take of the room at its edge, and spaces of the room at the text's. */
 const QUOTE = 1.25
 const EDGE = 0.5
+/** The most a space of the text takes (editor.css has it exactly), and the least one is to be seen by. */
+const SPACE = 0.2813
+const SEEN = 0.1
 
 type Span = { from: number; to: number }
 type List = { depth: number; parent: Item | null; letters: number }
@@ -50,23 +56,32 @@ const kept = (all: Map<string, Decoration>, key: string, make: () => Decoration)
 }
 
 const MARK = Decoration.mark({ class: 'cm-md-mark' })
-const SPACES = 'cm-md-box-spaces'
 /** Round all that is before a line's words: no break in it, or after it. */
 export const LEAD = Decoration.mark({ ...ROUND, class: 'cm-md-lead' })
 
-/** `from` to `to` in a box `width` wide: closed up where it would not fit, spaces spread over it. */
-function box({ from, to }: Span, width: number, cls = '', cell = CELL): Range<Decoration> {
+/** `from` to `to` in a box `width` wide, its letters closed up where they would not fit. */
+function box({ from, to }: Span, width: number, cls = '', cell = CELL, room = width) {
   const letters = to - from
   return kept(boxes, `${letters} ${width} ${cls}`, () => {
-    const spread = letters * cell > width || cls === SPACES
-    const spacing = spread ? `;letter-spacing:${rem(width / letters - cell)}` : ''
+    const closed = letters * cell > room ? `;letter-spacing:${rem(room / letters - cell)}` : ''
     return Decoration.mark({
       ...ROUND,
-      class: `cm-md-mark cm-md-box${cls && ` ${cls}`}`,
-      attributes: { style: `--md-box:${rem(width)}${spacing}` },
+      class: `cm-md-mark cm-md-box ${cls}`.trimEnd(),
+      attributes: { style: `--md-box:${rem(width)}${closed}` },
     })
   }).range(from, to)
 }
+
+/** `count` spaces of `width` in all, in the text's type, the class saying which (editor.css). */
+const spaces = (from: number, count: number, width: number, cls: string) =>
+  kept(boxes, `spaces ${count} ${width} ${cls}`, () =>
+    Decoration.mark({
+      ...ROUND,
+      class: cls,
+      attributes: { style: `--md-box:${rem(width)};--md-count:${count}` },
+    }),
+  ).range(from, from + count)
+const LAST = Decoration.mark({ ...ROUND, class: 'cm-md-space' })
 
 /** A line whose words start `words` in, drawn back by the `lead` before them. */
 const place = (words: number, lead: number) =>
@@ -230,35 +245,66 @@ export class ListIndent {
       while (from < line.to && /[ \t]/.test(line.text[from - line.from]!)) from++
       return from
     }
-    /** From `at` to `to` over the edge, taking no room. */
-    const hang = (to: number, most: number) => {
-      drawn.push(box({ from: at, to }, Math.min((to - at) * CELL, most), 'cm-md-box-out'))
+    /** The spaces from `at` to `to`, `width` in all; over the edge, they take no room. */
+    const space = (to: number, width: number, over = '') => {
+      const count = to - at
+      if (count > 0 && line.text[to - 1 - line.from] === '\t')
+        drawn.push(spaces(at, count, width, `cm-md-spread cm-md-spread-all${over}`))
+      else if (count === 1) drawn.push(spaces(at, 1, width, `cm-md-space cm-md-space-one${over}`))
+      else if (width - SPACE < (count - 1) * SEEN)
+        drawn.push(spaces(at, count, width, `cm-md-space cm-md-space-tight${over}`))
+      else {
+        drawn.push(spaces(at, count - 1, width, `cm-md-spread${over}`))
+        drawn.push(LAST.range(to - 1, to))
+      }
       at = to
     }
+    /** The marks of the quotes from `leads[i]` on, `> > ` as one, to the last with its space. */
+    const quoteAt = (i: number) => {
+      let to = pastSpace(this.state, leads[i]!.to)
+      while (leads[i + 1]?.quote && leads[i + 1]!.from === to)
+        to = pastSpace(this.state, leads[++i]!.to)
+      return { i, to }
+    }
+    /** What the spaces before a quote's marks have left them of their room. */
+    let left = 0
     /** The spaces up to `to` take the room up to `end`; where there is none, they hang out. */
-    const fill = (to: number, end: number, cls = SPACES) => {
+    const fill = (to: number, end: number, next?: number) => {
       if (at < to && end > x) {
-        drawn.push(box({ from: at, to }, end - x, cls))
-        x = end
-      } else if (at < to && item) hang(to, EDGE)
+        if (active && next !== undefined && leads[next]?.quote && leads[next].from === to) {
+          const marks = Math.min((quoteAt(next).to - to) * CELL, QUOTE)
+          const room = Math.min(marks, end - x - (to - at) * SEEN)
+          if (room >= marks / 2) left = room
+        }
+        space(to, end - x - left)
+        x = end - left
+      } else if (at < to && item) space(to, Math.min((to - at) * CELL, EDGE), ' cm-md-box-out')
       at = to
     }
     for (let i = 0; i < leads.length; i++) {
       const lead = leads[i]!
       if (lead.quote) {
         // The quote's own spaces before its mark, where it is in an item.
-        fill(lead.from, endOf(lead.item))
-        // `> > `, one after the other, are one: over the edge of the quote, taking no room.
-        let to = pastSpace(this.state, lead.to)
-        while (leads[i + 1]?.quote && leads[i + 1]!.from === to)
-          to = pastSpace(this.state, leads[++i]!.to)
+        fill(lead.from, endOf(lead.item), i)
+        const quote = quoteAt(i)
+        i = quote.i
+        let { to } = quote
         if (active) {
           // Spaces after them with no room of their own go with them, to be in order.
           const next = leads[i + 1]
           const room = next ? endOf(next.quote ? next.item : next.item!.list.parent) : endOf(item)
-          if (item && room <= x) to = next ? next.from : skip(to)
-          hang(to, QUOTE)
+          if (item && room <= x + left) to = next ? next.from : skip(to)
+          // In the room left them, or over the edge of the quote, taking none.
+          const width = left || Math.min((to - at) * CELL, QUOTE)
+          const over = left ? '' : 'cm-md-box-out'
+          if (line.text[to - 1 - line.from] === ' ') {
+            const marks = { from: at, to: to - 1 }
+            drawn.push(box(marks, width, `cm-md-box-short ${over}`.trimEnd(), CELL, width - SPACE))
+            drawn.push(LAST.range(to - 1, to))
+          } else drawn.push(box({ from: at, to }, width, over))
         }
+        x += left
+        left = 0
         at = to
         continue
       }
@@ -269,7 +315,7 @@ export class ListIndent {
       drawn.push(box(mark, width, own.box ? 'cm-md-box-task' : '', own.box ? TASK_CELL : CELL))
       x += width
       at = mark.to
-      fill(skip(at), endOf(own), 'cm-md-box-gap')
+      fill(skip(at), endOf(own), i + 1)
     }
     const last = leads.at(-1)
     if (item && (last?.quote || item !== last?.item)) fill(skip(at), endOf(item))

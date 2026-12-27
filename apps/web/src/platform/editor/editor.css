@@ -22,7 +22,10 @@
 [data-markdown-editor] .cm-scroller {
   flex-grow: 1;
   font-family: var(--font-sans);
-  font-size: var(--text-prose);
+  --md-text: var(--text-prose);
+  /* Inter's space, at its weight in the text. */
+  --md-space: calc(var(--md-text) * 0.28125);
+  font-size: var(--md-text);
   line-height: var(--text-prose--line-height);
   overflow-wrap: break-word;
 }
@@ -265,19 +268,59 @@
   tab-size: 1;
 }
 
-/* Its spaces against the words, so the cursor after them is where the first is typed. */
-.cm-md-box-gap {
-  text-align: end;
-}
-
 /* `- [ ]` in the room of the box it is. */
 .cm-md-box-task {
   font-size: 0.65625rem;
 }
 
+/* A quote's marks, less the space after them. */
+.cm-md-box-short {
+  width: calc(var(--md-box) - var(--md-space));
+}
+
 /* What has no room of its own hangs out at the edge. */
 .cm-md-box-out {
   margin-inline-start: calc(-1 * var(--md-box));
+}
+
+/* The spaces before the words: in the words' own type, for what an input method writes in them, the
+   last as wide as any space and put where it ends at the words. */
+.cm-md-spread,
+.cm-md-space {
+  font-size: var(--md-text);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.cm-md-spread {
+  --md-room: calc(var(--md-box) - var(--md-space));
+  display: inline-block;
+  min-width: var(--md-room);
+  white-space: pre;
+  word-spacing: calc(var(--md-room) / var(--md-count) - var(--md-space));
+  tab-size: calc(var(--md-room) / var(--md-count));
+}
+
+.cm-md-spread-all {
+  --md-room: var(--md-box);
+}
+
+/* A long line being written with an input method is in the space, and is to wrap. Not otherwise: a
+   row may always end at a space in what wraps, and a long address would leave its mark. */
+[data-composing] .cm-md-active .cm-md-space {
+  white-space: pre-wrap;
+}
+
+.cm-md-space-one {
+  margin-inline-start: calc(var(--md-box) - var(--md-space));
+}
+
+.cm-md-space-one.cm-md-box-out {
+  margin-inline-start: calc(-1 * var(--md-space));
+}
+
+.cm-md-space-tight {
+  word-spacing: calc(var(--md-box) / var(--md-count) - var(--md-space));
 }
 
 .cm-md-rule {
@@ -502,7 +545,7 @@
    takes the focus; the headings grow with it. */
 @media (max-width: 1023.98px) {
   [data-markdown-editor] .cm-scroller {
-    font-size: 1rem;
+    --md-text: 1rem;
     line-height: 1.5rem;
   }
 

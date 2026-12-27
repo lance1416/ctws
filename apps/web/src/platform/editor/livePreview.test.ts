@@ -149,9 +149,17 @@ describe('the live preview', () => {
     for (const { r, of } of styled)
       if (r.from === r.to)
         lines.set(at(r.from), { words: of('words'), lead: of('lead'), boxes: [] })
+    // The space before the words is on its own, its room counted in the box it follows.
+    const last = new Set(
+      previewDecorations(state).flatMap((r) =>
+        (r.value.spec as { class?: string }).class === 'cm-md-space' ? [r.from] : [],
+      ),
+    )
     for (const { r, of } of styled)
       if (r.from < r.to)
-        lines.get(at(r.from))?.boxes.push([state.sliceDoc(r.from, r.to), of('box')])
+        lines
+          .get(at(r.from))
+          ?.boxes.push([state.sliceDoc(r.from, r.to + (last.has(r.to) ? 1 : 0)), of('box')])
     return lines
   }
 
@@ -278,6 +286,18 @@ describe('the live preview', () => {
       ['>', 'hidden'],
     ])
     expect(places('>words‸').size).toBe(0)
+  })
+
+  it('has a quote’s marks in the room of the spaces before them, where there is enough', () => {
+    const total = (text: string) =>
+      places(text)
+        .get(2)!
+        .boxes.map(([t, w]) => [t, w])
+    expect(total('- a\n  > b‸')).toEqual([
+      ['  ', 0.525],
+      ['> ', 0.975],
+    ])
+    expect(places('- > b‸').get(1)).toMatchObject({ words: 1.5, lead: 1.5 })
   })
 
   it('gives spaces with no room of their own none, so the words are where they would be', () => {
