@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { registerFreshUser, WEB } from './helpers'
+import { registerFreshUser, serverSaysNow, WEB } from './helpers'
+import { PINNED_AT } from './pinned'
 
 // The settings, on the server pinned at Thursday, October 22, 2026, 00:30 UTC, which has no file
 // storage: photos are off there.
@@ -57,12 +58,12 @@ test('the old address and /settings itself open Profile', async ({ page }) => {
 test('the zone is picked from its box, saved on picking, and the clock follows', async ({
   page,
 }) => {
+  await serverSaysNow(page, PINNED_AT)
   await registerFreshUser(page, '/settings/preferences')
   const place = page.getByRole('region', { name: 'Time and place' })
   await expect(place).toContainText('Europe/London')
-  // 00:30 UTC is 01:30 in London, 08:30 in Shanghai. The pinned clock runs on from when the
-  // server started, so only the hour is held: the minutes are however long the stack has been up.
-  await expect(place).toContainText(/01:\d\d now/)
+  // 00:30 UTC is 01:30 in London, 08:30 in Shanghai; the last digit is for the test's own minutes.
+  await expect(place).toContainText(/01:3\d now/)
 
   await place.getByRole('button', { name: 'Time zone' }).click()
   await place.getByRole('combobox', { name: 'Time zone' }).press('Escape')
@@ -72,7 +73,7 @@ test('the zone is picked from its box, saved on picking, and the clock follows',
   await place.getByRole('combobox', { name: 'Time zone' }).fill('shanghai')
   await place.getByRole('option', { name: 'Asia/Shanghai' }).click()
   await expect(place).toContainText('Asia/Shanghai')
-  await expect(place).toContainText(/08:\d\d now/)
+  await expect(place).toContainText(/08:3\d now/)
   await expect(place.getByRole('status')).toHaveText('Saved')
   expect((await me(page)).timezone).toBe('Asia/Shanghai')
 })
@@ -83,11 +84,12 @@ test.describe('on a phone', () => {
   test('the zone is a row that opens its box on a sheet; the hints are left off', async ({
     page,
   }) => {
+    await serverSaysNow(page, PINNED_AT)
     await registerFreshUser(page, '/settings/preferences')
     const place = page.getByRole('region', { name: 'Time and place' })
     const row = place.getByRole('button', { name: /^Time zone/ })
     await expect(row).toContainText('Europe/London')
-    await expect(place).toContainText(/01:\d\d now\.$/)
+    await expect(place).toContainText(/01:3\d now\.$/)
     await expect(page.getByText('Changes here save as you make them.')).toBeHidden()
     await expect(page.getByText(/^Kept with your account/)).toBeHidden()
 
@@ -97,7 +99,7 @@ test.describe('on a phone', () => {
     await sheet.getByRole('option', { name: 'Asia/Shanghai' }).click()
     await expect(sheet).toBeHidden()
     await expect(row).toContainText('Asia/Shanghai')
-    await expect(place).toContainText(/08:\d\d now\.$/)
+    await expect(place).toContainText(/08:3\d now\.$/)
     expect((await me(page)).timezone).toBe('Asia/Shanghai')
   })
 })

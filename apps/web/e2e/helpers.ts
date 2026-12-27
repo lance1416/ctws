@@ -1173,3 +1173,15 @@ export async function goesUnasked(page: Page) {
   page.off('dialog', answer)
   expect(asked).toEqual([])
 }
+
+/**
+ * The page's clock starts at `now`, however long the pinned server's own has run: it takes the
+ * present from what the server says with the account. Before the page is opened. The server's own
+ * days are not moved.
+ */
+export async function serverSaysNow(page: Page, now: string): Promise<void> {
+  await page.route('**/api/v1/auth/me', async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), now } })
+  })
+}

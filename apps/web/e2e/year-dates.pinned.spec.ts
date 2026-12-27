@@ -1,14 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeTask, registerFreshUser } from './helpers'
+import { apiPost, makeProject, makeTask, registerFreshUser, serverSaysNow } from './helpers'
 
 /** The page as it is the January after: every day of this October is said with its year. */
-async function inJanuary(page: Page) {
-  await page.route('**/api/v1/auth/me', async (route) => {
-    const answer = await route.fetch()
-    const now = '2027-01-05T10:00:00.000Z'
-    await route.fulfill({ response: answer, json: { ...(await answer.json()), now } })
-  })
-}
+const inJanuary = (page: Page) => serverSaysNow(page, '2027-01-05T10:00:00.000Z')
 
 /** Each day is on one line, inside `cell` where it has a column of its own. */
 async function onOneLine(day: Locator, cell?: Locator) {
