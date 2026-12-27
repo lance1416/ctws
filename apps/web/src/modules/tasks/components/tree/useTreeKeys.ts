@@ -25,7 +25,7 @@ export function useTreeKeys({
 }: {
   rows: () => readonly FlatRow[]
   statusOf: (id: TaskId) => TaskStatus
-  setStatus: (id: TaskId, status: StatusMove) => void
+  setStatus: (row: FlatRow, status: StatusMove) => void
   open: (id: TaskId) => void
   addChild: (row: FlatRow) => void
   addSibling: (row: FlatRow) => void
@@ -47,7 +47,7 @@ export function useTreeKeys({
     const row = rows[index]
     if (!row) return
     keys(e, {
-      ...statusActions(statusOf(row.id), (next) => setStatus(row.id, next)),
+      ...statusActions(statusOf(row.id), (next) => setStatus(row, next)),
       open: () => open(row.id),
       remind: () => remind(row.id),
       addChild: () => addChild(row),

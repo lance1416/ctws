@@ -183,7 +183,10 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
   const onKeyDown = useTreeKeys({
     rows: rowsNow,
     statusOf: (id) => byId.get(id)?.status ?? 'todo',
-    setStatus,
+    setStatus: (row, status) =>
+      row.hasChildren
+        ? setError('A task with subtasks takes its status from them')
+        : setStatus(row.id, status),
     open: (id) => setOpenId(id),
     addChild: (row) =>
       byId.get(row.id)?.repeat
