@@ -77,6 +77,9 @@
   font-family: var(--font-mono);
   font-variant-ligatures: none;
   font-size: 0.8125rem;
+  font-weight: 400;
+  /* Its own would push a heading's line down by a pixel or two as the marks show. */
+  line-height: 0;
   color: var(--color-muted);
 }
 
@@ -93,20 +96,53 @@
   padding-inline: 0.5rem !important;
 }
 
-/* Headings at the reader's steps: a note's biggest is the subject step. No space of their own:
-   the blank lines around them are the gap, as written (the reader adds its own). */
+/* Headings at the reader's steps. No space of their own: the blank lines around them are the gap,
+   as written (the reader adds its own). */
+.cm-md-h1 {
+  position: relative;
+  font-size: var(--text-note-1);
+  line-height: var(--text-note-1--line-height);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* Laid over the line, not a border, which would make it taller than the reader's. */
+.cm-md-h1::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-bottom: 1px solid var(--color-line-strong);
+}
+
+/* The cursor's line is wider than the text; its rule is not. */
+.cm-md-h1.cm-md-active::after {
+  inset-inline: 0.5rem;
+}
+
 .cm-md-h2 {
-  font-size: var(--text-subject);
-  line-height: var(--text-subject--line-height);
-  font-weight: 600;
+  font-size: var(--text-note-2);
+  line-height: var(--text-note-2--line-height);
+  font-weight: 700;
 }
 
 .cm-md-h3 {
+  font-size: var(--text-note-3);
+  line-height: var(--text-note-3--line-height);
   font-weight: 600;
+}
+
+.cm-md-h4 {
+  font-weight: 600;
+  color: var(--color-muted);
 }
 
 .cm-md-strong {
   font-weight: 600;
+}
+
+/* Bold is not lighter than the heading it is in. */
+:is(.cm-md-h1, .cm-md-h2) .cm-md-strong {
+  font-weight: inherit;
 }
 
 .cm-md-em {
@@ -130,38 +166,37 @@
 }
 
 .cm-md-link {
+  color: var(--color-task-t);
   text-decoration: underline;
-  text-decoration-color: var(--color-line-strong);
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
 
-/* What opens the link before it: as tall as the letters, so no line grows for it, with more room
-   round it for a finger than it draws. */
+/* A link's last letter with the arrow after it: CodeMirror puts a break of its own between them. */
+.cm-md-link-end {
+  white-space: nowrap;
+}
+
 .cm-md-open {
-  position: relative;
-  display: inline-block;
-  width: 0.875em;
-  height: 0.875em;
-  margin-inline: 0.1875em;
-  vertical-align: -0.0625em;
-  color: var(--color-muted);
   cursor: pointer;
 }
 
-.cm-md-open::after {
-  content: '';
-  position: absolute;
-  inset: -0.375em -0.1875em;
-}
-
 .cm-md-open:hover {
-  color: var(--color-ink);
+  color: var(--color-task-t);
 }
 
-.cm-md-open svg {
-  display: block;
-  width: 100%;
-  height: 100%;
+.cm-md-open:hover svg {
+  background: var(--color-select);
+}
+
+.cm-md-open:focus-visible {
+  outline: none;
+}
+
+.cm-md-open:focus-visible svg {
+  outline: 2px solid var(--color-task);
+  outline-offset: -2px;
 }
 
 .cm-md-task {
@@ -411,9 +446,16 @@
     line-height: 1.5rem;
   }
 
-  .cm-md-h2 {
-    font-size: 1.25rem;
-    line-height: 1.75rem;
+  /* Room for a finger. */
+  .cm-md-open {
+    padding-inline-end: 1.5rem;
+  }
+
+  .cm-md-open svg {
+    inset-inline-end: 0;
+    width: 1.5rem;
+    height: 2rem;
+    padding: 0.5rem 0.25rem;
   }
 }
 
@@ -463,8 +505,33 @@
   font-weight: 600;
 }
 
+.cm-src-h1 {
+  font-size: 1.25rem;
+  line-height: var(--text-note-1--line-height);
+  font-weight: 700;
+}
+
+.cm-src-h2 {
+  font-size: 1.0625rem;
+  line-height: var(--text-note-2--line-height);
+  font-weight: 700;
+}
+
+.cm-src-h3 {
+  font-size: max(0.9375rem, 1em);
+  line-height: var(--text-note-3--line-height);
+}
+
+.cm-src-h4 {
+  color: var(--color-muted);
+}
+
 .cm-src-link {
   color: var(--color-task-t);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .cm-src-mention {

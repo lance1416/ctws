@@ -47,6 +47,29 @@ describe('the live preview', () => {
     expect(drawn('## Pl‸an\n\nsoon')).toContainEqual(['##', 'cm-md-mark'])
     // The heading's own step either way: the text never changes size.
     expect(drawn('## Pl‸an')).toContainEqual(['', 'cm-md-h2'])
+    for (const [marks, step] of [
+      ['#', 'cm-md-h1'],
+      ['###', 'cm-md-h3'],
+      ['####', 'cm-md-h4'],
+      ['######', 'cm-md-h4'],
+    ] as const)
+      expect(drawn(`${marks} Plan\n\n‸`)).toContainEqual(['', step])
+  })
+
+  it('holds a link’s arrow to its last letter, whole, and to a comma after it', () => {
+    const held = (text: string) =>
+      drawn(text)
+        .filter(([, w]) => w === 'cm-md-link-end')
+        .map(([words]) => words)
+    const url = '(https://example.com)'
+    expect(held(`the [plan]${url}, then\n\n‸`)).toEqual([`n]${url},`])
+    expect(held(`the [plan]${url} then\n\n‸`)).toEqual(['n'])
+    // On the cursor's line the address comes next, and may wrap, whatever is after it.
+    for (const after of [', then', '，然后', '然后', ''])
+      expect(held(`‸the [plan]${url}${after}`)).toEqual(['n'])
+    expect(held(`[计划👩‍💻]${url}\n\n‸`)).toEqual(['👩‍💻'])
+    expect(held(`[a **plan**]${url}\n\n‸`)).toEqual(['n**'])
+    expect(held(`[bad](javascript:alert(1)), []${url}\n\n‸`)).toEqual([])
   })
 
   it('draws a link and a mention with no words, as they are while one is typed', () => {
@@ -55,6 +78,29 @@ describe('the live preview', () => {
       expect(() => drawn(`‸${text}`), text).not.toThrow()
       expect(() => drawn(`${text}\n\n‸`), text).not.toThrow()
     }
+  })
+
+  it('gives an arrow only to an address that opens: not a picture’s, nor a definition’s', () => {
+    const arrows = (text: string) =>
+      drawn(`${text}\n\n‸`).filter(([, w]) => w === 'OpenLinkWidget').length
+    for (const opens of [
+      'https://a.com',
+      'www.a.com',
+      '<https://a.com>',
+      'm@a.com',
+      '[a](mailto:m@a.com)',
+    ])
+      expect(arrows(`see ${opens} now`), opens).toBe(1)
+    for (const refused of [
+      '![a](https://a.com/b.png)',
+      '![https://a.com](https://a.com/b.png)',
+      '[a]: https://a.com',
+      '[a]: <https://a.com>',
+      '<ftp://a.com/x>',
+      '[a](file:///etc/passwd)',
+      '`https://a.com`',
+    ])
+      expect(arrows(refused), refused).toBe(0)
   })
 
   it('hides bold and code marks off the line, styling the words either way', () => {

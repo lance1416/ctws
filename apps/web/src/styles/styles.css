@@ -88,6 +88,14 @@
   --text-overline--line-height: 1rem;
   --text-overline--font-weight: 600;
   --text-overline--letter-spacing: 0.06em;
+  /* A note's own headings, `#` to `###`, wherever it is written or read; from `####` down they are
+     the body's size. */
+  --text-note-1: 1.375rem;
+  --text-note-1--line-height: 1.875rem;
+  --text-note-2: 1.1875rem;
+  --text-note-2--line-height: 1.75rem;
+  --text-note-3: 1.0625rem;
+  --text-note-3--line-height: 1.5rem;
   --text-row: 0.9375rem;
   --text-row--line-height: 1.375rem;
   /* A phone's row at a head's weight: a parent in its tree. */
@@ -427,6 +435,41 @@ kbd {
   body:has([data-reply-bar]) [data-bottom-bar] {
     display: none;
   }
+}
+
+/* A note is written at 16px on a phone, and its smaller headings are larger to match. */
+@media (width < 64rem) {
+  :root {
+    --text-note-2: 1.25rem;
+    --text-note-3: 1.125rem;
+    --text-note-3--line-height: 1.625rem;
+  }
+}
+
+/* The arrow after a link in a note, which says that it leaves the app. It is text's width with the
+   arrow laid over it, so that no line grows for it, joined to the word before by a word joiner, so
+   that none starts with it. */
+.note-open {
+  position: relative;
+  padding-inline-end: 0.9375rem;
+  color: var(--color-muted);
+  text-decoration: none;
+  user-select: none;
+}
+
+.note-open::before {
+  content: '\2060';
+}
+
+.note-open svg {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: -0.125rem;
+  width: 1.125rem;
+  height: 1.25rem;
+  padding: 0.1875rem 0.125rem;
+  translate: 0 -50%;
+  border-radius: var(--radius-small);
 }
 
 /* A field on a phone is at least 16px: Safari on an iPhone zooms the page into any field set

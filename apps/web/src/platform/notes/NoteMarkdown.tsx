@@ -8,6 +8,7 @@ import type { PluggableList } from 'unified'
 import { MERMAID_LANG, noteFeatures } from './features'
 import { remarkBr } from './lineBreaks'
 import { MentionContext, mentionOf } from './mention'
+import { OPEN_ARROW } from './openArrow'
 import { noteSchema } from './schema'
 import { webAddress } from './webAddress'
 import './notes.css'
@@ -49,6 +50,23 @@ function NoteLink({ href, children }: { href: string | undefined; children: Reac
   return (
     <a href={href} target="_blank" rel="noreferrer noopener">
       {children}
+      {/* Only a sign, as the whole link is pressed; none on the app's own pages. */}
+      {webAddress(href) && (
+        <span className="note-open" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={OPEN_ARROW.strokeWidth}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            {OPEN_ARROW.paths.map((d) => (
+              <path key={d} d={d} />
+            ))}
+          </svg>
+        </span>
+      )}
     </a>
   )
 }

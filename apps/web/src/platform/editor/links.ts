@@ -70,7 +70,7 @@ export function linkAt(state: EditorState, pos: number): TextLink | null {
 }
 
 /** A new tab, as a link of the read view opens one: it knows nothing of this page. */
-export function openAddress(address: string): void {
+function openAddress(address: string): void {
   const a = document.createElement('a')
   a.href = address
   a.target = '_blank'

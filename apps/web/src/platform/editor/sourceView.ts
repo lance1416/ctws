@@ -1,8 +1,10 @@
 import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Range, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, highlightActiveLine } from '@codemirror/view'
+import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
-import { linkParts } from './links'
+import { linkOf, linkParts } from './links'
+import { headingStep } from './outline'
 
 /** What Markdown writes to mark something up: shown, in the marks' grey. */
 const MARKS = new Set([
@@ -19,10 +21,17 @@ const MARKS = new Set([
 ])
 
 const mark = Decoration.mark({ class: 'cm-src-mark' })
-const heading = Decoration.line({ class: 'cm-src-heading' })
+const heading = (step: number) => Decoration.line({ class: `cm-src-heading cm-src-h${step}` })
 const code = Decoration.line({ class: 'cm-src-code' })
 const linked = Decoration.mark({ class: 'cm-src-link' })
 const mentioned = Decoration.mark({ class: 'cm-src-mention' })
+
+/** An address that is a link of its own: not one a link, a picture or a reference goes to. */
+function opensAlone(state: EditorState, url: SyntaxNode): boolean {
+  return (
+    !/^(?:Link|Image|LinkReference)$/.test(url.parent?.name ?? '') && linkOf(state, url) !== null
+  )
+}
 
 function decorations(state: EditorState): DecorationSet {
   const out: Range<Decoration>[] = []
@@ -34,7 +43,7 @@ function decorations(state: EditorState): DecorationSet {
         const last = state.doc.lineAt(node.to).number - 1
         for (let n = first; n <= last; n++) out.push(code.range(state.doc.line(n).from))
       } else if (/^ATXHeading\d$/.test(node.name)) {
-        out.push(heading.range(state.doc.lineAt(node.from).from))
+        out.push(heading(headingStep(node.name)).range(state.doc.lineAt(node.from).from))
       } else if (node.name === 'Link') {
         // `[words](address)`: the words a mention's or a link's colour, the rest marks.
         const [open, close] = node.node.getChildren('LinkMark')
@@ -43,6 +52,8 @@ function decorations(state: EditorState): DecorationSet {
           const address = url ? state.sliceDoc(url.from, url.to) : ''
           out.push((mentionOf(address) ? mentioned : linked).range(open.to, close.from))
         }
+      } else if (node.name === 'URL' && opensAlone(state, node.node)) {
+        out.push(linked.range(node.from, node.to))
       } else if (MARKS.has(node.name) && node.from < node.to) {
         out.push(mark.range(node.from, node.to))
       }

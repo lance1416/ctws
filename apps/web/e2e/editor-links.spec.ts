@@ -10,7 +10,7 @@ import { apiPost, editorText, registerFreshUser, WEB } from './helpers'
 const mode = (page: Page) => page.locator('footer[aria-label="Status"] [data-vim-mode]')
 const place = (page: Page) => page.locator('[data-editor-place]')
 const note = (page: Page) => page.getByRole('textbox', { name: 'Note' })
-const openers = (page: Page) => page.getByRole('button', { name: 'Open link' })
+const openers = (page: Page) => page.getByRole('link', { name: /^Open .* in a new tab$/ })
 
 const BODY = [
   'start',
@@ -68,13 +68,20 @@ async function opensNothing(
 /** The middle of some words of the editor, where a person would press them. */
 async function middleOf(page: Page, words: string) {
   const box = await note(page).evaluate((el, find) => {
+    // Its words may be in several nodes: a link's last letter has one of its own.
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      const at = (n.textContent ?? '').indexOf(find)
-      if (at < 0) continue
+    const letters: [Node, number][] = []
+    for (let n = walk.nextNode(); n; n = walk.nextNode())
+      for (let i = 0; i < n.textContent!.length; i++) letters.push([n, i])
+    const at = letters
+      .map(([n, i]) => n.textContent![i])
+      .join('')
+      .indexOf(find)
+    if (at >= 0) {
       const range = document.createRange()
-      range.setStart(n, at)
-      range.setEnd(n, at + find.length)
+      range.setStart(...letters[at]!)
+      const [last, i] = letters[at + find.length - 1]!
+      range.setEnd(last, i + 1)
       const { x, y, width, height } = range.getBoundingClientRect()
       return { x: x + width / 2, y: y + height / 2 }
     }
@@ -256,7 +263,7 @@ test('the button after a link opens it, and is no part of the text', async ({ pa
   await press(page, 'end')
   await page.keyboard.press('End')
   await expect(place(page)).toContainText('Ln 2, Col 4')
-  await expect(openers(page)).toHaveAttribute('title', 'https://example.com/plan')
+  await expect(openers(page)).toHaveAttribute('title', 'Open example.com/plan in a new tab')
   expect(await opened(page, () => openers(page).click())).toBe('https://example.com/plan')
   await expect(place(page)).toContainText('Ln 2, Col 4')
 

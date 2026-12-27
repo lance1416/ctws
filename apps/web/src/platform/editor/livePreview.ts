@@ -1,6 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import {
   type EditorState,
+  findClusterBreak,
   Prec,
   type Range,
   RangeSet,
@@ -10,6 +11,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
+import { headingStep } from './outline'
 import { linkOf, linkParts } from './links'
 import {
   BreakWidget,
@@ -115,13 +117,11 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
       switch (n.name) {
         case 'ATXHeading1':
         case 'ATXHeading2':
-          out.push(line('cm-md-h2').range(doc.lineAt(n.from).from))
-          return
         case 'ATXHeading3':
         case 'ATXHeading4':
         case 'ATXHeading5':
         case 'ATXHeading6':
-          out.push(line('cm-md-h3').range(doc.lineAt(n.from).from))
+          out.push(line(`cm-md-h${headingStep(n.name)}`).range(doc.lineAt(n.from).from))
           return
         case 'HeaderMark': {
           // The space after `##` goes with it, so the heading starts at the margin.
@@ -292,7 +292,7 @@ function link(
     return true
   }
   if (open.to < close.from) out.push(style('cm-md-link').range(open.to, close.from))
-  opener(state, node, out)
+  opener(state, node, { from: open.to, to: close.from }, active, out)
   if (!active) {
     out.push(hide.range(node.from, open.to), hide.range(close.from, node.to))
     return true
@@ -314,16 +314,32 @@ function address(state: EditorState, node: SyntaxNode, active: boolean, out: Ran
   const url = node.getChild('URL') ?? node
   out.push(style('cm-md-link').range(url.from, url.to))
   for (const m of node.getChildren('LinkMark')) out.push((active ? mark : hide).range(m.from, m.to))
-  opener(state, node, out)
+  opener(state, node, url, active, out)
 }
 
-/** The button after a link that opens it, where it opens anything. */
-function opener(state: EditorState, node: SyntaxNode, out: Range<Decoration>[]) {
+/** The arrow after a link's words that opens it, where it opens anything. */
+function opener(
+  state: EditorState,
+  node: SyntaxNode,
+  words: { from: number; to: number },
+  active: boolean,
+  out: Range<Decoration>[],
+) {
   const link = linkOf(state, node)
-  if (link)
-    out.push(
-      Decoration.widget({ widget: new OpenLinkWidget(link.address), side: 1 }).range(node.to),
-    )
+  if (!link) return
+  out.push(Decoration.widget({ widget: new OpenLinkWidget(link.address), side: 1 }).range(words.to))
+  // Held to the last letter that shows, and a comma after it held to both, so no line starts with
+  // either. On the cursor's line what comes next is the address, which must wrap.
+  const text = state.sliceDoc(words.from, words.to)
+  const end = text.replace(/[*_~`]+$/, '').length
+  if (end === 0) return
+  const next = active ? '' : state.sliceDoc(node.to, node.to + 1)
+  out.push(
+    Decoration.mark({ class: 'cm-md-link-end', inclusiveEnd: true }).range(
+      words.from + findClusterBreak(text, end, false),
+      /\p{P}/u.test(next) ? node.to + 1 : words.to,
+    ),
+  )
 }
 
 /**

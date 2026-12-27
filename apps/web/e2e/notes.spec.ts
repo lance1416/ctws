@@ -439,7 +439,7 @@ test('the full-screen writing mode round-trips the source unchanged', async ({ p
   await writingSource(page).fill(written)
   // The editor draws what is written, off the cursor's line: no preview beside it.
   const writing = page.getByRole('dialog', { name: '读一下' })
-  await expect(writing.locator('.cm-md-h2')).toHaveText('标题')
+  await expect(writing.locator('.cm-md-h1')).toHaveText('标题')
   await expect(writing.locator('table.cm-md-table')).toBeVisible()
 
   await page.getByRole('button', { name: 'Leave full screen' }).click()
