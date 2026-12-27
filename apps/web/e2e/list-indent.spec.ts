@@ -237,6 +237,9 @@ const cursor = (page: Page) =>
     const r = at.getBoundingClientRect()
     return { x: r.left - parseFloat(marginLeft) - content.left - 8, y: r.top - content.top }
   })
+/** Vim comes a moment after the editor: a key before it is typed into the note. */
+const inNormal = (page: Page) =>
+  expect(page.locator('footer[aria-label="Status"] [data-vim-mode]')).toContainText('NORMAL')
 const place = (page: Page) => page.locator('[data-editor-place]')
 const lineOf = (page: Page, words: string) => page.locator('.cm-line').filter({ hasText: words })
 const stored = async (page: Page, id: string) => {
@@ -442,8 +445,10 @@ for (const vim of [false, true])
   }) => {
     const id = await openNote(page, '- one\n- two', { vim })
     await page.getByRole('textbox', { name: 'Note' }).focus()
-    if (vim) await page.keyboard.type('GA')
-    else await page.keyboard.press('ControlOrMeta+End')
+    if (vim) {
+      await inNormal(page)
+      await page.keyboard.type('GA')
+    } else await page.keyboard.press('ControlOrMeta+End')
     await page.keyboard.press('Enter')
     await expect.poll(() => stored(page, id)).toBe('- one\n- two\n- ')
     await page.keyboard.press('Enter')
@@ -511,6 +516,7 @@ test('the cursor has a place for each space before a mark, and vim deletes one',
 }) => {
   const id = await openNote(page, 'start\n\n   - three\n\n>   - quoted', { vim: true })
   await page.getByRole('textbox', { name: 'Note' }).focus()
+  await inNormal(page)
   for (const [keys, letters] of [
     ['3G0', 5],
     ['5G0', 6],
@@ -536,7 +542,7 @@ test('vim’s block is on the first letter of an item, whatever it is written in
   // All in the one face: a browser may draw what is between the mark and the words in it too.
   await page.addStyleTag({ content: ONE_FACE })
   await page.getByRole('textbox', { name: 'Note' }).focus()
-  await expect(page.locator('footer[aria-label="Status"] [data-vim-mode]')).toContainText('NORMAL')
+  await inNormal(page)
   for (const [i, item] of items.entries()) {
     const at = item.startsWith('- [') ? 26 : 24
     await page.keyboard.type(`${i * 2 + 1}G0${'l'.repeat(at === 26 ? 6 : item.indexOf(' ') + 1)}`)
