@@ -173,9 +173,11 @@
   text-underline-offset: 3px;
 }
 
-/* A link's last letter with the arrow after it: CodeMirror puts a break of its own between them. */
+/* A link's last letter with the arrow after it: CodeMirror puts a break of its own between them.
+   Not `nowrap`, in which spaces run together: Safari then writes another kind of space for one that
+   is typed. */
 .cm-md-link-end {
-  white-space: nowrap;
+  white-space: pre;
 }
 
 .cm-md-open {
@@ -247,8 +249,7 @@
 
 /* What is before the words, and the words follow it on its row however long the first is: no break
    in it, and a joiner after it, which has no size of its own, as in one face with the words it is
-   shaped as one with their first letter. Never where spaces run together (`nowrap`): Safari then
-   writes another kind of space for one that is typed. */
+   shaped as one with their first letter. Not `nowrap`, as for a link's end. */
 .cm-md-lead {
   white-space: pre;
 }

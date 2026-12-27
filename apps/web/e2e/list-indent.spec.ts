@@ -693,29 +693,6 @@ for (const vim of [false, true])
     expect(off).toEqual([])
   })
 
-test('no space can be typed in as another: Safari does so where spaces run together', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1000, height: 4000 })
-  await openNote(page, BODY)
-  for (const on of ['The end.', 'one space', 'three spaces', 'two in a quote', 'joined']) {
-    await page.locator('.cm-line', { hasText: on }).last().click()
-    const wrong = await page.locator('.cm-content').evaluate((content) => {
-      const walk = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
-      const seen: string[] = []
-      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-        const el = n.parentElement!
-        if (!/\s/.test(n.textContent!) || !el.isContentEditable) continue
-        const { whiteSpace } = getComputedStyle(el)
-        if (!/^(?:pre|pre-wrap|break-spaces)$/.test(whiteSpace))
-          seen.push(`${JSON.stringify(n.textContent)} ${whiteSpace}`)
-      }
-      return seen
-    })
-    expect(wrong, on).toEqual([])
-  }
-})
-
 test('an input method’s long line wraps under the words', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'composition is driven through Chromium’s protocol')
   await page.setViewportSize({ width: 390, height: 900 })

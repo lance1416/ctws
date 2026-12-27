@@ -82,6 +82,8 @@ test('what is typed is kept: lists go on, Ctrl B bolds, Ctrl Shift K links', asy
   await expect.poll(() => stored(page, id)).toBe('- one\n- two\n\n**soon** and [docs]()')
 })
 
+const MENTION = '[@Mira Chen](ctws://person/0199f0d6-0000-7000-8000-000000000001)'
+
 // Character by character: a browser may write another kind of space for the one that is typed.
 for (const [what, body, keys, kept] of [
   ['an item', '', ['- one two'], '- one two'],
@@ -101,8 +103,9 @@ for (const [what, body, keys, kept] of [
   ['a line under its words', '- one\n', ['  two three'], '- one\n  two three'],
   ['spaces after the mark', '', ['-   one'], '-   one'],
   ['indented from its start', '- one', ['Home', '  ', 'End', ' two'], '  - one two'],
+  ['a heading', '', ['## one two', 'Enter', 'three four'], '## one two\nthree four'],
 ] as [string, string, string[], string][])
-  test(`what is typed in a list is kept as typed: ${what}`, async ({ page }) => {
+  test(`what is typed is kept as typed: ${what}`, async ({ page }) => {
     await registerFreshUser(page)
     const id = await openNote(page, body)
     await editor(page).focus()
@@ -112,6 +115,90 @@ for (const [what, body, keys, kept] of [
       else await page.keyboard.type(key)
     await expect.poll(() => stored(page, id)).toBe(kept)
   })
+
+for (const [where, mark] of [
+  ['a paragraph', ''],
+  ['a list', '- '],
+  ['a quote', '> '],
+  ['a heading', '## '],
+] as const)
+  test(`words typed after an address, a mention or bold are kept as typed, in ${where}`, async ({
+    page,
+  }) => {
+    test.slow()
+    await page.setViewportSize({ width: 1000, height: 3000 })
+    await registerFreshUser(page)
+    const texts = [
+      'https://example.com/x',
+      '<https://example.com/x>',
+      'www.example.com',
+      'ann@example.com',
+      '[docs](https://example.com/x)',
+      MENTION,
+      '**bold**',
+      '*soft*',
+      '~~gone~~',
+      '`code`',
+      '$x^2$',
+    ]
+    const id = await openNote(page, texts.map((_, i) => `${mark}w${i}`).join('\n\n'))
+    for (const [i, text] of texts.entries()) {
+      await lineOf(page, `w${i}`).first().click()
+      await page.keyboard.press('End')
+      // In parts, so that each is drawn before the next is typed.
+      for (const part of [` ${text}`, ' now', ' on', ' it']) {
+        await page.keyboard.type(part)
+        await page.waitForTimeout(50)
+      }
+    }
+    const kept = texts.map((text, i) => `${mark}w${i} ${text} now on it`).join('\n\n')
+    await expect.poll(() => stored(page, id)).toBe(kept)
+  })
+
+// Safari is what this is for: Chrome keeps the spaces of its editor apart whatever the styles say.
+test('nowhere that is typed in do spaces run together, drawn or in the source', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 3000 })
+  await registerFreshUser(page)
+  const texts = [
+    'see https://example.com/x, <https://example.com/x>, www.example.com, ann@example.com',
+    `**b** *i* ~~s~~ \`c\` $x$ [docs](https://example.com/x) ${MENTION}`,
+  ]
+  const lines = [
+    ...['', '# ', '## ', '> ', '- ', '1. ', '- [ ] ', '   - ', '> - ', '- > '].flatMap((mark) =>
+      texts.flatMap((text) => [mark + text, '']),
+    ),
+    '- a\n  - b\n    joined',
+    '',
+    '```js\nlet a = 1\n```',
+    '',
+    '| A | B |\n| - | - |\n| c d | e |',
+    '',
+    '$$\nx\n$$',
+    '',
+    'end',
+  ].join('\n')
+  await openNote(page, lines)
+  /** Where text can be typed: not in what is drawn in place of it. */
+  const wrong = () =>
+    page.locator('.cm-content').evaluate((content) =>
+      [content, ...content.querySelectorAll('*')]
+        .filter((el) => !el.closest('[contenteditable=false]') && el.tagName !== 'BR')
+        .map((el) => [el.className, getComputedStyle(el).whiteSpace].join(': '))
+        .filter((s) => !/: (?:pre|pre-wrap|break-spaces)$/.test(s)),
+    )
+  const all = lines.split('\n').length
+  await lineOf(page, 'end').click()
+  expect(await wrong()).toEqual([])
+  for (let n = 1; n < all; n++) {
+    await page.keyboard.press('ArrowUp')
+    expect(await wrong(), `${n} lines up`).toEqual([])
+  }
+  await page.keyboard.press('ControlOrMeta+Shift+V')
+  await expect(page.locator('.cm-src')).toBeVisible()
+  expect(await wrong()).toEqual([])
+})
 
 test('Home, End, the arrows and a press at the edge go by what is typed in an item', async ({
   page,
