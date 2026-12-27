@@ -22,10 +22,7 @@
 [data-markdown-editor] .cm-scroller {
   flex-grow: 1;
   font-family: var(--font-sans);
-  --md-text: var(--text-prose);
-  /* Inter's space, at its weight in the text. */
-  --md-space: calc(var(--md-text) * 0.28125);
-  font-size: var(--md-text);
+  font-size: var(--text-prose);
   line-height: var(--text-prose--line-height);
   overflow-wrap: break-word;
 }
@@ -248,11 +245,12 @@
   text-indent: 0;
 }
 
-/* The words follow what is before them on its row, however long the first is: no break between, and
-   a word joiner, as a box would allow one. It has no size of its own: in one face with the words it
-   is shaped as one with their first letter, and the cursor before that letter is drawn after it. */
+/* What is before the words, and the words follow it on its row however long the first is: no break
+   in it, and a joiner after it, which has no size of its own, as in one face with the words it is
+   shaped as one with their first letter. Never where spaces run together (`nowrap`): Safari then
+   writes another kind of space for one that is typed. */
 .cm-md-lead {
-  white-space: nowrap;
+  white-space: pre;
 }
 
 .cm-md-lead::after {
@@ -261,66 +259,25 @@
   line-height: 0;
 }
 
-.cm-md-box {
-  display: inline-block;
-  width: var(--md-box);
-  white-space: pre;
-  tab-size: 1;
-}
-
-/* `- [ ]` in the room of the box it is. */
-.cm-md-box-task {
-  font-size: 0.65625rem;
-}
-
-/* A quote's marks, less the space after them. */
-.cm-md-box-short {
-  width: calc(var(--md-box) - var(--md-space));
-}
-
-/* What has no room of its own hangs out at the edge. */
-.cm-md-box-out {
-  margin-inline-start: calc(-1 * var(--md-box));
-}
-
-/* The spaces before the words: in the words' own type, for what an input method writes in them, the
-   last as wide as any space and put where it ends at the words. */
-.cm-md-spread,
-.cm-md-space {
-  font-size: var(--md-text);
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-.cm-md-spread {
-  --md-room: calc(var(--md-box) - var(--md-space));
-  display: inline-block;
-  min-width: var(--md-room);
-  white-space: pre;
-  word-spacing: calc(var(--md-room) / var(--md-count) - var(--md-space));
-  tab-size: calc(var(--md-room) / var(--md-count));
-}
-
-.cm-md-spread-all {
-  --md-room: var(--md-box);
-}
-
-/* A long line being written with an input method is in the space, and is to wrap. Not otherwise: a
-   row may always end at a space in what wraps, and a long address would leave its mark. */
+/* A long line being written with an input method is in the last space, and is to wrap. Not
+   otherwise: a row may always end at a space in what wraps, and a long address would leave its
+   mark. */
 [data-composing] .cm-md-active .cm-md-space {
   white-space: pre-wrap;
 }
 
-.cm-md-space-one {
-  margin-inline-start: calc(var(--md-box) - var(--md-space));
+.cm-md-box {
+  display: inline-block;
+  min-width: var(--md-box);
+  /* No taller than the line, and across its middle: what is not is passed over by a press there,
+     and by Home. */
+  line-height: 1;
 }
 
-.cm-md-space-one.cm-md-box-out {
-  margin-inline-start: calc(-1 * var(--md-space));
-}
-
-.cm-md-space-tight {
-  word-spacing: calc(var(--md-box) / var(--md-count) - var(--md-space));
+/* `- [ ]` in the room of the box it is. */
+.cm-md-mark-task {
+  font-size: 0.65625rem;
+  letter-spacing: -0.13rem;
 }
 
 .cm-md-rule {
@@ -545,7 +502,7 @@
    takes the focus; the headings grow with it. */
 @media (max-width: 1023.98px) {
   [data-markdown-editor] .cm-scroller {
-    --md-text: 1rem;
+    font-size: 1rem;
     line-height: 1.5rem;
   }
 

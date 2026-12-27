@@ -132,7 +132,7 @@ describe('the live preview', () => {
       ]),
     )
     const here = drawn('- [ ] Ca‸ll')
-    expect(here).toContainEqual(['- [ ]', 'cm-md-mark cm-md-box cm-md-box-task'])
+    expect(here).toContainEqual(['- [ ]', 'cm-md-mark cm-md-mark-task'])
     expect(here.some(([, w]) => w === 'CheckboxWidget')).toBe(false)
   })
 
@@ -143,13 +143,13 @@ describe('the live preview', () => {
     const styled = previewDecorations(state).flatMap((r) => {
       const { style = '' } = (r.value.spec as { attributes?: { style?: string } }).attributes ?? {}
       const of = (name: string) => Number(new RegExp(`--md-${name}:([\\d.]+)rem`).exec(style)?.[1])
-      return style ? [{ r, of }] : []
+      return style.includes('--md-') ? [{ r, of }] : []
     })
     const at = (pos: number) => state.doc.lineAt(pos).number
     for (const { r, of } of styled)
       if (r.from === r.to)
         lines.set(at(r.from), { words: of('words'), lead: of('lead'), boxes: [] })
-    // The space before the words is on its own, its room counted in the box it follows.
+    // The space before the words is on its own, counted in with the box it follows.
     const last = new Set(
       previewDecorations(state).flatMap((r) =>
         (r.value.spec as { class?: string }).class === 'cm-md-space' ? [r.from] : [],
@@ -159,7 +159,11 @@ describe('the live preview', () => {
       if (r.from < r.to)
         lines
           .get(at(r.from))
-          ?.boxes.push([state.sliceDoc(r.from, r.to + (last.has(r.to) ? 1 : 0)), of('box')])
+          ?.boxes.push(
+            last.has(r.to)
+              ? [state.sliceDoc(r.from, r.to + 1), of('box') + 0.28]
+              : [state.sliceDoc(r.from, r.to), of('box')],
+          )
     return lines
   }
 
@@ -183,26 +187,11 @@ describe('the live preview', () => {
       '    - under ten',
     ]
     const none = undefined
-    const starts = [
-      1.5,
-      3,
-      4.5,
-      1.5,
-      none,
-      none,
-      1.5,
-      1.625,
-      3.25,
-      none,
-      none,
-      none,
-      1.7125,
-      1.7125,
-    ]
+    const starts = [1.5, 3, 4.5, 1.5, none, none, 1.5, 1.625, 3.25, none, none, none, 1.78, 1.78]
     for (let on = 0; on < text.length; on++) {
       const got = places(text.map((l, i) => (i === on ? `${l}‸` : l)).join('\n'))
       expect(starts.map((_, i) => got.get(i + 1)?.words)).toEqual(starts)
-      expect(got.get(16)?.words).toBeCloseTo(3.2125)
+      expect(got.get(16)?.words).toBeCloseTo(3.28)
       for (const [n, { lead, boxes }] of got)
         // What is drawn back is what the boxes take up, so the words start where the rows do.
         expect(
@@ -215,10 +204,7 @@ describe('the live preview', () => {
 
   it('places two marks on a line, an empty item, a list in a quote and a quote in a list', () => {
     expect(places('- - both\n\n‸').get(1)).toMatchObject({ words: 3, lead: 3 })
-    expect(places('- ‸').get(1)?.boxes).toEqual([
-      ['-', 0.4875],
-      [' ', 1.0125],
-    ])
+    expect(places('- ‸').get(1)?.boxes).toEqual([['- ', 1.5]])
     // A mark alone is where it will be once its words come.
     for (const alone of ['-‸', '-\n\n‸', '1.‸'])
       expect(places(alone).get(1), alone).toMatchObject({ words: 1.5, lead: 1.5 })
@@ -229,13 +215,10 @@ describe('the live preview', () => {
       lead: 1.5,
       boxes: [['  ', 1.5]],
     })
-    // The spaces on either side of a quote's mark, each in the room of the item they are of.
+    // The spaces on either side of a quote's mark, in the room of both items.
     const both = places('- a\n  > - b\n  >   joined\n\n‸')
     for (const n of [2, 3]) expect(both.get(n)).toMatchObject({ words: 3, lead: 3 })
-    expect(both.get(3)?.boxes).toEqual([
-      ['  ', 1.5],
-      ['  ', 1.5],
-    ])
+    expect(both.get(3)?.boxes).toEqual([['  >   ', 3]])
     expect(places('> - a\n>   joined\n\n‸').get(2)?.boxes).toEqual([['  ', 1.5]])
     expect(places('> - > a\n>   > joined\n\n‸').get(2)?.boxes).toEqual([['  ', 1.5]])
     // Not what is set as a block of its own.
@@ -309,19 +292,16 @@ describe('the live preview', () => {
       places(text)
         .get(2)!
         .boxes.map(([t, w]) => [t, w])
-    expect(total('- a\n  > b‸')).toEqual([
-      ['  ', 0.525],
-      ['> ', 0.975],
-    ])
+    expect(total('- a\n  > b‸')).toEqual([['  > ', 1.5]])
     expect(places('- > b‸').get(1)).toMatchObject({ words: 1.5, lead: 1.5 })
   })
 
-  it('gives spaces with no room of their own none, so the words are where they would be', () => {
+  it('sets the words in further where spaces before the mark need the room', () => {
     for (const [text, words] of [
       [' - a', 1.5],
       ['  - a', 1.5],
-      ['   1. a', 1.5],
-      ['  - [ ] a', 1.625],
+      ['   1. a', 2.24],
+      ['  - [ ] a', 2.265],
       ['>   - a', 1.5],
       ['> >   - a', 1.5],
       ['- a\n     - b', 3],
@@ -334,9 +314,12 @@ describe('the live preview', () => {
         expect(got, at).toMatchObject({ words, lead: words })
         expect(got.boxes.length, at).toBeGreaterThan(0)
       }
-    expect(places('   - a‸').get(1)?.boxes[0]).toEqual(['   ', 0.5])
-    // On the cursor's line the quote's mark and the spaces after it are one, in their order.
-    expect(places('>   - a‸').get(1)?.boxes[0]).toEqual(['>   ', 1.25])
+    expect(places('   - a‸').get(1)?.boxes).toEqual([['   - ', 1.74]])
+    // The quote's mark over the edge, with its space; the spaces after that in the item's room.
+    expect(places('>   - a‸').get(1)?.boxes).toEqual([
+      ['> ', 1],
+      ['  - ', 1.5],
+    ])
   })
 
   it('draws a list of any length', () => {
@@ -349,8 +332,8 @@ describe('the live preview', () => {
     const deep = Array.from({ length: 10 }, (_, i) => `${'  '.repeat(i)}- level`).join('\n')
     const got = places(`${deep}\n\n‸`)
     expect(got.get(6)?.words).toBe(9)
-    expect(got.get(7)?.words).toBe(9.75)
-    expect(got.get(10)?.words).toBe(12)
+    expect(got.get(7)?.words).toBeCloseTo(9.78)
+    expect(got.get(10)?.words).toBeCloseTo(12.12)
   })
 
   it('draws a link’s words off the line; on it, its marks and its address cut short', () => {

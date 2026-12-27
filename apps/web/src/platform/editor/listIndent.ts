@@ -4,39 +4,35 @@ import type { SyntaxNodeRef } from '@lezer/common'
 
 /**
  * Where a list's words start. Every row of an item starts there, its first after its mark and the
- * rest under it, so the line is set in that far, and what is before the words is put in boxes of a
- * fixed width that fill the room: the same whether they hold the mark as typed or what is drawn for
- * it, so nothing moves as the cursor comes and goes. All from the text: nothing on the page is
- * measured. In rem.
+ * rest under it: the line is set in that far, and what is before the words fills the room in boxes
+ * that are at least so wide, whether they hold the mark as typed or what is drawn for it. All from
+ * the text: nothing on the page is measured. In rem.
  *
- * The last space before the words is in the text's own type, in no box of a fixed width: an input
- * method writes its letters into it, and they are to be drawn as the word they become.
+ * The last space before the words is in no box: it is the text's own, and what is typed after it,
+ * an input method's letters too, is written into it and is to look as the words do. A space is not
+ * as wide in every type or on every machine, so the words are as far off their place as that one
+ * is off `SPACE`: half a pixel.
  *
  * Only a line that is typed in: one at the edge, which Markdown joins to the item over it all the
  * same, stays at the edge, as it is where a list is left.
  */
 
-/** A letter of the marks' mono, at its size and at the smaller one of a task's (editor.css). */
-const CELL = 0.4875
-const TASK_CELL = 0.39375
-/** How far in a level goes, as the reader's lists do; deep ones less, to leave their words room. */
+/** A space of the text, about. */
+const SPACE = 0.28
+/** Room enough for a letter of the marks' mono, and for a space, where each is set in whole pixels. */
+const CELL = 0.5
+const GAP = 0.32
+/** How far in a level goes, as the reader's lists do; deeper ones only as far as their marks need. */
 const STEP = 1.5
-const DEEP_STEP = 0.75
 const DEEP = 6
-/** A task's box, and the room to its words. */
+/** A task's box and the room to its words. */
 const TASK = 1.625
-const TASK_MARK = 1.4375
-/** The least room between a mark and the words. */
-const GAP = 0.25
-/** What a quote's marks may take of the room at its edge, and spaces of the room at the text's. */
+/** What a quote's marks may take of the room at its edge. */
 const QUOTE = 1.25
-const EDGE = 0.5
-/** The most a space of the text takes (editor.css has it exactly), and the least one is to be seen by. */
-const SPACE = 0.2813
-const SEEN = 0.1
 
 type Span = { from: number; to: number }
-type List = { depth: number; parent: Item | null; letters: number }
+/** The most letters its marks have, and the most spaces before them. */
+type List = { depth: number; parent: Item | null; letters: number; spaces: number }
 type Item = { list: List; mark: Span | null; box: Span | null }
 /** What is before a line's words, in the order it is written. */
 type Lead = Span & { item: Item | null; quote: boolean }
@@ -49,6 +45,7 @@ const rem = (n: number) => `${Number(n.toFixed(4))}rem`
 /** The few there are of each, kept: a long list is laid out again at every move of the cursor. */
 const boxes = new Map<string, Decoration>()
 const places = new Map<string, Decoration>()
+const leadings = new Map<string, Decoration>()
 const kept = (all: Map<string, Decoration>, key: string, make: () => Decoration) => {
   let one = all.get(key)
   if (!one) all.set(key, (one = make()))
@@ -56,32 +53,31 @@ const kept = (all: Map<string, Decoration>, key: string, make: () => Decoration)
 }
 
 const MARK = Decoration.mark({ class: 'cm-md-mark' })
-/** Round all that is before a line's words: no break in it, or after it. */
-export const LEAD = Decoration.mark({ ...ROUND, class: 'cm-md-lead' })
-
-/** `from` to `to` in a box `width` wide, its letters closed up where they would not fit. */
-function box({ from, to }: Span, width: number, cls = '', cell = CELL, room = width) {
-  const letters = to - from
-  return kept(boxes, `${letters} ${width} ${cls}`, () => {
-    const closed = letters * cell > room ? `;letter-spacing:${rem(room / letters - cell)}` : ''
-    return Decoration.mark({
-      ...ROUND,
-      class: `cm-md-mark cm-md-box ${cls}`.trimEnd(),
-      attributes: { style: `--md-box:${rem(width)}${closed}` },
-    })
-  }).range(from, to)
-}
-
-/** `count` spaces of `width` in all, in the text's type, the class saying which (editor.css). */
-const spaces = (from: number, count: number, width: number, cls: string) =>
-  kept(boxes, `spaces ${count} ${width} ${cls}`, () =>
+const TASK_MARK = Decoration.mark({ class: 'cm-md-mark cm-md-mark-task' })
+/** Round all that is before a line's words: no break in it, or after it. `over` the edge by so much. */
+const lead = (over: number) =>
+  kept(leadings, `${over}`, () =>
     Decoration.mark({
       ...ROUND,
-      class: cls,
-      attributes: { style: `--md-box:${rem(width)};--md-count:${count}` },
+      class: LEAD,
+      ...(over ? { attributes: { style: `margin-inline-start:${rem(-over)}` } } : {}),
     }),
-  ).range(from, from + count)
+  )
+export const LEAD = 'cm-md-lead'
+/** The space the words follow. */
 const LAST = Decoration.mark({ ...ROUND, class: 'cm-md-space' })
+
+/** `from` to `to` in a box at least `width` wide. */
+const box = ({ from, to }: Span, width: number, tabs: number) =>
+  kept(boxes, `${width} ${tabs}`, () =>
+    Decoration.mark({
+      ...ROUND,
+      class: 'cm-md-box',
+      attributes: {
+        style: `--md-box:${rem(width)}` + (tabs ? `;tab-size:${rem(width / tabs)}` : ''),
+      },
+    }),
+  ).range(from, to)
 
 /** A line whose words start `words` in, drawn back by the `lead` before them. */
 const place = (words: number, lead: number) =>
@@ -116,7 +112,7 @@ export class ListIndent {
     switch (n.name) {
       case 'BulletList':
       case 'OrderedList':
-        this.lists.push({ depth: this.lists.length + 1, parent: item, letters: 0 })
+        this.lists.push({ depth: this.lists.length + 1, parent: item, letters: 0, spaces: 0 })
         return
       case 'ListItem':
         this.items.push({ list: this.lists.at(-1)!, mark: null, box: null })
@@ -124,7 +120,9 @@ export class ListIndent {
       case 'ListMark': {
         if (!item) return
         item.mark = { from: n.from, to: n.to }
-        item.list.letters = Math.max(item.list.letters, n.to - n.from)
+        const { list } = item
+        list.letters = Math.max(list.letters, n.to - n.from)
+        list.spaces = Math.max(list.spaces, this.spacesBefore(n.from))
         this.lead(n.from, { from: n.from, to: n.to, item, quote: false })
         this.words.set(doc.lineAt(n.from).number, item)
         return
@@ -168,6 +166,14 @@ export class ListIndent {
     else if (n.name === 'BulletList' || n.name === 'OrderedList') this.lists.pop()
   }
 
+  /** From the edge, or the quote's; a tab is as wide as its room. */
+  private spacesBefore(pos: number): number {
+    const line = this.state.doc.lineAt(pos)
+    const quote = this.leads.get(line.number)?.at(-1)
+    const from = quote ? pastSpace(this.state, quote.to) : line.from
+    return line.text.slice(from - line.from, pos - line.from).replaceAll('\t', '').length
+  }
+
   private own(item: Item, { from, to }: Span) {
     const { doc } = this.state
     for (let l = doc.lineAt(from).number; l <= doc.lineAt(to).number; l++) this.words.set(l, item)
@@ -198,7 +204,10 @@ export class ListIndent {
     const endOf = (item: Item | null): number => {
       if (!item) return 0
       let end = ends.get(item)
-      if (end === undefined) ends.set(item, (end = endOf(item.list.parent) + widthOf(item)))
+      if (end === undefined) {
+        const edge = endOf(item.list.parent)
+        ends.set(item, (end = edge + widthOf(item, edge)))
+      }
       return end
     }
     // Where something can be typed: not on each line of a selection.
@@ -241,97 +250,77 @@ export class ListIndent {
     const line = this.state.doc.line(number)
     const leads = this.leads.get(number) ?? []
     const item = this.itemOf(number, leads)
-    const drawn: Range<Decoration>[] = []
+    const boxed: Range<Decoration>[] = []
     /** The next character not in a box, and how far in the boxes have come. */
     let at = line.from
     let x = 0
-    const skip = (from: number) => {
-      while (from < line.to && /[ \t]/.test(line.text[from - line.from]!)) from++
-      return from
+    let over = 0
+    const fill = (to: number, width: number) => {
+      const tabs = line.text.slice(at - line.from, to - line.from).split('\t').length - 1
+      if (at < to) boxed.push(box({ from: at, to }, width, tabs))
+      at = to
     }
-    /** The spaces from `at` to `to`, `width` in all; over the edge, they take no room. */
-    const space = (to: number, width: number, over = '') => {
-      const count = to - at
-      if (count > 0 && line.text[to - 1 - line.from] === '\t')
-        drawn.push(spaces(at, count, width, `cm-md-spread cm-md-spread-all${over}`))
-      else if (count === 1) drawn.push(spaces(at, 1, width, `cm-md-space cm-md-space-one${over}`))
-      else if (width - SPACE < (count - 1) * SEEN)
-        drawn.push(spaces(at, count, width, `cm-md-space cm-md-space-tight${over}`))
-      else {
-        drawn.push(spaces(at, count - 1, width, `cm-md-spread${over}`))
-        drawn.push(LAST.range(to - 1, to))
+    /** Up to `to`, the last space on its own, and how wide it all is: a space alone is one. */
+    const lastly = (to: number, width: number) => {
+      if (line.text[to - 1 - line.from] !== ' ') {
+        fill(to, width)
+        return width
       }
+      const alone = at === to - 1
+      fill(to - 1, width - SPACE)
+      boxed.push(LAST.range(at, to))
       at = to
-    }
-    /** The marks of the quotes from `leads[i]` on, `> > ` as one, to the last with its space. */
-    const quoteAt = (i: number) => {
-      let to = pastSpace(this.state, leads[i]!.to)
-      while (leads[i + 1]?.quote && leads[i + 1]!.from === to)
-        to = pastSpace(this.state, leads[++i]!.to)
-      return { i, to }
-    }
-    /** What the spaces before a quote's marks have left them of their room. */
-    let left = 0
-    /** The spaces up to `to` take the room up to `end`; where there is none, they hang out. */
-    const fill = (to: number, end: number, next?: number) => {
-      if (at < to && end > x) {
-        if (active && next !== undefined && leads[next]?.quote && leads[next].from === to) {
-          const marks = Math.min((quoteAt(next).to - to) * CELL, QUOTE)
-          const room = Math.min(marks, end - x - (to - at) * SEEN)
-          if (room >= marks / 2) left = room
-        }
-        space(to, end - x - left)
-        x = end - left
-      } else if (at < to && item) space(to, Math.min((to - at) * CELL, EDGE), ' cm-md-box-out')
-      at = to
+      return alone ? SPACE : width
     }
     for (let i = 0; i < leads.length; i++) {
-      const lead = leads[i]!
-      if (lead.quote) {
-        // The quote's own spaces before its mark, where it is in an item.
-        fill(lead.from, endOf(lead.item), i)
-        const quote = quoteAt(i)
-        i = quote.i
-        let { to } = quote
-        if (active) {
-          // Spaces after them with no room of their own go with them, to be in order.
-          const next = leads[i + 1]
-          const room = next ? endOf(next.quote ? next.item : next.item!.list.parent) : endOf(item)
-          if (item && room <= x + left) to = next ? next.from : skip(to)
-          // In the room left them, or over the edge of the quote, taking none.
-          const width = left || Math.min((to - at) * CELL, QUOTE)
-          const over = left ? '' : 'cm-md-box-out'
-          if (line.text[to - 1 - line.from] === ' ') {
-            const marks = { from: at, to: to - 1 }
-            drawn.push(box(marks, width, `cm-md-box-short ${over}`.trimEnd(), CELL, width - SPACE))
-            drawn.push(LAST.range(to - 1, to))
-          } else drawn.push(box({ from: at, to }, width, over))
+      const mark = leads[i]!
+      if (mark.quote) {
+        if (active) out.push(MARK.range(mark.from, mark.to))
+        // In an item it has the room to the item's words; at their edge none, and is over it.
+        if (x < endOf(mark.item)) continue
+        let to = pastSpace(this.state, mark.to)
+        while (leads[i + 1]?.quote && leads[i + 1]!.from === to) {
+          const next = leads[++i]!
+          if (active) out.push(MARK.range(next.from, next.to))
+          to = pastSpace(this.state, next.to)
         }
-        x += left
-        left = 0
+        if (active) over = lastly(to, Math.min((to - at) * CELL, QUOTE))
         at = to
         continue
       }
-      const own = lead.item!
-      fill(lead.from, endOf(own.list.parent))
-      const mark = own.box ?? lead
-      const width = own.box ? TASK_MARK : (mark.to - mark.from) * CELL
-      drawn.push(box(mark, width, own.box ? 'cm-md-box-task' : '', own.box ? TASK_CELL : CELL))
-      x += width
-      at = mark.to
-      fill(skip(at), endOf(own), i + 1)
+      const { list, box } = mark.item!
+      const edge = endOf(list.parent)
+      if (at < mark.from && x < edge) {
+        const to = edge + spacesOver(list, edge)
+        fill(mark.from, to - x)
+        x = to
+      }
+      out.push(box ? TASK_MARK.range(box.from, box.to) : MARK.range(mark.from, mark.to))
     }
-    const last = leads.at(-1)
-    if (item && (last?.quote || item !== last?.item)) fill(skip(at), endOf(item))
-    // A mark alone stands where it will with words after it.
-    if (item && at === line.to) x = endOf(item)
-    if (item) out.push(place(endOf(item), x).range(line.from))
-    if (drawn.length > 0) out.push(LEAD.range(drawn[0]!.from, drawn.at(-1)!.to), ...drawn)
+    if (item) {
+      let to = at
+      const last = leads.at(-1)
+      if (last) to = Math.max(at, last.quote ? pastSpace(this.state, last.to) : last.to)
+      if (last && !last.quote && item.box) to = Math.max(to, item.box.to)
+      while (to < line.to && /[ \t]/.test(line.text[to - line.from]!)) to++
+      // A quote's marks that are hidden are no last space.
+      if (!active)
+        for (let i = leads.length - 1; leads[i]?.quote && at < leads[i]!.from; i--)
+          if (to === pastSpace(this.state, leads[i]!.to)) to = leads[i]!.from
+      const words = endOf(item)
+      if (at < to) x += lastly(to, words - x)
+      out.push(place(words, x).range(line.from))
+    }
+    if (boxed.length > 0) out.push(lead(over).range(boxed[0]!.from, at), ...boxed)
   }
 }
 
-/** From an item's edge to its words: a list's numbers all as wide as its widest. */
-function widthOf({ list, box }: Item): number {
-  if (box) return TASK
-  return Math.max(list.depth > DEEP ? DEEP_STEP : STEP, list.letters * CELL + GAP)
+/** The room for spaces before a list's marks that there is not before its edge. */
+const spacesOver = (list: List, edge: number) => Math.max(0, list.spaces * GAP - edge)
+
+/** From an item's edge to its words: a list's marks all as wide as its widest. */
+function widthOf({ list, box }: Item, edge: number): number {
+  const spaces = spacesOver(list, edge)
+  if (box) return spaces + TASK
+  return Math.max(list.depth > DEEP ? 0 : STEP, spaces + list.letters * CELL + SPACE)
 }

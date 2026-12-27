@@ -401,14 +401,11 @@ function preview(state: EditorState): Preview {
   const ranges = previewDecorations(state)
   return {
     all: RangeSet.of(
-      ranges.filter((r) => r.value !== LEAD),
+      ranges.filter((r) => !isLead(r)),
       true,
     ),
     // Round the boxes in it, one that is all of it too: marks as long as each other nest either way.
-    outer: RangeSet.of(
-      ranges.filter((r) => r.value === LEAD),
-      true,
-    ),
+    outer: RangeSet.of(ranges.filter(isLead), true),
     // Only what is drawn in place of text is one thing to the cursor: styled words stay words. A
     // block (a table, a formula, a fence's end) is not: the arrows go into it, and it shows its
     // source.
@@ -443,6 +440,8 @@ function intoBlock(view: EditorView, field: StateField<Preview>, step: 1 | -1): 
   })
   return true
 }
+
+const isLead = (r: Range<Decoration>) => (r.value.spec as { class?: string }).class === LEAD
 
 /** The preview's decorations, redrawn when the text, the cursor or the parse moves on. */
 export const livePreview = StateField.define<Preview>({

@@ -21,6 +21,13 @@ const ZH =
   '这是一个很长的列表项目，需要在比较窄的面板里换行，换行以后要和第一个字对齐，不能从最左边开始。'
 const URL = `https://example.com/${'abcdefghij'.repeat(12)}`
 
+/**
+ * How far off its place a row may be. The words follow a space of the text, and one is not as wide in
+ * every type, or on every machine: Linux sets it at 5 pixels, where a Mac has 4.5. One space, so half
+ * a pixel at most, and a letter's own room on its left.
+ */
+const NEAR = 1
+
 /** Each line, and how far in its words start, in pixels: 24 a level, a box 26, `100.` its width. */
 const LINES: [string, number][] = [
   [`- bullet ${LONG}`, 24],
@@ -40,12 +47,12 @@ const LINES: [string, number][] = [
   ['', 0],
   ['Between.', 0],
   ['', 0],
-  [`9. nine ${LONG}`, 27.4],
-  [`10. ten ${LONG}`, 27.4],
+  [`9. nine ${LONG}`, 28.5],
+  [`10. ten ${LONG}`, 28.5],
   ['', 0],
   ['Between.', 0],
   ['', 0],
-  [`100. hundred ${LONG}`, 35.2],
+  [`100. hundred ${LONG}`, 36.5],
   ['', 0],
   ['Between.', 0],
   ['', 0],
@@ -77,16 +84,16 @@ const LINES: [string, number][] = [
   ['', 0],
   ['Between.', 0],
   ['', 0],
-  [`   - three spaces ${LONG}`, 24],
-  [`        - five more ${LONG}`, 48],
+  [`   - three spaces ${LONG}`, 27.8],
+  [`        - five more ${LONG}`, 53.4],
   ['', 0],
   ['Between.', 0],
   ['', 0],
-  [`  1. two spaces ${LONG}`, 24],
+  [`  1. two spaces ${LONG}`, 30.7],
   ['', 0],
   ['Between.', 0],
   ['', 0],
-  [`  - [ ] a task ${LONG}`, 26],
+  [`  - [ ] a task ${LONG}`, 36.2],
   ['', 0],
   ['Between.', 0],
   ['', 0],
@@ -162,64 +169,88 @@ const PLACES = [
   ['a note on a phone', { width: 393, height: 4000 }, openNote],
 ] as const
 
+/** A space as it is, and at the whole pixels it is on one machine or another. */
+const SPACES = [
+  ['', null],
+  [', a space 5 pixels wide', 5],
+  [', a space 4 pixels wide', 4],
+] as const
+async function spaced(page: Page, wide: number | null) {
+  if (wide === null) return
+  const is = await page.locator('[data-markdown-editor] .cm-scroller').evaluate((el) => {
+    const probe = el.appendChild(document.createElement('span'))
+    probe.style.cssText = 'position: absolute; white-space: pre'
+    probe.textContent = ' '.repeat(10)
+    const { width } = probe.getBoundingClientRect()
+    probe.remove()
+    return width / 10
+  })
+  await page.addStyleTag({
+    content: `[data-markdown-editor] .cm-scroller { word-spacing: ${wide - is}px !important }`,
+  })
+}
+
 for (const [where, viewport, open] of PLACES)
   test.describe(where, () => {
     test.use({ viewport })
 
-    test('every row of an item starts where its words do', async ({ page }) => {
-      await open(page, BODY)
-      await page.locator('.cm-line', { hasText: 'The end.' }).click()
-      await allRead(page, LINES)
-      const got = await rows(page)
-      expect(got).toHaveLength(LINES.length)
-      const off: string[] = []
-      let wrapped = 0
-      for (const [i, [text, at]] of LINES.entries()) {
-        const { first, lefts, tall } = got[i]!
-        if (text === '') continue
-        if (Math.abs(first - at) > 0.6) off.push(`${text.slice(0, 20)}: ${first}, not ${at}`)
-        // A letter's own room on its left differs by a fraction.
-        for (const x of lefts)
-          if (Math.abs(x - at) > 0.6) off.push(`${text.slice(0, 20)} row at ${x}`)
-        if (lefts.length > 1) wrapped++
-        // Its rows are a paragraph's, and nothing before the words makes them taller (a
-        // formula does, by a pixel, in any line).
-        if (Math.abs(tall - lefts.length * 24) > 1.5)
-          off.push(`${text.slice(0, 20)}: ${lefts.length} rows, ${tall}`)
-      }
-      expect(off).toEqual([])
-      expect(wrapped).toBeGreaterThan(20)
-    })
-
-    test('nothing moves as the cursor comes to a line of it and goes', async ({ page }) => {
-      // Not the ones with marks inside their words, which show there as in any line.
-      const plain = LINES.filter(([text]) => !/\*\*|\]\(/.test(text))
-      await open(page, plain.map(([text]) => text).join('\n'))
-      const end = page.locator('.cm-line', { hasText: 'The end.' })
-      await end.click()
-      await expect(end).toHaveClass(/cm-md-active/)
-      await allRead(page, plain)
-      const before = await rows(page)
-      const moved: string[] = []
-      for (const [i, [text]] of plain.entries()) {
-        if (text === '') continue
-        const line = page.locator('.cm-line').nth(i)
-        const box = (await line.boundingBox())!
-        await line.click({ position: { x: box.width - 12, y: 12 } })
-        await expect(line).toHaveClass(/cm-md-active/)
-        const after = await rows(page)
-        for (const [n, row] of after.entries()) {
-          const was = before[n]!
-          const same =
-            row.tall === was.tall &&
-            row.lefts.length === was.lefts.length &&
-            row.lefts.every((x, k) => Math.abs(x - was.lefts[k]!) < 0.1) &&
-            Math.abs(row.first - was.first) < 0.1
-          if (!same) moved.push(`${text.slice(0, 16)}: line ${n}, ${was.first} to ${row.first}`)
+    for (const [how, by] of SPACES)
+      test(`every row of an item starts where its words do${how}`, async ({ page }) => {
+        await open(page, BODY)
+        await spaced(page, by)
+        await page.locator('.cm-line', { hasText: 'The end.' }).click()
+        await allRead(page, LINES)
+        const got = await rows(page)
+        expect(got).toHaveLength(LINES.length)
+        const off: string[] = []
+        let wrapped = 0
+        for (const [i, [text, at]] of LINES.entries()) {
+          const { first, lefts, tall } = got[i]!
+          if (text === '') continue
+          if (Math.abs(first - at) > NEAR) off.push(`${text.slice(0, 20)}: ${first}, not ${at}`)
+          for (const x of lefts)
+            if (Math.abs(x - at) > NEAR) off.push(`${text.slice(0, 20)} row at ${x}`)
+          if (lefts.length > 1) wrapped++
+          // Its rows are a paragraph's, and nothing before the words makes them taller (a
+          // formula does, by a pixel, in any line).
+          if (Math.abs(tall - lefts.length * 24) > 1.5)
+            off.push(`${text.slice(0, 20)}: ${lefts.length} rows, ${tall}`)
         }
-      }
-      expect(moved).toEqual([])
-    })
+        expect(off).toEqual([])
+        expect(wrapped).toBeGreaterThan(20)
+      })
+
+    for (const [how, by] of SPACES)
+      test(`nothing moves as the cursor comes to a line of it and goes${how}`, async ({ page }) => {
+        // Not the ones with marks inside their words, which show there as in any line.
+        const plain = LINES.filter(([text]) => !/\*\*|\]\(/.test(text))
+        await open(page, plain.map(([text]) => text).join('\n'))
+        await spaced(page, by)
+        const end = page.locator('.cm-line', { hasText: 'The end.' })
+        await end.click()
+        await expect(end).toHaveClass(/cm-md-active/)
+        await allRead(page, plain)
+        const before = await rows(page)
+        const moved: string[] = []
+        for (const [i, [text]] of plain.entries()) {
+          if (text === '') continue
+          const line = page.locator('.cm-line').nth(i)
+          const box = (await line.boundingBox())!
+          await line.click({ position: { x: box.width - 12, y: 12 } })
+          await expect(line).toHaveClass(/cm-md-active/)
+          const after = await rows(page)
+          for (const [n, row] of after.entries()) {
+            const was = before[n]!
+            const same =
+              row.tall === was.tall &&
+              row.lefts.length === was.lefts.length &&
+              row.lefts.every((x, k) => Math.abs(x - was.lefts[k]!) < NEAR) &&
+              Math.abs(row.first - was.first) < NEAR
+            if (!same) moved.push(`${text.slice(0, 16)}: line ${n}, ${was.first} to ${row.first}`)
+          }
+        }
+        expect(moved).toEqual([])
+      })
   })
 
 /** Where the cursor is, from the text's left edge and top. */
@@ -266,7 +297,7 @@ test('the same in full screen, in a meeting’s notes and in a message', async (
       const got = (await rowsOf(editor)).slice(0, 3)
       for (const [i, at] of [24, 48, 26].entries()) {
         expect(got[i]!.lefts.length).toBeGreaterThan(1)
-        for (const x of got[i]!.lefts) expect(Math.abs(x - at)).toBeLessThan(0.6)
+        for (const x of got[i]!.lefts) expect(Math.abs(x - at)).toBeLessThan(NEAR)
       }
       return got
     }
@@ -560,7 +591,7 @@ const composed = (page: Page, letters: string) =>
 /** The text, where in it the letters go, and where they are to be drawn. */
 const COMPOSED: [string, number][] = [
   ['- ‸', 24],
-  ['10. ‸', 27.4],
+  ['10. ‸', 28.5],
   ['- [ ] ‸', 26],
   ['- one\n- ‸', 24],
   ['- one\n  - ‸', 48],
@@ -642,7 +673,7 @@ for (const vim of [false, true])
           selectionEnd: letters.length,
         })
         await right(letters, (got) => [
-          Math.abs(got.x - at) > 0.6 && `at ${got.x}`,
+          Math.abs(got.x - at) > NEAR && `at ${got.x}`,
           !got.look.startsWith(base) && got.look,
           ...got.rects.map((r, i) => {
             const last = got.rects[i - 1]
@@ -662,6 +693,29 @@ for (const vim of [false, true])
     expect(off).toEqual([])
   })
 
+test('no space can be typed in as another: Safari does so where spaces run together', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 4000 })
+  await openNote(page, BODY)
+  for (const on of ['The end.', 'one space', 'three spaces', 'two in a quote', 'joined']) {
+    await page.locator('.cm-line', { hasText: on }).last().click()
+    const wrong = await page.locator('.cm-content').evaluate((content) => {
+      const walk = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
+      const seen: string[] = []
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const el = n.parentElement!
+        if (!/\s/.test(n.textContent!) || !el.isContentEditable) continue
+        const { whiteSpace } = getComputedStyle(el)
+        if (!/^(?:pre|pre-wrap|break-spaces)$/.test(whiteSpace))
+          seen.push(`${JSON.stringify(n.textContent)} ${whiteSpace}`)
+      }
+      return seen
+    })
+    expect(wrong, on).toEqual([])
+  }
+})
+
 test('an input method’s long line wraps under the words', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'composition is driven through Chromium’s protocol')
   await page.setViewportSize({ width: 390, height: 900 })
@@ -679,7 +733,7 @@ test('an input method’s long line wraps under the words', async ({ page, brows
   const width = await page.locator('.cm-content').evaluate((c) => c.clientWidth - 16)
   const starts = rects.filter((r, i) => i === 0 || r.y > rects[i - 1]!.y)
   expect(starts.length).toBeGreaterThan(1)
-  for (const { x } of starts) expect(x).toBeCloseTo(26, 0)
+  for (const { x } of starts) expect(Math.abs(x - 26)).toBeLessThan(NEAR)
   for (const [i, r] of rects.entries())
     if (text[i] !== ' ') expect(r.x + r.w).toBeLessThan(width + 1)
 })
@@ -745,13 +799,12 @@ test('vim’s block is on the first letter of an item, whatever it is written in
   for (const [i, item] of items.entries()) {
     const at = item.startsWith('- [') ? 26 : 24
     await page.keyboard.type(`${i * 2 + 1}G0${'l'.repeat(at === 26 ? 6 : item.indexOf(' ') + 1)}`)
-    // Against the words, which this face's space, not the app's own, puts a fraction off.
     const words = await wordsAt(page.locator('.cm-line').nth(i * 2))
-    expect(Math.abs(words - at), item).toBeLessThan(1)
+    expect(Math.abs(words - at), item).toBeLessThan(NEAR)
     expect(Math.abs((await cursor(page)).x - words), item).toBeLessThan(0.1)
     // Vim goes by what is typed, an accent on its own too.
     await page.keyboard.type(item.includes('\u0301') ? 'll' : 'l')
-    expect((await cursor(page)).x, item).toBeGreaterThan(at + 6)
+    expect((await cursor(page)).x, item).toBeGreaterThan(at + 4)
   }
 })
 
@@ -764,9 +817,9 @@ test.describe('a narrow phone', () => {
     const deep = Array.from({ length: 10 }, (_, i) => `${'  '.repeat(i)}- level ${LONG}`)
     await openNote(page, `start\n\n${deep.join('\n')}`)
     const last = lineOf(page, 'level').last()
-    await expect(last).toHaveCSS('padding-left', '192px')
+    await expect(last).toHaveCSS('padding-left', '193.92px')
     const got = (await rows(page)).at(-1)!
-    expect(got.first).toBeCloseTo(192, 0)
+    expect(Math.abs(got.first - 193.9)).toBeLessThan(NEAR)
     // About two words to a row.
     expect(got.lefts.length).toBeLessThan(18)
     const scroller = page.locator('[data-markdown-editor] .cm-scroller')

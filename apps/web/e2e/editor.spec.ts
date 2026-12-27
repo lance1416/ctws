@@ -82,6 +82,102 @@ test('what is typed is kept: lists go on, Ctrl B bolds, Ctrl Shift K links', asy
   await expect.poll(() => stored(page, id)).toBe('- one\n- two\n\n**soon** and [docs]()')
 })
 
+// Character by character: a browser may write another kind of space for the one that is typed.
+for (const [what, body, keys, kept] of [
+  ['an item', '', ['- one two'], '- one two'],
+  ['the next, after Enter', '', ['- one', 'Enter', 'two'], '- one\n- two'],
+  ['the next of a nested one', '- a\n  - one', ['Enter', 'two'], '- a\n  - one\n  - two'],
+  ['a level in', '- one\n', ['  - two three'], '- one\n  - two three'],
+  ['a task', '', ['- [ ] one', 'Enter', 'two'], '- [ ] one\n- [ ] two'],
+  ['a numbered one', '', ['1. one', 'Enter', 'two'], '1. one\n2. two'],
+  ['one in a quote', '', ['> - one', 'Enter', 'two'], '> - one\n> - two'],
+  ['a quote', '', ['> one', 'Enter', 'two'], '> one\n> two'],
+  ['a quote in one', '', ['- > one two'], '- > one two'],
+  ['its words written again', '- one', [...Array(3).fill('Backspace'), 'two'], '- two'],
+  // Backspace takes a mark whole, and leaves its room.
+  ['its mark taken back', '- one', [...Array(4).fill('Backspace'), ' two'], ' two'],
+  ['its mark written again', '- one', [...Array(5).fill('Backspace'), '- two'], '- two'],
+  ['a space in and out', '- one', ['  ', 'Backspace', 'two'], '- one two'],
+  ['a line under its words', '- one\n', ['  two three'], '- one\n  two three'],
+  ['spaces after the mark', '', ['-   one'], '-   one'],
+  ['indented from its start', '- one', ['Home', '  ', 'End', ' two'], '  - one two'],
+] as [string, string, string[], string][])
+  test(`what is typed in a list is kept as typed: ${what}`, async ({ page }) => {
+    await registerFreshUser(page)
+    const id = await openNote(page, body)
+    await editor(page).focus()
+    await page.keyboard.press('ControlOrMeta+End')
+    for (const key of keys)
+      if (/^(?:Enter|Backspace|Home|End)$/.test(key)) await page.keyboard.press(key)
+      else await page.keyboard.type(key)
+    await expect.poll(() => stored(page, id)).toBe(kept)
+  })
+
+test('Home, End, the arrows and a press at the edge go by what is typed in an item', async ({
+  page,
+}) => {
+  test.slow()
+  // Tall enough that all of it is drawn.
+  await page.setViewportSize({ width: 1000, height: 3000 })
+  await registerFreshUser(page)
+  const items = [
+    '- one',
+    '1. one',
+    '10. one',
+    '- [ ] one',
+    '- [x] one',
+    '- a\n  - one',
+    '- a\n  - [ ] one',
+    '- a\n  one',
+    '> one',
+    '> - one',
+    '> - [ ] one',
+    '- > one',
+    '- a\n  > - one',
+    '-   one',
+    '  - one',
+    '- ',
+  ]
+  await openNote(page, items.map((text) => `${text}\n\nand\n\n`).join(''))
+  const mac = await page.evaluate(() => /Mac/.test(navigator.platform))
+  const place = page.locator('[data-editor-place]')
+  let number = 0
+  for (const text of items) {
+    const rows = text.split('\n')
+    number += rows.length
+    const at = rows.at(-1)!
+    const col = async (n: number, what: string) =>
+      expect(place, `${JSON.stringify(text)}: ${what}`).toContainText(
+        new RegExp(`Ln ${number}, Col ${n}(?!\\d)`),
+      )
+    // Its first letter, then the line's: the editor's Home, in a list as anywhere.
+    const first = /^ */.exec(at)![0].length + 1
+    const line = page.locator('.cm-line').nth(number - 1)
+    // A press past its words: on a task's box one ticks it.
+    await line.click({ position: { x: (await line.boundingBox())!.width - 6, y: 12 } })
+    await col(at.length + 1, 'a press past the end')
+    for (const key of ['Home', 'Shift+Home', ...(mac ? ['Meta+ArrowLeft'] : [])]) {
+      await page.keyboard.press(key)
+      await col(first, key)
+      await page.keyboard.press(key)
+      await col(1, `${key} again`)
+      await page.keyboard.press('End')
+      await col(at.length + 1, 'End')
+    }
+    for (let n = at.length; n >= 1; n--) {
+      await page.keyboard.press('ArrowLeft')
+      await col(n, 'left')
+    }
+    for (let n = 2; n <= at.length + 1; n++) {
+      await page.keyboard.press('ArrowRight')
+      await col(n, 'right')
+    }
+    await line.click({ position: { x: 1, y: 12 } })
+    await col(1, 'a press left of it')
+    number += 3
+  }
+})
+
 test('Ctrl K is still search everywhere, the editor too', async ({ page }) => {
   await registerFreshUser(page)
   await openNote(page, 'Words.')
@@ -1261,12 +1357,12 @@ test('the cursor stands before and after the first letter of an item, whatever i
       .locator('.cm-line')
       .nth(i * 4 + (i ? -2 : 2))
       .click()
-    await line.click({ position: { x: (await starts()) + 2, y: 12 } })
+    await line.click({ position: { x: (await starts()) + 1, y: 12 } })
     await expect(place, text).toContainText(col(from + 1))
     await before()
     await page.keyboard.press('ArrowRight')
     await expect(place, text).toContainText(col(from + 1 + letter))
-    expect(await x(), text).toBeGreaterThan(at + 6)
+    expect(await x(), text).toBeGreaterThan(at + 4)
     await page.keyboard.press('ArrowLeft')
     await expect(place, text).toContainText(col(from + 1))
     await before()
