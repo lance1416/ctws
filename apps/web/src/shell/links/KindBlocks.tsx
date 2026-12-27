@@ -1,5 +1,5 @@
 import type { LinkCandidate, ObjectType } from '@ctws/contracts'
-import { useQuery } from '@tanstack/react-query'
+import { useIsMutating, useQuery, type MutationKey } from '@tanstack/react-query'
 import { useContext, useState, type ComponentType, type ReactNode } from 'react'
 import { OneLine } from '../../platform/ui/OneLine'
 import { NameAndFact } from '../../platform/ui/NameAndFact'
@@ -280,7 +280,7 @@ function KindBlock({
                       <RemoveFrom
                         name={t.title}
                         from={removeFromName ?? removeFrom ?? ''}
-                        busy={join.busy}
+                        moving={join.key}
                         onRemove={() => {
                           join.remove(t.id)
                           done()
@@ -538,15 +538,18 @@ function SwipeAction({
 function RemoveFrom({
   name,
   from,
-  busy,
+  moving,
   onRemove,
 }: {
   name: string
   from: string
-  busy: boolean
+  /** What puts things on it and takes them off: one at a time. */
+  moving: MutationKey
   onRemove: () => void
 }) {
   const [asking, setAsking] = useState(false)
+  // Asked for here, not handed in: the inspector keeps this as it was when the thing was opened.
+  const busy = useIsMutating({ mutationKey: moving }) > 0
   return (
     <>
       <button

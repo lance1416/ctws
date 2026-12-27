@@ -8,7 +8,7 @@ import {
   type Repeat,
   type TaskId,
 } from '@ctws/contracts'
-import type { QueryClient, QueryKey } from '@tanstack/react-query'
+import type { MutationKey, QueryClient, QueryKey } from '@tanstack/react-query'
 import type { ComponentType, ReactNode } from 'react'
 import type { RouteObject } from 'react-router-dom'
 import type { KeyTable } from '../platform/keyboard/keyTable'
@@ -238,7 +238,9 @@ export type Join = {
   add: (id: string) => void
   remove: (id: string) => void
   make: (name: string) => void
+  /** An add or a remove is on its way; `key` is its mutation's, to ask again from elsewhere. */
   busy: boolean
+  key: MutationKey
   /** Why the last add or remove did not take. */
   error: string | null
 }

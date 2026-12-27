@@ -17,7 +17,9 @@ export function useProjectPeople(projectId: ProjectId): OwnThings {
   const people = useQuery(peopleQuery())
   const all = people.data ?? []
   const on = all.filter((p) => p.projects.some((project) => project.id === projectId))
+  const key = [...peopleKeys.all, 'on-project', projectId]
   const move = useMutation({
+    mutationKey: key,
     mutationFn: ({ id, onIt }: { id: string; onIt: boolean }) =>
       // Their projects go as a whole list: from what they are once the write before is in.
       inTurn(`projects-of:${id}`, async () => {
@@ -51,6 +53,7 @@ export function useProjectPeople(projectId: ProjectId): OwnThings {
       // Written down in full on their own page, then back to the project.
       make: (name) => navigate(`/${PEOPLE_ID}/new?project=${projectId}`, { state: { name } }),
       busy: move.isPending,
+      key,
       error: move.isError
         ? move.variables.onIt
           ? 'Couldn’t put them on the project. Try again.'

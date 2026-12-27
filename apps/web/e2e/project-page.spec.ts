@@ -558,3 +558,50 @@ test('a person’s row says where their role is now, the old organisation only w
   await page.goto(`/projects/${pid}?inspect=meeting:${meetingId}`)
   await said(page.getByLabel('Inspector'))
 })
+
+for (const [where, width] of [
+  ['desk', 1440],
+  ['phone', 390],
+] as const)
+  test(`a person opened while another is being removed can be removed too, on a ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'Job hunt')
+    for (const [givenName, familyName] of [
+      ['Mira', 'Chen'],
+      ['Priya', 'Nair'],
+    ])
+      await apiPost(page, '/people', { givenName, familyName, projectIds: [pid] })
+    await page.goto(`/projects/${pid}`)
+
+    // The first removal waits on the server while the next person is opened.
+    let release = () => {}
+    const held = new Promise<void>((done) => (release = done))
+    const sent: string[] = []
+    await page.route('**/api/v1/people/*', async (route) => {
+      if (route.request().method() === 'PATCH') {
+        sent.push(route.request().url())
+        await held
+      }
+      await route.fallback()
+    })
+    const people = page.getByRole('region', { name: 'People' })
+    await people.getByRole('button', { name: 'Remove Mira Chen from project' }).press('Enter')
+    await expect.poll(() => sent.length).toBe(1)
+    await people.getByText('Priya Nair').click()
+    const inspector = page.getByRole('complementary', { name: 'Inspector' })
+    await inspector.getByRole('button', { name: 'Remove from Job hunt' }).click()
+    const confirm = page
+      .getByRole('alertdialog', { name: 'Remove Priya Nair from Job hunt' })
+      .getByRole('button', { name: 'Remove from Job hunt' })
+    await expect(confirm).toBeDisabled()
+    release()
+    await expect(confirm).toBeEnabled()
+
+    // Pressed twice, it is one removal.
+    await confirm.dblclick()
+    await expect(people.locator('[data-linked]')).toHaveCount(0)
+    expect(sent).toHaveLength(2)
+  })
