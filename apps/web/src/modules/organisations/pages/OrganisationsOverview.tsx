@@ -50,7 +50,8 @@ export function OrganisationsOverview() {
   ]
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-3">
+      {/* On the narrowest phone the button does not fit beside the title: it goes under it. */}
+      <div className="flex flex-wrap items-center gap-3">
         <div className="flex-1">
           <PageHead>Organisations</PageHead>
         </div>

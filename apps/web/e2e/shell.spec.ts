@@ -341,6 +341,56 @@ test('at 320px what capture says stays on the screen, however long the name', as
   expect(box.x + box.width).toBeLessThanOrEqual(320)
 })
 
+test('an overview’s head stays on the screen, its button under the title where it lacks the room', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  await makeProject(page, 'P')
+  // With nothing in it, an overview shows no head.
+  await apiPost(page, '/people', { givenName: 'Lena' })
+  await apiPost(page, '/organisations', { name: 'Harbour & Lane LLP' })
+  await apiPost(page, '/reading', { kind: 'book', title: 'Dune' })
+  await apiPost(page, '/meetings', {
+    title: 'Planning',
+    startsLocal: '2026-10-22T10:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 60,
+  })
+  for (const [path, title, action] of [
+    ['/projects', 'Projects', 'New project'],
+    ['/people', 'People', 'New person'],
+    ['/organisations', 'Organisations', 'New organisation'],
+    ['/meetings', 'Meetings', 'New meeting'],
+    ['/reading', 'Reading', 'Add reading'],
+  ] as const) {
+    await page.goto(path)
+    const main = page.getByRole('main')
+    const head = main.getByRole('heading', { level: 1, name: title })
+    const button = main
+      .getByRole('button', { name: action })
+      .or(main.getByRole('link', { name: action }))
+    for (const width of [320, 360, 375, 390]) {
+      await page.setViewportSize({ width, height: 640 })
+      await expect(head, path).toBeVisible()
+      const at = `${path} at ${width}`
+      const box = (await button.boundingBox())!
+      expect.soft(box.x + box.width, `${at}: its right edge`).toBeLessThanOrEqual(width - 16)
+      const lines = await button.evaluate((el) => {
+        const words = document.createRange()
+        words.selectNodeContents(el.lastChild!)
+        return words.getClientRects().length
+      })
+      expect.soft(lines, `${at}: lines of its label`).toBe(1)
+      const name = (await head.boundingBox())!
+      if (width === 390) expect.soft(box.y, `${at}: beside`).toBeLessThan(name.y + name.height)
+      if (width === 320 && title === 'Organisations') {
+        expect.soft(box.y, `${at}: under`).toBeGreaterThanOrEqual(name.y + name.height)
+        expect.soft(box.x, `${at}: at the left`).toBe(name.x)
+      }
+    }
+  }
+})
+
 test('the frame stays put as a long page scrolls: only the main area moves', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 700 })
   await registerFreshUser(page, '/')
