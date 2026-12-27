@@ -68,6 +68,52 @@ describe('the last contact with each organisation', () => {
     ])
   })
 
+  it('counts the whole of the month a role began in, and not the one before', async () => {
+    const { ctx, harbour, james } = await setup(cleanups)
+    await roles(ctx, james, [
+      { organisationId: harbour.id, title: 'Partner', from: '2025-06', to: null },
+    ])
+    await say(ctx, { parties: [person(james, 'to')], occurredAt: '2025-05-31T10:00:00Z' })
+    expect(await contacts(ctx)).toEqual([])
+    const first = await say(ctx, {
+      parties: [person(james, 'to')],
+      occurredAt: '2025-06-01T10:00:00Z',
+    })
+    expect(
+      (await contacts(ctx)).map((c) => [c.organisationId, c.lastContact.communicationId]),
+    ).toEqual([[harbour.id, first.id]])
+  })
+
+  it('counts a call, where nobody has a role in the message', async () => {
+    const { ctx, harbour, sarah } = await setup(cleanups)
+    const morrow = await createOrganisation(ctx, { name: 'Morrow Legal' })
+    const named = await say(ctx, {
+      channel: 'call',
+      parties: [organisation(morrow.id)],
+      occurredAt: at(18),
+    })
+    const withSarah = await say(ctx, {
+      channel: 'call',
+      parties: [person(sarah)],
+      occurredAt: at(19),
+    })
+    expect([...named.parties, ...withSarah.parties].map((p) => p.role)).toEqual([null, null])
+
+    const last = new Map(
+      (await contacts(ctx)).map((c) => [c.organisationId, c.lastContact.communicationId]),
+    )
+    expect(last.get(morrow.id)).toBe(named.id)
+    expect(last.get(harbour.id)).toBe(withSarah.id)
+  })
+
+  it('is the later written down of two at the same time', async () => {
+    const { ctx, harbour } = await setup(cleanups)
+    const said = { parties: [organisation(harbour.id, 'to')], occurredAt: at(20) }
+    const ids = [(await say(ctx, said)).id, (await say(ctx, said)).id]
+    const found = await contacts(ctx)
+    expect(found.map((c) => c.lastContact.communicationId)).toEqual([ids.sort().at(-1)])
+  })
+
   it('leaves out who was only in Bcc', async () => {
     const { ctx, harbour, sarah } = await setup(cleanups)
     const morrow = await createOrganisation(ctx, { name: 'Morrow Legal' })

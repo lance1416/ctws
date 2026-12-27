@@ -137,6 +137,44 @@ test('who is there now is counted without any contact, each person once', async 
   await expect(row).not.toContainText(/Sent|Received/)
 })
 
+test('a message logged and a role ended show on the overview without a reload', async ({
+  page,
+}) => {
+  await harbour(page)
+  await page.goto('/organisations')
+  const row = (name: string) => listed(page).filter({ hasText: name })
+  await expect(row('Harbour & Lane LLP')).toContainText('2 people')
+  await expect(touchChip(page)).toHaveText(/30 days\s*1$/)
+  await expect(row('Morrow Legal')).not.toContainText('Sent')
+
+  // The form opens beside the overview, which stays.
+  await page.keyboard.press('n')
+  await page.keyboard.press('x')
+  const form = page.getByRole('dialog', { name: 'Log a message' })
+  await form.getByRole('combobox', { name: 'To' }).fill('morrow')
+  await form.getByRole('option', { name: 'Morrow Legal' }).click()
+  await form.getByRole('textbox', { name: 'Subject' }).fill('Fees')
+  await form.getByRole('button', { name: /^Log message/ }).click()
+  await expect(form).toHaveCount(0)
+  await expect(row('Morrow Legal')).toContainText('Sent')
+  await expect(touchChip(page)).toHaveText(/30 days\s*2$/)
+
+  await row('Harbour & Lane LLP').getByRole('link', { name: 'Harbour & Lane LLP' }).click()
+  await page
+    .getByRole('region', { name: 'People' })
+    .getByRole('link', { name: /James Okoro/ })
+    .click()
+  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click()
+  await page.getByRole('button', { name: 'Role 1 to: now. Set an end' }).click()
+  await page.getByRole('button', { name: /^Save/ }).click()
+  await expect(page).toHaveURL(/\/people\/[^/]+$/)
+  await page
+    .getByRole('navigation', { name: 'Modules' })
+    .getByRole('link', { name: 'Organisations' })
+    .click()
+  await expect(row('Harbour & Lane LLP')).toContainText('1 person')
+})
+
 test('a project and its stage show without any contact', async ({ page }) => {
   const { lawyer } = await harbour(page)
   const quiet = await apiPost(page, '/organisations', { name: 'Quiet Partners' })
