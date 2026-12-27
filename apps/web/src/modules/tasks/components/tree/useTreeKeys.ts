@@ -74,7 +74,8 @@ export function useTreeKeys({
       last: () => focusRow(rows.at(-1)),
       expand: () => {
         if (row.hasChildren && row.collapsed) toggle(row.id)
-        else if (row.hasChildren) focusRow(rows[index + 1])
+        // Its children may all be finished and folded away: the row after is not one of them.
+        else if (rows[index + 1]?.parentId === row.id) focusRow(rows[index + 1])
       },
       collapse: () => {
         if (row.hasChildren && !row.collapsed) toggle(row.id)

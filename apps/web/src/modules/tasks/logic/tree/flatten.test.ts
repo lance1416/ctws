@@ -185,4 +185,20 @@ describe('flatten', () => {
     expect(bRow).toMatchObject({ depth: 1, parentId: null })
     expect(cRow).toMatchObject({ depth: 1, parentId: null })
   })
+
+  it('reads a parent and its height from the whole list, whatever is left out', () => {
+    const whole = [
+      node('root', null, 'a'),
+      node('child', 'root', 'a'),
+      node('grandchild', 'child', 'a'),
+      node('leaf', null, 'b'),
+    ]
+    const some = whole.filter((n) => n.id === 'root' || n.id === 'leaf')
+    expect(
+      flatten(some, new Set(), whole).map((r) => [r.id, r.hasChildren, r.subtreeHeight]),
+    ).toEqual([
+      ['root', true, 3],
+      ['leaf', false, 1],
+    ])
+  })
 })

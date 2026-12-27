@@ -16,8 +16,9 @@ export type FlatRow<Id extends string = TaskId> = {
   parentId: Id | null
   /** A root task is depth 1, matching the API's depth accounting. */
   depth: number
-  /** A leaf is 1. Counts the whole subtree, including descendants hidden by a collapse. */
+  /** A leaf is 1. Counts the whole subtree, including descendants folded away. */
   subtreeHeight: number
+  /** Whether it has any, on screen or not. */
   hasChildren: boolean
   collapsed: boolean
 }
@@ -29,9 +30,14 @@ export function blockLength(rows: readonly FlatRow<string>[], index: number): nu
   return end - index
 }
 
+/**
+ * `whole` is the list `nodes` was picked from, when some of it is left out (finished rows): what a
+ * row has under it is read there, so a parent with every child left out is still a parent.
+ */
 export function flatten<Id extends string>(
   nodes: readonly TaskNode<Id>[],
   collapsed: ReadonlySet<Id>,
+  whole: readonly TaskNode<Id>[] = nodes,
 ): FlatRow<Id>[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   // A node whose parent is absent from this list becomes a root: the parent may have been
@@ -52,14 +58,21 @@ export function flatten<Id extends string>(
     list.sort(byRank)
   }
 
+  const under = new Map<Id, Id[]>()
+  for (const { id, parentId } of whole) {
+    if (parentId === null) continue
+    const ids = under.get(parentId)
+    if (ids) ids.push(id)
+    else under.set(parentId, [id])
+  }
+
   const heights = new Map<Id, number>()
   const heightOf = (id: Id, seen: Set<Id>): number => {
     const cached = heights.get(id)
     if (cached !== undefined) return cached
     if (seen.has(id)) return 1
     seen.add(id)
-    const kids = children.get(id) ?? []
-    const h = kids.length === 0 ? 1 : 1 + Math.max(...kids.map((k) => heightOf(k.id, seen)))
+    const h = 1 + Math.max(0, ...(under.get(id) ?? []).map((k) => heightOf(k, seen)))
     seen.delete(id)
     heights.set(id, h)
     return h
@@ -75,14 +88,13 @@ export function flatten<Id extends string>(
   }
 
   const pushRow = (n: TaskNode<Id>, depth: number, parentId: Id | null) => {
-    const kids = children.get(n.id) ?? []
     const isCollapsed = collapsed.has(n.id)
     rows.push({
       id: n.id,
       parentId,
       depth,
       subtreeHeight: heightOf(n.id, new Set()),
-      hasChildren: kids.length > 0,
+      hasChildren: under.has(n.id),
       collapsed: isCollapsed,
     })
     visited.add(n.id)

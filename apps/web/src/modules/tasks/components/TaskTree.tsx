@@ -90,13 +90,13 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
   const folds = useCollapsed(projectId)
   const shown = useTreeVisibility(projectId, all)
   const rows = useMemo(
-    () => flatten(shown.visible, folds.collapsed),
-    [shown.visible, folds.collapsed],
+    () => flatten(shown.visible, folds.collapsed, all),
+    [shown.visible, folds.collapsed, all],
   )
   /** The rows as the cache holds them now, a move ahead of the screen while it is drawn. */
   const rowsNow = () => {
     const now = qc.getQueryData(projectTasksQuery(projectId).queryKey)
-    return now ? flatten(shown.visibleOf(now.tasks), folds.collapsed) : rows
+    return now ? flatten(shown.visibleOf(now.tasks), folds.collapsed, now.tasks) : rows
   }
 
   // The tree's single tab stop follows focus; if that row has gone, the first row takes it.

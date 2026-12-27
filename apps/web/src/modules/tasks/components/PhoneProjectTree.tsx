@@ -55,7 +55,7 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
   const byId = new Map(all.map((t) => [t.id, t]))
   const counts = leafCounts(all)
   const stages = new Map((tasks.data?.stages ?? []).map((s) => [s.id, s]))
-  const rows = flatten(shown.visible, new Set<TaskId>())
+  const rows = flatten(shown.visible, new Set<TaskId>(), all)
   // Each group's "3 done" after the last row it would show among, as on the desk: at the end of its
   // parent's block, the project's own at the end of the list.
   const doneAfter = new Map<number, { group: DoneGroup; depth: number }[]>()

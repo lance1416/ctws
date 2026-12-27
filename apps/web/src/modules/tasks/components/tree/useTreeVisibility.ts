@@ -30,8 +30,15 @@ function visibleTasks(
       at = at.parentId === null ? undefined : index.get(at.parentId)
     }
   }
-  // A closed row shows when its group is open and its parent shows, or when it was finished
-  // right here. Memoised, and a cycle the server should never send reads as hidden.
+  // The rows finished right here, and the parents above them, which one may have finished too.
+  const held = new Set<string>()
+  for (const id of kept)
+    for (let at = index.get(id as TaskId); at && !held.has(at.id);) {
+      held.add(at.id)
+      at = at.parentId === null ? undefined : index.get(at.parentId)
+    }
+  // A closed row shows when its group is open and its parent shows, or when it is held. Memoised,
+  // and a cycle the server should never send reads as hidden.
   const seen = new Map<string, boolean>()
   const shows = (t: TaskResponse): boolean => {
     const known = seen.get(t.id)
@@ -40,7 +47,7 @@ function visibleTasks(
     const parent = t.parentId === null ? undefined : index.get(t.parentId)
     const result =
       live.has(t.id) ||
-      kept.has(t.id) ||
+      held.has(t.id) ||
       (open.has(groupOf(t)) && (parent === undefined || shows(parent)))
     seen.set(t.id, result)
     return result
@@ -64,9 +71,9 @@ function visibleTasks(
 /**
  * A finished row folds away under its parent, which says "12 done" and opens them on a press,
  * remembered per project; the project's own finished rows fold the same way at the end. A finished
- * parent with unfinished children stays, and so does a row finished right here, for this mount,
- * greyed where it was so a second `x` can undo it. A group holding such a row reads as open: its
- * "Hide done" folds every closed row in it away, the ones just finished too.
+ * parent with unfinished children stays, and so does a row finished right here, under its parent,
+ * for this mount, greyed where it was so a second `x` can undo it. A group holding such a row reads
+ * as open: its "Hide done" folds every closed row in it away, the ones just finished too.
  */
 export function useTreeVisibility(projectId: ProjectId, all: readonly TaskResponse[]) {
   const [open, setOpen] = useState<ReadonlySet<DoneGroup>>(() => loadShownDone(projectId))

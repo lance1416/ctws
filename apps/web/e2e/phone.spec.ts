@@ -451,6 +451,26 @@ test('a project on a phone: its tree alone, a row 44 and over, tags under its na
   await expect(page.getByRole('dialog', { name: /Stages in Job hunt/ })).toBeVisible()
 })
 
+test('on a phone a finished parent says how many it holds, and opens them', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Moving')
+  const parent = await makeTask(page, pid, 'Pack the kitchen')
+  await makeTask(page, pid, 'Wrap the glasses', { status: 'done' }, parent)
+  await page.goto(`/projects/${pid}`)
+  const rows = page.locator('[data-phone-tree-row]')
+  await page.locator('[data-done-group="top"]').getByRole('button', { name: '1 done' }).click()
+  await expect(rows.filter({ hasText: 'Pack the kitchen' })).toContainText('1/1')
+  await page
+    .locator(`[data-done-group="${parent}"]`)
+    .getByRole('button', { name: '1 done' })
+    .click()
+  await page.getByRole('button', { name: 'Not done “Wrap the glasses”' }).click()
+  await expect
+    .poll(async () => (await serverTasks(page, pid)).map((t) => t.status))
+    .toEqual(['todo', 'todo'])
+  await expect(rows.filter({ hasText: 'Pack the kitchen' })).toContainText('0/1')
+})
+
 test('a person on a project: Remove is a swipe away, and in their sheet, asked first', async ({
   page,
 }) => {
