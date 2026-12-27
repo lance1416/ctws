@@ -16,3 +16,19 @@ export function fileLetter(name: string): string {
   const first = name.trim().charAt(0).toLocaleUpperCase('en')
   return /^[A-Z]$/.test(first) ? first : '#'
 }
+
+/** As the sidebar files them: by letter, A to Z, those under # last; by name within a letter. */
+export function byFile(a: { name: string }, b: { name: string }): number {
+  const [x, y] = [fileLetter(a.name), fileLetter(b.name)]
+  if (x !== y) return x === '#' ? 1 : y === '#' ? -1 : x < y ? -1 : 1
+  return a.name.localeCompare(b.name, 'en')
+}
+
+/** Several of a type inside a sentence: "law firms", "NGOs", every kind's word when none is picked. */
+export function typeInSentence(type: string | null): string {
+  if (type === null) return 'organisations'
+  if (type === OTHER) return 'other organisations'
+  // An acronym keeps its capitals.
+  const word = /^\p{Lu}\p{Lu}/u.test(type) ? type : type.charAt(0).toLowerCase() + type.slice(1)
+  return pluralType(word)
+}

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiPost, makeProject, makeTask, registerFreshUser } from './helpers'
 
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Organisations' })
@@ -53,35 +53,150 @@ async function harbour(page: Page) {
   return { firm, sarah, lawyer }
 }
 
-test('the overview counts each type, and a type narrows the table and the list', async ({
+const listed = (page: Page) => page.getByRole('main').locator('[data-organisation]')
+const touchChip = (page: Page) =>
+  page.getByRole('main').getByRole('button', { name: /^In touch, last 30 days/ })
+const block = (page: Page) => page.getByRole('main').getByRole('region', { name: 'Organisations' })
+
+test('the overview lists every organisation, A to Z as the sidebar has them', async ({ page }) => {
+  await harbour(page)
+  for (const name of ['腾讯', 'acorn', '3M', '阿里巴巴', 'Zed'])
+    await apiPost(page, '/organisations', { name })
+  await page.goto('/organisations')
+  await expect(block(page).locator('[data-count]')).toHaveText('9')
+  await expect(listed(page)).toHaveCount(9)
+  const named = listed(page).locator('a[href^="/organisations/"] span[title]')
+  expect((await named.allInnerTexts()).slice(0, 7)).toEqual([
+    'acorn',
+    'Harbour & Lane LLP',
+    'Morrow Legal',
+    'Somewhere',
+    'Stripe',
+    'Zed',
+    '3M',
+  ])
+  const ids = (at: Locator, name: string) =>
+    at.evaluateAll((all, name) => all.map((el) => el.getAttribute(name)), name)
+  expect(await ids(listed(page), 'data-organisation')).toEqual(
+    await ids(sidebar(page).locator('[data-organisation-row]'), 'data-organisation-row'),
+  )
+
+  // Sarah works there now: the message to her is an exchange with the firm.
+  const firm = listed(page).filter({ hasText: 'Harbour & Lane LLP' })
+  await expect(firm).toContainText('Find a lawyer')
+  await expect(firm).toContainText('Shortlisted')
+  await expect(firm).toContainText('Today')
+  await expect(firm).toContainText('1 person')
+  // No contact in the last 30 days: nothing said of one.
+  await expect(listed(page).filter({ hasText: 'Morrow Legal' })).not.toContainText(
+    /Today|Sent|Received|person|people/,
+  )
+})
+
+test('a project and its stage show without any contact', async ({ page }) => {
+  const { lawyer } = await harbour(page)
+  const quiet = await apiPost(page, '/organisations', { name: 'Quiet Partners' })
+  const node = await makeTask(page, lawyer, 'Quiet Partners')
+  await apiPost(page, '/relations', {
+    from: { type: 'task', id: node },
+    to: { type: 'organisation', id: quiet.id },
+  })
+  await page.goto('/organisations')
+  await expect(listed(page).filter({ hasText: 'Quiet Partners' })).toContainText('Find a lawyer')
+})
+
+test('a type and being in touch narrow the list together, and the address keeps both', async ({
   page,
 }) => {
   await harbour(page)
   await page.goto('/organisations')
   const types = page.getByRole('main').getByRole('group', { name: 'Type' })
-  await expect(types.getByRole('link', { name: 'All 4' })).toBeVisible()
-  await expect(types.getByRole('link', { name: 'Law firms 2' })).toBeVisible()
-  await expect(types.getByRole('link', { name: 'Companies 1' })).toBeVisible()
-  await expect(types.getByRole('link', { name: 'Other 1' })).toBeVisible()
+  const type = (name: string) => types.getByRole('link', { name, exact: true })
+  await expect(type('All 4')).toBeVisible()
+  await expect(type('Companies 1')).toBeVisible()
+  await expect(type('Other 1')).toBeVisible()
+  const chip = touchChip(page)
+  await expect(chip).toHaveAttribute('aria-pressed', 'false')
+  await expect(chip).toHaveText(/30 days\s*1$/)
 
-  // Sarah works there now: the message to her is an exchange with the firm.
-  const inTouch = page.getByRole('region', { name: 'In touch, last 30 days' })
-  const row = inTouch.locator('[data-in-touch]').filter({ hasText: 'Harbour & Lane LLP' })
-  await expect(row).toContainText('Find a lawyer')
-  await expect(row).toContainText('Shortlisted')
-  await expect(row).toContainText('Today')
-  await expect(row).toContainText('1 person')
-
-  await types.getByRole('link', { name: 'Companies 1' }).click()
-  await expect(page).toHaveURL(/\/organisations\?type=Company$/)
-  await expect(inTouch).toContainText('None')
-  await expect(sidebar(page).getByRole('link', { name: 'Stripe' })).toBeVisible()
-  await expect(sidebar(page).getByRole('link', { name: 'Morrow Legal' })).toHaveCount(0)
-
-  await types.getByRole('link', { name: 'Law firms 2' }).click()
-  await expect(row).toBeVisible()
+  await type('Law firms 2').click()
+  await expect(page).toHaveURL(/\/organisations\?type=Law%20firm$/)
+  await expect(listed(page)).toHaveCount(2)
   await expect(sidebar(page).getByRole('link', { name: 'Morrow Legal' })).toBeVisible()
   await expect(sidebar(page).getByRole('link', { name: 'Stripe' })).toHaveCount(0)
+
+  await chip.click()
+  await expect(page).toHaveURL(/\?type=Law%20firm&touch=30$/)
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  await expect(block(page).locator('[data-count]')).toHaveText('1')
+  await expect(listed(page)).toHaveCount(1)
+  await expect(listed(page)).toContainText('Harbour & Lane LLP')
+  // The sidebar follows the type alone.
+  await expect(sidebar(page).getByRole('link', { name: 'Morrow Legal' })).toBeVisible()
+  // Each type counts what pressing it would show now, one with nothing too.
+  await expect(type('All 1')).toBeVisible()
+  await expect(type('Law firms 1')).toHaveAttribute('aria-current', 'true')
+  await expect(type('Other 0')).toBeVisible()
+  await page.reload()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  await expect(listed(page)).toHaveCount(1)
+
+  await type('Companies 0').click()
+  await expect(page).toHaveURL(/\?type=Company&touch=30$/)
+  await expect(chip).toHaveText(/30 days\s*0$/)
+  await expect(block(page)).toContainText('No companies in touch in the last 30 days.')
+  await type('All 1').click()
+  await expect(page).toHaveURL(/\/organisations\?touch=30$/)
+  await expect(listed(page)).toHaveCount(1)
+
+  await page.goBack()
+  await expect(block(page)).toContainText('No companies in touch in the last 30 days.')
+  await block(page).getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page).toHaveURL(/\/organisations$/)
+  await expect(listed(page)).toHaveCount(4)
+  await chip.click()
+  await expect(listed(page)).toHaveCount(1)
+  await chip.click()
+  await expect(page).toHaveURL(/\/organisations$/)
+  await expect(listed(page)).toHaveCount(4)
+})
+
+test('beside an open panel the columns stand clear of each other', async ({ page }) => {
+  const { sarah } = await harbour(page)
+  await page.setViewportSize({ width: 1300, height: 800 })
+  await page.goto(`/organisations?inspect=person:${sarah.id as string}`)
+  const firm = listed(page).filter({ hasText: 'Harbour & Lane LLP' })
+  await expect(firm.getByText('Today')).toBeVisible()
+  await expect(firm.getByText('Shortlisted')).toBeHidden()
+  const project = (await firm.getByRole('link', { name: 'Find a lawyer' }).boundingBox())!
+  const day = (await firm.getByText('Today').boundingBox())!
+  expect(project.x + project.width).toBeLessThan(day.x)
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await expect(firm.getByText('Shortlisted')).toBeVisible()
+  const stage = (await firm.getByText('Shortlisted').boundingBox())!
+  const wide = (await firm.getByRole('link', { name: 'Find a lawyer' }).boundingBox())!
+  expect(wide.x + wide.width).toBeLessThan(stage.x)
+})
+
+test('without the last contacts the list still shows, and says what it lacks', async ({ page }) => {
+  await harbour(page)
+  let fails = true
+  await page.route('**/api/v1/communication?view=overview', (r) =>
+    fails ? r.fulfill({ status: 500, json: {} }) : r.fallback(),
+  )
+  await page.goto('/organisations')
+  await expect(listed(page)).toHaveCount(4)
+  await expect(block(page).getByRole('alert')).toContainText('Couldn’t load the last contacts.')
+  await expect(touchChip(page)).toHaveText(/30 days$/)
+  // Pressed, it cannot say who was: not that nobody was.
+  await touchChip(page).click()
+  await expect(touchChip(page)).toHaveAttribute('aria-pressed', 'true')
+  await expect(block(page).getByRole('alert')).toBeVisible()
+  await expect(block(page)).not.toContainText('No organisations')
+  fails = false
+  await block(page).getByRole('button', { name: 'Try again' }).click()
+  await expect(listed(page)).toHaveCount(1)
+  await expect(touchChip(page)).toHaveText(/30 days\s*1$/)
 })
 
 test('an organisation’s page says what it is, who is there and where it stands', async ({

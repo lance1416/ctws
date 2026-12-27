@@ -1,12 +1,13 @@
-import type { OrganisationInTouch } from '@ctws/contracts'
+import type { OrganisationInTouch, OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useContext, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useContext } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { shortDay, ymd } from '../../../platform/time/dates'
-import { Block, BlockFailed } from '../../../platform/ui/Block'
+import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
-import { NewIcon, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
+import { InTouchIcon, NewIcon, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
 import { PageHead } from '../../../platform/ui/PageHead'
+import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
 import { ModuleEmpty } from '../../../shell/layout'
@@ -15,22 +16,37 @@ import { inTouchQuery, organisationsQuery, overviewQuery } from '../api'
 import { ofType } from '../components/OrganisationsSidebar'
 import { OrganisationMark } from '../components/OrganisationMark'
 import { ProjectNamed, StageOf } from '../components/Standing'
-import { OTHER, pluralType } from '../logic/types'
+import { byFile, OTHER, pluralType, typeInSentence } from '../logic/types'
 
-/** The table shows this many before "All N". */
-const SHOWN = 5
+const typeName = (type: string) => (type === OTHER ? OTHER : pluralType(type))
+
+/** The overview's address, narrowed: `?type=` as the sidebar has it, `?touch=30` to those in touch. */
+function overviewHref(type: string | null, touched: boolean): string {
+  const parts = [type !== null && `type=${encodeURIComponent(type)}`, touched && 'touch=30']
+  const query = parts.filter(Boolean).join('&')
+  return query ? `/organisations?${query}` : '/organisations'
+}
 
 /**
- * The organisations overview: which kinds there are, and who you were in
- * touch with in the last 30 days, where each stands in its project.
+ * The organisations overview: every one, A to Z, where it stands in its project and when you were
+ * last in touch. A type narrows it, and so does being in touch in the last 30 days.
  */
 export function OrganisationsOverview() {
   const organisations = useQuery(organisationsQuery())
   const overview = useQuery(overviewQuery())
+  const inTouch = useQuery(inTouchQuery())
+  const navigate = useNavigate()
   const openNew = useContext(NewContext)
   const creator = useRegistry().creates.find((c) => c.kind === 'organisation')
   const [params] = useSearchParams()
   const type = params.get('type')
+  const touched = params.get('touch') === '30'
+  const contacts =
+    inTouch.data && new Map(inTouch.data.rows.map((r) => [r.organisationId as string, r]))
+  /** How many of a type were in touch, once it can be said. */
+  const touchedOf = (type: string | null) =>
+    contacts && organisations.data?.filter((o) => ofType(o, type) && contacts.has(o.id)).length
+  const touchedCount = touchedOf(type)
   if (organisations.isSuccess && organisations.data.length === 0)
     return <ModuleEmpty kind="organisation" />
   const types = [
@@ -54,24 +70,51 @@ export function OrganisationsOverview() {
           </button>
         )}
       </div>
-      {overview.data && (
-        <div role="group" aria-label="Type" className="flex flex-wrap gap-1.5">
-          <Chip to="/organisations" on={type === null} count={overview.data.total}>
-            All
-          </Chip>
-          {types.map((t) => (
+      {/* A type is one of several, being in touch a filter over any of them: it stands apart. Each
+          says how many rows pressing it would give, the other filter left as it is. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {overview.data && (
+          <div role="group" aria-label="Type" className="flex flex-wrap gap-1.5">
             <Chip
-              key={t.type}
-              to={`/organisations?type=${encodeURIComponent(t.type)}`}
-              on={type === t.type}
-              count={t.count}
+              to={overviewHref(null, touched)}
+              on={type === null}
+              count={touched ? touchedOf(null) : overview.data.total}
             >
-              {t.type === OTHER ? OTHER : pluralType(t.type)}
+              All
             </Chip>
-          ))}
-        </div>
-      )}
-      <InTouch type={type} />
+            {types.map((t) => (
+              <Chip
+                key={t.type}
+                to={overviewHref(t.type, touched)}
+                on={type === t.type}
+                count={touched ? touchedOf(t.type) : t.count}
+              >
+                {typeName(t.type)}
+              </Chip>
+            ))}
+          </div>
+        )}
+        <button
+          type="button"
+          aria-pressed={touched}
+          onClick={() => void navigate(overviewHref(type, !touched))}
+          className={`inline-flex h-6 items-center gap-1.5 rounded-control border border-line-strong px-2 text-meta font-medium whitespace-nowrap max-lg:tap ${
+            touched ? 'bg-panel text-ink' : 'border-dashed text-muted hover:bg-hover hover:text-ink'
+          }`}
+        >
+          <InTouchIcon size={12} aria-hidden="true" />
+          In touch, last 30 days
+          {touchedCount !== undefined && (
+            <span className="font-normal text-muted tabular-nums">{touchedCount}</span>
+          )}
+        </button>
+      </div>
+      <List
+        type={type}
+        touched={touched}
+        contacts={contacts}
+        onClear={() => void navigate(overviewHref(null, false))}
+      />
     </div>
   )
 }
@@ -84,7 +127,7 @@ function Chip({
 }: {
   to: string
   on: boolean
-  count: number
+  count: number | undefined
   children: string
 }) {
   return (
@@ -96,96 +139,151 @@ function Chip({
       }`}
     >
       {children}
-      <span className="font-normal text-muted tabular-nums">{count}</span>
+      {count !== undefined && <span className="font-normal text-muted tabular-nums">{count}</span>}
     </Link>
   )
 }
 
-/** "In touch, last 30 days": one row an organisation, five before "All N". */
-function InTouch({ type }: { type: string | null }) {
-  const inTouch = useQuery(inTouchQuery())
+/**
+ * The table's columns; on a phone a card's two. With a pane open beside the page the table has less
+ * room, and gives up the stage.
+ */
+const COLS =
+  'grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_7rem_6rem] max-lg:grid-cols-[minmax(0,1fr)_auto] lg:@max-[660px]/table:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_7rem_6rem]'
+const STAGE = 'lg:@max-[660px]/table:hidden'
+
+/** The organisations, A to Z: every one, or those in touch lately, of the type picked. */
+function List({
+  type,
+  touched,
+  contacts,
+  onClear,
+}: {
+  type: string | null
+  /** Only those in touch in the last 30 days. */
+  touched: boolean
+  contacts: ReadonlyMap<string, OrganisationInTouch> | undefined
+  onClear: () => void
+}) {
   const organisations = useQuery(organisationsQuery())
-  const [all, setAll] = useState(false)
-  const byId = new Map((organisations.data ?? []).map((o) => [o.id as string, o]))
-  const rows = (inTouch.data?.rows ?? []).filter((r) => {
-    const o = byId.get(r.organisationId)
-    return o !== undefined && ofType(o, type)
-  })
-  const shown = all ? rows : rows.slice(0, SHOWN)
+  const inTouch = useQuery(inTouchQuery())
+  const rows = (organisations.data ?? [])
+    .filter((o) => ofType(o, type) && (!touched || contacts?.has(o.id)))
+    .sort(byFile)
+  const loaded = organisations.data !== undefined && (!touched || contacts !== undefined)
   return (
     <Block
+      className="@container/table"
       kind="organisation"
-      title="In touch, last 30 days"
-      count={rows.length}
-      empty={inTouch.isSuccess && rows.length === 0 ? 'None' : null}
+      title="Organisations"
+      count={loaded ? rows.length : undefined}
     >
-      {inTouch.isError ? (
-        <BlockFailed what="organisations in touch" onRetry={() => void inTouch.refetch()} />
+      {organisations.isLoadingError ? (
+        <BlockFailed what="organisations" onRetry={() => void organisations.refetch()} />
       ) : (
-        <ul className="flex flex-col py-1.5">
-          {shown.map((r) => (
-            <InTouchRow key={r.organisationId} row={r} />
-          ))}
-        </ul>
-      )}
-      {rows.length > shown.length && (
-        <button
-          type="button"
-          onClick={() => setAll(true)}
-          className="flex h-9 max-lg:h-11 w-full items-center border-t border-line px-3 text-ui text-muted hover:bg-hover hover:text-ink"
-        >
-          All {rows.length}
-        </button>
+        <>
+          {/* Without it no row can say when: the list shows, and says what it lacks. */}
+          {inTouch.isLoadingError && (
+            <BlockFailed what="last contacts" onRetry={() => void inTouch.refetch()} />
+          )}
+          {!loaded ? (
+            !inTouch.isLoadingError && <SkeletonRows />
+          ) : rows.length === 0 ? (
+            <div className="flex flex-col items-start gap-3 px-4 py-4">
+              <p className="text-ui text-ink">
+                No {typeInSentence(type)}
+                {touched && ' in touch in the last 30 days'}.
+              </p>
+              <button type="button" onClick={onClear} className={BUTTON.secondary}>
+                Clear filters
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* A phone's cards have no columns to name. */}
+              <div
+                aria-hidden="true"
+                className={`grid h-8 items-center gap-x-3 px-3 max-lg:hidden ${TABLE_HEAD} ${COLS}`}
+              >
+                {['Organisation', 'Project', 'Stage', 'Last contact', 'People'].map((name) => (
+                  <span key={name} className={name === 'Stage' ? STAGE : undefined}>
+                    {name}
+                  </span>
+                ))}
+              </div>
+              <ul className="flex flex-col py-1.5">
+                {rows.map((o) => (
+                  <Row key={o.id} organisation={o} contact={contacts?.get(o.id)} />
+                ))}
+              </ul>
+            </>
+          )}
+        </>
       )}
     </Block>
   )
 }
 
-function InTouchRow({ row }: { row: OrganisationInTouch }) {
-  const today = useAccountToday()
-  const timeZone = useTimeZone()
-  const day = ymd(new Date(row.lastContact.occurredAt), timeZone)
-  const Way = row.lastContact.direction === 'sent' ? SentIcon : ReceivedIcon
+function Row({
+  organisation: o,
+  contact,
+}: {
+  organisation: OrganisationResponse
+  /** Its last exchange, when there was one in the last 30 days. */
+  contact: OrganisationInTouch | undefined
+}) {
+  const standing = o.inProjects[0] ?? null
   return (
     <li
-      data-in-touch={row.organisationId}
-      className="grid min-h-10 grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_7rem_6rem] items-center gap-x-3 px-3 text-ui max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-y-1.5 max-lg:py-3"
+      data-organisation={o.id}
+      className={`grid min-h-10 items-center gap-x-3 px-3 text-ui max-lg:gap-y-1.5 max-lg:py-3 ${COLS}`}
     >
       {/* On a phone a card, every one the same: the name; when and how many; the project and its
           stage. What a card lacks is left empty, never filled by what comes after. */}
       <Link
-        to={`/organisations/${row.organisationId}`}
+        to={`/organisations/${o.id}`}
         className="flex min-w-0 items-center gap-3 text-ink hover:underline max-lg:col-span-2 max-lg:min-h-11"
       >
-        <OrganisationMark name={row.organisationName} />
-        <span className="truncate">{row.organisationName}</span>
+        <OrganisationMark name={o.name} />
+        <span title={o.name} className="truncate">
+          {o.name}
+        </span>
       </Link>
-      <span className="min-w-0 max-lg:order-last max-lg:ml-9">
-        {row.standing && <ProjectNamed standing={row.standing} />}
+      <span className="flex min-w-0 max-lg:order-last max-lg:ml-9">
+        {standing && <ProjectNamed standing={standing} />}
       </span>
-      <span className="min-w-0 max-lg:order-last max-lg:justify-self-end">
-        <StageOf standing={row.standing} />
+      <span className={`min-w-0 max-lg:order-last max-lg:justify-self-end ${STAGE}`}>
+        <StageOf standing={standing} />
       </span>
       <span className="flex items-center gap-2 text-meta text-muted max-lg:ml-9">
-        {/* Either way on the message tint, as the people overview marks them. */}
-        <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication-t">
-          <Way size={14} aria-hidden="true" />
-          <span className="sr-only">
-            {row.lastContact.direction === 'sent' ? 'Sent' : 'Received'}
-          </span>
-        </span>
-        <span className="font-mono tabular-nums">
-          {day === today ? 'Today' : shortDay(day, today)}
-        </span>
+        {contact && <LastContact at={contact.lastContact} />}
       </span>
       {/* With the organisation itself, no one in it: nothing to count. */}
       <span className="text-meta text-muted max-lg:justify-self-end">
-        {row.peopleCount === 0
+        {!contact?.peopleCount
           ? ''
-          : row.peopleCount === 1
+          : contact.peopleCount === 1
             ? '1 person'
-            : `${row.peopleCount} people`}
+            : `${contact.peopleCount} people`}
       </span>
     </li>
+  )
+}
+
+function LastContact({ at }: { at: OrganisationInTouch['lastContact'] }) {
+  const today = useAccountToday()
+  const day = ymd(new Date(at.occurredAt), useTimeZone())
+  const Way = at.direction === 'sent' ? SentIcon : ReceivedIcon
+  return (
+    <>
+      {/* Either way on the message tint, as the people overview marks them. */}
+      <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication-t">
+        <Way size={14} aria-hidden="true" />
+        <span className="sr-only">{at.direction === 'sent' ? 'Sent' : 'Received'}</span>
+      </span>
+      <span className="font-mono tabular-nums">
+        {day === today ? 'Today' : shortDay(day, today)}
+      </span>
+    </>
   )
 }

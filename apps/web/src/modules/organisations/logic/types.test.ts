@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileLetter, pluralType } from './types'
+import { byFile, fileLetter, OTHER, pluralType, typeInSentence } from './types'
 
 describe('pluralType', () => {
   it('says a type for several, as the filters do', () => {
@@ -18,5 +18,29 @@ describe('fileLetter', () => {
     expect(fileLetter(' Stripe')).toBe('S')
     expect(fileLetter('腾讯')).toBe('#')
     expect(fileLetter('3M')).toBe('#')
+  })
+})
+
+describe('byFile', () => {
+  it('files A to Z whatever the case, and names with no such letter last', () => {
+    const names = ['腾讯', 'stripe', '3M', 'Éclair', 'Acme', 'Zed', 'acorn', '阿里巴巴', 'Stark']
+    const filed = names.map((name) => ({ name })).sort(byFile)
+    expect(filed.map((o) => o.name).slice(0, 5)).toEqual([
+      'Acme',
+      'acorn',
+      'Stark',
+      'stripe',
+      'Zed',
+    ])
+    expect(filed.map((o) => fileLetter(o.name)).slice(5)).toEqual(['#', '#', '#', '#'])
+  })
+})
+
+describe('typeInSentence', () => {
+  it('says a type in the middle of a sentence', () => {
+    expect(typeInSentence('Law firm')).toBe('law firms')
+    expect(typeInSentence('NGO')).toBe('NGOs')
+    expect(typeInSentence(OTHER)).toBe('other organisations')
+    expect(typeInSentence(null)).toBe('organisations')
   })
 })

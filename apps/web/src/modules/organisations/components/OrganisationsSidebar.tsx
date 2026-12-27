@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { organisationsQuery, overviewQuery } from '../api'
-import { fileLetter, OTHER, pluralType } from '../logic/types'
+import { byFile, fileLetter, OTHER, pluralType } from '../logic/types'
 import { OrganisationMark } from './OrganisationMark'
 
 const ROW = ({ isActive }: { isActive: boolean }) =>
@@ -21,15 +21,12 @@ export function OrganisationsSidebar() {
   const overview = useQuery(overviewQuery())
   const [params] = useSearchParams()
   const type = params.get('type')
-  const shown = (organisations.data ?? []).filter((o) => ofType(o, type))
+  const shown = (organisations.data ?? []).filter((o) => ofType(o, type)).sort(byFile)
   const groups = new Map<string, OrganisationResponse[]>()
   for (const o of shown) {
     const letter = fileLetter(o.name)
     groups.set(letter, [...(groups.get(letter) ?? []), o])
   }
-  const letters = [...groups.keys()].sort((a, b) =>
-    a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b),
-  )
   const offered = [
     ...(overview.data?.types ?? []).map((t) => t.type),
     ...(overview.data?.untyped ? [OTHER] : []),
@@ -49,24 +46,21 @@ export function OrganisationsSidebar() {
           </TypeTab>
         ))}
       </div>
-      {letters.map((letter) => (
+      {[...groups].map(([letter, filed]) => (
         <section key={letter} aria-label={letter}>
           <h3 className="px-3.5 pt-2.5 pb-1 text-meta text-muted">{letter}</h3>
           <ul className="flex flex-col gap-px">
-            {groups
-              .get(letter)!
-              .sort((a, b) => a.name.localeCompare(b.name, 'en'))
-              .map((o) => (
-                <li key={o.id} data-organisation-row={o.id}>
-                  <NavLink
-                    to={`/organisations/${o.id}${type ? `?type=${encodeURIComponent(type)}` : ''}`}
-                    className={ROW}
-                  >
-                    <OrganisationMark name={o.name} />
-                    <OneLine className="flex-1">{o.name}</OneLine>
-                  </NavLink>
-                </li>
-              ))}
+            {filed.map((o) => (
+              <li key={o.id} data-organisation-row={o.id}>
+                <NavLink
+                  to={`/organisations/${o.id}${type ? `?type=${encodeURIComponent(type)}` : ''}`}
+                  className={ROW}
+                >
+                  <OrganisationMark name={o.name} />
+                  <OneLine className="flex-1">{o.name}</OneLine>
+                </NavLink>
+              </li>
+            ))}
           </ul>
         </section>
       ))}
