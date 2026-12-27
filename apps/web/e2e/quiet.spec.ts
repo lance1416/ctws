@@ -211,7 +211,52 @@ test('a finished subtask of a finished parent is shown by its address', async ({
   await readsAsParent(page, 'Pack the kitchen', '1/1')
 })
 
-test('a parent finished by its last subtask stays with it until the page is left', async ({
+/** One parent whose last subtask was finished here, on the desk's tree. */
+async function finishedHere(page: Page) {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Moving')
+  const parent = await makeTask(page, pid, 'Pack the kitchen')
+  await makeTask(page, pid, 'Wrap the glasses', {}, parent)
+  await openTree(page, pid)
+  await page.getByRole('button', { name: 'Complete “Wrap the glasses”' }).click()
+  await readsAsParent(page, 'Pack the kitchen', '1/1')
+  await expect(row(page, 'Wrap the glasses')).toHaveAttribute('data-depth', '2')
+  const fold = (group: string) => page.locator(`[data-done-group="${group}"]`).getByRole('button')
+  await expect(fold('top')).toHaveText('Hide done')
+  await expect(fold(parent)).toHaveText('Hide done')
+  return { pid, top: fold('top'), under: fold(parent) }
+}
+
+test('a parent finished by its last subtask stays with it, and Hide done folds both', async ({
+  page,
+}) => {
+  const { top } = await finishedHere(page)
+  await top.click()
+  await expect(row(page, 'Pack the kitchen')).toHaveCount(0)
+  await expect(row(page, 'Wrap the glasses')).toHaveCount(0)
+  await expect(top).toHaveText('1 done')
+})
+
+test('Hide done under a parent just finished folds its subtasks, not the parent', async ({
+  page,
+}) => {
+  const { top, under } = await finishedHere(page)
+  await under.click()
+  await expect(row(page, 'Wrap the glasses')).toHaveCount(0)
+  await expect(under).toHaveText('1 done')
+  await readsAsParent(page, 'Pack the kitchen', '1/1')
+  // It is its own group's to fold.
+  await expect(top).toHaveText('Hide done')
+  await top.click()
+  await expect(row(page, 'Pack the kitchen')).toHaveCount(0)
+
+  // Another visit has nothing just finished in it.
+  await page.reload()
+  await expect(top).toHaveText('1 done')
+  await expect(row(page, 'Pack the kitchen')).toHaveCount(0)
+})
+
+test('the status keys on a parent say where its status comes from, and ask nothing', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -219,13 +264,24 @@ test('a parent finished by its last subtask stays with it until the page is left
   const parent = await makeTask(page, pid, 'Pack the kitchen')
   await makeTask(page, pid, 'Wrap the glasses', {}, parent)
   await openTree(page, pid)
-  await page.getByRole('button', { name: 'Complete “Wrap the glasses”' }).click()
-  await expect
-    .poll(async () => (await serverTasks(page, pid)).map((t) => t.status))
-    .toEqual(['done', 'done'])
-  await expect(page.getByRole('button', { name: /done$/i }).first()).toBeVisible()
-  await expect(row(page, 'Pack the kitchen')).toBeVisible()
-  await expect(row(page, 'Wrap the glasses')).toHaveAttribute('data-depth', '2')
+  const sent: string[] = []
+  page.on('request', (r) => {
+    if (r.method() === 'PATCH') sent.push(r.url())
+  })
+  for (const key of ['x', 's']) {
+    await page.getByRole('button', { name: 'Task: Pack the kitchen' }).focus()
+    await page.keyboard.press(key)
+    await expect(
+      page
+        .getByRole('alert')
+        .filter({ hasText: 'A task with subtasks takes its status from them' }),
+    ).toBeVisible()
+  }
+  // The same key on its subtask goes through, and it is the only one that did.
+  await page.getByRole('button', { name: 'Task: Wrap the glasses' }).focus()
+  await page.keyboard.press('x')
+  await readsAsParent(page, 'Pack the kitchen', '1/1')
+  expect(sent).toHaveLength(1)
 })
 
 test('when the last parent’s block and the list end together, its own done comes first', async ({
