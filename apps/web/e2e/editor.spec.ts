@@ -103,6 +103,24 @@ for (const [what, body, keys, kept] of [
   ['a line under its words', '- one\n', ['  two three'], '- one\n  two three'],
   ['spaces after the mark', '', ['-   one'], '-   one'],
   ['indented from its start', '- one', ['Home', '  ', 'End', ' two'], '  - one two'],
+  [
+    'the words of a link, written on',
+    '[docs](https://example.com/x) end',
+    ['Home', ...Array(5).fill('ArrowRight'), ' to', ' read', ' now'],
+    '[docs to read now](https://example.com/x) end',
+  ],
+  [
+    'a comma after a link',
+    'see [docs](https://example.com/x)',
+    [',', ' now', ' on'],
+    'see [docs](https://example.com/x), now on',
+  ],
+  [
+    'a comma after an address',
+    '',
+    ['see https://example.com/x', ',', ' now', ' on'],
+    'see https://example.com/x, now on',
+  ],
   ['a heading', '', ['## one two', 'Enter', 'three four'], '## one two\nthree four'],
 ] as [string, string, string[], string][])
   test(`what is typed is kept as typed: ${what}`, async ({ page }) => {
@@ -111,7 +129,7 @@ for (const [what, body, keys, kept] of [
     await editor(page).focus()
     await page.keyboard.press('ControlOrMeta+End')
     for (const key of keys)
-      if (/^(?:Enter|Backspace|Home|End)$/.test(key)) await page.keyboard.press(key)
+      if (/^(?:Enter|Backspace|Home|End|ArrowRight)$/.test(key)) await page.keyboard.press(key)
       else await page.keyboard.type(key)
     await expect.poll(() => stored(page, id)).toBe(kept)
   })
