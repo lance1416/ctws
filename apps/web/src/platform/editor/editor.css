@@ -246,13 +246,16 @@
 }
 
 /* The words follow what is before them on its row, however long the first is: no break between, and
-   a word joiner, as a box would allow one. */
+   a word joiner, as a box would allow one. It has no size of its own: in one face with the words it
+   is shaped as one with their first letter, and the cursor before that letter is drawn after it. */
 .cm-md-lead {
   white-space: nowrap;
 }
 
 .cm-md-lead::after {
   content: '\2060';
+  font-size: 0;
+  line-height: 0;
 }
 
 .cm-md-box {
@@ -272,7 +275,8 @@
   font-size: 0.65625rem;
 }
 
-.cm-md-box-quote {
+/* What has no room of its own hangs out at the edge. */
+.cm-md-box-out {
   margin-inline-start: calc(-1 * var(--md-box));
 }
 

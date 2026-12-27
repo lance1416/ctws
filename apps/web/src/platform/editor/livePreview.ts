@@ -11,7 +11,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
-import { ListIndent } from './listIndent'
+import { LEAD, ListIndent } from './listIndent'
 import { headingStep } from './outline'
 import { linkOf, linkParts } from './links'
 import {
@@ -220,7 +220,7 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
     },
   })
 
-  out.push(...lists.ranges(active))
+  lists.draw(active, out)
 
   // Inline maths, on the lines whose marks are hidden.
   for (let n = 1; n <= doc.lines; n++) {
@@ -396,12 +396,20 @@ function fence(state: EditorState, node: SyntaxNode, out: Range<Decoration>[]) {
   if (closed) out.push(Decoration.replace({ block: true }).range(last.from, last.to))
 }
 
-type Preview = { all: DecorationSet; atomic: DecorationSet }
+type Preview = { all: DecorationSet; outer: DecorationSet; atomic: DecorationSet }
 
 function preview(state: EditorState): Preview {
   const ranges = previewDecorations(state)
   return {
-    all: RangeSet.of(ranges, true),
+    all: RangeSet.of(
+      ranges.filter((r) => r.value !== LEAD),
+      true,
+    ),
+    // Round the boxes in it, one that is all of it too: marks as long as each other nest either way.
+    outer: RangeSet.of(
+      ranges.filter((r) => r.value === LEAD),
+      true,
+    ),
     // Only what is drawn in place of text is one thing to the cursor: styled words stay words. A
     // block (a table, a formula, a fence's end) is not: the arrows go into it, and it shows its
     // source.
@@ -459,6 +467,7 @@ export const livePreview = StateField.define<Preview>({
       blur: (_, view) => view.dispatch({ effects: focusMoved.of(false) }),
     }),
     EditorView.decorations.from(field, (p) => p.all),
+    EditorView.outerDecorations.from(field, (p) => p.outer),
     // A chip or a box is one thing to the cursor: it steps over it and deletes it whole.
     EditorView.atomicRanges.of((view) => view.state.field(field).atomic),
     // Up and down step over a drawn block, as CodeMirror moves by what is on screen: into it

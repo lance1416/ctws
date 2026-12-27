@@ -50,13 +50,47 @@ const LINES: [string, number][] = [
   ['Between.', 0],
   ['', 0],
   [`- first ${LONG}`, 24],
-  [`joined ${LONG}`, 24],
+  [`joined ${LONG}`, 0],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [`- again ${LONG}`, 24],
+  [`  joined, typed in ${LONG}`, 24],
+  ['', 0],
+  [`  ${URL}`, 24],
   ['', 0],
   [`  second paragraph ${LONG}`, 24],
   ['', 0],
   [`> - quoted ${LONG}`, 40],
   [`>   - nested ${LONG}`, 64],
   [`> - [ ] task ${LONG}`, 42],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [`- holds a quote ${LONG}`, 24],
+  [`  > - in it ${LONG}`, 64],
+  [`  >   joined ${LONG}`, 64],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [` - one space ${LONG}`, 24],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [`   - three spaces ${LONG}`, 24],
+  [`        - five more ${LONG}`, 48],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [`  1. two spaces ${LONG}`, 24],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [`  - [ ] a task ${LONG}`, 26],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [`>   - two in a quote ${LONG}`, 40],
   ['', 0],
   ['The end.', 0],
 ]
@@ -94,6 +128,9 @@ const rowsOf = (editor: Locator) =>
   })
 
 const rows = (page: Page) => rowsOf(page.locator('[data-markdown-editor]'))
+
+const ONE_FACE =
+  "[data-markdown-editor] .cm-scroller { font-family: 'CTWS Noto Sans SC' !important }"
 
 async function openNote(page: Page, body: string, { vim = false } = {}) {
   await registerFreshUser(page)
@@ -138,13 +175,17 @@ for (const [where, viewport, open] of PLACES)
       const off: string[] = []
       let wrapped = 0
       for (const [i, [text, at]] of LINES.entries()) {
-        const { first, lefts } = got[i]!
+        const { first, lefts, tall } = got[i]!
         if (text === '') continue
         if (Math.abs(first - at) > 0.6) off.push(`${text.slice(0, 20)}: ${first}, not ${at}`)
         // A letter's own room on its left differs by a fraction.
         for (const x of lefts)
           if (Math.abs(x - at) > 0.6) off.push(`${text.slice(0, 20)} row at ${x}`)
         if (lefts.length > 1) wrapped++
+        // Its rows are a paragraph's, and nothing before the words makes them taller (a
+        // formula does, by a pixel, in any line).
+        if (Math.abs(tall - lefts.length * 24) > 1.5)
+          off.push(`${text.slice(0, 20)}: ${lefts.length} rows, ${tall}`)
       }
       expect(off).toEqual([])
       expect(wrapped).toBeGreaterThan(20)
@@ -371,6 +412,117 @@ test('vim goes by lines, rows and columns in a list', async ({ page }) => {
     .toBe(`abcdef\nbcdef ${LONG}\n- cdef\n def\n- [ ] ef\nuvwxyz`)
   await page.keyboard.press('u')
   await expect.poll(() => stored(page, id)).toContain('\n1. def\n')
+})
+
+test('a mark stays where it is as the space after it is typed', async ({ page }) => {
+  await openNote(page, 'start\n')
+  await page.locator('.cm-line').first().click()
+  await page.keyboard.press('ControlOrMeta+End')
+  const mark = () =>
+    page
+      .locator('.cm-line')
+      .nth(1)
+      .evaluate((l) => {
+        const range = document.createRange()
+        range.selectNodeContents(l.querySelector('.cm-md-box, .cm-md-mark') ?? l)
+        const content = l.closest('.cm-content')!.getBoundingClientRect()
+        return range.getBoundingClientRect().left - content.left - 8
+      })
+  await page.keyboard.type('-')
+  expect(await mark()).toBeCloseTo(0, 0)
+  await page.keyboard.type(' ')
+  expect(await mark()).toBeCloseTo(0, 0)
+  await page.keyboard.type('a')
+  expect(await mark()).toBeCloseTo(0, 0)
+})
+
+test('Enter twice leaves the list: what is typed is at the edge from its first letter on', async ({
+  page,
+}) => {
+  const id = await openNote(page, '- one\n- two')
+  await page.locator('.cm-line').first().click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  expect((await cursor(page)).x).toBeCloseTo(0, 0)
+  const words = `A new sentence with ${LONG} ${LONG}`
+  for (const letter of 'A n') {
+    await page.keyboard.type(letter)
+    expect((await rows(page)).at(-1)!.first).toBeCloseTo(0, 0)
+  }
+  await page.keyboard.insertText(words.slice(3))
+  const last = (await rows(page)).at(-1)!
+  expect(last.lefts.length).toBeGreaterThan(1)
+  for (const x of last.lefts) expect(x).toBeCloseTo(0, 0)
+  await expect.poll(() => stored(page, id)).toBe(`- one\n- two\n${words}`)
+})
+
+test('Backspace on an empty item: the cursor is where the next letter goes', async ({ page }) => {
+  await openNote(page, '- one\n  - two')
+  await page.locator('.cm-line').first().click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Backspace')
+  const { x } = await cursor(page)
+  await page.keyboard.type('m')
+  expect((await rows(page)).at(-1)!.first).toBeCloseTo(x, 0)
+})
+
+test('what is before the words is one piece, and a long address starts beside it', async ({
+  page,
+}) => {
+  await openNote(page, `start\n\n- one\n\n  ${URL}\n\n- ${URL}\n- [ ] ${URL}\n\nend`)
+  for (const on of ['end', 'one', 'start']) {
+    await page.locator('.cm-line', { hasText: on }).click()
+    await expect(page.locator('.cm-md-lead')).toHaveCount(4)
+    // The joiner after it is outside its boxes, or a line could break there.
+    await expect(page.locator('.cm-md-box .cm-md-lead')).toHaveCount(0)
+    await expect(page.locator('.cm-md-lead > .cm-md-box:last-of-type')).toHaveCount(4)
+    const got = (await rows(page)).filter((r) => r.lefts.length > 1)
+    expect(got).toHaveLength(3)
+    for (const { lefts, tall } of got) expect(tall).toBe(lefts.length * 24)
+  }
+})
+
+test('the cursor has a place for each space before a mark, and vim deletes one', async ({
+  page,
+}) => {
+  const id = await openNote(page, 'start\n\n   - three\n\n>   - quoted', { vim: true })
+  await page.getByRole('textbox', { name: 'Note' }).focus()
+  for (const [keys, letters] of [
+    ['3G0', 5],
+    ['5G0', 6],
+  ] as const) {
+    await page.keyboard.type(keys)
+    let { x } = await cursor(page)
+    for (let i = 0; i < letters; i++) {
+      await page.keyboard.press('l')
+      const next = (await cursor(page)).x
+      expect(next, `${keys} ${i}`).toBeGreaterThan(x + 1)
+      x = next
+    }
+  }
+  await page.keyboard.type('3G0x')
+  await expect.poll(() => stored(page, id)).toBe('start\n\n  - three\n\n>   - quoted')
+})
+
+test('vim’s block is on the first letter of an item, whatever it is written in', async ({
+  page,
+}) => {
+  const items = ['- 中文字', '1. 中文字', '- [ ] 中文字', '- 😀 b', '- e\u0301a']
+  await openNote(page, items.join('\n\n'), { vim: true })
+  // All in the one face: a browser may draw what is between the mark and the words in it too.
+  await page.addStyleTag({ content: ONE_FACE })
+  await page.getByRole('textbox', { name: 'Note' }).focus()
+  await expect(page.locator('footer[aria-label="Status"] [data-vim-mode]')).toContainText('NORMAL')
+  for (const [i, item] of items.entries()) {
+    const at = item.startsWith('- [') ? 26 : 24
+    await page.keyboard.type(`${i * 2 + 1}G0${'l'.repeat(at === 26 ? 6 : item.indexOf(' ') + 1)}`)
+    expect((await cursor(page)).x, item).toBeCloseTo(at, 0)
+    // Vim goes by what is typed, an accent on its own too.
+    await page.keyboard.type(item.includes('\u0301') ? 'll' : 'l')
+    expect((await cursor(page)).x, item).toBeGreaterThan(at + 6)
+  }
 })
 
 test.describe('a narrow phone', () => {

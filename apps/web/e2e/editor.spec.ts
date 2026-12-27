@@ -1206,6 +1206,60 @@ test('an empty editor fills its box, scrolls neither way, and writes from anywhe
   await fitsWritten(said)
 })
 
+test('the cursor stands before and after the first letter of an item, whatever it is written in', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  // Each item, how long its first letter is, and how far in it starts.
+  const items: [string, number, number][] = [
+    ['- 中文字', 1, 24],
+    ['1. 中文字', 1, 24],
+    ['- [ ] 中文字', 1, 26],
+    ['- かな', 1, 24],
+    ['- 😀 b', 2, 24],
+    ['- 👩‍💻 b', 5, 24],
+    ['- e\u0301a', 2, 24],
+    ['- abc', 1, 24],
+  ]
+  await openNote(page, items.map(([text]) => text).join('\n\nand\n\n'))
+  // All in the one face: a browser may draw what is between the mark and the words in it too.
+  await page.addStyleTag({
+    content: "[data-markdown-editor] .cm-scroller { font-family: 'CTWS Noto Sans SC' !important }",
+  })
+  await page.evaluate(() => document.fonts.ready)
+  const place = page.locator('[data-editor-place]')
+  const x = () =>
+    page.locator('[data-markdown-editor]').evaluate(async (el) => {
+      // It is drawn the frame after what moves it, half a pixel or so left of where it is.
+      const frame = () => new Promise((r) => requestAnimationFrame(r))
+      await frame()
+      await frame()
+      const at = el.querySelector('.cm-cursor-primary')!
+      const { marginLeft } = getComputedStyle(at)
+      const edge = el.querySelector('.cm-content')!.getBoundingClientRect().left + 8
+      return at.getBoundingClientRect().left - parseFloat(marginLeft) - edge
+    })
+  for (const [i, [text, letter, at]] of items.entries()) {
+    const line = page.locator('.cm-line').nth(i * 4)
+    const from = /^(?:- \[ \]|-|1\.) /.exec(text)![0].length
+    const col = (n: number) => new RegExp(`Ln ${i * 4 + 1}, Col ${n}(?!\\d)`)
+    // A press on the letter's left is before it. From another line: the cursor's is wider.
+    await page
+      .locator('.cm-line')
+      .nth(i * 4 + (i ? -2 : 2))
+      .click()
+    await line.click({ position: { x: at + 3, y: 12 } })
+    await expect(place, text).toContainText(col(from + 1))
+    expect(Math.abs((await x()) - at), text).toBeLessThan(1)
+    await page.keyboard.press('ArrowRight')
+    await expect(place, text).toContainText(col(from + 1 + letter))
+    expect(await x(), text).toBeGreaterThan(at + 6)
+    await page.keyboard.press('ArrowLeft')
+    await expect(place, text).toContainText(col(from + 1))
+    expect(Math.abs((await x()) - at), text).toBeLessThan(1)
+  }
+})
+
 test('the cursor shows on a dark ground, and a press anywhere on a line puts it on that line', async ({
   page,
 }) => {

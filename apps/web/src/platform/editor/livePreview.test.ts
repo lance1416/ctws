@@ -175,7 +175,22 @@ describe('the live preview', () => {
       '    - under ten',
     ]
     const none = undefined
-    const starts = [1.5, 3, 4.5, 1.5, 1.5, none, 1.5, 1.625, 3.25, none, none, none, 1.7125, 1.7125]
+    const starts = [
+      1.5,
+      3,
+      4.5,
+      1.5,
+      none,
+      none,
+      1.5,
+      1.625,
+      3.25,
+      none,
+      none,
+      none,
+      1.7125,
+      1.7125,
+    ]
     for (let on = 0; on < text.length; on++) {
       const got = places(text.map((l, i) => (i === on ? `${l}‸` : l)).join('\n'))
       expect(starts.map((_, i) => got.get(i + 1)?.words)).toEqual(starts)
@@ -186,7 +201,6 @@ describe('the live preview', () => {
           boxes.reduce((sum, [, w]) => sum + w, 0),
           `line ${n}`,
         ).toBeCloseTo(lead)
-      expect(got.get(5)).toEqual({ words: 1.5, lead: 0, boxes: [] })
       expect(got.get(7)?.boxes).toEqual([['   ', 1.5]])
     }
   })
@@ -197,17 +211,92 @@ describe('the live preview', () => {
       ['-', 0.4875],
       [' ', 1.0125],
     ])
-    expect(places('-‸').get(1)).toMatchObject({ words: 1.5, lead: 0.4875 })
+    // A mark alone is where it will be once its words come.
+    for (const alone of ['-‸', '-\n\n‸', '1.‸'])
+      expect(places(alone).get(1), alone).toMatchObject({ words: 1.5, lead: 1.5 })
+    expect(places('- a\n  -‸').get(2)).toMatchObject({ words: 3, lead: 3 })
     expect(places('> - in\n>   - deeper\n\n‸').get(2)).toMatchObject({ words: 3, lead: 3 })
     expect(places('- a\n  > q\n\n‸').get(2)).toEqual({
       words: 1.5,
       lead: 1.5,
       boxes: [['  ', 1.5]],
     })
+    // The spaces on either side of a quote's mark, each in the room of the item they are of.
+    const both = places('- a\n  > - b\n  >   joined\n\n‸')
+    for (const n of [2, 3]) expect(both.get(n)).toMatchObject({ words: 3, lead: 3 })
+    expect(both.get(3)?.boxes).toEqual([
+      ['  ', 1.5],
+      ['  ', 1.5],
+    ])
+    expect(places('> - a\n>   joined\n\n‸').get(2)?.boxes).toEqual([['  ', 1.5]])
+    expect(places('> - > a\n>   > joined\n\n‸').get(2)?.boxes).toEqual([['  ', 1.5]])
     // Not what is set as a block of its own.
     const block = places('- a\n\n  ```js\n  x\n  ```\n\n‸')
     expect([...block.keys()]).toEqual([1])
     expect(drawn('- ```js\n  x‸\n  ```')).toContainEqual(['-', 'cm-md-mark'])
+  })
+
+  it('leaves a line at the edge there, joined to an item or not; the quote’s edge in a quote', () => {
+    const words = (text: string, line: number) => places(text).get(line)?.words
+    for (const at of ['‸', '\n\n‸']) {
+      expect(words(`- one\n- two\nA sentence${at}`, 3)).toBeUndefined()
+      expect(words(`- one\n  - two\nA sentence${at}`, 3)).toBeUndefined()
+      expect(words(`- one\n  - two\n A sentence${at}`, 3)).toBe(3)
+      expect(words(`> - one\n> A sentence${at}`, 2)).toBeUndefined()
+      expect(words(`> - one\n>  A sentence${at}`, 2)).toBe(1.5)
+      // The quote is itself in an item: its edge is that item's words.
+      expect(words(`- a\n  > - b\n  > A sentence${at}`, 3)).toBe(1.5)
+    }
+  })
+
+  it('has the cursor’s spaces where a letter after them will be', () => {
+    for (const [text, line] of [
+      ['- one\n  ', 2],
+      ['- one\n ', 2],
+      ['- one\n  - two\n  ', 3],
+      ['- one\n\n  ', 3],
+      ['- one\n\n ', 3],
+      ['- one\n  - two\n\n  ', 4],
+      ['- one\n  - two\n\n    ', 4],
+      ['- one\n\n\t', 3],
+      ['> - one\n>   ', 2],
+      ['1. one\n\n  ', 3],
+      ['one\n  ', 2],
+    ] as const) {
+      const before = places(`${text}‸`).get(line)
+      const after = places(`${text}a‸`).get(line)
+      expect(before?.words, JSON.stringify(text)).toBe(after?.words)
+      expect(before?.lead, JSON.stringify(text)).toBe(after?.lead)
+    }
+  })
+
+  it('gives spaces with no room of their own none, so the words are where they would be', () => {
+    for (const [text, words] of [
+      [' - a', 1.5],
+      ['  - a', 1.5],
+      ['   1. a', 1.5],
+      ['  - [ ] a', 1.625],
+      ['>   - a', 1.5],
+      ['> >   - a', 1.5],
+      ['- a\n     - b', 3],
+      ['- a\n  >   - b', 3],
+      ['- a\n  >   words', 1.5],
+    ] as const)
+      for (const at of [`${text}‸`, `${text}\n\n‸`]) {
+        const got = [...places(at).values()].at(-1)!
+        // What is drawn back is all the room there is: nothing else is before the words.
+        expect(got, at).toMatchObject({ words, lead: words })
+        expect(got.boxes.length, at).toBeGreaterThan(0)
+      }
+    expect(places('   - a‸').get(1)?.boxes[0]).toEqual(['   ', 0.5])
+    // On the cursor's line the quote's mark and the spaces after it are one, in their order.
+    expect(places('>   - a‸').get(1)?.boxes[0]).toEqual(['>   ', 1.25])
+  })
+
+  it('draws a list of any length', () => {
+    // Read whole: a new state is given what was read since the last.
+    const state = note(`${'- a\n'.repeat(60_000)}‸`).update({}).state
+    expect(previewDecorations(state).length).toBeGreaterThan(240_000)
   })
 
   it('goes less far in past six levels, so the words keep their room', () => {
