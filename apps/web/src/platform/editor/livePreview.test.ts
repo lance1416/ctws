@@ -127,11 +127,95 @@ describe('the live preview', () => {
   it('draws a task’s box off the line, and its `- [ ]` on it', () => {
     expect(drawn('- [ ] Call\n- [x] Done\n\n‸')).toEqual(
       expect.arrayContaining([
-        ['- [ ] ', 'CheckboxWidget'],
-        ['- [x] ', 'CheckboxWidget'],
+        ['- [ ]', 'CheckboxWidget'],
+        ['- [x]', 'CheckboxWidget'],
       ]),
     )
-    expect(drawn('- [ ] Ca‸ll')).toContainEqual(['[ ]', 'cm-md-mark'])
+    const here = drawn('- [ ] Ca‸ll')
+    expect(here).toContainEqual(['- [ ]', 'cm-md-mark cm-md-box cm-md-box-task'])
+    expect(here.some(([, w]) => w === 'CheckboxWidget')).toBe(false)
+  })
+
+  /** How far in each line of a list starts, and what is boxed before its words, in rem. */
+  function places(text: string) {
+    const state = note(text)
+    const lines = new Map<number, { words: number; lead: number; boxes: [string, number][] }>()
+    const styled = previewDecorations(state).flatMap((r) => {
+      const { style = '' } = (r.value.spec as { attributes?: { style?: string } }).attributes ?? {}
+      const of = (name: string) => Number(new RegExp(`--md-${name}:([\\d.]+)rem`).exec(style)?.[1])
+      return style ? [{ r, of }] : []
+    })
+    const at = (pos: number) => state.doc.lineAt(pos).number
+    for (const { r, of } of styled)
+      if (r.from === r.to)
+        lines.set(at(r.from), { words: of('words'), lead: of('lead'), boxes: [] })
+    for (const { r, of } of styled)
+      if (r.from < r.to)
+        lines.get(at(r.from))?.boxes.push([state.sliceDoc(r.from, r.to), of('box')])
+    return lines
+  }
+
+  it('sets a list’s lines in to where their words start, the same with the cursor there or not', () => {
+    const text = [
+      '- one',
+      '  - two',
+      '\t- three',
+      '1. a',
+      'joined',
+      '',
+      '   more',
+      '- [ ] task',
+      '  - [x] under',
+      '',
+      'Between',
+      '',
+      '9. nine',
+      '10. ten',
+      '',
+      '    - under ten',
+    ]
+    const none = undefined
+    const starts = [1.5, 3, 4.5, 1.5, 1.5, none, 1.5, 1.625, 3.25, none, none, none, 1.7125, 1.7125]
+    for (let on = 0; on < text.length; on++) {
+      const got = places(text.map((l, i) => (i === on ? `${l}‸` : l)).join('\n'))
+      expect(starts.map((_, i) => got.get(i + 1)?.words)).toEqual(starts)
+      expect(got.get(16)?.words).toBeCloseTo(3.2125)
+      for (const [n, { lead, boxes }] of got)
+        // What is drawn back is what the boxes take up, so the words start where the rows do.
+        expect(
+          boxes.reduce((sum, [, w]) => sum + w, 0),
+          `line ${n}`,
+        ).toBeCloseTo(lead)
+      expect(got.get(5)).toEqual({ words: 1.5, lead: 0, boxes: [] })
+      expect(got.get(7)?.boxes).toEqual([['   ', 1.5]])
+    }
+  })
+
+  it('places two marks on a line, an empty item, a list in a quote and a quote in a list', () => {
+    expect(places('- - both\n\n‸').get(1)).toMatchObject({ words: 3, lead: 3 })
+    expect(places('- ‸').get(1)?.boxes).toEqual([
+      ['-', 0.4875],
+      [' ', 1.0125],
+    ])
+    expect(places('-‸').get(1)).toMatchObject({ words: 1.5, lead: 0.4875 })
+    expect(places('> - in\n>   - deeper\n\n‸').get(2)).toMatchObject({ words: 3, lead: 3 })
+    expect(places('- a\n  > q\n\n‸').get(2)).toEqual({
+      words: 1.5,
+      lead: 1.5,
+      boxes: [['  ', 1.5]],
+    })
+    // Not what is set as a block of its own.
+    const block = places('- a\n\n  ```js\n  x\n  ```\n\n‸')
+    expect([...block.keys()]).toEqual([1])
+    expect(drawn('- ```js\n  x‸\n  ```')).toContainEqual(['-', 'cm-md-mark'])
+  })
+
+  it('goes less far in past six levels, so the words keep their room', () => {
+    const deep = Array.from({ length: 10 }, (_, i) => `${'  '.repeat(i)}- level`).join('\n')
+    const got = places(`${deep}\n\n‸`)
+    expect(got.get(6)?.words).toBe(9)
+    expect(got.get(7)?.words).toBe(9.75)
+    expect(got.get(10)?.words).toBe(12)
   })
 
   it('draws a link’s words off the line; on it, its marks and its address cut short', () => {

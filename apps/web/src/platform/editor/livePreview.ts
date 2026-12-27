@@ -11,6 +11,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
+import { ListIndent } from './listIndent'
 import { headingStep } from './outline'
 import { linkOf, linkParts } from './links'
 import {
@@ -111,9 +112,12 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
     },
   })
 
+  const lists = new ListIndent(state)
   syntaxTree(state).iterate({
+    leave: (n) => lists.leave(n),
     enter: (n) => {
       if (inBlock(n.from)) return false
+      lists.enter(n)
       switch (n.name) {
         case 'ATXHeading1':
         case 'ATXHeading2':
@@ -169,28 +173,24 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
             const done = /x/i.test(doc.sliceString(marker.from, marker.to))
             const lineFrom = doc.lineAt(n.from).from
             if (done) out.push(line('cm-md-done').range(lineFrom))
-            if (isActive(n.from)) {
-              out.push(mark.range(n.from, n.to), mark.range(marker.from, marker.to))
-            } else {
-              // `- [ ] `: the mark, the box and the space after it are the box.
-              const to = Math.min(marker.to + 1, doc.lineAt(marker.from).to)
-              out.push(Decoration.replace({ widget: new CheckboxWidget(done) }).range(n.from, to))
-            }
+            // `- [ ]`: the mark and the box are the box.
+            if (!isActive(n.from))
+              out.push(
+                Decoration.replace({ widget: new CheckboxWidget(done) }).range(n.from, marker.to),
+              )
             return
           }
-          const ordered = item?.parent?.name === 'OrderedList'
-          if (isActive(n.from) || ordered) out.push(mark.range(n.from, n.to))
-          else out.push(Decoration.replace({ widget: new BulletWidget() }).range(n.from, n.to))
+          if (!isActive(n.from) && item?.parent?.name !== 'OrderedList')
+            out.push(Decoration.replace({ widget: new BulletWidget() }).range(n.from, n.to))
           return
         }
         case 'Blockquote':
           for (const l of linesOf(state, n.from, n.to)) out.push(line('cm-md-quote').range(l))
           return
-        case 'QuoteMark': {
-          const to = Math.min(n.to + 1, doc.lineAt(n.from).to)
-          out.push((isActive(n.from) ? mark : hide).range(n.from, isActive(n.from) ? n.to : to))
+        case 'QuoteMark':
+          if (!isActive(n.from))
+            out.push(hide.range(n.from, Math.min(n.to + 1, doc.lineAt(n.from).to)))
           return
-        }
         case 'HorizontalRule':
           if (!isActive(n.from))
             out.push(Decoration.replace({ widget: new RuleWidget() }).range(n.from, n.to))
@@ -219,6 +219,8 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
       }
     },
   })
+
+  out.push(...lists.ranges(active))
 
   // Inline maths, on the lines whose marks are hidden.
   for (let n = 1; n <= doc.lines; n++) {

@@ -1,0 +1,386 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import {
+  apiPost,
+  makeProject,
+  makeTask,
+  openRow,
+  registerFreshUser,
+  taskNotes,
+  WEB,
+} from './helpers'
+
+/**
+ * A list as it is written: every row of an item, wrapped or continued, starts where its words do,
+ * and stays there as the cursor comes to its line and shows its marks.
+ */
+
+const LONG = 'words that go on for long enough to wrap onto a second and then a third row, '
+  .repeat(2)
+  .trim()
+const ZH =
+  '这是一个很长的列表项目，需要在比较窄的面板里换行，换行以后要和第一个字对齐，不能从最左边开始。'
+const URL = `https://example.com/${'abcdefghij'.repeat(12)}`
+
+/** Each line, and how far in its words start, in pixels: 24 a level, a box 26, `100.` its width. */
+const LINES: [string, number][] = [
+  [`- bullet ${LONG}`, 24],
+  [`  - nested ${LONG}`, 48],
+  [`    - deeper ${LONG}`, 72],
+  [`\t\t- by tabs ${LONG}`, 96],
+  [`- [ ] task ${LONG}`, 26],
+  [`  - [x] done ${LONG}`, 52],
+  [`* ${ZH}`, 24],
+  [`- **bold** [link](https://example.com/a) \`code\` $x^2$ ${LONG}`, 24],
+  [`- ${URL}`, 24],
+  [`- [address](${URL}) ${LONG}`, 24],
+  ['', 0],
+  [`1. one ${LONG}`, 24],
+  [`2. two ${LONG}`, 24],
+  [`   - under it ${LONG}`, 48],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [`9. nine ${LONG}`, 27.4],
+  [`10. ten ${LONG}`, 27.4],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [`100. hundred ${LONG}`, 35.2],
+  ['', 0],
+  ['Between.', 0],
+  ['', 0],
+  [`- first ${LONG}`, 24],
+  [`joined ${LONG}`, 24],
+  ['', 0],
+  [`  second paragraph ${LONG}`, 24],
+  ['', 0],
+  [`> - quoted ${LONG}`, 40],
+  [`>   - nested ${LONG}`, 64],
+  [`> - [ ] task ${LONG}`, 42],
+  ['', 0],
+  ['The end.', 0],
+]
+const BODY = LINES.map(([text]) => text).join('\n')
+
+/** Where each row of a line's words starts, and how tall it is: marks and what is before them not. */
+const rowsOf = (editor: Locator) =>
+  editor.locator('.cm-content').evaluate((content) => {
+    const edge = content.getBoundingClientRect().left + 8
+    return [...content.querySelectorAll('.cm-line')].map((l) => {
+      const walk = document.createTreeWalker(l, NodeFilter.SHOW_TEXT)
+      // The leftmost of each row's letters: not a mark's, nor a space's.
+      const lefts = new Map<number, number>()
+      let first: number | null = null
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (n.parentElement!.closest('.cm-md-mark, .cm-md-bullet, .katex, .cm-md-chip')) continue
+        for (let i = 0; i < n.textContent!.length; i++) {
+          if (/\s/.test(n.textContent![i]!)) continue
+          const range = document.createRange()
+          range.setStart(n, i)
+          range.setEnd(n, i + 1)
+          const r = range.getBoundingClientRect()
+          if (r.width === 0) continue
+          first ??= r.left
+          const row = Math.floor(((r.top + r.bottom) / 2 - l.getBoundingClientRect().top) / 24)
+          lefts.set(row, Math.min(lefts.get(row) ?? Infinity, r.left))
+        }
+      }
+      return {
+        first: first === null ? 0 : first - edge,
+        lefts: [...lefts.values()].map((x) => x - edge),
+        tall: l.getBoundingClientRect().height,
+      }
+    })
+  })
+
+const rows = (page: Page) => rowsOf(page.locator('[data-markdown-editor]'))
+
+async function openNote(page: Page, body: string, { vim = false } = {}) {
+  await registerFreshUser(page)
+  if (vim) await page.request.patch('/api/v1/auth/me', { headers: WEB, data: { vimKeys: true } })
+  const note = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body })
+  await page.goto(`/notes/${note.id}`)
+  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  return note.id
+}
+
+async function openPane(page: Page, body: string) {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Job hunt')
+  await makeTask(page, pid, 'Prepare', { notes: body })
+  await page.goto(`/projects/${pid}`)
+  await openRow(page, 'Prepare')
+  await taskNotes(page)
+  await page.evaluate(() => document.fonts.ready)
+}
+
+const PLACES = [
+  ['a note on a desk', { width: 1000, height: 4000 }, openNote],
+  ['a task in the pane', { width: 1280, height: 4000 }, openPane],
+  ['a note on a phone', { width: 393, height: 4000 }, openNote],
+] as const
+
+for (const [where, viewport, open] of PLACES)
+  test.describe(where, () => {
+    test.use({ viewport })
+
+    test('every row of an item starts where its words do', async ({ page }) => {
+      await open(page, BODY)
+      await page.locator('.cm-line', { hasText: 'The end.' }).click()
+      // A long note is read a part at a time: its last list is.
+      await expect(page.locator('.cm-md-quote')).toHaveCount(3)
+      const got = await rows(page)
+      expect(got).toHaveLength(LINES.length)
+      const off: string[] = []
+      let wrapped = 0
+      for (const [i, [text, at]] of LINES.entries()) {
+        const { first, lefts } = got[i]!
+        if (text === '') continue
+        if (Math.abs(first - at) > 0.6) off.push(`${text.slice(0, 20)}: ${first}, not ${at}`)
+        // A letter's own room on its left differs by a fraction.
+        for (const x of lefts)
+          if (Math.abs(x - at) > 0.6) off.push(`${text.slice(0, 20)} row at ${x}`)
+        if (lefts.length > 1) wrapped++
+      }
+      expect(off).toEqual([])
+      expect(wrapped).toBeGreaterThan(20)
+    })
+
+    test('nothing moves as the cursor comes to a line of it and goes', async ({ page }) => {
+      // Not the ones with marks inside their words, which show there as in any line.
+      const plain = LINES.filter(([text]) => !/\*\*|\]\(/.test(text))
+      await open(page, plain.map(([text]) => text).join('\n'))
+      const end = page.locator('.cm-line', { hasText: 'The end.' })
+      await end.click()
+      await expect(end).toHaveClass(/cm-md-active/)
+      await expect(page.locator('.cm-md-quote')).toHaveCount(3)
+      const before = await rows(page)
+      const moved: string[] = []
+      for (const [i, [text]] of plain.entries()) {
+        if (text === '') continue
+        const line = page.locator('.cm-line').nth(i)
+        const box = (await line.boundingBox())!
+        await line.click({ position: { x: box.width - 12, y: 12 } })
+        await expect(line).toHaveClass(/cm-md-active/)
+        const after = await rows(page)
+        for (const [n, row] of after.entries()) {
+          const was = before[n]!
+          const same =
+            row.tall === was.tall &&
+            row.lefts.length === was.lefts.length &&
+            row.lefts.every((x, k) => Math.abs(x - was.lefts[k]!) < 0.1) &&
+            Math.abs(row.first - was.first) < 0.1
+          if (!same) moved.push(`${text.slice(0, 16)}: line ${n}, ${was.first} to ${row.first}`)
+        }
+      }
+      expect(moved).toEqual([])
+    })
+  })
+
+/** Where the cursor is, from the text's left edge and top. */
+const cursor = (page: Page) =>
+  page.locator('[data-markdown-editor]').evaluate(async (el) => {
+    // It is drawn the frame after the keys that move it.
+    const frame = () => new Promise((r) => requestAnimationFrame(r))
+    await frame()
+    await frame()
+    const content = el.querySelector('.cm-content')!.getBoundingClientRect()
+    // Vim's is a second one, after the browser's kind, which is out of sight; that one stands half
+    // a pixel or so left of where it is.
+    const at = [...el.querySelectorAll('.cm-cursor-primary')].at(-1)!
+    const { marginLeft } = getComputedStyle(at)
+    const r = at.getBoundingClientRect()
+    return { x: r.left - parseFloat(marginLeft) - content.left - 8, y: r.top - content.top }
+  })
+const place = (page: Page) => page.locator('[data-editor-place]')
+const lineOf = (page: Page, words: string) => page.locator('.cm-line').filter({ hasText: words })
+const stored = async (page: Page, id: string) => {
+  const got = await page.request.get(`/api/v1/notes/${id}`)
+  return ((await got.json()) as { body: string }).body
+}
+
+test('the same in full screen, in a meeting’s notes and in a message', async ({ page }) => {
+  // Full screen is wide.
+  const long = `${LONG} ${LONG}`
+  const body = `- one ${long}\n  - two ${long}\n- [ ] three ${long}\n\nend`
+  const inPlace = async (editor: Locator) => {
+    await editor.locator('.cm-line', { hasText: 'end' }).click()
+    const check = async () => {
+      const got = (await rowsOf(editor)).slice(0, 3)
+      for (const [i, at] of [24, 48, 26].entries()) {
+        expect(got[i]!.lefts.length).toBeGreaterThan(1)
+        for (const x of got[i]!.lefts) expect(Math.abs(x - at)).toBeLessThan(0.6)
+      }
+      return got
+    }
+    const away = await check()
+    await editor.locator('.cm-line').nth(1).click()
+    expect(await check()).toEqual(away)
+  }
+  await openPane(page, body)
+  await page.getByRole('button', { name: 'Full screen' }).click()
+  await inPlace(page.getByRole('dialog', { name: 'Prepare' }).locator('[data-markdown-editor]'))
+
+  const made = await apiPost<{ meetingId: string }>(page, '/meetings', {
+    title: 'Atlas weekly',
+    startsLocal: '2026-09-11T10:30',
+    timeZone: 'Europe/London',
+    durationMinutes: 30,
+  })
+  await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
+  await page.getByRole('button', { name: 'Write the notes' }).click()
+  await page.getByRole('textbox', { name: 'Notes for this meeting' }).fill(body)
+  await inPlace(page.locator('[data-markdown-editor]'))
+
+  const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen' })
+  await page.goto(`/people/${mira.id}`)
+  await page.getByRole('button', { name: /^Log a message/ }).click()
+  await page.getByRole('textbox', { name: 'What was said' }).fill(body)
+  await inPlace(page.locator('[data-markdown-editor]'))
+})
+
+test('a press, the arrows, Home and End go by the rows of a wrapped item', async ({ page }) => {
+  const id = await openNote(page, `start\n\n- outer\n  - ${LONG}\n- [ ] ${LONG}\n\nend`)
+  const line = page.locator('.cm-line').nth(3)
+  const box = (await line.boundingBox())!
+  // On the second row, left of its words: their start on that row.
+  await page.mouse.click(box.x + 20, box.y + 36)
+  await expect.poll(async () => (await cursor(page)).x).toBeCloseTo(48, 0)
+  const second = await cursor(page)
+  await page.keyboard.press('End')
+  expect((await cursor(page)).y).toBe(second.y)
+  expect((await cursor(page)).x).toBeGreaterThan(200)
+  await page.keyboard.press('Home')
+  expect(await cursor(page)).toEqual(second)
+  await page.keyboard.press('ArrowUp')
+  await expect.poll(async () => (await cursor(page)).y).toBeCloseTo(second.y - 24, 0)
+  expect((await cursor(page)).x).toBeCloseTo(48, 0)
+  // Back over the gap, the mark and the spaces, a character each.
+  await expect(place(page)).toContainText('Ln 4, Col 5')
+  let was = (await cursor(page)).x
+  for (const col of [4, 3, 2, 1]) {
+    await page.keyboard.press('ArrowLeft')
+    await expect(place(page)).toContainText(`Ln 4, Col ${col}`)
+    const { x } = await cursor(page)
+    expect(x).toBeLessThan(was)
+    was = x
+  }
+  expect(was).toBeCloseTo(0, 0)
+  // The words of a press are the words pressed.
+  const at = await line.evaluate((l) => {
+    const walk = document.createTreeWalker(l, NodeFilter.SHOW_TEXT)
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const i = n.textContent!.lastIndexOf('third')
+      if (i < 0) continue
+      const range = document.createRange()
+      range.setStart(n, i)
+      range.setEnd(n, i + 5)
+      const r = range.getBoundingClientRect()
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    }
+    throw new Error('Not there')
+  })
+  await page.mouse.dblclick(at.x, at.y)
+  await page.keyboard.type('THIRD')
+  await expect.poll(() => stored(page, id)).toContain('a THIRD row,\n- [ ]')
+})
+
+test('Enter and a letter in a new item: the cursor is where the letter goes', async ({ page }) => {
+  const id = await openNote(page, '- one\n  1. two')
+  await page.locator('.cm-line').first().click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.press('Enter')
+  await expect(place(page)).toContainText('Ln 3, Col 6')
+  const before = await cursor(page)
+  expect(before.x).toBeCloseTo(48, 0)
+  await page.keyboard.type('three')
+  const [row] = (await rows(page)).slice(2)
+  expect(row!.first).toBeCloseTo(48, 0)
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('four')
+  await expect.poll(() => stored(page, id)).toContain('- one\n  1. two\n  2. three\n')
+})
+
+test('a selection over a list is drawn from its rows, a note that starts with one too', async ({
+  page,
+}) => {
+  await openNote(page, `- ${LONG}\n- two\n\nplain ${LONG}`)
+  await page.locator('.cm-line').first().click()
+  await page.keyboard.press('ControlOrMeta+a')
+  const drawn = page.locator('.cm-selectionBackground')
+  await expect(drawn.first()).toBeVisible()
+  const lefts = await page.locator('[data-markdown-editor]').evaluate((el) => {
+    const edge = el.querySelector('.cm-content')!.getBoundingClientRect().left + 8
+    return [...el.querySelectorAll('.cm-selectionBackground')].map((s) =>
+      Math.round(s.getBoundingClientRect().left - edge),
+    )
+  })
+  // From its start on the first row and the editor's edge on the rest, as CodeMirror draws any.
+  expect(lefts).toEqual([0, -8, -8])
+})
+
+test('vim goes by lines, rows and columns in a list', async ({ page }) => {
+  const id = await openNote(page, `abcdef\n- bcdef ${LONG}\n  - cdef\n1. def\n- [ ] ef\nuvwxyz`, {
+    vim: true,
+  })
+  const mode = page.locator('footer[aria-label="Status"] [data-vim-mode]')
+  await page.getByRole('textbox', { name: 'Note' }).focus()
+  await expect(mode).toContainText('NORMAL')
+  const at = (ln: number, col: number) =>
+    expect(mode).toContainText(new RegExp(`Ln ${ln}, Col ${col}(?!\\d)`))
+  await page.keyboard.type('gg0')
+  for (const n of [2, 3, 4, 5, 6]) {
+    await page.keyboard.press('j')
+    await at(n, 1)
+  }
+  for (const n of [5, 4, 3, 2]) {
+    await page.keyboard.press('k')
+    await at(n, 1)
+  }
+  await page.keyboard.type('$0')
+  await at(2, 1)
+  await page.keyboard.type('3G^')
+  await at(3, 3)
+  // A row down in the wrapped line, not the line under it; and back.
+  await page.keyboard.type('2G0ll')
+  await at(2, 3)
+  const top = await cursor(page)
+  await page.keyboard.type('gj')
+  await expect(mode).toContainText('Ln 2,')
+  await expect.poll(async () => (await cursor(page)).y).toBeCloseTo(top.y + 24, 0)
+  expect((await cursor(page)).x).toBeCloseTo(24, 0)
+  await page.keyboard.type('gk')
+  await at(2, 3)
+  await page.keyboard.type('2G0')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('jjl')
+  await expect(mode).toContainText('3 lines')
+  await expect(page.locator('.cm-selectionBackground')).toHaveCount(3)
+  await page.keyboard.press('d')
+  await expect
+    .poll(() => stored(page, id))
+    .toBe(`abcdef\nbcdef ${LONG}\n- cdef\n def\n- [ ] ef\nuvwxyz`)
+  await page.keyboard.press('u')
+  await expect.poll(() => stored(page, id)).toContain('\n1. def\n')
+})
+
+test.describe('a narrow phone', () => {
+  test.use({ viewport: { width: 320, height: 1600 } })
+
+  test('ten levels down, the words still have room, and nothing runs off the side', async ({
+    page,
+  }) => {
+    const deep = Array.from({ length: 10 }, (_, i) => `${'  '.repeat(i)}- level ${LONG}`)
+    await openNote(page, `start\n\n${deep.join('\n')}`)
+    const last = lineOf(page, 'level').last()
+    await expect(last).toHaveCSS('padding-left', '192px')
+    const got = (await rows(page)).at(-1)!
+    expect(got.first).toBeCloseTo(192, 0)
+    // About two words to a row.
+    expect(got.lefts.length).toBeLessThan(18)
+    const scroller = page.locator('[data-markdown-editor] .cm-scroller')
+    expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  })
+})

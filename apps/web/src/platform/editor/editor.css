@@ -202,15 +202,15 @@
 .cm-md-task {
   width: 1rem;
   height: 1rem;
-  margin: 0 0.625rem 0 0;
+  margin: 0;
   vertical-align: -0.1875rem;
   accent-color: var(--color-ink);
   cursor: pointer;
 }
 
 .cm-md-bullet {
-  display: inline-block;
-  width: 1.25rem;
+  font-family: var(--font-sans);
+  font-size: var(--text-prose);
   color: var(--color-muted);
 }
 
@@ -218,6 +218,62 @@
   border-inline-start: 2px solid var(--color-line);
   padding-inline-start: 0.875rem !important;
   color: var(--color-muted);
+}
+
+/* The cursor's line in a quote stays inside its edge, or its words would move. */
+.cm-md-quote.cm-md-active {
+  margin-inline-start: 0;
+}
+
+/* A line of a list: every row where its words start, its first drawn back by what is before them
+   (listIndent.ts gives both). What is in the line starts afresh. */
+.cm-md-item {
+  --md-edge: 0rem;
+  padding-inline-start: calc(var(--md-edge) + var(--md-words)) !important;
+  text-indent: calc(-1 * var(--md-lead));
+}
+
+.cm-md-item.cm-md-active {
+  --md-edge: 0.5rem;
+}
+
+.cm-md-item.cm-md-quote {
+  --md-edge: 0.875rem;
+}
+
+.cm-md-item > * {
+  text-indent: 0;
+}
+
+/* The words follow what is before them on its row, however long the first is: no break between, and
+   a word joiner, as a box would allow one. */
+.cm-md-lead {
+  white-space: nowrap;
+}
+
+.cm-md-lead::after {
+  content: '\2060';
+}
+
+.cm-md-box {
+  display: inline-block;
+  width: var(--md-box);
+  white-space: pre;
+  tab-size: 1;
+}
+
+/* Its spaces against the words, so the cursor after them is where the first is typed. */
+.cm-md-box-gap {
+  text-align: end;
+}
+
+/* `- [ ]` in the room of the box it is. */
+.cm-md-box-task {
+  font-size: 0.65625rem;
+}
+
+.cm-md-box-quote {
+  margin-inline-start: calc(-1 * var(--md-box));
 }
 
 .cm-md-rule {
