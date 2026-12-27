@@ -193,8 +193,19 @@ test('on a phone a card is as tall as what it says, and no chip’s touch area m
     (await listed(page).filter({ hasText: name }).boundingBox())!.height
   await expect(listed(page).filter({ hasText: 'Harbour & Lane LLP' })).toContainText('Today')
   expect(await height('Stripe')).toBe(44)
-  expect(await height('Morrow Legal')).toBe(86)
-  expect(await height('Harbour & Lane LLP')).toBe(116)
+  expect(await height('Morrow Legal')).toBe(80)
+  expect(await height('Harbour & Lane LLP')).toBe(110)
+  // The project's touch area reaches up to the name, and stops short of its mark and its words.
+  const card = listed(page).filter({ hasText: 'Morrow Legal' })
+  const uncovered = await card.getByRole('link', { name: 'Morrow Legal' }).evaluate((name) =>
+    [...name.children].every((part) => {
+      const { left, right, bottom } = part.getBoundingClientRect()
+      return [left + 2, (left + right) / 2, right - 2].every((x) =>
+        name.contains(document.elementFromPoint(x, bottom - 1)),
+      )
+    }),
+  )
+  expect(uncovered).toBe(true)
 
   const chips = await page
     .getByRole('main')

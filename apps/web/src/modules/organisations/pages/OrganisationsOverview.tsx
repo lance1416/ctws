@@ -220,7 +220,7 @@ function List({
 
 /** A cell of one of a phone card's lines, which is there when the card has what it says. */
 const cardLine = (has: unknown) =>
-  has ? 'max-lg:mt-1.5 max-lg:flex max-lg:h-6 max-lg:items-center' : 'max-lg:hidden'
+  has ? 'max-lg:flex max-lg:h-6 max-lg:items-center' : 'max-lg:hidden'
 
 function Row({
   organisation: o,
@@ -231,6 +231,8 @@ function Row({
   contact: OrganisationInTouch | undefined
 }) {
   const standing = o.inProjects[0] ?? null
+  // On a phone the project's line stands off the contact's; the first line needs no gap of its own.
+  const under = contact && standing ? 'max-lg:mt-1.5' : ''
   return (
     <li
       data-organisation={o.id}
@@ -248,11 +250,11 @@ function Row({
           {o.name}
         </span>
       </Link>
-      <span className={`flex min-w-0 max-lg:order-last max-lg:ml-9 ${cardLine(standing)}`}>
+      <span className={`flex min-w-0 max-lg:order-last max-lg:ml-9 ${cardLine(standing)} ${under}`}>
         {standing && <ProjectNamed standing={standing} />}
       </span>
       <span
-        className={`min-w-0 max-lg:order-last max-lg:justify-self-end ${cardLine(standing)} ${STAGE}`}
+        className={`min-w-0 max-lg:order-last max-lg:justify-self-end ${cardLine(standing)} ${under} ${STAGE}`}
       >
         <StageOf standing={standing} />
       </span>
