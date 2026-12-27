@@ -270,6 +270,16 @@ describe('the live preview', () => {
     }
   })
 
+  it('hides a quote’s mark and its space, never the letter after a mark typed without one', () => {
+    expect(drawn('> words\n\n‸')).toContainEqual(['> ', 'hidden'])
+    expect(drawn('>words\n\n‸')).toContainEqual(['>', 'hidden'])
+    expect(drawn('>>words\n\n‸').filter(([, w]) => w === 'hidden')).toEqual([
+      ['>', 'hidden'],
+      ['>', 'hidden'],
+    ])
+    expect(places('>words‸').size).toBe(0)
+  })
+
   it('gives spaces with no room of their own none, so the words are where they would be', () => {
     for (const [text, words] of [
       [' - a', 1.5],

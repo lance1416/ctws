@@ -11,7 +11,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
-import { LEAD, ListIndent } from './listIndent'
+import { LEAD, ListIndent, pastSpace } from './listIndent'
 import { headingStep } from './outline'
 import { linkOf, linkParts } from './links'
 import {
@@ -188,8 +188,7 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
           for (const l of linesOf(state, n.from, n.to)) out.push(line('cm-md-quote').range(l))
           return
         case 'QuoteMark':
-          if (!isActive(n.from))
-            out.push(hide.range(n.from, Math.min(n.to + 1, doc.lineAt(n.from).to)))
+          if (!isActive(n.from)) out.push(hide.range(n.from, pastSpace(state, n.to)))
           return
         case 'HorizontalRule':
           if (!isActive(n.from))

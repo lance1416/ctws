@@ -77,6 +77,10 @@ const place = (words: number, lead: number) =>
     }),
   )
 
+/** A quote's mark and the space after it, where there is one: it may be typed without. */
+export const pastSpace = ({ doc }: EditorState, to: number) =>
+  /[ \t]/.test(doc.sliceString(to, to + 1)) ? to + 1 : to
+
 /** Follows a walk of the syntax tree, then gives the lines of its lists their places. */
 export class ListIndent {
   private readonly items: Item[] = []
@@ -160,7 +164,7 @@ export class ListIndent {
     if (!item || leads.some((l) => !l.quote)) return item
     const line = this.state.doc.line(number)
     const quote = leads.at(-1)
-    const from = quote ? Math.min(quote.to + 1, line.to) : line.from
+    const from = quote ? pastSpace(this.state, quote.to) : line.from
     return /^[ \t]/.test(line.text.slice(from - line.from)) ? item : (quote?.item ?? null)
   }
 
@@ -245,9 +249,9 @@ export class ListIndent {
         // The quote's own spaces before its mark, where it is in an item.
         fill(lead.from, endOf(lead.item))
         // `> > `, one after the other, are one: over the edge of the quote, taking no room.
-        let to = Math.min(lead.to + 1, line.to)
+        let to = pastSpace(this.state, lead.to)
         while (leads[i + 1]?.quote && leads[i + 1]!.from === to)
-          to = Math.min(leads[++i]!.to + 1, line.to)
+          to = pastSpace(this.state, leads[++i]!.to)
         if (active) {
           // Spaces after them with no room of their own go with them, to be in order.
           const next = leads[i + 1]
