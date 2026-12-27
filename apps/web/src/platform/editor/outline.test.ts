@@ -2,13 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { outlineOf, sectionInSight } from './outline'
 
 describe('a note’s outline', () => {
-  it('lists its headings in order, `###` under the sections, their marks gone', () => {
+  it('lists its headings in order, each as far in as it is below the highest, marks gone', () => {
     const text = 'Intro\n\n## Before the **round**\n\n### Chance a retry collides\n\n# Numbers'
     expect(outlineOf(text).map((h) => [h.words, h.depth])).toEqual([
-      ['Before the round', 1],
-      ['Chance a retry collides', 2],
+      ['Before the round', 2],
+      ['Chance a retry collides', 3],
       ['Numbers', 1],
     ])
+    const depths = (levels: number[]) =>
+      outlineOf(levels.map((n) => `${'#'.repeat(n)} H`).join('\n')).map((h) => h.depth)
+    // `####` and below are drawn alike, and are one step here too.
+    expect(depths([1, 2, 3, 4, 5, 6])).toEqual([1, 2, 3, 4, 4, 4])
+    expect(depths([3, 2, 4])).toEqual([2, 1, 3])
+    expect(depths([5, 6])).toEqual([1, 1])
   })
 
   it('shows the words of a link, of code, of a mention and of what is marked, as they read', () => {

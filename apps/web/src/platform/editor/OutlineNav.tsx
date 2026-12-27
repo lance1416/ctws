@@ -4,6 +4,9 @@ import { BarExpandIcon, TreeIcon } from '../ui/icons'
 import type { EditorHandle } from './MarkdownEditor'
 import { type Heading, sectionInSight } from './outline'
 
+/** Twelve pixels further in for each step below the note's highest heading. */
+const INDENT = { 1: '', 2: 'pl-5', 3: 'pl-8', 4: 'pl-11' } as const
+
 /** Under this, the main area is too narrow to keep the outline beside the text. */
 const NARROW_PX = 900
 
@@ -157,7 +160,7 @@ export function OutlineNav({
                     aria-current={here ? 'location' : undefined}
                     onClick={() => onJump(h)}
                     className={`w-full rounded-control px-2 py-1 text-left text-ui hover:bg-hover ${
-                      h.depth === 2 ? 'pl-5' : ''
+                      INDENT[h.depth]
                     } ${here ? 'bg-select text-ink' : 'text-muted'}`}
                   >
                     {/* Two lines of a long heading before it is cut. */}

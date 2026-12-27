@@ -22,6 +22,9 @@ import { useNoteTitle } from '../hooks/useNoteTitle'
 const ROW =
   'flex min-h-12 w-full items-center gap-3 px-4 text-left text-prose text-ink active:bg-hover'
 
+/** Sixteen pixels further in for each step below the note's highest heading. */
+const INDENT = { 1: '', 2: 'pl-8', 3: 'pl-12', 4: 'pl-16' } as const
+
 /**
  * A note's bar on a phone: "‹ Notes", then the outline and "…", which open one sheet: the outline,
  * a heading a tap away, then the note's own actions.
@@ -93,7 +96,7 @@ export function PhoneNoteBar({
                       setSheet(null)
                       editor.current?.goTo(h.offset)
                     }}
-                    className={`${ROW} ${h.depth === 2 ? 'pl-8' : ''}`}
+                    className={`${ROW} ${INDENT[h.depth]}`}
                   >
                     {h.words}
                   </button>
