@@ -288,6 +288,22 @@ describe('the live preview', () => {
     expect(places('>words‸').size).toBe(0)
   })
 
+  it('takes a line of spaces for one being typed at the cursor only, not in a selection', () => {
+    const text = '- a\n\n  \n  \n\nb'
+    const state = EditorState.create({
+      doc: text,
+      selection: { anchor: 0, head: text.length },
+      extensions: [markdown({ base: markdownLanguage })],
+    })
+    ensureSyntaxTree(state, state.doc.length, 5000)
+    const items = (s: EditorState) =>
+      previewDecorations(s).filter(
+        (r) => (r.value.spec as { class?: string }).class === 'cm-md-item',
+      ).length
+    expect(items(state)).toBe(1)
+    expect(items(state.update({ selection: { anchor: 6 } }).state)).toBe(2)
+  })
+
   it('has a quote’s marks in the room of the spaces before them, where there is enough', () => {
     const total = (text: string) =>
       places(text)

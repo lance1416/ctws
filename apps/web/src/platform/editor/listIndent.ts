@@ -201,7 +201,11 @@ export class ListIndent {
       if (end === undefined) ends.set(item, (end = endOf(item.list.parent) + widthOf(item)))
       return end
     }
-    for (const l of active) this.begun(l)
+    // Where something can be typed: not on each line of a selection.
+    for (const { empty, head } of this.state.selection.ranges) {
+      const l = this.state.doc.lineAt(head).number
+      if (empty && active.has(l)) this.begun(l)
+    }
     for (const l of new Set([...this.leads.keys(), ...this.words.keys()]))
       this.line(l, active.has(l), endOf, out)
   }
