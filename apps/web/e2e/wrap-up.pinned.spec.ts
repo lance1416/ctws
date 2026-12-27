@@ -154,6 +154,13 @@ const cut = (l: Locator) =>
     (el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis',
   )
 
+/** Every read of the page is in: what the day did, what was left, and nothing else that day. */
+async function settled(page: Page) {
+  for (const name of ['Finished', 'Moved', 'Dropped', '1 planned and not touched'])
+    await expect(block(page, name).locator('[data-day-task]')).toBeVisible()
+  await expect(block(page, 'Also today')).toHaveCount(0)
+}
+
 const LONG_PROJECT = 'Applications to graduate programmes in Europe and North America'
 const LONG_TASK = 'Rewrite the long summary of everything the search redesign changed, for the team'
 
@@ -177,6 +184,7 @@ test('every row says its project, and a cut name is whole on hover', async ({ pa
   await registerFreshUser(page, '/')
   await longDay(page)
   await page.goto(PAGE)
+  await settled(page)
   // Moved: the move, then the square at the far right, as in Dropped.
   const moved = block(page, 'Moved').locator('[data-day-task]')
   const square = moved.getByText('AG', { exact: true }).locator('visible=true')
@@ -202,6 +210,53 @@ test('every row says its project, and a cut name is whole on hover', async ({ pa
   expect(p.x + p.width).toBeLessThan((await at(tomorrow)).x)
 })
 
+for (const [where, size] of [
+  ['on a desk', { width: 1440, height: 900 }],
+  ['on a phone', { width: 390, height: 844 }],
+] as const)
+  for (const [which, body] of [
+    ['an empty', ''],
+    [
+      'a written',
+      'Sent the forms to the office, and asked them when the room we saw last week is free again.\n\nCalled.\nBooked the room.\nPaid the fee.\nSlept.',
+    ],
+  ] as const)
+    test(`${where} nothing moves as the editor comes to ${which} note`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await registerFreshUser(page, '/')
+      await longDay(page)
+      if (body) {
+        const res = await page.request.put(`/api/v1/notes/days/2026-10-22`, {
+          headers: WEB,
+          data: { body },
+        })
+        expect(res.ok(), await res.text()).toBe(true)
+      }
+      const editor = gate()
+      await page.route(/MarkdownEditor/, async (route) => {
+        await editor.wait
+        await route.continue()
+      })
+      await page.goto(PAGE)
+      await settled(page)
+      const note = block(page, size.width < 1024 ? 'Notes' : NOTE)
+      await expect(note.locator('textarea')).toBeVisible()
+      const places = () =>
+        page
+          .getByRole('main')
+          .getByRole('region')
+          .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))
+      const before = await places()
+      editor.open()
+      await expect(note.locator('.cm-content')).toBeVisible()
+      const after = await places()
+      expect(after.length).toBe(before.length)
+      after.forEach((box, i) => {
+        expect(Math.abs(box.y - before[i]!.y), `block ${i} from the top`).toBeLessThan(1)
+        expect(Math.abs(box.height - before[i]!.height), `block ${i}, its height`).toBeLessThan(1)
+      })
+    })
+
 test('on a phone long names are cut inside the card, and the days have a line of their own', async ({
   page,
 }) => {
@@ -209,7 +264,7 @@ test('on a phone long names are cut inside the card, and the days have a line of
   await registerFreshUser(page, '/')
   await longDay(page)
   await page.goto(PAGE)
-  await expect(block(page, '1 planned and not touched')).toBeVisible()
+  await settled(page)
   for (const name of ['Finished', 'Moved', 'Dropped', '1 planned and not touched']) {
     const row = block(page, name).locator('[data-day-task]')
     const project = row.getByText(LONG_PROJECT)
