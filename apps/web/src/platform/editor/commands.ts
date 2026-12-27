@@ -108,10 +108,12 @@ export const leaveList: StateCommand = ({ state, dispatch }) => {
   const empty = quotes.replace(/[^>]/g, ' ').trimEnd()
   const hasWords = (n: number) => /[^\s>]/.test(doc.line(n).text)
   const before = around.from < line.from && hasWords(line.number - 1) ? empty + state.lineBreak : ''
-  const after = line.number < doc.lines && hasWords(line.number + 1) ? state.lineBreak + empty : ''
   const from = before ? line.from : line.from + quotes.length
   const insert = before && before + quotes
-  const changes: ChangeSpec[] = [{ from, to: line.to, insert: insert + after }]
+  const changes: ChangeSpec[] = [{ from, to: line.to, insert }]
+  // Put in at the next line, not at the cursor, which Redo would set after it.
+  if (line.number < doc.lines && hasWords(line.number + 1))
+    changes.push({ from: line.to + 1, insert: empty + state.lineBreak })
   if (list.name === 'OrderedList') {
     let number = parseInt(doc.sliceString(mark.from, mark.to), 10)
     for (let next = item.nextSibling; next; next = next.nextSibling) {

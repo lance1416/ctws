@@ -1,4 +1,4 @@
-import { history, undo } from '@codemirror/commands'
+import { history, redo, undo } from '@codemirror/commands'
 import { insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState, type Transaction } from '@codemirror/state'
@@ -32,7 +32,7 @@ describe('the phone’s line buttons', () => {
   })
 })
 
-/** The text after Enter, the cursor at `‸`; and after Ctrl Z, which is always as before. */
+/** The text after Enter, the cursor at `‸`; Ctrl Z is always as before, and redone the same. */
 function enter(text: string): string {
   const at = text.indexOf('‸')
   const doc = text.replace('‸', '')
@@ -49,6 +49,9 @@ function enter(text: string): string {
   const after = `${state.sliceDoc(0, head)}‸${state.sliceDoc(head)}`
   undo({ state, dispatch: (tr) => (state = tr.state) })
   expect(state.doc.toString()).toBe(doc)
+  redo({ state, dispatch: (tr) => (state = tr.state) })
+  expect(state.doc.toString()).toBe(after.replace('‸', ''))
+  expect(state.selection.main.head, `redone: ${after}`).toBe(head)
   return after
 }
 
