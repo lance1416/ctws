@@ -161,6 +161,75 @@ test('a type and being in touch narrow the list together, and the address keeps 
   await expect(listed(page)).toHaveCount(4)
 })
 
+test('a type picked in the sidebar leaves being in touch as it was', async ({ page }) => {
+  await harbour(page)
+  await page.goto('/organisations?touch=30')
+  await expect(listed(page)).toHaveCount(1)
+  await sidebar(page).getByRole('link', { name: 'Law firms' }).click()
+  await expect(page).toHaveURL(/\?type=Law%20firm&touch=30$/)
+  await expect(touchChip(page)).toHaveAttribute('aria-pressed', 'true')
+  await expect(listed(page)).toHaveCount(1)
+  // Its own list follows the type alone.
+  await expect(sidebar(page).locator('[data-organisation-row]')).toHaveCount(2)
+  await sidebar(page).getByRole('link', { name: 'All', exact: true }).click()
+  await expect(page).toHaveURL(/\/organisations\?touch=30$/)
+})
+
+test('on a phone a card is as tall as what it says, and no chip’s touch area meets another’s', async ({
+  page,
+}) => {
+  const { lawyer } = await harbour(page)
+  const node = await makeTask(page, lawyer, 'Morrow Legal')
+  const morrow = (
+    await (await page.request.get('/api/v1/organisations')).json()
+  ).organisations.find((o: { name: string }) => o.name === 'Morrow Legal')
+  await apiPost(page, '/relations', {
+    from: { type: 'task', id: node },
+    to: { type: 'organisation', id: morrow.id },
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/organisations')
+  const height = async (name: string) =>
+    (await listed(page).filter({ hasText: name }).boundingBox())!.height
+  await expect(listed(page).filter({ hasText: 'Harbour & Lane LLP' })).toContainText('Today')
+  expect(await height('Stripe')).toBe(44)
+  expect(await height('Morrow Legal')).toBe(86)
+  expect(await height('Harbour & Lane LLP')).toBe(116)
+
+  const chips = await page
+    .getByRole('main')
+    .getByRole('group', { name: 'Type' })
+    .getByRole('link')
+    .all()
+  const rows = new Set<number>()
+  for (const chip of [...chips, touchChip(page)]) {
+    const box = (await chip.boundingBox())!
+    expect(box.height).toBe(28)
+    rows.add(box.y)
+  }
+  const tops = [...rows].sort((a, b) => a - b)
+  expect(tops.length).toBeGreaterThan(1)
+  tops.slice(1).forEach((y, i) => expect(y - tops[i]!).toBeGreaterThanOrEqual(44))
+})
+
+test('a last contact in another year keeps to its line and its column', async ({ page }) => {
+  await harbour(page)
+  // A year and more on, by the clock the server gives the page.
+  await page.route('**/api/v1/auth/me', async (route) => {
+    const answer = await route.fetch()
+    const me = await answer.json()
+    const now = new Date(Date.parse(me.now) + 400 * 86_400_000).toISOString()
+    await route.fulfill({ response: answer, json: { ...me, now, clockPinned: true } })
+  })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/organisations')
+  const firm = listed(page).filter({ hasText: 'Harbour & Lane LLP' })
+  const day = firm.getByText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/)
+  const box = (await day.boundingBox())!
+  expect(box.height).toBeLessThan(24)
+  expect(box.x + box.width).toBeLessThan((await firm.getByText('1 person').boundingBox())!.x)
+})
+
 test('beside an open panel the columns stand clear of each other', async ({ page }) => {
   const { sarah } = await harbour(page)
   await page.setViewportSize({ width: 1300, height: 800 })

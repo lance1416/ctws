@@ -16,16 +16,10 @@ import { inTouchQuery, organisationsQuery, overviewQuery } from '../api'
 import { ofType } from '../components/OrganisationsSidebar'
 import { OrganisationMark } from '../components/OrganisationMark'
 import { ProjectNamed, StageOf } from '../components/Standing'
+import { isTouched, overviewHref } from '../logic/overviewHref'
 import { byFile, OTHER, pluralType, typeInSentence } from '../logic/types'
 
 const typeName = (type: string) => (type === OTHER ? OTHER : pluralType(type))
-
-/** The overview's address, narrowed: `?type=` as the sidebar has it, `?touch=30` to those in touch. */
-function overviewHref(type: string | null, touched: boolean): string {
-  const parts = [type !== null && `type=${encodeURIComponent(type)}`, touched && 'touch=30']
-  const query = parts.filter(Boolean).join('&')
-  return query ? `/organisations?${query}` : '/organisations'
-}
 
 /**
  * The organisations overview: every one, A to Z, where it stands in its project and when you were
@@ -40,7 +34,7 @@ export function OrganisationsOverview() {
   const creator = useRegistry().creates.find((c) => c.kind === 'organisation')
   const [params] = useSearchParams()
   const type = params.get('type')
-  const touched = params.get('touch') === '30'
+  const touched = isTouched(params)
   const contacts =
     inTouch.data && new Map(inTouch.data.rows.map((r) => [r.organisationId as string, r]))
   /** How many of a type were in touch, once it can be said. */
@@ -72,9 +66,9 @@ export function OrganisationsOverview() {
       </div>
       {/* A type is one of several, being in touch a filter over any of them: it stands apart. Each
           says how many rows pressing it would give, the other filter left as it is. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 max-lg:gap-y-4">
         {overview.data && (
-          <div role="group" aria-label="Type" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Type" className="flex flex-wrap gap-1.5 max-lg:gap-y-4">
             <Chip
               to={overviewHref(null, touched)}
               on={type === null}
@@ -98,7 +92,7 @@ export function OrganisationsOverview() {
           type="button"
           aria-pressed={touched}
           onClick={() => void navigate(overviewHref(type, !touched))}
-          className={`inline-flex h-6 items-center gap-1.5 rounded-control border border-line-strong px-2 text-meta font-medium whitespace-nowrap max-lg:tap ${
+          className={`inline-flex h-6 items-center gap-1.5 rounded-control border border-line-strong px-2 text-meta font-medium whitespace-nowrap max-lg:h-7 max-lg:tap ${
             touched ? 'bg-panel text-ink' : 'border-dashed text-muted hover:bg-hover hover:text-ink'
           }`}
         >
@@ -134,7 +128,7 @@ function Chip({
     <Link
       to={to}
       aria-current={on ? 'true' : undefined}
-      className={`inline-flex h-6 items-center gap-1.5 rounded-control px-2 text-meta font-medium max-lg:tap ${
+      className={`inline-flex h-6 items-center gap-1.5 rounded-control px-2 text-meta font-medium max-lg:h-7 max-lg:tap ${
         on ? 'bg-select text-ink' : 'bg-hover text-muted hover:text-ink'
       }`}
     >
@@ -149,8 +143,8 @@ function Chip({
  * room, and gives up the stage.
  */
 const COLS =
-  'grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_7rem_6rem] max-lg:grid-cols-[minmax(0,1fr)_auto] lg:@max-[660px]/table:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_7rem_6rem]'
-const STAGE = 'lg:@max-[660px]/table:hidden'
+  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_4rem] max-lg:grid-cols-[minmax(0,1fr)_auto] lg:@max-[720px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_4rem]'
+const STAGE = 'lg:@max-[720px]/table:hidden'
 
 /** The organisations, A to Z: every one, or those in touch lately, of the type picked. */
 function List({
@@ -224,6 +218,10 @@ function List({
   )
 }
 
+/** A cell of one of a phone card's lines, which is there when the card has what it says. */
+const cardLine = (has: unknown) =>
+  has ? 'max-lg:mt-1.5 max-lg:flex max-lg:h-6 max-lg:items-center' : 'max-lg:hidden'
+
 function Row({
   organisation: o,
   contact,
@@ -236,30 +234,35 @@ function Row({
   return (
     <li
       data-organisation={o.id}
-      className={`grid min-h-10 items-center gap-x-3 px-3 text-ui max-lg:gap-y-1.5 max-lg:py-3 ${COLS}`}
+      className={`grid min-h-10 items-center gap-x-3 px-3 text-ui ${contact || standing ? 'max-lg:pb-3' : ''} ${COLS}`}
     >
       {/* On a phone a card, every one the same: the name; when and how many; the project and its
-          stage. What a card lacks is left empty, never filled by what comes after. */}
+          stage. What a line lacks is left empty, never filled by what comes after; a line with
+          neither is not there. */}
       <Link
         to={`/organisations/${o.id}`}
-        className="flex min-w-0 items-center gap-3 text-ink hover:underline max-lg:col-span-2 max-lg:min-h-11"
+        className="flex min-w-0 items-center gap-3 font-medium text-ink hover:underline max-lg:col-span-2 max-lg:min-h-11"
       >
         <OrganisationMark name={o.name} />
         <span title={o.name} className="truncate">
           {o.name}
         </span>
       </Link>
-      <span className="flex min-w-0 max-lg:order-last max-lg:ml-9">
+      <span className={`flex min-w-0 max-lg:order-last max-lg:ml-9 ${cardLine(standing)}`}>
         {standing && <ProjectNamed standing={standing} />}
       </span>
-      <span className={`min-w-0 max-lg:order-last max-lg:justify-self-end ${STAGE}`}>
+      <span
+        className={`min-w-0 max-lg:order-last max-lg:justify-self-end ${cardLine(standing)} ${STAGE}`}
+      >
         <StageOf standing={standing} />
       </span>
-      <span className="flex items-center gap-2 text-meta text-muted max-lg:ml-9">
+      <span
+        className={`flex items-center gap-2 text-meta text-muted max-lg:ml-9 ${cardLine(contact)}`}
+      >
         {contact && <LastContact at={contact.lastContact} />}
       </span>
       {/* With the organisation itself, no one in it: nothing to count. */}
-      <span className="text-meta text-muted max-lg:justify-self-end">
+      <span className={`text-meta text-muted max-lg:justify-self-end ${cardLine(contact)}`}>
         {!contact?.peopleCount
           ? ''
           : contact.peopleCount === 1

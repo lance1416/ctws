@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { organisationsQuery, overviewQuery } from '../api'
+import { isTouched, overviewHref } from '../logic/overviewHref'
 import { byFile, fileLetter, OTHER, pluralType } from '../logic/types'
 import { OrganisationMark } from './OrganisationMark'
 
@@ -14,13 +15,14 @@ const ROW = ({ isActive }: { isActive: boolean }) =>
 /**
  * The Organisations sidebar's list: every organisation, grouped A to Z, and
  * above it All and every type used, as the overview has them. A type (`?type=`) narrows
- * the list, and the overview's table with it.
+ * the list, and the overview's table with it, whose own filter it leaves as it is.
  */
 export function OrganisationsSidebar() {
   const organisations = useQuery(organisationsQuery())
   const overview = useQuery(overviewQuery())
   const [params] = useSearchParams()
   const type = params.get('type')
+  const touched = isTouched(params)
   const shown = (organisations.data ?? []).filter((o) => ofType(o, type)).sort(byFile)
   const groups = new Map<string, OrganisationResponse[]>()
   for (const o of shown) {
@@ -37,11 +39,11 @@ export function OrganisationsSidebar() {
       className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
     >
       <div role="group" aria-label="Type" className="flex flex-wrap gap-0.5 px-2.5 pb-1.5">
-        <TypeTab to="/organisations" on={type === null}>
+        <TypeTab to={overviewHref(null, touched)} on={type === null}>
           All
         </TypeTab>
         {offered.map((t) => (
-          <TypeTab key={t} to={`/organisations?type=${encodeURIComponent(t)}`} on={type === t}>
+          <TypeTab key={t} to={overviewHref(t, touched)} on={type === t}>
             {t === OTHER ? OTHER : pluralType(t)}
           </TypeTab>
         ))}
