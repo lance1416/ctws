@@ -61,3 +61,11 @@ export function inColumns<T>(blocks: readonly T[], columns: number): T[][] {
   }
   return out
 }
+
+/**
+ * The least width of a column of days in the mono face: `least` rem, or its longest word where a
+ * day of another year ("Dec 27, 2026") needs more. The same for every row, so they line up.
+ */
+export const dayColumn = (days: readonly string[], least: number): { minWidth: string } => ({
+  minWidth: `max(${least}rem, ${Math.max(0, ...days.map((d) => d.length))}ch)`,
+})

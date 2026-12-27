@@ -15,6 +15,7 @@ import {
   NewIcon,
   OutOfTouchIcon,
 } from '../../../platform/ui/icons'
+import { dayColumn } from '../../../platform/ui/columns'
 import { PageHead } from '../../../platform/ui/PageHead'
 import { useTimeZone } from '../../../shell/auth'
 import { AllInInspector } from '../../../shell/inspector'
@@ -126,7 +127,9 @@ function Birthdays() {
             photo={r.avatarId}
             strong={r.inDays <= 7}
           >
-            <span className="w-24 text-meta text-muted">{weekdayDay(r.day, today)}</span>
+            <span className="w-28 text-meta whitespace-nowrap text-muted">
+              {weekdayDay(r.day, today)}
+            </span>
             <span
               className={`w-10 text-right text-ui tabular-nums ${
                 r.inDays <= 7 ? 'font-medium text-person-t' : 'text-muted'
@@ -151,6 +154,10 @@ const ALL_ROW =
 function InTouch() {
   const { rows } = useTouchRows('recent')
   const day = useTouchDay()
+  const width = dayColumn(
+    rows.slice(0, SHOWN).map((t) => day.near(t.at)),
+    4,
+  )
   return (
     <Block
       empty={rows.length === 0 ? 'None' : null}
@@ -168,7 +175,12 @@ function InTouch() {
             strong
           >
             <Mark {...HOW[t.kind]} />
-            <span className="w-16 text-right font-mono text-meta text-muted">{day.near(t.at)}</span>
+            <span
+              style={width}
+              className="text-right font-mono text-meta whitespace-nowrap text-muted"
+            >
+              {day.near(t.at)}
+            </span>
           </PersonRow>
         ))}
       </ul>

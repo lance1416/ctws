@@ -4,7 +4,6 @@ import { useContext, useState, type ComponentProps, type ReactNode } from 'react
 import { Link } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { usePhone } from '../../../platform/ui/phone'
-import { shortDay, ymd } from '../../../platform/time/dates'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import {
@@ -14,11 +13,12 @@ import {
   ReceivedIcon,
   SentIcon,
 } from '../../../platform/ui/icons'
+import { dayColumn } from '../../../platform/ui/columns'
 import { PageHead } from '../../../platform/ui/PageHead'
 import { MORE_PATH, PhoneHead } from '../../../shell/layout'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { StageLabel } from '../../../platform/ui/StageLabel'
-import { useAccountToday, useTimeZone } from '../../../shell/auth'
+import { useAccountToday } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
@@ -26,7 +26,7 @@ import { OrganisationMark } from '../../organisations'
 import { overviewQuery, threadsQuery } from '../api'
 import { FilterBar } from '../components/FilterBar'
 import { FilterPhone } from '../components/FilterSheet'
-import { TABLE, ThreadTable } from '../components/ThreadTable'
+import { TABLE, ThreadTable, useLastDay } from '../components/ThreadTable'
 import { useFilters } from '../hooks/useFilters'
 import { activeCount, noneSentence } from '../logic/filters'
 import { nextWords } from '../logic/followUp'
@@ -233,6 +233,11 @@ const IN_TOUCH_COLS =
 function InTouch({ rows, done }: { rows: OrganisationInTouch[]; done: boolean }) {
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, SHOWN)
+  const last = useLastDay()
+  const width = dayColumn(
+    shown.map((r) => last(r.lastContact.occurredAt)),
+    3,
+  )
   return (
     <Block
       className={TABLE}
@@ -247,7 +252,7 @@ function InTouch({ rows, done }: { rows: OrganisationInTouch[]; done: boolean })
       />
       <ul className="flex flex-col">
         {shown.map((r) => (
-          <InTouchLine key={r.organisationId} row={r} />
+          <InTouchLine key={r.organisationId} row={r} dayWidth={width} />
         ))}
       </ul>
       <More rows={rows.length} shown={shown.length} onAll={() => setAll(true)} />
@@ -255,11 +260,17 @@ function InTouch({ rows, done }: { rows: OrganisationInTouch[]; done: boolean })
   )
 }
 
-function InTouchLine({ row }: { row: OrganisationInTouch }) {
+function InTouchLine({
+  row,
+  dayWidth,
+}: {
+  row: OrganisationInTouch
+  /** Of the last contact's day, the same down the table. */
+  dayWidth: { minWidth: string }
+}) {
   const today = useAccountToday()
-  const timeZone = useTimeZone()
+  const last = useLastDay()
   const project = useEveryProject().data?.find((p) => p.id === row.standing?.projectId)
-  const day = ymd(new Date(row.lastContact.occurredAt), timeZone)
   const Way = row.lastContact.direction === 'sent' ? SentIcon : ReceivedIcon
   const next = nextWords(row.next, today)
   return (
@@ -298,8 +309,11 @@ function InTouchLine({ row }: { row: OrganisationInTouch }) {
             {row.lastContact.direction === 'sent' ? 'Sent' : 'Received'}
           </span>
         </span>
-        <span className="w-12 shrink-0 font-mono text-meta text-muted tabular-nums">
-          {day === today ? 'Today' : shortDay(day, today)}
+        <span
+          style={dayWidth}
+          className="shrink-0 font-mono text-meta whitespace-nowrap text-muted tabular-nums"
+        >
+          {last(row.lastContact.occurredAt)}
         </span>
         <span className="truncate">{row.lastContact.subject ?? 'No subject'}</span>
       </Link>
