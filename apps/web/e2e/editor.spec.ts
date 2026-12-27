@@ -1242,20 +1242,34 @@ test('the cursor stands before and after the first letter of an item, whatever i
     const line = page.locator('.cm-line').nth(i * 4)
     const from = /^(?:- \[ \]|-|1\.) /.exec(text)![0].length
     const col = (n: number) => new RegExp(`Ln ${i * 4 + 1}, Col ${n}(?!\\d)`)
+    // Against the words, not a number: Safari says a letter is at the whole pixel under where it is
+    // (23 for 23.98), and the cursor with it. A box, as what is before the words is, is not cut.
+    const starts = () =>
+      line.locator('.cm-md-lead').evaluate((lead) => {
+        const edge = lead.closest('.cm-content')!.getBoundingClientRect().left + 8
+        return lead.getBoundingClientRect().right - edge
+      })
+    const before = async () => {
+      const words = await starts()
+      expect(Math.abs(words - at), text).toBeLessThan(1)
+      const under = words - (await x())
+      expect(under, text).toBeGreaterThan(-0.1)
+      expect(under, text).toBeLessThan(1)
+    }
     // A press on the letter's left is before it. From another line: the cursor's is wider.
     await page
       .locator('.cm-line')
       .nth(i * 4 + (i ? -2 : 2))
       .click()
-    await line.click({ position: { x: at + 3, y: 12 } })
+    await line.click({ position: { x: (await starts()) + 2, y: 12 } })
     await expect(place, text).toContainText(col(from + 1))
-    expect(Math.abs((await x()) - at), text).toBeLessThan(1)
+    await before()
     await page.keyboard.press('ArrowRight')
     await expect(place, text).toContainText(col(from + 1 + letter))
     expect(await x(), text).toBeGreaterThan(at + 6)
     await page.keyboard.press('ArrowLeft')
     await expect(place, text).toContainText(col(from + 1))
-    expect(Math.abs((await x()) - at), text).toBeLessThan(1)
+    await before()
   }
 })
 

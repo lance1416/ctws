@@ -237,6 +237,14 @@ const cursor = (page: Page) =>
     const r = at.getBoundingClientRect()
     return { x: r.left - parseFloat(marginLeft) - content.left - 8, y: r.top - content.top }
   })
+/** Where a line's words start: the end of what is before them. */
+const wordsAt = (line: Locator) =>
+  line.evaluate(
+    (l) =>
+      l.querySelector('.cm-md-lead')!.getBoundingClientRect().right -
+      l.closest('.cm-content')!.getBoundingClientRect().left -
+      8,
+  )
 /** Vim comes a moment after the editor: a key before it is typed into the note. */
 const inNormal = (page: Page) =>
   expect(page.locator('footer[aria-label="Status"] [data-vim-mode]')).toContainText('NORMAL')
@@ -484,16 +492,29 @@ test('words at the edge under a list stay there from their first letter on', asy
   for (const x of last.lefts) expect(x).toBeCloseTo(0, 0)
 })
 
-test('Backspace on an empty item: the cursor is where the next letter goes', async ({ page }) => {
-  await openNote(page, '- one\n  - two')
-  await page.locator('.cm-line').first().click()
-  await page.keyboard.press('ControlOrMeta+End')
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('Backspace')
-  const { x } = await cursor(page)
-  await page.keyboard.type('m')
-  expect((await rows(page)).at(-1)!.first).toBeCloseTo(x, 0)
-})
+// A machine may set each letter at a whole number of pixels, as Linux does: a space is then not as
+// wide as it is counted on, and four of them less so. Other type is further out still.
+for (const [type, css] of [
+  ['the app’s type', ''],
+  ['type whose spaces are narrower', ':root { --font-mono: Arial !important }'],
+  [
+    'type whose spaces are wider',
+    "[data-markdown-editor] .cm-scroller { font-family: 'Courier New' !important }",
+  ],
+] as const)
+  test(`Backspace on an empty item: the cursor is where the next letter goes, in ${type}`, async ({
+    page,
+  }) => {
+    await openNote(page, '- one\n  - two')
+    if (css) await page.addStyleTag({ content: css })
+    await page.locator('.cm-line').first().click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Backspace')
+    const { x } = await cursor(page)
+    await page.keyboard.type('m')
+    expect(Math.abs((await rows(page)).at(-1)!.first - x)).toBeLessThan(0.1)
+  })
 
 test('what is before the words is one piece, and a long address starts beside it', async ({
   page,
@@ -577,6 +598,18 @@ for (const vim of [false, true])
     const off: string[] = []
     for (const [text, at] of COMPOSED) {
       const what = JSON.stringify(text)
+      /** On a busy machine the Markdown is read a moment after the letters: it comes right by itself. */
+      const right = async (
+        letters: string,
+        wrong: (got: Awaited<ReturnType<typeof composed>>) => (string | false)[],
+      ) => {
+        const end = Date.now() + 5000
+        for (;;) {
+          const all = wrong(await composed(page, letters)).filter((w) => w !== false)
+          if (all.length === 0) return
+          if (Date.now() > end) return void off.push(...all.map((w) => `${what} ${letters}: ${w}`))
+        }
+      }
       if (vim) await page.keyboard.type('ggdG')
       else {
         await page.keyboard.press('ControlOrMeta+a')
@@ -608,21 +641,22 @@ for (const vim of [false, true])
           selectionStart: letters.length,
           selectionEnd: letters.length,
         })
-        const got = await composed(page, letters)
-        const says = (why: string) => off.push(`${what} ${letters}: ${why}`)
-        if (Math.abs(got.x - at) > 0.6) says(`at ${got.x}`)
-        if (!got.look.startsWith(base)) says(got.look)
-        got.rects.forEach((r, i) => {
-          const last = got.rects[i - 1]
-          if (r.w < 2 || r.w > 14 || (last && Math.abs(r.x - last.x - last.w) > 0.1))
-            says(`${i} is ${r.w} wide at ${r.x}`)
-        })
+        await right(letters, (got) => [
+          Math.abs(got.x - at) > 0.6 && `at ${got.x}`,
+          !got.look.startsWith(base) && got.look,
+          ...got.rects.map((r, i) => {
+            const last = got.rects[i - 1]
+            const beside = !last || Math.abs(r.x - last.x - last.w) <= 0.1
+            return (r.w < 2 || r.w > 14 || !beside) && `${i} is ${r.w} wide at ${r.x}`
+          }),
+        ])
       }
       const before = await composed(page, 'zhong wen')
       await cdp.send('Input.insertText', { text: '中文' })
-      const after = await composed(page, '中文')
-      if (Math.abs(after.x - before.x) > 0.6) off.push(`${what}: from ${before.x} to ${after.x}`)
-      if (after.look !== before.look) off.push(`${what}: ${before.look} to ${after.look}`)
+      await right('中文', (after) => [
+        Math.abs(after.x - before.x) > 0.6 && `from ${before.x} to ${after.x}`,
+        after.look !== before.look && `${before.look} to ${after.look}`,
+      ])
       if (vim) await page.keyboard.press('Escape')
     }
     expect(off).toEqual([])
@@ -711,7 +745,10 @@ test('vim’s block is on the first letter of an item, whatever it is written in
   for (const [i, item] of items.entries()) {
     const at = item.startsWith('- [') ? 26 : 24
     await page.keyboard.type(`${i * 2 + 1}G0${'l'.repeat(at === 26 ? 6 : item.indexOf(' ') + 1)}`)
-    expect((await cursor(page)).x, item).toBeCloseTo(at, 0)
+    // Against the words, which this face's space, not the app's own, puts a fraction off.
+    const words = await wordsAt(page.locator('.cm-line').nth(i * 2))
+    expect(Math.abs(words - at), item).toBeLessThan(1)
+    expect(Math.abs((await cursor(page)).x - words), item).toBeLessThan(0.1)
     // Vim goes by what is typed, an accent on its own too.
     await page.keyboard.type(item.includes('\u0301') ? 'll' : 'l')
     expect((await cursor(page)).x, item).toBeGreaterThan(at + 6)
