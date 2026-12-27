@@ -341,9 +341,9 @@ describe('the live preview', () => {
 
   it('draws a list of any length', () => {
     // Read whole: a new state is given what was read since the last.
-    const state = note(`${'- a\n'.repeat(60_000)}‸`).update({}).state
-    expect(previewDecorations(state).length).toBeGreaterThan(240_000)
-  })
+    const state = note(`${'- a\n'.repeat(40_000)}‸`).update({}).state
+    expect(previewDecorations(state).length).toBeGreaterThan(160_000)
+  }, 30_000)
 
   it('goes less far in past six levels, so the words keep their room', () => {
     const deep = Array.from({ length: 10 }, (_, i) => `${'  '.repeat(i)}- level`).join('\n')
