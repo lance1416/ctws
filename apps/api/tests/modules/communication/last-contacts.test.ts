@@ -1,0 +1,119 @@
+import type { LastContact, OrganisationInTouch, PersonResponse } from '@ctws/contracts'
+import { sql } from 'drizzle-orm'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createOrganisation, createPerson } from '../../helpers/builders'
+import { type Harness, secondUser } from '../../helpers/harness'
+import { at, call, ok, organisation, person, say, setup } from './helpers'
+
+/** When each organisation was last in touch, however long ago, by the exchanges its timeline has. */
+const cleanups: (() => Promise<void>)[] = []
+afterEach(async () => {
+  for (const stop of cleanups.splice(0)) await stop()
+})
+
+const contacts = async (ctx: Harness) =>
+  (await ok<{ contacts: LastContact[] }>(ctx, '/communication?view=last-contacts')).contacts
+
+/** The roles someone holds or held, months as `YYYY-MM`. */
+async function roles(ctx: Harness, who: PersonResponse, held: object[]) {
+  const res = await call(ctx, 'PUT', `/people/${who.id}/roles`, { roles: held })
+  expect(res.statusCode, res.body).toBe(200)
+}
+
+describe('the last contact with each organisation', () => {
+  it('is its last exchange at any age, by its own name or by someone there', async () => {
+    const { ctx, harbour, sarah } = await setup(cleanups)
+    const morrow = await createOrganisation(ctx, { name: 'Morrow Legal' })
+    await createOrganisation(ctx, { name: 'Never Written To' })
+    await say(ctx, { parties: [organisation(morrow.id, 'to')], occurredAt: '2023-01-05T10:00:00Z' })
+    const old = await say(ctx, {
+      direction: 'received',
+      parties: [organisation(morrow.id, 'from')],
+      occurredAt: '2024-10-05T10:00:00Z',
+    })
+    const latest = await say(ctx, { parties: [person(sarah, 'to')], occurredAt: at(20) })
+    await say(ctx, { parties: [organisation(harbour.id, 'to')], occurredAt: at(19) })
+
+    const found = await contacts(ctx)
+    expect(found).toHaveLength(2)
+    expect(found.find((c) => c.organisationId === harbour.id)).toMatchObject({
+      lastContact: { communicationId: latest.id, direction: 'sent' },
+      recent: true,
+    })
+    const was = found.find((c) => c.organisationId === morrow.id)!
+    expect(was).toMatchObject({
+      lastContact: { communicationId: old.id, direction: 'received' },
+      recent: false,
+    })
+    expect(new Date(was.lastContact.occurredAt).toISOString()).toBe('2024-10-05T10:00:00.000Z')
+  })
+
+  it('goes to where someone worked that month, not to where they work now', async () => {
+    const { ctx, harbour, james } = await setup(cleanups)
+    const morrow = await createOrganisation(ctx, { name: 'Morrow Legal' })
+    await roles(ctx, james, [
+      { organisationId: morrow.id, title: 'Partner', from: '2025-06', to: null },
+      { organisationId: harbour.id, title: 'Associate', from: '2024-01', to: '2025-03' },
+    ])
+    const wrote = (occurredAt: string) => say(ctx, { parties: [person(james, 'to')], occurredAt })
+    // Before either role began.
+    await wrote('2023-12-31T10:00:00Z')
+    expect(await contacts(ctx)).toEqual([])
+    // On the last day of the first, which has ended since; then between the two.
+    const there = await wrote('2025-03-31T10:00:00Z')
+    await wrote('2025-04-01T10:00:00Z')
+    const found = await contacts(ctx)
+    expect(found.map((c) => [c.organisationId, c.lastContact.communicationId])).toEqual([
+      [harbour.id, there.id],
+    ])
+  })
+
+  it('leaves out who was only in Bcc', async () => {
+    const { ctx, harbour, sarah } = await setup(cleanups)
+    const morrow = await createOrganisation(ctx, { name: 'Morrow Legal' })
+    const lena = await createPerson(ctx, { name: 'Lena Fischer' })
+    await say(ctx, {
+      parties: [person(lena, 'to'), person(sarah, 'bcc'), organisation(morrow.id, 'bcc')],
+      occurredAt: at(20),
+    })
+    expect(await contacts(ctx)).toEqual([])
+    await say(ctx, { parties: [person(lena, 'to'), person(sarah, 'cc')], occurredAt: at(18) })
+    expect((await contacts(ctx)).map((c) => c.organisationId)).toEqual([harbour.id])
+  })
+
+  it('is recent from the start of the 30th day back, on the account’s calendar', async () => {
+    const { ctx, harbour } = await setup(cleanups)
+    await ctx.db.execute(sql`update users set timezone = 'Asia/Shanghai'`)
+    const morrow = await createOrganisation(ctx, { name: 'Morrow Legal' })
+    // October 22 in Shanghai; September 22 starts there at 16:00 UTC the day before.
+    await say(ctx, {
+      parties: [organisation(harbour.id, 'to')],
+      occurredAt: '2026-09-21T16:00:00Z',
+    })
+    await say(ctx, { parties: [organisation(morrow.id, 'to')], occurredAt: '2026-09-21T15:59:59Z' })
+
+    const found = await contacts(ctx)
+    expect(found).toHaveLength(2)
+    const recent = found.filter((c) => c.recent).map((c) => c.organisationId)
+    expect(recent).toEqual([harbour.id])
+    // The communication page draws the line at the same instant.
+    const overview = await ok<{ inTouch: OrganisationInTouch[] }>(
+      ctx,
+      '/communication?view=overview',
+    )
+    expect(overview.inTouch.map((o) => o.organisationId)).toEqual(recent)
+  })
+
+  it('says nothing of another workspace', async () => {
+    const { ctx, harbour } = await setup(cleanups)
+    await say(ctx, { parties: [organisation(harbour.id, 'to')], occurredAt: at(20) })
+    const other = await secondUser(ctx)
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: '/api/v1/communication?view=last-contacts',
+      headers: other.authed,
+    })
+    expect(res.json()).toEqual({ contacts: [] })
+    expect(await contacts(ctx)).toHaveLength(1)
+  })
+})

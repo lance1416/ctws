@@ -86,11 +86,55 @@ test('the overview lists every organisation, A to Z as the sidebar has them', as
   await expect(firm).toContainText('Find a lawyer')
   await expect(firm).toContainText('Shortlisted')
   await expect(firm).toContainText('Today')
-  await expect(firm).toContainText('1 person')
-  // No contact in the last 30 days: nothing said of one.
+  await expect(firm).toContainText('2 people')
+  // No contact and nobody there: nothing said of either.
   await expect(listed(page).filter({ hasText: 'Morrow Legal' })).not.toContainText(
     /Today|Sent|Received|person|people/,
   )
+})
+
+/** An exchange with this organisation long ago. */
+const longAgo = (page: Page, id: string) =>
+  apiPost(page, '/communication', {
+    direction: 'received',
+    channel: 'email',
+    parties: [{ type: 'organisation', id, role: 'from' }],
+    subject: 'An old one',
+    occurredAt: '2024-10-05T10:00:00.000Z',
+  })
+
+/** Someone new, with these roles there now. */
+async function joins(page: Page, id: string, name: string, titles = ['Partner']) {
+  const person = await apiPost(page, '/people', { givenName: name })
+  const roles = titles.map((title) => ({ organisationId: id, title }))
+  await put(page, `/people/${person.id}/roles`, { roles })
+}
+
+test('the last contact shows at any age, and being in touch lately hides an old one', async ({
+  page,
+}) => {
+  await harbour(page)
+  const old = await apiPost(page, '/organisations', { name: 'Old Friends', type: 'Law firm' })
+  await longAgo(page, old.id)
+  await page.goto('/organisations')
+  const row = listed(page).filter({ hasText: 'Old Friends' })
+  await expect(row).toContainText('Received')
+  await expect(row).toContainText('Oct 5, 2024')
+  // The chip counts those of late, and keeps them.
+  await expect(touchChip(page)).toHaveText(/30 days\s*1$/)
+  await touchChip(page).click()
+  await expect(listed(page)).toHaveCount(1)
+  await expect(listed(page)).toContainText('Harbour & Lane LLP')
+})
+
+test('who is there now is counted without any contact, each person once', async ({ page }) => {
+  await harbour(page)
+  const quiet = await apiPost(page, '/organisations', { name: 'Quiet Partners' })
+  await joins(page, quiet.id, 'Lena', ['Partner', 'Trustee'])
+  await page.goto('/organisations')
+  const row = listed(page).filter({ hasText: 'Quiet Partners' })
+  await expect(row).toContainText('1 person')
+  await expect(row).not.toContainText(/Sent|Received/)
 })
 
 test('a project and its stage show without any contact', async ({ page }) => {
@@ -187,6 +231,16 @@ test('on a phone a card is as tall as what it says, and no chip’s touch area m
     from: { type: 'task', id: node },
     to: { type: 'organisation', id: morrow.id },
   })
+  // Somebody there and no contact: alone, and over a project's line.
+  for (const name of ['Quiet Partners', 'Ruiz Chambers']) {
+    const { id } = await apiPost(page, '/organisations', { name })
+    await joins(page, id, 'Lena')
+    if (name === 'Quiet Partners') continue
+    await apiPost(page, '/relations', {
+      from: { type: 'task', id: await makeTask(page, lawyer, name) },
+      to: { type: 'organisation', id },
+    })
+  }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/organisations')
   const height = async (name: string) =>
@@ -195,6 +249,19 @@ test('on a phone a card is as tall as what it says, and no chip’s touch area m
   expect(await height('Stripe')).toBe(44)
   expect(await height('Morrow Legal')).toBe(80)
   expect(await height('Harbour & Lane LLP')).toBe(110)
+  expect(await height('Quiet Partners')).toBe(80)
+  expect(await height('Ruiz Chambers')).toBe(110)
+  // The count keeps its place at the right, whatever is missing beside it.
+  const right = async (name: string, words: string) => {
+    const box = (await listed(page)
+      .filter({ hasText: name })
+      .getByText(words, { exact: true })
+      .boundingBox())!
+    return Math.round(box.x + box.width)
+  }
+  expect(await right('Quiet Partners', '1 person')).toBe(
+    await right('Harbour & Lane LLP', '2 people'),
+  )
   // The project's touch area reaches up to the name, and stops short of its mark and its words.
   const card = listed(page).filter({ hasText: 'Morrow Legal' })
   const uncovered = await card.getByRole('link', { name: 'Morrow Legal' }).evaluate((name) =>
@@ -238,7 +305,34 @@ test('a last contact in another year keeps to its line and its column', async ({
   const day = firm.getByText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/)
   const box = (await day.boundingBox())!
   expect(box.height).toBeLessThan(24)
-  expect(box.x + box.width).toBeLessThan((await firm.getByText('1 person').boundingBox())!.x)
+  expect(box.x + box.width).toBeLessThan((await firm.getByText('2 people').boundingBox())!.x)
+})
+
+test('on the narrowest phone the day keeps to one line beside a long stage', async ({ page }) => {
+  await harbour(page)
+  const visa = await makeProject(page, 'Visa')
+  const { stages } = await put(page, `/projects/${visa}/stages`, {
+    stages: [{ name: 'Waiting for documents' }],
+  })
+  const old = await apiPost(page, '/organisations', { name: 'Old Friends' })
+  await longAgo(page, old.id)
+  await joins(page, old.id, 'Lena')
+  const node = await makeTask(page, visa, 'Old Friends', { stageId: stages[0].id })
+  await apiPost(page, '/relations', {
+    from: { type: 'task', id: node },
+    to: { type: 'organisation', id: old.id },
+  })
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/organisations')
+  const row = listed(page).filter({ hasText: 'Old Friends' })
+  await expect(row).toContainText('Waiting for documents')
+  const day = (await row.getByText('Oct 5, 2024').boundingBox())!
+  expect(day.height).toBeLessThan(24)
+  // Nor does the mark before it give way.
+  const mark = row.getByText('Received').locator('..')
+  expect((await mark.boundingBox())!.width).toBe(24)
+  expect(day.x + day.width).toBeLessThan((await row.getByText('1 person').boundingBox())!.x)
+  expect((await row.boundingBox())!.height).toBe(110)
 })
 
 test('beside an open panel the columns stand clear of each other', async ({ page }) => {
@@ -261,13 +355,15 @@ test('beside an open panel the columns stand clear of each other', async ({ page
 test('without the last contacts the list still shows, and says what it lacks', async ({ page }) => {
   await harbour(page)
   let fails = true
-  await page.route('**/api/v1/communication?view=overview', (r) =>
+  await page.route('**/api/v1/communication?view=last-contacts', (r) =>
     fails ? r.fulfill({ status: 500, json: {} }) : r.fallback(),
   )
   await page.goto('/organisations')
   await expect(listed(page)).toHaveCount(4)
   await expect(block(page).getByRole('alert')).toContainText('Couldn’t load the last contacts.')
   await expect(touchChip(page)).toHaveText(/30 days$/)
+  // Who is there does not hang on it.
+  await expect(listed(page).filter({ hasText: 'Harbour & Lane LLP' })).toContainText('2 people')
   // Pressed, it cannot say who was: not that nobody was.
   await touchChip(page).click()
   await expect(touchChip(page)).toHaveAttribute('aria-pressed', 'true')

@@ -535,5 +535,25 @@ export const communicationOverviewResponse = z.object({
 })
 export type CommunicationOverviewResponse = z.infer<typeof communicationOverviewResponse>
 
+/** An organisation's last exchange, however long ago. */
+const lastContact = z.object({
+  organisationId,
+  lastContact: z.object({
+    communicationId,
+    direction: z.enum(DIRECTIONS),
+    occurredAt: instant,
+  }),
+  /** Whether it was in the last `IN_TOUCH_DAYS`, on your calendar. */
+  recent: z.boolean(),
+})
+export type LastContact = z.infer<typeof lastContact>
+
+/**
+ * The last exchange with each organisation there was one with: those naming it, and those with
+ * someone who had a role there that month, as its timeline counts them. Someone only in Bcc was
+ * not in touch.
+ */
+export const lastContactsResponse = z.object({ contacts: z.array(lastContact) })
+
 /** "In touch": an exchange within this many days. */
 export const IN_TOUCH_DAYS = 30

@@ -98,9 +98,8 @@ export const organisationTypesResponse = z.object({
 })
 
 /**
- * The organisations overview: each type with its count, and how many there are. The
- * "In touch, last 30 days" table is `communication?view=overview`'s `inTouch`, which the page reads
- * beside this.
+ * The organisations overview: each type with its count, and how many there are. When each was last
+ * in touch is `communication?view=last-contacts`, which the page reads beside this.
  */
 export const organisationOverviewResponse = z.object({
   types: z.array(z.object({ type: z.string(), count: z.number().int().nonnegative() })),

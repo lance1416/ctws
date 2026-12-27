@@ -1,4 +1,4 @@
-import type { AwaitingRow } from '@ctws/contracts'
+import type { AwaitingRow, LastContact } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createPerson } from '../../helpers/builders'
@@ -107,6 +107,16 @@ describe('the first page among many threads', () => {
     )
     expect(inTouch.answer.inTouchTotal).toBe(1)
     expect(inTouch.read).toBeLessThan(5000)
+
+    // The organisations' last contacts have no such limit: they read what was said with someone
+    // who has a role, and none of the rest.
+    const last = await measured(
+      ctx,
+      () => ok<{ contacts: LastContact[] }>(ctx, '/communication?view=last-contacts'),
+      MESSAGES,
+    )
+    expect(last.answer.contacts.map((c) => c.lastContact.communicationId)).toEqual([waiting.id])
+    expect(last.read).toBeLessThan(50)
 
     // A second person who is on nothing costs nothing.
     const nobody = await createPerson(ctx, { name: 'Nobody Yet' })

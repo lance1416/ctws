@@ -62,6 +62,7 @@ import {
   dayMessagesQuery,
   dayMessagesResponse,
   communicationOverviewResponse,
+  lastContactsResponse,
   communicationParams,
   communicationResponse,
   createCommunicationBody,
@@ -1338,6 +1339,14 @@ export const api = {
       query: viewQuery('overview'),
       ok: 200,
       response: communicationOverviewResponse,
+    }),
+    lastContacts: endpoint({
+      method: 'GET',
+      path: '/communication',
+      summary: 'The last exchange with each organisation, however long ago (view=last-contacts).',
+      query: viewQuery('last-contacts'),
+      ok: 200,
+      response: lastContactsResponse,
     }),
     day: endpoint({
       method: 'GET',

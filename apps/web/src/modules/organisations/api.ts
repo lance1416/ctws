@@ -13,7 +13,7 @@ export const organisationKeys = {
   all: ['organisations'] as const,
   list: ['organisations', 'list'] as const,
   overview: ['organisations', 'overview'] as const,
-  inTouch: ['organisations', 'in-touch'] as const,
+  lastContacts: ['organisations', 'last-contacts'] as const,
 }
 
 async function listOrganisations(signal: AbortSignal): Promise<OrganisationResponse[]> {
@@ -39,17 +39,13 @@ export const overviewQuery = () =>
       call(api.organisations.overview, { query: { view: 'overview' } }, { signal }),
   })
 
-/** The organisations in touch in the last 30 days, as the communication overview counts them. */
-export const inTouchQuery = () =>
+/** The last exchange with each organisation, however long ago, and whether it was lately. */
+export const lastContactsQuery = () =>
   queryOptions({
-    queryKey: organisationKeys.inTouch,
+    queryKey: organisationKeys.lastContacts,
     queryFn: async ({ signal }) => {
-      const overview = await call(
-        api.communication.overview,
-        { query: { view: 'overview' } },
-        { signal },
-      )
-      return { rows: overview.inTouch, total: overview.inTouchTotal }
+      const query = { view: 'last-contacts' } as const
+      return (await call(api.communication.lastContacts, { query }, { signal })).contacts
     },
   })
 

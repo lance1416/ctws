@@ -2,6 +2,7 @@ import {
   type Channel,
   type CommunicationId,
   type CommunicationThreadId,
+  DIRECTIONS,
   idFrom,
   IN_TOUCH_DAYS,
   PARTY_ROLES,
@@ -10,7 +11,19 @@ import {
   projectId,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { and, asc, desc, eq, gte, inArray, lt, lte, sql, type SQL } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lt,
+  lte,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
@@ -326,6 +339,10 @@ export async function listBetween(
   return hydrate(q, workspaceId, rows)
 }
 
+/** The instant from which an exchange counts as being in touch: the start of the 30th day back. */
+const inTouchSince = (now: Date, timezone: string): SQL =>
+  sql`(${localDay(now, timezone)} - ${IN_TOUCH_DAYS}::int)::timestamp at time zone ${timezone}`
+
 const inTouchRow = z.object({
   organisationId: z.string(),
   peopleCount: z.number(),
@@ -373,7 +390,7 @@ export async function organisationsInTouch(
         where cp.party_type = 'person' and r.person_id = cp.party_id and r.to_month is null
       ) o on true
       where ${scoped(communications, workspaceId, 'c')}
-        and c.occurred_at >= (${today} - ${IN_TOUCH_DAYS}::int)::timestamp at time zone ${timezone}
+        and c.occurred_at >= ${inTouchSince(now, timezone)}
     ),
     last as (
       select distinct on (organisation_id) organisation_id, id, direction, occurred_at, subject
@@ -407,11 +424,62 @@ export async function organisationsInTouch(
 }
 
 /**
+ * The role `r` was held in the month of `at`, as an organisation's meetings count: the first and
+ * last months of a role count whole. The month is read in UTC, the timeline's clock having no zone;
+ * only an exchange in the last hours of a month's last day can fall the other side.
+ */
+const heldIn = (at: SQLWrapper): SQL => {
+  const month = sql`date_trunc('month', ${at} at time zone 'UTC')::date`
+  return sql`(r.from_month is null or ${month} >= r.from_month)
+    and (r.to_month is null or ${month} <= r.to_month)`
+}
+
+const lastContactRow = z.object({
+  organisationId: z.string(),
+  id: z.string(),
+  direction: z.enum(DIRECTIONS),
+  at: z.coerce.date(),
+  recent: z.boolean(),
+})
+
+/**
+ * The last exchange with each organisation, however long ago: of those its timeline has
+ * (`communicationsWith`), without the ones where it or its people were only in Bcc. Its people are
+ * who worked there then, so an old exchange does not follow someone to where they are now.
+ */
+export async function lastContacts(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  timezone: string,
+  now: Date,
+): Promise<z.output<typeof lastContactRow>[]> {
+  const result = await q.execute(sql`
+    with met as (
+      select cp.party_id as organisation_id, c.id, c.direction, c.occurred_at
+      from communication_parties cp
+      join communications c on c.id = cp.communication_id
+      where cp.party_type = 'organisation' and cp.role is distinct from 'bcc'
+        and ${scoped(communications, workspaceId, 'c')}
+      union all
+      select r.organisation_id, c.id, c.direction, c.occurred_at
+      from person_roles r
+      join communication_parties cp on cp.party_type = 'person' and cp.party_id = r.person_id
+      join communications c on c.id = cp.communication_id
+      where r.workspace_id = ${workspaceId} and cp.role is distinct from 'bcc'
+        and ${scoped(communications, workspaceId, 'c')}
+        and ${heldIn(sql`c.occurred_at`)}
+    )
+    select distinct on (organisation_id) organisation_id as "organisationId", id, direction,
+      occurred_at as at, occurred_at >= ${inTouchSince(now, timezone)} as recent
+    from met
+    order by organisation_id, occurred_at desc, id desc
+  `)
+  return rowsOf(result, lastContactRow)
+}
+
+/**
  * The communications naming a person or organisation, newest first, for a timeline. An
- * organisation's are those naming it, and those naming someone who held a role there that month,
- * as its meetings count: the first and last months of a role count whole. The month is
- * read in UTC, the timeline's clock having no zone; only an exchange in the last hours of a
- * month's last day can fall the other side.
+ * organisation's are those naming it, and those naming someone who held a role there that month.
  */
 export async function communicationsWith(
   q: Queryable,
@@ -438,10 +506,7 @@ export async function communicationsWith(
                 or (cp.party_type = 'person' and exists (
                   select 1 from person_roles r
                   where r.person_id = cp.party_id and r.organisation_id = ${party.id}
-                    and (r.from_month is null
-                      or date_trunc('month', ${communications.occurredAt} at time zone 'UTC')::date >= r.from_month)
-                    and (r.to_month is null
-                      or date_trunc('month', ${communications.occurredAt} at time zone 'UTC')::date <= r.to_month)))))`
+                    and ${heldIn(communications.occurredAt)}))))`
   const rows = await q
     .select()
     .from(communications)

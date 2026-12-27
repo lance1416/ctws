@@ -3,6 +3,7 @@ import {
   type AwaitingRow,
   type CommunicationResponse,
   type CommunicationThreadId,
+  type LastContact,
   NO_REPLY_AFTER_DAYS,
   type OrganisationInTouch,
   otherPartyOf,
@@ -22,6 +23,7 @@ import { partyNamer, type Namer } from './names'
 import {
   type CommunicationRow,
   getCommunication,
+  lastContacts,
   listAwaiting,
   listBetween,
   messagesOf,
@@ -246,6 +248,22 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
               : { kind: 'nothing' },
       }))
       return { inTouch, inTouchTotal: seen.length }
+    }),
+
+    on(api.communication.lastContacts, async (req) => {
+      const { workspaceId, timezone } = currentUser(req)
+      const rows = await lastContacts(app.db, workspaceId, timezone, app.clock())
+      return {
+        contacts: rows.map((r) => ({
+          organisationId: r.organisationId as LastContact['organisationId'],
+          lastContact: {
+            communicationId: r.id as LastContact['lastContact']['communicationId'],
+            direction: r.direction,
+            occurredAt: r.at.toISOString(),
+          },
+          recent: r.recent,
+        })),
+      }
     }),
 
     on(api.communication.get, async (req) =>

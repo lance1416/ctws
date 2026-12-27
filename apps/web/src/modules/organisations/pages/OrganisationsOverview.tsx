@@ -1,4 +1,4 @@
-import type { OrganisationInTouch, OrganisationResponse } from '@ctws/contracts'
+import type { LastContact, OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useContext } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -12,34 +12,35 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
 import { ModuleEmpty } from '../../../shell/layout'
 import { useRegistry } from '../../../shell/registry'
-import { inTouchQuery, organisationsQuery, overviewQuery } from '../api'
+import { lastContactsQuery, organisationsQuery, overviewQuery } from '../api'
 import { ofType } from '../components/OrganisationsSidebar'
 import { OrganisationMark } from '../components/OrganisationMark'
 import { ProjectNamed, StageOf } from '../components/Standing'
 import { isTouched, overviewHref } from '../logic/overviewHref'
+import { peopleNow } from '../logic/peopleNow'
 import { byFile, OTHER, pluralType, typeInSentence } from '../logic/types'
 
 const typeName = (type: string) => (type === OTHER ? OTHER : pluralType(type))
 
 /**
- * The organisations overview: every one, A to Z, where it stands in its project and when you were
- * last in touch. A type narrows it, and so does being in touch in the last 30 days.
+ * The organisations overview: every one, A to Z, where it stands in its project, when you were last
+ * in touch and how many people are there. A type narrows it, and so does being in touch lately.
  */
 export function OrganisationsOverview() {
   const organisations = useQuery(organisationsQuery())
   const overview = useQuery(overviewQuery())
-  const inTouch = useQuery(inTouchQuery())
+  const last = useQuery(lastContactsQuery())
   const navigate = useNavigate()
   const openNew = useContext(NewContext)
   const creator = useRegistry().creates.find((c) => c.kind === 'organisation')
   const [params] = useSearchParams()
   const type = params.get('type')
   const touched = isTouched(params)
-  const contacts =
-    inTouch.data && new Map(inTouch.data.rows.map((r) => [r.organisationId as string, r]))
+  const contacts = last.data && new Map(last.data.map((c) => [c.organisationId as string, c]))
   /** How many of a type were in touch, once it can be said. */
   const touchedOf = (type: string | null) =>
-    contacts && organisations.data?.filter((o) => ofType(o, type) && contacts.has(o.id)).length
+    contacts &&
+    organisations.data?.filter((o) => ofType(o, type) && contacts.get(o.id)?.recent).length
   const touchedCount = touchedOf(type)
   if (organisations.isSuccess && organisations.data.length === 0)
     return <ModuleEmpty kind="organisation" />
@@ -156,13 +157,14 @@ function List({
   type: string | null
   /** Only those in touch in the last 30 days. */
   touched: boolean
-  contacts: ReadonlyMap<string, OrganisationInTouch> | undefined
+  /** Each one's last, at any age. */
+  contacts: ReadonlyMap<string, LastContact> | undefined
   onClear: () => void
 }) {
   const organisations = useQuery(organisationsQuery())
-  const inTouch = useQuery(inTouchQuery())
+  const last = useQuery(lastContactsQuery())
   const rows = (organisations.data ?? [])
-    .filter((o) => ofType(o, type) && (!touched || contacts?.has(o.id)))
+    .filter((o) => ofType(o, type) && (!touched || contacts?.get(o.id)?.recent))
     .sort(byFile)
   const loaded = organisations.data !== undefined && (!touched || contacts !== undefined)
   return (
@@ -177,11 +179,11 @@ function List({
       ) : (
         <>
           {/* Without it no row can say when: the list shows, and says what it lacks. */}
-          {inTouch.isLoadingError && (
-            <BlockFailed what="last contacts" onRetry={() => void inTouch.refetch()} />
+          {last.isLoadingError && (
+            <BlockFailed what="last contacts" onRetry={() => void last.refetch()} />
           )}
           {!loaded ? (
-            !inTouch.isLoadingError && <SkeletonRows />
+            !last.isLoadingError && <SkeletonRows />
           ) : rows.length === 0 ? (
             <div className="flex flex-col items-start gap-3 px-4 py-4">
               <p className="text-ui text-ink">
@@ -227,16 +229,19 @@ function Row({
   contact,
 }: {
   organisation: OrganisationResponse
-  /** Its last exchange, when there was one in the last 30 days. */
-  contact: OrganisationInTouch | undefined
+  /** The last exchange with it, when there was one. */
+  contact: LastContact | undefined
 }) {
   const standing = o.inProjects[0] ?? null
-  // On a phone the project's line stands off the contact's; the first line needs no gap of its own.
-  const under = contact && standing ? 'max-lg:mt-1.5' : ''
+  const people = peopleNow(o)
+  // On a phone, the line of when and how many is there for either.
+  const first = contact !== undefined || people > 0
+  // The project's line stands off that one; the first line needs no gap of its own.
+  const under = first && standing ? 'max-lg:mt-1.5' : ''
   return (
     <li
       data-organisation={o.id}
-      className={`grid min-h-10 items-center gap-x-3 px-3 text-ui ${contact || standing ? 'max-lg:pb-3' : ''} ${COLS}`}
+      className={`grid min-h-10 items-center gap-x-3 px-3 text-ui ${first || standing ? 'max-lg:pb-3' : ''} ${COLS}`}
     >
       {/* On a phone a card, every one the same: the name; when and how many; the project and its
           stage. What a line lacks is left empty, never filled by what comes after; a line with
@@ -259,34 +264,29 @@ function Row({
         <StageOf standing={standing} />
       </span>
       <span
-        className={`flex items-center gap-2 text-meta text-muted max-lg:ml-9 ${cardLine(contact)}`}
+        className={`flex items-center gap-2 text-meta text-muted max-lg:ml-9 ${cardLine(first)}`}
       >
-        {contact && <LastContact at={contact.lastContact} />}
+        {contact && <ContactDay at={contact.lastContact} />}
       </span>
-      {/* With the organisation itself, no one in it: nothing to count. */}
-      <span className={`text-meta text-muted max-lg:justify-self-end ${cardLine(contact)}`}>
-        {!contact?.peopleCount
-          ? ''
-          : contact.peopleCount === 1
-            ? '1 person'
-            : `${contact.peopleCount} people`}
+      <span className={`text-meta text-muted max-lg:justify-self-end ${cardLine(first)}`}>
+        {people === 0 ? '' : people === 1 ? '1 person' : `${people} people`}
       </span>
     </li>
   )
 }
 
-function LastContact({ at }: { at: OrganisationInTouch['lastContact'] }) {
+function ContactDay({ at }: { at: LastContact['lastContact'] }) {
   const today = useAccountToday()
   const day = ymd(new Date(at.occurredAt), useTimeZone())
   const Way = at.direction === 'sent' ? SentIcon : ReceivedIcon
   return (
     <>
       {/* Either way on the message tint, as the people overview marks them. */}
-      <span className="inline-grid size-6 place-items-center rounded-control bg-communication-bg text-communication-t">
+      <span className="inline-grid size-6 shrink-0 place-items-center rounded-control bg-communication-bg text-communication-t">
         <Way size={14} aria-hidden="true" />
         <span className="sr-only">{at.direction === 'sent' ? 'Sent' : 'Received'}</span>
       </span>
-      <span className="font-mono tabular-nums">
+      <span className="font-mono whitespace-nowrap tabular-nums">
         {day === today ? 'Today' : shortDay(day, today)}
       </span>
     </>
