@@ -1,0 +1,109 @@
+import { history, undo } from '@codemirror/commands'
+import { insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { ensureSyntaxTree } from '@codemirror/language'
+import { EditorSelection, EditorState, type Transaction } from '@codemirror/state'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import NoteMarkdown from '../notes/NoteMarkdown'
+import { leaveList, toggleLineMark } from './commands'
+
+/** The text after a command, the cursor at `‸`. */
+function run(text: string, mark: string): string {
+  const at = text.indexOf('‸')
+  let state = EditorState.create({
+    doc: text.replace('‸', ''),
+    selection: EditorSelection.cursor(at),
+  })
+  toggleLineMark(mark)({ state, dispatch: (tr: Transaction) => (state = tr.state) })
+  return state.doc.toString()
+}
+
+describe('the phone’s line buttons', () => {
+  it('make the line a heading, a list item or a task, and take the mark off again', () => {
+    expect(run('Plan‸', '## ')).toBe('## Plan')
+    expect(run('## Pl‸an', '## ')).toBe('Plan')
+    expect(run('Call‸', '- [ ] ')).toBe('- [ ] Call')
+  })
+
+  it('replace the mark a line had', () => {
+    expect(run('- Ca‸ll', '- [ ] ')).toBe('- [ ] Call')
+    expect(run('- [x] Ca‸ll', '- ')).toBe('- Call')
+    expect(run('### Ca‸ll', '- ')).toBe('- Call')
+  })
+})
+
+/** The text after Enter, the cursor at `‸`; and after Ctrl Z, which is always as before. */
+function enter(text: string): string {
+  const at = text.indexOf('‸')
+  const doc = text.replace('‸', '')
+  let state = EditorState.create({
+    doc,
+    selection: EditorSelection.cursor(at),
+    extensions: [markdown({ base: markdownLanguage }), history()],
+  })
+  ensureSyntaxTree(state, state.doc.length, 5000)
+  state = state.update({}).state
+  const target = { state, dispatch: (tr: Transaction) => (state = tr.state) }
+  if (!leaveList(target)) insertNewlineContinueMarkup(target)
+  const { head } = state.selection.main
+  const after = `${state.sliceDoc(0, head)}‸${state.sliceDoc(head)}`
+  undo({ state, dispatch: (tr) => (state = tr.state) })
+  expect(state.doc.toString()).toBe(doc)
+  return after
+}
+
+describe('Enter on an empty item', () => {
+  it('leaves the list, an empty line after it', () => {
+    expect(enter('- one\n- two\n- ‸')).toBe('- one\n- two\n\n‸')
+    expect(enter('- one\n- ‸')).toBe('- one\n\n‸')
+    expect(enter('1. one\n2. two\n3. ‸')).toBe('1. one\n2. two\n\n‸')
+    expect(enter('- [x] one\n- [ ] ‸')).toBe('- [x] one\n\n‸')
+    expect(enter('- one\n  - two\n- ‸')).toBe('- one\n  - two\n\n‸')
+    expect(enter('  - one\n  - ‸')).toBe('  - one\n\n‸')
+  })
+
+  it('stays in the quote the list is in', () => {
+    expect(enter('> - one\n> - ‸')).toBe('> - one\n>\n> ‸')
+    expect(enter('> > 1. one\n> > 2. ‸')).toBe('> > 1. one\n> >\n> > ‸')
+    expect(enter('- a\n  > - one\n  > - ‸')).toBe('- a\n  > - one\n  >\n  > ‸')
+  })
+
+  it('has one empty line, not two, and none at the start', () => {
+    expect(enter('- one\n\n- ‸')).toBe('- one\n\n‸')
+    expect(enter('> - one\n>\n> - ‸')).toBe('> - one\n>\n> ‸')
+    expect(enter('- ‸')).toBe('‸')
+    expect(enter('- [ ] ‸')).toBe('‸')
+    expect(enter('> - ‸')).toBe('> ‸')
+    expect(enter('words\n> - ‸')).toBe('words\n> ‸')
+    expect(enter('- one\n- ‸\n\nafter')).toBe('- one\n\n‸\n\nafter')
+  })
+
+  it('goes one level out of a list in a list', () => {
+    expect(enter('- a\n  - b\n  - c\n  - ‸')).toBe('- a\n  - b\n  - c\n- ‸')
+    expect(enter('- a\n  - b\n  - ‸')).toBe('- a\n  - b\n- ‸')
+    expect(enter('1. a\n   - b\n   - ‸\n2. c')).toBe('1. a\n   - b\n2. ‸\n3. c')
+  })
+
+  it('in the middle of a list keeps what is after it apart, its numbers going on', () => {
+    expect(enter('- a\n- ‸\n- c')).toBe('- a\n\n‸\n\n- c')
+    expect(enter('1. a\n2. ‸\n3. c\n4. d')).toBe('1. a\n\n‸\n\n2. c\n3. d')
+    expect(enter('1. a\n1. ‸\n1. c')).toBe('1. a\n\n‸\n\n1. c')
+    expect(enter('> - a\n> - ‸\n> - c')).toBe('> - a\n>\n> ‸\n>\n> - c')
+    expect(enter('- a\n- ‸\nwords')).toBe('- a\n\n‸\n\nwords')
+  })
+
+  it('is as it was for an item with words', () => {
+    expect(enter('- one‸')).toBe('- one\n- ‸')
+    expect(enter('- one\n- ‸two')).toBe('- one\n-\n- ‸two')
+    expect(enter('- one\n- ‸\n  words')).toBe('- one\n\n- ‸\n  words')
+  })
+
+  it('has what is typed next out of the list where the note is read', () => {
+    for (const text of ['- one\n- two\n- ‸', '1. one\n2. ‸\n3. two', '- [ ] one\n- [ ] ‸']) {
+      const html = renderToStaticMarkup(
+        <NoteMarkdown source={enter(text).replace('‸', 'A sentence')} />,
+      )
+      expect(html.replace(/<([uo])l[^]*?<\/\1l>/g, ''), text).toContain('A sentence')
+    }
+  })
+})

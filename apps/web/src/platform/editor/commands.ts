@@ -1,6 +1,9 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { EditorSelection, type StateCommand } from '@codemirror/state'
+import { insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
+import { syntaxTree } from '@codemirror/language'
+import { type ChangeSpec, EditorSelection, type StateCommand } from '@codemirror/state'
 import { EditorView, type KeyBinding } from '@codemirror/view'
+import type { SyntaxNode } from '@lezer/common'
 
 /**
  * Wraps each selection in `marker`, or takes it off where it is already there: Ctrl B is `**`,
@@ -73,6 +76,62 @@ export const toggleLineMark =
     dispatch(state.update({ changes, userEvent: 'input.format' }))
     return true
   }
+
+/** CodeMirror's own, less its second item, which it first sets apart from the one over it. */
+const outOneLevel = insertNewlineContinueMarkupCommand({ nonTightLists: false })
+
+/**
+ * Enter on an empty item leaves its list: the mark goes, and an empty line is kept between the
+ * list and what is typed next, which Markdown would join to the item over it. Text after it is
+ * kept apart the same way, and the numbers go on without the item. In a list in another, it goes
+ * one level out. Everywhere else Enter is CodeMirror's.
+ */
+export const leaveList: StateCommand = ({ state, dispatch }) => {
+  const { main, ranges } = state.selection
+  if (ranges.length > 1 || !main.empty) return false
+  const { doc } = state
+  const line = doc.lineAt(main.head)
+  let item: SyntaxNode | null = syntaxTree(state).resolveInner(line.to, -1)
+  while (item && item.name !== 'ListItem') item = item.parent
+  const mark = item?.getChild('ListMark')
+  if (!item || !mark || mark.from < line.from || item.to > line.to) return false
+  // No words: spaces after the mark, or a task's box, and the cursor past them.
+  const rest = /^[ \t]+(?:\[[ xX]\][ \t]+)?$/.exec(line.text.slice(mark.to - line.from))?.[0]
+  if (!rest || main.head <= mark.to + rest.trimEnd().length) return false
+
+  const list = item.parent!
+  const around = list.parent!
+  if (around.name === 'ListItem') return outOneLevel({ state, dispatch })
+
+  /** What the line has before the list: a quote's marks. */
+  const quotes = /^.*>[ \t]?/.exec(doc.sliceString(line.from, mark.from))?.[0] ?? ''
+  const empty = quotes.replace(/[^>]/g, ' ').trimEnd()
+  const hasWords = (n: number) => /[^\s>]/.test(doc.line(n).text)
+  const before = around.from < line.from && hasWords(line.number - 1) ? empty + state.lineBreak : ''
+  const after = line.number < doc.lines && hasWords(line.number + 1) ? state.lineBreak + empty : ''
+  const from = before ? line.from : line.from + quotes.length
+  const insert = before && before + quotes
+  const changes: ChangeSpec[] = [{ from, to: line.to, insert: insert + after }]
+  if (list.name === 'OrderedList') {
+    let number = parseInt(doc.sliceString(mark.from, mark.to), 10)
+    for (let next = item.nextSibling; next; next = next.nextSibling) {
+      const at = next.getChild('ListMark')
+      const its = at && doc.sliceString(at.from, at.to - 1)
+      // Numbers that do not count up are as someone wants them.
+      if (!at || Number(its) !== number + 1) break
+      changes.push({ from: at.from, to: at.to - 1, insert: String(number++) })
+    }
+  }
+  dispatch(
+    state.update({
+      changes,
+      selection: EditorSelection.cursor(from + insert.length),
+      scrollIntoView: true,
+      userEvent: 'input',
+    }),
+  )
+  return true
+}
 
 /** On a table's row, Tab goes to the start of the next cell, and from the last to the next row. */
 const nextCell: StateCommand = ({ state, dispatch }) => {

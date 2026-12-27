@@ -436,25 +436,47 @@ test('a mark stays where it is as the space after it is typed', async ({ page })
   expect(await mark()).toBeCloseTo(0, 0)
 })
 
-test('Enter twice leaves the list: what is typed is at the edge from its first letter on', async ({
-  page,
-}) => {
-  const id = await openNote(page, '- one\n- two')
-  await page.locator('.cm-line').first().click()
+for (const vim of [false, true])
+  test(`Enter twice leaves the list, ${vim ? 'in vim’s INSERT' : 'without vim'}: one empty line, then words at the edge`, async ({
+    page,
+  }) => {
+    const id = await openNote(page, '- one\n- two', { vim })
+    await page.getByRole('textbox', { name: 'Note' }).focus()
+    if (vim) await page.keyboard.type('GA')
+    else await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => stored(page, id)).toBe('- one\n- two\n- ')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => stored(page, id)).toBe('- one\n- two\n\n')
+    expect((await cursor(page)).x).toBeCloseTo(0, 0)
+    if (!vim) {
+      await page.keyboard.press('ControlOrMeta+z')
+      await expect.poll(() => stored(page, id)).toBe('- one\n- two\n- ')
+      await page.keyboard.press('Enter')
+    }
+    await page.keyboard.type('A sentence')
+    await expect.poll(() => stored(page, id)).toBe('- one\n- two\n\nA sentence')
+    expect((await rows(page)).at(-1)!.first).toBeCloseTo(0, 0)
+    if (!vim) return
+    // `o` opens a line, as ever, with no mark of its own.
+    await page.keyboard.press('Escape')
+    await page.keyboard.type('ggox')
+    await expect.poll(() => stored(page, id)).toBe('- one\nx\n- two\n\nA sentence')
+  })
+
+test('words at the edge under a list stay there from their first letter on', async ({ page }) => {
+  await openNote(page, '- one\n- two\n')
+  await page.getByRole('textbox', { name: 'Note' }).focus()
   await page.keyboard.press('ControlOrMeta+End')
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('Enter')
   expect((await cursor(page)).x).toBeCloseTo(0, 0)
-  const words = `A new sentence with ${LONG} ${LONG}`
   for (const letter of 'A n') {
     await page.keyboard.type(letter)
     expect((await rows(page)).at(-1)!.first).toBeCloseTo(0, 0)
   }
-  await page.keyboard.insertText(words.slice(3))
+  await page.keyboard.insertText(`ew sentence with ${LONG} ${LONG}`)
   const last = (await rows(page)).at(-1)!
   expect(last.lefts.length).toBeGreaterThan(1)
   for (const x of last.lefts) expect(x).toBeCloseTo(0, 0)
-  await expect.poll(() => stored(page, id)).toBe(`- one\n- two\n${words}`)
 })
 
 test('Backspace on an empty item: the cursor is where the next letter goes', async ({ page }) => {

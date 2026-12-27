@@ -67,8 +67,7 @@ test('what is typed is kept: lists go on, Ctrl B bolds, Ctrl Shift K links', asy
   await page.keyboard.press('End')
   await page.keyboard.press('Enter')
   await page.keyboard.type('two')
-  // Enter on an empty item ends the list, the line kept; one more is the blank line after it.
-  await page.keyboard.press('Enter')
+  // Enter on an empty item leaves the list, an empty line after it.
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await page.keyboard.type('soon')

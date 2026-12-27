@@ -26,7 +26,7 @@ import { drawSelection, EditorView, keymap, placeholder as placeholderText } fro
 import { tags } from '@lezer/highlight'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { undo } from '@codemirror/commands'
-import { editorKeys, history, insertLink, pasteLink, toggleLineMark } from './commands'
+import { editorKeys, history, insertLink, leaveList, pasteLink, toggleLineMark } from './commands'
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
 import { follow } from './follow'
@@ -337,6 +337,8 @@ export default function MarkdownEditor({
         ...editorKeys,
       ]),
       findInNote,
+      // Before the language's own Enter.
+      Prec.high(keymap.of([{ key: 'Enter', run: leaveList }])),
       markdown({ base: markdownLanguage, codeLanguages: languages }),
       syntaxHighlighting(codeColours),
       lookSlot.of(sourceAt.current ? sourceView : livePreview),
