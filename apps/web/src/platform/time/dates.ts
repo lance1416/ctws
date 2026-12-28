@@ -123,6 +123,9 @@ export function fullDay(day: string): string {
   return `${MONTHS[m - 1]} ${d}, ${y}`
 }
 
+/** A day inside a sentence, which a line may break before and not in. */
+export const unbroken = (day: string) => day.replaceAll(' ', '\u00a0')
+
 /** How far off something is: `today`, `tomorrow`, `in 23 days`. */
 export function countdownPhrase(inDays: number): string {
   if (inDays === 0) return 'today'

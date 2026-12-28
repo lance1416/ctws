@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeTask, registerFreshUser, serverSaysNow } from './helpers'
+import { apiPost, makeProject, makeTask, registerFreshUser, serverSaysNow, WEB } from './helpers'
 
 /** The page as it is the January after: every day of this October is said with its year. */
 const inJanuary = (page: Page) => serverSaysNow(page, '2027-01-05T10:00:00.000Z')
@@ -242,4 +242,33 @@ test('a follow-up on Today keeps when it was sent on one line', async ({ page })
       expect(words.right, `clear of its label at ${width}`).toBeLessThanOrEqual(due.x - 4)
     }
   }
+})
+
+test('a change from one year to another breaks between its days, not inside one', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Find a lawyer')
+  const task = await makeTask(page, pid, 'Sign the agreement', { dueAt: '2026-12-20T12:00:00Z' })
+  await page.request.patch(`/api/v1/tasks/${task}`, {
+    headers: WEB,
+    data: { dueAt: '2027-01-15T12:00:00Z' },
+  })
+  await page.setViewportSize({ width: 320, height: 800 })
+  await page.goto(`/projects/${pid}`)
+  await page.getByRole('main').getByText('Sign the agreement').first().click()
+  const line = page.getByText('Due Dec 20, 2026 → Jan 15, 2027')
+  await expect(line).toBeVisible()
+  const lines = await line.evaluate((el) => {
+    const text = el.firstChild as Text
+    return [/Dec 20, 2026/, /Jan 15, 2027/].map((day) => {
+      // The space in a day may be one that does not break.
+      const at = text.data.replaceAll('\u00a0', ' ').search(day)
+      const words = document.createRange()
+      words.setStart(text, at)
+      words.setEnd(text, at + 12)
+      return new Set([...words.getClientRects()].map((r) => Math.round(r.y))).size
+    })
+  })
+  expect(lines).toEqual([1, 1])
 })

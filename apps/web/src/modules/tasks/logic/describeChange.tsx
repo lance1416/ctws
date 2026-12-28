@@ -1,5 +1,5 @@
 import { TASK_STATUSES, type TaskStatus } from '@ctws/contracts'
-import { fullDay, monthDay, shortDay, ymd } from '../../../platform/time/dates'
+import { fullDay, monthDay, shortDay, unbroken, ymd } from '../../../platform/time/dates'
 import {
   EditIcon,
   FlagIcon,
@@ -51,11 +51,11 @@ export function describeTaskChange(
   const span = (label: string, cleared: string) => {
     const [a, b] = [dayOf(was), dayOf(now)]
     if (!b) return cleared
-    if (!a) return `${label} ${shortDay(b, today)}`
+    if (!a) return `${label} ${unbroken(shortDay(b, today))}`
     // From one year to another, each says its year: "Dec 15 → Dec 15" would say nothing moved.
-    return a.slice(0, 4) === b.slice(0, 4)
-      ? `${label} ${monthDay(a)} → ${shortDay(b, today)}`
-      : `${label} ${fullDay(a)} → ${fullDay(b)}`
+    const [from, to] =
+      a.slice(0, 4) === b.slice(0, 4) ? [monthDay(a), shortDay(b, today)] : [fullDay(a), fullDay(b)]
+    return `${label} ${unbroken(from)} → ${unbroken(to)}`
   }
   switch (event.type) {
     case 'created':

@@ -15,10 +15,10 @@ describe('describeReadingChange', () => {
       'Renamed from “DDIA”',
     )
     expect(said('field_changed', { field: 'planOn', from: null, to: '2026-11-03' })).toBe(
-      'Finish by Nov 3',
+      'Finish by Nov\u00a03',
     )
     expect(said('field_changed', { field: 'planOn', from: null, to: '2028-12-27' })).toBe(
-      'Finish by Dec 27, 2028',
+      'Finish by Dec\u00a027,\u00a02028',
     )
   })
 

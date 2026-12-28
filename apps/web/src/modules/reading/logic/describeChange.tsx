@@ -1,5 +1,5 @@
 import type { ReadingStatus } from '@ctws/contracts'
-import { shortDay } from '../../../platform/time/dates'
+import { shortDay, unbroken } from '../../../platform/time/dates'
 import { DoneIcon, EditIcon, KIND_ICON, NewIcon } from '../../../platform/ui/icons'
 import type { ChangeLine } from '../../../shell/contract'
 
@@ -52,7 +52,7 @@ export function describeReadingChange(
         const day = text(now)
         return {
           mark: <EditIcon size={14} />,
-          text: day ? `Finish by ${shortDay(day, today)}` : 'No day to finish by',
+          text: day ? `Finish by ${unbroken(shortDay(day, today))}` : 'No day to finish by',
         }
       }
       return null

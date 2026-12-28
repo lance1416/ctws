@@ -4,8 +4,13 @@ import { describeTaskChange } from './describeChange'
 
 const TZ = 'Europe/London'
 const TODAY = '2026-10-22'
-const say = (type: string, payload: unknown) =>
+const text = (type: string, payload: unknown) =>
   describeTaskChange({ type, payload }, TZ, TODAY)?.text
+/** With the spaces that do not break as plain ones. */
+const say = (type: string, payload: unknown) => {
+  const said = text(type, payload)
+  return typeof said === 'string' ? said.replaceAll('\u00a0', ' ') : said
+}
 
 describe('describeTaskChange', () => {
   it('says what a status became, and nothing for a parent’s, which follows its children', () => {
@@ -38,6 +43,15 @@ describe('describeTaskChange', () => {
     )
     expect(say('scheduled_changed', { from: null, to: '2026-10-22' })).toBe('Planned Oct 22')
     expect(say('scheduled_changed', { from: '2026-10-22', to: null })).toBe('Plan cleared')
+  })
+
+  it('breaks a line between its days, and never inside one', () => {
+    expect(text('scheduled_changed', { from: '2026-12-20', to: '2027-01-15' })).toBe(
+      'Planned Dec\u00a020,\u00a02026 → Jan\u00a015,\u00a02027',
+    )
+    expect(text('scheduled_changed', { from: null, to: '2028-12-27' })).toBe(
+      'Planned Dec\u00a027,\u00a02028',
+    )
   })
 
   it('says a rename by what it was, a stage by its name, and skips what it does not know', () => {
