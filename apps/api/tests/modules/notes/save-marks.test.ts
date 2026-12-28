@@ -132,13 +132,20 @@ describe('the number of the last save written', () => {
     })
     await Promise.race([taken, holding])
     // The note held elsewhere: the newer save waits with its number, and the older one behind it.
-    const newer = Promise.resolve(send(ctx, 'PATCH', `/notes/${ID}`, { body: 'newer' }, 3))
-    await waiting(ctx, 1)
-    const older = Promise.resolve(send(ctx, 'PATCH', `/notes/${ID}`, { body: 'older' }, 2))
-    await waiting(ctx, 2)
-    release()
-    await holding
-    const answers = await Promise.all([newer, older])
+    const save = (n: number, body: string) =>
+      Promise.resolve(send(ctx, 'PATCH', `/notes/${ID}`, { body }, n))
+    const sent: ReturnType<typeof save>[] = []
+    try {
+      sent.push(save(3, 'newer'))
+      await waiting(ctx, 1)
+      sent.push(save(2, 'older'))
+      await waiting(ctx, 2)
+    } finally {
+      // Or a failed wait would leave the note held, and the saves would hang the teardown.
+      release()
+      await holding
+    }
+    const answers = await Promise.all(sent)
     expect(answers.map((a) => a.json<NoteResponse>().body)).toEqual(['newer', 'newer'])
     expect(await bodyOf(ctx, ID)).toBe('newer')
   })
