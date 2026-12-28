@@ -49,7 +49,7 @@ export function OccurrenceNotes({
   const body = useRef<HTMLDivElement>(null)
   const goTo = (h: string) =>
     [...(body.current?.querySelectorAll('h1, h2, h3') ?? [])]
-      .find((el) => el.textContent?.trim() === h)
+      .find((el) => el.textContent.replace(/\s+/g, ' ').trim() === h)
       ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   return (
     // Its own width decides how its head's contents show, not the window's.

@@ -591,6 +591,32 @@ test('notes emptied and Done at once are saved empty, not brought back', async (
   expect(await relationsOfMira()).not.toContain(note.id)
 })
 
+for (const [where, width] of [
+  ['a desk', 1440],
+  ['a phone', 390],
+] as const)
+  test(`a heading in the notes’ head reads as its words, and goes to it, on ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await registerFreshUser(page)
+    const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
+    await apiPost(page, '/notes', {
+      title: null,
+      body: `${'Said at length.\n\n'.repeat(40)}# H1 one **bold** [a](https://example.com/h1)\n\nEnd.`,
+      anchor: { type: 'meeting', id: made.meetingId, occurrenceId: '2026-09-11T10:30' },
+    })
+    await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
+    await page.getByRole('button', { name: 'Read all' }).click()
+    const heading = page.locator('[data-note-body] h1')
+    await expect(heading).not.toBeInViewport()
+    if (width < 1024) await page.getByRole('button', { name: 'Go to a heading' }).click()
+    await page
+      .getByRole(width < 1024 ? 'menuitem' : 'button', { name: 'H1 one bold a', exact: true })
+      .click()
+    await expect(heading).toBeInViewport()
+  })
+
 /** The notes of a meeting just made, the box open and empty; and what the server has of them. */
 async function writeNotes(page: Page) {
   const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
