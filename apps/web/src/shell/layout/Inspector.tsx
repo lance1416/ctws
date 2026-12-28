@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { keyDone } from '../../platform/editor/focused'
 import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import {
@@ -51,6 +51,7 @@ export function Inspector() {
   const { open, swap, close } = useInspector()
   const registry = useRegistry()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const body = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const [behind, setBehind] = useState<Behind[]>([])
@@ -234,7 +235,7 @@ export function Inspector() {
               type="button"
               onClick={() => {
                 close()
-                navigate(edit(open.id, open.at))
+                navigate(edit(open.id, open.at, params))
               }}
               className="min-h-11 px-3 text-ui font-medium text-task-t"
             >
@@ -325,7 +326,7 @@ export function Inspector() {
               type="button"
               onClick={() => {
                 close()
-                navigate(edit(open.id, open.at))
+                navigate(edit(open.id, open.at, params))
               }}
               aria-label="Edit"
               title="Edit"

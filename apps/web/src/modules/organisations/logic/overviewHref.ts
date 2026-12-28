@@ -12,5 +12,9 @@ export function narrowed(type: string | null, touched: boolean): string {
 export const overviewHref = (type: string | null, touched: boolean): string =>
   `/organisations${narrowed(type, touched)}`
 
+/** The narrowing an address carries, to go on to the next address. */
+export const narrowingOf = (params: URLSearchParams): string =>
+  narrowed(params.get('type'), isTouched(params))
+
 /** Whether an address narrows it to those in touch lately. */
 export const isTouched = (params: URLSearchParams) => params.get('touch') === '30'

@@ -11,6 +11,7 @@ import {
 import { OrganisationsSidebar } from './components/OrganisationsSidebar'
 import { describeOrganisationChange } from './logic/describeChange'
 import { ORGANISATIONS_ID } from './logic/id'
+import { narrowingOf } from './logic/overviewHref'
 import { Organisation, OrganisationEdit, OrganisationNew } from './pages/Organisation'
 const OrganisationsOverview = lazyPage(() =>
   import('./pages/OrganisationsOverview').then((m) => m.OrganisationsOverview),
@@ -68,7 +69,7 @@ export const organisationModule: WorkspaceModule = {
       Fact: OrganisationFact,
       describeChange: describeOrganisationChange,
       Narrow: OrganisationNarrow,
-      edit: (id) => `/${ORGANISATIONS_ID}/${id}/edit`,
+      edit: (id, _at, params) => `/${ORGANISATIONS_ID}/${id}/edit${narrowingOf(params)}`,
     },
   ],
   // Who works there, what was said with it, and where it stands in projects.

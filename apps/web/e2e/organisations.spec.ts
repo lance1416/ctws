@@ -167,6 +167,21 @@ test('editing an organisation keeps the filter it was opened with, saved or canc
   await expect(listed(page)).toHaveCount(1)
 })
 
+for (const [where, width] of [
+  ['side panel', 1440],
+  ['phone sheet', 390],
+] as const)
+  test(`Edit in the ${where} keeps the filter it was opened with`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const { firm } = await harbour(page)
+    await page.goto(`/organisations?type=Law+firm&touch=30&inspect=organisation:${firm.id}`)
+    const panel = page.getByRole('complementary', { name: 'Inspector' })
+    await panel.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(page).toHaveURL(`/organisations/${firm.id}/edit?type=Law%20firm&touch=30`)
+    await page.getByRole('main').getByRole('link', { name: 'Cancel' }).click()
+    await expect(page).toHaveURL(`/organisations/${firm.id}?type=Law%20firm&touch=30`)
+  })
+
 test('who is there now is counted without any contact, each person once', async ({ page }) => {
   await harbour(page)
   const quiet = await apiPost(page, '/organisations', { name: 'Quiet Partners' })
