@@ -6,6 +6,7 @@ import { NarrowBlocks, NarrowHead, NarrowRow, PropRow, PropRows } from '../../..
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { Timeline } from '../../../shell/timeline'
 import { organisationsQuery } from '../api'
+import { useNarrowed } from '../hooks/useNarrowed'
 import { ORGANISATIONS_ID } from '../logic/id'
 import { Website } from '../pages/OrganisationPage'
 import { OrganisationMark } from './OrganisationMark'
@@ -18,11 +19,12 @@ const TAG = 'inline-flex h-5.5 max-w-full items-center gap-1 rounded-small bg-ho
 export function OrganisationNarrow({ id }: { id: string }) {
   const organisations = useQuery(organisationsQuery())
   const projects = useEveryProject()
+  const narrowing = useNarrowed()
   const o = organisations.data?.find((x) => x.id === id)
   if (organisations.isSuccess && !o)
     return <p className="p-4 text-ui text-muted">This organisation is not here any more.</p>
   if (!o) return null
-  const page = `/${ORGANISATIONS_ID}/${o.id}`
+  const page = `/${ORGANISATIONS_ID}/${o.id}${narrowing}`
   return (
     <>
       <NarrowHead

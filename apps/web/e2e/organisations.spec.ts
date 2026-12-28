@@ -196,6 +196,25 @@ test('Open full page in the side panel keeps the filter it was opened with', asy
   await expect(page).toHaveURL(`/people/${sarah.id}`)
 })
 
+for (const [where, width] of [
+  ['side panel', 1440],
+  ['phone sheet', 390],
+] as const)
+  test(`the ${where}’s links to the whole page keep the filter`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    const { firm } = await harbour(page)
+    for (const givenName of ['Ada', 'Ben', 'Cleo', 'Dev']) {
+      const person = await apiPost(page, '/people', { givenName, familyName: 'Marsh' })
+      await put(page, `/people/${person.id}/roles`, { roles: [{ organisationId: firm.id }] })
+    }
+    const panel = page.getByRole('complementary', { name: 'Inspector' })
+    for (const name of ['All 6', 'Everything with Harbour & Lane LLP']) {
+      await page.goto(`/organisations?type=Law+firm&touch=30&inspect=organisation:${firm.id}`)
+      await panel.getByRole('link', { name }).click()
+      await expect(page).toHaveURL(`/organisations/${firm.id}?type=Law%20firm&touch=30`)
+    }
+  })
+
 test('who is there now is counted without any contact, each person once', async ({ page }) => {
   await harbour(page)
   const quiet = await apiPost(page, '/organisations', { name: 'Quiet Partners' })
