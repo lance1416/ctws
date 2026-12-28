@@ -298,12 +298,12 @@ function PhoneTaskRow({
           <span className="truncate text-row text-ink">{t.title}</span>
           <span className="flex min-w-0 items-center gap-1.5 text-row-sub text-muted">
             {project && <ProjectSquare project={project} />}
-            {/* Gives way first: where it sits is also in its colour. */}
-            <span className="shrink-[99] truncate">{t.parentTitle ?? t.projectName}</span>
+            <span className="truncate">{t.parentTitle ?? t.projectName}</span>
             {carried && (
               <span
                 data-date-hint="carried"
-                className="inline-flex min-w-0 items-center gap-1 text-muted"
+                // The project gives way first, all but its square.
+                className="inline-flex max-w-[calc(100%-2rem)] shrink-0 items-center gap-1 text-muted"
               >
                 <CarriedIcon size={12} aria-hidden="true" className="shrink-0" />
                 <OneLine>{carriedFrom(t.scheduledOn!, day, { year: false })}</OneLine>

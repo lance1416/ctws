@@ -131,6 +131,13 @@ test('a deadline in another year is whole in Now and on Today', async ({ page })
     const hint = (await row.locator('[data-date-hint="carried"]').boundingBox())!
     const mark = (await row.locator('[data-row-mark]').boundingBox())!
     expect(hint.x + hint.width, `at ${width}`).toBeLessThanOrEqual(mark.x)
+    // The project's name gives way first.
+    if (width === 390)
+      expect(
+        await row
+          .getByTitle('Carried from Oct 12')
+          .evaluate((el) => el.scrollWidth > el.clientWidth),
+      ).toBe(false)
   }
   await onOneLine(page.getByText('Carried from Oct 12', { exact: true }))
   await onOneLine(page.locator('[data-phone-row]').getByText('Dec 27, 2028').first())
