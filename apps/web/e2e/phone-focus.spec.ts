@@ -196,6 +196,85 @@ test('a tap beside an open menu closes it, and presses nothing that is behind it
     }
 })
 
+test('a tap beside a message’s menu is not one that holds the message', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id: mira } = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
+  await apiPost(page, '/communication', {
+    channel: 'email',
+    direction: 'received',
+    occurredAt: '2026-10-01T10:00:00.000Z',
+    subject: 'The keys',
+    parties: [{ type: 'person', id: mira, role: 'from' }],
+  })
+  const read = await page.request.get('/api/v1/communication/threads', { headers: WEB })
+  const { threads } = (await read.json()) as { threads: { id: string }[] }
+  await page.goto(`/communication/threads/${threads[0]!.id}`)
+  const more = named(page, 'More for The keys')
+  for (const [where, y] of [
+    ['at the top', 20],
+    ['low on the page', 720],
+  ] as const) {
+    await more.tap()
+    await isReady(page)
+    await page.touchscreen.tap(195, y)
+    await expect(layers(page), where).toHaveCount(0)
+    // Longer than a message is held for its sheet.
+    await page.waitForTimeout(800)
+    await expect(layers(page), where).toHaveCount(0)
+  }
+})
+
+test('a mouse pressed beside the menu of a row does not leave the row to slide after it', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
+  const today = dayInZone(await accountZone(page))
+  const set = await page.request.put(`/api/v1/reminders/person/${id}`, {
+    headers: WEB,
+    data: { onDay: today },
+  })
+  expect(set.ok(), await set.text()).toBe(true)
+  await page.goto('/today')
+  const row = page.locator(`[data-reminder="person:${id}"]`)
+  const more = named(row, /^More for the reminder/)
+  await more.click()
+  await isReady(page)
+  const button = (await more.boundingBox())!
+  const y = button.y + button.height / 2
+  // Beside the row too, so the release is not the row's.
+  await page.mouse.click(387, y)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await page.mouse.move(300, y)
+  await page.mouse.move(100, y, { steps: 5 })
+  expect((await more.boundingBox())!.x).toBe(button.x)
+})
+
+test('a drag beside the menu in a sheet’s bar does not pull the sheet, and its items work', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
+  await page.goto(`/today?inspect=person:${id}`)
+  const sheet = page.getByRole('complementary', { name: 'Inspector' })
+  const more = named(sheet, 'More')
+  await more.click()
+  await isReady(page)
+  const top = (await sheet.boundingBox())!.y
+  // On the bar: a drag from a link behind the menu would be of that link.
+  await page.mouse.move(150, top + 26)
+  await page.mouse.down()
+  await page.mouse.move(150, top + 276, { steps: 5 })
+  expect((await sheet.boundingBox())!.y).toBe(top)
+  await page.mouse.up()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await more.click()
+  await item(page, 'Remind me…').click()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await expect(page.locator('aside[aria-label="Inspector"]')).toBeVisible()
+})
+
 test('a long press beside a menu, which ends in no click: the button has the focus, and a later press takes it', async ({
   page,
 }) => {

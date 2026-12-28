@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { enterOverlay, exitOverlay } from '../keyboard/overlayState'
 import { giveBack, openerNow, sheetOpenedBy } from './opener'
+import { isOwnPress } from './ownPress'
 import { CloseIcon } from './icons'
 import { ICON_BUTTON } from './buttonStyles'
 
@@ -117,7 +118,7 @@ export function usePullToClose(panel: RefObject<HTMLElement | null>, onClose: ()
   return {
     onPointerDown: (e: React.PointerEvent) => {
       // A press on a control in the bar is that control's.
-      if ((e.target as HTMLElement).closest('button, a')) return
+      if (!isOwnPress(e) || (e.target as HTMLElement).closest('button, a')) return
       pull.current = { from: e.clientY, by: 0 }
       e.currentTarget.setPointerCapture(e.pointerId)
     },

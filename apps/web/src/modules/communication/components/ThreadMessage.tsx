@@ -19,6 +19,7 @@ import {
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { isOwnPress } from '../../../platform/ui/ownPress'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { CHANNEL_NAME } from '../logic/filters'
 import { BccdTag, PartyMark, PartyTag, WayMark } from './Parties'
@@ -384,7 +385,7 @@ export function useLongPress() {
   }
   return (onPress: () => void) => ({
     onPointerDown: (e: React.PointerEvent) => {
-      if (e.pointerType === 'mouse') return
+      if (e.pointerType === 'mouse' || !isOwnPress(e)) return
       stop()
       timer.current = setTimeout(() => {
         timer.current = null

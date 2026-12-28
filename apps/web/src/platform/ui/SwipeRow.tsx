@@ -1,4 +1,5 @@
 import { Children, useRef, useState, type ReactNode } from 'react'
+import { isOwnPress } from './ownPress'
 import { usePhone } from './phone'
 
 const ACTION_PX = 84
@@ -27,6 +28,7 @@ export function SwipeRow({ actions, children }: { actions: ReactNode; children: 
         }}
         className="relative z-10 touch-pan-y bg-panel transition-transform"
         onPointerDown={(e) => {
+          if (!isOwnPress(e)) return
           start.current = { x: e.clientX, y: e.clientY, sideways: null }
         }}
         onPointerMove={(e) => {
