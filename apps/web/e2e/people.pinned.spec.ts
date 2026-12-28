@@ -140,3 +140,21 @@ test('a birthday already past this year says next year’s day, as next year’s
   await expect(page.getByTestId('birthday-preview')).toContainText('Next year')
   await expect(page.getByTestId('birthday-preview')).not.toContainText('This year')
 })
+
+test('on a phone a coming birthday leaves the name whole beside its day', async ({ page }) => {
+  await registerFreshUser(page)
+  await apiPost(page, '/people', {
+    givenName: 'Omar',
+    familyName: 'Haddad',
+    birthday: { calendar: 'solar', month: 11, day: 18 },
+  })
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/people')
+    const row = page.getByRole('region', { name: /^Birthdays/ }).getByRole('listitem')
+    const cut = (el: Element) => el.scrollWidth > el.clientWidth
+    expect(await row.getByTitle('Omar Haddad').evaluate(cut), `at ${width}`).toBe(false)
+    expect((await row.getByText('Wed, Nov 18').boundingBox())!.height).toBeLessThan(24)
+    await expect(row).toContainText('27 d')
+  }
+})

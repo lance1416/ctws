@@ -3,8 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useContext, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { EditCircles } from '../components/EditCircles'
-import { weekdayDay, ymd } from '../../../platform/time/dates'
-import { useNow } from '../../../platform/time/useNow'
+import { monthDay, weekdayOf } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { Block } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
@@ -17,7 +16,6 @@ import {
 } from '../../../platform/ui/icons'
 import { dayColumn } from '../../../platform/ui/columns'
 import { PageHead } from '../../../platform/ui/PageHead'
-import { useTimeZone } from '../../../shell/auth'
 import { AllInInspector } from '../../../shell/inspector'
 import { NewContext } from '../../../shell/creates'
 import { ModuleEmpty } from '../../../shell/layout'
@@ -92,7 +90,7 @@ function PersonRow({
         <span title={name} className={`truncate text-ui text-ink ${strong ? 'font-medium' : ''}`}>
           {name}
         </span>
-        <span className="flex items-center gap-3">{children}</span>
+        <span className="flex items-center gap-3 max-lg:gap-2">{children}</span>
       </Link>
     </li>
   )
@@ -100,7 +98,6 @@ function PersonRow({
 
 function Birthdays() {
   const birthdays = useQuery(birthdaysQuery())
-  const today = ymd(useNow(), useTimeZone())
   const all = [...(birthdays.data?.coming ?? []), ...(birthdays.data?.later ?? [])]
   const soon = all.filter((r) => r.inDays <= SOON_DAYS)
   return (
@@ -127,11 +124,12 @@ function Birthdays() {
             photo={r.avatarId}
             strong={r.inDays <= 7}
           >
-            <span className="w-28 text-meta whitespace-nowrap text-muted">
-              {weekdayDay(r.day, today)}
+            {/* Within the month, and how far off beside it: no year, so the name keeps its room. */}
+            <span className="w-19 text-meta whitespace-nowrap text-muted">
+              {weekdayOf(r.day, true)}, {monthDay(r.day)}
             </span>
             <span
-              className={`w-10 text-right text-ui tabular-nums ${
+              className={`w-7.5 text-right text-ui tabular-nums ${
                 r.inDays <= 7 ? 'font-medium text-person-t' : 'text-muted'
               }`}
             >

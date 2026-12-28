@@ -70,7 +70,8 @@ test('the people overview’s days in another year keep to one line', async ({ p
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/people')
     await onOneLine(page.getByRole('main').getByText('Oct 16, 2026'))
-    await onOneLine(page.getByRole('main').getByText('Wed, Nov 18, 2026'))
+    // A birthday in the next 30 days says how far off it is, and no year.
+    await onOneLine(page.getByRole('main').getByText('Wed, Nov 18', { exact: true }))
   }
 })
 

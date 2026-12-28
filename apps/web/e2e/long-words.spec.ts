@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { accountZone, apiPost, dayInZone, makeProject, registerFreshUser, WEB } from './helpers'
+import {
+  accountZone,
+  apiPost,
+  dayInZone,
+  makeProject,
+  makeTask,
+  registerFreshUser,
+  WEB,
+} from './helpers'
 
 /** Names longer than their place: cut with "…" and whole in the title, or on more lines. */
 
@@ -175,4 +183,58 @@ test('Escape in a project’s New gives the focus back to New', async ({ page })
   await page.keyboard.press('Escape')
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(make).toBeFocused()
+})
+
+test('a long stage name is cut in its own place, and its project keeps room for its name', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Find a lawyer')
+  const long = 'Waiting for the signed documents from the other side of it'
+  const put = await page.request.put(`/api/v1/projects/${project}/stages`, {
+    headers: WEB,
+    data: { stages: [{ name: long }, { name: 'Waiting for documents' }] },
+  })
+  const { stages } = (await put.json()) as { stages: { id: string }[] }
+  for (const [name, i] of [
+    ['Morrow Legal', 0],
+    ['Stripe', 1],
+  ] as const) {
+    const { id } = await apiPost(page, '/organisations', { name })
+    const task = await makeTask(page, project, name, { stageId: stages[i]!.id })
+    await apiPost(page, '/relations', {
+      from: { type: 'task', id: task },
+      to: { type: 'organisation', id },
+    })
+    await apiPost(page, '/communication', {
+      direction: 'received',
+      channel: 'email',
+      parties: [{ type: 'organisation', id, role: 'from' }],
+      subject: 'An old one',
+      occurredAt: '2024-12-27T10:00:00.000Z',
+    })
+  }
+  const cut = (el: Element) => el.scrollWidth > el.clientWidth
+  for (const width of [1440, 1072, 1024, 390, 360, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    // The sidebar is there or not by the width a page is opened at.
+    if (width >= 390) await page.goto('/organisations')
+    const row = page.locator('[data-organisation]').filter({ hasText: 'Morrow Legal' })
+    const stage = (await row.locator('[data-stage-label]').boundingBox())!
+    const project = (await row.getByRole('link', { name: 'Find a lawyer' }).boundingBox())!
+    const day = (await row.getByText('Dec 27, 2024').boundingBox())!
+    const at = `at ${width}`
+    expect(await row.getByTitle(long).evaluate(cut), at).toBe(true)
+    expect(project.x + project.width, `${at}: clear of the project`).toBeLessThanOrEqual(stage.x)
+    if (width >= 1024)
+      expect(stage.x + stage.width, `${at}: clear of the day`).toBeLessThanOrEqual(day.x - 32)
+    else {
+      const box = (await row.boundingBox())!
+      expect(stage.x + stage.width, `${at}: in its card`).toBeLessThanOrEqual(box.x + box.width)
+      expect(project.width, `${at}: the project`).toBeGreaterThanOrEqual(56)
+      // A usual one is whole; the project's name gives way first.
+      const usual = page.locator('[data-organisation]').filter({ hasText: 'Stripe' })
+      expect(await usual.getByTitle('Waiting for documents').evaluate(cut), at).toBe(false)
+    }
+  }
 })

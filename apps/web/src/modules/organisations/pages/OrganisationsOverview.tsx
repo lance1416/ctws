@@ -144,8 +144,9 @@ function Chip({
  * The table's columns; on a phone a card's two. With a pane open beside the page the table has less
  * room, and gives up the stage.
  */
+/** On a phone the project keeps 56 beside the 36 the lines stand in: its square and some letters. */
 const COLS =
-  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_4rem] max-lg:grid-cols-[minmax(0,1fr)_auto] lg:@max-[720px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_4rem]'
+  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_4rem] max-lg:grid-cols-[minmax(5.75rem,1fr)_minmax(0,auto)] lg:@max-[720px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_4rem]'
 const STAGE = 'lg:@max-[720px]/table:hidden'
 
 /** The organisations, A to Z: every one, or those in touch lately, of the type picked. */
@@ -260,7 +261,7 @@ function Row({
         {standing && <ProjectNamed standing={standing} />}
       </span>
       <span
-        className={`min-w-0 max-lg:order-last max-lg:justify-self-end ${cardLine(standing)} ${under} ${STAGE}`}
+        className={`flex min-w-0 max-lg:order-last max-lg:max-w-full max-lg:justify-self-end ${cardLine(standing)} ${under} ${STAGE}`}
       >
         <StageOf standing={standing} />
       </span>
