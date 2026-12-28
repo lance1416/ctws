@@ -32,7 +32,7 @@ import { TaskDetail } from './TaskDetail'
 import { TaskRow } from './TaskRow'
 import { titleStart, TREE_BOX, TREE_COL, TREE_ROW } from './TaskRowParts'
 import { useRowPane, useRowRefs } from './useRowPane'
-import { useBulkSelection } from './tree/useBulkSelection'
+import { DERIVED_STATUS, useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
 import { useInlineAdd } from './tree/useInlineAdd'
 import { useTreeKeys } from './tree/useTreeKeys'
@@ -138,6 +138,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
   })
   const picked = useBulkSelection({
     projectId,
+    tasks: all,
     visible: rows.map((r) => r.id),
     onFinished: shown.keep,
     onError: setError,
@@ -184,9 +185,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
     rows: rowsNow,
     statusOf: (id) => byId.get(id)?.status ?? 'todo',
     setStatus: (row, status) =>
-      row.hasChildren
-        ? setError('A task with subtasks takes its status from them')
-        : setStatus(row.id, status),
+      row.hasChildren ? setError(DERIVED_STATUS) : setStatus(row.id, status),
     open: (id) => setOpenId(id),
     addChild: (row) =>
       byId.get(row.id)?.repeat

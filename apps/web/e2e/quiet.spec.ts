@@ -703,6 +703,45 @@ test('a half-failed bulk action leaves exactly what still needs doing', async ({
   await expect(page.locator('[data-selection-bar]')).toHaveCount(0)
 })
 
+test('the bar finishes the picked leaves, whatever has subtasks among the rows', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, '改版')
+  const big = await makeTask(page, pid, '大件')
+  await makeTask(page, pid, '第一步', {}, big)
+  await makeTask(page, pid, '第二步', {}, big)
+  await makeTask(page, pid, '另一件')
+  await openTree(page, pid)
+  const pick = (title: string) =>
+    row(page, title)
+      .locator('[data-row-title]')
+      .click({ modifiers: ['Shift'] })
+  const statuses = async () =>
+    Object.fromEntries((await serverTasks(page, pid)).map((t) => [t.title, t.status]))
+
+  // The one with subtasks first: it is not marked, and one of them is still open.
+  for (const t of ['大件', '另一件', '第一步']) await pick(t)
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect(page.locator('[data-selection-bar]')).toContainText('1 selected')
+  await expect(page.getByRole('alert')).toHaveText(
+    'A task with subtasks takes its status from them',
+  )
+  expect(await statuses()).toEqual({
+    大件: 'in_progress',
+    第一步: 'done',
+    第二步: 'todo',
+    另一件: 'done',
+  })
+
+  // With the last one picked too, it comes done by itself, and nothing is left picked or said.
+  await pick('第二步')
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect(page.locator('[data-selection-bar]')).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(await statuses()).toMatchObject({ 大件: 'done', 第二步: 'done' })
+})
+
 test('a picked row that leaves the view leaves the selection too', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '改版')
