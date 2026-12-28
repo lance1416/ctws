@@ -7,6 +7,7 @@ import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { CollapseIcon, MoreIcon, NewIcon } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { isOwnPress } from '../../../platform/ui/ownPress'
 import { useFolderActions } from '../hooks/useFolderActions'
 import { MARKDOWN_ACCEPT } from '../hooks/useImportNotes'
 import { RowNameField } from './RowNameField'
@@ -82,7 +83,8 @@ export function FolderRow({
             drop.setNodeRef(el)
             drag.setNodeRef(el)
           }}
-          {...drag.listeners}
+          // Not a press in its menu.
+          onPointerDown={(e) => isOwnPress(e) && drag.listeners?.onPointerDown?.(e)}
           onContextMenu={(e) => {
             e.preventDefault()
             setMenu(true)

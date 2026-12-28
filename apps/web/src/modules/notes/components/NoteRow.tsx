@@ -12,6 +12,7 @@ import { KIND_ICON, MoreIcon, WrapUpIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
+import { isOwnPress } from '../../../platform/ui/ownPress'
 import { useAccountToday } from '../../../shell/auth'
 import { useDestroy } from '../../../shell/detail'
 import { useNoteDrafts } from '../../../shell/notes'
@@ -86,7 +87,8 @@ export function NoteRow({
     <li
       data-note-row={note.id}
       ref={drag.setNodeRef}
-      {...drag.listeners}
+      // Not a press in its menu, or in the question before it is deleted.
+      onPointerDown={(e) => isOwnPress(e) && drag.listeners?.onPointerDown?.(e)}
       className={drag.isDragging ? 'opacity-40' : ''}
     >
       <div

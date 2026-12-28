@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiPost, registerFreshUser, WEB } from './helpers'
 
 /**
@@ -372,4 +372,145 @@ test('a pinned note in a folder is under Pinned and first in its folder, counted
   await expect
     .poll(async () => (await (await page.request.get(`/api/v1/notes/${pin.id}`)).json()).folderId)
     .not.toBe(job.id)
+})
+
+// ------------------------------------------------------------------- pressed, and dragged
+
+/** A note and a folder in none, and the folder Ideas to drop them on. */
+async function looseRows(page: Page) {
+  await registerFreshUser(page)
+  const note = await apiPost<{ id: string }>(page, '/notes', { title: 'Gift list', body: 'x' })
+  await apiPost(page, '/notes', { title: 'Weekend plan', body: 'x' })
+  const talks = await apiPost<KeptFolder>(page, '/notes/folders', { name: 'Talks' })
+  const ideas = await apiPost<KeptFolder>(page, '/notes/folders', { name: 'Ideas' })
+  await page.goto('/notes')
+  return {
+    ideas,
+    rows: {
+      note: page.locator(`nav [data-note-row="${note.id}"]`),
+      folder: page.locator(`nav [data-folder-row="${talks.id}"]`),
+      ideas: page.locator(`nav [data-folder-row="${ideas.id}"]`),
+    },
+    /** Where the server has it: the folder it is in. */
+    keptIn: {
+      note: async () => (await serverNote(page, note.id)).folderId,
+      folder: async () => (await serverFolders(page)).find((f) => f.id === talks.id)!.parentId,
+    },
+  }
+}
+
+const NAMES = { note: 'Gift list', folder: 'Talks' }
+
+const MENU_BY = {
+  'a right press': (_: Page, row: Locator) => row.click({ button: 'right' }),
+  'its “…”': async (page: Page, row: Locator, name: string) => {
+    await row.hover()
+    await page.getByRole('button', { name: `More for ${name}` }).click()
+  },
+}
+
+const middle = async (of: Locator) => {
+  const b = (await of.boundingBox())!
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+}
+
+/** Presses at a place, moves onto Ideas and lets go there; the row is never picked up. */
+async function pressedOntoIdeas(
+  page: Page,
+  from: { x: number; y: number },
+  row: Locator,
+  ideas: Locator,
+) {
+  const to = await middle(ideas)
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 8 })
+  await expect(row).not.toHaveClass(/opacity-40/)
+  await page.mouse.up()
+  await expect(page.locator('[id^="DndLiveRegion"]')).toBeEmpty()
+}
+
+for (const kind of ['note', 'folder'] as const)
+  for (const [by, openMenu] of Object.entries(MENU_BY))
+    for (const where of ['on an item of', 'beside'] as const)
+      test(`a ${kind} stays where it is as a press ${where} its menu, open by ${by}, moves`, async ({
+        page,
+      }) => {
+        const { rows, keptIn } = await looseRows(page)
+        await openMenu(page, rows[kind], NAMES[kind])
+        const item = page.getByRole('menuitem', { name: 'Rename' })
+        await expect(item).toBeVisible()
+        await pressedOntoIdeas(
+          page,
+          await middle(where === 'beside' ? page.getByRole('main') : item),
+          rows[kind],
+          rows.ideas,
+        )
+        expect(await keptIn[kind]()).toBeNull()
+      })
+
+test('a note stays where it is as a press in the question before it is deleted moves', async ({
+  page,
+}) => {
+  const { rows, keptIn } = await looseRows(page)
+  await rows.note.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Delete…' }).click()
+  const words = page.getByText('The note goes, with everything written in it.')
+  await expect(words).toBeVisible()
+  await pressedOntoIdeas(page, await middle(words), rows.note, rows.ideas)
+  expect(await keptIn.note()).toBeNull()
+})
+
+test('a folder is dragged into another', async ({ page }) => {
+  const { ideas, rows, keptIn } = await looseRows(page)
+  await rows.folder
+    .getByRole('button', { name: 'Talks', exact: true })
+    .dragTo(sidebar(page).getByRole('button', { name: 'Ideas', exact: true }), { steps: 8 })
+  await expect.poll(keptIn.folder).toBe(ideas.id)
+})
+
+test('each item of a note’s menu does what it says', async ({ page }) => {
+  const { ideas, rows, keptIn } = await looseRows(page)
+  const pick = async (name: string) => {
+    await rows.note.first().click({ button: 'right' })
+    await page.getByRole('menuitem', { name }).click()
+  }
+  await pick('Rename')
+  await expect(rows.note.getByRole('textbox', { name: 'Rename Gift list' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  const file = page.waitForEvent('download')
+  await pick('Download as .md')
+  expect((await file).suggestedFilename()).toBe('Gift list.md')
+  await pick('Pin')
+  await expect(section(page, 'Pinned').locator('[data-note-row]')).toHaveCount(1)
+  await pick('Unpin')
+  await expect(section(page, 'Pinned')).toHaveCount(0)
+  await pick('Move to a folder…')
+  await page.getByRole('menuitemradio', { name: 'Ideas' }).click()
+  await expect.poll(keptIn.note).toBe(ideas.id)
+  await rows.ideas.getByRole('button', { name: 'Ideas', exact: true }).click()
+  await pick('Delete…')
+  await page.getByRole('button', { name: 'Delete Gift list' }).click()
+  await expect(rows.note).toHaveCount(0)
+})
+
+test('each item of a folder’s menu does what it says', async ({ page }) => {
+  const { rows } = await looseRows(page)
+  const pick = async (name: string) => {
+    await folderMenu(page, 'Talks')
+    await page.getByRole('menuitem', { name }).click()
+  }
+  await pick('Rename')
+  await expect(rows.folder.getByRole('textbox', { name: 'Rename Talks' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  const files = page.waitForEvent('filechooser')
+  await pick('Import .md…')
+  await files
+  await pick('New folder')
+  await expect(page.getByRole('textbox', { name: 'New folder in Talks' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await pick('New note')
+  await expect(page).toHaveURL(/\/notes\/new\?folder=/)
+  await pick('Delete…')
+  await expect(rows.folder).toHaveCount(0)
 })
