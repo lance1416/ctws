@@ -122,25 +122,30 @@ test('a deadline in another year is whole in Now and on Today', async ({ page })
     }
     await onOneLine(page.getByText('Carried from Oct 12, 2026'))
   }
-  // A phone's row has no room for the year beside the project, nor always for all of the words:
-  // they are cut before the deadline, not under it.
+  // A phone's row has the deadline beside the title, and where it is carried from, without the
+  // year, whole on the line under both. The project's name gives way to it.
   await page.goto('/today')
   for (const width of [390, 360, 320]) {
     await page.setViewportSize({ width, height: 800 })
+    for (const title of ['Sign the agreement', 'Send the form']) {
+      const row = page.locator('[data-phone-row]').filter({ hasText: title })
+      const box = (await row.boundingBox())!
+      const name = (await row.getByText(title, { exact: true }).boundingBox())!
+      const mark = (await row.locator('[data-row-mark]').boundingBox())!
+      expect(box.height, `${title} at ${width}`).toBe(64)
+      expect(name.x + name.width).toBeLessThanOrEqual(mark.x)
+      expect(Math.abs(mark.y + mark.height / 2 - (name.y + name.height / 2))).toBeLessThan(1.5)
+    }
+    const hint = page.locator('[data-phone-row] [data-date-hint="carried"]')
+    await expect(hint).toHaveText('Carried from Oct 12')
+    await onOneLine(hint, hint)
     const row = page.locator('[data-phone-row]').filter({ hasText: 'Send the form' })
-    const hint = (await row.locator('[data-date-hint="carried"]').boundingBox())!
-    const mark = (await row.locator('[data-row-mark]').boundingBox())!
-    expect(hint.x + hint.width, `at ${width}`).toBeLessThanOrEqual(mark.x)
-    // The project's name gives way first.
-    if (width === 390)
-      expect(
-        await row
-          .getByTitle('Carried from Oct 12')
-          .evaluate((el) => el.scrollWidth > el.clientWidth),
-      ).toBe(false)
+    const [at, box] = [(await hint.boundingBox())!, (await row.boundingBox())!]
+    expect(at.x + at.width).toBeLessThanOrEqual(box.x + box.width - 14)
+    expect(at.y).toBeGreaterThanOrEqual(
+      await row.locator('[data-row-mark]').evaluate((el) => el.getBoundingClientRect().bottom),
+    )
   }
-  await onOneLine(page.getByText('Carried from Oct 12', { exact: true }))
-  await onOneLine(page.locator('[data-phone-row]').getByText('Dec 27, 2028').first())
 })
 
 test('a short timeline, with no months over it, says the year of its days', async ({ page }) => {

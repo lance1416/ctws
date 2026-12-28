@@ -16,7 +16,6 @@ import {
   InProgressIcon,
   PLACE_ICON,
 } from '../../../../platform/ui/icons'
-import { OneLine } from '../../../../platform/ui/OneLine'
 import { PhoneSection } from '../../../../platform/ui/PhoneSection'
 import { StatusMark } from '../../../../platform/ui/StatusMark'
 import { focusAfter } from '../../../../platform/ui/focusAfter'
@@ -295,31 +294,33 @@ function PhoneTaskRow({
           onClick={() => (open ? setOpen(false) : onOpen())}
           className="flex min-w-0 flex-1 flex-col py-2.5 text-left"
         >
-          <span className="truncate text-row text-ink">{t.title}</span>
+          {/* The deadline is the title's; the line under it has the whole width. */}
+          <span className="flex items-center gap-1">
+            <span className="min-w-0 flex-1 truncate text-row text-ink">{t.title}</span>
+            {mark && (
+              <span
+                data-row-mark
+                className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-control px-2 text-ui font-medium whitespace-nowrap ${MARK_TONE[mark.tone]}`}
+              >
+                {mark.tone !== 'late' && <FlagIcon size={12} aria-hidden="true" />}
+                {mark.text}
+              </span>
+            )}
+          </span>
           <span className="flex min-w-0 items-center gap-1.5 text-row-sub text-muted">
             {project && <ProjectSquare project={project} />}
             <span className="truncate">{t.parentTitle ?? t.projectName}</span>
             {carried && (
               <span
                 data-date-hint="carried"
-                // The project gives way first, all but its square.
-                className="inline-flex max-w-[calc(100%-2rem)] shrink-0 items-center gap-1 text-muted"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-muted"
               >
-                <CarriedIcon size={12} aria-hidden="true" className="shrink-0" />
-                <OneLine>{carriedFrom(t.scheduledOn!, day, { year: false })}</OneLine>
+                <CarriedIcon size={12} aria-hidden="true" />
+                {carriedFrom(t.scheduledOn!, day, { year: false })}
               </span>
             )}
           </span>
         </button>
-        {mark && (
-          <span
-            data-row-mark
-            className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-control px-2 text-ui font-medium whitespace-nowrap ${MARK_TONE[mark.tone]}`}
-          >
-            {mark.tone !== 'late' && <FlagIcon size={12} aria-hidden="true" />}
-            {mark.text}
-          </span>
-        )}
       </div>
       {leaf && (
         <div
