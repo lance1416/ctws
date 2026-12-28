@@ -35,6 +35,7 @@ export const organisationModule: WorkspaceModule = {
   kind: {
     label: 'Organisations',
     to: `/${ORGANISATIONS_ID}`,
+    back: (params) => `/${ORGANISATIONS_ID}${narrowingOf(params)}`,
     Count: OrganisationsCount,
     List: OrganisationsSidebar,
     chord: 'organisations',

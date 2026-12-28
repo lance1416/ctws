@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { BackIcon } from '../../platform/ui/icons'
 import { useRegistry } from '../registry'
 
@@ -11,13 +11,14 @@ const OWN_BACK = new Set(['/people', '/projects', '/notes', '/today'])
  */
 export function PhoneBack() {
   const { pathname } = useLocation()
+  const [params] = useSearchParams()
   const kinds = useRegistry().kinds
   const [root, id, more] = pathname.split('/').filter(Boolean)
   const kind = kinds.find((k) => k.to === `/${root}`)
   if (!kind || !id || id === 'new' || more || OWN_BACK.has(kind.to)) return null
   return (
     <Link
-      to={kind.to}
+      to={kind.back?.(params) ?? kind.to}
       className="-ml-1 flex min-h-11 items-center gap-1 self-start text-prose text-task-t lg:hidden"
     >
       <BackIcon size={20} aria-hidden="true" />

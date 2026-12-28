@@ -223,6 +223,21 @@ test('a row of the list keeps the type and the filter', async ({ page }) => {
   await expect(sidebar(page).locator('[data-organisation-row]')).toHaveCount(2)
 })
 
+test('on a phone the way back to the list keeps the type and the filter', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { firm } = await harbour(page)
+  const book = await apiPost(page, '/reading', { kind: 'book', title: 'The C book' })
+  const back = (name: string) =>
+    page.getByRole('main').getByRole('link', { name, exact: true }).first()
+  // Another kind's list has no such filter.
+  await page.goto(`/reading/${book.id}?type=Law+firm&touch=30`)
+  await expect(back('Reading')).toHaveAttribute('href', '/reading')
+  await page.goto(`/organisations/${firm.id}?type=Law+firm&touch=30`)
+  await back('Organisations').click()
+  await expect(page).toHaveURL('/organisations?type=Law%20firm&touch=30')
+  await expect(listed(page)).toHaveCount(1)
+})
+
 test('who is there now is counted without any contact, each person once', async ({ page }) => {
   await harbour(page)
   const quiet = await apiPost(page, '/organisations', { name: 'Quiet Partners' })

@@ -427,6 +427,8 @@ export type KindEntry = {
   /** Plural: "People", "Meetings". */
   label: string
   to: string
+  /** The phone's way back to it from a thing's page, by that page's search; without it, `to`. */
+  back?: (params: URLSearchParams) => string
   /** How many there are, a bare number for the sidebar's head, zero included. */
   Count?: ComponentType
   /** What a phone's More says beside it, where that is not `Count`. */
