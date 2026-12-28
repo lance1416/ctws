@@ -93,3 +93,107 @@ test('a task’s days in another year stay inside their columns', async ({ page 
     if (await planned.isVisible()) await onOneLine(planned.locator('[data-row-planned]'), planned)
   }
 })
+
+test('a deadline in another year is whole in Now and on Today', async ({ page }) => {
+  await registerFreshUser(page)
+  await inJanuary(page)
+  const pid = await makeProject(page, 'Find a lawyer')
+  await makeTask(page, pid, 'Sign the agreement', {
+    dueAt: '2028-12-27T12:00:00Z',
+    status: 'in_progress',
+  })
+  await makeTask(page, pid, 'Send the form', {
+    dueAt: '2028-12-27T12:00:00Z',
+    scheduledOn: '2026-10-12',
+  })
+  for (const width of [1440, 1072, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    for (const [path, title, next] of [
+      ['/', 'Sign the agreement', 'button'],
+      ['/today', 'Sign the agreement', 'button'],
+      ['/today', 'Send the form', '[data-date-hint="carried"]'],
+    ] as const) {
+      await page.goto(path)
+      const row = page.getByRole('main').getByRole('listitem').filter({ hasText: title }).first()
+      const mark = row.locator('[data-row-mark]')
+      await onOneLine(mark.getByText('Dec 27, 2028'))
+      const [a, b] = [await mark.boundingBox(), await row.locator(next).last().boundingBox()]
+      expect(a!.x + a!.width, `${path} at ${width}`).toBeLessThanOrEqual(b!.x)
+    }
+    await onOneLine(page.getByText('Carried from Oct 12, 2026'))
+  }
+  // A phone's row has no room for the year beside the project, nor always for all of the words:
+  // they are cut before the deadline, not under it.
+  await page.goto('/today')
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const row = page.locator('[data-phone-row]').filter({ hasText: 'Send the form' })
+    const hint = (await row.locator('[data-date-hint="carried"]').boundingBox())!
+    const mark = (await row.locator('[data-row-mark]').boundingBox())!
+    expect(hint.x + hint.width, `at ${width}`).toBeLessThanOrEqual(mark.x)
+  }
+  await onOneLine(page.getByText('Carried from Oct 12', { exact: true }))
+  await onOneLine(page.locator('[data-phone-row]').getByText('Dec 27, 2028').first())
+})
+
+test('a short timeline, with no months over it, says the year of its days', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/organisations', { name: 'Morrow Legal' })
+  await inJanuary(page)
+  await page.goto(`/organisations?inspect=organisation:${id as string}`)
+  const day = page.getByRole('complementary', { name: 'Inspector' }).locator('time')
+  await onOneLine(day.getByText('Oct 22, 2026').or(day.filter({ hasText: 'Oct 22, 2026' })), day)
+  // Under a month's name, which has it, the day alone.
+  await page.goto(`/organisations/${id as string}`)
+  await expect(page.getByRole('main').locator('time').first()).toHaveText('Oct 22')
+})
+
+test('the Meetings sidebar says the year of a day in another one', async ({ page }) => {
+  await registerFreshUser(page)
+  for (const [title, day] of [
+    ['Planning', '2026-12-17'],
+    ['Signing', '2027-01-14'],
+  ])
+    await apiPost(page, '/meetings', {
+      title,
+      startsLocal: `${day!}T10:00`,
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+    })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const [now, title, day] of [
+    ['2027-01-05T10:00:00.000Z', 'Planning', 'Dec 17, 2026'],
+    ['2026-12-28T10:00:00.000Z', 'Signing', 'Jan 14, 2027'],
+  ] as const) {
+    await serverSaysNow(page, now)
+    await page.goto('/meetings')
+    const row = page
+      .getByRole('navigation', { name: 'Meetings' })
+      .locator('[data-meeting-row]')
+      .filter({ hasText: title })
+    await onOneLine(row.getByText(day))
+    const [a, b] = [
+      await row.getByText(day).boundingBox(),
+      await row.getByText(title).boundingBox(),
+    ]
+    expect(a!.x + a!.width).toBeLessThanOrEqual(b!.x)
+    // The titles stay in one line down the list.
+    const starts = await page
+      .getByRole('navigation', { name: 'Meetings' })
+      .locator('[data-meeting-row] [title]')
+      .evaluateAll((all) => new Set(all.map((el) => Math.round(el.getBoundingClientRect().x))).size)
+    expect(starts).toBe(1)
+  }
+})
+
+test('To read says the year a thing was added in, when it is another', async ({ page }) => {
+  await registerFreshUser(page)
+  await apiPost(page, '/reading', { kind: 'book', title: 'Dune' })
+  await inJanuary(page)
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/reading')
+    const day = page.locator('[data-to-read]').getByText('Oct 22, 2026')
+    await onOneLine(day, day)
+  }
+})

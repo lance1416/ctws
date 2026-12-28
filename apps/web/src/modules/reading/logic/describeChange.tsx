@@ -1,5 +1,5 @@
 import type { ReadingStatus } from '@ctws/contracts'
-import { monthDay } from '../../../platform/time/dates'
+import { shortDay } from '../../../platform/time/dates'
 import { DoneIcon, EditIcon, KIND_ICON, NewIcon } from '../../../platform/ui/icons'
 import type { ChangeLine } from '../../../shell/contract'
 
@@ -19,10 +19,11 @@ const BECAME: Record<ReadingStatus, string> = {
  * A reading item's changes on its timeline: "Added", "Started reading", "Finished",
  * "Renamed from …", "Finish by Oct 3", "Recommended by Mira Chen". Which project it moved to says nothing here: its head says.
  */
-export function describeReadingChange(event: {
-  type: string
-  payload: unknown
-}): ChangeLine | null {
+export function describeReadingChange(
+  event: { type: string; payload: unknown },
+  _timeZone: string,
+  today: string,
+): ChangeLine | null {
   const was = field(event.payload, 'from')
   const now = field(event.payload, 'to')
   switch (event.type) {
@@ -51,7 +52,7 @@ export function describeReadingChange(event: {
         const day = text(now)
         return {
           mark: <EditIcon size={14} />,
-          text: day ? `Finish by ${monthDay(day)}` : 'No day to finish by',
+          text: day ? `Finish by ${shortDay(day, today)}` : 'No day to finish by',
         }
       }
       return null

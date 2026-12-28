@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { describeReadingChange } from './describeChange'
 
-const said = (type: string, payload: unknown) => describeReadingChange({ type, payload })?.text
+const said = (type: string, payload: unknown) =>
+  describeReadingChange({ type, payload }, 'Europe/London', '2026-10-22')?.text
 
 describe('describeReadingChange', () => {
   it('says what happened to the item', () => {
@@ -15,6 +16,9 @@ describe('describeReadingChange', () => {
     )
     expect(said('field_changed', { field: 'planOn', from: null, to: '2026-11-03' })).toBe(
       'Finish by Nov 3',
+    )
+    expect(said('field_changed', { field: 'planOn', from: null, to: '2028-12-27' })).toBe(
+      'Finish by Dec 27, 2028',
     )
   })
 

@@ -24,7 +24,7 @@ const GAP_PX = 10
  * Both lists share them, so the last is as wide as Start, the widest thing in it.
  */
 const ROW =
-  'grid min-h-9.5 grid-cols-[16px_minmax(0,1fr)_96px_56px] items-center gap-x-3 rounded-control px-3 py-1.5 hover:bg-hover max-lg:grid-cols-[16px_minmax(0,1fr)_auto]'
+  'grid min-h-9.5 grid-cols-[16px_minmax(0,1fr)_112px_56px] items-center gap-x-3 rounded-control px-3 py-1.5 hover:bg-hover max-lg:grid-cols-[16px_minmax(0,1fr)_auto]'
 const CAPTION = 'px-3 pb-1.5 text-overline text-muted uppercase'
 
 const opens = (t: { id: string; projectId: string }) => `/projects/${t.projectId}?task=${t.id}`

@@ -1,5 +1,5 @@
 import { TASK_STATUSES, type TaskStatus } from '@ctws/contracts'
-import { monthDay, ymd } from '../../../platform/time/dates'
+import { fullDay, monthDay, shortDay, ymd } from '../../../platform/time/dates'
 import {
   EditIcon,
   FlagIcon,
@@ -38,6 +38,7 @@ const side = (payload: unknown, key: 'from' | 'to'): unknown => field(payload, k
 export function describeTaskChange(
   event: { type: string; payload: unknown },
   timeZone: string,
+  today: string,
 ): ChangeLine | null {
   const was = side(event.payload, 'from')
   const now = side(event.payload, 'to')
@@ -50,11 +51,11 @@ export function describeTaskChange(
   const span = (label: string, cleared: string) => {
     const [a, b] = [dayOf(was), dayOf(now)]
     if (!b) return cleared
-    if (!a) return `${label} ${monthDay(b)}`
+    if (!a) return `${label} ${shortDay(b, today)}`
     // From one year to another, each says its year: "Dec 15 → Dec 15" would say nothing moved.
-    const sayDay = (day: string) =>
-      a.slice(0, 4) === b.slice(0, 4) ? monthDay(day) : `${monthDay(day)}, ${day.slice(0, 4)}`
-    return `${label} ${sayDay(a)} → ${sayDay(b)}`
+    return a.slice(0, 4) === b.slice(0, 4)
+      ? `${label} ${monthDay(a)} → ${shortDay(b, today)}`
+      : `${label} ${fullDay(a)} → ${fullDay(b)}`
   }
   switch (event.type) {
     case 'created':

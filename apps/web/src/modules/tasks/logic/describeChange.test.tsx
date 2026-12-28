@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { describeTaskChange } from './describeChange'
 
 const TZ = 'Europe/London'
-const say = (type: string, payload: unknown) => describeTaskChange({ type, payload }, TZ)?.text
+const TODAY = '2026-10-22'
+const say = (type: string, payload: unknown) =>
+  describeTaskChange({ type, payload }, TZ, TODAY)?.text
 
 describe('describeTaskChange', () => {
   it('says what a status became, and nothing for a parent’s, which follows its children', () => {
@@ -26,6 +28,13 @@ describe('describeTaskChange', () => {
     // Into another year, the years are said: the day alone could read as unchanged.
     expect(say('scheduled_changed', { from: '2026-12-15', to: '2027-12-15' })).toBe(
       'Planned Dec 15, 2026 → Dec 15, 2027',
+    )
+    // In one other year, it is said once, at the end.
+    expect(
+      say('due_changed', { from: '2028-12-20T11:00:00.000Z', to: '2028-12-27T11:00:00.000Z' }),
+    ).toBe('Due Dec 20 → Dec 27, 2028')
+    expect(say('due_changed', { from: null, to: '2028-12-27T11:00:00.000Z' })).toBe(
+      'Due Dec 27, 2028',
     )
     expect(say('scheduled_changed', { from: null, to: '2026-10-22' })).toBe('Planned Oct 22')
     expect(say('scheduled_changed', { from: '2026-10-22', to: null })).toBe('Plan cleared')
@@ -57,7 +66,10 @@ describe('describeTaskChange', () => {
   it('has a mark on every line', () => {
     const lines = TASK_EVENT_TYPES.map((type) => {
       const to = type === 'status_changed' ? 'done' : '2026-10-22'
-      return { type, line: describeTaskChange({ type, payload: { from: '2026-10-21', to } }, TZ) }
+      return {
+        type,
+        line: describeTaskChange({ type, payload: { from: '2026-10-21', to } }, TZ, TODAY),
+      }
     })
     expect(lines.filter((l) => l.line && !l.line.mark).map((l) => l.type)).toEqual([])
   })

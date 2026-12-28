@@ -14,5 +14,6 @@ describe('meetingWhen', () => {
   it('says the day when it is further off, either way', () => {
     expect(meetingWhen('2026-09-30T13:00:00.000Z', 'Europe/London', NOW)).toBe('Sep 30')
     expect(meetingWhen('2026-11-30T13:00:00.000Z', 'Europe/London', NOW)).toBe('Nov 30')
+    expect(meetingWhen('2027-01-30T13:00:00.000Z', 'Europe/London', NOW)).toBe('Jan 30, 2027')
   })
 })

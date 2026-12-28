@@ -274,6 +274,7 @@ export type RelationContribution = {
   describeChange?: (
     event: { type: string; payload: unknown },
     timeZone: string,
+    today: string,
   ) => ChangeLine | null
   /**
    * Finishing one, for a kind that can be finished: "Mark done" on coming back from a resource

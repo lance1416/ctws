@@ -16,6 +16,7 @@ import {
   InProgressIcon,
   PLACE_ICON,
 } from '../../../../platform/ui/icons'
+import { OneLine } from '../../../../platform/ui/OneLine'
 import { PhoneSection } from '../../../../platform/ui/PhoneSection'
 import { StatusMark } from '../../../../platform/ui/StatusMark'
 import { focusAfter } from '../../../../platform/ui/focusAfter'
@@ -297,14 +298,15 @@ function PhoneTaskRow({
           <span className="truncate text-row text-ink">{t.title}</span>
           <span className="flex min-w-0 items-center gap-1.5 text-row-sub text-muted">
             {project && <ProjectSquare project={project} />}
-            <span className="truncate">{t.parentTitle ?? t.projectName}</span>
+            {/* Gives way first: where it sits is also in its colour. */}
+            <span className="shrink-[99] truncate">{t.parentTitle ?? t.projectName}</span>
             {carried && (
               <span
                 data-date-hint="carried"
-                className="inline-flex shrink-0 items-center gap-1 text-muted"
+                className="inline-flex min-w-0 items-center gap-1 text-muted"
               >
-                <CarriedIcon size={12} aria-hidden="true" />
-                {carriedFrom(t.scheduledOn!, day)}
+                <CarriedIcon size={12} aria-hidden="true" className="shrink-0" />
+                <OneLine>{carriedFrom(t.scheduledOn!, day, { year: false })}</OneLine>
               </span>
             )}
           </span>

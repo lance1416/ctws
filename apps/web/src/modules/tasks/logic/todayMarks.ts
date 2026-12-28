@@ -1,5 +1,5 @@
 import { addDays } from '@ctws/core/day'
-import { monthDay, weekdayOf, ymd } from '../../../platform/time/dates'
+import { monthDay, shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
 
 /** The fourth column of a Today row: when it is due, and how loudly. */
 export type DueMark = { text: string; tone: 'today' | 'soon' | 'late' }
@@ -17,10 +17,15 @@ export function dueMark(dueAt: string | null, today: string, timeZone: string): 
   }
   if (day === today) return { text: 'Due today', tone: 'today' }
   if (day === addDays(today, 1)) return { text: 'Tomorrow', tone: 'soon' }
-  return { text: day <= addDays(today, 6) ? weekdayOf(day, true) : monthDay(day), tone: 'soon' }
+  const text = day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
+  return { text, tone: 'soon' }
 }
 
-/** "Carried from Sun": the day a plan was for, a weekday within the week, else its date. */
-export function carriedFrom(planned: string, today: string): string {
-  return `Carried from ${planned >= addDays(today, -6) ? weekdayOf(planned, true) : monthDay(planned)}`
+/**
+ * "Carried from Sun": the day a plan was for, a weekday within the week, else its date. Without
+ * `year` where a row has no room for one.
+ */
+export function carriedFrom(planned: string, today: string, { year = true } = {}): string {
+  const date = year ? shortDay(planned, today) : monthDay(planned)
+  return `Carried from ${planned >= addDays(today, -6) ? weekdayOf(planned, true) : date}`
 }

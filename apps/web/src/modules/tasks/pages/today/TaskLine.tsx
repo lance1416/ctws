@@ -18,7 +18,7 @@ import { dueMark } from '../../logic/todayMarks'
  * empty; nothing moves left. Below the desk width the mark gives way to the title.
  */
 export const LINE =
-  'grid min-h-9.5 grid-cols-[16px_minmax(0,1fr)_104px_220px] items-center gap-x-3 rounded-control px-2.5 py-1.5 hover:bg-hover max-lg:grid-cols-[16px_minmax(0,1fr)_auto]'
+  'grid min-h-9.5 grid-cols-[16px_minmax(0,1fr)_112px_220px] items-center gap-x-3 rounded-control px-2.5 py-1.5 hover:bg-hover max-lg:grid-cols-[16px_minmax(0,1fr)_auto]'
 
 /** A task's title over where it sits: the second line is quieter, so it never competes. */
 export function TitleOver({ title, under }: { title: ReactNode; under: ReactNode }) {

@@ -4,10 +4,11 @@ import { addDays } from '@ctws/core/day'
 import { linkWords } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom'
-import { MONTHS, monthDay, weekdayOf, ymd } from '../../../platform/time/dates'
+import { MONTHS, shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BackIcon } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
+import { dayColumn } from '../../../platform/ui/columns'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { earlierQuery, meetingsQuery, seriesNotesQuery, seriesQuery } from '../api'
@@ -18,8 +19,11 @@ import { occurrenceTo } from './EarlierInSeries'
 /** How far either way the sidebar's two halves reach. */
 const WINDOW_DAYS = 31
 
+/** The least width of a row's day. */
+const DAY_REM = 3.25
+
 const ROW =
-  'mx-1.5 grid min-h-11 grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2 py-1.5 hover:bg-hover'
+  'mx-1.5 grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2 py-1.5 hover:bg-hover'
 
 /**
  * The Meetings sidebar's list: what is coming, each series at its next, and what was held lately,
@@ -49,6 +53,12 @@ function Everything() {
       if (!held || held.startsAt < m.startsAt) latest.set(m.meetingId, m)
     }
   const past = [...latest.values()].sort((a, b) => b.startsAt.localeCompare(a.startsAt))
+  const dayOf = (m: MeetingOccurrence) => {
+    const day = ymd(new Date(m.startsAt), zone)
+    return day >= today && day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
+  }
+  const pastDay = (m: MeetingOccurrence) => shortDay(ymd(new Date(m.startsAt), zone), today)
+  const dayWidth = dayColumn([...coming.map(dayOf), ...past.map(pastDay)], DAY_REM)
   const active = (m: MeetingOccurrence) => at === m.recurrenceId
   return (
     <nav
@@ -60,17 +70,17 @@ function Everything() {
         <ul className="flex flex-col gap-px">
           {coming.map((m) => {
             const start = new Date(m.startsAt)
-            const day = ymd(start, zone)
             return (
               <li key={m.meetingId} data-meeting-row={m.meetingId}>
                 <NavLink
                   to={occurrenceTo(m)}
                   className={() => `${ROW} ${active(m) ? 'bg-select' : ''}`}
                 >
-                  <span className="flex flex-col font-mono text-meta leading-4 tabular-nums">
-                    <span className="text-meeting-t">
-                      {day <= addDays(today, 6) ? weekdayOf(day, true) : monthDay(day)}
-                    </span>
+                  <span
+                    style={dayWidth}
+                    className="flex flex-col font-mono text-meta leading-4 whitespace-nowrap tabular-nums"
+                  >
+                    <span className="text-meeting-t">{dayOf(m)}</span>
                     <span className="text-muted">{clockTime(start, zone)}</span>
                   </span>
                   <OneLine className="text-ui text-ink">{m.title}</OneLine>
@@ -89,8 +99,11 @@ function Everything() {
                 to={occurrenceTo(m)}
                 className={() => `${ROW} ${active(m) ? 'bg-select' : ''}`}
               >
-                <span className="font-mono text-meta text-muted tabular-nums">
-                  {monthDay(ymd(new Date(m.startsAt), zone))}
+                <span
+                  style={dayWidth}
+                  className="font-mono text-meta whitespace-nowrap text-muted tabular-nums"
+                >
+                  {pastDay(m)}
                 </span>
                 <OneLine className="text-ui text-muted">{m.title}</OneLine>
               </NavLink>
@@ -155,6 +168,7 @@ function Series({ id }: { id: string }) {
                   className={() => `${ROW} ${at === o.recurrenceId ? 'bg-select' : ''}`}
                 >
                   <span
+                    style={dayColumn([], DAY_REM)}
                     className={`font-mono text-meta tabular-nums ${o === rows[0] && o.startsLocal.slice(0, 10) >= today ? 'text-meeting-t' : 'text-muted'}`}
                   >
                     {MONTHS[Number(o.startsLocal.slice(5, 7)) - 1]}{' '}

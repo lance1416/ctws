@@ -7,8 +7,9 @@ import { useContext, useId, useState, type ReactNode } from 'react'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { NewContext } from '../creates'
 import { call } from '../../platform/http/api'
-import { monthDay, monthTitle, ymd } from '../../platform/time/dates'
+import { monthDay, monthTitle, shortDay, ymd } from '../../platform/time/dates'
 import { BlockFailed } from '../../platform/ui/Block'
+import { dayColumn } from '../../platform/ui/columns'
 import { tabKeys } from '../../platform/ui/choiceKeys'
 import {
   DoneIcon,
@@ -21,7 +22,7 @@ import {
   SentIcon,
 } from '../../platform/ui/icons'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
-import { useTimeZone } from '../auth'
+import { useAccountToday, useTimeZone } from '../auth'
 import type { ChangeLine, RelationContribution } from '../contract'
 import { useRegistry } from '../registry'
 
@@ -100,11 +101,18 @@ export function Timeline({
   const shown = useId()
   const entries = useQuery(timelineQuery(of, filter))
   const timeZone = useTimeZone()
+  const today = useAccountToday()
   const describeChange = useRegistry().relationFor(of.type).describeChange
   // The last three months first, by month; the rest a press away.
   const [months, setMonths] = useState(MONTHS_AT_ONCE)
   const all = last ? (entries.data ?? []).slice(0, last) : (entries.data ?? [])
   const monthOf = (entry: TimelineEntry) => ymd(new Date(entry.at), timeZone).slice(0, 7)
+  // Under a month's name, which has the year, a day goes without it; with no names it says it.
+  const dayOf = (entry: TimelineEntry) => {
+    const day = ymd(new Date(entry.at), timeZone)
+    return last ? shortDay(day, today) : monthDay(day)
+  }
+  const dayWidth = dayColumn(all.map(dayOf), 3.25)
   const kept = [...new Set(all.map(monthOf))].slice(0, last ? undefined : months)
   const sections = kept.map((month) => ({
     month,
@@ -186,20 +194,21 @@ export function Timeline({
                 {!last && <h4 className="text-overline text-muted uppercase">{section.title}</h4>}
                 <ol className="flex flex-col gap-3">
                   {section.entries.map((entry, i) => {
-                    const line = lineOf(entry, describeChange, timeZone)
+                    const line = lineOf(entry, describeChange, timeZone, today)
                     if (!line) return null
                     const kind = line.kind ?? of.type
                     return (
                       <li
                         key={`${entry.at}-${i}`}
                         data-timeline-entry={entry.kind}
-                        className="grid grid-cols-[52px_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui"
+                        className="grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui"
                       >
                         <time
                           dateTime={entry.at}
-                          className="pt-1 font-mono text-meta text-muted tabular-nums"
+                          style={dayWidth}
+                          className="pt-1 font-mono text-meta whitespace-nowrap text-muted tabular-nums"
                         >
-                          {monthDay(ymd(new Date(entry.at), timeZone))}
+                          {dayOf(entry)}
                         </time>
                         <span
                           aria-hidden="true"
@@ -232,9 +241,11 @@ export function Timeline({
       {everything && (
         <Link
           to={everything.to}
-          className="pl-[calc(52px+24px+1.25rem)] text-meta text-muted hover:text-ink max-lg:tap"
+          className="grid grid-cols-[auto_24px_minmax(0,1fr)] gap-x-2.5 text-meta text-muted hover:text-ink max-lg:tap"
         >
-          {everything.label}
+          {/* In line with the words above it. */}
+          <span aria-hidden="true" style={dayWidth} className="font-mono" />
+          <span className="col-start-3">{everything.label}</span>
         </Link>
       )}
     </section>
@@ -310,10 +321,11 @@ function lineOf(
   entry: TimelineEntry,
   describeChange: RelationContribution['describeChange'],
   timeZone: string,
+  today: string,
 ): Line | null {
   switch (entry.kind) {
     case 'change':
-      return describeChange?.(entry.event, timeZone) ?? null
+      return describeChange?.(entry.event, timeZone, today) ?? null
     case 'message': {
       const m = entry.message
       const Icon = m.direction === 'sent' ? SentIcon : ReceivedIcon

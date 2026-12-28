@@ -2,12 +2,13 @@ import { idFrom, personId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { monthDay, ymd } from '../../../platform/time/dates'
+import { shortDay, ymd } from '../../../platform/time/dates'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
+import { dayColumn } from '../../../platform/ui/columns'
 import { DoneIcon, KIND_ICON, LinkIcon, NewIcon } from '../../../platform/ui/icons'
 import { PageHead } from '../../../platform/ui/PageHead'
-import { useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { openCapture } from '../../../shell/capture'
 import { ModuleEmpty } from '../../../shell/layout'
 import { readingQuery } from '../api'
@@ -88,12 +89,15 @@ export function ReadingOverview() {
 
 function ToRead() {
   const items = useQuery(readingQuery())
+  const today = useAccountToday()
   const zone = useTimeZone()
   const [all, setAll] = useState(false)
   const rows = (items.data ?? [])
     .filter((i) => i.status === 'todo')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
   const shown = all ? rows : rows.slice(0, SHOWN)
+  const added = (i: (typeof rows)[number]) => shortDay(ymd(new Date(i.createdAt), zone), today)
+  const dayWidth = dayColumn(shown.map(added), 3.5)
   return (
     <Block
       badge={{ icon: KIND_ICON.reading, tint: 'bg-reading-bg text-reading' }}
@@ -109,13 +113,16 @@ function ToRead() {
               <Link
                 to={`/reading/${i.id}`}
                 data-to-read={i.id}
-                className="grid min-h-9 max-lg:min-h-11 grid-cols-[16px_minmax(0,2fr)_minmax(0,1fr)_3.5rem] items-center gap-x-3 px-3 text-ui hover:bg-hover"
+                className="grid min-h-9 max-lg:min-h-11 grid-cols-[16px_minmax(0,2fr)_minmax(0,1fr)_auto] items-center gap-x-3 px-3 text-ui hover:bg-hover"
               >
                 <Icon size={16} aria-hidden="true" className="text-reading" />
                 <span className="truncate text-ink">{nameBesideSite(i)}</span>
                 <span className="truncate text-meta text-muted">{byline(i) ?? ''}</span>
-                <span className="text-right font-mono text-meta text-muted tabular-nums">
-                  {monthDay(ymd(new Date(i.createdAt), zone))}
+                <span
+                  style={dayWidth}
+                  className="text-right font-mono text-meta whitespace-nowrap text-muted tabular-nums"
+                >
+                  {added(i)}
                 </span>
               </Link>
             </li>
