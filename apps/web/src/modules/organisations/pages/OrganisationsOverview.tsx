@@ -215,7 +215,7 @@ function List({
                     key={o.id}
                     organisation={o}
                     contact={contacts?.get(o.id)}
-                    touched={touched}
+                    narrowing={narrowed(type, touched)}
                   />
                 ))}
               </ul>
@@ -234,13 +234,13 @@ const cardLine = (has: unknown) =>
 function Row({
   organisation: o,
   contact,
-  touched,
+  narrowing,
 }: {
   organisation: OrganisationResponse
   /** The last exchange with it, when there was one. */
   contact: LastContact | undefined
-  /** Listed as in touch lately: its page's sidebar goes back to those. */
-  touched: boolean
+  /** How the list is narrowed, as a query: its page's sidebar goes on with it. */
+  narrowing: string
 }) {
   const standing = o.inProjects[0] ?? null
   const people = peopleNow(o)
@@ -257,7 +257,7 @@ function Row({
           stage. What a line lacks is left empty, never filled by what comes after; a line with
           neither is not there. */}
       <Link
-        to={`/organisations/${o.id}${narrowed(null, touched)}`}
+        to={`/organisations/${o.id}${narrowing}`}
         className="flex min-w-0 items-center gap-3 font-medium text-ink hover:underline max-lg:col-span-2 max-lg:min-h-11"
       >
         <OrganisationMark name={o.name} />

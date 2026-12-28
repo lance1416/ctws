@@ -215,6 +215,14 @@ for (const [where, width] of [
     }
   })
 
+test('a row of the list keeps the type and the filter', async ({ page }) => {
+  const { firm } = await harbour(page)
+  await page.goto('/organisations?type=Law+firm&touch=30')
+  await listed(page).getByRole('link', { name: 'Harbour & Lane LLP' }).click()
+  await expect(page).toHaveURL(`/organisations/${firm.id}?type=Law%20firm&touch=30`)
+  await expect(sidebar(page).locator('[data-organisation-row]')).toHaveCount(2)
+})
+
 test('who is there now is counted without any contact, each person once', async ({ page }) => {
   await harbour(page)
   const quiet = await apiPost(page, '/organisations', { name: 'Quiet Partners' })
