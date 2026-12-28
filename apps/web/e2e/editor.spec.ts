@@ -218,6 +218,100 @@ test('nowhere that is typed in do spaces run together, drawn or in the source', 
   expect(await wrong()).toEqual([])
 })
 
+/** The ends of the lines whose link's arrow is not beside its last letter. */
+const arrowsAlone = (page: Page) =>
+  page.locator('a.cm-md-open').evaluateAll((all) =>
+    all
+      .filter((a) => {
+        // Its last letter alone: the link's own box has the arrow's room in it.
+        const words = [...a.closest('.cm-line')!.querySelectorAll('.cm-md-link')].at(-1)!
+        const walk = document.createTreeWalker(words, NodeFilter.SHOW_TEXT)
+        let text: Text | null = null
+        while (walk.nextNode())
+          if (!walk.currentNode.parentElement!.closest('a')) text = walk.currentNode as Text
+        const range = document.createRange()
+        range.setStart(text!, text!.data.length - 1)
+        range.setEnd(text!, text!.data.length)
+        const letter = [...range.getClientRects()].at(-1)!
+        const arrow = a.getBoundingClientRect()
+        return Math.abs(letter.bottom - arrow.bottom) > 8 || arrow.left < letter.right - 2
+      })
+      .map((a) => a.closest('.cm-line')!.textContent!.slice(-40)),
+  )
+
+for (const [where, width] of [
+  ['a desk', 1280],
+  ['a phone', 390],
+] as const)
+  test(`the arrow after a link is never alone on a row, on ${where}`, async ({ page }) => {
+    // Tall enough that all of it is drawn.
+    await page.setViewportSize({ width, height: 12_000 })
+    await registerFreshUser(page)
+    const links = [
+      '[ab](https://example.com/x)',
+      '[计划](https://example.com/x)',
+      '[a **plan**](https://example.com/x)',
+      'www.ex.com',
+      'a@b.co',
+      '<https://ex.com>',
+    ]
+    const after = [' and on', ', then', '。然后', '']
+    const long = width > 1000 ? 100 : 5
+    const lines = Array.from({ length: 144 }, (_, i) => {
+      const mark = ['', '- ', '> '][Math.floor(i / 48)]!
+      const link = links[i % links.length]!
+      return `${mark}${'x '.repeat(long + (i % 25))}${link}${after[Math.floor(i / 6) % 4]!}`
+    })
+    await openNote(page, ['start', ...lines, 'end'].join('\n\n'))
+    await lineOf(page, 'start').click()
+    await expect(page.locator('a.cm-md-open')).toHaveCount(lines.length)
+    expect(await arrowsAlone(page)).toEqual([])
+    // And with the cursor there, the address after the words.
+    const off: string[] = []
+    for (let i = 0; i < 48; i++) {
+      await page.keyboard.press('ArrowDown')
+      off.push(...(await arrowsAlone(page)))
+    }
+    expect(off).toEqual([])
+  })
+
+test('a link of one long word keeps its arrow with it, and on the page, at 320', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 40_000 })
+  await registerFreshUser(page)
+  const url = 'https://example.com/'
+  const lines = Array.from({ length: 14 }, (_, i) => {
+    const after = [' after', ', then', ''][i % 3]!
+    return [
+      ...['a', 'W', '中'].map((letter) => `[${letter.repeat(110 + i)}](${url}x)${after}`),
+      `${url}${'a'.repeat(60 + i)}${after}`,
+      `<${url}${'a'.repeat(60 + i)}>${after}`,
+    ].flatMap((link) => [link, `- ${link}`])
+  }).flat()
+  await openNote(page, ['start', ...lines].join('\n\n'))
+  await lineOf(page, 'start').click()
+  await expect(page.locator('a.cm-md-open')).toHaveCount(lines.length)
+  // The cursor's line too, its address after the words.
+  const off: string[] = []
+  for (let i = 0; i < 20; i++) {
+    off.push(...(await arrowsAlone(page)))
+    await page
+      .locator('.cm-line')
+      .nth(i * 2 + 2)
+      .click({ position: { x: 100, y: 8 } })
+  }
+  expect(off).toEqual([])
+  const content = (await page.locator('.cm-content').boundingBox())!
+  const arrows = await page
+    .locator('a.cm-md-open')
+    .evaluateAll((all) => all.map((a) => a.getBoundingClientRect().right))
+  expect(Math.max(...arrows)).toBeLessThanOrEqual(content.x + content.width)
+  expect(await arrowsAlone(page)).toEqual([])
+  const scroller = page.locator('[data-markdown-editor] .cm-scroller')
+  expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+})
+
 test('Home, End, the arrows and a press at the edge go by what is typed in an item', async ({
   page,
 }) => {

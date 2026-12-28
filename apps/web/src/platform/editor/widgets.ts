@@ -145,14 +145,20 @@ function openLink(address: string): HTMLAnchorElement {
  * it: the cursor passes it by, and it is not copied.
  */
 export class OpenLinkWidget extends WidgetType {
-  constructor(readonly address: string) {
+  constructor(
+    readonly address: string,
+    /** Whether the letter before it has its room. */
+    readonly held: boolean,
+  ) {
     super()
   }
   override eq(other: OpenLinkWidget) {
-    return other.address === this.address
+    return other.address === this.address && other.held === this.held
   }
   toDOM() {
-    return openLink(this.address)
+    const open = openLink(this.address)
+    open.classList.toggle('cm-md-open-held', this.held)
+    return open
   }
   override ignoreEvent() {
     return true

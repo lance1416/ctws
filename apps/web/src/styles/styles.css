@@ -448,9 +448,10 @@ kbd {
 
 /* The arrow after a link in a note, which says that it leaves the app. It is text's width with the
    arrow laid over it, so that no line grows for it, joined to the word before by a word joiner, so
-   that none starts with it. */
+   that none starts with it; `pre`, or Chrome cuts the row there where only the arrow does not fit. */
 .note-open {
   position: relative;
+  white-space: pre;
   padding-inline-end: 0.9375rem;
   color: var(--color-muted);
   text-decoration: none;

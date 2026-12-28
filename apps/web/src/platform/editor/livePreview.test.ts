@@ -56,19 +56,17 @@ describe('the live preview', () => {
       expect(drawn(`${marks} Plan\n\n‸`)).toContainEqual(['', step])
   })
 
-  it('holds a link’s arrow to its last letter, whole, and to a comma after it', () => {
+  it('gives a link’s last letter, whole, the room of the arrow after it', () => {
     const held = (text: string) =>
       drawn(text)
         .filter(([, w]) => w === 'cm-md-link-end')
         .map(([words]) => words)
     const url = '(https://example.com)'
-    expect(held(`the [plan]${url}, then\n\n‸`)).toEqual([`n]${url},`])
-    expect(held(`the [plan]${url} then\n\n‸`)).toEqual(['n'])
-    // On the cursor's line the address comes next, and may wrap, whatever is after it.
-    for (const after of [', then', '，然后', '然后', ''])
-      expect(held(`‸the [plan]${url}${after}`)).toEqual(['n'])
+    for (const text of [`the [plan]${url}, then\n\n‸`, `‸the [plan]${url} then`, `[plan]${url}‸`])
+      expect(held(text), text).toEqual(['n'])
     expect(held(`[计划👩‍💻]${url}\n\n‸`)).toEqual(['👩‍💻'])
     expect(held(`[a **plan**]${url}\n\n‸`)).toEqual(['n**'])
+    expect(held('see www.a.com and m@a.net\n\n‸')).toEqual(['m', 't'])
     expect(held(`[bad](javascript:alert(1)), []${url}\n\n‸`)).toEqual([])
   })
 

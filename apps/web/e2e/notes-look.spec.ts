@@ -144,9 +144,10 @@ for (const [where, viewport, drawn, source] of [
         const all = [...el.querySelectorAll('a.cm-md-open')]
         const out = all.filter((a) => {
           const words = a.closest('.cm-line')!.querySelectorAll('.cm-md-link')
+          // The arrow's room is the last letter's: they end together.
           const letter = [...[...words].at(-1)!.getClientRects()].at(-1)!
           const arrow = a.getBoundingClientRect()
-          return Math.abs(letter.bottom - arrow.bottom) > 8 || arrow.left < letter.right - 2
+          return Math.abs(letter.bottom - arrow.bottom) > 8 || arrow.right < letter.right - 2
         })
         return { out: out.map((a) => a.getAttribute('href')), seen: all.length }
       })

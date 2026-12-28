@@ -173,15 +173,32 @@
   text-underline-offset: 3px;
 }
 
-/* A link's last letter with the arrow after it: CodeMirror puts a break of its own between them.
-   Not `nowrap`, in which spaces run together: Safari then writes another kind of space for one that
-   is typed. */
+/* A link's last letter, with the room of the arrow after it, which takes none itself: a row that has
+   not enough for both has neither. `pre`, not `nowrap`, in which spaces run together: Safari then
+   writes another kind of space for one that is typed. */
 .cm-md-link-end {
+  padding-inline-end: var(--open-room);
   white-space: pre;
+}
+
+.cm-md-open-held {
+  margin-inline-start: calc(-1 * var(--open-room));
+}
+
+/* CodeMirror puts an empty image on either side of the arrow, and a row may end at one whatever is
+   beside it: out of the row, they let the arrow's own joiner hold it to the link, and a comma to it. */
+.cm-widgetBuffer:has(+ .cm-md-open),
+.cm-md-open + .cm-widgetBuffer {
+  position: absolute;
+}
+
+.cm-content {
+  --open-room: 0.9375rem;
 }
 
 .cm-md-open {
   cursor: pointer;
+  padding-inline-end: var(--open-room);
 }
 
 .cm-md-open:hover {
@@ -508,8 +525,8 @@
   }
 
   /* Room for a finger. */
-  .cm-md-open {
-    padding-inline-end: 1.5rem;
+  .cm-content {
+    --open-room: 1.5rem;
   }
 
   .cm-md-open svg {

@@ -49,6 +49,7 @@ const hide = Decoration.replace({})
 const mark = Decoration.mark({ class: 'cm-md-mark' })
 const style = (cls: string) => Decoration.mark({ class: cls })
 const line = (cls: string) => Decoration.line({ class: cls })
+const LINK_END = Decoration.mark({ class: 'cm-md-link-end', inclusiveEnd: true })
 
 /**
  * Whether the editor has the focus. Only then is the cursor's line source: a note opened, or left
@@ -293,7 +294,7 @@ function link(
     return true
   }
   if (open.to < close.from) out.push(style('cm-md-link').range(open.to, close.from))
-  opener(state, node, { from: open.to, to: close.from }, active, out)
+  opener(state, node, { from: open.to, to: close.from }, out)
   if (!active) {
     out.push(hide.range(node.from, open.to), hide.range(close.from, node.to))
     return true
@@ -315,7 +316,7 @@ function address(state: EditorState, node: SyntaxNode, active: boolean, out: Ran
   const url = node.getChild('URL') ?? node
   out.push(style('cm-md-link').range(url.from, url.to))
   for (const m of node.getChildren('LinkMark')) out.push((active ? mark : hide).range(m.from, m.to))
-  opener(state, node, url, active, out)
+  opener(state, node, url, out)
 }
 
 /** The arrow after a link's words that opens it, where it opens anything. */
@@ -323,24 +324,16 @@ function opener(
   state: EditorState,
   node: SyntaxNode,
   words: { from: number; to: number },
-  active: boolean,
   out: Range<Decoration>[],
 ) {
   const link = linkOf(state, node)
   if (!link) return
-  out.push(Decoration.widget({ widget: new OpenLinkWidget(link.address), side: 1 }).range(words.to))
-  // Held to the last letter that shows, and a comma after it held to both, so no line starts with
-  // either. On the cursor's line what comes next is the address, which must wrap.
+  // The last letter that shows has the arrow's room, so a row that has not enough takes both down.
   const text = state.sliceDoc(words.from, words.to)
   const end = text.replace(/[*_~`]+$/, '').length
-  if (end === 0) return
-  const next = active ? '' : state.sliceDoc(node.to, node.to + 1)
-  out.push(
-    Decoration.mark({ class: 'cm-md-link-end', inclusiveEnd: true }).range(
-      words.from + findClusterBreak(text, end, false),
-      /\p{P}/u.test(next) ? node.to + 1 : words.to,
-    ),
-  )
+  const widget = new OpenLinkWidget(link.address, end > 0)
+  out.push(Decoration.widget({ widget, side: 1 }).range(words.to))
+  if (end > 0) out.push(LINK_END.range(words.from + findClusterBreak(text, end, false), words.to))
 }
 
 /**
