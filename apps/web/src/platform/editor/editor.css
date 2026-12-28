@@ -185,10 +185,13 @@
   margin-inline-start: calc(-1 * var(--open-room));
 }
 
-/* CodeMirror puts an empty image on either side of the arrow, and a row may end at one whatever is
-   beside it: out of the row, they let the arrow's own joiner hold it to the link, and a comma to it. */
+/* CodeMirror puts an empty image on either side of the arrow and of what is hidden, and a row may
+   end at one whatever is beside it: out of the row, they let the arrow's own joiner hold it to the
+   link, and a comma to it, past the hidden address. */
 .cm-widgetBuffer:has(+ .cm-md-open),
-.cm-md-open + .cm-widgetBuffer {
+.cm-md-open + .cm-widgetBuffer,
+.cm-widgetBuffer:has(+ [contenteditable='false']:empty),
+[contenteditable='false']:empty + .cm-widgetBuffer {
   position: absolute;
 }
 

@@ -275,6 +275,73 @@ for (const [where, width] of [
     expect(off).toEqual([])
   })
 
+/** The ends of the lines where a mark after a link is not on the row of the link's last letter. */
+const marksAlone = (page: Page) =>
+  page.locator('.cm-line:has(a.cm-md-open)').evaluateAll((all) =>
+    all
+      .filter((line) => {
+        const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+        const rows: number[] = []
+        let after = false
+        while (walk.nextNode()) {
+          const text = walk.currentNode as Text
+          const inLink = text.parentElement!.closest('.cm-md-link') !== null
+          if (!inLink && !after) continue
+          const range = document.createRange()
+          const row = (at: number) => {
+            range.setStart(text, at)
+            range.setEnd(text, at + 1)
+            return [...range.getClientRects()].at(-1)!.bottom
+          }
+          if (inLink) {
+            after = true
+            rows.splice(0, rows.length, row(text.data.length - 1))
+            continue
+          }
+          const marks = /^[。，,.)）]+/.exec(text.data)?.[0].length ?? 0
+          for (let i = 0; i < marks; i++) rows.push(row(i))
+          if (marks < text.data.length) break
+        }
+        return rows.some((r) => Math.abs(r - rows[0]!) > 8)
+      })
+      .map((line) => line.textContent!.slice(-24)),
+  )
+
+for (const [where, widths, short, long] of [
+  ['a desk', [1280, 1100, 900, 700], 26, 64],
+  ['a phone', [430, 390, 360, 320], 8, 30],
+] as const)
+  test(`a mark after a link stays on the link’s row, on ${where}`, async ({ page }) => {
+    test.slow()
+    await registerFreshUser(page)
+    for (const link of [
+      '[计划书](https://example.com/x)',
+      '[plan](https://example.com/x)',
+      '**[计划书](https://example.com/x)**',
+      'www.ex.com',
+      '<a@b.co>',
+    ]) {
+      // An address runs on to the next space.
+      const space = link.startsWith('w') ? ' ' : ''
+      const lines = ['。', ', ', ')', '）。'].flatMap((mark) =>
+        Array.from(
+          { length: long - short },
+          (_, i) => '字'.repeat(short + i) + space + link + mark + space + '后面',
+        ),
+      )
+      // Tall enough that all of it is drawn.
+      await page.setViewportSize({ width: widths[0], height: 16_000 })
+      await openNote(page, ['start', ...lines, 'end'].join('\n\n'))
+      await lineOf(page, 'start').click()
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 16_000 })
+        await expect(page.locator('a.cm-md-open')).toHaveCount(lines.length)
+        expect(await marksAlone(page), `${link}, ${width} wide`).toEqual([])
+        expect(await arrowsAlone(page), `${link}, ${width} wide`).toEqual([])
+      }
+    }
+  })
+
 test('a link of one long word keeps its arrow with it, and on the page, at 320', async ({
   page,
 }) => {
