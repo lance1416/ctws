@@ -4,7 +4,7 @@ import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { organisationsQuery, overviewQuery } from '../api'
 import { isTouched, narrowed, overviewHref } from '../logic/overviewHref'
-import { byFile, fileLetter, OTHER, pluralType } from '../logic/types'
+import { byFile, OTHER, pluralType } from '../logic/types'
 import { OrganisationMark } from './OrganisationMark'
 
 const ROW = ({ isActive }: { isActive: boolean }) =>
@@ -26,8 +26,7 @@ export function OrganisationsSidebar() {
   const shown = (organisations.data ?? []).filter((o) => ofType(o, type)).sort(byFile)
   const groups = new Map<string, OrganisationResponse[]>()
   for (const o of shown) {
-    const letter = fileLetter(o.name)
-    groups.set(letter, [...(groups.get(letter) ?? []), o])
+    groups.set(o.sortKey, [...(groups.get(o.sortKey) ?? []), o])
   }
   const offered = [
     ...(overview.data?.types ?? []).map((t) => t.type),

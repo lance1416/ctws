@@ -39,6 +39,23 @@ async function putRoles(ctx: Harness, personId: string, roles: object[]) {
 }
 
 describe('organisations', () => {
+  it('say the letter they are filed under and what orders them, as their name is now', async () => {
+    const ctx = await setup()
+    const made = await createOrganisation(ctx, { name: '重庆银行' })
+    const filed = async () => {
+      const { sortKey, sortName } = await org(ctx, made.id)
+      return [sortKey, sortName]
+    }
+    expect(await filed()).toEqual(['C', 'chong qing yin hang'])
+    await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/organisations/${made.id}`,
+      headers: ctx.authed,
+      payload: { name: 'Éclair' },
+    })
+    expect(await filed()).toEqual(['E', 'Éclair'])
+  })
+
   it('are created with a free-text type, listed by type, and the types offered as a list', async () => {
     const ctx = await setup()
     await createOrganisation(ctx, { name: 'Stripe', type: 'Company' })

@@ -67,6 +67,10 @@ export type ProjectStanding = z.infer<typeof projectStanding>
 export const organisationResponse = z.object({
   id: organisationId,
   name: z.string(),
+  /** The letter it is filed under, A to Z, or `#`. */
+  sortKey: z.string(),
+  /** What orders it within the letter: its name, a Chinese one in pinyin. */
+  sortName: z.string(),
   type: z.string().nullable(),
   website: z.string().nullable(),
   city: z.string().nullable(),

@@ -66,15 +66,20 @@ test('the overview lists every organisation, A to Z as the sidebar has them', as
   await expect(block(page).locator('[data-count]')).toHaveText('9')
   await expect(listed(page)).toHaveCount(9)
   const named = listed(page).locator('a[href^="/organisations/"] span[title]')
-  expect((await named.allInnerTexts()).slice(0, 7)).toEqual([
+  // Chinese names by their pinyin among the rest: Ālǐ, Téngxùn.
+  expect(await named.allInnerTexts()).toEqual([
+    '阿里巴巴',
     'acorn',
     'Harbour & Lane LLP',
     'Morrow Legal',
     'Somewhere',
     'Stripe',
+    '腾讯',
     'Zed',
     '3M',
   ])
+  const letters = sidebar(page).getByRole('heading', { level: 3 })
+  await expect(letters).toHaveText(['A', 'H', 'M', 'S', 'T', 'Z', '#'])
   const ids = (at: Locator, name: string) =>
     at.evaluateAll((all, name) => all.map((el) => el.getAttribute(name)), name)
   expect(await ids(listed(page), 'data-organisation')).toEqual(

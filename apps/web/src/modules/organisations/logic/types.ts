@@ -1,3 +1,5 @@
+import type { OrganisationResponse } from '@ctws/contracts'
+
 /** What the filters call the organisations with no type. */
 export const OTHER = 'Other'
 
@@ -11,20 +13,25 @@ export function pluralType(type: string): string {
   return `${type}s`
 }
 
-/** The letter an organisation is filed under in the sidebar: A to Z, without its accent, else #. */
-export function fileLetter(name: string): string {
-  const first = name.trim().normalize('NFD').charAt(0).toLocaleUpperCase('en')
-  return /^[A-Z]$/.test(first) ? first : '#'
-}
-
-/** By letters whatever their case or accent, Chinese by pinyin: as the people are ordered. */
+/** By letters whatever their case or accent: as the people are ordered. */
 const collator = new Intl.Collator('zh-Hans', { sensitivity: 'base', numeric: true })
 
-/** As the sidebar files them: by letter, A to Z, those under # last; by name within a letter. */
-export function byFile(a: { name: string }, b: { name: string }): number {
-  const [x, y] = [fileLetter(a.name), fileLetter(b.name)]
-  if (x !== y) return x === '#' ? 1 : y === '#' ? -1 : x < y ? -1 : 1
-  return collator.compare(a.name, b.name)
+type Filed = Pick<OrganisationResponse, 'name' | 'sortKey' | 'sortName'>
+/** Ordered by its pinyin, which is not its name. */
+const isChinese = (o: Filed) => /^\s*\p{Script=Han}/u.test(o.name)
+
+/**
+ * As the sidebar files them: by letter, A to Z, those under # last; within a letter the Chinese
+ * names first, as the people have them, then by name.
+ */
+export function byFile(a: Filed, b: Filed): number {
+  if (a.sortKey !== b.sortKey)
+    return a.sortKey === '#' ? 1 : b.sortKey === '#' ? -1 : a.sortKey < b.sortKey ? -1 : 1
+  return (
+    Number(isChinese(b)) - Number(isChinese(a)) ||
+    collator.compare(a.sortName, b.sortName) ||
+    collator.compare(a.name, b.name)
+  )
 }
 
 /** Several of a type inside a sentence: "law firms", "NGOs", every kind's word when none is picked. */

@@ -4,6 +4,7 @@ import {
   type OrganisationResponse,
   type WorkspaceId,
 } from '@ctws/contracts'
+import { filing } from '@ctws/core'
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
@@ -63,6 +64,7 @@ async function respond(
   return {
     id: row.id,
     name: row.name,
+    ...filing(row.name),
     type: row.type,
     website: row.website,
     city: row.city,
