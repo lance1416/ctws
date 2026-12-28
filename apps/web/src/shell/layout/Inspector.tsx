@@ -38,6 +38,20 @@ type Behind = {
   act?: ListAct
 }
 
+/** Choices drawn in the inspector itself, which the arrows step through. */
+const CHOICES =
+  '[role="menu"], [role="listbox"], [role="dialog"], [role="tablist"], [role="radiogroup"], [data-calendar-open]'
+
+/**
+ * Whether the arrows are for what has the focus: a field's text, choices, or a menu or dialog
+ * opened from the inspector, which is drawn outside it but whose keys come up through it.
+ */
+const ownArrows = (at: HTMLElement, inspector: Element): boolean =>
+  !inspector.contains(at) ||
+  at.isContentEditable ||
+  /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName) ||
+  at.closest(CHOICES) !== null
+
 /**
  * A narrow look at something linked from the page you are on, beside the main area from 1280 up
  * and over it below that, never pushing the sidebar. It has its own address (`?inspect=`), so a
@@ -125,6 +139,8 @@ export function Inspector() {
     if (place < 0 || !next) return
     ours.current = formatInspect(next)
     swap(next)
+    // What has the focus goes with the thing shown, and the next press has to be heard here.
+    if (body.current?.contains(document.activeElement)) head.current?.focus()
     body.current?.scrollTo({ top: 0 })
   }
   const where =
@@ -144,20 +160,18 @@ export function Inspector() {
     relation && title && !view.ownHead && open.type !== 'list'
       ? { type: open.type, id: open.id, title }
       : null
-  const onKeyDown = (e: KeyboardEvent) => {
-    const typing =
-      e.target instanceof HTMLElement &&
-      (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
-    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !typing && place >= 0) {
+  // Before what has the focus hears them: ↓ on a menu's button would open the menu too.
+  const onArrows = (e: KeyboardEvent) => {
+    if (!(e.target instanceof HTMLElement) || ownArrows(e.target, e.currentTarget)) return
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && place >= 0) {
       e.preventDefault()
       along(e.key === 'ArrowDown' ? 1 : -1)
-      return
-    }
-    if (e.key === 'ArrowLeft' && e.altKey && last) {
+    } else if (e.key === 'ArrowLeft' && e.altKey && last) {
       e.preventDefault()
       back()
-      return
     }
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || keyDone(e.nativeEvent)) return
     e.preventDefault()
     close()
@@ -190,6 +204,7 @@ export function Inspector() {
       <aside
         ref={sheet}
         aria-label="Inspector"
+        onKeyDownCapture={onArrows}
         onKeyDown={onKeyDown}
         className="fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-40 flex flex-col rounded-t-phone-sheet bg-float shadow-float"
       >
@@ -257,6 +272,7 @@ export function Inspector() {
   return (
     <aside
       aria-label="Inspector"
+      onKeyDownCapture={onArrows}
       onKeyDown={onKeyDown}
       className="flex w-inspector shrink-0 flex-col bg-float shadow-float max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-lg:inset-x-0 max-lg:w-auto"
     >
