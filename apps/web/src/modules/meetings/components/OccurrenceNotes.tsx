@@ -11,7 +11,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { BUTTON, ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
-import { area } from '../../../platform/ui/formStyles'
+import { standIn } from '../../../platform/ui/formStyles'
 import { CollapseIcon, ExpandIcon, MoreIcon, OpenFullIcon } from '../../../platform/ui/icons'
 import { useAccountToday } from '../../../shell/auth'
 import { MarkdownField } from '../../../shell/links'
@@ -227,7 +227,7 @@ function Writer({
         onEscape={onDone}
         placeholder="What was said, what was decided, who does what"
         className="min-h-40"
-        fallback={{ rows: 10, className: area }}
+        fallback={{ rows: 10, className: `${standIn} min-h-40` }}
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-meta text-muted" aria-live="polite">

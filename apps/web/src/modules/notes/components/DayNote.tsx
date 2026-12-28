@@ -6,13 +6,10 @@ import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useMe } from '../../../shell/auth'
+import { standIn } from '../../../platform/ui/formStyles'
 import { MarkdownField } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts, written } from '../../../shell/notes'
 import { dayNoteQuery, putDayNote } from '../api'
-
-/** The editor's own box till it comes, and its height: what is under the note does not move. */
-const STAND_IN =
-  'block field-sizing-content -mx-2 min-h-24 w-[calc(100%+1rem)] resize-none bg-transparent px-2 text-prose text-ink placeholder:text-muted'
 
 /**
  * A day's note, written in place and saved as it is typed. Nothing written makes no note, and one
@@ -64,7 +61,7 @@ function Writer({ day, label, note }: { day: string; label: string; note: NoteRe
         label={label}
         placeholder="Write, or type @ to mention someone"
         className="min-h-24"
-        fallback={{ rows: 4, className: STAND_IN }}
+        fallback={{ rows: 4, className: `${standIn} min-h-24` }}
       />
       <span className="min-h-5 text-meta text-muted" aria-live="polite">
         {says}

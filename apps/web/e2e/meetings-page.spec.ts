@@ -10,6 +10,7 @@ import {
   registerFreshUser,
   WEB,
   fillStart,
+  gate,
   holdFirstSave,
   LEAVINGS,
 } from './helpers'
@@ -616,6 +617,53 @@ for (const [where, width] of [
       .click()
     await expect(heading).toBeInViewport()
   })
+
+for (const [where, width] of [
+  ['a desk', 1440],
+  ['a phone', 390],
+] as const)
+  for (const [which, body] of [
+    ['empty', ''],
+    [
+      'long',
+      `${'What was said, at length. '.repeat(12)}\n\nCalled.\nBooked.\n${'Paid.\n'.repeat(12)}`,
+    ],
+  ] as const)
+    test(`nothing moves as the editor comes to ${which} notes, on ${where}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await registerFreshUser(page)
+      const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
+      if (body)
+        await apiPost(page, '/notes', {
+          title: null,
+          body,
+          anchor: { type: 'meeting', id: made.meetingId, occurrenceId: '2026-09-11T10:30' },
+        })
+      const editor = gate()
+      await page.route(/MarkdownEditor/, async (route) => {
+        await editor.wait
+        await route.continue()
+      })
+      await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
+      await page.getByRole('button', { name: /^(Edit|Write) the notes$/ }).click()
+      const notes = page.getByRole('region', { name: 'Notes', exact: true })
+      const stand = notes.locator('textarea')
+      await expect(stand).toBeVisible()
+      const places = async (box: ReturnType<Page['locator']>) => [
+        (await box.boundingBox())!,
+        (await notes.getByRole('button', { name: 'Done' }).boundingBox())!,
+      ]
+      const before = await places(stand)
+      editor.open()
+      await expect(notes.locator('.cm-content')).toBeVisible()
+      const after = await places(notes.locator('.cm-editor'))
+      for (const [i, box] of after.entries())
+        for (const side of ['x', 'y', 'width', 'height'] as const)
+          expect(
+            Math.abs(box[side] - before[i]![side]),
+            `${['the box', 'Done'][i]}, ${side}`,
+          ).toBeLessThan(1)
+    })
 
 /** The notes of a meeting just made, the box open and empty; and what the server has of them. */
 async function writeNotes(page: Page) {

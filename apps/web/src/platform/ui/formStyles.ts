@@ -11,6 +11,13 @@ export const field = `w-full ${boxed}`
 export const area =
   'w-full min-h-28 rounded-control border border-line-strong bg-panel px-2.5 py-1.5 text-ui text-ink placeholder:text-muted aria-invalid:border-stop'
 
+/**
+ * Stands in for the editor in a block until it comes: with no box, and as tall as its words, so what
+ * is under it does not move. Its least height is the editor's own.
+ */
+export const standIn =
+  'block field-sizing-content -mx-2 w-[calc(100%+1rem)] resize-none bg-transparent px-2 text-prose text-ink placeholder:text-muted'
+
 export const label = 'block text-meta text-muted'
 
 /** The box a new thing is typed into. No background: the surface it sits on decides. */
