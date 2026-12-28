@@ -38,12 +38,8 @@ export function linkParts(node: SyntaxNode): LinkParts | null {
   return { open, close, url: node.getChildren('URL').find((u) => u.from >= close.to) ?? null }
 }
 
-/** Whether a `Link` node says an address that the read view follows no more than the editor. */
-export function isRefused(state: EditorState, node: SyntaxNode): boolean {
-  const parts = linkParts(node)
-  if (!parts || node.getChild('LinkLabel')) return false
-  return !parts.url || !leads(written(state.sliceDoc(parts.url.from, parts.url.to)))
-}
+/** Whether the read view follows a link's address, given as it is written: any other is text. */
+export const isFollowed = (address: string) => leads(written(address))
 
 /**
  * The link a node of the text is, if it opens anything: `[words](address)`, `<address>`, or an

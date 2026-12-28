@@ -13,7 +13,7 @@ import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
 import { LEAD, ListIndent, pastSpace } from './listIndent'
 import { headingStep } from './outline'
-import { isRefused, linkOf, linkParts } from './links'
+import { isFollowed, linkOf, linkParts } from './links'
 import {
   BreakWidget,
   BulletWidget,
@@ -293,7 +293,7 @@ function link(
     out.push(hide.range(close.from, node.to))
     return true
   }
-  if (open.to < close.from && !isRefused(state, node))
+  if (open.to < close.from && isFollowed(address))
     out.push(style('cm-md-link').range(open.to, close.from))
   opener(state, node, { from: open.to, to: close.from }, out)
   if (!active) {

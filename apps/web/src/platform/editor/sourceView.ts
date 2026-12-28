@@ -3,7 +3,7 @@ import { type EditorState, type Range, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, highlightActiveLine } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
-import { isRefused, linkOf, linkParts } from './links'
+import { isFollowed, linkOf, linkParts } from './links'
 import { headingStep } from './outline'
 
 /** What Markdown writes to mark something up: shown, in the marks' grey. */
@@ -47,12 +47,14 @@ function decorations(state: EditorState): DecorationSet {
       } else if (node.name === 'Link') {
         // `[words](address)`: the words a mention's or a link's colour, the rest marks.
         const [open, close] = node.node.getChildren('LinkMark')
-        const url = linkParts(node.node)?.url
+        const parts = linkParts(node.node)
+        const url = parts?.url
         if (open && close && open.to < close.from) {
           const address = url ? state.sliceDoc(url.from, url.to) : ''
-          // One that leads nowhere is only its words.
-          const look = mentionOf(address) ? mentioned : isRefused(state, node.node) ? null : linked
-          if (look) out.push(look.range(open.to, close.from))
+          // One that leads nowhere is only its words, unless its address is given elsewhere.
+          const leads = url ? isFollowed(address) : !parts || node.node.getChild('LinkLabel')
+          if (mentionOf(address)) out.push(mentioned.range(open.to, close.from))
+          else if (leads) out.push(linked.range(open.to, close.from))
         }
       } else if (node.name === 'URL' && opensAlone(state, node.node)) {
         out.push(linked.range(node.from, node.to))
