@@ -175,6 +175,22 @@ describe("a note's own Markdown", () => {
     }
   })
 
+  it('opens a letter with no tab for it, and a page in one', () => {
+    expect(render('ask mira@example.com')).not.toContain('_blank')
+    expect(render('see www.example.com')).toContain('target="_blank"')
+  })
+
+  it('calls a link with no words by its address', () => {
+    const named = (source: string) => /<a [^>]*aria-label="([^"]*)"/.exec(render(source))?.[1]
+    expect(named('see [](https://example.com/a)')).toBe('https://example.com/a')
+    expect(named('see [ ](/notes/1)')).toBe('/notes/1')
+    expect(named('[![](https://example.com/p.png)](https://example.com/a)')).toBe(
+      'https://example.com/a',
+    )
+    expect(named('[![A plan](https://example.com/p.png)](https://example.com/a)')).toBeUndefined()
+    expect(named('see [**the** plan](https://example.com/a)')).toBeUndefined()
+  })
+
   it('keeps an address on its own, and a footnote and the way back from it', () => {
     expect(render('see www.example.com')).toContain('href="http://www.example.com"')
     expect(render('ask mira@example.com')).toContain('href="mailto:mira@example.com"')

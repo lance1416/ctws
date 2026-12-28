@@ -1,8 +1,9 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
-import { describe, expect, it } from 'vitest'
-import { linkAt } from './links'
+import type { EditorView } from '@codemirror/view'
+import { describe, expect, it, vi } from 'vitest'
+import { linkAt, openLinkAtCursor } from './links'
 
 /** What the character after `‸` opens. */
 function opened(text: string) {
@@ -68,5 +69,31 @@ describe('the link a character is in', () => {
     ])
       expect(opened(`[a‸b](${address})`), address).toBeNull()
     expect(opened('<java‸script:alert(1)>')).toBeNull()
+  })
+})
+
+describe('opening a link', () => {
+  // No browser: what would be followed is only looked at, as a letter opens the machine's own mail.
+  it('opens a page in a new tab, and a letter with none, which would stay blank', () => {
+    const followed = (doc: string) => {
+      const a = { href: '', target: '', rel: '', click: vi.fn() }
+      vi.stubGlobal('document', { createElement: () => a })
+      try {
+        const state = EditorState.create({
+          doc,
+          selection: { anchor: 3 },
+          extensions: [markdown({ base: markdownLanguage })],
+        })
+        ensureSyntaxTree(state, state.doc.length, 5000)
+        openLinkAtCursor({ state } as EditorView)
+      } finally {
+        vi.unstubAllGlobals()
+      }
+      expect(a.click).toHaveBeenCalledOnce()
+      return [a.href, a.target]
+    }
+    expect(followed('<https://example.com/a>')).toEqual(['https://example.com/a', '_blank'])
+    expect(followed('<mailto:mira@example.com>')).toEqual(['mailto:mira@example.com', ''])
+    expect(followed('mira@example.com')).toEqual(['mailto:mira@example.com', ''])
   })
 })

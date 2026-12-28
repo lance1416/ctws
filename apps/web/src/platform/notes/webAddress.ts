@@ -14,3 +14,12 @@ export function webAddress(address: string): string | null {
     return null
   }
 }
+
+/** A page of the app, or a place in the note: a footnote's own links are these. */
+const WITHIN = /^(?:#|\/(?![/\\]))/
+
+/** Whether a link with this address is one, where a note is read. Any other is only its words. */
+export const leads = (address: string) => webAddress(address) !== null || WITHIN.test(address)
+
+/** A letter is written in another program: a tab opened for it would stay blank. */
+export const isLetter = (address: string) => /^mailto:/i.test(address)

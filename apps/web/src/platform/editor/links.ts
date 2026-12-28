@@ -3,7 +3,7 @@ import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { isMac } from '../keyboard/keys'
-import { webAddress } from '../notes/webAddress'
+import { isLetter, leads, webAddress } from '../notes/webAddress'
 
 /** A link in the text: from its first mark to its last, and the address it opens. */
 export type TextLink = { from: number; to: number; address: string }
@@ -38,6 +38,13 @@ export function linkParts(node: SyntaxNode): LinkParts | null {
   return { open, close, url: node.getChildren('URL').find((u) => u.from >= close.to) ?? null }
 }
 
+/** Whether a `Link` node says an address that the read view follows no more than the editor. */
+export function isRefused(state: EditorState, node: SyntaxNode): boolean {
+  const parts = linkParts(node)
+  if (!parts || node.getChild('LinkLabel')) return false
+  return !parts.url || !leads(written(state.sliceDoc(parts.url.from, parts.url.to)))
+}
+
 /**
  * The link a node of the text is, if it opens anything: `[words](address)`, `<address>`, or an
  * address on its own. A mention is not one: it opens nothing outside the app.
@@ -69,11 +76,11 @@ export function linkAt(state: EditorState, pos: number): TextLink | null {
   return found
 }
 
-/** A new tab, as a link of the read view opens one: it knows nothing of this page. */
+/** As a link of the read view opens it: a page in a new tab, which knows nothing of this one. */
 function openAddress(address: string): void {
   const a = document.createElement('a')
   a.href = address
-  a.target = '_blank'
+  if (!isLetter(address)) a.target = '_blank'
   a.rel = 'noopener noreferrer'
   a.click()
 }

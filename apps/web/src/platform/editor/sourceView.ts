@@ -3,7 +3,7 @@ import { type EditorState, type Range, StateField } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, highlightActiveLine } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
-import { linkOf, linkParts } from './links'
+import { isRefused, linkOf, linkParts } from './links'
 import { headingStep } from './outline'
 
 /** What Markdown writes to mark something up: shown, in the marks' grey. */
@@ -50,7 +50,9 @@ function decorations(state: EditorState): DecorationSet {
         const url = linkParts(node.node)?.url
         if (open && close && open.to < close.from) {
           const address = url ? state.sliceDoc(url.from, url.to) : ''
-          out.push((mentionOf(address) ? mentioned : linked).range(open.to, close.from))
+          // One that leads nowhere is only its words.
+          const look = mentionOf(address) ? mentioned : isRefused(state, node.node) ? null : linked
+          if (look) out.push(look.range(open.to, close.from))
         }
       } else if (node.name === 'URL' && opensAlone(state, node.node)) {
         out.push(linked.range(node.from, node.to))

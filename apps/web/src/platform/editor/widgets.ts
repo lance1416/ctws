@@ -3,6 +3,7 @@ import { type EditorState, Facet } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { OPEN_ARROW } from '../notes/openArrow'
+import { isLetter } from '../notes/webAddress'
 import { linkOf, linkParts, pressLink, releaseLink } from './links'
 
 /**
@@ -128,12 +129,12 @@ function openLink(address: string): HTMLAnchorElement {
   const open = document.createElement('a')
   open.className = 'note-open cm-md-open'
   open.href = address
-  open.target = '_blank'
+  if (!isLetter(address)) open.target = '_blank'
   open.rel = 'noopener noreferrer'
   open.tabIndex = -1
   open.draggable = false
   const where = address.replace(/^(?:https?:\/\/|mailto:)/, '').replace(/^([^/?#]+)\/$/, '$1')
-  open.title = `Open ${where} in a new tab`
+  open.title = isLetter(address) ? `Email ${where}` : `Open ${where} in a new tab`
   open.setAttribute('aria-label', open.title)
   open.append(openArrow())
   keepCursor(open)

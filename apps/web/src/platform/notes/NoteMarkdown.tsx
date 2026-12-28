@@ -1,5 +1,5 @@
 import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
+import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeSanitize from 'rehype-sanitize'
 import remarkBreaks from 'remark-breaks'
 import remarkGfm from 'remark-gfm'
@@ -10,7 +10,7 @@ import { remarkBr } from './lineBreaks'
 import { MentionContext, mentionOf } from './mention'
 import { OPEN_ARROW } from './openArrow'
 import { noteSchema } from './schema'
-import { webAddress } from './webAddress'
+import { isLetter, leads, webAddress } from './webAddress'
 import './notes.css'
 
 /**
@@ -25,20 +25,40 @@ const BASE_REHYPE: PluggableList = [[rehypeSanitize, noteSchema]]
 /** A line ends where it was ended, as in the editor: a pasted signature keeps its two lines. */
 const REMARK: PluggableList = [remarkGfm, remarkMath, remarkBr, remarkBreaks]
 
-/** A page of the app, or a place in the note: a footnote's own links are these. */
-const WITHIN = /^(?:#|\/(?![/\\]))/
-
 /**
  * Where a link may go: a mention to `NoteLink`, the addresses the editor opens, and the app's own.
  * Anything else has no address, and is its words. A picture's address is the library's to check.
  */
 const linkAddress = (url: string, attribute: string) => {
   if (attribute !== 'href') return defaultUrlTransform(url)
-  return mentionOf(url) || webAddress(url) || WITHIN.test(url) ? url : ''
+  return mentionOf(url) || leads(url) ? url : ''
 }
 
+/** What an element says: its text, and what its pictures are called. */
+const said = (el: NonNullable<ExtraProps['node']>): string =>
+  el.children
+    .map((child) =>
+      child.type === 'text'
+        ? child.value
+        : child.type === 'element'
+          ? child.tagName === 'img'
+            ? String(child.properties.alt ?? '')
+            : said(child)
+          : '',
+    )
+    .join('')
+
 /** A link in a note: a mention drawn as the reader draws them, else a way out of the app. */
-function NoteLink({ href, children }: { href: string | undefined; children: ReactNode }) {
+function NoteLink({
+  href,
+  silent,
+  children,
+}: {
+  href: string | undefined
+  /** Whether it has no words of its own to be called by. */
+  silent: boolean
+  children: ReactNode
+}) {
   const draw = useContext(MentionContext)
   const mention = mentionOf(href)
   if (mention) {
@@ -48,7 +68,12 @@ function NoteLink({ href, children }: { href: string | undefined; children: Reac
   }
   if (!href) return <span>{children}</span>
   return (
-    <a href={href} target="_blank" rel="noreferrer noopener">
+    <a
+      href={href}
+      target={isLetter(href) ? undefined : '_blank'}
+      rel="noreferrer noopener"
+      aria-label={silent ? href : undefined}
+    >
       {children}
       {/* Only a sign, as the whole link is pressed; none on the app's own pages. */}
       {webAddress(href) && (
@@ -124,8 +149,12 @@ const components: Components = {
    * A mention is drawn by whoever reads the note, a chip in the app; any other link
    * leaves the app, so it opens in a new tab with no referrer.
    */
-  a({ href, children }) {
-    return <NoteLink href={href}>{children}</NoteLink>
+  a({ node, href, children }) {
+    return (
+      <NoteLink href={href} silent={!!node && said(node).trim() === ''}>
+        {children}
+      </NoteLink>
+    )
   },
   /** A wide table scrolls itself, so the pane never scrolls sideways. */
   table({ children }) {

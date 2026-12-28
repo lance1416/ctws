@@ -1,7 +1,7 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { type Decoration, EditorView } from '@codemirror/view'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MentionContext } from '../notes/mention'
@@ -26,12 +26,16 @@ const stateOf = (doc: string, extensions: readonly unknown[] = []) => {
   return state
 }
 
-/** What the drawn editor's buttons open, and the mentions it draws. */
+/** Whether any of a set's marks has this class. */
+const has = (marks: readonly { value: Decoration }[], cls: string) =>
+  marks.some((r) => (r.value.spec as { class?: string }).class === cls)
+
+/** What the drawn editor's buttons open, the mentions it draws, and if it looks like a link. */
 function drawn(link: string) {
-  const widgets = previewDecorations(stateOf(`a ${link} b\n\nend`)).map(
-    (r) => (r.value.spec as { widget?: unknown }).widget,
-  )
+  const marks = previewDecorations(stateOf(`a ${link} b\n\nend`))
+  const widgets = marks.map((r) => (r.value.spec as { widget?: unknown }).widget)
   return {
+    linked: has(marks, 'cm-md-link'),
     opens: widgets.filter((w) => w instanceof OpenLinkWidget).map((w) => w.address),
     mentions: widgets.filter((w) => w instanceof MentionWidget).map((w) => w.words),
   }
@@ -49,18 +53,20 @@ function inTable(link: string) {
   }
 }
 
-/** What Ctrl click and `gx` open on each character of it, and whether the source has it a mention. */
+/** What Ctrl click and `gx` open on each character of it, and what the source has it look like. */
 function inSource(link: string) {
   const state = stateOf(`a ${link} b`, sourceView)
   const each = Array.from(link, (_, i) => linkAt(state, 2 + i)?.address ?? null)
   let mention = false
+  let linked = false
   for (const set of state.facet(EditorView.decorations))
     // The marks are a set; the line the cursor is on comes as a function, and needs a view.
     if (typeof set !== 'function')
       set.between(0, state.doc.length, (_from, _to, d) => {
         if (d.spec.class === 'cm-src-mention') mention = true
+        if (d.spec.class === 'cm-src-link') linked = true
       })
-  return { opens: [...new Set(each)], mention }
+  return { opens: [...new Set(each)], mention, linked }
 }
 
 /** Where a note is read: its links' addresses, and the mentions it draws. */
@@ -105,10 +111,11 @@ describe('a link is the same link in the editor, a table, the source and where i
     ['[see https://ok.com]()', 'see https://ok.com'],
     ['[Site](www.example.com)', 'Site'],
     ['[https://ok.com](www.example.com)', 'https://ok.com'],
-  ])('%s opens nothing, whatever its words say', (link, words) => {
-    expect(drawn(link).opens).toEqual([])
+    ['[Site](<file:///etc/a b>)', 'Site'],
+  ])('%s opens nothing, whatever its words say, and is text', (link, words) => {
+    expect(drawn(link)).toEqual({ opens: [], mentions: [], linked: false })
     expect(inTable(link)).toEqual({ words: `a ${words} b`, opens: [] })
-    expect(inSource(link).opens).toEqual([null])
+    expect(inSource(link)).toEqual({ opens: [null], mention: false, linked: false })
     expect(read(link).opens).toEqual([])
   })
 
@@ -116,10 +123,20 @@ describe('a link is the same link in the editor, a table, the source and where i
     'a mention called “%s” is a mention',
     (words) => {
       const link = `[${words}](${MIRA})`
-      expect(drawn(link)).toEqual({ opens: [], mentions: [words] })
+      expect(drawn(link)).toEqual({ opens: [], mentions: [words], linked: false })
       expect(inTable(link)).toEqual({ words: `a ${words} b`, opens: [] })
-      expect(inSource(link)).toEqual({ opens: [null], mention: true })
+      expect(inSource(link)).toEqual({ opens: [null], mention: true, linked: false })
       expect(read(link)).toEqual({ opens: [], mentions: [words] })
+    },
+  )
+
+  it.each(['/notes/0199f1a2-0000-7000-8000-000000000001', '#there'])(
+    'the app’s own %s is a link, which only the read view follows',
+    (address) => {
+      const link = `[here](${address})`
+      expect(drawn(link)).toEqual({ opens: [], mentions: [], linked: true })
+      expect(inSource(link)).toMatchObject({ opens: [null], linked: true })
+      expect(read(link).opens).toEqual([address])
     },
   )
 

@@ -13,7 +13,7 @@ const place = (page: Page) => page.locator('[data-editor-place]')
 const note = (page: Page) => page.getByRole('textbox', { name: 'Note' })
 const line = (page: Page, words: string) => page.locator('.cm-line').filter({ hasText: words })
 const arrows = (within: Page | Locator) =>
-  within.getByRole('link', { name: /^Open .* in a new tab$/ })
+  within.getByRole('link', { name: /^(Open .* in a new tab|Email .*)$/ })
 
 async function open(page: Page, body: string, { vim = false } = {}) {
   await registerFreshUser(page)
@@ -183,18 +183,17 @@ test('an arrow is for an address that opens, in a heading, a quote, a list and a
   const docs = 'Open example.com/docs in a new tab'
   await expect(arrows(page)).toHaveCount(7)
   const names = await arrows(page).evaluateAll((all) =>
-    all.map((a) => [a.getAttribute('aria-label'), a.getAttribute('title')]),
+    all.map((a) => [
+      a.getAttribute('aria-label'),
+      a.getAttribute('title'),
+      a.getAttribute('target'),
+    ]),
   )
   expect(names).toEqual(
-    [
-      docs,
-      docs,
-      docs,
-      docs,
-      docs,
-      'Open mira@example.com in a new tab',
-      'Open example.com in a new tab',
-    ].map((n) => [n, n]),
+    [docs, docs, docs, docs, docs, 'Email mira@example.com', 'Open example.com in a new tab'].map(
+      // A letter opens the machine's own mail: only read here, never pressed.
+      (n) => [n, n, n.startsWith('Email') ? null : '_blank'],
+    ),
   )
   expect(await editorText(note(page))).not.toContain('\u2060')
 })
@@ -291,7 +290,12 @@ test.describe('with a finger', () => {
     await open(page, 'see [plan](https://example.com/a) now')
     const [target, words, line] = await Promise.all([
       arrows(page).locator('svg').boundingBox(),
-      page.locator('.cm-md-link').boundingBox(),
+      // The words alone: the link's own box has the arrow's room in it.
+      page.locator('.cm-md-link-end').evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el.firstChild!)
+        return range.getBoundingClientRect().right
+      }),
       page.locator('.cm-line').evaluate((el) => {
         const range = document.createRange()
         const last = [...el.childNodes].at(-1)!
@@ -300,7 +304,7 @@ test.describe('with a finger', () => {
       }),
     ])
     expect([target!.width, target!.height]).toEqual([24, 32])
-    expect(target!.x).toBeGreaterThanOrEqual(words!.x + words!.width - 0.5)
+    expect(target!.x).toBeGreaterThanOrEqual(words - 0.5)
     expect(target!.x + target!.width).toBeLessThanOrEqual(line + 0.5)
   })
 })
