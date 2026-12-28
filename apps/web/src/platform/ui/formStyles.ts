@@ -13,10 +13,11 @@ export const area =
 
 /**
  * Stands in for the editor in a block until it comes: with no box, and as tall as its words, so what
- * is under it does not move. Its least height is the editor's own.
+ * is under it does not move. Its least height is the editor's own, and its lines break as the
+ * editor's do.
  */
 export const standIn =
-  'block field-sizing-content -mx-2 w-[calc(100%+1rem)] resize-none bg-transparent px-2 text-prose text-ink placeholder:text-muted'
+  'block field-sizing-content -mx-2 w-[calc(100%+1rem)] resize-none bg-transparent px-2 text-prose wrap-anywhere whitespace-break-spaces [word-break:break-word] text-ink placeholder:text-muted'
 
 export const label = 'block text-meta text-muted'
 

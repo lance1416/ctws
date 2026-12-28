@@ -11,6 +11,7 @@ import {
   registerFreshUser,
   tasksMadeAt,
   WEB,
+  WRAPS,
 } from './helpers'
 import { undersized } from './targets'
 
@@ -213,9 +214,11 @@ test('every row says its project, and a cut name is whole on hover', async ({ pa
 for (const [where, size] of [
   ['on a desk', { width: 1440, height: 900 }],
   ['on a phone', { width: 390, height: 844 }],
+  ['on the narrowest phone', { width: 320, height: 844 }],
 ] as const)
   for (const [which, body] of [
     ['an empty', ''],
+    ['a wrapping', WRAPS],
     [
       'a written',
       'Sent the forms to the office, and asked them when the room we saw last week is free again.\n\nCalled.\nBooked the room.\nPaid the fee.\nSlept.',

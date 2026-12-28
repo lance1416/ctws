@@ -20,6 +20,9 @@ const COPIED = [
   'textIndent',
   'textTransform',
   'wordSpacing',
+  'whiteSpace',
+  'overflowWrap',
+  'wordBreak',
 ] as const
 
 /**
@@ -36,8 +39,6 @@ export function caretPoint(
   for (const p of COPIED) copy.style[p] = style[p]
   copy.style.position = 'absolute'
   copy.style.visibility = 'hidden'
-  copy.style.whiteSpace = 'pre-wrap'
-  copy.style.overflowWrap = 'break-word'
   copy.style.top = '0'
   copy.style.left = '-9999px'
   copy.textContent = box.value.slice(0, at)

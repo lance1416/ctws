@@ -13,6 +13,7 @@ import {
   gate,
   holdFirstSave,
   LEAVINGS,
+  WRAPS,
 } from './helpers'
 
 /**
@@ -621,9 +622,11 @@ for (const [where, width] of [
 for (const [where, width] of [
   ['a desk', 1440],
   ['a phone', 390],
+  ['the narrowest phone', 320],
 ] as const)
   for (const [which, body] of [
     ['empty', ''],
+    ['wrapping', WRAPS],
     [
       'long',
       `${'What was said, at length. '.repeat(12)}\n\nCalled.\nBooked.\n${'Paid.\n'.repeat(12)}`,
@@ -664,6 +667,32 @@ for (const [where, width] of [
             `${['the box', 'Done'][i]}, ${side}`,
           ).toBeLessThan(1)
     })
+
+test('the @ list opens under its word in the box shown while the editor loads', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 2400 })
+  await registerFreshUser(page)
+  await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
+  const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
+  await apiPost(page, '/notes', {
+    title: null,
+    body: WRAPS,
+    anchor: { type: 'meeting', id: made.meetingId, occurrenceId: '2026-09-11T10:30' },
+  })
+  await page.route(/MarkdownEditor/, () => {})
+  await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
+  await page.getByRole('button', { name: 'Edit the notes' }).click()
+  const stand = page.getByRole('region', { name: 'Notes', exact: true }).locator('textarea')
+  await stand.press('ControlOrMeta+End')
+  await stand.pressSequentially(' @Mira')
+  const list = page.getByRole('listbox', { name: 'Mention' })
+  await expect(list.getByRole('option', { name: /Mira Chen/ })).toBeVisible()
+  // The word is on the box's last line.
+  const box = (await stand.boundingBox())!
+  const under = (await list.boundingBox())!.y - (box.y + box.height)
+  expect(Math.abs(under)).toBeLessThan(12)
+})
 
 /** The notes of a meeting just made, the box open and empty; and what the server has of them. */
 async function writeNotes(page: Page) {

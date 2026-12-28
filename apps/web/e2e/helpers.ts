@@ -1102,6 +1102,18 @@ export async function comeBackAndRead(page: Page, read: RegExp) {
   }).toPass()
 }
 
+/**
+ * A note whose lines are broken in other places, at a phone's widths, where the space that ends a
+ * line hangs over its edge and where it takes room; then Chinese, and words longer than a line.
+ * Short enough that the editor draws all of it at once.
+ */
+export const WRAPS = [
+  `${'ask and an is longer form we '.repeat(4)}ask and`,
+  `${'the signed longer free '.repeat(7)}the signed`,
+  '今天和房东谈了租约，下周五以前要把所有签好的表格交给他们，还要问一问 parking space 的价格和押金什么时候退。',
+  `Filed under ${'Aufenthaltsgenehmigung'.repeat(3)} and ${'longname_'.repeat(6)} for now`,
+].join('\n\n')
+
 /** Something held back till the test lets it go: `wait` on one side, `open` on the other. */
 export function gate(): { wait: Promise<void>; open: () => void } {
   let open!: () => void
