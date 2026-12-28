@@ -18,6 +18,7 @@ import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { createOrganisation, organisationKeys, organisationsQuery, patchOrganisation } from '../api'
 import { DeleteOrganisation } from '../components/DeleteOrganisation'
 import { OrganisationEditor } from '../components/OrganisationEditor'
+import { useNarrowed } from '../hooks/useNarrowed'
 import { OrganisationPage } from './OrganisationPage'
 
 /** The organisation the address names, or that there is no such organisation. */
@@ -64,6 +65,7 @@ function useWriteOrganisation(
   project: string | null = null,
 ) {
   const navigate = useNavigate()
+  const narrowing = useNarrowed()
   return useMutation({
     mutationFn: async (body: CreateOrganisationBody & UpdateOrganisationBody) => {
       if (organisation) return patchOrganisation(organisation.id, body)
@@ -78,7 +80,8 @@ function useWriteOrganisation(
       return made
     },
     meta: { changes: OBJECT_TYPES, awaits: [organisationKeys.all], ownsError: true },
-    onSuccess: (saved) => navigate(project ? `/projects/${project}` : `/organisations/${saved.id}`),
+    onSuccess: (saved) =>
+      navigate(project ? `/projects/${project}` : `/organisations/${saved.id}${narrowing}`),
   })
 }
 
@@ -105,6 +108,7 @@ export function OrganisationNew() {
 export function OrganisationEdit() {
   const { organisation: o, id, gone } = useAddressed()
   const navigate = useNavigate()
+  const narrowing = useNarrowed()
   const write = useWriteOrganisation(o ?? null)
   if (gone && id) return <DeletedNotice type="organisation" id={id} />
   if (!o) return null
@@ -114,7 +118,7 @@ export function OrganisationEdit() {
       organisation={o}
       busy={write.isPending}
       error={write.isError ? problemText(write.error) : null}
-      cancelTo={`/organisations/${o.id}`}
+      cancelTo={`/organisations/${o.id}${narrowing}`}
       onSubmit={(body) => write.mutate(body)}
     >
       <DangerZone>

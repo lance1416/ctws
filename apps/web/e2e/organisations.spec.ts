@@ -145,6 +145,28 @@ test('from an organisation’s page, All keeps the filter it was opened with', a
   await expect(listed(page)).toHaveCount(1)
 })
 
+test('editing an organisation keeps the filter it was opened with, saved or cancelled', async ({
+  page,
+}) => {
+  await harbour(page)
+  await page.goto('/organisations?touch=30')
+  await listed(page).getByRole('link', { name: 'Harbour & Lane LLP' }).click()
+  const main = page.getByRole('main')
+  for (const leave of ['Cancel', 'Save']) {
+    await main.getByRole('link', { name: 'Edit', exact: true }).click()
+    await expect(page).toHaveURL(/\/organisations\/[^/?]+\/edit\?touch=30$/)
+    if (leave === 'Cancel') await main.getByRole('link', { name: leave }).click()
+    else {
+      await main.getByRole('textbox', { name: 'Name' }).fill('Harbour Lane')
+      await main.getByRole('button', { name: leave }).click()
+    }
+    await expect(page).toHaveURL(/\/organisations\/[^/?]+\?touch=30$/)
+  }
+  await sidebar(page).getByRole('link', { name: 'All', exact: true }).click()
+  await expect(page).toHaveURL(/\/organisations\?touch=30$/)
+  await expect(listed(page)).toHaveCount(1)
+})
+
 test('who is there now is counted without any contact, each person once', async ({ page }) => {
   await harbour(page)
   const quiet = await apiPost(page, '/organisations', { name: 'Quiet Partners' })

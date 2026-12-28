@@ -18,6 +18,7 @@ import { useRegistry } from '../../../shell/registry'
 import { ResourcesBlock } from '../../../shell/resources'
 import { Timeline } from '../../../shell/timeline'
 import { OrganisationMark } from '../components/OrganisationMark'
+import { useNarrowed } from '../hooks/useNarrowed'
 import { ProjectNamed, StageOf } from '../components/Standing'
 import { ReminderChip, RemindMore } from '../../../shell/reminders'
 
@@ -73,6 +74,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
 }
 
 function OrganisationHead({ organisation: o }: { organisation: OrganisationResponse }) {
+  const narrowing = useNarrowed()
   const openNew = useContext(NewContext)
   const log = useRegistry().creates.find((c) => c.kind === 'communication')
   return (
@@ -117,7 +119,7 @@ function OrganisationHead({ organisation: o }: { organisation: OrganisationRespo
               <kbd className={`${KEY} max-lg:hidden`}>{keyLabel('N X')}</kbd>
             </button>
           )}
-          <Link to={`/organisations/${o.id}/edit`} className={BUTTON.secondary}>
+          <Link to={`/organisations/${o.id}/edit${narrowing}`} className={BUTTON.secondary}>
             <EditIcon size={16} aria-hidden="true" />
             Edit
           </Link>
