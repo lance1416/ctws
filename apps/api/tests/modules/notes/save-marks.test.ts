@@ -1,10 +1,10 @@
 import type { NoteResponse, TaskResponse } from '@ctws/contracts'
 import { textChange } from '@ctws/core'
 import { sql } from 'drizzle-orm'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { buildApp } from '../../../src/app'
 import { createProject, createTask } from '../../helpers/builders'
-import { expectBlockedWhile, setupWith, type Harness } from '../../helpers/harness'
+import { setupWith, type Harness } from '../../helpers/harness'
 
 /**
  * The database keeps the number of each editor's last save written, so the server knows it after a
@@ -45,6 +45,18 @@ async function restarted(ctx: Harness): Promise<Harness> {
   cleanups.unshift(() => app.close())
   return { ...ctx, app }
 }
+
+/** Until `n` requests wait for a row that another transaction holds. */
+const waiting = (ctx: Harness, n: number) =>
+  vi.waitFor(
+    async () => {
+      const { rows } = await ctx.db.execute(sql`
+        select 1 from pg_stat_activity
+        where datname = current_database() and wait_event_type = 'Lock'`)
+      expect(rows).toHaveLength(n)
+    },
+    { timeout: 10_000, interval: 10 },
+  )
 
 const marks = async (ctx: Harness) =>
   (await ctx.db.execute(sql`select wrote, save::int, title from save_marks order by editor`)).rows
@@ -109,17 +121,24 @@ describe('the number of the last save written', () => {
   it('counts only once its write is committed', async () => {
     const ctx = await setupWith(cleanups)
     await send(ctx, 'POST', '/notes', { id: ID, body: 'a' }, 1)
+    let release!: () => void
+    const held = new Promise<void>((done) => (release = done))
+    let took!: () => void
+    const taken = new Promise<void>((done) => (took = done))
+    const holding = ctx.db.transaction(async (tx) => {
+      await tx.execute(sql`select 1 from notes where id = ${ID} for update`)
+      took()
+      await held
+    })
+    await Promise.race([taken, holding])
     // The note held elsewhere: the newer save waits with its number, and the older one behind it.
-    const answers = await expectBlockedWhile(
-      ctx,
-      (tx) => tx.execute(sql`select 1 from notes where id = ${ID} for update`),
-      async () => {
-        const newer = send(ctx, 'PATCH', `/notes/${ID}`, { body: 'newer' }, 3)
-        await new Promise((done) => setTimeout(done, 50))
-        const older = send(ctx, 'PATCH', `/notes/${ID}`, { body: 'older' }, 2)
-        return Promise.all([newer, older])
-      },
-    )
+    const newer = Promise.resolve(send(ctx, 'PATCH', `/notes/${ID}`, { body: 'newer' }, 3))
+    await waiting(ctx, 1)
+    const older = Promise.resolve(send(ctx, 'PATCH', `/notes/${ID}`, { body: 'older' }, 2))
+    await waiting(ctx, 2)
+    release()
+    await holding
+    const answers = await Promise.all([newer, older])
     expect(answers.map((a) => a.json<NoteResponse>().body)).toEqual(['newer', 'newer'])
     expect(await bodyOf(ctx, ID)).toBe('newer')
   })
