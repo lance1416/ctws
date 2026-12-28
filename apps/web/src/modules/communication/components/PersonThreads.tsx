@@ -37,7 +37,7 @@ export const personThreadsQuery = (personId: PersonId, all: boolean) =>
  * there too, and the title has the whole line.
  */
 const COLS =
-  'grid-cols-[1.75rem_minmax(0,1fr)] @min-[480px]/table:grid-cols-[1.75rem_minmax(0,1fr)_12rem] @min-[660px]/table:grid-cols-[1.75rem_minmax(0,1fr)_3.5rem_6rem_12rem]'
+  'grid-cols-[1.75rem_minmax(0,1fr)] @min-[480px]/table:grid-cols-[1.75rem_minmax(0,1fr)_12.5rem] @min-[660px]/table:grid-cols-[1.75rem_minmax(0,1fr)_3.5rem_6rem_12.5rem]'
 const WIDE = '@max-[660px]/table:hidden'
 const NARROW = '@min-[660px]/table:hidden'
 const STATE = '@max-[480px]/table:hidden'
@@ -196,7 +196,19 @@ function PhoneRow({ row }: { row: ThreadRow }) {
         <Mark row={row} />
         <span className="flex min-w-0 flex-1 flex-col">
           <OneLine className="text-row-head text-ink">{title}</OneLine>
-          {state && <span className="text-row-sub text-muted">{state.words}</span>}
+          {state && (
+            <span className="text-row-sub text-muted">
+              {/* The day never breaks: the line does, before it. */}
+              {state.day ? (
+                <>
+                  {state.words.slice(0, -state.day.length)}
+                  <span className="whitespace-nowrap">{state.day}</span>
+                </>
+              ) : (
+                state.words
+              )}
+            </span>
+          )}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className="font-mono text-meta text-muted tabular-nums">{last(row.lastAt)}</span>

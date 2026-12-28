@@ -12,6 +12,7 @@ import { followUpLine } from '../logic/followUp'
 import { rowState, titleOf } from '../logic/threads'
 import {
   MoreParties,
+  nameRoom,
   PartyMark,
   partyName,
   StateChip,
@@ -29,8 +30,8 @@ const NARROW = '@min-[660px]/table:hidden'
 
 const COLS = (withCol: boolean) =>
   withCol
-    ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)] @min-[660px]/table:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_6.75rem_12rem] @min-[840px]/table:grid-cols-[14.375rem_minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12rem]'
-    : 'grid-cols-[minmax(0,1fr)] @min-[660px]/table:grid-cols-[minmax(0,1fr)_6.75rem_12rem] @min-[840px]/table:grid-cols-[minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12rem]'
+    ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.8fr)] @min-[660px]/table:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_6.75rem_12.5rem] @min-[840px]/table:grid-cols-[14.375rem_minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12.5rem]'
+    : 'grid-cols-[minmax(0,1fr)] @min-[660px]/table:grid-cols-[minmax(0,1fr)_6.75rem_12.5rem] @min-[840px]/table:grid-cols-[minmax(0,1fr)_1.75rem_6.75rem_2.75rem_12.5rem]'
 
 /** The day of a thread's last message, as a row says it. */
 export function useLastDay() {
@@ -150,19 +151,25 @@ function ThreadLine({
             <OneLine className="flex-1 text-row-head text-ink">{title}</OneLine>
             <span className="font-mono text-meta text-muted tabular-nums">{last(row.lastAt)}</span>
           </span>
-          <span className="flex min-w-0 items-center gap-2">
-            <span className="flex min-w-0 flex-1 items-baseline gap-1">
+          {/* The label goes under a name it leaves no room for. */}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="flex min-w-min flex-1 items-baseline gap-1">
               <span
-                className={`truncate text-meta text-muted ${party?.type === 'address' ? 'font-mono' : ''}`}
+                style={nameRoom(partyName(party))}
+                className={`w-0 max-w-max grow truncate text-meta text-muted ${party?.type === 'address' ? 'font-mono' : ''}`}
               >
                 {partyName(party)}
               </span>
               <MoreParties more={row.otherParty.more} moreCc={row.otherParty.moreCc} />
             </span>
-            {waits ? (
-              <FollowUpWords on={row.awaiting?.followUpOn ?? null} />
-            ) : (
-              state && <StateChip state={state} />
+            {(waits ? row.awaiting?.followUpOn : state) && (
+              <span className="ml-auto flex shrink-0">
+                {waits ? (
+                  <FollowUpWords on={row.awaiting?.followUpOn ?? null} />
+                ) : (
+                  state && <StateChip state={state} />
+                )}
+              </span>
             )}
           </span>
         </span>

@@ -80,6 +80,15 @@ export function partyName(p: NamedParty | null): string {
   return p.type === 'address' ? p.address : p.name
 }
 
+/**
+ * The least a name keeps beside a label: 40 px, or about its own width if that is less, a Chinese
+ * letter as wide as two. With less than that, the label goes to a line of its own.
+ */
+export function nameRoom(name: string): { minWidth: string } {
+  const ems = [...name].reduce((sum, letter) => sum + (letter >= '\u2e80' ? 1 : 0.5), 0)
+  return { minWidth: `min(2.5rem, ${ems}em)` }
+}
+
 /** Where someone stood on a message: To, Cc, From in grey, Bcc in amber. */
 export function RoleTag({ role }: { role: PartyRole }) {
   return (

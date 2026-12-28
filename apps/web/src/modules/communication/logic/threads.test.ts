@@ -25,6 +25,7 @@ describe('how a thread stands', () => {
     expect(rowState(waits('2026-10-21'), TODAY)).toEqual({
       kind: 'late',
       words: 'Follow up was Oct 21',
+      day: 'Oct 21',
     })
     expect(rowState(waits('2026-10-26'), TODAY)).toEqual({
       kind: 'awaiting',

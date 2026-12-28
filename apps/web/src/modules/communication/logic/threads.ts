@@ -1,4 +1,5 @@
 import type { Channel, ThreadRow } from '@ctws/contracts'
+import { shortDay } from '../../../platform/time/dates'
 import { followUpLine } from './followUp'
 
 /** A name's first word; a Chinese name is said whole. */
@@ -26,7 +27,11 @@ export function titleOf(
 export const untitled = (channel: Channel, withName: string | null) =>
   withName && channel !== 'email' ? UNTITLED[channel](firstName(withName)) : ''
 
-export type RowState = { kind: 'late' | 'awaiting' | 'yourTurn'; words: string }
+export type RowState = {
+  kind: 'late' | 'awaiting' | 'yourTurn'
+  words: string
+  /** The day its words end with. */ day?: string
+}
 
 /** How a thread stands, said in its State column; null when there is nothing to say. */
 export function rowState(
@@ -37,7 +42,7 @@ export function rowState(
   if (awaiting) {
     const on = awaiting.followUpOn
     return on !== null && on < today
-      ? { kind: 'late', words: followUpLine(on, today) }
+      ? { kind: 'late', words: followUpLine(on, today), day: shortDay(on, today) }
       : { kind: 'awaiting', words: 'Awaiting reply' }
   }
   return thread.yourTurn ? { kind: 'yourTurn', words: 'Your turn' } : null

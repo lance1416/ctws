@@ -260,6 +260,12 @@ function InTouch({ rows, done }: { rows: OrganisationInTouch[]; done: boolean })
   )
 }
 
+/**
+ * On a phone a row's lines start where the organisation's name does, past its icon (24 and a gap of
+ * 10); the two lines with an icon of their own start with that, at the row's edge.
+ */
+const FULL_LINE = 'max-lg:-ml-8.5 max-lg:basis-[calc(100%+2.125rem)]'
+
 function InTouchLine({
   row,
   dayWidth,
@@ -276,16 +282,16 @@ function InTouchLine({
   return (
     <li
       data-in-touch={row.organisationId}
-      className={`grid min-h-11 items-center gap-x-3 border-b border-line px-3 last:border-b-0 ${IN_TOUCH_COLS} max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:gap-y-1.5 max-lg:py-3`}
+      className={`grid min-h-11 items-center gap-x-3 border-b border-line px-3 last:border-b-0 ${IN_TOUCH_COLS} max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:gap-y-1.5 max-lg:py-3 max-lg:pl-11.5`}
     >
       <Link
         to={`/organisations/${row.organisationId}`}
-        className="flex min-w-0 items-center gap-2.5 text-ui text-ink hover:underline max-lg:basis-full max-lg:min-h-11"
+        className={`flex min-w-0 items-center gap-2.5 text-ui text-ink hover:underline max-lg:min-h-11 ${FULL_LINE}`}
       >
         <OrganisationMark name={row.organisationName} />
         <span className="truncate">{row.organisationName}</span>
       </Link>
-      <span className={`min-w-0 ${MIDDLE}`}>
+      <span className={`min-w-0 max-lg:empty:hidden ${MIDDLE}`}>
         {row.standing && (
           <Link
             to={`/projects/${row.standing.projectId}`}
@@ -296,12 +302,12 @@ function InTouchLine({
           </Link>
         )}
       </span>
-      <span className={`flex min-w-0 ${WIDE}`}>
+      <span className={`flex min-w-0 max-lg:empty:hidden ${WIDE}`}>
         {row.standing?.stage && <StageLabel name={row.standing.stage} quiet={false} />}
       </span>
       <Link
         to={`/communication/${row.lastContact.communicationId}`}
-        className="flex min-w-0 items-center gap-2.5 text-ui text-ink hover:underline max-lg:order-last max-lg:basis-full max-lg:min-h-11"
+        className={`flex min-w-0 items-center gap-2.5 text-ui text-ink hover:underline max-lg:order-last max-lg:min-h-11 ${FULL_LINE}`}
       >
         <span className="inline-grid size-6 shrink-0 place-items-center rounded-control bg-communication-bg text-communication-t">
           <Way size={14} aria-hidden="true" />

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiPost, registerFreshUser, WEB } from './helpers'
 
 type Message = { id: string; threadId: string }
@@ -726,7 +726,7 @@ test('a follow-up of a year gone by leaves room for who it is with', async ({ pa
     await box('+2 cc'),
     await box('Follow up was Sep 30, 2020'),
   ]
-  expect(name.width).toBeGreaterThan(10)
+  expect(name.width).toBeGreaterThanOrEqual(40)
   // None over another, all inside the row.
   const apart = (a: typeof name, b: typeof name) =>
     a.x + a.width <= b.x || a.y + a.height <= b.y || b.y + b.height <= a.y
@@ -734,6 +734,66 @@ test('a follow-up of a year gone by leaves room for who it is with', async ({ pa
   for (const b of [name, more, day]) {
     expect(b.x + b.width).toBeLessThanOrEqual(edge.x + edge.width - 8 + 0.5)
     expect(b.y + b.height).toBeLessThanOrEqual(edge.y + edge.height)
+  }
+})
+
+test('a follow-up of a year gone by is whole in every list, and the name keeps its room', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const mira = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
+  await log(page, {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Offer',
+    occurredAt: '2020-12-20T10:00:00Z',
+    awaitingReply: true,
+    followUpOn: '2020-12-30',
+    parties: [{ type: 'person', id: mira.id, role: 'to' }],
+  })
+  const said = 'Follow up was Dec 30, 2020'
+  /** The box of the State head, or of what is under it. */
+  const words = (within: Locator) => within.getByText(said).filter({ visible: true })
+  for (const [path, width] of [
+    ['/communication', 1440],
+    [`/people/${mira.id as string}`, 1840],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(path)
+    const table = main(page)
+      .getByRole('region', { name: /^(Threads|Communication|All)/ })
+      .last()
+    const cell = (await words(table).locator('..').boundingBox())!
+    const chip = (await words(table).boundingBox())!
+    expect(chip.x + chip.width, path).toBeLessThanOrEqual(cell.x + cell.width + 0.5)
+    if (path !== '/communication') continue
+    const waits = page.getByRole('region', { name: 'Awaiting reply' }).locator('[data-thread-row]')
+    expect((await waits.getByText('Mira Chen').boundingBox())!.width).toBeGreaterThanOrEqual(40)
+  }
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/communication')
+    const card = main(page).locator('[data-thread]').filter({ hasText: said }).first()
+    const box = (await card.boundingBox())!
+    const label = (await words(card).boundingBox())!
+    expect(label.height, `at ${width}`).toBeLessThan(24)
+    expect(label.x + label.width).toBeLessThanOrEqual(box.x + box.width - 12 + 0.5)
+    const name = (await card.getByText('Mira Chen').filter({ visible: true }).boundingBox())!
+    expect(name.width, `the name at ${width}`).toBeGreaterThanOrEqual(40)
+    // On their page, the day does not break.
+    await page.goto(`/people/${mira.id as string}`)
+    const day = main(page).getByText('Dec 30, 2020').filter({ visible: true }).first()
+    expect(
+      await day.evaluate((el) => {
+        const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text
+        const words = document.createRange()
+        words.selectNodeContents(text)
+        const at = text.data.indexOf('Dec 30')
+        words.setStart(text, at)
+        return words.getClientRects().length
+      }),
+      `the day at ${width}`,
+    ).toBe(1)
   }
 })
 

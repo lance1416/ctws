@@ -170,3 +170,25 @@ test('a person’s timeline shows its last three months, the rest a press away',
   await expect(timeline.getByText('Jun 5', { exact: true })).toBeVisible()
   await expect(timeline.getByRole('button', { name: /Earlier months/ })).toHaveCount(0)
 })
+
+test('on a phone what is next with an organisation starts where its name does', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/organisations', { name: 'Morrow Legal' })
+  await send(page, {
+    parties: [{ type: 'organisation', id, role: 'to' }],
+    subject: 'Fees',
+    occurredAt: '2026-10-10T09:00:00.000Z',
+    awaitingReply: true,
+    followUpOn: '2026-10-15',
+  })
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/communication')
+    const row = page.locator('[data-in-touch]')
+    const x = async (words: string) =>
+      (await row.getByText(words, { exact: true }).boundingBox())!.x
+    expect(await x('Follow up late'), `at ${width}`).toBeCloseTo(await x('Morrow Legal'), 0)
+  }
+})

@@ -8,7 +8,7 @@ import { useFilters } from '../hooks/useFilters'
 import { activeCount } from '../logic/filters'
 import { followUpLine } from '../logic/followUp'
 import { titleOf } from '../logic/threads'
-import { MoreParties, PartyMark, partyName, WayMark } from './Parties'
+import { MoreParties, nameRoom, PartyMark, partyName, WayMark } from './Parties'
 import { useLastDay } from './ThreadTable'
 
 const ROW = ({ isActive }: { isActive: boolean }) =>
@@ -104,7 +104,8 @@ function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
               className={`flex items-baseline ${mine || waits ? 'gap-2' : 'gap-1'} ${waits ? 'min-w-min flex-1' : 'min-w-0'}`}
             >
               <span
-                className={`truncate text-meta text-muted ${waits ? 'w-0 max-w-max min-w-3 grow' : ''}`}
+                style={waits ? nameRoom(partyName(party)) : undefined}
+                className={`truncate text-meta text-muted ${waits ? 'w-0 max-w-max grow' : ''}`}
               >
                 {partyName(party)}
               </span>
