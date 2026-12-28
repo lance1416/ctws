@@ -135,7 +135,7 @@ export function Inspector() {
     ) : null
   const openFull = () => {
     close()
-    if (relation) navigate(relation.to(open.id))
+    if (relation) navigate(relation.to(open.id, params))
   }
   const edit = relation?.edit
   // A thing, once its page has named it, can be set to come back on a day; a head of its own

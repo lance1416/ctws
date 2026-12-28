@@ -182,6 +182,20 @@ for (const [where, width] of [
     await expect(page).toHaveURL(`/organisations/${firm.id}?type=Law%20firm&touch=30`)
   })
 
+test('Open full page in the side panel keeps the filter it was opened with', async ({ page }) => {
+  const { firm, sarah } = await harbour(page)
+  const full = page
+    .getByRole('complementary', { name: 'Inspector' })
+    .getByRole('button', { name: 'Open full page' })
+  await page.goto(`/organisations?type=Law+firm&touch=30&inspect=organisation:${firm.id}`)
+  await full.click()
+  await expect(page).toHaveURL(`/organisations/${firm.id}?type=Law%20firm&touch=30`)
+  // Another kind's page has no such filter to go on with.
+  await page.goto(`/organisations?type=Law+firm&touch=30&inspect=person:${sarah.id}`)
+  await full.click()
+  await expect(page).toHaveURL(`/people/${sarah.id}`)
+})
+
 test('who is there now is counted without any contact, each person once', async ({ page }) => {
   await harbour(page)
   const quiet = await apiPost(page, '/organisations', { name: 'Quiet Partners' })

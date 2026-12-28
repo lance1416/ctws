@@ -64,7 +64,7 @@ export const organisationModule: WorkspaceModule = {
       type: 'organisation',
       kind: 'Organisation',
       plural: 'Organisations',
-      to: (id) => `/${ORGANISATIONS_ID}/${id}`,
+      to: (id, params) => `/${ORGANISATIONS_ID}/${id}${params ? narrowingOf(params) : ''}`,
       Mark: OrganisationListMark,
       Fact: OrganisationFact,
       describeChange: describeOrganisationChange,

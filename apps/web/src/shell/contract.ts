@@ -252,7 +252,8 @@ export type RelationContribution = {
   kind: string
   /** Several of them: the heading where they are listed together. */
   plural: string
-  to: (id: string) => string
+  /** Its page; `params` as for `edit`, from the inspector alone. */
+  to: (id: string, params?: URLSearchParams) => string
   /** Where search takes one, when not to `to`: a task to its row in its project's tree. */
   found?: (thing: LinkCandidate) => string
   /**
