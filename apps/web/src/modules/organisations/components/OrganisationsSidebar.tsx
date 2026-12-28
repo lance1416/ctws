@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { organisationsQuery, overviewQuery } from '../api'
-import { isTouched, overviewHref } from '../logic/overviewHref'
+import { isTouched, narrowed, overviewHref } from '../logic/overviewHref'
 import { byFile, fileLetter, OTHER, pluralType } from '../logic/types'
 import { OrganisationMark } from './OrganisationMark'
 
@@ -54,10 +54,7 @@ export function OrganisationsSidebar() {
           <ul className="flex flex-col gap-px">
             {filed.map((o) => (
               <li key={o.id} data-organisation-row={o.id}>
-                <NavLink
-                  to={`/organisations/${o.id}${type ? `?type=${encodeURIComponent(type)}` : ''}`}
-                  className={ROW}
-                >
+                <NavLink to={`/organisations/${o.id}${narrowed(type, touched)}`} className={ROW}>
                   <OrganisationMark name={o.name} />
                   <OneLine className="flex-1">{o.name}</OneLine>
                 </NavLink>

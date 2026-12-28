@@ -16,7 +16,7 @@ import { lastContactsQuery, organisationsQuery, overviewQuery } from '../api'
 import { ofType } from '../components/OrganisationsSidebar'
 import { OrganisationMark } from '../components/OrganisationMark'
 import { ProjectNamed, StageOf } from '../components/Standing'
-import { isTouched, overviewHref } from '../logic/overviewHref'
+import { isTouched, narrowed, overviewHref } from '../logic/overviewHref'
 import { peopleNow } from '../logic/peopleNow'
 import { byFile, OTHER, pluralType, typeInSentence } from '../logic/types'
 
@@ -211,7 +211,12 @@ function List({
               </div>
               <ul className="flex flex-col py-1.5">
                 {rows.map((o) => (
-                  <Row key={o.id} organisation={o} contact={contacts?.get(o.id)} />
+                  <Row
+                    key={o.id}
+                    organisation={o}
+                    contact={contacts?.get(o.id)}
+                    touched={touched}
+                  />
                 ))}
               </ul>
             </>
@@ -229,10 +234,13 @@ const cardLine = (has: unknown) =>
 function Row({
   organisation: o,
   contact,
+  touched,
 }: {
   organisation: OrganisationResponse
   /** The last exchange with it, when there was one. */
   contact: LastContact | undefined
+  /** Listed as in touch lately: its page's sidebar goes back to those. */
+  touched: boolean
 }) {
   const standing = o.inProjects[0] ?? null
   const people = peopleNow(o)
@@ -249,7 +257,7 @@ function Row({
           stage. What a line lacks is left empty, never filled by what comes after; a line with
           neither is not there. */}
       <Link
-        to={`/organisations/${o.id}`}
+        to={`/organisations/${o.id}${narrowed(null, touched)}`}
         className="flex min-w-0 items-center gap-3 font-medium text-ink hover:underline max-lg:col-span-2 max-lg:min-h-11"
       >
         <OrganisationMark name={o.name} />

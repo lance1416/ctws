@@ -11,17 +11,20 @@ export function pluralType(type: string): string {
   return `${type}s`
 }
 
-/** The letter an organisation is filed under in the sidebar: A to Z, else #. */
+/** The letter an organisation is filed under in the sidebar: A to Z, without its accent, else #. */
 export function fileLetter(name: string): string {
-  const first = name.trim().charAt(0).toLocaleUpperCase('en')
+  const first = name.trim().normalize('NFD').charAt(0).toLocaleUpperCase('en')
   return /^[A-Z]$/.test(first) ? first : '#'
 }
+
+/** By letters whatever their case or accent, Chinese by pinyin: as the people are ordered. */
+const collator = new Intl.Collator('zh-Hans', { sensitivity: 'base', numeric: true })
 
 /** As the sidebar files them: by letter, A to Z, those under # last; by name within a letter. */
 export function byFile(a: { name: string }, b: { name: string }): number {
   const [x, y] = [fileLetter(a.name), fileLetter(b.name)]
   if (x !== y) return x === '#' ? 1 : y === '#' ? -1 : x < y ? -1 : 1
-  return a.name.localeCompare(b.name, 'en')
+  return collator.compare(a.name, b.name)
 }
 
 /** Several of a type inside a sentence: "law firms", "NGOs", every kind's word when none is picked. */

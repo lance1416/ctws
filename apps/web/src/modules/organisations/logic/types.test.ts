@@ -16,23 +16,34 @@ describe('fileLetter', () => {
   it('files a name under its first letter, and anything else under #', () => {
     expect(fileLetter('harbour & Lane')).toBe('H')
     expect(fileLetter(' Stripe')).toBe('S')
+    expect(fileLetter('Éclair')).toBe('E')
+    expect(fileLetter('ångström')).toBe('A')
     expect(fileLetter('腾讯')).toBe('#')
     expect(fileLetter('3M')).toBe('#')
   })
 })
 
 describe('byFile', () => {
-  it('files A to Z whatever the case, and names with no such letter last', () => {
-    const names = ['腾讯', 'stripe', '3M', 'Éclair', 'Acme', 'Zed', 'acorn', '阿里巴巴', 'Stark']
+  it('files A to Z whatever the case or the accent, and names with no such letter last', () => {
+    const names = ['stripe', '3M', 'Éclair', 'Acme', 'Zed', 'Echo', 'acorn', 'Ångström', 'Stark']
     const filed = names.map((name) => ({ name })).sort(byFile)
-    expect(filed.map((o) => o.name).slice(0, 5)).toEqual([
+    expect(filed.map((o) => o.name)).toEqual([
       'Acme',
       'acorn',
+      'Ångström',
+      'Echo',
+      'Éclair',
       'Stark',
       'stripe',
       'Zed',
+      '3M',
     ])
-    expect(filed.map((o) => fileLetter(o.name)).slice(5)).toEqual(['#', '#', '#', '#'])
+  })
+
+  it('has Chinese names in pinyin order', () => {
+    // Āli, Hǎi, Téng, Zhōng; by code point 中 is first.
+    const filed = ['中信', '腾讯', '海底捞', '阿里巴巴'].map((name) => ({ name })).sort(byFile)
+    expect(filed.map((o) => o.name)).toEqual(['阿里巴巴', '海底捞', '腾讯', '中信'])
   })
 })
 
