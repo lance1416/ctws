@@ -43,15 +43,16 @@ export function useBulkSelection({
     settle?: (done: ReadonlySet<TaskId>) => void,
   ) => {
     setBusy(true)
+    const asked = [...ids]
     const done = new Set<TaskId>()
     try {
-      for (const id of ids) {
+      for (const id of asked) {
         await act(id)
         done.add(id)
       }
       for (const id of follow) done.add(id)
     } catch (e) {
-      const left = selected.size - done.size
+      const left = asked.length - done.size
       onError(`${problemText(e) ?? 'That didn’t work'} (${left} left undone)`)
     } finally {
       setSelected((prev) => new Set([...prev].filter((id) => onScreen.has(id) && !done.has(id))))

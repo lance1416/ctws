@@ -742,6 +742,26 @@ test('the bar finishes the picked leaves, whatever has subtasks among the rows',
   expect(await statuses()).toMatchObject({ 大件: 'done', 第二步: 'done' })
 })
 
+test('a refused bulk Done counts as left only what Done would mark', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, '改版')
+  const big = await makeTask(page, pid, '大件')
+  await makeTask(page, pid, '第一步', {}, big)
+  await makeTask(page, pid, '第二步', {}, big)
+  const other = await makeTask(page, pid, '另一件')
+  await openTree(page, pid)
+  for (const t of ['大件', '第一步', '另一件'])
+    await row(page, t)
+      .locator('[data-row-title]')
+      .click({ modifiers: ['Shift'] })
+
+  await page.route(`**/api/v1/tasks/${other}`, (r) =>
+    r.request().method() === 'PATCH' ? r.fulfill({ status: 500, body: '{}' }) : r.continue(),
+  )
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect(page.getByRole('alert')).toContainText('(1 left undone)')
+})
+
 test('a picked row that leaves the view leaves the selection too', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '改版')
