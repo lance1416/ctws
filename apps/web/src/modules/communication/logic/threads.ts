@@ -30,7 +30,8 @@ export const untitled = (channel: Channel, withName: string | null) =>
 export type RowState = {
   kind: 'late' | 'awaiting' | 'yourTurn'
   words: string
-  /** The day its words end with. */ day?: string
+  /** The day its words end with. */
+  day?: string
 }
 
 /** How a thread stands, said in its State column; null when there is nothing to say. */
