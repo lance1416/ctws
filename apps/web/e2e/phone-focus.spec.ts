@@ -42,23 +42,22 @@ const tapBeside = async (page: Page) => {
   await isReady(page)
   await page.touchscreen.tap(...(await placeBeside(page)))
 }
+const drawn = (page: Page) =>
+  page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  )
 /** As a finger taps: on the glass until what goes as it touches has gone, and is drawn so. */
+const touch = async (page: Page, x: number, y: number) => {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  await drawn(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  // Its click, where it has one, comes in the same turn.
+  await drawn(page)
+}
 const fingerBeside = async (page: Page) => {
   await isReady(page)
-  const [x, y] = await placeBeside(page)
-  const cdp = await page.context().newCDPSession(page)
-  // Listened for before the finger is down: the click can come before a later listener is there.
-  await page.evaluate(() => {
-    const { dataset } = document.documentElement
-    delete dataset.clicked
-    addEventListener('click', () => (dataset.clicked = ''), { once: true, capture: true })
-  })
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-  await page.evaluate(
-    () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
-  )
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect(page.locator('html[data-clicked]')).toHaveCount(1)
+  await touch(page, ...(await placeBeside(page)))
 }
 const CLOSED = {
   'by Esc': (page: Page) => page.keyboard.press('Escape'),
@@ -150,6 +149,51 @@ test('a menu’s button has the focus back, and what the menu opened gives it ba
     [named(page.getByRole('main'), 'New')],
     ['by Esc', 'by a tap beside it', 'by a finger beside it'],
   )
+})
+
+test('a tap beside an open menu closes it, and presses nothing that is behind it', async ({
+  page,
+  browserName,
+}) => {
+  test.slow()
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Moving flat')
+  await makeTask(page, project, 'Book the van')
+  const main = page.getByRole('main')
+  const more = named(main, 'More')
+  const sheet = page.getByRole('complementary', { name: 'Inspector' })
+  const status = named(sheet, /^Status/)
+  const inSheet = 'a button of the sheet it is in'
+  for (const [what, menu, behind] of [
+    ['a link', more, page.getByRole('link', { name: 'Today' }).last()],
+    ['the button of another menu', more, named(main, 'New')],
+    ['its own button', more, more],
+    [inSheet, status, named(sheet, /^Close/)],
+  ] as const)
+    for (const finger of browserName === 'chromium' ? ['quick', 'slow'] : ['quick']) {
+      const said = `${what}, ${finger}`
+      await page.goto(`/projects/${project}`)
+      if (what === inSheet) await named(main, 'Book the van').tap()
+      await menu.tap()
+      await isReady(page)
+      const url = page.url()
+      const { x, y, width, height } = (await behind.boundingBox())!
+      const [at, down] = [x + width / 2, y + height / 2]
+      if (finger === 'quick') await page.touchscreen.tap(at, down)
+      else await touch(page, at, down)
+      await expect(page.getByRole('menu'), said).toHaveCount(0)
+      await expect(menu, said).toBeFocused()
+      // What the press might have opened comes late: a turn of the page, and it is not there.
+      await page.waitForTimeout(300)
+      await expect(page.getByRole('menu'), said).toHaveCount(0)
+      expect(page.url(), said).toBe(url)
+      await expect(behind, said).toBeVisible()
+      // And the next tap is that thing's own.
+      await behind.tap()
+      if (what === 'a link') await expect(page, said).toHaveURL(/today$/)
+      else if (what === inSheet) await expect(sheet, said).toHaveCount(0)
+      else await expect(page.getByRole('menu'), said).toHaveCount(1)
+    }
 })
 
 test('a long press beside a menu, which ends in no click: the button has the focus, and a later press takes it', async ({
