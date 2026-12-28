@@ -423,16 +423,14 @@ export async function organisationsInTouch(
   return rowsOf(result, inTouchRow)
 }
 
-/**
- * The role `r` was held in the month of `at`, as an organisation's meetings count: the first and
- * last months of a role count whole. The month is read in UTC, the timeline's clock having no zone;
- * only an exchange in the last hours of a month's last day can fall the other side.
- */
-const heldIn = (at: SQLWrapper): SQL => {
-  const month = sql`date_trunc('month', ${at} at time zone 'UTC')::date`
-  return sql`(r.from_month is null or ${month} >= r.from_month)
-    and (r.to_month is null or ${month} <= r.to_month)`
-}
+/** When the role `r` begins and ends on the account's calendar: its months count whole. */
+const since = (timezone: string): SQL => sql`r.from_month::timestamp at time zone ${timezone}`
+const until = (timezone: string): SQL =>
+  sql`(r.to_month + interval '1 month') at time zone ${timezone}`
+
+/** `at` falls in a role that lasts from `from` to `to`; no month, no bound. */
+const heldIn = (at: SQLWrapper, from: SQL, to: SQL): SQL =>
+  sql`(${from} is null or ${at} >= ${from}) and (${to} is null or ${at} < ${to})`
 
 const lastContactRow = z.object({
   organisationId: z.string(),
@@ -454,7 +452,12 @@ export async function lastContacts(
   now: Date,
 ): Promise<z.output<typeof lastContactRow>[]> {
   const result = await q.execute(sql`
-    with met as (
+    -- Each role's months are placed once, not once for each message.
+    with held as materialized (
+      select r.person_id, r.organisation_id, ${since(timezone)} as since, ${until(timezone)} as until
+      from person_roles r where r.workspace_id = ${workspaceId}
+    ),
+    met as (
       select cp.party_id as organisation_id, c.id, c.direction, c.occurred_at
       from communication_parties cp
       join communications c on c.id = cp.communication_id
@@ -462,12 +465,12 @@ export async function lastContacts(
         and ${scoped(communications, workspaceId, 'c')}
       union all
       select r.organisation_id, c.id, c.direction, c.occurred_at
-      from person_roles r
+      from held r
       join communication_parties cp on cp.party_type = 'person' and cp.party_id = r.person_id
       join communications c on c.id = cp.communication_id
-      where r.workspace_id = ${workspaceId} and cp.role is distinct from 'bcc'
+      where cp.role is distinct from 'bcc'
         and ${scoped(communications, workspaceId, 'c')}
-        and ${heldIn(sql`c.occurred_at`)}
+        and ${heldIn(sql`c.occurred_at`, sql`r.since`, sql`r.until`)}
     )
     select distinct on (organisation_id) organisation_id as "organisationId", id, direction,
       occurred_at as at, occurred_at >= ${inTouchSince(now, timezone)} as recent
@@ -506,7 +509,7 @@ export async function communicationsWith(
                 or (cp.party_type = 'person' and exists (
                   select 1 from person_roles r
                   where r.person_id = cp.party_id and r.organisation_id = ${party.id}
-                    and ${heldIn(communications.occurredAt)}))))`
+                    and ${heldIn(communications.occurredAt, since(span.timezone), until(span.timezone))}))))`
   const rows = await q
     .select()
     .from(communications)

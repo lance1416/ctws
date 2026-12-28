@@ -13,8 +13,16 @@ import { events } from './tables'
  */
 type TimelineCursor = { at: Date; key: string }
 
-/** How much of a timeline a read wants: at most `limit` entries, all after `cursor` when set. */
-export type TimelineSpan = { limit: number; cursor: TimelineCursor | null; now: Date }
+/**
+ * How much of a timeline a read wants: at most `limit` entries, all after `cursor` when set.
+ * `timezone` is the account's, for what is counted by its calendar.
+ */
+export type TimelineSpan = {
+  limit: number
+  cursor: TimelineCursor | null
+  now: Date
+  timezone: string
+}
 
 /**
  * One kind of timeline entry a module keeps about other things: the messages that name a person,
@@ -146,13 +154,14 @@ export async function readTimeline(
   workspaceId: WorkspaceId,
   subject: Subject,
   kinds: readonly TimelineKind[] | undefined,
-  asked: { limit: number; cursor?: string | undefined; now: Date },
+  asked: { limit: number; cursor?: string | undefined; now: Date; timezone: string },
 ): Promise<TimelinePage> {
   // One more than the page, so whether there is a next page is known without counting.
   const span: TimelineSpan = {
     limit: asked.limit + 1,
     cursor: parseCursor(asked.cursor),
     now: asked.now,
+    timezone: asked.timezone,
   }
   const wanted = [CHANGES, ...sources].filter((s) => !kinds || kinds.includes(s.kind))
   const lists = await Promise.all(wanted.map((s) => s.read(q, workspaceId, subject, span)))

@@ -13,7 +13,7 @@ type Opts = { registry: LinkRegistry; sources: readonly TimelineSource[] }
 export const timelineRoutes: FastifyPluginAsyncZod<Opts> = async (app, { registry, sources }) => {
   serve(app, [
     on(api.timeline.of, async (req) => {
-      const { workspaceId } = currentUser(req)
+      const { workspaceId, timezone } = currentUser(req)
       const subject = { type: req.query.type, id: req.query.id }
       if (!(await exists(registry, app.db, workspaceId, subject))) throw new NotFound('Object')
       const { rows, page } = await readTimeline(
@@ -22,7 +22,7 @@ export const timelineRoutes: FastifyPluginAsyncZod<Opts> = async (app, { registr
         workspaceId,
         subject,
         req.query.kinds,
-        { ...req.query, now: app.clock() },
+        { ...req.query, now: app.clock(), timezone },
       )
       return { entries: rows, page }
     }),

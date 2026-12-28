@@ -84,6 +84,40 @@ describe('the last contact with each organisation', () => {
     ).toEqual([[harbour.id, first.id]])
   })
 
+  // Half an hour before and after July begins there; in UTC, one of the two is in the other month.
+  it.each([
+    ['Asia/Shanghai', '2026-06-30T15:30:00Z', '2026-06-30T16:30:00Z'],
+    ['America/Los_Angeles', '2026-07-01T06:30:00Z', '2026-07-01T07:30:00Z'],
+  ])('counts a role’s months on the account’s calendar, in %s', async (zone, june, july) => {
+    const { ctx, harbour, james } = await setup(cleanups)
+    await ctx.db.execute(sql`update users set timezone = ${zone}`)
+    const morrow = await createOrganisation(ctx, { name: 'Morrow Legal' })
+    await roles(ctx, james, [
+      { organisationId: morrow.id, title: 'Partner', from: '2026-07', to: null },
+      { organisationId: harbour.id, title: 'Associate', from: '2026-01', to: '2026-06' },
+    ])
+    const wrote = (occurredAt: string) => say(ctx, { parties: [person(james, 'to')], occurredAt })
+    const before = await wrote(june)
+    const after = await wrote(july)
+
+    const found = await contacts(ctx)
+    expect(new Map(found.map((c) => [c.organisationId, c.lastContact.communicationId]))).toEqual(
+      new Map([
+        [harbour.id, before.id],
+        [morrow.id, after.id],
+      ]),
+    )
+    const timeline = async (id: string) =>
+      (
+        await ok<{ entries: { message: { id: string } }[] }>(
+          ctx,
+          `/timeline?type=organisation&id=${id}&kinds=message`,
+        )
+      ).entries.map((e) => e.message.id)
+    expect(await timeline(harbour.id)).toEqual([before.id])
+    expect(await timeline(morrow.id)).toEqual([after.id])
+  })
+
   it('counts a call, where nobody has a role in the message', async () => {
     const { ctx, harbour, sarah } = await setup(cleanups)
     const morrow = await createOrganisation(ctx, { name: 'Morrow Legal' })
