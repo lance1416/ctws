@@ -73,7 +73,7 @@ function FollowUpRow({ message: m, today }: { message: CommunicationResponse; to
           </span>
           <span className="flex flex-wrap gap-x-2.5 text-meta text-muted max-lg:text-row-sub">
             {who && <span>{who.name}</span>}
-            <span>Sent {shortDay(sent, today)}</span>
+            <span className="whitespace-nowrap">Sent {shortDay(sent, today)}</span>
           </span>
         </span>
         {/* When it fell due, as its own tag on the right. */}

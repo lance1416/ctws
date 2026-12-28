@@ -204,3 +204,42 @@ test('To read says the year a thing was added in, when it is another', async ({ 
     await onOneLine(day, day)
   }
 })
+
+test('a follow-up on Today keeps when it was sent on one line', async ({ page }) => {
+  await registerFreshUser(page)
+  await inJanuary(page)
+  for (const name of ['Omar Haddad', 'Bartholomew Featherstonehaugh'])
+    await apiPost(page, '/communication', {
+      direction: 'sent',
+      channel: 'email',
+      subject: name,
+      occurredAt: '2025-12-20T10:00:00.000Z',
+      awaitingReply: true,
+      followUpOn: '2025-12-30',
+      parties: [
+        {
+          type: 'person',
+          id: (await apiPost(page, '/people', { givenName: name })).id,
+          role: 'to',
+        },
+      ],
+    })
+  await page.goto('/today')
+  for (const width of [1440, 1072, 1024, 390, 360, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    const rows = page.locator('[data-follow-up]').filter({ visible: true })
+    await expect(rows).toHaveCount(2)
+    for (const row of await rows.all()) {
+      const sent = row.getByText('Sent Dec 20, 2025')
+      const words = await sent.evaluate((el) => {
+        const all = document.createRange()
+        all.selectNodeContents(el)
+        const { right, height } = all.getBoundingClientRect()
+        return { right, height }
+      })
+      expect(words.height, `at ${width}`).toBeLessThan(26)
+      const due = (await row.getByText('Due Dec 30, 2025').boundingBox())!
+      expect(words.right, `clear of its label at ${width}`).toBeLessThanOrEqual(due.x - 4)
+    }
+  }
+})
