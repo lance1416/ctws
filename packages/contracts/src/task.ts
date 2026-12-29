@@ -75,6 +75,8 @@ export const deleteTaskQuery = z
 // The server computes rank; neither create nor update accepts one.
 export const createTaskBody = z
   .object({
+    /** Named by the page: a create sent again with it makes no other. */
+    id: taskId.optional(),
     projectId: projectId,
     parentId: taskId.nullish(),
     title,

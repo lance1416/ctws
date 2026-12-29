@@ -33,7 +33,11 @@ export type CreateOrganisationBody = z.infer<typeof createOrganisationBody>
 export type UpdateOrganisationBody = z.infer<typeof updateOrganisationBody>
 
 export const createOrganisationBody = z
-  .object(organisationFields)
+  .object({
+    /** Named by the page: a create sent again with it makes no other. */
+    id: organisationId,
+    ...organisationFields,
+  })
   .partial()
   .required({ name: true })
   .strict()

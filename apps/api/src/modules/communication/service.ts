@@ -21,6 +21,7 @@ import { DomainError } from '../../platform/errors'
 import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
+import { madeBefore } from '../../shell/made'
 import { bury } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
@@ -145,7 +146,7 @@ async function insertMessage(
   const [row] = await tx
     .insert(communications)
     .values({
-      id: newId(communicationId),
+      id: body.id ?? newId(communicationId),
       workspaceId: ctx.workspaceId,
       threadId,
       direction: body.direction,
@@ -171,6 +172,18 @@ async function insertMessage(
   return row!
 }
 
+/** The message a log with this id made already, or null. */
+async function madeMessage(
+  tx: Tx,
+  ctx: Actor,
+  id: CommunicationId | undefined,
+): Promise<CommunicationRow | null> {
+  const named = { type: 'communication', id, entity: 'Communication' } as const
+  return (await madeBefore(tx, ctx, communications, named))
+    ? getCommunication(tx, ctx.workspaceId, id!)
+    : null
+}
+
 export async function createCommunication(
   registry: LinkRegistry,
   db: Db,
@@ -180,6 +193,8 @@ export async function createCommunication(
 ): Promise<CommunicationRow> {
   return db.transaction(async (tx) => {
     await lockMessages(tx, ctx.workspaceId)
+    const made = await madeMessage(tx, ctx, body.id)
+    if (made) return made
     await assertPartiesVisible(registry, tx, ctx, body.parties)
     if (body.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [body.projectId])
     if (body.threadId) await lockThread(tx, ctx.workspaceId, body.threadId)
@@ -202,6 +217,8 @@ export async function replyTo(
 ): Promise<CommunicationRow> {
   return db.transaction(async (tx) => {
     await lockMessages(tx, ctx.workspaceId)
+    const made = await madeMessage(tx, ctx, body.id)
+    if (made) return made
     const answered = await lockCommunication(tx, ctx.workspaceId, id)
     await lockThread(tx, ctx.workspaceId, answered.threadId)
     const direction = body.direction ?? (answered.direction === 'sent' ? 'received' : 'sent')

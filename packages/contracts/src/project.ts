@@ -27,6 +27,8 @@ export const projectParams = z.object({ id: projectId }).strict()
 
 export const createProjectBody = z
   .object({
+    /** Named by the page: a create sent again with it makes no other. */
+    id: projectId.optional(),
     name: nameText,
     /** A colour not yet used is chosen when left out. */
     color: projectColor.optional(),

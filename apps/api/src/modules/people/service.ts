@@ -21,6 +21,7 @@ import { type Actor, scoped, within } from '../../platform/db/scope'
 import { cityTimeZone } from '../../shell/cities'
 import { eventLog } from '../../shell/events'
 import { letGo } from '../../shell/files'
+import { madeBefore } from '../../shell/made'
 import { bury } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { DomainError } from '../../platform/errors'
@@ -192,9 +193,13 @@ export async function createPerson(
 ): Promise<PersonRow> {
   checkBirthday(body.birthday)
   return db.transaction(async (tx) => {
+    const id = body.id ?? newId(personId)
+    const asked = { type: 'person', id: body.id, entity: 'Person' } as const
+    if (await madeBefore(tx, { workspaceId, now }, people, asked)) {
+      return getPerson(tx, workspaceId, id)
+    }
     await assertProjectsVisible(tx, workspaceId, body.projectIds ?? [])
     await assertCirclesVisible(tx, workspaceId, body.circleIds ?? [])
-    const id = newId(personId)
     const named = nameColumns(body, null)
     if (named === null) throw new Error('a person needs a name')
     await tx.insert(people).values({

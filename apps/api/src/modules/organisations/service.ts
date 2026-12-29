@@ -14,6 +14,7 @@ import { lockMessages } from '../../platform/db/locks'
 import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
+import { madeBefore } from '../../shell/made'
 import { bury } from '../../shell/tombstones'
 import { MergeIntoItself } from './errors'
 import {
@@ -34,10 +35,15 @@ export async function createOrganisation(
   body: CreateOrganisationBody,
 ): Promise<Organisation> {
   return db.transaction(async (tx) => {
+    const id = body.id ?? newId(organisationId)
+    const named = { type: 'organisation', id: body.id, entity: 'Organisation' } as const
+    if (await madeBefore(tx, ctx, organisations, named)) {
+      return getOrganisation(tx, ctx.workspaceId, id)
+    }
     const [row] = await tx
       .insert(organisations)
       .values({
-        id: newId(organisationId),
+        id,
         workspaceId: ctx.workspaceId,
         name: body.name,
         type: body.type ?? null,

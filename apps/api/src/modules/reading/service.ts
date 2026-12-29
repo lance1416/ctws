@@ -10,6 +10,7 @@ import { eq } from 'drizzle-orm'
 import type { Db } from '../../platform/db/client'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
+import { madeBefore } from '../../shell/made'
 import { bury } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
@@ -34,11 +35,16 @@ export async function createReadingItem(
       ? { kind: 'link' as const, url: body.url, title: null }
       : { kind: 'book' as const, url: null, title: body.title }
   return db.transaction(async (tx) => {
+    const id = body.id ?? newId(readingId)
+    const named = { type: 'reading', id: body.id, entity: 'Reading item' } as const
+    if (await madeBefore(tx, { workspaceId, now }, readingItems, named)) {
+      return getReadingItem(tx, workspaceId, id)
+    }
     const [created] = await tx
       .insert(readingItems)
       // The list itself is the inbox, so everything starts as to read.
       .values({
-        id: newId(readingId),
+        id,
         workspaceId,
         status: 'todo',
         ...values,
@@ -134,7 +140,7 @@ export async function withFetched(
   workspaceId: WorkspaceId,
   row: ReadingItemRow,
 ): Promise<ReadingItemRow> {
-  if (!deps.enabled || row.kind !== 'link') return row
+  if (!deps.enabled || row.kind !== 'link' || row.fetchedTitle !== null) return row
   // The table's shape check gives every link a url.
   const facts = await deps.unfurl(row.url!).catch(() => null)
   if (!facts) return row

@@ -160,7 +160,11 @@ const personFields = {
 }
 
 export const createPersonBody = z
-  .object(personFields)
+  .object({
+    /** Named by the page: a create sent again with it makes no other. */
+    id: personId,
+    ...personFields,
+  })
   .partial()
   .strict()
   .refine((b) => b.name !== undefined || b.givenName !== undefined, {

@@ -14,6 +14,7 @@ import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
+import { madeBefore } from '../../shell/made'
 import { bury } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
@@ -321,10 +322,15 @@ export async function createMeeting(
   body: CreateMeetingBody,
 ): Promise<OccurrenceRow> {
   return db.transaction(async (tx) => {
+    const id = body.id ?? newId(meetingId)
+    const named = { type: 'meeting', id: body.id, entity: 'Meeting' } as const
+    if (await madeBefore(tx, { workspaceId, now }, meetings, named)) {
+      const made = await lockMeeting(tx, workspaceId, id)
+      return getOccurrence(tx, workspaceId, id, made.startsLocal)
+    }
     if (body.projectId) await assertProjectsVisible(tx, workspaceId, [body.projectId])
     await assertPeopleVisible(tx, workspaceId, body.attendeeIds ?? [])
     assertRule(body.rrule, body.startsLocal)
-    const id = newId(meetingId)
     await tx.insert(meetings).values({
       id,
       workspaceId,

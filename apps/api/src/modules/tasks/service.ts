@@ -17,6 +17,7 @@ import { z } from 'zod'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import type { Save } from '../../platform/http/saveOrder'
 import { markOf } from '../../shell/saves'
+import { madeBefore } from '../../shell/made'
 import { newId } from '../../platform/db/ids'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
@@ -127,6 +128,9 @@ export async function createTask(
 ): Promise<Task> {
   return db.transaction(async (tx) => {
     await lockTaskTree(tx, ctx.workspaceId)
+    const id = input.id ?? newId(taskId)
+    const named = { type: 'task', id: input.id, entity: 'Task' } as const
+    if (await madeBefore(tx, ctx, tasks, named)) return getTask(tx, ctx.workspaceId, id)
     await assertProjectsVisible(tx, ctx.workspaceId, [input.projectId])
     let projectId = input.projectId
 
@@ -161,7 +165,7 @@ export async function createTask(
     const [row] = await tx
       .insert(tasks)
       .values({
-        id: newId(taskId),
+        id,
         workspaceId: ctx.workspaceId,
         projectId,
         parentId: input.parentId ?? null,

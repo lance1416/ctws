@@ -11,6 +11,7 @@ import { initialsOf, leastUsedColor, rankBetween } from '@ctws/core'
 import { desc, eq, sql } from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { eventLog } from '../events'
+import { madeBefore } from '../made'
 import { bury, type Grave } from '../tombstones'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { type Actor, scoped } from '../../platform/db/scope'
@@ -44,6 +45,11 @@ export async function createProject(
   input: CreateProjectBody,
 ): Promise<Project> {
   return db.transaction(async (tx) => {
+    const id = input.id ?? newId(projectId)
+    const named = { type: 'project', id: input.id, entity: 'Project' } as const
+    if (await madeBefore(tx, { workspaceId, now }, projects, named)) {
+      return lockProject(tx, workspaceId, id)
+    }
     const [last] = await tx
       .select({ rank: projects.rank })
       .from(projects)
@@ -58,7 +64,7 @@ export async function createProject(
     const [row] = await tx
       .insert(projects)
       .values({
-        id: newId(projectId),
+        id,
         workspaceId,
         name: input.name,
         color: input.color ?? leastUsedColor(taken.map((t) => t.color)),

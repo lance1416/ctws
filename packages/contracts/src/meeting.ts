@@ -111,7 +111,11 @@ const meetingFields = {
 }
 
 export const createMeetingBody = z
-  .object(meetingFields)
+  .object({
+    /** Named by the page: a create sent again with it makes no other. */
+    id: meetingId,
+    ...meetingFields,
+  })
   .partial()
   .required({ title: true, startsLocal: true, timeZone: true, durationMinutes: true })
   .strict()

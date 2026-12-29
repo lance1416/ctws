@@ -37,9 +37,10 @@ const author = nameText
 export const readingParams = z.object({ id: readingId }).strict()
 
 /** What capture has: a pasted url, or a typed title. The rest is edited afterwards. */
+/** `id` is named by the page: a create sent again with it makes no other. */
 export const createReadingItemBody = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('link'), url: readingUrl }).strict(),
-  z.object({ kind: z.literal('book'), title: readingTitle }).strict(),
+  z.object({ id: readingId.optional(), kind: z.literal('link'), url: readingUrl }).strict(),
+  z.object({ id: readingId.optional(), kind: z.literal('book'), title: readingTitle }).strict(),
 ])
 export type CreateReadingItemBody = z.infer<typeof createReadingItemBody>
 

@@ -210,6 +210,8 @@ const communicationFields = {
 
 export const createCommunicationBody = z
   .object({
+    /** Named by the page: a create sent again with it makes no other. */
+    id: communicationId,
     ...communicationFields,
     /** The thread to record into; left out, the message starts its own. */
     threadId: communicationThreadId,
@@ -241,7 +243,10 @@ export type UpdateCommunicationBody = z.infer<typeof updateCommunicationBody>
  * A reply: the next message in the same thread. Everything left out comes from the one answered:
  * the other direction, the same channel, subject and project, and `replyParties`.
  */
-export const replyBody = z.object(communicationFields).partial().strict()
+export const replyBody = z
+  .object({ id: communicationId, ...communicationFields })
+  .partial()
+  .strict()
 export type ReplyBody = z.infer<typeof replyBody>
 
 /** A party as it is shown: named by its module. */
