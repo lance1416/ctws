@@ -175,7 +175,7 @@ export function Login({ how }: { how: 'login' | 'register' }) {
                   id={id('password')}
                   type={shown ? 'text' : 'password'}
                   autoComplete={making ? 'new-password' : 'current-password'}
-                  className={`w-full bg-panel ${textbox} ${making ? 'pr-10 max-lg:pr-12' : ''}`}
+                  className={`w-full bg-panel pr-10 max-lg:pr-12 ${textbox}`}
                   value={password}
                   aria-invalid={wrong.password ? true : undefined}
                   aria-describedby={
@@ -183,21 +183,19 @@ export function Login({ how }: { how: 'login' | 'register' }) {
                   }
                   onChange={(e) => setPassword(e.target.value)}
                 />
-                {making && (
-                  <button
-                    type="button"
-                    aria-label="Show password"
-                    aria-pressed={shown}
-                    onClick={() => setShown(!shown)}
-                    className={`${ICON_BUTTON} absolute top-1/2 right-0.5 -translate-y-1/2`}
-                  >
-                    {shown ? (
-                      <HideIcon size={16} aria-hidden="true" />
-                    ) : (
-                      <ShowIcon size={16} aria-hidden="true" />
-                    )}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  aria-label="Show password"
+                  aria-pressed={shown}
+                  onClick={() => setShown(!shown)}
+                  className={`${ICON_BUTTON} absolute top-1/2 right-0.5 -translate-y-1/2`}
+                >
+                  {shown ? (
+                    <HideIcon size={16} aria-hidden="true" />
+                  ) : (
+                    <ShowIcon size={16} aria-hidden="true" />
+                  )}
+                </button>
               </div>
               {hint && (
                 <p id={id('password-rule')} className="mt-1.5 text-meta text-muted">

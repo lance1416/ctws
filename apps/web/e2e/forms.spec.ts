@@ -165,7 +165,7 @@ for (const form of FORMS) {
     await expect(page).toHaveURL(/\/login$/)
     await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in to continue.')
     await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(new RegExp(`${form.at}$`))
     await expect(box(page, form.box)).toHaveValue('Harbour')
@@ -431,7 +431,7 @@ async function found(page: Page, name: string) {
 const signIn = async (page: Page, email: string) => {
   await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in to continue.')
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
