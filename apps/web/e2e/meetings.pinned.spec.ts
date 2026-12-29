@@ -266,6 +266,23 @@ test('Edit on a repeating meeting asks which; from this one on leaves the earlie
   await expect(title(page)).toHaveText('Weekly sync')
 })
 
+test('the list beside a meeting marks that one, not each at the same time', async ({ page }) => {
+  await registerFreshUser(page)
+  const at = { startsLocal: '2026-10-29T10:00', rrule: 'FREQ=WEEKLY;BYDAY=TH' }
+  const sync = await meet(page, { ...at, title: 'Weekly sync' })
+  await meet(page, { ...at, title: 'Design review' })
+  const list = page.getByRole('navigation', { name: 'Meetings' })
+  const marked = list.locator('[aria-current="page"]')
+  // On each of its dates, not only the one the list has.
+  for (const day of ['2026-10-29', '2026-11-05']) {
+    await page.goto(`/meetings/${sync.meetingId}?at=${day}T10:00`)
+    await expect(list.getByRole('link')).toHaveCount(2)
+    await expect(marked).toHaveCount(1)
+    await expect(marked).toContainText('Weekly sync')
+    await expect(marked).toHaveClass(/bg-select/)
+  }
+})
+
 test('a series given a new time from one date on still shows what came before it', async ({
   page,
 }) => {
@@ -288,9 +305,12 @@ test('a series given a new time from one date on still shows what came before it
   await expect(earlier).toContainText('Agreed the roadmap.')
   await expect(earlier).toContainText('All 4 earlier meetings')
 
-  // The part before ends on its last meeting.
+  // The part before goes on in the next one: the series has no end.
+  await note(page, later.meetingId, '2026-11-05T11:00', 'For November.')
   await page.goto(`/meetings/${m.meetingId}?at=2026-10-22T10:00`)
-  await expect(page.getByRole('main')).toContainText('until Oct 22')
+  await expect(page.getByRole('main')).toContainText('Weekly on Thursday')
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByRole('main')).not.toContainText('until')
 
   // Ending from a date to come leaves the meetings before it, of both parts.
   await page.goto(`/meetings/${later.meetingId}?at=2026-11-05T11:00`)
@@ -305,6 +325,15 @@ test('a series given a new time from one date on still shows what came before it
   expect(await heldOn(page, '2026-11-05')).toEqual([])
   expect(await heldOn(page, '2026-10-08')).toEqual([['Weekly sync', '2026-10-08T10:00']])
   await expect(earlier).toContainText('All 4 earlier meetings')
+  // What was written for a date that went is by itself, not under the earlier ones.
+  await expect(earlier.locator('[data-count]')).toHaveText('4')
+  await expect(earlier).not.toContainText('For November.')
+  const others = page.getByRole('main').getByRole('region', { name: 'Other notes' })
+  await expect(others).toContainText('For November.')
+  // Every part ends where the last one does.
+  await expect(page.getByRole('main')).toContainText('until Oct 29')
+  await page.goto(`/meetings/${m.meetingId}?at=2026-10-22T10:00`)
+  await expect(page.getByRole('main')).toContainText('until Oct 29')
 
   // Deleting the whole series takes every part.
   await page.getByRole('main').getByRole('button', { name: 'More' }).click()

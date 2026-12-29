@@ -53,6 +53,7 @@ export const meetingKeys = {
   calendar: (range: DayRange) => ['meetings', 'calendar', range.from, range.to] as const,
   with: (personId: PersonId) => ['meetings', 'with', personId] as const,
   before: (meetingId: MeetingId, day: string) => ['meetings', 'before', meetingId, day] as const,
+  end: (meetingId: MeetingId) => ['meetings', 'end', meetingId] as const,
   notes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId] as const,
   wholeNotes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId, 'whole'] as const,
 }
@@ -78,6 +79,22 @@ export const earlierQuery = (meetingId: MeetingId, day: string) =>
         signal,
       )
       return pages.flatMap((p) => p.occurrences)
+    },
+  })
+
+/**
+ * Where a series ends as a whole, for a part of one changed from a date on: its last part's last
+ * day, null for never. A part's own rule ends where the next one starts.
+ */
+export const seriesEndQuery = (meetingId: MeetingId) =>
+  queryOptions({
+    queryKey: meetingKeys.end(meetingId),
+    queryFn: async ({ signal }) => {
+      const read = (id: MeetingId) => call(api.meetings.series, { params: { id } }, { signal })
+      const own = await read(meetingId)
+      const id = own.parts.at(-1)
+      const last = id && id !== meetingId ? await read(id) : own
+      return last.rrule ? ruleEndDay(last.rrule) : last.startsLocal.slice(0, 10)
     },
   })
 

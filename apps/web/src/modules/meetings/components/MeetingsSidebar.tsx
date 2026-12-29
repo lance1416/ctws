@@ -4,7 +4,7 @@ import { addDays } from '@ctws/core/day'
 import { linkWords } from '@ctws/core'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { MONTHS, shortDay, weekdayOf } from '../../../platform/time/dates'
 import { BlockFailed } from '../../../platform/ui/Block'
@@ -43,10 +43,9 @@ type At = Pick<MeetingListRow, 'meetingId' | 'recurrenceId' | 'startsAt' | 'titl
 function Everything() {
   const zone = useTimeZone()
   const today = useAccountToday()
-  const [params] = useSearchParams()
   const [typed, setTyped] = useState('')
   const text = typed.trim()
-  const at = params.get('at')
+  const { id } = useParams()
   const meetings = useInfiniteQuery(meetingPagesQuery(text ? { q: text } : {}))
   const first = meetings.data?.pages[0]
   const rows = meetings.data?.pages.flatMap((p) => p.meetings) ?? []
@@ -59,7 +58,8 @@ function Everything() {
   }
   const pastDay = (m: At) => shortDay(dayOf(m, zone), today)
   const dayWidth = dayColumn([...coming.map(comingDay), ...past.map(pastDay)], DAY_REM)
-  const active = (m: At) => at === m.recurrenceId
+  // Each meeting is here once, whichever of its days is open.
+  const isOpen = (m: At) => m.meetingId === id
   return (
     <>
       {((first?.all ?? 0) > FILTER_FROM || typed) && (
@@ -83,9 +83,10 @@ function Everything() {
                 const start = new Date(m.startsAt)
                 return (
                   <li key={m.meetingId} data-meeting-row={m.meetingId}>
-                    <NavLink
+                    <Link
                       to={occurrenceTo(m)}
-                      className={() => `${ROW} ${active(m) ? 'bg-select' : ''}`}
+                      aria-current={isOpen(m) ? 'page' : undefined}
+                      className={`${ROW} ${isOpen(m) ? 'bg-select' : ''}`}
                     >
                       <span
                         style={dayWidth}
@@ -95,7 +96,7 @@ function Everything() {
                         <span className="text-muted">{clockTime(start, zone)}</span>
                       </span>
                       <OneLine className="text-ui text-ink">{m.title}</OneLine>
-                    </NavLink>
+                    </Link>
                   </li>
                 )
               })}
@@ -108,9 +109,10 @@ function Everything() {
             <ul className="flex flex-col gap-px">
               {past.map((m) => (
                 <li key={m.meetingId} data-meeting-row={m.meetingId}>
-                  <NavLink
+                  <Link
                     to={occurrenceTo(m)}
-                    className={() => `${ROW} ${active(m) ? 'bg-select' : ''}`}
+                    aria-current={isOpen(m) ? 'page' : undefined}
+                    className={`${ROW} ${isOpen(m) ? 'bg-select' : ''}`}
                   >
                     <span
                       style={dayWidth}
@@ -119,7 +121,7 @@ function Everything() {
                       {pastDay(m)}
                     </span>
                     <OneLine className="text-ui text-muted">{m.title}</OneLine>
-                  </NavLink>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -148,6 +150,7 @@ function Series({ id }: { id: string }) {
   const earlier = useQuery(earlierQuery(series, today))
   const notes = useQuery(wholeNotesQuery(series))
   const at = params.get('at')
+  const isOpen = (o: MeetingOccurrence) => o.meetingId === id && o.recurrenceId === at
   const rows = [
     ...(next.data && dayOf(next.data, zone) >= today ? [next.data] : []),
     ...(earlier.data ?? []),
@@ -188,9 +191,10 @@ function Series({ id }: { id: string }) {
           <ul className="flex flex-col gap-px">
             {list.map((o) => (
               <li key={occurrenceKey(o.meetingId, o.recurrenceId)}>
-                <NavLink
+                <Link
                   to={`${occurrenceTo(o)}&list=series`}
-                  className={() => `${ROW} ${at === o.recurrenceId ? 'bg-select' : ''}`}
+                  aria-current={isOpen(o) ? 'page' : undefined}
+                  className={`${ROW} ${isOpen(o) ? 'bg-select' : ''}`}
                 >
                   <span
                     style={dayColumn([], DAY_REM)}
@@ -202,7 +206,7 @@ function Series({ id }: { id: string }) {
                   <span className="line-clamp-2 text-ui text-ink">
                     {o === rows[0] && dayOf(o, zone) >= today ? 'Next' : first(o) || 'No notes'}
                   </span>
-                </NavLink>
+                </Link>
               </li>
             ))}
           </ul>

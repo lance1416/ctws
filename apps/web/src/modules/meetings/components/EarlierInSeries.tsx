@@ -73,8 +73,8 @@ function useOtherNotes(
 
 /**
  * The occurrences before this one, latest first, each with two lines of its notes. Only the latest
- * few show; the rest are the sidebar's. Then the notes no meeting shows, all of them. Its search
- * looks through every note of the series.
+ * few show; the rest are the sidebar's. Under them, on their own, the notes no meeting shows, all
+ * of them: one can be of a later date. The search looks through every note of the series.
  */
 export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) {
   const zone = useTimeZone()
@@ -111,45 +111,70 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
     [...found.map((o) => dayOf(o, zone)), ...foundOthers.map(dayOfNote)].map(shown),
     3.25,
   ).minWidth
+  const hasEarlier = rows.length > 0 || earlier.isError
+  const none = <li className="px-4 py-2 text-ui text-muted">No notes in this series say that.</li>
+  const search = rows.length + others.length > SHOWN && (
+    <input
+      type="search"
+      aria-label="Search these notes"
+      placeholder="Search these notes"
+      value={asked}
+      onChange={(e) => setAsked(e.target.value)}
+      // On a phone a line of its own under the name, the width of the block.
+      className={`${boxed} h-7 w-56 max-lg:mr-1.5 max-lg:w-full`}
+    />
+  )
   return (
-    <div ref={block} className="scroll-mt-4">
-      <Block
-        badge={{ icon: RepeatIcon, tint: 'bg-hover text-muted' }}
-        title={m.rrule ? 'Earlier in this series' : 'Other notes'}
-        count={rows.length + others.length}
-        actions={
-          rows.length + others.length > SHOWN && (
-            <input
-              type="search"
-              aria-label="Search these notes"
-              placeholder="Search these notes"
-              value={asked}
-              onChange={(e) => setAsked(e.target.value)}
-              // On a phone a line of its own under the name, the width of the block.
-              className={`${boxed} h-7 w-56 max-lg:mr-1.5 max-lg:w-full`}
-            />
-          )
-        }
-      >
-        {earlier.isError ? (
-          <BlockFailed what="earlier meetings" onRetry={() => void earlier.refetch()} />
-        ) : (
-          <ol className="flex flex-col py-1.5 [&>li:last-of-type>.thread]:hidden">
-            {found.map((o) => {
-              const note = noteOf(o)
-              return (
-                <Row
-                  key={occurrenceKey(o.meetingId, o.recurrenceId)}
-                  to={occurrenceTo(o)}
-                  earlier={o.recurrenceId}
-                  day={shown(dayOf(o, zone))}
-                  width={width}
-                  noted={note !== null}
-                >
-                  {note ? said(note.body) : o === first ? 'First meeting, no notes' : 'No notes'}
-                </Row>
-              )
-            })}
+    <div ref={block} className="flex scroll-mt-4 flex-col gap-4">
+      {hasEarlier && (
+        <Block
+          badge={{ icon: RepeatIcon, tint: 'bg-hover text-muted' }}
+          title="Earlier in this series"
+          count={rows.length}
+          actions={search}
+        >
+          {earlier.isError ? (
+            <BlockFailed what="earlier meetings" onRetry={() => void earlier.refetch()} />
+          ) : (
+            <ol className={LIST}>
+              {found.map((o) => {
+                const note = noteOf(o)
+                return (
+                  <Row
+                    key={occurrenceKey(o.meetingId, o.recurrenceId)}
+                    to={occurrenceTo(o)}
+                    earlier={o.recurrenceId}
+                    day={shown(dayOf(o, zone))}
+                    width={width}
+                    noted={note !== null}
+                  >
+                    {note ? said(note.body) : o === first ? 'First meeting, no notes' : 'No notes'}
+                  </Row>
+                )
+              })}
+              {found.length === 0 && none}
+            </ol>
+          )}
+          {!words && rows.length > SHOWN && (
+            <Link
+              to={`/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId, list: 'series' })}`}
+              // Its words start where the dates above do.
+              className="flex h-9 max-lg:h-11 items-center justify-between border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink"
+            >
+              All {rows.length} earlier meetings
+              <ForwardIcon size={14} aria-hidden="true" />
+            </Link>
+          )}
+        </Block>
+      )}
+      {others.length > 0 && (foundOthers.length > 0 || !hasEarlier) && (
+        <Block
+          kind="note"
+          title="Other notes"
+          count={others.length}
+          actions={!hasEarlier && search}
+        >
+          <ol className={LIST}>
             {foundOthers.map((n) => (
               <Row
                 key={n.id}
@@ -162,25 +187,15 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
                 {said(n.body)}
               </Row>
             ))}
-            {words && found.length + foundOthers.length === 0 && (
-              <li className="px-4 py-2 text-ui text-muted">No notes in this series say that.</li>
-            )}
+            {foundOthers.length === 0 && none}
           </ol>
-        )}
-        {!words && rows.length > SHOWN && (
-          <Link
-            to={`/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId, list: 'series' })}`}
-            // Its words start where the dates above do.
-            className="flex h-9 max-lg:h-11 items-center justify-between border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink"
-          >
-            All {rows.length} earlier meetings
-            <ForwardIcon size={14} aria-hidden="true" />
-          </Link>
-        )}
-      </Block>
+        </Block>
+      )}
     </div>
   )
 }
+
+const LIST = 'flex flex-col py-1.5 [&>li:last-of-type>.thread]:hidden'
 
 /** One line of the list: its day, whether it has notes, and two lines of them. */
 function Row({

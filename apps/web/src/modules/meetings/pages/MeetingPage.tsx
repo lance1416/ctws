@@ -1,4 +1,4 @@
-import type { MeetingOccurrence } from '@ctws/contracts'
+import { ruleEndDay, type MeetingOccurrence } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
@@ -20,7 +20,7 @@ import { useKindBlocks } from '../../../shell/links'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { usePeople } from '../../people'
-import { earlierQuery, repeatLabel, wholeNotesQuery } from '../api'
+import { earlierQuery, repeatLabel, seriesEndQuery, wholeNotesQuery, withUntil } from '../api'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { Attending } from '../components/Attending'
 import { EarlierInSeries, occurrenceTo } from '../components/EarlierInSeries'
@@ -116,6 +116,7 @@ function MeetingHead({ meeting: m }: { meeting: MeetingOccurrence }) {
   const zone = useTimeZone()
   const day = dayOf(m, zone)
   const earlier = useQuery({ ...earlierQuery(m.meetingId, day), enabled: m.rrule !== null })
+  const ends = useQuery({ ...seriesEndQuery(m.meetingId), enabled: ruleEndDay(m.rrule) !== null })
   const [asking, setAsking] = useState(false)
   const join = joinLink(m.joinUrl, m.location)
   // "The whole series" changes this part of it: earlier parts stay as they were.
@@ -143,7 +144,7 @@ function MeetingHead({ meeting: m }: { meeting: MeetingOccurrence }) {
           {m.rrule && (
             <span className={`${TAG} bg-hover text-muted`}>
               <RepeatIcon size={12} aria-hidden="true" />
-              {repeatLabel(m.rrule, m.startsLocal, today)}
+              {repeatLabel(withUntil(m.rrule, ends.data ?? null), m.startsLocal, today)}
             </span>
           )}
           {project && (
