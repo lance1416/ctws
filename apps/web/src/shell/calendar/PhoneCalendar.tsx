@@ -1,5 +1,6 @@
+import { addDays } from '@ctws/core/day'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { longDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
@@ -30,7 +31,15 @@ import { CalendarFailed } from './CalendarFailed'
 import { useCalendarAddress } from './useCalendarAddress'
 import { WrapUpOf } from './WrapUpOf'
 import { dayParts, type Placed } from './dayParts'
-import { lunarSquareName, monthRange, monthSquares, shiftMonth, WEEKDAYS } from './monthGrid'
+import {
+  lunarSquareName,
+  monthRange,
+  monthSquares,
+  shiftMonth,
+  STEPS,
+  WEEKDAYS,
+  weeksOf,
+} from './monthGrid'
 
 /** A square's dots, one a kind, in this order, three at most. */
 const DOTS = [
@@ -86,6 +95,23 @@ export function PhoneCalendar() {
   // The chosen day's lunar name in full, its month too.
   const chosenLunar = useLunarName(chosen)
 
+  // One Tab stop for the grid: the chosen day, or the month's first when that is in another month.
+  const stop = squares.some((s) => s.day === chosen)
+    ? chosen
+    : (squares.find((s) => s.inMonth)?.day ?? chosen)
+  // The arrows choose the day beside, as on a desk; off this month's squares the month follows.
+  const onGridKey = (e: KeyboardEvent) => {
+    const step = STEPS[e.key]
+    if (step === undefined) return
+    e.preventDefault()
+    const next = addDays(stop, step)
+    const off = !squares.some((s) => s.day === next && s.inMonth)
+    go({ day: next, ...(off ? { cursor: next } : {}) })
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`[data-day="${next}"]`)?.focus(),
+    )
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <PhoneHead
@@ -120,54 +146,62 @@ export function PhoneCalendar() {
           </>
         }
       />
-      <div role="grid" aria-label={title} className="grid grid-cols-7">
-        {WEEKDAYS.map((w) => (
-          <span key={w} role="columnheader" className="pb-1 text-center text-meta text-muted">
-            {w}
-          </span>
+      <div role="grid" aria-label={title} onKeyDown={onGridKey} className="grid grid-cols-7">
+        <div role="row" className="contents">
+          {WEEKDAYS.map((w) => (
+            <span key={w} role="columnheader" className="pb-1 text-center text-meta text-muted">
+              {w}
+            </span>
+          ))}
+        </div>
+        {weeksOf(squares).map((week) => (
+          <div key={week[0]!.day} role="row" className="contents">
+            {week.map(({ day, inMonth }) => {
+              const name = lunarSquareName(lunar.data?.days[day], lunar.data?.festivals[day])
+              const kinds = new Set((byDay.get(day) ?? []).map((e) => e.kind))
+              const dots = [
+                ...DOTS.filter((d) => kinds.has(d.kind)).slice(0, 3),
+                ...(kinds.has(NOTED.kind) ? [NOTED] : []),
+              ]
+              const isToday = day === today
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  role="gridcell"
+                  data-day={day}
+                  aria-selected={day === chosen}
+                  aria-current={isToday ? 'date' : undefined}
+                  tabIndex={day === stop ? 0 : -1}
+                  aria-label={`${longDay(day)}${dots.length ? `, ${dots.length} kinds of things` : ''}`}
+                  onClick={() => go({ day })}
+                  // 2 + the day's 28 + its lunar name's 16 (12 is a phone's smallest text) + the dots.
+                  className={`flex h-14 flex-col items-center justify-start gap-0.5 rounded-container pt-0.5 ${
+                    day === chosen && !isToday ? 'bg-hover' : ''
+                  }`}
+                >
+                  <span
+                    className={`grid size-7 place-items-center rounded-full text-prose tabular-nums ${
+                      isToday ? CHOSEN : inMonth ? 'text-ink' : 'text-muted'
+                    }`}
+                  >
+                    {Number(day.slice(8))}
+                  </span>
+                  <span
+                    className={`max-w-full truncate text-meta ${inMonth && name && name.is !== 'day' ? 'text-stop-t' : 'text-muted'}`}
+                  >
+                    {name?.text ?? ''}
+                  </span>
+                  <span aria-hidden="true" className="flex h-1.5 gap-0.5">
+                    {dots.map((d) => (
+                      <span key={d.kind} className={`size-1.5 rounded-full ${d.tone}`} />
+                    ))}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         ))}
-        {squares.map(({ day, inMonth }) => {
-          const name = lunarSquareName(lunar.data?.days[day], lunar.data?.festivals[day])
-          const kinds = new Set((byDay.get(day) ?? []).map((e) => e.kind))
-          const dots = [
-            ...DOTS.filter((d) => kinds.has(d.kind)).slice(0, 3),
-            ...(kinds.has(NOTED.kind) ? [NOTED] : []),
-          ]
-          const isToday = day === today
-          return (
-            <button
-              key={day}
-              type="button"
-              role="gridcell"
-              data-day={day}
-              aria-selected={day === chosen}
-              aria-label={`${longDay(day)}${dots.length ? `, ${dots.length} kinds of things` : ''}`}
-              onClick={() => go({ day })}
-              // 2 + the day's 28 + its lunar name's 16 (12 is a phone's smallest text) + the dots.
-              className={`flex h-14 flex-col items-center justify-start gap-0.5 rounded-container pt-0.5 ${
-                day === chosen && !isToday ? 'bg-hover' : ''
-              }`}
-            >
-              <span
-                className={`grid size-7 place-items-center rounded-full text-prose tabular-nums ${
-                  isToday ? CHOSEN : inMonth ? 'text-ink' : 'text-muted'
-                }`}
-              >
-                {Number(day.slice(8))}
-              </span>
-              <span
-                className={`max-w-full truncate text-meta ${inMonth && name && name.is !== 'day' ? 'text-stop-t' : 'text-muted'}`}
-              >
-                {name?.text ?? ''}
-              </span>
-              <span aria-hidden="true" className="flex h-1.5 gap-0.5">
-                {dots.map((d) => (
-                  <span key={d.kind} className={`size-1.5 rounded-full ${d.tone}`} />
-                ))}
-              </span>
-            </button>
-          )
-        })}
       </div>
 
       <section aria-label={longDay(chosen)} className="flex flex-col gap-1.5">
