@@ -8,7 +8,7 @@ import {
   type Repeat,
   type TaskId,
 } from '@ctws/contracts'
-import type { MutationKey, QueryClient, QueryKey } from '@tanstack/react-query'
+import type { MutationKey, QueryClient, QueryKey, UseQueryOptions } from '@tanstack/react-query'
 import type { ComponentType, ReactNode } from 'react'
 import type { RouteObject } from 'react-router-dom'
 import type { MakeOnce } from '../platform/forms/saves'
@@ -137,6 +137,14 @@ export type ProjectContribution = {
   /** What deleting a project takes with it, as a phrase ("12 tasks"), or null for nothing. */
   contents?: (qc: QueryClient, projectId: ProjectId) => Promise<string | null>
   /**
+   * What goes on by itself in a project once it is archived, and the way to end it. At most one
+   * module gives it.
+   */
+  Repeats?: {
+    query: (projectId: ProjectId) => UseQueryOptions<Repeating[]> & { queryKey: QueryKey }
+    end: (ids: readonly string[], now: Date) => Promise<void>
+  }
+  /**
    * Move to…'s second step: whether a project has things to put a task under, and the
    * step that picks one. At most one module gives it.
    */
@@ -145,6 +153,9 @@ export type ProjectContribution = {
     Step: ComponentType<ParentStepProps>
   }
 }
+
+/** Something that comes round again in a project, and how often in words ("every 2 weeks"). */
+export type Repeating = { id: string; title: string; every: string | null }
 
 /** What Move to…'s second step is given, and answers with. */
 type ParentStepProps = {

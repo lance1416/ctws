@@ -1,6 +1,5 @@
 import type { ProjectId } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BlockFailed } from '../../platform/ui/Block'
@@ -12,10 +11,12 @@ import { Segmented } from '../../platform/ui/Segmented'
 import { useActions } from '../actions'
 import { NewMenu } from '../creates'
 import { useRegistry } from '../registry'
-import { projectKeys, updateProject, useEveryProject } from './api'
+import { useEveryProject } from './api'
+import { ArchivedLine } from './ArchivedLine'
 import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
 import { ProjectSquare } from './ProjectSquare'
+import { useArchive } from './useArchive'
 import { viewOf } from './viewOf'
 import { ReminderChip, RemindItem } from '../reminders'
 
@@ -103,6 +104,7 @@ export function ProjectHead({
           </div>
         </div>
       </div>
+      <ArchivedLine project={project} />
       <LatestLine latest={project.latestLine} />
       <PinnedResources projectId={id} name={project.name} />
     </div>
@@ -129,10 +131,7 @@ export function MoreMenu({
   const more = (archived !== null && main?.more) || []
   const [sheet, setSheet] = useState<number | null>(null)
   const Sheet = sheet === null ? null : (more[sheet]?.Sheet ?? null)
-  const toggle = useMutation({
-    mutationFn: () => updateProject(id, { archived: !archived }),
-    meta: { changes: ['project'], awaits: [projectKeys.all], ownsError: true },
-  })
+  const archive = useArchive(id, name)
   const edit = () => void navigate(`/projects/${id}/edit${viewOf(params)}`)
   useActions(() => ({
     at: 'page',
@@ -146,7 +145,7 @@ export function MoreMenu({
         on: name,
         run: () => setSheet(i),
       })),
-      ...(archived === null || toggle.isPending
+      ...(archived === null || archive.isPending
         ? []
         : [
             {
@@ -154,13 +153,13 @@ export function MoreMenu({
               label: archived ? 'Unarchive' : 'Archive',
               icon: ArchiveIcon,
               on: name,
-              run: () => toggle.mutate(),
+              run: () => archive.set(!archived),
             },
           ]),
     ],
   }))
   return (
-    <div className="relative flex shrink-0 flex-col items-end">
+    <div className="flex shrink-0">
       <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger aria-label="More" className={ICON_BUTTON}>
           <MoreIcon size={16} aria-hidden="true" />
@@ -178,8 +177,8 @@ export function MoreMenu({
             ))}
             {archived !== null && (
               <DropdownMenu.Item
-                onSelect={() => toggle.mutate()}
-                disabled={toggle.isPending}
+                onSelect={() => archive.set(!archived)}
+                disabled={archive.isPending}
                 className={MENU_ITEM}
               >
                 {archived ? 'Unarchive' : 'Archive'}
@@ -189,14 +188,6 @@ export function MoreMenu({
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
       {Sheet && <Sheet projectId={id} onClose={() => setSheet(null)} />}
-      {toggle.isError && (
-        <p
-          role="alert"
-          className="absolute top-full right-0 mt-1 text-ui whitespace-nowrap text-stop-t"
-        >
-          {archived ? 'Couldn’t unarchive.' : 'Couldn’t archive.'} Try again.
-        </p>
-      )}
     </div>
   )
 }

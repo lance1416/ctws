@@ -2,6 +2,9 @@ import {
   type PersonId,
   api,
   type CreateMeetingBody,
+  idFrom,
+  meetingId,
+  type ProjectId,
   type MeetingListQuery,
   type MeetingOccurrence,
   type MeetingSeries,
@@ -14,9 +17,10 @@ import {
   type WrittenFrom,
 } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
-import { queryOptions, skipToken } from '@tanstack/react-query'
+import { queryOptions, skipToken, type QueryKey } from '@tanstack/react-query'
 import { ApiError, call, type CallOptions, everyPage } from '../../platform/http/api'
 import { shortDay } from '../../platform/time/dates'
+import type { Repeating } from '../../shell/contract'
 import { listPages } from '../../shell/lists'
 
 type DayRange = { from: string; to: string }
@@ -129,6 +133,49 @@ export const meetingsWithQuery = (personId: PersonId) =>
       return pages.flatMap((p) => p.meetings)
     },
   })
+
+/** A project's series with a date to come, each once. */
+export const repeatingQuery = (project: ProjectId) => ({
+  queryKey: [...meetingKeys.all, 'repeating', project] as QueryKey,
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Repeating[]> => {
+    const pages = await everyPage(
+      (cursor) =>
+        call(api.meetings.all, { query: { view: 'all', projectId: project, cursor } }, { signal }),
+      signal,
+    )
+    return pages
+      .flatMap((p) => p.meetings)
+      .flatMap((m) => {
+        if (m.rrule === null || m.part !== 'coming') return []
+        const every = everyWords(m.rrule)
+        return {
+          id: m.meetingId,
+          title: m.title,
+          every: every === 'Custom' ? null : every.charAt(0).toLowerCase() + every.slice(1),
+        }
+      })
+  },
+})
+
+/**
+ * Ends series: every date of theirs yet to start goes, whichever part of the series it is on, and
+ * the ones already held stay.
+ */
+export async function endSeries(ids: readonly string[], now: Date): Promise<void> {
+  // The day before the clock's own: no zone's today is earlier.
+  const from = addDays(now.toISOString().slice(0, 10), -1)
+  for (const id of ids) {
+    const { parts } = await call(api.meetings.series, { params: { id: idFrom(meetingId, id) } })
+    for (const part of parts) {
+      const { occurrences } = await call(api.meetings.occurrences, {
+        params: { id: part },
+        query: { from, limit: 10 },
+      })
+      const next = occurrences.find((o) => new Date(o.startsAt) > now)
+      if (next) await cancelMeeting(part, 'following', next.recurrenceId)
+    }
+  }
+}
 
 /** How many meetings there are. */
 export const meetingTotalQuery = () =>

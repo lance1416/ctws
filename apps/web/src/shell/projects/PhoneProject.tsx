@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { BackIcon } from '../../platform/ui/icons'
 import { useRegistry } from '../registry'
 import { useEveryProject } from './api'
+import { ArchivedLine } from './ArchivedLine'
 import { MoreMenu } from './ProjectHead'
 import { NewMenu } from '../creates'
 import { LatestLine } from './ProjectLine'
@@ -54,6 +55,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
         )}
         <ReminderChip thing={{ type: 'project', id, title: project.name }} className="shrink-0" />
       </div>
+      <ArchivedLine project={project} />
       <LatestLine latest={project.latestLine} />
       <PinnedResources projectId={id} name={project.name} />
       {main && (
