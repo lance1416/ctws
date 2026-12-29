@@ -3,13 +3,13 @@ import {
   allSeen,
   apiPost,
   comeBackAndRead,
+  fillSignUp,
   freshEmail,
   gate,
   makeProject,
   makeTask,
   openCapture,
   OTHER_ACCOUNT,
-  PASSWORD,
   registerFreshUser,
   signInElsewhere,
   WEB,
@@ -303,10 +303,9 @@ test('signing out and in as another on one page: the second’s writes are their
   await registerFreshUser(page)
   await page.getByTestId('current-user').click()
   await page.getByRole('menuitem', { name: 'Sign out' }).click()
-  await page.getByLabel('Email').fill(freshEmail())
-  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('link', { name: 'Create an account' }).click()
   const made = page.waitForRequest(/auth\/register/)
-  await page.getByRole('button', { name: 'Create an account' }).click()
+  await fillSignUp(page, freshEmail())
   expect((await made).headers()['x-ctws-account']).toBeUndefined()
   await page.getByTestId('current-user').waitFor()
   const box = await openCapture(page)

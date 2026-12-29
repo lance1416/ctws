@@ -58,9 +58,20 @@ test('creating an account is a deliberate second press, not what Enter does', as
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByTestId('current-user')).toHaveCount(0)
 
-  // The same two fields, through Create an account, do make the account.
-  await page.getByRole('button', { name: 'Create an account' }).click()
+  // Its own page makes the account: the email comes along, the password and the error do not.
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  await expect(page).toHaveURL(/\/signup$/)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByLabel('Email')).toHaveValue(email)
+  const secret = page.getByLabel('Password', { exact: true })
+  await expect(secret).toHaveValue('')
+  await expect(secret).toHaveAccessibleDescription('At least 12 characters.')
+  await secret.fill('correct horse battery')
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(secret).toHaveAttribute('type', 'text')
+  await secret.press('Enter')
   await expect(page.getByTestId('current-user')).toHaveAccessibleName(`Account: ${email}`)
+  await expect(page).toHaveURL(/\/$/)
 })
 
 test('after a session ends, signing in again goes back to the page, and shows no one else’s', async ({
@@ -112,11 +123,14 @@ test('an empty field or a short new password is said plainly, and nothing is sen
   await expect(page.getByRole('alert')).toHaveText('Enter your email.')
 
   await page.getByLabel('Email').fill('someone@example.com')
-  await page.getByRole('button', { name: 'Create an account' }).click()
-  await expect(page.getByRole('alert')).toHaveText('Use a password of at least 12 characters.')
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  const secret = page.getByLabel('Password', { exact: true })
+  await secret.fill('short')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Use at least 12 characters.')
   await page.getByLabel('Email').fill('someone')
-  await page.getByLabel('Password').fill('correct horse battery')
-  await page.getByLabel('Password').press('Enter')
+  await secret.fill('correct horse battery')
+  await secret.press('Enter')
   // Under its own box.
   await expect(page.getByLabel('Email')).toHaveAccessibleDescription(
     'That doesn’t look like an email address.',

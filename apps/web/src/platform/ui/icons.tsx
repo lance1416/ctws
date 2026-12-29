@@ -44,6 +44,8 @@ import {
   ExternalLink,
   FileCode,
   Expand,
+  Eye,
+  EyeOff,
   FileText,
   Flag,
   Folder,
@@ -214,6 +216,8 @@ export const LightIcon = Sun
 export const DarkIcon = Moon
 /** The account page's rows. */
 export const SignOutIcon = LogOut
+export const ShowIcon = Eye
+export const HideIcon = EyeOff
 export const EmailIcon = Mail
 export const TimeZoneIcon = Clock
 /** The move to the new layout, and its report. */
