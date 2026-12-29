@@ -521,3 +521,91 @@ test('a line sent from Capture after the session ended is in it after signing in
   await foot(page).getByRole('button', { name: 'Open' }).click()
   await expect(captureBox(page)).toHaveValue('Harbour')
 })
+
+const logAMessage = async (page: Page) => {
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Log a message/ })
+    .first()
+    .click()
+  return page.getByRole('dialog', { name: 'Log a message' })
+}
+
+test('a message that failed once closed says so, and Open gives the words back', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await page.goto('/communication')
+  const pane = await logAMessage(page)
+  await pane.getByRole('combobox', { name: 'To' }).fill('ying@example.com')
+  await box(page, 'Subject').fill('Lease')
+  await page.reload()
+  await logAMessage(page)
+  await expect(box(page, 'Subject')).toHaveValue('Lease')
+  const write = await hold(page, 'communication', 'POST')
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await write.asked
+  await page.keyboard.press('Escape')
+  await expect(pane).toHaveCount(0)
+  await page.getByRole('link', { name: 'Projects' }).first().click()
+  write.fail()
+  await expect(foot(page)).toContainText('Couldn’t save the new message')
+  await foot(page).getByRole('button', { name: 'Open' }).click()
+  await expect(box(page, 'Subject')).toHaveValue('Lease')
+  await pane.getByRole('button', { name: /^Log message/ }).click()
+  await expect(pane).toHaveCount(0)
+  await expect(foot(page)).toHaveCount(0)
+  await expect(page).toHaveURL(/\/projects$/)
+  const { threads } = await read(page, '/communication/threads')
+  expect(threads).toHaveLength(1)
+})
+
+test('a message’s edit asks about what was changed elsewhere too', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id, threadId } = await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'call',
+    parties: [{ type: 'address', address: 'ying@example.com', role: null }],
+    subject: 'Lease',
+  })
+  await page.goto(`/communication/threads/${threadId}`)
+  await page
+    .getByRole('button', { name: /^More for/ })
+    .first()
+    .click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  const pane = page.getByRole('dialog', { name: 'Edit message' })
+  await box(page, 'Subject').fill('Lease, mine')
+  await change(page, `/communication/${id}`, {
+    subject: 'Lease, theirs',
+    body: 'Said on the phone.',
+  })
+  const save = pane.getByRole('button', { name: /^Save/ })
+  await save.click()
+  const both = page.locator('[data-changed-elsewhere]')
+  await expect(both).toContainText('Lease, theirs')
+  await expect(both).not.toContainText('Said on the phone.')
+  await save.click()
+  await expect(pane).toHaveCount(0)
+  expect(await read(page, `/communication/${id}`)).toMatchObject({
+    subject: 'Lease, mine',
+    body: 'Said on the phone.',
+  })
+})
+
+test('a task typed in a project’s own box is made once when its answer was lost', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/projects', { name: 'Harbour' })
+  await page.goto(`/projects/${id}`)
+  const line = page.getByRole('main').getByPlaceholder(/task/i).last()
+  await line.fill('Call Ying')
+  const write = await hold(page, 'tasks', 'POST')
+  write.lose()
+  await line.press('Enter')
+  await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
+  await line.press('Enter')
+  await expect(line).toHaveValue('')
+  await expect.poll(() => found(page, 'Call Ying')).toBe(1)
+})

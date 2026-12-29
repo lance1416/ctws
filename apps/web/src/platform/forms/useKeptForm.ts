@@ -37,9 +37,11 @@ export function useOpenedForm<V extends object>(
   { spec = null, typed }: { spec?: FormSpec<V> | null; typed?: Partial<V> | null } = {},
 ): OpenedForm<V> {
   const [form] = useState((): OpenedForm<V> => {
-    const kept = keptDraft<KeptForm<V> | V>(key)
+    const stored = keptDraft<KeptForm<V> | { draft: V; opened: V } | V>(key)
+    // Before v0.34.7 a message's draft was named so, and any other was the words alone.
+    const kept =
+      stored && 'draft' in stored ? { values: stored.draft, opened: stored.opened } : stored
     if (!kept) return { key, values: { ...current, ...typed }, opened: current }
-    // Before v0.34.7 a draft was the words alone.
     if (!('values' in kept)) return { key, values: { ...current, ...kept }, opened: current }
     return { key, ...(spec ? rebase(spec, kept, current) : { ...kept, opened: current }) }
   })

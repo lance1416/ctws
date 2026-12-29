@@ -1,6 +1,8 @@
 import {
   CHANNELS,
+  communicationId,
   FOLLOW_UP_DAYS,
+  idFrom,
   partyKey,
   partyProblem,
   replyParties,
@@ -11,16 +13,22 @@ import {
   type ProjectId,
 } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useMatch } from 'react-router-dom'
-import { forgetDraft, keepDraft, keptDraft } from '../../../platform/ui/drafts'
-import { ApiError } from '../../../platform/http/api'
+import { FormNotices } from '../../../platform/forms/FormNotices'
+import type { FormSpec } from '../../../platform/forms/kept'
+import { orGone } from '../../../platform/forms/saves'
+import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { OFFLINE_WHY, useSaveGate } from '../../../platform/http/online'
-import { refusalText } from '../../../platform/http/retry'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { useComposing } from '../../../platform/keyboard/composition'
-import { fromDayTimeInput, toDayTimeInput, weekdayDay } from '../../../platform/time/dates'
+import {
+  fromDayTimeInput,
+  shortDay,
+  toDayTimeInput,
+  weekdayDay,
+} from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BUTTON, GATED, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import { DetailPane } from '../../../platform/ui/DetailPane'
@@ -37,19 +45,24 @@ import {
 } from '../../../platform/ui/icons'
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { Segmented } from '../../../platform/ui/Segmented'
-import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
-import { useUnsavedGuard } from '../../../platform/ui/unsavedGuard'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DayField, DayPickButton } from '../../../shell/dates'
-import { ProjectPicker } from '../../../shell/projects'
+import { ProjectPicker, useEveryProject } from '../../../shell/projects'
 import { MarkdownField } from '../../../shell/links'
 import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
 import { useOrganisations } from '../../organisations'
 import { touchKey, usePeople } from '../../people'
 import { LAYER } from '../../../platform/ui/layers'
 import { usePhone } from '../../../platform/ui/phone'
-import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery } from '../api'
-import { changedFields, changesRoles, rebase, sentMeAs, toFields, type Draft } from '../logic/draft'
+import {
+  communicationKeys,
+  logMessage,
+  logReply,
+  patchMessage,
+  readMessage,
+  suggestionQuery,
+} from '../api'
+import { changedFields, changesRoles, sentMeAs, toFields, type Draft } from '../logic/draft'
 import { CHANNEL_NAME } from '../logic/filters'
 import {
   formPartyName,
@@ -77,17 +90,6 @@ export type LogWhat =
   | { kind: 'new'; parties: FormParty[]; projectId: ProjectId | null; subject: string }
   | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
   | { kind: 'edit'; message: CommunicationResponse }
-
-/** Whether the server said no: any other failure leaves open whether it was saved. */
-const isRefused = (e: unknown) => e instanceof ApiError && e.status < 500
-
-/** What Esc keeps: what was typed, and what the form held before, so an edit knows its changes. */
-type Kept = {
-  draft: Draft
-  opened: Draft
-  /** Sent, with no answer yet: the server may have it. */
-  sent?: true
-}
 
 const flip = (d: Direction): Direction => (d === 'sent' ? 'received' : 'sent')
 
@@ -171,17 +173,9 @@ export function LogMessage({
   const today = useAccountToday()
   const now = toDayTimeInput(useNow().toISOString(), zone)
   const composing = useComposing()
-  const [opened] = useState(() => draftOf(what, now, zone))
-  // What Esc closed it on, for when the same form opens again.
-  const kept = keptKey(what)
-  const [was] = useState(() => keptDraft<Kept>(kept))
-  // The page was left before the answer to this one came. An edit can be saved twice, a new
-  // message would be logged twice.
-  const [maybeLogged] = useState(what.kind !== 'edit' && was?.sent === true)
-  const [d, setDraft] = useState(() => {
-    if (!was?.draft) return opened
-    return what.kind === 'edit' ? rebase(was.draft, was.opened, opened) : was.draft
-  })
+  const spec = messageSpec(ids, today, useEveryProject().data ?? [])
+  const form = useOpenedForm(keptKey(what), draftOf(what, now, zone), { spec })
+  const [d, setDraft] = useState(form.values)
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
   const people = usePeople().data
   const organisations = useOrganisations().data
@@ -212,59 +206,66 @@ export function LogMessage({
   // Offline it can still be written; only its last press is greyed, and says why.
   const gate = useSaveGate()
 
-  const save = useMutation({
-    mutationFn: async (draft: Draft) => {
+  const saving = useFormSave<Draft, CommunicationResponse>(form, {
+    values: d,
+    set,
+    spec,
+    name: what.kind === 'edit' ? (what.message.subject ?? 'the message') : 'the new message',
+    back: { draw: (close) => <LogMessage what={what} onClose={close} onDone={close} /> },
+    ...(what.kind === 'edit' && {
+      read: async () => {
+        const message = await orGone(readMessage(what.message.id))
+        return message && draftOf({ kind: 'edit', message }, now, zone)
+      },
+    }),
+    write: async ({ values, opened, make }) => {
       const occurredAt = (when: string) => fromDayTimeInput(when, zone)
       if (what.kind === 'edit') {
-        const changes = changedFields(draft, opened, occurredAt)
+        const changes = changedFields(values, opened, occurredAt)
         if (Object.keys(changes).length === 0) return what.message
         return patchMessage(what.message.id, changes)
       }
       // Left at now, the server's now is sent: the box holds minutes, and a message logged now
       // must sort after what happened earlier in the same minute.
-      const at = draft.when === opened.when ? null : occurredAt(draft.when)
-      const body = { ...toFields(draft), ...(at ? { occurredAt: at } : {}) }
-      if (what.kind === 'reply') return logReply(what.to.id, body)
-      return logMessage(draft.thread ? { ...body, threadId: draft.thread.id } : body)
+      const at = values.when === opened.when ? null : occurredAt(values.when)
+      const body = { ...toFields(values), ...(at ? { occurredAt: at } : {}) }
+      const into = values.thread ? { threadId: values.thread.id } : {}
+      return make(
+        'message',
+        (made) => {
+          const id = idFrom(communicationId, made)
+          return what.kind === 'reply'
+            ? logReply(what.to.id, { id, ...body })
+            : logMessage({ id, ...body, ...into })
+        },
+        (there) => {
+          const { followUpOn, ...rest } = body
+          const waits = rest.awaitingReply ? { followUpOn } : {}
+          return patchMessage(there.id, { ...rest, ...waits, ...into })
+        },
+      )
     },
     meta: {
       changes: ['communication', 'person', 'organisation', 'project'],
       // Who is due a word is read again with it: whoever it was with leaves Today's list as it closes.
       awaits: [communicationKeys.all, touchKey],
-      ownsError: true,
     },
-    onMutate: (draft) => keepDraft(kept, { draft, opened, sent: true } satisfies Kept),
-    onError: (e, draft) => {
-      if (isRefused(e)) keepDraft(kept, { draft, opened } satisfies Kept)
-    },
-    onSuccess: (saved) => {
-      forgetDraft(kept)
-      onDone(saved)
-    },
+    saved: onDone,
   })
-  const unanswered = maybeLogged || save.isPending || (save.isError && !isRefused(save.error))
-
-  // A link's box just opened is nothing typed.
-  const dirty = JSON.stringify({ ...d, link: d.link || null }) !== JSON.stringify(opened)
-  const guard = useUnsavedGuard(dirty && !save.isPending)
-  useEffect(() => {
-    if (save.isSuccess) return
-    const keep: Kept = { draft: d, opened, ...(unanswered ? { sent: true } : {}) }
-    keepDraft(kept, dirty || unanswered ? keep : null)
-  })
+  const guard = useFormGuard(saving)
   /** Esc and the ×: closed without asking, what was typed kept. */
   const close = () => guard.release(onClose)
   /** Cancel: asks first when something was typed, and lets it go. */
   const cancel = () =>
     guard.leave(() => {
-      forgetDraft(kept)
+      saving.forget()
       onClose()
     })
 
   // An edit that leaves who it was with alone is not asked for roles: one recorded before there
   // were any has none.
   const problemOf = (d: Draft) =>
-    what.kind === 'edit' && !changesRoles(d, opened)
+    what.kind === 'edit' && !changesRoles(d, saving.opened)
       ? null
       : d.parties.length === 0
         ? d.channel === 'email' && d.direction === 'received'
@@ -285,14 +286,14 @@ export function LogMessage({
   // Words still in a box when it is sent are read as Enter there would: who and what was meant is
   // on the message, or the form says which words it could not read and sends nothing.
   const send = () => {
-    if (save.isPending || !gate.online) return
+    if (saving.busy || !gate.online) return
     const whole = withLink(d)
     setBadLink(!whole)
     setNobody(problem !== null)
     if (!whole || problem) return
     const next = { ...whole, parties: settled, typed: {} }
     setDraft(next)
-    save.mutate(next)
+    saving.send(next)
   }
 
   const title = what.kind === 'edit' ? 'Edit message' : 'Log a message'
@@ -346,15 +347,18 @@ export function LogMessage({
     </div>
   )
   const project = (
-    <ProjectPicker
-      value={d.projectId}
-      onPick={(projectId) => set({ projectId })}
-      none="No project"
-    />
+    <span id={`${ids}-project`} className="contents">
+      <ProjectPicker
+        value={d.projectId}
+        onPick={(projectId) => set({ projectId })}
+        none="No project"
+      />
+    </span>
   )
   // In a phone's card the day's own box stands down: the row is the field.
   const when = (look: string) => (
     <div
+      id={`${ids}-when`}
       className={`flex min-w-0 flex-1 items-center gap-1.5 ${
         look === BARE
           ? '[&_[data-field]]:border-transparent [&_[data-field]]:bg-transparent [&_[data-field]]:px-0'
@@ -396,7 +400,7 @@ export function LogMessage({
     />
   )
   const attached = (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div id={`${ids}-attached`} className="flex flex-wrap items-center gap-1.5">
       {d.attachments.map((url) => (
         <span
           key={url}
@@ -457,6 +461,7 @@ export function LogMessage({
   )
   const waitSwitch = (
     <input
+      id={`${ids}-wait`}
       type="checkbox"
       role="switch"
       aria-label="Waiting for a reply"
@@ -508,13 +513,13 @@ export function LogMessage({
             <CloseIcon size={16} aria-hidden="true" />
           </button>
         </div>
-        <UnsavedAsk guard={guard} />
+        <FormNotices form={{ elsewhere: saving.elsewhere, error: null }} guard={guard} />
 
         {phone && (
           <PhoneFormBar
             title={title}
             submit={what.kind === 'edit' ? 'Save' : 'Log'}
-            disabled={save.isPending}
+            disabled={saving.busy}
             why={gate.online ? undefined : OFFLINE_WHY}
             onCancel={cancel}
           />
@@ -539,7 +544,7 @@ export function LogMessage({
           </span>
         )}
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div id={`${ids}-with`} className="flex flex-wrap items-center gap-2">
           <Segmented
             label="Direction"
             picks
@@ -675,16 +680,11 @@ export function LogMessage({
           </>
         )}
 
-        {/* Not answered, a new message may be there; an edit is saved again as it is. */}
-        {what.kind !== 'edit' && unanswered && !save.isPending && (
-          <p role="status" className="text-ui text-ink">
-            This may be logged already. Check the threads before you log it again.
-          </p>
-        )}
-        {save.isError && (
+        {saving.error && (
           <p role="alert" className="text-ui text-stop-t">
-            {refusalText(save.error) ??
-              `Couldn’t ${what.kind === 'edit' ? 'save' : 'log'} it. What you typed is still here.`}
+            {saving.again
+              ? `Couldn’t ${what.kind === 'edit' ? 'save' : 'log'} it. What you typed is still here.`
+              : saving.error}
           </p>
         )}
 
@@ -694,7 +694,7 @@ export function LogMessage({
           </button>
           <button
             type="submit"
-            disabled={save.isPending}
+            disabled={saving.busy}
             {...gate.props}
             className={`${BUTTON.primary} ${GATED}`}
           >
@@ -762,6 +762,55 @@ function Field({ label: name, children }: { label: string; children: ReactNode }
     </div>
   )
 }
+
+/** A message's form field by field. Who it was with, and how, are right or wrong together. */
+const messageSpec = (
+  ids: string,
+  today: string,
+  projects: readonly { id: ProjectId; name: string }[],
+): FormSpec<Draft> => ({
+  same: { link: (a, b) => (a || null) === (b || null) },
+  fields: [
+    {
+      label: 'With',
+      keys: ['direction', 'channel', 'parties', 'meAs', 'typed'],
+      says: (d) =>
+        [
+          `${d.direction === 'sent' ? 'Sent' : 'Received'}, ${CHANNEL_NAME[d.channel]}`,
+          ...d.parties.map(formPartyName),
+        ].join('\n'),
+      at: `${ids}-with`,
+    },
+    { label: 'Subject', keys: ['subject'], says: (d) => d.subject, at: `${ids}-subject` },
+    {
+      label: 'When',
+      keys: ['when'],
+      says: ({ when }) => `${shortDay(when.slice(0, 10), today)} ${when.slice(11)}`,
+      at: `${ids}-when`,
+    },
+    { label: 'What was said', keys: ['body'], says: (d) => d.body, at: `${ids}-body` },
+    {
+      label: 'Attached',
+      keys: ['attachments', 'link'],
+      says: (d) => d.attachments.join('\n'),
+      at: `${ids}-attached`,
+    },
+    {
+      label: 'Project',
+      keys: ['projectId'],
+      says: (d) => projects.find((p) => p.id === d.projectId)?.name ?? '',
+      at: `${ids}-project`,
+    },
+    {
+      label: 'Waiting for a reply',
+      keys: ['awaiting', 'followUpOn'],
+      says: (d) =>
+        d.awaiting && d.followUpOn ? `Follow up on ${weekdayDay(d.followUpOn, today)}` : 'No',
+      at: `${ids}-wait`,
+    },
+    { label: 'Thread', keys: ['thread', 'notNow'], says: () => '', at: `${ids}-subject` },
+  ],
+})
 
 /** Which form it is, for what Esc kept: a new one by where it was opened, else its message's. */
 const keptKey = (what: LogWhat) =>

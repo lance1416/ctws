@@ -1,5 +1,7 @@
 import {
+  idFrom,
   MAX_CHANNELS,
+  personId,
   type Channel,
   type Direction,
   type MeAs,
@@ -10,6 +12,7 @@ import { avatarInitials } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { makeOnce } from '../../../platform/forms/saves'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { ApiError } from '../../../platform/http/api'
 import { refusalText } from '../../../platform/http/retry'
@@ -33,7 +36,7 @@ import { Modal } from '../../../platform/ui/Modal'
 import { Segmented } from '../../../platform/ui/Segmented'
 import { initialsOf, useMe } from '../../../shell/auth'
 import { OrganisationMark, useOrganisations } from '../../organisations'
-import { createPerson, usePeople } from '../../people'
+import { createPerson, patchPerson, usePeople } from '../../people'
 import { addressPersonQuery, assignAddress, communicationKeys } from '../api'
 import { ROLE_NAME } from '../logic/filters'
 import {
@@ -729,12 +732,22 @@ function AddressToPerson({
 }) {
   const people = usePeople().data ?? []
   const [typed, setTyped] = useState(make ? (address.split('@')[0] ?? '') : '')
+  const [makeOnlyOnce] = useState(() => makeOnce({ ids: {} }))
   const save = useMutation({
     mutationFn: async (to: { id: PersonResponse['id']; name: string } | { name: string }) => {
       const person =
         'id' in to
           ? to
-          : await createPerson({ name: to.name, channels: [{ kind: 'email', value: address }] })
+          : await makeOnlyOnce(
+              'person',
+              (id) =>
+                createPerson({
+                  id: idFrom(personId, id),
+                  name: to.name,
+                  channels: [{ kind: 'email', value: address }],
+                }),
+              (there) => patchPerson(there.id, { name: to.name }),
+            )
       await assignAddress(address, person.id)
       return { id: person.id, name: 'id' in to ? to.name : (person as PersonResponse).name }
     },

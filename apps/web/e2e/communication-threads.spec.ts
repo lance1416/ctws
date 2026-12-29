@@ -607,7 +607,7 @@ test('a thread that fails to load is not said to be deleted, and its open form s
   await expect(page.locator('[data-deleted-notice]')).toBeVisible()
 })
 
-test('left while it was being logged, a message says it may be logged already', async ({
+test('left while it was being logged, a message sent again is not logged twice', async ({
   page,
 }) => {
   await world(page)
@@ -621,8 +621,6 @@ test('left while it was being logged, a message says it may be logged already', 
   await f.getByRole('combobox', { name: 'To' }).fill('Lena')
   await page.getByRole('option', { name: /Lena Fischer/ }).click()
   await f.getByRole('textbox', { name: 'Subject' }).fill('Sent once')
-  const maybe = f.getByText('This may be logged already.')
-  await expect(maybe).toHaveCount(0)
   // The server has it; the page goes before the answer comes.
   let landed!: () => void
   const logged = new Promise<void>((done) => (landed = done))
@@ -637,13 +635,14 @@ test('left while it was being logged, a message says it may be logged already', 
   await expect(rows(page).filter({ hasText: 'Sent once' })).toHaveCount(1)
   await start()
   await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Sent once')
-  await expect(maybe).toBeVisible()
-  // Let go of, the next one starts clean.
-  await f.getByRole('button', { name: 'Cancel' }).click()
-  await f.getByRole('button', { name: 'Discard changes' }).click()
+  await page.unroute('**/api/v1/communication')
+  await f.getByRole('button', { name: /^Log message/ }).click()
+  await expect(f).toHaveCount(0)
+  await page.goto('/communication')
+  await expect(rows(page).filter({ hasText: 'Sent once' })).toHaveCount(1)
+  // The next one starts clean.
   await start()
   await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('')
-  await expect(maybe).toHaveCount(0)
 })
 
 test('the sidebar says "Your turn" in place of the arrow, and only the party gives way', async ({
@@ -951,8 +950,10 @@ test('Edit lists who has no role on an old email, to be given one or taken off',
   await expect(bareRow.getByRole('listitem')).toHaveCount(1)
   await bareRow.getByRole('button', { name: 'To: Ada Hale' }).click()
   await expect(bareRow).toHaveCount(0)
-  bare = false
+  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH')
   await f.getByRole('button', { name: /^Save/ }).click()
+  await saved
+  bare = false
   await expect(f).toHaveCount(0)
   const { parties } = await get<{ parties: { name: string; role: string | null }[] }>(
     page,

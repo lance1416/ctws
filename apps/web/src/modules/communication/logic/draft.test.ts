@@ -1,9 +1,8 @@
-import { idFrom, personId, projectId } from '@ctws/contracts'
+import { idFrom, personId } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { changedFields, changesRoles, rebase, type Draft } from './draft'
+import { changedFields, changesRoles, type Draft } from './draft'
 
 const lena = idFrom(personId, '0190a000-0000-7000-8000-000000000001')
-const jobs = idFrom(projectId, '0190a000-0000-7000-8000-000000000002')
 
 const opened: Draft = {
   direction: 'received',
@@ -59,15 +58,5 @@ describe('the roles', () => {
     expect(changesRoles({ ...opened, subject: 'Onsite dates' }, opened)).toBe(false)
     expect(changesRoles({ ...opened, parties: [] }, opened)).toBe(true)
     expect(changesRoles({ ...opened, meAs: 'cc' }, opened)).toBe(true)
-  })
-})
-
-describe('an edit taken up again', () => {
-  it('keeps what was typed over the message as it is now', () => {
-    const now = { ...opened, body: 'Changed elsewhere.', projectId: jobs }
-    expect(rebase({ ...opened, subject: 'Onsite dates' }, opened, now)).toEqual({
-      ...now,
-      subject: 'Onsite dates',
-    })
   })
 })

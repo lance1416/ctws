@@ -30,7 +30,7 @@ import { prefetchPerson } from './pages/PersonPage'
 const People = lazyPage(() => import('./pages/People').then((m) => m.People))
 
 // For other modules: a meeting picks its attendees from this list.
-export { createPerson } from './api'
+export { createPerson, patchPerson } from './api'
 export { usePeople } from './hooks/usePeople'
 /** What says when you were last in touch, and who is due: a message logged changes it. */
 export const touchKey = peopleKeys.touch

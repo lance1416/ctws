@@ -191,7 +191,9 @@ test('a message’s follow-up day reads on its strip', async ({ page }) => {
   expect(await textContrast(chip)).toBeGreaterThanOrEqual(4.5)
 })
 
-test('a message whose answer was lost says at once that it may be logged', async ({ page }) => {
+test('a message whose answer was lost is logged once, as it says when sent again', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   await apiPost(page, '/people', { givenName: 'Lena', familyName: 'Fischer' })
   await page.goto('/communication')
@@ -207,9 +209,14 @@ test('a message whose answer was lost says at once that it may be logged', async
   })
   await page.keyboard.press('Control+Enter')
   await expect(pane.getByRole('alert')).toBeVisible()
-  await expect(pane.getByRole('status')).toHaveText(
-    'This may be logged already. Check the threads before you log it again.',
-  )
+  await page.unroute('**/api/v1/communication')
+  await pane.getByRole('textbox', { name: 'Subject' }).fill('Lease, signed')
+  await page.keyboard.press('Control+Enter')
+  await expect(pane).toHaveCount(0)
+  const { threads } = await (
+    await page.request.get('/api/v1/communication/threads', { headers: WEB })
+  ).json()
+  expect(threads.map((t: { title: string }) => t.title)).toEqual(['Lease, signed'])
 })
 
 test('a message logged for no one yet opens with the caret in To', async ({ page }) => {

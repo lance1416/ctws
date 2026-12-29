@@ -140,6 +140,9 @@ export const messageQuery = (id: CommunicationId) =>
     queryFn: ({ signal }) => call(api.communication.get, { params: { id } }, { signal }),
   })
 
+export const readMessage = (id: CommunicationId): Promise<CommunicationResponse> =>
+  call(api.communication.get, { params: { id } })
+
 export function logMessage(body: CreateCommunicationBody): Promise<CommunicationResponse> {
   return call(api.communication.create, { body })
 }
