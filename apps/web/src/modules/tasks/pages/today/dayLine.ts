@@ -33,7 +33,7 @@ type TimelineNode = {
 export type DayTimeline = {
   fromHour: number
   toHour: number
-  /** The even hours labelled under the line. */
+  /** The even hours labelled under the line, but one the time of now would touch. */
   ticks: { hour: number; at: number }[]
   /** Where now is on the line; null outside it. Everything before it is past. */
   now: number | null
@@ -52,6 +52,9 @@ const CLOSE_MINUTES = 40
 const LABEL_PX = 88
 /** What Join needs beside them. */
 const JOIN_PX = 72
+/** How wide an hour under the line is ("16"), and the time of now there with its margins ("16:14"). */
+const HOUR_PX = 15
+const NOW_PX = 44
 /** How wide the line is taken to be before it is measured. */
 const USUAL_PX = 1100
 
@@ -74,12 +77,18 @@ export function dayTimeline(
   const span = (toHour - fromHour) * 60
   const share = (minutes: number) => Math.min(1, Math.max(0, (minutes - fromHour * 60) / span))
 
-  const ticks = []
+  const ticks: DayTimeline['ticks'] = []
   for (let h = fromHour + (fromHour % 2); h <= toHour; h += 2)
     ticks.push({ hour: h, at: share(h * 60) })
   if (ticks[0]?.hour !== fromHour) ticks.unshift({ hour: fromHour, at: 0 })
 
   const inside = nowMinutes >= fromHour * 60 && nowMinutes <= toHour * 60
+  const now = inside ? share(nowMinutes) : null
+  const line = widthPx || USUAL_PX
+  /** The first and the last hour stand inside the line's ends, the others on their own middle. */
+  const middle = (at: number) => at * line + (at === 0 ? HOUR_PX / 2 : at === 1 ? -HOUR_PX / 2 : 0)
+  const touched = (at: number) =>
+    now !== null && Math.abs(middle(at) - now * line) < (HOUR_PX + NOW_PX) / 2
   const busy = sorted.some((i) => i.start <= nowMinutes && (i.end ?? i.start) > nowMinutes)
   const next = sorted.find((i) => i.start > nowMinutes)
   const free =
@@ -111,7 +120,7 @@ export function dayTimeline(
   })
   nodes.forEach((node, i) => {
     const px = LABEL_PX + (node.items.some((it) => it.joinUrl) ? JOIN_PX : 0)
-    const words = px / (widthPx ?? USUAL_PX)
+    const words = px / line
     if (node.until + words <= 1) return
     const previous = nodes[i - 1]
     // After the one before it, unless that one runs on under it.
@@ -119,7 +128,7 @@ export function dayTimeline(
     node.before = Math.max(clear, node.at - words)
     if (previous) previous.room = node.before
   })
-  return { fromHour, toHour, ticks, now: inside ? share(nowMinutes) : null, free, nodes }
+  return { fromHour, toHour, ticks: ticks.filter((t) => !touched(t.at)), now, free, nodes }
 }
 
 /** "4h 50m free", "50m", "2h". */

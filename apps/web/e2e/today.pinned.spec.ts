@@ -189,6 +189,40 @@ test('deadlines at the same moment are one flag that lists them, never a meeting
   await expect(list).toContainText('Sign the lease')
 })
 
+test('an hour that the current time touches is not under the line', async ({ page }) => {
+  await registerFreshUser(page)
+  await apiPost(page, '/meetings', {
+    title: 'Late call',
+    startsLocal: '2026-10-22T22:30',
+    durationMinutes: 30,
+    timeZone: 'Europe/London',
+  })
+  const line = page.getByRole('region', { name: 'Timeline of the day' })
+  for (const [utc, time, hidden] of [
+    ['15:14', '16:14', '16'],
+    ['19:44', '20:44', null],
+    ['19:10', '20:10', '20'],
+    ['07:05', '08:05', '08'],
+  ] as const) {
+    await serverSaysNow(page, `2026-10-22T${utc}:00Z`)
+    for (const width of [1440, 1024]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto('/today')
+      await expect(line.locator('[data-timeline-meeting]')).toHaveCount(1)
+      const now = line.locator('[data-now-time]')
+      await expect(now).toHaveText(time)
+      const at = (await now.boundingBox())!
+      const hours = line.locator('[data-hour]')
+      for (const hour of await hours.all()) {
+        const b = (await hour.boundingBox())!
+        expect(b.x + b.width <= at.x || b.x >= at.x + at.width, `${time} at ${width}`).toBe(true)
+      }
+      if (hidden) expect(await hours.allInnerTexts()).not.toContain(hidden)
+      expect(await hours.count()).toBeGreaterThan(5)
+    }
+  }
+})
+
 test('a meeting that runs past midnight is on the line of the day it is on', async ({ page }) => {
   await registerFreshUser(page)
   const meet = (title: string, startsLocal: string, durationMinutes: number) =>

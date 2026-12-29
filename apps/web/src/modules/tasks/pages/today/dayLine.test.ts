@@ -41,6 +41,25 @@ describe('the day timeline', () => {
     expect(line.ticks[0]).toEqual({ hour: 7, at: 0 })
   })
 
+  it('leaves out an hour that the time of now touches', () => {
+    const hours = (now: string, width?: number, items: TimedItem[] = []) =>
+      dayTimeline(items, minutesOf(now), width).ticks.map((t) => t.hour)
+    const all = [8, 10, 12, 14, 16, 18, 20]
+    const but = (...gone: number[]) => all.filter((h) => !gone.includes(h))
+    expect(hours('16:14', 1300)).toEqual(but(16))
+    expect(hours('17:00', 1300)).toEqual(all)
+    expect(hours('15:45', 1300)).toEqual(but(16))
+    // At its two ends.
+    expect(hours('08:05', 1300)).toEqual(but(8))
+    expect(hours('19:55', 1300)).toEqual(but(20))
+    // An hour stands nearer the time on a narrow line.
+    expect(hours('16:40', 1300)).toEqual(all)
+    expect(hours('16:40', 358)).toEqual(but(16))
+    expect(hours('20:44', 358, [due('late', '23:00')])).toEqual([8, 10, 12, 14, 16, 18, 22])
+    // Off the line, it touches none.
+    expect(hours('21:00', 1300)).toEqual(all)
+  })
+
   it('has nothing free while something is on, and no now outside the line', () => {
     expect(dayTimeline([meeting('m', '09:00', '10:00')], minutesOf('09:30')).free).toBeNull()
     const night = dayTimeline([due('d', '18:00')], minutesOf('23:00'))
