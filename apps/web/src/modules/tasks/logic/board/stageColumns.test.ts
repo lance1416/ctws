@@ -129,7 +129,6 @@ describe('stageColumns', () => {
       turn: 'them' as const,
       id: idFrom(communicationId, `00000000-0000-0000-0000-${n.padStart(12, '0')}`),
       on,
-      turn: 'them' as const,
     })
     const tasks = [
       task('1', null, 'a'),
@@ -181,7 +180,6 @@ describe('stageColumns', () => {
             id: idFrom(communicationId, '00000000-0000-0000-0000-000000000081'),
             turn: 'them',
             on: '2026-10-20',
-            turn: 'them',
           },
         },
       },
