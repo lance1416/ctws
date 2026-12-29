@@ -1106,9 +1106,20 @@ test('who to answer is who wrote, not who was copied', async ({ page }) => {
       { type: 'address', address: 'recruiting@monzo.example', role: 'from' },
     ],
   })
+  // Mine to answer is on Today; one sent waits on the workbench.
+  await log(page, {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'References',
+    turn: 'them',
+    parties: [
+      { type: 'person', id: femi.id, role: 'cc' },
+      { type: 'address', address: 'hiring@monzo.example', role: 'to' },
+    ],
+  })
   await page.goto('/')
   const row = page.locator('[data-awaiting]')
-  await expect(row).toContainText('recruiting@monzo.example')
+  await expect(row).toContainText('hiring@monzo.example')
   await expect(row).not.toContainText('Femi')
   await page.goto('/today')
   const due = page.locator('[data-follow-up]')
