@@ -1,4 +1,4 @@
-import { spoken, type Channel, type Turn } from '@ctws/contracts'
+import type { Channel, Turn } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import { nearDay, shortDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
 
@@ -32,19 +32,30 @@ export function followUpLine(on: string, today: string): string {
 }
 
 /** What is to be done on a turn's day. */
-export type Step = 'follow-up' | 'answer' | 'call-back'
+export type Step = 'follow-up' | 'answer' | 'call-back' | 'get-back'
 
 export const stepOf = (turn: Exclude<Turn, 'nobody'>, channel: Channel): Step =>
-  turn === 'them' ? 'follow-up' : spoken(channel) ? 'call-back' : 'answer'
+  turn === 'them'
+    ? 'follow-up'
+    : channel === 'call'
+      ? 'call-back'
+      : channel === 'in_person'
+        ? 'get-back'
+        : 'answer'
 
 export const STEP_NAME: Record<Step, string> = {
   'follow-up': 'Follow up',
   answer: 'Answer by',
   'call-back': 'Call back',
+  'get-back': 'Get back by',
 }
 
 /** The same as what a button does: "Answer Mon". */
-export const STEP_VERB: Record<Step, string> = { ...STEP_NAME, answer: 'Answer' }
+export const STEP_VERB: Record<Step, string> = {
+  ...STEP_NAME,
+  answer: 'Answer',
+  'get-back': 'Get back',
+}
 
 /** "Answer by Thu", "Call back Jan 5", "Answer was due Dec 27"; a follow-up as `followUpLine`. */
 export function stepLine(step: Step, on: string, today: string): string {

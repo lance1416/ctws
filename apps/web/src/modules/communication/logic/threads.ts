@@ -49,7 +49,7 @@ export function rowState(
     const step = stepOf(awaiting.turn, thread.channel)
     const words = stepLine(step, on, today)
     if (on < today) return { kind: 'late', words, day: shortDay(on, today) }
-    if (step !== 'follow-up') return { kind: step === 'answer' ? 'yourTurn' : 'callBack', words }
+    if (step !== 'follow-up') return { kind: step === 'call-back' ? 'callBack' : 'yourTurn', words }
   }
   if (awaiting?.turn === 'them') return { kind: 'awaiting', words: 'Awaiting reply' }
   return thread.yourTurn ? { kind: 'yourTurn', words: 'Your turn' } : null

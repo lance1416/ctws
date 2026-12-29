@@ -117,7 +117,7 @@ function turnWords(turn: Owed, channel: Channel): { name: string; day: string } 
     }
   if (channel === 'call') return { name: 'I must call back', day: 'Call back on' }
   if (channel === 'in_person')
-    return { name: 'I must get back to them', day: 'Get back to them on' }
+    return { name: 'I must get back to them', day: 'Get back to them by' }
   return { name: 'I must answer', day: 'Answer by' }
 }
 

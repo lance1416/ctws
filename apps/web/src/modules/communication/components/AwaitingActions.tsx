@@ -17,6 +17,7 @@ const ABOUT: Record<Step, string> = {
   'follow-up': 'Follow up on',
   answer: 'Answer',
   'call-back': 'Call back about',
+  'get-back': 'Get back about',
 }
 
 /** Moves the day of its turn: "Later", "Follow up Mon", "Answer Mon". */
