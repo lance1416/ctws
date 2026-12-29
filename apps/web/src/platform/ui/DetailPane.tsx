@@ -9,32 +9,30 @@ import {
 } from 'react'
 import { tabbable } from 'tabbable'
 import { keyDone } from '../editor/focused'
-import { useWidePane } from './paneLayout'
+import { useEscFromPage } from './escFromPage'
 import { CloseIcon } from './icons'
 import { LAYER } from './layers'
 import { giveBack, openerNow } from './opener'
-import { InSheet } from './phone'
+import { InSheet, usePhone } from './phone'
 
 /**
- * The shell's frame for one open item; the module renders the body. At >=1280 it is a column beside
- * the list, or with `over` on top of the page, which keeps its place; below that, an overlay with a scrim and a focus trap. Not Radix Dialog, whose
- * `aria-hidden` on the rest of the page would hide the list the column sits beside.
+ * The shell's frame for one open item; the module renders the body. On a desk it is a panel over the
+ * page's right side: the page keeps its place and can be used. On a phone it is a sheet with a scrim
+ * and a focus trap. Not Radix Dialog, whose `aria-hidden` would hide the page beside the panel.
  */
 export function DetailPane({
   label,
   onClose,
-  over = false,
   children,
 }: {
   /** The accessible name: what kind of thing is open, e.g. “Task”. */
   label: string
   onClose: () => void
-  /** The page under the column does not make room for it. */
-  over?: boolean
   children: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
-  const wide = useWidePane()
+  const phone = usePhone()
+  useEscFromPage(phone ? null : onClose)
 
   // What opened it has the focus back once it is gone, unless its page has put it somewhere.
   const [opener] = useState(() => openerNow())
@@ -65,8 +63,8 @@ export function DetailPane({
       onClose()
       return
     }
-    if (e.key !== 'Tab' || wide) return
-    // Overlay mode traps Tab; `tabbable` decides the cycle's order and members.
+    if (e.key !== 'Tab' || !phone) return
+    // The sheet traps Tab; `tabbable` decides the cycle's order and members.
     const items = panel.current ? tabbable(panel.current) : []
     const first = items[0]
     const last = items[items.length - 1]
@@ -83,14 +81,14 @@ export function DetailPane({
 
   return (
     <>
-      {!wide && (
+      {phone && (
         <div
           aria-hidden="true"
           data-detail-backdrop
           onClick={onClose}
           style={{ top }}
-          // Below 1024 the scrim stops at the tab bar; on a desk, at the status bar.
-          className={`fixed inset-x-0 bottom-0 ${LAYER.pane} bg-scrim max-lg:bottom-16 lg:bottom-6`}
+          // The scrim stops at the tab bar.
+          className={`fixed inset-x-0 bottom-16 ${LAYER.pane} bg-scrim`}
         />
       )}
       <div
@@ -98,18 +96,16 @@ export function DetailPane({
         tabIndex={-1}
         role="dialog"
         aria-label={label}
-        data-detail-mode={wide ? 'pane' : 'overlay'}
-        data-detail-over={over || undefined}
+        data-detail-mode={phone ? 'overlay' : 'pane'}
         onKeyDown={onKeyDown}
-        // As a column it is the page's right edge, down to the status bar; as an overlay, a sheet
-        // 12px in from the edges and above the bar.
-        style={{ top: wide ? top : top + 12 }}
+        // On a desk it is the page's right edge, down to the status bar; on a phone, a sheet 12px
+        // in from the edges and above the tab bar.
+        style={{ top: phone ? top + 12 : top }}
         // A flex column so `DangerZone` (`mt-auto`) sits on the pane's floor.
         className={`fixed ${LAYER.pane} flex flex-col overflow-y-auto bg-float p-5 text-ink shadow-float focus:outline-none ${
-          wide
-            ? 'right-0 bottom-0 w-inspector lg:bottom-6'
-            : // Below 1024 the overlay stops 12px above the tab bar; on a desk, above the status bar.
-              'right-3 bottom-3 w-[calc(100%-1.5rem)] max-w-md rounded-container max-lg:bottom-19 lg:bottom-9'
+          phone
+            ? 'right-3 bottom-19 w-[calc(100%-1.5rem)] max-w-md rounded-container'
+            : 'right-0 bottom-6 w-inspector'
         }`}
       >
         {children}

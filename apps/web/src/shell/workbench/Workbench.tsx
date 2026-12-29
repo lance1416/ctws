@@ -53,7 +53,9 @@ export function Workbench() {
                 key={place}
                 data-place={place}
                 style={style}
-                className="flex min-h-0 min-w-0 flex-col *:min-h-0 *:flex-1"
+                // In a grid of rows a place's size is the grid's alone: what it lists is counted to
+                // fit, and must not size the row it was counted in.
+                className={`flex min-h-0 min-w-0 flex-col *:min-h-0 *:flex-1 ${columns > 1 ? '[contain:size]' : ''}`}
               >
                 {body}
               </div>

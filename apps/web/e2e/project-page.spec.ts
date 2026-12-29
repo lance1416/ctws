@@ -195,54 +195,32 @@ test('a task opens over the tree, which does not move, at 1440', async ({ page }
   expect(panelBg).toBe('rgba(0, 0, 0, 0)')
 })
 
-/**
- * The same rule from the other end, with the focus trap asserted in both directions. A trap in a
- * column that covers nothing locks the reader out of a list they can plainly see (WCAG 2.1.2); no
- * trap in a layer walks focus into a page nobody can see.
- */
-test('the detail traps the keyboard at 1024 and does not at 1440', async ({ page }) => {
+/** A panel that leaves the page in use does not hold the keyboard (WCAG 2.1.2). */
+test('on a desk the detail lies over a page still in use, and Tab leaves it', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '焦点')
   await makeTask(page, pid, '开着的任务')
-
-  const inside = () => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))
-  /** Presses Tab up to 40 times and says whether focus ever left the panel. */
-  const escapes = async () => {
-    for (let i = 0; i < 40; i++) {
-      await page.keyboard.press('Tab')
-      if (!(await inside())) return true
-    }
-    return false
-  }
-
-  // --- a layer: the trap is on ---
-  await page.setViewportSize(MEDIUM)
-  await page.goto(`/projects/${pid}`)
-  await openDetail(page, '开着的任务')
   const dialog = page.getByRole('dialog', { name: 'Task details' })
-  await expect(dialog).toHaveAttribute('data-detail-mode', 'overlay')
-  await expect(page.locator('[data-detail-backdrop]')).toHaveCount(1)
-  await expect(dialog).toBeFocused()
-  expect(await escapes(), 'Tab stays inside the overlay').toBe(false)
-  // It lies over the centre column rather than beside it, and a press outside it closes it.
-  const overBox = (await dialog.boundingBox())!
-  const main = (await page.locator('main').first().boundingBox())!
-  expect(main.x + main.width).toBeGreaterThan(overBox.x + 1)
-  await page.locator('[data-detail-backdrop]').click({ position: { x: 5, y: 5 } })
-  await expect(dialog).toHaveCount(0)
 
-  // --- a column: the trap is off ---
-  await page.setViewportSize(WIDE)
-  await page.goto(`/projects/${pid}`)
-  await openDetail(page, '开着的任务')
-  await expect(dialog).toHaveAttribute('data-detail-mode', 'pane')
-  await expect(dialog).toBeFocused()
-  expect(await escapes(), 'Tab leaves the column').toBe(true)
-  // Leaving it with Tab is not dismissing it, and Escape still closes it onto the row it came from.
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: 'More', exact: true }).press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Task: 开着的任务', exact: true })).toBeFocused()
+  for (const size of [MEDIUM, WIDE]) {
+    await page.setViewportSize(size)
+    await page.goto(`/projects/${pid}`)
+    await openDetail(page, '开着的任务')
+    await expect(dialog).toHaveAttribute('data-detail-mode', 'pane')
+    await expect(page.locator('[data-detail-backdrop]')).toHaveCount(0)
+    await expect(dialog).toBeFocused()
+    let left = false
+    for (let i = 0; i < 40 && !left; i++) {
+      await page.keyboard.press('Tab')
+      left = await page.evaluate(() => !document.activeElement?.closest('[role="dialog"]'))
+    }
+    expect(left, `Tab leaves the panel at ${size.width}`).toBe(true)
+    // Leaving it with Tab is not dismissing it; Escape still closes it onto its row.
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: 'More', exact: true }).press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Task: 开着的任务', exact: true })).toBeFocused()
+  }
 })
 
 /**
@@ -256,7 +234,7 @@ test('the overlay trap ignores a trailing control the keyboard cannot reach', as
   const pid = await makeProject(page, '隐藏控件')
   await makeTask(page, pid, '开着的任务')
 
-  await page.setViewportSize(MEDIUM)
+  await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/projects/${pid}`)
   await openDetail(page, '开着的任务')
   const dialog = page.getByRole('dialog', { name: 'Task details' })
