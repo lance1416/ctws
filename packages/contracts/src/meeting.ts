@@ -232,6 +232,10 @@ const meetingListRow = meetingOccurrence.extend({
   part: z.enum(['coming', 'past']),
   /** The last one held, of a series whose row is a coming one. */
   lastHeld: z.object({ recurrenceId: localTime, startsAt: instant }).nullable(),
+  /** How many dates of the meeting were held with no note. */
+  unwritten: z.number().int().nonnegative(),
+  /** How many dates of it were held before the one this row shows. */
+  earlier: z.number().int().nonnegative(),
 })
 export type MeetingListRow = z.infer<typeof meetingListRow>
 
