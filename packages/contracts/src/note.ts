@@ -208,6 +208,8 @@ export const earlierResponse = z.object({
   groups: z.array(
     z.object({
       noteId,
+      /** The part of a changed series the occurrence is in. */
+      meetingId,
       recurrenceId: z.string(),
       heldAt: instant.nullable(),
       items: z.array(openItem),
