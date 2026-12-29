@@ -10,8 +10,10 @@ import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { pageOf, type PageAsked, spanOf } from '../../platform/db/page'
 import { rowsOf } from '../../platform/db/raw'
+import { groupBy } from '../../platform/values'
 import { localOf } from '../../platform/zone'
 import { toOccurrenceResponse } from './mapper'
+import { wholes } from './parts'
 import { allSeries, expand, type OccurrenceRow, type SeriesRow } from './queries'
 
 /** How far ahead a rule with no end is walked for its next occurrence. */
@@ -71,12 +73,13 @@ export async function everyMeeting(
   now: Date,
   timezone: string,
 ): Promise<MeetingListResponse> {
-  const [series, written] = await Promise.all([
+  const [series, written, wholeOf] = await Promise.all([
     allSeries(q, workspaceId),
     notesWritten(q, workspaceId),
+    wholes(q, workspaceId),
   ])
   const over = (o: OccurrenceRow) => o.endsAt.getTime() <= now.getTime()
-  const read = series.flatMap((s) => {
+  const parts = series.flatMap((s) => {
     const occurrences = wholeSeries(s, now)
     const next = occurrences.find((o) => !over(o))
     const held = occurrences.filter(over)
@@ -86,6 +89,32 @@ export async function everyMeeting(
     return [
       { series: s, shown, next, last: held.at(-1), unwritten: held.filter((o) => !written(o)) },
     ]
+  })
+
+  // A series changed from a date on is one meeting here: it shows its next, of whichever part,
+  // and was last held where any part last was.
+  const read = [
+    ...groupBy(
+      parts,
+      (p) => wholeOf(p.series.id),
+      (p) => p,
+    ).values(),
+  ].map((of) => {
+    const byStart = (a: OccurrenceRow | undefined, b: OccurrenceRow | undefined) =>
+      a!.startsAt.getTime() - b!.startsAt.getTime()
+    const next = of.flatMap((p) => p.next ?? []).sort(byStart)[0]
+    const last = of
+      .flatMap((p) => p.last ?? [])
+      .sort(byStart)
+      .at(-1)
+    const shown = next ?? last!
+    return {
+      series: of.find((p) => p.series.id === shown.meetingId)!.series,
+      shown,
+      next,
+      last,
+      unwritten: of.flatMap((p) => p.unwritten),
+    }
   })
 
   const text = asked.q

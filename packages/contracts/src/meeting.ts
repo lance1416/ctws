@@ -172,6 +172,11 @@ export const meetingSeries = z.object({
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
   attendees: z.array(z.object({ id: personId, name: z.string(), avatarId: fileId.nullable() })),
+  /**
+   * A series changed "from this one on" goes on as another: the ids of all of its parts, earliest
+   * first, this one among them. One never changed so is its only part.
+   */
+  parts: z.array(meetingId),
 })
 export type MeetingSeries = z.infer<typeof meetingSeries>
 
@@ -294,6 +299,8 @@ export const seriesOccurrencesQuery = z
     from: calendarDate.optional(),
     to: calendarDate.optional(),
     order: z.enum(['asc', 'desc']).default('asc'),
+    /** The meetings of every part of the series, not of the one named alone. */
+    parts: z.literal('all').optional(),
     ...pageQuery(SERIES_OCCURRENCE_PAGE),
   })
   .strict()
@@ -302,6 +309,8 @@ export const seriesOccurrencesQuery = z
     path: ['from'],
   })
   .refine(windowIsBounded, { message: WINDOW_REFUSED, path: ['to'] })
+
+export const cancelSeriesQuery = z.object({ parts: z.literal('all').optional() }).strict()
 
 export const seriesOccurrencesResponse = z.object({
   occurrences: z.array(meetingOccurrence),

@@ -11,6 +11,7 @@ import {
   meetingEntries,
   seriesOccurrences,
 } from './queries'
+import { partsOf } from './parts'
 import {
   cancelMeeting,
   restoreOccurrence,
@@ -51,9 +52,11 @@ export const meetingRoutes: FastifyPluginAsyncZod = async (app) => {
       return { entries: rows, page }
     }),
 
-    on(api.meetings.series, async (req) =>
-      toSeriesResponse(await getMeeting(app.db, currentUser(req).workspaceId, req.params.id)),
-    ),
+    on(api.meetings.series, async (req) => {
+      const { workspaceId } = currentUser(req)
+      const series = await getMeeting(app.db, workspaceId, req.params.id)
+      return toSeriesResponse(series, await partsOf(app.db, workspaceId, req.params.id))
+    }),
 
     on(api.meetings.occurrences, async (req) => {
       const user = currentUser(req)
@@ -64,6 +67,7 @@ export const meetingRoutes: FastifyPluginAsyncZod = async (app) => {
         windowFrom(req.query, user.timezone),
         req.query.order,
         req.query,
+        req.query.parts === 'all',
       )
       return { occurrences: rows.map(toOccurrenceResponse), page }
     }),
@@ -79,9 +83,13 @@ export const meetingRoutes: FastifyPluginAsyncZod = async (app) => {
       toOccurrenceResponse(await createMeeting(app.db, actorOf(req), req.body)),
     ),
 
-    on(api.meetings.update, async (req) =>
-      toSeriesResponse(await updateSeries(app.db, actorOf(req), req.params.id, req.body)),
-    ),
+    on(api.meetings.update, async (req) => {
+      const series = await updateSeries(app.db, actorOf(req), req.params.id, req.body)
+      return toSeriesResponse(
+        series,
+        await partsOf(app.db, currentUser(req).workspaceId, req.params.id),
+      )
+    }),
 
     on(api.meetings.updateOccurrence, async (req) => {
       const { id, recurrenceId } = req.params
@@ -95,7 +103,8 @@ export const meetingRoutes: FastifyPluginAsyncZod = async (app) => {
     ),
 
     on(api.meetings.cancel, async (req) => {
-      await cancelMeeting(app.db, actorOf(req), req.params.id, 'all')
+      const whole = req.query.parts === 'all'
+      await cancelMeeting(app.db, actorOf(req), req.params.id, 'all', undefined, whole)
     }),
 
     on(api.meetings.cancelOccurrence, async (req) => {

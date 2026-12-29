@@ -56,6 +56,8 @@ export async function addRelation(
   tx: Tx,
   ctx: Actor,
   { from, to, note }: { from: Endpoint; to: Endpoint; note?: string | null | undefined },
+  /** Every id of each end, where one thing is several rows. */
+  same: { from: string[]; to: string[] } = { from: [from.id], to: [to.id] },
 ): Promise<{ relation: Relation; created: boolean }> {
   // The pair may already be related from the other end: a relation has no direction.
   const [either] = await tx
@@ -68,15 +70,15 @@ export async function addRelation(
         or(
           and(
             eq(relations.fromType, from.type),
-            eq(relations.fromId, from.id),
+            inArray(relations.fromId, same.from),
             eq(relations.toType, to.type),
-            eq(relations.toId, to.id),
+            inArray(relations.toId, same.to),
           ),
           and(
             eq(relations.fromType, to.type),
-            eq(relations.fromId, to.id),
+            inArray(relations.fromId, same.to),
             eq(relations.toType, from.type),
-            eq(relations.toId, from.id),
+            inArray(relations.toId, same.from),
           ),
         ),
       ),
@@ -115,7 +117,7 @@ export async function addRelation(
     )
   return there
     ? { relation: await noted(tx, there, note), created: false }
-    : addRelation(tx, ctx, { from, to, note })
+    : addRelation(tx, ctx, { from, to, note }, same)
 }
 
 const noted = async (tx: Tx, there: Relation, note: string | null | undefined) =>
@@ -152,12 +154,63 @@ export async function noteRelation(
   return writeNote(tx, id, note)
 }
 
-/** Removes a relation made by hand. One a mention made goes when the mention does. */
-export async function removeRelation(tx: Tx, ctx: Actor, id: RelationId): Promise<void> {
+/**
+ * Removes a relation made by hand, and any other that relates the same two things by another of
+ * their rows. One a mention made goes when the mention does.
+ */
+export async function removeRelation(
+  tx: Tx,
+  ctx: Actor,
+  id: RelationId,
+  idsOf: (end: Endpoint) => Promise<string[]> = async (end) => [end.id],
+): Promise<void> {
   const row = await getRelation(tx, ctx.workspaceId, id)
   if (row.origin !== 'manual') throw new MentionIsReadOnly()
-  await tx.delete(relations).where(eq(relations.id, id))
+  const from = { type: row.fromType, id: row.fromId }
+  const to = { type: row.toType, id: row.toId }
+  const [froms, tos] = [await idsOf(from), await idsOf(to)]
+  const joins = (a: Endpoint, as: string[], b: Endpoint, bs: string[]) =>
+    and(
+      eq(relations.fromType, a.type),
+      inArray(relations.fromId, as),
+      eq(relations.toType, b.type),
+      inArray(relations.toId, bs),
+    )
+  await tx
+    .delete(relations)
+    .where(
+      within(
+        scoped(relations, ctx.workspaceId),
+        eq(relations.origin, 'manual'),
+        or(joins(from, froms, to, tos), joins(to, tos, from, froms)),
+      ),
+    )
   await logBoth(tx, ctx, 'relation_removed', row)
+}
+
+/**
+ * Moves what is related by hand to `gone`, a row of a thing about to be deleted, onto `kept`,
+ * another of its rows. What a text mentions goes with the text.
+ */
+export async function moveByHand(
+  tx: Tx,
+  ctx: Actor,
+  gone: Endpoint,
+  kept: Endpoint,
+): Promise<void> {
+  await tx
+    .delete(relations)
+    .where(
+      within(
+        scoped(relations, ctx.workspaceId),
+        eq(relations.origin, 'mention'),
+        or(
+          and(eq(relations.fromType, gone.type), eq(relations.fromId, gone.id)),
+          and(eq(relations.toType, gone.type), eq(relations.toId, gone.id)),
+        ),
+      ),
+    )
+  await foldRelations(tx, ctx, gone, kept)
 }
 
 /**
