@@ -15,5 +15,6 @@ export {
   useShowInInspector,
 } from './narrow'
 export { useCloseInspector } from './close'
+export { useInspectFromLink } from './fromLink'
 export { ListHead } from './ListHead'
 export { useNarrowKindBlocks } from './kindBlocks'

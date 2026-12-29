@@ -270,6 +270,17 @@ test('an overdue row is finished with its mark, and only overdue rows have the d
 
 // ----------------------------------------------------------------------------- destructive guards
 
+test('deleting a project with one task in it says that one goes', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Boat')
+  await makeTask(page, pid, 'Paint it')
+  await page.goto(`/projects/${pid}/edit`)
+  await page.getByRole('button', { name: /^Delete / }).click()
+  await expect(page.getByRole('alertdialog', { name: 'Delete Boat' })).toContainText(
+    'Its 1 task goes.',
+  )
+})
+
 test('deleting a project asks first, names what is lost, and cancel deletes nothing', async ({
   page,
 }) => {

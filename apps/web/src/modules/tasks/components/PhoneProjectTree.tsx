@@ -23,6 +23,7 @@ import { EditStages } from './board/EditStages'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
 import { RULE } from './TaskRow'
+import { useLinkedTaskInSheet } from './tree/useTreeParams'
 import { useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 
 /** Each level in, as far as the fourth; deeper rows say so with "…" before the name. */
@@ -44,6 +45,7 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
   const tasks = useQuery(projectTasksQuery(projectId))
   const all = tasks.data?.tasks ?? []
   const shown = useTreeVisibility(projectId, all)
+  useLinkedTaskInSheet()
   const actions = useTaskActions()
   const inspect = useShowInInspector()
   const timeZone = useTimeZone()
