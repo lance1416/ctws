@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
+import { focusPageName } from './pageName'
 import { isFocusFree } from '../../platform/ui/focusFree'
 
 /** How long a new page may still be drawn, a stand-in's name giving way to its own. */
@@ -18,13 +19,7 @@ export function useFocusOnArrival(): void {
     was.current = pathname
     const land = () => {
       if (!isFocusFree(null) || document.activeElement?.matches('main h1')) return
-      // Of a page's two names, a phone's and a desk's, the one drawn.
-      const name = [...document.querySelectorAll<HTMLElement>('main h1')].find(
-        (h) => h.getClientRects().length > 0,
-      )
-      if (!name) return
-      if (!name.hasAttribute('tabindex')) name.tabIndex = -1
-      name.focus({ preventScroll: true })
+      focusPageName()
     }
     land()
     const drawn = new MutationObserver(land)
