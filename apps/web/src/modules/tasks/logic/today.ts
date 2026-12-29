@@ -11,12 +11,13 @@ export function todaySegments(rows: readonly TodayTaskResponse[]) {
 
 /**
  * Ready to start, one list wherever it is shown: the leaves that could be started, less those Today
- * already lists as planned or overdue, so the workbench and Today say one number.
+ * already lists as planned or overdue, and any that has a day, so the workbench and Today say one
+ * number.
  */
-export function offeredReady<T extends { id: string }>(
+export function offeredReady<T extends { id: string; scheduledOn: string | null }>(
   ready: readonly T[],
   today: readonly { id: string }[],
 ): T[] {
   const listed = new Set(today.map((t) => t.id))
-  return ready.filter((t) => !listed.has(t.id))
+  return ready.filter((t) => t.scheduledOn === null && !listed.has(t.id))
 }

@@ -1,13 +1,17 @@
-import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
+import type { ReadyTaskResponse, TaskId, TodayTaskResponse } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { useRef } from 'react'
 import { nextMonday } from '../../../../platform/time/dates'
 import { useSaveGate } from '../../../../platform/http/online'
 import { BUTTON, GATED } from '../../../../platform/ui/buttonStyles'
 import { ExpandIcon } from '../../../../platform/ui/icons'
+import { focusAfter } from '../../../../platform/ui/focusAfter'
 import { MenuContent } from '../../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../../platform/ui/menuSurface'
 import { DayPickButton } from '../../../../shell/dates'
+import { RowAction } from '../../components/RowAction'
+import { useTaskActions } from '../../hooks/useTaskActions'
 
 /** The days an overdue task is planned for in one press: today, tomorrow, next Monday. */
 const planDays = (day: string) => [
@@ -22,14 +26,18 @@ export function PlanButtons({
   day,
   onMove,
   late = true,
+  verb = 'Plan',
 }: {
   task: Pick<TodayTaskResponse, 'id' | 'title'>
   day: string
   onMove: (id: TaskId, to: string) => void
   /** Late, it can be planned for today too; what today did not touch goes on from tomorrow. */
   late?: boolean
+  /** What a screen reader hears: a plan given, or one that has a day moved. */
+  verb?: 'Plan' | 'Move'
 }) {
   const save = useSaveGate()
+  const toDay = verb === 'Move' ? 'to' : 'for'
   return (
     // The picker's inset given back: its icon ends where the row's other last things end.
     <span className="-mr-1.5 inline-flex items-center gap-1">
@@ -41,17 +49,52 @@ export function PlanButtons({
             type="button"
             onClick={save.gate(() => onMove(task.id, d.to))}
             {...save.props}
-            aria-label={`Plan “${task.title}” for ${d.label === 'Mon' ? 'next Monday' : d.label.toLocaleLowerCase()}`}
+            aria-label={`${verb} “${task.title}” ${toDay} ${d.label === 'Mon' ? 'next Monday' : d.label.toLocaleLowerCase()}`}
             className={`inline-flex h-6.5 items-center rounded-control border border-line bg-panel px-2 text-meta font-medium text-ink hover:bg-hover max-lg:tap ${GATED}`}
           >
             {d.label}
           </button>
         ))}
       <DayPickButton
-        label={`Plan “${task.title}” for another day`}
+        label={`${verb} “${task.title}” ${toDay} another day`}
         today={day}
         onPick={(to) => onMove(task.id, to)}
       />
+    </span>
+  )
+}
+
+/** A row of Ready to start: planned for today, or started. */
+export function ReadyActions({
+  task,
+  day,
+  done,
+}: {
+  task: Pick<ReadyTaskResponse, 'id' | 'title'>
+  day: string
+  /** On the task's own page, where there is no next row: what follows once it is saved. */
+  done?: (() => void) | undefined
+}) {
+  const actions = useTaskActions()
+  const at = useRef<HTMLSpanElement>(null)
+  return (
+    <span ref={at} className="inline-flex items-center gap-1.5">
+      <RowAction
+        data-plan-today=""
+        label={`Plan “${task.title}” for today`}
+        onPress={() => {
+          const next = done ?? focusAfter(at.current!.closest('li'), '[data-plan-today]')
+          actions.patch(task.id, { scheduledOn: day }, next)
+        }}
+      >
+        Plan
+      </RowAction>
+      <RowAction
+        label={`Start “${task.title}”`}
+        onPress={() => actions.setStatus(task.id, 'in_progress', done)}
+      >
+        Start
+      </RowAction>
     </span>
   )
 }

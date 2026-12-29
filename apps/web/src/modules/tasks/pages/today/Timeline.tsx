@@ -157,12 +157,13 @@ export function Timeline({
             <span className="sr-only">Now, {clock(nowMinutes)}</span>
           </div>
         )}
-        {line.ticks.map((t, i) => (
+        {line.ticks.map((t) => (
           <span
             key={t.hour}
+            data-hour
             aria-hidden="true"
             className={`absolute top-12 font-mono text-meta text-muted ${
-              i === 0 ? '' : i === line.ticks.length - 1 ? '-translate-x-full' : '-translate-x-1/2'
+              t.at === 0 ? '' : t.at === 1 ? '-translate-x-full' : '-translate-x-1/2'
             }`}
             style={{ left: pct(t.at) }}
           >
@@ -171,6 +172,7 @@ export function Timeline({
         ))}
         {line.now !== null && (
           <span
+            data-now-time
             aria-hidden="true"
             className="absolute top-12 -translate-x-1/2 bg-panel px-1 font-mono text-meta font-medium text-ink"
             style={{ left: pct(line.now) }}

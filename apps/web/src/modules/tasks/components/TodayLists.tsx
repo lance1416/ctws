@@ -3,6 +3,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useEffect, type ComponentType, type ReactNode } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
+import { focusBlock } from '../../../platform/ui/focusAfter'
 import { FlagIcon, InProgressIcon, PLACE_ICON, ToDoIcon } from '../../../platform/ui/icons'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import type { InspectorList } from '../../../shell/contract'
@@ -13,9 +14,8 @@ import { readyQuery, todayQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, DueChip } from '../pages/today/TaskLine'
-import { MoveAllMenu, PlanButtons } from '../pages/today/planParts'
+import { MoveAllMenu, PlanButtons, ReadyActions } from '../pages/today/planParts'
 import { ProgressSquare } from './ProgressSquare'
-import { RowAction } from './RowAction'
 
 /** A Today block's "All N", a row at its foot. */
 export const ALL_ROW =
@@ -63,8 +63,11 @@ function TaskList({
   const failed = read.filter(isUnread)
   const empty = read.every((r) => r.data !== undefined) && tasks.length === 0
   useEffect(() => {
-    if (empty) close()
-  }, [empty, close])
+    if (!empty) return
+    close()
+    // What opened it may have gone with its last row.
+    focusBlock(title, 'Planned for today')
+  }, [empty, close, title])
   const among = tasks.map((t) => ({ type: 'task' as const, id: t.id }))
   return (
     <>
@@ -152,7 +155,7 @@ function OverdueList() {
         <MoveAllMenu
           overdue={overdue}
           day={day}
-          onMoveAll={(ids, to) => actions.planAll(ids, to, day)}
+          onMoveAll={(ids, to) => void actions.planAll(ids, to, day)}
         />
       }
       marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} />}
@@ -173,7 +176,7 @@ function ReadyList() {
       tasks={offeredReady(ready.data ?? [], listed)}
       read={[ready]}
       marker={() => <span />}
-      action={(t, done) => <StartAct task={t} done={done} />}
+      action={(t, done) => <ReadyActions task={t} day={day} done={done} />}
     />
   )
 }
@@ -210,20 +213,6 @@ function PlanAct({
         day={day}
         onMove={(id, to) => actions.patch(id, { scheduledOn: to }, done)}
       />
-    </>
-  )
-}
-
-function StartAct({ task, done }: { task: Listed; done?: (() => void) | undefined }) {
-  const actions = useTaskActions()
-  return (
-    <>
-      <RowAction
-        label={`Start “${task.title}”`}
-        onPress={() => actions.setStatus(task.id, 'in_progress', done)}
-      >
-        Start
-      </RowAction>
     </>
   )
 }

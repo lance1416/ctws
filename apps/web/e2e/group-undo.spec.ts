@@ -95,6 +95,8 @@ test('Mark done on several is undone at once, each back to what it was', async (
     Promise.all(['a', 'b', 'c'].map(async (t) => (await serverTask(page, pid, t)).status))
   await openTree(page, pid)
   await pick(page, 'a', 'b', 'c')
+  // The rows are picked, not their words.
+  expect(await page.evaluate(() => String(getSelection()))).toBe('')
   await page.getByRole('button', { name: 'Mark done' }).click()
   await expect.poll(statuses).toEqual(['done', 'done', 'done'])
   await expect(foot(page)).toContainText('3 tasks done')
@@ -116,10 +118,31 @@ test('Move all to… on Today is undone at once', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
   await expect.poll(plans).toEqual(titles.map(() => dayOffset(1)))
   await expect(foot(page)).toContainText('7 tasks planned for tomorrow')
+  // Not on a row, which would look picked: Overdue is gone, so the block above has it.
+  await expect(page.getByRole('heading', { name: 'Planned for today' })).toBeFocused()
   await undo(page)
   await expect.poll(plans).toEqual(titles.map((_, i) => dayOffset(-1 - i)))
   await expect(overdue).toBeVisible()
 })
+
+for (const width of [1440, 390])
+  test(`Move all to… in the full list leaves the focus on a block’s name, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'P')
+    for (let i = 0; i < 6; i++) await makeTask(page, pid, `late ${i}`, { dueAt: LATE })
+    await makeTask(page, pid, 'planned', { scheduledOn: dayOffset(0) })
+    await page.goto('/today')
+    await page.getByRole('button', { name: /^All 6/ }).click()
+    const list = page.getByRole('complementary', { name: 'Inspector' })
+    await list.getByRole('button', { name: /^Move all to/ }).click()
+    await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
+    await expect(foot(page)).toContainText('6 tasks planned for tomorrow')
+    await expect(list).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: /^Planned for today/ })).toBeFocused()
+  })
 
 test('Move all to… that fails part way goes on from there with Retry', async ({ page }) => {
   await registerFreshUser(page)
@@ -138,13 +161,124 @@ test('Move all to… that fails part way goes on from there with Retry', async (
   const overdue = page.getByRole('region', { name: 'Overdue', exact: true })
   await overdue.getByRole('button', { name: /^Move all to/ }).click()
   await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
-  await expect(foot(page)).toContainText('Couldn’t save')
+  await expect(foot(page)).toContainText('4 of 6 tasks couldn’t be saved')
+  // What was saved stays, and what was not is late as before.
+  await expect(overdue.locator('[data-today-row]')).toHaveCount(4)
+  await expect(overdue.getByRole('heading', { name: 'Overdue' })).toBeFocused()
   expect((await plans()).filter((d) => d === dayOffset(1))).toHaveLength(2)
   await page.unroute('**/api/v1/tasks/*')
   await foot(page).getByRole('button', { name: 'Retry' }).click()
   await expect.poll(plans).toEqual(titles.map(() => dayOffset(1)))
+  await expect(foot(page)).toContainText('6 tasks planned for tomorrow')
   await undo(page)
   await expect.poll(plans).toEqual(titles.map(() => dayOffset(-1)))
+  await expect(foot(page)).toHaveCount(0)
+})
+
+test('Undo of several leaves what was changed since, and says how many', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const ids: string[] = []
+  for (const t of ['a', 'b', 'c', 'gone']) ids.push(await makeTask(page, pid, t))
+  const statuses = () =>
+    Promise.all(['a', 'b', 'c'].map(async (t) => (await serverTask(page, pid, t)).status))
+  await openTree(page, pid)
+  await pick(page, 'a', 'b', 'c', 'gone')
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect(foot(page)).toContainText('4 tasks done')
+  await foot(page).hover()
+  // On another device meanwhile; a new title is not a change of what the group gave.
+  const patch = (id: string, data: object) =>
+    page.request.patch(`/api/v1/tasks/${id}`, { headers: WEB, data })
+  await patch(ids[0]!, { title: 'a' })
+  await patch(ids[1]!, { status: 'cancelled' })
+  await page.request.delete(`/api/v1/tasks/${ids[3]}`, { headers: WEB })
+  await undo(page)
+  await expect(foot(page)).toContainText('2 put back, 2 changed since')
+  await expect(foot(page).getByRole('button', { name: /Undo|Retry/ })).toHaveCount(0)
+  expect(await statuses()).toEqual(['todo', 'cancelled', 'todo'])
+})
+
+test('an Undo of several that fails part way goes on with Retry', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const titles = ['a', 'b', 'c']
+  for (const t of titles) await makeTask(page, pid, t)
+  const statuses = () =>
+    Promise.all(titles.map(async (t) => (await serverTask(page, pid, t)).status))
+  await openTree(page, pid)
+  await pick(page, ...titles)
+  await page.getByRole('button', { name: 'Mark done' }).click()
+  await expect(foot(page)).toContainText('3 tasks done')
+  let sent = 0
+  await page.route('**/api/v1/tasks/*', (r) =>
+    r.request().method() === 'PATCH' && ++sent > 1
+      ? r.fulfill({ status: 503, body: '' })
+      : r.continue(),
+  )
+  await undo(page)
+  await expect(foot(page)).toContainText('2 of 3 tasks couldn’t be saved')
+  await page.unroute('**/api/v1/tasks/*')
+  await foot(page).getByRole('button', { name: 'Retry' }).click()
+  await expect.poll(statuses).toEqual(['todo', 'todo', 'todo'])
+  await expect(foot(page)).toHaveCount(0)
+})
+
+test('what a group action said goes with the next one, and Esc clears the selection', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const big = await makeTask(page, pid, 'big')
+  await makeTask(page, pid, 'part', {}, big)
+  await makeTask(page, pid, 'other')
+  await openTree(page, pid)
+  const said = page.getByRole('alert')
+  const bar = page.locator('[data-selection-bar]')
+  const refused = async () => {
+    await page.getByRole('button', { name: 'Mark done' }).click()
+    await expect(said).toHaveText('A task with subtasks takes its status from them')
+  }
+  await pick(page, 'big')
+  await refused()
+  await bar.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(said).toHaveCount(0)
+
+  await pick(page, 'big')
+  await refused()
+  await pick(page, 'other')
+  await expect(said).toHaveCount(0)
+  await refused()
+
+  // A menu closes first, and a key typed in a field is the field's.
+  await bar.getByRole('button', { name: 'Move to project' }).click()
+  await page.keyboard.press('Escape')
+  await expect(bar).toContainText('selected')
+  await page.locator('h1').click()
+  await page.keyboard.press('Escape')
+  await expect(bar).toHaveCount(0)
+  await expect(said).toHaveCount(0)
+})
+
+test('with a task open beside the list, the first Esc closes it, the next clears', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  await makeTask(page, pid, 'one')
+  await makeTask(page, pid, 'two')
+  await openTree(page, pid)
+  const bar = page.locator('[data-selection-bar]')
+  await page.locator('[data-task-tree] [data-row-title]').filter({ hasText: /^one$/ }).click()
+  const open = /[?&](task|inspect)=/
+  await expect(page).toHaveURL(open)
+  await pick(page, 'two')
+  await expect(bar).toContainText('1 selected')
+  await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(open)
+  await expect(bar).toContainText('1 selected')
+  await page.keyboard.press('Escape')
+  await expect(bar).toHaveCount(0)
 })
 
 test('Move to… puts back the stages of what is under the task', async ({ page }) => {

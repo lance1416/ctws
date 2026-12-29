@@ -35,8 +35,7 @@ export function applyMove(old: TaskResponse[], id: TaskId, body: TaskPosition): 
 /**
  * Where a task stands now, as a move would name it: under its parent, before the sibling after
  * it, or after the one before it when it is last. A move to here puts it back. Of several moved
- * together (`others`), the last in the tree is put back first: the one after is there again then,
- * the one before is not yet.
+ * together, those not back yet (`others`) are not there to stand beside.
  */
 export function placeOf(
   tasks: readonly TaskResponse[],
@@ -49,7 +48,7 @@ export function placeOf(
   const siblings = tasks.filter((t) => t.parentId === task.parentId).sort(byRank)
   const at = siblings.findIndex((t) => t.id === id)
   const place: TaskPosition = { projectId, parentId: task.parentId }
-  const next = siblings[at + 1]
+  const next = siblings.slice(at + 1).find((t) => !others.has(t.id))
   const previous = siblings.slice(0, at).findLast((t) => !others.has(t.id))
   if (next) place.beforeId = next.id
   else if (previous) place.afterId = previous.id

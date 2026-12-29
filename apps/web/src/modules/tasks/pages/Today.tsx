@@ -18,6 +18,7 @@ import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TaskDetail } from '../components/TaskDetail'
 import { useTaskParam } from '../components/tree/useTreeParams'
 import { carriedFrom } from '../logic/todayMarks'
+import { isFinished } from '../logic/status'
 import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLine'
 import { Timeline } from './today/Timeline'
@@ -58,7 +59,7 @@ function DeskToday() {
   const { openId, setOpenId } = useTaskParam()
   const rows = today.data ?? []
 
-  const { titles, pane, setStatus, patch, planAll, onRowKeyDown, shown } = useTodayRows({
+  const { titles, pane, setStatus, patch, replan, planAll, onRowKeyDown, shown } = useTodayRows({
     day,
     rows,
     settled: today.isSuccess,
@@ -198,6 +199,7 @@ function DeskToday() {
                 day={day}
                 line={line}
                 onPlan={(id) => patch(id, { scheduledOn: day })}
+                onMove={replan}
               />
 
               {overdue.length > 0 && (
@@ -246,6 +248,15 @@ function DeskToday() {
 type Line = (t: TodayTaskResponse, action: React.ReactNode) => React.ReactNode
 
 /**
+ * A planned row's other days, over what it says of its plan: under the pointer, with the keyboard
+ * in the row, or with its calendar open. Without a pointer to hover, its words stay.
+ */
+const DAYS =
+  'relative pointer-events-none opacity-0 group-hover/line:pointer-events-auto group-hover/line:opacity-100 group-has-focus-visible/line:pointer-events-auto group-has-focus-visible/line:opacity-100 has-aria-expanded:pointer-events-auto has-aria-expanded:opacity-100'
+const UNDER_DAYS =
+  'group-hover/line:opacity-0 group-has-focus-visible/line:opacity-0 group-has-aria-expanded/line:opacity-0'
+
+/**
  * Planned for today: planned for today with no time of its own, and plans carried over from a day
  * already gone, said on the right. With nothing planned, the tasks ready to start, each with Plan.
  */
@@ -255,6 +266,7 @@ function PlannedBlock({
   day,
   line,
   onPlan,
+  onMove,
 }: {
   planned: TodayTaskResponse[]
   /** Everything on Today's lists, which is not offered again. */
@@ -262,6 +274,7 @@ function PlannedBlock({
   day: string
   line: Line
   onPlan: (id: TaskId) => void
+  onMove: (id: TaskId, to: string) => void
 }) {
   // Turned on as the last plan leaves, it takes the list Ready to start holds rather than read it
   // again: a read now, with that write still on the way, would bring the finished task back.
@@ -299,20 +312,28 @@ function PlannedBlock({
   return (
     <Block badge={badge} title="Planned for today" count={planned.length}>
       <ul className="p-1.5">
-        {planned.map((t) =>
-          line(
+        {planned.map((t) => {
+          const moves = !isFinished(t.status)
+          return line(
             t,
-            t.scheduledOn !== null && t.scheduledOn < day ? (
-              <span
-                data-date-hint="carried"
-                className="inline-flex items-center gap-1 text-meta whitespace-nowrap text-muted italic"
-              >
-                <CarriedIcon size={12} aria-hidden="true" />
-                {carriedFrom(t.scheduledOn, day)}
-              </span>
-            ) : null,
-          ),
-        )}
+            <span className="grid items-center justify-items-end *:col-start-1 *:row-start-1">
+              {t.scheduledOn !== null && t.scheduledOn < day && (
+                <span
+                  data-date-hint="carried"
+                  className={`inline-flex items-center gap-1 text-meta whitespace-nowrap text-muted italic ${moves ? UNDER_DAYS : ''}`}
+                >
+                  <CarriedIcon size={12} aria-hidden="true" />
+                  {carriedFrom(t.scheduledOn, day)}
+                </span>
+              )}
+              {moves && (
+                <span className={DAYS}>
+                  <PlanButtons task={t} day={day} onMove={onMove} late={false} verb="Move" />
+                </span>
+              )}
+            </span>,
+          )
+        })}
       </ul>
     </Block>
   )

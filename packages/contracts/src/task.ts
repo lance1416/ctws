@@ -386,8 +386,8 @@ export type TodayTaskResponse = z.infer<typeof todayTaskResponse>
 export const todayResponse = z.object({ tasks: z.array(todayTaskResponse) })
 
 /**
- * A leaf that could be started now: to do, waiting for nothing unfinished, in an unarchived
- * project. What Today and the Workbench recommend as the next move.
+ * A leaf that could be started now: to do, waiting for nothing unfinished and not planned for a
+ * later day, in an unarchived project. What Today and the Workbench recommend as the next move.
  */
 const readyTaskResponse = taskResponse.extend({
   projectName: z.string(),

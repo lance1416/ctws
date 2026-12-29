@@ -26,7 +26,10 @@ export function PhoneSection({
 }) {
   return (
     <section aria-label={label ?? title} className="flex flex-col gap-1.5">
-      <h2 className={`flex items-center gap-1.5 px-1 text-ui font-medium ${tone}`}>
+      <h2
+        tabIndex={-1}
+        className={`focus:outline-none flex items-center gap-1.5 px-1 text-ui font-medium ${tone}`}
+      >
         <span aria-hidden="true" className="flex">
           {icon}
         </span>

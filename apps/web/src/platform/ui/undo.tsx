@@ -28,9 +28,11 @@ type Say = {
   offer: (done: Undoable) => void
   /**
    * The write failed and the page is as it was. A refusal says why and is final; anything else
-   * offers to try again.
+   * offers to try again, in `said` when it was more than one write.
    */
-  failed: (retry: () => void, refused?: string | null) => void
+  failed: (retry: () => void, refused?: string | null, said?: string) => void
+  /** What came of it, with nothing to do about it. */
+  note: (said: string) => void
   /** What happened out of sight, and one thing to do about it. */
   tell: (said: string, action: { label: string; onPress: () => void }) => void
   /** Something still not saved, said for as long as it is by whose it is; null once there is nothing. */
@@ -57,7 +59,15 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   type Shown =
     | { kind: 'told'; said: string; action: { label: string; onPress: () => void }; n: number }
     | (Undoable & { kind: 'done'; n: number })
-    | { kind: 'failed'; retry: () => void; refused: string | null; offline?: boolean; n: number }
+    | { kind: 'noted'; said: string; n: number }
+    | {
+        kind: 'failed'
+        retry: () => void
+        refused: string | null
+        said?: string | undefined
+        offline?: boolean
+        n: number
+      }
   const [shown, setShown] = useState<Shown | null>(null)
   /** In the order they came: the first stands lowest. */
   const [standing, setStanding] = useState<ReadonlyMap<string, Standing>>(new Map())
@@ -68,9 +78,9 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   // Each line its own, so a second "Done" starts its own few seconds.
   const count = useRef(0)
   const say = useMemo<Say & { takeBack: () => void }>(() => {
-    const failed = (retry: () => void, refused?: string | null) => {
+    const failed: Say['failed'] = (retry, refused, said) => {
       pending.current = null
-      setShown({ kind: 'failed', retry, refused: refused ?? null, n: ++count.current })
+      setShown({ kind: 'failed', retry, refused: refused ?? null, said, n: ++count.current })
     }
     const takeBack = () => {
       const last = pending.current
@@ -103,7 +113,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       })
       if (!next) setReadOut((was) => new Set([...was].filter((w) => w !== whose)))
     }
-    return { offer, failed, tell, stand, takeBack }
+    const note = (said: string) => {
+      pending.current = null
+      setShown({ kind: 'noted', said, n: ++count.current })
+    }
+    return { offer, failed, note, tell, stand, takeBack }
   }, [])
   const { takeBack } = say
 
@@ -145,6 +159,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
           {shown.said}
         </Toast>
       )}
+      {shown?.kind === 'noted' && (
+        <Toast key={shown.n} onGone={gone}>
+          {shown.said}
+        </Toast>
+      )}
       {shown?.kind === 'done' && (
         <Toast
           key={shown.n}
@@ -175,7 +194,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
               },
             }}
           >
-            {shown.offline ? OFFLINE_WHY : COULD_NOT_SAVE}
+            {shown.offline ? OFFLINE_WHY : (shown.said ?? COULD_NOT_SAVE)}
           </Toast>
         ))}
       {/* A line of the moment is read first; this one is there again after it. */}
@@ -225,6 +244,7 @@ export function useUndo(): Say {
     useContext(UndoContext) ?? {
       offer: () => {},
       failed: () => {},
+      note: () => {},
       tell: () => {},
       stand: () => {},
     }

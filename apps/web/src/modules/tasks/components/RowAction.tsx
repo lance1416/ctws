@@ -10,15 +10,17 @@ export function RowAction({
   onPress,
   className = '',
   children,
+  ...rest
 }: {
   label: string
   onPress: () => void
   className?: string
   children: ReactNode
-}) {
+} & Record<`data-${string}`, string>) {
   const save = useSaveGate()
   return (
     <button
+      {...rest}
       type="button"
       onClick={save.gate(onPress)}
       {...save.props}
