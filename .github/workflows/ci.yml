@@ -56,8 +56,14 @@ jobs:
                      and .services.storage.environment.GARAGE_DEFAULT_BUCKET == "ctws"
                      and .services.api.environment.S3_ENDPOINT == "http://storage:3900"'
 
+  # Four runners, each with its own server and a quarter of the specs: all of them on one took
+  # 45 minutes. One failure does not stop the other parts, so a run names every failure.
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -91,13 +97,13 @@ jobs:
       # :3000 has Garage behind it and :3001 has no storage at all; the suite relies on both.
       - run: curl --fail --retry 10 --retry-delay 2 --retry-connrefused http://localhost:3000/api/v1/health | jq -e '.storage == "ready"'
       - run: curl --fail --retry 10 --retry-delay 2 --retry-connrefused http://localhost:3001/api/v1/health | jq -e '.storage == "off"'
-      - run: pnpm --filter @ctws/web e2e
+      - run: pnpm --filter @ctws/web e2e --shard=${{ matrix.part }}/4
       - if: failure()
         run: docker compose --profile pinned logs api api-pinned storage
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-artifacts
+          name: playwright-artifacts-${{ matrix.part }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/
