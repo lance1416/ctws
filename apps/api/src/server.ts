@@ -33,3 +33,18 @@ await runRedesignMigration(unhurried, {
 await closeDb(unhurried)
 
 await app.listen({ port: env.port, host: '0.0.0.0' })
+
+// Told to stop, finish what is in hand and close. Docker kills after ten seconds, and a request
+// that will not end must not hold it that long.
+const stop = () => {
+  setTimeout(() => process.exit(1), 8_000).unref()
+  void app
+    .close()
+    .then(() => closeDb(db))
+    .then(
+      () => process.exit(0),
+      () => process.exit(1),
+    )
+}
+process.once('SIGTERM', stop)
+process.once('SIGINT', stop)
