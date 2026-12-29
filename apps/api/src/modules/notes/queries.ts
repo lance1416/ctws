@@ -18,11 +18,11 @@ import {
   spanOf,
 } from '../../platform/db/page'
 import { rowsOf } from '../../platform/db/raw'
-import { LIKE_ESCAPE, likePattern, writtenMatches } from '../../platform/db/sql'
+import { writtenMatches } from '../../platform/db/sql'
 import { scoped, within } from '../../platform/db/scope'
 import { afterCursor, type TimelineSpan } from '../../shell/events'
 import { listFolders } from './folders'
-import { dayNamed } from './linkable'
+import { dayNamed, meetingNamed } from './linkable'
 import { type Note, type NoteFolder, notes } from './tables'
 
 export async function getNote(q: Queryable, workspaceId: WorkspaceId, id: NoteId): Promise<Note> {
@@ -98,11 +98,7 @@ const matching = (text: string, workspaceId: WorkspaceId) =>
   or(
     writtenMatches(['notes.title', 'notes.body'], text),
     dayNamed(text),
-    sql`(${notes.title} is null and ${notes.anchorType} = 'meeting' and exists (
-      select 1 from meetings m
-      where m.id = ${notes.anchorId} and m.workspace_id = ${workspaceId} and m.deleted_at is null
-        and concat_ws(', ', m.title, to_char(left(${notes.occurrenceId}, 10)::date, 'Mon FMDD, YYYY'))
-          ilike ${likePattern(text)} escape ${LIKE_ESCAPE}))`,
+    meetingNamed(text, workspaceId),
   )
 
 /** Newest edited first, or by title; every note, or those the filters leave. */

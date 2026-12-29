@@ -1,4 +1,4 @@
-import { idFrom, noteId } from '@ctws/contracts'
+import { idFrom, noteId, type WorkspaceId } from '@ctws/contracts'
 import { dayNoteTitle } from '@ctws/core'
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
@@ -82,6 +82,24 @@ export const dayNamed = (text: string): SQL =>
   dayAsked(text) ??
   sql`(${notes.day} is not null and ${dayWords} ilike ${likePattern(text)} escape ${LIKE_ESCAPE})`
 
+/**
+ * The day of the occurrence a note is on, as "Oct 5, 2026". Read from its digits, not as a date: a
+ * day that does not exist would fail the whole search.
+ */
+const occurrenceDay = sql`concat(
+  (array[${sql.join(
+    MONTHS.map((m) => sql`${m}`),
+    sql`, `,
+  )}]::text[])[substr(${notes.occurrenceId}, 6, 2)::int],
+  ' ', substr(${notes.occurrenceId}, 9, 2)::int, ', ', left(${notes.occurrenceId}, 4))`
+
+/** Whether an untitled note is called by `text` for its meeting: "Atlas weekly, Oct 5, 2026". */
+export const meetingNamed = (text: string, workspaceId: WorkspaceId): SQL =>
+  sql`(${notes.title} is null and ${notes.anchorType} = 'meeting' and exists (
+    select 1 from meetings m
+    where m.id = ${notes.anchorId} and m.workspace_id = ${workspaceId} and m.deleted_at is null
+      and concat_ws(', ', m.title, ${occurrenceDay}) ilike ${likePattern(text)} escape ${LIKE_ESCAPE}))`
+
 export const noteLinkable: Linkable = {
   type: 'note',
   count: (q, workspaceId, text, also, search) =>
@@ -100,28 +118,12 @@ export const noteLinkable: Linkable = {
     ),
   // A day's note is called by its date, and an untitled note on a meeting by the meeting's name
   // (`retitle`), so those find them too: "Atlas weekly" finds the series' notes.
-  alsoFound: async (q, workspaceId, text, registry) => {
-    const meetings = await registry.of('meeting').rows(q, workspaceId, { text, limit: 50 })
+  alsoFound: async (q, workspaceId, text) => {
     const found = await q
       .select({ id: notes.id })
       .from(notes)
       .where(
-        within(
-          scoped(notes, workspaceId),
-          or(
-            dayNamed(text),
-            meetings.length === 0
-              ? undefined
-              : and(
-                  isNull(notes.title),
-                  eq(notes.anchorType, 'meeting'),
-                  inArray(
-                    notes.anchorId,
-                    meetings.map((m) => m.id),
-                  ),
-                ),
-          )!,
-        ),
+        within(scoped(notes, workspaceId), or(dayNamed(text), meetingNamed(text, workspaceId))!),
       )
     return found.map((r) => r.id)
   },

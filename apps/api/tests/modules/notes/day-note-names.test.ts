@@ -94,8 +94,13 @@ describe("a day note's name", () => {
       body: 'Budget first',
       anchor: { type: 'meeting', id: meeting.meetingId, occurrenceId: '2026-10-05T10:00' },
     })
+    // A day that does not exist, as only another client sends: no search fails on it.
+    await post('/notes', {
+      body: 'Nowhere',
+      anchor: { type: 'meeting', id: meeting.meetingId, occurrenceId: '2026-02-30T10:00' },
+    })
     for (const [text, total] of [
-      ['atlas', 1],
+      ['atlas weekly, oct', 1],
       ['Atlas weekly, Oct 5', 1],
       ['budget', 1],
       ['Atlas weekly, Oct 6', 0],
@@ -104,6 +109,7 @@ describe("a day note's name", () => {
         (await get<{ total: number }>(ctx, `/notes?q=${encodeURIComponent(text)}`)).total,
         text,
       ).toBe(total)
+    expect((await found(ctx, 'Atlas weekly, Oct 5')).total).toBe(1)
   })
 
   it('has the year by the account’s day, not the server’s', async () => {
