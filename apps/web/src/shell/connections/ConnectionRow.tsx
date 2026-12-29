@@ -61,7 +61,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
         )}
       </span>
       {under && (
-        <span className="flex min-w-0 items-center gap-x-3 text-meta text-muted [grid-area:under]">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-meta text-muted [grid-area:under]">
           {under}
         </span>
       )}

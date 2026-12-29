@@ -230,7 +230,7 @@ function ValueRow({
           aria-describedby={describedBy}
           title={change}
           onClick={onEdit}
-          className="mr-1.5 flex min-h-8 min-w-0 cursor-text items-center gap-2 rounded-control border border-transparent px-2.5 py-1 text-left text-ui text-ink hover:border-line-strong focus-visible:border-line-strong max-lg:min-h-11"
+          className="mr-1.5 flex min-h-8 min-w-0 cursor-text items-center gap-2 rounded-control border border-transparent px-2.5 py-1 text-left text-ui text-ink hover:border-line-strong max-lg:min-h-11"
         >
           {says === null ? (
             <span className="text-muted">None</span>

@@ -27,14 +27,13 @@ export function NotSaved({
   onClose: () => void
 }) {
   const said = `${offline ? 'Not saved, you’re offline' : 'Not saved'}: ${words}`
+  // What was written is said whole: where it does not fit, the presses go under it.
   return (
-    <div className="flex min-w-0 items-center gap-1 text-ui font-normal">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-1 text-ui font-normal">
       <div id={id} role="alert" className="min-w-0 text-stop-t">
-        <p className="flex min-w-0 items-center gap-1">
-          <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
-          <span className="truncate" title={said}>
-            {said}
-          </span>
+        <p className="flex min-w-0 items-start gap-1">
+          <AlertIcon size={12} aria-hidden="true" className="mt-1 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{said}</span>
         </p>
         {why && <p className="wrap-anywhere">{why}</p>}
       </div>

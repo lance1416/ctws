@@ -2,10 +2,11 @@ import type { ConnectionsResponse, ObjectType } from '@ctws/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
+import { AllHere } from '../../platform/ui/AllHere'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { boxed } from '../../platform/ui/formStyles'
-import { ForwardIcon, LinkIcon } from '../../platform/ui/icons'
+import { LinkIcon } from '../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { Subject } from '../layout/subject'
 import { moreOf, MoreRows, useAddress } from '../lists'
@@ -135,15 +136,11 @@ function KindGroup({
             ))}
           </ul>
           {isMore && (
-            <button
-              type="button"
-              onClick={() => show(true)}
-              className="flex h-9 w-full items-center gap-1 border-t border-line px-3 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11"
-            >
-              All {group.total}
-              <span className="sr-only"> {plural.toLocaleLowerCase()}</span>
-              <ForwardIcon size={14} aria-hidden="true" />
-            </button>
+            <AllHere
+              count={group.total}
+              words={plural.toLocaleLowerCase()}
+              onPress={() => show(true)}
+            />
           )}
         </>
       )}

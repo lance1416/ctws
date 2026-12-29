@@ -300,6 +300,10 @@ function Lately({
   )
 }
 
+/** Whether one of them is called what was typed: its kind comes first, for Enter. */
+const isNamed = (items: readonly FoundThing[], q: string) =>
+  items.some((t) => t.title.toLocaleLowerCase().startsWith(q.toLocaleLowerCase()))
+
 /** What the words find: the first few of every kind with how many there are, or all of one kind. */
 function Found({
   of,
@@ -350,7 +354,7 @@ function Found({
     return g && others(g.items).length > 0
       ? [{ ...g, items: others(g.items), read: g.items.length }]
       : []
-  })
+  }).sort((a, b) => Number(isNamed(b.items, q)) - Number(isNamed(a.items, q)))
   if (asked.isLoadingError)
     return <BlockFailed what="results" onRetry={() => void asked.refetch()} />
   if (shown.length === 0)
