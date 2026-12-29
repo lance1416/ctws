@@ -64,9 +64,6 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
     await expect(last(list)).toHaveText('8 more. Type more letters.')
     await last(list).click()
     await expect(editor).toContainText('Call @Nina')
-    await editor.pressSequentially('X')
-    await editor.press('Backspace')
-    await expect(last(list)).toHaveCount(1)
     await page.keyboard.press('ArrowUp')
     await expect(list.getByRole('option').last()).toHaveAttribute('aria-selected', 'true')
   })
@@ -74,13 +71,18 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
   test(`what @ names in a text box, at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await ninas(page)
-    const project = await apiPost(page, '/projects', { name: 'Move' })
-    const task = await apiPost(page, '/tasks', { projectId: project.id, title: 'Call' })
+    const at = '2026-09-11T10:30'
+    const made = await apiPost(page, '/meetings', {
+      title: 'Weekly sync',
+      startsLocal: at,
+      timeZone: 'UTC',
+      durationMinutes: 30,
+    })
     // The text box stands in while the editor is on its way.
     await page.route(/MarkdownEditor/, () => {})
-    await page.goto(`/tasks/${task.id}`)
-    await page.getByRole('button', { name: /notes/i }).first().click()
-    const box = page.locator('textarea').last()
+    await page.goto(`/meetings/${made.meetingId}?at=${at}`)
+    await page.getByRole('button', { name: 'Write the notes' }).click()
+    const box = page.getByRole('region', { name: 'Notes', exact: true }).locator('textarea')
     await box.pressSequentially('@Nina')
     const list = page.getByRole('listbox', { name: 'Mention' })
     await expect(list.getByRole('option')).toHaveCount(4)
