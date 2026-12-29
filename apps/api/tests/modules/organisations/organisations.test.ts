@@ -423,4 +423,21 @@ describe('merging keeps every line of why', () => {
       ['Tom Okafor', 'referral'],
     ])
   })
+
+  it('takes back a joined why longer than one line, as Undo writes it', async () => {
+    const ctx = await setup()
+    const stripe = await createOrganisation(ctx, { name: 'Stripe' })
+    const p = await createPerson(ctx, { name: 'Mira Chen' })
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/relations',
+      headers: ctx.authed,
+      payload: {
+        from: { type: 'organisation', id: stripe.id },
+        to: { type: 'person', id: p.id },
+        note: `${'a'.repeat(200)}; ${'b'.repeat(200)}`,
+      },
+    })
+    expect(res.statusCode, res.body).toBe(201)
+  })
 })
