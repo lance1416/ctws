@@ -686,3 +686,27 @@ test('a row’s hover controls stand clear of its due day', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Start “Parent”' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add a subtask to “Parent”' })).toHaveCount(1)
 })
+
+test('Alt+↑ and Alt+↓ stop at the edge of the parent', async ({ page }) => {
+  await registerFreshUser(page)
+  const url = await startProject(page)
+  await seedTasks(page, url, [
+    ['alpha', null],
+    ['beta', null],
+    ['b1', 'beta'],
+    ['b2', 'beta'],
+    ['gamma', null],
+  ])
+  const moves = recordMoves(page)
+  await handle(page, 'b1').focus()
+  await page.keyboard.press('Alt+ArrowUp')
+  await handle(page, 'b2').focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  await expect(page.getByRole('listitem')).toHaveText([/alpha/, /beta/, /b1/, /b2/, /gamma/])
+  // A move inside it is the one write, so those two sent none.
+  const legal = taskMoved(page)
+  await page.keyboard.press('Alt+ArrowUp')
+  await legal
+  expect(moves).toHaveLength(1)
+  await expect(page.getByRole('listitem')).toHaveText([/alpha/, /beta/, /b2/, /b1/, /gamma/])
+})
