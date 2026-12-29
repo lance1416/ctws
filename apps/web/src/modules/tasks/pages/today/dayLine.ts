@@ -1,11 +1,14 @@
+import { clockTime } from '@ctws/core/clock'
+import { ymd } from '../../../../platform/time/dates'
+
 /** Something on the day's timeline: a meeting with its span, or a deadline at a moment. */
 export type TimedItem = {
   key: string
   kind: 'meeting' | 'due'
   title: string
-  /** Minutes since midnight on the account's clock. */
+  /** Minutes since midnight on the account's clock; less than 0 for one begun the day before. */
   start: number
-  /** A meeting's end; a deadline has none. */
+  /** A meeting's end, past 24:00 when it runs on into the next day; a deadline has none. */
   end?: number | undefined
   joinUrl?: string | null | undefined
   to?: string | undefined
@@ -18,8 +21,13 @@ type TimelineNode = {
   /** Share of the line, 0 to 1. */
   at: number
   until: number
-  /** Where the next node starts, so this one's words stop short of it. */
+  /** Where the next node's mark or words start, so this one's words stop short of it. */
   room: number
+  /**
+   * Where its words start when they stand before its mark, one too near the end of the line for
+   * them to follow it. Null when they follow, as the others' do.
+   */
+  before: number | null
 }
 
 export type DayTimeline = {
@@ -42,6 +50,10 @@ const CLOSE_MINUTES = 40
  * "09:00"), beside its mark.
  */
 const LABEL_PX = 88
+/** What Join needs beside them. */
+const JOIN_PX = 72
+/** How wide the line is taken to be before it is measured. */
+const USUAL_PX = 1100
 
 /**
  * The day's timeline: 08 to 20 by default, reaching out to the hour of anything earlier or later;
@@ -57,7 +69,7 @@ export function dayTimeline(
   const sorted = [...items].sort((a, b) => a.start - b.start)
   const earliest = Math.min(8 * 60, ...sorted.map((i) => i.start))
   const latest = Math.max(20 * 60, ...sorted.map((i) => i.end ?? i.start))
-  const fromHour = Math.floor(earliest / 60)
+  const fromHour = Math.max(0, Math.floor(earliest / 60))
   const toHour = Math.min(24, Math.ceil(latest / 60))
   const span = (toHour - fromHour) * 60
   const share = (minutes: number) => Math.min(1, Math.max(0, (minutes - fromHour * 60) / span))
@@ -84,7 +96,7 @@ export function dayTimeline(
     if (last && item.start - last.at(-1)!.start < close) last.push(item)
     else groups.push([item])
   }
-  const nodes = groups.map((group, i) => {
+  const nodes = groups.map((group, i): TimelineNode => {
     const first = group[0]!
     const end = Math.max(...group.map((g) => g.end ?? g.start))
     const following = groups[i + 1]?.[0]
@@ -94,7 +106,18 @@ export function dayTimeline(
       at: share(first.start),
       until: share(end),
       room: following ? share(following.start) : 1,
+      before: null,
     }
+  })
+  nodes.forEach((node, i) => {
+    const px = LABEL_PX + (node.items.some((it) => it.joinUrl) ? JOIN_PX : 0)
+    const words = px / (widthPx ?? USUAL_PX)
+    if (node.until + words <= 1) return
+    const previous = nodes[i - 1]
+    // After the one before it, unless that one runs on under it.
+    const clear = previous && previous.until < node.at ? previous.until : 0
+    node.before = Math.max(clear, node.at - words)
+    if (previous) previous.room = node.before
   })
   return { fromHour, toHour, ticks, now: inside ? share(nowMinutes) : null, free, nodes }
 }
@@ -104,6 +127,18 @@ export function lengthOf(minutes: number): string {
   const h = Math.floor(minutes / 60)
   const m = minutes % 60
   return [h > 0 ? `${h}h` : '', m > 0 || h === 0 ? `${m}m` : ''].filter(Boolean).join(' ')
+}
+
+/** A moment of the line as a clock says it, one of the day before or after too. */
+export const clockOf = (minutes: number): string => {
+  const m = ((minutes % 1440) + 1440) % 1440
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+/** An instant as minutes from the midnight that began `day`, on the clock of `timeZone`. */
+export const minutesInto = (day: string, at: Date, timeZone: string): number => {
+  const on = ymd(at, timeZone)
+  return minutesOf(clockTime(at, timeZone)) + (on < day ? -1440 : on > day ? 1440 : 0)
 }
 
 /** "14:00" as minutes since midnight. */

@@ -113,11 +113,11 @@ export function EditCircles({
         </DndContext>
         {adding ? (
           <NewCircle
+            taken={(name) => circles.some((c) => same(c.name, name))}
             onCancel={() => setAdding(false)}
             onAdd={(name) => {
               setAdding(false)
-              if (!circles.some((c) => same(c.name, name)))
-                write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]))
+              write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]))
             }}
           />
         ) : (
@@ -217,6 +217,8 @@ function CircleRow({
               if (e.key !== 'Enter' && e.key !== 'Escape') return
               e.preventDefault()
               e.stopPropagation()
+              // It stays, with the line under it that says why.
+              if (e.key === 'Enter' && clash) return
               if (e.key === 'Escape') undo.current = true
               e.currentTarget.blur()
             }}
@@ -296,25 +298,46 @@ function CircleRhythm({ circle }: { circle: Circle }) {
 }
 
 /** A new circle's name, typed where it will be: Enter adds it, Esc or an empty box does not. */
-function NewCircle({ onAdd, onCancel }: { onAdd: (name: string) => void; onCancel: () => void }) {
+function NewCircle({
+  taken,
+  onAdd,
+  onCancel,
+}: {
+  /** Whether a circle has that name. */
+  taken: (name: string) => boolean
+  onAdd: (name: string) => void
+  onCancel: () => void
+}) {
   const [name, setName] = useState('')
   const undo = useRef(false)
+  const typed = name.trim()
+  const clash = typed !== '' && taken(typed)
   return (
-    <input
-      autoFocus
-      value={name}
-      onChange={(e) => setName(e.target.value)}
-      onBlur={() => (name.trim() && !undo.current ? onAdd(name.trim()) : onCancel())}
-      onKeyDown={(e) => {
-        if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return
-        e.preventDefault()
-        e.stopPropagation()
-        if (e.key === 'Escape') undo.current = true
-        e.currentTarget.blur()
-      }}
-      aria-label="New circle"
-      placeholder="New circle"
-      className={`ml-8 w-auto ${boxed}`}
-    />
+    <div className="flex flex-col">
+      <input
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => (typed && !clash && !undo.current ? onAdd(typed) : onCancel())}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return
+          e.preventDefault()
+          e.stopPropagation()
+          // It stays, with the line under it that says why.
+          if (e.key === 'Enter' && clash) return
+          if (e.key === 'Escape') undo.current = true
+          e.currentTarget.blur()
+        }}
+        aria-label="New circle"
+        aria-invalid={clash || undefined}
+        placeholder="New circle"
+        className={`ml-8 w-auto ${boxed}`}
+      />
+      {clash && (
+        <p role="alert" className="mt-1 ml-8 text-meta text-stop-t">
+          There is a circle called {typed} already.
+        </p>
+      )}
+    </div>
   )
 }

@@ -6,6 +6,7 @@ export {
   meKey,
   meQuery,
   useAccountToday,
+  useDayOf,
   useMe,
   useNoteChoice,
   useNoteChoices,

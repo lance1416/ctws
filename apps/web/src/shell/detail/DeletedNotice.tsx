@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { ApiError, call } from '../../platform/http/api'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { RemoveIcon } from '../../platform/ui/icons'
-import { monthDay } from '../../platform/time/dates'
-import { useTimeZone } from '../auth/useMe'
+import { shortDay } from '../../platform/time/dates'
+import { useAccountToday, useTimeZone } from '../auth/useMe'
 import { ymd } from '../../platform/time/dates'
 import { useRegistry } from '../registry'
 import { PLACES } from '../layout/places'
@@ -20,6 +20,7 @@ import { ProjectSquare } from '../projects/ProjectSquare'
  */
 export function DeletedNotice({ type, id }: { type: ObjectType; id: string }) {
   const zone = useTimeZone()
+  const today = useAccountToday()
   const navigate = useNavigate()
   const registry = useRegistry()
   const projects = useEveryProject()
@@ -63,7 +64,7 @@ export function DeletedNotice({ type, id }: { type: ObjectType; id: string }) {
         {failed
           ? `Couldn’t find out what happened to this ${kind}`
           : found
-            ? `This ${kind} was deleted on ${monthDay(ymd(new Date(found.deletedAt), zone))}`
+            ? `This ${kind} was deleted on ${shortDay(ymd(new Date(found.deletedAt), zone), today)}`
             : `This ${kind} was deleted`}
       </h2>
       {found && <p className="text-ui text-muted">“{found.title}”</p>}

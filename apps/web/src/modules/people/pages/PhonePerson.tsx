@@ -5,7 +5,7 @@ import { PersonPhoto } from '../components/PersonPhoto'
 import { calledBy } from '../logic/calledBy'
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { MONTHS, shortDay, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
@@ -32,6 +32,7 @@ import { DeletePerson } from '../components/DeletePerson'
 import { usePhone as usePhoneNumbers } from '../hooks/usePhone'
 import { byKind, channelHref, channelLabel, KIND_LABEL } from '../logic/channels'
 import { timeApart } from '../logic/localTime'
+import { narrowingOf } from '../logic/narrowing'
 import { cityAndCountry } from '../logic/places'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { ReminderChip, RemindSheetRow } from '../../../shell/reminders'
@@ -42,6 +43,7 @@ const monthYear = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} $
 export function PhonePerson({ person }: { person: PersonResponse }) {
   const registry = useRegistry()
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const [more, setMore] = useState(false)
   const circles = useQuery(circlesQuery())
   const numbers = usePhoneNumbers()
@@ -95,7 +97,7 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
           People
         </Link>
         <Link
-          to={`/people/${person.id}/edit`}
+          to={`/people/${person.id}/edit${narrowingOf(params)}`}
           aria-label="Edit"
           className={`${ICON_BUTTON} size-11`}
         >

@@ -1,4 +1,7 @@
 import type { ProjectId, ProjectResponse, ReviewResponse, TaskStatus } from '@ctws/contracts'
+import { isUnread } from '../../../platform/http/gone'
+import { longDay } from '../../../platform/time/dates'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { usePhone } from '../../../platform/ui/phone'
 import { addDays } from '@ctws/core/day'
 import { useQuery } from '@tanstack/react-query'
@@ -21,6 +24,7 @@ import {
   useEveryProject,
   useProjects,
 } from '../../../shell/projects'
+import { useAccountToday } from '../../../shell/auth'
 import { OpensBeside } from '../../../shell/inspector'
 import { useAlsoThisWeek } from '../../../shell/review'
 import { reviewQuery } from '../api'
@@ -44,13 +48,13 @@ const LANES = [
 
 type ReviewProject = ReviewResponse['projects'][number]
 /** A project's row, and what was said of it that week. */
-type LaneProps = { project: ReviewProject; week: string; line: string | undefined }
+type LaneProps = { project: ReviewProject; week: string; line: string | null | undefined }
 
 const LANE_GRID = 'grid grid-cols-[168px_repeat(3,minmax(0,1fr))] gap-x-4 px-3.5'
 
-/** "Week of October 12". */
-const weekTitle = (monday: string) =>
-  `Week of ${new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${monday}T12:00:00Z`))}`
+/** "Week of October 12", or "Week of December 28, 2026" outside this year. */
+const weekTitle = (monday: string, today: string) =>
+  `Week of ${longDay(monday, today).replace(/^\w+, /, '')}`
 
 /**
  * The weekly review: what each project finished, started and dropped in a week, read from the
@@ -81,8 +85,13 @@ function Week() {
   const review = useQuery(reviewQuery({ from: monday, to: addDays(monday, 6) }))
   const data = review.data
   const live = useProjects()
+  const today = useAccountToday()
+  const current = monday === thisMonday
+  const weekSaid = current ? 'this week' : 'that week'
   const total = data?.projects.reduce((n, p) => n + p.finished.length, 0) ?? 0
-  const lines = useQuery(projectLinesQuery(monday)).data ?? {}
+  const lines = useQuery(projectLinesQuery(monday))
+  /** The line written on it that week, null for none; undefined while that is not known. */
+  const lineOf = (id: ProjectId) => lines.data && (lines.data[id] ?? null)
   const moved = new Set(data?.projects.map((p) => p.projectId))
   const still = (live.data ?? []).filter((p) => !p.isInbox && !moved.has(p.id))
 
@@ -98,51 +107,58 @@ function Week() {
         </Link>
       )}
       <div className="flex flex-wrap items-center gap-3.5">
-        <button
-          type="button"
-          aria-label="Previous week"
-          onClick={() => show(addDays(monday, -7))}
-          className={ICON_BUTTON}
-        >
-          <BackIcon size={16} aria-hidden="true" />
-        </button>
-        <h1 className="text-title text-ink">{weekTitle(monday)}</h1>
-        <button
-          type="button"
-          aria-label="Next week"
-          disabled={monday >= thisMonday}
-          onClick={() => show(addDays(monday, 7))}
-          className={`${ICON_BUTTON} disabled:opacity-30`}
-        >
-          <ForwardIcon size={16} aria-hidden="true" />
-        </button>
+        {/* The arrows stay on either side of the week's name, however long it is. */}
+        <div className="flex min-w-0 items-center gap-3.5">
+          <button
+            type="button"
+            aria-label="Previous week"
+            onClick={() => show(addDays(monday, -7))}
+            className={ICON_BUTTON}
+          >
+            <BackIcon size={16} aria-hidden="true" />
+          </button>
+          <h1 className="text-title text-ink">{weekTitle(monday, today)}</h1>
+          <button
+            type="button"
+            aria-label="Next week"
+            disabled={monday >= thisMonday}
+            onClick={() => show(addDays(monday, 7))}
+            className={`${ICON_BUTTON} disabled:opacity-30`}
+          >
+            <ForwardIcon size={16} aria-hidden="true" />
+          </button>
+        </div>
         {data && (
           <p data-review-total className="ml-auto flex items-center gap-2">
             <span className="text-hero text-ink tabular-nums">{total}</span>
             {/* Two lines beside the number, however short the words. */}
             <span className="flex w-[70px] flex-col text-ui text-muted">
               <span>finished</span>
-              <span>{monday === thisMonday ? 'so far' : 'this week'}</span>
+              <span>{current ? 'so far' : weekSaid}</span>
             </span>
           </p>
         )}
       </div>
 
-      {review.isError && (
-        <p role="alert" className="text-ui text-stop-t">
-          Couldn’t load the review
-        </p>
+      {isUnread(review) && <BlockFailed what="review" onRetry={() => void review.refetch()} />}
+      {/* Not offered to be written then: what is there would be written over unseen. */}
+      {data && isUnread(lines) && (
+        <BlockFailed phrase="the lines on your projects" onRetry={() => void lines.refetch()} />
       )}
 
       {data && phone && (
         <div className="flex flex-col gap-3">
           {data.projects.map((p) => (
-            <PhoneLane key={p.projectId} project={p} week={monday} line={lines[p.projectId]} />
+            <PhoneLane key={p.projectId} project={p} week={monday} line={lineOf(p.projectId)} />
           ))}
           {data.projects.length === 0 && (
-            <p className="px-1 text-ui text-muted">Nothing happened this week</p>
+            <p className="px-1 text-ui text-muted">Nothing happened {weekSaid}</p>
           )}
-          <Brief stages={data.stagesMoved} range={{ from: data.from, to: data.to }} />
+          <Brief
+            stages={data.stagesMoved}
+            range={{ from: data.from, to: data.to }}
+            said={weekSaid}
+          />
           {still.length > 0 && (
             <section
               aria-label="No movement"
@@ -152,7 +168,7 @@ function Week() {
               <h2 className="text-ui font-medium text-muted">No movement</h2>
               <ul className="flex flex-col gap-2">
                 {still.map((p) => (
-                  <Still key={p.id} project={p} week={monday} line={lines[p.id]} />
+                  <Still key={p.id} project={p} week={monday} line={lineOf(p.id)} />
                 ))}
               </ul>
             </section>
@@ -179,10 +195,10 @@ function Week() {
                 ))}
               </div>
               {data.projects.map((p) => (
-                <Lane key={p.projectId} project={p} week={monday} line={lines[p.projectId]} />
+                <Lane key={p.projectId} project={p} week={monday} line={lineOf(p.projectId)} />
               ))}
               {data.projects.length === 0 && (
-                <p className="px-3.5 py-3 text-ui text-muted">Nothing happened this week</p>
+                <p className="px-3.5 py-3 text-ui text-muted">Nothing happened {weekSaid}</p>
               )}
               {still.length > 0 && (
                 <div
@@ -192,14 +208,18 @@ function Week() {
                   <span className="text-meta font-medium text-muted">No movement</span>
                   <ul className="col-span-3 flex flex-wrap items-start gap-x-4 gap-y-2">
                     {still.map((p) => (
-                      <Still key={p.id} project={p} week={monday} line={lines[p.id]} />
+                      <Still key={p.id} project={p} week={monday} line={lineOf(p.id)} />
                     ))}
                   </ul>
                 </div>
               )}
             </div>
           </section>
-          <Brief stages={data.stagesMoved} range={{ from: data.from, to: data.to }} />
+          <Brief
+            stages={data.stagesMoved}
+            range={{ from: data.from, to: data.to }}
+            said={weekSaid}
+          />
         </div>
       )}
     </div>
@@ -226,13 +246,15 @@ function PhoneLane({ project: p, week, line }: LaneProps) {
             {p.projectName}
           </span>
         </h2>
-        <ProjectLine
-          key={week}
-          projectId={p.projectId}
-          name={p.projectName}
-          week={week}
-          line={line ?? null}
-        />
+        {line !== undefined && (
+          <ProjectLine
+            key={week}
+            projectId={p.projectId}
+            name={p.projectName}
+            week={week}
+            line={line}
+          />
+        )}
       </div>
       {LANES.filter(({ list }) => p[list].length > 0).map(({ list, label, status }) => (
         <div key={list} className="flex flex-col gap-1.5">
@@ -261,7 +283,7 @@ function Still({
 }: {
   project: ProjectResponse
   week: string
-  line: string | undefined
+  line: string | null | undefined
 }) {
   return (
     <li
@@ -272,7 +294,9 @@ function Still({
         <ProjectSquare project={p} />
         {p.name}
       </span>
-      <ProjectLine key={week} projectId={p.id} name={p.name} week={week} line={line ?? null} />
+      {line !== undefined && (
+        <ProjectLine key={week} projectId={p.id} name={p.name} week={week} line={line} />
+      )}
     </li>
   )
 }
@@ -294,13 +318,15 @@ function Lane({ project: p, week, line }: LaneProps) {
             {p.projectName}
           </span>
         </span>
-        <ProjectLine
-          key={week}
-          projectId={p.projectId}
-          name={p.projectName}
-          week={week}
-          line={line ?? null}
-        />
+        {line !== undefined && (
+          <ProjectLine
+            key={week}
+            projectId={p.projectId}
+            name={p.projectName}
+            week={week}
+            line={line}
+          />
+        )}
       </div>
       {LANES.map(({ list, status }) => (
         <Cell
@@ -436,15 +462,18 @@ function Parent({
 function Brief({
   stages,
   range,
+  said,
 }: {
   stages: ReviewResponse['stagesMoved']
   range: { from: string; to: string }
+  /** The week in a sentence: "this week", "that week". */
+  said: string
 }) {
   const also = useAlsoThisWeek(range)
   const phone = usePhone()
   return (
     <aside
-      aria-label="This week in brief"
+      aria-label={`${said === 'this week' ? 'This' : 'That'} week in brief`}
       className="flex flex-col overflow-hidden rounded-container border border-line bg-panel max-lg:rounded-phone"
     >
       {/* On a phone, not drawn when none moved; the desk keeps its 0. */}
@@ -466,7 +495,7 @@ function Brief({
       <Untouched />
       <BriefSection
         icon={InTouchIcon}
-        title="Also this week"
+        title={`Also ${said}`}
         failed={also.isError ? { said: 'Couldn’t count them', retry: also.retry } : null}
       >
         {also.rows?.map(({ key, label, icon: Icon, count }) => (

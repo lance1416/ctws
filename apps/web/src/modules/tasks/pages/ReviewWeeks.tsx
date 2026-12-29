@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import type { KeyboardEvent } from 'react'
-import { monthDay } from '../../../platform/time/dates'
+import { isUnread } from '../../../platform/http/gone'
+import { monthDay, monthTitle } from '../../../platform/time/dates'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { useAccountToday } from '../../../shell/auth'
 import { reviewWeeksQuery } from '../api'
 import { useReviewWeek } from '../hooks/useReviewWeek'
 import { barShare, weeksByMonth } from '../logic/review'
 
-const monthName = (month: string) =>
-  new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' }).format(
-    new Date(`${month}-15T12:00:00Z`),
-  )
+/** "October", or "December 2026" outside this year: the weeks under it need no year. */
+const monthName = (month: string, today: string) =>
+  month.slice(0, 4) === today.slice(0, 4) ? monthTitle(month).split(' ')[0]! : monthTitle(month)
 
 /**
  * The weeks, in the sidebar beside Review: the recent weeks under their months, each by its Monday
@@ -20,6 +21,7 @@ export function ReviewWeeks() {
   const today = useAccountToday()
   const weeks = useQuery(reviewWeeksQuery(today))
   const { monday, thisMonday, show } = useReviewWeek()
+  if (isUnread(weeks)) return <BlockFailed what="weeks" onRetry={() => void weeks.refetch()} />
   if (!weeks.data) return null
   const order = weeks.data.map((w) => w.from)
   // A list like the others: ↑ and ↓ step to the newer and older week.
@@ -37,8 +39,10 @@ export function ReviewWeeks() {
   return (
     <nav aria-label="Weeks" className="flex min-h-0 flex-col overflow-y-auto pb-3">
       {weeksByMonth(weeks.data).map(({ month, weeks: inMonth }) => (
-        <section key={month} aria-label={monthName(month)}>
-          <h3 className="px-4 pt-2.5 pb-1 text-meta font-medium text-muted">{monthName(month)}</h3>
+        <section key={month} aria-label={monthName(month, today)}>
+          <h3 className="px-4 pt-2.5 pb-1 text-meta font-medium text-muted">
+            {monthName(month, today)}
+          </h3>
           <ul className="flex flex-col">
             {inMonth.map((w) => {
               const on = w.from === monday

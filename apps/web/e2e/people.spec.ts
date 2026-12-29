@@ -735,3 +735,45 @@ test('a person in nine projects shows five squares and “+4”, which lists all
   await expect(inspector.getByRole('listitem')).toHaveCount(9)
   await expect(inspector.getByRole('listitem').first()).toContainText('0')
 })
+
+test('a circle’s list stays beside a person through Edit', async ({ page }) => {
+  await registerFreshUser(page, '/people')
+  const put = await page.request.put('/api/v1/people/circles', {
+    headers: WEB,
+    data: { circles: [{ name: 'Climbing' }] },
+  })
+  const { circles } = (await put.json()) as { circles: { id: string }[] }
+  const circle = circles[0]!.id
+  const { id } = await apiPost(page, '/people', { givenName: 'Ann', circleIds: [circle] })
+  await apiPost(page, '/people', { givenName: 'Bea' })
+  await page.goto(`/people/${id}?circle=${circle}`)
+  await page.getByRole('main').getByRole('link', { name: 'Edit' }).click()
+  await expect(page).toHaveURL(`/people/${id}/edit?circle=${circle}`)
+  await expect(page.locator('[data-person-row]')).toHaveCount(1)
+})
+
+test('a circle’s name that is taken is said, in a new one and in a rename', async ({ page }) => {
+  await registerFreshUser(page, '/people')
+  await page.request.put('/api/v1/people/circles', {
+    headers: WEB,
+    data: { circles: [{ name: 'Family' }, { name: 'Climbing' }] },
+  })
+  await apiPost(page, '/people', { givenName: 'Ann' })
+  await page.reload()
+  await page.getByRole('region', { name: 'Circles' }).getByRole('button', { name: 'Edit' }).click()
+  const pane = page.getByRole('dialog', { name: 'Circles' })
+  const said = pane.getByRole('alert')
+  await pane.getByRole('button', { name: 'New circle' }).click()
+  const added = pane.getByRole('textbox', { name: 'New circle' })
+  await added.fill('family')
+  await added.press('Enter')
+  await expect(said).toHaveText('There is a circle called family already.')
+  await expect(added).toBeFocused()
+  await added.press('Escape')
+  await pane.getByRole('button', { name: 'Rename Climbing' }).click()
+  const renamed = pane.getByRole('textbox', { name: 'Name of Climbing' })
+  await renamed.fill('Family')
+  await renamed.press('Enter')
+  await expect(said).toHaveText('There is a circle called Family already.')
+  await expect(renamed).toBeFocused()
+})

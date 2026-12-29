@@ -3,7 +3,9 @@ import { avatarInitials } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { Avatar } from '../../../platform/ui/Avatar'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { CloseIcon } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
@@ -74,8 +76,12 @@ function Everyone({ circle }: { circle: string | null }) {
             <FilteredEmpty typed={typed} onClear={() => setTyped('')} />
           )}
           {circle && (
-            <Narrowed label={picked ? `In ${picked.name}` : 'In a circle'} count={shown.length} />
+            <Narrowed
+              label={picked ? `In ${picked.name}` : 'In a circle'}
+              count={people.data && shown.length}
+            />
           )}
+          {isUnread(people) && <BlockFailed what="people" onRetry={() => void people.refetch()} />}
           {letters.map((letter) => (
             <section key={letter} aria-label={letter} id={`people-${letter}`}>
               <h3 className="px-3.5 pt-2.5 pb-1 text-meta text-muted">{letter}</h3>
@@ -138,7 +144,10 @@ function BirthdayList() {
       aria-label="Birthdays"
       className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
     >
-      <Narrowed label="Birthdays" count={rows.length} />
+      <Narrowed label="Birthdays" count={birthdays.data && rows.length} />
+      {isUnread(birthdays) && (
+        <BlockFailed what="birthdays" onRetry={() => void birthdays.refetch()} />
+      )}
       <ul className="flex flex-col gap-px">
         {rows.map((r) => (
           <li key={r.personId} data-birthday-row={r.personId}>
@@ -147,7 +156,9 @@ function BirthdayList() {
               <span title={r.name} className="flex-1 truncate">
                 {r.name}
               </span>
-              <span className="shrink-0 text-meta text-muted tabular-nums">{r.inDays} d</span>
+              <span className="shrink-0 text-meta text-muted tabular-nums">
+                {r.inDays === 0 ? 'Today' : `${r.inDays} d`}
+              </span>
             </NavLink>
           </li>
         ))}
@@ -157,7 +168,7 @@ function BirthdayList() {
 }
 
 /** What the list is narrowed to, and the way back to everyone. */
-function Narrowed({ label, count }: { label: string; count: number }) {
+function Narrowed({ label, count }: { label: string; count: number | undefined }) {
   return (
     <div className="mx-1.5 mb-1 flex h-7.5 items-center gap-2 rounded-control bg-hover pr-0.5 pl-2 text-ui">
       <span className="flex-1 truncate font-medium text-ink">{label}</span>

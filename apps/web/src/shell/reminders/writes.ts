@@ -29,10 +29,10 @@ export function useReminderWrites() {
     await qc.cancelQueries({ queryKey: reminderKeys.all })
     const was = {
       of: qc.getQueryData<Set | null>(reminderKeys.of(thing)),
-      due: qc.getQueryData<Reminder[]>(reminderKeys.due),
+      due: qc.getQueryData<Reminder[]>(reminderKeys.due(today)),
     }
     qc.setQueryData(reminderKeys.of(thing), next)
-    qc.setQueryData<Reminder[]>(reminderKeys.due, (old) => {
+    qc.setQueryData<Reminder[]>(reminderKeys.due(today), (old) => {
       if (!old) return old
       // A day still to come leaves the block; today's stays, with what it now says.
       if (!next || next.onDay > today) return old.filter((r) => !same(thing)(r))
@@ -40,10 +40,13 @@ export function useReminderWrites() {
     })
     return was
   }
-  const putBack = (thing: Reminded, was: Awaited<ReturnType<typeof show>> | undefined) => {
+  const putBack = (
+    { thing, today }: { thing: Reminded; today: string },
+    was: Awaited<ReturnType<typeof show>> | undefined,
+  ) => {
     if (!was) return
     qc.setQueryData(reminderKeys.of(thing), was.of)
-    qc.setQueryData(reminderKeys.due, was.due)
+    qc.setQueryData(reminderKeys.due(today), was.due)
   }
 
   const set = useMutation({
@@ -53,7 +56,7 @@ export function useReminderWrites() {
     onError: (e, vars, was) => {
       // One chosen since is what shows, and a Retry would undo it.
       if (newerWaits(turnOf(vars.thing))) return
-      putBack(vars.thing, was)
+      putBack(vars, was)
       say.failed(() => set.mutate(vars), refusalText(e))
     },
     meta: { changes: [], awaits: [reminderKeys.all], ownsError: true },
@@ -65,7 +68,7 @@ export function useReminderWrites() {
     onMutate: ({ thing, today }) => show(thing, null, today),
     onError: (e, vars, was) => {
       if (newerWaits(turnOf(vars.thing))) return
-      putBack(vars.thing, was)
+      putBack(vars, was)
       say.failed(() => dismiss.mutate(vars), refusalText(e))
     },
     onSuccess: (_, { thing, today, undo }) => {

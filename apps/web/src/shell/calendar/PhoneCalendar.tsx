@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { dayIn, longDay, ymd } from '../../platform/time/dates'
+import { Link } from 'react-router-dom'
+import { longDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
 import { CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import {
@@ -26,6 +26,8 @@ import { useRegistry } from '../registry'
 import { useInspector } from '../layout/inspectorAddress'
 import { lunarWindowQuery } from './api'
 import { useLunarName } from './lunarName'
+import { CalendarFailed } from './CalendarFailed'
+import { useCalendarAddress } from './useCalendarAddress'
 import { WrapUpOf } from './WrapUpOf'
 import { dayParts, type Placed } from './dayParts'
 import { lunarSquareName, monthRange, monthSquares, shiftMonth, WEEKDAYS } from './monthGrid'
@@ -59,9 +61,8 @@ const callName = (url: string) => {
 export function PhoneCalendar() {
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
-  const [params, setParams] = useSearchParams()
-  const chosen = dayIn(params.get('day')) ?? today
-  const [cursor, setCursor] = useState(chosen)
+  const { day: picked, cursor, go } = useCalendarAddress(today)
+  const chosen = picked ?? today
   const [soon, setSoon] = useState(false)
   const registry = useRegistry()
   const range = monthRange(cursor)
@@ -74,15 +75,6 @@ export function PhoneCalendar() {
       if (list) list.push({ ...entry, moduleId })
       else byDay.set(entry.day, [{ ...entry, moduleId }])
     }
-  const choose = (day: string) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        next.set('day', day)
-        return next
-      },
-      { replace: true },
-    )
   const squares = monthSquares(cursor)
   const [y, m] = cursor.split('-').map(Number) as [number, number]
   const title = new Intl.DateTimeFormat('en-US', {
@@ -103,7 +95,7 @@ export function PhoneCalendar() {
             <button
               type="button"
               aria-label="Previous month"
-              onClick={() => setCursor(shiftMonth(cursor, -1))}
+              onClick={() => go({ cursor: shiftMonth(cursor, -1) })}
               className={`${ICON_BUTTON} size-11`}
             >
               <BackIcon size={20} aria-hidden="true" />
@@ -111,7 +103,7 @@ export function PhoneCalendar() {
             <button
               type="button"
               aria-label="Next month"
-              onClick={() => setCursor(shiftMonth(cursor, 1))}
+              onClick={() => go({ cursor: shiftMonth(cursor, 1) })}
               className={`${ICON_BUTTON} size-11`}
             >
               <ForwardIcon size={20} aria-hidden="true" />
@@ -150,7 +142,7 @@ export function PhoneCalendar() {
               data-day={day}
               aria-selected={day === chosen}
               aria-label={`${longDay(day)}${dots.length ? `, ${dots.length} kinds of things` : ''}`}
-              onClick={() => choose(day)}
+              onClick={() => go({ day })}
               // 2 + the day's 28 + its lunar name's 16 (12 is a phone's smallest text) + the dots.
               className={`flex h-14 flex-col items-center justify-start gap-0.5 rounded-container pt-0.5 ${
                 day === chosen && !isToday ? 'bg-hover' : ''
@@ -181,7 +173,7 @@ export function PhoneCalendar() {
       <section aria-label={longDay(chosen)} className="flex flex-col gap-1.5">
         {/* In line with the card under it and the month's name above, at the page's 16. */}
         <h2 className="flex items-center gap-2 text-ui font-medium text-ink">
-          {longDay(chosen)}
+          {longDay(chosen, today)}
           {chosenLunar && <span className="font-normal text-muted">{chosenLunar}</span>}
         </h2>
         {registry.wrapUp && chosen <= today && (
@@ -189,7 +181,8 @@ export function PhoneCalendar() {
             <WrapUpOf day={chosen} wrapUp={registry.wrapUp} named />
           </div>
         )}
-        <DayList parts={parts} />
+        <CalendarFailed sources={results} />
+        <DayList parts={parts} failed={results.some((r) => r.isError)} />
       </section>
       {soon && <Toast onGone={() => setSoon(false)}>Coming later</Toast>}
     </div>
@@ -197,7 +190,7 @@ export function PhoneCalendar() {
 }
 
 /** The chosen day's things, as a card of rows: a coloured edge for the kind, then what it is. */
-function DayList({ parts }: { parts: ReturnType<typeof dayParts> }) {
+function DayList({ parts, failed }: { parts: ReturnType<typeof dayParts>; failed: boolean }) {
   const projects = useEveryProject()
   const rows = [
     ...parts.meetings,
@@ -206,6 +199,7 @@ function DayList({ parts }: { parts: ReturnType<typeof dayParts> }) {
     ...parts.reminders,
     ...parts.birthdays,
   ]
+  if (rows.length === 0 && failed) return null
   if (rows.length === 0) return <p className="text-prose text-muted">Nothing on this day.</p>
   return (
     <ul className="overflow-hidden rounded-phone border border-line bg-panel py-1">

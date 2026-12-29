@@ -1,6 +1,6 @@
 import type { NoteResponse } from '@ctws/contracts'
 import { dayNoteTitle } from '@ctws/core'
-import { monthDay } from '../../../platform/time/dates'
+import { shortDay } from '../../../platform/time/dates'
 
 /**
  * What a note is called in a list: a day's, that day; its title; on one meeting, the meeting and that day ("Atlas
@@ -15,7 +15,7 @@ export function noteTitle(
   if (note.title) return note.title
   const a = note.anchor
   if (a?.type === 'meeting' && a.title && a.occurrenceId)
-    return `${a.title}, ${monthDay(a.occurrenceId.slice(0, 10))}`
+    return `${a.title}, ${shortDay(a.occurrenceId.slice(0, 10), today)}`
   const first = note.body
     .split('\n')
     .map((l) => l.replace(/^#+\s*|^[-*>]\s*|[*_`]/g, '').trim())

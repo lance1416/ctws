@@ -1,9 +1,11 @@
 import type { PersonResponse } from '@ctws/contracts'
 import { avatarInitials } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
 import { nearDay, shortDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Avatar } from '../../../platform/ui/Avatar'
+import { BlockFailed } from '../../../platform/ui/Block'
 import {
   InTouchIcon,
   KIND_ICON,
@@ -61,7 +63,12 @@ export function useTouchRows(which: 'recent' | 'quiet') {
     const person: PersonResponse | undefined = byId.get(t.personId)
     return person ? [{ ...t, person }] : []
   })
-  return { rows, settled: touch.isSuccess && people.isSuccess }
+  return {
+    rows,
+    pending: touch.isPending || people.isPending,
+    failed: isUnread(touch) || isUnread(people),
+    retry: () => void Promise.all([touch.refetch(), people.refetch()]),
+  }
 }
 
 /** The day a touch was, as a row says it: a near day by name, else the date. */
@@ -78,15 +85,16 @@ export function useTouchDay() {
 }
 
 function InTouchList() {
-  const { rows } = useTouchRows('recent')
+  const { rows, failed, retry } = useTouchRows('recent')
   const day = useTouchDay()
   return (
     <>
       <ListHead
         badge={{ icon: InTouchIcon, tint: 'bg-hover text-muted' }}
         title="Recently in touch"
-        count={rows.length}
+        count={failed ? undefined : rows.length}
       />
+      {failed && <BlockFailed what="people" onRetry={retry} />}
       <ul className="flex flex-col px-4 py-3">
         {rows.map((t) => (
           <NarrowRow
@@ -109,15 +117,16 @@ function InTouchList() {
 }
 
 function QuietList() {
-  const { rows } = useTouchRows('quiet')
+  const { rows, failed, retry } = useTouchRows('quiet')
   const day = useTouchDay()
   return (
     <>
       <ListHead
         badge={{ icon: OutOfTouchIcon, tint: 'bg-hover text-muted' }}
         title="Not in touch for a while"
-        count={rows.length}
+        count={failed ? undefined : rows.length}
       />
+      {failed && <BlockFailed what="people" onRetry={retry} />}
       <ul className="flex flex-col px-4 py-3">
         {rows.map((t) => (
           <NarrowRow

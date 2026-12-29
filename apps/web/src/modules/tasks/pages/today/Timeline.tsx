@@ -4,10 +4,9 @@ import { BlockFailed } from '../../../../platform/ui/Block'
 import { BUTTON } from '../../../../platform/ui/buttonStyles'
 import { FlagIcon, JoinIcon, KIND_ICON } from '../../../../platform/ui/icons'
 import { LAYER } from '../../../../platform/ui/layers'
-import { dayTimeline, lengthOf, type TimedItem } from './dayLine'
+import { clockOf as clock, dayTimeline, lengthOf, type TimedItem } from './dayLine'
 
 const pad = (n: number) => String(n).padStart(2, '0')
-const clock = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
 const pct = (share: number) => `${(share * 100).toFixed(3)}%`
 
 /**
@@ -78,8 +77,12 @@ export function Timeline({
               <div key={node.key} data-timeline-due>
                 <div className="absolute top-0 h-10 w-0.5 bg-warn" style={{ left: pct(node.at) }} />
                 <div
-                  className={`absolute top-0 flex h-10 min-w-0 items-center gap-1.5 pl-2 text-warn-t ${many ? '' : 'overflow-hidden'}`}
-                  style={{ left: pct(node.at), width: pct(Math.max(node.room - node.at, 0.08)) }}
+                  className={`absolute top-0 flex h-10 min-w-0 items-center gap-1.5 text-warn-t ${many ? '' : 'overflow-hidden'} ${node.before === null ? 'pl-2' : 'justify-end pr-2'}`}
+                  style={
+                    node.before === null
+                      ? { left: pct(node.at), width: pct(node.room - node.at) }
+                      : { left: pct(node.before), width: pct(node.at - node.before) }
+                  }
                 >
                   <FlagIcon size={14} aria-hidden="true" className="shrink-0" />
                   {many ? (
@@ -104,17 +107,24 @@ export function Timeline({
                 <Meeting size={14} aria-hidden="true" />
               </div>
               <div
-                className={`absolute top-0 flex h-10 min-w-0 items-center gap-2.5 pl-2 ${many ? '' : 'overflow-hidden'}`}
+                className={`absolute top-0 flex h-10 min-w-0 items-center gap-2.5 ${many ? '' : 'overflow-hidden'} ${node.before === null ? 'pl-2' : 'justify-end pr-2'}`}
                 // After the node, which is never narrower than its icon (min-w-6).
-                style={{
-                  left: `max(${pct(node.until)}, calc(${pct(node.at)} + 1.5rem))`,
-                  width: pct(Math.max(node.room - node.until, 0.06)),
-                }}
+                style={
+                  node.before === null
+                    ? {
+                        left: `max(${pct(node.until)}, calc(${pct(node.at)} + 1.5rem))`,
+                        width: pct(Math.max(node.room - node.until, 0.06)),
+                      }
+                    : { left: pct(node.before), width: pct(node.at - node.before) }
+                }
               >
                 {many ? (
                   <Cluster items={node.items} nowMinutes={nowMinutes} />
                 ) : (
-                  <span className="flex min-w-0 flex-col">
+                  // Before its mark, they may lie over a longer meeting's.
+                  <span
+                    className={`flex min-w-0 flex-col ${node.before === null ? '' : 'rounded-control bg-hover px-1'}`}
+                  >
                     <span className="truncate text-meta font-medium text-meeting-t">
                       {first.title}
                     </span>

@@ -4,8 +4,9 @@ import { Link } from 'react-router-dom'
 import { useSaveGate } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
-import { monthDay } from '../../platform/time/dates'
+import { shortDay } from '../../platform/time/dates'
 import { NewIcon } from '../../platform/ui/icons'
+import { useAccountToday } from '../auth'
 import { useLineWriter } from './useLineWriter'
 
 /** The contract's most for one line. */
@@ -125,6 +126,7 @@ export function ProjectLine({
 
 /** The latest line on a project and its week, under its name; the week opens that review. */
 export function LatestLine({ latest }: { latest: ProjectResponse['latestLine'] }) {
+  const today = useAccountToday()
   if (!latest) return null
   return (
     <p data-latest-line className="flex flex-wrap items-baseline gap-x-2 text-ui text-ink">
@@ -133,7 +135,7 @@ export function LatestLine({ latest }: { latest: ProjectResponse['latestLine'] }
         to={`/review?week=${latest.week}`}
         className="shrink-0 text-meta text-muted hover:text-ink hover:underline max-lg:tap"
       >
-        Week of {monthDay(latest.week)}
+        Week of {shortDay(latest.week, today)}
       </Link>
     </p>
   )

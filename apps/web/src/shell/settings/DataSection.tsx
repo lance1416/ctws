@@ -1,19 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../platform/http/api'
-import { monthDay } from '../../platform/time/dates'
 import { SkeletonRows } from '../../platform/ui/Block'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { DoneIcon, FlagIcon, SETTINGS_ICON } from '../../platform/ui/icons'
 import { migrationQuery } from '../account/api'
+import { useDayOf } from '../auth/useMe'
 import { SettingRow, SettingsBlock, SettingsPage } from './parts'
 
 const TAG = 'inline-flex h-6 items-center gap-1 rounded-control px-2 text-meta font-medium'
 
-const day = (at: string) => monthDay(at.slice(0, 10))
-
 /** The report of the move to the new layout: what is left to look at, or when it was looked over. */
 export function DataSection() {
+  const day = useDayOf()
   const report = useQuery({ ...migrationQuery(), retry: false })
   const none = report.error instanceof ApiError && report.error.status === 404
   const r = report.data

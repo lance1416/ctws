@@ -138,7 +138,9 @@ function Board({
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
 
-  const [allDone, setAllDone] = useState(false)
+  // In the address, as the columns are.
+  const [params, setParams] = useSearchParams()
+  const allDone = params.get('done') === 'all'
   const [sides, setSides] = useState<ReadonlySet<TaskStatus>>(new Set())
   // While a card is dragged the board is drawn as though it had landed where it is over.
   const [drag, setDrag] = useState<{ id: TaskId; over: TaskStatus | null } | null>(null)
@@ -326,7 +328,14 @@ function Board({
             ]}
             current={allDone ? 'all' : 'week'}
             controls={BOARD_ID}
-            onPick={(id) => setAllDone(id === 'all')}
+            onPick={(id) =>
+              setParams((prev) => {
+                const next = new URLSearchParams(prev)
+                if (id === 'all') next.set('done', 'all')
+                else next.delete('done')
+                return next
+              })
+            }
           />
         </span>
       </div>

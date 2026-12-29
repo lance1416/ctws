@@ -3,11 +3,12 @@ import { linkWords } from '@ctws/core'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { monthDay, ymd } from '../../../platform/time/dates'
+import { shortDay, ymd } from '../../../platform/time/dates'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
+import { dayColumn } from '../../../platform/ui/columns'
 import { boxed } from '../../../platform/ui/formStyles'
 import { ForwardIcon, KIND_ICON, RepeatIcon } from '../../../platform/ui/icons'
-import { useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useRegistry } from '../../../shell/registry'
 import { earlierQuery, occurrenceQuery, seriesNotesQuery } from '../api'
 import { dayOf } from '../logic/dayOf'
@@ -60,6 +61,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
   const registry = useRegistry()
   const earlier = useQuery(earlierQuery(m.meetingId, dayOf(m, zone)))
   const notes = useQuery(seriesNotesQuery(m.meetingId))
+  const today = useAccountToday()
   const [asked, setAsked] = useState('')
   const rows = earlier.data ?? []
   // Until the earlier meetings are read, their notes would pass for ones with no meeting.
@@ -76,6 +78,11 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
     n.heldAt
       ? ymd(new Date(n.heldAt), zone)
       : (n.anchor?.occurrenceId?.slice(0, 10) ?? ymd(new Date(n.createdAt), zone))
+  const shown = (day: string) => shortDay(day, today)
+  const width = dayColumn(
+    [...found.map((o) => dayOf(o, zone)), ...foundOthers.map(dayOfNote)].map(shown),
+    3.25,
+  ).minWidth
   return (
     <Block
       badge={{ icon: RepeatIcon, tint: 'bg-hover text-muted' }}
@@ -106,7 +113,8 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
                 key={o.recurrenceId}
                 to={occurrenceTo(o)}
                 earlier={o.recurrenceId}
-                day={dayOf(o, zone)}
+                day={shown(dayOf(o, zone))}
+                width={width}
                 noted={note !== null}
               >
                 {note ? said(note) : o === first ? 'First meeting, no notes' : 'No notes'}
@@ -114,7 +122,13 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
             )
           })}
           {foundOthers.map((n) => (
-            <Row key={n.id} to={registry.relationFor('note').to(n.id)} day={dayOfNote(n)} noted>
+            <Row
+              key={n.id}
+              to={registry.relationFor('note').to(n.id)}
+              day={shown(dayOfNote(n))}
+              width={width}
+              noted
+            >
               <span className="block text-meta text-muted">No meeting on this date</span>
               {said(n)}
             </Row>
@@ -147,6 +161,7 @@ function Row({
   to,
   earlier,
   day,
+  width,
   noted,
   children,
 }: {
@@ -154,6 +169,8 @@ function Row({
   /** The meeting it is, where it is one. */
   earlier?: string
   day: string
+  /** The day column's, as wide as the widest of them. */
+  width: string
   noted: boolean
   children: ReactNode
 }) {
@@ -162,14 +179,21 @@ function Row({
       {/* The thread from one to the next; the last has none. */}
       <span
         aria-hidden="true"
-        className="thread absolute top-9 -bottom-2 left-[calc(1rem+52px+0.625rem+11.5px)] w-px bg-line"
+        // Under the mark, past the day: in the day's face, which its width is in.
+        className="thread absolute top-9 -bottom-2 w-px bg-line font-mono text-meta"
+        style={{ left: `calc(1rem + ${width} + 0.625rem + 11.5px)` }}
       />
       <Link
         to={to}
         data-earlier={earlier}
-        className="relative grid grid-cols-[52px_24px_minmax(0,1fr)] items-start gap-x-2.5 px-4 py-2 text-ui hover:bg-hover max-lg:min-h-11 max-lg:items-center"
+        className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 px-4 py-2 text-ui hover:bg-hover max-lg:min-h-11 max-lg:items-center"
       >
-        <time className="pt-0.5 font-mono text-meta text-muted tabular-nums">{monthDay(day)}</time>
+        <time
+          style={{ minWidth: width }}
+          className="pt-0.5 font-mono text-meta whitespace-nowrap text-muted tabular-nums"
+        >
+          {day}
+        </time>
         <span
           aria-hidden="true"
           className={`inline-grid size-6 place-items-center rounded-control ${

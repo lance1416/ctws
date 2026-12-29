@@ -17,7 +17,7 @@ export function WeekBlock({ today }: { today: string }) {
   if (movement.isError)
     return (
       <Block badge={badge} title="This week">
-        <BlockFailed what="this week" onRetry={() => void movement.refetch()} />
+        <BlockFailed phrase="this week" onRetry={() => void movement.refetch()} />
       </Block>
     )
   const lines = (movement.data ?? []).flatMap((m) => {

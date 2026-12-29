@@ -146,6 +146,22 @@ test('an open calendar moves today past midnight', async ({ page }) => {
   await expect(mark(today)).toHaveCount(0)
 })
 
+test('Today asks for the reminders of the new day past midnight', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const zone = await accountZone(page)
+  const [y, m, d] = dayInZone(zone).split('-').map(Number) as [number, number, number]
+  await page.clock.install({ time: new TZDate(y, m - 1, d, 23, 59, 58, 0, zone) })
+  let asked = 0
+  page.on('request', (r) => {
+    if (r.url().includes('/reminders?view=due')) asked++
+  })
+  await page.goto('/today')
+  await expect(page.getByText('Nothing to be reminded of')).toBeVisible()
+  const before = asked
+  await page.clock.runFor(5_000)
+  await expect.poll(() => asked).toBeGreaterThan(before)
+})
+
 test('clicking a deadline on the grid opens its task beside the grid', async ({ page }) => {
   await registerFreshUser(page, '/')
   const pid = await makeProject(page, 'CTWS')
@@ -157,4 +173,29 @@ test('clicking a deadline on the grid opens its task beside the grid', async ({ 
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('配色重做')
   await expect(page).toHaveURL(new RegExp(`/calendar\\?.*inspect=task%3A${task}`))
   void pid
+})
+
+test('the month gone to stays through a reload, on a phone too', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/calendar')
+    const month = page.getByRole('heading', { level: 1 })
+    const now = await month.innerText()
+    const step = async (name: string) => {
+      for (let i = 0; i < 3; i++) {
+        const was = await month.innerText()
+        await page.getByRole('button', { name }).click()
+        await expect(month).not.toHaveText(was)
+      }
+    }
+    await step('Next month')
+    await expect(page).toHaveURL(/month=\d{4}-\d{2}$/)
+    const then = await month.innerText()
+    await page.reload()
+    await expect(month).toHaveText(then)
+    await step('Previous month')
+    await expect(month).toHaveText(now)
+    await expect(page).toHaveURL(/\/calendar$/)
+  }
 })

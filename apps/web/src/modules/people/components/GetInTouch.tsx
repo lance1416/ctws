@@ -2,6 +2,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery } from '@tanstack/react-query'
 import { useContext, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { useSaveGate } from '../../../platform/http/online'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
@@ -88,11 +89,13 @@ export function GetInTouchToday({ today }: { today: string }) {
 /** The whole of Get in touch, in the inspector beside Today. */
 function GetInTouchList() {
   const today = useAccountToday()
-  const rows = useQuery(getInTouchQuery(today)).data ?? []
+  const due = useQuery(getInTouchQuery(today))
+  const rows = due.data ?? []
   const Row = usePhone() ? PhoneRow : DeskRow
   return (
     <>
-      <ListHead badge={BADGE} title={TITLE} count={rows.length} />
+      <ListHead badge={BADGE} title={TITLE} count={due.data?.length} />
+      {isUnread(due) && <BlockFailed what={WHAT} onRetry={() => void due.refetch()} />}
       <ul aria-label={TITLE} className="flex flex-col">
         {rows.map((r) => (
           <Row key={r.personId} person={r} today={today} />

@@ -22,7 +22,7 @@ import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLine'
 import { Timeline } from './today/Timeline'
 import { MoveAllMenu, PlanButtons } from './today/planParts'
-import { minutesOf, type TimedItem } from './today/dayLine'
+import { minutesInto, minutesOf, type TimedItem } from './today/dayLine'
 import { useOthersToday, useTodayRows } from './today/useTodayRows'
 import { ALL_ROW, TODAY_LISTS } from '../components/TodayLists'
 import { AllInInspector } from '../../../shell/inspector'
@@ -58,7 +58,8 @@ function DeskToday() {
   const { openId, setOpenId } = useTaskParam()
   const rows = today.data ?? []
 
-  const { titles, pane, setStatus, patch, onRowKeyDown, shown } = useTodayRows({
+  const { titles, pane, setStatus, patch, planAll, onRowKeyDown, shown } = useTodayRows({
+    day,
     rows,
     settled: today.isSuccess,
     openId,
@@ -84,22 +85,18 @@ function DeskToday() {
 
   // The timed things: meetings from their module, and deadlines today at a time.
   const nowClock = clockTime(now, timeZone)
+  const nowMinutes = minutesOf(nowClock)
   const timed: TimedItem[] = [
-    ...others.entries.flatMap((e): TimedItem[] =>
-      e.type === 'meeting' && e.time
-        ? [
-            {
-              key: e.key,
-              kind: 'meeting',
-              title: e.title,
-              start: minutesOf(e.time),
-              end: e.endTime ? minutesOf(e.endTime) : undefined,
-              joinUrl: e.joinUrl,
-              to: e.to,
-            },
-          ]
-        : [],
-    ),
+    ...others.entries.flatMap((e): TimedItem[] => {
+      if (e.type !== 'meeting' || !e.startsAt) return []
+      const start = minutesInto(day, new Date(e.startsAt), timeZone)
+      const end = e.endsAt ? minutesInto(day, new Date(e.endsAt), timeZone) : undefined
+      // Begun yesterday, it is of today only until it ends.
+      if (start < 0 && (end ?? start) <= nowMinutes) return []
+      return [
+        { key: e.key, kind: 'meeting', title: e.title, start, end, joinUrl: e.joinUrl, to: e.to },
+      ]
+    }),
     ...[...inProgress, ...planned].flatMap((t): TimedItem[] => {
       const at = dueTodayAt(t.dueAt, day, timeZone)
       return at ? [{ key: `task:${t.id}`, kind: 'due', title: t.title, start: minutesOf(at) }] : []
@@ -144,7 +141,7 @@ function DeskToday() {
 
       <Timeline
         items={timed}
-        nowMinutes={minutesOf(nowClock)}
+        nowMinutes={nowMinutes}
         failed={others.failed}
         onRetry={others.retry}
       />
@@ -210,6 +207,7 @@ function DeskToday() {
                   line={line}
                   // A plan, not a new deadline: the deadline stays, and so does how late it is.
                   onMove={(id, to) => patch(id, { scheduledOn: to })}
+                  onMoveAll={planAll}
                 />
               )}
             </>
@@ -332,11 +330,13 @@ function OverdueBlock({
   day,
   line,
   onMove,
+  onMoveAll,
 }: {
   overdue: TodayTaskResponse[]
   day: string
   line: Line
   onMove: (id: TaskId, to: string) => void
+  onMoveAll: (ids: TaskId[], to: string) => void
 }) {
   const shown = overdue.slice(0, SHOWN)
   return (
@@ -345,7 +345,7 @@ function OverdueBlock({
       title="Overdue"
       count={overdue.length}
       actions={
-        overdue.length > SHOWN && <MoveAllMenu overdue={overdue} day={day} onMove={onMove} />
+        overdue.length > SHOWN && <MoveAllMenu overdue={overdue} day={day} onMoveAll={onMoveAll} />
       }
     >
       <ul className="p-1.5">

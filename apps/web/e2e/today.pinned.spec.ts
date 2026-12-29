@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser, WEB } from './helpers'
+import { apiPost, registerFreshUser, serverSaysNow, WEB } from './helpers'
 
 /**
  * What a Today row says about its dates, on the server pinned at Thursday, October 22, 2026, 00:30
@@ -187,4 +187,40 @@ test('deadlines at the same moment are one flag that lists them, never a meeting
   const list = page.getByRole('list', { name: '2 deadlines' })
   await expect(list).toContainText('Send the onsite availability')
   await expect(list).toContainText('Sign the lease')
+})
+
+test('a meeting that runs past midnight is on the line of the day it is on', async ({ page }) => {
+  await registerFreshUser(page)
+  const meet = (title: string, startsLocal: string, durationMinutes: number) =>
+    apiPost(page, '/meetings', {
+      title,
+      startsLocal,
+      durationMinutes,
+      timeZone: 'Europe/London',
+      joinUrl: 'https://meet.example.com/x',
+    })
+  // Over at 01:30 today; on now, until 02:00 tomorrow; and one still to come, past midnight.
+  await meet('Last night', '2026-10-21T23:30', 120)
+  await meet('Long day', '2026-10-22T12:00', 840)
+  await meet('Late call', '2026-10-22T23:00', 120)
+  await serverSaysNow(page, '2026-10-22T11:25:00Z')
+  await page.goto('/today')
+  const line = page.getByRole('region', { name: 'Timeline of the day' })
+  const meetings = line.locator('[data-timeline-meeting]')
+  await expect(meetings).toHaveCount(2)
+  await expect(line).not.toContainText('Last night')
+  await expect(line.locator('[data-free]')).toHaveCount(0)
+  await expect(meetings.first().getByRole('link', { name: 'Join' })).toBeVisible()
+  // The last one's words are on the line, whole.
+  const late = meetings.last().getByText('Late call')
+  await expect(late).toBeVisible()
+  const [box, words] = [await line.boundingBox(), await late.boundingBox()]
+  expect(words!.x + words!.width).toBeLessThanOrEqual(box!.x + box!.width)
+  await expect(meetings.last()).toContainText('23:00')
+
+  // At 00:40 last night's is still on.
+  await serverSaysNow(page, '2026-10-21T23:40:00Z')
+  await page.reload()
+  await expect(line).toContainText('Last night')
+  await expect(line.locator('[data-now-line]')).toBeVisible()
 })

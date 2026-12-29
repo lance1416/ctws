@@ -343,7 +343,7 @@ function lineOf(
             {m.answeredAt && (
               <span className="inline-flex h-5.5 shrink-0 items-center gap-1 rounded-control bg-go-bg px-2 text-meta text-go-t">
                 <DoneIcon size={12} aria-hidden="true" />
-                Replied {monthDay(ymd(new Date(m.answeredAt), timeZone))}
+                Replied {shortDay(ymd(new Date(m.answeredAt), timeZone), today)}
               </span>
             )}
           </span>

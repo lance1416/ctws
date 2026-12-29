@@ -2,6 +2,7 @@ import type { ProjectId } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { MoreIcon, type IconComponent } from '../../platform/ui/icons'
 import { MenuContent } from '../../platform/ui/MenuContent'
@@ -36,6 +37,7 @@ export function ProjectHead({
   const projects = useEveryProject()
   const project = projects.data?.find((p) => p.id === id)
   if (!project) {
+    if (projects.unread) return <BlockFailed what="project" onRetry={projects.retry} />
     return projects.isSuccess ? (
       <p className="text-ui text-muted">This project is not here any more.</p>
     ) : (

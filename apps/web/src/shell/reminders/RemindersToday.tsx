@@ -3,7 +3,8 @@ import { FINISHED_TASK_STATUSES } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
-import { monthDay } from '../../platform/time/dates'
+import { isUnread } from '../../platform/http/gone'
+import { shortDay } from '../../platform/time/dates'
 import { Block, BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON, SWIPE } from '../../platform/ui/buttonStyles'
 import { focusAfter } from '../../platform/ui/focusAfter'
@@ -44,9 +45,9 @@ const finished = (r: Reminder) =>
  * day, Dismiss takes it away and the thing is not touched.
  */
 export function RemindersToday({ today }: { today: string }) {
-  const due = useQuery(dueRemindersQuery())
+  const due = useQuery(dueRemindersQuery(today))
   const rows = due.data ?? []
-  if (due.isError)
+  if (isUnread(due))
     return (
       <Block badge={BADGE} title="Reminders">
         <BlockFailed what="reminders" onRetry={() => void due.refetch()} />
@@ -73,12 +74,13 @@ export function RemindersToday({ today }: { today: string }) {
 
 /** The whole of Reminders, in the inspector beside Today. */
 function RemindersList() {
-  const due = useQuery(dueRemindersQuery())
   const today = useAccountToday()
+  const due = useQuery(dueRemindersQuery(today))
   const rows = due.data ?? []
   return (
     <>
-      <ListHead badge={BADGE} title="Reminders" count={rows.length} />
+      <ListHead badge={BADGE} title="Reminders" count={due.data?.length} />
+      {isUnread(due) && <BlockFailed what="reminders" onRetry={() => void due.refetch()} />}
       <ul aria-label="Reminders" className="flex flex-col">
         {rows.map((r) => (
           <ReminderRow key={`${r.object.type}:${r.object.id}`} reminder={r} today={today} />
@@ -95,14 +97,23 @@ export const remindersList: InspectorList = {
   Body: RemindersList,
 }
 
-/** A phone's Today: the same rows, drawn only when something has come up. */
+/** A phone's Today: the same rows, drawn only when something has come up, or that is not known. */
 export function RemindersPhone({ today }: { today: string }) {
-  const due = useQuery(dueRemindersQuery())
+  const due = useQuery(dueRemindersQuery(today))
   const rows = due.data ?? []
+  const icon = <RemindIcon size={14} className="text-warn-t" />
+  if (isUnread(due))
+    return (
+      <PhoneSection icon={icon} title="Reminders">
+        <li>
+          <BlockFailed what="reminders" onRetry={() => void due.refetch()} />
+        </li>
+      </PhoneSection>
+    )
   if (rows.length === 0) return null
   return (
     <PhoneSection
-      icon={<RemindIcon size={14} className="text-warn-t" />}
+      icon={icon}
       title="Reminders"
       count={rows.length}
       foot={
@@ -203,11 +214,11 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
                 <span className="text-meta text-muted italic max-lg:hidden">No note</span>
               )}
               <span className="hidden text-row-sub text-muted max-lg:block">
-                Set for {monthDay(r.onDay)}
+                Set for {shortDay(r.onDay, today)}
               </span>
             </button>
             <span className="shrink-0 font-mono text-meta text-muted max-lg:hidden">
-              Set for {monthDay(r.onDay)}
+              Set for {shortDay(r.onDay, today)}
             </span>
             {/* On a phone, the swipe's two ways are in a menu as well. */}
             <DropdownMenu.Root modal={false}>

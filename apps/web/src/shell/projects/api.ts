@@ -8,6 +8,7 @@ import {
   type StagesResponse,
 } from '@ctws/contracts'
 import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { isUnread } from '../../platform/http/gone'
 import { call, type CallOptions, everyPage } from '../../platform/http/api'
 
 /** Live or archived projects, with the counts the server's modules add to each. */
@@ -50,12 +51,20 @@ export const useProjects = (): UseQueryResult<ProjectResponse[]> => useQuery(pro
  * failed to load leaves the live ones; `isSuccess` waits for both, as only then is a project that
  * is in neither known to be gone.
  */
-export function useEveryProject(): { data: ProjectResponse[] | undefined; isSuccess: boolean } {
+export function useEveryProject(): {
+  data: ProjectResponse[] | undefined
+  isSuccess: boolean
+  /** A shelf could not be read, so that a project in neither may still be. */
+  unread: boolean
+  retry: () => void
+} {
   const live = useProjects()
   const shelf = useQuery(archivedProjectsQuery())
   return {
     data: live.data ? [...live.data, ...(shelf.data ?? [])] : undefined,
     isSuccess: live.isSuccess && shelf.isSuccess,
+    unread: isUnread(live) || isUnread(shelf),
+    retry: () => void Promise.all([live.refetch(), shelf.refetch()]),
   }
 }
 

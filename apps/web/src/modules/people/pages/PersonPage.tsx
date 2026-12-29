@@ -7,10 +7,9 @@ import { calledBy } from '../logic/calledBy'
 import { useQuery } from '@tanstack/react-query'
 import { useContext, useRef, type ReactNode } from 'react'
 import { keyLabel } from '../../../platform/keyboard/keys'
-import { Link } from 'react-router-dom'
-import { useNarrowed } from '../hooks/useNarrowed'
+import { Link, useSearchParams } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { fullDay, MONTHS, weekdayOf } from '../../../platform/time/dates'
+import { countdownPhrase, fullDay, MONTHS, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { useColumns } from '../../../platform/ui/columns'
 import { BUTTON, KEY } from '../../../platform/ui/buttonStyles'
@@ -39,6 +38,7 @@ import { MoreProjects, SHOWN_PROJECTS } from '../components/PersonProjects'
 import { byKind, channelHref, channelLabel, KIND_LABEL } from '../logic/channels'
 import { LEAD_LABELS } from '../logic/labels'
 import { theirTime } from '../logic/localTime'
+import { narrowingOf } from '../logic/narrowing'
 import { cityAndCountry } from '../logic/places'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { ReminderChip, RemindMore } from '../../../shell/reminders'
@@ -160,7 +160,7 @@ const hasProfile = (p: PersonResponse): boolean =>
   Boolean(p.city || p.hometown || p.timeZone || p.birthday || p.note)
 
 function PersonHead({ person }: { person: PersonResponse }) {
-  const narrowing = useNarrowed()
+  const [params] = useSearchParams()
   const circles = useQuery(circlesQuery())
   const every = useEveryProject()
   const orgTo = useRegistry().relationFor('organisation').to
@@ -214,7 +214,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
             {soon && (
               <span className={`${TAG} bg-person-bg text-person-t`}>
                 <CakeIcon size={12} aria-hidden="true" />
-                {soon.next.inDays === 0 ? 'Birthday today' : `Birthday in ${soon.next.inDays} days`}
+                Birthday {countdownPhrase(soon.next.inDays)}
               </span>
             )}
             <LastInTouch personId={person.id} />
@@ -237,7 +237,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
             </span>
           )}
           <LogWith />
-          <Link to={`/people/${person.id}/edit${narrowing}`} className={BUTTON.secondary}>
+          <Link to={`/people/${person.id}/edit${narrowingOf(params)}`} className={BUTTON.secondary}>
             <EditIcon size={16} aria-hidden="true" />
             Edit
           </Link>

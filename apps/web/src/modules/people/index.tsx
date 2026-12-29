@@ -21,11 +21,11 @@ import { PersonFact, PersonMark, PersonMentionMark } from './components/PersonFa
 import { useBirthdayEntries } from './hooks/contributions'
 import { describePersonChange } from './logic/describeChange'
 import { PEOPLE_ID } from './logic/id'
+import { narrowingOf } from './logic/narrowing'
 import { PeopleSidebar } from './components/PeopleSidebar'
 import { Person, PersonEdit, PersonNew } from './pages/Person'
 import { peopleLists } from './components/TouchLists'
 import { personProjectsList } from './components/PersonProjects'
-import { narrowingOf } from './logic/narrowing'
 import { prefetchPerson } from './pages/PersonPage'
 const People = lazyPage(() => import('./pages/People').then((m) => m.People))
 

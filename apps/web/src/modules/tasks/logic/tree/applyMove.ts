@@ -34,12 +34,15 @@ export function applyMove(old: TaskResponse[], id: TaskId, body: TaskPosition): 
 
 /**
  * Where a task stands now, as a move would name it: under its parent, before the sibling after
- * it, or after the one before it when it is last. A move to here puts it back.
+ * it, or after the one before it when it is last. A move to here puts it back. Of several moved
+ * together (`others`), the last in the tree is put back first: the one after is there again then,
+ * the one before is not yet.
  */
 export function placeOf(
   tasks: readonly TaskResponse[],
   id: TaskId,
   projectId: TaskPosition['projectId'],
+  others: ReadonlySet<TaskId> = new Set(),
 ): TaskPosition | null {
   const task = tasks.find((t) => t.id === id)
   if (!task) return null
@@ -47,10 +50,27 @@ export function placeOf(
   const at = siblings.findIndex((t) => t.id === id)
   const place: TaskPosition = { projectId, parentId: task.parentId }
   const next = siblings[at + 1]
-  const previous = siblings[at - 1]
+  const previous = siblings.slice(0, at).findLast((t) => !others.has(t.id))
   if (next) place.beforeId = next.id
   else if (previous) place.afterId = previous.id
   return place
+}
+
+/**
+ * What another project does not keep of a moved task and all under it, as the writes that give it
+ * back: the stages, which are the project's own.
+ */
+export function stagesUnder(
+  tasks: readonly TaskResponse[],
+  id: TaskId,
+): { id: TaskId; body: UpdateTaskBody }[] {
+  const root = tasks.find((t) => t.id === id)
+  if (!root) return []
+  const out = root.stageId ? [{ id, body: { stageId: root.stageId } }] : []
+  return [
+    ...out,
+    ...tasks.filter((t) => t.parentId === id).flatMap((t) => stagesUnder(tasks, t.id)),
+  ]
 }
 
 /**

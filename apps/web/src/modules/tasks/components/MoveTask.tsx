@@ -1,9 +1,10 @@
-import type { ProjectId, TaskId, TaskPosition, TaskResponse } from '@ctws/contracts'
+import type { ProjectId, TaskId, TaskResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useUndo } from '../../../platform/ui/undo'
 import { MoveToProject, useProjects } from '../../../shell/projects'
-import { moveTask, patchTask, type ProjectTasks, projectTasksQuery, taskKeys } from '../api'
-import { placeOf } from '../logic/tree/applyMove'
+import { patchTask, type ProjectTasks, projectTasksQuery, taskKeys } from '../api'
+import { useTakeBack, type Step } from '../hooks/useTakeBack'
+import { placeOf, stagesUnder } from '../logic/tree/applyMove'
 
 /**
  * Move to…: another project, or a parent there, with the way back to where it was. The Inbox is
@@ -23,21 +24,23 @@ export function MoveTask({
   const projects = useProjects().data ?? []
   const inInbox = projects.find((p) => p.id === task.projectId)?.isInbox === true
   const say = useUndo()
-  const moveBack = useMutation({
-    mutationFn: ({ id, back }: { id: TaskId; back: TaskPosition }) => moveTask(id, back),
-    meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },
-  })
+  const takeBack = useTakeBack()
   const move = useMutation({
     mutationFn: ({ to, under }: { to: ProjectId; said: string; under?: TaskId }) =>
       patchTask(task.id, { projectId: to, parentId: under ?? null }),
     meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },
-    onMutate: () => {
+    onMutate: ({ to }): Step[] => {
       const list = qc.getQueryData<ProjectTasks>(projectTasksQuery(task.projectId).queryKey)
-      return list ? placeOf(list.tasks, task.id, task.projectId) : null
+      const place = list && placeOf(list.tasks, task.id, task.projectId)
+      if (!place) return []
+      return [
+        { id: task.id, to: place },
+        ...(to === task.projectId ? [] : stagesUnder(list.tasks, task.id)),
+      ]
     },
     onSuccess: (_, { said }, back) => {
       onClose()
-      if (back) say.offer({ said, undo: () => moveBack.mutateAsync({ id: task.id, back }) })
+      if (back.length > 0) say.offer({ said, undo: takeBack(back) })
     },
   })
   return (

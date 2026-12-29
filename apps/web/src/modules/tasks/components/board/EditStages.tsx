@@ -12,6 +12,7 @@ import { boxed } from '../../../../platform/ui/formStyles'
 import { EditIcon, FoldStageIcon, NewIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, putStages } from '../../../../shell/projects'
 import { projectTasksQuery } from '../../api'
+import { tasksWord } from '../../logic/tasksWord'
 import { Grip } from '../../../../platform/ui/Grip'
 
 type Entry = { id?: StageId; name: string; collapsed?: boolean; mergeInto?: StageId }
@@ -22,7 +23,6 @@ type Entry = { id?: StageId; name: string; collapsed?: boolean; mergeInto?: Stag
 type Edit = (now: Entry[]) => Entry[]
 const asEntries = (stages: readonly StageResponse[]): Entry[] =>
   stages.map((s) => ({ id: s.id, name: s.name, collapsed: s.collapsed }))
-const tasksWord = (n: number) => `${n} task${n === 1 ? '' : 's'}`
 const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 
 /**
@@ -132,11 +132,11 @@ export function EditStages({
         </DndContext>
         {adding ? (
           <NewStage
+            taken={(name) => stages.some((s) => same(s.name, name))}
             onCancel={() => setAdding(false)}
             onAdd={(name) => {
               setAdding(false)
-              if (!stages.some((s) => same(s.name, name)))
-                write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]))
+              write((now) => (now.some((e) => same(e.name, name)) ? now : [...now, { name }]))
             }}
           />
         ) : (
@@ -301,28 +301,49 @@ function StageRow({
 }
 
 /** A new stage's name, typed where it will be: Enter adds it, Esc or an empty box does not. */
-function NewStage({ onAdd, onCancel }: { onAdd: (name: string) => void; onCancel: () => void }) {
+function NewStage({
+  taken,
+  onAdd,
+  onCancel,
+}: {
+  /** Whether a stage has that name. */
+  taken: (name: string) => boolean
+  onAdd: (name: string) => void
+  onCancel: () => void
+}) {
   const composing = useComposing()
   const [name, setName] = useState('')
   // Left by its blur alone, as a stage's name is: Enter blurs it, Esc says first it is not kept.
   const undo = useRef(false)
+  const typed = name.trim()
+  const clash = typed !== '' && taken(typed)
   return (
-    <input
-      autoFocus
-      value={name}
-      onChange={(e) => setName(e.target.value)}
-      onBlur={() => (name.trim() && !undo.current ? onAdd(name.trim()) : onCancel())}
-      {...composing.bind}
-      onKeyDown={(e) => {
-        if (composing.composingNow(e) || (e.key !== 'Enter' && e.key !== 'Escape')) return
-        e.preventDefault()
-        e.stopPropagation()
-        if (e.key === 'Escape') undo.current = true
-        e.currentTarget.blur()
-      }}
-      aria-label="New stage"
-      placeholder="New stage"
-      className={`ml-8 w-auto ${boxed}`}
-    />
+    <div className="flex flex-col">
+      <input
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => (typed && !clash && !undo.current ? onAdd(typed) : onCancel())}
+        {...composing.bind}
+        onKeyDown={(e) => {
+          if (composing.composingNow(e) || (e.key !== 'Enter' && e.key !== 'Escape')) return
+          e.preventDefault()
+          e.stopPropagation()
+          // It stays, with the line under it that says why.
+          if (e.key === 'Enter' && clash) return
+          if (e.key === 'Escape') undo.current = true
+          e.currentTarget.blur()
+        }}
+        aria-label="New stage"
+        aria-invalid={clash || undefined}
+        placeholder="New stage"
+        className={`ml-8 w-auto ${boxed}`}
+      />
+      {clash && (
+        <p role="alert" className="mt-1 ml-8 text-meta text-stop-t">
+          There is a stage called {typed} already.
+        </p>
+      )}
+    </div>
   )
 }

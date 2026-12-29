@@ -3,9 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useContext, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { EditCircles } from '../components/EditCircles'
+import { isUnread } from '../../../platform/http/gone'
 import { monthDay, weekdayOf } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
-import { Block } from '../../../platform/ui/Block'
+import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import {
   CakeIcon,
@@ -96,16 +97,32 @@ function PersonRow({
   )
 }
 
+/** What stands in a block for rows not read yet, or that could not be. */
+function Unread({
+  failed,
+  pending,
+  what,
+  onRetry,
+}: {
+  failed: boolean
+  pending: boolean
+  what: string
+  onRetry: () => void
+}) {
+  if (failed) return <BlockFailed what={what} onRetry={onRetry} />
+  return pending ? <SkeletonRows rows={2} /> : null
+}
+
 function Birthdays() {
   const birthdays = useQuery(birthdaysQuery())
   const all = [...(birthdays.data?.coming ?? []), ...(birthdays.data?.later ?? [])]
   const soon = all.filter((r) => r.inDays <= SOON_DAYS)
   return (
     <Block
-      empty={soon.length === 0 ? 'None' : null}
+      empty={birthdays.data && soon.length === 0 ? 'None' : null}
       title={`Birthdays in the next ${SOON_DAYS} days`}
       badge={{ icon: CakeIcon, tint: 'bg-person-bg text-person-t' }}
-      count={soon.length}
+      count={birthdays.data && soon.length}
       actions={
         all.length > 0 && (
           <Link to="/people?list=birthdays" className={BUTTON.inline}>
@@ -114,7 +131,13 @@ function Birthdays() {
         )
       }
     >
-      <ul className="p-1.5">
+      <Unread
+        failed={isUnread(birthdays)}
+        pending={birthdays.isPending}
+        what="birthdays"
+        onRetry={() => void birthdays.refetch()}
+      />
+      <ul className="p-1.5 empty:hidden">
         {soon.slice(0, SHOWN).map((r) => (
           <PersonRow
             key={r.personId}
@@ -129,11 +152,11 @@ function Birthdays() {
               {weekdayOf(r.day, true)}, {monthDay(r.day)}
             </span>
             <span
-              className={`w-7.5 text-right text-ui tabular-nums ${
+              className={`w-9 text-right text-ui whitespace-nowrap tabular-nums ${
                 r.inDays <= 7 ? 'font-medium text-person-t' : 'text-muted'
               }`}
             >
-              {r.inDays} d
+              {r.inDays === 0 ? 'Today' : `${r.inDays} d`}
             </span>
           </PersonRow>
         ))}
@@ -150,7 +173,7 @@ const ALL_ROW =
   'flex h-9 max-lg:h-11 w-full items-center border-t border-line px-3 text-ui text-muted hover:bg-hover hover:text-ink'
 
 function InTouch() {
-  const { rows } = useTouchRows('recent')
+  const { rows, pending, failed, retry } = useTouchRows('recent')
   const day = useTouchDay()
   const width = dayColumn(
     rows.slice(0, SHOWN).map((t) => day.near(t.at)),
@@ -158,11 +181,12 @@ function InTouch() {
   )
   return (
     <Block
-      empty={rows.length === 0 ? 'None' : null}
+      empty={!pending && !failed && rows.length === 0 ? 'None' : null}
       title="Recently in touch"
       badge={{ icon: InTouchIcon, tint: 'bg-hover text-muted' }}
     >
-      <ul className="p-1.5">
+      <Unread failed={failed} pending={pending} what="people" onRetry={retry} />
+      <ul className="p-1.5 empty:hidden">
         {rows.slice(0, SHOWN).map((t) => (
           <PersonRow
             key={t.personId}
@@ -190,15 +214,16 @@ function InTouch() {
 }
 
 function OutOfTouch() {
-  const { rows } = useTouchRows('quiet')
+  const { rows, pending, failed, retry } = useTouchRows('quiet')
   const day = useTouchDay()
   return (
     <Block
-      empty={rows.length === 0 ? 'None' : null}
+      empty={!pending && !failed && rows.length === 0 ? 'None' : null}
       title="Not in touch for a while"
       badge={{ icon: OutOfTouchIcon, tint: 'bg-hover text-muted' }}
     >
-      <ul className="p-1.5">
+      <Unread failed={failed} pending={pending} what="people" onRetry={retry} />
+      <ul className="p-1.5 empty:hidden">
         {rows.slice(0, SHOWN).map((t) => (
           <PersonRow
             key={t.personId}
@@ -225,7 +250,7 @@ function Circles() {
   return (
     <>
       <Block
-        empty={(circles.data ?? []).length === 0 ? 'None yet' : null}
+        empty={circles.data?.length === 0 ? 'None yet' : null}
         title="Circles"
         badge={{ icon: CirclesIcon, tint: 'bg-hover text-muted' }}
         actions={
@@ -238,7 +263,13 @@ function Circles() {
           </button>
         }
       >
-        <div className="flex flex-wrap gap-2 p-3.5">
+        <Unread
+          failed={isUnread(circles)}
+          pending={circles.isPending}
+          what="circles"
+          onRetry={() => void circles.refetch()}
+        />
+        <div className="flex flex-wrap gap-2 p-3.5 empty:hidden">
           {(circles.data ?? []).map((c) => (
             <Link
               key={c.id}

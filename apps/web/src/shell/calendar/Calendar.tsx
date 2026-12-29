@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { dayIn, longDay, monthDay, ymd } from '../../platform/time/dates'
+import { longDay, monthDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
 import { BUTTON, CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { DetailPane } from '../../platform/ui/DetailPane'
@@ -29,12 +29,14 @@ import { ProjectSquare } from '../projects/ProjectSquare'
 import { useInspector } from '../layout/inspectorAddress'
 import { useRegistry } from '../registry'
 import { lunarWindowQuery } from './api'
+import { CalendarFailed } from './CalendarFailed'
 import { DayPanel } from './DayPanel'
 import { PhoneCalendar } from './PhoneCalendar'
 import { usePhone } from '../../platform/ui/phone'
 import { TABLE_HEAD } from '../../platform/ui/tableHead'
 import { dayParts, squareLines, type Placed } from './dayParts'
 import { useLunarName } from './lunarName'
+import { useCalendarAddress } from './useCalendarAddress'
 import {
   lunarMonthsOf,
   lunarSquareName,
@@ -88,24 +90,12 @@ export function Calendar() {
 function DeskCalendar() {
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
-  const [params, setParams] = useSearchParams()
-  const picked = dayIn(params.get('day'))
-  const [cursor, setCursor] = useState(picked ?? today)
+  const [, setParams] = useSearchParams()
+  const { day: picked, cursor, go } = useCalendarAddress(today)
   const resident = useResident()
   const chosen = picked ?? (resident ? today : null)
   // The day the arrow keys are on: the grid is one Tab stop, and this day's number holds it.
   const [focused, setFocused] = useState(chosen ?? today)
-
-  const setDay = (day: string | null) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        if (day) next.set('day', day)
-        else next.delete('day')
-        return next
-      },
-      { replace: true },
-    )
 
   const registry = useRegistry()
   const providers = registry.calendar
@@ -118,7 +108,6 @@ function DeskCalendar() {
   const lunarMonths = lunarMonthsOf(useLunarName(`${month}-01`), lunar.data?.days ?? {}, month)
   // One hook per registered module; the registry's list is fixed, so the hook order is too.
   const results = providers.map((p) => ({ moduleId: p.moduleId, ...p.useEntries(range) }))
-  const failed = results.filter((r) => r.isError)
   const byDay = new Map<string, Placed[]>()
   for (const { moduleId, entries } of results)
     for (const entry of entries) {
@@ -160,8 +149,9 @@ function DeskCalendar() {
     e.preventDefault()
     const next = addDays(stop, step)
     setFocused(next)
-    if (resident) setDay(next)
-    if (!squares.some((s) => s.day === next && s.inMonth)) setCursor(next)
+    const off = !squares.some((s) => s.day === next && s.inMonth)
+    if (resident || off)
+      go({ ...(resident ? { day: next } : {}), ...(off ? { cursor: next } : {}) })
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>(`[data-day="${next}"] [data-day-number]`)?.focus(),
     )
@@ -169,7 +159,7 @@ function DeskCalendar() {
   // Over the grid, closing hands focus back to the square that opened it.
   const closeDay = () => {
     const was = chosen
-    setDay(null)
+    go({ day: null })
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>(`[data-day="${was}"] [data-day-number]`)?.focus(),
     )
@@ -201,7 +191,7 @@ function DeskCalendar() {
           <button
             type="button"
             aria-label="Previous month"
-            onClick={() => setCursor(shiftMonth(cursor, -1))}
+            onClick={() => go({ cursor: shiftMonth(cursor, -1) })}
             className={ICON_BUTTON}
           >
             <BackIcon size={16} aria-hidden="true" />
@@ -209,9 +199,8 @@ function DeskCalendar() {
           <button
             type="button"
             onClick={() => {
-              setCursor(today)
               setFocused(today)
-              setDay(today)
+              go({ day: today, cursor: today })
             }}
             className={`${BUTTON.secondary} h-8`}
           >
@@ -220,7 +209,7 @@ function DeskCalendar() {
           <button
             type="button"
             aria-label="Next month"
-            onClick={() => setCursor(shiftMonth(cursor, 1))}
+            onClick={() => go({ cursor: shiftMonth(cursor, 1) })}
             className={ICON_BUTTON}
           >
             <ForwardIcon size={16} aria-hidden="true" />
@@ -236,18 +225,7 @@ function DeskCalendar() {
         </ul>
       </div>
 
-      {failed.length > 0 && (
-        <p role="alert" className="flex items-center gap-2 text-ui text-stop-t">
-          Some entries failed to load
-          <button
-            type="button"
-            onClick={() => failed.forEach((r) => r.retry())}
-            className={BUTTON.inline}
-          >
-            Try again
-          </button>
-        </p>
-      )}
+      <CalendarFailed sources={results} />
 
       <div
         className={`grid min-h-0 flex-1 gap-3 ${resident ? 'grid-cols-[minmax(0,1fr)_var(--width-inspector)]' : ''}`}
@@ -282,7 +260,7 @@ function DeskCalendar() {
               today={today}
               onPick={() => {
                 setFocused(day)
-                setDay(day)
+                go({ day })
               }}
               opener={opener}
             />

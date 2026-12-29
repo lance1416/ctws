@@ -1,15 +1,16 @@
 import type { LinkCandidate } from '@ctws/contracts'
-import { monthDay, ymd } from '../../../platform/time/dates'
+import { shortDay, ymd } from '../../../platform/time/dates'
 import { ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
-import { useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 
 /** A message listed among things of every kind: its day, in figures. */
 export function MessageFact({ thing }: { thing: LinkCandidate }) {
   const timeZone = useTimeZone()
+  const today = useAccountToday()
   if (thing.type !== 'communication') return null
   return (
     <span className="font-mono text-meta">
-      {monthDay(ymd(new Date(thing.occurredAt), timeZone))}
+      {shortDay(ymd(new Date(thing.occurredAt), timeZone), today)}
     </span>
   )
 }

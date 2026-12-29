@@ -57,12 +57,14 @@ export function useTreeKeys({
         // subtree above and drag the row into it.
         let j = index - 1
         while (j > 0 && rows[j]!.depth > row.depth) j--
-        move(rows, row.id, j, row.depth)
+        // The first under its parent has nowhere to go: ← and → change its level, not these.
+        if (rows[j]?.depth === row.depth) move(rows, row.id, j, row.depth)
       },
       moveDown: () => {
         // After the next row's whole visible block, not between it and its first child.
         const next = index + blockLength(rows, index)
-        if (next < rows.length) move(rows, row.id, next + blockLength(rows, next), row.depth)
+        if (rows[next]?.depth === row.depth)
+          move(rows, row.id, next + blockLength(rows, next), row.depth)
       },
       ...(moveTo ? { moveTo: () => moveTo(row.id) } : {}),
       indent: () => move(rows, row.id, index, row.depth + 1),
