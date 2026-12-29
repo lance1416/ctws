@@ -13,6 +13,21 @@ describe('unlinkedIn', () => {
     expect(at('lunch with lena fischer', ['Lena Fischer'])).toEqual(['lena fischer'])
   })
 
+  it('cuts a very long sentence around each name, so that every place can be given', () => {
+    for (const filler of ['word ', '很长的话 ', '\u{1F600}']) {
+      const sentence = `${filler.repeat(900)} Lena Fischer ${filler.repeat(900)}`
+      const [place, ...rest] = unlinkedIn(sentence, ['Lena Fischer'], LENA)
+      expect(rest).toEqual([])
+      const { excerpt, start, end } = place!
+      expect(excerpt.slice(start, end)).toBe('Lena Fischer')
+      expect(excerpt.length).toBeLessThanOrEqual(600)
+      expect(sentence).toContain(excerpt)
+      // Neither end is half of a character.
+      expect(excerpt).not.toMatch(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/)
+      expect(linkUnlinked(`${sentence}\nend`, place!, LENA)).toBeDefined()
+    }
+  })
+
   it('takes a Latin name only as a whole word', () => {
     expect(at('The Atlases are here; Atlas is not.', ['Atlas'])).toEqual(['Atlas'])
   })

@@ -29,6 +29,28 @@ const unlinked = async (ctx: Harness, type: string, id: string) =>
   (await call(ctx, 'GET', `/unlinked/${type}/${id}`)).json()
 
 describe('a person named without @', () => {
+  it('is listed, let be and linked in a sentence longer than the answer can hold', async () => {
+    const ctx = await setup()
+    const lena = await createPerson(ctx, { name: 'Lena Fischer' })
+    const long = (filler: string) => `${filler.repeat(600)} Lena Fischer ${filler.repeat(600)}`
+    // One in Latin words, one in Chinese, whose sentence is three bytes a character.
+    const chinese = '很长的话很长的'
+    const [first, second] = [await note(ctx, long('word ')), await note(ctx, long(chinese))]
+
+    const found = await unlinked(ctx, 'person', lena.id)
+    expect(found.total, JSON.stringify(found).slice(0, 300)).toBe(2)
+    for (const item of found.items) {
+      expect(item.excerpt.slice(item.start, item.end)).toBe('Lena Fischer')
+      const { source, ...place } = item
+      const at = { source: { type: source.type, id: source.id }, ...place }
+      const action = source.id === second ? 'dismiss' : 'link'
+      const res = await call(ctx, 'POST', `/unlinked/person/${lena.id}/${action}`, at)
+      expect(res.statusCode, res.body).toBe(204)
+    }
+    expect(await unlinked(ctx, 'person', lena.id)).toEqual({ items: [], total: 0 })
+    expect((await call(ctx, 'GET', `/notes/${first}`)).json().body).toContain('[@Lena Fischer](')
+  })
+
   it('is found in a note, turned into a mention by Link, and then listed no more', async () => {
     const ctx = await setup()
     const lena = await createPerson(ctx, { name: 'Lena Fischer' })
