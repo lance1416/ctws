@@ -24,6 +24,7 @@ import { revealHref } from './logic/crumb'
 import { todayLists } from './components/TodayLists'
 import { describeTaskChange } from './logic/describeChange'
 import { TASK_KEYS } from './logic/keys'
+import { tasksWord } from './logic/tasksWord'
 import { TaskFact, TaskMark } from './components/TaskFacts'
 import { ReadyBlock } from './pages/today/ReadyBlock'
 import { WeekBlock } from './pages/today/WeekBlock'
@@ -151,7 +152,7 @@ export const taskModule: WorkspaceModule = {
     Parents: { has: hasParentTasks, Step: MoveUnderParent },
     contents: async (qc, projectId) => {
       const { tasks } = await qc.fetchQuery(projectTasksQuery(projectId))
-      return tasks.length === 0 ? null : `${tasks.length} tasks`
+      return tasks.length === 0 ? null : tasksWord(tasks.length)
     },
   },
   keys: TASK_KEYS,

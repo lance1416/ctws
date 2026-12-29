@@ -58,7 +58,7 @@ export function DeleteProject({ id }: { id: ProjectId }) {
                   ? ' Everything in it goes.'
                   : contents.length === 0
                     ? ''
-                    : ` Its ${contents.join(' and ')} go.`
+                    : ` Its ${contents.join(' and ')} ${contents.length === 1 && contents[0]!.startsWith('1 ') ? 'goes' : 'go'}.`
               } Its meetings, notes, people and reading stay, outside any project.`
         }
         confirm={`Delete ${project.name}`}
