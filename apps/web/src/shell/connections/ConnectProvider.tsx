@@ -1,0 +1,39 @@
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
+import type { Subject } from '../layout/subject'
+import { ConnectWindow } from './ConnectWindow'
+
+type Asked = { of: Subject; to: Subject | null; n: number }
+type Held = {
+  asked: Asked | null
+  open: (of: Subject, to?: Subject) => void
+  close: () => void
+}
+
+const ConnectContext = createContext<Held | null>(null)
+
+/** Holds the Connect window, which its button, a row's "Say why…" and L all open. */
+export function ConnectProvider({ children }: { children: ReactNode }) {
+  const [asked, setAsked] = useState<Asked | null>(null)
+  const open = useCallback(
+    (of: Subject, to?: Subject) =>
+      setAsked((was) => ({ of, to: to ?? null, n: (was?.n ?? 0) + 1 })),
+    [],
+  )
+  const held = useMemo(() => ({ asked, open, close: () => setAsked(null) }), [asked, open])
+  return <ConnectContext.Provider value={held}>{children}</ConnectContext.Provider>
+}
+
+function useHeld(): Held {
+  const held = useContext(ConnectContext)
+  if (!held) throw new Error('useConnect needs a ConnectProvider')
+  return held
+}
+
+/** Where the window is drawn: in the frame, which knows how a new thing is made. */
+export function ConnectHere() {
+  const { asked, close } = useHeld()
+  return asked && <ConnectWindow key={asked.n} of={asked.of} to={asked.to} onClose={close} />
+}
+
+/** Opens "Connect to …" for a thing; with the other one, at the line that says why. */
+export const useConnect = () => useHeld().open

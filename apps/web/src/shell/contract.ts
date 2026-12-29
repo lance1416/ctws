@@ -547,6 +547,8 @@ export type Creator = {
   /** Made from words typed already, where `to` has nowhere to put them; else they go as `name`
    * in the history entry `to` is opened with. */
   startWith?: (name: string) => void
+  /** Makes one with no more than its name, where that is enough, for a thing to be connected to. */
+  quick?: (name: string, make: MakeOnce) => Promise<{ id: string; title: string }>
 }
 
 /** A key in the shell's key table, read after the `g` prefix. */

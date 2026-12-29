@@ -1,0 +1,204 @@
+import type { ConnectionsResponse, ObjectType } from '@ctws/contracts'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useEffect, useId, useRef, useState } from 'react'
+import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
+import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
+import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
+import { boxed } from '../../platform/ui/formStyles'
+import { ForwardIcon, LinkIcon } from '../../platform/ui/icons'
+import { useAccountToday, useTimeZone } from '../auth'
+import type { Subject } from '../layout/subject'
+import { moreOf, MoreRows, useAddress } from '../lists'
+import { useRegistry } from '../registry'
+import { connectionsQuery, kindOfConnectionsQuery } from './api'
+import { ConnectionRow } from './ConnectionRow'
+import { useConnect } from './ConnectProvider'
+import type { Clock } from './facts'
+
+type Group = ConnectionsResponse['groups'][number]
+
+/** The kind shown whole, kept in the address so Back and a reload keep it. */
+const ALL = 'connections'
+
+/**
+ * Everything connected to a thing, by kind, each with its true total: the first few of a kind, and
+ * all of them on a press, here.
+ */
+export function Connections({ of }: { of: Subject }) {
+  const all = useQuery(connectionsQuery({ type: of.type, id: of.id }))
+  const connect = useConnect()
+  const today = useAccountToday()
+  const timeZone = useTimeZone()
+  const [params, change] = useAddress()
+  const whole = params.get(ALL)
+  const clock = { today, timeZone }
+  const total = all.data?.total
+  return (
+    <section
+      aria-label="Connections"
+      className="@container/connections flex min-w-0 flex-col overflow-hidden rounded-container border border-line bg-panel"
+    >
+      <div className="flex min-h-11 items-center gap-2 pr-1.5 pl-3">
+        <h2 tabIndex={-1} className="text-head text-ink focus:outline-none">
+          Connections
+        </h2>
+        {total !== undefined && (
+          <span data-count className="text-meta text-muted tabular-nums">
+            {total}
+          </span>
+        )}
+        <span aria-hidden="true" className="flex-1" />
+        <button
+          type="button"
+          onClick={() => connect(of)}
+          className={`${BUTTON.small} max-lg:border-0 max-lg:text-prose`}
+        >
+          <LinkIcon size={16} aria-hidden="true" />
+          Connect
+          <kbd className={`${KEY} max-lg:hidden`}>L</kbd>
+        </button>
+      </div>
+      {all.isPending && <SkeletonRows />}
+      {all.isLoadingError && <BlockFailed what="connections" onRetry={() => void all.refetch()} />}
+      {total === 0 && (
+        <p className="border-t border-line px-3 py-3 text-ui text-muted">
+          Nothing is connected yet. Connect a project, a person, a meeting or anything else.
+        </p>
+      )}
+      {all.data?.groups.map((group) => (
+        <KindGroup
+          key={group.type}
+          group={group}
+          of={of}
+          clock={clock}
+          isWhole={whole === group.type}
+          onWhole={(isWhole) => change({ [ALL]: isWhole ? group.type : null })}
+        />
+      ))}
+    </section>
+  )
+}
+
+function KindGroup({
+  group,
+  of,
+  clock,
+  isWhole,
+  onWhole,
+}: {
+  group: Group
+  of: Subject
+  clock: Clock
+  isWhole: boolean
+  onWhole: (isWhole: boolean) => void
+}) {
+  const plural = usePlural()(group.type)
+  const head = useId()
+  const isMore = group.total > group.items.length
+  // The press that shows them all, or fewer, goes with its own button: on to the kind's name.
+  const name = useRef<HTMLHeadingElement>(null)
+  const pressed = useRef(false)
+  useEffect(() => {
+    if (pressed.current) name.current?.focus()
+    pressed.current = false
+  }, [isWhole])
+  const show = (whole: boolean) => {
+    pressed.current = true
+    onWhole(whole)
+  }
+  return (
+    <div role="group" aria-labelledby={head} data-kind-group={group.type}>
+      <div className="flex min-h-7.5 items-center gap-2 border-t border-line bg-band px-3">
+        <h3
+          ref={name}
+          id={head}
+          tabIndex={-1}
+          className="text-meta font-medium text-ink focus:outline-none"
+        >
+          {plural}
+        </h3>
+        <span className="text-meta text-muted tabular-nums">{group.total}</span>
+        <span aria-hidden="true" className="flex-1" />
+        {isWhole && isMore && (
+          <button type="button" onClick={() => show(false)} className={BUTTON.inline}>
+            Show fewer
+          </button>
+        )}
+      </div>
+      {isWhole && isMore ? (
+        <WholeKind type={group.type} plural={plural} of={of} clock={clock} />
+      ) : (
+        <>
+          <ul>
+            {group.items.map((row) => (
+              <ConnectionRow key={row.id} row={row} of={of} clock={clock} />
+            ))}
+          </ul>
+          {isMore && (
+            <button
+              type="button"
+              onClick={() => show(true)}
+              className="flex h-9 w-full items-center gap-1 border-t border-line px-3 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11"
+            >
+              All {group.total}
+              <span className="sr-only"> {plural.toLocaleLowerCase()}</span>
+              <ForwardIcon size={14} aria-hidden="true" />
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The kinds' own names; messages are not called by their area's here. */
+export function usePlural(): (type: ObjectType) => string {
+  const registry = useRegistry()
+  return (type) => (type === 'communication' ? 'Messages' : registry.relationFor(type).plural)
+}
+
+/** All of one kind, found by name or by why, read on as its end comes near. */
+function WholeKind({
+  type,
+  plural,
+  of,
+  clock,
+}: {
+  type: ObjectType
+  plural: string
+  of: Subject
+  clock: Clock
+}) {
+  const [typed, setTyped] = useState('')
+  const q = useDebouncedValue(typed.trim())
+  const list = useInfiniteQuery(kindOfConnectionsQuery({ type: of.type, id: of.id }, type, q))
+  const rows = list.data?.pages.flatMap((p) => p.items) ?? []
+  const words = plural.toLocaleLowerCase()
+  return (
+    <>
+      <div className="border-t border-line p-2">
+        <input
+          type="search"
+          value={typed}
+          onChange={(e) => setTyped(e.target.value)}
+          aria-label={`Find among these ${words}`}
+          placeholder="Find by name or by why"
+          className={`w-full ${boxed}`}
+        />
+      </div>
+      {list.isPending && <SkeletonRows />}
+      {list.isLoadingError && <BlockFailed what={words} onRetry={() => void list.refetch()} />}
+      {list.isSuccess && rows.length === 0 && (
+        <p className="border-t border-line px-3 py-3 text-ui text-muted">
+          {q ? `Nothing matches “${q}”.` : `No ${words}.`}
+        </p>
+      )}
+      <ul>
+        {rows.map((row) => (
+          <ConnectionRow key={row.id} row={row} of={of} clock={clock} />
+        ))}
+      </ul>
+      <MoreRows {...moreOf(list, rows.length)} />
+    </>
+  )
+}

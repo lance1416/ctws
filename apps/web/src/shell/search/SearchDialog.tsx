@@ -836,7 +836,7 @@ function ScopeIcon({ type, size = 12 }: { type: ObjectType; size?: 12 | 14 }) {
 }
 
 /** A kind's icon on its tint, the mark of a row whose kind has none of its own. */
-function KindBadge({ type }: { type: ObjectType }) {
+export function KindBadge({ type }: { type: ObjectType }) {
   return (
     <span className={`inline-grid size-6 place-items-center rounded-control ${KIND_TINT[type]}`}>
       <ScopeIcon type={type} size={14} />
@@ -1085,7 +1085,7 @@ function SearchRow({
  * A title with what was typed marked in it: each word typed, wherever it falls, in the
  * row's 500 weight; the rest as it is.
  */
-function Matched({ text, words }: { text: string; words: string }) {
+export function Matched({ text, words }: { text: string; words: string }) {
   const typed = words
     .toLocaleLowerCase()
     .split(/\s+/)

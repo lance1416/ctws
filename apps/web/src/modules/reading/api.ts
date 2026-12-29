@@ -1,12 +1,17 @@
 import {
   api,
+  idFrom,
   type CreateReadingItemBody,
   type ReadingItemResponse,
   type UpdateReadingItemBody,
+  readingId,
   type ReadingId,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
+import type { MakeOnce } from '../../platform/forms/saves'
 import { call, everyPage } from '../../platform/http/api'
+import { readingLabel } from './logic/item'
+import { isReadingUrl } from './logic/readingUrl'
 
 /** This module's query keys. Every one starts with `'reading'`, so `all` reaches each of them. */
 export const readingKeys = {
@@ -56,6 +61,20 @@ export const readReadingItem = (id: ReadingId): Promise<ReadingItemResponse> =>
 
 export function createReadingItem(body: CreateReadingItemBody): Promise<ReadingItemResponse> {
   return call(api.reading.create, { body })
+}
+
+/** A link where it is one, else a book by its title. */
+export async function quickReading(text: string, make: MakeOnce) {
+  const said = isReadingUrl(text)
+    ? ({ kind: 'link', url: text } as const)
+    : ({ kind: 'book', title: text } as const)
+  const { kind, ...words } = said
+  const made = await make(
+    kind,
+    (id) => createReadingItem({ id: idFrom(readingId, id), ...said }),
+    (there) => patchReadingItem(there.id, words),
+  )
+  return { id: made.id, title: readingLabel(made) }
 }
 
 export function patchReadingItem(

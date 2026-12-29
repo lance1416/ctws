@@ -1,15 +1,18 @@
 import {
   api,
+  idFrom,
   type CreateNoteBody,
   type NoteFolderId,
   type NoteFolderPatch,
   type NoteFolderResponse,
+  noteId,
   type NoteId,
   type NoteResponse,
   type PutDayNoteBody,
   type UpdateNoteBody,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
+import type { MakeOnce } from '../../platform/forms/saves'
 import { call, type CallOptions, everyPage } from '../../platform/http/api'
 
 /** This module's query keys. Every one starts with `'notes'`, so `all` reaches each of them. */
@@ -55,6 +58,16 @@ export const notesQuery = () =>
 
 export function createNote(body: CreateNoteBody, options?: CallOptions): Promise<NoteResponse> {
   return call(api.notes.create, { body }, options)
+}
+
+/** One with a title and nothing written yet. */
+export async function quickNote(name: string, make: MakeOnce) {
+  const made = await make(
+    'note',
+    (id) => createNote({ id: idFrom(noteId, id), title: name, body: '' }),
+    (there) => patchNote(there.id, { title: name }),
+  )
+  return { id: made.id, title: made.title ?? name }
 }
 
 export function patchNote(id: NoteId, body: UpdateNoteBody): Promise<NoteResponse> {

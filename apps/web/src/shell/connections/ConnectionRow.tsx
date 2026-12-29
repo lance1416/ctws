@@ -1,0 +1,158 @@
+import type { Connection } from '@ctws/contracts'
+import { type RefObject, useRef } from 'react'
+import { Link } from 'react-router-dom'
+import { useSaveGate } from '../../platform/http/online'
+import { type Action, ActionMenu } from '../../platform/ui/ActionMenu'
+import { focusAfter } from '../../platform/ui/focusAfter'
+import { DisconnectIcon, EditIcon, OpenPageIcon } from '../../platform/ui/icons'
+import { usePhone } from '../../platform/ui/phone'
+import { useIsOpen, OpensBeside } from '../inspector/narrow'
+import type { Subject } from '../layout/subject'
+import { useRegistry } from '../registry'
+import { useConnect } from './ConnectProvider'
+import { type Clock, ConnectionMark, endChips, middleFact, underLine } from './facts'
+import { useDisconnect } from './useDisconnect'
+import { viasOf, whyLines } from './why'
+
+/**
+ * Six columns where the list is wide; where it is narrow the fact goes beside the name and the
+ * chip beside the reason.
+ */
+const GRID = `grid items-center gap-x-3 [grid-template-areas:'mark_name_fact_more'_'mark_why_chip_more'_'mark_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_8rem_auto]`
+
+/** One thing connected to `of`: its name, which opens it, why it is there, its facts, its "…". */
+export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject; clock: Clock }) {
+  const li = useRef<HTMLLIElement>(null)
+  const relation = useRegistry().relationFor(row.type)
+  const at = row.type === 'meeting' ? row.recurrenceId : undefined
+  const to = relation.to(row.id) + (at ? `?${new URLSearchParams({ at })}` : '')
+  const thing = { type: row.type, id: row.id, ...(at ? { at } : {}) }
+  const isOpen = useIsOpen(thing)
+  const why = whyLines(row, of)
+  const under = underLine(row, of.type === 'project' ? of.id : null)
+  const fact = middleFact(row, clock)
+  const chips = endChips(row, clock)
+  const name = `max-w-full truncate text-ui font-medium text-ink hover:underline max-lg:text-prose max-lg:after:absolute max-lg:after:inset-0`
+  return (
+    <li
+      ref={li}
+      data-connection={row.id}
+      data-open={isOpen || undefined}
+      className={`relative ${GRID} min-h-10 border-t border-line py-1.5 pr-1.5 pl-3 hover:bg-hover data-open:bg-hover max-lg:min-h-14`}
+    >
+      <span className="flex justify-center [grid-area:mark]">
+        <ConnectionMark thing={row} />
+      </span>
+      <span className="flex min-w-0 [grid-area:name]">
+        {/* A project is a place to work in: it opens its own page. */}
+        {row.type === 'project' ? (
+          <Link to={to} title={row.title} className={name}>
+            {row.title}
+          </Link>
+        ) : (
+          <OpensBeside thing={thing} to={to} title={row.title} className={name}>
+            {row.title}
+          </OpensBeside>
+        )}
+      </span>
+      {under && (
+        <span className="flex min-w-0 items-center gap-x-3 text-meta text-muted [grid-area:under]">
+          {under}
+        </span>
+      )}
+      <span className="flex min-w-0 flex-col text-ui text-muted [grid-area:why] @max-[619px]/connections:text-meta">
+        {why.map((line) => (
+          <span key={line} title={line} className="truncate">
+            {line}
+          </span>
+        ))}
+      </span>
+      <span className="text-meta text-muted tabular-nums [grid-area:fact]">{fact}</span>
+      <span className="flex min-w-0 flex-wrap items-center justify-end gap-1 [grid-area:chip] @min-[620px]/connections:justify-start">
+        {chips}
+      </span>
+      <span className="relative [grid-area:more]">
+        <RowMenu row={row} of={of} to={to} why={why} li={li} />
+      </span>
+    </li>
+  )
+}
+
+function RowMenu({
+  row,
+  of,
+  to,
+  why,
+  li,
+}: {
+  row: Connection
+  of: Subject
+  to: string
+  why: readonly string[]
+  li: RefObject<HTMLLIElement | null>
+}) {
+  const phone = usePhone()
+  const registry = useRegistry()
+  const connect = useConnect()
+  const disconnect = useDisconnect(of)
+  const { gate } = useSaveGate()
+  const vias = viasOf(row)
+  const isThrough = vias.length === row.reasons.length
+  const person = row.type === 'person' ? row.id : of.type === 'person' ? of.id : null
+  const works = row.reasons.some((r) => r.how === 'field' && r.field === 'works-at')
+  const mentionedHere = row.reasons.some((r) => r.how === 'mentioned' && r.outgoing)
+  const opens: Action[] = [
+    { label: phone ? 'Open' : 'Open full page', icon: OpenPageIcon, to },
+    ...vias.map((via) => ({
+      label: `Open ${via.title}`,
+      icon: OpenPageIcon,
+      to: registry.relationFor(via.type).to(via.id),
+    })),
+    ...(mentionedHere
+      ? [
+          {
+            label: 'Show where it is mentioned',
+            icon: OpenPageIcon,
+            run: () => showNotes(),
+          },
+        ]
+      : []),
+    ...(works && person
+      ? [{ label: 'Change the role…', icon: EditIcon, to: `/people/${person}/edit` }]
+      : []),
+    ...(isThrough
+      ? []
+      : [
+          {
+            label: 'Say why…',
+            icon: EditIcon,
+            run: () => connect(of, { type: row.type, id: row.id, title: row.title }),
+          },
+        ]),
+  ]
+  return (
+    <ActionMenu
+      label={`More for ${row.title}`}
+      about={{ mark: <ConnectionMark thing={row} />, title: row.title, says: why[0] ?? null }}
+      groups={[
+        opens,
+        row.canDisconnect
+          ? [
+              {
+                label: 'Disconnect',
+                icon: DisconnectIcon,
+                run: gate(() => disconnect(row, focusAfter(li.current))),
+              },
+            ]
+          : [],
+      ]}
+    />
+  )
+}
+
+/** The page's own notes, where the mention is written. */
+function showNotes() {
+  const notes = document.querySelector<HTMLElement>('main [data-thing-notes]')
+  notes?.scrollIntoView({ block: 'center' })
+  notes?.querySelector<HTMLElement>('[contenteditable], textarea')?.focus({ preventScroll: true })
+}
