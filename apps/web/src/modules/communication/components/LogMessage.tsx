@@ -563,6 +563,7 @@ export function LogMessage({
         </div>
 
         <PartyRows
+          caret={what.kind === 'new' && d.parties.length === 0}
           direction={d.direction}
           channel={d.channel}
           parties={d.parties}
