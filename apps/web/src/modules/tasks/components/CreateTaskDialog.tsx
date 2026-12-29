@@ -2,6 +2,8 @@ import {
   MAX_TASK_DEPTH,
   NEW_TASK_STATUS,
   type ObjectType,
+  type PersonId,
+  personId,
   type ProjectId,
   type TaskId,
   idFrom,
@@ -12,6 +14,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { FormNotices } from '../../../platform/forms/FormNotices'
+import { useWrongFields } from '../../../platform/forms/useWrongFields'
+import { WrongFields } from '../../../platform/forms/WrongFields'
 import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { DayField, TimeField } from '../../../shell/dates'
 import { ProjectChip, useEveryProject } from '../../../shell/projects'
@@ -30,6 +34,7 @@ import { area, boxed, label } from '../../../platform/ui/formStyles'
 import { PickOne } from '../../../platform/ui/inline'
 import { Modal } from '../../../platform/ui/Modal'
 import { DateDecisions, StatusRadios } from './TaskFields'
+import { TaskPeople } from './TaskPeople'
 import { useComposing } from '../../../platform/keyboard/composition'
 import {
   createTaskForm,
@@ -64,7 +69,7 @@ export function CreateTaskDialog({
   const todayYmd = ymd(useNow(), timeZone)
 
   // What was typed before Esc closed it, opened from the same place.
-  const form = useOpenedForm<CreateTaskForm>(
+  const form = useOpenedForm<CreateTaskForm & { people: PersonId[] }>(
     `task:new:${projectId}:${relatedTo?.id ?? ''}:${plannedOn ?? ''}`,
     {
       projectId,
@@ -74,25 +79,31 @@ export function CreateTaskDialog({
       scheduledOn: plannedOn,
       dueAt: null,
       notes: null,
+      people: relatedTo?.type === 'person' ? [idFrom(personId, relatedTo.id)] : [],
     },
   )
+  // Not the task's own: each is connected to it once it is made.
+  const { people: held = [], ...task } = form.values
+  const [people, setPeople] = useState(held)
 
   // The deadline is held as the instant the contract takes; with no time said, its day's end.
-  const {
-    register,
-    handleSubmit,
-    setValue,
-    watch,
-    formState: { errors },
-  } = useForm<CreateTaskForm, unknown, CreateTaskValues>({
+  const { register, handleSubmit, setValue, watch } = useForm<
+    CreateTaskForm,
+    unknown,
+    CreateTaskValues
+  >({
     resolver: zodResolver(createTaskForm),
-    defaultValues: form.values,
+    defaultValues: task,
   })
   const project = watch('projectId')
   const parentId = watch('parentId')
   const scheduledOn = watch('scheduledOn')
   const dueAt = watch('dueAt')
   const typed = typedIn({ title: watch('title'), notes: watch('notes') })
+
+  const badTitle = titleProblem(
+    createTaskForm.safeParse(watch()).error?.issues.find((i) => i.path[0] === 'title')?.code,
+  )
 
   const projects = useEveryProject()
   const tasks = useQuery(projectTasksQuery(project))
@@ -121,7 +132,7 @@ export function CreateTaskDialog({
   // `⌘↵` creates and stays.
   const staying = useRef(false)
   const saving = useFormSave(form, {
-    values: watch(),
+    values: { ...watch(), people },
     dirty: typed,
     name: 'the new task',
     back: {
@@ -134,7 +145,7 @@ export function CreateTaskDialog({
         />
       ),
     },
-    write: async ({ values, make }) => {
+    write: async ({ values: { people, ...values }, make }) => {
       const body = createTaskForm.parse(values)
       const made = await make(
         'task',
@@ -144,10 +155,15 @@ export function CreateTaskDialog({
           return patchTask(there.id, { ...said, parentId })
         },
       )
-      if (relatedTo) await relateTask(made.id, relatedTo)
+      if (relatedTo && relatedTo.type !== 'person') await relateTask(made.id, relatedTo)
+      for (const id of people) await relateTask(made.id, { type: 'person', id })
     },
     meta: {
-      changes: relatedTo ? ['task', relatedTo.type] : ['task'],
+      changes: [
+        'task',
+        ...(relatedTo ? [relatedTo.type] : []),
+        ...(people.length > 0 ? ['person' as const] : []),
+      ],
       awaits: [projectTasksQuery(project).queryKey],
     },
     saved: () => {
@@ -159,24 +175,25 @@ export function CreateTaskDialog({
   })
 
   const formBox = useRef<HTMLFormElement>(null)
-  /** The date field whose words no day was read from. */
-  const unreadDay = () =>
-    formBox.current?.querySelector<HTMLInputElement>('[data-field] input[aria-invalid]')
-  /** `handleSubmit` refuses an invalid form on both routes. */
+  // A day or a time that was not read is not silently left out: it is refused as a missing title is.
+  const { asked, said, refuse } = useWrongFields(
+    formBox,
+    badTitle ? [{ label: 'Title', at: TITLE_ID }] : [],
+  )
   const submit = (stay: boolean) =>
-    handleSubmit(() => {
-      if (saving.busy) return
-      // A day that was not read is not silently left out: the caret goes back to it.
-      const unread = unreadDay()
-      if (unread) return unread.focus()
-      staying.current = stay
-      saving.send()
-    })
+    handleSubmit(
+      () => {
+        if (saving.busy || refuse()) return
+        staying.current = stay
+        saving.send()
+      },
+      () => void refuse(),
+    )
 
   // The dialog needs its own ref too, for `initialFocus` and for ⌘↵; both get the element.
   const { ref: registerTitle, ...titleRest } = register('title')
 
-  const problem = titleProblem(errors.title?.type as string | undefined)
+  const problem = asked ? badTitle : null
 
   return (
     <Modal
@@ -195,9 +212,12 @@ export function CreateTaskDialog({
         }}
         {...composing.bind}
         // The refusal grows the form as the date field is left, so a press on Create can lose its
-        // click: the caret is sent back from the press.
+        // click: a day or time not read is refused from the press.
         onMouseDown={(e) => {
-          if ((e.target as Element).closest('[type=submit]')) setTimeout(() => unreadDay()?.focus())
+          if (!(e.target as Element).closest('[type=submit]')) return
+          setTimeout(() => {
+            if (formBox.current?.querySelector('[data-reads][aria-invalid]')) refuse()
+          })
         }}
         onKeyDown={(e) => {
           // isComposing: Enter confirms an IME candidate, it must not submit half a word.
@@ -209,6 +229,7 @@ export function CreateTaskDialog({
         }}
         className="flex flex-col gap-5 px-5 py-4"
       >
+        <WrongFields fields={said} not="created" />
         {/* The project's name sits beside its chip, so the colour is never the only signal. */}
         <div>
           {/* Not a native `<select>`: the OS draws that popup and ignores this palette. */}
@@ -239,10 +260,17 @@ export function CreateTaskDialog({
               registerTitle(el)
               titleField.current = el
             }}
+            id={TITLE_ID}
             aria-label="Title"
-            aria-invalid={errors.title ? true : undefined}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? `${TITLE_ID}-why` : undefined}
             className="mt-0.5 w-full rounded-control bg-transparent py-0.5 text-subject text-ink max-lg:mt-1 max-lg:h-11 max-lg:border max-lg:border-line-strong max-lg:bg-panel max-lg:px-2.5 max-lg:text-ui"
           />
+          {problem && (
+            <p id={`${TITLE_ID}-why`} role="alert" className="mt-1 text-meta text-stop-t">
+              {problem}
+            </p>
+          )}
         </div>
 
         <div>
@@ -286,7 +314,7 @@ export function CreateTaskDialog({
             setValue('dueAt', null)
           }}
           exact={
-            <div className="mt-1.5 flex items-start gap-1.5">
+            <div className="mt-1.5 flex flex-wrap items-start gap-1.5">
               <DayField
                 key={decided}
                 label="Due, day"
@@ -334,6 +362,8 @@ export function CreateTaskDialog({
           echo={scheduledOn ? dayPhrase(scheduledOn, todayYmd) : null}
         />
 
+        <TaskPeople value={people} onChange={setPeople} />
+
         {/* `htmlFor`, not a wrapping label: React writes a textarea's value into its text, which
             a wrapping label would add to its name. */}
         <div>
@@ -352,11 +382,6 @@ export function CreateTaskDialog({
           />
         </div>
 
-        {problem && (
-          <p role="alert" className="text-ui text-stop-t">
-            {problem}
-          </p>
-        )}
         <FormNotices form={saving} />
 
         <DialogFooter
@@ -379,6 +404,8 @@ export function CreateTaskDialog({
     </Modal>
   )
 }
+
+const TITLE_ID = 'create-title'
 
 const typedIn = (values: { title?: string | undefined; notes?: string | null | undefined }) =>
   (values.title ?? '').trim() !== '' || (values.notes ?? '').trim() !== ''

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { registerFreshUser } from './helpers'
+import { apiPost, registerFreshUser, WEB } from './helpers'
 
 test.use({ timezoneId: 'Europe/London' })
 
@@ -48,4 +48,36 @@ for (const width of [1440, 390, 320])
     await create.click()
     const { dueAt } = (await written).postDataJSON() as { dueAt: string }
     expect(new Date(dueAt).toISOString()).toBe('2031-01-15T17:00:00.000Z')
+  })
+
+for (const width of [1440, 390])
+  test(`New task connects the people it is about, ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const ben = await apiPost<{ id: string }>(page, '/people', { name: 'Ben Adams' })
+    await apiPost(page, '/people', { name: 'Chloe Byrne' })
+    // Made from Ben's page, he is in it already.
+    await page.goto(`/people/${ben.id}`)
+    await page.getByRole('heading', { name: 'Ben Adams' }).first().waitFor()
+    await page.locator('body').press('n')
+    await page.keyboard.press('t')
+    const dialog = page.getByRole('dialog', { name: 'New task' })
+    const people = dialog.getByRole('group', { name: 'People' })
+    await expect(people.getByRole('button', { name: 'Remove Ben Adams' })).toBeVisible()
+    await people.getByRole('button', { name: 'Add a person' }).click()
+    await page.getByRole('option', { name: /Chloe Byrne/ }).click()
+    await expect(people).toContainText('Chloe Byrne')
+    await dialog.getByRole('textbox', { name: 'Title' }).fill('Ask about the deposit')
+    const made = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/tasks',
+    )
+    await dialog.getByRole('button', { name: 'Create' }).click()
+    const { id } = (await (await made).json()) as { id: string }
+    await expect(dialog).toHaveCount(0)
+    const connected = await page.request.get(`/api/v1/connections?type=task&id=${id}`, {
+      headers: WEB,
+    })
+    const text = await connected.text()
+    expect(text).toContain('Ben Adams')
+    expect(text).toContain('Chloe Byrne')
   })
