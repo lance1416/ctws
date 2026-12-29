@@ -282,11 +282,11 @@ test('a long press beside a menu, which ends in no click: the button has the foc
   page,
 }) => {
   await registerFreshUser(page)
-  const { id } = await apiPost(page, '/organisations', { name: 'Stripe' })
+  const id = await makeProject(page, 'Moving flat')
   const more = named(page.getByRole('main'), 'More')
   const cdp = await page.context().newCDPSession(page)
   for (const later of ['a tap', 'a mouse'] as const) {
-    await page.goto(`/organisations/${id}`)
+    await page.goto(`/projects/${id}`)
     await more.tap()
     await isReady(page)
     const [x, y] = await placeBeside(page)

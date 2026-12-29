@@ -577,12 +577,12 @@ test('deleting one says who loses a role there, and the people stay', async ({ p
   ).toBeVisible()
 })
 
-test('in the inspector, more than five projects have their number and are all shown there', async ({
+test('in the inspector, more than six projects have their number and are all shown there', async ({
   page,
 }) => {
   await registerFreshUser(page, '/organisations')
   const firm = await apiPost(page, '/organisations', { name: 'Harbour & Lane LLP' })
-  for (let n = 1; n <= 6; n++) {
+  for (let n = 1; n <= 7; n++) {
     const task = await makeTask(page, await makeProject(page, `Project ${n}`), 'Ask the lawyer')
     await apiPost(page, '/relations', {
       from: { type: 'task', id: task },
@@ -595,8 +595,8 @@ test('in the inspector, more than five projects have their number and are all sh
     .getByRole('region', { name: 'Connections' })
     .getByRole('group', { name: 'Projects' })
   await expect(projects.getByRole('listitem')).toHaveCount(5)
-  await projects.getByRole('button', { name: /^All 6/ }).click()
-  await expect(projects.getByRole('listitem')).toHaveCount(6)
+  await projects.getByRole('button', { name: /^All 7/ }).click()
+  await expect(projects.getByRole('listitem')).toHaveCount(7)
   // The page under it stays as it was, its address too.
   await expect(page).toHaveURL(/\/today\?inspect=organisation/)
   await expect(page).not.toHaveURL(/connections=/)
