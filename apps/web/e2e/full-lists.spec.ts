@@ -118,6 +118,25 @@ test('a filter over the people is one press on and one off, and orders them its 
   expect(at(page)).toBe('?sort=added')
 })
 
+test('words typed right after Clear filters do not bring the filters back', async ({ page }) => {
+  await registerFreshUser(page)
+  await apiPost(page, '/people', { name: 'Lena Fischer' })
+  await page.goto('/people?touch=quiet')
+  await expect(main(page)).toContainText('No person matches these filters.')
+  // Both in one task, before the address can follow the first.
+  await page.evaluate(() => {
+    const clear = [...document.querySelectorAll<HTMLElement>('main button')].find(
+      (b) => b.textContent === 'Clear filters',
+    )!
+    clear.click()
+    const box = document.querySelector<HTMLInputElement>('main input[type=search]')!
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'lena')
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await expect(people(page)).toHaveText([/Lena Fischer/])
+  expect(at(page)).toBe('?q=lena')
+})
+
 test('a long list comes 200 at a time before its end is reached, and Back returns to the row', async ({
   page,
 }) => {
@@ -153,10 +172,10 @@ test('a long list comes 200 at a time before its end is reached, and Back return
   await row.getByRole('link').first().click()
   await expect(page).toHaveURL(/\/people\/[0-9a-f-]+$/)
   // The person's page starts at its own top.
-  expect(await scrolled(page)).toBe(0)
+  await expect.poll(() => scrolled(page)).toBe(0)
   await page.goBack()
   await expect(row).toBeInViewport()
-  expect(Math.abs((await scrolled(page)) - was)).toBeLessThan(2)
+  await expect.poll(async () => Math.abs((await scrolled(page)) - was)).toBeLessThan(2)
   // Come to afresh, the list starts at its top.
   await navLink(page, 'Today').click()
   await navLink(page, 'People').click()
