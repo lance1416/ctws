@@ -631,6 +631,8 @@ test('opening the birthday and saving it untouched writes no birthday', async ({
   const made = await add(page, { name: '没生日' })
   await edit(page, made.id)
   await expect(page.getByRole('radiogroup', { name: 'Which calendar' })).toBeVisible()
+  // Only what changed is sent, so something has to.
+  await page.getByRole('textbox', { name: 'Family name' }).fill('陈')
   const saved = patchAnswered(page, `people/${made.id}`)
   await save(page).click()
   expect((await saved).request().postDataJSON()).not.toHaveProperty('birthday')
