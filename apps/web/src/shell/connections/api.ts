@@ -18,6 +18,7 @@ export const connectionKeys = {
   of: (of: Endpoint) => ['connections', 'of', of.type, of.id] as const,
   kind: (of: Endpoint, kind: ObjectType, q: string) =>
     ['connections', 'kind', of.type, of.id, kind, { q }] as const,
+  ids: (of: Endpoint) => ['connections', 'ids', of.type, of.id] as const,
   pair: (a: Endpoint, b: Endpoint) => ['connections', 'pair', a.type, a.id, b.type, b.id] as const,
 }
 
@@ -51,6 +52,23 @@ export const kindOfConnectionsQuery = (of: Endpoint, kind: ObjectType, q: string
       all: group?.all ?? 0,
       page: read.page ?? { limit: PAGE, nextCursor: null },
     }
+  })
+
+/** The ids of what is connected to a thing, as its own values too; of many of a kind, the latest. */
+export const connectedIdsQuery = ({ type, id }: Endpoint) =>
+  queryOptions({
+    queryKey: connectionKeys.ids({ type, id }),
+    queryFn: async ({ signal }): Promise<readonly string[]> => {
+      const { groups } = await call(api.connections.of, { query: { type, id } }, { signal })
+      const all = await Promise.all(
+        groups.map(async (g) => {
+          if (g.items.length >= g.total) return g.items
+          const query = { type, id, kind: g.type, limit: PAGE }
+          return (await call(api.connections.of, { query }, { signal })).groups[0]?.items ?? []
+        }),
+      )
+      return all.flat().map((c) => c.id)
+    },
   })
 
 /** How two things stand, asked before anything is written. */

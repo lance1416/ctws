@@ -13,12 +13,13 @@ import { useMe } from '../auth/useMe'
 import { NewContext } from '../creates'
 import type { Subject } from '../layout/subject'
 import { candidatesQuery } from '../links/api'
+import { useEveryProject } from '../projects/api'
 import { useRegistry } from '../registry'
 import { everythingQuery, kindQuery } from '../search/api'
 import { recentList } from '../search/recent'
 import { KindBadge, Matched } from '../search/SearchDialog'
 import { KIND_WORDS } from '../search/view'
-import { connectionsQuery } from './api'
+import { connectedIdsQuery } from './api'
 import type { Chosen } from './ConnectWindow'
 import { usePlural } from './Connections'
 
@@ -83,14 +84,24 @@ export function ChooseThing({
   }
   const makes = MAKES.filter((t) => kind === null || t === kind)
 
+  // Enter opens the first row, once the rows are of the words typed: not one that makes a new
+  // thing while the search has still to say what there is.
+  const wanted = useRef<string | null>(null)
+  const runWanted = () => {
+    if (wanted.current === null) return
+    if (body.current?.querySelector('[data-looking]')) return
+    if (wanted.current === words) body.current?.querySelector<HTMLElement>(FIRST)?.click()
+    wanted.current = null
+  }
+
   // Up and down through the rows, from the box and back to it.
   const onKeyDown = (e: KeyboardEvent) => {
     if (composingNow(e)) return
     const rows = [...(body.current?.querySelectorAll<HTMLElement>('[data-choice]') ?? [])]
     if (e.key === 'Enter' && e.target === box.current) {
       e.preventDefault()
-      // Rows for words not yet asked about would be the words' before.
-      if (q === words) rows[0]?.click()
+      wanted.current = words
+      runWanted()
       return
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
@@ -103,7 +114,10 @@ export function ChooseThing({
   }
 
   return (
-    <div onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col gap-2.5 pb-3 max-lg:pt-3">
+    <div
+      onKeyDown={onKeyDown}
+      className="group/choose flex min-h-0 flex-1 flex-col gap-2.5 pb-3 max-lg:pt-3"
+    >
       <div className="px-5 max-lg:px-4">
         <input
           ref={box}
@@ -120,7 +134,7 @@ export function ChooseThing({
         role="tablist"
         aria-label="Kind"
         onKeyDown={tabKeys}
-        className="flex flex-wrap gap-0.5 px-4 max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:px-3"
+        className="flex px-4 max-lg:gap-0.5 max-lg:overflow-x-auto max-lg:px-3"
       >
         {([null, ...KINDS] as const).map((k) => (
           <button
@@ -130,7 +144,7 @@ export function ChooseThing({
             aria-selected={k === kind}
             tabIndex={k === kind ? 0 : -1}
             onClick={() => onLook({ typed, kind: k })}
-            className="h-7 shrink-0 rounded-control px-2 text-meta font-medium text-muted hover:bg-hover hover:text-ink aria-selected:bg-select aria-selected:text-ink max-lg:h-11 max-lg:px-3"
+            className="h-7 shrink-0 rounded-control px-1.75 text-meta font-medium text-muted hover:bg-hover hover:text-ink aria-selected:bg-select aria-selected:text-ink max-lg:h-11 max-lg:px-3"
           >
             {k === null ? 'All' : plural(k)}
           </button>
@@ -138,8 +152,9 @@ export function ChooseThing({
       </div>
       <div
         ref={body}
-        className="flex min-h-0 flex-col gap-3 overflow-y-auto max-lg:flex-1 lg:max-h-[56vh]"
+        className={`flex min-h-0 flex-col gap-3 overflow-y-auto max-lg:flex-1 lg:max-h-[56vh] ${MARKED}`}
       >
+        {q !== words && <span data-looking hidden />}
         {q === '' ? (
           <Lately of={of} kind={kind} onChoose={onChoose} />
         ) : (
@@ -149,6 +164,7 @@ export function ChooseThing({
             kind={kind}
             onKind={(k) => onLook({ typed, kind: k })}
             onChoose={onChoose}
+            onFound={runWanted}
           />
         )}
         {words === '' ? (
@@ -200,10 +216,15 @@ export function ChooseThing({
 /** So that what makes a new one is in sight under them. */
 const SUGGESTED = 5
 
-/** Whether a thing is connected already, of those the page has read; the next step says so again. */
+/** What Enter opens from the box, marked while the box has the focus. */
+const FIRST = ':scope > section [data-choice]'
+const MARKED =
+  'group-has-[input:focus]/choose:not-has-data-looking:[&>section:first-of-type>ul>li:first-child>button]:bg-hover'
+
+/** Whether a thing is connected already; the next step says so again. */
 function useConnectedTo(of: Subject): (id: string) => boolean {
-  const near = useQuery({ ...connectionsQuery({ type: of.type, id: of.id }), enabled: false })
-  return (id) => near.data?.groups.some((g) => g.items.some((c) => c.id === id)) ?? false
+  const ids = useQuery(connectedIdsQuery(of)).data
+  return (id) => ids?.includes(id) ?? false
 }
 
 /** Before anything is typed: what was opened last; of one kind, the likeliest few. */
@@ -219,20 +240,22 @@ function Lately({
   const plural = usePlural()
   const userId = useMe().data?.id
   const [recent] = useState(() => (userId ? recentList(userId) : []))
-  const opened = recent.filter(
-    (r) => !(r.type === of.type && r.id === of.id) && (kind === null || r.type === kind),
-  )
+  // Those with it already are not suggested; looked for, they are found.
+  const { isPending } = useQuery(connectedIdsQuery(of))
+  const isConnected = useConnectedTo(of)
+  const inbox = useEveryProject().data?.find((p) => p.isInbox)?.id
+  const fits = (id: string) => id !== of.id && id !== inbox && !isConnected(id)
+  const opened = recent.filter((r) => fits(r.id) && (kind === null || r.type === kind))
   const likely = useQuery({
     ...candidatesQuery({ type: of.type, id: of.id }, '', kind ? [kind] : undefined),
     // Its mark and fact come from here too, for what was opened last.
     placeholderData: keepPreviousData,
   })
   const known = new Map(likely.data?.map((t) => [t.id as string, t]))
-  // Those with it already are not suggested; looked for, they are found.
-  const near = useConnectedTo(of)
   const rest = (likely.data ?? [])
-    .filter((t) => !opened.some((r) => r.id === t.id) && !near(t.id))
+    .filter((t) => !opened.some((r) => r.id === t.id) && fits(t.id))
     .slice(0, SUGGESTED)
+  if (isPending) return null
   if (likely.isLoadingError && opened.length === 0)
     return <BlockFailed what="list" onRetry={() => void likely.refetch()} />
   return (
@@ -249,7 +272,7 @@ function Lately({
                 type={type}
                 id={r.id}
                 thing={thing}
-                onPress={() => onChoose({ type, id: r.id, title: r.title })}
+                onPress={() => onChoose({ type, id: r.id, title: r.title, thing })}
               >
                 {r.title}
               </ThingChoice>
@@ -266,7 +289,7 @@ function Lately({
               type={t.type}
               id={t.id}
               thing={t}
-              onPress={() => onChoose({ type: t.type, id: t.id, title: t.title })}
+              onPress={() => onChoose({ type: t.type, id: t.id, title: t.title, thing: t })}
             >
               {t.title}
             </ThingChoice>
@@ -284,12 +307,15 @@ function Found({
   kind,
   onKind,
   onChoose,
+  onFound,
 }: {
   of: Subject
   q: string
   kind: ObjectType | null
   onKind: (kind: ObjectType) => void
   onChoose: (chosen: Chosen) => void
+  /** The rows are of the words now. */
+  onFound: () => void
 }) {
   const plural = usePlural()
   const every = useQuery({
@@ -303,6 +329,10 @@ function Found({
     placeholderData: keepPreviousData,
   })
   const asked = kind === null ? every : one
+  const isLooking = asked.isPending || asked.isPlaceholderData
+  useEffect(() => {
+    if (!isLooking) onFound()
+  })
   const groups =
     kind === null
       ? (every.data?.groups ?? [])
@@ -324,12 +354,14 @@ function Found({
   if (asked.isLoadingError)
     return <BlockFailed what="results" onRetry={() => void asked.refetch()} />
   if (shown.length === 0)
-    return asked.isSuccess && !asked.isPlaceholderData ? (
+    return isLooking ? (
+      <span data-looking hidden />
+    ) : (
       <p role="status" className="px-5 text-ui text-muted max-lg:px-4">
         Nothing matches “{q}”.
       </p>
-    ) : null
-  return shown.map((g) => (
+    )
+  const rows = shown.map((g) => (
     <Rows key={g.type} head={plural(g.type)}>
       {g.items.map((t) => (
         <ThingChoice
@@ -338,7 +370,7 @@ function Found({
           type={t.type}
           id={t.id}
           thing={t}
-          onPress={() => onChoose({ type: t.type, id: t.id, title: t.title })}
+          onPress={() => onChoose({ type: t.type, id: t.id, title: t.title, thing: t })}
         >
           <Matched text={t.title} words={q} />
         </ThingChoice>
@@ -360,6 +392,12 @@ function Found({
       )}
     </Rows>
   ))
+  return (
+    <>
+      {isLooking && <span data-looking hidden />}
+      {rows}
+    </>
+  )
 }
 
 function Rows({ head, children }: { head: string; children: ReactNode }) {

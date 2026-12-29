@@ -32,13 +32,15 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
   const under = underLine(row, of.type === 'project' ? of.id : null)
   const fact = middleFact(row, clock)
   const chips = endChips(row, clock)
-  const name = `max-w-full truncate text-ui font-medium text-ink hover:underline max-lg:text-prose max-lg:after:absolute max-lg:after:inset-0`
+  // The whole row is the press, over what is cut in it: its hover says that whole.
+  const name = `max-w-full truncate text-ui font-medium text-ink after:absolute after:inset-0 after:content-[''] max-lg:text-prose`
+  const whole = [row.title, ...why].join('\n')
   return (
     <li
       ref={li}
       data-connection={row.id}
       data-open={isOpen || undefined}
-      className={`relative ${GRID} min-h-10 border-t border-line py-1.5 pr-1.5 pl-3 hover:bg-hover data-open:bg-hover max-lg:min-h-14`}
+      className={`relative ${GRID} min-h-10 border-t border-line py-1.5 pr-1.5 pl-3 hover:bg-hover has-[a:focus-visible]:bg-hover data-open:bg-hover max-lg:min-h-14`}
     >
       <span className="flex justify-center [grid-area:mark]">
         <ConnectionMark thing={row} />
@@ -49,11 +51,11 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       >
         {/* A project is a place to work in: it opens its own page. */}
         {row.type === 'project' ? (
-          <Link to={to} title={row.title} className={name}>
+          <Link to={to} title={whole} className={name}>
             {row.title}
           </Link>
         ) : (
-          <OpensBeside thing={thing} to={to} title={row.title} className={name}>
+          <OpensBeside thing={thing} to={to} title={whole} className={name}>
             {row.title}
           </OpensBeside>
         )}
@@ -63,9 +65,12 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
           {under}
         </span>
       )}
-      <span className="flex min-w-0 flex-col text-ui text-muted [grid-area:why] @max-[619px]/connections:text-meta">
+      <span
+        // As far as nothing stands beside it.
+        className={`flex min-w-0 flex-col text-ui text-muted [grid-row:why] @max-[619px]/connections:text-meta ${chips ? '[grid-column:why]' : '[grid-column:why-start/chip-end]'} ${fact ? '@min-[620px]/connections:[grid-column:why]' : chips ? '@min-[620px]/connections:[grid-column:why-start/fact-end]' : ''}`}
+      >
         {why.map((line) => (
-          <span key={line} title={line} className="truncate">
+          <span key={line} className="truncate">
             {line}
           </span>
         ))}

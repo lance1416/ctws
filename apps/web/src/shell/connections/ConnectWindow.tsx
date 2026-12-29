@@ -1,4 +1,4 @@
-import type { ObjectType } from '@ctws/contracts'
+import type { LinkCandidate, ObjectType } from '@ctws/contracts'
 import { useState } from 'react'
 import { Modal } from '../../platform/ui/Modal'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
@@ -8,7 +8,13 @@ import { ChooseThing } from './ChooseThing'
 import { SayHow } from './SayHow'
 
 /** The other end: a thing there is, or one to be made with this name. */
-export type Chosen = { type: ObjectType; id: string | null; title: string }
+export type Chosen = {
+  type: ObjectType
+  id: string | null
+  title: string
+  /** As it was found, for its mark. */
+  thing?: LinkCandidate | undefined
+}
 
 /** Connects two things in two steps: which one, found or made here, then why, if you like. */
 export function ConnectWindow({

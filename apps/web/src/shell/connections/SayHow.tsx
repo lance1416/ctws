@@ -225,7 +225,7 @@ function HowForm({
         )}
         <div className="flex flex-col gap-1.5 px-5 max-lg:px-4">
           <label htmlFor={`${ids}-why`} className="text-ui font-medium text-ink">
-            Why <span className="font-normal text-muted">optional</span>
+            Why <span className="font-normal text-muted">(optional)</span>
           </label>
           <input
             id={`${ids}-why`}
@@ -282,9 +282,10 @@ const wordOf = (type: ObjectType) =>
 
 function ChosenCard({ chosen, onChange }: { chosen: Chosen; onChange: () => void }) {
   const isNew = chosen.id === null
+  const { Mark } = useRegistry().relationFor(chosen.type)
   return (
     <div className="mx-5 flex min-h-12 items-center gap-3 rounded-control border border-line px-3 py-1.5 max-lg:mx-4">
-      <KindBadge type={chosen.type} />
+      {chosen.thing && Mark ? <Mark thing={chosen.thing} /> : <KindBadge type={chosen.type} />}
       <span className="flex min-w-0 flex-1 flex-col">
         <span title={chosen.title} className="truncate text-ui font-medium text-ink">
           {isNew ? `New ${wordOf(chosen.type)}` : chosen.title}

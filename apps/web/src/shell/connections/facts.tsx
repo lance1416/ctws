@@ -136,6 +136,7 @@ export function endChips(thing: Connection, { today, timeZone }: Clock): ReactNo
     return thing.stage && <StageLabel name={thing.stage} quiet={false} />
   if (thing.type === 'task') {
     const due = dueOf(thing, today, timeZone)
+    if (!thing.stage && !due) return null
     return (
       <>
         {thing.stage && <StageLabel name={thing.stage} quiet={false} />}
