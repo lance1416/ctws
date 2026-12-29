@@ -12,6 +12,6 @@ test('signing in lands on the workbench, not inside a module', async ({ page }) 
   await registerFreshUser(page, '/')
   await expect(page).toHaveURL(/\/$/)
   // The modules' widgets and the shell's own; what each holds is workbench.pinned's.
-  for (const name of ['Now', 'Launcher', 'Next meetings', 'Awaiting reply', 'Next seven days'])
+  for (const name of ['Now', 'Launcher', 'Next meetings', 'Follow up', 'Next seven days'])
     await expect(card(page, name)).toBeVisible()
 })
