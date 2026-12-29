@@ -25,7 +25,10 @@ const lines = (options: Locator) =>
           }) as [number, number, number]
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
       }
-      const ink = lum(s.backgroundImage.match(/rgba?\([^)]*\)/)![0])
+      // A gradient keeps both sides of `light-dark()`: the light one first.
+      const [light, dark] = s.backgroundImage.match(/rgba?\([^)]*\)/g)!
+      const isDark = matchMedia('(prefers-color-scheme: dark)').matches
+      const ink = lum(isDark ? dark! : light!)
       const ground = lum(s.backgroundColor)
       const [hi, lo] = ink > ground ? [ink, ground] : [ground, ink]
       return {
