@@ -22,7 +22,10 @@ const TEMPLATE_DATABASE = 'tmpl'
  * TEMPLATE` refuses to run while anything is connected to the template.
  */
 export default async function setup(project: TestProject) {
-  const container = await new PostgreSqlContainer('postgres:18-alpine').start()
+  // Nothing here outlives the run, so nothing waits for the disk.
+  const container = await new PostgreSqlContainer('postgres:18-alpine')
+    .withCommand(['postgres', '-c', 'fsync=off', '-c', 'full_page_writes=off'])
+    .start()
   try {
     const adminConnectionString = container.getConnectionUri()
 

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { fileId, personId, projectId, readingId } from './id'
 import { askedDay, calendarDate, instant, nameText, patchOf, titleText, viewQuery } from './common'
-import { LIST_PAGE, pageInfo, pageQuery } from './page'
+import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals } from './page'
 
 /**
  * Reading comes in two kinds: a link has a url, a book has an author and no url. A link's title
@@ -87,8 +87,16 @@ export const readingItemResponse = z.object({
 })
 export type ReadingItemResponse = z.infer<typeof readingItemResponse>
 
+const count = z.number().int().nonnegative()
+const byStatus = z.object({ todo: count, reading: count, done: count, dropped: count })
+
 export const readingItemsResponse = z.object({
   reading: z.array(readingItemResponse),
+  ...listTotals,
+  /** Of `total`, how many in each state: the group heads. */
+  groups: byStatus,
+  /** Each filter's own number, the same whatever is asked. */
+  counts: byStatus.extend({ link: count, book: count }),
   page: pageInfo,
 })
 
@@ -106,6 +114,16 @@ export const readingListQuery = z
   .object({
     /** Only the items on no project. */
     unfiled: z.enum(['true', 'false']).optional(),
+    /** In the title, the author or the address. */
+    q: listSearch,
+    status: readingStatus.optional(),
+    kind: z.enum(READING_KINDS).optional(),
+    projectId: projectId.optional(),
+    /**
+     * With it, the rows come grouped as the page heads them (reading, to read, finished,
+     * dropped), and in each group `added` is the latest first and `title` is A to Z.
+     */
+    sort: z.enum(['added', 'title']).optional(),
     ...pageQuery(LIST_PAGE),
   })
   .strict()
