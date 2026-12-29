@@ -3,6 +3,7 @@ import {
   MAX_TASK_DEPTH,
   type ProjectId,
   type TaskEventType,
+  stageId,
   taskId,
   type TaskId,
   type TaskPosition,
@@ -11,7 +12,7 @@ import {
   projectId,
 } from '@ctws/contracts'
 import { carryFrom, derivedStatus, rankBetween } from '@ctws/core'
-import { and, asc, desc, eq, gt, isNull, lt, ne, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, sql } from 'drizzle-orm'
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
@@ -23,7 +24,7 @@ import { type Actor, scoped, within } from '../../platform/db/scope'
 import { bury, type Grave } from '../../shell/tombstones'
 import { editedAt } from '../../platform/db/time'
 import { isoOrNull } from '../../platform/values'
-import { assertProjectsVisible, getStage } from '../../shell/projects'
+import { assertProjectsVisible, getStage, stagesOf } from '../../shell/projects'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
 import {
   BothNeighboursError,
@@ -38,9 +39,25 @@ import {
 } from './errors'
 import { type Calendar, comeRound } from './repeat'
 import { taskLog } from './log'
+import { takenBack } from './takenBack'
 import { getTask, lockTask, visibleTasks } from './queries'
 import { type Task, taskDependencies, tasks } from './tables'
 import { childStatuses, depthOf, lockTaskTree } from './tree'
+
+/** When a task that takes `to` was completed: when it was before, if that takes a change back. */
+async function completedAtOf(tx: Tx, ctx: Actor, task: Task, to: Task['status']) {
+  // Set means "currently done", so leaving done clears it.
+  if (to !== 'done') return null
+  const back = await takenBack(tx, ctx, task.id, 'status_changed', { from: task.status, to })
+  return instantIn(back?.completedAt) ?? ctx.now
+}
+
+/** An instant a change was logged with; null when it has none, as an older one does. */
+const instantIn = (value: unknown) => (typeof value === 'string' ? new Date(value) : null)
+
+/** What a status change is logged with: when the task had been completed, for one taking it back. */
+const wasCompleted = (task: Task) =>
+  task.completedAt ? { completedAt: task.completedAt.toISOString() } : {}
 
 /**
  * A parent's status is worked out from its children and written into its own `status`
@@ -77,7 +94,7 @@ async function settleAncestors(
         .update(tasks)
         .set({
           status: derived,
-          completedAt: derived === 'done' ? ctx.now : null,
+          completedAt: await completedAtOf(tx, ctx, parent, derived),
           updatedAt: editedAt(ctx.now, tasks.updatedAt),
         })
         .where(eq(tasks.id, parent.id))
@@ -85,6 +102,7 @@ async function settleAncestors(
         from: parent.status,
         to: derived,
         derived: true,
+        ...wasCompleted(parent),
       })
       removed = false
     } else {
@@ -284,9 +302,11 @@ async function editTask(
   if (notes !== undefined && notes !== row.notes) set.notes = notes
   if (patch.status !== undefined && patch.status !== row.status) {
     set.status = patch.status
-    // completed_at means "currently done", so leaving done clears it.
-    set.completedAt = patch.status === 'done' ? ctx.now : null
-    events.push({ type: 'status_changed', payload: { from: row.status, to: patch.status } })
+    set.completedAt = await completedAtOf(tx, ctx, row, patch.status)
+    events.push({
+      type: 'status_changed',
+      payload: { from: row.status, to: patch.status, ...wasCompleted(row) },
+    })
   }
   if (patch.scheduledOn !== undefined && patch.scheduledOn !== row.scheduledOn) {
     set.scheduledOn = patch.scheduledOn
@@ -317,11 +337,13 @@ async function editTask(
     const to = patch.stageId
       ? await getStage(tx, ctx.workspaceId, row.projectId, patch.stageId)
       : null
+    const named = { from: from?.name ?? null, to: to?.name ?? null }
+    const back = to && (await takenBack(tx, ctx, id, 'stage_changed', named))
     set.stageId = to?.id ?? null
-    set.stageSince = to ? ctx.now : null
+    set.stageSince = to ? (instantIn(back?.since) ?? ctx.now) : null
     events.push({
       type: 'stage_changed',
-      payload: { from: from?.name ?? null, to: to?.name ?? null },
+      payload: { ...named, ...(row.stageSince ? { since: row.stageSince.toISOString() } : {}) },
     })
   }
   if (events.length === 0 && set.notes === undefined && !repeatChanged) return row
@@ -376,6 +398,51 @@ async function descendantsOf(q: Queryable, rootId: TaskId): Promise<Descendant[]
   return rowsOf(result, descendant)
 }
 
+/** Where a task stood before a move to another project, as the move is logged with it. */
+const stood = z.object({ id: taskId, stageId, since: z.iso.datetime() })
+
+/** The stages in a subtree: the ones its project does not let go with it. */
+async function stagesIn(tx: Tx, ctx: Actor, subtree: readonly Descendant[]) {
+  const rows = await tx
+    .select({ id: tasks.id, stageId: tasks.stageId, since: tasks.stageSince })
+    .from(tasks)
+    .where(
+      within(
+        scoped(tasks, ctx.workspaceId),
+        inArray(
+          tasks.id,
+          subtree.map((d) => d.id),
+        ),
+        isNotNull(tasks.stageId),
+      ),
+    )
+  return rows.map((r) => ({ ...r, since: (r.since ?? ctx.now).toISOString() }))
+}
+
+/**
+ * A move taken back gives each task still under it the stage it stood at, since when it did, if
+ * the project has that stage yet. An older move has none in the log.
+ */
+async function putStagesBack(
+  tx: Tx,
+  ctx: Actor,
+  project: ProjectId,
+  subtree: readonly Descendant[],
+  logged: unknown,
+): Promise<void> {
+  const { data = [] } = z.array(stood).safeParse(logged)
+  const have = new Set(
+    (await stagesOf(tx, ctx.workspaceId, [project])).get(project)?.map((s) => s.id),
+  )
+  const here = new Set(subtree.map((d) => d.id))
+  for (const { id, stageId, since } of data)
+    if (have.has(stageId) && here.has(id))
+      await tx
+        .update(tasks)
+        .set({ stageId, stageSince: new Date(since) })
+        .where(eq(tasks.id, id))
+}
+
 /**
  * Moves a task to a new parent, possibly in another project, at the slot next to the neighbour
  * the client names. Under a parent the parent's project wins, as on create. The caller's
@@ -415,7 +482,15 @@ async function moveTask(tx: Tx, ctx: Actor, id: TaskId, input: TaskPosition): Pr
   // what the new parent hands down goes nowhere.
   if (parentChanged && parent) await becomeParent(tx, ctx, parent)
 
-  const [updated] = await tx
+  const place = {
+    from: { parentId: task.parentId, ...(projectChanged ? { projectId: task.projectId } : {}) },
+    to: { parentId: destParentId, ...(projectChanged ? { projectId: destProjectId } : {}) },
+  }
+  // Read before the stages go, and before this move is in the log.
+  const staged = projectChanged ? await stagesIn(tx, ctx, subtree) : []
+  const back = projectChanged ? await takenBack(tx, ctx, id, 'moved', place) : null
+
+  let [updated] = await tx
     .update(tasks)
     .set({
       parentId: destParentId,
@@ -442,14 +517,18 @@ async function moveTask(tx: Tx, ctx: Actor, id: TaskId, input: TaskPosition): Pr
           updated_at = ${editedAt(ctx.now, sql`updated_at`)}
       where id in (select id from subtree) and project_id <> ${destProjectId}
     `)
+    if (back) {
+      await putStagesBack(tx, ctx, destProjectId, subtree, back.stages)
+      ;[updated] = await tx.select().from(tasks).where(eq(tasks.id, id))
+    }
   }
 
   // A pure reorder is not logged, so tidying up never reads as progress. The descendants the
   // cascade carried along get no event of their own.
   if (parentChanged || projectChanged) {
     await taskLog(tx, ctx).append(id, 'moved', {
-      from: { parentId: task.parentId, ...(projectChanged ? { projectId: task.projectId } : {}) },
-      to: { parentId: destParentId, ...(projectChanged ? { projectId: destProjectId } : {}) },
+      ...place,
+      ...(staged.length > 0 ? { stages: staged } : {}),
     })
   }
 

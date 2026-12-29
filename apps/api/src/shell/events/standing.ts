@@ -1,7 +1,10 @@
 import { sql, type SQL } from 'drizzle-orm'
 
-/** A change reversed this soon was taken back, by the Undo offered with it or at once by hand. */
-const TAKEN_BACK_WITHIN = '1 minute'
+/**
+ * A change reversed this soon was taken back, by the Undo offered with it or at once by hand: a
+ * minute, and ten seconds for a slow line and the turn of each task in an Undo of many.
+ */
+export const TAKEN_BACK_MS = 70_000
 
 /**
  * A log as it stands: a change and the taking back of it are not in it, as if neither had
@@ -29,7 +32,7 @@ export const standing = (rows: SQL, reversible: SQL): SQL => sql`(
               and ev.payload -> 'from' = lag(ev.payload -> 'to') over same
               and ev.payload -> 'to' = lag(ev.payload -> 'from') over same
               and ev.occurred_at - lag(ev.occurred_at) over same
-                <= ${TAKEN_BACK_WITHIN}::interval,
+                <= ${`${TAKEN_BACK_MS} milliseconds`}::interval,
             false
           ) as reverses
         from (${rows}) ev

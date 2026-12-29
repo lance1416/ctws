@@ -89,7 +89,7 @@ describe('a project’s stages', () => {
     expect(moved.stageSince).not.toBeNull()
 
     const events = (await eventsOf(ctx, stripe)).filter((e) => e.type === 'stage_changed')
-    expect(events.map((e) => e.payload)).toEqual([
+    expect(events.map((e) => e.payload)).toMatchObject([
       { from: null, to: 'Applied' },
       { from: 'Applied', to: 'Onsite' },
     ])
