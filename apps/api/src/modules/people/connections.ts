@@ -1,4 +1,10 @@
-import type { OrganisationId, PersonId, PersonRoleInput, ProjectId } from '@ctws/contracts'
+import {
+  MAX_ROLES,
+  type OrganisationId,
+  type PersonId,
+  type PersonRoleInput,
+  type ProjectId,
+} from '@ctws/contracts'
 import { currentRole } from '@ctws/core'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { DomainError } from '../../platform/errors'
@@ -11,6 +17,7 @@ import {
 } from '../../shell/connections'
 import { assertProjectsVisible } from '../../shell/projects'
 import { monthOf, putRoles, rolesOf } from '../organisations'
+import { roleInput } from './items'
 import { lockPerson } from './queries'
 import { people, personProjects } from './tables'
 
@@ -56,9 +63,6 @@ const member: ConnectionFieldSource = {
   },
 }
 
-/** As many as a person's own page puts there. */
-const MAX_ROLES = 50
-
 const worksAt: ConnectionFieldSource = {
   field: 'works-at',
   holder: 'person',
@@ -76,7 +80,7 @@ const worksAt: ConnectionFieldSource = {
       throw new DomainError('unprocessable', { detail: 'those jobs are at another organisation' })
     }
     const { roles } = await lockPerson(tx, ctx.workspaceId, id)
-    const next = roles.map(asInput)
+    const next: PersonRoleInput[] = roles.map(roleInput)
     // Each where it was among the others, or at the end where some of those have gone.
     for (const { at, role } of jobs ?? [{ at: next.length, role: { organisationId } }]) {
       next.splice(at, 0, role)
@@ -90,7 +94,7 @@ const worksAt: ConnectionFieldSource = {
   async take(tx, { ctx }, holder, value) {
     const id = holder as PersonId
     const { roles } = await lockPerson(tx, ctx.workspaceId, id)
-    const there = roles.map((r, at) => ({ at, role: asInput(r) }))
+    const there = roles.map((r, at) => ({ at, role: roleInput(r) }))
     const isIt = (r: (typeof there)[number]) => r.role.organisationId === value.id
     await putRoles(
       tx,
@@ -102,19 +106,6 @@ const worksAt: ConnectionFieldSource = {
     return { jobs: there.filter(isIt) }
   },
 }
-
-/** A role as the person's page writes it, without the organisation's name. */
-const asInput = (r: {
-  organisationId: OrganisationId
-  title?: string | null
-  from?: string | null
-  to?: string | null
-}): PersonRoleInput => ({
-  organisationId: r.organisationId,
-  title: r.title ?? null,
-  from: r.from ?? null,
-  to: r.to ?? null,
-})
 
 export const personConnections: ConnectionSource = {
   async edges(q, workspaceId, { type, ids }) {

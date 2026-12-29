@@ -193,7 +193,7 @@ describe('the last contact with each organisation', () => {
       url: '/api/v1/communication?view=last-contacts',
       headers: other.authed,
     })
-    expect(res.json()).toEqual({ contacts: [] })
+    expect(res.json()).toEqual({ contacts: [], coming: [] })
     expect(await contacts(ctx)).toHaveLength(1)
   })
 })

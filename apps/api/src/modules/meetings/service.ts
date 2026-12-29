@@ -20,15 +20,18 @@ import { moveResources } from '../../shell/resources'
 import { bury } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
-import { BadRuleError, OnceOnlyError } from './errors'
+import { recomputeBounds } from './bounds'
+import { AlreadyHeldError, BadRuleError, OnceOnlyError } from './errors'
 import { instantOf, type LocalTime } from '../../platform/zone'
 import { rowsOf } from '../../platform/db/raw'
 import { z } from 'zod'
 import { endedBefore, keysMade, ruleProblem, type Series, seriesBounds } from './occurrences'
 import { closeGap, partsOf } from './parts'
+import { asItWas } from './rejoin'
 import { type Edited, type Plan, plan, rekey } from './rekey'
 import {
   assertOccurs,
+  expand,
   getOccurrence,
   getMeeting,
   lockMeeting,
@@ -65,6 +68,8 @@ type Cancel = {
   now: Date
   series: SeriesRow
   recurrenceId: LocalTime | undefined
+  /** How many of those to go are known to have begun. */
+  held?: number | undefined
 }
 
 /** Who is in the room, as a set. */
@@ -84,19 +89,6 @@ const touch = (q: Queryable, { workspaceId, now }: Actor, id: MeetingId) =>
     .update(meetings)
     .set({ updatedAt: now })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, id)))
-
-/**
- * Stores the span a series' occurrences lie in, as it is after a write to the series or its
- * exceptions; every write ends with it, so a read of a window can trust the span to skip by.
- */
-async function recomputeBounds(tx: Tx, id: MeetingId): Promise<void> {
-  const [series] = await tx.select().from(meetings).where(eq(meetings.id, id))
-  const exceptions = await tx
-    .select()
-    .from(meetingExceptions)
-    .where(eq(meetingExceptions.meetingId, id))
-  await tx.update(meetings).set(seriesBounds(series!, exceptions)).where(eq(meetings.id, id))
-}
 
 /** A new series' own columns, its span with them: it has no exceptions yet. */
 const newSeries = <S extends Series>(series: S) => ({ ...series, ...seriesBounds(series, []) })
@@ -239,6 +231,7 @@ async function editFollowing(e: Edit) {
   const { tx, workspaceId, now, series, fields, attendeeIds, projectId } = e
   const recurrenceId = e.recurrenceId!
   assertOccurs(series, recurrenceId)
+  const before = await asItWas(tx, series, recurrenceId)
   await tx
     .update(meetings)
     .set({ rrule: endedBefore(series, recurrenceId), updatedAt: now })
@@ -274,6 +267,7 @@ async function editFollowing(e: Edit) {
   })
   await eventLog(tx, { workspaceId, now }).append(subject(nextId), 'created', {
     to: { title: fields.title ?? series.title, continuedFrom: series.id, from: recurrenceId },
+    before,
   })
   // What is kept under the dates from the split on goes to the new series.
   await carryOver({
@@ -410,14 +404,26 @@ export async function restoreOccurrence(
   })
 }
 
+/** Meetings that took place go only when whoever cancels has said how many they are. */
+function assertHeldKnown(parts: readonly SeriesRow[], { series, recurrenceId, now, held }: Cancel) {
+  const begun = parts
+    .flatMap((s) => expand(s, { from: new Date(0), to: now }))
+    .filter((o) => o.startsAt <= now)
+    .filter((o) => o.meetingId !== series.id || o.recurrenceId >= recurrenceId!).length
+  if (begun !== (held ?? 0)) throw new AlreadyHeldError(begun)
+}
+
 async function cancelFollowing(c: Cancel) {
   const { tx, workspaceId, now, series, recurrenceId } = c
   assertOccurs(series, recurrenceId!)
   // Every one after it includes those of the parts that took over later.
+  const later: SeriesRow[] = []
   for (const id of await partsOf(tx, workspaceId, series.id)) {
-    const later = id === series.id ? null : await lockMeeting(tx, workspaceId, id)
-    if (later && later.startsLocal > recurrenceId!) await cancelAll({ ...c, series: later })
+    const part = id === series.id ? null : await lockMeeting(tx, workspaceId, id)
+    if (part && part.startsLocal > recurrenceId!) later.push(part)
   }
+  assertHeldKnown([series, ...later], c)
+  for (const part of later) await cancelAll({ ...c, series: part })
   // From the first occurrence on is all of it: ending the rule there leaves a series that never
   // happens.
   if (recurrenceId === series.startsLocal) return cancelAll(c)
@@ -604,8 +610,8 @@ export async function cancelMeeting(
   id: MeetingId,
   scope: Scope,
   recurrenceId?: LocalTime,
-  /** With `all`, every part of the series; else the one named. */
-  whole = false,
+  /** `whole`, with `all`: every part of the series; else the one named. `held` as in `Cancel`. */
+  { whole = false, held }: { whole?: boolean; held?: number | undefined } = {},
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
@@ -618,6 +624,8 @@ export async function cancelMeeting(
         await cancelAll({ tx, workspaceId, now, series: other, recurrenceId: undefined })
       }
     }
-    await CANCELS[reach]({ tx, workspaceId, now, series, recurrenceId })
+    const cancel = { tx, workspaceId, now, series, recurrenceId, held }
+    if (scope === 'following' && reach === 'all') assertHeldKnown([series], cancel)
+    await CANCELS[reach](cancel)
   })
 }

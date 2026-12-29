@@ -104,11 +104,20 @@ export const candidatesQuery = z
     id: objectId.optional(),
     /** Only these kinds; every kind when left out. */
     kinds: objectTypeList.optional(),
+    /**
+     * `without` leaves out what a field or a link connects to the thing already, and the Inbox. One
+     * that a text or a third thing connects can still be connected.
+     */
+    connected: z.literal('without').optional(),
   })
   .strict()
   .refine((q) => (q.type === undefined) === (q.id === undefined), {
     message: 'a thing is named by its type and id together',
     path: ['id'],
+  })
+  .refine((q) => q.connected === undefined || q.id !== undefined, {
+    message: 'connected to what',
+    path: ['connected'],
   })
 
 export const candidatesResponse = z.object({ candidates: z.array(linkCandidate) })
