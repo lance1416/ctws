@@ -1,7 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { addDays } from '@ctws/core/day'
-import { ymd } from '../../../platform/time/dates'
-import { meetingsQuery } from '../api'
+import { meetingTotalQuery } from '../api'
 import { clockTime } from '@ctws/core/clock'
 import { useNow } from '../../../platform/time/useNow'
 import { useTimeZone } from '../../../shell/auth'
@@ -22,12 +20,9 @@ export function NextMeetingLine() {
   )
 }
 
-/** What a phone's More says beside Meetings: how many are still to come this week. */
-export function MeetingsMoreCount() {
-  const zone = useTimeZone()
-  const now = useNow()
-  const today = ymd(now, zone)
-  const week = useQuery(meetingsQuery({ from: today, to: addDays(today, 6) }))
-  if (!week.data) return null
-  return <span data-count>{week.data.filter((m) => new Date(m.endsAt) > now).length}</span>
+/** How many meetings there are, a repeating one once; zero included. */
+export function MeetingCount() {
+  const total = useQuery(meetingTotalQuery()).data
+  if (total === undefined) return null
+  return <span data-count>{total.toLocaleString('en-US')}</span>
 }
