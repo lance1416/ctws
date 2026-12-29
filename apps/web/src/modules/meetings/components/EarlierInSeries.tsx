@@ -1,4 +1,4 @@
-import type { MeetingOccurrence, NoteResponse } from '@ctws/contracts'
+import type { MeetingId, MeetingOccurrence, NoteResponse } from '@ctws/contracts'
 import { linkWords } from '@ctws/core'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
@@ -10,12 +10,20 @@ import { boxed } from '../../../platform/ui/formStyles'
 import { ForwardIcon, KIND_ICON, RepeatIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useRegistry } from '../../../shell/registry'
-import { earlierQuery, occurrenceQuery, seriesNotesQuery } from '../api'
+import { earlierQuery, occurrenceQuery, wholeNotesQuery } from '../api'
 import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
 
 /** The block shows this many before "All N earlier meetings". */
 const SHOWN = 3
+
+/** What tells one occurrence of a series and its parts from another. */
+export const occurrenceKey = (meetingId: string, recurrenceId: string) =>
+  `${meetingId}@${recurrenceId}`
+
+/** The note's occurrence, by `occurrenceKey`; null for one that is the series' own. */
+export const noteKey = (n: NoteResponse) =>
+  n.anchor?.occurrenceId ? occurrenceKey(n.anchor.id, n.anchor.occurrenceId) : null
 
 /** Where one occurrence opens. */
 export const occurrenceTo = (m: Pick<MeetingOccurrence, 'meetingId' | 'recurrenceId'>) =>
@@ -30,23 +38,29 @@ function useOtherNotes(
   listed: readonly MeetingOccurrence[],
   notes: readonly NoteResponse[],
 ): NoteResponse[] {
-  const shown = new Set([m, ...listed].map((o) => o.recurrenceId))
+  const shown = new Set([m, ...listed].map((o) => occurrenceKey(o.meetingId, o.recurrenceId)))
   // One note to a date shows on its meeting.
   const taken = new Set<string>()
   const rest = notes.filter((n) => {
-    const at = n.anchor?.occurrenceId
+    const at = noteKey(n)
     if (!at || !shown.has(at) || taken.has(at)) return true
     taken.add(at)
     return false
   })
   // A date not listed here, a later one or one that is gone: each is asked about.
-  const asked = [
-    ...new Set(rest.flatMap((n) => n.anchor?.occurrenceId ?? []).filter((at) => !shown.has(at))),
-  ]
-  const found = useQueries({ queries: asked.map((at) => occurrenceQuery(m.meetingId, at)) })
-  const gone = new Set(asked.filter((_, i) => found[i]!.data === null))
+  const elsewhere = new Map(
+    rest.flatMap((n) => {
+      const key = noteKey(n)
+      return key && !shown.has(key) ? [[key, n.anchor!] as const] : []
+    }),
+  )
+  const asked = [...elsewhere]
+  const found = useQueries({
+    queries: asked.map(([, a]) => occurrenceQuery(a.id as MeetingId, a.occurrenceId!)),
+  })
+  const gone = new Set(asked.filter((_, i) => found[i]!.data === null).map(([key]) => key))
   return rest.filter((n) => {
-    const at = n.anchor?.occurrenceId
+    const at = noteKey(n)
     return !at || shown.has(at) || gone.has(at)
   })
 }
@@ -60,7 +74,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
   const zone = useTimeZone()
   const registry = useRegistry()
   const earlier = useQuery(earlierQuery(m.meetingId, dayOf(m, zone)))
-  const notes = useQuery(seriesNotesQuery(m.meetingId))
+  const notes = useQuery(wholeNotesQuery(m.meetingId))
   const today = useAccountToday()
   const [asked, setAsked] = useState('')
   const rows = earlier.data ?? []
@@ -68,7 +82,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
   const others = useOtherNotes(m, rows, earlier.isSuccess ? (notes.data ?? []) : [])
   if (others.length === 0 && (!m.rrule || (earlier.isSuccess && rows.length === 0))) return null
   const noteOf = (o: MeetingOccurrence) =>
-    notes.data?.find((n) => n.anchor?.occurrenceId === o.recurrenceId) ?? null
+    notes.data?.find((n) => noteKey(n) === occurrenceKey(o.meetingId, o.recurrenceId)) ?? null
   const words = asked.trim().toLocaleLowerCase()
   const says = (note: NoteResponse | null) => (note?.body ?? '').toLocaleLowerCase().includes(words)
   const found = words ? rows.filter((o) => says(noteOf(o))) : rows.slice(0, SHOWN)
@@ -110,7 +124,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
             const note = noteOf(o)
             return (
               <Row
-                key={o.recurrenceId}
+                key={occurrenceKey(o.meetingId, o.recurrenceId)}
                 to={occurrenceTo(o)}
                 earlier={o.recurrenceId}
                 day={shown(dayOf(o, zone))}

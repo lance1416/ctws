@@ -23,3 +23,16 @@ export function deleteQuestion({
   const meetings = held === 1 ? '1 meeting' : `${held} meetings`
   return `${ask} The series goes, with the ${meetings} already held. Their notes stay, as notes on their own.`
 }
+
+/** Before one meeting of a series is cancelled. */
+export const cancelOneQuestion = (title: string, date: string) =>
+  `Cancel ${title} on ${date}? The others stay.`
+
+/** Before a series is ended at one of its dates, with `earlier` meetings before it. */
+export function endHereQuestion(title: string, date: string, earlier: number): string {
+  const stays =
+    earlier === 1
+      ? 'The earlier one stays, with its notes.'
+      : `The ${earlier} earlier ones stay, with their notes.`
+  return `End ${title}? ${date} and all later ones go. ${stays}`
+}

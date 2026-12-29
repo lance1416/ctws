@@ -244,7 +244,12 @@ export function Inspector() {
             <span className="truncate">{relation?.kind ?? view.label}</span>
             {where}
           </span>
-          {named && <RemindMore thing={named} className="size-11" />}
+          {named &&
+            (relation?.More ? (
+              <relation.More key={shown} id={open.id} at={open.at} className="size-11" />
+            ) : (
+              <RemindMore thing={named} className="size-11" />
+            ))}
           {edit ? (
             <button
               type="button"
@@ -351,7 +356,12 @@ export function Inspector() {
               <EditIcon size={16} aria-hidden="true" />
             </button>
           )}
-          {named && <RemindMore thing={named} />}
+          {named &&
+            (relation?.More ? (
+              <relation.More key={shown} id={open.id} at={open.at} />
+            ) : (
+              <RemindMore thing={named} />
+            ))}
           <button
             type="button"
             onClick={close}
