@@ -206,7 +206,11 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                       itself as the page's own panes do. */}
                     {creating?.creator.Dialog && (
                       <creating.creator.Dialog
-                        projectId={projectId}
+                        // A task made from a thing's page starts in the thing's project.
+                        projectId={
+                          projectId ??
+                          (creating.creator.kind === 'task' ? (subject?.projectId ?? null) : null)
+                        }
                         about={creating.about ?? subject}
                         opens={creating.opens}
                         day={creating.day ?? null}

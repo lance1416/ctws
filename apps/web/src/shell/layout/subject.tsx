@@ -1,8 +1,14 @@
-import type { ObjectType } from '@ctws/contracts'
+import type { ObjectType, ProjectId } from '@ctws/contracts'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 
 /** The thing a page is about: what `L` links from, and what a New in its head belongs to. */
-export type Subject = { type: ObjectType; id: string; title: string }
+export type Subject = {
+  type: ObjectType
+  id: string
+  title: string
+  /** The project it is in: a task made from its page starts there. */
+  projectId?: ProjectId | null
+}
 
 type Held = {
   subject: Subject | null
@@ -27,7 +33,9 @@ export function SubjectProvider({ children }: { children: ReactNode }) {
 export function useSubjectOf(subject: Subject | null): void {
   const held = useContext(SubjectContext)
   const set = held?.setSubject
-  const key = subject ? `${subject.type}:${subject.id}:${subject.title}` : null
+  const key = subject
+    ? `${subject.type}:${subject.id}:${subject.title}:${subject.projectId ?? ''}`
+    : null
   useEffect(() => {
     if (!set) return
     set(subject)

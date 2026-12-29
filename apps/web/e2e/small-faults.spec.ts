@@ -176,3 +176,27 @@ test('a cut name in Communication’s With column is told on hover', async ({ pa
     LONG_NAME,
   )
 })
+
+test('a task made on a meeting’s page starts in the meeting’s project', async ({ page }) => {
+  await registerFreshUser(page)
+  const project = await apiPost(page, '/projects', { name: 'Job search' })
+  const made = await apiPost<{ meetingId: string }>(page, '/meetings', {
+    title: 'Interview',
+    startsLocal: '2030-01-07T10:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 30,
+    projectId: project.id,
+  })
+  await page.goto(`/meetings/${made.meetingId}`)
+  await page.getByRole('main').getByRole('button', { name: 'New task' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Job search')).toBeVisible()
+  await dialog.getByRole('textbox', { name: 'Title' }).fill('Send the portfolio')
+  const written = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/tasks',
+  )
+  await page.keyboard.press('Enter')
+  expect((await (await written).json()) as { projectId: string }).toMatchObject({
+    projectId: project.id,
+  })
+})
