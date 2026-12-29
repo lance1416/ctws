@@ -558,3 +558,36 @@ test('a folder made for a note that did not get into it is not made a second tim
   }
   expect(folders.map((f) => f.name)).toEqual(['Prep'])
 })
+
+test('a folder goes into another and out again by its menu, by keys alone', async ({ page }) => {
+  await registerFreshUser(page)
+  const a = await apiPost<KeptFolder>(page, '/notes/folders', { name: 'Talks' })
+  const b = await apiPost<KeptFolder>(page, '/notes/folders', { name: 'Work' })
+  const c = await apiPost<KeptFolder>(page, '/notes/folders', { name: 'Offers', parentId: a.id })
+  await page.goto('/notes')
+  const parentOf = async () => (await serverFolders(page)).find((f) => f.id === a.id)?.parentId
+  const row = sidebar(page).getByRole('button', { name: 'Talks', exact: true })
+  const openMove = async () => {
+    await row.focus()
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('button', { name: 'More for Talks' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await page.getByRole('menuitem', { name: 'Move to a folder…' }).press('ArrowRight')
+  }
+  await openMove()
+  await expect(page.getByRole('menuitemradio', { name: 'No folder' })).toBeChecked()
+  // Not into itself, nor into what is in it.
+  for (const name of ['Talks', 'Offers'])
+    await expect(page.getByRole('menuitemradio', { name })).toBeDisabled()
+  await page.getByRole('menuitemradio', { name: 'Work' }).press('Enter')
+  await expect.poll(parentOf).toBe(b.id)
+  // It is in sight where it went, and still has the keyboard.
+  await expect(folderRow(page, 'Work').locator(`[data-folder-row="${a.id}"]`)).toBeVisible()
+  await expect(row).toBeFocused()
+
+  await openMove()
+  await page.getByRole('menuitemradio', { name: 'No folder' }).press('Enter')
+  await expect.poll(parentOf).toBeNull()
+  expect((await serverFolders(page)).find((f) => f.id === c.id)?.parentId).toBe(a.id)
+})

@@ -1,16 +1,27 @@
-import type { NoteResponse } from '@ctws/contracts'
+import type { NoteFolderResponse, NoteResponse } from '@ctws/contracts'
+import { mayGoInto } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { CollapseIcon, KIND_ICON, NewIcon, PinIcon, WrapUpIcon } from '../../../platform/ui/icons'
+import { BottomSheet } from '../../../platform/ui/BottomSheet'
+import {
+  CollapseIcon,
+  KIND_ICON,
+  MoreIcon,
+  NewIcon,
+  PinIcon,
+  WrapUpIcon,
+} from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { useAccountToday } from '../../../shell/auth'
 import { FilteredEmpty, MORE_PATH, PhoneHead, SidebarFilter } from '../../../shell/layout'
 import { foldersQuery, notesQuery } from '../api'
 import { NOTES_ID } from '../logic/id'
 import { everyShelf, shelvesOf, type Shelf } from '../logic/shelves'
+import { useFolderActions } from '../hooks/useFolderActions'
 import { useNoteTitle } from '../hooks/useNoteTitle'
+import { FolderSheet } from './FolderSheet'
 
 const ROW = 'flex min-h-12 items-center gap-3 px-4 text-prose text-ink active:bg-hover'
 const CARD = 'overflow-hidden rounded-phone border border-line bg-panel'
@@ -45,7 +56,12 @@ export function PhoneNotes() {
               ? { to: `/${NOTES_ID}?folder=${over.folder.id}`, label: over.folder.name }
               : { to: `/${NOTES_ID}`, label: 'Notes' }
           }
-          actions={newNote}
+          actions={
+            <>
+              {newNote}
+              <FolderMore folder={open.folder} folders={folders.data ?? []} />
+            </>
+          }
         />
         {/* The places of the list itself, each its own card; one with none is not drawn. */}
         {open.pinned.length > 0 && (
@@ -118,6 +134,51 @@ export function PhoneNotes() {
         <FilteredEmpty typed={typed} onClear={() => setTyped('')} />
       )}
     </div>
+  )
+}
+
+/** A folder's "…": Move to a folder…. */
+function FolderMore({
+  folder,
+  folders,
+}: {
+  folder: NoteFolderResponse
+  folders: readonly NoteFolderResponse[]
+}) {
+  const [sheet, setSheet] = useState<'actions' | 'folders' | null>(null)
+  const { move } = useFolderActions()
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`More for ${folder.name}`}
+        onClick={() => setSheet('actions')}
+        className={ICON_BUTTON}
+      >
+        <MoreIcon size={20} aria-hidden="true" />
+      </button>
+      {sheet === 'actions' && (
+        <BottomSheet title={folder.name} onClose={() => setSheet(null)}>
+          <button
+            type="button"
+            onClick={() => setSheet('folders')}
+            className={`${ROW} mb-2 w-full text-left`}
+          >
+            Move to a folder…
+          </button>
+        </BottomSheet>
+      )}
+      {sheet === 'folders' && (
+        <FolderSheet
+          at={folder.parentId}
+          refuses={(into) => !mayGoInto(folders, folder.id, into)}
+          onPick={(parentId) => {
+            if (parentId !== folder.parentId) move.mutate({ id: folder.id, parentId })
+          }}
+          onClose={() => setSheet(null)}
+        />
+      )}
+    </>
   )
 }
 
