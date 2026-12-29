@@ -136,7 +136,8 @@ test('on a phone each line has its decisions under it, and “…” or a held f
     .getByRole('dialog', { name: 'Due, “Renew the passport”' })
     .getByRole('button', { name: 'Due, “Renew the passport” tomorrow' })
     .click()
-  await expect(row.getByRole('button', { name: /^Due.*Tomorrow/ })).toBeVisible()
+  // No column says which day it is: its word does.
+  await expect(row.getByRole('button', { name: /^Due Tomorrow/ })).toBeVisible()
   await expect.poll(async () => (await tasksIn(page, inbox))[0]!.dueAt).not.toBeNull()
   // A due day beside them does not push Delete off their line.
   const boxOf = async (name: RegExp) => (await row.getByRole('button', { name }).boundingBox())!

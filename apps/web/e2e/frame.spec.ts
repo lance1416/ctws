@@ -112,7 +112,7 @@ test('[ hides the sidebar, and the choice survives a reload', async ({ page }) =
   await registerFreshUser(page, '/projects')
   const sidebar = page.getByRole('complementary', { name: 'Projects' })
   await expect(sidebar).toBeVisible()
-  await page.getByRole('heading', { name: 'Projects', level: 1 }).click()
+  await page.getByRole('heading', { name: 'No projects yet' }).click()
   await page.keyboard.press('[')
   await expect(sidebar).toHaveCount(0)
   await page.reload()

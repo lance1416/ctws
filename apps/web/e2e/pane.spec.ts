@@ -708,7 +708,7 @@ test('the task in the inspector: where it sits, its fields a line each, its reso
 
   // A parent: no plan of its own, and a status that is its children's.
   await openTaskPane(page, pid, 'SDE II')
-  await expect(dialog.locator('dt')).toHaveText(['Status', 'Due', 'Repeat', 'Stage'])
+  await expect(dialog.locator('dt')).toHaveText(['Status', 'Due', 'Repeat', 'Stage', 'Waiting on'])
   await expect(dialog.getByRole('button', { name: /^Status:/ })).toHaveCount(0)
   // In progress, because the task under it was started above: said, not offered to change.
   await expect(dialog.locator('dd').first()).toHaveText('In progress')

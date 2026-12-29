@@ -42,7 +42,7 @@ test('a new account sees its day with nothing planned, not an error', async ({ p
   await expect(page.locator('[data-nothing-today]')).toHaveText(
     'Nothing in Follow up, Reminders, Get in touch, Ready to start, This week or Birthdays.',
   )
-  await expect(page.locator('[data-today-side]')).toHaveCount(0)
+  await expect(page.locator('[data-today-side] section')).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
@@ -401,7 +401,8 @@ test('Ready to start offers what waits for nothing and is not on Today already',
   await expect(ready).not.toContainText('已经计划的')
   await ready.getByRole('button', { name: 'Start “可以开始的”' }).click()
   await expect(rowOf(block(page, 'In progress'), '可以开始的')).toBeVisible()
-  await expect(ready).not.toContainText('可以开始的')
+  // The last one gone, so is the block.
+  await expect(ready).toHaveCount(0)
 })
 
 test('a task finished and reopened is offered in Ready to start again, To do', async ({ page }) => {
