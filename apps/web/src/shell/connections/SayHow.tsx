@@ -72,21 +72,21 @@ export function SayHow({
         <SkeletonRows rows={2} />
       </div>
     )
-  return <HowForm of={of} chosen={chosen} pair={known} card={card} onClose={onClose} />
+  return <HowForm of={of} chosen={chosen} pair={known} onChange={onChange} onClose={onClose} />
 }
 
 function HowForm({
   of,
   chosen,
   pair,
-  card,
+  onChange,
   onClose,
 }: {
   of: Subject
   chosen: Chosen
   /** Null for one that is not made yet. */
   pair: ConnectionPairResponse | null
-  card: ReactNode
+  onChange: () => void
   onClose: () => void
 }) {
   const ids = useId()
@@ -209,7 +209,7 @@ function HowForm({
       className="flex min-h-0 flex-1 flex-col"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-5 max-lg:pt-4">
-        {card}
+        <ChosenCard chosen={chosen} onChange={write.isPending ? null : onChange} />
         {isNew && (
           <label className="flex flex-col gap-1.5 px-5 max-lg:px-4">
             <span className="text-ui font-medium text-ink">Name</span>
@@ -314,7 +314,14 @@ function HowForm({
   )
 }
 
-function ChosenCard({ chosen, onChange }: { chosen: Chosen; onChange: () => void }) {
+function ChosenCard({
+  chosen,
+  onChange,
+}: {
+  chosen: Chosen
+  /** Null while it is being saved. */
+  onChange: (() => void) | null
+}) {
   const isNew = chosen.id === null
   const { Mark } = useRegistry().relationFor(chosen.type)
   return (
@@ -328,7 +335,12 @@ function ChosenCard({ chosen, onChange }: { chosen: Chosen; onChange: () => void
           <span className="text-meta text-muted first-letter:uppercase">{wordOf(chosen.type)}</span>
         )}
       </span>
-      <button type="button" onClick={onChange} className={BUTTON.inline}>
+      <button
+        type="button"
+        disabled={!onChange}
+        onClick={onChange ?? undefined}
+        className={BUTTON.inline}
+      >
         Change
       </button>
     </div>

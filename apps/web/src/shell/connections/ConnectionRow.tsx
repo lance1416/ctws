@@ -158,13 +158,25 @@ function RowMenu({
               {
                 label: 'Disconnect',
                 icon: DisconnectIcon,
-                run: gate(() => disconnect(row, focusAfter(li.current))),
+                run: gate(() => {
+                  const next = focusAfter(li.current)
+                  disconnect(row, () => {
+                    // Not from what the user went on to by then.
+                    if (isFocusLost(li.current)) next()
+                  })
+                }),
               },
             ]
           : [],
       ]}
     />
   )
+}
+
+/** Whether the focus went with the row, or is about to. */
+function isFocusLost(row: HTMLElement | null) {
+  const on = document.activeElement
+  return !on || on === document.body || !!row?.contains(on)
 }
 
 /** The page's own notes, where the mention is written. */

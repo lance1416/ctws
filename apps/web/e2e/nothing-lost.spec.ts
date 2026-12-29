@@ -40,7 +40,7 @@ async function hold(page: Page, path: string, method: string) {
 }
 
 test('notes emptied stay open under the cursor', async ({ page }) => {
-  await monzo(page, { notes: 'Old words' })
+  await monzo(page, { note: 'Old words' })
   const box = details(page).getByRole('textbox', { name: 'Notes' })
   await box.click()
   await page.keyboard.press('ControlOrMeta+a')
@@ -88,14 +88,14 @@ test('Undo of a disconnect is offered though the page was left', async ({ page }
   const letGo = await hold(page, 'connections/disconnect', 'POST')
   await connections(page).getByRole('button', { name: 'More for Staff Engineer' }).click()
   await page.getByRole('menuitem', { name: 'Disconnect' }).click()
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'People' })
-    .click()
+  await page.getByRole('link', { name: 'People', exact: true }).first().click()
   await expect(page).toHaveURL(/\/people$/)
+  const box = main(page).getByRole('searchbox').first()
+  await box.click()
   letGo()
   await expect(page.getByText('Disconnected from Staff Engineer')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await expect(box).toBeFocused()
 })
 
 test('a disconnect that failed says so though the page was left', async ({ page }) => {
@@ -108,10 +108,7 @@ test('a disconnect that failed says so though the page was left', async ({ page 
   })
   await connections(page).getByRole('button', { name: 'More for Staff Engineer' }).click()
   await page.getByRole('menuitem', { name: 'Disconnect' }).click()
-  await page
-    .getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'People' })
-    .click()
+  await page.getByRole('link', { name: 'People', exact: true }).first().click()
   await expect(page).toHaveURL(/\/people$/)
   answer()
   await expect(page.getByText(/Couldn’t save/)).toBeVisible()
@@ -208,15 +205,21 @@ test('what a form makes is connected to the thing Connect was opened for', async
   await expect.poll(joined).toContain('Ask for a copy')
 })
 
-test('a reason being written stays when how the two stand cannot be read again', async ({
-  page,
-}) => {
-  await monzo(page)
-  const window = await openConnect(page)
-  await window.getByRole('searchbox').fill('Staff')
-  await window.getByRole('button', { name: /^Staff Engineer/ }).click()
+test('a reason and a choice stay when the window is looked at again', async ({ page }) => {
+  await registerFreshUser(page)
+  const flat = await apiPost(page, '/projects', { name: 'Moving flat' })
+  const hunt = await apiPost(page, '/projects', { name: 'Job hunt' })
+  await apiPost(page, '/tasks', { projectId: flat.id, title: 'Call the bank' })
+  await page.goto(`/projects/${hunt.id as string}`)
+  await expect(main(page).getByRole('heading', { name: 'Job hunt' }).first()).toBeVisible()
+  await page.locator('body').press('l')
+  const window = page.getByRole('dialog', { name: 'Connect to Job hunt' })
+  await window.getByRole('searchbox').fill('Call the bank')
+  await window.getByRole('button', { name: /^Call the bank/ }).click()
+  const move = window.getByRole('radio', { name: 'Move it to Job hunt' })
+  await move.check()
   const why = window.getByRole('textbox', { name: /^Why/ })
-  await why.fill('Her team reads it')
+  await why.fill('It is for the new job')
   let asked = 0
   await page.route('**/api/v1/connections/pair**', (route) => {
     asked++
@@ -225,9 +228,11 @@ test('a reason being written stays when how the two stand cannot be read again',
   await page.evaluate(() =>
     document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
   )
-  await expect.poll(() => asked).toBeGreaterThan(0)
-  await expect(why).toHaveValue('Her team reads it')
+  await page.waitForLoadState('networkidle')
+  expect(asked).toBe(0)
+  await expect(why).toHaveValue('It is for the new job')
   await expect(why).toBeFocused()
+  await expect(move).toBeChecked()
 })
 
 for (const width of [1440, 1100])
@@ -311,7 +316,10 @@ test('Back from a page opened out of a phone’s sheet goes to the page under th
   await kind(page, 'People').getByRole('link', { name: 'Mira' }).click()
   const sheet = page.getByRole('complementary', { name: 'Inspector' })
   await sheet.getByRole('button', { name: /^More/ }).first().click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Open full page' }).click()
+  await page
+    .getByRole('menuitem', { name: 'Open full page' })
+    .or(page.getByRole('dialog').getByRole('button', { name: 'Open full page' }))
+    .click()
   await expect(page).toHaveURL(new RegExp(`/people/${mira.id as string}$`))
   await main(page).getByRole('link', { name: 'Monzo', exact: true }).first().click()
   await expect(page).toHaveURL(`/organisations/${id}`)

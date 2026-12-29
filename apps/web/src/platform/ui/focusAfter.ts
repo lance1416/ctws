@@ -7,12 +7,14 @@ export function focusAfter(row: HTMLElement | null, on = 'a[href], button'): () 
   const list = row?.parentElement
   const at = list ? [...list.children].indexOf(row!) : 0
   const head = row?.closest('section, aside')?.querySelector<HTMLElement>('h2[tabindex]')
+  const title = document.querySelector<HTMLElement>('main h1')
   return () => {
     // It may be there still.
     const left = list?.isConnected ? [...list.children].filter((r) => r !== row) : []
+    // Nothing, once the page itself was left.
     const to =
       (left[at] ?? left.at(-1))?.querySelector<HTMLElement>(on) ??
-      (head?.isConnected ? head : document.querySelector<HTMLElement>('main h1'))
+      [head, title].find((h) => h?.isConnected)
     to?.focus()
   }
 }
