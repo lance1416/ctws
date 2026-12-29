@@ -93,7 +93,10 @@ export function meetingDay(at: string, upcoming: boolean, { today, timeZone }: C
   const day = ymd(start, timeZone)
   const near = nearDay(day, today)
   if (near) return `${near} ${clockTime(start, timeZone)}`
-  return upcoming ? `${weekdayDay(day, today)} ${clockTime(start, timeZone)}` : shortDay(day, today)
+  if (!upcoming) return shortDay(day, today)
+  // The next one of that name is meant: a year is said only where it is further off than that.
+  const said = weekdayDay(day, day < addDays(today, 300) ? day : today)
+  return `${said} ${clockTime(start, timeZone)}`
 }
 
 /** Its one fact in the middle: how far a task is, when a meeting or a message was. */

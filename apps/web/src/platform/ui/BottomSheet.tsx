@@ -34,8 +34,11 @@ export function BottomSheet({
   close?: boolean
   /** A line under the title, muted and cut to fit: what the sheet is about ("Move to" what). */
   about?: string
-  /** Puts the focus where it goes once the sheet has closed; else it goes to what opened it. */
-  onClosed?: () => void
+  /**
+   * Puts the focus where it goes once the sheet has closed; else it goes to what opened it, but
+   * for `true`: what takes it is still to come.
+   */
+  onClosed?: () => boolean | void
   children: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
@@ -70,7 +73,7 @@ export function BottomSheet({
             })
           }
           onCloseAutoFocus={() => {
-            onClosed?.()
+            if (onClosed?.() === true) return
             // Not into a field, which would bring the phone's keyboard up; and the page stays
             // where a press in the sheet took it, the button out of sight or not.
             const el = opener()

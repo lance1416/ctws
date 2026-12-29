@@ -18,7 +18,7 @@ import { viasOf, whyLines } from './why'
  * Six columns where the list is wide; where it is narrow the fact goes beside the name and the
  * chip beside the reason.
  */
-const GRID = `grid items-center gap-x-3 [grid-template-areas:'mark_name_fact_more'_'mark_why_chip_more'_'mark_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_8rem_auto]`
+const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_fact_more'_'mark_why_chip_more'_'mark_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_8rem_auto]`
 
 /** One thing connected to `of`: its name, which opens it, why it is there, its facts, its "…". */
 export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject; clock: Clock }) {
@@ -67,7 +67,9 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
           </span>
         ))}
       </span>
-      <span className="text-meta text-muted tabular-nums [grid-area:fact]">{fact}</span>
+      <span className="justify-self-end text-meta text-muted tabular-nums [grid-area:fact] @min-[620px]/connections:justify-self-start">
+        {fact}
+      </span>
       <span className="flex min-w-0 flex-wrap items-center justify-end gap-1 [grid-area:chip] @min-[620px]/connections:justify-start">
         {chips}
       </span>

@@ -197,6 +197,15 @@ export function ChooseThing({
   )
 }
 
+/** So that what makes a new one is in sight under them. */
+const SUGGESTED = 5
+
+/** Whether a thing is connected already, of those the page has read; the next step says so again. */
+function useConnectedTo(of: Subject): (id: string) => boolean {
+  const near = useQuery({ ...connectionsQuery({ type: of.type, id: of.id }), enabled: false })
+  return (id) => near.data?.groups.some((g) => g.items.some((c) => c.id === id)) ?? false
+}
+
 /** Before anything is typed: what was opened last; of one kind, the likeliest few. */
 function Lately({
   of,
@@ -219,7 +228,11 @@ function Lately({
     placeholderData: keepPreviousData,
   })
   const known = new Map(likely.data?.map((t) => [t.id as string, t]))
-  const rest = (likely.data ?? []).filter((t) => !opened.some((r) => r.id === t.id))
+  // Those with it already are not suggested; looked for, they are found.
+  const near = useConnectedTo(of)
+  const rest = (likely.data ?? [])
+    .filter((t) => !opened.some((r) => r.id === t.id) && !near(t.id))
+    .slice(0, SUGGESTED)
   if (likely.isLoadingError && opened.length === 0)
     return <BlockFailed what="list" onRetry={() => void likely.refetch()} />
   return (
@@ -374,9 +387,7 @@ function ThingChoice({
   children: ReactNode
 }) {
   const { Mark, Fact } = useRegistry().relationFor(type)
-  // Only those the page has read: what is connected already is said again in the next step.
-  const near = useQuery({ ...connectionsQuery({ type: of.type, id: of.id }), enabled: false })
-  const isConnected = near.data?.groups.some((g) => g.items.some((c) => c.id === id))
+  const isConnected = useConnectedTo(of)(id)
   return (
     <Choice
       mark={thing && Mark ? <Mark thing={thing} /> : <KindBadge type={type} />}

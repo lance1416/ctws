@@ -7,6 +7,8 @@ describe('the facts of a connection', () => {
   it('says the time of a meeting to come, the day of one that was', () => {
     expect(meetingDay('2026-10-22T16:30:00Z', true, CLOCK)).toBe('Today 16:30')
     expect(meetingDay('2026-10-30T10:00:00Z', true, CLOCK)).toBe('Fri, Oct 30 10:00')
+    expect(meetingDay('2027-01-01T10:00:00Z', true, CLOCK)).toBe('Fri, Jan 1 10:00')
+    expect(meetingDay('2027-10-22T10:00:00Z', true, CLOCK)).toBe('Fri, Oct 22, 2027 10:00')
     expect(meetingDay('2026-10-10T10:00:00Z', false, CLOCK)).toBe('Oct 10')
     expect(meetingDay('2025-10-10T10:00:00Z', false, CLOCK)).toBe('Oct 10, 2025')
   })

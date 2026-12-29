@@ -49,6 +49,7 @@ export function Values({
   const card = useRef<HTMLElement>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [choosing, setChoosing] = useState(false)
+  const chosen = useRef(false)
   // Its box gone by the keyboard, the focus goes back to the value, or to where it is added.
   const back = useRef<string | null>(null)
   useEffect(() => {
@@ -99,7 +100,10 @@ export function Values({
             type="button"
             data-add
             aria-haspopup="dialog"
-            onClick={() => setChoosing(true)}
+            onClick={() => {
+              chosen.current = false
+              setChoosing(true)
+            }}
             className="flex min-h-11 items-center gap-3 border-t border-line px-4 py-2 text-left first:border-t-0 active:bg-hover"
           >
             <NewIcon size={16} aria-hidden="true" className="shrink-0 text-muted" />
@@ -129,13 +133,19 @@ export function Values({
           </div>
         ))}
       {choosing && (
-        <BottomSheet title="Add a detail" onClose={() => setChoosing(false)}>
+        <BottomSheet
+          title="Add a detail"
+          onClose={() => setChoosing(false)}
+          // A value was chosen: its box takes the focus, which the notes' editor does as it arrives.
+          onClosed={() => chosen.current}
+        >
           <ul className="pb-2">
             {empty.map((f) => (
               <li key={f.id}>
                 <button
                   type="button"
                   onClick={() => {
+                    chosen.current = true
                     setChoosing(false)
                     setEditing(f.id)
                   }}

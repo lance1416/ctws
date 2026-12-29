@@ -83,7 +83,7 @@ export function ThingHead({
         // Over the head, not above it: nothing moves as the line comes and goes.
         <div
           data-thing-bar
-          className={`sticky -top-5 ${LAYER.pane} -mx-5 -mt-5 -mb-18 box-content flex h-14 items-center gap-2 border-b px-5 pt-5 ${
+          className={`sticky -top-10 ${LAYER.pane} -mx-5 -mt-5 -mb-18 box-content flex h-14 items-center gap-2 border-b px-5 pt-5 ${
             isPast ? 'border-line bg-ground' : 'pointer-events-none border-transparent'
           }`}
         >

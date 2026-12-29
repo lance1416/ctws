@@ -56,7 +56,9 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
     />
   )
   const connections = <Connections of={thing} />
-  const resources = <ResourcesBlock owner={thing} title={o.name} projectId={null} />
+  const resources = (
+    <ResourcesBlock owner={{ type: 'organisation', id: o.id }} title={o.name} projectId={null} />
+  )
   const timeline = <Timeline of={thing} filters />
   return (
     <div className="@container/organisation flex flex-col gap-4">
