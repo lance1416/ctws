@@ -154,6 +154,13 @@ test('a tap on the row writes and keeps the editor’s focus, the keyboard up', 
   await row.getByRole('button', { name: 'Heading' }).tap()
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('## Plan')
   await expect(row).toBeVisible()
+
+  // On an empty line, what is typed next goes after the mark.
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await row.getByRole('button', { name: 'List' }).tap()
+  await page.keyboard.type('milk')
+  await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('## Plan\n- milk')
 })
 
 test('a button pressed while an IME composes waits for the words, then acts', async ({ page }) => {

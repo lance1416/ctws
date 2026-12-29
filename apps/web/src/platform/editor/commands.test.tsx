@@ -15,20 +15,46 @@ function run(text: string, mark: string): string {
     selection: EditorSelection.cursor(at),
   })
   toggleLineMark(mark)({ state, dispatch: (tr: Transaction) => (state = tr.state) })
-  return state.doc.toString()
+  const { head } = state.selection.main
+  return `${state.sliceDoc(0, head)}‸${state.sliceDoc(head)}`
 }
 
 describe('the phone’s line buttons', () => {
   it('make the line a heading, a list item or a task, and take the mark off again', () => {
-    expect(run('Plan‸', '## ')).toBe('## Plan')
-    expect(run('## Pl‸an', '## ')).toBe('Plan')
-    expect(run('Call‸', '- [ ] ')).toBe('- [ ] Call')
+    expect(run('Plan‸', '## ')).toBe('## Plan‸')
+    expect(run('## Pl‸an', '## ')).toBe('Pl‸an')
+    expect(run('Call‸', '- [ ] ')).toBe('- [ ] Call‸')
+    expect(run('- [x] Call‸', '- [ ] ')).toBe('Call‸')
+  })
+
+  it('leave the cursor after the mark on an empty line, and before the words', () => {
+    expect(run('Shopping\n‸', '- ')).toBe('Shopping\n- ‸')
+    expect(run('‸', '- [ ] ')).toBe('- [ ] ‸')
+    expect(run('‸Plan', '## ')).toBe('## ‸Plan')
   })
 
   it('replace the mark a line had', () => {
-    expect(run('- Ca‸ll', '- [ ] ')).toBe('- [ ] Call')
-    expect(run('- [x] Ca‸ll', '- ')).toBe('- Call')
-    expect(run('### Ca‸ll', '- ')).toBe('- Call')
+    expect(run('- Ca‸ll', '- [ ] ')).toBe('- [ ] Ca‸ll')
+    expect(run('- [x] Ca‸ll', '- ')).toBe('- Ca‸ll')
+    expect(run('### Ca‸ll', '- ')).toBe('- Ca‸ll')
+    expect(run('1. Ca‸ll', '- ')).toBe('- Ca‸ll')
+    expect(run('2) [ ] Ca‸ll', '- ')).toBe('- Ca‸ll')
+  })
+
+  it('keep an indented item in its list; a heading has no indent', () => {
+    expect(run('- a\n  - Ca‸ll', '- ')).toBe('- a\n  Ca‸ll')
+    expect(run('- a\n  - Ca‸ll', '- [ ] ')).toBe('- a\n  - [ ] Ca‸ll')
+    expect(run('- a\n  - Ca‸ll', '## ')).toBe('- a\n## Ca‸ll')
+  })
+
+  it('mark every line picked alike, and leave the empty ones between them', () => {
+    const marked = (doc: string, mark: string) => {
+      let state = EditorState.create({ doc, selection: { anchor: 0, head: doc.length } })
+      toggleLineMark(mark)({ state, dispatch: (tr: Transaction) => (state = tr.state) })
+      return state.doc.toString()
+    }
+    expect(marked('a\n\n- b', '- ')).toBe('- a\n\n- b')
+    expect(marked('- a\n\n- b', '- ')).toBe('a\n\nb')
   })
 })
 

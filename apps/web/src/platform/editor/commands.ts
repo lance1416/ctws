@@ -54,26 +54,45 @@ export const insertLink: StateCommand = ({ state, dispatch }) => {
   return true
 }
 
-/** What starts a line as a heading, a task or a list item: one replaces another. */
-const LINE_MARK = /^(#{1,6} |[-*+] \[[ xX]\] |[-*+] )/
+/** What starts a line as a heading, a task or a list item, after its indent: one replaces another. */
+const LINE_MARK = /^(\s*)(#{1,6} |(?:[-*+]|\d{1,3}[.)]) (?:\[[ xX]\] )?)?/
 
 /**
  * The phone's buttons over the keyboard: the lines the cursor is on become
  * headings, list items or tasks, their old mark replaced; pressed again, the mark comes off.
+ * Empty lines among others stay empty, and the cursor stays with the words, after the mark.
  */
 export const toggleLineMark =
   (mark: string): StateCommand =>
   ({ state, dispatch }) => {
-    const lines = new Set<number>()
+    const numbers = new Set<number>()
     for (const r of state.selection.ranges)
       for (let n = state.doc.lineAt(r.from).number; n <= state.doc.lineAt(r.to).number; n++)
-        lines.add(n)
-    const changes = [...lines].map((n) => {
-      const line = state.doc.line(n)
-      const had = LINE_MARK.exec(line.text)?.[0] ?? ''
-      return { from: line.from, to: line.from + had.length, insert: had === mark ? '' : mark }
+        numbers.add(n)
+    const all = [...numbers].map((n) => state.doc.line(n))
+    const written = all.filter((line) => line.text.trim() !== '')
+    const lines = (written.length > 0 ? written : all).map((line) => {
+      const [, indent = '', had = ''] = LINE_MARK.exec(line.text)!
+      return { from: line.from, indent, had }
     })
-    dispatch(state.update({ changes, userEvent: 'input.format' }))
+    const heading = mark.startsWith('#')
+    // A ticked task is a task too.
+    const off = lines.every(({ had }) => had.replace(/\[[xX]\]/, '[ ]') === mark)
+    const changes = state.changes(
+      lines.map(({ from, indent, had }) => ({
+        // A heading has no indent.
+        from: heading ? from : from + indent.length,
+        to: from + indent.length + had.length,
+        insert: off ? '' : mark,
+      })),
+    )
+    dispatch(
+      state.update({
+        changes,
+        selection: state.selection.map(changes, 1),
+        userEvent: 'input.format',
+      }),
+    )
     return true
   }
 
