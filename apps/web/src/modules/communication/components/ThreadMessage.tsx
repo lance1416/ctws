@@ -156,19 +156,28 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
       aria-label={`${nameOf(who)}, ${when(m.occurredAt)}`}
       className="rounded-[10px] border border-line bg-panel px-4 py-3.5 max-lg:px-3.5"
     >
-      <header className="flex items-center gap-2.5">
+      <header className={`flex items-center gap-2.5 ${email ? '' : 'max-lg:flex-wrap'}`}>
         <Sender m={m} size={28} />
-        <span className="truncate text-head text-ink">{nameOf(who)}</span>
-        <WayMark direction={m.direction} />
-        {m.meAs === 'bcc' && <BccdTag />}
-        {!email && (
-          <span className="inline-flex h-5.5 items-center gap-1 rounded-control border border-line px-1.5 text-meta text-ink">
-            <Channel size={12} aria-hidden="true" />
-            {CHANNEL_NAME[m.channel]}
-          </span>
-        )}
-        <span className="flex-1" />
-        <span className="font-mono text-meta text-muted tabular-nums">{when(m.occurredAt)}</span>
+        <span
+          className={`contents ${email ? '' : 'max-lg:flex max-lg:min-w-0 max-lg:flex-1 max-lg:items-center max-lg:gap-2.5'}`}
+        >
+          <span className="truncate text-head text-ink">{nameOf(who)}</span>
+          <WayMark direction={m.direction} />
+          {m.meAs === 'bcc' && <BccdTag />}
+        </span>
+        {/* On a phone the channel and the time are a row of their own: the name needs the first. */}
+        <span
+          className={`contents ${email ? '' : 'max-lg:order-last max-lg:flex max-lg:basis-full max-lg:items-center'}`}
+        >
+          {!email && (
+            <span className="inline-flex h-5.5 items-center gap-1 rounded-control border border-line px-1.5 text-meta text-ink">
+              <Channel size={12} aria-hidden="true" />
+              {CHANNEL_NAME[m.channel]}
+            </span>
+          )}
+          <span className="flex-1" />
+          <span className="font-mono text-meta text-muted tabular-nums">{when(m.occurredAt)}</span>
+        </span>
         <MessageMenu m={m} actions={actions} />
       </header>
       {email ? (
