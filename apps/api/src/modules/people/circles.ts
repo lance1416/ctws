@@ -10,10 +10,13 @@ import { asc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import { lockFor } from '../../platform/db/locks'
 import { NotFound } from '../../platform/errors'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { circles } from './tables'
+
+const CIRCLES_LOCK = 7_301_011
 
 const circleRow = z.object({
   id: circleId,
@@ -43,6 +46,8 @@ export async function listCircles(q: Queryable, workspaceId: WorkspaceId): Promi
  * out of it. A renamed circle's id does not change, so nothing that points at it moves.
  */
 export async function putCircles(tx: Tx, ctx: Actor, body: PutCirclesBody): Promise<CircleRow[]> {
+  // Saves of the list take turns: each replaces what the one before it left.
+  await lockFor(tx, CIRCLES_LOCK, ctx.workspaceId)
   const have = await tx
     .select({ id: circles.id })
     .from(circles)
