@@ -147,11 +147,8 @@ export async function buildApp(opts: {
     [projectLinkable.type, projectConnections] as const,
   ])
   const columns = Object.assign({}, ...modules.map((m) => m.projectColumns ?? {}))
-  const sources = [
-    ...modules.flatMap((m) => m.timelineSources?.(registry) ?? []),
-    mentionSource(registry),
-    relatedStageChanges(registry),
-  ]
+  const things = modules.flatMap((m) => m.timelineSources?.(registry) ?? [])
+  const sources = [...things, mentionSource(registry, things), relatedStageChanges(registry)]
   const graves: ProjectGraves = async (tx, workspaceId, projectId) =>
     (
       await Promise.all(modules.map((m) => m.projectGraves?.(tx, workspaceId, projectId) ?? []))

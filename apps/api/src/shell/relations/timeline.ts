@@ -79,11 +79,18 @@ export const relatedStageChanges = (registry: LinkRegistry): TimelineSource => (
 /**
  * Where a thing was mentioned, on its timeline: the sentence, and what it was
  * written in, named by that thing's own module through the registry. What this workspace cannot
- * see is left out.
+ * see is left out, and so is what the timeline has already as an entry of `others`.
  */
-export const mentionSource = (registry: LinkRegistry): TimelineSource => ({
+export const mentionSource = (
+  registry: LinkRegistry,
+  others: readonly TimelineSource[],
+): TimelineSource => ({
   kind: 'mention',
   read: async (q, workspaceId, subject, span) => {
+    const there = others.flatMap((source) => {
+      if (span.kinds && !span.kinds.includes(source.kind)) return []
+      return source.things?.(workspaceId, subject, span.timezone) ?? []
+    })
     const rows = await q
       .select()
       .from(relations)
@@ -94,6 +101,10 @@ export const mentionSource = (registry: LinkRegistry): TimelineSource => ({
             eq(relations.toType, subject.type),
             eq(relations.toId, subject.id),
             eq(relations.origin, 'mention'),
+            ...there.map(
+              ({ type, ids }) =>
+                sql`not (${relations.fromType} = ${type} and ${relations.fromId} = any(array(${ids})))`,
+            ),
             afterCursor(span, 'mention', { at: relations.createdAt, id: relations.id }),
           ),
         ),
