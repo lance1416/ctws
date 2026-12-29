@@ -12,7 +12,7 @@ import { OrganisationMark } from '../../organisations'
 import { followUpsQuery } from '../api'
 import { followUpTone, stepLine, stepOf, TONE } from '../logic/followUp'
 import { AwaitingActions } from './AwaitingActions'
-import { PartyMark } from './Parties'
+import { PartyMark, partyName } from './Parties'
 
 /**
  * Follow up on Today: the messages whose day has come, to chase, to answer or to call back about, each with who it is with, when it was sent and when it fell due, and the two ways on: log
@@ -49,9 +49,7 @@ export function FollowUpsToday({ today }: { today: string }) {
 /** One message to chase or answer: who, when sent and when it fell due, then its two ways on. */
 function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: string }) {
   const timeZone = useTimeZone()
-  const person = m.parties.find((p) => p.type === 'person')
-  const org = m.parties.find((p) => p.type === 'organisation')
-  const who = person ?? org
+  const who = m.otherParty.party
   const step = stepOf(m.turn, m.channel)
   const sent = ymd(new Date(m.occurredAt), timeZone)
   return (
@@ -65,14 +63,14 @@ function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: strin
         to={`/communication/${m.id}`}
         className="flex min-w-0 items-center gap-2 max-lg:min-h-11"
       >
-        {person ? <PartyMark party={person} /> : <OrganisationMark name={org?.name ?? '?'} />}
+        {who ? <PartyMark party={who} /> : <OrganisationMark name="?" />}
         <span className="flex min-w-0 flex-1 flex-col">
           {/* On a phone, a row's two steps. */}
           <span className="truncate text-ui text-ink max-lg:text-row">
             {m.subject ?? 'No subject'}
           </span>
           <span className="flex flex-wrap gap-x-2.5 text-meta text-muted max-lg:text-row-sub">
-            {who && <span>{who.name}</span>}
+            {who && <span>{partyName(who)}</span>}
             <span className="whitespace-nowrap">
               {m.direction === 'sent' ? 'Sent' : 'Received'} {shortDay(sent, today)}
             </span>

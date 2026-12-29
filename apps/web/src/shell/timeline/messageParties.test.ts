@@ -17,6 +17,10 @@ describe('messageParties', () => {
     expect(said('email', [p('Lena', 'to'), p('Acme', null, 'organisation')])).toEqual(['To Lena'])
   })
 
+  it('says With for someone an email does not place', () => {
+    expect(said('email', [p('Lena', 'to'), p('Kim', null)])).toEqual(['To Lena', 'With Kim'])
+  })
+
   it('says With on a call, a message or a meeting', () => {
     expect(said('call', [p('Lena', null), p('Acme', null, 'organisation')])).toEqual(['With Lena'])
     expect(said('call', [p('Acme', null, 'organisation')])).toEqual(['With Acme'])

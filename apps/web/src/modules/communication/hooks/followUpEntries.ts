@@ -21,7 +21,12 @@ export function useFollowUpEntries(range: { from: string; to: string }) {
             recurrenceId: null,
             day: m.followUpOn,
             // Who to chase is what the day says; the subject only when nobody is named.
-            title: m.parties.map((p) => p.name).join(', ') || (m.subject ?? ''),
+            title:
+              m.parties
+                .filter((p) => p.role !== 'cc' && p.role !== 'bcc')
+                .map((p) => p.name)
+                .join(', ') ||
+              (m.subject ?? ''),
             startsAt: null,
             endsAt: null,
             timeZone: null,
