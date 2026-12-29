@@ -9,6 +9,7 @@ import {
   type PartyRole,
   projectId,
   type WorkspaceId,
+  YOUR_TURN_DAYS,
 } from '@ctws/contracts'
 import {
   and,
@@ -461,6 +462,8 @@ const pendingRow = z.object({
   followUpOn: z.string().nullable(),
   /** Days since a send of the last 30 that nothing from it or in its thread came after. */
   unansweredDays: z.number().nullable(),
+  /** The last message of a thread with it is mine to answer. */
+  yourTurn: z.boolean(),
 })
 
 /**
@@ -496,6 +499,29 @@ export async function pendingWith(
       where cp.role is distinct from 'bcc'
         and ${scoped(communications, workspaceId, 'c')}
         and ${heldIn(sql`c.occurred_at`, sql`r.since`, sql`r.until`)}
+      union all
+      select x.organisation_id, c.id, c.thread_id, c.direction, c.occurred_at,
+             c.turn, ${dueOn('c')} as follow_up_on, ${waits('c')} as waits
+      from (
+        select to_id as organisation_id, from_id as id from relations
+        where workspace_id = ${workspaceId}
+          and from_type = 'communication' and to_type = 'organisation'
+        union
+        select from_id, to_id from relations
+        where workspace_id = ${workspaceId}
+          and to_type = 'communication' and from_type = 'organisation'
+      ) x
+      join communications c on c.id = x.id
+      where ${scoped(communications, workspaceId, 'c')}
+    ),
+    mine as (
+      -- As \`isMyTurn\` has it.
+      select distinct t.organisation_id from met t
+      where not t.waits
+        and (t.turn = 'me' or (t.turn is null and t.direction = 'received'
+          and (t.occurred_at at time zone ${timezone})::date
+            >= ${localDay(now, timezone)} - ${YOUR_TURN_DAYS}::int))
+        and ${isLast('t')}
     ),
     pending as (
       select organisation_id, min(follow_up_on) filter (where waits)::text as follow_up_on,
@@ -516,9 +542,12 @@ export async function pendingWith(
       group by t.organisation_id
     )
     select p.organisation_id as "organisationId",
-      p.follow_up_on as "followUpOn", u.days as "unansweredDays"
+      p.follow_up_on as "followUpOn", u.days as "unansweredDays",
+      m.organisation_id is not null as "yourTurn"
     from pending p
     left join unanswered u on u.organisation_id = p.organisation_id
+    -- Joined, not asked for each row: guessed dear, the query is compiled for longer than it runs.
+    left join mine m on m.organisation_id = p.organisation_id
   `)
   return rowsOf(result, pendingRow)
 }

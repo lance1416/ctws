@@ -18,7 +18,13 @@ import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { daysUpTo } from '../../platform/zone'
 import { actorOf, currentUser } from '../../shell/auth'
-import { lastAbout, standingOf, touchSides, type LinkRegistry } from '../../shell/links'
+import {
+  type Exchange,
+  lastAbout,
+  standingOf,
+  touchSides,
+  type LinkRegistry,
+} from '../../shell/links'
 import { partyNamer, type Namer } from './names'
 import {
   type CommunicationRow,
@@ -28,7 +34,6 @@ import {
   listBetween,
   messagesOf,
   organisationsInTouch,
-  type InTouchRow,
   threadFacts,
   threadSummaries,
 } from './queries'
@@ -66,18 +71,31 @@ function response(r: CommunicationRow, name: Namer): CommunicationResponse {
   }
 }
 
-/** What comes next with an organisation: a day to follow up, else a send left unanswered. */
-function nextWith(
-  t: Pick<InTouchRow, 'followUpOn' | 'unansweredDays'>,
-  today: string,
-): LastContact['next'] {
+type Pending = {
+  followUpOn: string | null
+  unansweredDays: number | null
+  yourTurn?: boolean
+  meeting?: Extract<LastContact['next'], { kind: 'meeting' }> | undefined
+}
+
+/** What comes next with an organisation (`nextStep`). */
+function nextWith(t: Pending, today: string): LastContact['next'] {
+  if (t.meeting && (t.followUpOn === null || t.meeting.on < t.followUpOn)) return t.meeting
   if (t.followUpOn !== null) {
     return { kind: 'follow-up', on: t.followUpOn, late: t.followUpOn < today }
   }
+  if (t.yourTurn) return { kind: 'your-turn' }
   if (t.unansweredDays !== null && t.unansweredDays >= NO_REPLY_AFTER_DAYS) {
     return { kind: 'no-reply', days: t.unansweredDays }
   }
   return { kind: 'nothing' }
+}
+
+/** The last exchange as the answer has it. */
+function contactOf({ kind, at, of }: Exchange): LastContact['lastContact'] {
+  return of.type === 'communication'
+    ? ({ kind, occurredAt: at, communicationId: of.id } as LastContact['lastContact'])
+    : { kind: 'meeting', occurredAt: at, meetingId: of.id, recurrenceId: of.recurrenceId }
 }
 
 /** More names than one search of a person's account can find. */
@@ -294,34 +312,44 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
       const every = await registry
         .of('organisation')
         .rows(app.db, workspaceId, { text: '', limit: MOST_NAMED })
-      const [last, pending] = await Promise.all([
-        lastAbout(
-          registry,
-          app.db,
-          workspaceId,
-          every.map((o) => o.id),
-          now,
-          { type: 'organisation', timezone },
-        ),
+      const ids = every.map((o) => o.id)
+      const whom = { type: 'organisation', timezone } as const
+      const [last, pending, coming] = await Promise.all([
+        lastAbout(registry, app.db, workspaceId, ids, now, whom),
         pendingWith(app.db, workspaceId, timezone, now),
+        registry.of('meeting').comingWith?.(app.db, workspaceId, ids, now, whom),
       ])
       const waiting = new Map(pending.map((p) => [p.organisationId, p]))
       const today = dayIn(now, timezone)
       const { recent } = touchSides(now, timezone)
+      const meetingWith = (id: string): Pending['meeting'] => {
+        const m = coming?.get(id)
+        return (
+          m && {
+            kind: 'meeting',
+            ...m,
+            startsAt: m.startsAt.toISOString(),
+            on: dayIn(m.startsAt, timezone),
+          }
+        )
+      }
+      const nextOf = (id: string) => ({
+        organisationId: id as LastContact['organisationId'],
+        next: nextWith(
+          {
+            ...(waiting.get(id) ?? { followUpOn: null, unansweredDays: null }),
+            meeting: meetingWith(id),
+          },
+          today,
+        ),
+      })
       return {
-        contacts: [...last].map(([id, { kind, at, of }]) => ({
-          organisationId: id as LastContact['organisationId'],
-          lastContact: (of.type === 'communication'
-            ? { kind, occurredAt: at, communicationId: of.id }
-            : {
-                kind,
-                occurredAt: at,
-                meetingId: of.id,
-                recurrenceId: of.recurrenceId,
-              }) as LastContact['lastContact'],
-          recent: recent(at),
-          next: nextWith(waiting.get(id) ?? { followUpOn: null, unansweredDays: null }, today),
+        contacts: [...last].map(([id, exchange]) => ({
+          ...nextOf(id),
+          lastContact: contactOf(exchange),
+          recent: recent(exchange.at),
         })),
+        coming: [...(coming?.keys() ?? [])].filter((id) => !last.has(id)).map(nextOf),
       }
     }),
 

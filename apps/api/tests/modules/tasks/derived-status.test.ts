@@ -14,11 +14,17 @@ afterEach(async () => {
   for (const stop of cleanups.splice(0)) await stop()
 })
 
-async function setup() {
-  const ctx = await appWithUser()
+async function setup(clock?: () => Date) {
+  const ctx = await appWithUser(undefined, clock ? { clock } : {})
   cleanups.push(ctx.stop)
   const projectId = await createProject(ctx, 'Job hunt')
   return { ctx, projectId }
+}
+
+/** Each time it is asked, five minutes later: nothing was taken back at once. */
+const slowly = () => {
+  let now = Date.parse('2026-10-01T09:00:00Z')
+  return setup(() => new Date((now += 300_000)))
 }
 
 async function statusOf(ctx: Harness, id: TaskId): Promise<string> {
@@ -139,7 +145,7 @@ describe('a leaf becoming a parent, and back', () => {
   })
 
   it('turns back into a leaf when its last child goes, keeping the derived status', async () => {
-    const { ctx, projectId } = await setup()
+    const { ctx, projectId } = await slowly()
     const parent = await createTask(ctx, projectId, 'p', undefined, { status: 'in_progress' })
     const child = await createTask(ctx, projectId, 'c', parent)
     expect(await statusOf(ctx, parent)).toBe('todo')
@@ -160,7 +166,7 @@ describe('a leaf becoming a parent, and back', () => {
   })
 
   it('settles both the old and the new parent on a move', async () => {
-    const { ctx, projectId } = await setup()
+    const { ctx, projectId } = await slowly()
     const from = await createTask(ctx, projectId, 'from')
     const to = await createTask(ctx, projectId, 'to')
     const leaf = await createTask(ctx, projectId, 'leaf', from, { status: 'in_progress' })

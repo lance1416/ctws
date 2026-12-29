@@ -4,6 +4,7 @@ import {
   type OrganisationId,
   type OrganisationResponse,
   type UpdateOrganisationBody,
+  type LastContact,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import { call, everyPage } from '../../platform/http/api'
@@ -39,13 +40,25 @@ export const overviewQuery = () =>
       call(api.organisations.overview, { query: { view: 'overview' } }, { signal }),
   })
 
-/** The last exchange with each organisation, however long ago, and whether it was lately. */
+/** An organisation's last exchange, null before the first, and what comes next with it. */
+export type Contact = Omit<LastContact, 'lastContact'> & {
+  lastContact: LastContact['lastContact'] | null
+}
+
+/**
+ * The last exchange with each organisation, however long ago, and whether it was lately; and
+ * those with only a meeting to come.
+ */
 export const lastContactsQuery = () =>
   queryOptions({
     queryKey: organisationKeys.lastContacts,
-    queryFn: async ({ signal }) => {
+    queryFn: async ({ signal }): Promise<Contact[]> => {
       const query = { view: 'last-contacts' } as const
-      return (await call(api.communication.lastContacts, { query }, { signal })).contacts
+      const read = await call(api.communication.lastContacts, { query }, { signal })
+      return [
+        ...read.contacts,
+        ...read.coming.map((c) => ({ ...c, lastContact: null, recent: false })),
+      ]
     },
   })
 
