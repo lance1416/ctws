@@ -9,6 +9,8 @@ export type FocusedEditor = {
   escape: () => boolean
   /** The phone's buttons, on the text where its cursor is. */
   act: (action: EditorAction) => void
+  /** The caret's line is kept above the phone's row while that shows, and no longer. */
+  clearOfRow: (shows: boolean) => void
 }
 
 /**

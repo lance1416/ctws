@@ -24,15 +24,20 @@ const KEYBOARD_PX = 120
 /**
  * Where the row's foot goes with a keyboard up: the foot of what shows of the page. On Safari
  * that is the top of its own floating address bar, over its bar of up, down and Done; nothing of
- * the page can go lower. Null with no keyboard.
+ * the page can go lower. Null with no keyboard. And how much of the window the keyboard takes.
  */
-function useKeyboardFoot(): number | null {
+function useKeyboard(): { foot: number | null; tall: number } {
   const [foot, setFoot] = useState<number | null>(null)
+  const [tall, setTall] = useState(0)
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
-    const measure = () =>
-      setFoot(window.innerHeight - vv.height > KEYBOARD_PX ? vv.offsetTop + vv.height : null)
+    const measure = () => {
+      // Not `innerHeight`: Safari takes from that as it moves the page up over the keyboard.
+      const taken = Math.round(document.documentElement.clientHeight - vv.height)
+      setFoot(taken > KEYBOARD_PX ? vv.offsetTop + vv.height : null)
+      setTall(taken > KEYBOARD_PX ? taken : 0)
+    }
     measure()
     vv.addEventListener('resize', measure)
     vv.addEventListener('scroll', measure)
@@ -41,7 +46,7 @@ function useKeyboardFoot(): number | null {
       vv.removeEventListener('scroll', measure)
     }
   }, [])
-  return foot
+  return { foot, tall }
 }
 
 /**
@@ -109,13 +114,22 @@ function RowButton({
 export function KeyboardRow() {
   const phone = usePhone()
   const editor = useRowEditor()
-  const foot = useKeyboardFoot()
+  const { foot, tall } = useKeyboard()
+  const shows = phone && editor !== null
+  // As the row comes and as the keyboard grows or goes, which no key in the editor says. Not as
+  // the page is moved by hand.
+  useEffect(() => {
+    if (shows) editor?.clearOfRow(true)
+  }, [shows, editor, tall])
+  useEffect(() => {
+    if (shows) return () => editor?.clearOfRow(false)
+  }, [shows, editor])
   if (!phone || !editor) return null
   return (
     <div
       role="toolbar"
       aria-label="Formatting"
-      data-keyboard-row
+      data-keyboard-row={foot === null ? '' : 'keyboard'}
       // On the keyboard's bar; with no keyboard (a hardware one), above the tab bar (BottomBar).
       style={
         foot !== null

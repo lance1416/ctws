@@ -21,7 +21,9 @@ function useRaisedFoot(): number | null {
     const measure = () => {
       if (!phone.matches) return setBottom(null)
       const vv = window.visualViewport
-      const keyboard = vv ? window.innerHeight - (vv.height + vv.offsetTop) : 0
+      // Not `innerHeight`, which Safari makes less as it moves the page up over the keyboard.
+      const tall = document.documentElement.clientHeight
+      const keyboard = vv ? tall - (vv.height + vv.offsetTop) : 0
       const sheets = [...document.querySelectorAll<HTMLElement>('[data-bottom-sheet]')]
       const sheetTop = Math.min(...sheets.map((s) => s.getBoundingClientRect().top))
       const sheet = sheets.length > 0 ? window.innerHeight - sheetTop : 0

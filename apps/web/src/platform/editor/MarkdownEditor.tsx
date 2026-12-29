@@ -27,9 +27,11 @@ import { tags } from '@lezer/highlight'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { undo } from '@codemirror/commands'
 import { editorKeys, history, insertLink, leaveList, pasteLink, toggleLineMark } from './commands'
+import { clearOfRow } from './clear'
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
 import { follow } from './follow'
+import { lateKey } from './lateKey'
 import { followLinks } from './links'
 import { livePreview, stepIntoBlock } from './livePreview'
 import { isNoteKey } from './noteKeys'
@@ -277,6 +279,9 @@ export default function MarkdownEditor({
     },
   }
 
+  /** While the phone's row shows: what keeps the caret's line above it. */
+  const clear = useRef<ReturnType<typeof clearOfRow> | null>(null)
+
   /** This editor as the page reaches it while it has the focus (`useFocusedEditor`). */
   const [asFocused] = useState<FocusedEditor>(() => ({
     // Its Esc, for a layer that hears it first: its `@` list closed, or vim back to NORMAL;
@@ -291,6 +296,16 @@ export default function MarkdownEditor({
       if (list === 'active' || !vimHoldsEscape(v)) return list !== null
       vimEscape(v)
       return true
+    },
+    clearOfRow: (shows) => {
+      const v = view.current
+      if (shows && v) {
+        clear.current ??= clearOfRow(v)
+        clear.current.keep()
+      } else {
+        clear.current?.end()
+        clear.current = null
+      }
     },
     act: function act(action) {
       const v = view.current
@@ -322,6 +337,7 @@ export default function MarkdownEditor({
       // The selection drawn by the editor, in the app's select colour: vim hides the browser's
       // own, and VISUAL would show nothing.
       drawSelection(),
+      lateKey,
       history(),
       keymap.of([
         findKey,
@@ -357,6 +373,7 @@ export default function MarkdownEditor({
           changed.current(text)
         }
         if (u.docChanged || u.selectionSet) moved.current?.(u.state.selection.main.head)
+        if (u.docChanged || u.selectionSet) clear.current?.keep()
         if (u.selectionSet || u.focusChanged) reportMode(u.view, u.view.hasFocus)
         if (u.focusChanged) (u.view.hasFocus ? holdFocus : releaseFocus)(asFocused)
       }),
