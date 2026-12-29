@@ -1,6 +1,5 @@
 import type { MeetingOccurrence, UpdateSeriesBody } from '@ctws/contracts'
-import { useEffect, useRef, useState } from 'react'
-import type { WayBack } from '../../../platform/forms/saves'
+import { useEffect, useRef } from 'react'
 import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { linkKeys } from '../../../shell/links'
 import {
@@ -18,22 +17,16 @@ import { useMeetingSpec } from './useMeetingSpec'
 const moves = (patch: UpdateSeriesBody) =>
   patch.startsLocal !== undefined || patch.durationMinutes !== undefined
 
-/** Whether one meeting of a series can have these of its own: when it is and how long. */
-const ownOfOne = (patch: UpdateSeriesBody) =>
-  Object.keys(patch).every((key) => key === 'startsLocal' || key === 'durationMinutes')
-
 export type MeetingEdit = ReturnType<typeof useMeetingEdit>
 
 /**
  * A meeting's form and its save: when and how long belong to the occurrence, the rest to the
- * series. How far a change reaches is chosen before the form opens (`scope`); where it was not,
- * moving a repeating meeting asks at Save.
+ * series. How far a change reaches is chosen before the form opens (`scope`).
  */
 export function useMeetingEdit(
   meeting: MeetingOccurrence,
   on: {
-    scope?: EditScope
-    back?: WayBack
+    scope: EditScope
     /**
      * The occurrence the server wrote, when the save changed when it is or its length. Told as soon
      * as the server answers, before the lists are read again: under its old name it reads as gone.
@@ -45,14 +38,11 @@ export function useMeetingEdit(
   const { meetingId, recurrenceId } = meeting
   const spec = useMeetingSpec()
   const kept = useOpenedForm(
-    `meeting:edit:${meetingId}@${recurrenceId}${on.scope ? `:${on.scope}` : ''}`,
+    `meeting:edit:${meetingId}@${recurrenceId}:${on.scope}`,
     meetingValues(meeting),
     { spec },
   )
   const { form, values, ready } = useMeetingForm(kept.values)
-  /** Asked, once Save moved a repeating meeting: "this one / from here on". */
-  const [asking, setAsking] = useState(false)
-  const reach = useRef<EditScope>(on.scope ?? 'all')
   const here = useRef(false)
   useEffect(() => {
     here.current = true
@@ -67,42 +57,24 @@ export function useMeetingEdit(
     },
     spec,
     name: meeting.title,
-    ...(on.back ? { back: on.back } : {}),
     read: async () => {
       const now = await readOccurrence(meetingId, recurrenceId)
       return now && meetingValues(now)
     },
     write: async ({ values, opened }) => {
       const patch = seriesPatch(values, meeting, opened)
-      const moved = await writeScoped(meeting, patch, reach.current)
+      const moved = await writeScoped(meeting, patch, on.scope)
       if (moved && here.current) on.moved(moved)
     },
     meta: { changes: ['meeting'], awaits: [meetingKeys.all, linkKeys.all] },
     saved: on.saved,
   })
-  const patch = seriesPatch(values, meeting, saving.opened)
-
   return {
     form,
     values,
     ready,
     saving,
     oneOnly: on.scope === 'one',
-    submit: () => {
-      // Nothing is written before the answer, so backing out leaves the meeting as it was.
-      if (!on.scope && moves(patch) && meeting.rrule !== null) return setAsking(true)
-      saving.send()
-    },
-    asking,
-    /** Whether "only this one" is among the answers. */
-    oneAllowed: ownOfOne(patch),
-    pick: (scope: EditScope) => {
-      reach.current = scope
-      setAsking(false)
-      saving.send()
-    },
-    /** Back to the form, which is still open under the question. */
-    back: () => setAsking(false),
   }
 }
 

@@ -122,6 +122,38 @@ test('the + on a person’s timeline logs a message with them', async ({ page })
   ).toContainText('Coffee next week?')
 })
 
+test('a call logged without a subject has one name everywhere, and Open goes to it', async ({
+  page,
+}) => {
+  const { sarah } = await harbour(page)
+  await page.goto(`/people/${sarah.id as string}`)
+  const timeline = page.getByRole('region', { name: 'Timeline' })
+  await timeline.getByRole('button', { name: 'Log a message' }).click()
+  const form = pane(page)
+  await form.getByRole('radio', { name: 'Call', exact: true }).click()
+  await expect(form.getByRole('textbox', { name: 'Subject' })).toHaveAttribute(
+    'placeholder',
+    'Call with Sarah',
+  )
+  await form.getByRole('textbox', { name: 'What was said' }).fill('The lease comes on Monday.')
+  await form.getByRole('button', { name: /^Log message/ }).click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByText('Message logged', { exact: true })).toBeVisible()
+
+  // What was said is under the name, not in place of it.
+  const entry = timeline.locator('[data-timeline-entry="message"]')
+  await expect(entry).toContainText('Call with Sarah')
+  await expect(entry).toContainText('The lease comes on Monday.')
+  await entry.getByText('Call with Sarah', { exact: true }).click()
+  await expect(
+    page.getByRole('complementary').getByRole('heading', { name: 'Call with Sarah' }),
+  ).toBeVisible()
+
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page).toHaveURL(/\/communication\/threads\//)
+  await expect(page.getByRole('heading', { level: 1, name: 'Call with Sarah' })).toBeVisible()
+})
+
 test('beside an open form the tables drop a column, and every name still reads', async ({
   page,
 }) => {

@@ -15,6 +15,9 @@ for (const width of [1440, 390, 320])
     const time = dialog.getByLabel('Due, time')
     const create = dialog.getByRole('button', { name: 'Create' })
     await expect(time).toBeDisabled()
+    // Planned, then Due, as Capture has them.
+    const [planned, due] = [dialog.getByRole('textbox', { name: 'Planned' }), day]
+    expect((await planned.boundingBox())!.y).toBeLessThan((await due.boundingBox())!.y)
 
     // A day that cannot be read sends nothing and takes the caret back.
     await day.fill('someday')

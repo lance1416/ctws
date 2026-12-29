@@ -15,19 +15,17 @@ import { registerFreshUser, apiPost, fillStart } from './helpers'
 test.use({ timezoneId: 'Europe/London' })
 
 const square = (page: Page, day: string) => page.locator(`[data-day="${day}"]`)
-const pane = (page: Page) => page.getByRole('dialog', { name: 'Meetings' })
+const inspector = (page: Page) => page.getByRole('complementary', { name: 'Inspector' })
 
 const arrange = (page: Page, data: Record<string, unknown>) =>
   apiPost<{ meetingId: string; recurrenceId: string }>(page, '/meetings', data)
 
 const inLondon = (page: Page) => registerFreshUser(page, '/')
 
-/**
- * The occurrence's pane over the grid, as the address names it (the workbench's week opens it so);
- * a click on the grid opens the inspector instead.
- */
-const openPane = (page: Page, m: { meetingId: string }, at: string) =>
-  page.goto(`/calendar?${new URLSearchParams({ meeting: m.meetingId, at })}`)
+/** The edit page of one occurrence, its change reaching as far as `scope`. */
+const edit = (page: Page, m: { meetingId: string }, at: string, scope: string) =>
+  page.goto(`/meetings/${m.meetingId}/edit?${new URLSearchParams({ at, scope })}`)
+const save = (page: Page) => page.getByRole('button', { name: /^Save/ }).click()
 
 const WEEKLY_IN_TORONTO = {
   title: '周会',
@@ -70,19 +68,15 @@ test('a square makes nothing; a meeting is made from the chosen day', async ({ p
   await expect(page.getByRole('button', { name: 'New meeting' })).toBeVisible()
 })
 
-test('a repeating meeting asks which occurrences a move touches', async ({ page }) => {
+test('a move of one week of a series leaves the others', async ({ page }) => {
   await inLondon(page)
   const m = await arrange(page, WEEKLY_IN_TORONTO)
-  await openPane(page, m, '2026-10-27T09:00')
+  await edit(page, m, '2026-10-27T09:00', 'one')
+  await fillStart(page, '2026-10-27', '15:00')
+  await save(page)
+  await expect(page).not.toHaveURL(/\/edit/)
+  await page.goto('/calendar')
   await openOctober(page)
-  await expect(pane(page)).toBeVisible()
-
-  await pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
-  await fillStart(pane(page), '2026-10-27', '15:00')
-  await pane(page).getByRole('button', { name: 'Save' }).click()
-  // The repeat question is asked once for the whole form.
-  await expect(page.getByRole('alertdialog', { name: 'This meeting repeats' })).toBeVisible()
-  await page.getByRole('button', { name: 'Just this one' }).click()
 
   // Only that week moved. 15:00 in Toronto on the 27th is 19:00 in London, already on GMT by then.
   await expect(square(page, '2026-10-27')).toContainText('19:00')
@@ -103,32 +97,16 @@ test('a meeting late in its own zone opens from the next day here', async ({ pag
 
   // 21:00 on the 20th in Toronto is 02:00 on the 21st in London; it opens in the inspector.
   await square(page, '2026-10-21').locator('[data-entry]').filter({ hasText: 'Late call' }).click()
-  await expect(
-    page
-      .getByRole('complementary', { name: 'Inspector' })
-      .getByRole('heading', { name: 'Late call' }),
-  ).toBeVisible()
-})
-
-test('a one-off meeting moved from the calendar stays open at its new time', async ({ page }) => {
-  await inLondon(page)
-  const m = await arrange(page, { ...WEEKLY_IN_TORONTO, title: 'Once', rrule: null })
-  await openPane(page, m, '2026-10-20T09:00')
-  await openOctober(page)
-  await pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
-  await fillStart(pane(page), '2026-10-20', '11:00')
-  await pane(page).getByRole('button', { name: 'Save' }).click()
-  await expect(pane(page).getByRole('button', { name: 'Edit', exact: true })).toBeVisible()
-  await expect(pane(page)).toContainText('Oct 20, 11:00')
+  await expect(inspector(page).getByRole('heading', { name: 'Late call' })).toBeVisible()
 })
 
 test('cancelling one week leaves the series alone', async ({ page }) => {
   await inLondon(page)
   const m = await arrange(page, WEEKLY_IN_TORONTO)
-  await openPane(page, m, '2026-10-27T09:00')
-  await openOctober(page)
-  await pane(page).getByRole('button', { name: 'Cancel meeting' }).click()
-  await page.getByRole('button', { name: 'Just this one' }).click()
+  await page.goto(`/calendar?month=2026-10&inspect=meeting:${m.meetingId}@2026-10-27T09:00`)
+  await inspector(page).getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Cancel this one…' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel this one' }).click()
 
   await expect(square(page, '2026-10-27')).not.toContainText('周会')
   await expect(square(page, '2026-10-20')).toContainText('周会')
@@ -138,13 +116,11 @@ test('the people in the room come out of the people module', async ({ page }) =>
   await inLondon(page)
   await apiPost(page, '/people', { name: '陈颖' })
   const m = await arrange(page, { ...WEEKLY_IN_TORONTO, rrule: null })
-  await openPane(page, m, '2026-10-20T09:00')
-  await openOctober(page)
-  await pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
-  await pane(page).getByRole('button', { name: 'Add Attendees' }).click()
+  await edit(page, m, '2026-10-20T09:00', 'all')
+  await page.getByRole('button', { name: 'Add Attendees' }).click()
   await page.getByRole('menuitem', { name: '陈颖' }).click()
-  await pane(page).getByRole('button', { name: 'Save' }).click()
-  await expect(pane(page).locator('[data-attendees]')).toContainText('陈颖')
+  await save(page)
+  await expect(page.getByRole('complementary', { name: 'Profile' })).toContainText('陈颖')
 })
 
 /**
@@ -184,44 +160,27 @@ async function openOctober(page: Page) {
  */
 test('a meeting says the zone abbreviation of its own date, not of today', async ({ page }) => {
   await inLondon(page)
-  const winter = await arrange(page, {
+  await arrange(page, {
     title: '冬天那场',
     startsLocal: '2026-01-20T09:00',
     timeZone: 'America/Toronto',
     durationMinutes: 60,
   })
-  const summer = await arrange(page, {
+  await arrange(page, {
     title: '夏天那场',
     startsLocal: '2026-07-20T09:00',
     timeZone: 'America/Toronto',
     durationMinutes: 60,
   })
 
-  const open = (m: { meetingId: string; recurrenceId: string }) =>
-    page.goto(`/calendar?${new URLSearchParams({ meeting: m.meetingId, at: m.recurrenceId })}`)
-  await open(winter)
-  await expect(pane(page)).toContainText('Toronto (EST)')
-  await expect(pane(page)).not.toContainText('EDT')
-
-  await open(summer)
-  await expect(pane(page)).toContainText('Toronto (EDT)')
-  await expect(pane(page)).not.toContainText('EST')
-})
-
-test('a one-off meeting moved from the calendar keeps its pane rather than reopening it', async ({
-  page,
-}) => {
-  await inLondon(page)
-  const m = await arrange(page, { ...WEEKLY_IN_TORONTO, title: 'Once', rrule: null })
-  await openPane(page, m, '2026-10-20T09:00')
-  await openOctober(page)
-  await pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
-  // A mark on the pane's own element: a pane closed and opened again is a new one, without it.
-  await pane(page).evaluate((el) => el.setAttribute('data-test-mark', ''))
-  await fillStart(pane(page), '2026-10-20', '11:00')
-  await pane(page).getByRole('button', { name: 'Save' }).click()
-  await expect(pane(page)).toContainText('Oct 20, 11:00')
-  await expect(pane(page)).toHaveAttribute('data-test-mark', '')
+  for (const [month, day, has, hasNot] of [
+    ['2026-01', '2026-01-20', 'EST', 'EDT'],
+    ['2026-07', '2026-07-20', 'EDT', 'EST'],
+  ] as const) {
+    await page.goto(`/calendar?month=${month}`)
+    await expect(square(page, day)).toContainText(has)
+    await expect(square(page, day)).not.toContainText(hasNot)
+  }
 })
 
 test('a meeting clicked on the grid opens that occurrence in the inspector, and a reload keeps it', async ({
@@ -232,38 +191,23 @@ test('a meeting clicked on the grid opens that occurrence in the inspector, and 
   await page.goto('/calendar')
   await openOctober(page)
   await square(page, '2026-10-27').locator('[data-entry]').filter({ hasText: '周会' }).click()
-  const inspector = page.getByRole('complementary', { name: 'Inspector' })
   // The 27th, not the series' next; the address names it.
-  await expect(inspector).toContainText('Tue, Oct 27')
+  await expect(inspector(page)).toContainText('Tue, Oct 27')
   await expect(page).toHaveURL(/inspect=meeting%3A[^&]+%402026-10-27T09%3A00/)
   await page.reload()
-  await expect(inspector).toContainText('Tue, Oct 27')
+  await expect(inspector(page)).toContainText('Tue, Oct 27')
 })
 
 test('each meeting of a series keeps its own draft', async ({ page }) => {
   await inLondon(page)
   const m = await arrange(page, { ...WEEKLY_IN_TORONTO, title: 'Sync' })
-  await openPane(page, m, '2026-10-20T09:00')
-  const title = pane(page).getByRole('textbox', { name: 'Title' })
-  await pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
+  const title = page.getByRole('textbox', { name: 'Title' })
+  await edit(page, m, '2026-10-20T09:00', 'following')
   await title.fill('Sync, moved')
-  await page.keyboard.press('Escape')
-  await expect(pane(page)).toHaveCount(0)
-  // To another of the series with the page still up, as a click on the grid goes.
-  const to = async (at: string) => {
-    await page.evaluate(
-      (url) => {
-        history.pushState({}, '', url)
-        dispatchEvent(new PopStateEvent('popstate'))
-      },
-      `/calendar?${new URLSearchParams({ meeting: m.meetingId, at })}`,
-    )
-    await pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
-  }
-  await to('2026-11-03T09:00')
+  await page.reload()
+  await expect(title).toHaveValue('Sync, moved')
+  await edit(page, m, '2026-11-03T09:00', 'following')
   await expect(title).toHaveValue('Sync')
-  await page.keyboard.press('Escape')
-  await expect(pane(page)).toHaveCount(0)
-  await to('2026-10-20T09:00')
+  await edit(page, m, '2026-10-20T09:00', 'following')
   await expect(title).toHaveValue('Sync, moved')
 })

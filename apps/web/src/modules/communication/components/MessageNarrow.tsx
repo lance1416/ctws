@@ -1,4 +1,5 @@
 import { communicationId, idFrom } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isGone } from '../../../platform/http/gone'
@@ -16,6 +17,7 @@ import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { InspectLink, NarrowHead, PropRow, PropRows } from '../../../shell/inspector'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
+import { messageParties } from '../../../shell/timeline'
 import { messageQuery } from '../api'
 import { followUpChip, followUpTone, stepLine, stepOf, TONE } from '../logic/followUp'
 import { COMMUNICATION_ID } from '../logic/id'
@@ -49,7 +51,7 @@ export function MessageNarrow({ id }: { id: string }) {
     <>
       <NarrowHead
         mark={<Way size={20} aria-hidden="true" className={KIND_TEXT.communication} />}
-        title={m.subject ?? 'No subject'}
+        title={messageName(m)}
         tags={
           <>
             <span className="text-muted">
@@ -68,36 +70,34 @@ export function MessageNarrow({ id }: { id: string }) {
                   : stepLine(step!, waiting.followUpOn, today)}
               </span>
             )}
-            <ReminderChip thing={{ type: 'communication', id, title: m.subject ?? 'No subject' }} />
+            <ReminderChip thing={{ type: 'communication', id, title: messageName(m) }} />
           </>
         }
       />
       <PropRows>
-        <PropRow icon={KIND_ICON.person} label={m.direction === 'sent' ? 'To' : 'From'}>
-          {m.parties.length > 0 && (
+        {messageParties(m.channel, m.parties).map(({ word, people }) => (
+          <PropRow key={word} icon={KIND_ICON.person} label={word}>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {m.parties
-                .filter((p) => p.role !== 'bcc')
-                .map((p) =>
-                  p.type === 'address' ? (
-                    <span key={p.address} className="font-mono text-meta">
-                      {p.address}
-                    </span>
-                  ) : (
-                    <InspectLink
-                      key={`${p.type}:${p.id}`}
-                      thing={{ type: p.type, id: p.id }}
-                      to={`/${p.type === 'person' ? 'people' : 'organisations'}/${p.id}`}
-                      className="inline-flex items-center gap-1.5 hover:underline"
-                    >
-                      {p.type === 'person' && <PartyMark party={p} />}
-                      {p.name}
-                    </InspectLink>
-                  ),
-                )}
+              {people.map((p) =>
+                p.type === 'address' ? (
+                  <span key={p.address} className="font-mono text-meta">
+                    {p.address}
+                  </span>
+                ) : (
+                  <InspectLink
+                    key={`${p.type}:${p.id}`}
+                    thing={{ type: p.type, id: p.id }}
+                    to={`/${p.type === 'person' ? 'people' : 'organisations'}/${p.id}`}
+                    className="inline-flex items-center gap-1.5 hover:underline"
+                  >
+                    {p.type === 'person' && <PartyMark party={p} />}
+                    {p.name}
+                  </InspectLink>
+                ),
+              )}
             </span>
-          )}
-        </PropRow>
+          </PropRow>
+        ))}
         <PropRow icon={Channel} label="Channel">
           {CHANNEL_WORDS[m.channel]}
         </PropRow>

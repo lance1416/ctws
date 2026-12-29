@@ -204,7 +204,7 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
             onClick={() => setEditing(true)}
             title="Rename"
             aria-describedby={describedBy}
-            className={`${place} cursor-text border-transparent text-left wrap-anywhere text-ink hover:not-focus-visible:border-line-strong`}
+            className={`${place} cursor-text border-transparent text-left wrap-anywhere text-ink max-lg:tap hover:not-focus-visible:border-line-strong`}
           >
             {name.shown}
           </button>

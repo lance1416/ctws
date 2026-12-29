@@ -8,7 +8,7 @@ import {
   WEB,
   taskMore,
 } from './helpers'
-import { PHONE, undersized } from './targets'
+import { covered, PHONE, undersized } from './targets'
 
 /**
  * Every target on a phone is at least 44, on a full account, on the server pinned at Thursday,
@@ -244,6 +244,7 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
   const sweep = async (name: string) => {
     await page.waitForLoadState('networkidle')
     for (const s of await undersized(page)) found.push(`${name}: ${s}`)
+    for (const s of await covered(page)) found.push(`${name}: ${s}`)
   }
   for (const [name, url] of pages) {
     await page.goto(url)

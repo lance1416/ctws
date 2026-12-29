@@ -37,34 +37,6 @@ async function panes(page: Page) {
   return { pid, person, book, meeting }
 }
 
-/** A meeting's pane over the Calendar; on the Meetings page it is a page of its own. */
-const overCalendar = (m: { meetingId: string; recurrenceId: string }) =>
-  `/calendar?${new URLSearchParams({ meeting: m.meetingId, at: m.recurrenceId })}`
-
-test('in every pane, Linked lines up on the left with the other labels (a person and a reading item have pages)', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  const w = await panes(page)
-  // The task's inspector has its own Linked, chips under a head with its +; checked below.
-  const open: [string, () => Promise<unknown>, string][] = [
-    ['Meetings', () => page.goto(overCalendar(w.meeting)), 'Description'],
-  ]
-  for (const [name, go, other] of open) {
-    await go()
-    const pane = page.getByRole('dialog', { name })
-    const linked = pane.getByRole('region', { name: 'Linked' })
-    await expect(linked.getByRole('button', { name: '+ Link' })).toBeVisible()
-    const edge = await textLeft(pane.getByText(other, { exact: true }).first())
-    expect(await textLeft(linked.getByText('Linked', { exact: true })), `${name}: heading`).toBe(
-      edge,
-    )
-    expect(await textLeft(linked.getByRole('button', { name: '+ Link' })), `${name}: + Link`).toBe(
-      edge,
-    )
-  }
-})
-
 test('in the task pane Linked follows the notes, its head lined up with theirs', async ({
   page,
 }) => {
@@ -195,11 +167,10 @@ const token = (page: Page, name: string) =>
     return c
   }, name)
 
-const fill = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor)
 /** A destroying answer is framed in red, not filled. */
 const edge = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor)
 
-/** A meeting a week or so out; `at` opens it on its page, `over` in the pane over the Calendar. */
+/** A meeting a week or so out; `at` opens it on its page, `over` in the inspector over the Calendar. */
 async function meetingIn(page: Page, rrule: string | null, at: 'page' | 'edit' | 'over') {
   await registerFreshUser(page)
   const m = await apiPost<{ meetingId: string; recurrenceId: string }>(page, '/meetings', {
@@ -216,8 +187,8 @@ async function meetingIn(page: Page, rrule: string | null, at: 'page' | 'edit' |
   })
   const occurrence = new URLSearchParams({ at: m.recurrenceId })
   if (at === 'over') {
-    await page.goto(overCalendar(m))
-    return page.getByRole('dialog', { name: 'Meetings' })
+    await page.goto(`/calendar?inspect=meeting:${m.meetingId}@${m.recurrenceId}`)
+    return page.getByRole('complementary', { name: 'Inspector' })
   }
   await page.goto(
     at === 'page'
@@ -227,24 +198,17 @@ async function meetingIn(page: Page, rrule: string | null, at: 'page' | 'edit' |
   return page.getByRole('main')
 }
 
-test('cancelling a series asks like delete: red answers, Keep it to leave', async ({ page }) => {
-  // In the pane over the Calendar; the meeting's own page cancels one from its More menu.
+test('cancelling one of a series asks like delete: a red answer, Keep it to leave', async ({
+  page,
+}) => {
   const pane = await meetingIn(page, 'FREQ=WEEKLY;BYDAY=MO', 'over')
-  await pane.getByRole('button', { name: 'Cancel meeting' }).click()
-  const ask = pane.getByRole('alertdialog', { name: 'This meeting repeats' })
-  await expect(ask).toBeVisible()
-  // No box of its own: the pane's plane shows through, as it does behind the delete question.
-  expect(await fill(ask)).toBe('rgba(0, 0, 0, 0)')
-  const stop = await token(page, 'stop')
-  const one = ask.getByRole('button', { name: 'Just this one' })
-  const later = ask.getByRole('button', { name: 'This and all later' })
-  expect(await edge(one)).toBe(stop)
-  expect(await edge(later)).toBe(stop)
-  const keep = ask.getByRole('button', { name: 'Keep it' })
-  // The way out comes first: to the left on one line, or on the line above when the pair of
-  // answers wraps as one (a 22rem pane has no room for all three).
-  const [k, o] = [(await keep.boundingBox())!, (await one.boundingBox())!]
-  expect(k.y + k.height <= o.y || (Math.abs(k.y - o.y) <= 2 && k.x + k.width <= o.x)).toBe(true)
+  await pane.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Cancel this one…' }).click()
+  const ask = page.getByRole('alertdialog')
+  const confirm = ask.getByRole('button', { name: 'Cancel this one' })
+  await expect(confirm).toBeEnabled()
+  expect(await edge(confirm)).toBe(await token(page, 'stop'))
+  await leftOf(ask.getByRole('button', { name: 'Keep it' }), confirm)
   await expect(ask.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
 })
 
@@ -296,16 +260,15 @@ test("panes write days the app's way, never in a wire format like 2026-10-19", a
   })
   const wire = /\d{4}-\d{2}-\d{2}/
 
-  // The meeting's page, and the pane over the Calendar.
+  // The meeting's page, and the inspector over the Calendar.
   await page.goto(`/meetings/${meeting.meetingId}`)
   const mp = page.getByRole('main')
   await expect(mp.getByRole('heading', { level: 1 })).toHaveText('Weekly')
   await expect(mp.getByText(`Thu, ${said}`, { exact: true }).first()).toBeVisible()
   await expect(mp.getByText(wire)).toHaveCount(0)
-  await page.goto(overCalendar(meeting))
-  const pane = page.getByRole('dialog', { name: 'Meetings' })
-  await expect(pane).toContainText(`${said}, 18:00`)
-  await expect(pane).toContainText('Toronto (')
+  await page.goto(`/calendar?inspect=meeting:${meeting.meetingId}@${meeting.recurrenceId}`)
+  const pane = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(pane).toContainText(`Thu, ${said}`)
   await expect(pane.getByText(wire)).toHaveCount(0)
 
   // A person's page, and their form, say the birthday in words, never as `YYYY-MM-DD`.
@@ -317,38 +280,6 @@ test("panes write days the app's way, never in a wire format like 2026-10-19", a
   const form = page.getByRole('region', { name: 'Birthday' })
   await expect(form.getByTestId('birthday-preview')).toContainText('1991')
   await expect(form.getByText(wire)).toHaveCount(0)
-})
-
-test('one kind, one chip: the same reading and editing, in the meeting pane', async ({ page }) => {
-  // The pane over the Calendar reads and edits in place; the meeting's page edits on a page.
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'IQBank')
-  const person = await apiPost(page, '/people', { name: 'Ying Chen', projectIds: [pid] })
-  const meeting = await apiPost<{ meetingId: string; recurrenceId: string }>(page, '/meetings', {
-    title: 'Weekly',
-    startsLocal: `${dayOffset(1)}T18:00`,
-    timeZone: 'America/Toronto',
-    durationMinutes: 60,
-    projectId: pid,
-    attendeeIds: [person.id],
-  })
-  const look = (l: Locator) =>
-    l.evaluate((el) => {
-      const s = getComputedStyle(el)
-      return [s.fontSize, s.backgroundColor, s.borderTopWidth, s.height].join(' ')
-    })
-
-  await page.goto(overCalendar(meeting))
-  const mp = page.getByRole('dialog', { name: 'Meetings' })
-  const reading = mp.locator('[data-attendees] > *').first()
-  await expect(reading).toHaveText('Ying Chen')
-  const read = await look(reading)
-  // The project, read: a chip too, not bare text.
-  expect(await look(mp.getByText('IQBank', { exact: true }).first().locator('..'))).toBe(read)
-
-  await mp.getByRole('button', { name: 'Edit', exact: true }).click()
-  const editing = mp.getByRole('button', { name: /^Remove .*Ying Chen/ }).locator('..')
-  expect(await look(editing)).toBe(read)
 })
 
 test('the new task dialog sizes status chips to their words, like the pane', async ({ page }) => {

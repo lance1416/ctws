@@ -40,7 +40,15 @@ function useAddressed(): {
 function Gone({ id }: { id: string }) {
   const { pathname, search } = useLocation()
   return (
-    <Merged id={id} otherwise={<DeletedNotice type="organisation" id={id} />}>
+    <Merged
+      id={id}
+      otherwise={
+        <>
+          <PhoneBar />
+          <DeletedNotice type="organisation" id={id} />
+        </>
+      }
+    >
       {(kept) => <Navigate to={{ pathname: pathname.replace(id, kept.id), search }} replace />}
     </Merged>
   )
@@ -62,13 +70,7 @@ export function Organisation() {
         }
       : null,
   )
-  if (gone && id)
-    return (
-      <>
-        <PhoneBar />
-        <Gone id={id} />
-      </>
-    )
+  if (gone && id) return <Gone id={id} />
   if (!o)
     return (
       <>

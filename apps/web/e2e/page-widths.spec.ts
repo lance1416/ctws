@@ -80,6 +80,9 @@ const faults = (page: Page) =>
     }
     // A chip is one line high: its words on two are past it.
     for (const t of texts(main)) {
+      // Cut after its second line, and whole on hover.
+      const clamped = getComputedStyle(t.parentElement!).webkitLineClamp !== 'none'
+      if (clamped && t.parentElement!.closest('[title]')) continue
       const range = document.createRange()
       range.selectNodeContents(t)
       const at = t.parentElement!.getBoundingClientRect()

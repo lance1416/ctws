@@ -261,7 +261,7 @@ function Menu({
           {whyNotADay(text.trim(), today)}
         </p>
       )}
-      <div className="my-2 flex gap-1">
+      <div className="my-2 flex gap-1 max-lg:mb-4">
         {(
           [
             ['Today', 'today', today],

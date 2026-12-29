@@ -448,27 +448,18 @@ for (const [where, viewport] of [
   ['the desk', { width: 1440, height: 900 }],
   ['a phone', { width: 390, height: 844 }],
 ] as const)
-  test(`Add reading shows the imports to come, each saying Coming later, on ${where}`, async ({
-    page,
-  }) => {
+  test(`Add reading offers nothing that does nothing, on ${where}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await registerFreshUser(page)
     await makeReading(page, { kind: 'book', title: 'Something already there' })
     await page.goto('/reading')
     await page.getByRole('button', { name: 'Add reading' }).click()
     const box = page.getByRole('dialog', { name: 'Capture' })
-    const asked: string[] = []
-    // A font of the page may still be on its way.
-    page.on('request', (r) => {
-      if (r.resourceType() !== 'font') asked.push(`${r.method()} ${r.url()}`)
-    })
-    for (const name of ['Search books by title', 'Scan a barcode', 'Set up Share to CTWS']) {
-      await box.getByRole('button', { name }).click()
-      await expect(box.getByRole('status').filter({ hasText: 'Coming later' })).toBeVisible()
-    }
-    await expect(box).toContainText('Share to CTWS')
-    // A placeholder asks nothing of any book service, or of the app's own.
-    expect(asked).toEqual([])
+    await expect(box.getByRole('radio', { name: 'Reading' })).toBeVisible()
+    await expect(box.getByRole('radio', { name: /^Event/ })).toHaveCount(0)
+    await expect(
+      box.getByRole('button', { name: /Search books|Scan a barcode|Share to CTWS/ }),
+    ).toHaveCount(0)
   })
 
 test('a link keeps an address, and a book a title: what is missing is said at its box', async ({

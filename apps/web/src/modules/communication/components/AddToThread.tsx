@@ -1,4 +1,5 @@
 import type { CommunicationResponse, ThreadRow } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
 import { useComposing } from '../../../platform/keyboard/composition'
@@ -42,8 +43,7 @@ export function AddToThread({
   ].filter((g) => g.rows.length > 0)
   const flat = groups.flatMap((g) => g.rows).filter((c) => c.thread.id !== m.threadId)
   const active = Math.min(at, Math.max(flat.length - 1, 0))
-  const pick = (thread: ThreadRow) =>
-    onPick(thread, titleOf(thread, partyName(thread.otherParty.party)))
+  const pick = (thread: ThreadRow) => onPick(thread, titleOf(thread, thread.otherParty.party))
   // Unsearched, how many more there are is all the threads less these and the message's own.
   const uncounted = choices?.more === null
   const total = useQuery({ ...threadTotalsQuery(), enabled: uncounted }).data?.total
@@ -91,7 +91,7 @@ export function AddToThread({
                 index += 1
                 const i = index
                 const Channel = CHANNEL_ICON[thread.channel]
-                const title = titleOf(thread, partyName(thread.otherParty.party))
+                const title = titleOf(thread, thread.otherParty.party)
                 return (
                   <div
                     key={thread.id}
@@ -142,7 +142,7 @@ export function AddToThread({
       <div className="flex items-center gap-2 border-t border-line bg-band px-3.5 py-2 text-meta text-muted">
         <KIND_ICON.communication size={12} aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">
-          Moving: {m.subject ?? 'No subject'}, {last(m.occurredAt)}
+          Moving: {messageName(m)}, {last(m.occurredAt)}
         </span>
         <kbd className={KEY}>Enter</kbd>
         to add

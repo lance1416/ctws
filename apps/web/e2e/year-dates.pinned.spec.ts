@@ -245,7 +245,11 @@ test('a follow-up on Today keeps when it was sent on one line', async ({ page })
       })
       expect(words.height, `at ${width}`).toBeLessThan(26)
       const due = (await row.getByText('Due Dec 30, 2025').boundingBox())!
-      expect(words.right, `clear of its label at ${width}`).toBeLessThanOrEqual(due.x - 4)
+      // On a phone the label is under the words, from their left.
+      if (width < 1024) {
+        const at = (await sent.boundingBox())!
+        expect(due.y, `under its words at ${width}`).toBeGreaterThanOrEqual(at.y + at.height)
+      } else expect(words.right, `clear of its label at ${width}`).toBeLessThanOrEqual(due.x - 4)
     }
   }
 })

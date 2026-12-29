@@ -25,7 +25,7 @@ import {
   seriesNotesQuery,
   seriesQuery,
 } from '../api'
-import { CancelMeeting } from '../components/CancelMeeting'
+import { DeleteMeeting } from '../components/DeleteMeeting'
 import { occurrenceTo } from '../components/EarlierInSeries'
 import { MeetingForm } from '../components/MeetingForm'
 import { useMeetingEdit } from '../components/useMeetingEdit'
@@ -259,7 +259,7 @@ function EditForm({
         <MeetingForm meeting={m} edit={edit} onCancel={() => guard.leave(back)} />
       </div>
       <DangerZone>
-        <CancelMeeting meeting={m} whole onCancelled={() => navigate(`/${MEETINGS_ID}`)} />
+        <DeleteMeeting meeting={m} onDeleted={() => navigate(`/${MEETINGS_ID}`)} />
       </DangerZone>
     </div>
   )

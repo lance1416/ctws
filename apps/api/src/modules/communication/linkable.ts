@@ -1,3 +1,4 @@
+import { messageName } from '@ctws/core'
 import { desc, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { rowsOf } from '../../platform/db/raw'
@@ -5,6 +6,8 @@ import { scoped, within } from '../../platform/db/scope'
 import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
 import { countWhere, matchingOr, wanted, type Linkable } from '../../shell/links'
 import { lastMessageWith, nextFollowUpAbout, turnsIn } from './next'
+import { partyNamer } from './names'
+import { communicationsOf } from './queries'
 import { communications } from './tables'
 
 /** What a text is looked for in. */
@@ -70,10 +73,24 @@ export const communicationLinkable: Linkable = {
     return found.map((r) => ({
       type: 'communication',
       id: r.id,
-      title: r.subject ?? '(no subject)',
+      title: r.subject ?? '',
       direction: r.direction,
       occurredAt: r.occurredAt.toISOString(),
     }))
+  },
+  // One without a subject goes by what it was and who with: "Call with Lena".
+  retitle: async (q, workspaceId, rows, registry) => {
+    const unnamed = await communicationsOf(
+      q,
+      workspaceId,
+      rows.filter((r) => r.title === '').map((r) => r.id),
+    )
+    if (unnamed.length === 0) return rows
+    const name = await partyNamer(registry, q, workspaceId, unnamed)
+    const named = new Map<string, string>(
+      unnamed.map((m) => [m.id, messageName({ ...m, parties: name(m.parties) })]),
+    )
+    return rows.map((r) => (named.has(r.id) ? { ...r, title: named.get(r.id)! } : r))
   },
   nextAbout: nextFollowUpAbout,
   lastAbout: lastMessageWith,

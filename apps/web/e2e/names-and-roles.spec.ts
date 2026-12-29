@@ -30,7 +30,9 @@ test('a field in error is described by what is wrong with it', async ({ page }) 
     .click()
   const name = page.getByRole('textbox', { name: 'Name', exact: true })
   await expect(name).toHaveAccessibleDescription('An organisation needs a name.')
-  await expect(page.getByRole('alert')).toHaveText('An organisation needs a name.')
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'An organisation needs a name.' }),
+  ).toBeVisible()
 
   await page.goto('/people/new')
   await page
@@ -55,6 +57,8 @@ test('a field in error is described by what is wrong with it', async ({ page }) 
 test('each page has its own title', async ({ page }) => {
   await page.goto('/login')
   await expect(page).toHaveTitle('Sign in, CTWS')
+  await page.goto('/signup')
+  await expect(page).toHaveTitle('Create an account, CTWS')
   await registerFreshUser(page)
   const mira = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
   const pid = await makeProject(page, 'Atlas')

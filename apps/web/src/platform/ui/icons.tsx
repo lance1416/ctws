@@ -38,7 +38,6 @@ import {
   Clock,
   CloudCheck,
   CloudOff,
-  CloudSun,
   Copy,
   CornerDownRight,
   CornerUpLeft,
@@ -79,7 +78,6 @@ import {
   MessagesSquare,
   Moon,
   MoonStar,
-  Music,
   PanelLeftOpen,
   Maximize2,
   Paperclip,
@@ -91,11 +89,9 @@ import {
   Repeat,
   RotateCcwClock,
   RotateCw,
-  ScanBarcode,
   Search,
   Send,
   Server,
-  Share,
   SlidersHorizontal,
   Split,
   SquareCheckBig,
@@ -273,8 +269,6 @@ export const MoveUpIcon = ArrowUp
 export const MoveDownIcon = ArrowDown
 export const ReturnedIcon = CornerUpLeft
 export const MarkDoneIcon = CircleCheck
-export const WeatherIcon = CloudSun
-export const MusicIcon = Music
 
 /** A meeting or task that repeats: its rule's tag, and its earlier occurrences. */
 export const RepeatIcon = Repeat
@@ -333,8 +327,6 @@ export const CarriedIcon = CornerDownRight
 /** A task to do, not yet started. */
 export const ToDoIcon = Circle
 /** Reading's imports to come: a barcode to scan, and a link shared in from another app. */
-export const ScanIcon = ScanBarcode
-export const ShareInIcon = Share
 
 /** In progress: a ring with its right half filled, at an icon's size (not in Lucide). */
 export function InProgressIcon({
