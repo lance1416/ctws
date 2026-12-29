@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { weekdayDay } from '../../../platform/time/dates'
+import { monthDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { CakeIcon } from '../../../platform/ui/icons'
@@ -10,6 +10,9 @@ import { PEOPLE_ID } from '../logic/id'
 
 /** A row: two lines and its gap. */
 const ROW_PX = 44
+
+/** This near, a birthday needs no year. */
+const SOON_DAYS = 30
 
 /** The next birthdays on the workbench, as many as the place holds. */
 export function UpcomingBirthdays() {
@@ -42,7 +45,11 @@ export function UpcomingBirthdays() {
                   <span className={`truncate text-ui text-ink ${i === 0 ? 'font-medium' : ''}`}>
                     {b.name}
                   </span>
-                  <span className="text-meta text-muted">{weekdayDay(b.day, today)}</span>
+                  <span className="text-meta text-muted">
+                    {b.inDays <= SOON_DAYS
+                      ? `${weekdayOf(b.day, true)}, ${monthDay(b.day)}`
+                      : weekdayDay(b.day, today)}
+                  </span>
                 </span>
                 <span
                   className={`justify-self-end text-ui tabular-nums ${i === 0 ? 'font-medium text-ink' : 'text-muted'}`}

@@ -129,11 +129,11 @@ function Birthdays() {
               {weekdayOf(r.day, true)}, {monthDay(r.day)}
             </span>
             <span
-              className={`w-7.5 text-right text-ui tabular-nums ${
+              className={`w-9 text-right text-ui whitespace-nowrap tabular-nums ${
                 r.inDays <= 7 ? 'font-medium text-person-t' : 'text-muted'
               }`}
             >
-              {r.inDays} d
+              {r.inDays === 0 ? 'Today' : `${r.inDays} d`}
             </span>
           </PersonRow>
         ))}

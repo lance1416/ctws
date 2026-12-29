@@ -9,7 +9,7 @@ import { useContext, useRef, type ReactNode } from 'react'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { Link } from 'react-router-dom'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { fullDay, MONTHS, weekdayOf } from '../../../platform/time/dates'
+import { countdownPhrase, fullDay, MONTHS, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { useColumns } from '../../../platform/ui/columns'
 import { BUTTON, KEY } from '../../../platform/ui/buttonStyles'
@@ -212,7 +212,7 @@ function PersonHead({ person }: { person: PersonResponse }) {
             {soon && (
               <span className={`${TAG} bg-person-bg text-person-t`}>
                 <CakeIcon size={12} aria-hidden="true" />
-                {soon.next.inDays === 0 ? 'Birthday today' : `Birthday in ${soon.next.inDays} days`}
+                Birthday {countdownPhrase(soon.next.inDays)}
               </span>
             )}
             <LastInTouch personId={person.id} />

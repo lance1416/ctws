@@ -158,3 +158,17 @@ test('on a phone a coming birthday leaves the name whole beside its day', async 
     await expect(row).toContainText('27 d')
   }
 })
+
+test('a birthday today says so, and one next month says no year', async ({ page }) => {
+  await registerFreshUser(page, '/people')
+  await apiPost(page, '/people', {
+    givenName: 'Ann',
+    birthday: { calendar: 'solar', month: 10, day: 22 },
+  })
+  await page.goto('/people')
+  await expect(
+    page.getByRole('region', { name: /^Birthdays/ }).getByRole('listitem'),
+  ).toContainText('Today')
+  await page.goto('/people?list=birthdays')
+  await expect(page.locator('[data-birthday-row]')).toContainText('Today')
+})

@@ -147,7 +147,9 @@ function BirthdayList() {
               <span title={r.name} className="flex-1 truncate">
                 {r.name}
               </span>
-              <span className="shrink-0 text-meta text-muted tabular-nums">{r.inDays} d</span>
+              <span className="shrink-0 text-meta text-muted tabular-nums">
+                {r.inDays === 0 ? 'Today' : `${r.inDays} d`}
+              </span>
             </NavLink>
           </li>
         ))}
