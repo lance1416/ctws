@@ -21,6 +21,8 @@ test('the icon bar holds the twelve places in order, the current one selected', 
 }) => {
   await registerFreshUser(page)
   const bar = page.getByRole('navigation', { name: 'Modules' })
+  // Closed by hand, so that each place has a tip.
+  await bar.getByRole('button', { name: 'Collapse' }).click()
   const names = await bar
     .getByRole('link')
     .evaluateAll((links) => links.map((a) => a.getAttribute('aria-label')))
@@ -57,6 +59,7 @@ test('an icon’s tip waits for a resting pointer, then follows it along the bar
 }) => {
   // The page's timers on a clock the test turns, so 300ms is exactly that.
   await page.clock.install({ time: new Date('2026-10-22T09:00:00Z') })
+  await page.setViewportSize({ width: 1200, height: 800 })
   await registerFreshUser(page)
   await page.clock.pauseAt(new Date('2026-10-22T09:01:00Z'))
   const bar = page.getByRole('navigation', { name: 'Modules' })
@@ -129,7 +132,7 @@ test('the icon bar shows its names from 1280 wide, until closed by hand', async 
   const bar = page.getByRole('navigation', { name: 'Modules' })
   const name = bar.getByText('Organisations', { exact: true })
   await expect(name).toBeVisible()
-  await bar.getByRole('button', { name: 'Show icons only' }).click()
+  await bar.getByRole('button', { name: 'Collapse' }).click()
   await page.reload()
   await expect(bar.getByRole('button', { name: 'Show names' })).toBeVisible()
   await expect(name).toHaveCount(0)
@@ -150,9 +153,10 @@ test('the icon bar expands to names and keys, and stays expanded after a reload'
 })
 
 test('expanding the icon bar leaves the sidebar, and the longest name fits', async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 900 })
+  await page.setViewportSize({ width: 1280, height: 900 })
   await registerFreshUser(page, '/projects')
   const bar = page.getByRole('navigation', { name: 'Modules' })
+  await bar.getByRole('button', { name: 'Collapse' }).click()
   await bar.getByRole('button', { name: 'Show names' }).click()
   // Naming the icons is not hiding the sidebar: `[` is what does that.
   await expect(page.getByRole('complementary', { name: 'Projects' })).toBeVisible()
