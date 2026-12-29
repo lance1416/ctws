@@ -112,6 +112,31 @@ test('a reminder come due is in Today; Later moves it, Dismiss takes it and Undo
     .toEqual({ onDay: dayOffset(0), why: 'Her birthday plans' })
 })
 
+test('a reminder that cannot be read is said so, and is not replaced by an empty one', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const id = await makeTask(page, pid, 'Send the contract')
+  await remindOn(page, 'task', id, dayOffset(4), 'Ask Lena first')
+  await openTaskPane(page, pid, 'Send the contract')
+  const read = `**/api/v1/reminders/task/${id}`
+  await page.route(read, (r) =>
+    r.request().method() === 'GET' ? r.fulfill({ status: 500, body: '' }) : r.continue(),
+  )
+  await page.reload()
+  await page.locator('body').click({ position: { x: 1, y: 1 } })
+  await page.keyboard.press('r')
+  const dialog = page.getByRole('dialog', { name: 'Remind me about Send the contract' })
+  await expect(dialog.getByRole('alert')).toHaveText('Couldn’t load the reminder.')
+  await expect(dialog.getByRole('button', { name: 'Remind me' })).toHaveCount(0)
+
+  await page.unroute(read)
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog.getByLabel('Why, in a line (optional)')).toHaveValue('Ask Lena first')
+  expect(await kept(page, 'task', id)).toEqual({ onDay: dayOffset(4), why: 'Ask Lena first' })
+})
+
 test('Later and Dismiss put the focus on the next row, and at the end on the head', async ({
   page,
 }) => {

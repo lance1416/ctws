@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { OneLine } from '../../platform/ui/OneLine'
 import { nextMonday, weekdayDay } from '../../platform/time/dates'
+import { isUnread } from '../../platform/http/gone'
+import { BlockFailed } from '../../platform/ui/Block'
 import { DialogFooter } from '../../platform/ui/DialogFooter'
 import { label as LABEL, textbox } from '../../platform/ui/formStyles'
 import { RemindIcon } from '../../platform/ui/icons'
@@ -39,10 +41,13 @@ export function RemindDialog({
   const heading = `Remind me about ${title}`
   return (
     <Modal title={heading} onClose={onClose} picker>
-      {had.isPending ? (
+      {isUnread(had) ? (
+        // Not the empty form: saved, it would replace the reminder that could not be read.
+        <BlockFailed what="reminder" onRetry={() => void had.refetch()} />
+      ) : had.data === undefined ? (
         <div className="h-96" />
       ) : (
-        <RemindForm thing={thing} heading={heading} had={had.data ?? null} onClose={onClose} />
+        <RemindForm thing={thing} heading={heading} had={had.data} onClose={onClose} />
       )}
     </Modal>
   )
