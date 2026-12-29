@@ -1,9 +1,8 @@
-import { messageParties } from './messageParties'
 import { api, type ObjectType, type TimelineEntry, type TimelineKind } from '@ctws/contracts'
 import { fromLinkWords, linkWords } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { useContext, useId, useState, type ReactNode } from 'react'
+import { Fragment, useContext, useId, useState, type ReactNode } from 'react'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { NewContext } from '../creates'
 import { call } from '../../platform/http/api'
@@ -25,22 +24,28 @@ import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { ChangeLine, RelationContribution } from '../contract'
 import { useRegistry } from '../registry'
+import { messageParties } from './messageParties'
+import { ABOVE_ENTRY, EntryTitle, ThingNamed } from './ThingNamed'
 
 type Thing = { type: ObjectType; id: string }
+/** Who or what a line names; an address with no card is only its words. */
+type Named = (Thing | { type: 'address'; address: string }) & { name: string }
 
 /** Months a full timeline shows at first, and adds a press at a time. */
 const MONTHS_AT_ONCE = 3
 
 /** What the timeline's tabs narrow it to: every kind, or one. */
 const FILTERS = [
-  { id: 'all', label: 'All', kinds: undefined },
-  { id: 'message', label: 'Messages', kinds: ['message'] },
-  { id: 'meeting', label: 'Meetings', kinds: ['meeting'] },
-  { id: 'change', label: 'Changes', kinds: ['change'] },
+  { id: 'all', label: 'All', kinds: undefined, none: 'Nothing here yet.' },
+  { id: 'message', label: 'Messages', kinds: ['message'], none: 'No messages yet.' },
+  { id: 'meeting', label: 'Meetings', kinds: ['meeting'], none: 'No meetings held yet.' },
+  { id: 'change', label: 'Changes', kinds: ['change'], none: 'No changes yet.' },
 ] as const satisfies readonly {
   id: string
   label: string
   kinds: readonly TimelineKind[] | undefined
+  /** Said where there is none. */
+  none: string
 }[]
 type Filter = (typeof FILTERS)[number]
 
@@ -184,6 +189,9 @@ export function Timeline({
           <BlockFailed what="timeline" onRetry={() => void entries.refetch()} />
         ) : (
           <>
+            {entries.isSuccess && all.length === 0 && (
+              <p className="text-ui text-muted">{filter.none}</p>
+            )}
             {sections.map((section) => (
               <section
                 key={section.month}
@@ -194,14 +202,14 @@ export function Timeline({
                 {!last && <h4 className="text-overline text-muted uppercase">{section.title}</h4>}
                 <ol className="flex flex-col gap-3">
                   {section.entries.map((entry, i) => {
-                    const line = lineOf(entry, describeChange, timeZone, today)
+                    const line = lineOf(entry, of, describeChange, timeZone, today)
                     if (!line) return null
                     const kind = line.kind ?? of.type
                     return (
                       <li
                         key={`${entry.at}-${i}`}
                         data-timeline-entry={entry.kind}
-                        className="grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui"
+                        className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui"
                       >
                         <time
                           dateTime={entry.at}
@@ -316,9 +324,31 @@ const firstLine = (markdown: string) =>
 /** One line: its mark (on its kind's colour), what it says, and what follows under it. */
 type Line = ChangeLine & { more?: ReactNode }
 
+/** Names in a row, each opening its thing; the one whose timeline it is, by its name alone. */
+function Names({ word, list, of }: { word: string; list: readonly Named[]; of: Thing }) {
+  return (
+    <span>
+      {word}{' '}
+      {list.map((n, i) => (
+        <Fragment key={n.type === 'address' ? n.address : `${n.type}:${n.id}`}>
+          {i > 0 && ', '}
+          {n.type === 'address' || (n.type === of.type && n.id === of.id) ? (
+            n.name
+          ) : (
+            <ThingNamed type={n.type} id={n.id}>
+              {n.name}
+            </ThingNamed>
+          )}
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
 /** What one entry says: a change in its module's words, the rest in the shell's. */
 function lineOf(
   entry: TimelineEntry,
+  of: Thing,
   describeChange: RelationContribution['describeChange'],
   timeZone: string,
   today: string,
@@ -329,16 +359,18 @@ function lineOf(
     case 'message': {
       const m = entry.message
       const Icon = m.direction === 'sent' ? SentIcon : ReceivedIcon
-      const what = m.subject ?? linkWords(m.excerpt ?? '')
+      const what = (m.subject ?? linkWords(m.excerpt ?? '')) || 'No subject'
       const stood = messageParties(m.channel, m.parties)
       return {
         mark: <Icon size={14} />,
         kind: 'communication',
         text: (
           <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-            <span className="min-w-0 font-medium">
+            <span className="min-w-0">
               <span className="sr-only">{m.direction === 'sent' ? 'Sent: ' : 'Received: '}</span>
-              {what}
+              <EntryTitle type="communication" id={m.id}>
+                {what}
+              </EntryTitle>
             </span>
             {m.answeredAt && (
               <span className="inline-flex h-5.5 shrink-0 items-center gap-1 rounded-control bg-go-bg px-2 text-meta text-go-t">
@@ -353,7 +385,7 @@ function lineOf(
             <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted *:min-w-0">
               <span>{CHANNEL_WORDS[m.channel] ?? m.channel}</span>
               {stood.map((line) => (
-                <span key={line}>{line}</span>
+                <Names key={line.word} word={line.word} list={line.people} of={of} />
               ))}
             </span>
             {m.subject && m.excerpt && (
@@ -369,7 +401,7 @@ function lineOf(
                       target="_blank"
                       rel="noreferrer"
                       title={url}
-                      className="inline-flex h-6 max-w-64 items-center gap-1.5 rounded-control border border-line px-2 text-meta text-ink hover:bg-hover"
+                      className={`inline-flex h-6 max-w-64 items-center gap-1.5 rounded-control border border-line px-2 text-meta text-ink hover:bg-hover ${ABOVE_ENTRY}`}
                     >
                       {isFile(url) ? (
                         <FileIcon size={12} aria-hidden="true" />
@@ -396,7 +428,11 @@ function lineOf(
       return {
         mark: <Icon size={14} />,
         kind: 'meeting',
-        text: <span className="font-medium">{mt.title}</span>,
+        text: (
+          <EntryTitle type="meeting" id={mt.meetingId} at={mt.recurrenceId}>
+            {mt.title}
+          </EntryTitle>
+        ),
         more: (
           <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted *:min-w-0">
             <span className="inline-flex items-center gap-1">
@@ -404,7 +440,11 @@ function lineOf(
               {lasted(mt.durationMinutes)}
             </span>
             {mt.attendees.length > 0 && (
-              <span>With {mt.attendees.map((a) => a.name).join(', ')}</span>
+              <Names
+                word="With"
+                list={mt.attendees.map((a) => ({ type: 'person', ...a }))}
+                of={of}
+              />
             )}
           </span>
         ),
@@ -417,8 +457,14 @@ function lineOf(
       return {
         mark: <Icon size={14} />,
         kind: 'note',
-        text: 'Wrote notes',
-        ...(name ? { more: <span className="text-muted">{name}</span> } : {}),
+        text: (
+          <>
+            Wrote notes:{' '}
+            <EntryTitle type="note" id={entry.note.id}>
+              {name || 'Untitled'}
+            </EntryTitle>
+          </>
+        ),
       }
     }
     case 'mention': {
@@ -430,7 +476,15 @@ function lineOf(
       return {
         mark: <Icon size={14} />,
         kind: entry.from.type,
-        text: `Mentioned in “${entry.from.title}”: ${said}`,
+        text: (
+          <>
+            Mentioned in “
+            <EntryTitle type={entry.from.type} id={entry.from.id}>
+              {entry.from.title}
+            </EntryTitle>
+            ”: {said}
+          </>
+        ),
       }
     }
   }

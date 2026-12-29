@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   apiPost,
+  editCircles,
   lunarYear,
   makeProject,
   patchAnswered,
@@ -661,14 +662,15 @@ test('an old stored number gains its country code when the form opens', async ({
   await expect(save(page)).toBeEnabled()
 })
 
-test('opening the birthday and saving it untouched writes no birthday', async ({ page }) => {
+test('a birthday left untouched is not written with what else was changed', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, { name: '没生日' })
   await edit(page, made.id)
   await expect(page.getByRole('radiogroup', { name: 'Which calendar' })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('Met in spring')
   const saved = patchAnswered(page, `people/${made.id}`)
   await save(page).click()
-  expect((await saved).request().postDataJSON()).not.toHaveProperty('birthday')
+  expect((await saved).request().postDataJSON()).toEqual({ note: 'Met in spring' })
   const { people } = (await (await page.request.get('/api/v1/people')).json()) as {
     people: { id: string; birthday: unknown }[]
   }
@@ -691,7 +693,7 @@ test('circles are edited beside the people: renamed, added, and deleted with a q
     circleIds: [circles.find((c) => c.name === 'Climbing')!.id],
   })
   await page.reload()
-  await page.getByRole('region', { name: 'Circles' }).getByRole('button', { name: 'Edit' }).click()
+  await editCircles(page)
   const pane = page
     .getByRole('complementary', { name: 'Circles' })
     .or(page.getByRole('dialog', { name: 'Circles' }))
@@ -796,7 +798,7 @@ test('a circle’s name that is taken is said, in a new one and in a rename', as
   })
   await apiPost(page, '/people', { givenName: 'Ann' })
   await page.reload()
-  await page.getByRole('region', { name: 'Circles' }).getByRole('button', { name: 'Edit' }).click()
+  await editCircles(page)
   const pane = page.getByRole('dialog', { name: 'Circles' })
   const said = pane.getByRole('alert')
   await pane.getByRole('button', { name: 'New circle' }).click()

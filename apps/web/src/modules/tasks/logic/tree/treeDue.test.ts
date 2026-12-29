@@ -4,8 +4,8 @@ import { treeDue } from './treeDue'
 /** Thursday, October 22, in London: given, never read off the clock. */
 const TODAY = '2026-10-22'
 const TZ = 'Europe/London'
-const due = (dueAt: string | null, over: { status?: 'todo' | 'done'; waiting?: boolean } = {}) =>
-  treeDue({ dueAt, status: over.status ?? 'todo', waiting: over.waiting ?? false }, TODAY, TZ)
+const due = (dueAt: string | null, status: 'todo' | 'done' = 'todo') =>
+  treeDue({ dueAt, status }, TODAY, TZ)
 
 describe('treeDue', () => {
   it('flags the coming week in amber, by its nearest name', () => {
@@ -27,14 +27,9 @@ describe('treeDue', () => {
     expect(due('2026-10-22T23:30:00Z')).toEqual({ text: 'Tomorrow', tone: 'soon' })
   })
 
-  it('keeps a settled task’s deadline quiet, and says Waiting for a held-up open leaf', () => {
-    expect(due('2026-10-09T17:00:00Z', { status: 'done' })).toEqual({
+  it('keeps a settled task’s deadline quiet', () => {
+    expect(due('2026-10-09T17:00:00Z', 'done')).toEqual({
       text: 'Oct 9',
-      tone: 'quiet',
-    })
-    expect(due(null, { waiting: true })).toEqual({ text: 'Waiting', tone: 'waiting' })
-    expect(due('2026-10-15T17:00:00Z', { status: 'done', waiting: true })).toEqual({
-      text: 'Oct 15',
       tone: 'quiet',
     })
     expect(due(null)).toBeNull()

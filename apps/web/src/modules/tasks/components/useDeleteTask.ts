@@ -1,6 +1,7 @@
 import type { TaskId, TaskResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
+import { linksLost } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
 import { useForgetRecent } from '../../../shell/search'
 import { deleteTask, projectTasksQuery, taskKeys } from '../api'
@@ -22,9 +23,11 @@ export function useDeleteTask(
 ) {
   const qc = useQueryClient()
   const [descendants, setDescendants] = useState<number | null>(null)
+  const [links, setLinks] = useState('')
   const under = useRef<TaskId[]>([])
   const ask = async () => {
     setDescendants(null)
+    setLinks(await linksLost(qc, { type: 'task', id: task.id }))
     try {
       const all = await qc.fetchQuery({ ...projectTasksQuery(task.projectId), staleTime: 0 })
       const below: TaskId[] = []
@@ -63,11 +66,12 @@ export function useDeleteTask(
     descendants === null
       ? null
       : task.repeat
-        ? `Delete “${task.title}”? It repeats ${lower(repeatName(task.repeat, today))}. Delete this one, or stop the series too?`
+        ? // The next in the series takes over the links, so nothing is said of them.
+          `Delete “${task.title}”? It repeats ${lower(repeatName(task.repeat, today))}. Delete this one, or stop the series too?`
         : descendants < 0
-          ? `Delete “${task.title}” and all its subtasks. This cannot be undone.`
+          ? `Delete “${task.title}” and all its subtasks.${links} This cannot be undone.`
           : descendants === 0
-            ? `Delete “${task.title}”. This cannot be undone.`
-            : `Delete “${task.title}” and its ${descendants} subtasks. This cannot be undone.`
+            ? `Delete “${task.title}”.${links} This cannot be undone.`
+            : `Delete “${task.title}” and its ${descendants} subtasks.${links} This cannot be undone.`
   return { message, ask, remove }
 }

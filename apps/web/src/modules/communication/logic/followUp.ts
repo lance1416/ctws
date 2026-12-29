@@ -1,6 +1,12 @@
-import type { OrganisationInTouch } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import { nearDay, shortDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
+
+/** A follow-up day's chip, in its tone: red when late, amber when near, grey after. */
+export const TONE = {
+  late: 'bg-stop-bg text-stop-t',
+  soon: 'bg-warn-bg text-warn-t',
+  later: 'bg-hover text-muted',
+} as const
 
 /**
  * How near a follow-up day is: passed is late, red; today or tomorrow is soon, amber;
@@ -29,21 +35,4 @@ export function nextMonday(today: string): string {
   let day = addDays(today, 1)
   while (weekdayOf(day, true) !== 'Mon') day = addDays(day, 1)
   return day
-}
-
-/** What is next with an organisation, as the "Next" column says it, and in which tone. */
-export function nextWords(
-  next: OrganisationInTouch['next'],
-  today: string,
-): { text: string; tone: 'late' | 'soon' | 'later' } {
-  switch (next.kind) {
-    case 'follow-up':
-      return next.late
-        ? { text: 'Follow up late', tone: 'late' }
-        : { text: `Follow up ${shortDay(next.on, today)}`, tone: 'later' }
-    case 'no-reply':
-      return { text: `No reply, ${next.days} days`, tone: 'soon' }
-    case 'nothing':
-      return { text: 'Nothing', tone: 'later' }
-  }
 }

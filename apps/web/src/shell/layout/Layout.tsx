@@ -9,6 +9,7 @@ import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-rout
 import { accountIsShown, call } from '../../platform/http/api'
 import type { SessionEnded } from '../auth/Login'
 import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
+import { ActionsProvider } from '../actions'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
 import { FailedForms } from '../../platform/forms/FailedForms'
@@ -114,30 +115,32 @@ export function Layout() {
   return (
     // Another account, signed in from another tab: every page starts again as its own.
     <SubjectProvider key={me.data.id}>
-      <RemindProvider>
-        <Frame
-          leaveGuard={leaveGuard}
-          onLogout={() => {
-            const out = () => void signOut()
-            // An open form with unsaved edits asks first, and runs this if let go.
-            if (!leaveGuard.current?.(out)) out()
-          }}
-        />
-        {askSignOut && (
-          <DeleteConfirm
-            label="Sign out"
-            message="Something you wrote isn’t saved. Signing out discards what isn’t saved."
-            confirm="Sign out anyway"
-            back="Keep writing"
-            busy={false}
-            onConfirm={() => {
-              setAskSignOut(false)
-              logout.mutate()
+      <ActionsProvider>
+        <RemindProvider>
+          <Frame
+            leaveGuard={leaveGuard}
+            onLogout={() => {
+              const out = () => void signOut()
+              // An open form with unsaved edits asks first, and runs this if let go.
+              if (!leaveGuard.current?.(out)) out()
             }}
-            onCancel={() => setAskSignOut(false)}
           />
-        )}
-      </RemindProvider>
+          {askSignOut && (
+            <DeleteConfirm
+              label="Sign out"
+              message="Something you wrote isn’t saved. Signing out discards what isn’t saved."
+              confirm="Sign out anyway"
+              back="Keep writing"
+              busy={false}
+              onConfirm={() => {
+                setAskSignOut(false)
+                logout.mutate()
+              }}
+              onCancel={() => setAskSignOut(false)}
+            />
+          )}
+        </RemindProvider>
+      </ActionsProvider>
     </SubjectProvider>
   )
 }
@@ -204,18 +207,14 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                 )}
               </div>
               <div className="relative flex min-w-0 flex-1">
-                {/* A form open as a column (`DetailPane`, from 1280) takes its width from the main
-                area's right, so it sits beside the page; with the inspector open it lies over that,
-                and the width is taken already. A task's floats over the page (`over`): the list it
-                was opened from does not move. `relative`: what is placed absolutely in here (a screen
-                reader's words) scrolls with it, and never stretches the document. */}
-                <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6 not-[:has(+aside)]:has-[[data-detail-mode=pane]:not([data-detail-over])]:pr-[calc(var(--width-inspector)+1.25rem)]">
+                {/* The panels (`Inspector`, `DetailPane`) lie over this area's right: it never makes
+                room for one. `relative`: what is placed absolutely in here (a screen reader's words)
+                scrolls with it, and never stretches the document. */}
+                <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:scroll-pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6">
                   <LeaveGuardContext.Provider value={leaveGuard}>
                     <PhoneBack />
                     <Outlet />
                     <FailedForms />
-                    {/* Inside main: one that opens as a column (Log a message) makes room for
-                      itself as the page's own panes do. */}
                     {creating?.creator.Dialog && (
                       <creating.creator.Dialog
                         // A task made from a thing's page starts in the thing's project.
@@ -243,12 +242,9 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
               help={help}
               setHelp={setHelp}
               onSidebar={() => setSidebarOpen(!sidebarOpen)}
-              onLink={() => {
-                if (linkFrom) setLinking(true)
-              }}
-              onRemind={() => {
-                if (linkFrom) remind(linkFrom)
-              }}
+              about={linkFrom}
+              onLink={() => setLinking(true)}
+              onRemind={remind}
               onNew={openNew}
               onPinLink={() => setPinning(true)}
             />

@@ -246,6 +246,14 @@ export const matchingOr = (
     ? matching(text, words)
     : or(textMatches(text, words), inArray(id, [...also]))
 
+/** `where`, or one of these ids: what was found by something the thing carries. */
+export const withAlso = (
+  where: SQL | undefined,
+  id: AnyPgColumn,
+  also: readonly string[] = [],
+): SQL | undefined =>
+  where === undefined || also.length === 0 ? where : or(where, inArray(id, [...also]))
+
 /** `matching`, and what is written too where a search asks: `count`'s side of `wanted`. */
 export const matchingWith = (
   columns: { text: readonly string[]; written: readonly string[] },

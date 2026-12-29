@@ -162,6 +162,29 @@ test('R on a thread replies to its latest, and elsewhere still sets a reminder',
   await expect(page.getByRole('dialog', { name: /^Remind me/ })).toBeVisible()
 })
 
+test('E on a thread edits its latest, and only that message’s menu shows the keys', async ({
+  page,
+}) => {
+  const { onsite } = await world(page)
+  await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
+  const messages = page.getByRole('list', { name: 'Messages' })
+  await expect(messages).toBeVisible()
+  await page.keyboard.press('e')
+  const edit = page.getByRole('dialog', { name: 'Edit message' })
+  await expect(edit).toContainText('Could we move to Wednesday?')
+  await page.keyboard.press('Escape')
+  await expect(edit).toHaveCount(0)
+
+  const keys = page.getByRole('menuitem', { name: /^Reply/ }).locator('kbd')
+  await messages.getByRole('button', { name: 'More for Re: Onsite dates' }).last().click()
+  await expect(keys).toHaveText('R')
+  await page.keyboard.press('Escape')
+  await messages.getByText('When could I come in?').click()
+  await messages.getByRole('button', { name: 'More for Onsite dates' }).click()
+  await expect(page.getByRole('menuitem', { name: /^Reply/ })).toBeVisible()
+  await expect(keys).toHaveCount(0)
+})
+
 test('a follow-up in the sidebar is whole, and the party gives way to it', async ({ page }) => {
   await world(page)
   const address = 'a.very.long.address.that.does.not.fit@recruiting.example'
@@ -177,9 +200,9 @@ test('a follow-up in the sidebar is whole, and the party gives way to it', async
       { type: 'address', address: 'travel@acme.com', role: 'cc' },
     ],
   })
-  await page.goto('/communication')
+  await page.goto('/communication?awaiting=1')
   const row = page
-    .getByRole('region', { name: 'Awaiting reply' })
+    .getByRole('navigation', { name: 'Communication' })
     .locator('[data-thread-row]')
     .filter({ hasText: 'Long' })
   const cut = (el: Element) => el.scrollWidth > el.clientWidth
@@ -336,7 +359,8 @@ test('on a phone the filters are one sheet, and the chosen ones follow Filter', 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/communication?with=person:${lena.id}`)
   const filter = main(page).getByRole('button', { name: /^Filter/ })
-  await expect(filter).toContainText('1')
+  // What is on is a chip of its own, to be taken off there.
+  await expect(main(page).getByRole('button', { name: /^Remove the .* filter$/ })).toHaveCount(1)
   await expect(main(page)).toContainText('Lena Fischer')
   await filter.click()
   const sheet = page.getByRole('dialog', { name: 'Filter' })
@@ -346,9 +370,9 @@ test('on a phone the filters are one sheet, and the chosen ones follow Filter', 
   await sheet.getByRole('button', { name: /^Show (\d+ threads?|threads)$/ }).click()
   await expect(sheet).toHaveCount(0)
   await expect(page).toHaveURL(/channel=email/)
-  await expect(filter).toContainText('2')
+  await expect(main(page).getByRole('button', { name: /^Remove the .* filter$/ })).toHaveCount(2)
   await main(page).getByRole('button', { name: 'Remove the with filter' }).click()
-  await expect(filter).toContainText('1')
+  await expect(main(page).getByRole('button', { name: /^Remove the .* filter$/ })).toHaveCount(1)
   await expect(rows(page).filter({ hasText: 'Application received' })).toHaveCount(1)
 })
 
@@ -587,7 +611,8 @@ test('a thread that fails to load is not said to be deleted, and its open form s
       ? (failed++, route.fulfill({ status: 503, body: '' }))
       : route.continue(),
   )
-  await page.getByRole('button', { name: 'Rename the thread' }).click()
+  // By the keyboard: the open form lies over the button.
+  await page.getByRole('button', { name: 'Rename the thread' }).press('Enter')
   await page.getByRole('textbox', { name: 'Thread title' }).fill('Onsite, October')
   await page.getByRole('textbox', { name: 'Thread title' }).press('Enter')
   await expect.poll(() => failed).toBeGreaterThan(1)
@@ -671,7 +696,7 @@ test('the sidebar says "Your turn" in place of the arrow, and only the party giv
     await route.fulfill({ response: res, json })
   })
   await page.goto('/communication')
-  const recent = page.getByRole('region', { name: 'Recent' })
+  const recent = page.getByRole('navigation', { name: 'Communication' })
   const row = (id: string) => recent.locator(`[data-thread-row="${id}"]`)
   const words = (id: string) => row(id).getByText('Your turn', { exact: true })
   const way = (id: string) => row(id).getByTitle(/^(Sent|Received)$/)
@@ -711,7 +736,7 @@ test('a long address in the sidebar is cut, and its direction icon stays in the 
 }) => {
   await world(page)
   const address = 'a.very.long.address.that.does.not.fit@recruiting.example'
-  // Sent, and not waited on: a Recent row with its arrow.
+  // Sent, and not waited on: a row with its arrow.
   const long = await log(page, {
     direction: 'sent',
     channel: 'email',
@@ -721,7 +746,7 @@ test('a long address in the sidebar is cut, and its direction icon stays in the 
   })
   await page.goto('/communication')
   const row = page
-    .getByRole('region', { name: 'Recent' })
+    .getByRole('navigation', { name: 'Communication' })
     .locator(`[data-thread-row="${long.threadId}"]`)
   const name = row.getByText(address, { exact: true })
   await expect(name).toBeVisible()
@@ -747,9 +772,9 @@ test('a follow-up of a year gone by leaves room for who it is with', async ({ pa
       cc('two@harbour.example'),
     ],
   })
-  await page.goto('/communication')
+  await page.goto('/communication?awaiting=1')
   const row = page
-    .getByRole('region', { name: 'Awaiting reply' })
+    .getByRole('navigation', { name: 'Communication' })
     .locator(`[data-thread-row="${late.threadId}"]`)
   const edge = (await row.getByRole('link').boundingBox())!
   expect(edge.width).toBeLessThanOrEqual(250)
@@ -788,7 +813,7 @@ test('a follow-up of a year gone by is whole in every list, and the name keeps i
   /** The box of the State head, or of what is under it. */
   const words = (within: Locator) => within.getByText(said).filter({ visible: true })
   for (const [path, width] of [
-    ['/communication', 1440],
+    ['/communication?awaiting=1', 1440],
     [`/people/${mira.id as string}`, 1840],
   ] as const) {
     await page.setViewportSize({ width, height: 900 })
@@ -799,8 +824,10 @@ test('a follow-up of a year gone by is whole in every list, and the name keeps i
     const cell = (await words(table).locator('..').boundingBox())!
     const chip = (await words(table).boundingBox())!
     expect(chip.x + chip.width, path).toBeLessThanOrEqual(cell.x + cell.width + 0.5)
-    if (path !== '/communication') continue
-    const waits = page.getByRole('region', { name: 'Awaiting reply' }).locator('[data-thread-row]')
+    if (width !== 1440) continue
+    const waits = page
+      .getByRole('navigation', { name: 'Communication' })
+      .locator('[data-thread-row]')
     expect((await waits.getByText('Mira Chen').boundingBox())!.width).toBeGreaterThanOrEqual(40)
   }
   for (const width of [390, 360, 320]) {

@@ -29,7 +29,7 @@ export function TaskDetail({ task, onClose }: Props) {
   // The pane is the inspector a task's own list opens it in: `L` links from it.
   useInspectedOf({ type: 'task', id: task.id, title: task.title })
   return (
-    <DetailPane label="Task details" onClose={onClose} over>
+    <DetailPane label="Task details" onClose={onClose}>
       <TaskDetailBody task={task} onClose={onClose} />
     </DetailPane>
   )

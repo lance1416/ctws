@@ -8,7 +8,7 @@ import { area } from '../../../platform/ui/formStyles'
 import { usePhone } from '../../../platform/ui/phone'
 import { MarkdownField } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts } from '../../../shell/notes'
-import { createNote, notesQuery } from '../api'
+import { createNote, noteKeys, notesQuery } from '../api'
 import { FindBar } from '../../../platform/editor/FindBar'
 import { follow } from '../../../platform/editor/follow'
 import {
@@ -17,13 +17,16 @@ import {
   useOutline,
   useSectionInSight,
 } from '../../../platform/editor/OutlineNav'
-import { OUTLINE_KEYS, useNoteKeys } from '../../../platform/editor/noteKeys'
+import { OUTLINE_KEYS, SOURCE_KEYS, useNoteKeys } from '../../../platform/editor/noteKeys'
 import { outlineOf } from '../../../platform/editor/outline'
 import { readableWidth } from '../../../platform/editor/measure'
-import { SourceButton } from '../../../platform/editor/SourceButton'
+import { SourceButton, sourceWords } from '../../../platform/editor/SourceButton'
 import { useNoteChoice } from '../../../shell/auth'
+import { useActions } from '../../../shell/actions'
+import { FileCodeIcon, FileIcon, PinIcon, TreeIcon } from '../../../platform/ui/icons'
+import { useShelveNote } from '../hooks/useShelveNote'
 import { useNoteTitle } from '../hooks/useNoteTitle'
-import { FolderTag, NoteMenu, PinButton } from './NoteMenu'
+import { downloadNote, FolderTag, NoteMenu, PinButton } from './NoteMenu'
 import { PhoneNoteBar } from './PhoneNoteBar'
 import { ReminderChip } from '../../../shell/reminders'
 
@@ -55,11 +58,14 @@ export function NoteEditor({
   const drafts = useNoteDrafts()
   const [draft, state] = useNoteDraft(note, NEW_NOTE, {
     create: (first, how) => createNote({ ...first, ...(folderId ? { folderId } : {}) }, how),
-    saved: (saved) =>
+    saved: (saved) => {
       qc.setQueryData(notesQuery().queryKey, (was: NoteResponse[] = []) => [
         saved,
         ...was.filter((n) => n.id !== saved.id),
-      ]),
+      ])
+      // Where it comes in a list now, and in how many, is the server's to say.
+      void qc.invalidateQueries({ queryKey: noteKeys.pages })
+    },
   })
   const { title, body } = state.text
   const setTitle = (next: string) => drafts.write(draft, { title: next })
@@ -100,6 +106,58 @@ export function NoteEditor({
   const outline = useOutline(shown, setShown)
   const flipSource = () => setSource(!source)
   useNoteKeys({ outline: headings.length > 0 ? outline.toggle : undefined, source: flipSource })
+  const shelve = useShelveNote()
+  useActions(() => {
+    const on = 'This note'
+    return {
+      at: 'page',
+      title: 'On this note',
+      actions: [
+        {
+          id: 'note.source',
+          label: sourceWords(source),
+          icon: FileCodeIcon,
+          on,
+          keys: SOURCE_KEYS,
+          run: flipSource,
+        },
+        ...(headings.length > 0
+          ? [
+              {
+                id: 'note.outline',
+                label: outline.open ? 'Hide the outline' : 'Show the outline',
+                icon: TreeIcon,
+                on,
+                keys: ']',
+                run: outline.toggle,
+              },
+            ]
+          : []),
+        ...(note && note.anchor === null
+          ? [
+              {
+                id: 'note.pin',
+                label: note.pinnedAt === null ? 'Pin' : 'Unpin',
+                icon: PinIcon,
+                on,
+                run: () => shelve.mutate({ id: note.id, pinned: note.pinnedAt === null }),
+              },
+            ]
+          : []),
+        ...(state.id
+          ? [
+              {
+                id: 'note.download',
+                label: 'Download .md',
+                icon: FileIcon,
+                on,
+                run: () => downloadNote(title.trim() || named || '', body),
+              },
+            ]
+          : []),
+      ],
+    }
+  })
   // Ctrl F's bar while it is open, counting the presses that opened it.
   const [finding, setFinding] = useState<number | null>(null)
   return (
@@ -170,7 +228,7 @@ export function NoteEditor({
             value={body}
             onChange={setBody}
             label="Note"
-            placeholder="Write, or type @ to mention someone"
+            placeholder="Start writing. # makes a heading, - [ ] a check box, @ names a person."
             // A note opened to read on a phone waits for a tap: no keyboard, no row over it.
             autoFocus={note !== null && !phone}
             className="min-h-80"

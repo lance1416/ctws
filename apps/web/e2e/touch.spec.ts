@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, gate, registerFreshUser, WEB } from './helpers'
+import { apiPost, editCircles, gate, registerFreshUser, WEB } from './helpers'
 
 /** Get in touch when things go wrong: it cannot be read, a Later cannot be saved, no connection. */
 
@@ -130,13 +130,10 @@ test('of two quick choices the last is kept, for a person and for a circle', asy
   await expect(own).toHaveText('Every year')
 
   await page.goto('/people')
-  const edit = page
-    .getByRole('region', { name: 'Circles', exact: true })
-    .getByRole('button', { name: 'Edit' })
-  await edit.click()
+  await editCircles(page)
   const family = page.getByRole('button', { name: /^Keep in touch with Family/ })
   await twice(family, 'circle')
-  await edit.click()
+  await editCircles(page)
   await expect(family).toHaveText('Every year')
 })
 
@@ -190,12 +187,13 @@ test('a long name is one line, whole in its title', async ({ page }) => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/people')
-    const circles = page.getByRole('region', { name: 'Circles', exact: true })
-    const chip = circles.getByRole('link', { name: CLUB })
-    await expect(chip).toHaveAttribute('title', CLUB)
-    const [block, at] = [(await circles.boundingBox())!, (await chip.boundingBox())!]
-    expect(at.x + at.width).toBeLessThanOrEqual(block.x + block.width - 12)
-    expect(await chip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.getByRole('main').getByRole('button', { name: 'Circle', exact: true }).click()
+    const choices = page.getByRole('listbox', { name: 'Choices' })
+    const club = choices.getByTitle(CLUB)
+    await expect(club).toBeVisible()
+    const [list, at] = [(await choices.boundingBox())!, (await club.boundingBox())!]
+    expect(at.x + at.width).toBeLessThanOrEqual(list.x + list.width - 12)
+    expect(at.height).toBeLessThan(24)
     await page.goto(`/people/${id}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('title', LONG)
   }
@@ -204,7 +202,7 @@ test('a long name is one line, whole in its title', async ({ page }) => {
   await page.goto('/people')
   for (const place of [
     page.getByRole('navigation', { name: 'People' }),
-    page.getByRole('region', { name: 'Not in touch for a while' }),
+    page.getByRole('main').getByRole('region', { name: 'People' }),
   ])
     await expect(place.getByTitle(LONG)).toBeVisible()
   await page.goto('/today')

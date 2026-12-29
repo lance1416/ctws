@@ -48,4 +48,10 @@ describe('a meeting note', () => {
       'Notes on Wednesday, October 22, 2025',
     )
   })
+
+  it('adds the day it was of to a note whose meeting was deleted', () => {
+    expect(named({ body: '# Progress', heldAt: '2026-12-07T08:30:00.000Z' })).toBe(
+      'Progress, Dec 7',
+    )
+  })
 })

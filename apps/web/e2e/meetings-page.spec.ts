@@ -235,8 +235,8 @@ test('the overview lists what is coming on your clock, and a meeting names its p
     projectId: project.id,
   })
   await page.goto('/meetings')
-  const next = page.getByRole('region', { name: 'The next 7 days' })
-  const row = next.locator('[data-next-meeting]').filter({ hasText: 'Second interview' })
+  const coming = page.getByRole('main').getByRole('region', { name: 'Coming', exact: true })
+  const row = coming.locator('[data-meeting]').filter({ hasText: 'Second interview' })
   await expect(row).toContainText('14:00')
   await row.click()
   await expect(page).toHaveURL(new RegExp(`/meetings/${made.meetingId}\\?at=`))
@@ -352,9 +352,7 @@ test('an occurrence that ends while it is being edited keeps the edit', async ({
   await expect(page.getByLabel('Start time')).toHaveValue('23:45')
 })
 
-test('a held Enter on Delete this meeting does not also delete a repeating one', async ({
-  page,
-}) => {
+test('a held Enter on Delete the whole series does not also delete it', async ({ page }) => {
   await registerFreshUser(page)
   const day = dayOffset(1)
   const made = await meeting(page, {
@@ -363,7 +361,7 @@ test('a held Enter on Delete this meeting does not also delete a repeating one',
     rrule: `FREQ=WEEKLY;BYDAY=${weekdayCode(day)}`,
   })
   await page.goto(`/meetings/${made.meetingId}/edit?at=${day}T09:00&scope=all`)
-  await page.getByRole('button', { name: 'Delete this meeting' }).focus()
+  await page.getByRole('button', { name: 'Delete the whole series' }).focus()
   // Key repeat: the second Enter lands on whatever took focus when the question opened.
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
@@ -957,3 +955,50 @@ test('the link Join opens is in the form, and changes with it', async ({ page })
     'https://meet.example.com/new-room',
   )
 })
+
+for (const width of [1440, 1024, 390]) {
+  test(`at ${width}, a meeting’s description shows on its page and beside, apart from its notes`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const at = '2026-09-11T10:30'
+    const made = await apiPost<{ meetingId: string }>(page, '/meetings', {
+      title: 'Contract review',
+      startsLocal: at,
+      timeZone: 'UTC',
+      durationMinutes: 30,
+      rrule: 'FREQ=WEEKLY;BYDAY=FR',
+    })
+    await apiPost(page, '/notes', {
+      title: null,
+      body: 'They agreed to the change.',
+      anchor: { type: 'meeting', id: made.meetingId, occurrenceId: at },
+    })
+    const when = new URLSearchParams({ at })
+    await page.goto(`/meetings/${made.meetingId}/edit?${when}&scope=all`)
+    await page
+      .getByLabel('Description')
+      .fill('Bring the signed copy.\nAsk about the notice period.')
+    await page.getByRole('button', { name: /^Save/ }).click()
+
+    const main = page.getByRole('main')
+    const about = main.getByRole('region', { name: 'Description' })
+    await expect(about).toContainText('Ask about the notice period.')
+    await expect(main.getByRole('region', { name: 'Notes', exact: true })).toContainText(
+      'They agreed to the change.',
+    )
+    // Of the meeting, so every date has it; the notes are of the one.
+    const next = new URLSearchParams({ at: '2026-09-18T10:30' })
+    await page.goto(`/meetings/${made.meetingId}?${next}`)
+    await expect(about).toContainText('Bring the signed copy.')
+    await expect(main.getByRole('region', { name: 'Notes', exact: true })).not.toContainText(
+      'They agreed',
+    )
+
+    await page.goto(`/people?inspect=meeting:${made.meetingId}@${at}`)
+    const beside = page.getByRole('complementary', { name: 'Inspector' })
+    await expect(beside).toContainText('Bring the signed copy.')
+    await expect(beside).toContainText('They agreed to the change.')
+  })
+}

@@ -4,6 +4,7 @@ import {
   autocompletion,
   closeCompletion,
   completionStatus,
+  currentCompletions,
   startCompletion,
   type Completion,
   type CompletionContext,
@@ -26,7 +27,15 @@ import { drawSelection, EditorView, keymap, placeholder as placeholderText } fro
 import { tags } from '@lezer/highlight'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { undo } from '@codemirror/commands'
-import { editorKeys, history, insertLink, leaveList, pasteLink, toggleLineMark } from './commands'
+import {
+  editorKeys,
+  history,
+  insertLink,
+  leaveList,
+  pasteLink,
+  readToCursor,
+  toggleLineMark,
+} from './commands'
 import { clearOfRow } from './clear'
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
@@ -59,8 +68,14 @@ import './editor.css'
 export type MentionOption = { type: ObjectType; id: string; title: string; section: string }
 
 export type EditorMentions = MentionDisplay & {
-  /** What `@query` finds, in the order the app ranks it. */
-  search: (query: string) => Promise<readonly MentionOption[]>
+  /**
+   * What `@query` finds, in the order the app ranks it, and what the list says last where it
+   * offers only some of it.
+   */
+  search: (query: string) => Promise<{
+    options: readonly MentionOption[]
+    lastLine: string | null
+  }>
   /** A row's mark in the list: the kind's icon, a person's initials. */
   mark: (option: MentionOption) => HTMLElement
 }
@@ -109,6 +124,32 @@ const MENTION_QUERY = /(?:^|[\s([{（，。,;；:：])@[^\s@]{1,40}$/u
 
 /** Which thing each offered row stands for, for its mark in the list. */
 const optionOf = new WeakMap<Completion, MentionOption>()
+
+/** What the list a row is in says last, kept by its first row. */
+const lastLineOf = new WeakMap<Completion, string>()
+
+/** Puts that line under the list's rows, where no key and no press picks it. */
+const listLastLine = EditorView.updateListener.of(({ view }) => {
+  if (completionStatus(view.state) !== 'active') return
+  view.requestMeasure({
+    key: lastLineOf,
+    read: () => view.dom.querySelector('.cm-tooltip-autocomplete'),
+    write: (list) => {
+      const first = currentCompletions(view.state)[0]
+      const words = (first && lastLineOf.get(first)) ?? null
+      let line = list?.querySelector('[data-more-offers]')
+      if (words === null || !list) return line?.remove()
+      if (!line) {
+        line = document.createElement('div')
+        line.setAttribute('data-more-offers', '')
+        line.addEventListener('mousedown', (e) => e.preventDefault())
+      }
+      if (line.textContent !== words) line.textContent = words
+      // New rows come in a new list, put after everything there.
+      if (list.lastElementChild !== line) list.append(line)
+    },
+  })
+})
 
 /**
  * The `@` whose list Esc put away: it stays away for those words, as in the text box; a
@@ -163,29 +204,29 @@ async function offered(
   context: CompletionContext,
   from: number,
 ): Promise<CompletionResult | null> {
-  const found = await mentions.search(context.state.sliceDoc(from + 1, context.pos))
+  const { options: found, lastLine } = await mentions.search(
+    context.state.sliceDoc(from + 1, context.pos),
+  )
   if (context.aborted) return null
   // Each kind's heading ranked where search puts it: by name alone, CodeMirror would sort them by
   // their letters, Communications before People.
   const sections = new Map<string, { name: string; rank: number }>()
   for (const o of found)
     if (!sections.has(o.section)) sections.set(o.section, { name: o.section, rank: sections.size })
-  return {
-    from,
-    filter: false,
-    options: found.map((o) => {
-      const completion: Completion = {
-        label: o.title,
-        section: sections.get(o.section)!,
-        type: o.type,
-        // Stored as notes store a mention, a space after it as the text box gave one; drawn as
-        // its chip once the cursor leaves the line.
-        apply: `${mentionLink(o.type, o.id, o.title)} `,
-      }
-      optionOf.set(completion, o)
-      return completion
-    }),
-  }
+  const options = found.map((o) => {
+    const completion: Completion = {
+      label: o.title,
+      section: sections.get(o.section)!,
+      type: o.type,
+      // Stored as notes store a mention, a space after it as the text box gave one; drawn as
+      // its chip once the cursor leaves the line.
+      apply: `${mentionLink(o.type, o.id, o.title)} `,
+    }
+    optionOf.set(completion, o)
+    return completion
+  })
+  if (options[0] && lastLine !== null) lastLineOf.set(options[0], lastLine)
+  return { from, filter: false, options }
 }
 
 /** Vim's keys for a line down or up. */
@@ -353,8 +394,14 @@ export default function MarkdownEditor({
         ...editorKeys,
       ]),
       findInNote,
-      // Before the language's own Enter.
-      Prec.high(keymap.of([{ key: 'Enter', run: leaveList }])),
+      // Before the language's own Enter and Backspace.
+      Prec.high(
+        keymap.of([
+          { key: 'Enter', run: readToCursor },
+          { key: 'Enter', run: leaveList },
+          { key: 'Backspace', run: readToCursor },
+        ]),
+      ),
       // Its own paste of an address is off: `pasteLink` does it, whatever is picked.
       markdown({ base: markdownLanguage, codeLanguages: languages, pasteURLAsLink: false }),
       syntaxHighlighting(codeColours),
@@ -384,6 +431,7 @@ export default function MarkdownEditor({
         mentionDisplay.of(mentions),
         awayAt,
         putAwayKey,
+        listLastLine,
         autocompletion({
           override: [mentionSource(mentions)],
           icons: false,

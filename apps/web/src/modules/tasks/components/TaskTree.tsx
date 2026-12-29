@@ -34,6 +34,7 @@ import { SelectionBar } from './SelectionBar'
 import { MoveTask } from './MoveTask'
 import { TaskDetail } from './TaskDetail'
 import { TaskRow } from './TaskRow'
+import { TaskRowMore } from './TaskRowMore'
 import { titleStart, TREE_BOX, TREE_COL, TREE_ROW } from './TaskRowParts'
 import { useRowPane, useRowRefs } from './useRowPane'
 import { DERIVED_STATUS, useBulkSelection } from './tree/useBulkSelection'
@@ -41,8 +42,8 @@ import { useCollapsed } from './tree/useCollapsed'
 import { useInlineAdd } from './tree/useInlineAdd'
 import { useTreeKeys } from './tree/useTreeKeys'
 import { dragSlot, REFUSED, useTreeMove } from './tree/useTreeMove'
-import { useTreeParams } from './tree/useTreeParams'
-import { useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
+import { isTaskInAddress, useOwnTask, useTreeParams } from './tree/useTreeParams'
+import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 import { useRemind } from '../../../shell/reminders'
 
 const NONE: readonly TaskResponse[] = []
@@ -69,9 +70,18 @@ function treePlace(tasks: readonly TaskResponse[], id: TaskId): DragPlace | null
 /**
  * The tree: one block, a row of column names, then the tasks; `last` is the row that adds a task at
  * the end. Empty, it is those two alone: the empty table says there is nothing, and the row is the
- * way to add.
+ * way to add. `among` other projects' trees, on the page with all tasks, it is its rows alone, each
+ * with a "…": the block and its column names are the page's.
  */
-export function TaskTree({ projectId, last }: { projectId: ProjectId; last: ReactNode }) {
+export function TaskTree({
+  projectId,
+  last,
+  among = false,
+}: {
+  projectId: ProjectId
+  last?: ReactNode
+  among?: boolean
+}) {
   const qc = useQueryClient()
   const allProjects = useProjects()
   // Only the inbox dates its rows: quick capture makes it the one list that grows undecided.
@@ -89,7 +99,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
 
   // Said above the tree: a refused move or a depth limit has no single row to sit beside.
   const [error, setError] = useState<string | null>(null)
-  // The inbox's row being moved to a project.
+  // The row being moved to a project.
   const [moving, setMoving] = useState<TaskResponse | null>(null)
   const folds = useCollapsed(projectId)
   const shown = useTreeVisibility(projectId, all)
@@ -109,13 +119,15 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
 
   // Each row's handle, which focus moves between.
   const handles = useRowRefs()
-  const { openId, setOpenId } = useTreeParams({
+  const { openId: asked, setOpenId } = useTreeParams({
     rows: handles,
     tasks: tasks.data?.tasks,
     unfold: folds.unfold,
     showFinished: shown.reveal,
     onRevealed: setActiveId,
   })
+  const own = useOwnTask(asked, asked !== null && byId.has(asked))
+  const openId = among ? own : asked
   // The pane can move or delete its task: focus then goes to a neighbouring row, not to <body>.
   const pane = useRowPane({
     rows: handles,
@@ -123,7 +135,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
     settled: tasks.isSuccess,
     openId,
     setOpenId,
-    heading: () => document.querySelector<HTMLElement>('h1'),
+    heading: pageHeading,
   })
   const openTask = pane.openTask
 
@@ -148,13 +160,13 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
     onError: setError,
   })
 
-  const closeInspector = useCloseIfOpen()
+  const closedInspector = useCloseIfOpen()
   useDocumentKeys(SELECTION_KEYS, {
     clear: (e) => {
       if (picked.selected.size === 0 || isTypingTarget(e.target)) return false
       // What is open beside the list closes first.
-      if (closeInspector) closeInspector()
-      else if (openId) pane.close()
+      if (closedInspector()) return
+      if (isTaskInAddress()) pane.close()
       else picked.clear()
     },
   })
@@ -217,6 +229,11 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.title })
     },
+    selected: () => {
+      const id = handles.focused()
+      const t = id && byId.get(id)
+      return t ? { id, title: t.title, moveTo: () => setMoving(t), grows: !t.repeat } : null
+    },
   })
 
   const stageOf = (id: StageId | null) => {
@@ -271,7 +288,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
                 aria-hidden="true"
                 className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
               />
-              {open ? 'Hide done' : `${shown.closed.get(group)!.hidden} done`}
+              {(open ? hideWords : foldedWords)(shown.closed.get(group)!)}
             </button>
           </div>
         </li>
@@ -297,13 +314,15 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
 
   // Reading or not read: the tree's own block says so, and never draws an empty project with its
   // "New task".
-  if (isUnread(tasks))
-    return (
-      <div className="rounded-container border border-line bg-panel">
-        <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
-      </div>
+  if (isUnread(tasks)) {
+    const failed = <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
+    return among ? (
+      failed
+    ) : (
+      <div className="rounded-container border border-line bg-panel">{failed}</div>
     )
-  if (tasks.isPending) return <TreeLoading />
+  }
+  if (tasks.isPending) return among ? null : <TreeLoading />
 
   return (
     <>
@@ -317,11 +336,17 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
         busy={picked.busy}
       />
       {error && (
-        <p role="alert" className="mt-4 text-ui text-stop-t">
+        <p role="alert" className={`text-ui text-stop-t ${among ? 'px-3 py-2' : 'mt-4'}`}>
           {error}
         </p>
       )}
-      <div className={`${TREE_BOX} overflow-hidden rounded-container border border-line bg-panel`}>
+      <div
+        className={
+          among
+            ? undefined
+            : `${TREE_BOX} overflow-hidden rounded-container border border-line bg-panel`
+        }
+      >
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
@@ -331,14 +356,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
           onDragEnd={onDragEnd}
         >
           <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-            <div
-              role="presentation"
-              aria-hidden="true"
-              data-tree-head
-              className={`${TREE_ROW} ${TABLE_HEAD}`}
-            >
-              <TreeHeadCells />
-            </div>
+            {!among && <TreeHead name="Name" />}
             <ul data-task-tree className="flex flex-col">
               {/* One flat list with the input keyed beside the rows, not inside the one it follows:
                 when a created row lands the input moves after it instead of being rebuilt, and an
@@ -370,6 +388,17 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
                     addChild: () => adder.addChild(row),
                     moveTo: inInbox ? () => setMoving(byId.get(row.id) ?? null) : undefined,
                   }}
+                  {...(among &&
+                    byId.has(row.id) && {
+                      more: (
+                        <TaskRowMore
+                          task={byId.get(row.id)!}
+                          onOpen={() => setOpenId(row.id)}
+                          onAddChild={() => adder.addChild(row)}
+                          onMove={() => setMoving(byId.get(row.id) ?? null)}
+                        />
+                      ),
+                    })}
                 />,
                 ...(inputSlot === i + 1 ? [<Fragment key="new-task">{input}</Fragment>] : []),
                 ...doneRows(i + 1),
@@ -396,9 +425,7 @@ function TreeLoading() {
       aria-busy="true"
       className={`${TREE_BOX} overflow-hidden rounded-container border border-line bg-panel`}
     >
-      <div aria-hidden="true" className={`${TREE_ROW} ${TABLE_HEAD}`}>
-        <TreeHeadCells />
-      </div>
+      <TreeHead name="Name" />
       <div className="flex flex-col py-1">
         {[62, 48, 55, 40].map((width, i) => (
           <div key={i} className={TREE_ROW}>
@@ -418,17 +445,26 @@ function TreeLoading() {
   )
 }
 
-/** The column names, each where its column shows. */
-function TreeHeadCells() {
+/** The page's name, in the head drawn at this width: focus goes there when no row is left. */
+export const pageHeading = () =>
+  [...document.querySelectorAll('h1')].find((h) => h.checkVisibility()) ?? null
+
+/** The column names, each where its column shows; `room` as the rows leave it for their "…". */
+export function TreeHead({ name, room = '' }: { name: string; room?: string }) {
   const cell = 'h-8 items-center'
   return (
-    <>
-      <span className={`flex ${cell}`}>Name</span>
+    <div
+      role="presentation"
+      aria-hidden="true"
+      data-tree-head
+      className={`${TREE_ROW} ${TABLE_HEAD} ${room}`}
+    >
+      <span className={`flex ${cell}`}>{name}</span>
       <span className={`${cell} ${TREE_COL.status}`}>Status</span>
       <span className={`${cell} ${TREE_COL.stage}`}>Stage</span>
       <span className={`${cell} ${TREE_COL.progress}`}>Progress</span>
       <span className={`${cell} ${TREE_COL.planned}`}>Planned</span>
       <span className={`${cell} ${TREE_COL.due}`}>Due</span>
-    </>
+    </div>
   )
 }

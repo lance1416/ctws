@@ -1,4 +1,5 @@
 import { TASK_STATUSES, type TaskStatus } from '@ctws/contracts'
+import { clockTime } from '@ctws/core/clock'
 import { fullDay, monthDay, shortDay, unbroken, ymd } from '../../../platform/time/dates'
 import {
   EditIcon,
@@ -11,6 +12,7 @@ import {
   TreeIcon,
 } from '../../../platform/ui/icons'
 import type { ChangeLine } from '../../../shell/contract'
+import { ThingNamed } from '../../../shell/timeline'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 
 /** What a status became, as the line says it: "Started", "Done". */
@@ -28,6 +30,17 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ?
 /** One field of a logged payload, whatever shape the payload has. */
 const field = (payload: unknown, key: string): unknown =>
   typeof payload === 'object' && payload !== null ? (payload as Record<string, unknown>)[key] : null
+/** The task a dependency names, by the title it had then, opening it. */
+const named = (payload: unknown) => {
+  const title = text(field(payload, 'title'))
+  return (
+    title && (
+      <ThingNamed type="task" id={text(field(payload, 'blockerId'))}>
+        {title}
+      </ThingNamed>
+    )
+  )
+}
 /** A logged value's `from` or `to`. */
 const side = (payload: unknown, key: 'from' | 'to'): unknown => field(payload, key)
 
@@ -52,6 +65,11 @@ export function describeTaskChange(
     const [a, b] = [dayOf(was), dayOf(now)]
     if (!b) return cleared
     if (!a) return `${label} ${unbroken(shortDay(b, today))}`
+    // The time alone moved: the day once, "Due Dec 31, 12:00 → 18:00".
+    if (a === b && event.type === 'due_changed') {
+      const at = (v: unknown) => clockTime(new Date(String(v)), timeZone)
+      return `${label} ${unbroken(`${shortDay(b, today)}, ${at(was)}`)} → ${at(now)}`
+    }
     // From one year to another, each says its year: "Dec 15 → Dec 15" would say nothing moved.
     const [from, to] =
       a.slice(0, 4) === b.slice(0, 4) ? [monthDay(a), shortDay(b, today)] : [fullDay(a), fullDay(b)]
@@ -90,17 +108,17 @@ export function describeTaskChange(
       return { mark: <GoOnIcon size={14} />, text: 'Moved' }
     // Named by the title it had then; a change logged before titles were kept says less.
     case 'dependency_added': {
-      const blocker = text(field(event.payload, 'title'))
+      const blocker = named(event.payload)
       return {
         mark: <LockIcon size={14} />,
-        text: blocker ? `Waiting on ${blocker}` : 'Waiting on another task',
+        text: blocker ? <>Waiting on {blocker}</> : 'Waiting on another task',
       }
     }
     case 'dependency_removed': {
-      const blocker = text(field(event.payload, 'title'))
+      const blocker = named(event.payload)
       return {
         mark: <LockIcon size={14} />,
-        text: blocker ? `No longer waiting on ${blocker}` : 'No longer waiting',
+        text: blocker ? <>No longer waiting on {blocker}</> : 'No longer waiting',
       }
     }
     case 'became_parent':

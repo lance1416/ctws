@@ -536,6 +536,8 @@ export const threadChoicesResponse = z.object({
   /** Threads with someone who is on the message: same subject first, then newest. */
   sameParty: z.array(threadChoice),
   others: z.array(threadChoice),
+  /** How many more fit than are listed; null where there are some and nothing was searched. */
+  more: z.number().int().nonnegative().nullable(),
 })
 export type ThreadChoicesResponse = z.infer<typeof threadChoicesResponse>
 

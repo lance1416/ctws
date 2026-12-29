@@ -244,6 +244,32 @@ export const projectTasksResponse = z.object({
   pullRequests: z.record(taskId, z.string()),
 })
 
+/**
+ * Every open task of the projects not archived, the Inbox among them: the page with all tasks,
+ * which searches and filters them itself.
+ */
+export const allTasksResponse = z.object({
+  projects: z.array(
+    z.object({
+      projectId: projectId,
+      stages: z.array(stageResponse),
+      /** Its tasks with no subtask that are done, and cancelled. */
+      done: z.number().int().nonnegative(),
+      cancelled: z.number().int().nonnegative(),
+    }),
+  ),
+  /** The open tasks, and any closed task above an open one, so that each tree holds together. */
+  tasks: z.array(taskResponse),
+  children: z.record(taskId, childCounts),
+  blockers: projectTasksResponse.shape.blockers,
+  organisations: projectTasksResponse.shape.organisations,
+  /** Open tasks with no subtask, as the list of projects counts them. */
+  total: z.number().int().nonnegative(),
+  /** The day of each task's reminder that is not dismissed; none, no key. */
+  reminders: z.record(taskId, calendarDate),
+})
+export type AllTasksResponse = z.infer<typeof allTasksResponse>
+
 /** What changed state in a window, read from the event log and grouped by project. */
 const reviewTask = z.object({
   id: taskId,

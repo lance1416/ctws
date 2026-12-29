@@ -24,7 +24,13 @@ const STRETCH_MS = 1500 * DAY_MS
 
 /** Every occurrence of a series, from its first to its last or far enough ahead, in time order. */
 function wholeSeries(series: SeriesRow, now: Date): OccurrenceRow[] {
-  const end = Math.max(series.lastEndsAt?.getTime() ?? 0, now.getTime() + AHEAD_MS) + DAY_MS
+  // One with no end that starts further ahead still has its first occurrences.
+  const end =
+    Math.max(
+      series.lastEndsAt?.getTime() ?? 0,
+      now.getTime() + AHEAD_MS,
+      series.firstStartsAt.getTime() + STRETCH_MS,
+    ) + DAY_MS
   const found = new Map<string, OccurrenceRow>()
   for (let from = series.firstStartsAt.getTime() - DAY_MS; from < end; from += STRETCH_MS) {
     const window = { from: new Date(from), to: new Date(Math.min(from + STRETCH_MS, end)) }
@@ -86,9 +92,7 @@ export async function everyMeeting(
     const shown = next ?? held.at(-1)
     // Every occurrence cancelled: nothing to show.
     if (!shown) return []
-    return [
-      { series: s, shown, next, last: held.at(-1), unwritten: held.filter((o) => !written(o)) },
-    ]
+    return [{ series: s, shown, next, held }]
   })
 
   // A series changed from a date on is one meeting here: it shows its next, of whichever part,
@@ -103,17 +107,16 @@ export async function everyMeeting(
     const byStart = (a: OccurrenceRow | undefined, b: OccurrenceRow | undefined) =>
       a!.startsAt.getTime() - b!.startsAt.getTime()
     const next = of.flatMap((p) => p.next ?? []).sort(byStart)[0]
-    const last = of
-      .flatMap((p) => p.last ?? [])
-      .sort(byStart)
-      .at(-1)
+    const held = of.flatMap((p) => p.held).sort(byStart)
+    const last = held.at(-1)
     const shown = next ?? last!
     return {
       series: of.find((p) => p.series.id === shown.meetingId)!.series,
       shown,
       next,
       last,
-      unwritten: of.flatMap((p) => p.unwritten),
+      held,
+      unwritten: held.filter((o) => !written(o)),
     }
   })
 
@@ -126,9 +129,10 @@ export async function everyMeeting(
   )
 
   const row = (
+    m: (typeof read)[number],
     o: OccurrenceRow,
     part: MeetingListRow['part'],
-    last: OccurrenceRow | undefined,
+    last?: OccurrenceRow,
   ): { at: OccurrenceRow; said: MeetingListRow } => ({
     at: o,
     said: {
@@ -137,23 +141,29 @@ export async function everyMeeting(
       lastHeld: last
         ? { recurrenceId: last.recurrenceId, startsAt: last.startsAt.toISOString() }
         : null,
+      unwritten: m.unwritten.length,
+      earlier: m.held.filter((h) => h.startsAt < o.startsAt).length,
     },
   })
+  // With no notes asked, each meeting once, at this date of those without.
+  const opens = (unwritten: OccurrenceRow[]) => unwritten.at(-1)
   const rows =
     asked.notes === 'none'
       ? kept
-          .flatMap((m) => m.unwritten)
-          .sort((a, b) => earliestFirst(b, a))
-          .map((o) => row(o, 'past', undefined))
+          .flatMap((m) => {
+            const o = opens(m.unwritten)
+            return o ? [row(m, o, 'past')] : []
+          })
+          .sort((a, b) => earliestFirst(b.at, a.at))
       : [
           ...kept
             .filter((m) => m.next)
             .sort((a, b) => earliestFirst(a.shown, b.shown))
-            .map((m) => row(m.shown, 'coming', m.last)),
+            .map((m) => row(m, m.shown, 'coming', m.last)),
           ...kept
             .filter((m) => !m.next)
             .sort((a, b) => earliestFirst(b.shown, a.shown))
-            .map((m) => row(m.shown, 'past', undefined)),
+            .map((m) => row(m, m.shown, 'past')),
         ]
 
   const months = new Map<string, MeetingListResponse['months'][number]>()
@@ -174,7 +184,7 @@ export async function everyMeeting(
     coming,
     past: rows.length - coming,
     months: [...months.values()],
-    counts: { noNotes: read.reduce((n, m) => n + m.unwritten.length, 0) },
+    counts: { noNotes: read.filter((m) => m.unwritten.length > 0).length },
     page: info,
   }
 }

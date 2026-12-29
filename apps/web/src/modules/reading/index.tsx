@@ -1,3 +1,4 @@
+import type { ProjectId } from '@ctws/contracts'
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
 import { ReadingNarrow } from './components/ReadingNarrow'
@@ -5,7 +6,7 @@ import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { FinishedThatDay } from './components/FinishedThatDay'
 import type { WorkspaceModule } from '../../shell/contract'
-import { openCapture } from '../../shell/capture'
+import { openCapture, openCaptureIn } from '../../shell/capture'
 import { useRecommendedBy } from './hooks/personThings'
 import { useProjectReading } from './hooks/projectThings'
 import { readingCalendarQuery, readingKeys, readingQuery } from './api'
@@ -16,7 +17,7 @@ import { ReadingFact } from './components/ReadingFact'
 import { describeReadingChange } from './logic/describeChange'
 import { READING_ID } from './logic/id'
 import { isReadingUrl } from './logic/readingUrl'
-import { ReadingMoreCount, ReadingSidebar } from './components/ReadingSidebar'
+import { ReadingCount, ReadingSidebar } from './components/ReadingSidebar'
 import { ReadingEdit, ReadingItem } from './pages/ReadingItem'
 const ReadingOverview = lazyPage(() =>
   import('./pages/ReadingOverview').then((m) => m.ReadingOverview),
@@ -34,7 +35,7 @@ export const readingModule: WorkspaceModule = {
     to: `/${READING_ID}`,
     Status: UnfiledLine,
     List: ReadingSidebar,
-    MoreCount: ReadingMoreCount,
+    Count: ReadingCount,
     chord: 'reading',
     order: 40,
   },
@@ -54,7 +55,8 @@ export const readingModule: WorkspaceModule = {
       // recommended, which the line on the reading page says.
       open: (about) => {
         if (about?.type === 'person') return false
-        openCapture('reading')
+        if (about?.type === 'project') openCaptureIn(about.id as ProjectId, 'reading')
+        else openCapture('reading')
         return true
       },
       to: (about) =>

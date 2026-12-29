@@ -16,7 +16,7 @@ const message = (page: Page, personId: string, direction: string, occurredAt: st
     parties: [{ type: 'person', id: personId, role: direction === 'sent' ? 'to' : 'from' }],
   })
 
-test('the overview says who you were in touch with lately, and with whom it has been a while', async ({
+test('the filters say who you were in touch with lately, and with whom it has been a while', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -39,19 +39,24 @@ test('the overview says who you were in touch with lately, and with whom it has 
   await message(page, james.id, 'received', '2026-03-10T10:00:00Z')
   await page.goto('/people')
 
-  const lately = page.getByRole('region', { name: 'Recently in touch' })
-  await expect(lately.getByRole('listitem')).toHaveText([
+  const rows = page.getByRole('main').locator('[data-person]')
+  await expect(rows).toHaveCount(5)
+  const chip = (name: RegExp) => page.getByRole('main').getByRole('button', { name })
+  await expect(chip(/^In touch, last 30 days/)).toHaveText('In touch, last 30 days3')
+  await expect(chip(/^Not in touch for 90 days/)).toHaveText('Not in touch for 90 days2')
+  await chip(/^In touch, last 30 days/).click()
+  await expect(rows).toHaveText([
     /Sarah Whitfield\s*Message sent\s*Today/,
     /Priya Nair\s*Message received\s*Oct 16/,
     /Mira Chen\s*Met\s*Oct 15/,
   ])
-  const quiet = page.getByRole('region', { name: 'Not in touch for a while' })
-  await expect(quiet.getByRole('listitem')).toHaveText([
-    /Tom Okafor\s*4 months/,
-    /James Ward\s*7 months/,
+  await chip(/^Not in touch for 90 days/).click()
+  await expect(rows).toHaveText([
+    /Tom Okafor\s*Message sent\s*Jun 20/,
+    /James Ward\s*Message received\s*Mar 10/,
   ])
   // A row is the way to the person.
-  await quiet.getByRole('link', { name: /Tom Okafor/ }).click()
+  await rows.getByRole('link', { name: /Tom Okafor/ }).click()
   await expect(page).toHaveURL(new RegExp(`/people/${tom.id}$`))
 })
 
@@ -77,8 +82,8 @@ test('their Meetings block has what is coming, then what was held, however long 
 
   const rows = page.getByRole('region', { name: 'Meetings' }).locator('[data-linked]')
   await expect(rows).toHaveText([
-    /Thu 14:00\s*Stripe phone screen/,
-    /Fri 10:30\s*rust-analyzer sync/,
+    /Today 14:00\s*Stripe phone screen/,
+    // A series once, at its next, as the page of meetings has it.
     /Fri 10:30\s*rust-analyzer sync/,
     // Past the week, the day alone: the column keeps one width.
     /Mar 3, 2022\s*Payments platform review/,
@@ -96,11 +101,46 @@ test('their Meetings block has what is coming, then what was held, however long 
   const tasks = page.getByRole('region', { name: 'Tasks' })
   await expect(tasks).toContainText('Send the CV')
   // Both drawn before either is measured: a block still loading is shorter.
-  await expect(rows).toHaveCount(4)
+  await expect(rows).toHaveCount(3)
   const meetingsBox = await page.getByRole('region', { name: 'Meetings' }).boundingBox()
   const tasksBox = await tasks.boundingBox()
   expect(tasksBox!.y).toBe(meetingsBox!.y)
   expect(tasksBox!.height).toBe(meetingsBox!.height)
+})
+
+test('a meeting going on now is one row on a person’s page', async ({ page }) => {
+  await registerFreshUser(page)
+  const mira = await apiPost(page, '/people', { name: 'Mira Chen' })
+  // From 00:00 in London to 23:59, so it is on whenever in the pinned day this runs.
+  await apiPost(page, '/meetings', {
+    title: 'Offsite',
+    startsLocal: '2026-10-22T00:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 1439,
+    attendeeIds: [mira.id],
+  })
+  await page.goto(`/people/${mira.id as string}`)
+  await expect(page.getByRole('region', { name: 'Meetings' }).locator('[data-linked]')).toHaveText([
+    /Today 00:00\s*Offsite/,
+  ])
+})
+
+test('their Meetings block counts every one, as the page of meetings does', async ({ page }) => {
+  await registerFreshUser(page)
+  const mira = await apiPost(page, '/people', { name: 'Mira Chen' })
+  for (let n = 1; n <= 15; n++)
+    await apiPost(page, '/meetings', {
+      title: `Meeting ${n}`,
+      startsLocal: `2026-09-${String(n).padStart(2, '0')}T10:00`,
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+      attendeeIds: [mira.id],
+    })
+  await page.goto(`/people/${mira.id as string}`)
+  const block = page.getByRole('region', { name: 'Meetings' })
+  await expect(block.locator('[data-linked]').first()).toContainText('Meeting 15')
+  await block.getByRole('button', { name: 'All 15' }).click()
+  await expect(page.getByLabel('Inspector').getByText(/^Meeting \d+$/)).toHaveCount(15)
 })
 
 test('a birthday picked says this year’s day by its weekday, and when the reminder comes', async ({
@@ -150,12 +190,11 @@ test('on a phone a coming birthday leaves the name whole beside its day', async 
   })
   for (const width of [390, 360, 320]) {
     await page.setViewportSize({ width, height: 800 })
-    await page.goto('/people')
-    const row = page.getByRole('region', { name: /^Birthdays/ }).getByRole('listitem')
+    await page.goto('/people?birthday=soon')
+    const row = page.getByRole('main').locator('[data-person]')
     const cut = (el: Element) => el.scrollWidth > el.clientWidth
     expect(await row.getByTitle('Omar Haddad').evaluate(cut), `at ${width}`).toBe(false)
     expect((await row.getByText('Wed, Nov 18').boundingBox())!.height).toBeLessThan(24)
-    await expect(row).toContainText('27 d')
   }
 })
 
@@ -166,9 +205,5 @@ test('a birthday today says so, and one next month says no year', async ({ page 
     birthday: { calendar: 'solar', month: 10, day: 22 },
   })
   await page.goto('/people')
-  await expect(
-    page.getByRole('region', { name: /^Birthdays/ }).getByRole('listitem'),
-  ).toContainText('Today')
-  await page.goto('/people?list=birthdays')
-  await expect(page.locator('[data-birthday-row]')).toContainText('Today')
+  await expect(page.getByRole('main').locator('[data-person]')).toContainText('Today')
 })

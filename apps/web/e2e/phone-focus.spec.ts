@@ -433,7 +433,8 @@ test('a tap beside an open small panel closes it, and presses nothing that is be
 
   // A form's calendars, a channel behind them.
   await page.goto('/communication')
-  await main.getByRole('button', { name: 'Log a message' }).tap()
+  // Two, once the empty list is read: the head's, and the one it offers.
+  await main.getByRole('button', { name: 'Log a message' }).first().tap()
   const channel = page.getByRole('radio', { name: 'Call', exact: true })
   await page.getByRole('switch', { name: 'Waiting for a reply' }).tap()
   const change = named(page, 'Follow up on')

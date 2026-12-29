@@ -2,6 +2,10 @@ import {
   type PersonId,
   api,
   type CreateMeetingBody,
+  idFrom,
+  meetingId,
+  type ProjectId,
+  type MeetingListQuery,
   type MeetingOccurrence,
   type MeetingSeries,
   ruleEndDay,
@@ -13,9 +17,11 @@ import {
   type WrittenFrom,
 } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
-import { queryOptions, skipToken } from '@tanstack/react-query'
+import { queryOptions, skipToken, type QueryKey } from '@tanstack/react-query'
 import { ApiError, call, type CallOptions, everyPage } from '../../platform/http/api'
 import { shortDay } from '../../platform/time/dates'
+import type { Repeating } from '../../shell/contract'
+import { listPages } from '../../shell/lists'
 
 type DayRange = { from: string; to: string }
 
@@ -45,13 +51,15 @@ export const meetingKeys = {
   series: (meetingId: MeetingId | null, today: string) =>
     ['meetings', 'series', meetingId, today] as const,
   calendar: (range: DayRange) => ['meetings', 'calendar', range.from, range.to] as const,
-  heldWith: (personId: PersonId) => ['meetings', 'held-with', personId] as const,
+  with: (personId: PersonId) => ['meetings', 'with', personId] as const,
   before: (meetingId: MeetingId, day: string) => ['meetings', 'before', meetingId, day] as const,
   notes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId] as const,
+  wholeNotes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId, 'whole'] as const,
 }
 
 /**
- * A series' occurrences before a day, the latest first, however far back the series goes.
+ * A series' occurrences before a day, the latest first, however far back the series goes: those
+ * of every part of one changed from a date on, each with its own `meetingId`.
  */
 export const earlierQuery = (meetingId: MeetingId, day: string) =>
   queryOptions({
@@ -61,7 +69,10 @@ export const earlierQuery = (meetingId: MeetingId, day: string) =>
         (cursor) =>
           call(
             api.meetings.occurrences,
-            { params: { id: meetingId }, query: { to: addDays(day, -1), order: 'desc', cursor } },
+            {
+              params: { id: meetingId },
+              query: { to: addDays(day, -1), order: 'desc', parts: 'all', cursor },
+            },
             { signal },
           ),
         signal,
@@ -70,17 +81,29 @@ export const earlierQuery = (meetingId: MeetingId, day: string) =>
     },
   })
 
-/** The notes hung on a series, each on its occurrence. */
+async function notesOn(meetingId: MeetingId, signal: AbortSignal): Promise<NoteResponse[]> {
+  const pages = await everyPage(
+    (cursor) =>
+      call(api.notes.list, { query: { anchor: `meeting:${meetingId}`, cursor } }, { signal }),
+    signal,
+  )
+  return pages.flatMap((p) => p.notes)
+}
+
+/** The notes hung on a series, each on its occurrence: on this part of it alone. */
 export const seriesNotesQuery = (meetingId: MeetingId) =>
   queryOptions({
     queryKey: meetingKeys.notes(meetingId),
+    queryFn: ({ signal }) => notesOn(meetingId, signal),
+  })
+
+/** The notes of every part of the series. */
+export const wholeNotesQuery = (meetingId: MeetingId) =>
+  queryOptions({
+    queryKey: meetingKeys.wholeNotes(meetingId),
     queryFn: async ({ signal }) => {
-      const pages = await everyPage(
-        (cursor) =>
-          call(api.notes.list, { query: { anchor: `meeting:${meetingId}`, cursor } }, { signal }),
-        signal,
-      )
-      return pages.flatMap((p) => p.notes)
+      const { parts } = await call(api.meetings.series, { params: { id: meetingId } }, { signal })
+      return (await Promise.all(parts.map((id) => notesOn(id, signal)))).flat()
     },
   })
 
@@ -106,28 +129,77 @@ export function restoreOccurrence(
   return call(api.meetings.restoreOccurrence, { params: { id: meetingId, recurrenceId } })
 }
 
-/**
- * The meetings a person was in, newest first, each series once at the last time it was held: from
- * their timeline, which the server reads back as far as it goes.
- */
-export const heldWithQuery = (personId: PersonId) =>
+type AllMeetings = Omit<MeetingListQuery, 'view' | 'cursor' | 'limit'>
+
+/** Every meeting the search and the filters leave, a page at a time: coming, then past. */
+export const meetingPagesQuery = (query: AllMeetings) =>
+  listPages([...meetingKeys.all, 'pages', query], (page, signal) =>
+    call(api.meetings.all, { query: { view: 'all', ...query, ...page } }, { signal }),
+  )
+
+/** Every meeting a person is in, each series once: coming, then past. */
+export const meetingsWithQuery = (personId: PersonId) =>
   queryOptions({
-    queryKey: meetingKeys.heldWith(personId),
+    queryKey: meetingKeys.with(personId),
     queryFn: async ({ signal }) => {
-      const { entries } = await call(
-        api.timeline.of,
-        { query: { type: 'person', id: personId, kinds: 'meeting' } },
-        { signal },
+      const pages = await everyPage(
+        (cursor) =>
+          call(api.meetings.all, { query: { view: 'all', with: personId, cursor } }, { signal }),
+        signal,
       )
-      const seen = new Set<string>()
-      return entries.flatMap((e) => {
-        if (e.kind !== 'meeting' || seen.has(e.meeting.meetingId)) return []
-        seen.add(e.meeting.meetingId)
-        return [
-          { meetingId: e.meeting.meetingId as MeetingId, recurrenceId: e.meeting.recurrenceId },
-        ]
-      })
+      return pages.flatMap((p) => p.meetings)
     },
+  })
+
+/** A project's series with a date to come, each once. */
+export const repeatingQuery = (project: ProjectId) => ({
+  queryKey: [...meetingKeys.all, 'repeating', project] as QueryKey,
+  queryFn: async ({ signal }: { signal: AbortSignal }): Promise<Repeating[]> => {
+    const pages = await everyPage(
+      (cursor) =>
+        call(api.meetings.all, { query: { view: 'all', projectId: project, cursor } }, { signal }),
+      signal,
+    )
+    return pages
+      .flatMap((p) => p.meetings)
+      .flatMap((m) => {
+        if (m.rrule === null || m.part !== 'coming') return []
+        const every = everyWords(m.rrule)
+        return {
+          id: m.meetingId,
+          title: m.title,
+          every: every === 'Custom' ? null : every.charAt(0).toLowerCase() + every.slice(1),
+        }
+      })
+  },
+})
+
+/**
+ * Ends series: every date of theirs yet to start goes, whichever part of the series it is on, and
+ * the ones already held stay.
+ */
+export async function endSeries(ids: readonly string[], now: Date): Promise<void> {
+  // The day before the clock's own: no zone's today is earlier.
+  const from = addDays(now.toISOString().slice(0, 10), -1)
+  for (const id of ids) {
+    const { parts } = await call(api.meetings.series, { params: { id: idFrom(meetingId, id) } })
+    for (const part of parts) {
+      const { occurrences } = await call(api.meetings.occurrences, {
+        params: { id: part },
+        query: { from, limit: 10 },
+      })
+      const next = occurrences.find((o) => new Date(o.startsAt) > now)
+      if (next) await cancelMeeting(part, 'following', next.recurrenceId)
+    }
+  }
+}
+
+/** How many meetings there are. */
+export const meetingTotalQuery = () =>
+  queryOptions({
+    queryKey: [...meetingKeys.all, 'total'] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.meetings.all, { query: { view: 'all', limit: 1 } }, { signal })).all,
   })
 
 /** The occurrences in a range of days, in time order. */
@@ -271,7 +343,7 @@ async function nearestOccurrence(
   try {
     const { occurrences } = await call(
       api.meetings.occurrences,
-      { params: { id }, query: { ...window, limit: 1 } },
+      { params: { id }, query: { ...window, parts: 'all', limit: 1 } },
       { signal },
     )
     return occurrences[0] ?? null
@@ -336,7 +408,8 @@ export function cancelMeeting(
   if (scope === 'following') {
     return call(api.meetings.cancelFrom, { params: { id }, query: { from: recurrenceId } })
   }
-  return call(api.meetings.cancel, { params: { id } })
+  // With every part of a series changed from a date on.
+  return call(api.meetings.cancel, { params: { id }, query: { parts: 'all' } })
 }
 
 /** Where a new meeting lands by default: a plausible working hour, for an hour. */
@@ -417,9 +490,14 @@ export function repeatLabel(rule: string | null, startsLocal: string, today: str
   const tail = ends ? `, until ${shortDay(ends, today)}` : ''
   const named = repeatChoices(startsLocal).find((c) => c.value === withUntil(rule, null))
   if (named) return `${named.label}${tail}`
+  return `${everyWords(rule)}${tail}`
+}
+
+/** How often a rule comes round, with no day and no end: "Every week". */
+export function everyWords(rule: string): string {
   const freq = /FREQ=([A-Z]+)/i.exec(rule)?.[1]?.toUpperCase()
   const unit = freq ? FREQ_NAME[freq] : undefined
-  if (!unit) return `Custom${tail}`
+  if (!unit) return 'Custom'
   const every = Number(/INTERVAL=(\d+)/i.exec(rule)?.[1] ?? 1)
   // A weekly rule on several days names them: "Every week" for MO,TU,WE,TH,FR says nothing useful.
   const byDay = /BYDAY=([A-Z,]+)/i.exec(rule)?.[1]
@@ -428,9 +506,9 @@ export function repeatLabel(rule: string | null, startsLocal: string, today: str
       .split(',')
       .map((d) => DAY_NAME[d.trim().toUpperCase()])
       .filter(Boolean)
-    if (named.length > 0) return `Weekly on ${named.join(', ')}${tail}`
+    if (named.length > 0) return `Weekly on ${named.join(', ')}`
   }
-  return `${every > 1 ? `Every ${every} ${unit}s` : `Every ${unit}`}${tail}`
+  return every > 1 ? `Every ${every} ${unit}s` : `Every ${unit}`
 }
 
 /** The same rule, ending on `day` (its last minute included), or never when `day` is null. */

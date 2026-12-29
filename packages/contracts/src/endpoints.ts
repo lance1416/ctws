@@ -179,7 +179,7 @@ import {
   updateResourceBody,
 } from './resource'
 import { tombstoneParams, tombstoneResponse } from './tombstone'
-import { unlinkedParams, unlinkedPlaceBody, unlinkedResponse } from './unlinked'
+import { unlinkedParams, unlinkedPlaceBody, unlinkedQuery, unlinkedResponse } from './unlinked'
 import {
   reminderOfResponse,
   reminderParams,
@@ -215,6 +215,7 @@ import {
   projectTasksQuery,
   readyResponse,
   projectTasksResponse,
+  allTasksResponse,
   reviewQuery,
   reviewResponse,
   pushedQuery,
@@ -576,8 +577,9 @@ export const api = {
       path: '/unlinked/:type/:id',
       summary:
         'Where a person, project or organisation is named without an @: in notes, meeting ' +
-        'notes, task notes and messages; the first twenty, and how many there are.',
+        'notes, task notes and messages; the first twenty or all, and how many there are.',
       params: unlinkedParams,
+      query: unlinkedQuery,
       ok: 200,
       response: unlinkedResponse,
       refusals: [404],
@@ -586,6 +588,15 @@ export const api = {
       method: 'POST',
       path: '/unlinked/:type/:id/link',
       summary: 'Turn one such place into a mention of the thing, in the text it is in.',
+      params: unlinkedParams,
+      body: unlinkedPlaceBody,
+      ok: 204,
+      refusals: [404, 409],
+    }),
+    unlink: endpoint({
+      method: 'POST',
+      path: '/unlinked/:type/:id/unlink',
+      summary: 'Undo of link: the mention made at that place is plain words again.',
       params: unlinkedParams,
       body: unlinkedPlaceBody,
       ok: 204,
@@ -830,6 +841,14 @@ export const api = {
       ok: 200,
       response: projectTasksResponse,
       refusals: [404],
+    }),
+    all: endpoint({
+      method: 'GET',
+      path: '/tasks',
+      summary: 'Every open task of every project not archived, with its reminder day (view=all).',
+      query: viewQuery('all'),
+      ok: 200,
+      response: allTasksResponse,
     }),
     calendar: endpoint({
       method: 'GET',

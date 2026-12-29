@@ -74,6 +74,20 @@ describe('a suggestion among many threads', () => {
     expect(choices.answer.sameParty.map((c) => c.thread.title)).toEqual(['Fees', 'Deposit'])
     expect(choices.answer.others).toHaveLength(20)
     expect(choices.answer.others[0]!.thread.title).toBe(`Thread ${MANY}`)
+    expect(choices.answer.more).toBeNull()
     expect(choices.read).toBeLessThan(500)
+
+    const searched = await ok<ThreadChoicesResponse>(
+      ctx,
+      `/communication/suggestions/threads?messageId=${loose.id}&q=Thread+1999`,
+    )
+    // Thread 1999 and 19990 to 19999.
+    expect([searched.others.length, searched.more]).toEqual([11, 0])
+    const wide = await ok<ThreadChoicesResponse>(
+      ctx,
+      `/communication/suggestions/threads?messageId=${loose.id}&q=Thread+199`,
+    )
+    // Thread 199, 1990 to 1999 and 19900 to 19999: 111.
+    expect([wide.others.length, wide.more]).toEqual([20, 91])
   })
 })

@@ -56,14 +56,17 @@ export function ProjectTasks({ projectId, view }: { projectId: ProjectId; view: 
           <div className="flex flex-col gap-1">
             {/* Lined up with the cards under it: the plus where a card's status is, as wide, and
                 the words where a card's title starts (a card's 1 of border and 10 inside). */}
-            <label className="flex h-7.5 items-center gap-2 rounded-control px-[11px] text-muted hover:bg-hover">
+            <label
+              data-field
+              style={{ outlineOffset: -2 }}
+              className="flex h-7.5 items-center gap-2 rounded-control px-[11px] text-muted hover:bg-hover"
+            >
               <span aria-hidden="true" className="flex w-4 shrink-0 justify-center">
                 <NewIcon size={14} />
               </span>
               <input
                 ref={box}
                 {...field}
-                data-bare
                 placeholder="New task"
                 aria-label="New task"
                 aria-invalid={invalid}
@@ -88,12 +91,16 @@ export function ProjectTasks({ projectId, view }: { projectId: ProjectId; view: 
             style={{ paddingLeft: markStart(1) }}
             className="col-span-full flex min-w-0 flex-col justify-center"
           >
-            <label className="flex min-h-9 items-center gap-1.5 text-muted">
+            <label
+              data-field
+              // Inside its own edge: the tree's box cuts off what is drawn past it.
+              style={{ outlineOffset: -2 }}
+              className="-ml-1.5 flex min-h-9 items-center gap-1.5 rounded-control pl-1.5 text-muted hover:text-ink"
+            >
               <NewIcon size={16} aria-hidden="true" className="shrink-0" />
               <input
                 ref={box}
                 {...field}
-                data-bare
                 data-tree-new-task
                 placeholder="New task"
                 aria-label="New task"

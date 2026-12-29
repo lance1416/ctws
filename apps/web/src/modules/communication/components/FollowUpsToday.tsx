@@ -21,16 +21,15 @@ import { PartyMark } from './Parties'
 export function FollowUpsToday({ today }: { today: string }) {
   const followUps = useQuery(followUpsQuery())
   const rows = followUps.data ?? []
-  const badge = { icon: FollowUpIcon, tint: 'bg-communication-bg text-communication-t' }
   if (followUps.isError)
     return (
-      <Block badge={badge} title="Follow up">
+      <Block badge={FOLLOW_UP_BADGE} title="Follow up">
         <BlockFailed what="follow-ups" onRetry={() => void followUps.refetch()} />
       </Block>
     )
   return (
     <Block
-      badge={badge}
+      badge={FOLLOW_UP_BADGE}
       title="Follow up"
       count={rows.length}
       empty={followUps.isSuccess && rows.length === 0 ? 'Nothing to chase today' : null}
@@ -95,11 +94,7 @@ function FollowUpsList() {
   const rows = followUps.data ?? []
   return (
     <>
-      <ListHead
-        badge={{ icon: FollowUpIcon, tint: 'bg-communication-bg text-communication-t' }}
-        title="Follow up"
-        count={rows.length}
-      />
+      <ListHead badge={FOLLOW_UP_BADGE} title="Follow up" count={rows.length} />
       <ul className="flex flex-col p-1.5">
         {rows.map((m) => (
           <FollowUpRow key={m.id} message={m} today={today} />
@@ -107,6 +102,11 @@ function FollowUpsList() {
       </ul>
     </>
   )
+}
+
+const FOLLOW_UP_BADGE = {
+  icon: FollowUpIcon,
+  tint: 'bg-communication-bg text-communication-t',
 }
 
 /** Today's Follow up names its full list by this. */

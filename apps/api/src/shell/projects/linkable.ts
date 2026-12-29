@@ -1,6 +1,6 @@
 import { asc } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
-import { countWhere, matching, wanted, type Linkable } from '../links/linkable'
+import { countWhere, matching, wanted, withAlso, type Linkable } from '../links/linkable'
 import { projects } from './tables'
 
 /** Projects are the shell's own, one kind of object among the rest. */
@@ -9,8 +9,12 @@ const TEXT = ['projects.name']
 
 export const projectLinkable: Linkable = {
   type: 'project',
-  count: (q, workspaceId, text) =>
-    countWhere(q, projects, within(scoped(projects, workspaceId), matching(TEXT, text))),
+  count: (q, workspaceId, text, also) =>
+    countWhere(
+      q,
+      projects,
+      within(scoped(projects, workspaceId), withAlso(matching(TEXT, text), projects.id, also)),
+    ),
   rows: async (q, workspaceId, want) => {
     const { where, orderBy, limit, offset } = wanted(
       want,

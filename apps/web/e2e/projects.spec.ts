@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { TZDate } from '@date-fns/tz'
 import {
   accountZone,
+  apiPost,
   backdateProjectActivity,
   dayInZone,
   makeProject,
@@ -53,16 +54,15 @@ test('a project’s card says when it moved, how far it is, and what is under wa
   await expect(card.locator('[data-project-fact="Late"] dd')).toHaveText('1')
   await expect(card.locator('[data-project-fact="Next due"] dd')).toHaveText('May 28, 2030')
 
-  // The archived one is not a card: it is counted under them, and listed in the sidebar on asking.
+  // The archived one is not a card: it is counted by its filter, which lists it.
   await expect(page.locator(`[data-project-card="${old}"]`)).toHaveCount(0)
   const rail = page.getByRole('navigation', { name: 'Projects' })
   await expect(rail.getByRole('link', { name: 'Old thing' })).toHaveCount(0)
-  await page.getByRole('button', { name: '1 archived project' }).click()
-  await expect(rail.getByRole('button', { name: 'Archived' })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  )
-  await expect(rail.getByRole('link', { name: 'Old thing' })).toBeVisible()
+  const archive = page.getByRole('main').getByRole('button', { name: /^Archived/ })
+  await expect(archive).toHaveText('Archived1')
+  await archive.click()
+  await expect(page.locator(`[data-project-card="${old}"]`)).toBeVisible()
+  await archive.click()
 
   // The whole card is the way in, not only the name: a click on its middle opens the project.
   await card.click()
@@ -170,6 +170,60 @@ test('a project is archived from its own page, and brought back the same way', a
   await more.click()
   await expect(page.getByRole('menuitem', { name: 'Archive', exact: true })).toBeVisible()
 })
+
+for (const width of [1440, 390])
+  test(`archiving says what goes and what stays, and is taken back, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'Recipe app')
+    await makeTask(page, pid, 'Choose the colour set')
+    await makeTask(page, pid, 'Build the recipe API')
+    const meeting = (over: Record<string, unknown>) =>
+      apiPost(page, '/meetings', {
+        projectId: pid,
+        startsLocal: '2026-01-05T10:00',
+        timeZone: 'Europe/London',
+        durationMinutes: 30,
+        ...over,
+      })
+    const sync = await meeting({ title: 'Recipe app sync', rrule: 'FREQ=WEEKLY;INTERVAL=2' })
+    await meeting({ title: 'Kick-off', rrule: null })
+    await page.goto(`/projects/${pid}`)
+    const line = page.getByRole('region', { name: 'Archived', exact: true })
+    await expect(page.getByRole('heading', { name: 'Recipe app', level: 1 })).toBeVisible()
+    await expect(line).toHaveCount(0)
+
+    const archive = async () => {
+      await page.getByRole('button', { name: 'More', exact: true }).first().click()
+      await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
+      await expect(line).toContainText(/^Archived on /)
+    }
+    await archive()
+    const foot = page.getByRole('status').filter({ hasText: 'Archived Recipe app' })
+    await expect(foot).toContainText('Archived Recipe app. “Recipe app sync” still repeats.')
+    await expect(line).toContainText('Its 2 open tasks do not show in Today or on the Workbench.')
+    await expect(line).toContainText('“Recipe app sync” still repeats, every 2 weeks.')
+    await foot.getByRole('button', { name: 'Undo' }).click()
+    await expect(line).toHaveCount(0)
+
+    await archive()
+    await line.getByRole('button', { name: 'End the series…' }).click()
+    const ask = page.getByRole('alertdialog')
+    await expect(ask).toContainText('The ones already held stay')
+    await ask.getByRole('button', { name: 'End the series' }).click()
+    await expect(line).not.toContainText('still repeats')
+    await expect(line.getByRole('button', { name: /^End / })).toHaveCount(0)
+    // What was held is there still, and nothing is to come.
+    const { rrule } = (await (
+      await page.request.get(`/api/v1/meetings/${sync.meetingId as string}`)
+    ).json()) as { rrule: string }
+    expect(rrule).toContain('UNTIL=')
+
+    await line.getByRole('button', { name: 'Unarchive' }).click()
+    await expect(line).toHaveCount(0)
+  })
 
 /** The inbox is where capture lands: it cannot be archived, so its page offers no Archive. */
 test('the inbox has no Archive', async ({ page }) => {

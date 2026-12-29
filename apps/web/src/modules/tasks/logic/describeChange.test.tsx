@@ -1,16 +1,16 @@
 import { TASK_EVENT_TYPES } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
+import { wordsOf } from '../../../platform/ui/wordsOf'
 import { describeTaskChange } from './describeChange'
 
 const TZ = 'Europe/London'
 const TODAY = '2026-10-22'
-const text = (type: string, payload: unknown) =>
-  describeTaskChange({ type, payload }, TZ, TODAY)?.text
-/** With the spaces that do not break as plain ones. */
-const say = (type: string, payload: unknown) => {
-  const said = text(type, payload)
-  return typeof said === 'string' ? said.replaceAll('\u00a0', ' ') : said
+const text = (type: string, payload: unknown) => {
+  const line = describeTaskChange({ type, payload }, TZ, TODAY)
+  return line ? wordsOf(line.text) : undefined
 }
+/** With the spaces that do not break as plain ones. */
+const say = (type: string, payload: unknown) => text(type, payload)?.replaceAll('\u00a0', ' ')
 
 describe('describeTaskChange', () => {
   it('says what a status became, and nothing for a parent’s, which follows its children', () => {
@@ -27,6 +27,10 @@ describe('describeTaskChange', () => {
     expect(
       say('due_changed', { from: '2026-10-22T11:00:00.000Z', to: '2026-10-24T11:00:00.000Z' }),
     ).toBe('Due Oct 22 → Oct 24')
+    // The time alone moved: London is an hour ahead of UTC until October 25.
+    expect(
+      say('due_changed', { from: '2026-10-22T11:00:00.000Z', to: '2026-10-22T17:30:00.000Z' }),
+    ).toBe('Due Oct 22, 12:00 → 18:30')
     expect(say('due_changed', { from: '2026-10-22T11:00:00.000Z', to: null })).toBe(
       'Deadline cleared',
     )

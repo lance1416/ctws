@@ -1,24 +1,25 @@
 import { useQuery } from '@tanstack/react-query'
-import { awaitingQuery } from '../api'
+import { threadTotalsQuery } from '../api'
 
-/** Things' count for communication: how many are awaiting a reply, zero included. */
-export function AwaitingCount() {
-  const awaiting = useQuery(awaitingQuery())
-  if (!awaiting.data) return null
-  return <span data-count>{awaiting.data.length}</span>
+/** Things' count for communication: every thread, zero included. */
+export function ThreadCount() {
+  const totals = useQuery(threadTotalsQuery()).data
+  if (!totals) return null
+  return <span data-count>{totals.all.toLocaleString('en-US')}</span>
 }
 
-/** What a phone's More says beside Communication: "Awaiting 2", or nothing. */
-export function AwaitingMoreCount() {
-  const awaiting = useQuery(awaitingQuery())
-  const n = awaiting.data?.length ?? 0
-  if (n === 0) return null
+/** What a phone's More says beside Communication: "12 awaiting" when any wait, then the total. */
+export function ThreadMoreCount() {
+  const totals = useQuery(threadTotalsQuery()).data
+  if (!totals) return null
   return (
-    <span data-count className="inline-flex items-center gap-2">
-      <span className="inline-flex h-6 items-center rounded-control bg-warn-bg px-2 text-meta font-medium text-warn-t">
-        Awaiting
-      </span>
-      {n}
+    <span className="inline-flex items-center gap-2">
+      {totals.counts.awaiting > 0 && (
+        <span className="inline-flex h-6 items-center rounded-control bg-warn-bg px-2 text-meta font-medium text-warn-t">
+          {totals.counts.awaiting} awaiting
+        </span>
+      )}
+      <ThreadCount />
     </span>
   )
 }

@@ -41,6 +41,55 @@ async function openNote(page: Page, body: string): Promise<string> {
   return note.id
 }
 
+for (const width of [1440, 390])
+  test(`what a mark follows looks as it does with none, at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const kinds = [
+      ['`code`', '.cm-md-code'],
+      ['**bold**', '.cm-md-strong'],
+      ['*slant*', '.cm-md-em'],
+      ['~~gone~~', '.cm-md-del'],
+      ['[words](https://example.com)', '.cm-md-link'],
+    ] as const
+    const after = [' x', '.', ', x', ') x']
+    const lines = kinds.flatMap(([text]) => after.map((mark) => text + mark))
+    await openNote(page, ['start', ...lines].join('\n\n'))
+    await lineOf(page, 'start').click()
+    for (const [i, [text, what]] of kinds.entries()) {
+      // The pieces it is drawn in, as one: no gap between them, and as wide as in one piece.
+      const drawn = await page.locator('[data-markdown-editor] .cm-content').evaluate(
+        (content, [first, count, what]) =>
+          [...content.querySelectorAll('.cm-line')]
+            .filter((l) => l.textContent !== '')
+            .slice(1 + first, 1 + first + count)
+            .map((l) => {
+              const pieces = [...l.querySelectorAll<HTMLElement>(what)].map((el) => ({
+                box: el.getBoundingClientRect(),
+                edges: getComputedStyle(el),
+              }))
+              return {
+                width: pieces.at(-1)!.box.right - pieces[0]!.box.left,
+                gaps: pieces.slice(1).map((p, n) => p.box.left - pieces[n]!.box.right),
+                edges: pieces.reduce(
+                  (n, { edges: e }) =>
+                    n + parseFloat(e.borderLeftWidth) + parseFloat(e.borderRightWidth),
+                  0,
+                ),
+              }
+            }),
+        [i * after.length, after.length, what] as const,
+      )
+      const [whole, ...followed] = drawn
+      for (const [n, one] of followed.entries()) {
+        const name = text + after[n + 1]!
+        expect(Math.abs(one.width - whole!.width), name).toBeLessThan(1)
+        expect(one.edges, name).toBeCloseTo(whole!.edges)
+        for (const gap of one.gaps) expect(Math.abs(gap), name).toBeLessThan(0.5)
+      }
+    }
+  })
+
 test('a heading reads as one off its line, and shows its ## on it', async ({ page }) => {
   await registerFreshUser(page)
   await openNote(page, 'First words.\n\n## Plan\n\nLast words.')
@@ -423,14 +472,17 @@ for (const [where, width] of [
     await expect(lineOf(page, 'start')).toHaveClass(/cm-md-active/)
     const lines = page.locator('[data-markdown-editor] .cm-line')
     await expect(lines).toHaveCount(body.split('\n').length)
-    let at = 0
-    for (const [words, rows] of all) {
-      at += 1 + words.split('\n').length
-      const height = (await lines.nth(at).boundingBox())!.height
-      // A row is 24 high, and a heading's no more than 30.
-      expect(height, words).toBeGreaterThanOrEqual(rows * 24)
-      expect(height, words).toBeLessThanOrEqual(rows * 30)
-    }
+    // Drawn as the note is read, which on a slow computer goes on after the first of it is shown.
+    await expect(async () => {
+      let at = 0
+      for (const [words, rows] of all) {
+        at += 1 + words.split('\n').length
+        const height = (await lines.nth(at).boundingBox())!.height
+        // A row is 24 high, and a heading's no more than 30.
+        expect(height, words).toBeGreaterThanOrEqual(rows * 24)
+        expect(height, words).toBeLessThanOrEqual(rows * 30)
+      }
+    }).toPass({ timeout: 5000 })
   })
 
 test('the arrows stop at the empty line of a quote, both ways', async ({ page }) => {
@@ -1242,7 +1294,7 @@ test('New note after one was made is another note', async ({ page }) => {
   await expect(content).toHaveText('One two')
   await page.getByLabel('New note', { exact: true }).first().click()
   await expect(page).toHaveURL(/new\b/)
-  await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await expect(content).toHaveText(/^(Start writing\..*)?$/)
   await content.click()
   await page.keyboard.type('Three')
   await expect.poll(async () => (await bodies(page.request)).sort()).toEqual(['One two', 'Three'])
@@ -1292,7 +1344,7 @@ test('New note before the first is made opens another, empty', async ({ page }) 
   await save.sent
   await page.getByLabel('New note', { exact: true }).first().click()
   await expect(title).toHaveValue('')
-  await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await expect(content).toHaveText(/^(Start writing\..*)?$/)
   await title.fill('T2')
   await content.click()
   await page.keyboard.type('second')
@@ -1530,7 +1582,7 @@ test('words one account left unsaved are not the next one’s', async ({ page, c
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create an account' }).click()
   await expect(page).toHaveURL(/notes\/new$/)
-  await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await expect(content).toHaveText(/^(Start writing\..*)?$/)
   await content.click()
   await page.keyboard.type('Mine')
   await expect.poll(() => bodies(page.request)).toEqual(['Mine'])
@@ -1552,7 +1604,7 @@ test('an account changed in another tab leaves a fresh editor here', async ({ pa
   })
   expect(res.status()).toBe(201)
   await comeBack(page)
-  await expect(content).toHaveText(/^(Write, or type @ to mention someone)?$/)
+  await expect(content).toHaveText(/^(Start writing\..*)?$/)
   await expect(foot(page)).toHaveText(LOST)
   await content.click()
   await page.keyboard.type('Mine')

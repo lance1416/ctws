@@ -47,11 +47,14 @@ function render(answer: ThreadsResponse) {
   )
 }
 
+const REST = { all: 3000, counts: { awaiting: 0 }, months: [] }
+
 describe("a person's threads", () => {
   it('shows the first page only, with All N for the rest', () => {
     const html = render({
       threads: Array.from({ length: 10 }, (_, i) => row(i + 1)),
       total: 3000,
+      ...REST,
       page: { nextCursor: 'next' } as never,
     })
     expect(html).toContain('Thread 10')
@@ -59,7 +62,12 @@ describe("a person's threads", () => {
   })
 
   it('has no All when the first page is all there is', () => {
-    const html = render({ threads: [row(1)], total: 1, page: { nextCursor: null } as never })
+    const html = render({
+      threads: [row(1)],
+      total: 1,
+      ...REST,
+      page: { nextCursor: null } as never,
+    })
     expect(html).toContain('Thread 1')
     expect(html).not.toContain('All 1')
   })

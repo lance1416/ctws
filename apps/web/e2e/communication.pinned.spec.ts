@@ -5,10 +5,7 @@ import { apiPost, registerFreshUser } from './helpers'
 // that instant.
 test.use({ timezoneId: 'Europe/London' })
 
-const awaitingAside = (page: Page) =>
-  page
-    .getByRole('navigation', { name: 'Communication' })
-    .getByRole('region', { name: 'Awaiting reply' })
+const awaitingAside = (page: Page) => page.getByRole('navigation', { name: 'Communication' })
 
 const send = (page: Page, data: object) =>
   apiPost(page, '/communication', { direction: 'sent', channel: 'email', ...data })
@@ -35,6 +32,11 @@ test('a sent one waits five days by default, and the follow-up day says how near
   const row = page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Onsite dates' })
   await expect(row.first()).toContainText('Priya Nair')
   await expect(row.first()).toContainText('Awaiting reply')
+  await expect(awaitingAside(page)).toContainText('Awaiting')
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Awaiting reply/ })
+    .click()
   await expect(awaitingAside(page)).toContainText('Follow up Oct 27')
 })
 
@@ -65,6 +67,15 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
     awaitingReply: true,
     followUpOn: '2026-10-26',
   })
+  // The workbench has every one that waits, those due first, and counts them as Communication does.
+  await page.goto('/')
+  const waiting = page.getByRole('region', { name: 'Awaiting reply' })
+  await expect(waiting.locator('[data-awaiting]')).toHaveText([
+    /Onsite dates.*6 days/,
+    /Referral form.*5 days/,
+    /Not yet.*2 days/,
+  ])
+  await expect(waiting.locator('[data-count]').first()).toHaveText('3')
   await page.goto('/today')
   const block = page.getByRole('region', { name: 'Follow up', exact: true })
   const onsite = block.locator('[data-follow-up]').filter({ hasText: 'Onsite dates' })
@@ -88,7 +99,7 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
   await expect(reply).toHaveCount(0)
   await expect(block).toContainText('Nothing to chase today')
 
-  await page.goto('/communication')
+  await page.goto('/communication?awaiting=1')
   await expect(awaitingAside(page)).toContainText('Follow up Oct 26')
   await expect(awaitingAside(page)).not.toContainText('Referral form')
 })
@@ -121,7 +132,7 @@ test('a project lists who is waiting for a reply in it', async ({ page }) => {
   await expect(block).not.toContainText('Elsewhere')
 })
 
-test('each organisation in touch is one row, with what is next', async ({ page }) => {
+test('an organisation’s row says what is next', async ({ page }) => {
   await registerFreshUser(page)
   const morrow = await apiPost(page, '/organisations', { name: 'Morrow Legal' })
   const clifford = await apiPost(page, '/organisations', { name: 'Clifford Rowe LLP' })
@@ -138,16 +149,11 @@ test('each organisation in touch is one row, with what is next', async ({ page }
     subject: 'Not taking new clients',
     occurredAt: '2026-10-13T09:00:00.000Z',
   })
-  await page.goto('/communication')
-  const table = page.getByRole('region', { name: 'Organisations in touch' })
-  const row = table.locator('[data-in-touch]').filter({ hasText: 'Morrow Legal' })
-  // However many messages, one row; twelve days since the first unanswered one.
-  await expect(row).toHaveCount(1)
-  await expect(row).toContainText('Enquiry 2')
-  await expect(row).toContainText('No reply, 12 days')
-  await expect(
-    table.locator('[data-in-touch]').filter({ hasText: 'Clifford Rowe LLP' }),
-  ).toContainText('Nothing')
+  await page.goto('/organisations')
+  const rows = page.getByRole('main').locator('[data-organisation]')
+  // Twelve days since the first unanswered one; nothing is said of one that answered.
+  await expect(rows.filter({ hasText: 'Morrow Legal' })).toContainText('No reply, 12 days')
+  await expect(rows.filter({ hasText: 'Clifford Rowe LLP' })).not.toContainText(/No reply|Nothing/)
 })
 
 test('a person’s timeline shows its last three months, the rest a press away', async ({ page }) => {
@@ -169,26 +175,4 @@ test('a person’s timeline shows its last three months, the rest a press away',
   await timeline.getByRole('button', { name: 'Earlier months (2)' }).click()
   await expect(timeline.getByText('Jun 5', { exact: true })).toBeVisible()
   await expect(timeline.getByRole('button', { name: /Earlier months/ })).toHaveCount(0)
-})
-
-test('on a phone what is next with an organisation starts where its name does', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const { id } = await apiPost(page, '/organisations', { name: 'Morrow Legal' })
-  await send(page, {
-    parties: [{ type: 'organisation', id, role: 'to' }],
-    subject: 'Fees',
-    occurredAt: '2026-10-10T09:00:00.000Z',
-    awaitingReply: true,
-    followUpOn: '2026-10-15',
-  })
-  for (const width of [390, 320]) {
-    await page.setViewportSize({ width, height: 800 })
-    await page.goto('/communication')
-    const row = page.locator('[data-in-touch]')
-    const x = async (words: string) =>
-      (await row.getByText(words, { exact: true }).boundingBox())!.x
-    expect(await x('Follow up late'), `at ${width}`).toBeCloseTo(await x('Morrow Legal'), 0)
-  }
 })

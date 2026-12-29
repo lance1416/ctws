@@ -214,6 +214,17 @@ export const toggleLineMark =
     return true
   }
 
+/**
+ * Before a key that goes by the marks around the cursor: reads the text that far. In a long note,
+ * or on a slow computer, it may not be read yet, and Enter in a list would start a plain line.
+ * Leaves the key to the next command.
+ */
+export const readToCursor: StateCommand = ({ state, dispatch }) => {
+  const tree = ensureSyntaxTree(state, state.selection.main.to, 100)
+  if (tree && tree !== syntaxTree(state)) dispatch(state.update({}))
+  return false
+}
+
 /** CodeMirror's own, less its second item, which it first sets apart from the one over it. */
 const outOneLevel = insertNewlineContinueMarkupCommand({ nonTightLists: false })
 

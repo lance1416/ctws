@@ -5,8 +5,8 @@ import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
 import { readyQuery, todayQuery } from '../../api'
 import { offeredReady } from '../../logic/today'
 import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
-import { AllInInspector } from '../../../../shell/inspector'
-import { useTaskParam } from '../../components/tree/useTreeParams'
+import { AllInInspector, OpensBeside } from '../../../../shell/inspector'
+import { openHref } from '../../logic/crumb'
 import { ReadyActions } from './planParts'
 
 /** How many leaves the block offers; the rest are its "All N", beside it. */
@@ -17,7 +17,6 @@ const SHOWN = 5
  * Start. Two lines a row, its own columns: what it is, and where it sits.
  */
 export function ReadyBlock({ today }: { today: string }) {
-  const { setOpenId } = useTaskParam()
   const ready = useQuery(readyQuery(today))
   // What the left column already lists is not offered again here.
   const listed = useQuery(todayQuery(today)).data ?? []
@@ -50,9 +49,10 @@ export function ReadyBlock({ today }: { today: string }) {
               className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control px-1.5 py-1 hover:bg-hover"
             >
               <ToDoIcon size={16} aria-hidden="true" className="justify-self-center text-muted" />
-              <button
-                type="button"
-                onClick={() => setOpenId(t.id)}
+              {/* In the inspector: the page's own pane is for the tasks on Today's lists. */}
+              <OpensBeside
+                thing={{ type: 'task', id: t.id }}
+                to={openHref(t.projectId, t.id)}
                 className="group/title flex min-w-0 flex-col rounded-control py-1 text-left"
               >
                 <span className="truncate text-ui text-ink group-hover/title:underline">
@@ -62,7 +62,7 @@ export function ReadyBlock({ today }: { today: string }) {
                   {project && <ProjectSquare project={project} />}
                   <span className="truncate">{where}</span>
                 </span>
-              </button>
+              </OpensBeside>
               <ReadyActions task={t} day={today} />
             </li>
           )

@@ -33,6 +33,7 @@ import { useUnder } from '../../../platform/ui/useUnder'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { Modal } from '../../../platform/ui/Modal'
+import { MoreOffers } from '../../../platform/ui/MoreOffers'
 import { Segmented } from '../../../platform/ui/Segmented'
 import { initialsOf, useMe } from '../../../shell/auth'
 import { OrganisationMark, useOrganisations } from '../../organisations'
@@ -83,7 +84,7 @@ export function PartyRows({
   onType: (row: PartyRow, words: string) => void
   meAs: MeAs
   onMeAs: (meAs: MeAs) => void
-  /** What is wrong with them, said under the rows. */
+  /** What is wrong with them, said under the row it is about. */
   problem: string | null
   /** The row it is about; the first when it is about them all. */
   problemAt?: PartyRow | null
@@ -122,6 +123,8 @@ export function PartyRows({
     : direction === 'sent'
       ? (['cc', 'bcc'] as const).filter((r) => !shows(r))
       : []
+  const wrong = (role: PartyRole | null, i: number) =>
+    problem !== null && (problemAt ? problemAt === (role ?? 'with') : i === 0)
   const related = parties.filter((p) => isRelated(p, parties))
   // On an email recorded before there were roles.
   const unplaced = email ? parties.filter((p) => p.role === null && !isRelated(p, parties)) : []
@@ -156,7 +159,7 @@ export function PartyRows({
               all={parties}
               typed={typed[role ?? 'with'] ?? ''}
               onType={(words) => onType(role ?? 'with', words)}
-              invalid={problem !== null && (problemAt ? problemAt === (role ?? 'with') : i === 0)}
+              invalid={wrong(role, i)}
               onAdd={add}
               onReplace={replace}
               onRemove={remove}
@@ -187,6 +190,11 @@ export function PartyRows({
                 onUse={(by) => replace(p, by)}
               />
             ))}
+          {wrong(role, i) && (
+            <p role="alert" className={look.alert}>
+              {problem}
+            </p>
+          )}
         </Fragment>
       ))}
       {unplaced.length > 0 && (
@@ -271,11 +279,6 @@ export function PartyRows({
           </ul>
         </div>
       )}
-      {problem && (
-        <p role="alert" className={look.alert}>
-          {problem}
-        </p>
-      )}
     </div>
   )
 }
@@ -357,7 +360,7 @@ function PartyBox({
   const here = all.filter((p) => p.role === role && !(role === null && isRelated(p, all)))
   const words = typed.trim().toLocaleLowerCase()
   type Offer = { party: FormParty; email: string | null; avatar: PersonResponse | null }
-  const offers: Offer[] =
+  const fitting: Offer[] =
     words === ''
       ? []
       : [
@@ -390,9 +393,8 @@ function PartyBox({
               email: null,
               avatar: null,
             })),
-        ]
-          .filter((o) => !here.some((h) => sameParty(h, o.party)))
-          .slice(0, OFFERED)
+        ].filter((o) => !here.some((h) => sameParty(h, o.party)))
+  const offers = fitting.slice(0, OFFERED)
   const asAddress = role !== null && isFullAddress(typed)
   const count = offers.length + (asAddress ? 1 : 0)
   const active = Math.min(at, Math.max(count - 1, 0))
@@ -505,6 +507,7 @@ function PartyBox({
               />
             </li>
           ))}
+          <MoreOffers more={fitting.length - offers.length} />
           {asAddress && (
             <li
               id={`${listId}-${offers.length}`}
@@ -762,11 +765,10 @@ function AddressToPerson({
     },
   })
   const words = typed.trim().toLocaleLowerCase()
-  const found = make
+  const fitting = make
     ? []
-    : people
-        .filter((p) => words !== '' && p.name.toLocaleLowerCase().includes(words))
-        .slice(0, OFFERED)
+    : people.filter((p) => words !== '' && p.name.toLocaleLowerCase().includes(words))
+  const found = fitting.slice(0, OFFERED)
   return (
     <Modal title={make ? 'Make a person' : 'Add to a person'} onClose={onClose} narrow>
       <form
@@ -805,6 +807,7 @@ function AddressToPerson({
                 </button>
               </li>
             ))}
+            <MoreOffers more={fitting.length - found.length} />
           </ul>
         )}
         {save.isError && (
