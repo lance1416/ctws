@@ -16,3 +16,15 @@ export function focusAfter(row: HTMLElement | null, on = 'a[href], button'): () 
     to?.focus()
   }
 }
+
+/**
+ * Puts the focus on the name of the first of these blocks that the page has, else on the page's
+ * own: for an action that empties the list it was asked from.
+ */
+export function focusBlock(...titles: readonly string[]): void {
+  const heads = titles.map((t) => `main section[aria-label="${t}"] h2`)
+  const head = [...heads, 'main h1']
+    .map((h) => document.querySelector<HTMLElement>(h))
+    .find(Boolean)
+  head?.focus()
+}

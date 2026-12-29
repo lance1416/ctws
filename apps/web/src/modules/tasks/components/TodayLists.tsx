@@ -3,6 +3,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useEffect, type ComponentType, type ReactNode } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
+import { focusBlock } from '../../../platform/ui/focusAfter'
 import { FlagIcon, InProgressIcon, PLACE_ICON, ToDoIcon } from '../../../platform/ui/icons'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import type { InspectorList } from '../../../shell/contract'
@@ -62,8 +63,11 @@ function TaskList({
   const failed = read.filter(isUnread)
   const empty = read.every((r) => r.data !== undefined) && tasks.length === 0
   useEffect(() => {
-    if (empty) close()
-  }, [empty, close])
+    if (!empty) return
+    close()
+    // What opened it may have gone with its last row.
+    focusBlock(title, 'Planned for today')
+  }, [empty, close, title])
   const among = tasks.map((t) => ({ type: 'task' as const, id: t.id }))
   return (
     <>

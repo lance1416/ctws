@@ -125,6 +125,25 @@ test('Move all to… on Today is undone at once', async ({ page }) => {
   await expect(overdue).toBeVisible()
 })
 
+for (const width of [1440, 390])
+  test(`Move all to… in the full list leaves the focus on a block’s name, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'P')
+    for (let i = 0; i < 6; i++) await makeTask(page, pid, `late ${i}`, { dueAt: LATE })
+    await makeTask(page, pid, 'planned', { scheduledOn: dayOffset(0) })
+    await page.goto('/today')
+    await page.getByRole('button', { name: /^All 6/ }).click()
+    const list = page.getByRole('complementary', { name: 'Inspector' })
+    await list.getByRole('button', { name: /^Move all to/ }).click()
+    await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
+    await expect(foot(page)).toContainText('6 tasks planned for tomorrow')
+    await expect(list).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: /^Planned for today/ })).toBeFocused()
+  })
+
 test('Move all to… that fails part way goes on from there with Retry', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')

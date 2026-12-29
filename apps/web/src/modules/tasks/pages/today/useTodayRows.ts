@@ -1,7 +1,7 @@
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import { isFinished, REOPEN, type StatusMove } from '../../logic/status'
 import { useState, type KeyboardEvent } from 'react'
-import { focusAfter } from '../../../../platform/ui/focusAfter'
+import { focusAfter, focusBlock } from '../../../../platform/ui/focusAfter'
 import { useKeyTable } from '../../../../platform/keyboard/keyTable'
 import { useRegistry } from '../../../../shell/registry'
 import { useRowPane, useRowRefs } from '../../components/useRowPane'
@@ -119,16 +119,9 @@ export function useTodayRows({
     actions.patch(id, { scheduledOn: to }, next)
   }
   const planAll = (ids: readonly TaskId[], to: string) => {
-    // The name of their block has the focus then, or of the one above once theirs is gone: any
-    // row would look picked, though the action was not on it.
-    const block = rows
-      .filter((r) => r.segment === 'overdue')
-      .map((r) => titles.get(r.id)?.closest('section'))
-      .find(Boolean)
-    const above = block?.previousElementSibling
-    // A tick later, once the lists read again are drawn.
-    const onHead = () =>
-      setTimeout(() => (block?.isConnected ? block : above)?.querySelector('h2')?.focus(), 0)
+    // The name of their block has the focus then: any row would look picked, though the action was
+    // not on it. A tick later, once the lists read again are drawn.
+    const onHead = () => setTimeout(() => focusBlock('Overdue', 'Planned for today'), 0)
     void actions.planAll(ids, to, day, onHead)
   }
   return {
