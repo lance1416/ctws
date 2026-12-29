@@ -3,7 +3,7 @@
  * copying the ones made by hand, and what many of their things are related to, of one kind.
  */
 export { relatedAmong } from './read'
-export { copyRelations, foldRelations, moveLaterLinks, syncMentions } from './store'
+export { copyRelations, foldRelations, moveByHand, moveLaterLinks, syncMentions } from './store'
 
 // For the app.
 export { relationRoutes } from './routes'

@@ -97,7 +97,7 @@ export const personParams = z.object({ id: personId }).strict()
 const month = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/, 'expected a month like 2026-03')
 
 /** One role on the way in. No `to` means the role is current. */
-const personRoleInput = z
+export const personRoleInput = z
   .object({
     organisationId,
     title: jobTitle.nullish(),

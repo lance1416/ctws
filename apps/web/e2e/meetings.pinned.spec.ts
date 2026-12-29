@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { apiPost, registerFreshUser, WEB, fillStart } from './helpers'
+import { PHONE } from './targets'
 
 /**
  * Meetings on the server pinned at Thursday, October 22, 2026, 00:30 UTC (01:30 in London,
@@ -72,10 +73,11 @@ test('a past occurrence opens as itself, not as the next one', async ({ page }) 
     rrule: 'FREQ=WEEKLY;BYDAY=TH',
   })
   await page.goto('/meetings')
-  // Past shows each series' latest occurrence held: last week's.
-  await sidebar(page)
-    .getByRole('region', { name: 'Past' })
-    .getByRole('link', { name: /Standing call/ })
+  // Its one row is at today's, and says how many were before it: they are behind that.
+  await page.getByRole('main').getByRole('link', { name: '2 earlier, Standing call' }).click()
+  await page
+    .getByRole('navigation', { name: 'Standing call series' })
+    .getByRole('link', { name: /Oct 15/ })
     .click()
   await expect(page).toHaveURL(/at=2026-10-15T09(%3A|:)00/)
   // This year's day, so said without its year.
@@ -478,6 +480,75 @@ test('a long series shows its three latest, and the rest in the sidebar by month
   await series.getByRole('link', { name: 'All meetings' }).click()
   await expect(sidebar(page).getByRole('region', { name: 'Coming' })).toBeVisible()
 })
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, PHONE])
+  test(`a series is one row that says what it leaves out, at ${viewport.width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await registerFreshUser(page)
+    // Thursdays: the 1st, 8th and 15th are held, the 22nd is to come.
+    const weekly = await meet(page, {
+      title: 'Weekly sync',
+      startsLocal: '2026-10-01T10:00',
+      rrule: 'FREQ=WEEKLY;BYDAY=TH',
+    })
+    await meet(page, {
+      title: 'Course',
+      startsLocal: '2026-05-04T10:00',
+      rrule: 'FREQ=DAILY;UNTIL=20260506T235959Z',
+    })
+    await meet(page, { title: 'Kick-off', startsLocal: '2026-04-01T10:00' })
+    await note(page, weekly.meetingId, '2026-10-15T10:00', 'Agreed the budget.')
+    await page.goto('/meetings')
+    const main = page.getByRole('main')
+    const row = (name: string) => main.locator('[data-meeting]').filter({ hasText: name })
+    const every = row('Weekly sync').getByText('Every week', { exact: true })
+    await expect(row('Weekly sync')).toContainText('Oct 22')
+    await expect(row('Weekly sync')).toContainText('3 earlier')
+    await expect(row('Course')).toContainText('2 earlier')
+    await expect(row('Course')).not.toContainText('Every')
+    await expect(row('Kick-off')).not.toContainText('earlier')
+    // The icon says it to a screen reader; the words show where there is room.
+    await expect(every.and(page.locator(':visible:not(.sr-only)'))).toHaveCount(
+      viewport.width === 1024 ? 0 : 1,
+    )
+    // Every number counts meetings, so the filter's is never over the total.
+    const filter = main.getByRole('button', { name: /^No notes yet/ })
+    await expect(filter).toHaveText('No notes yet3')
+    if (viewport.width === 1440)
+      await expect(sidebar(page).locator('[data-meeting-row]')).toHaveCount(3)
+
+    await filter.click()
+    await expect(main.locator('[data-meeting]')).toHaveText([/Weekly/, /Course/, /Kick-off/])
+    await expect(main.getByRole('status')).toContainText('3 meetings held without notes')
+    // At the latest date with none, and how many there are.
+    await expect(row('Weekly sync')).toContainText('Oct 8')
+    await expect(row('Weekly sync')).toContainText('2 without notes')
+    await expect(row('Course')).toContainText('3 without notes')
+    await expect(row('Kick-off')).not.toContainText('without')
+    await expect(row('Weekly sync').getByRole('link', { name: /^Write/ })).toHaveAttribute(
+      'href',
+      /at=2026-10-08T10%3A00&write=1$/,
+    )
+    await filter.click()
+
+    if (viewport.width === 390) {
+      // The card is the one way in.
+      await expect(row('Weekly sync').getByRole('link')).toHaveCount(1)
+      return
+    }
+    await row('Weekly sync').getByRole('link', { name: '3 earlier, Weekly sync' }).click()
+    await expect(page).toHaveURL(/at=2026-10-22T10%3A00&list=series#earlier$/)
+    if (viewport.width === 1440)
+      await expect(
+        page.getByRole('navigation', { name: 'Weekly sync series' }).locator('a[href*="at="]'),
+      ).not.toHaveCount(0)
+    else
+      await expect(page.getByRole('region', { name: 'Earlier in this series' })).toBeInViewport({
+        ratio: 1,
+      })
+  })
 
 test('the workbench says a meeting past this week by its date, not a weekday', async ({ page }) => {
   await registerFreshUser(page, '/')

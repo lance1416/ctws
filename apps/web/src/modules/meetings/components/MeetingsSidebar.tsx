@@ -26,8 +26,8 @@ const ROW =
   'mx-1.5 grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2 py-1.5 hover:bg-hover'
 
 /**
- * The Meetings sidebar's list: what is coming, each series at its next, and what was held, each at
- * its latest. What it has not read yet is behind "All N meetings", on the page. On a meeting's page, `?list=series` turns it into that series, every
+ * The Meetings sidebar's list, as the page has it: each meeting once, a series at its next, or at
+ * its last when it is over. What it has not read yet is behind "All N meetings", on the page. On a meeting's page, `?list=series` turns it into that series, every
  * occurrence by month.
  */
 export function MeetingsSidebar() {
@@ -51,10 +51,7 @@ function Everything() {
   const first = meetings.data?.pages[0]
   const rows = meetings.data?.pages.flatMap((p) => p.meetings) ?? []
   const coming: At[] = rows.filter((m) => m.part === 'coming')
-  // One that repeats is here twice: at its next day, and at the last it was held.
-  const past = rows
-    .flatMap((m): At[] => (m.part === 'past' ? [m] : m.lastHeld ? [{ ...m, ...m.lastHeld }] : []))
-    .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
+  const past: At[] = rows.filter((m) => m.part === 'past')
   const comingDay = (m: At) => {
     const day = dayOf(m, zone)
     return day >= today && day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)

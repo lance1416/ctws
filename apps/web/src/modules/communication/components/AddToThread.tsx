@@ -5,6 +5,7 @@ import { useComposing } from '../../../platform/keyboard/composition'
 import { CHANNEL_ICON, KIND_ICON } from '../../../platform/ui/icons'
 import { KEY } from '../../../platform/ui/buttonStyles'
 import { Modal } from '../../../platform/ui/Modal'
+import { moreOffersWords } from '../../../platform/ui/MoreOffers'
 import { choicesQuery } from '../api'
 import { partyName } from './Parties'
 import { titleOf } from '../logic/threads'
@@ -123,6 +124,13 @@ export function AddToThread({
               })}
           </div>
         ))}
+        {choices && choices.more !== 0 && (
+          <p data-more-offers className="px-3.5 pt-1 pb-2.5 text-meta text-muted">
+            {choices.more === null
+              ? 'There are more threads. Type to find one.'
+              : moreOffersWords(choices.more)}
+          </p>
+        )}
         {choices && flat.length === 0 && (
           <p className="px-3.5 py-4 text-ui text-muted">
             No other thread{typed.trim() ? ' matches' : ''}.

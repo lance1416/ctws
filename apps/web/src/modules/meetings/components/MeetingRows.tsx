@@ -8,7 +8,8 @@ import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { dayOf } from '../logic/dayOf'
-import { occurrenceTo } from './EarlierInSeries'
+import { everyWords } from '../api'
+import { earlierTo, occurrenceTo } from './EarlierInSeries'
 
 /** The project is the first to go where the table is narrow, then who is in it. */
 const WIDE = '@max-[840px]/table:hidden'
@@ -55,15 +56,27 @@ type RowProps = { meeting: MeetingListRow; day: string; time: string; toWrite: b
 
 const withWords = (m: MeetingListRow) => m.attendees.map((a) => a.name).join(', ')
 
-function Repeats({ meeting }: { meeting: MeetingListRow }) {
-  if (meeting.rrule === null) return null
+/** That it repeats; one that is over no longer does. */
+function Repeats({ meeting: m }: { meeting: MeetingListRow }) {
+  if (m.rrule === null) return null
+  const words = m.part === 'coming' ? everyWords(m.rrule) : 'Repeated'
   return (
-    <span title="Repeats" className="shrink-0 text-muted">
+    <span title={words} className="shrink-0 text-muted">
       <RepeatIcon size={12} aria-hidden="true" />
-      <span className="sr-only">Repeats</span>
+      <span className="sr-only">{words}</span>
     </span>
   )
 }
+
+/** What its one row leaves out of a series: the dates with no notes, or those held before it. */
+const leftOut = (m: MeetingListRow, toWrite: boolean): string | null =>
+  toWrite
+    ? m.unwritten > 1
+      ? `${m.unwritten} without notes`
+      : null
+    : m.earlier > 0
+      ? `${m.earlier} earlier`
+      : null
 
 /** Straight into the occurrence's notes, the cursor in them. */
 function Write({ meeting: m, day }: { meeting: MeetingListRow; day: string }) {
@@ -80,6 +93,7 @@ function Write({ meeting: m, day }: { meeting: MeetingListRow; day: string }) {
 }
 
 function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
+  const rest = leftOut(m, toWrite)
   const project = useEveryProject().data?.find((p) => p.id === m.projectId)
   return (
     <li
@@ -99,6 +113,24 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
           {m.title}
         </Link>
         <Repeats meeting={m} />
+        {m.rrule !== null && m.part === 'coming' && (
+          // Said by the icon where there is less room.
+          <span
+            aria-hidden="true"
+            className="shrink-0 text-meta whitespace-nowrap text-muted max-xl:hidden @max-[840px]/table:hidden"
+          >
+            {everyWords(m.rrule)}
+          </span>
+        )}
+        {rest && (
+          <Link
+            to={earlierTo(m)}
+            aria-label={`${rest}, ${m.title}`}
+            className="relative inline-flex h-6 shrink-0 items-center rounded-control text-meta whitespace-nowrap text-task-t hover:underline focus-visible:underline"
+          >
+            {rest}
+          </Link>
+        )}
         {toWrite && (
           <span className="ml-auto flex">
             <Write meeting={m} day={day} />
@@ -123,8 +155,11 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
   )
 }
 
-/** A phone's card: the meeting and its day, then who is in it and the time. */
+/** A phone's card: the meeting and its day, then of a series what is not shown, then who is in it. */
 function MeetingCard({ meeting: m, day, time, toWrite }: RowProps) {
+  const rest = leftOut(m, toWrite)
+  const every = !toWrite && m.rrule !== null && m.part === 'coming' ? everyWords(m.rrule) : null
+  const people = <OneLine className="min-w-0 flex-1 text-meta text-muted">{withWords(m)}</OneLine>
   return (
     <li
       data-meeting={m.meetingId}
@@ -146,9 +181,21 @@ function MeetingCard({ meeting: m, day, time, toWrite }: RowProps) {
           </span>
         </span>
         <span className="flex items-baseline gap-2">
-          <OneLine className="min-w-0 flex-1 text-meta text-muted">{withWords(m)}</OneLine>
+          {every || rest ? (
+            <span className="flex min-w-0 flex-1 gap-2 text-meta whitespace-nowrap text-muted">
+              {every && (
+                <span aria-hidden="true" className="truncate">
+                  {every}
+                </span>
+              )}
+              {rest && <span className="shrink-0">{rest}</span>}
+            </span>
+          ) : (
+            people
+          )}
           <span className={`${MONO} text-muted`}>{time}</span>
         </span>
+        {(every || rest) && m.attendees.length > 0 && <span className="flex">{people}</span>}
       </span>
       {toWrite && <Write meeting={m} day={day} />}
     </li>

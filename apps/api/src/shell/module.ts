@@ -3,6 +3,7 @@ import type { SQL } from 'drizzle-orm'
 import type { Queryable, Tx } from '../platform/db/client'
 import type { Actor } from '../platform/db/scope'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import type { ConnectionSource } from './connections'
 import type { TimelineSource } from './events'
 import type { Linkable } from './links/linkable'
 import type { LinkRegistry } from './links/registry'
@@ -63,6 +64,8 @@ export type ApiModule = {
   /** Given the registry, so a module names another module's things without importing it. */
   routes: FastifyPluginAsyncZod<{ registry: LinkRegistry }>
   linkable: Linkable
+  /** What its things are connected by, and the facts a connection of its kind shows. */
+  connections: ConnectionSource
   projectColumns?: ProjectColumns
   /**
    * The kinds of timeline entry this module keeps about other things; given the registry, so an
