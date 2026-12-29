@@ -175,6 +175,13 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
 
   const openNew = (creator: Creator, how: NewHow = { opens: false }) => {
     rememberKind(creator.kind)
+    // Written about the thing it was asked for from; on a project's page, about the project.
+    const about = how.about ?? (subject?.type === 'project' ? subject : null)
+    const written = about && creator.on?.(about)
+    if (written)
+      return navigate(written, {
+        state: { on: about.title, ...(how.name ? { name: how.name } : {}) },
+      })
     if (creator.Dialog) setCreating({ creator, ...how })
     else if (how.name && creator.startWith) creator.startWith(how.name)
     else if (creator.open?.(how.about ?? subject)) return

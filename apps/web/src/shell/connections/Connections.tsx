@@ -1,12 +1,11 @@
 import type { ConnectionsResponse, ObjectType } from '@ctws/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { boxed } from '../../platform/ui/formStyles'
-import { ForwardIcon, KIND_ICON, LinkIcon } from '../../platform/ui/icons'
+import { ForwardIcon, LinkIcon } from '../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { Subject } from '../layout/subject'
 import { moreOf, MoreRows, useAddress } from '../lists'
@@ -28,16 +27,12 @@ const ALL = 'connections'
 export function Connections({ of }: { of: Subject }) {
   const all = useQuery(connectionsQuery({ type: of.type, id: of.id }))
   const connect = useConnect()
-  const newNote = useRegistry()
-    .creates.find((c) => c.kind === 'note')
-    ?.on?.(of)
   const today = useAccountToday()
   const timeZone = useTimeZone()
   const [params, change] = useAddress()
   const whole = params.get(ALL)
   const clock = { today, timeZone }
   const total = all.data?.total
-  const NoteIcon = KIND_ICON.note
   return (
     <section
       aria-label="Connections"
@@ -53,16 +48,6 @@ export function Connections({ of }: { of: Subject }) {
           </span>
         )}
         <span aria-hidden="true" className="flex-1" />
-        {newNote && (
-          <Link
-            to={newNote}
-            state={{ on: of.title }}
-            className={`${BUTTON.small} max-lg:border-0 max-lg:text-prose`}
-          >
-            <NoteIcon size={16} aria-hidden="true" />
-            New note
-          </Link>
-        )}
         <button
           type="button"
           onClick={() => connect(of)}

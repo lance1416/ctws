@@ -4,7 +4,7 @@ import { thingPage, topPage } from '../../shell/layout'
 import { NoteNarrow } from './components/NoteNarrow'
 import { KIND_ICON } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
-import { dayNotesQuery, noteKeys, quickNote } from './api'
+import { dayNotesQuery, noteKeys } from './api'
 import { NotesCount, NotesSidebar } from './components/NotesSidebar'
 import { newNoteOn } from './logic/hung'
 import { NOTES_ID } from './logic/id'
@@ -45,7 +45,6 @@ export const notesModule: WorkspaceModule = {
       // From a note, the new one goes where that one is: the page reads its folder.
       to: (about) => `/${NOTES_ID}/new${about?.type === 'note' ? `?from=${about.id}` : ''}`,
       on: newNoteOn,
-      quick: quickNote,
     },
   ],
   chords: [{ id: 'notes', key: 'n', label: 'Notes', resolve: () => `/${NOTES_ID}`, order: 55 }],

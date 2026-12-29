@@ -548,10 +548,10 @@ export type Creator = {
    * in the history entry `to` is opened with. */
   startWith?: (name: string) => void
   /**
-   * Where one is written about a thing from that thing's page, null where it is not; its name is
-   * `on` in the history entry.
+   * Where one is written about a thing, from that thing's page, whose name is `on` in the history
+   * entry.
    */
-  on?: (thing: { type: ObjectType; id: string }) => string | null
+  on?: (thing: { type: ObjectType; id: string }) => string
   /** Makes one with no more than its name, where that is enough, for a thing to be connected to. */
   quick?: (name: string, make: MakeOnce) => Promise<{ id: string; title: string }>
 }
