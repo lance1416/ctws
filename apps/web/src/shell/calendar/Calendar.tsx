@@ -268,7 +268,7 @@ function DeskCalendar() {
         </div>
         {resident && panel && (
           <aside
-            aria-label={longDay(chosen)}
+            aria-label={longDay(chosen, today)}
             className="min-w-0 self-start overflow-hidden rounded-container border border-line bg-panel"
           >
             {panel}
@@ -277,7 +277,7 @@ function DeskCalendar() {
       </div>
 
       {!resident && panel && (
-        <DetailPane label={longDay(chosen)} onClose={closeDay}>
+        <DetailPane label={longDay(chosen, today)} onClose={closeDay}>
           {panel}
         </DetailPane>
       )}
