@@ -24,7 +24,7 @@ import {
   type NoteHost,
   type Written,
 } from '../../platform/notes/noteDrafts'
-import { canRetry, saveFailedText } from '../../platform/notes/SaveFailed'
+import { canRetry, saveFailedAway } from '../../platform/notes/SaveFailed'
 import { useUndo } from '../../platform/ui/undo'
 import { meKey } from '../auth/useMe'
 
@@ -89,7 +89,7 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
   const standing = useSyncExternalStore(drafts.subscribe, () => drafts.standing())
   const why = useSyncExternalStore(
     drafts.subscribe,
-    () => standing && saveFailedText(standing.state),
+    () => standing && saveFailedAway(standing.state),
   )
   // Words that would go with the page: the browser asks first.
   const unsaved = useSyncExternalStore(drafts.subscribe, () => drafts.hasUnsaved())

@@ -1,4 +1,5 @@
-import { ApiError } from '../http/api'
+import { ApiError, isOtherAccount, OutdatedPageError } from '../http/api'
+import { isOffline, NoAnswerError } from '../http/online'
 import { refusalText } from '../http/retry'
 import { type DraftState, overBy, TooLongError } from './noteDrafts'
 import { BUTTON } from '../ui/buttonStyles'
@@ -31,6 +32,21 @@ export function SaveFailed({ state, onRetry }: { state: DraftState; onRetry: () 
 export const canRetry = ({ id, error }: DraftState): boolean =>
   !(error instanceof TooLongError) &&
   !(id !== null && error instanceof ApiError && error.status === 404)
+
+/**
+ * The same, said away from the note: which note it is, for its reason is on its own page. What no
+ * other try could change, and what is not about the note alone, still says why.
+ */
+export function saveFailedAway(state: DraftState): string | null {
+  const { error, text } = state
+  const itself =
+    canRetry(state) &&
+    !(error instanceof OutdatedPageError) &&
+    !(error instanceof NoAnswerError && isOffline()) &&
+    !isOtherAccount(error)
+  if (!error || !itself) return saveFailedText(state)
+  return `Couldn’t save ${text.title.trim() || 'your note'}`
+}
 
 /**
  * Why a note was not saved: by how much it is too long, the server's own refusal, or offline, else

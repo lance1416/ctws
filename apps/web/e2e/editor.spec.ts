@@ -1412,6 +1412,34 @@ test('a note that cannot be saved says so in the app’s words', async ({ page, 
   await context.setOffline(false)
 })
 
+for (const [title, name] of [
+  ['Prep', 'Prep'],
+  [null, 'your note'],
+] as const)
+  test(`left unsaved, ${title ? 'a note' : 'one with no title'} is named at the foot, and says why on its page`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const { id } = await apiPost<{ id: string }>(page, '/notes', { title, body: 'One' })
+    await page.route(/\/api\/v1\/notes\/[^/]+$/, (route) =>
+      route.request().method() === 'PATCH'
+        ? route.fulfill({ status: 422, body: '' })
+        : route.fallback(),
+    )
+    await page.goto(`/notes/${id}`)
+    await page.locator('[data-markdown-editor] .cm-content').click()
+    await page.keyboard.press('ControlOrMeta+End')
+    await page.keyboard.type(' two')
+    await expect(page.getByRole('main').getByRole('alert')).toHaveText('The server refused that.')
+    await page.getByRole('link', { name: 'Today', exact: true }).first().click()
+    await expect(foot(page)).toContainText(`Couldn’t save ${name}`)
+    await expect(foot(page)).not.toContainText('refused')
+    await page.unroute(/\/api\/v1\/notes\/[^/]+$/)
+    await foot(page).getByRole('button', { name: 'Retry' }).click()
+    await expect(foot(page)).toHaveCount(0)
+    await expect.poll(() => bodies(page.request)).toEqual(['One two'])
+  })
+
 test('words written offline are saved when the connection is back', async ({ page, context }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
