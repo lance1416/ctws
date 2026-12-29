@@ -6,6 +6,7 @@ import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
+import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { dayColumn } from '../../../platform/ui/columns'
@@ -32,7 +33,7 @@ export function NextMeetings() {
   const zone = useTimeZone()
   const now = useNow()
   const meetings = useQuery(meetingsQuery({ from: today, to: addDays(today, AHEAD_DAYS) }))
-  const [later, fits] = useRowsThatFit(ROW_PX, MOST)
+  const [later, fits] = useRowsThatFit(ROW_PX, MOST, 0, true)
   const coming = (meetings.data ?? []).filter((m) => new Date(m.endsAt) > now)
   const [next, ...after] = coming
   const when = (m: MeetingOccurrence) => {
@@ -58,7 +59,8 @@ export function NextMeetings() {
     <Block
       kind="meeting"
       title="Next meetings"
-      empty={meetings.isSuccess && !next ? 'No meetings in the next 7 days.' : null}
+      empty={meetings.isSuccess && !next ? 'No meetings in the next 14 days.' : null}
+      actions={after.length > fits && <AllOfThem to="/meetings" count={coming.length} />}
       keepsSize
     >
       {meetings.isError ? (

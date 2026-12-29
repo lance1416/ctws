@@ -50,11 +50,11 @@ export function Launcher({ tall }: { tall: boolean }) {
   return (
     <Block
       badge={badge}
-      title="Launcher"
+      title="Pinned links"
       count={<span className="text-muted">Pinned on active projects</span>}
     >
       {pinned.isError ? (
-        <BlockFailed what="launcher" onRetry={() => void pinned.refetch()} />
+        <BlockFailed what="pinned links" onRetry={() => void pinned.refetch()} />
       ) : !pinned.isSuccess ? (
         // How many cards, and so their shape, waits on the pins: one bar till they come.
         <div className="p-3">
