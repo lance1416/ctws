@@ -6,9 +6,20 @@ import { NewContext } from '../creates'
 import { useRegistry } from '../registry'
 import { KIND_WORDS } from '../search/view'
 
+/** What goes in an area, for one that has nothing yet. */
+const HOLDS: Partial<Record<Kind, string>> = {
+  person: 'Family, friends, colleagues: anyone you want to remember things about.',
+  organisation: 'Companies, schools, clinics: any place you deal with.',
+  meeting: 'Dates with people, with notes for each.',
+  communication: 'Emails, calls and messages you want to keep track of.',
+  reading: 'Books and pages you want to read.',
+  note: 'Text of your own, on its own or about something.',
+  project: 'Work with an end: a move, a job hunt, a race.',
+}
+
 /**
- * A module with nothing in it: the kind's badge, one line, and the button that fills it. No
- * illustration, no tips.
+ * A module with nothing in it: the kind's badge, what goes here, and the button that fills it. No
+ * search, filters or column heads over nothing.
  */
 export function ModuleEmpty({
   kind,
@@ -35,7 +46,12 @@ export function ModuleEmpty({
       <span className={`inline-grid size-10 place-items-center rounded-control ${KIND_TINT[kind]}`}>
         <Icon size={20} aria-hidden="true" className={KIND_TEXT[kind]} />
       </span>
-      <h2 className="text-subject text-ink">No {KIND_WORDS[kind].many.toLocaleLowerCase()} yet</h2>
+      <div className="flex max-w-md flex-col gap-1">
+        <h2 className="text-subject text-ink">
+          No {KIND_WORDS[kind].many.toLocaleLowerCase()} yet
+        </h2>
+        {HOLDS[kind] && <p className="text-ui text-muted">{HOLDS[kind]}</p>}
+      </div>
       <div className="flex items-center gap-2">
         {creator && (
           <button

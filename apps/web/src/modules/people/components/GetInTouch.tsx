@@ -24,6 +24,7 @@ import {
   useInspectorGo,
 } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
+import { useSaysEmpty } from '../../../shell/rows'
 import { getInTouchQuery, type GetInTouch } from '../api'
 import { useLater } from '../hooks/useLater'
 import { PEOPLE_ID } from '../logic/id'
@@ -55,6 +56,8 @@ type RowOf = { person: GetInTouch; today: string }
 export function GetInTouchToday({ today }: { today: string }) {
   const due = useQuery(getInTouchQuery(today))
   const rows = due.data ?? []
+  const none = due.isSuccess && rows.length === 0
+  useSaysEmpty(none)
   if (due.isError)
     return (
       <Block badge={BADGE} title={TITLE}>
@@ -67,13 +70,9 @@ export function GetInTouchToday({ today }: { today: string }) {
         <SkeletonRows rows={2} />
       </Block>
     )
+  if (none) return null
   return (
-    <Block
-      badge={BADGE}
-      title={TITLE}
-      count={rows.length}
-      empty={rows.length === 0 ? 'Nobody to get in touch with today' : null}
-    >
+    <Block badge={BADGE} title={TITLE} count={rows.length}>
       <ul aria-label={TITLE} className="flex flex-col">
         {rows.slice(0, SHOWN).map((r) => (
           <DeskRow key={r.personId} person={r} today={today} />

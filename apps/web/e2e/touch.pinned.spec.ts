@@ -54,7 +54,7 @@ test('Today says who to get in touch with, the longest due first, five and then 
   page,
 }) => {
   await registerFreshUser(page)
-  await expect(block(page)).toContainText('Nobody to get in touch with today')
+  await expect(page.locator('[data-nothing-today]')).toContainText('Get in touch')
   await seven(page)
   await page.reload()
 
@@ -66,10 +66,6 @@ test('Today says who to get in touch with, the longest due first, five and then 
     /Nina Roth\s*Last in touch Sep 10\s*Every month\s*Due Oct 10/,
     /Grace Wood\s*Last in touch Oct 6\s*Every 2 weeks\s*Due Oct 20/,
   ])
-  // After Reminders in the column.
-  const top = async (name: string) =>
-    (await page.getByRole('region', { name, exact: true }).boundingBox())!.y
-  expect(await top('Get in touch')).toBeGreaterThan(await top('Reminders'))
 
   await block(page).getByRole('button', { name: 'All 7' }).click()
   const all = page.getByRole('complementary').getByRole('list', { name: 'Get in touch' })
@@ -463,7 +459,7 @@ for (const [how, inProgress, planned, height] of [
     if (how !== 'short') expect(await scrolled()).not.toBe(at)
   })
 
-test('a day picked in Later puts the focus on the next row, and at the end on the head', async ({
+test('a day picked in Later puts the focus on the next row, and at the end on the line', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -484,7 +480,7 @@ test('a day picked in Later puts the focus on the next row, and at the end on th
   await put('Ben Evans')
   await expect(row(page, 'Tom Okafor').getByRole('link')).toBeFocused()
   await put('Tom Okafor')
-  await expect(block(page).getByRole('heading', { name: 'Get in touch' })).toBeFocused()
+  await expect(page.locator('[data-nothing-today]')).toBeFocused()
 })
 
 test('Later near the foot of a low window opens at the left, clear of the row', async ({

@@ -11,6 +11,7 @@ import {
   serverTask,
   taskPatched,
   renameTask,
+  WEB,
 } from './helpers'
 import { addDaysYmd, dayOffset, dueAgo, nextMondayYmd } from './days'
 
@@ -37,7 +38,11 @@ test('a new account sees its day with nothing planned, not an error', async ({ p
   // The left column's blocks stand in a fixed order and are not drawn empty.
   await expect(block(page, 'In progress')).toHaveCount(0)
   await expect(block(page, 'Overdue')).toHaveCount(0)
-  await expect(block(page, 'Birthdays')).toContainText('None to be told about today')
+  // On the right, one line has the names of all that have nothing.
+  await expect(page.locator('[data-nothing-today]')).toHaveText(
+    'Nothing today in Follow up, Reminders, Get in touch, Ready to start, This week or Birthdays.',
+  )
+  await expect(page.locator('[data-today-side]')).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
@@ -66,7 +71,7 @@ test('each task is in one block, and the blocks stand in the board’s order', a
   // In progress and late both: late wins, and it is shown once.
   await makeTask(page, pid, '丁又逾期又在做', { status: 'in_progress', dueAt: dueAgo(2) })
   await page.reload()
-  await expect(block(page, 'Birthdays')).toBeVisible()
+  await expect(block(page, 'This week')).toBeVisible()
   await expect(page.locator('[data-today-row]')).toHaveCount(4)
 
   expect(
@@ -78,14 +83,12 @@ test('each task is in one block, and the blocks stand in the board’s order', a
     'In progress',
     'Planned for today',
     'Overdue',
-    // The right column in order of what to answer first.
-    'Follow up',
-    'Reminders',
-    'Get in touch',
-    'Ready to start',
+    // On the right, only what holds something.
     'This week',
-    'Birthdays',
   ])
+  await expect(page.locator('[data-nothing-today]')).toHaveText(
+    'Nothing today in Follow up, Reminders, Get in touch, Ready to start or Birthdays.',
+  )
   for (const [title, name] of [
     ['甲在做', 'In progress'],
     ['乙今天', 'Planned for today'],
@@ -293,6 +296,13 @@ test('the page takes its width in columns: half for the tasks, the rest beside t
   page,
 }) => {
   await registerFreshUser(page)
+  // Three blocks for the side: Reminders, Ready to start and This week.
+  const task = await makeTask(page, await makeProject(page, '改版'), '量一下尺寸')
+  await page.request.put(`/api/v1/reminders/task/${task}`, {
+    headers: WEB,
+    data: { onDay: dayInZone(await accountZone(page)) },
+  })
+  await page.reload()
   const grid = page.locator('[data-today-columns]')
   const share = async () => {
     const [tasks, all] = await Promise.all([
@@ -432,7 +442,7 @@ test('a failed read is said in its block, and the rest of the page keeps working
   await page.route('**/api/v1/tasks?view=today', (r) => r.fulfill({ status: 500, body: '{}' }))
   await page.reload()
   await expect(page.getByText('Couldn’t load the tasks for today.')).toBeVisible()
-  await expect(block(page, 'Birthdays')).toBeVisible()
+  await expect(page.locator('[data-nothing-today]')).toBeVisible()
 })
 
 test('an open Today asks the server again when the day turns', async ({ page }) => {

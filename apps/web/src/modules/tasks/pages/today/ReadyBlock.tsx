@@ -6,6 +6,7 @@ import { readyQuery, todayQuery } from '../../api'
 import { offeredReady } from '../../logic/today'
 import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
 import { AllInInspector, OpensBeside } from '../../../../shell/inspector'
+import { useSaysEmpty } from '../../../../shell/rows'
 import { openHref } from '../../logic/crumb'
 import { ReadyActions } from './planParts'
 
@@ -23,6 +24,8 @@ export function ReadyBlock({ today }: { today: string }) {
   const projects = useEveryProject()
   const offered = offeredReady(ready.data ?? [], listed)
   const rows = offered.slice(0, SHOWN)
+  const none = ready.isSuccess && rows.length === 0
+  useSaysEmpty(none)
   const badge = { icon: ToDoIcon, tint: 'bg-task-bg text-task' }
   if (ready.isError)
     return (
@@ -30,13 +33,9 @@ export function ReadyBlock({ today }: { today: string }) {
         <BlockFailed what="tasks ready to start" onRetry={() => void ready.refetch()} />
       </Block>
     )
+  if (none) return null
   return (
-    <Block
-      badge={badge}
-      title="Ready to start"
-      count={offered.length}
-      empty={ready.isSuccess && rows.length === 0 ? 'Nothing waiting' : null}
-    >
+    <Block badge={badge} title="Ready to start" count={offered.length}>
       <ul className="p-1.5">
         {rows.map((t) => {
           const project = projects.data?.find((p) => p.id === t.projectId)

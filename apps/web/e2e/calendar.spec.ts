@@ -156,7 +156,7 @@ test('Today asks for the reminders of the new day past midnight', async ({ page 
     if (r.url().includes('/reminders?view=due')) asked++
   })
   await page.goto('/today')
-  await expect(page.getByText('Nothing to be reminded of')).toBeVisible()
+  await expect(page.locator('[data-nothing-today]').getByText('Reminders')).toBeVisible()
   const before = asked
   await page.clock.runFor(5_000)
   await expect.poll(() => asked).toBeGreaterThan(before)

@@ -351,7 +351,10 @@ export type ShownEntry = SaidEntry & {
 /** One block in Today's right column, given the account's today. */
 export type TodayBlock = {
   id: string
+  /** Its name, for the line that says which have nothing. */
+  title: string
   order: number
+  /** Draws nothing when it has nothing, and says so with `useSaysEmpty`. */
   Block: ComponentType<{ today: string }>
   /** What it is on a phone's Today, after Overdue; without one it is not on a phone. */
   Phone?: ComponentType<{ today: string }>

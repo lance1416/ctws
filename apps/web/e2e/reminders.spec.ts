@@ -66,7 +66,7 @@ test('R on an inspected task opens the dialog; the task is reminded of and keeps
 
   // Not due yet, so not in Today; on its day in the calendar.
   await page.goto('/today')
-  await expect(reminders(page)).toContainText('Nothing to be reminded of')
+  await expect(page.locator('[data-nothing-today]')).toContainText('Reminders')
   await page.goto(`/calendar?day=${dayOffset(1)}`)
   await expect(
     page
