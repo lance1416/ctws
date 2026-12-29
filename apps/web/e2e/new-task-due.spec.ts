@@ -41,7 +41,6 @@ for (const width of [1440, 390, 320])
     const [dayBox, timeBox] = [(await day.boundingBox())!, (await time.boundingBox())!]
     expect(Math.abs(dayBox.y - timeBox.y)).toBeLessThan(8)
     expect(timeBox.x + timeBox.width).toBeLessThanOrEqual(width)
-    await page.screenshot({ path: `test-results/new-task-due-${width}.png` })
 
     const written = page.waitForRequest(
       (r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/tasks',

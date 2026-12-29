@@ -613,7 +613,6 @@ test('a task typed in a project’s own box is made once when its answer was los
 test('a message kept by the page before v0.34.7 is taken up', async ({ page }) => {
   await registerFreshUser(page)
   await page.goto('/communication')
-  await logAMessage(page)
   await page.evaluate(() => {
     const opened = {
       meAs: 'to',

@@ -322,7 +322,7 @@ test('a line that is too long says so, and offers no second try that cannot work
   await box.fill('x'.repeat(501))
   await box.press('Enter')
   const said = page.getByRole('dialog', { name: 'Capture' }).getByRole('alert')
-  await expect(said).toContainText('Too long: 500 characters at most.')
+  await expect(said).toContainText('Too long: the title can have 500 characters at most.')
   await expect(said.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   await expect(box).toHaveValue('x'.repeat(501))
 })

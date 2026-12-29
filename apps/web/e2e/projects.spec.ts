@@ -228,6 +228,7 @@ test('a new project takes its initials from its name and a colour nobody has, bo
   await name.press('Control+Enter')
   const sent = await posted
   expect(sent.request().postDataJSON()).toEqual({
+    id: expect.any(String),
     name: 'Find a lawyer now',
     color: 'teal',
     initials: 'LW',
