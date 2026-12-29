@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { inlineEditProps } from '../../../platform/ui/useInlineEdit'
 
@@ -31,6 +31,10 @@ export function RowNameField({
   const [name, setName] = useState(initial)
   // The name last sent: Enter, then the blur that follows it, send it once.
   const sent = useRef<string | null>(null)
+  // Not kept, it may be sent again as it is: what was in its way can pass.
+  useEffect(() => {
+    if (error) sent.current = null
+  }, [error])
   // Backed out of: the blur of a field going away keeps nothing.
   const closed = useRef(false)
   const cancel = () => {

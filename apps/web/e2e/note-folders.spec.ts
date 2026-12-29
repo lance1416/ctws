@@ -514,3 +514,47 @@ test('each item of a folder’s menu does what it says', async ({ page }) => {
   await pick('Delete…')
   await expect(rows.folder).toHaveCount(0)
 })
+
+test('a name not kept is sent again as it is, once what was in its way has passed', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await page.goto('/notes')
+  const folders = '**/api/v1/notes/folders'
+  await page.route(folders, (r) =>
+    r.request().method() === 'POST' ? r.fulfill({ status: 500, body: '' }) : r.continue(),
+  )
+  await section(page, 'Folders').getByRole('button', { name: 'New folder' }).click()
+  const box = page.getByRole('textbox', { name: 'New folder' })
+  await box.fill('Prep')
+  await box.press('Enter')
+  await expect(sidebar(page).getByRole('alert')).toBeVisible()
+  await page.unroute(folders)
+  await box.press('Enter')
+  await expect(sidebar(page).getByRole('button', { name: 'Prep', exact: true })).toBeVisible()
+})
+
+test('a folder made for a note that did not get into it is not made a second time', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const note = await apiPost<{ id: string }>(page, '/notes', { title: 'Shape Up', body: 'x' })
+  await page.goto(`/notes/${note.id}`)
+  const patch = `**/api/v1/notes/${note.id}`
+  await page.route(patch, (r) =>
+    r.request().method() === 'PATCH' ? r.fulfill({ status: 500, body: '' }) : r.continue(),
+  )
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'New folder…' }).click()
+  const box = page.getByRole('textbox', { name: 'New folder' })
+  await box.fill('Prep')
+  await box.press('Enter')
+  await expect(box).toHaveAttribute('aria-invalid', 'true')
+  await page.unroute(patch)
+  await box.press('Enter')
+  await expect.poll(async () => (await serverNote(page, note.id)).folderId).not.toBeNull()
+  const { folders } = (await (await page.request.get('/api/v1/notes/folders')).json()) as {
+    folders: { name: string }[]
+  }
+  expect(folders.map((f) => f.name)).toEqual(['Prep'])
+})
