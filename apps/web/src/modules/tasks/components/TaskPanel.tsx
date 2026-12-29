@@ -99,7 +99,7 @@ export function TaskPanel({
   // A deadline whose day has gone says how late, in the row's words; a finished task is never
   // late, as on its row. Within the week, or missed, it wears the row's chip.
   const late = lateNote(task, timeZone, now)
-  const due = treeDue({ dueAt: task.dueAt, status: task.status, waiting: false }, today, timeZone)
+  const due = treeDue({ dueAt: task.dueAt, status: task.status }, today, timeZone)
   const dueReading = (() => {
     if (!task.dueAt) return null
     const exact = instantPhrase(task.dueAt, today, timeZone)

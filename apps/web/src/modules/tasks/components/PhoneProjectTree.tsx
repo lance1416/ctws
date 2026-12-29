@@ -24,7 +24,7 @@ import { ProgressSquare } from './ProgressSquare'
 import { RULE } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
 import { useLinkedTaskInSheet } from './tree/useTreeParams'
-import { foldedWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
+import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 
 /** Each level in, as far as the fourth; deeper rows say so with "…" before the name. */
 const LEVEL_PX = 16
@@ -104,7 +104,7 @@ export function PhoneProjectTree({
               aria-hidden="true"
               className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
             />
-            {open ? 'Hide done' : foldedWords(shown.closed.get(group)!)}
+            {(open ? hideWords : foldedWords)(shown.closed.get(group)!)}
           </button>
         </li>
       )
@@ -202,7 +202,7 @@ export function PhoneTaskRow({
   onOpen: () => void
   more?: ReactNode
 }) {
-  const due = treeDue({ dueAt: t.dueAt, status: t.status, waiting: false }, today, useTimeZone())
+  const due = treeDue({ dueAt: t.dueAt, status: t.status }, today, useTimeZone())
   const done = isFinished(t.status)
   const planned = !counts && !done ? t.scheduledOn : null
   return (

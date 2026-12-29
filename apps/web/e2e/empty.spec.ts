@@ -14,6 +14,8 @@ test('an empty project is its column names and New task, one way to add', async 
   await expect(page.getByText('No tasks in this project yet')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add the first task' })).toHaveCount(0)
   await page.getByRole('textbox', { name: 'New task' }).click()
+  // Pressed, it says that it is for typing in.
+  await expect(page.locator('[data-new-root] [data-field]')).toHaveCSS('outline-style', 'solid')
 
   // The live list, not a reload.
   const created = page.waitForResponse(

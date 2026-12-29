@@ -232,7 +232,7 @@ function PersonRows({
     <Row
       key={p.id}
       person={p}
-      to={`/people/${p.id}${narrowing ? `?circle=${encodeURIComponent(narrowing)}` : ''}`}
+      to={`/people/${p.id}${narrowing ? `?${new URLSearchParams({ circle: narrowing })}` : ''}`}
       touched={p.lastTouch && day(p.lastTouch.at)}
       byBirthday={byBirthday}
     />
