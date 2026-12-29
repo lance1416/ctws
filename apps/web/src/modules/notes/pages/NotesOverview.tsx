@@ -1,60 +1,72 @@
-import type { NoteResponse } from '@ctws/contracts'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useRef, useState, type DragEvent } from 'react'
-import { Link } from 'react-router-dom'
-import { Block, BlockFailed } from '../../../platform/ui/Block'
+import { isUnread } from '../../../platform/http/gone'
+import { monthTitle, ymd } from '../../../platform/time/dates'
+import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
-import { KIND_ICON, NewIcon } from '../../../platform/ui/icons'
-import { KIND_TEXT } from '../../../platform/ui/kinds'
-import { PageHead } from '../../../platform/ui/PageHead'
-import { dayColumn } from '../../../platform/ui/columns'
-import { useDayOf } from '../../../shell/auth'
-import { ModuleEmpty } from '../../../shell/layout'
+import { LinkIcon, NoteFolderIcon, PinIcon } from '../../../platform/ui/icons'
 import { usePhone } from '../../../platform/ui/phone'
-import { notesQuery } from '../api'
+import { useTimeZone } from '../../../shell/auth'
+import { MORE_PATH, ModuleEmpty } from '../../../shell/layout'
+import {
+  AreaPage,
+  FilterChip,
+  FilterChoices,
+  FilterPop,
+  inGroups,
+  ListGroup,
+  ListTable,
+  MoreRows,
+  moreOf,
+  noneWords,
+  NoneFound,
+  SortMenu,
+  useAddress,
+  useListText,
+} from '../../../shell/lists'
+import { foldersQuery, notePagesQuery } from '../api'
+import { FolderMore } from '../components/FolderMore'
+import { NOTE_COLS, NOTE_HEADS, NoteRows } from '../components/NoteRows'
 import { carriesFiles, MARKDOWN_ACCEPT, useImportNotes } from '../hooks/useImportNotes'
-import { PhoneNotes } from '../components/PhoneNotes'
 import { NOTES_ID } from '../logic/id'
-import { useNoteTitle } from '../hooks/useNoteTitle'
+import { isFiltered, listedOf, listQuery, NOTE_SORTS } from '../logic/listed'
+import { foldersInTree } from '../logic/shelves'
 
-/** Recent shows this many before "All N". */
-const SHOWN = 5
+/** How much further in a folder is for each folder it is in. */
+const DEEPER_PX = 14
 
-/**
- * The notes overview: the latest notes; the sidebar beside it has the pinned and the folders. A
- * phone has no sidebar: its list is the places themselves.
- */
+/** The notes overview: every note, the last edited first, month by month. */
 export function NotesOverview() {
-  const titleOf = useNoteTitle()
-  const notes = useQuery(notesQuery())
-  const dayOf = useDayOf()
+  const [params, change] = useAddress()
+  const text = useListText()
+  const listed = listedOf(params)
+  const zone = useTimeZone()
   const phone = usePhone()
-  const [all, setAll] = useState(false)
+  const folders = useQuery(foldersQuery())
+  const folder = folders.data?.find((f) => f.id === listed.folder)
+  const notes = useInfiniteQuery(notePagesQuery(listQuery(listed, text.text)))
   const [filesOver, setFilesOver] = useState(false)
   const imports = useImportNotes()
   const picker = useRef<HTMLInputElement>(null)
-  const rows = notes.data ?? []
-  if (phone)
-    return notes.isSuccess && rows.length === 0 ? <ModuleEmpty kind="note" /> : <PhoneNotes />
   // Picked here or dropped on the page, .md files come in on their own, in no folder.
   const importButton = (
-    <>
-      <button type="button" onClick={() => picker.current?.click()} className={BUTTON.secondary}>
-        Import
-      </button>
-      <input
-        ref={picker}
-        type="file"
-        accept={MARKDOWN_ACCEPT}
-        multiple
-        hidden
-        aria-label="Import .md files"
-        onChange={(e) => {
-          void imports.importFiles([...(e.target.files ?? [])], null)
-          e.target.value = ''
-        }}
-      />
-    </>
+    <button type="button" onClick={() => picker.current?.click()} className={BUTTON.secondary}>
+      Import
+    </button>
+  )
+  const chosen = !phone && (
+    <input
+      ref={picker}
+      type="file"
+      accept={MARKDOWN_ACCEPT}
+      multiple
+      hidden
+      aria-label="Import .md files"
+      onChange={(e) => {
+        void imports.importFiles([...(e.target.files ?? [])], null)
+        e.target.value = ''
+      }}
+    />
   )
   const dropHere = {
     onDragOver: (e: DragEvent) => {
@@ -73,80 +85,150 @@ export function NotesOverview() {
     },
   }
   const lit = filesOver ? 'rounded-container outline-1 outline-offset-4 outline-task' : ''
-  if (notes.isSuccess && rows.length === 0)
+
+  const first = notes.data?.pages[0]
+  if (first?.all === 0)
     return (
       <div {...dropHere} className={lit}>
-        <ModuleEmpty kind="note" also={importButton} />
+        <ModuleEmpty kind="note" also={!phone && importButton} />
+        {chosen}
         {imports.said}
       </div>
     )
-  const shown = all ? rows : rows.slice(0, SHOWN)
-  const dayWidth = dayColumn(
-    shown.map((n) => dayOf(n.updatedAt)),
-    3.5,
-  )
+
+  const clear = () => change({ q: null, folder: null, pinned: null, onThing: null })
+  const filtered = isFiltered(listed)
+  const rows = notes.data?.pages.flatMap((p) => p.notes) ?? []
+  const months = new Map(first?.months.map((m) => [m.month, m.count]))
+  const groups =
+    listed.sort === 'title'
+      ? [{ head: undefined, rows }]
+      : inGroups(rows, (n) => ymd(new Date(n.updatedAt), zone).slice(0, 7))
   return (
-    <div {...dropHere} className={`flex flex-col gap-3.5 ${lit}`}>
-      <div className="flex items-center gap-3">
-        <div className="flex-1">
-          <PageHead>Notes</PageHead>
-        </div>
-        {importButton}
-        <Link to={`/${NOTES_ID}/new`} className={BUTTON.secondary}>
-          <NewIcon size={16} aria-hidden="true" />
-          New note
-        </Link>
-      </div>
-      <Block kind="note" title="Recent" count={rows.length}>
-        {notes.isError ? (
-          <BlockFailed what="notes" onRetry={() => void notes.refetch()} />
-        ) : (
-          <ul className="flex flex-col py-1.5">
-            {shown.map((n) => (
-              <li key={n.id}>
-                <Link
-                  to={`/${NOTES_ID}/${n.id}`}
-                  data-note-row={n.id}
-                  // On a phone two lines: the note, then what it hangs on and when.
-                  className="grid min-h-9 grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] items-center gap-x-3 px-3 text-ui hover:bg-hover max-lg:min-h-14 max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-y-0.5 max-lg:py-2"
+    <div {...dropHere} className={lit}>
+      <AreaPage
+        title="Notes"
+        total={first?.all}
+        words={['note', 'notes']}
+        back={{ to: MORE_PATH, label: 'More' }}
+        action={{ label: 'New note', to: `/${NOTES_ID}/new` }}
+        more={
+          phone
+            ? folder && <FolderMore folder={folder} folders={folders.data ?? []} />
+            : importButton
+        }
+        search={{ label: 'Find a note', ...text }}
+        filters={
+          <>
+            <FolderFilter
+              folder={listed.folder}
+              counts={first?.counts.folders}
+              onPick={(folder) => change({ folder })}
+            />
+            <FilterChip
+              icon={PinIcon}
+              count={first?.counts.pinned}
+              on={listed.pinned}
+              onToggle={() => change({ pinned: listed.pinned ? null : '1' })}
+            >
+              Pinned
+            </FilterChip>
+            <FilterChip
+              icon={LinkIcon}
+              count={first?.counts.onThing}
+              on={listed.onThing}
+              onToggle={() => change({ onThing: listed.onThing ? null : '1' })}
+            >
+              On another thing
+            </FilterChip>
+          </>
+        }
+        sort={
+          <SortMenu
+            current={listed.sort}
+            choices={NOTE_SORTS}
+            onPick={(id) => change({ sort: id === 'edited' ? null : id })}
+          />
+        }
+        narrowed={
+          filtered || text.text !== ''
+            ? { shown: notes.isPlaceholderData ? undefined : first?.total, onClear: clear }
+            : null
+        }
+      >
+        <ListTable label="Notes" cols={NOTE_COLS} heads={NOTE_HEADS}>
+          {isUnread(notes) ? (
+            <BlockFailed what="notes" onRetry={() => void notes.refetch()} />
+          ) : notes.isPending ? (
+            <SkeletonRows />
+          ) : rows.length === 0 ? (
+            <NoneFound onClear={clear}>{noneWords('note', text.text, filtered)}</NoneFound>
+          ) : (
+            <>
+              {groups.map(({ head, rows: of }) => (
+                <ListGroup
+                  key={head ?? ''}
+                  head={head && monthTitle(head)}
+                  count={head === undefined ? undefined : months.get(head)}
                 >
-                  <span className="truncate text-ink max-lg:col-span-2">{titleOf(n)}</span>
-                  <Anchor note={n} />
-                  <span
-                    style={dayWidth}
-                    className="text-right font-mono text-meta whitespace-nowrap text-muted tabular-nums"
-                  >
-                    {dayOf(n.updatedAt)}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        {rows.length > shown.length && (
-          <button
-            type="button"
-            onClick={() => setAll(true)}
-            className="flex h-9 max-lg:h-11 w-full items-center border-t border-line px-3 text-ui text-muted hover:bg-hover hover:text-ink"
-          >
-            All {rows.length}
-          </button>
-        )}
-      </Block>
+                  <NoteRows rows={of} />
+                </ListGroup>
+              ))}
+              <MoreRows {...moreOf(notes, rows.length)} />
+            </>
+          )}
+        </ListTable>
+      </AreaPage>
+      {chosen}
       {imports.said}
     </div>
   )
 }
 
-/** What a note hangs on, by its kind's icon and name; nothing for one on its own. */
-function Anchor({ note }: { note: NoteResponse }) {
-  const a = note.anchor
-  if (!a) return <span />
-  const Icon = KIND_ICON[a.type]
+/** The folder to narrow to, each under the one it is in and with every note in it. */
+function FolderFilter({
+  folder,
+  counts,
+  onPick,
+}: {
+  folder: string | null
+  counts: readonly { id: string; count: number }[] | undefined
+  onPick: (id: string | null) => void
+}) {
+  const folders = useQuery(foldersQuery())
+  const all = folders.data ?? []
   return (
-    <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
-      <Icon size={12} aria-hidden="true" className={`shrink-0 ${KIND_TEXT[a.type]}`} />
-      <span className="truncate">{a.title ?? 'Something gone'}</span>
-    </span>
+    <FilterPop
+      icon={NoteFolderIcon}
+      name="Folder"
+      value={folder === null ? null : (all.find((f) => f.id === folder)?.name ?? 'A folder')}
+      onRemove={() => onPick(null)}
+    >
+      {(close) =>
+        isUnread(folders) ? (
+          <BlockFailed what="folders" onRetry={() => void folders.refetch()} />
+        ) : folders.data && all.length === 0 ? (
+          <p className="px-3 py-2.5 text-ui text-muted">No folders yet</p>
+        ) : (
+          <FilterChoices
+            current={folder}
+            choices={foldersInTree(all).map(({ folder: f, depth }) => ({
+              value: f.id as string,
+              label: f.name,
+              mark: (
+                <span style={{ marginLeft: (depth - 1) * DEEPER_PX }} className="text-muted">
+                  <NoteFolderIcon size={14} aria-hidden="true" />
+                </span>
+              ),
+              count: counts?.find((c) => c.id === f.id)?.count ?? 0,
+            }))}
+            onPick={(id) => {
+              onPick(id)
+              close()
+            }}
+          />
+        )
+      }
+    </FilterPop>
   )
 }

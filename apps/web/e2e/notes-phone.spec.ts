@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, editorText, registerFreshUser, WEB } from './helpers'
+import { apiPost, editorText, registerFreshUser } from './helpers'
 
 /**
- * Notes on a phone: the places as cards, a folder its own list; a note in the one editor, 16/24 so
+ * Notes on a phone: its folders; a note in the one editor, 16/24 so
  * Safari does not zoom, the row over the keyboard, and the outline and the note's actions in one
  * sheet from the top bar.
  */
@@ -16,29 +16,7 @@ async function serverNote(page: Page, id: string) {
   }
 }
 
-test('the list is the places as cards; a folder opens to its notes, ‹ Notes back', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const job = await apiPost<{ id: string }>(page, '/notes/folders', { name: 'Job hunt prep' })
-  const bands = await apiPost<{ id: string }>(page, '/notes', { title: 'Salary bands', body: 'x' })
-  await page.request.patch(`/api/v1/notes/${bands.id}`, {
-    headers: WEB,
-    data: { folderId: job.id },
-  })
-  await apiPost(page, '/notes', { title: 'Weekend plan', body: 'x' })
-  await page.goto('/notes')
-  for (const place of ['Folders', 'Not in a folder'])
-    await expect(page.getByRole('region', { name: place })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Not in a folder' })).toContainText('Weekend plan')
-  await page.getByRole('link', { name: /Job hunt prep/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Job hunt prep' })).toBeVisible()
-  await expect(page.locator('[data-note-row]')).toHaveText(['Salary bands'])
-  await page.getByRole('link', { name: 'Notes' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Notes' })).toBeVisible()
-})
-
-test('folders in folders on a phone: each opens to its own, counted whole; ‹ to the one it is in', async ({
+test('folders in folders on a phone: each is a choice under its own, counted whole', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -50,29 +28,21 @@ test('folders in folders on a phone: each opens to its own, counted whole; ‹ t
     ['In A', a.id],
     ['In B', b.id],
     ['In C', c.id],
+    ['In none', null],
   ] as const)
-    await apiPost(page, '/notes', { title, body: 'x', folderId })
+    await apiPost(page, '/notes', { title, body: 'x', ...(folderId && { folderId }) })
+  const notes = page.getByRole('main').locator('[data-note]')
   await page.goto('/notes')
-  const folders = page.getByRole('region', { name: 'Folders' })
-  // Only the top level here, each counting every note under it.
-  await expect(folders.getByRole('link')).toHaveText([/AAA\s*3/])
-  await folders.getByRole('link', { name: /AAA/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'AAA' })).toBeVisible()
-  // Its own places, a card each: the folders in it, then its notes.
-  await expect(page.getByRole('region', { name: 'Folders' }).getByRole('link')).toHaveText([
-    /BBB\s*2/,
-  ])
-  await expect(page.getByRole('region', { name: 'Notes' }).locator('[data-note-row]')).toHaveText([
-    'In A',
-  ])
-  await page.getByRole('link', { name: /BBB/ }).click()
-  await page.getByRole('link', { name: /CCC\s*1/ }).click()
-  await expect(page.locator('[data-note-row]')).toHaveText(['In C'])
-  // Its own address opens it too; back is the folder it is in.
+  await expect(notes).toHaveCount(4)
+  await page.getByRole('button', { name: 'Folder', exact: true }).click()
+  await expect(page.getByRole('option')).toHaveText([/AAA\s*3/, /BBB\s*2/, /CCC\s*1/])
+  await page.getByRole('option', { name: /BBB/ }).click()
+  await expect(notes).toHaveText([/In C/, /In B/])
+  // Its own address opens it too, and × brings back every note.
   await page.goto(`/notes?folder=${c.id}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'CCC' })).toBeVisible()
-  await page.getByRole('link', { name: 'BBB' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'BBB' })).toBeVisible()
+  await expect(notes).toHaveText([/In C/])
+  await page.getByRole('button', { name: 'Remove the Folder filter' }).click()
+  await expect(notes).toHaveCount(4)
 })
 
 test('a note is the one editor at 16/24, and the row over the keyboard writes its marks', async ({
@@ -183,7 +153,7 @@ test('a button pressed while an IME composes waits for the words, then acts', as
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('链接[]()')
 })
 
-test('a folder goes into another, and out again, from its page’s "…"', async ({ page }) => {
+test('a folder goes into another, and out again, from the "…" of its list', async ({ page }) => {
   await registerFreshUser(page)
   type Kept = { id: string; parentId: string | null }
   const talks = await apiPost<Kept>(page, '/notes/folders', { name: 'Talks' })
@@ -202,7 +172,6 @@ test('a folder goes into another, and out again, from its page’s "…"', async
   await page.goto(`/notes?folder=${talks.id}`)
   await moveTo('Work')
   await expect.poll(parentOf).toBe(work.id)
-  await expect(page.getByRole('link', { name: 'Work' })).toBeVisible()
   await moveTo('No folder')
   await expect.poll(parentOf).toBeNull()
 })

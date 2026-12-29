@@ -45,7 +45,10 @@ export function AreaPage({
   /** Where a phone's Back goes, for an area without a tab. */
   back?: { to: string; label: string }
   action?: AreaAction | null | undefined
-  /** Other things the page does, before the main button. */
+  /**
+   * Other things the page does, before the main button. Drawn twice, for the phone's head and the
+   * desk's: a ref or a hidden input goes outside.
+   */
   more?: ReactNode
   search: ListText & { label: string }
   filters?: ReactNode

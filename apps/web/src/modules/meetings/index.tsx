@@ -6,7 +6,7 @@ import { prefetchMeetingsWith, useMeetingsWith } from './hooks/personThings'
 import { prefetchProjectMeetings, useProjectMeetings } from './hooks/projectThings'
 import { meetingCalendarQuery, meetingKeys } from './api'
 import { CalendarOccurrence } from './components/OccurrencePane'
-import { MeetingsMoreCount, NextMeetingLine } from './components/MeetingsKind'
+import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
 import { MEETINGS_ID, occurrencePath } from './logic/id'
 import { KIND_TEXT } from '../../platform/ui/kinds'
@@ -35,7 +35,7 @@ export const meetingModule: WorkspaceModule = {
     label: 'Meetings',
     to: `/${MEETINGS_ID}`,
     Status: NextMeetingLine,
-    MoreCount: MeetingsMoreCount,
+    Count: MeetingCount,
     List: MeetingsSidebar,
     chord: 'meetings',
     order: 30,
