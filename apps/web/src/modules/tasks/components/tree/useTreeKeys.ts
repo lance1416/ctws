@@ -72,7 +72,7 @@ export function useTreeKeys({
               },
               {
                 id: 'task.addSibling',
-                label: 'Add a sibling',
+                label: 'Add a task below',
                 icon: NewIcon,
                 keys: 'Shift+Enter',
                 run: () => addSibling(row),

@@ -81,7 +81,10 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
     await expect(rows(page)).toHaveCount(6)
     await chip(page, /^Reminder set/).click()
     await expect(rows(page)).toHaveText([/Renew the passport/])
-    await expect(main(page).locator('[data-remind-on]')).toHaveText(/Nov 2$/)
+    await expect(main(page).locator('[data-remind-on]').filter({ visible: true })).toHaveText(
+      /Nov 2$/,
+    )
+    await expect(chip(page, /^Sort/)).toHaveText(/Reminder$/)
     await status(page).getByRole('button', { name: 'Clear filters' }).click()
 
     const box = main(page).getByRole('searchbox', { name: 'Find a task' })

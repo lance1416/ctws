@@ -47,9 +47,11 @@ test('a blocked row names what is in the way, and finishing that frees it', asyn
     'title',
     '发 v0.8.0\nBlocked by “跑通 CI”',
   )
-  // Still listed, and its Due column says it is waiting: a list that drops tasks cannot be trusted.
+  // Still listed, and it says what it waits on: a list that drops tasks cannot be trusted.
   await expect(row(page, '发 v0.8.0')).toBeVisible()
-  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveText('Waiting')
+  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveText(
+    'Waiting on 跑通 CI',
+  )
   // Its deadline is no less close for that.
   await expect(row(page, '发 v0.8.0').locator('[data-row-due="late"]')).toBeVisible()
   await expect(row(page, '发 v0.8.0').locator('[data-waiting-badge]')).toBeVisible()
@@ -65,6 +67,34 @@ test('a blocked row names what is in the way, and finishing that frees it', asyn
     '发 v0.8.0',
   )
   await expect(row(page, '发 v0.8.0').locator('[data-waiting-badge]')).toHaveCount(0)
+})
+
+test('a row waiting on several names the first, and all of them to the keyboard', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, '改版')
+  const ship = await makeTask(page, pid, 'Ship it')
+  for (const title of ['Run the checks', 'Write the notes', 'Ask Sam']) {
+    const id = await makeTask(page, pid, title)
+    await page.request.put(`/api/v1/tasks/${ship}/dependencies/${id}`, { headers: WEB })
+  }
+  await openTree(page, pid)
+
+  const line = row(page, 'Ship it').locator('[data-row-waiting]')
+  await expect(line).toContainText(/^Waiting on .+and 2 more/)
+  for (const title of ['Run the checks', 'Write the notes', 'Ask Sam'])
+    await expect(line).toHaveAttribute('title', new RegExp(title))
+  const names = line.locator('[data-waiting-names]')
+  await expect(names).toBeHidden()
+  await page.getByRole('button', { name: 'Task: Run the checks' }).focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByRole('button', { name: 'Task: Ship it' })).toBeFocused()
+  await expect(names).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Board' }).click()
+  const card = page.locator('[data-board-card]').filter({ hasText: 'Ship it' })
+  await expect(card.locator('[data-row-waiting]')).toContainText(/^Waiting on .+and 2 more/)
 })
 
 test('a dependency is added by searching, and it reaches into another project', async ({
@@ -104,7 +134,9 @@ test('a dependency is added by searching, and it reaches into another project', 
   )
 })
 
-test('on a phone a waiting task says so, in its project and among all tasks', async ({ page }) => {
+test('on a phone a waiting task says on what, in its project and among all tasks', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Moving')
@@ -113,7 +145,9 @@ test('on a phone a waiting task says so, in its project and among all tasks', as
   await page.request.put(`/api/v1/tasks/${van}/dependencies/${lease}`, { headers: WEB })
   for (const at of [`/projects/${pid}`, '/tasks', '/tasks?waiting=1']) {
     await page.goto(at)
-    const waiting = page.locator('[data-phone-tree-row]').filter({ hasText: 'Waiting' })
+    const waiting = page
+      .locator('[data-phone-tree-row]')
+      .filter({ hasText: 'Waiting on Sign the lease' })
     await expect(waiting).toHaveCount(1)
     await expect(waiting).toContainText('Book a van')
   }

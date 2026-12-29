@@ -279,7 +279,7 @@ test('a deadline’s named days write the day, and keep the time it had', async 
 
   // Cleared, it is null, not an empty string the contract would reject; Undo brings it back.
   expect(await clearDay(page, 'Due')).toEqual({ dueAt: null })
-  await expect(paneOf(page).getByRole('button', { name: /^Due:/ })).toContainText('Set a day')
+  await expect(paneOf(page).getByRole('button', { name: /^Due:/ })).toContainText('Add a day')
   await foot(page).getByRole('button', { name: 'Undo' }).click()
   await expect.poll(async () => (await serverTask(page, pid, id)).dueAt).toBe(moved.toISOString())
 })
@@ -626,7 +626,14 @@ test('the task in the inspector: where it sits, its fields a line each, its reso
   )
   await expect(dialog.locator('[data-detail-title]')).toHaveValue('Prepare the system design round')
   // Every field, with or without a value.
-  await expect(dialog.locator('dt')).toHaveText(['Status', 'Planned', 'Due', 'Repeat', 'Stage'])
+  await expect(dialog.locator('dt')).toHaveText([
+    'Status',
+    'Planned',
+    'Due',
+    'Repeat',
+    'Stage',
+    'Waiting on',
+  ])
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
 
   // A resource, named, with where it points.

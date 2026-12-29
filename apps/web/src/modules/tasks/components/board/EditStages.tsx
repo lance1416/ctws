@@ -133,6 +133,7 @@ export function EditStages({
             </ul>
           </SortableContext>
         </DndContext>
+        {stages.length === 0 && <p className="px-2 text-ui text-muted">No stages yet</p>}
         {adding ? (
           <NewStage
             taken={(name) => stages.some((s) => same(s.name, name))}
@@ -149,7 +150,7 @@ export function EditStages({
             className="flex h-8 items-center gap-2 self-start rounded-control px-2 text-ui text-muted hover:bg-hover hover:text-ink"
           >
             <NewIcon size={14} aria-hidden="true" />
-            New stage
+            Add a stage
           </button>
         )}
       </div>

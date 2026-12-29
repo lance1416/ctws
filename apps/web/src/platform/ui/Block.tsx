@@ -15,6 +15,7 @@ export function Block({
   actions,
   empty,
   keepsSize = false,
+  offer,
   children,
   className = '',
 }: {
@@ -34,6 +35,8 @@ export function Block({
    * on a line under its head.
    */
   keepsSize?: boolean
+  /** Under those words, the button that puts the first one in. */
+  offer?: ReactNode
   children?: ReactNode
   className?: string
 }) {
@@ -57,7 +60,7 @@ export function Block({
             // under the name. The last letter leans past its own width: room for it before the cut.
             <span
               title={typeof empty === 'string' ? empty : undefined}
-              className="min-w-0 truncate pr-0.5 text-meta text-muted italic max-lg:whitespace-normal"
+              className="min-w-0 truncate pr-0.5 text-meta text-muted max-lg:whitespace-normal"
             >
               {empty}
             </span>
@@ -66,7 +69,12 @@ export function Block({
         count={emptyInHead ? undefined : count}
         actions={actions}
       />
-      {empty && keepsSize && <p className="px-4 py-3 text-meta text-muted italic">{empty}</p>}
+      {empty && keepsSize && (
+        <div className="flex flex-col items-start gap-2.5 px-4 py-3">
+          <p className="text-ui text-muted">{empty}</p>
+          {offer}
+        </div>
+      )}
       {!empty && children}
     </section>
   )

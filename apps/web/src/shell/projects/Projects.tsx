@@ -16,6 +16,7 @@ import {
   useListText,
 } from '../lists'
 import { useRegistry } from '../registry'
+import { ModuleEmpty } from '../layout/ModuleEmpty'
 import { archivedProjectsQuery, useProjects } from './api'
 import { ProjectSquare } from './ProjectSquare'
 
@@ -51,12 +52,26 @@ export function Projects() {
   const inbox = archived
     ? undefined
     : live.find((p) => p.isInbox && (text.text === '' || matches('Inbox', text.text)))
+  const allInbox = live.find((p) => p.isInbox)
   const others = live.filter((p) => !p.isInbox)
   const of = archived ? shelf : projects
   const all = archived ? (shelf.data ?? []) : others
   // A stable sort: projects the order cannot tell apart keep the server's order.
   const shown = all.filter((p) => matches(p.name, text.text)).sort(sort === 'name' ? byName : order)
   const clear = () => change({ q: null, archived: null })
+
+  // With none ever made there is nothing to look through; the inbox is here all the same.
+  if (projects.data && shelf.data?.length === 0 && others.length === 0)
+    return (
+      <div className="flex flex-col gap-3">
+        <ModuleEmpty kind="project" to="/projects/new" />
+        {allInbox && (
+          <ul aria-label="Projects" className="grid max-w-md">
+            <InboxCard inbox={allInbox} />
+          </ul>
+        )}
+      </div>
+    )
 
   return (
     <AreaPage

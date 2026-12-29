@@ -5,6 +5,7 @@ import { Avatar } from '../../../platform/ui/Avatar'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
 import { CakeIcon } from '../../../platform/ui/icons'
+import { useSaysEmpty } from '../../../shell/rows'
 import { birthdaysQuery } from '../api'
 import { PEOPLE_ID } from '../logic/id'
 
@@ -15,6 +16,8 @@ import { PEOPLE_ID } from '../logic/id'
 export function BirthdaysToday() {
   const view = useQuery(birthdaysQuery())
   const rows = view.data?.card ?? []
+  const none = view.isSuccess && rows.length === 0
+  useSaysEmpty(none)
   const badge = { icon: CakeIcon, tint: 'bg-person-bg text-person' }
   if (view.isError)
     return (
@@ -22,13 +25,9 @@ export function BirthdaysToday() {
         <BlockFailed what="birthdays" onRetry={() => void view.refetch()} />
       </Block>
     )
+  if (none) return null
   return (
-    <Block
-      badge={badge}
-      title="Birthdays"
-      count={rows.length}
-      empty={view.isSuccess && rows.length === 0 ? 'None to be told about today' : null}
-    >
+    <Block badge={badge} title="Birthdays" count={rows.length}>
       <ul className="p-1.5">
         {rows.map((r) => (
           <li key={r.personId}>

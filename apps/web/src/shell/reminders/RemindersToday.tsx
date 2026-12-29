@@ -18,6 +18,7 @@ import { AllInInspector, ListHead, useShowInInspector } from '../inspector'
 import { useAccountToday } from '../auth'
 import type { InspectorList } from '../contract'
 import { useRegistry } from '../registry'
+import { useSaysEmpty } from '../rows'
 import { dueRemindersQuery, type Reminder } from './api'
 import { useRemind } from './remind'
 import { useReminderWrites } from './writes'
@@ -47,19 +48,17 @@ const finished = (r: Reminder) =>
 export function RemindersToday({ today }: { today: string }) {
   const due = useQuery(dueRemindersQuery(today))
   const rows = due.data ?? []
+  const none = due.isSuccess && rows.length === 0
+  useSaysEmpty(none)
   if (isUnread(due))
     return (
       <Block badge={BADGE} title="Reminders">
         <BlockFailed what="reminders" onRetry={() => void due.refetch()} />
       </Block>
     )
+  if (none) return null
   return (
-    <Block
-      badge={BADGE}
-      title="Reminders"
-      count={rows.length}
-      empty={due.isSuccess && rows.length === 0 ? 'Nothing to be reminded of' : null}
-    >
+    <Block badge={BADGE} title="Reminders" count={rows.length}>
       <ul aria-label="Reminders" className="flex flex-col">
         {rows.slice(0, SHOWN).map((r) => (
           <ReminderRow key={`${r.object.type}:${r.object.id}`} reminder={r} today={today} />

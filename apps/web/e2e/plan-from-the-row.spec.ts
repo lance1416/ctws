@@ -57,14 +57,16 @@ test('Ready to start has Plan beside Start on every row, also with a plan for to
   await expect(count(planned)).toHaveText('1')
   expect((await serverTask(page, pid, 'One')).scheduledOn).toBeNull()
 
-  // The last one gone, it is the block's name that has it.
+  // The last one gone, the block goes too, and the line that names it has the focus.
   for (const title of ['Three', long, 'One']) {
     await ready.getByRole('button', { name: `Plan “${title}” for today` }).focus()
     await page.keyboard.press('Enter')
     await expect(planned).toContainText(title)
   }
-  await expect(ready).toContainText('Nothing waiting')
-  await expect(ready.getByRole('heading', { name: 'Ready to start' })).toBeFocused()
+  await expect(ready).toHaveCount(0)
+  const nothing = page.locator('[data-nothing-today]')
+  await expect(nothing).toContainText('Ready to start')
+  await expect(nothing).toBeFocused()
 })
 
 test('Plan leaves both lists right before the save is through', async ({ page }) => {
@@ -85,7 +87,7 @@ test('Plan leaves both lists right before the save is through', async ({ page })
     .getByRole('button', { name: /^Plan “One”/ })
     .click()
   await expect(count(planned)).toHaveText('2')
-  await expect(block(page, 'Ready to start')).toContainText('Nothing waiting')
+  await expect(block(page, 'Ready to start')).toHaveCount(0)
   release()
 })
 

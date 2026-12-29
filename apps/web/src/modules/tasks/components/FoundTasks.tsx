@@ -1,8 +1,6 @@
 import type { AllTasksResponse, ProjectId, TaskId, TaskResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { shortDay } from '../../../platform/time/dates'
-import { RemindIcon } from '../../../platform/ui/icons'
 import { useAccountToday } from '../../../shell/auth'
 import { useShowInInspector } from '../../../shell/inspector'
 import { ProjectSquare, useProjects } from '../../../shell/projects'
@@ -10,7 +8,7 @@ import { useRemind } from '../../../shell/reminders'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import type { OpenTask } from '../logic/allTasks'
-import { blockedLabel } from '../logic/blockedLabel'
+import { waitingOn } from '../logic/blockedLabel'
 import { toggleDoneTarget } from '../logic/status'
 import { flatten, type FlatRow } from '../logic/tree/flatten'
 import { MoveTask } from './MoveTask'
@@ -18,6 +16,7 @@ import { PhoneTaskRow } from './PhoneProjectTree'
 import { TaskDetail } from './TaskDetail'
 import { TaskRow } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
+import { RemindDay, TREE_COL } from './TaskRowParts'
 import { pageHeading } from './TaskTree'
 import { useTreeKeys } from './tree/useTreeKeys'
 import { useLinkedTaskInSheet, useOwnTask, useTaskParam } from './tree/useTreeParams'
@@ -147,6 +146,7 @@ function DeskRows({
                   today={today}
                 />
               }
+              remindOn={reminded ? from.reminders[task.id] : undefined}
               more={
                 <TaskRowMore
                   task={task}
@@ -192,7 +192,7 @@ function PhoneRows({
             under={
               <PartOf found={found} remindOn={reminded && from.reminders[task.id]} today={today} />
             }
-            waiting={blockedLabel(from.blockers[task.id]) !== null}
+            waiting={waitingOn(from.blockers[task.id])}
             today={today}
             onDone={() => actions.setStatus(task.id, toggleDoneTarget(task.status))}
             onOpen={open}
@@ -225,13 +225,8 @@ function PartOf({
       )}
       <span className="min-w-0 truncate">{under ?? project?.name}</span>
       {remindOn && (
-        <span
-          data-remind-on
-          className="ml-1.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
-        >
-          <RemindIcon size={12} aria-hidden="true" />
-          <span className="sr-only">Reminder on </span>
-          {shortDay(remindOn, today)}
+        <span className={`ml-1.5 flex ${TREE_COL.remindUnder}`}>
+          <RemindDay day={remindOn} today={today} />
         </span>
       )}
     </span>

@@ -64,6 +64,21 @@ describe('all tasks', () => {
     expect(left('status=todo')).toEqual(['b-sign', 'e-van'])
   })
 
+  it('with a reminder go by its day, unless another order is picked', () => {
+    const reminded = {
+      ...facts,
+      reminders: { [id('d-books')]: '2026-11-09', [id('b-sign')]: '2026-11-03' },
+    } as typeof facts
+    const order = (address: string) =>
+      narrowed(open, reminded, listedOf(new URLSearchParams(address)), '', TODAY).map(
+        (o) => o.task.id,
+      )
+    expect(order('reminder=1')).toEqual(['b-sign', 'd-books'])
+    expect(sortOf(listedOf(new URLSearchParams('reminder=1')), '')).toBe('reminder')
+    // Picked while the filter was on, it is no order without it.
+    expect(sortOf(listedOf(new URLSearchParams('sort=reminder')), '')).toBe('project')
+  })
+
   it('found by words, whatever their case, a task with subtasks too', () => {
     expect(left('', 'LEASE')).toEqual(['a-lease'])
     expect(left('due=late', 'van')).toEqual([])
