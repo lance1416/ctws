@@ -1,10 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser } from './helpers'
+import { apiPost, registerFreshUser, textContrast } from './helpers'
 
 /** The chosen one of a row of tabs or options has a line at its foot; the others have none. */
 test.use({ viewport: { width: 1440, height: 900 } })
 
-/** Each option's line: how thick, and its contrast with the ground it is drawn on. */
+/** Each option's line: how thick, and whether it is in the option's own ink. */
 const lines = (options: Locator) =>
   options.evaluateAll((all) =>
     all.map((el) => {
@@ -15,26 +15,10 @@ const lines = (options: Locator) =>
         el.getAttribute('aria-pressed') === 'true' ||
         el.getAttribute('aria-current') !== null
       if (s.backgroundImage === 'none') return { chosen, line: null }
-      const lum = (c: string) => {
-        const [r, g, b] = c
-          .match(/[\d.]+/g)!
-          .slice(0, 3)
-          .map((n) => {
-            const v = Number(n) / 255
-            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-          }) as [number, number, number]
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b
-      }
-      // A gradient keeps both sides of `light-dark()`: the light one first.
-      const [light, dark] = s.backgroundImage.match(/rgba?\([^)]*\)/g)!
-      const isDark = matchMedia('(prefers-color-scheme: dark)').matches
-      const ink = lum(isDark ? dark! : light!)
-      const ground = lum(s.backgroundColor)
-      const [hi, lo] = ink > ground ? [ink, ground] : [ground, ink]
       return {
         chosen,
         line: s.backgroundSize.split(' ').at(-1),
-        clear: (hi + 0.05) / (lo + 0.05) >= 3,
+        inInk: s.backgroundImage.includes(s.color),
       }
     }),
   )
@@ -43,7 +27,10 @@ async function onlyTheChosen(options: Locator) {
   await expect(options.first()).toBeVisible()
   const all = await lines(options)
   expect(all.length).toBeGreaterThan(1)
-  expect(all.filter((o) => o.chosen)).toEqual([{ chosen: true, line: '2px', clear: true }])
+  expect(all.filter((o) => o.chosen)).toEqual([{ chosen: true, line: '2px', inInk: true }])
+  // The line is in the words' ink, so it is as clear on the ground as they are.
+  const at = all.findIndex((o) => o.chosen)
+  expect(await textContrast(options.nth(at))).toBeGreaterThanOrEqual(3)
   for (const o of all.filter((x) => !x.chosen)) expect(o.line).toBeNull()
 }
 

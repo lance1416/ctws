@@ -815,7 +815,7 @@ export async function surfaceLuminance(target: Locator): Promise<number> {
 /** Points at a lunar day in the grid, paging on by lunar month: `十二月` and `三十`. */
 export async function pickLunarDay(page: Page, month: string, day: string) {
   for (let i = 0; i < 16; i++) {
-    const cell = page.getByRole('button', { name: `${month}${day}`, exact: true })
+    const cell = page.locator(`[data-cell="${month}${day}"]`)
     if (await cell.isVisible()) return cell.click()
     // The grid keeps the month it has until the next one's names arrive, so wait for the head to
     // move on: a click while it is still loading is not a second page.

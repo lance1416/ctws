@@ -319,10 +319,7 @@ test('a lunar birthday opens on its month, with its day marked', async ({ page }
   const id = await person(page, '外婆', { calendar: 'lunar', year: 1944, month: 12, day: 30 })
   await page.goto(`/people/${id}/edit`)
   const block = page.getByRole('region', { name: 'Birthday' })
-  await expect(block.getByRole('button', { name: '十二月三十', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  )
+  await expect(block.locator('[data-cell="十二月三十"]')).toHaveAttribute('aria-pressed', 'true')
   // February 1945, and still lunar 1944.
   await expect(block.getByRole('textbox', { name: 'Year' })).toHaveValue('1944')
 })

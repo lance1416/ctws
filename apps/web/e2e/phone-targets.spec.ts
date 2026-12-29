@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { apiPost, registerFreshUser, sidewaysScroll, WEB } from './helpers'
+import { apiPost, registerFreshUser, sidewaysScroll } from './helpers'
 import { PHONE, undersized } from './targets'
 
 /**
@@ -58,14 +58,11 @@ test('a menu’s rows are 44 on a phone', async ({ page }) => {
 test('a timeline’s rows, and the names in them, are 44 on a phone', async ({ page }) => {
   await registerFreshUser(page)
   const stripe = await apiPost(page, '/organisations', { name: 'Stripe' })
-  const mira = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
-  const job = await page.request.patch(`/api/v1/people/${mira.id}`, {
-    headers: WEB,
-    data: {
-      roles: [{ organisationId: stripe.id, title: 'Recruiter', from: null, to: null }],
-    },
+  const mira = await apiPost(page, '/people', {
+    givenName: 'Mira',
+    familyName: 'Chen',
+    roles: [{ organisationId: stripe.id, title: 'Recruiter' }],
   })
-  expect(job.ok(), await job.text()).toBe(true)
   await apiPost(page, '/notes', {
     title: 'Ideas',
     body: `Ask [@Mira Chen](ctws://person/${mira.id}) first`,
