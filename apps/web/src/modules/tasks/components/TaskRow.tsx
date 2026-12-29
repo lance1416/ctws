@@ -254,7 +254,7 @@ export function TaskRow({
               )}
               {waiting && (
                 <span className={TREE_COL.dueUnder}>
-                  <WaitingLabel />
+                  <WaitingLabel under />
                 </span>
               )}
             </span>
@@ -401,10 +401,10 @@ function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean }) {
 }
 
 /** Waiting, behind a lock, for a leaf something unfinished holds up: beside its deadline, if any. */
-function WaitingLabel() {
+function WaitingLabel({ under = false }: { under?: boolean }) {
   return (
     <span
-      data-row-waiting
+      {...{ [under ? 'data-row-waiting-under' : 'data-row-waiting']: true }}
       className="inline-flex items-center gap-1 text-meta font-medium whitespace-nowrap text-warn-t"
     >
       <LockIcon size={12} aria-hidden="true" className="shrink-0" />
