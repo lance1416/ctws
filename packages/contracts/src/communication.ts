@@ -421,6 +421,11 @@ export const threadListQuery = z
      * day, every one in one page.
      */
     sort: z.enum(['newest', 'oldest', 'followup']).optional(),
+    /**
+     * Also how many threads each month has, for its head; the Communication page asks. Without
+     * it `months` is empty, as it is under `followup`: counting them reads every thread.
+     */
+    months: z.literal('true').optional(),
     ...pageQuery(LIST_PAGE),
   })
   .strict()

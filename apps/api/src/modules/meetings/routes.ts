@@ -2,6 +2,7 @@ import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../../shell/auth'
+import { everyMeeting } from './list'
 import { toOccurrenceResponse, toSeriesResponse } from './mapper'
 import {
   getMeeting,
@@ -22,6 +23,11 @@ import { windowFrom, windowOf } from './zone'
 
 export const meetingRoutes: FastifyPluginAsyncZod = async (app) => {
   serve(app, [
+    on(api.meetings.all, async (req) => {
+      const user = currentUser(req)
+      return everyMeeting(app.db, user.workspaceId, req.query, app.clock(), user.timezone)
+    }),
+
     on(api.meetings.list, async (req) => {
       const user = currentUser(req)
       const { rows, page } = await listOccurrences(

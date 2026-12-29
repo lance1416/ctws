@@ -116,7 +116,7 @@ const asSeries = (s: SeriesRow) => ({
   rrule: s.rrule,
 })
 
-function expand(series: SeriesRow, window: Window): OccurrenceRow[] {
+export function expand(series: SeriesRow, window: Window): OccurrenceRow[] {
   const overridden = new Set(
     series.exceptions.filter((e) => !e.cancelled).map((e) => e.recurrenceId),
   )
@@ -155,6 +155,15 @@ const selectSeries = (q: Queryable, workspaceId: WorkspaceId, which: MeetingId |
       ),
     )
     .orderBy(asc(meetings.startsLocal), asc(meetings.id))
+
+/** Every live series in this workspace, however long ago it ran. */
+export async function allSeries(q: Queryable, workspaceId: WorkspaceId): Promise<SeriesRow[]> {
+  const rows = await q
+    .select({ meeting: meetings, projectName: projectNameSql(meetings.projectId) })
+    .from(meetings)
+    .where(scoped(meetings, workspaceId))
+  return hydrate(q, rows)
+}
 
 /** A page of the series that meet a window, each to be expanded over it whole. */
 async function seriesPage(

@@ -78,16 +78,27 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
 
   serve(app, [
     on(api.notes.list, async (req) => {
-      const { workspaceId } = currentUser(req)
-      const { anchor, ...asked } = req.query
+      const { workspaceId, timezone } = currentUser(req)
+      const { anchor, limit, cursor, pinned, onThing, ...filter } = req.query
       const parsed = anchor
         ? {
             type: objectType.parse(anchor.split(':')[0]),
             id: idFrom(objectType, anchor.split(':')[1]!),
           }
         : undefined
-      const { rows, page } = await listNotes(app.db, workspaceId, parsed, asked)
-      return { notes: await respond(registry, app.db, workspaceId, rows), page }
+      const { rows, ...said } = await listNotes(
+        app.db,
+        workspaceId,
+        {
+          ...filter,
+          anchor: parsed,
+          pinned: pinned !== undefined,
+          onThing: onThing !== undefined,
+        },
+        { limit, cursor },
+        timezone,
+      )
+      return { notes: await respond(registry, app.db, workspaceId, rows), ...said }
     }),
 
     on(api.notes.get, async (req) =>
