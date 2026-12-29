@@ -20,13 +20,17 @@ import { BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON, GATED, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import {
+  AddToThreadIcon,
   AwaitingIcon,
   CHANNEL_ICON,
   EditIcon,
   MoreIcon,
+  MoveOutIcon,
+  RemoveIcon,
   ReplyIcon,
 } from '../../../platform/ui/icons'
 import { usePhone } from '../../../platform/ui/phone'
+import { useActions } from '../../../shell/actions'
 import { useAccountToday } from '../../../shell/auth'
 import { DayPickButton } from '../../../shell/dates'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
@@ -146,6 +150,50 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     reply: () => actions.reply(latest),
     edit: () => actions.edit(latest),
   })
+  // The latest message's, as its "…" has them.
+  useActions(() => ({
+    at: 'page',
+    title: 'On the latest message',
+    actions: [
+      {
+        id: 'message.reply',
+        label: 'Reply',
+        icon: ReplyIcon,
+        keys: 'R',
+        run: () => actions.reply(latest),
+      },
+      {
+        id: 'message.edit',
+        label: 'Edit message',
+        icon: EditIcon,
+        keys: 'E',
+        run: () => actions.edit(latest),
+      },
+      {
+        id: 'message.addTo',
+        label: 'Add to another thread…',
+        icon: AddToThreadIcon,
+        run: () => actions.addTo(latest),
+      },
+      ...(actions.moveOut
+        ? [
+            {
+              id: 'message.moveOut',
+              label: 'Move out of this thread',
+              icon: MoveOutIcon,
+              run: () => actions.moveOut?.(latest),
+            },
+          ]
+        : []),
+      {
+        id: 'message.delete',
+        label: 'Delete message…',
+        icon: RemoveIcon,
+        stop: true,
+        run: () => actions.remove(latest),
+      },
+    ],
+  }))
   const hold = useLongPress()
   const press = (m: CommunicationResponse) => hold(() => setSheet(m))
   const byId = new Map(messages.map((m) => [m.id as string, m]))

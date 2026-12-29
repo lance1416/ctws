@@ -328,67 +328,57 @@ test('deleting a project asks first, names what is lost, and cancel deletes noth
   expect(after.projects.map((p: { name: string }) => p.name)).not.toContain('待删项目')
 })
 
-// The detail panel is an overlay only below 1280px; at or above that width it is a third column,
-// where a scrim, a click-outside and a focus trap would all be wrong. The column is tested in
-// project-page.spec.ts.
-const OVERLAY_VIEWPORT = { width: 1024, height: 800 }
+// On a desk the detail panel lies over the page, the same at every width: no scrim and no focus
+// trap, the page stays in use, and Esc closes it.
+for (const viewport of [
+  { width: 1024, height: 800 },
+  { width: 1440, height: 900 },
+])
+  test.describe(`the panel over the page at ${viewport.width}`, () => {
+    test.use({ viewport })
 
-test.describe('the panel as an overlay', () => {
-  test.use({ viewport: OVERLAY_VIEWPORT })
+    test('Tab leaves the panel, and never lands on a control it covers', async ({ page }) => {
+      await registerFreshUser(page)
+      const pid = await makeProject(page, 'P')
+      await makeTask(page, pid, '写方案')
+      await openTree(page, pid)
+      await openRow(page, '写方案')
+      await expect(page.getByRole('dialog')).toBeFocused()
+      // The notes keep Tab for their own text, as an editor does.
+      const covered = () =>
+        page.evaluate(() => {
+          const panel = document.querySelector('[data-detail-mode]')
+          const at = document.activeElement
+          if (!panel || !at || panel.contains(at)) return false
+          const r = at.getBoundingClientRect()
+          return panel.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+        })
+      let left = false
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press('Tab')
+        await expect.poll(covered, { message: `after Tab ${i + 1}` }).toBe(false)
+        left ||= await page.evaluate(() => !document.activeElement?.closest('[role="dialog"]'))
+      }
+      expect(left).toBe(true)
+    })
 
-  // ---------------------------------------------------------------------------------------- panel
+    test('a click on the page leaves the panel open, and Esc closes it', async ({ page }) => {
+      await registerFreshUser(page)
+      const pid = await makeProject(page, 'P')
+      await makeTask(page, pid, '写方案')
+      await openTree(page, pid)
+      await openRow(page, '写方案')
+      const dialog = page.getByRole('dialog')
 
-  test('tab and shift+tab never leave the open panel', async ({ page }) => {
-    await registerFreshUser(page)
-    const pid = await makeProject(page, 'P')
-    await makeTask(page, pid, '写方案')
-    await openTree(page, pid)
-    await openRow(page, '写方案')
-    await expect(page.getByRole('dialog')).toBeFocused()
-    // The notes keep Tab for their own text, as an editor does: Esc steps out of them.
+      await (await taskNotes(page)).click()
+      await page.mouse.click(60, 600)
+      await expect(dialog).toBeVisible()
 
-    const inside = () =>
-      page.evaluate(() => {
-        const a = document.activeElement
-        return !!a && !!a.closest('[role="dialog"]')
-      })
-    const seen = new Set<string>()
-    // Far more presses than the panel has controls, so a leak into the page would show.
-    for (let i = 0; i < 40; i++) {
-      await page.keyboard.press('Tab')
-      expect(await inside(), `after Tab ${i + 1}`).toBe(true)
-      seen.add(
-        await page.evaluate(
-          () => document.activeElement!.textContent + document.activeElement!.tagName,
-        ),
-      )
-    }
-    // It really did walk the panel's controls (not stuck on one).
-    expect(seen.size).toBeGreaterThan(5)
-    for (let i = 0; i < 40; i++) {
-      await page.keyboard.press('Shift+Tab')
-      expect(await inside(), `after Shift+Tab ${i + 1}`).toBe(true)
-    }
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByRole('button', { name: 'Task: 写方案', exact: true })).toBeFocused()
+    })
   })
-
-  test('a click outside closes the panel, a click inside does not', async ({ page }) => {
-    await registerFreshUser(page)
-    const pid = await makeProject(page, 'P')
-    await makeTask(page, pid, '写方案')
-    await openTree(page, pid)
-    await openRow(page, '写方案')
-    const dialog = page.getByRole('dialog')
-
-    await (await taskNotes(page)).click()
-    // The Notes label: a non-interactive part of the panel.
-    await dialog.getByRole('heading', { name: 'Notes' }).click()
-    await expect(dialog).toBeVisible()
-
-    await page.mouse.click(60, 600)
-    await expect(dialog).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Task: 写方案', exact: true })).toBeFocused()
-  })
-})
 
 test('the open panel leaves the chrome usable', async ({ page }) => {
   await registerFreshUser(page)

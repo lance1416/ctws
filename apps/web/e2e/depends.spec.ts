@@ -78,10 +78,9 @@ test('a dependency is added by searching, and it reaches into another project', 
   await openTree(page, mine)
 
   await openPane(page, '发 v0.8.0')
-  // With none, there is no line for them at all, not a "None".
-  await expect(pane(page).getByText('Waiting on', { exact: true })).toHaveCount(0)
-  await expect(pane(page).getByText('None', { exact: true })).toHaveCount(0)
-  await taskMore(page, 'Waiting on…')
+  // With none, the row is there and says how to choose one, as the other fields do.
+  await expect(pane(page).getByText('Waiting on', { exact: true })).toBeVisible()
+  await pane(page).getByRole('button', { name: 'Choose a task' }).click()
   // From the keyboard alone: type, and Enter takes the first.
   const search = waitsOn(page).getByRole('combobox', { name: 'Search' })
   // The answer for these words, not the likely few shown before any were typed.
@@ -103,6 +102,21 @@ test('a dependency is added by searching, and it reaches into another project', 
     'title',
     '发 v0.8.0\nBlocked by “跑通 rrgen 的 CI”',
   )
+})
+
+test('on a phone a waiting task says so, in its project and among all tasks', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Moving')
+  const lease = await makeTask(page, pid, 'Sign the lease')
+  const van = await makeTask(page, pid, 'Book a van')
+  await page.request.put(`/api/v1/tasks/${van}/dependencies/${lease}`, { headers: WEB })
+  for (const at of [`/projects/${pid}`, '/tasks', '/tasks?waiting=1']) {
+    await page.goto(at)
+    const waiting = page.locator('[data-phone-tree-row]').filter({ hasText: 'Waiting' })
+    await expect(waiting).toHaveCount(1)
+    await expect(waiting).toContainText('Book a van')
+  }
 })
 
 test('the search never offers the task itself', async ({ page }) => {

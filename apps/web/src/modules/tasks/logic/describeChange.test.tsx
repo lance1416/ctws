@@ -27,6 +27,10 @@ describe('describeTaskChange', () => {
     expect(
       say('due_changed', { from: '2026-10-22T11:00:00.000Z', to: '2026-10-24T11:00:00.000Z' }),
     ).toBe('Due Oct 22 → Oct 24')
+    // The time alone moved: London is an hour ahead of UTC until October 25.
+    expect(
+      say('due_changed', { from: '2026-10-22T11:00:00.000Z', to: '2026-10-22T17:30:00.000Z' }),
+    ).toBe('Due Oct 22, 12:00 → 18:30')
     expect(say('due_changed', { from: '2026-10-22T11:00:00.000Z', to: null })).toBe(
       'Deadline cleared',
     )

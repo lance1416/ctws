@@ -250,14 +250,23 @@ export async function seriesOccurrences(
   asked: PageAsked,
   /** Those of every part of the series, or of this one alone. */
   whole = false,
+  /** No first day was asked: the whole series is read from where it starts. */
+  fromStart = false,
 ): Promise<Page<OccurrenceRow>> {
   const named = await getMeeting(q, workspaceId, id)
   const parts = whole ? await partsOf(q, workspaceId, id) : [id]
   const series = await Promise.all(
     parts.map((part) => (part === id ? named : getMeeting(q, workspaceId, part))),
   )
+  // A day before the first, which the earliest part's own times say.
+  const reach = fromStart
+    ? {
+        ...window,
+        from: new Date(Math.min(...series.map((s) => s.firstStartsAt.getTime())) - DAY_MS),
+      }
+    : window
   const all = series
-    .flatMap((s) => expand(s, window))
+    .flatMap((s) => expand(s, reach))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
   const { limit, offset } = spanOf(asked)
   return pageOf((order === 'asc' ? all : all.reverse()).slice(offset, offset + limit), asked)
