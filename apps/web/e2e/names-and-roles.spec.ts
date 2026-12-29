@@ -132,6 +132,8 @@ test('the first Tab stop goes past the bars to the page’s name', async ({ page
   await page.keyboard.press('Tab')
   await expect(skip).toBeFocused()
   expect((await skip.boundingBox())!.width).toBeGreaterThan(80)
+  // On a ground of its own, over the bar's words.
+  await expect(skip).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await page.keyboard.press('Enter')
   await expect(name).toBeFocused()
   await expect(page).toHaveURL(/\/people$/)

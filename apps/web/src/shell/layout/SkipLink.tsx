@@ -15,7 +15,7 @@ export function SkipLink() {
         e.preventDefault()
         focusPageName()
       }}
-      className={`sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 ${LAYER.menu} focus:shadow-float`}
+      className={`sr-only rounded-control bg-float focus:not-sr-only focus:fixed focus:top-2 focus:left-2 ${LAYER.menu} focus:shadow-float`}
     >
       <span className={BUTTON.secondary}>Skip to content</span>
     </a>
