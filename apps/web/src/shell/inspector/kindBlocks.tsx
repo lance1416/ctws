@@ -4,6 +4,8 @@ import type { ComponentType, ReactNode } from 'react'
 import { Avatar } from '../../platform/ui/Avatar'
 import { KIND_ICON, type Kind } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
+import { isUnread } from '../../platform/http/gone'
+import { BlockFailed } from '../../platform/ui/Block'
 import type { OwnThings } from '../contract'
 import { linksQuery } from '../links/api'
 import { useRegistry } from '../registry'
@@ -55,6 +57,11 @@ export function useNarrowKindBlocks({
     const mark = Icon ? (
       <Icon size={14} aria-hidden="true" className={KIND_TEXT[kind as Kind]} />
     ) : null
+    const unread = [
+      ...(mine?.isError ? [mine.retry] : []),
+      ...(isUnread(links) ? [() => void links.refetch()] : []),
+    ]
+    const title = titles[kind] ?? where.plural
     const rows: ReactNode[] = [
       ...things.map((t) => (
         <NarrowRow
@@ -94,14 +101,27 @@ export function useNarrowKindBlocks({
     const count = own?.count ? own.count(linked) : rows.length
     return {
       key: kind,
-      title: titles[kind] ?? where.plural,
+      title,
       count,
-      empty: rows.length === 0 && !(mine?.isPending || links.isPending) ? none(kind) : null,
+      empty:
+        rows.length === 0 && unread.length === 0 && !(mine?.isPending || links.isPending)
+          ? none(kind)
+          : null,
       all:
         rows.length > shown
           ? { label: `All ${rows.length} ${where.plural.toLocaleLowerCase()}`, to: fullPage }
           : null,
-      body: <ul className="flex flex-col">{rows.slice(0, shown)}</ul>,
+      body: (
+        <>
+          {unread.length > 0 && (
+            <BlockFailed
+              what={title.toLocaleLowerCase()}
+              onRetry={() => unread.forEach((again) => again())}
+            />
+          )}
+          <ul className="flex flex-col">{rows.slice(0, shown)}</ul>
+        </>
+      ),
     }
   })
 }

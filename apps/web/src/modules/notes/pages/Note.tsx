@@ -10,6 +10,8 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { NEW_NOTE } from '../../../platform/notes/noteDrafts'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { DangerAction, DangerZone } from '../../../platform/ui/DangerZone'
@@ -83,7 +85,8 @@ export function Note() {
   // A day's is written where the day is wrapped up.
   if (note?.day && wrapUp) return <Navigate to={wrapUp.to(note.day)} replace />
   if (gone) return <DeletedNotice type="note" id={id} />
-  if (!fresh && !note) return null
+  if (!fresh && !note)
+    return isUnread(notes) ? <BlockFailed what="note" onRetry={() => void notes.refetch()} /> : null
   return (
     // On a phone the note is written on the panel's white (the page under it takes
     // it, `data-paper`), and its foot leaves room for the row over the keyboard, which sits on the
