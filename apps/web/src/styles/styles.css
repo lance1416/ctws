@@ -435,6 +435,10 @@ kbd {
   body:has([data-reply-bar]) [data-bottom-bar] {
     display: none;
   }
+  /* Safari can show the page's foot between the editor's row and its own bar over the keyboard. */
+  body:has([data-keyboard-row='keyboard']) [data-bottom-bar] {
+    display: none;
+  }
 }
 
 /* A note is written at 16px on a phone, and its smaller headings are larger to match. */
