@@ -41,16 +41,39 @@ import {
   weeksOf,
 } from './monthGrid'
 
-/** A square's dots, one a kind, in this order, three at most. */
+const DISC = 'M4 1a3 3 0 0 1 0 6a3 3 0 0 1 0 -6z'
+/** A disc with a smaller one, turned the other way, out of its middle. */
+const RING =
+  'M4 0.5a3.5 3.5 0 0 1 0 7a3.5 3.5 0 0 1 0 -7zM4 2.25a1.75 1.75 0 0 0 0 3.5a1.75 1.75 0 0 0 0 -3.5z'
+
+/**
+ * A square's dots, one a kind, in this order, three at most: each kind its own shape as well as its
+ * own colour, in a box of 8. The square's name says every kind, and how many of each.
+ */
 const DOTS = [
-  { kind: 'occurrence', tone: 'bg-meeting' },
-  { kind: 'due', tone: 'bg-warn' },
-  { kind: 'follow-up', tone: 'bg-communication' },
-  { kind: 'birthday', tone: 'bg-person' },
-  { kind: 'reminder', tone: 'bg-warn' },
+  { kind: 'occurrence', words: ['meeting', 'meetings'], tone: 'fill-meeting', shape: DISC },
+  { kind: 'due', words: ['deadline', 'deadlines'], tone: 'fill-warn', shape: 'M1 1h6v6h-6z' },
+  {
+    kind: 'follow-up',
+    words: ['follow-up', 'follow-ups'],
+    tone: 'fill-communication',
+    shape: 'M4 0l4 4l-4 4l-4 -4z',
+  },
+  { kind: 'birthday', words: ['birthday', 'birthdays'], tone: 'fill-person', shape: RING },
+  {
+    kind: 'reminder',
+    words: ['reminder', 'reminders'],
+    tone: 'fill-warn',
+    shape: 'M4 0.5l4 7h-8z',
+  },
 ] as const
 /** A day with a note of its own says so after those, however many there are. */
-const NOTED = { kind: 'day-note', tone: 'bg-note' } as const
+const NOTED = {
+  kind: 'day-note',
+  words: ['wrap-up note', 'wrap-up notes'],
+  tone: 'fill-note',
+  shape: 'M0 2.75h8v2.5h-8z',
+} as const
 
 /** Calls are named by their service, as a person says them; anything else by its host. */
 const CALLS: [RegExp, string][] = [
@@ -158,7 +181,12 @@ export function PhoneCalendar() {
           <div key={week[0]!.day} role="row" className="contents">
             {week.map(({ day, inMonth }) => {
               const name = lunarSquareName(lunar.data?.days[day], lunar.data?.festivals[day])
-              const kinds = new Set((byDay.get(day) ?? []).map((e) => e.kind))
+              const entries = byDay.get(day) ?? []
+              const held = [...DOTS, NOTED].flatMap(({ kind, words: [one, many] }) => {
+                const n = entries.filter((e) => e.kind === kind).length
+                return n === 0 ? [] : [{ kind, said: `${n} ${n === 1 ? one : many}` }]
+              })
+              const kinds = new Set(held.map((h) => h.kind))
               const dots = [
                 ...DOTS.filter((d) => kinds.has(d.kind)).slice(0, 3),
                 ...(kinds.has(NOTED.kind) ? [NOTED] : []),
@@ -173,10 +201,10 @@ export function PhoneCalendar() {
                   aria-selected={day === chosen}
                   aria-current={isToday ? 'date' : undefined}
                   tabIndex={day === stop ? 0 : -1}
-                  aria-label={`${longDay(day)}${dots.length ? `, ${dots.length} kinds of things` : ''}`}
+                  aria-label={[longDay(day), ...held.map((h) => h.said)].join(', ')}
                   onClick={() => go({ day })}
-                  // 2 + the day's 28 + its lunar name's 16 (12 is a phone's smallest text) + the dots.
-                  className={`flex h-14 flex-col items-center justify-start gap-0.5 rounded-container pt-0.5 ${
+                  // 2 + the day's 28 + its lunar name's 16 (12 is a phone's smallest text) + the dots' 8.
+                  className={`flex h-14.5 flex-col items-center justify-start gap-0.5 rounded-container pt-0.5 ${
                     day === chosen && !isToday ? 'bg-hover' : ''
                   }`}
                 >
@@ -188,13 +216,16 @@ export function PhoneCalendar() {
                     {Number(day.slice(8))}
                   </span>
                   <span
+                    lang="zh-Hans"
                     className={`max-w-full truncate text-meta ${inMonth && name && name.is !== 'day' ? 'text-stop-t' : 'text-muted'}`}
                   >
                     {name?.text ?? ''}
                   </span>
-                  <span aria-hidden="true" className="flex h-1.5 gap-0.5">
+                  <span aria-hidden="true" className="flex h-2 gap-0.5">
                     {dots.map((d) => (
-                      <span key={d.kind} className={`size-1.5 rounded-full ${d.tone}`} />
+                      <svg key={d.kind} viewBox="0 0 8 8" className={`size-2 ${d.tone}`}>
+                        <path d={d.shape} />
+                      </svg>
                     ))}
                   </span>
                 </button>
@@ -208,7 +239,11 @@ export function PhoneCalendar() {
         {/* In line with the card under it and the month's name above, at the page's 16. */}
         <h2 className="flex items-center gap-2 text-ui font-medium text-ink">
           {longDay(chosen, today)}
-          {chosenLunar && <span className="font-normal text-muted">{chosenLunar}</span>}
+          {chosenLunar && (
+            <span lang="zh-Hans" className="font-normal text-muted">
+              {chosenLunar}
+            </span>
+          )}
         </h2>
         {registry.wrapUp && chosen <= today && (
           <div className="overflow-hidden rounded-phone border border-line bg-panel px-3.5">
