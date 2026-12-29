@@ -1,5 +1,5 @@
-import type { LinkCandidate, ObjectType } from '@ctws/contracts'
-import { useIsMutating, useQuery, type MutationKey } from '@tanstack/react-query'
+import { OBJECT_TYPES, type LinkCandidate, type ObjectType } from '@ctws/contracts'
+import { useIsMutating, useMutation, useQuery, type MutationKey } from '@tanstack/react-query'
 import { useContext, useState, type ComponentType, type ReactNode } from 'react'
 import { OneLine } from '../../platform/ui/OneLine'
 import { NameAndFact } from '../../platform/ui/NameAndFact'
@@ -11,8 +11,10 @@ import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { SwipeRow } from '../../platform/ui/SwipeRow'
 import { CloseIcon, NewIcon, type Kind } from '../../platform/ui/icons'
 import type { Creator, Join, OwnThings } from '../contract'
+import { useUndo } from '../../platform/ui/undo'
 import { NewContext } from '../creates'
 import { useRegistry } from '../registry'
+import { createLink, linkKeys } from './api'
 import { SearchDialog } from '../search/SearchDialog'
 import { KIND_WORDS } from '../search/view'
 import type { Makes } from './LinkDialog'
@@ -130,6 +132,45 @@ export function useKindBlocks({
   const removeFrom = KIND_WORDS[of.type].one.toLocaleLowerCase()
   const linkedOf = new Map(groups.map((g) => [g.type, g.items]))
   const held = useQuery({ ...resourcesQuery(of), enabled: resources !== undefined })
+  const say = useUndo()
+  // Undo of a removal writes the hand link again, with its line of why.
+  const relink = useMutation({
+    mutationFn: createLink,
+    meta: { changes: OBJECT_TYPES, awaits: [linkKeys.all], ownsError: true },
+  })
+  const linkAgain = (link: Item) => {
+    const far = { type: link.type, id: link.id }
+    return relink.mutateAsync({
+      ...(link.outgoing ? { from: of, to: far } : { from: far, to: of }),
+      ...(link.note === null ? {} : { note: link.note }),
+    })
+  }
+  const offerUndo = (name: string, undo: () => Promise<unknown>) =>
+    say.offer({ said: `Removed ${name} from ${ofName ?? `the ${removeFrom}`}`, undo })
+  /**
+   * A thing put on the subject may also be linked to it by hand: taken off, it loses both, or it
+   * would stay in the block as linked, and Undo puts both back.
+   */
+  const takingOff = (join: Join, kind: ObjectType, things: readonly Row[]): Join => ({
+    ...join,
+    remove: (id) => {
+      const link = linkedOf.get(kind)?.find((i) => i.id === id && i.origin === 'manual')
+      const name = things.find((t) => t.id === id)?.title ?? ''
+      // The link first: while the thing is still on, its link does not show as a row of its own.
+      const unlinked = link ? unlink.mutateAsync(link.relationId) : Promise.resolve()
+      void unlinked.then(
+        () => {
+          join.remove(id)
+          offerUndo(name, async () => {
+            join.add(id)
+            if (link) await linkAgain(link)
+          })
+        },
+        // A link that would not go says why under the blocks, and nothing is taken off.
+        () => {},
+      )
+    },
+  })
 
   const blocks: KindBlockProps[] = kinds.map((kind) => {
     const where = registry.relationFor(kind)
@@ -140,7 +181,7 @@ export function useKindBlocks({
     )
     const creator = creatorFor(kind)
     const own = linkedRows.find((r) => r.kind === kind)
-    const join = mine?.join
+    const join = mine?.join && takingOff(mine.join, kind, things)
     const adds = join !== undefined || makesFor(kind) !== undefined
     return {
       of,
@@ -160,7 +201,13 @@ export function useKindBlocks({
         : creator
           ? { label: `New ${creator.label.toLocaleLowerCase()}`, run: () => openNew(creator) }
           : { label: `${adds ? 'Add' : 'Link'} ${aOne(kind)}`, run: () => setAdding(kind) },
-      onUnlink: (id) => unlink.mutate(id),
+      onUnlink: (id) => {
+        const link = adds ? linked.find((i) => i.relationId === id) : undefined
+        if (!link) return unlink.mutate(id)
+        unlink.mutate(id, {
+          onSuccess: () => offerUndo(link.title, () => linkAgain(link)),
+        })
+      },
       unlinking: unlink.isPending,
       ...(own ? { Linked: own.Row } : {}),
       ...(own?.count ? { count: own.count(linked) } : {}),
