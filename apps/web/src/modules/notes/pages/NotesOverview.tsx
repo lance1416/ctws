@@ -51,7 +51,7 @@ export function NotesOverview() {
       Import
     </button>
   )
-  const chosen = (
+  const chosen = !phone && (
     <input
       ref={picker}
       type="file"
