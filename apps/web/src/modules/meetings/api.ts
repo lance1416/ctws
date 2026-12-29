@@ -47,7 +47,7 @@ export const meetingKeys = {
   series: (meetingId: MeetingId | null, today: string) =>
     ['meetings', 'series', meetingId, today] as const,
   calendar: (range: DayRange) => ['meetings', 'calendar', range.from, range.to] as const,
-  heldWith: (personId: PersonId) => ['meetings', 'held-with', personId] as const,
+  with: (personId: PersonId) => ['meetings', 'with', personId] as const,
   before: (meetingId: MeetingId, day: string) => ['meetings', 'before', meetingId, day] as const,
   notes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId] as const,
 }
@@ -108,30 +108,6 @@ export function restoreOccurrence(
   return call(api.meetings.restoreOccurrence, { params: { id: meetingId, recurrenceId } })
 }
 
-/**
- * The meetings a person was in, newest first, each series once at the last time it was held: from
- * their timeline, which the server reads back as far as it goes.
- */
-export const heldWithQuery = (personId: PersonId) =>
-  queryOptions({
-    queryKey: meetingKeys.heldWith(personId),
-    queryFn: async ({ signal }) => {
-      const { entries } = await call(
-        api.timeline.of,
-        { query: { type: 'person', id: personId, kinds: 'meeting' } },
-        { signal },
-      )
-      const seen = new Set<string>()
-      return entries.flatMap((e) => {
-        if (e.kind !== 'meeting' || seen.has(e.meeting.meetingId)) return []
-        seen.add(e.meeting.meetingId)
-        return [
-          { meetingId: e.meeting.meetingId as MeetingId, recurrenceId: e.meeting.recurrenceId },
-        ]
-      })
-    },
-  })
-
 type AllMeetings = Omit<MeetingListQuery, 'view' | 'cursor' | 'limit'>
 
 /** Every meeting the search and the filters leave, a page at a time: coming, then past. */
@@ -139,6 +115,20 @@ export const meetingPagesQuery = (query: AllMeetings) =>
   listPages([...meetingKeys.all, 'pages', query], (page, signal) =>
     call(api.meetings.all, { query: { view: 'all', ...query, ...page } }, { signal }),
   )
+
+/** Every meeting a person is in, each series once: coming, then past. */
+export const meetingsWithQuery = (personId: PersonId) =>
+  queryOptions({
+    queryKey: meetingKeys.with(personId),
+    queryFn: async ({ signal }) => {
+      const pages = await everyPage(
+        (cursor) =>
+          call(api.meetings.all, { query: { view: 'all', with: personId, cursor } }, { signal }),
+        signal,
+      )
+      return pages.flatMap((p) => p.meetings)
+    },
+  })
 
 /** How many meetings there are. */
 export const meetingTotalQuery = () =>
