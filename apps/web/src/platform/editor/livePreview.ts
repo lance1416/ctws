@@ -12,7 +12,7 @@ import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/
 import type { SyntaxNode } from '@lezer/common'
 import { fromLinkWords } from '@ctws/core'
 import { mentionOf } from '../notes/mention'
-import { LEAD, ListIndent, pastSpace } from './listIndent'
+import { drawnFrom, LEAD, ListIndent, pastSpace } from './listIndent'
 import { headingWords } from './headingWords'
 import { headingStep } from './outline'
 import { isFollowed, linkOf, linkParts } from './links'
@@ -516,7 +516,7 @@ function writtenIn(state: EditorState): Span[] {
   const spans: Span[] = []
   for (const r of state.selection.ranges) {
     const last = spans.at(-1)
-    let { from } = state.doc.lineAt(r.from)
+    let from = drawnFrom(state, r.from)
     let { to } = state.doc.lineAt(r.to)
     if (last && to <= last.to) continue
     for (let grown = true; grown;) {
