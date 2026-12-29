@@ -373,8 +373,8 @@ test('a meeting opened over the calendar says that it could not be read', async 
   })
   const read = /\/meetings\/[^/?]+\/occurrences\//
   await breaks(page, read)
-  await page.goto(`/calendar?meeting=${meetingId}&at=${encodeURIComponent(SYNC.startsLocal)}`)
-  const pane = page.getByRole('dialog', { name: 'Meetings' })
+  await page.goto(`/calendar?inspect=meeting:${meetingId}@${SYNC.startsLocal}`)
+  const pane = page.getByRole('complementary', { name: 'Inspector' })
   await expect(pane.getByRole('alert')).toHaveText('Couldn’t load the meeting.', {
     timeout: 15_000,
   })

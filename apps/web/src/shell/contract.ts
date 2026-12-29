@@ -373,14 +373,6 @@ export type CalendarContribution = {
    * server says only what and which it is.
    */
   show: (entry: SaidEntry, today: string) => { to: string; label: string; title?: string }
-  /**
-   * What opens over the grid when an entry is clicked: the address parameters that name it, and
-   * the pane that reads them back. Without it the entry links to its `to`.
-   */
-  opens?: {
-    params: (entry: CalendarEntry) => Record<string, string>
-    Pane: ComponentType
-  }
 }
 
 /**

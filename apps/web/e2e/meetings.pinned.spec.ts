@@ -315,6 +315,85 @@ test('a series given a new time from one date on still shows what came before it
   expect(await heldOn(page, '2026-10-29')).toEqual([])
 })
 
+for (const size of [{ width: 1440, height: 900 }, PHONE])
+  for (const [which, day] of [
+    ['a date already held', '2026-10-08'],
+    ['the first date', '2026-10-01'],
+  ] as const)
+    test(`an old address of the Calendar, at ${size.width}: ${which} of a series takes no other with it`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(size)
+      await registerFreshUser(page)
+      const m = await meet(page, {
+        title: 'Weekly sync',
+        startsLocal: '2026-10-01T10:00',
+        rrule: 'FREQ=WEEKLY;BYDAY=TH',
+      })
+      // As a bookmark may have it: the inspector is the one place a meeting opens over a page.
+      const query = new URLSearchParams({ day, meeting: m.meetingId, at: `${day}T10:00` })
+      await page.goto(`/calendar?${query}`)
+      await expect(page).toHaveURL(
+        (url) =>
+          url.searchParams.get('inspect') === `meeting:${m.meetingId}@${day}T10:00` &&
+          url.searchParams.get('day') === day &&
+          !url.searchParams.has('meeting') &&
+          !url.searchParams.has('at'),
+      )
+      const pane = page.getByRole('complementary', { name: 'Inspector' })
+      await pane.getByRole('button', { name: 'More' }).click()
+      // Nothing here ends the series from a meeting already held.
+      await expect(page.getByRole('menuitem')).toHaveText([
+        'Remind me…',
+        'Cancel this one…',
+        'Delete the whole series…',
+      ])
+      await expect(pane.getByRole('button', { name: /^(Cancel|Delete)/ })).toHaveCount(0)
+
+      // The whole series says how many held meetings go; kept, all are there.
+      const ask = page.getByRole('alertdialog')
+      await page.getByRole('menuitem', { name: 'Delete the whole series…' }).click()
+      await expect(ask).toContainText('The series goes, with the 3 meetings already held.')
+      await ask.getByRole('button', { name: 'Keep it' }).click()
+
+      await pane.getByRole('button', { name: 'More' }).click()
+      await page.getByRole('menuitem', { name: 'Cancel this one…' }).click()
+      await ask.getByRole('button', { name: 'Cancel this one' }).click()
+      await expect(pane).toHaveCount(0)
+      const undo = page.getByRole('button', { name: 'Undo' })
+      await expect(undo).toBeVisible()
+      for (const each of ['2026-10-01', '2026-10-08', '2026-10-15', '2026-10-22', '2026-10-29'])
+        expect(await heldOn(page, each), each).toHaveLength(each === day ? 0 : 1)
+      await undo.click()
+      await expect.poll(() => heldOn(page, day)).toHaveLength(1)
+    })
+
+test('a meeting that has begun does not end its series there; one to come does', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const m = await meet(page, {
+    title: 'Night shift',
+    startsLocal: '2026-10-01T01:00',
+    durationMinutes: 60,
+    rrule: 'FREQ=WEEKLY;BYDAY=TH',
+  })
+  const end = page.getByRole('menuitem', { name: 'End the series here…' })
+  for (const [day, count] of [
+    ['2026-10-22', 0],
+    ['2026-10-29', 1],
+  ] as const) {
+    await page.goto(`/calendar?inspect=meeting:${m.meetingId}@${day}T01:00`)
+    await page
+      .getByRole('complementary', { name: 'Inspector' })
+      .getByRole('button', { name: 'More' })
+      .click()
+    await expect(page.getByRole('menuitem', { name: 'Cancel this one…' })).toBeVisible()
+    if (count === 0) await page.waitForLoadState('networkidle')
+    await expect(end).toHaveCount(count)
+  }
+})
+
 test('one occurrence cancelled from More can be taken back', async ({ page }) => {
   await registerFreshUser(page)
   const m = await meet(page, {

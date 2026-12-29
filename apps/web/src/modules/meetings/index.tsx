@@ -5,7 +5,6 @@ import type { WorkspaceModule } from '../../shell/contract'
 import { prefetchMeetingsWith, useMeetingsWith } from './hooks/personThings'
 import { prefetchProjectMeetings, useProjectMeetings } from './hooks/projectThings'
 import { endSeries, meetingCalendarQuery, meetingKeys, repeatingQuery } from './api'
-import { CalendarOccurrence } from './components/OccurrencePane'
 import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
 import { MEETINGS_ID, occurrencePath } from './logic/id'
@@ -67,11 +66,6 @@ export const meetingModule: WorkspaceModule = {
       to: occurrencePath(e.id, e.recurrenceId),
       label: e.zone ? `meeting · ${e.zone} ${e.zoneTime}` : 'Meetings',
     }),
-    // The pane over the grid, for an address that still names one; nothing in the app links it.
-    opens: {
-      params: (e) => ({ meeting: e.id, at: e.recurrenceId ?? '' }),
-      Pane: CalendarOccurrence,
-    },
   },
   weekCounts: [
     {
