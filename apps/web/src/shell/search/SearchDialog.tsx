@@ -448,14 +448,21 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
       results.isSuccess &&
       hits.length === 0 &&
       (doables === 0 || scope !== null)
+  const sought = acting
+    ? 'actions'
+    : view === 'all'
+      ? 'results'
+      : tabWords(view).toLocaleLowerCase()
   // With nothing, what the page says: that nothing matches.
-  const said = acting
-    ? `${doables} ${doables === 1 ? 'action' : 'actions'}`
-    : !(settled && debounced.length > 0 && !scoping && results.isSuccess)
-      ? ''
-      : nothing
-        ? `No ${view === 'all' ? 'results' : tabWords(view).toLocaleLowerCase()} match “${debounced}”.`
-        : `${matched} ${matched === 1 ? 'result' : 'results'}`
+  const said = nothing
+    ? acting || settled
+      ? `No ${sought} match “${acting ? typing : debounced}”.`
+      : ''
+    : acting
+      ? `${doables} ${doables === 1 ? 'action' : 'actions'}`
+      : settled && debounced.length > 0 && !scoping && results.isSuccess
+        ? `${matched} ${matched === 1 ? 'result' : 'results'}`
+        : ''
   // What a New from an empty result makes: the scoped kind, else a task.
   const newKind: ObjectType = scope ?? 'task'
   const creator = registry.creates.find((c) => c.kind === newKind)
@@ -771,8 +778,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
         {nothing && (
           <div className="flex flex-col pb-1.5">
             <p className="px-4 pt-3 pb-2 text-ui text-ink">
-              No {view === 'all' ? 'results' : tabWords(view).toLocaleLowerCase()} match “
-              {acting ? typing : debounced}”.
+              No {sought} match “{acting ? typing : debounced}”.
             </p>
             {/* The two next steps: a line each, the key at the end. */}
             {scope !== null && !pick?.only && (
@@ -835,7 +841,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 onChoose={() => open(row, false)}
                 {...(intoOf(row) ? { onInto: () => goInto(intoOf(row)!) } : {})}
                 onHover={() => {
-                  if (!chosen) setActive(run.start + j)
+                  if (!chosen && run.start + j !== at) setActive(run.start + j)
                 }}
               />
             ))
@@ -1046,6 +1052,7 @@ function SearchRow({
   /** Below a heading that names its kind. */
   headed: boolean
   onChoose: () => void
+  /** The pointer moved on it. A row that comes under a still pointer is not chosen by it. */
   onHover: () => void
   /** Its next step, where it has one: the "›" at the row's end. */
   onInto?: () => void
@@ -1071,7 +1078,7 @@ function SearchRow({
         role="option"
         aria-selected={selected}
         onClick={onChoose}
-        onMouseEnter={onHover}
+        onMouseMove={onHover}
         className={`${shared} grid-cols-[24px_minmax(0,1fr)]`}
       >
         <KindBadge type={row.type} />
@@ -1085,7 +1092,7 @@ function SearchRow({
         role="option"
         aria-selected={selected}
         onClick={onChoose}
-        onMouseEnter={onHover}
+        onMouseMove={onHover}
         className={`${shared} grid-cols-[24px_minmax(0,1fr)_auto]`}
       >
         <span className="inline-grid size-6 place-items-center text-muted">{row.icon}</span>
@@ -1103,7 +1110,7 @@ function SearchRow({
         aria-selected={selected}
         data-search-action={row.action.id}
         onClick={onChoose}
-        onMouseEnter={onHover}
+        onMouseMove={onHover}
         className={`${shared} grid-cols-[24px_minmax(0,1fr)_auto_auto]`}
       >
         <span
@@ -1135,7 +1142,7 @@ function SearchRow({
         role="option"
         aria-selected={selected}
         onClick={onChoose}
-        onMouseEnter={onHover}
+        onMouseMove={onHover}
         className={`${shared} grid-cols-[24px_minmax(0,1fr)]`}
       >
         <span aria-hidden="true" className="inline-grid size-6 place-items-center text-muted">
@@ -1155,7 +1162,7 @@ function SearchRow({
         aria-selected={selected}
         data-search-all={row.type}
         onClick={onChoose}
-        onMouseEnter={onHover}
+        onMouseMove={onHover}
         className={`${shared} grid-cols-[24px_minmax(0,1fr)] text-muted`}
       >
         <span />
@@ -1169,7 +1176,7 @@ function SearchRow({
         role="option"
         aria-selected={selected}
         onClick={onChoose}
-        onMouseEnter={onHover}
+        onMouseMove={onHover}
         className={`${shared} grid-cols-[24px_minmax(0,1fr)_92px]`}
       >
         <KindBadge type={row.type} />
@@ -1191,7 +1198,7 @@ function SearchRow({
       data-search-result={row.id}
       aria-selected={selected}
       onClick={onChoose}
-      onMouseEnter={onHover}
+      onMouseMove={onHover}
       className={`${shared} ${apart ? 'border-t border-line' : ''} ${why ? 'py-1.5' : ''} ${
         compact
           ? onInto

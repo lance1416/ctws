@@ -109,7 +109,9 @@ test('with a task’s row in focus its own actions come first, under its name', 
   await page.keyboard.press('Escape')
   await expect(row).toBeFocused()
 
+  // The pointer still lies where “Remind me…” comes up; only one that moves chooses.
   await openSearch(page)
+  await expect(own.first()).toHaveAttribute('aria-selected', 'true')
   const saved = page.waitForResponse(
     (r) => r.request().method() === 'PATCH' && /\/tasks\/[^/]+$/.test(r.url()),
   )
