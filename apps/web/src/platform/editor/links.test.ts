@@ -12,8 +12,9 @@ function opened(text: string) {
     doc: text.replace('‸', ''),
     extensions: [markdown({ base: markdownLanguage })],
   })
+  // Read through, however slow the machine; the next state has the tree.
   ensureSyntaxTree(state, state.doc.length, 5000)
-  return linkAt(state, at)?.address ?? null
+  return linkAt(state.update({}).state, at)?.address ?? null
 }
 
 describe('the link a character is in', () => {

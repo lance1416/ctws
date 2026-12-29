@@ -22,8 +22,9 @@ const stateOf = (doc: string, extensions: readonly unknown[] = []) => {
     selection: EditorSelection.cursor(doc.length),
     extensions: [markdown({ base: markdownLanguage }), extensions as never],
   })
+  // Read through, however slow the machine; the next state has the tree.
   ensureSyntaxTree(state, state.doc.length, 5000)
-  return state
+  return state.update({}).state
 }
 
 /** Whether any of a set's marks has this class. */
