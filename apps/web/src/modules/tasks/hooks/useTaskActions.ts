@@ -3,6 +3,7 @@ import { refusalText } from '../../../platform/http/retry'
 import { nearDay, weekdayDay } from '../../../platform/time/dates'
 import { useUndo, type Undoable } from '../../../platform/ui/undo'
 import {
+  type ReadyTaskResponse,
   type TaskStatus,
   type TaskResponse,
   type TodayTaskResponse,
@@ -10,6 +11,7 @@ import {
   type TaskId,
 } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useGroupAction } from './useGroupAction'
 import { markFresh } from '../logic/freshNext'
 import { tasksWord } from '../logic/tasksWord'
 import { isFinished, REOPEN, reopenedTo, type StatusMove } from '../logic/status'
@@ -38,20 +40,19 @@ type Held = {
   stageId?: TaskResponse['stageId']
 }
 
-/** One change to one task, as it is sent. */
-export type Edit = { id: TaskId; body: UpdateTaskBody }
 /**
- * Changes made as one action, taken from the front as each is saved, and what the action offered:
- * offered again when a Retry goes through.
+ * One change to one task, as it is sent, and what it offered, offered again when a Retry goes
+ * through.
  */
-type Edits = { edits: Edit[]; undo?: Undoable | undefined }
+type Edit = { id: TaskId; body: UpdateTaskBody; undo?: Undoable | undefined }
 
 type Heard = 'onShown' | 'onFailed' | 'onSettled'
 type Hears = (id: TaskId, body: UpdateTaskBody) => void
 
 /**
  * One-click edits from a list row. The row changes at once and the save follows; one that fails
- * puts the row back and says so, with Retry. A change of status, stage or dates can be undone; the server still decides the segment a row belongs in, read again after the save.
+ * puts the row back and says so, with Retry. A change of status, stage or dates can be undone; the
+ * server still decides the segment a row belongs in, read again after the save.
  * A list that shows more than the cache holds hears of each change, an Undo's too: `onShown` as it
  * is shown, `onFailed` as it is put back, `onSettled` once the lists have been read again.
  */
@@ -62,6 +63,13 @@ export function useTaskActions({
 }: Partial<Record<Heard, Hears>> = {}) {
   const qc = useQueryClient()
   const say = useUndo()
+  const group = useGroupAction()
+
+  /** No read on its way overwrites what is shown at once. */
+  const still = async (ids: readonly TaskId[]) => {
+    for (const queryKey of [taskKeys.lists, taskKeys.todays, READY, ...ids.map(taskKeys.one)])
+      await qc.cancelQueries({ queryKey })
+  }
 
   /** The change as the lists show it at once; the rollups wait for the refetch. */
   const show = ({ id, body }: Edit) => {
@@ -82,6 +90,7 @@ export function useTaskActions({
         old?.map((t) => (t.id === id ? { ...t, ...onToday } : t)),
       )
     }
+    if (body.scheduledOn !== undefined) showPlan(id, body.scheduledOn)
     // The task's own page, the inspector's, answers at once too.
     qc.setQueryData<TaskResponse>(taskKeys.one(id), (old) =>
       old ? { ...old, ...shown, ...(status ? { status } : {}) } : old,
@@ -106,36 +115,49 @@ export function useTaskActions({
     }
   }
 
+  /** Planned from Ready to start, it goes from there to that day's list at once. */
+  const showPlan = (id: TaskId, scheduledOn: string | null) => {
+    const lists = qc.getQueriesData<ReadyTaskResponse[]>({ queryKey: READY })
+    const ready = lists.flatMap(([, rows]) => rows ?? []).find((t) => t.id === id)
+    qc.setQueriesData<ReadyTaskResponse[]>({ queryKey: READY }, (old) =>
+      old?.map((t) => (t.id === id ? { ...t, scheduledOn } : t)),
+    )
+    if (!ready || !scheduledOn) return
+    qc.setQueryData<TodayTasks>(taskKeys.today(scheduledOn), (old) =>
+      !old || old.some((t) => t.id === id)
+        ? old
+        : [
+            ...old,
+            {
+              ...ready,
+              scheduledOn,
+              segment: 'today',
+              parentTitle: ready.path.at(-1)?.title ?? null,
+              blockedBy: [],
+              children: null,
+            },
+          ],
+    )
+  }
+
   const run = useMutation({
-    mutationFn: async ({ edits }: Edits) => {
-      // One after another; a Retry goes on from the one that failed.
-      while (edits.length > 0) {
-        const { id, body } = edits[0]!
-        const task = await patchTask(id, body)
-        edits.shift()
-        // A repeating task finished made its next one: it is tinted where it appears.
-        if (body.status && isFinished(body.status) && task.nextId) markFresh(task.nextId)
-      }
+    mutationFn: async ({ id, body }: Edit) => {
+      const task = await patchTask(id, body)
+      // A repeating task finished made its next one: it is tinted where it appears.
+      if (body.status && isFinished(body.status) && task.nextId) markFresh(task.nextId)
     },
-    onMutate: async ({ edits }) => {
-      await qc.cancelQueries({ queryKey: taskKeys.lists })
-      await qc.cancelQueries({ queryKey: taskKeys.todays })
-      for (const { id } of edits) await qc.cancelQueries({ queryKey: taskKeys.one(id) })
-      await qc.cancelQueries({ queryKey: READY })
+    onMutate: async (edit) => {
+      await still([edit.id])
       const tasks = qc.getQueriesData<ProjectTasks>({ queryKey: taskKeys.lists })
       const today = qc.getQueriesData<TodayTasks>({ queryKey: taskKeys.todays })
-      const one = edits.flatMap(({ id }) =>
-        qc.getQueriesData<TaskResponse>({ queryKey: taskKeys.one(id) }),
-      )
+      const one = qc.getQueriesData<TaskResponse>({ queryKey: taskKeys.one(edit.id) })
       const ready = qc.getQueriesData<(Held & { id: TaskId })[]>({ queryKey: READY })
-      for (const e of edits) show(e)
-      return { asked: [...edits], tasks, today, one, ready }
+      show(edit)
+      return { tasks, today, one, ready }
     },
-    onSettled: (_data, _error, _vars, ctx) => {
-      for (const { id, body } of ctx?.asked ?? []) onSettled?.(id, body)
-    },
+    onSettled: (_data, _error, { id, body }) => onSettled?.(id, body),
     onError: (e, vars, ctx) => {
-      for (const { id, body } of ctx?.asked ?? vars.edits) onFailed?.(id, body)
+      onFailed?.(vars.id, vars.body)
       for (const [key, data] of [
         ...(ctx?.tasks ?? []),
         ...(ctx?.today ?? []),
@@ -163,8 +185,16 @@ export function useTaskActions({
     say.failed(() => {}, OFFLINE_WHY)
     return true
   }
-  const send = (...edits: Edit[]) =>
-    isOffline() ? Promise.reject(offlineRefusal()) : run.mutateAsync({ edits })
+  const send = (edit: Edit) =>
+    isOffline() ? Promise.reject(offlineRefusal()) : run.mutateAsync(edit)
+  /** `after` follows though the row that asked is gone from its list by then. */
+  const change = (edit: Edit, after: (() => void) | undefined) => {
+    run
+      .mutateAsync(edit)
+      .catch(() => {})
+      .finally(after)
+    if (edit.undo) say.offer(edit.undo)
+  }
 
   /** The task as whichever list holds it has it now. */
   const held = (id: TaskId): Held | undefined => {
@@ -208,8 +238,7 @@ export function useTaskActions({
             },
           }
         : undefined
-    run.mutate({ edits: [{ id, body: { status } }], undo }, { onSettled: () => after?.() })
-    if (undo) say.offer(undo)
+    change({ id, body: { status }, undo }, after)
   }
 
   return {
@@ -244,23 +273,37 @@ export function useTaskActions({
               undo: () => send({ id, body: back }),
             }
           : undefined
-      run.mutate({ edits: [{ id, body }], undo }, { onSettled: () => after?.() })
-      if (undo) say.offer(undo)
+      change({ id, body, undo }, after)
       return true
     },
     /** One plan for several tasks: one action, with one Undo for all of it. */
-    planAll: (ids: readonly TaskId[], scheduledOn: string, today: string, after?: () => void) => {
+    planAll: async (
+      ids: readonly TaskId[],
+      scheduledOn: string,
+      today: string,
+      after?: () => void,
+    ) => {
       const [first] = ids
       if (!first || refusedOffline(first, { scheduledOn })) return after?.()
-      const edits = ids.map((id) => ({ id, body: { scheduledOn } }))
-      const back = ids.map((id) => ({ id, body: backOf(id, { scheduledOn }) }))
+      const planned = ids.filter((id) => held(id)?.scheduledOn !== scheduledOn)
+      const was = new Map(planned.map((id) => [id, backOf(id, { scheduledOn })]))
+      await still(planned)
+      for (const id of planned) show({ id, body: { scheduledOn } })
       const near = nearDay(scheduledOn, today)?.toLocaleLowerCase()
-      const undo: Undoable = {
-        said: `${tasksWord(ids.length)} planned for ${near ?? weekdayDay(scheduledOn, today)}`,
-        undo: () => send(...back.filter((e) => Object.keys(e.body).length > 0)),
-      }
-      run.mutate({ edits, undo }, { onSettled: () => after?.() })
-      say.offer(undo)
+      const members = planned.map((id) => ({
+        id,
+        write: () => patchTask(id, { scheduledOn }),
+        isAsGiven: (t: TaskResponse) => t.scheduledOn === scheduledOn,
+        back: () => patchTask(id, was.get(id)!),
+      }))
+      await group(
+        members,
+        `${tasksWord(planned.length)} planned for ${near ?? weekdayDay(scheduledOn, today)}`,
+        ({ failed }) => {
+          for (const { id } of failed) show({ id, body: was.get(id)! })
+        },
+      )
+      after?.()
     },
   }
 }

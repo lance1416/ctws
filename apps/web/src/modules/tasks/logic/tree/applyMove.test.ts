@@ -106,13 +106,21 @@ describe('ownBefore', () => {
 describe('undoing a move of several', () => {
   it('puts them back in order, though each stood beside another that moved', () => {
     const all = [t('a', null, '1'), t('b', null, '2'), t('c', null, '3'), t('d', null, '4')]
-    const moved = [id('b'), id('c'), id('d')]
-    let now = all.filter((x) => !moved.includes(x.id))
-    for (const m of [...moved].reverse()) {
-      const task = all.find((x) => x.id === m)!
-      now = applyMove([...now, task], m, placeOf(all, m, P, new Set(moved))!)
+    /** Undone the last first, `gone` staying where they went. */
+    const undone = (moved: string[], gone: string[] = []) => {
+      const away = new Set(moved.map(id))
+      let now = all.filter((x) => !away.has(x.id))
+      for (const m of [...moved].reverse().map(id)) {
+        if (gone.includes(m)) continue
+        const task = all.find((x) => x.id === m)!
+        now = applyMove([...now, task], m, placeOf(all, m, P, away)!)
+        away.delete(m)
+      }
+      return shape(now)
     }
-    expect(shape(now)).toEqual(['top: a b c d'])
+    expect(undone(['b', 'c', 'd'])).toEqual(['top: a b c d'])
+    expect(undone(['b', 'c', 'd'], ['d'])).toEqual(['top: a b c'])
+    expect(undone(['a', 'b'], ['b'])).toEqual(['top: a c d'])
   })
 
   it('gives every stage under it back, its own too', () => {

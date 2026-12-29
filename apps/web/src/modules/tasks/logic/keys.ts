@@ -96,7 +96,15 @@ export const TREE_KEYS: KeyTable<TreeAction> = {
     ...STATUS_ROWS,
     // The inbox's rows only: the picker its rows' Move to… opens.
     { keys: 'M', does: 'Move to a project, in the inbox', presses: { m: 'moveTo' } },
+    // Answered from anywhere on the page: SELECTION_KEYS.
+    { keys: 'Esc', does: 'Clear the selection', presses: {} },
   ],
+}
+
+/** While rows are picked, wherever the focus is. */
+export const SELECTION_KEYS: KeyTable<'clear'> = {
+  title: ROW_KEYS_TITLE,
+  rows: [{ keys: 'Esc', does: 'Clear the selection', presses: { Escape: 'clear' } }],
 }
 
 /** The module's tables in the order the help lists them. */

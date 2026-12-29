@@ -686,7 +686,7 @@ test('a half-failed bulk action leaves exactly what still needs doing', async ({
   )
   await page.getByRole('button', { name: 'Mark done' }).click()
 
-  await expect(page.getByRole('alert')).toContainText('(1 left undone)')
+  await expect(page.locator('[data-toast]')).toContainText('1 of 2 tasks couldn’t be saved')
   // The one that worked has left the selection; the one that did not is still in it, so pressing
   // again retries precisely that and does not re-do the first.
   await expect(page.locator('[data-selection-bar]')).toContainText('1 selected')
@@ -759,7 +759,7 @@ test('a refused bulk Done counts as left only what Done would mark', async ({ pa
     r.request().method() === 'PATCH' ? r.fulfill({ status: 500, body: '{}' }) : r.continue(),
   )
   await page.getByRole('button', { name: 'Mark done' }).click()
-  await expect(page.getByRole('alert')).toContainText('(1 left undone)')
+  await expect(page.locator('[data-toast]')).toContainText('1 of 2 tasks couldn’t be saved')
 })
 
 test('a picked row that leaves the view leaves the selection too', async ({ page }) => {

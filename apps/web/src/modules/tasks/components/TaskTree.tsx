@@ -12,13 +12,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { byRank } from '@ctws/core/rank'
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
 import { isUnread } from '../../../platform/http/gone'
+import { isTypingTarget } from '../../../platform/keyboard/keys'
+import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { dragAnnouncements, type DragPlace } from '../../../platform/ui/dragWords'
 import { CollapseIcon } from '../../../platform/ui/icons'
+import { useCloseIfOpen } from '../../../shell/inspector'
 import { useProjects } from '../../../shell/projects'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
+import { SELECTION_KEYS } from '../logic/keys'
 import { isFinished, REOPEN, type StatusMove } from '../logic/status'
 import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
@@ -142,6 +146,17 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
     visible: rows.map((r) => r.id),
     onFinished: shown.keep,
     onError: setError,
+  })
+
+  const closeInspector = useCloseIfOpen()
+  useDocumentKeys(SELECTION_KEYS, {
+    clear: (e) => {
+      if (picked.selected.size === 0 || isTypingTarget(e.target)) return false
+      // What is open beside the list closes first.
+      if (closeInspector) closeInspector()
+      else if (openId) pane.close()
+      else picked.clear()
+    },
   })
 
   const childless = () => new Set(all.filter((t) => t.repeat).map((t) => t.id))
