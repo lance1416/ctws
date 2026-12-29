@@ -1,8 +1,10 @@
 import type { ObjectType, TombstonePlace, TombstoneResponse, WorkspaceId } from '@ctws/contracts'
+import { mentionAddress } from '@ctws/core'
 import { and, eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
 import { editedAt } from '../../platform/db/time'
+import { foldRelations } from '../relations'
 import { forgetMarks } from '../saves'
 import { tombstones } from './tables'
 
@@ -73,6 +75,63 @@ export async function bury(tx: Tx, ctx: Actor, graves: readonly Grave[]): Promis
     update notes set anchor_type = null, anchor_id = null, occurrence_id = null,
       updated_at = ${editedAt(ctx.now, sql`updated_at`)}
     where (anchor_type, anchor_id) in (${ends})`)
+}
+
+/**
+ * Moves what the shell and the notes hold of a thing onto the one it is folded into: relations,
+ * resources, the reminder, the notes on it, and the places a text names it. The caller deletes
+ * the row itself, in the same transaction.
+ */
+export async function fold(
+  tx: Tx,
+  ctx: Actor,
+  type: ObjectType,
+  goneId: string,
+  keptId: string,
+): Promise<void> {
+  await foldRelations(tx, ctx, { type, id: goneId }, { type, id: keptId })
+  await tx.execute(sql`
+    update resources set owner_id = ${keptId}
+    where owner_type = ${type} and owner_id = ${goneId}`)
+  // One reminder a thing: of two, the sooner day stands, with its line or else the other's.
+  await tx.execute(sql`
+    with taken as (
+      delete from reminders where object_type = ${type} and object_id = ${goneId} returning *)
+    insert into reminders as r (workspace_id, object_type, object_id, on_day, why, created_at)
+    select workspace_id, object_type, ${keptId}::uuid, on_day, why, created_at from taken
+    on conflict (object_type, object_id) do update set
+      on_day = least(r.on_day, excluded.on_day),
+      why = case when excluded.on_day < r.on_day
+        then coalesce(excluded.why, r.why) else coalesce(r.why, excluded.why) end`)
+  // Where the thing goes, the text is not: nothing here stamps a note or a task as edited.
+  await tx.execute(sql`
+    update notes set anchor_id = ${keptId}
+    where anchor_type = ${type} and anchor_id = ${goneId}`)
+  const was = mentionAddress(type, goneId)
+  const now = mentionAddress(type, keptId)
+  for (const [table, column] of [
+    ['notes', 'body'],
+    ['tasks', 'notes'],
+    ['communications', 'body'],
+  ].map((names) => names.map((name) => sql.identifier(name)))) {
+    await tx.execute(sql`
+      update ${table} set ${column} = replace(${column}, ${was}, ${now})
+      where workspace_id = ${ctx.workspaceId} and strpos(${column}, ${was}) > 0`)
+  }
+  await tx.execute(sql`
+    with taken as (
+      delete from unlinked_dismissed
+      where workspace_id = ${ctx.workspaceId}
+        and ((target_type = ${type} and target_id = ${goneId}) or strpos(excerpt, ${was}) > 0)
+      returning *)
+    insert into unlinked_dismissed
+      (workspace_id, target_type, target_id, source_type, source_id, excerpt, created_at)
+    select workspace_id, target_type,
+      case when target_type = ${type} and target_id = ${goneId} then ${keptId}::uuid
+        else target_id end,
+      source_type, source_id, replace(excerpt, ${was}, ${now}), created_at
+    from taken
+    on conflict do nothing`)
 }
 
 export async function getTombstone(
