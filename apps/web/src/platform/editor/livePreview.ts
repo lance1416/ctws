@@ -65,7 +65,7 @@ const LINK_END = Decoration.mark({ class: 'cm-md-link-end', inclusiveEnd: true }
  * for the title, reads whole, though its cursor still sits where it was. A state built without it
  * (a test's) is written in.
  */
-const focusMoved = StateEffect.define<boolean>()
+export const focusMoved = StateEffect.define<boolean>()
 const writing = StateField.define<boolean>({
   create: () => false,
   update: (was, tr) => tr.effects.reduce((on, e) => (e.is(focusMoved) ? e.value : on), was),
@@ -75,7 +75,6 @@ const isWriting = (state: EditorState) => state.field(writing, false) ?? true
 /** The lines (by number) the selection touches, while writing: their marks show. */
 function activeLines(state: EditorState): Set<number> {
   const lines = new Set<number>()
-  if (!isWriting(state)) return lines
   for (const r of state.selection.ranges) {
     const from = state.doc.lineAt(r.from).number
     const to = state.doc.lineAt(r.to).number
@@ -85,12 +84,26 @@ function activeLines(state: EditorState): Set<number> {
 }
 
 /** Whether the selection is anywhere from `from` to `to`, ends included: a block shows its source. */
-const touches = (state: EditorState, from: number, to: number) =>
-  isWriting(state) && state.selection.ranges.some((r) => r.to >= from && r.from <= to)
+type Touches = (from: number, to: number) => boolean
 
-export function previewDecorations(state: EditorState): Range<Decoration>[] {
+type Span = { from: number; to: number }
+
+/** `within`: only what is drawn there, whole blocks of it; the whole text when left out. */
+export function previewDecorations(
+  state: EditorState,
+  within: Span = { from: 0, to: state.doc.length },
+  /** Whether the selection shows the source where it is. */
+  written = isWriting(state),
+): Range<Decoration>[] {
   const out: Range<Decoration>[] = []
-  const active = activeLines(state)
+  const touches: Touches = (from, to) =>
+    written && state.selection.ranges.some((r) => r.to >= from && r.from <= to)
+  const active = new Set(
+    (written ? [...activeLines(state)] : []).filter((n) => {
+      const { from } = state.doc.line(n)
+      return from >= within.from && from <= within.to
+    }),
+  )
   const isActive = (pos: number) => active.has(state.doc.lineAt(pos).number)
   const doc = state.doc
   // Ranges already drawn as a block: nothing inside them is decorated again.
@@ -104,13 +117,14 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
 
   // Maths blocks first: a `$$` paragraph is a paragraph to Markdown, and would be decorated as one.
   syntaxTree(state).iterate({
+    ...within,
     enter: (n) => {
       if (n.name !== 'Paragraph') return
       const text = doc.sliceString(n.from, n.to)
       const m = BLOCK_MATH.exec(text)
       if (!m) return false
       blocks.push({ from: n.from, to: n.to })
-      if (!touches(state, n.from, n.to))
+      if (!touches(n.from, n.to))
         out.push(
           Decoration.replace({ widget: new MathWidget(m[1]!.trim(), true), block: true }).range(
             n.from,
@@ -124,6 +138,7 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
 
   const lists = new ListIndent(state)
   syntaxTree(state).iterate({
+    ...within,
     leave: (n) => lists.leave(n),
     enter: (n) => {
       if (inBlock(n.from)) return false
@@ -165,7 +180,7 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
           return
         case 'Link':
           // Brackets that are no link are text, and an address in them is a link of its own.
-          return link(state, n.node, isActive(n.from), out) ? false : undefined
+          return link(state, n.node, isActive(n.from), touches, out) ? false : undefined
         case 'Autolink':
         case 'URL':
           address(state, n.node, isActive(n.from), out)
@@ -207,14 +222,14 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
           else out.push(mark.range(n.from, n.to))
           return
         case 'FencedCode':
-          fence(state, n.node, out)
+          fence(state, n.node, touches, out)
           return false
         case 'Table': {
           // Whole lines: the grammar's table starts after the first row's `|`.
           const from = doc.lineAt(n.from).from
           const to = doc.lineAt(n.to).to
           blocks.push({ from, to })
-          if (!touches(state, from, to))
+          if (!touches(from, to))
             out.push(
               Decoration.replace({
                 widget: TableWidget.of(state, n.node, from),
@@ -233,7 +248,8 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
   lists.draw(active, out)
 
   // Inline maths, on the lines whose marks are hidden.
-  for (let n = 1; n <= doc.lines; n++) {
+  const lastLine = doc.lineAt(within.to).number
+  for (let n = doc.lineAt(within.from).number; n <= lastLine; n++) {
     if (active.has(n)) continue
     const l = doc.line(n)
     if (inBlock(l.from)) continue
@@ -285,6 +301,7 @@ function link(
   state: EditorState,
   node: SyntaxNode,
   active: boolean,
+  touches: Touches,
   out: Range<Decoration>[],
 ): boolean {
   const doc = state.doc
@@ -330,7 +347,7 @@ function link(
   // The address past its scheme is long and nobody reads it while writing: `https://…`, until the
   // cursor is in it.
   const scheme = /^[a-z]+:\/\//i.exec(address)?.[0].length ?? 0
-  const cursorIn = touches(state, url.from, url.to)
+  const cursorIn = touches(url.from, url.to)
   if (!cursorIn && address.length - scheme > 1)
     out.push(Decoration.replace({ widget: new EllipsisWidget() }).range(url.from + scheme, url.to))
   return true
@@ -415,11 +432,11 @@ function breaks(
 }
 
 /** A fenced block: its code in mono; its fences a head with the language and Copy, until entered. */
-function fence(state: EditorState, node: SyntaxNode, out: Range<Decoration>[]) {
+function fence(state: EditorState, node: SyntaxNode, touches: Touches, out: Range<Decoration>[]) {
   const doc = state.doc
   const first = doc.lineAt(node.from)
   const last = doc.lineAt(node.to)
-  const entered = touches(state, node.from, node.to)
+  const entered = touches(node.from, node.to)
   for (const l of linesOf(state, node.from, node.to)) out.push(line('cm-md-codeline').range(l))
   out.push(line('cm-md-codefirst').range(first.from))
   // The closing fence goes, line and all, until the block is entered; the block ends above it.
@@ -437,25 +454,77 @@ function fence(state: EditorState, node: SyntaxNode, out: Range<Decoration>[]) {
   if (closed) out.push(Decoration.replace({ block: true }).range(last.from, last.to))
 }
 
-type Preview = { all: DecorationSet; outer: DecorationSet; atomic: DecorationSet }
+/**
+ * What is drawn. `read` is the whole of it with no cursor in it, kept while the text stands: as the
+ * cursor moves, only the blocks it is in are drawn anew, over it.
+ */
+type Drawn = { all: DecorationSet; outer: DecorationSet; atomic: DecorationSet }
+type Preview = Drawn & { read: Drawn }
 
-function preview(state: EditorState): Preview {
-  const ranges = previewDecorations(state)
-  return {
-    all: RangeSet.of(
-      ranges.filter((r) => !isOuter(r)),
-      true,
-    ),
-    // Round the boxes in it, one that is all of it too: marks as long as each other nest either way.
-    outer: RangeSet.of(ranges.filter(isOuter), true),
-    // Only what is drawn in place of text is one thing to the cursor: styled words stay words. A
-    // block (a table, a formula, a fence's end) is not: the arrows go into it, and it shows its
-    // source.
-    atomic: RangeSet.of(
-      ranges.filter((r) => r.value.point && r.from < r.to && !r.value.spec.block),
-      true,
-    ),
+const SETS: Record<keyof Drawn, (r: Range<Decoration>) => boolean> = {
+  all: (r) => !isOuter(r),
+  // Round the boxes in it, one that is all of it too: marks as long as each other nest either way.
+  outer: (r) => isOuter(r),
+  // Only what is drawn in place of text is one thing to the cursor: styled words stay words. A
+  // block (a table, a formula, a fence's end) is not: the arrows go into it, and it shows its
+  // source.
+  atomic: (r) => r.value.point && r.from < r.to && !r.value.spec.block,
+}
+const sets = (of: (name: keyof Drawn) => DecorationSet): Drawn => ({
+  all: of('all'),
+  outer: of('outer'),
+  atomic: of('atomic'),
+})
+
+function preview(state: EditorState, was?: Preview): Preview {
+  let read = was?.read
+  if (!read) {
+    const ranges = previewDecorations(state, { from: 0, to: state.doc.length }, false)
+    read = sets((name) => RangeSet.of(ranges.filter(SETS[name]), true))
   }
+  let drawn = read
+  for (const span of writtenIn(state)) {
+    const ranges = previewDecorations(state, span)
+    drawn = sets((name) =>
+      drawn[name].update({
+        filterFrom: span.from,
+        filterTo: span.to,
+        filter: (from, to) => to < span.from || from > span.to,
+        add: ranges.filter(SETS[name]),
+        sort: true,
+      }),
+    )
+  }
+  return { ...drawn, read }
+}
+
+/** The stretches the selection is in while writing: whole lines, and all of each block on them. */
+function writtenIn(state: EditorState): Span[] {
+  if (!isWriting(state)) return []
+  const spans: Span[] = []
+  for (const r of state.selection.ranges) {
+    const last = spans.at(-1)
+    let { from } = state.doc.lineAt(r.from)
+    let { to } = state.doc.lineAt(r.to)
+    if (last && to <= last.to) continue
+    for (let grown = true; grown;) {
+      const was = to - from
+      syntaxTree(state).iterate({
+        from,
+        to,
+        enter: (n) => {
+          if (n.type.isTop) return
+          from = Math.min(from, state.doc.lineAt(n.from).from)
+          to = Math.max(to, state.doc.lineAt(n.to).to)
+          return false
+        },
+      })
+      grown = to - from > was
+    }
+    if (last && from <= last.to) last.to = Math.max(last.to, to)
+    else spans.push({ from, to })
+  }
+  return spans
 }
 
 /** The cursor onto the next line up or down when that line is inside a block drawn whole. */
@@ -488,15 +557,11 @@ const isOuter = (r: Range<Decoration>) =>
 
 /** The preview's decorations, redrawn when the text, the cursor or the parse moves on. */
 export const livePreview = StateField.define<Preview>({
-  create: preview,
+  create: (state) => preview(state),
   update(value, tr) {
-    if (
-      tr.docChanged ||
-      tr.selection ||
-      tr.effects.some((e) => e.is(focusMoved)) ||
-      syntaxTree(tr.state) !== syntaxTree(tr.startState)
-    )
+    if (tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState))
       return preview(tr.state)
+    if (tr.selection || tr.effects.some((e) => e.is(focusMoved))) return preview(tr.state, value)
     return value
   },
   provide: (field) => [
