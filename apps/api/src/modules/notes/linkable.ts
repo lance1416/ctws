@@ -77,6 +77,11 @@ const dayName = sql`'Notes on ' || to_char(${notes.day}, 'FMDay, FMMonth FMDD, Y
 /** What a day's note is found by besides its words: its name, and the date short and in figures. */
 const dayWords = sql`concat_ws(' | ', ${dayName}, to_char(${notes.day}, 'Mon FMDD, YYYY'), to_char(${notes.day}, 'YYYY-MM-DD'))`
 
+/** Whether a day's note is called by `text`: the day it asks for in full, or part of its name. */
+export const dayNamed = (text: string): SQL =>
+  dayAsked(text) ??
+  sql`(${notes.day} is not null and ${dayWords} ilike ${likePattern(text)} escape ${LIKE_ESCAPE})`
+
 export const noteLinkable: Linkable = {
   type: 'note',
   count: (q, workspaceId, text, also, search) =>
@@ -104,11 +109,7 @@ export const noteLinkable: Linkable = {
         within(
           scoped(notes, workspaceId),
           or(
-            dayAsked(text) ??
-              and(
-                isNotNull(notes.day),
-                sql`${dayWords} ilike ${likePattern(text)} escape ${LIKE_ESCAPE}`,
-              ),
+            dayNamed(text),
             meetings.length === 0
               ? undefined
               : and(

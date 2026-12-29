@@ -18,10 +18,11 @@ import {
   spanOf,
 } from '../../platform/db/page'
 import { rowsOf } from '../../platform/db/raw'
-import { writtenMatches } from '../../platform/db/sql'
+import { LIKE_ESCAPE, likePattern, writtenMatches } from '../../platform/db/sql'
 import { scoped, within } from '../../platform/db/scope'
 import { afterCursor, type TimelineSpan } from '../../shell/events'
 import { listFolders } from './folders'
+import { dayNamed } from './linkable'
 import { type Note, type NoteFolder, notes } from './tables'
 
 export async function getNote(q: Queryable, workspaceId: WorkspaceId, id: NoteId): Promise<Note> {
@@ -89,6 +90,21 @@ async function noteCounts(q: Queryable, workspaceId: WorkspaceId) {
   }
 }
 
+/**
+ * What a note says, and what it is called where that is not its title: a day's by its date, an
+ * untitled one of a meeting by the meeting and its day.
+ */
+const matching = (text: string, workspaceId: WorkspaceId) =>
+  or(
+    writtenMatches(['notes.title', 'notes.body'], text),
+    dayNamed(text),
+    sql`(${notes.title} is null and ${notes.anchorType} = 'meeting' and exists (
+      select 1 from meetings m
+      where m.id = ${notes.anchorId} and m.workspace_id = ${workspaceId} and m.deleted_at is null
+        and concat_ws(', ', m.title, to_char(left(${notes.occurrenceId}, 10)::date, 'Mon FMDD, YYYY'))
+          ilike ${likePattern(text)} escape ${LIKE_ESCAPE}))`,
+  )
+
 /** Newest edited first, or by title; every note, or those the filters leave. */
 export async function listNotes(
   q: Queryable,
@@ -114,7 +130,7 @@ export async function listNotes(
           eq(notes.anchorId, anchor.id),
         )
       : undefined,
-    filter.q ? writtenMatches(['notes.title', 'notes.body'], filter.q) : undefined,
+    filter.q ? matching(filter.q, workspaceId) : undefined,
     folderId ? inArray(notes.folderId, withInner(folders, folderId)) : undefined,
     filter.pinned ? isNotNull(notes.pinnedAt) : undefined,
     filter.onThing ? isNotNull(notes.anchorType) : undefined,

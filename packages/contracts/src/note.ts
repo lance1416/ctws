@@ -115,7 +115,7 @@ export const noteListQuery = z
       .string()
       .regex(/^[a-z]+:[0-9a-fA-F-]{36}$/, 'expected <type>:<id>')
       .optional(),
-    /** In the title or the text. */
+    /** In the title or the text, or in the name a day’s or a meeting’s note goes by. */
     q: listSearch,
     /** A folder's notes, those of the folders in it too. */
     folderId: noteFolderId.optional(),
