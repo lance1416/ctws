@@ -371,3 +371,41 @@ for (const width of [1440, 390])
     }
     await expect(form.getByRole('radio', { name: 'Call', exact: true })).toBeChecked()
   })
+
+for (const width of [1440, 390])
+  test(`at ${width} the form opened from a row of Today lies over the rows after it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const priya = await apiPost(page, '/people', { givenName: 'Priya', familyName: 'Nair' })
+    for (const n of [1, 2, 3, 4])
+      await send(page, {
+        direction: 'received',
+        parties: [{ type: 'person', id: priya.id, role: 'from' }],
+        subject: `Onsite ${n}`,
+        occurredAt: `2026-10-1${n}T09:00:00.000Z`,
+        turn: 'me',
+        followUpOn: '2026-10-22',
+      })
+    await page.goto('/today')
+    const rows = page.locator('[data-follow-up]').filter({ visible: true })
+    await expect(rows).toHaveCount(4)
+    await rows
+      .first()
+      .getByRole('button', { name: /^Reply to/ })
+      .click()
+    const form = page.getByRole('dialog', { name: 'Log a message' })
+    await expect(form).toBeVisible()
+    const covered = await form.evaluate((el) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect()
+      const by = new Set<string>()
+      for (let x = left + 8; x < right; x += 24)
+        for (let y = top + 8; y < bottom; y += 12) {
+          const at = document.elementFromPoint(x, y)
+          if (at?.closest('main') && !el.contains(at)) by.add(at.textContent ?? '')
+        }
+      return [...by]
+    })
+    expect(covered).toEqual([])
+  })
