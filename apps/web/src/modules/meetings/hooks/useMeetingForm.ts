@@ -10,6 +10,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { typedUrl } from '../../../shell/resources'
 import { DEFAULT_HOUR, DEFAULT_MINUTES, withUntil } from '../api'
 
 /**
@@ -25,6 +26,8 @@ export const meetingForm = z.object({
   rule: z.string().nullable(),
   until: z.string().nullable(),
   location: z.string(),
+  /** A link to join kept beside a place of its own; null when one field says where it is. */
+  joinUrl: z.string().nullable(),
   projectId: projectId.nullable(),
   attendeeIds: z.array(personId),
   note: z.string(),
@@ -47,10 +50,20 @@ export const newMeeting = (
   rule: null,
   until: null,
   location: '',
+  joinUrl: null,
   projectId,
   attendeeIds: [],
   note: '',
 })
+
+/**
+ * Where a meeting is, as the form has it. One field holds the place or the link; a meeting with a
+ * link to join and a place of its own besides shows the two.
+ */
+function whereOf({ location, joinUrl }: MeetingOccurrence) {
+  const apart = !!joinUrl && !!location && location !== joinUrl
+  return { location: location ?? joinUrl ?? '', joinUrl: apart ? joinUrl : null }
+}
 
 /** The form opened on an occurrence. */
 export const meetingValues = (meeting: MeetingOccurrence): MeetingForm => ({
@@ -60,7 +73,7 @@ export const meetingValues = (meeting: MeetingOccurrence): MeetingForm => ({
   durationMinutes: meeting.durationMinutes,
   rule: meeting.rrule ? withUntil(meeting.rrule, null) : null,
   until: ruleEndDay(meeting.rrule),
-  location: meeting.location ?? '',
+  ...whereOf(meeting),
   projectId: meeting.projectId,
   attendeeIds: meeting.attendees.map((p) => p.id),
   note: meeting.note ?? '',
@@ -115,6 +128,12 @@ export function seriesPatch(v: MeetingForm, meeting: MeetingOccurrence): UpdateS
   }
   if (v.startsLocal !== meeting.startsLocal) patch.startsLocal = v.startsLocal
   if (v.durationMinutes !== meeting.durationMinutes) patch.durationMinutes = v.durationMinutes
+  // Join opens what the form showed: a link written over in the one field goes with it.
+  if (v.joinUrl === null) {
+    if (meeting.joinUrl && 'location' in patch) patch.joinUrl = null
+  } else if (v.joinUrl !== opened.joinUrl) {
+    patch.joinUrl = typedUrl(v.joinUrl)
+  }
   return patch
 }
 

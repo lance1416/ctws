@@ -935,3 +935,25 @@ test('a date the series no longer has says so, and its notes are still listed', 
   await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
   await expect(page.getByRole('link', { name: /words of the second week/ })).toBeVisible()
 })
+
+test('the link Join opens is in the form, and changes with it', async ({ page }) => {
+  await registerFreshUser(page)
+  const day = dayOffset(1)
+  const made = await meeting(page, {
+    title: 'Linked call',
+    startsLocal: `${day}T09:00`,
+    joinUrl: 'https://meet.example.com/old-room',
+  })
+  await page.goto(`/meetings/${made.meetingId}`)
+  await editFromPage(page)
+  const location = page.getByRole('form', { name: 'Edit meeting' }).getByLabel('Location')
+  await expect(location).toHaveValue('https://meet.example.com/old-room')
+  await location.fill('https://meet.example.com/new-room')
+  await page.locator('form[aria-label="Edit meeting"] button[type=submit]:visible').last().click()
+  await expect(title(page)).toHaveText('Linked call')
+  // Read, not opened: the href is what Join goes to.
+  await expect(page.getByRole('main').getByRole('link', { name: 'Join' })).toHaveAttribute(
+    'href',
+    'https://meet.example.com/new-room',
+  )
+})

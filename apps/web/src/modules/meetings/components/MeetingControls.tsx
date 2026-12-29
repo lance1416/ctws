@@ -36,11 +36,13 @@ export function LengthPicker({
 /** The meeting's zone, not the reader's; the menu names each by the abbreviation it uses now. */
 export function ZonePicker({ value, onPick }: { value: string; onPick: (zone: string) => void }) {
   const now = useNow()
+  // The meeting's own zone is a choice, on the short list or not: it is not "Not set".
+  const zones = ZONES.includes(value) ? ZONES : [value, ...ZONES]
   return (
     <PickOne
       label="Time zone"
       value={value}
-      choices={ZONES.map((z) => ({ value: z, label: cityAndZone(now, z) }))}
+      choices={zones.map((z) => ({ value: z, label: cityAndZone(now, z) }))}
       onPick={onPick}
     />
   )
