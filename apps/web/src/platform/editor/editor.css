@@ -181,9 +181,14 @@
   white-space: pre;
 }
 
-/* A last letter with the full stop after it, past marks that are hidden: one piece of a row. */
+/* A last letter with the full stop after it, past marks that are hidden: one piece of a row. Safari
+   ends a row at CodeMirror's empty images in it even so. */
 .cm-md-tail {
   white-space: pre;
+}
+
+.cm-md-tail .cm-widgetBuffer {
+  position: absolute;
 }
 
 .cm-md-open-held {
