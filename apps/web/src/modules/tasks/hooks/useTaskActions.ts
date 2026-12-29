@@ -44,7 +44,13 @@ type Held = {
  * One change to one task, as it is sent, and what it offered, offered again when a Retry goes
  * through.
  */
-type Edit = { id: TaskId; body: UpdateTaskBody; undo?: Undoable | undefined }
+type Edit = {
+  id: TaskId
+  body: UpdateTaskBody
+  undo?: Undoable | undefined
+  /** What asked says itself that it failed. */
+  quiet?: boolean
+}
 
 type Heard = 'onShown' | 'onFailed' | 'onSettled'
 type Hears = (id: TaskId, body: UpdateTaskBody) => void
@@ -166,6 +172,7 @@ export function useTaskActions({
       ]) {
         qc.setQueryData(key, data)
       }
+      if (vars.quiet) return
       say.failed(() => {
         run.mutateAsync(vars).then(
           () => vars.undo && say.offer(vars.undo),
@@ -218,7 +225,6 @@ export function useTaskActions({
     if (body.dueAt !== undefined) back.dueAt = was.dueAt
     if (body.stageId !== undefined && was.stageId !== undefined && was.stageId !== body.stageId)
       back.stageId = was.stageId
-    if (body.title !== undefined && was.title !== body.title) back.title = was.title
     return back
   }
   const statusOf = (id: TaskId): TaskStatus | undefined => held(id)?.status
@@ -252,12 +258,15 @@ export function useTaskActions({
         .catch(() => [])
         .then((changes) => set(id, reopenedTo(changes), after))
     },
-    /** False when it was refused for being offline: nothing was sent, and nothing will be. */
-    patch: (id: TaskId, body: UpdateTaskBody, after?: () => void): boolean => {
-      if (refusedOffline(id, body)) {
-        after?.()
-        return false
-      }
+    /** A title written where it is read: how it went is heard by whoever asked, Undo offered here. */
+    rename: async (id: TaskId, title: string) => {
+      const was = held(id)?.title
+      await run.mutateAsync({ id, body: { title }, quiet: true })
+      if (was && was !== title)
+        say.offer({ said: 'Renamed', undo: () => send({ id, body: { title: was } }) })
+    },
+    patch: (id: TaskId, body: Omit<UpdateTaskBody, 'title'>, after?: () => void) => {
+      if (refusedOffline(id, body)) return after?.()
       const back = backOf(id, body)
       const undo: Undoable | undefined =
         Object.keys(back).length > 0
@@ -265,16 +274,13 @@ export function useTaskActions({
               said:
                 back.stageId !== undefined
                   ? 'Stage changed'
-                  : back.title !== undefined
-                    ? 'Renamed'
-                    : body.scheduledOn === undefined
-                      ? 'Deadline changed'
-                      : 'Plan changed',
+                  : body.scheduledOn === undefined
+                    ? 'Deadline changed'
+                    : 'Plan changed',
               undo: () => send({ id, body: back }),
             }
           : undefined
       change({ id, body, undo }, after)
-      return true
     },
     /** One plan for several tasks: one action, with one Undo for all of it. */
     planAll: async (

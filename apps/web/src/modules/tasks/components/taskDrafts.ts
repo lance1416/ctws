@@ -1,12 +1,11 @@
 import type { NoteId, TaskId, TaskResponse } from '@ctws/contracts'
+import { forgetForm } from '../../../platform/forms/saves'
 import type { NoteDrafts, Written } from '../../../platform/notes/noteDrafts'
 
-/**
- * A task's ids where the texts being written are held, one for its notes and one for its title:
- * each is saved on its own.
- */
+/** A task's id where its notes are held while they are written. */
 export const notesId = (id: TaskId) => id as string as NoteId
-export const titleId = (id: TaskId) => `title:${id}` as NoteId
+/** Where its title is kept while it is not saved. */
+export const titleKey = (id: TaskId) => `task:${id}:title`
 
 /** A task as something written, with the task itself for where its saves show. */
 export type WrittenTask = Written & { task: TaskResponse }
@@ -20,17 +19,8 @@ export const asNotes = (task: TaskResponse): WrittenTask => ({
   task,
 })
 
-/** Its title alone. */
-export const asTitle = (task: TaskResponse): WrittenTask => ({
-  id: titleId(task.id),
-  title: task.title,
-  body: '',
-  updatedAt: task.updatedAt,
-  task,
-})
-
 /** The task was deleted: there is nothing left to write either to. */
 export function forgetTask(drafts: NoteDrafts, id: TaskId): void {
   drafts.deleted(notesId(id))
-  drafts.deleted(titleId(id))
+  forgetForm(titleKey(id))
 }
