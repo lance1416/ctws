@@ -1,27 +1,51 @@
 import type { TaskResponse } from '@ctws/contracts'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { isOffline } from '../../../platform/http/online'
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useValueInPlace } from '../../../platform/forms/useValueInPlace'
 import { useLeaving } from '../../../platform/http/leaving'
 import { useComposing } from '../../../platform/keyboard/composition'
-import { useTaskTitle } from './useTaskTitle'
+import { NotSaved } from '../../../platform/ui/NotSaved'
+import { patchTask, taskKeys } from '../api'
+import { titleKey } from './taskDrafts'
 
 /**
  * The task's title, written where it reads: Enter or leaving it saves, Esc puts back what it was. An
- * emptied one is put back too, as a task has a name.
+ * emptied one is put back too, as a task has a name. One that is not saved is put back, and stays under it.
  */
 export function TaskTitle({
+  mark,
   task,
   settled,
   onRename,
 }: {
+  /** Before it on its line. */
+  mark: ReactNode
   task: TaskResponse
   settled: boolean
-  /** False when it could not be sent: what was typed stays in the box. */
-  onRename: (next: string) => boolean
+  onRename: (next: string) => Promise<unknown>
 }) {
   const composing = useComposing()
-  const { held, hold } = useTaskTitle(task)
-  const title = held ?? task.title
+  const qc = useQueryClient()
+  const {
+    shown: title,
+    saving,
+    save,
+    notSaved,
+  } = useValueInPlace({
+    key: titleKey(task.id),
+    name: task.title,
+    is: task.title,
+    write: (next, going) =>
+      going
+        ? patchTask(task.id, { title: next }, { keepalive: true }).then(() =>
+            // Come back to after all, the page still has the old one.
+            qc.invalidateQueries({ queryKey: taskKeys.all }),
+          )
+        : onRename(next),
+    // Each of the two reads again what it changed.
+    meta: { refresh: false },
+  })
+  const why = useId()
   // What is being typed; null while nothing is, so a rename from elsewhere shows.
   const [text, setText] = useState<string | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -38,32 +62,31 @@ export function TaskTitle({
     void document.fonts?.ready.then(fit)
   }, [shown])
   const dropped = useRef(false)
-  /** `going`: the box, or the page, will not be there to keep what cannot be sent. */
+  /** `going`: the page is, with whatever is on its way. */
   const commit = (going = false) => {
     const next = shown.replace(/\s+/g, ' ').trim()
-    const nothing = dropped.current || next === '' || next === title
+    // Written again as it is, one that was not saved is let go.
+    if (!dropped.current && next !== '' && text !== null) save(next, going)
     dropped.current = false
-    // One already held is replaced there, or it would be sent after this one.
-    if (!nothing && (held !== null || going)) hold(next)
-    else if (!nothing && !onRename(next)) return
     setText(null)
   }
   // Gone with the words still being typed, as by the browser's Back: a box taken off the page is
   // not left, so nothing else would send them.
   const leaving = useRef(() => {})
   leaving.current = () => {
-    if (text !== null) commit(isOffline())
+    if (text !== null) commit()
   }
   useEffect(() => () => leaving.current(), [])
   useLeaving((going) => {
     if (going && text !== null) commit(true)
   })
-  return (
+  const field = (
     <textarea
       ref={box}
       rows={1}
       aria-label="Title"
       data-detail-title
+      aria-describedby={notSaved ? why : undefined}
       value={shown}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => commit()}
@@ -83,5 +106,15 @@ export function TaskTitle({
         settled ? 'text-muted' : 'text-ink'
       }`}
     />
+  )
+  return (
+    <>
+      <h2 className="mt-1.5 flex items-start gap-2 text-subject text-ink">
+        {mark}
+        {field}
+      </h2>
+      {saving && <p className="text-meta text-muted">Saving…</p>}
+      {notSaved && <NotSaved id={why} label="Title" {...notSaved} />}
+    </>
   )
 }

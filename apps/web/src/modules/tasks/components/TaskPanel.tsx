@@ -190,21 +190,21 @@ export function TaskPanel({
           }
           onClose={onClose}
         />
-        <h2 className="mt-1.5 flex items-start gap-2 text-subject text-ink">
-          {/* The status is said in its field below; here it is the row's mark, for the eye. */}
-          <span aria-hidden="true" className="mt-[0.2em] flex shrink-0">
-            {counts ? (
-              <ProgressSquare status={task.status} children={counts} size={20} />
-            ) : (
-              <StatusMark status={task.status} />
-            )}
-          </span>
-          <TaskTitle
-            task={task}
-            settled={isFinished(task.status)}
-            onRename={(title) => actions.patch(task.id, { title })}
-          />
-        </h2>
+        <TaskTitle
+          mark={
+            // The status is said in its field below; here it is the row's mark, for the eye.
+            <span aria-hidden="true" className="mt-[0.2em] flex shrink-0">
+              {counts ? (
+                <ProgressSquare status={task.status} children={counts} size={20} />
+              ) : (
+                <StatusMark status={task.status} />
+              )}
+            </span>
+          }
+          task={task}
+          settled={isFinished(task.status)}
+          onRename={(title) => actions.rename(task.id, title)}
+        />
         <ReminderChip thing={{ type: 'task', id: task.id, title: task.title }} className="mt-2" />
       </div>
 

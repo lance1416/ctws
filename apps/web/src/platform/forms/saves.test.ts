@@ -12,6 +12,7 @@ import {
   formShown,
   formState,
   saveForm,
+  unsavedValues,
 } from './saves'
 
 type V = { name: string; note: string }
@@ -131,4 +132,58 @@ describe('saving a form', () => {
       expect(formState('f').error).toBeNull()
     }
   })
+})
+
+describe('a value written in place', () => {
+  beforeEach(() => forgetDrafts())
+  const written = (name: string) => ({ values: { name, note: '' }, stays: true })
+
+  it('not saved, is said once its page is left, until it is let go', async () => {
+    const leave = formShown('f', () => {})
+    await save({ write: () => Promise.reject(refused(500)), ...written('Yan') })
+    expect(unsavedValues('f')).toEqual({ name: 'Yan', note: '' })
+    expect(failedForms()).toEqual([])
+    leave()
+    expect(failedForms()).toMatchObject([{ name: 'the new person' }])
+    formShown('f', () => {})
+    formSeen('f', true)
+    expect(failedForms()).toEqual([])
+    expect(unsavedValues('f')).toEqual({ name: 'Yan', note: '' })
+    forgetForm('f')
+    expect(unsavedValues('f')).toBeNull()
+  })
+
+  it('once saved, leaves nothing to say', async () => {
+    const leave = formShown('f', () => {})
+    await save({ write: async () => 'saved', ...written('Yan') })
+    expect(unsavedValues('f')).toBeNull()
+    leave()
+    expect(failedForms()).toEqual([])
+  })
+
+  for (const [how, first] of [
+    ['saved', () => Promise.resolve('saved')],
+    ['refused', () => Promise.reject(refused(500))],
+  ] as const)
+    it(`is sent after the one before it, ${how}, and only the last of them`, async () => {
+      formShown('f', () => {})
+      let go = () => {}
+      const held = new Promise<void>((done) => (go = done))
+      const sent: string[] = []
+      const write: FormSave<V, string>['write'] = async ({ values }) => {
+        sent.push(values.name)
+        if (sent.length > 1) return 'saved'
+        await held
+        return first()
+      }
+      const one = save({ write, ...written('Yan') })
+      void save({ write, ...written('Yan C') })
+      void save({ write, ...written('Yan Chen') })
+      expect(unsavedValues('f')).toEqual({ name: 'Yan Chen', note: '' })
+      go()
+      await one
+      await vi.waitFor(() => expect(formState('f')).toMatchObject({ busy: false, error: null }))
+      expect(sent).toEqual(['Yan', 'Yan Chen'])
+      expect(unsavedValues('f')).toBeNull()
+    })
 })

@@ -1,5 +1,7 @@
 import type { PersonResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { KIND_ICON } from '../../../platform/ui/icons'
 import type { InspectorList } from '../../../shell/contract'
 import { ListHead, NarrowRow, useShowInInspector } from '../../../shell/inspector'
@@ -34,6 +36,17 @@ function PersonProjectsList({ arg }: { arg: string }) {
   const people = useQuery(peopleQuery())
   const every = useEveryProject()
   const person = people.data?.find((p) => p.id === arg)
+  const unread = isUnread(people) || every.unread
+  if (unread)
+    return (
+      <BlockFailed
+        what="projects"
+        onRetry={() => {
+          void people.refetch()
+          every.retry()
+        }}
+      />
+    )
   if (!person) return null
   const rows = person.projects.flatMap((p) => {
     const project = every.data?.find((e) => e.id === p.id)
