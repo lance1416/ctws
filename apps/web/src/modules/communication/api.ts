@@ -77,7 +77,7 @@ export const threadsQuery = (query: ThreadListQuery, every = false, limit = 50) 
 /** Every thread the search and the filters leave, a page at a time, in the order asked for. */
 export const threadPagesQuery = (query: ThreadListQuery) =>
   listPages([...communicationKeys.threads, 'pages', query], (page, signal) =>
-    call(api.communication.threads, { query: { ...query, ...page } }, { signal }),
+    call(api.communication.threads, { query: { ...query, ...page, months: 'true' } }, { signal }),
   )
 
 /** How many threads there are, and how many wait: any page says both. */
