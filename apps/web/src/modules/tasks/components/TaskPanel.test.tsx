@@ -12,13 +12,16 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { registry } from '../../../app/registry'
 import { RegistryProvider } from '../../../shell/registry'
-import { RemindProvider } from '../../../shell/reminders/remind'
 import { archivedProjectsQuery, projectsQuery } from '../../../shell/projects'
 import { TaskPanel } from './TaskPanel'
 
 // Drawn here as a string, which a store being watched cannot be; how the notes are written is not
 // what these tests are of.
 vi.mock('./TaskNotes', () => ({ TaskNotes: () => null }))
+vi.mock('../../../shell/reminders', async (real) => ({
+  ...(await real<object>()),
+  useRemind: () => () => {},
+}))
 vi.mock('./useTaskTitle', () => ({ useTaskTitle: () => ({ held: null, hold: () => {} }) }))
 
 const project = (id: string, name: string, archivedAt: string | null): ProjectResponse => ({
@@ -68,14 +71,7 @@ describe('TaskPanel', () => {
       <QueryClientProvider client={client}>
         <RegistryProvider value={registry}>
           <MemoryRouter>
-            <RemindProvider>
-              <TaskPanel
-                task={task}
-                onLeaveNotes={() => {}}
-                onClose={() => {}}
-                onDelete={() => {}}
-              />
-            </RemindProvider>
+            <TaskPanel task={task} onLeaveNotes={() => {}} onClose={() => {}} onDelete={() => {}} />
           </MemoryRouter>
         </RegistryProvider>
       </QueryClientProvider>,
