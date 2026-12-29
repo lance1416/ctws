@@ -39,6 +39,34 @@ export function textMatches(columns: readonly string[], query: string): SQL {
   return clauses.length === 1 ? clauses[0]! : sql`(${sql.join(clauses, sql` or `)})`
 }
 
+/**
+ * Where a Markdown link, a mention included, turns from its words to its address. Taking these
+ * out, and every `[`, leaves the words; matching the whole link and keeping its words reads the
+ * same and takes six times as long over a large account.
+ */
+const LINK_ADDRESS = String.raw`\]\([^)[:space:]]*\)`
+
+/**
+ * Whether one of these columns of Markdown, its links read as their words, has `query`: an
+ * address is never found, and a phrase across a link is. Only a row that has each word of it as
+ * stored is read so, which keeps the reading to the few that can answer.
+ */
+export function writtenMatches(columns: readonly string[], query: string): SQL {
+  // Both sides without `[`, so words typed with one are still found.
+  const pattern = likePattern(query.replaceAll('[', ''))
+  // A word with a bracket in it may be stored with a `\` before the bracket.
+  const words = query.split(/\s+/).filter((w) => w !== '' && !/[[\]\\]/.test(w))
+  const clauses = columns.map((column) => {
+    const name = sql.join(column.split('.').map(ident), sql`.`)
+    const holds = words.map((w) => sql`${name} ilike ${likePattern(w)} escape ${LIKE_ESCAPE}`)
+    const read = sql`replace(regexp_replace(${name}, ${LINK_ADDRESS}, '', 'g'), '[', '') ilike ${pattern} escape ${LIKE_ESCAPE}`
+    return holds.length === 0
+      ? read
+      : sql`case when ${sql.join(holds, sql` and `)} then ${read} else false end`
+  })
+  return sql`(${sql.join(clauses, sql` or `)})`
+}
+
 /** A table alias or column name interpolated raw, so it must be a plain lower-case identifier. */
 export function ident(name: string): SQL {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`not an identifier: ${name}`)

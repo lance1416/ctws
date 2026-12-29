@@ -77,6 +77,13 @@ export const thingWith = <S extends z.ZodRawShape>(shape: S) =>
 export const linkCandidate = thingWith({})
 export type LinkCandidate = z.infer<typeof linkCandidate>
 
+/**
+ * A search result: a candidate, and, where what was typed is not in its name, the words around
+ * it in what is written on the thing.
+ */
+export const foundThing = thingWith({ excerpt: z.string().optional() })
+export type FoundThing = z.infer<typeof foundThing>
+
 /** Kinds of thing as one query parameter, comma separated: `task,person`. */
 const objectTypeList = z
   .string()

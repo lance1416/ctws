@@ -1,6 +1,6 @@
 import type { SearchEverythingResponse } from '@ctws/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createPerson, createProject, createTask } from '../helpers/builders'
+import { createMeeting, createPerson, createProject, createTask } from '../helpers/builders'
 import { appWithUser, secondUser, web, type Harness } from '../helpers/harness'
 
 /**
@@ -143,6 +143,170 @@ describe('how matches rank', () => {
       'Miles Park',
       'Mira Chen',
       'Femi Ford',
+    ])
+  })
+})
+
+describe('a search of what is written (`notes=true`)', () => {
+  const made = async (ctx: Harness, url: string, payload: object) => {
+    const res = await ctx.app.inject({ method: 'POST', url, headers: web(ctx), payload })
+    expect(res.statusCode, res.body).toBeLessThan(300)
+    return res.json() as { id: string; meetingId: string }
+  }
+  const items = (body: SearchEverythingResponse, type: string) =>
+    body.groups.find((g) => g.type === type)?.items ?? []
+  const found = async (ctx: Harness, q: string, more = '') =>
+    (await search(ctx, `q=${encodeURIComponent(q)}&notes=true${more}`)).groups.flatMap((g) =>
+      g.items.map((i) => [g.type, i.title, i.excerpt]),
+    )
+
+  /** One of each thing that has words written on it, each with a word of its own. */
+  async function written(ctx: Harness) {
+    const pid = await createProject(ctx, 'Hunt')
+    const task = await createTask(ctx, pid, 'Call back', undefined, { notes: 'Ask about kumquat.' })
+    const person = await createPerson(ctx, { name: 'Mira', note: 'Likes rhubarb.' })
+    const org = await made(ctx, '/api/v1/organisations', { name: 'Stripe', note: 'Uses satsuma.' })
+    const meeting = await createMeeting(ctx, {
+      title: 'Screen',
+      note: 'Bring a tamarind.',
+      location: 'Juniper House',
+    })
+    const note = await made(ctx, '/api/v1/notes', { title: 'Prep', body: 'On the mulberry.' })
+    return { task, person, org, meeting, note }
+  }
+
+  const EACH = [
+    ['kumquat', 'task', 'Call back', 'Ask about kumquat.'],
+    ['rhubarb', 'person', 'Mira', 'Likes rhubarb.'],
+    ['satsuma', 'organisation', 'Stripe', 'Uses satsuma.'],
+    ['tamarind', 'meeting', 'Screen', 'Bring a tamarind.'],
+    ['juniper', 'meeting', 'Screen', 'Juniper House'],
+    ['mulberry', 'note', 'Prep', 'On the mulberry.'],
+  ] as const
+
+  it('finds each field, says why, and counts it', async () => {
+    const ctx = await setup()
+    await written(ctx)
+    for (const [q, type, title, excerpt] of EACH) {
+      const body = await search(ctx, `q=${q}&notes=true`)
+      expect(
+        body.groups.map((g) => [g.type, g.total, g.items.map((i) => [i.title, i.excerpt])]),
+      ).toEqual([[type, 1, [[title, excerpt]]]])
+      const one = await search(ctx, `q=${q}&notes=true&kind=${type}`)
+      expect(one.groups[0]!.total).toBe(1)
+    }
+  })
+
+  it('leaves @ and the pickers by name', async () => {
+    const ctx = await setup()
+    await written(ctx)
+    // Notes were already found by their words, everywhere.
+    for (const [q] of EACH.slice(0, -1)) {
+      expect((await search(ctx, `q=${q}`)).groups).toEqual([])
+      const res = await ctx.app.inject({
+        method: 'GET',
+        url: `/api/v1/links?view=candidates&q=${q}`,
+        headers: ctx.authed,
+      })
+      expect(res.statusCode, res.body).toBe(200)
+      expect(res.body).not.toContain('"title"')
+    }
+    expect(items(await search(ctx, 'q=mulberry'), 'note')).toEqual([
+      expect.objectContaining({ title: 'Prep' }),
+    ])
+  })
+
+  it('keeps one account from what another wrote', async () => {
+    const ctx = await setup()
+    await written(ctx)
+    const theirs = await secondUser(ctx)
+    for (const [q] of EACH) expect(await found(theirs, q)).toEqual([])
+  })
+
+  it('does not show what is deleted', async () => {
+    const ctx = await setup()
+    const { task, person, org, meeting, note } = await written(ctx)
+    for (const url of [
+      `/api/v1/tasks/${task}`,
+      `/api/v1/people/${person.id}`,
+      `/api/v1/organisations/${org.id}`,
+      `/api/v1/meetings/${meeting.meetingId}`,
+      `/api/v1/notes/${note.id}`,
+    ]) {
+      const res = await ctx.app.inject({ method: 'DELETE', url, headers: web(ctx) })
+      expect(res.statusCode, res.body).toBeLessThan(300)
+    }
+    for (const [q] of EACH) expect(await found(ctx, q)).toEqual([])
+  })
+
+  it('puts every name before any note, page after page', async () => {
+    const ctx = await setup()
+    const pid = await createProject(ctx, 'Hunt')
+    // The older ones are by name; the newer, which would be first, by what is written.
+    await createTask(ctx, pid, 'Read about plum')
+    await createTask(ctx, pid, 'Unplumbed')
+    await createTask(ctx, pid, 'Later', undefined, { notes: 'plum is here' })
+    await createPerson(ctx, { name: 'Zed Plum' })
+    await createPerson(ctx, { name: 'Ann', note: 'plum' })
+    await createPerson(ctx, { name: 'Bea', aliases: [{ name: 'Plummy', label: null }] })
+    await made(ctx, '/api/v1/notes', { title: 'Plum jam', body: 'Sugar.' })
+    await made(ctx, '/api/v1/notes', { title: null, body: '## Plum tart\n\nButter.' })
+    await made(ctx, '/api/v1/notes', { title: 'Shopping', body: 'plum' })
+    expect(
+      (await found(ctx, 'plum')).map(([type, title, excerpt]) => [type, title, excerpt]),
+    ).toEqual([
+      ['person', 'Bea', undefined],
+      ['person', 'Zed Plum', undefined],
+      ['person', 'Ann', 'plum'],
+      ['task', 'Read about plum', undefined],
+      ['task', 'Unplumbed', undefined],
+      ['task', 'Later', 'plum is here'],
+      ['note', 'Plum jam', undefined],
+      ['note', 'Plum tart', undefined],
+      ['note', 'Shopping', 'plum'],
+    ])
+    const paged: string[] = []
+    let cursor = ''
+    do {
+      const body = await search(ctx, `q=plum&notes=true&kind=task&limit=1${cursor}`)
+      paged.push(body.groups[0]!.items[0]!.title)
+      cursor = body.page?.nextCursor ? `&cursor=${body.page.nextCursor}` : ''
+    } while (cursor)
+    expect(paged).toEqual(['Read about plum', 'Unplumbed', 'Later'])
+  })
+
+  it('reads Markdown as its words, and takes % and _ as they are', async () => {
+    const ctx = await setup()
+    const pid = await createProject(ctx, 'Hunt')
+    const uid = '0190aaaa-bbbb-7ccc-8ddd-eeeeffff0000'
+    await createTask(ctx, pid, 'Links', undefined, {
+      notes: `## Next\n\n- [ ] **Ask** [@Mira Chen](ctws://person/${uid}) which [form](https://example.com/zebra) to send`,
+    })
+    await createTask(ctx, pid, 'Marks', undefined, { notes: 'Rose 100% on snake_case, a\\b too!' })
+    await createTask(ctx, pid, 'Plain', undefined, { notes: 'Rose 1000 on snakeXcase' })
+    await createTask(ctx, pid, '中文', undefined, {
+      notes:
+        '这是很长的一段说明文字，前面还有很多别的内容，面试官问了分布式系统的问题，后面继续写。',
+    })
+
+    expect(await found(ctx, 'mira chen which')).toEqual([
+      ['task', 'Links', 'Next Ask @Mira Chen which form to send'],
+    ])
+    expect((await found(ctx, 'form to send'))[0]![2]).toContain('form to send')
+    // An address is not words: nothing in it is found.
+    for (const q of ['zebra', 'ctws://', '0190aaaa', 'example.com'])
+      expect(await found(ctx, q)).toEqual([])
+
+    expect((await found(ctx, '100%')).map(([, title]) => title)).toEqual(['Marks'])
+    expect((await found(ctx, 'snake_case')).map(([, title]) => title)).toEqual(['Marks'])
+    expect((await found(ctx, 'a\\b')).map(([, title]) => title)).toEqual(['Marks'])
+    expect((await found(ctx, '!')).map(([, title]) => title)).toEqual(['Marks'])
+    // Words typed with their brackets, as a link or plain text has them.
+    await createTask(ctx, pid, 'Bracketed', undefined, { notes: 'Send the [draft] today.' })
+    expect((await found(ctx, '[draft] today')).map(([, title]) => title)).toEqual(['Bracketed'])
+
+    expect(await found(ctx, '分布式系统')).toEqual([
+      ['task', '中文', expect.stringMatching(/^….{0,8}分布式系统的问题，后面继续写。$/)],
     ])
   })
 })

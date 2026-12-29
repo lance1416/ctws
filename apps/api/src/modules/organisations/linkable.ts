@@ -1,27 +1,45 @@
-import { asc } from 'drizzle-orm'
+import { asc, sql } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
-import { countWhere, matching, wanted, type Linkable } from '../../shell/links'
+import {
+  countWhere,
+  deepText,
+  excerptFor,
+  matchingWith,
+  wanted,
+  type Linkable,
+} from '../../shell/links'
 import { organisations } from './tables'
 
-/** What a text is looked for in. */
-const TEXT = ['organisations.name', 'organisations.type']
+/** What a text is looked for in: what it is called by, and, for a search, its note. */
+const COLUMNS = {
+  text: ['organisations.name', 'organisations.type'],
+  written: ['organisations.note'],
+}
 
 export const organisationLinkable: Linkable = {
   type: 'organisation',
-  count: (q, workspaceId, text) =>
-    countWhere(q, organisations, within(scoped(organisations, workspaceId), matching(TEXT, text))),
+  count: (q, workspaceId, text, _also, notes) =>
+    countWhere(
+      q,
+      organisations,
+      within(scoped(organisations, workspaceId), matchingWith(COLUMNS, text, notes)),
+    ),
   rows: async (q, workspaceId, want) => {
-    const { where, orderBy, limit, offset } = wanted(
+    const { where, orderBy, limit, offset, named } = wanted(
       want,
-      {
-        id: organisations.id,
-        title: organisations.name,
-        text: TEXT,
-      },
+      { id: organisations.id, title: organisations.name, ...COLUMNS },
       [asc(organisations.name), asc(organisations.id)],
     )
+    const deep = deepText(want)
     const found = await q
-      .select({ id: organisations.id, name: organisations.name, type: organisations.type })
+      .select({
+        id: organisations.id,
+        name: organisations.name,
+        type: organisations.type,
+        written: deep
+          ? sql<string | null>`case when ${named} then null else ${organisations.note} end`
+          : sql<null>`null`,
+      })
       .from(organisations)
       .where(within(scoped(organisations, workspaceId), where))
       .orderBy(...orderBy)
@@ -32,6 +50,7 @@ export const organisationLinkable: Linkable = {
       id: r.id,
       title: r.name,
       organisationType: r.type,
+      ...(deep ? { excerpt: excerptFor([r.written], deep) } : {}),
     }))
   },
 }
