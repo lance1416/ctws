@@ -47,9 +47,9 @@ export function OccurrenceNotes({
   const written = note !== null || text.trim() !== ''
   const heads = headingsOf(text)
   const body = useRef<HTMLDivElement>(null)
-  const goTo = (h: string) =>
-    [...(body.current?.querySelectorAll('h1, h2, h3') ?? [])]
-      .find((el) => el.textContent.replace(/\s+/g, ' ').trim() === h)
+  const goTo = (line: number) =>
+    body.current
+      ?.querySelector(`[data-line="${line}"]`)
       ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   return (
     // Its own width decides how its head's contents show, not the window's.
@@ -74,12 +74,12 @@ export function OccurrenceNotes({
                 <span className="hidden min-w-0 items-center gap-1 @[46rem]:flex">
                   {heads.map((h) => (
                     <button
-                      key={h}
+                      key={h.line}
                       type="button"
-                      onClick={() => goTo(h)}
+                      onClick={() => goTo(h.line)}
                       className="inline-flex h-6 items-center rounded-control bg-hover px-2 text-meta whitespace-nowrap text-muted hover:text-ink"
                     >
-                      {h}
+                      {h.words}
                     </button>
                   ))}
                 </span>
@@ -91,8 +91,12 @@ export function OccurrenceNotes({
                     <DropdownMenu.Portal>
                       <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
                         {heads.map((h) => (
-                          <DropdownMenu.Item key={h} onSelect={() => goTo(h)} className={MENU_ITEM}>
-                            {h}
+                          <DropdownMenu.Item
+                            key={h.line}
+                            onSelect={() => goTo(h.line)}
+                            className={MENU_ITEM}
+                          >
+                            {h.words}
                           </DropdownMenu.Item>
                         ))}
                       </MenuContent>

@@ -48,6 +48,12 @@ const said = (el: NonNullable<ExtraProps['node']>): string =>
     )
     .join('')
 
+/** A heading that says which line of the note it is on, for a jump to it from its contents. */
+const heading = (Level: 'h1' | 'h2' | 'h3') =>
+  function Heading({ node, children }: ExtraProps & { children?: ReactNode }) {
+    return <Level data-line={node?.position?.start.line}>{children}</Level>
+  }
+
 /** A link in a note: a mention drawn as the reader draws them, else a way out of the app. */
 function NoteLink({
   href,
@@ -97,6 +103,9 @@ function NoteLink({
 }
 
 const components: Components = {
+  h1: heading('h1'),
+  h2: heading('h2'),
+  h3: heading('h3'),
   /**
    * `pre`, not `code`: a diagram replaces the whole block, and a `<div>` inside `<pre>` is invalid.
    * The source is read off the hast node because `children` are already React elements.
