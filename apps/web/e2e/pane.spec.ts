@@ -626,7 +626,14 @@ test('the task in the inspector: where it sits, its fields a line each, its reso
   )
   await expect(dialog.locator('[data-detail-title]')).toHaveValue('Prepare the system design round')
   // Every field, with or without a value.
-  await expect(dialog.locator('dt')).toHaveText(['Status', 'Planned', 'Due', 'Repeat', 'Stage'])
+  await expect(dialog.locator('dt')).toHaveText([
+    'Status',
+    'Planned',
+    'Due',
+    'Repeat',
+    'Stage',
+    'Waiting on',
+  ])
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
 
   // A resource, named, with where it points.
