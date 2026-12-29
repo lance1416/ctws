@@ -92,7 +92,7 @@ export function AreaPage({
           {more}
           {action && <ActionButton action={action} />}
         </div>
-        <div ref={tools} className="flex flex-wrap items-center gap-2">
+        <div ref={tools} className="flex flex-wrap items-start gap-2">
           <SearchBox box={box} {...search} />
           {/* On a phone one line that moves sideways; the room above and below is a finger's. */}
           <div

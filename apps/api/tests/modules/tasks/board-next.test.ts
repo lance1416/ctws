@@ -143,7 +143,7 @@ describe('GET /tasks?projectId: next', () => {
           title: 'First screen',
           startsAt: '2026-10-22T14:00:00.000Z',
         },
-        followUp: { id: toMira, on: '2026-10-23' },
+        followUp: { id: toMira, on: '2026-10-23', turn: 'them' },
       },
       [sde]: {
         meeting: {
@@ -152,7 +152,7 @@ describe('GET /tasks?projectId: next', () => {
           startsAt: '2026-10-26T10:00:00.000Z',
         },
       },
-      [amazon]: { followUp: { id: late, on: '2026-10-20' } },
+      [amazon]: { followUp: { id: late, on: '2026-10-20', turn: 'them' } },
     })
   })
 

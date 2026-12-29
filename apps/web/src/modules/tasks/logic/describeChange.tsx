@@ -1,4 +1,5 @@
 import { TASK_STATUSES, type TaskStatus } from '@ctws/contracts'
+import { clockTime } from '@ctws/core/clock'
 import { fullDay, monthDay, shortDay, unbroken, ymd } from '../../../platform/time/dates'
 import {
   EditIcon,
@@ -64,6 +65,11 @@ export function describeTaskChange(
     const [a, b] = [dayOf(was), dayOf(now)]
     if (!b) return cleared
     if (!a) return `${label} ${unbroken(shortDay(b, today))}`
+    // The time alone moved: the day once, "Due Dec 31, 12:00 → 18:00".
+    if (a === b && event.type === 'due_changed') {
+      const at = (v: unknown) => clockTime(new Date(String(v)), timeZone)
+      return `${label} ${unbroken(`${shortDay(b, today)}, ${at(was)}`)} → ${at(now)}`
+    }
     // From one year to another, each says its year: "Dec 15 → Dec 15" would say nothing moved.
     const [from, to] =
       a.slice(0, 4) === b.slice(0, 4) ? [monthDay(a), shortDay(b, today)] : [fullDay(a), fullDay(b)]

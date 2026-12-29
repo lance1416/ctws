@@ -25,9 +25,11 @@ import { useDelayed } from '../../../../platform/time/useDelayed'
 import { useNow } from '../../../../platform/time/useNow'
 import { BlockFailed } from '../../../../platform/ui/Block'
 import { dragAnnouncements, type DragPlace } from '../../../../platform/ui/dragWords'
-import { ByStageIcon, ByStatusIcon, PLACE_ICON } from '../../../../platform/ui/icons'
+import { Button } from '../../../../platform/ui/Button'
+import { ByStageIcon, ByStatusIcon, NewIcon, PLACE_ICON } from '../../../../platform/ui/icons'
 import { Segmented } from '../../../../platform/ui/Segmented'
 import { useTimeZone } from '../../../../shell/auth'
+import { useEveryProject } from '../../../../shell/projects'
 import { projectTasksQuery, type ProjectTasks } from '../../api'
 import { useTaskActions } from '../../hooks/useTaskActions'
 import {
@@ -48,6 +50,7 @@ import { useRowPane, useRowRefs } from '../useRowPane'
 import { BoardCard, CardFace } from './BoardCard'
 import { BoardColumn, BoardStrip } from './BoardColumn'
 import { BOARD_ID } from './boardId'
+import { EditStages } from './EditStages'
 import { StageBoard } from './StageBoard'
 import { useBoardFolds } from './useBoardFolds'
 
@@ -84,9 +87,8 @@ export function TaskBoard({ projectId, add }: { projectId: ProjectId; add: React
       </div>
     )
   if (!tasks.data) return <BoardLoading />
-  // By stage only where some node has one; the choice is in the address, as the view is.
-  const hasStages = tasks.data.tasks.some((t) => t.stageId !== null)
-  const byStage = hasStages && params.get('columns') === 'stage'
+  // The choice is in the address, as the view is.
+  const byStage = params.get('columns') === 'stage'
   const columnsSwitch = (
     <span className="flex items-center gap-2.5">
       <span className="text-meta text-muted">Columns</span>
@@ -94,12 +96,7 @@ export function TaskBoard({ projectId, add }: { projectId: ProjectId; add: React
         label="Columns"
         segments={[
           { id: 'status', label: 'Status', icon: ByStatusIcon },
-          {
-            id: 'stage',
-            label: 'Stage',
-            icon: ByStageIcon,
-            ...(hasStages ? {} : { unavailable: 'No stages in this project yet' }),
-          },
+          { id: 'stage', label: 'Stage', icon: ByStageIcon },
         ]}
         current={byStage ? 'stage' : 'status'}
         controls={BOARD_ID}
@@ -114,10 +111,50 @@ export function TaskBoard({ projectId, add }: { projectId: ProjectId; add: React
       />
     </span>
   )
+  if (byStage && tasks.data.stages.length === 0)
+    return <NoStages projectId={projectId} columnsSwitch={columnsSwitch} />
   return byStage ? (
     <StageBoard projectId={projectId} data={tasks.data} columnsSwitch={columnsSwitch} />
   ) : (
     <Board projectId={projectId} data={tasks.data} add={add} columnsSwitch={columnsSwitch} />
+  )
+}
+
+/** The board by stage before the project has one: what a stage is, and the way to the first. */
+function NoStages({
+  projectId,
+  columnsSwitch,
+}: {
+  projectId: ProjectId
+  columnsSwitch: ReactNode
+}) {
+  const project = useEveryProject().data?.find((p) => p.id === projectId)
+  const [adding, setAdding] = useState(false)
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div className="flex">{columnsSwitch}</div>
+      <section
+        id={BOARD_ID}
+        data-board="stage"
+        aria-labelledby="no-stages"
+        className="flex max-w-2xl flex-col items-start gap-1 rounded-container border border-line bg-panel p-5"
+      >
+        <h2 id="no-stages" className="text-row-head text-ink">
+          No stages in this project yet
+        </h2>
+        <p className="text-ui text-muted">
+          Stages are the steps of a project, for example Applied, Interview and Offer. A task can be
+          in one stage.
+        </p>
+        <Button look="primary" className="mt-3" onClick={() => setAdding(true)}>
+          <NewIcon size={16} aria-hidden="true" />
+          Add a stage
+        </Button>
+      </section>
+      {adding && project && (
+        <EditStages project={project} stages={[]} first onClose={() => setAdding(false)} />
+      )}
+    </div>
   )
 }
 

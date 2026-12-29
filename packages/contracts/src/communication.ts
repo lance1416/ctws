@@ -621,6 +621,7 @@ export type LastContact = z.infer<typeof lastContact>
  * not in touch.
  */
 export const lastContactsResponse = z.object({ contacts: z.array(lastContact) })
+export type LastContactsResponse = z.infer<typeof lastContactsResponse>
 
 /** "In touch": an exchange within this many days. */
 export const IN_TOUCH_DAYS = 30

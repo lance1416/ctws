@@ -7,6 +7,7 @@ export {
   matchingWith,
   wanted,
   withAlso,
+  type Exchange,
   type Linkable,
   type NextAt,
 } from './linkable'

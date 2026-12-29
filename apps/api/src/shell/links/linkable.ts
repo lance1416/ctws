@@ -1,6 +1,9 @@
 import type { LinkRegistry } from './registry'
 import {
+  type CommunicationId,
+  type CommunicationThreadId,
   type LastExchange,
+  type MeetingId,
   type FoundThing,
   type LinkCandidate,
   type NextAbout,
@@ -88,7 +91,17 @@ export type Linkable = {
     workspaceId: WorkspaceId,
     about: readonly string[],
     now: Date,
-  ) => Promise<Map<string, LastExchange>>
+  ) => Promise<Map<string, Exchange>>
+  /**
+   * For a module whose things are exchanges in threads, whose turn it is today in each of these
+   * threads, by its id. Nobody's, not a key.
+   */
+  turnsIn?: (
+    q: Queryable,
+    workspaceId: WorkspaceId,
+    threads: readonly CommunicationThreadId[],
+    at: { now: Date; timezone: string },
+  ) => Promise<Map<string, 'them' | 'me'>>
   /**
    * For a module whose things sit in projects at a stage, where each of these other things stands:
    * by their id, a project each, through a thing of its own related to it, the
@@ -108,6 +121,13 @@ export type Linkable = {
   byEmail?: (q: Queryable, workspaceId: WorkspaceId, address: string) => Promise<string[]>
   /** For a kind with email addresses, gives one of its things this one, if it has it not. */
   addEmail?: (tx: Tx, actor: Actor, id: string, address: string) => Promise<void>
+}
+
+/** An exchange, and where it is: the message, or the occurrence of the meeting. */
+export type Exchange = LastExchange & {
+  of:
+    | { type: 'communication'; id: CommunicationId; threadId: CommunicationThreadId }
+    | { type: 'meeting'; id: MeetingId; recurrenceId: string }
 }
 
 /** When, and from which project, what comes next is asked. */
