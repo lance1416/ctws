@@ -536,7 +536,7 @@ export const api = {
       summary: 'Take back a connect or a disconnect, with the steps it answered; all or nothing.',
       body: undoConnectionBody,
       ok: 204,
-      refusals: [404, 409],
+      refusals: [404, 409, 422],
     }),
   },
 

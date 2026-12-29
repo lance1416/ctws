@@ -53,6 +53,8 @@ const reason = z.discriminatedUnion('how', [
     jobTitle: z.string().nullable(),
     from: z.string().nullable(),
     to: z.string().nullable(),
+    /** The job has ended: they worked there before. */
+    past: z.boolean(),
     /** For `party`. */
     partyRole,
   }),
@@ -70,6 +72,8 @@ const reason = z.discriminatedUnion('how', [
     via: named,
     /** Where that person stood on the message. */
     partyRole,
+    /** They worked there at the time of the meeting or the message, and do not any more. */
+    past: z.boolean(),
   }),
 ])
 export type ConnectionReason = z.infer<typeof reason>
@@ -248,7 +252,10 @@ const jobs = z.array(
   z.object({ at: z.number().int().nonnegative(), role: personRoleInput }).strict(),
 )
 
-/** One write that takes another back. The client keeps them and sends them as they came. */
+/**
+ * One write that takes another back. The client keeps them and sends them as they came; each is
+ * checked as any write is, and one already done changes nothing.
+ */
 const undoStep = z.discriminatedUnion('do', [
   z
     .object({
@@ -268,7 +275,7 @@ const undoStep = z.discriminatedUnion('do', [
       /** Whose field it is, and what goes in it. */
       holder: end,
       value: end,
-      /** What it holds now: changed since, the undo is refused. */
+      /** What a field of one value holds now: changed since, the undo is refused. */
       over: objectId.nullable(),
       /** The jobs a person had there, each at its place among theirs. */
       jobs: jobs.optional(),
@@ -281,7 +288,7 @@ const undoStep = z.discriminatedUnion('do', [
 export type UndoStep = z.infer<typeof undoStep>
 
 /** In the order to do them; none when nothing was written. */
-const undo = z.array(undoStep).max(20)
+const undo = z.array(undoStep).max(200)
 
 export const connectResponse = pair.extend({
   /** They were connected, by a field or a link, before this. */
