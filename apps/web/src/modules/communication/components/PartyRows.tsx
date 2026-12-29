@@ -9,7 +9,7 @@ import {
 import { avatarInitials } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Fragment, useId, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { ApiError } from '../../../platform/http/api'
 import { refusalText } from '../../../platform/http/retry'
@@ -69,6 +69,7 @@ export function PartyRows({
   problem,
   problemAt = null,
   grouped = false,
+  caret = false,
 }: {
   direction: Direction
   channel: Channel
@@ -85,7 +86,15 @@ export function PartyRows({
   problemAt?: PartyRow | null
   /** A phone's: the rows in one card, parted by lines, each name on its row's left. */
   grouped?: boolean
+  /** The first row takes the caret as the rows are first drawn: nobody is on the message yet. */
+  caret?: boolean
 }) {
+  const box = useRef<HTMLDivElement>(null)
+  // Once: turned round, the rows are drawn anew and the caret stays where it was put.
+  useEffect(() => {
+    if (caret) box.current?.querySelector('input')?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const look = grouped ? GROUPED : SPACED
   const [asked, setAsked] = useState<ReadonlySet<PartyRole>>(() => new Set())
   const email = channel === 'email'
@@ -132,7 +141,7 @@ export function PartyRows({
     )
   }
   return (
-    <div className={look.box}>
+    <div ref={box} className={look.box}>
       {rows.map(({ role, label }, i) => (
         <Fragment key={label}>
           <div className={look.row}>

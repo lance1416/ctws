@@ -22,8 +22,9 @@ const stateOf = (doc: string, extensions: readonly unknown[] = []) => {
     selection: EditorSelection.cursor(doc.length),
     extensions: [markdown({ base: markdownLanguage }), extensions as never],
   })
+  // Read through, however slow the machine; the next state has the tree.
   ensureSyntaxTree(state, state.doc.length, 5000)
-  return state
+  return state.update({}).state
 }
 
 /** Whether any of a set's marks has this class. */
@@ -102,6 +103,26 @@ describe('a link is the same link in the editor, a table, the source and where i
     expect(inTable(link)).toEqual({ words: `a ${words} b`, opens: [address] })
     expect(inSource(link).opens).toEqual([address])
     expect(read(link).opens).toEqual([address])
+  })
+
+  it('an address given by name is the same as one of its own', () => {
+    const link = '[see it][real]'
+    const named = '\n\n[real]: https://real.com/x\n\n'
+    const state = stateOf(`a ${link} b${named}| A |\n| - |\n| a ${link} b |\n\nend`)
+    const marks = previewDecorations(state)
+    const widgets = marks.map((r) => (r.value.spec as { widget?: unknown }).widget)
+    const open = widgets.filter((w) => w instanceof OpenLinkWidget).map((w) => w.address)
+    expect(open).toEqual(['https://real.com/x'])
+    const cell = widgets.find((w) => w instanceof TableWidget)!.rows[1]![0]!
+    expect(cell.parts).toEqual([
+      { words: 'a ' },
+      { words: 'see it', address: 'https://real.com/x' },
+      { words: ' b' },
+    ])
+    expect(read(`${link} b${named}`).opens).toEqual(['https://real.com/x'])
+    // With no such name it is as typed.
+    expect(drawn(link)).toEqual({ opens: [], mentions: [], linked: false })
+    expect(read(link).opens).toEqual([])
   })
 
   it.each([

@@ -211,3 +211,16 @@ test('a message whose answer was lost says at once that it may be logged', async
     'This may be logged already. Check the threads before you log it again.',
   )
 })
+
+test('a message logged for no one yet opens with the caret in To', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/communication')
+  await page.getByRole('main').getByRole('button', { name: 'Log a message' }).first().click()
+  const to = page.getByRole('combobox', { name: 'To' })
+  await expect(to).toBeFocused()
+  // Turned round, the caret stays where it was put.
+  const received = page.getByRole('radio', { name: 'Received' })
+  await received.click()
+  await expect(page.getByRole('combobox', { name: 'From' })).toBeVisible()
+  await expect(received).toBeFocused()
+})

@@ -22,6 +22,7 @@ export function noteFromFile(name: string, bytes: ArrayBuffer): Imported {
   } catch {
     return { ok: false, why: `${name} isn’t UTF-8 text. Save it as UTF-8 and import it again.` }
   }
+  if (body.includes('\0')) return { ok: false, why: `${name} isn’t text, so it can’t be a note.` }
   if (body.length > BODY_MAX)
     return { ok: false, why: `${name} is longer than a note can hold (100,000 characters).` }
   // By code point, so a cut never splits a character in two.

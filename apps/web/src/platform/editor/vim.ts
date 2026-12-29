@@ -63,6 +63,8 @@ export const loadVim = () =>
     m.Vim.mapCommand('<C-t>', 'idle', 'idle', {}, {})
     // The editor's own that would write in NORMAL.
     m.Vim.map('<S-CR>', '<CR>', '')
+    // Left out for a selection, where the editor's own would split the line.
+    m.Vim.map('<CR>', '+', 'visual')
     for (const key of ['<C-A-h>', '<A-BS>', '<M-BS>']) m.Vim.mapCommand(key, 'idle', 'idle', {}, {})
     // A Mac's page down, in the middle of typing; elsewhere it is the paste key.
     if (isMac) m.Vim.mapCommand('<C-v>', 'idle', 'idle', {}, { context: 'insert' })
@@ -71,7 +73,18 @@ export const loadVim = () =>
     m.Vim.defineAction('put', put)
     m.Vim.mapCommand('p', 'action', 'put', { after: true, isEdit: true }, { isEdit: true })
     m.Vim.mapCommand('P', 'action', 'put', { after: false, isEdit: true }, { isEdit: true })
+    m.Vim.defineAction('join', join)
+    m.Vim.mapCommand('J', 'action', 'join', {}, { context: 'visual', isEdit: true })
+    m.Vim.mapCommand(
+      'gJ',
+      'action',
+      'join',
+      { keepSpaces: true },
+      { context: 'visual', isEdit: true },
+    )
+    m.Vim.defineAction('setRegister', setRegister)
     escapeOnce(m.Vim)
+    squareBlocks(m.Vim)
     return (ready = m)
   }))
 
@@ -100,15 +113,50 @@ function writeBlock(cm: VimEditor, line: number, ch: number, block: string, time
   cm.setCursor(line, ch)
 }
 
+/** Whether a line reaches the column a block starts at: one that does not has no part in it. */
+const reaches = (cm: Pick<VimEditor, 'getLine'>, line: number, ch: number) =>
+  cm.getLine(line).length >= ch
+
+/** The rows and the first column of the visual block. */
+function blockOf({ sel }: { sel: { anchor: Place; head: Place } }) {
+  return {
+    first: Math.min(sel.anchor.line, sel.head.line),
+    last: Math.max(sel.anchor.line, sel.head.line),
+    left: Math.min(sel.anchor.ch, sel.head.ch),
+  }
+}
+type Place = { line: number; ch: number }
+
+/** `J` and `gJ` of a selection. The package's own joins no block, nor one line with the next. */
+const join: VimAction = function (this: Record<string, VimAction>, cm, args, vim) {
+  const { first, last } = blockOf(vim)
+  ready!.Vim.exitVisualMode(cm, false)
+  cm.setCursor(first, 0)
+  this.joinLines!(cm, { ...args, repeat: last - first + 1 }, vim)
+}
+
+/** `2"ap`: the package forgets a count given before the register. One after it multiplies it. */
+const setRegister: VimAction = (_cm, args, vim) => {
+  const input = vim.inputState
+  if (args.selectedCharacter !== undefined) input.registerName = args.selectedCharacter
+  if (!args.repeatIsExplicit) return
+  const own = input.getRepeat
+  input.getRepeat = function () {
+    return args.repeat! * (own.call(this) || 1)
+  }
+}
+
 /**
- * `p` and `P` of a copied block. The package's own takes the block's letters for its lines over a
- * selection, and joins the blocks' ends for a count. What is no block is the package's.
+ * `p` and `P` of a copied block, or over one. The package's own takes the block's letters for its
+ * lines over a selection, and joins the blocks' ends for a count; and letters put over a block it
+ * puts on the first row alone. The rest is the package's.
  */
 const put: VimAction = function (this: Record<string, VimAction>, cm, args, vim) {
   const { Vim } = ready!
   const registers = Vim.getRegisterController()
   const register = registers.getRegister(args.registerName)
-  if (!register.blockwise) return this.paste!(cm, args, vim)
+  if (!register.blockwise && !vim.visualBlock) return this.paste!(cm, args, vim)
+  const { blockwise } = register
   const times = args.repeat ?? 1
   const over = vim.visualMode
 
@@ -146,6 +194,34 @@ const put: VimAction = function (this: Record<string, VimAction>, cm, args, vim)
     }
     const { visualBlock } = now
     const gone = cm.getSelection()
+    if (visualBlock && !blockwise) {
+      const { first, last, left } = blockOf(now)
+      const rows = Array.from({ length: last - first + 1 }, (_, i) => first + i).filter((line) =>
+        reaches(cm, line, left),
+      )
+      Vim.exitVisualMode(cm, false)
+      cm.replaceSelections(cm.listSelections().map(() => ''))
+      const lines = args.registerName === '+' ? block.endsWith('\n') : register.linewise
+      const words = block.repeat(times)
+      if (lines) {
+        // Whole lines go under the block or over it, not into it.
+        if (args.after)
+          cm.replaceRange(`\n${words.replace(/\n$/, '')}`, {
+            line: last,
+            ch: cm.getLine(last).length,
+          })
+        else cm.replaceRange(words, { line: first, ch: 0 })
+        cm.setCursor(args.after ? last + 1 : first, 0)
+      } else if (words.includes('\n')) {
+        cm.replaceRange(words, { line: first, ch: left })
+        cm.setCursor(first, left)
+      } else {
+        for (const line of rows) cm.replaceRange(words, { line, ch: left })
+        cm.setCursor(rows[0] ?? first, left + words.length - 1)
+      }
+      keep(gone, false, true)
+      return
+    }
     const selections = cm.listSelections()
     const { anchor, head } = selections[0]!
     const start = cm.indexFromPos(anchor) < cm.indexFromPos(head) ? anchor : head
@@ -180,6 +256,34 @@ function escapeOnce(Vim: VimApi): void {
       cm.curOp!.isVimOp = true
       return handle(cm, key, origin)
     })
+  }
+}
+
+/**
+ * A visual block to its lines' ends (`D`, `C`), and typed into (`I`, `c`). The package takes a
+ * block one column wide, or drawn leftwards, from its other side to the ends, and types on the
+ * lines too short to be in the block.
+ */
+function squareBlocks(Vim: VimApi): void {
+  const handle = Vim.handleKey.bind(Vim)
+  Vim.handleKey = (cm, key, origin) => {
+    const vim = cm.state.vim
+    if (!vim?.visualBlock || !vim.visualMode || vim.inputState.keyBuffer.length > 0)
+      return handle(cm, key, origin)
+    const { left } = blockOf(vim)
+    if (key === 'D' || key === 'C') {
+      const { anchor, head } = vim.sel
+      const [top, bottom] = anchor.line <= head.line ? [anchor, head] : [head, anchor]
+      bottom.ch = Math.max(top.ch, bottom.ch, left + 1)
+      top.ch = left
+    }
+    const done = handle(cm, key, origin)
+    if (cm.state.vim?.insertMode && 'IcCs'.includes(key)) {
+      const all = cm.listSelections()
+      const typed = all.filter(({ head }) => reaches(cm, head.line, left))
+      if (typed.length > 0 && typed.length < all.length) cm.setSelections(typed, 0)
+    }
+    return done
   }
 }
 

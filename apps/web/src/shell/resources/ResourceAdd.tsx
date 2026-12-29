@@ -1,6 +1,7 @@
 import { resourceLook } from '@ctws/core'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { refusalText } from '../../platform/http/retry'
 import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { textbox } from '../../platform/ui/formStyles'
 import { NewIcon } from '../../platform/ui/icons'
@@ -149,7 +150,8 @@ export function ResourceAdd({
           </div>
           {save.isError && (
             <p id={failure} role="alert" className="text-meta text-stop-t">
-              Couldn’t {verb.toLocaleLowerCase()} it. What you typed is still here.
+              {refusalText(save.error) ??
+                `Couldn’t ${verb.toLocaleLowerCase()} it. What you typed is still here.`}
             </p>
           )}
         </form>

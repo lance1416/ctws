@@ -17,9 +17,16 @@ export type Mention = {
 const EXCERPT_MAX = 200
 
 const TYPES = OBJECT_TYPES.join('|')
-/** The words of a link: no bracket that would end them, unless a `\` is before it. */
-const WORDS = String.raw`(?:\\.|[^\]\\\n])+`
-const MENTION = new RegExp(String.raw`\[@${WORDS}\]\(ctws://(${TYPES})/([0-9a-fA-F-]{36})\)`, 'g')
+/** A bracket that opens a link: none with a `\` before it, itself not one of a pair. */
+export const OPEN = String.raw`(?<!(?<!\\)(?:\\\\)*\\)\[`
+/** The words of a link: no bracket without a `\` before it, so no two links read the same words. */
+export const WORDS = String.raw`(?:\\.|[^[\]\\\n])+`
+/** What is between a link's round brackets: no other link's start. */
+export const ADDRESS = String.raw`[^)\s[]+`
+const MENTION = new RegExp(
+  String.raw`${OPEN}@${WORDS}\]\(ctws://(${TYPES})/([0-9a-fA-F-]{36})\)`,
+  'g',
+)
 
 /**
  * Where one sentence ends and the next begins: a full stop in either script, or a line. A Latin
@@ -30,8 +37,8 @@ const SENTENCE_END =
   /(?<=[。．!?！？\n])|(?<=\.(?<!\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|No)\.)(?<!\b[A-Za-z]\.))(?=\s|$)/
 
 /** A Markdown link, a mention included, and one an excerpt's cut has left without its end. */
-const LINK = new RegExp(String.raw`\[(${WORDS})\]\([^)\s]+\)`, 'g')
-const CUT_LINK = new RegExp(String.raw`\[(${WORDS})\]\([^)\s]*$`)
+const LINK = new RegExp(String.raw`${OPEN}(${WORDS})\]\(${ADDRESS}\)`, 'g')
+const CUT_LINK = new RegExp(String.raw`${OPEN}(${WORDS})\]\((?:${ADDRESS})?$`)
 
 /** A name as a link's words, a `\` before each bracket in it; and those words as the name reads. */
 export const asLinkWords = (name: string): string => name.replace(/[\\[\]]/g, '\\$&')

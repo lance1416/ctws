@@ -12,8 +12,9 @@ function opened(text: string) {
     doc: text.replace('‸', ''),
     extensions: [markdown({ base: markdownLanguage })],
   })
+  // Read through, however slow the machine; the next state has the tree.
   ensureSyntaxTree(state, state.doc.length, 5000)
-  return linkAt(state, at)?.address ?? null
+  return linkAt(state.update({}).state, at)?.address ?? null
 }
 
 describe('the link a character is in', () => {
@@ -43,6 +44,16 @@ describe('the link a character is in', () => {
       'https://example.com/?a=1&b=(2)',
     )
     expect(opened('[a‸b](https://example.com/a_(b) "Its title")')).toBe('https://example.com/a_(b)')
+  })
+
+  it('is where `[words][name]` says in the text, the first of that name, or nowhere', () => {
+    const page = 'https://example.com/page'
+    const all = `\n\n[the  Plan]: <${page}>\n[the plan]: https://example.com/other`
+    expect(opened(`a [wo‸rds][The plan] b${all}`)).toBe(page)
+    expect(opened(`a [The ‸plan][] b${all}`)).toBe(page)
+    expect(opened(`a [words][the ‸plan] b${all}`)).toBe(page)
+    expect(opened(`a [wo‸rds][another] b${all}`)).toBeNull()
+    expect(opened('a [wo‸rds][x] b\n\n[x]: javascript:alert(1)')).toBeNull()
   })
 
   it('is none in code', () => {

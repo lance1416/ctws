@@ -22,7 +22,7 @@ export function mentionOf(href: string | undefined): Omit<Mention, 'words'> | nu
 }
 
 /** A mention as notes store it: `[@words](ctws://kind/id)`, a `\` before a bracket in the words. */
-const STORED = /\[(@(?:\\.|[^\]\\\n])+)\]\((ctws:\/\/[a-z]+\/[0-9a-f-]{36})\)/gi
+const STORED = /\[(@(?:\\.|[^[\]\\\n])+)\]\((ctws:\/\/[a-z]+\/[0-9a-f-]{36})\)/gi
 
 /** A mention in a stored text, and where its words are in the text as it is typed. */
 type Placed = { stored: string; words: string; href: string; from: number; to: number }

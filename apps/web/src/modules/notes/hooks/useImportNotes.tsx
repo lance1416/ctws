@@ -2,6 +2,7 @@ import type { NoteFolderResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { refusalText } from '../../../platform/http/retry'
 import { Toast } from '../../../platform/ui/Toast'
 import { createNote, noteKeys } from '../api'
 import { NOTES_ID } from '../logic/id'
@@ -45,8 +46,8 @@ export function useImportNotes(): {
           folderId: folder?.id ?? null,
         })
         made.push(saved.id)
-      } catch {
-        refused.push(`${file.name} couldn’t be saved. Try again.`)
+      } catch (e) {
+        refused.push(`${file.name} couldn’t be saved. ${refusalText(e) ?? 'Try again.'}`)
       }
     }
     if (made.length > 0) {

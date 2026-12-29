@@ -1,6 +1,6 @@
 import type { ObjectType } from '@ctws/contracts'
 import { CJK } from './people/names'
-import { mentionLink, mentionsIn, sentencesOf } from './mentions'
+import { ADDRESS, mentionLink, mentionsIn, OPEN, sentencesOf, WORDS } from './mentions'
 
 /** One place a thing is named without being mentioned: the sentence, and where in it. */
 export type Unlinked = {
@@ -34,7 +34,7 @@ function patternOf(name: string): RegExp {
 }
 
 /** Markdown links in a sentence, a mention included: a name inside one is already a link. */
-const LINK = /\[(?:\\.|[^\]\\\n])*\]\([^)\s]*\)/g
+const LINK = new RegExp(String.raw`${OPEN}(?:${WORDS})?\]\((?:${ADDRESS})?\)`, 'g')
 
 /**
  * The sentences of `text` that name `target` by one of `names` without mentioning it: one an

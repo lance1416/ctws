@@ -7,6 +7,7 @@ import {
   mentionAddress,
   mentionsIn,
 } from './mentions'
+import { unlinkedIn } from './unlinked'
 
 const mira = '0199f1a2-0000-7000-8000-000000000001'
 const amazon = '0199f1a2-0000-7000-8000-000000000002'
@@ -81,6 +82,25 @@ describe('mentionsIn', () => {
     expect(linkWords(`Ask ${at} now.`)).toBe('Ask @Mira [ext] Chen now.')
     expect(fromLinkWords(asLinkWords(String.raw`a\[b]\\c`))).toBe(String.raw`a\[b]\\c`)
   })
+
+  it('reads a bracket with a `\\` before it as text', () => {
+    const link = `[@Mira](ctws://person/${mira})`
+    expect(mentionsIn(String.raw`a \${link}`)).toEqual([])
+    expect(mentionsIn(String.raw`a \\${link}`)).toHaveLength(1)
+    expect(mentionsIn(`a [b ${link}`)).toHaveLength(1)
+  })
+
+  it.each(['[@', String.raw`\[@`, String.raw`\\\[@`, '[a](', '[@a](ctws://', '\\'])(
+    'is quick with a long text of %s',
+    (piece) => {
+      const text = piece.repeat(100_000 / piece.length)
+      const from = Date.now()
+      mentionsIn(text)
+      linkWords(text.slice(0, 200))
+      unlinkedIn(text, ['Mira Chen'], { type: 'person', id: mira })
+      expect(Date.now() - from).toBeLessThan(500)
+    },
+  )
 
   it('writes the address the editor inserts', () => {
     expect(mentionAddress('person', mira)).toBe(`ctws://person/${mira}`)

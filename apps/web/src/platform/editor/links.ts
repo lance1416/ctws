@@ -1,7 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import type { SyntaxNode } from '@lezer/common'
+import type { SyntaxNode, Tree } from '@lezer/common'
 import { isMac } from '../keyboard/keys'
 import { isLetter, leads, webAddress } from '../notes/webAddress'
 
@@ -41,9 +41,50 @@ export function linkParts(node: SyntaxNode): LinkParts | null {
 /** Whether the read view follows a link's address, given as it is written: any other is text. */
 export const isFollowed = (address: string) => leads(written(address))
 
+/** A name as Markdown matches it: its letters' case and how it is spaced do not count. */
+const nameOf = (label: string) =>
+  label
+    .replace(/^\[|\]$/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+
+/** Where `[words][name]` goes, by name: the first `[name]: address` of the text. */
+const defined = new WeakMap<Tree, Map<string, string>>()
+function definitions(state: EditorState): Map<string, string> {
+  const tree = syntaxTree(state)
+  let all = defined.get(tree)
+  if (!all) {
+    all = new Map()
+    const found = all
+    tree.iterate({
+      enter: ({ name, node }) => {
+        if (name !== 'LinkReference') return
+        const [label, url] = [node.getChild('LinkLabel'), node.getChild('URL')]
+        if (!label || !url) return
+        const as = nameOf(state.sliceDoc(label.from, label.to))
+        if (!found.has(as)) found.set(as, state.sliceDoc(url.from, url.to))
+      },
+    })
+    defined.set(tree, all)
+  }
+  return all
+}
+
+/** The address, as written, that a link names in place of its own: `[words][name]`, `[name][]`. */
+function namedAddress(state: EditorState, node: SyntaxNode): string | null {
+  const parts = linkParts(node)
+  const label = node.getChild('LinkLabel')
+  if (!parts || parts.url || !label) return null
+  const name =
+    nameOf(state.sliceDoc(label.from, label.to)) ||
+    nameOf(state.sliceDoc(parts.open.to, parts.close.from))
+  return definitions(state).get(name) ?? null
+}
+
 /**
- * The link a node of the text is, if it opens anything: `[words](address)`, `<address>`, or an
- * address on its own. A mention is not one: it opens nothing outside the app.
+ * The link a node of the text is, if it opens anything: `[words](address)`, `[words][name]`,
+ * `<address>`, or an address on its own. A mention is not one: it opens nothing outside the app.
  */
 export function linkOf(state: EditorState, node: SyntaxNode): TextLink | null {
   const url =
@@ -52,8 +93,8 @@ export function linkOf(state: EditorState, node: SyntaxNode): TextLink | null {
       : node.name === 'Autolink'
         ? node.getChild('URL')
         : linkParts(node)?.url
-  if (!url) return null
-  const text = state.sliceDoc(url.from, url.to)
+  const text = url ? state.sliceDoc(url.from, url.to) : namedAddress(state, node)
+  if (text === null) return null
   const address = webAddress(node.name === 'Link' ? written(text) : complete(text))
   return address ? { from: node.from, to: node.to, address } : null
 }

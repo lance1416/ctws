@@ -498,8 +498,10 @@ export default function MarkdownEditor({
                 // bar has Cmd F, and Ctrl F is vim's.
                 if (!isMac && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f')
                   return findKey.run()
-                // Into a block drawn whole, which vim steps over.
                 const step = LINE_STEPS[e.key]
+                // Vim has one cursor: the editor's own keys for one more do nothing.
+                if (step && mod && e.altKey) return true
+                // Into a block drawn whole, which vim steps over.
                 if (step && !mod && !e.altKey && !e.shiftKey && vimAtRest(editor))
                   return stepIntoBlock(editor, step)
                 if (e.key !== 'Escape') return false
@@ -512,12 +514,6 @@ export default function MarkdownEditor({
                 if (vimHoldsEscape(editor)) {
                   vimEscape(editor)
                   e.stopPropagation()
-                  return true
-                }
-                // Cursors added by key: back to the one first.
-                const { main, ranges } = editor.state.selection
-                if (ranges.length > 1) {
-                  editor.dispatch({ selection: main })
                   return true
                 }
                 if (escapes.current) {

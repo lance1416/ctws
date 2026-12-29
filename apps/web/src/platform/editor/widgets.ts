@@ -319,7 +319,7 @@ function cellParts(state: EditorState, cell: SyntaxNode): CellPart[] {
     if (n.node.parent?.name === 'Image') return
     const link = linkOf(state, n.node)
     const own = linkParts(n.node)
-    if (own?.url) {
+    if (own && (own.url || link)) {
       // Its words, whether or not its address opens anything.
       plain(n.from)
       const words = cellWords(state, n.node, own.open.to, own.close.from)

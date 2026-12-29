@@ -13,8 +13,9 @@ function note(text: string) {
     selection: EditorSelection.cursor(at === -1 ? 0 : at),
     extensions: [markdown({ base: markdownLanguage })],
   })
+  // Read through, however slow the machine; the next state has the tree.
   ensureSyntaxTree(state, state.doc.length, 5000)
-  return state
+  return state.update({}).state
 }
 
 /** What the preview does where: the text it covers, and what it is (a widget, hidden, a class). */

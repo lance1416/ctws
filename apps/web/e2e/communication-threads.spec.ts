@@ -492,6 +492,40 @@ test('a received email from before roles is corrected without saying who it was 
   await expect(f).toHaveCount(0)
 })
 
+for (const width of [390, 320])
+  test(`who a call or a message is from is whole on a phone ${width} wide`, async ({ page }) => {
+    await registerFreshUser(page)
+    await page.setViewportSize({ width, height: 800 })
+    const from = await apiPost<{ id: string }>(page, '/people', {
+      givenName: '小明',
+      familyName: '欧阳',
+    })
+    for (const channel of ['message', 'call', 'email'] as const) {
+      const role = channel === 'email' ? { role: 'from' } : {}
+      const m = await log(page, {
+        direction: 'received',
+        channel,
+        subject: 'Lease',
+        body: 'About the lease.',
+        occurredAt: '2025-10-07T10:00:00Z',
+        parties: [{ type: 'person', id: from.id, ...role }],
+      })
+      await page.goto(`/communication/threads/${m.threadId}`)
+      const head = page.getByRole('article').locator('header')
+      const name = head.getByText('欧阳小明', { exact: true })
+      await expect(name).toBeVisible()
+      if (channel === 'email') continue
+      expect(
+        await name.evaluate((el) => [el.scrollWidth - el.clientWidth, el.clientWidth > 40]),
+        channel,
+      ).toEqual([0, true])
+      const menu = head.getByRole('button').last()
+      const [a, b] = [(await name.boundingBox())!, (await menu.boundingBox())!]
+      expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(2)
+      expect(b.x + b.width).toBeLessThanOrEqual(width)
+    }
+  })
+
 test('a link with a stray percent sign is shown as it is', async ({ page }) => {
   const { lena } = await world(page)
   const m = await log(page, {
