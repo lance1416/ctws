@@ -339,11 +339,12 @@ test('a row pressed stays where it is as the person opens beside, with how often
   await page.reload()
   const tom = row(page, 'Tom Okafor').getByRole('link')
   const before = (await tom.boundingBox())!
+  const columns = await page.locator('[data-today-columns]').getAttribute('data-today-columns')
   await tom.click()
   const beside = page.getByRole('complementary', { name: 'Inspector' })
   await expect(beside.getByText('Last in touch Sep 3')).toBeVisible()
-  // The page is one column now, the tasks over the blocks, and the row has not moved.
-  await expect(page.locator('[data-today-columns="2"]')).toBeVisible()
+  // The panel lies over the page: it keeps its columns, and the row has not moved.
+  await expect(page.locator('[data-today-columns]')).toHaveAttribute('data-today-columns', columns!)
   await expect
     .poll(async () => Math.abs((await tom.boundingBox())!.y - before.y))
     .toBeLessThanOrEqual(1)
@@ -373,10 +374,12 @@ test('near the end of the page too, a row pressed stays where it is, and the pag
   const alone = await length()
   await grace.scrollIntoViewIfNeeded()
   const before = (await grace.boundingBox())!
+  const columns = await page.locator('[data-today-columns]').getAttribute('data-today-columns')
   await grace.click()
   const beside = page.getByRole('complementary', { name: 'Inspector' })
   await expect(beside.getByText('Last in touch Oct 6')).toBeVisible()
-  await expect(page.locator('[data-today-columns="2"]')).toBeVisible()
+  await expect(page.locator('[data-today-columns]')).toHaveAttribute('data-today-columns', columns!)
+  expect(await length()).toBe(alone)
   const still = () =>
     expect
       .poll(async () => Math.abs((await grace.boundingBox())!.y - before.y))
@@ -387,6 +390,10 @@ test('near the end of the page too, a row pressed stays where it is, and the pag
   await still()
   const nina = row(page, 'Nina Roth').getByRole('link')
   const at = (await nina.boundingBox())!
+  // Her row is under the panel: it is closed first, which moves nothing either.
+  await page.keyboard.press('Escape')
+  await expect(beside).toHaveCount(0)
+  await still()
   await nina.click()
   await expect(beside.getByText('Last in touch Sep 10')).toBeVisible()
   await expect
