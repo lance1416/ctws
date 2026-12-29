@@ -6,7 +6,7 @@ import {
   type TaskId,
 } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { isUnread } from '../../../platform/http/gone'
+import { isGone, isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { useState } from 'react'
 import { ApiError } from '../../../platform/http/api'
@@ -105,7 +105,8 @@ export function DependencyRows({
 
   return (
     <>
-      {isUnread(lists) && (
+      {/* Of a task that is gone the panel says so itself. */}
+      {isUnread(lists) && !isGone(lists.error) && (
         <BlockFailed phrase="what this task waits on" onRetry={() => void lists.refetch()} />
       )}
       {(adding || blockedBy.length > 0 || error !== null) && (

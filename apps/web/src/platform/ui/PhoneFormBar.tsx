@@ -71,7 +71,7 @@ export function PhoneFormBar({
     >
       {back}
       {/* The page's name on a phone, where its own head stands down (styles.css). */}
-      <div className="flex min-w-0 flex-1 flex-col items-center text-center leading-tight">
+      <div className="flex min-w-0 flex-1 flex-col text-center leading-tight">
         <h1 className="line-clamp-2 text-ui leading-tight font-medium text-ink" title={title}>
           {title}
         </h1>
