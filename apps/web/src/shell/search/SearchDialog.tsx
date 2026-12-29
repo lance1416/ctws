@@ -589,6 +589,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
         {totals.size > 0 && scope === null && !scoping && !pick && (
           <div
             role="tablist"
+            aria-label="Kinds"
             className="flex gap-0.5 overflow-hidden border-b border-line px-2.5 py-1.5 max-lg:flex-wrap"
           >
             {tabs.map((t) => {
@@ -603,10 +604,11 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                   // Read as "Tasks, 12": the name and its total, one phrase.
                   aria-label={`${t === 'all' ? 'All' : KIND_WORDS[t].many}, ${n > 999 ? '999+' : n}`}
                   aria-selected={view === t}
+                  aria-controls={listId}
                   tabIndex={-1}
                   onClick={() => showTab(t)}
                   className={`inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-meta font-medium whitespace-nowrap max-lg:tap ${
-                    view === t ? 'bg-select text-ink' : 'text-muted hover:bg-hover'
+                    view === t ? 'chosen bg-select text-ink' : 'text-muted hover:bg-hover'
                   }`}
                 >
                   {t !== 'all' && <ScopeIcon type={t} size={14} />}
