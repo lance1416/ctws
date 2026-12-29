@@ -212,7 +212,8 @@ test('a click anywhere in a square opens its day, and in another one goes on to 
   await registerFreshUser(page, '/calendar?month=2027-06')
   const foot = async (day: string) => {
     const box = (await square(page, day).boundingBox())!
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height - 12)
+    // By its place in the square, so that a page still settling does not move it from under.
+    await square(page, day).click({ position: { x: box.width / 2, y: box.height - 12 } })
   }
   await foot('2027-06-08')
   await expect(page.getByRole('dialog', { name: 'Tuesday, June 8, 2027' })).toBeVisible()
