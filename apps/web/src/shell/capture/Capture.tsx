@@ -11,6 +11,7 @@ import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BUTTON, KEY, KEY_ON_INK, LINK } from '../../platform/ui/buttonStyles'
 import { isOtherAccount, problemText } from '../../platform/http/api'
 import { useOnline } from '../../platform/http/online'
+import { refusalText } from '../../platform/http/retry'
 import {
   AlertIcon,
   ExpandIcon,
@@ -45,10 +46,14 @@ const otherAccount = (e: unknown) => (isOtherAccount(e) ? (problemText(e) ?? und
 
 /** The event a page's own Add sends to open the box on one kind: "Add reading". */
 const OPEN = 'ctws:capture'
+type Asked = { kind: Kind | undefined; text: string | undefined }
 
-/** Opens the capture box, with this kind chosen when a page's own button says which. */
-export function openCapture(kind?: Kind): void {
-  window.dispatchEvent(new CustomEvent<Kind | undefined>(OPEN, { detail: kind }))
+/**
+ * Opens the capture box, with this kind chosen when a page's own button says which, and these
+ * words in it, unless a line is there already.
+ */
+export function openCapture(kind?: Kind, text?: string): void {
+  window.dispatchEvent(new CustomEvent<Asked>(OPEN, { detail: { kind, text } }))
 }
 
 /**
@@ -132,7 +137,9 @@ export function Capture() {
   }, [open, shut])
   useEffect(() => {
     const onOpen = (e: Event) => {
-      setSwitched((e as CustomEvent<Kind | undefined>).detail ?? null)
+      const asked = (e as CustomEvent<Asked>).detail
+      setSwitched(asked.kind ?? null)
+      setText((now) => (now.trim() === '' ? (asked.text ?? now) : now))
       setOpen(true)
       box.current?.focus()
     }
@@ -175,6 +182,8 @@ export function Capture() {
       setText((now) => (now.trim() === sent ? '' : now))
       setSwitched(null)
       setDate(null)
+      // The place stays picked for the next line, which may still name another.
+      setHandPlace(false)
       setHandDay(false)
       setKept(new Set())
       box.current?.focus()
@@ -295,15 +304,18 @@ export function Capture() {
       )}
       {add.isError && (
         <p role="alert" className="flex items-center gap-2 text-stop-t">
-          {otherAccount(add.error) ?? 'Couldn’t save. What you typed is still here.'}
-          <button
-            type="button"
-            onClick={() => add.mutate(line)}
-            disabled={!canAdd}
-            className={LINK}
-          >
-            Try again
-          </button>
+          {refusalText(add.error) ?? 'Couldn’t save. What you typed is still here.'}
+          {/* Refused, the same line is refused again: Enter sends it once it is changed. */}
+          {refusalText(add.error) === null && (
+            <button
+              type="button"
+              onClick={() => add.mutate(line)}
+              disabled={!canAdd}
+              className={LINK}
+            >
+              Try again
+            </button>
+          )}
         </p>
       )}
       {landed && !add.isError && (

@@ -38,8 +38,19 @@ const EVERY = new RegExp(
   'iuy',
 )
 
-/** Neither a letter nor a digit: where a word ends. "Monday.com" has a word "Monday". */
-const edge = (line: string, at: number) => at >= line.length || !/[\p{L}\p{N}]/u.test(line[at]!)
+/**
+ * Where a word ends: nothing more of it, joined on or not, so "today’s", "Mon-Fri" and "Sun/Moon"
+ * are words of their own. "Monday.com" has a word "Monday".
+ */
+const edge = (line: string, at: number) =>
+  !/^(?:[\p{L}\p{N}]|[-–’'/@_][\p{L}\p{N}])/u.test(line.slice(at, at + 2))
+
+/** Where a word starts: after nothing that it would be a part of. */
+const starts = (line: string, at: number) =>
+  !/(?:[\p{L}\p{N}#]|[\p{L}\p{N}][-–’'/@_])$/u.test(line.slice(Math.max(0, at - 2), at))
+
+/** An address, which is one word whatever is in it. */
+const ADDRESS = /(?:https?:\/\/|www\.)\S+/iuy
 
 /** The day a written day stands for; a weekday is the first one after today. */
 function dayOf(said: string, today: string): string | null {
@@ -185,8 +196,13 @@ export function readLine(
   const found: Part[] = []
   let at = 0
   while (at < line.length) {
-    const starts = at === 0 || !/[\p{L}\p{N}#]/u.test(line[at - 1]!)
-    const m = starts ? matchAt(line, at, today, projects, datesToo) : null
+    ADDRESS.lastIndex = at
+    const address = ADDRESS.exec(line)
+    if (address) {
+      at += address[0].length
+      continue
+    }
+    const m = starts(line, at) ? matchAt(line, at, today, projects, datesToo) : null
     if (!m) {
       at += 1
       continue
@@ -199,7 +215,7 @@ export function readLine(
   return found.filter((p, i) => !found.slice(i + 1).some((later) => later.kind === p.kind))
 }
 
-/** The line without the parts read from it, its spaces closed up. */
+/** The line without the parts read from it, on one line, its spaces closed up. */
 export function titleOf(line: string, parts: readonly Part[]): string {
   let rest = ''
   let at = 0
@@ -208,7 +224,10 @@ export function titleOf(line: string, parts: readonly Part[]): string {
     at = p.to
   }
   rest += line.slice(at)
-  return rest.replace(/[ \t]{2,}/g, ' ').trim()
+  return rest
+    .replace(/\s*\n\s*/g, ' ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim()
 }
 
 /** What a captured line says about its dates, once read: its plan, deadline and repeat. */

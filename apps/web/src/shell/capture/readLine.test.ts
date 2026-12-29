@@ -151,4 +151,27 @@ describe('readLine', () => {
     expect(read('Postmonday sync')).toEqual([])
     expect(read('task#Atlas')).toEqual([])
   })
+
+  it.each([
+    'Write today’s standup notes',
+    "Send tomorrow's plan",
+    'Buy Sun-Times',
+    'Fix Mon-Fri schedule',
+    'Read https://x.com/2026-12-30/post',
+    'See https://x.com/#atlas',
+    'See https://monday.com/today',
+    'Compare x.com/2026-12-30 and www.today.com',
+  ])('leaves words and addresses whole: %s', (line) => {
+    expect(read(line)).toEqual([])
+    expect(titleOf(line, [])).toBe(line)
+  })
+
+  it('reads a day beside marks that are not of a word', () => {
+    for (const line of ['Call Anna (tomorrow)', 'Call Anna, tomorrow!', 'Call Anna - tomorrow'])
+      expect(said(line, read(line)), line).toEqual(['tomorrow'])
+  })
+
+  it('makes one line of several', () => {
+    expect(titleOf('one\n  two', [])).toBe('one two')
+  })
 })
