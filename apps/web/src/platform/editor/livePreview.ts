@@ -131,7 +131,13 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
         case 'ATXHeading4':
         case 'ATXHeading5':
         case 'ATXHeading6':
-          out.push(line(`cm-md-h${headingStep(n.name)}`).range(doc.lineAt(n.from).from))
+          // One line of a text box to a reader, but for its role and level.
+          out.push(
+            Decoration.line({
+              class: `cm-md-h${headingStep(n.name)}`,
+              attributes: { role: 'heading', 'aria-level': n.name.slice(-1) },
+            }).range(doc.lineAt(n.from).from),
+          )
           return
         case 'HeaderMark': {
           // The space after `##` goes with it, so the heading starts at the margin.

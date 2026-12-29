@@ -16,6 +16,8 @@ export type MentionDisplay = {
   draw: (type: ObjectType, id: string, words: string) => HTMLElement
   /** A chip the editor has taken down. */
   release: (el: HTMLElement) => void
+  /** Opens what a mention names, as a press on its chip does. */
+  open: (type: ObjectType, id: string) => void
 }
 export const mentionDisplay = Facet.define<MentionDisplay, MentionDisplay | null>({
   combine: (values) => values[0] ?? null,

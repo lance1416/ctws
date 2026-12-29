@@ -26,7 +26,15 @@ import { drawSelection, EditorView, keymap, placeholder as placeholderText } fro
 import { tags } from '@lezer/highlight'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { undo } from '@codemirror/commands'
-import { editorKeys, history, insertLink, leaveList, pasteLink, toggleLineMark } from './commands'
+import {
+  editorKeys,
+  history,
+  insertLink,
+  leaveList,
+  openAtCursor,
+  pasteLink,
+  toggleLineMark,
+} from './commands'
 import { clearOfRow } from './clear'
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
@@ -34,7 +42,7 @@ import { follow } from './follow'
 import { lateKey } from './lateKey'
 import { followLinks } from './links'
 import { livePreview, stepIntoBlock } from './livePreview'
-import { isNoteKey } from './noteKeys'
+import { isNoteKey, isOpenKey } from './noteKeys'
 import { ownText } from './ownText'
 import { scrollerOf, sightOf } from './sight'
 import { sourceView } from './sourceView'
@@ -507,6 +515,7 @@ export default function MarkdownEditor({
                   passOn(e)
                   return true
                 }
+                if (isOpenKey(e)) return openAtCursor(editor)
                 if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
                   passOn(e)
                   return true

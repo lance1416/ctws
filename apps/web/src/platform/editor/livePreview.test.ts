@@ -57,6 +57,14 @@ describe('the live preview', () => {
       expect(drawn(`${marks} Plan\n\n‸`)).toContainEqual(['', step])
   })
 
+  it('says a heading’s line is one, and its level', () => {
+    const lines = previewDecorations(note('# One\n\n##### Five\n\n‸')).flatMap((r) => {
+      const { attributes } = r.value.spec as { attributes?: Record<string, string> }
+      return attributes?.role === 'heading' ? [attributes['aria-level']] : []
+    })
+    expect(lines).toEqual(['1', '5'])
+  })
+
   it('gives a link’s last letter, whole, the room of the arrow after it', () => {
     const held = (text: string) =>
       drawn(text)

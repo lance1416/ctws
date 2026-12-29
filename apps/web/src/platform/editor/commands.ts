@@ -10,7 +10,9 @@ import {
 } from '@codemirror/state'
 import { EditorView, type KeyBinding } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import { inCode } from './links'
+import { mentionOf } from '../notes/mention'
+import { inCode, linkAt, linkParts, openAddress } from './links'
+import { mentionDisplay } from './widgets'
 
 /** What starts a line and is no part of its words: a quote's marks, then the line's own. */
 const LINE_START = /^\s*(?:>[ \t]?)*(?:#{1,6} |(?:[-*+]|\d{1,9}[.)]) +(?:\[[ xX]\] )?)?/
@@ -358,6 +360,36 @@ export const pasteLink = EditorView.domEventHandlers({
     return true
   },
 })
+
+/**
+ * Opens the link or the mention the cursor is on, or just after: a link in a new tab, a mention as
+ * a press on its chip does. False on neither.
+ */
+export function openAtCursor(view: EditorView): boolean {
+  const { state } = view
+  const { head } = state.selection.main
+  const mention = mentionAt(state, head) ?? mentionAt(state, head - 1)
+  const display = state.facet(mentionDisplay)
+  if (mention && display) {
+    display.open(mention.type, mention.id)
+    return true
+  }
+  const link = linkAt(state, head) ?? linkAt(state, head - 1)
+  if (!link) return false
+  openAddress(link.address)
+  return true
+}
+
+/** The mention the character at `pos` is in. */
+function mentionAt(state: EditorState, pos: number) {
+  if (pos < 0) return null
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent) {
+    const url = linkParts(n)?.url
+    if (url) return mentionOf(state.sliceDoc(url.from, url.to))
+  }
+  return null
+}
+
 const WEB = /^(?:https?:\/\/|www\.|mailto:)\S+$/i
 
 /**
@@ -368,6 +400,7 @@ export const editorKeys: readonly KeyBinding[] = [
   { key: 'Mod-b', run: toggleBold },
   { key: 'Mod-i', run: toggleItalic },
   { key: 'Shift-Mod-k', run: insertLink },
+  { key: 'Alt-Enter', run: openAtCursor },
   { key: 'Tab', run: nextCell },
   ...defaultKeymap.filter((b) => b.key !== 'Shift-Mod-k'),
   ...historyKeymap,

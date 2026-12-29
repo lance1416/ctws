@@ -25,6 +25,8 @@ import { isFocusFree } from '../../platform/ui/focusFree'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { useMe } from '../auth/useMe'
+import { useInspectorGo } from '../inspector/narrow'
+import { useInspector } from '../layout/inspectorAddress'
 import { useRegistry } from '../registry'
 import { everythingQuery } from '../search/api'
 import { recentList } from '../search/recent'
@@ -162,6 +164,8 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
   const qc = useQueryClient()
   const registry = useRegistry()
   const userId = useMe().data?.id
+  const { show } = useInspector()
+  const go = useInspectorGo()
   const [recent] = useState(() => (userId ? recentList(userId).map((r) => r.id) : []))
   const [drawn, setDrawn] = useState<ReadonlyMap<HTMLElement, ReactNode>>(() => new Map())
   // What search said of each thing offered, for its mark in the list.
@@ -205,6 +209,7 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
     draw: (type: ObjectType, id: string, words: string) =>
       host(<MentionChip type={type} id={id} words={words} />),
     release,
+    open: (type, id) => (go ? go({ type, id }) : show({ type, id })),
   }
   return { editor, portals: [...drawn].map(([el, node], i) => createPortal(node, el, String(i))) }
 }
