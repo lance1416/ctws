@@ -2,6 +2,7 @@ import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
 import { avatarInitials, workplaceOf } from '@ctws/core'
 import { clockTime } from '@ctws/core/clock'
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
 import { weekdayDay } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BlockFailed } from '../../../platform/ui/Block'
@@ -161,12 +162,22 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
             key: 'notes',
             title: 'Notes',
             empty: notes.isSuccess && !note ? 'No notes yet.' : null,
-            body: note && (
-              <div className="line-clamp-6 text-ui">
-                <NoteBody source={note.body} />
-              </div>
+            body: isUnread(notes) ? (
+              <BlockFailed what="notes" onRetry={() => void notes.refetch()} />
+            ) : (
+              note && (
+                <div className="line-clamp-6 text-ui">
+                  <NoteBody source={note.body} />
+                </div>
+              )
             ),
           },
+          !!m.rrule &&
+            isUnread(earlier) && {
+              key: 'earlier',
+              title: 'Earlier in this series',
+              body: <BlockFailed what="earlier meetings" onRetry={() => void earlier.refetch()} />,
+            },
           !!m.rrule &&
             earlier.isSuccess && {
               key: 'earlier',

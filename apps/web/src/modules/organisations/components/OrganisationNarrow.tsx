@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { KIND_ICON, PlacesIcon, TypeIcon } from '../../../platform/ui/icons'
@@ -23,7 +25,10 @@ export function OrganisationNarrow({ id }: { id: string }) {
   const o = organisations.data?.find((x) => x.id === id)
   if (organisations.isSuccess && !o)
     return <p className="p-4 text-ui text-muted">This organisation is not here any more.</p>
-  if (!o) return null
+  if (!o)
+    return isUnread(organisations) ? (
+      <BlockFailed what="organisation" onRetry={() => void organisations.refetch()} />
+    ) : null
   const page = `/${ORGANISATIONS_ID}/${o.id}${narrowing}`
   return (
     <>

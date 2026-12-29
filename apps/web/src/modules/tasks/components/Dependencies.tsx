@@ -6,6 +6,8 @@ import {
   type TaskId,
 } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { useState } from 'react'
 import { ApiError } from '../../../platform/http/api'
 import { CloseIcon, LockIcon } from '../../../platform/ui/icons'
@@ -103,6 +105,9 @@ export function DependencyRows({
 
   return (
     <>
+      {isUnread(lists) && (
+        <BlockFailed phrase="what this task waits on" onRetry={() => void lists.refetch()} />
+      )}
       {(adding || blockedBy.length > 0 || error !== null) && (
         <Field icon={lock} name="Waiting on" top>
           <div className="flex min-w-0 flex-1 flex-col">

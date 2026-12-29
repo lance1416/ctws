@@ -1,4 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { KIND_ICON, type Kind } from '../../../platform/ui/icons'
@@ -20,7 +22,8 @@ export function NoteNarrow({ id }: { id: string }) {
   const note = notes.data?.find((n) => n.id === id)
   if (notes.isSuccess && !note)
     return <p className="p-4 text-ui text-muted">This note is not here any more.</p>
-  if (!note) return null
+  if (!note)
+    return isUnread(notes) ? <BlockFailed what="note" onRetry={() => void notes.refetch()} /> : null
   const on = note.anchor
   const OnIcon = on ? KIND_ICON[on.type as Kind] : null
   const day = note.heldAt ?? note.updatedAt

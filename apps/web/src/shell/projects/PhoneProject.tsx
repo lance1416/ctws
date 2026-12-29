@@ -1,6 +1,7 @@
 import type { ProjectId } from '@ctws/contracts'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { BlockFailed } from '../../platform/ui/Block'
 import { BackIcon } from '../../platform/ui/icons'
 import { useRegistry } from '../registry'
 import { useEveryProject } from './api'
@@ -19,9 +20,11 @@ import { ReminderChip } from '../reminders'
 export function PhoneProject({ id }: { id: ProjectId }) {
   const registry = useRegistry()
   const main = registry.projectMain
-  const project = useEveryProject().data?.find((p) => p.id === id)
+  const projects = useEveryProject()
+  const project = projects.data?.find((p) => p.id === id)
   const [sheet, setSheet] = useState<number | null>(null)
-  if (!project) return null
+  if (!project)
+    return projects.unread ? <BlockFailed what="project" onRetry={projects.retry} /> : null
   const more = main?.phoneMore ?? []
   const Open = sheet === null ? null : (more[sheet]?.Sheet ?? null)
   return (

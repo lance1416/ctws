@@ -1,5 +1,7 @@
 import { idFrom, readingId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { DurationIcon, KIND_ICON, LinkIcon } from '../../../platform/ui/icons'
@@ -39,7 +41,8 @@ export function ReadingNarrow({ id }: { id: string }) {
   })
   if (items.isSuccess && !item)
     return <p className="p-4 text-ui text-muted">This item is not here any more.</p>
-  if (!item) return null
+  if (!item)
+    return isUnread(items) ? <BlockFailed what="item" onRetry={() => void items.refetch()} /> : null
   const Icon = item.kind === 'book' ? KIND_ICON.reading : LinkIcon
   return (
     <>

@@ -2,6 +2,7 @@ import { occurrenceKey, type MeetingOccurrence } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTimeZone } from '../../../shell/auth'
+import { UnreadPane } from '../../../shell/detail'
 import { occurrenceQuery } from '../api'
 import { ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
@@ -22,7 +23,15 @@ function OccurrencePane({ open }: { open: OpenOccurrence }) {
   )
   const address = open.named ? `${open.named.meetingId}:${open.named.at}` : null
   const meeting = open.found ?? (moved && address === moved.at ? moved.to : null)
-  if (!meeting) return null
+  if (!meeting)
+    return open.retry ? (
+      <UnreadPane
+        label="Meetings"
+        what="meeting"
+        onRetry={open.retry}
+        onClose={() => open.show(null)}
+      />
+    ) : null
   const named = occurrenceKey(meeting)
   const key = moved && occurrenceKey(moved.to) === named ? moved.key : named
   return (
