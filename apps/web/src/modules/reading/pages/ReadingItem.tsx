@@ -1,3 +1,5 @@
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { PageHeadWaiting } from '../../../platform/ui/PageHeadWaiting'
 import { idFrom, readingId, type ReadingItemResponse, type ReadingStatus } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -43,7 +45,15 @@ function useAddressed() {
   const { id = '' } = useParams()
   const items = useQuery(readingQuery())
   const item = items.data?.find((i) => i.id === idFrom(readingId, id))
-  return { id, item, gone: items.isSuccess && !item, reading: items.isPending }
+  return {
+    id,
+    item,
+    gone: items.isSuccess && !item,
+    reading: items.isPending,
+    unread: isUnread(items) ? (
+      <BlockFailed what="item" onRetry={() => void items.refetch()} />
+    ) : null,
+  }
 }
 
 /** Where a link may go: http(s) only; anything else stays words. */
@@ -59,12 +69,12 @@ export const SINCE_WORDS: Record<ReadingStatus, string> = {
 
 /** `/reading/:id`: one item's page, or what happened to it. */
 export function ReadingItem() {
-  const { id, item, gone, reading } = useAddressed()
+  const { id, item, gone, reading, unread } = useAddressed()
   useForgetWhenGone('reading', id, gone)
   useSubjectOf(item ? { type: 'reading', id: item.id, title: readingLabel(item) } : null)
   useRecordRecent(item ? recentEntry(item) : null)
   if (gone) return <DeletedNotice type="reading" id={id} />
-  if (!item) return reading ? <PageHeadWaiting line={28} /> : null
+  if (!item) return reading ? <PageHeadWaiting line={28} /> : unread
   return <ReadingPage key={item.id} item={item} />
 }
 
@@ -268,9 +278,9 @@ function Fact({ name, children }: { name: string; children: ReactNode }) {
 
 /** `/reading/:id/edit`: the form, and delete at its foot. */
 export function ReadingEdit() {
-  const { id, item, gone } = useAddressed()
+  const { id, item, gone, unread } = useAddressed()
   if (gone) return <DeletedNotice type="reading" id={id} />
-  if (!item) return null
+  if (!item) return unread
   return <EditPage key={item.id} item={item} />
 }
 

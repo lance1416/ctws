@@ -1,3 +1,6 @@
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
+import type { ReactElement } from 'react'
 import { idFrom, organisationId, type OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -16,18 +19,27 @@ function useAddressed(): {
   organisation: OrganisationResponse | undefined
   id: string | undefined
   gone: boolean
+  /** It could not be read. */
+  unread: ReactElement | null
 } {
   const { id } = useParams()
   const organisations = useQuery(organisationsQuery())
   const organisation = id
     ? organisations.data?.find((o) => o.id === idFrom(organisationId, id))
     : undefined
-  return { organisation, id, gone: organisations.isSuccess && !organisation }
+  return {
+    organisation,
+    id,
+    gone: organisations.isSuccess && !organisation,
+    unread: isUnread(organisations) ? (
+      <BlockFailed what="organisation" onRetry={() => void organisations.refetch()} />
+    ) : null,
+  }
 }
 
 /** `/organisations/:id`: its page, or what happened to it. */
 export function Organisation() {
-  const { organisation: o, id, gone } = useAddressed()
+  const { organisation: o, id, gone, unread } = useAddressed()
   useForgetWhenGone('organisation', id ?? null, gone)
   useSubjectOf(o ? { type: 'organisation', id: o.id, title: o.name } : null)
   useRecordRecent(
@@ -42,7 +54,7 @@ export function Organisation() {
       : null,
   )
   if (gone && id) return <DeletedNotice type="organisation" id={id} />
-  if (!o) return null
+  if (!o) return unread
   return <OrganisationPage key={o.id} organisation={o} />
 }
 
@@ -72,11 +84,11 @@ export function OrganisationNew() {
 
 /** `/organisations/:id/edit`: the same form, filled, and delete at its foot. */
 export function OrganisationEdit() {
-  const { organisation: o, id, gone } = useAddressed()
+  const { organisation: o, id, gone, unread } = useAddressed()
   const navigate = useNavigate()
   const narrowing = useNarrowed()
   if (gone && id) return <DeletedNotice type="organisation" id={id} />
-  if (!o) return null
+  if (!o) return unread
   const page = `/organisations/${o.id}${narrowing}`
   return (
     <OrganisationEditor key={o.id} organisation={o} cancelTo={page} onSaved={() => navigate(page)}>

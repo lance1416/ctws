@@ -20,6 +20,7 @@ import {
   useOpenedForm,
 } from '../../platform/forms/useKeptForm'
 import { keyLabel } from '../../platform/keyboard/keys'
+import { BlockFailed } from '../../platform/ui/Block'
 import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
 import { DangerZone } from '../../platform/ui/DangerZone'
 import { boxed, field, label } from '../../platform/ui/formStyles'
@@ -118,11 +119,11 @@ export function NewProject() {
 }
 
 /** The project the address names, live or archived. */
-function useEditedProject(): { project: ProjectResponse | undefined; gone: boolean } {
+function useEditedProject() {
   const { id } = useParams()
   const every = useEveryProject()
   const project = id ? every.data?.find((p) => p.id === idFrom(projectId, id)) : undefined
-  return { project, gone: every.isSuccess && !project }
+  return { project, gone: every.isSuccess && !project, unread: every.unread, retry: every.retry }
 }
 
 /** The thing open is the project being edited. */
@@ -136,9 +137,10 @@ export function useEditProjectCrumbs(): Crumbs {
  * change everywhere; renaming leaves the initials as they are.
  */
 export function EditProject() {
-  const { project, gone } = useEditedProject()
+  const { project, gone, unread, retry } = useEditedProject()
   if (gone) return <p className="text-ui text-muted">This project is not here any more.</p>
-  return project ? <EditOpen key={project.id} project={project} /> : null
+  if (project) return <EditOpen key={project.id} project={project} />
+  return unread ? <BlockFailed what="project" onRetry={retry} /> : null
 }
 
 function EditOpen({ project }: { project: ProjectResponse }) {

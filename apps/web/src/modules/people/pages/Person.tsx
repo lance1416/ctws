@@ -1,3 +1,6 @@
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
+import type { ReactElement } from 'react'
 import { PageHeadWaiting } from '../../../platform/ui/PageHeadWaiting'
 import { idFrom, personId, projectId, type PersonResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
@@ -19,16 +22,26 @@ function useAddressed(): {
   gone: boolean
   /** The people are still being read. */
   reading: boolean
+  /** They could not be read. */
+  unread: ReactElement | null
 } {
   const { id } = useParams()
   const people = useQuery(peopleQuery())
   const person = id ? people.data?.find((p) => p.id === idFrom(personId, id)) : undefined
-  return { person, id, gone: people.isSuccess && !person, reading: people.isPending }
+  return {
+    person,
+    id,
+    gone: people.isSuccess && !person,
+    reading: people.isPending,
+    unread: isUnread(people) ? (
+      <BlockFailed what="person" onRetry={() => void people.refetch()} />
+    ) : null,
+  }
 }
 
 /** `/people/:id`: their page, or what happened to them. */
 export function Person() {
-  const { person, id, gone, reading } = useAddressed()
+  const { person, id, gone, reading, unread } = useAddressed()
   useForgetWhenGone('person', id ?? null, gone)
   useSubjectOf(person ? { type: 'person', id: person.id, title: person.name } : null)
   useRecordRecent(
@@ -43,7 +56,7 @@ export function Person() {
       : null,
   )
   if (gone && id) return <DeletedNotice type="person" id={id} />
-  if (!person) return reading ? <PageHeadWaiting round /> : null
+  if (!person) return reading ? <PageHeadWaiting round /> : unread
   return <PersonPage key={person.id} person={person} />
 }
 
@@ -71,11 +84,11 @@ export function PersonNew() {
 
 /** `/people/:id/edit`: the same form, filled, and delete at its foot. */
 export function PersonEdit() {
-  const { person, id, gone } = useAddressed()
+  const { person, id, gone, unread } = useAddressed()
   const navigate = useNavigate()
   const narrowing = useNarrowed()
   if (gone && id) return <DeletedNotice type="person" id={id} />
-  if (!person) return null
+  if (!person) return unread
   const page = `/people/${person.id}${narrowing}`
   return (
     <PersonEditor key={person.id} person={person} cancelTo={page} onSaved={() => navigate(page)}>
