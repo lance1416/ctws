@@ -2,11 +2,13 @@ import {
   api,
   type CreateReadingItemBody,
   type ReadingItemResponse,
+  type ReadingListQuery,
   type UpdateReadingItemBody,
   type ReadingId,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import { call, everyPage } from '../../platform/http/api'
+import { listPages } from '../../shell/lists'
 
 /** This module's query keys. Every one starts with `'reading'`, so `all` reaches each of them. */
 export const readingKeys = {
@@ -32,6 +34,25 @@ export const readingQuery = ({ unfiled = false }: { unfiled?: boolean } = {}) =>
           signal,
         )
       ).flatMap((p) => p.reading),
+  })
+
+/**
+ * Every item the search and the filters leave, a page at a time: being read, to read, finished,
+ * dropped, each part in the order asked for.
+ */
+export const readingPagesQuery = (
+  query: Omit<ReadingListQuery, 'view' | 'cursor' | 'limit' | 'unfiled'>,
+) =>
+  listPages([...readingKeys.all, 'pages', query], (page, signal) =>
+    call(api.reading.list, { query: { view: 'list', ...query, ...page } }, { signal }),
+  )
+
+/** How many items there are. */
+export const readingTotalQuery = () =>
+  queryOptions({
+    queryKey: [...readingKeys.all, 'total'] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.reading.list, { query: { limit: 1 } }, { signal })).all,
   })
 
 /** What was marked finished on a day, the latest first, for its wrap-up. */

@@ -20,8 +20,10 @@ import {
  */
 
 const capture = (page: Page) => captureBox(page)
-/** The overview's To read block. */
-const toRead = (page: Page) => page.getByRole('main').getByRole('region', { name: 'To read' })
+/** One part of the overview's list. */
+const part = (page: Page, name: string) =>
+  page.getByRole('main').getByRole('region', { name, exact: true })
+const toRead = (page: Page) => part(page, 'To read')
 /** One part of the Reading sidebar's list: Reading, To read, Finished or Dropped. */
 const sidebarPart = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Reading' }).getByRole('region', { name })
@@ -76,9 +78,7 @@ test('a link added while the overview is still loading is on it', async ({ page 
   await capture(page).press('Enter')
   await made
   release()
-  await expect(
-    toRead(page).getByRole('link', { name: /^elements\s*typography\.invalid/ }),
-  ).toBeVisible()
+  await expect(toRead(page).getByRole('link', { name: 'elements', exact: true })).toBeVisible()
 })
 
 test('an untitled link is named by its path beside its site, and by host and path on its page', async ({
@@ -93,9 +93,9 @@ test('an untitled link is named by its path beside its site, and by host and pat
 
   // In a row its site is said once, on the right; its name is the path, which says which page
   // The host alone ("x.com", "github.com") would not say which tweet or which repo.
-  const row = page.locator(`[data-to-read="${item.id}"]`)
-  await expect(row.locator('span').nth(0)).toHaveText('now/how-we-redesigned-issues')
-  await expect(row.locator('span').nth(1)).toHaveText('linear.invalid')
+  const row = page.locator(`[data-reading="${item.id}"]`)
+  await expect(row.getByRole('link')).toHaveText('now/how-we-redesigned-issues')
+  await expect(row.getByTitle('linear.invalid', { exact: true })).toBeVisible()
   await row.click()
   await expect(page).toHaveURL(new RegExp(`/reading/${item.id}$`))
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -110,33 +110,26 @@ test('an untitled link is named by its path beside its site, and by host and pat
   await expect(open).toHaveAttribute('target', '_blank')
 })
 
-test('a book moves to read → reading → finished, and the finished pile is one link away', async ({
-  page,
-}) => {
+test('a book moves to read → reading → finished, each a part of the one list', async ({ page }) => {
   await registerFreshUser(page)
   const id = await makeReading(
     page,
     { kind: 'book', title: '设计心理学' },
     { author: 'Don Norman' },
   )
+  const row = page.getByRole('main').locator(`[data-reading="${id}"]`)
   await page.goto('/reading')
-  await expect(toRead(page)).toContainText('设计心理学')
-  await expect(page.locator('[data-reading-card]')).toHaveCount(0)
-
-  await page.locator(`[data-to-read="${id}"]`).click()
-  await setStatus(page, 'Reading')
-  await page.goto('/reading')
-  await expect(page.locator(`[data-reading-card="${id}"]`)).toContainText('设计心理学')
-  await expect(toRead(page)).not.toContainText('设计心理学')
-
-  await page.locator(`[data-reading-card="${id}"]`).click()
-  await setStatus(page, 'Finished')
-  await page.goto('/reading')
-  // Gone from both open parts, and not gone from the app: the count is the way back, which is
-  // the rule the task tree already keeps about finished work.
-  await expect(page.locator('[data-reading-card]')).toHaveCount(0)
-  await expect(toRead(page)).not.toContainText('设计心理学')
-  await page.getByRole('main').getByRole('link', { name: '1 finished' }).click()
+  for (const [from, to] of [
+    ['To read', 'Reading'],
+    ['Reading', 'Finished'],
+  ] as const) {
+    await expect(part(page, from).locator(`[data-reading="${id}"]`)).toContainText('设计心理学')
+    await row.click()
+    await setStatus(page, to)
+    await page.goto('/reading')
+  }
+  await expect(part(page, 'Finished').locator(`[data-reading="${id}"]`)).toBeVisible()
+  await expect(toRead(page)).toHaveCount(0)
   await expect(sidebarPart(page, 'Finished')).toContainText('设计心理学')
 })
 
@@ -290,7 +283,7 @@ test('the add box is empty for the next title once the server has the last', asy
   await box.pressSequentially('A second', { delay: 20 })
   await expect(box).toHaveValue('A second')
   // What was added is theirs.
-  await expect(page.locator('[data-to-read]').filter({ hasText: 'A first book' })).toContainText(
+  await expect(page.locator('[data-reading]').filter({ hasText: 'A first book' })).toContainText(
     'A first book',
   )
   const items = await (await page.request.get('/api/v1/reading', { headers: WEB })).json()
@@ -302,82 +295,6 @@ test('the add box is empty for the next title once the server has the last', asy
 
 // ------------------------------------------------------------------ the overview
 
-test('the overview has a card for each item being read: who recommended it or its project', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const person = await apiPost(page, '/people', { name: 'Ying Chen' })
-  const projectId = await makeProject(page, 'CTWS')
-  const fromYing = await makeReading(
-    page,
-    { kind: 'book', title: 'Thinking in Systems' },
-    { author: 'Donella Meadows', status: 'reading', recommendedById: person.id },
-  )
-  const forCtws = await makeReading(
-    page,
-    { kind: 'link', url: 'https://www.linear.invalid/now/how-we-redesigned-issues' },
-    { status: 'reading', projectId },
-  )
-  await makeReading(page, { kind: 'book', title: 'Waiting book' })
-  await page.goto('/reading')
-
-  await expect(page.getByRole('heading', { level: 1, name: 'Reading' })).toBeVisible()
-  await expect(page.locator('[data-reading-card]')).toHaveCount(2)
-  const ying = page.locator(`[data-reading-card="${fromYing}"]`)
-  await expect(ying).toContainText('Thinking in Systems')
-  await expect(ying).toContainText('Donella Meadows')
-  await expect(ying).toContainText('Reading')
-  await expect(ying).toContainText('Recommended by Ying Chen')
-  const ctws = page.locator(`[data-reading-card="${forCtws}"]`)
-  // Its path for a name, its site under it once.
-  await expect(ctws).toContainText('now/how-we-redesigned-issues')
-  await expect(ctws).toContainText('linear.invalid')
-  await expect(ctws).toContainText('In CTWS')
-  // What is waiting is not a card; it is a row under To read.
-  await expect(toRead(page)).toContainText('Waiting book')
-  // A card is the way to its page.
-  await ying.click()
-  await expect(page).toHaveURL(new RegExp(`/reading/${fromYing}$`))
-})
-
-test('To read has the latest added first, five of them, then All N', async ({ page }) => {
-  await registerFreshUser(page)
-  const titles = ['Book 1', 'Book 2', 'Book 3', 'Book 4', 'Book 5', 'Book 6', 'Book 7']
-  // One after another, so each is added after the last.
-  for (const title of titles) await makeReading(page, { kind: 'book', title })
-  await page.goto('/reading')
-
-  const rows = page.locator('[data-to-read]')
-  await expect(rows).toHaveText([/Book 7/, /Book 6/, /Book 5/, /Book 4/, /Book 3/])
-  await expect(toRead(page)).toContainText('7')
-  await page.getByRole('button', { name: 'All 7' }).click()
-  await expect(rows).toHaveText([...titles].reverse().map((t) => new RegExp(t)))
-  await expect(page.getByRole('button', { name: /^All / })).toHaveCount(0)
-})
-
-test('N finished opens the sidebar on what is finished, with what was dropped apart', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  await makeReading(page, { kind: 'book', title: 'Finished book' }, { status: 'done' })
-  await makeReading(page, { kind: 'book', title: 'Dropped book' }, { status: 'dropped' })
-  await makeReading(page, { kind: 'book', title: 'Waiting book' })
-  await page.goto('/reading')
-  await expect(sidebarPart(page, 'To read')).toContainText('Waiting book')
-
-  // What was dropped is not finished.
-  await page.getByRole('main').getByRole('link', { name: '1 finished' }).click()
-  await expect(page).toHaveURL(/\/reading\?list=finished$/)
-  await expect(sidebarPart(page, 'Finished')).toContainText('Finished book')
-  await expect(sidebarPart(page, 'Finished')).not.toContainText('Dropped book')
-  await expect(sidebarPart(page, 'Dropped')).toContainText('Dropped book')
-  await expect(sidebarPart(page, 'To read')).toHaveCount(0)
-  // The way back to what is being read.
-  await page.getByRole('link', { name: 'Back to what is being read' }).click()
-  await expect(page).toHaveURL(/\/reading$/)
-  await expect(sidebarPart(page, 'To read')).toContainText('Waiting book')
-})
-
 test('Add reading opens the capture box on Reading', async ({ page }) => {
   await registerFreshUser(page)
   await makeReading(page, { kind: 'book', title: 'Something already there' })
@@ -388,9 +305,7 @@ test('Add reading opens the capture box on Reading', async ({ page }) => {
   // A link pasted there is on the list.
   await capture(page).fill('https://typography.invalid/elements')
   await capture(page).press('Enter')
-  await expect(
-    toRead(page).getByRole('link', { name: /^elements\s*typography\.invalid/ }),
-  ).toBeVisible()
+  await expect(toRead(page).getByRole('link', { name: 'elements', exact: true })).toBeVisible()
 })
 
 test('a book title typed in the capture box on Reading is a book to read', async ({ page }) => {

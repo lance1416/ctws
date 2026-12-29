@@ -135,28 +135,25 @@ test('a link to a meeting more than a year off still opens it', async ({ page })
   await opens(series.meetingId, 'Starts later', 'Thu, Mar 16, 2028', '09:00 to 09:30')
 })
 
-test('the overview says what is coming and which notes are still to write, a press from each', async ({
+test('the overview says what is coming and which held have no notes, a press from each', async ({
   page,
 }) => {
   await registerFreshUser(page)
-  // Held on Tuesday the 20th, nothing written; Friday the 23rd still to come; and one held a month
-  // ago, past the two weeks Notes to write looks back.
   const retro = await meet(page, { title: 'Retro', startsLocal: '2026-10-20T10:00' })
   await meet(page, { title: 'Design review', startsLocal: '2026-10-23T15:00' })
-  await meet(page, { title: 'Kick-off', startsLocal: '2026-09-22T10:00' })
+  await meet(page, { title: 'Kick-off', startsLocal: '2025-09-22T10:00' })
   await page.goto('/meetings')
-  await expect(page.getByRole('heading', { level: 1, name: 'Meetings' })).toBeVisible()
-  await expect(page.getByRole('main').getByRole('button', { name: 'New meeting' })).toBeVisible()
+  const main = page.getByRole('main')
+  await expect(main.getByRole('button', { name: 'New meeting' })).toBeVisible()
+  const coming = main.getByRole('region', { name: 'Coming', exact: true })
+  await expect(coming.locator('[data-meeting]')).toHaveText([/Fri, Oct 23.*15:00.*Design review/])
 
-  const next = page.getByRole('region', { name: 'The next 7 days' })
-  await expect(next.locator('[data-next-meeting]')).toHaveCount(1)
-  await expect(next.locator('[data-next-meeting]')).toContainText('Fri')
-  await expect(next.locator('[data-next-meeting]')).toContainText('15:00')
-  await expect(next.locator('[data-next-meeting]')).toContainText('Design review')
-
-  const toWrite = page.getByRole('region', { name: 'Notes to write' })
-  await expect(toWrite.locator('[data-to-write]')).toHaveCount(1)
-  await expect(toWrite.locator('[data-to-write]')).toContainText('Oct 20')
+  const noNotes = main.getByRole('button', { name: /^No notes yet/ })
+  await expect(noNotes).toHaveText('No notes yet2')
+  await noNotes.click()
+  const toWrite = main.getByRole('region', { name: 'Past', exact: true })
+  // However long ago it was held.
+  await expect(toWrite.locator('[data-meeting]')).toHaveText([/Oct 20.*Retro/, /2025.*Kick-off/])
   await toWrite.getByRole('link', { name: /^Write the notes for Retro/ }).click()
 
   // Straight into that occurrence's notes, the cursor in the box.
@@ -178,9 +175,8 @@ test('the overview says what is coming and which notes are still to write, a pre
   })
 
   // Written, it is no longer one to write.
-  await page.goto('/meetings')
-  await expect(page.getByRole('region', { name: 'Notes to write' })).toContainText('None')
-  await expect(page.locator('[data-to-write]')).toHaveCount(0)
+  await page.goto('/meetings?notes=none')
+  await expect(toWrite.locator('[data-meeting]')).toHaveText([/Kick-off/])
 })
 
 test('a meeting’s page says when on your clock and theirs, and what was said before', async ({
