@@ -1,8 +1,8 @@
 import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
-import { GoOnIcon } from '../../../platform/ui/icons'
 import { useAccountToday } from '../../../shell/auth'
 import { useRowsThatFit } from '../../../shell/workbench'
 import { OrganisationMark } from '../../organisations'
@@ -26,22 +26,16 @@ export function AwaitingReply() {
   const rows = [...(awaiting.data ?? [])].sort(
     (a, b) => Number(isDue(b)) - Number(isDue(a)) || b.waitingDays - a.waitingDays,
   )
-  const [list, fits] = useRowsThatFit(ROW_PX, 5)
+  const [list, fits] = useRowsThatFit(ROW_PX, 5, 0, true)
   return (
     <Block
       kind="communication"
       title="Awaiting reply"
       count={rows.length > 0 ? rows.length : undefined}
-      empty={awaiting.isSuccess && rows.length === 0 ? 'Nobody to follow up with.' : null}
+      empty={awaiting.isSuccess && rows.length === 0 ? 'Nobody owes you a reply.' : null}
       actions={
         rows.length > fits && (
-          <Link
-            to={`/${COMMUNICATION_ID}?awaiting=1`}
-            className="mr-1.5 inline-flex items-center gap-1 text-meta text-muted hover:text-ink max-lg:tap"
-          >
-            All {rows.length}
-            <GoOnIcon size={12} aria-hidden="true" />
-          </Link>
+          <AllOfThem to={`/${COMMUNICATION_ID}?awaiting=1`} count={rows.length} />
         )
       }
       keepsSize

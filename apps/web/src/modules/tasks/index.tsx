@@ -44,6 +44,7 @@ import { useFinishedOn } from './hooks/useFinishedOn'
 import { WRAP_UP, wrapUpPath } from './logic/wrapUp'
 import { NowWidget } from './widgets/Now'
 import { repeatName } from './logic/repeat'
+import { useAnyTask } from './hooks/useAnyTask'
 const WrapUp = lazyPage(() => import('./pages/WrapUp').then((m) => m.WrapUp))
 const Review = lazyPage(() => import('./pages/Review').then((m) => m.Review))
 
@@ -126,6 +127,13 @@ export const taskModule: WorkspaceModule = {
   ],
   capture: { kind: 'task', useTarget: useInboxCapture, repeatName },
   creates: [{ kind: 'task', key: 't', label: 'Task', Dialog: NewTask }],
+  firstStep: {
+    kind: 'task',
+    title: 'New task',
+    words: 'With a project, or without one',
+    order: 10,
+    useAny: useAnyTask,
+  },
   chords: [
     { id: 'tasks', key: 'k', label: 'Tasks', resolve: () => `/${TASKS_ID}`, order: 25 },
     { id: 'today', key: 't', label: 'Today', resolve: () => '/today', order: 10 },

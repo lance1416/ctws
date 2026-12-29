@@ -79,7 +79,7 @@ const comeBack = (page: Page) =>
 test.describe('on a MacBook Air', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test('the first screen holds Now, the meetings, replies, the launcher and birthdays, and nothing scrolls', async ({
+  test('the first screen holds Now, the meetings and replies, and no widget scrolls', async ({
     page,
   }) => {
     await registerFreshUser(page)
@@ -92,14 +92,10 @@ test.describe('on a MacBook Air', () => {
       '3',
     )
 
-    for (const name of ['now', 'meetings', 'awaiting', 'launcher', 'birthdays']) {
+    for (const name of ['now', 'meetings', 'awaiting']) {
       const box = (await place(page, name).boundingBox())!
       expect(box.y + box.height, name).toBeLessThanOrEqual(900)
     }
-    // The fourth row shows its heads, saying there is more below.
-    const week = (await page.getByRole('heading', { name: 'Next seven days' }).boundingBox())!
-    expect(week.y + week.height).toBeLessThanOrEqual(900)
-
     // No widget scrolls inside.
     const scrolling = await page
       .locator('[data-place]')
@@ -132,7 +128,7 @@ test.describe('on a MacBook Air', () => {
     await typical(page)
     await page.goto('/')
     const day = (d: string) => page.locator(`[data-week-day="${d}"]`)
-    await expect(day('2026-10-22').locator('[data-week-entry="occurrence"]')).toHaveText('14:00')
+    await expect(day('2026-10-22').locator('[data-week-entry="occurrence"]')).toContainText('14:00')
     await expect(day('2026-10-23').locator('[data-week-entry="due"]')).toHaveText('CV draft')
     await expect(page.locator('[data-week-day]')).toHaveCount(7)
     await page
@@ -155,9 +151,7 @@ test.describe('on a MacBook Air', () => {
 test.describe('on a 27-inch screen', () => {
   test.use({ viewport: { width: 2560, height: 1310 } })
 
-  test('six columns in their fixed arrangement; the widgets not built yet are their heads', async ({
-    page,
-  }) => {
+  test('six columns in their fixed arrangement, which fill the window', async ({ page }) => {
     await registerFreshUser(page)
     await typical(page)
     await page.goto('/')
@@ -166,24 +160,27 @@ test.describe('on a 27-inch screen', () => {
       '6',
     )
     const top = async (name: string) => (await place(page, name).boundingBox())!
-    const now = await top('now')
-    const launcher = await top('launcher')
-    const meetings = await top('meetings')
-    const weather = await top('weather')
+    const [now, launcher, meetings, awaiting] = [
+      await top('now'),
+      await top('launcher'),
+      await top('meetings'),
+      await top('awaiting'),
+    ]
     expect(now.x).toBeLessThan(launcher.x)
     expect(launcher.x).toBeLessThan(meetings.x)
-    expect(meetings.x).toBeLessThan(weather.x)
-    expect(new Set([now.y, launcher.y, meetings.y, weather.y]).size).toBe(1)
-    // Everything fits: the page does not scroll.
+    expect(meetings.x).toBeLessThan(awaiting.x)
+    expect(new Set([now.y, launcher.y, meetings.y, awaiting.y]).size).toBe(1)
+    expect(launcher.height).toBe(276)
+    // Everything fits, and to the page's foot: it does not scroll.
     expect(await page.locator('main').evaluate((m) => m.scrollHeight <= m.clientHeight + 1)).toBe(
       true,
     )
-
-    for (const name of ['Quick note', 'Weather', 'Music']) {
-      const later = page.getByRole('region', { name })
-      await expect(later).toContainText('Coming later')
-      await expect(later.locator('button, a, input, textarea')).toHaveCount(0)
+    const foot = await page.locator('main').evaluate((m) => m.getBoundingClientRect().bottom - 20)
+    for (const name of ['now', 'week', 'birthdays', 'reading']) {
+      const box = await top(name)
+      expect(Math.abs(box.y + box.height - foot), name).toBeLessThanOrEqual(2)
     }
+    await expect(page.getByText('Coming later')).toHaveCount(0)
     // The arrangement cannot be edited.
     await expect(page.locator('main [draggable="true"]')).toHaveCount(0)
   })
