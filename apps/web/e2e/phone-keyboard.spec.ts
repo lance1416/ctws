@@ -168,3 +168,44 @@ test('the tab bar is away while the row is over the keyboard, and comes back', a
   await keyboard(page, WINDOW.height)
   await expect(tabs).toBeVisible()
 })
+
+for (const late of [false, true])
+  test(`one press of a key is one edit on an iPhone${late ? ', its own edit coming late' : ''}`, async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'a key and its edit are sent apart by Chrome’s own protocol',
+    )
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'vendor', { get: () => 'Apple Computer, Inc.' })
+      Object.defineProperty(navigator, 'userAgent', {
+        get: () =>
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1',
+      })
+    })
+    await registerFreshUser(page)
+    const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: 'one' })
+    await page.goto(`/notes/${id}`)
+    const text = page.locator('.cm-content')
+    await text.tap()
+    await expect(text).toBeFocused()
+    await page.keyboard.type(' two')
+    const cdp = await page.context().newCDPSession(page)
+    const enter = async () => {
+      const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }
+      await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...key })
+      // Longer than CodeMirror waits for the edit.
+      if (late) await page.waitForTimeout(150)
+      await cdp.send('Input.dispatchKeyEvent', { type: 'char', text: '\r', ...key })
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+      await page.waitForTimeout(150)
+    }
+    await enter()
+    await page.keyboard.type('three')
+    await enter()
+    await enter()
+    await page.keyboard.type('four')
+    await expect(text.locator('.cm-line')).toHaveText(['one two', 'three', '', 'four'])
+  })

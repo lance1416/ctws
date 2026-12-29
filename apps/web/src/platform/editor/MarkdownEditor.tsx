@@ -31,6 +31,7 @@ import { clearOfRow } from './clear'
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
 import { follow } from './follow'
+import { lateKey } from './lateKey'
 import { followLinks } from './links'
 import { livePreview, stepIntoBlock } from './livePreview'
 import { isNoteKey } from './noteKeys'
@@ -336,6 +337,7 @@ export default function MarkdownEditor({
       // The selection drawn by the editor, in the app's select colour: vim hides the browser's
       // own, and VISUAL would show nothing.
       drawSelection(),
+      lateKey,
       history(),
       keymap.of([
         findKey,
