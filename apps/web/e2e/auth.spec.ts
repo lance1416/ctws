@@ -66,7 +66,7 @@ test('GET /api/v1/health returns JSON, not the SPA shell', async ({ request }) =
   expect(res.status()).toBe(200)
   expect(res.headers()['content-type']).toContain('application/json')
   const body = (await res.json()) as Record<string, unknown>
-  expect(Object.keys(body).sort()).toEqual(['commit', 'status', 'storage', 'version'])
+  expect(Object.keys(body).sort()).toEqual(['commit', 'database', 'status', 'storage', 'version'])
   // This stack runs Garage beside the api, so photos must be reachable, not just configured.
   expect(body).toMatchObject({
     status: 'ok',

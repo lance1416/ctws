@@ -29,7 +29,7 @@ import { tombstoneRoutes } from './shell/tombstones'
 import { acceptFileBodies, photoRoutes, sweepFiles } from './shell/files'
 import { type ProjectGraves, projectLinkable, projectRoutes } from './shell/projects'
 import { cityRoutes } from './shell/cities'
-import type { Db } from './platform/db/client'
+import { databaseProbe, type Db } from './platform/db/client'
 import type { ApiModule } from './shell/module'
 import type { Env } from './platform/config'
 import { documentedQuery, documentRefusals } from './platform/http/openapi'
@@ -116,12 +116,21 @@ export async function buildApp(opts: {
 
   // What is running, for the status bar's build and for whoever checks a deploy with curl. A store
   // that does not answer is said here but is not the api being down: everything but photos works.
-  app.get('/api/v1/health', { schema: { hide: true } }, async () => ({
-    status: 'ok',
-    version: opts.env.version,
-    commit: opts.env.commit ?? null,
-    storage: app.storage ? await app.storage.probe() : 'off',
-  }))
+  // Still 200 with the database down: a container failing this check helps nobody bring it back.
+  const probe = databaseProbe(opts.db)
+  app.get('/api/v1/health', { schema: { hide: true } }, async () => {
+    const [database, storage] = await Promise.all([
+      probe(),
+      app.storage ? app.storage.probe() : ('off' as const),
+    ])
+    return {
+      status: database === 'ok' ? 'ok' : 'degraded',
+      version: opts.env.version,
+      commit: opts.env.commit ?? null,
+      database,
+      storage,
+    }
+  })
 
   app.get('/api/v1/openapi.json', { schema: { hide: true } }, async () => app.swagger())
 
