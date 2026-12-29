@@ -7,6 +7,8 @@ import {
   type TaskId,
 } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { isGone, isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { useState } from 'react'
 import { ApiError } from '../../../platform/http/api'
 import { CloseIcon, LockIcon } from '../../../platform/ui/icons'
@@ -114,6 +116,9 @@ export function DependencyRows({
   const blocks = lists.data?.blocks ?? []
   const lock = <LockIcon size={16} aria-hidden="true" />
 
+  // Of a task that is gone the panel says so itself.
+  if (isUnread(lists) && !isGone(lists.error) && !adding)
+    return <BlockFailed phrase="what this task waits on" onRetry={() => void lists.refetch()} />
   return (
     <>
       <Field icon={lock} name="Waiting on" top>

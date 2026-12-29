@@ -22,7 +22,7 @@ import { KeyboardRow } from './KeyboardRow'
 import { StatusBar } from './StatusBar'
 import { IconBar } from './IconBar'
 import { Inspector } from './Inspector'
-import { BackOnline } from './Online'
+import { BackOnline, OfflineLine } from './Online'
 import { BackFromNote } from '../resources/BackFrom'
 import { LeaveGuardContext, type LeaveGuard } from '../../platform/ui/leaveGuard'
 import { finishLines } from '../projects/useLineWriter'
@@ -208,6 +208,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                 onLogout={onLogout}
               />
             </div>
+            <OfflineLine />
             <div className="flex min-h-0 flex-1">
               <div className="contents max-lg:hidden">
                 <IconBar expanded={barExpanded} setExpanded={setBarExpanded} />

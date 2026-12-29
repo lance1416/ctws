@@ -1,5 +1,6 @@
 import type { ProjectId } from '@ctws/contracts'
 import { BarBack } from '../layout'
+import { BlockFailed } from '../../platform/ui/Block'
 import { useRegistry } from '../registry'
 import { useEveryProject } from './api'
 import { ArchivedLine } from './ArchivedLine'
@@ -18,8 +19,10 @@ import { ReminderChip } from '../reminders'
 export function PhoneProject({ id }: { id: ProjectId }) {
   const registry = useRegistry()
   const main = registry.projectMain
-  const project = useEveryProject().data?.find((p) => p.id === id)
-  if (!project) return null
+  const projects = useEveryProject()
+  const project = projects.data?.find((p) => p.id === id)
+  if (!project)
+    return projects.unread ? <BlockFailed what="project" onRetry={projects.retry} /> : null
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex min-h-11 items-center gap-1">

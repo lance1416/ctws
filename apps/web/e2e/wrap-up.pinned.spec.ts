@@ -104,6 +104,20 @@ test('a task opens over the page, and Esc gives the row its focus back', async (
   await expect(row).toBeFocused()
 })
 
+test('a task that cannot be read says so in its pane, and is read again', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await theDay(page)
+  await page.goto(PAGE)
+  const read = /\/api\/v1\/tasks\/[0-9a-f-]{36}$/
+  await page.route(read, (r) => r.fulfill({ status: 503, body: '{}' }))
+  await block(page, 'Finished').getByRole('button', { name: 'Release v0.30.1' }).click()
+  const pane = page.getByRole('dialog', { name: 'Task details' })
+  await expect(pane.getByRole('alert')).toHaveText('Couldn’t load the task.', { timeout: 15_000 })
+  await page.unroute(read)
+  await pane.getByRole('button', { name: 'Try again' }).click()
+  await expect(pane).toContainText('Release v0.30.1')
+})
+
 test('what was not touched is planned on, can be undone, and comes back when it is not saved', async ({
   page,
 }) => {

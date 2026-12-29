@@ -106,8 +106,11 @@ test('a refused save says why', async ({ page }) => {
   await title.fill('写方案 v2')
   await title.press('Enter')
   // The server's sentence for the person, not its status title.
-  await expect(page.locator('[data-toast]')).toContainText('That name is too long')
-  await expect(page.getByRole('dialog')).toBeVisible()
+  const said = page.getByRole('dialog').getByRole('alert')
+  await expect(said).toContainText('Not saved: 写方案 v2')
+  await expect(said).toContainText('That name is too long')
+  // The same again would be refused again.
+  await expect(page.getByRole('button', { name: 'Retry saving Title' })).toHaveCount(0)
 })
 
 test('dragging a row does not open the detail', async ({ page }) => {
