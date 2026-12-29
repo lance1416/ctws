@@ -50,6 +50,10 @@ const hide = Decoration.replace({})
 const mark = Decoration.mark({ class: 'cm-md-mark' })
 const style = (cls: string) => Decoration.mark({ class: cls })
 const line = (cls: string) => Decoration.line({ class: cls })
+/** The last letter before marks that are hidden, with them and what closes the sentence. */
+const TAIL = Decoration.mark({ class: 'cm-md-tail' })
+/** What is never first on a row. */
+const CLOSES = /^[*_~`]*[.,:;!?…%)\]}»”’"'。，、；：！？）】》」』〉]+/
 const LINK_END = Decoration.mark({ class: 'cm-md-link-end', inclusiveEnd: true })
 
 /**
@@ -153,6 +157,7 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
           // A fence's backticks are the block's, below.
           if (n.node.parent?.name === 'FencedCode') return
           out.push((isActive(n.from) ? mark : hide).range(n.from, n.to))
+          if (!isActive(n.from) && n.node.nextSibling === null) tail(state, n.from, n.to, out)
           return
         case 'Link':
           // Brackets that are no link are text, and an address in them is a link of its own.
@@ -295,7 +300,7 @@ function link(
   }
   if (open.to < close.from && isFollowed(address))
     out.push(style('cm-md-link').range(open.to, close.from))
-  opener(state, node, { from: open.to, to: close.from }, out)
+  opener(state, node, { from: open.to, to: close.from }, active, out)
   if (!active) {
     out.push(hide.range(node.from, open.to), hide.range(close.from, node.to))
     return true
@@ -317,7 +322,21 @@ function address(state: EditorState, node: SyntaxNode, active: boolean, out: Ran
   const url = node.getChild('URL') ?? node
   out.push(style('cm-md-link').range(url.from, url.to))
   for (const m of node.getChildren('LinkMark')) out.push((active ? mark : hide).range(m.from, m.to))
-  opener(state, node, url, out)
+  opener(state, node, url, active, out)
+}
+
+/**
+ * Marks hidden from `from` to `to` are drawn as something a row may end at: the letter before them
+ * is kept on a row with the comma or full stop after them.
+ */
+function tail(state: EditorState, from: number, to: number, out: Range<Decoration>[]) {
+  const line = state.doc.lineAt(from)
+  const closes = CLOSES.exec(line.text.slice(to - line.from))?.[0]
+  if (!closes) return
+  const words = line.text.slice(0, from - line.from).replace(/[*_~`]+$/, '')
+  if (/^\s*$/.test(words)) return
+  const last = line.from + findClusterBreak(words, words.length, false)
+  out.push(TAIL.range(last, to + closes.length))
 }
 
 /** The arrow after a link's words that opens it, where it opens anything. */
@@ -325,6 +344,7 @@ function opener(
   state: EditorState,
   node: SyntaxNode,
   words: { from: number; to: number },
+  active: boolean,
   out: Range<Decoration>[],
 ) {
   const link = linkOf(state, node)
@@ -334,7 +354,14 @@ function opener(
   const end = text.replace(/[*_~`]+$/, '').length
   const widget = new OpenLinkWidget(link.address, end > 0)
   out.push(Decoration.widget({ widget, side: 1 }).range(words.to))
-  if (end > 0) out.push(LINK_END.range(words.from + findClusterBreak(text, end, false), words.to))
+  if (end === 0) return
+  const last = words.from + findClusterBreak(text, end, false)
+  out.push(LINK_END.range(last, words.to))
+  // Its own address after it is shown on the cursor's line, and wraps.
+  if (active && node.to > words.to) return
+  const line = state.doc.lineAt(node.to)
+  const closes = CLOSES.exec(line.text.slice(node.to - line.from))?.[0]
+  if (closes) out.push(TAIL.range(last, node.to + closes.length))
 }
 
 /**
@@ -395,11 +422,11 @@ function preview(state: EditorState): Preview {
   const ranges = previewDecorations(state)
   return {
     all: RangeSet.of(
-      ranges.filter((r) => !isLead(r)),
+      ranges.filter((r) => !isOuter(r)),
       true,
     ),
     // Round the boxes in it, one that is all of it too: marks as long as each other nest either way.
-    outer: RangeSet.of(ranges.filter(isLead), true),
+    outer: RangeSet.of(ranges.filter(isOuter), true),
     // Only what is drawn in place of text is one thing to the cursor: styled words stay words. A
     // block (a table, a formula, a fence's end) is not: the arrows go into it, and it shows its
     // source.
@@ -435,7 +462,8 @@ function intoBlock(view: EditorView, field: StateField<Preview>, step: 1 | -1): 
   return true
 }
 
-const isLead = (r: Range<Decoration>) => (r.value.spec as { class?: string }).class === LEAD
+const isOuter = (r: Range<Decoration>) =>
+  r.value === TAIL || (r.value.spec as { class?: string }).class === LEAD
 
 /** The preview's decorations, redrawn when the text, the cursor or the parse moves on. */
 export const livePreview = StateField.define<Preview>({

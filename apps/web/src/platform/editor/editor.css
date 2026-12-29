@@ -181,6 +181,11 @@
   white-space: pre;
 }
 
+/* A last letter with the full stop after it, past marks that are hidden: one piece of a row. */
+.cm-md-tail {
+  white-space: pre;
+}
+
 .cm-md-open-held {
   margin-inline-start: calc(-1 * var(--open-room));
 }
