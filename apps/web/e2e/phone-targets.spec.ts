@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { registerFreshUser, sidewaysScroll } from './helpers'
+import { apiPost, registerFreshUser, sidewaysScroll, WEB } from './helpers'
 import { PHONE, undersized } from './targets'
 
 /**
@@ -53,4 +53,39 @@ test('a menu’s rows are 44 on a phone', async ({ page }) => {
   const row = page.getByRole('menuitemradio').first()
   await expect(row).toBeVisible()
   expect(await row.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44)
+})
+
+test('a timeline’s rows, and the names in them, are 44 on a phone', async ({ page }) => {
+  await registerFreshUser(page)
+  const stripe = await apiPost(page, '/organisations', { name: 'Stripe' })
+  const mira = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
+  const job = await page.request.patch(`/api/v1/people/${mira.id}`, {
+    headers: WEB,
+    data: {
+      roles: [{ organisationId: stripe.id, title: 'Recruiter', from: null, to: null }],
+    },
+  })
+  expect(job.ok(), await job.text()).toBe(true)
+  await apiPost(page, '/notes', {
+    title: 'Ideas',
+    body: `Ask [@Mira Chen](ctws://person/${mira.id}) first`,
+  })
+  await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Dates',
+    parties: [
+      { type: 'person', id: mira.id, role: 'to' },
+      { type: 'organisation', id: stripe.id, role: 'cc' },
+    ],
+    occurredAt: '2026-10-20T09:00:00Z',
+  })
+  for (const to of [`/people/${mira.id}`, `/organisations/${stripe.id}`]) {
+    await page.goto(to)
+    const timeline = page.getByRole('region', { name: 'Timeline' })
+    await expect(timeline.locator('[data-timeline-entry="message"]')).toBeVisible()
+    if (to.startsWith('/people'))
+      await expect(timeline.locator('[data-timeline-entry="mention"]')).toBeVisible()
+    expect(await undersized(page), to).toEqual([])
+  }
 })

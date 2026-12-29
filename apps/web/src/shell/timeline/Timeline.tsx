@@ -209,7 +209,8 @@ export function Timeline({
                       <li
                         key={`${entry.at}-${i}`}
                         data-timeline-entry={entry.kind}
-                        className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui"
+                        // On a phone the whole of it is one press.
+                        className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui max-lg:min-h-11"
                       >
                         <time
                           dateTime={entry.at}
