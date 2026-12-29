@@ -39,6 +39,7 @@ export function NewMeetingDialog({
   projectId = null,
   attendeeIds = [],
   day: heldOn = null,
+  name = null,
   onClose,
   onMade,
 }: {
@@ -46,6 +47,8 @@ export function NewMeetingDialog({
   projectId?: ProjectId | null
   /** The day it is held, when opened from one on the calendar; else today. */
   day?: string | null
+  /** Its title, typed already. */
+  name?: string | null
   /** Who is in it from the start. */
   attendeeIds?: PersonId[]
   onClose: () => void
@@ -57,11 +60,12 @@ export function NewMeetingDialog({
   const composing = useComposing()
 
   // What was typed before Esc closed it, opened from the same place.
-  const draft = `meeting:new:${projectId ?? ''}:${heldOn ?? ''}:${attendeeIds.join(',')}`
+  const draft = `meeting:new:${projectId ?? ''}:${heldOn ?? ''}:${attendeeIds.join(',')}${name ? `:${name}` : ''}`
   const { form, values, ready } = useMeetingForm(
     keptDraft<MeetingFormValues>(draft) ?? {
       ...newMeeting(heldOn ?? today, accountZone, projectId),
       attendeeIds,
+      title: name ?? '',
     },
   )
   const typed = values.title.trim() !== ''

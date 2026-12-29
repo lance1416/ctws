@@ -9,16 +9,20 @@ import { PEOPLE_ID } from '../logic/id'
  */
 export function NewPerson({
   projectId,
+  name,
   onClose,
 }: {
   projectId: ProjectId | null
+  name: string | null
   onClose: () => void
   opens: boolean
 }) {
   const navigate = useNavigate()
   useEffect(() => {
     onClose()
-    navigate(`/${PEOPLE_ID}/new${projectId ? `?project=${projectId}` : ''}`)
+    navigate(`/${PEOPLE_ID}/new${projectId ? `?project=${projectId}` : ''}`, {
+      state: name ? { name } : null,
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the press it answers.
   }, [])
   return null

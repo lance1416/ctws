@@ -1,5 +1,5 @@
 import type { LinkCandidate, ObjectType } from '@ctws/contracts'
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import {
   useContext,
   useEffect,
@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
+import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
 import { keyLabel } from '../../platform/keyboard/keys'
 import { pressesWith, useKeyTable, type KeyTable } from '../../platform/keyboard/keyTable'
@@ -360,17 +361,30 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const creator = registry.creates.find((c) => c.kind === newKind)
   const canNew = !pick && (newKind === 'task' ? inbox.target !== null : creator !== undefined)
   const newLabel = `New ${KIND_WORDS[newKind].one.toLocaleLowerCase()}`
-  const makeNew = async () => {
-    if (newKind === 'task') {
-      if (!inbox.target) return
-      const made = await inbox.target.submit(typing, { projectId: null, date: null })
+  // Set at the press: a second Enter can come before the first is drawn as on its way.
+  const sent = useRef(false)
+  const making = useMutation({
+    mutationFn: (title: string) => inbox.target!.submit(title, { projectId: null, date: null }),
+    // `submit` refreshes the lists that now hold it itself.
+    meta: { refresh: false, ownsError: true },
+    onSuccess: (made) => {
       onClose()
       // Made from a search, which is no page's: it opens, a task in the inspector.
       navigate(made)
+    },
+    onError: () => {
+      sent.current = false
+    },
+  })
+  const makeNew = () => {
+    if (newKind === 'task') {
+      if (!inbox.target || sent.current) return
+      sent.current = true
+      making.mutate(typing)
     } else if (creator) {
       onClose()
       // Made from a search, which is no page's: it opens, as the task made here does.
-      openNew(creator, { opens: true })
+      openNew(creator, { opens: true, name: typing })
     }
   }
   // What a pointer picks here leaves the typing where it was: in the box.
@@ -483,6 +497,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
             onChange={(e) => {
               setQuery(e.target.value)
               setChosen(null)
+              if (making.isError) making.reset()
             }}
             role="combobox"
             aria-expanded={rows.length > 0}
@@ -519,7 +534,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                   if (composing.composingNow(e)) return false
                   const row = rows[at]
                   if (row) open(row, false, true)
-                  else if (nothing && typing && canNew) void makeNew()
+                  else if (nothing && typing && canNew) makeNew()
                 },
                 beside: () => {
                   const row = rows[at]
@@ -632,9 +647,14 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
               </NextStep>
             )}
             {canNew && (
-              <NextStep icon={<NewIcon size={16} />} keys="Enter" onClick={() => void makeNew()}>
+              <NextStep icon={<NewIcon size={16} />} keys="Enter" onClick={makeNew}>
                 {newLabel} “{debounced}”
               </NextStep>
+            )}
+            {making.isError && (
+              <p role="alert" className="px-4 pt-2 pb-1 text-ui text-stop-t">
+                {refusalText(making.error) ?? 'Couldn’t add the task. Try again.'}
+              </p>
             )}
           </div>
         )}

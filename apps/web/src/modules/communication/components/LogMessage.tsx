@@ -74,7 +74,7 @@ export const CHANNEL_WORDS: Record<Channel, string> = {
 
 /** What the form writes: a new message, a reply in a thread, or an edit of one. */
 export type LogWhat =
-  | { kind: 'new'; parties: FormParty[]; projectId: ProjectId | null }
+  | { kind: 'new'; parties: FormParty[]; projectId: ProjectId | null; subject: string }
   | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
   | { kind: 'edit'; message: CommunicationResponse }
 
@@ -112,7 +112,7 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
         direction: 'sent',
         channel: 'email',
         parties: reRole(what.parties, 'sent', 'email'),
-        subject: '',
+        subject: what.subject,
         projectId: what.projectId,
       }
     case 'reply': {
@@ -674,7 +674,8 @@ export function LogMessage({
           </>
         )}
 
-        {maybeLogged && !save.isError && (
+        {/* Not answered, a new message may be there; an edit is saved again as it is. */}
+        {what.kind !== 'edit' && unanswered && !save.isPending && (
           <p role="status" className="text-ui text-ink">
             This may be logged already. Check the threads before you log it again.
           </p>
@@ -764,7 +765,7 @@ function Field({ label: name, children }: { label: string; children: ReactNode }
 /** Which form it is, for what Esc kept: a new one by where it was opened, else its message's. */
 const keptKey = (what: LogWhat) =>
   what.kind === 'new'
-    ? `message:new:${what.projectId ?? ''}:${what.parties.map((p) => partyKey(p)).join(',')}`
+    ? `message:new:${what.projectId ?? ''}:${what.parties.map((p) => partyKey(p)).join(',')}:${what.subject}`
     : `message:${what.kind}:${what.kind === 'reply' ? what.to.id : what.message.id}`
 
 /**

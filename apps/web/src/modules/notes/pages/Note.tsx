@@ -68,6 +68,8 @@ export function Note() {
     if (from?.folderId && !search.get('folder'))
       navigate(`/${NOTES_ID}/new?folder=${from.folderId}`, { replace: true, state: OWN_TURN })
   }, [from, search, navigate])
+  // The name typed for it in search, carried in the history entry.
+  const named = fresh ? (location.state as { name?: unknown } | null)?.name : undefined
   const gone = !fresh && notes.isSuccess && !note
   useForgetWhenGone('note', fresh ? null : id, gone)
   useSubjectOf(note ? { type: 'note', id: note.id, title: titleOf(note) } : null)
@@ -98,6 +100,7 @@ export function Note() {
         key={note && note.id !== seat.made ? note.id : `new:${seat.n}`}
         note={note ?? null}
         folderId={folderId}
+        name={typeof named === 'string' ? named : null}
         onMade={(made) => {
           // Made after the address went elsewhere, or after another New note: it is not called
           // back.

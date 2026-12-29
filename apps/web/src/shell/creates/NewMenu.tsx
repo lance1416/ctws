@@ -13,9 +13,10 @@ import { menuOrder, recentKinds } from './recent'
 
 /**
  * How a New was asked for: whether its page opens once made, the day it is for, from a calendar,
- * and the thing it is about, when that is a row's and not the page's.
+ * the thing it is about, when that is a row's and not the page's, and what it is to be called,
+ * when that was typed already.
  */
-export type NewHow = { opens: boolean; day?: string; about?: Subject }
+export type NewHow = { opens: boolean; day?: string; about?: Subject; name?: string }
 
 /**
  * How the frame opens a creator, for the menu, the `N` keys and the blocks' `+`. What is made

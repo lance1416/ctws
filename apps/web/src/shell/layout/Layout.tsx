@@ -166,7 +166,11 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const openNew = (creator: Creator, how: NewHow = { opens: false }) => {
     rememberKind(creator.kind)
     if (creator.Dialog) setCreating({ creator, ...how })
-    else if (creator.to) navigate(typeof creator.to === 'string' ? creator.to : creator.to(subject))
+    else if (how.name && creator.startWith) creator.startWith(how.name)
+    else if (creator.to)
+      navigate(typeof creator.to === 'string' ? creator.to : creator.to(subject), {
+        state: how.name ? { name: how.name } : null,
+      })
   }
 
   return (
@@ -209,6 +213,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                         about={creating.about ?? subject}
                         opens={creating.opens}
                         day={creating.day ?? null}
+                        name={creating.name ?? null}
                         onClose={() => setCreating(null)}
                       />
                     )}

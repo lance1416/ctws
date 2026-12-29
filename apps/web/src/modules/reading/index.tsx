@@ -5,6 +5,7 @@ import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { FinishedThatDay } from './components/FinishedThatDay'
 import type { WorkspaceModule } from '../../shell/contract'
+import { openCapture } from '../../shell/capture'
 import { useRecommendedBy } from './hooks/personThings'
 import { useProjectReading } from './hooks/projectThings'
 import { readingCalendarQuery, readingKeys, readingQuery } from './api'
@@ -54,6 +55,7 @@ export const readingModule: WorkspaceModule = {
         about?.type === 'person'
           ? `/${READING_ID}?${new URLSearchParams({ recommendedBy: about.id, by: about.title })}`
           : `/${READING_ID}`,
+      startWith: (name) => openCapture('reading', name),
     },
   ],
   chords: [

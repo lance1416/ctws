@@ -13,12 +13,14 @@ export function NewMeeting({
   onClose,
   opens,
   day,
+  name,
 }: {
   projectId: ProjectId | null
   about: { type: ObjectType; id: string } | null
   onClose: () => void
   opens: boolean
   day: string | null
+  name: string | null
 }) {
   const navigate = useNavigate()
   return (
@@ -27,6 +29,7 @@ export function NewMeeting({
       // Made from a person's page, they are in it.
       attendeeIds={about?.type === 'person' ? [idFrom(personId, about.id)] : []}
       day={day}
+      name={name}
       onClose={onClose}
       onMade={(made) => {
         onClose()

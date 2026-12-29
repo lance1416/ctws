@@ -545,3 +545,65 @@ test('what a screen reader hears: the list named by its tab, rows by their colum
   await query(page, 'zzzz')
   await expect(dialog.locator('[aria-live="polite"]')).toHaveText('No tasks match “zzzz”.')
 })
+
+/** Search with nothing found for `words`, in `kind` when one is named. */
+async function nothingFor(page: Page, words: string, kind?: string) {
+  await page.keyboard.press('Control+k')
+  if (kind) {
+    await searchBox(page).fill(`/${kind}`)
+    await searchBox(page).press('Enter')
+  }
+  await query(page, words)
+  const dialog = page.getByRole('dialog', { name: 'Search' })
+  await expect(dialog.getByText(/^No .* match/).first()).toBeVisible()
+  return dialog
+}
+
+test('a task made from search is made once, however often Enter is pressed', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  let asked = 0
+  await page.route('**/api/v1/tasks', async (r) => {
+    if (r.request().method() !== 'POST') return r.continue()
+    asked++
+    await new Promise((done) => setTimeout(done, 400))
+    await r.continue()
+  })
+  const dialog = await nothingFor(page, 'Call the notary')
+  await searchBox(page).press('Enter')
+  await searchBox(page).press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText('Call the notary').first()).toBeVisible()
+  expect(asked).toBe(1)
+})
+
+test('a task search could not make is said, its words kept', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await page.route('**/api/v1/tasks', (r) =>
+    r.request().method() === 'POST' ? r.fulfill({ status: 500, body: '' }) : r.continue(),
+  )
+  const dialog = await nothingFor(page, 'Call the notary')
+  await searchBox(page).press('Enter')
+  await expect(dialog.getByRole('alert')).toHaveText('Couldn’t add the task. Try again.')
+  await expect(searchBox(page)).toHaveValue('Call the notary')
+  await page.unroute('**/api/v1/tasks')
+  await searchBox(page).press('Enter')
+  await expect(dialog).toHaveCount(0)
+})
+
+const NAMED: [string, (page: Page) => ReturnType<Page['locator']>][] = [
+  // Shown in its parts: the last word is the family name's.
+  ['people', (page) => page.getByText('Shown as Quarterly zebra.')],
+  ['organisations', (page) => page.getByRole('textbox', { name: 'Name', exact: true })],
+  ['meetings', (page) => page.getByRole('textbox', { name: 'Title' })],
+  ['communication', (page) => page.getByRole('textbox', { name: 'Subject' })],
+  ['notes', (page) => page.getByRole('textbox', { name: 'Title' })],
+  ['reading', (page) => page.getByRole('textbox', { name: 'Capture' })],
+]
+for (const [kind, box] of NAMED)
+  test(`New from a search of ${kind} starts with the words typed`, async ({ page }) => {
+    await registerFreshUser(page, '/')
+    await nothingFor(page, 'Quarterly zebra', kind)
+    await searchBox(page).press('Enter')
+    if (kind === 'people') await expect(box(page)).toBeVisible()
+    else await expect(box(page)).toHaveValue('Quarterly zebra')
+  })

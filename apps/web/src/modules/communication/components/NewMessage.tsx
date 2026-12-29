@@ -22,11 +22,13 @@ export function NewMessage({
   about,
   onClose,
   opens,
+  name,
 }: {
   projectId: ProjectId | null
   about: { type: ObjectType; id: string; title: string } | null
   onClose: () => void
   opens: boolean
+  name: string | null
 }) {
   const navigate = useNavigate()
   const people = usePeople()
@@ -56,7 +58,7 @@ export function NewMessage({
   const filed = projectId ?? (about?.type === 'project' ? idFrom(projectIdOf, about.id) : null)
   return (
     <LogMessage
-      what={{ kind: 'new', parties, projectId: filed }}
+      what={{ kind: 'new', parties, projectId: filed, subject: name ?? '' }}
       onClose={onClose}
       onDone={(saved) => {
         onClose()
