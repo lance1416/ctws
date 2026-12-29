@@ -19,13 +19,15 @@ export function FailedForms() {
       last
         ? {
             said:
-              failed.length === 1
+              last.why ??
+              (failed.length === 1
                 ? `Couldn’t save ${last.name}`
-                : `Couldn’t save ${failed.length} forms`,
+                : `Couldn’t save ${failed.length} forms`),
             action: {
               label: 'Open',
               onPress: () => {
-                if ('draw' in last.back) drawAgain(last.back.draw)
+                if ('open' in last.back) last.back.open()
+                else if ('draw' in last.back) drawAgain(last.back.draw)
                 else void navigate(last.back.to, { state: last.back.state })
               },
             },

@@ -8,6 +8,7 @@ import {
   failedForms,
   forgetForm,
   type FormSave,
+  formSeen,
   formShown,
   formState,
   saveForm,
@@ -87,7 +88,8 @@ describe('saving a form', () => {
     await save({ write: fail, name: 'Mira' }, 'two')
     expect(failedForms().map((f) => f.name)).toEqual(['Mira', 'the new person'])
     // Open again, the form says it itself.
-    formShown('two', () => {})()
+    formShown('two', () => {})
+    formSeen('two', true)
     expect(failedForms().map((f) => f.key)).toEqual(['one'])
     dismissFailedForms()
     expect(failedForms()).toEqual([])

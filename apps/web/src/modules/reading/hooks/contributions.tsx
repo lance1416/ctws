@@ -1,3 +1,4 @@
+import { idFrom, readingId } from '@ctws/contracts'
 import { isReadingUrl } from '../logic/readingUrl'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { CaptureTargetState } from '../../../shell/contract'
@@ -12,17 +13,24 @@ export function useReadingCapture(): CaptureTargetState {
     target: {
       name: 'To read',
       to: `/${READING_ID}`,
-      submit: async (line: string, { projectId, date }) => {
+      submit: async (line, { projectId, date }, make) => {
         // A link is a link; anything else typed with Reading chosen is a book's title.
         const text = line.trim()
-        const made = await createReadingItem(
-          isReadingUrl(text) ? { kind: 'link', url: text } : { kind: 'book', title: text },
+        const link = isReadingUrl(text)
+        const where = { projectId, planOn: date }
+        // Its kind is settled once made: a title after a link is another thing.
+        const made = await make(
+          link ? 'link' : 'book',
+          (id) =>
+            createReadingItem({
+              id: idFrom(readingId, id),
+              ...(link ? { kind: 'link', url: text } : { kind: 'book', title: text }),
+            }),
+          (there) =>
+            patchReadingItem(there.id, { ...(link ? { url: text } : { title: text }), ...where }),
         )
-        if (projectId || date)
-          await patchReadingItem(made.id, {
-            ...(projectId ? { projectId } : {}),
-            ...(date ? { planOn: date } : {}),
-          })
+        if (made.projectId !== projectId || made.planOn !== date)
+          await patchReadingItem(made.id, where)
         // Not awaited: the capture box is free for the next line once the server has this one.
         void refresh(['reading'], [readingKeys.all])
         return `/${READING_ID}/${made.id}`

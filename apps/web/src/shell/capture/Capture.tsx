@@ -3,15 +3,13 @@ import { usePhone } from '../../platform/ui/phone'
 import { CaptureSheet } from './CaptureSheet'
 import { radioKeys } from '../../platform/ui/choiceKeys'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { BUTTON, KEY, KEY_ON_INK, LINK } from '../../platform/ui/buttonStyles'
-import { isOtherAccount, problemText } from '../../platform/http/api'
+import { useFormSave, useOpenedForm } from '../../platform/forms/useKeptForm'
 import { useOnline } from '../../platform/http/online'
-import { refusalText } from '../../platform/http/retry'
 import {
   AlertIcon,
   ExpandIcon,
@@ -41,19 +39,42 @@ import { ReadingImports } from './ReadingImports'
 
 type Kind = 'task' | 'reading'
 
-/** What a line refused as another account's says; undefined for any other failure. */
-const otherAccount = (e: unknown) => (isOtherAccount(e) ? (problemText(e) ?? undefined) : undefined)
+/** A line, and what was picked for it by hand: kept over a reload and a session that ended. */
+type Held = {
+  text: string
+  switched: Kind | null
+  projectId: ProjectId | null
+  /** A task in the project to put it under, picked on a phone's Lands in. */
+  parent: { id: TaskId; title: string } | null
+  date: string | null
+  /** Parts of the line clicked back into words, until the box is emptied. */
+  kept: string[]
+  /** A place or a day picked by hand wins over one read from the line. */
+  handPlace: boolean
+  handDay: boolean
+}
+const EMPTY: Held = {
+  text: '',
+  switched: null,
+  projectId: null,
+  parent: null,
+  date: null,
+  kept: [],
+  handPlace: false,
+  handDay: false,
+}
 
 /** The event a page's own Add sends to open the box on one kind: "Add reading". */
 const OPEN = 'ctws:capture'
-type Asked = { kind: Kind | undefined; text: string | undefined }
+type Asked = { kind?: Kind | undefined; text?: string | undefined; back?: true }
+const ask = (asked: Asked) => window.dispatchEvent(new CustomEvent<Asked>(OPEN, { detail: asked }))
 
 /**
  * Opens the capture box, with this kind chosen when a page's own button says which, and these
  * words in it, unless a line is there already.
  */
 export function openCapture(kind?: Kind, text?: string): void {
-  window.dispatchEvent(new CustomEvent<Asked>(OPEN, { detail: { kind, text } }))
+  ask({ kind, text })
 }
 
 /**
@@ -64,13 +85,11 @@ export function openCapture(kind?: Kind, text?: string): void {
 export function Capture() {
   const composing = useComposing()
   const [open, setOpen] = useState(false)
-  const [text, setText] = useState('')
-  const [switched, setSwitched] = useState<Kind | null>(null)
-  const [projectId, setProjectId] = useState<ProjectId | null>(null)
-  // A task in the project to put it under, picked on a phone's Lands in.
-  const [parent, setParent] = useState<{ id: TaskId; title: string } | null>(null)
+  const form = useOpenedForm<Held>('capture', EMPTY)
+  const [held, setHeld] = useState(form.values)
+  const set = (part: Partial<Held>) => setHeld((was) => ({ ...was, ...part }))
+  const { text, switched, projectId, parent, date, kept, handPlace, handDay } = held
   const phone = usePhone()
-  const [date, setDate] = useState<string | null>(null)
   const [picking, setPicking] = useState(false)
   // A day the field could not read, said in the box's status line so the row does not grow.
   const [refusal, setRefusal] = useState<string | null>(null)
@@ -83,11 +102,6 @@ export function Capture() {
   const projects = useProjects()
   const today = useAccountToday()
   const timeZone = useTimeZone()
-  // Parts of the line clicked back into words, until the box is emptied.
-  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
-  // A place or a day picked by hand wins over one read from the line.
-  const [handPlace, setHandPlace] = useState(false)
-  const [handDay, setHandDay] = useState(false)
   // While an IME is still choosing, its letters are not read: what was read before stands.
   const [choosing, setChoosing] = useState(false)
   const lastRead = useRef<Part[]>([])
@@ -114,7 +128,7 @@ export function Capture() {
       today,
       projects: projects.data?.filter((p) => !p.isInbox) ?? [],
       datesToo: sayRepeat !== undefined,
-      kept,
+      kept: new Set(kept),
     }).filter((p) => !(p.kind === 'project' && handPlace) && !(p.kind === 'plan' && handDay))
   const parts = lastRead.current
   const dates = datesOf(parts, today)
@@ -138,8 +152,11 @@ export function Capture() {
   useEffect(() => {
     const onOpen = (e: Event) => {
       const asked = (e as CustomEvent<Asked>).detail
-      setSwitched(asked.kind ?? null)
-      setText((now) => (now.trim() === '' ? (asked.text ?? now) : now))
+      setHeld((was) => ({
+        ...was,
+        switched: asked.back ? was.switched : (asked.kind ?? null),
+        text: was.text.trim() === '' ? (asked.text ?? was.text) : was.text,
+      }))
       setOpen(true)
       box.current?.focus()
     }
@@ -150,61 +167,68 @@ export function Capture() {
   // The box says how a line went; closed before it was known, the foot of the window does.
   const foot = useUndo()
   const navigate = useNavigate()
-  const sayNotAdded = (why = 'Couldn’t add that. It is still in Capture.') =>
-    foot.tell(why, { label: 'Open', onPress: () => setOpen(true) })
-  const add = useMutation({
-    mutationFn: async (sent: string) => {
+  const add = useFormSave(form, {
+    values: held,
+    dirty: line !== '',
+    name: 'what you captured',
+    seen: open,
+    back: { open: () => ask({ back: true }) },
+    write: async ({ make }) => {
       const due = dates.due
-      await target!.submit(title, {
-        projectId: place,
-        date: day,
-        // A task picked to go under is in the project picked by hand, not one read.
-        parentId: readPlace ? null : (parent?.id ?? null),
-        dueAt: due
-          ? due.time
-            ? fromDayTimeInput(`${due.day}T${due.time}`, timeZone)
-            : dayEndIso(due.day, timeZone)
-          : null,
-        repeat: dates.repeat,
-      })
+      await target!.submit(
+        title,
+        {
+          projectId: place,
+          date: day,
+          // A task picked to go under is in the project picked by hand, not one read.
+          parentId: readPlace ? null : (parent?.id ?? null),
+          dueAt: due
+            ? due.time
+              ? fromDayTimeInput(`${due.day}T${due.time}`, timeZone)
+              : dayEndIso(due.day, timeZone)
+            : null,
+          repeat: dates.repeat,
+        },
+        make,
+      )
       const project = place ? projects.data?.find((p) => p.id === place) : undefined
       return {
-        sent,
+        sent: line,
         ...(project ? { name: project.name, to: `/projects/${project.id}` } : target!),
       }
     },
     // `submit` refreshes the lists that now hold the line itself.
-    meta: { refresh: false, ownsError: true },
-    onSuccess: ({ sent, name, to }) => {
+    meta: { refresh: false },
+    saved: ({ sent, name, to }) => {
       if (open) setLanded({ name, to, on: pathname })
       else foot.tell(`Added to ${name}`, { label: 'Open', onPress: () => void navigate(to) })
       // Emptied only if it still holds what was sent: what was typed since is the next line.
-      setText((now) => (now.trim() === sent ? '' : now))
-      setSwitched(null)
-      setDate(null)
       // The place stays picked for the next line, which may still name another.
-      setHandPlace(false)
-      setHandDay(false)
-      setKept(new Set())
+      setHeld((was) => ({
+        ...EMPTY,
+        text: was.text.trim() === sent ? '' : was.text,
+        projectId: was.projectId,
+        parent: was.parent,
+      }))
+      add.startOver()
       box.current?.focus()
     },
   })
-  // Decided as the failure is drawn, not as it comes: closed in between, the box never showed it.
-  useEffect(() => {
-    if (add.error && !open) sayNotAdded(otherAccount(add.error))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Closed later, the box has said it.
-  }, [add.error])
   // Offline, nothing can be saved, so Add waits with the line kept.
   // A "#" alone is a project not yet named.
-  const canAdd = title.length > 0 && title !== '#' && target !== null && !add.isPending && online
+  const canAdd = title.length > 0 && title !== '#' && target !== null && !add.busy && online
   // Enter before the projects are read adds the line once they are, if it is not written on; the
   // box may be closed by then.
   const entered = useRef(false)
   useEffect(() => {
     if (!entered.current || (!canAdd && !trouble)) return
     entered.current = false
-    if (canAdd) add.mutate(line)
-    else if (!open) sayNotAdded()
+    if (canAdd) add.send()
+    else if (!open)
+      foot.tell('Couldn’t add that. It is still in Capture.', {
+        label: 'Open',
+        onPress: () => setOpen(true),
+      })
   })
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -216,17 +240,16 @@ export function Capture() {
     // The Enter that commits IME text is not an add, in Safari's order too (`useComposing`).
     if (e.key === 'Enter' && !e.shiftKey && !composing.composingNow(e)) {
       e.preventDefault()
-      if (canAdd) add.mutate(line)
+      if (canAdd) add.send()
       else entered.current = target === null && title !== '#' && online
     }
   }
 
   const write = (next: string) => {
     entered.current = false
-    setText(next)
+    set(next.trim() === '' ? { text: next, kept: [] } : { text: next })
     // What was said about the last line goes once the next one starts.
     setLanded(null)
-    if (next.trim() === '') setKept(new Set())
   }
   const ime = {
     ...composing,
@@ -246,19 +269,17 @@ export function Capture() {
     text,
     setText: write,
     parts: choosing ? [] : parts,
-    onKeep: (p: Part) => setKept((was) => new Set(was).add(p.key)),
+    onKeep: (p: Part) => set({ kept: [...kept, p.key] }),
     projects: projects.data ?? [],
     composing: ime,
     'aria-label': 'Capture',
     placeholder: 'A thought, or a link',
   }
   const pickPlace = (to: ProjectId | null) => {
-    setProjectId(to)
-    setHandPlace(true)
+    set({ projectId: to, handPlace: true })
   }
   const pickDay = (next: string | null) => {
-    setDate(next)
-    setHandDay(true)
+    set({ date: next, handDay: true })
   }
   const readOuts = (
     <ReadOuts due={dates.due} repeat={dates.repeat} sayRepeat={sayRepeat} today={today} />
@@ -278,7 +299,7 @@ export function Capture() {
   const landing = place ? (projects.data?.find((p) => p.id === place) ?? null) : null
   const inbox = projects.data?.find((p) => p.isInbox)
 
-  const statusLines = (trouble || landed || add.isError || refusal || !online) && (
+  const statusLines = (trouble || landed || add.error || refusal || !online) && (
     <div className="flex flex-col gap-1 border-t border-line px-3 py-2 text-meta">
       {refusal && (
         <p role="alert" className="flex items-start gap-1 text-stop-t">
@@ -302,23 +323,18 @@ export function Capture() {
           {fallback.unavailable}
         </p>
       )}
-      {add.isError && (
+      {add.error && (
         <p role="alert" className="flex items-center gap-2 text-stop-t">
-          {refusalText(add.error) ?? 'Couldn’t save. What you typed is still here.'}
+          {add.again ? 'Couldn’t save. What you typed is still here.' : add.error}
           {/* Refused, the same line is refused again: Enter sends it once it is changed. */}
-          {refusalText(add.error) === null && (
-            <button
-              type="button"
-              onClick={() => add.mutate(line)}
-              disabled={!canAdd}
-              className={LINK}
-            >
+          {add.again && (
+            <button type="button" onClick={() => add.send()} disabled={!canAdd} className={LINK}>
               Try again
             </button>
           )}
         </p>
       )}
-      {landed && !add.isError && (
+      {landed && !add.error && (
         <p role="status" className="truncate text-muted">
           Added to{' '}
           <Link to={landed.to} className={LINK}>
@@ -345,13 +361,12 @@ export function Capture() {
         noDate={dates.due ? 'No plan date' : 'No date'}
         kind={kind}
         setKind={(k) => {
-          setSwitched(k)
-          if (k === 'reading') setParent(null)
+          set({ switched: k, ...(k === 'reading' ? { parent: null } : {}) })
         }}
         landing={{ projectId: place, parent: readPlace ? null : parent }}
         setLanding={(at) => {
           pickPlace(at.projectId)
-          setParent(at.parent)
+          set({ parent: at.parent })
         }}
         landingName={target?.name ?? (kind === 'task' ? 'Inbox' : 'To read')}
         inbox={inbox}
@@ -360,7 +375,7 @@ export function Capture() {
         setDate={pickDay}
         today={today}
         canAdd={canAdd}
-        onAdd={() => add.mutate(line)}
+        onAdd={() => add.send()}
         onClose={() => setOpen(false)}
         status={statusLines}
       />
@@ -404,12 +419,16 @@ export function Capture() {
             aria-label="Kind"
             className="mx-3 mt-2.5 grid grid-cols-3 rounded-container bg-hover p-0.5"
           >
-            <Segment on={kind === 'task'} onClick={() => setSwitched('task')} icon={KIND_ICON.task}>
+            <Segment
+              on={kind === 'task'}
+              onClick={() => set({ switched: 'task' })}
+              icon={KIND_ICON.task}
+            >
               Task
             </Segment>
             <Segment
               on={kind === 'reading'}
-              onClick={() => setSwitched('reading')}
+              onClick={() => set({ switched: 'reading' })}
               icon={KIND_ICON.reading}
             >
               Reading
@@ -528,7 +547,7 @@ export function Capture() {
             </div>
             <button
               type="button"
-              onClick={() => add.mutate(line)}
+              onClick={() => add.send()}
               disabled={!canAdd}
               className={`${BUTTON.primary} h-7.5 shrink-0`}
             >

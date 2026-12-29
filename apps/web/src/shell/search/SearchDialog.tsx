@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { makeOnce } from '../../platform/forms/saves'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
@@ -363,8 +364,10 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const newLabel = `New ${KIND_WORDS[newKind].one.toLocaleLowerCase()}`
   // Set at the press: a second Enter can come before the first is drawn as on its way.
   const sent = useRef(false)
+  const [make] = useState(() => makeOnce({ ids: {} }))
   const making = useMutation({
-    mutationFn: (title: string) => inbox.target!.submit(title, { projectId: null, date: null }),
+    mutationFn: (title: string) =>
+      inbox.target!.submit(title, { projectId: null, date: null }, make),
     // `submit` refreshes the lists that now hold it itself.
     meta: { refresh: false, ownsError: true },
     onSuccess: (made) => {

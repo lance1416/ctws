@@ -48,8 +48,13 @@ export function heldForAccount(forget: () => void): () => void {
   return () => void holders.delete(forget)
 }
 
+/** Told apart by how many times the drafts were let go: a form drawn before is another account's. */
+let turn = 0
+export const draftsTurn = () => turn
+
 /** Signing out: the next to sign in may be someone else. */
 export function forgetDrafts() {
+  turn++
   for (const forget of [...holders]) forget()
   const s = store()
   if (!s) return

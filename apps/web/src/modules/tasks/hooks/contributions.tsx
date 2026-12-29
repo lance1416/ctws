@@ -2,7 +2,8 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { CaptureTargetState } from '../../../shell/contract'
 import { useRefresh } from '../../../shell/registry'
 import { inboxOf, useProjects } from '../../../shell/projects'
-import { createTask, taskCalendarQuery, taskKeys } from '../api'
+import { idFrom, taskId } from '@ctws/contracts'
+import { createTask, patchTask, taskCalendarQuery, taskKeys } from '../api'
 import { openHref } from '../logic/crumb'
 
 /** This module's dated things: a plan day and a deadline day, both decided by the server. */
@@ -26,16 +27,30 @@ export function useInboxCapture(): CaptureTargetState {
       ? {
           name: inbox.name,
           to: `/projects/${inbox.id}`,
-          submit: async (title: string, { projectId, date, parentId, dueAt, repeat }) => {
+          submit: async (title, { projectId, date, parentId, dueAt, repeat }, make) => {
             const into = projectId ?? inbox.id
-            const made = await createTask({
-              projectId: into,
-              title,
-              ...(parentId ? { parentId } : {}),
-              ...(date ? { scheduledOn: date } : {}),
-              ...(dueAt ? { dueAt } : {}),
-              ...(repeat ? { repeat } : {}),
-            })
+            const made = await make(
+              'task',
+              (id) =>
+                createTask({
+                  id: idFrom(taskId, id),
+                  projectId: into,
+                  title,
+                  ...(parentId ? { parentId } : {}),
+                  ...(date ? { scheduledOn: date } : {}),
+                  ...(dueAt ? { dueAt } : {}),
+                  ...(repeat ? { repeat } : {}),
+                }),
+              (there) =>
+                patchTask(there.id, {
+                  projectId: into,
+                  parentId: parentId ?? null,
+                  title,
+                  scheduledOn: date,
+                  dueAt: dueAt ?? null,
+                  repeat: repeat ?? null,
+                }),
+            )
             // Not awaited: the box is free for the next line once the server has this one, and
             // what is typed while the list is read again is that next line.
             void refresh(['task'], [taskKeys.list(into)])

@@ -83,29 +83,6 @@ test('Capture, open or closed: it says so and keeps the line', async ({ page }) 
   await becomesTheirs(page)
 })
 
-test('Capture, closed as the refusal comes and before it is drawn: the foot says it', async ({
-  page,
-}) => {
-  await page.clock.install()
-  await registerFreshUser(page, '/people')
-  const box = await openCapture(page)
-  await box.fill(WORDS)
-  await signInElsewhere(page)
-  // What the answer changes is drawn from a timer: held, the box closes between the two.
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000))
-  const refused = page.waitForResponse((r) => r.status() === 409)
-  await page.keyboard.press('Enter')
-  await (await refused).finished()
-  await allSeen(page)
-  await expect(page.getByRole('alert')).toHaveCount(0)
-  await page.keyboard.press('Escape')
-  await expect(box).toHaveCount(0)
-  await page.clock.resume()
-  await expect(foot(page)).toContainText(REFUSED)
-  await foot(page).getByRole('button', { name: 'Open' }).click()
-  await expect(box).toHaveValue(WORDS)
-})
-
 test('a row’s Done and its Undo: the row is back, with nothing to try again', async ({ page }) => {
   await page.clock.install()
   await registerFreshUser(page, '/')

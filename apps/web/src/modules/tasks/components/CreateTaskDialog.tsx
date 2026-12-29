@@ -4,22 +4,24 @@ import {
   type ObjectType,
   type ProjectId,
   type TaskId,
+  idFrom,
+  taskId,
 } from '@ctws/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { useForm } from 'react-hook-form'
+import { FormNotices } from '../../../platform/forms/FormNotices'
+import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { DayField } from '../../../shell/dates'
 import { ProjectChip, useEveryProject } from '../../../shell/projects'
 import { createTask, patchTask, projectTasksQuery, relateTask } from '../api'
 import { dayEndIso, dayPhrase, ymd } from '../../../platform/time/dates'
 import { useTimeZone } from '../../../shell/auth'
-import { makeOnce } from '../../../platform/http/makeOnce'
 import { flatten } from '../logic/tree/flatten'
 import { area, label } from '../../../platform/ui/formStyles'
 import { PickOne } from '../../../platform/ui/inline'
 import { Modal } from '../../../platform/ui/Modal'
-import { forgetDraft, keepDraft, keptDraft } from '../../../platform/ui/drafts'
 import { DateDecisions, StatusRadios } from './TaskFields'
 import { useComposing } from '../../../platform/keyboard/composition'
 import {
@@ -55,7 +57,18 @@ export function CreateTaskDialog({
   const todayYmd = ymd(useNow(), timeZone)
 
   // What was typed before Esc closed it, opened from the same place.
-  const draft = `task:new:${projectId}:${relatedTo?.id ?? ''}:${plannedOn ?? ''}`
+  const form = useOpenedForm<CreateTaskForm>(
+    `task:new:${projectId}:${relatedTo?.id ?? ''}:${plannedOn ?? ''}`,
+    {
+      projectId,
+      parentId: null,
+      title: '',
+      status: NEW_TASK_STATUS,
+      scheduledOn: plannedOn,
+      dueAt: null,
+      notes: null,
+    },
+  )
 
   // The deadline is picked as a named day and held as the end of that day, the instant the
   // contract takes.
@@ -67,20 +80,8 @@ export function CreateTaskDialog({
     formState: { errors },
   } = useForm<CreateTaskForm, unknown, CreateTaskValues>({
     resolver: zodResolver(createTaskForm),
-    defaultValues: keptDraft<CreateTaskForm>(draft) ?? {
-      projectId,
-      parentId: null,
-      title: '',
-      status: NEW_TASK_STATUS,
-      scheduledOn: plannedOn,
-      dueAt: null,
-      notes: null,
-    },
+    defaultValues: form.values,
   })
-  useEffect(() => {
-    const kept = watch((values) => keepDraft(draft, typedIn(values) ? values : null))
-    return () => kept.unsubscribe()
-  }, [watch, draft])
   const project = watch('projectId')
   const parentId = watch('parentId')
   const scheduledOn = watch('scheduledOn')
@@ -100,35 +101,52 @@ export function CreateTaskDialog({
     return task ? [{ id: row.id, depth: row.depth, title: task.title }] : []
   })
 
-  const [make] = useState(() =>
-    makeOnce(createTask, (made, { repeat: _, parentId = null, ...body }: CreateTaskValues) =>
-      patchTask(made.id, { ...body, parentId }),
-    ),
-  )
-  const create = useMutation({
-    mutationFn: (body: CreateTaskValues) =>
-      make(body, async (made) => {
-        if (relatedTo) await relateTask(made.id, relatedTo)
-      }),
+  // `⌘↵` creates and stays.
+  const staying = useRef(false)
+  const saving = useFormSave(form, {
+    values: watch(),
+    dirty: typed,
+    name: 'the new task',
+    back: {
+      draw: (close) => (
+        <CreateTaskDialog
+          projectId={projectId}
+          relatedTo={relatedTo}
+          scheduledOn={plannedOn}
+          onClose={close}
+        />
+      ),
+    },
+    write: async ({ values, make }) => {
+      const body = createTaskForm.parse(values)
+      const made = await make(
+        'task',
+        (id) => createTask({ ...body, id: idFrom(taskId, id) }),
+        (there) => {
+          const { id: _, repeat: __, parentId = null, ...said } = body
+          return patchTask(there.id, { ...said, parentId })
+        },
+      )
+      if (relatedTo) await relateTask(made.id, relatedTo)
+    },
     meta: {
       changes: relatedTo ? ['task', relatedTo.type] : ['task'],
       awaits: [projectTasksQuery(project).queryKey],
-      ownsError: true,
+    },
+    saved: () => {
+      if (!staying.current) return onClose()
+      setValue('title', '')
+      saving.startOver()
+      titleField.current?.focus()
     },
   })
 
-  /** `stay` is the `⌘↵` route. `handleSubmit` refuses an invalid form on both routes. */
+  /** `handleSubmit` refuses an invalid form on both routes. */
   const submit = (stay: boolean) =>
-    handleSubmit((values) => {
-      if (create.isPending) return
-      create.mutate(values, {
-        onSuccess: () => {
-          forgetDraft(draft)
-          if (!stay) return onClose()
-          setValue('title', '')
-          titleField.current?.focus()
-        },
-      })
+    handleSubmit(() => {
+      if (saving.busy) return
+      staying.current = stay
+      saving.send()
     })
 
   // The dialog needs its own ref too, for `initialFocus` and for ⌘↵; both get the element.
@@ -140,7 +158,7 @@ export function CreateTaskDialog({
     <Modal
       title="New task"
       onClose={onClose}
-      unsaved={typed && !create.isPending}
+      unsaved={saving.unsaved}
       initialFocus={titleField}
       // The footer already carries Cancel.
       dismissLabel={null}
@@ -273,17 +291,13 @@ export function CreateTaskDialog({
             {problem}
           </p>
         )}
-        {create.isError && (
-          <p role="alert" className="text-ui text-stop-t">
-            Couldn’t create it. Your text is still here — try again.
-          </p>
-        )}
+        <FormNotices form={saving} />
 
         <DialogFooter
           title="New task"
           submit="Create"
           onCancel={() => {
-            forgetDraft(draft)
+            saving.forget()
             onClose()
           }}
           hint={

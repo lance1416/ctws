@@ -1,6 +1,6 @@
 import type { QueryClient, Register } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
-import { ApiError } from '../http/api'
+import { ApiError, isOtherAccount, problemText } from '../http/api'
 import { newUuid } from '../http/saveEditor'
 import { forgetDraft, heldForAccount, keepDraft, keptDraft } from '../ui/drafts'
 import { changedElsewhere, type FormField, type FormSpec, partOf } from './kept'
@@ -14,16 +14,18 @@ export type KeptForm<V> = {
   ids?: Record<string, string>
 }
 
-/** The way back to a form: its page, or the dialog drawn again. */
+/** The way back to a form: its page, the dialog drawn again, or what opens it over any page. */
 export type WayBack =
-  { to: string; state?: unknown } | { draw: (close: () => void) => ReactElement }
+  | { to: string; state?: unknown }
+  | { draw: (close: () => void) => ReactElement }
+  | { open: () => void }
 
 /**
  * Makes one thing of a form's save, at most once however often the form is sent: `what` tells it
  * from the form's others. Asked for before, it may be there already, so it is changed to what the
  * form says now.
  */
-type MakeOnce = <M>(
+export type MakeOnce = <M>(
   what: string,
   create: (id: string) => Promise<M>,
   change?: (made: M) => Promise<M>,
@@ -49,10 +51,12 @@ type Held = {
   seen: object | null
   /** Called with what was saved, while the form is on screen. */
   onScreen: ((saved: never) => void) | null
+  /** Mounted, but put away: how a save went is not seen there. */
+  away: boolean
   /** The save last asked for: what the foot would say of it. */
   asked: { name: string; back: WayBack } | null
   /** Failed where the form was not on screen to say so, and not said since. */
-  failed: { name: string; back: WayBack; at: number } | null
+  failed: { name: string; back: WayBack; at: number; why: string | null } | null
 }
 
 /** A write refused because nobody is signed in any more. */
@@ -61,7 +65,7 @@ export const isSignedOut = (error: unknown) => error instanceof ApiError && erro
 const held = new Map<string, Held>()
 const listeners = new Set<() => void>()
 let count = 0
-let failures: readonly { key: string; name: string; back: WayBack }[] = []
+let failures: readonly { key: string; name: string; back: WayBack; why: string | null }[] = []
 
 function changed(): void {
   failures = [...held]
@@ -90,6 +94,7 @@ const of = (key: string): Held => {
     ids: keptDraft<KeptForm<unknown>>(key)?.ids ?? {},
     seen: null,
     onScreen: null,
+    away: false,
     asked: null,
     failed: null,
   }
@@ -103,6 +108,8 @@ export const formState = (key: string): FormState => held.get(key)?.state ?? IDL
 export function keepForm<V>(key: string, words: { values: V; opened: V } | null): void {
   const h = held.get(key)
   if (h?.landed) return
+  // Emptied, or as it was again: what is written next is another thing.
+  if (h && !words) h.ids = {}
   const ids = h?.ids ?? {}
   const hasAsked = Object.keys(ids).length > 0
   keepDraft(key, words && (hasAsked ? { ...words, ids } : words))
@@ -117,25 +124,32 @@ export function dismissFailedForms(): void {
   changed()
 }
 
-/** The form is on screen, and says itself how its save went. Returns what stops that. */
+/** A form mounted is seen, unless it is put away: what is said of its failure goes once it is. */
+export function formSeen(key: string, seen: boolean): void {
+  const h = of(key)
+  h.away = !seen
+  if (!seen || !h.failed) return
+  h.failed = null
+  // The session it ended with is over: they are in again.
+  if (isSignedOut(h.state.error)) h.state = IDLE
+  changed()
+}
+
+/** The form is mounted, and hears that it was saved. Returns what stops that. */
 export function formShown<S>(key: string, onSaved: (saved: S) => void): () => void {
   const h = of(key)
   const mine = onSaved as (saved: never) => void
   h.onScreen = mine
-  if (h.failed) {
-    h.failed = null
-    changed()
-  }
   return () => {
     if (h.onScreen !== mine) return
     h.onScreen = null
     // The session ended with it: said once they are in again.
     if (h.asked && isSignedOut(h.state.error)) {
-      h.failed = { ...h.asked, at: ++count }
+      h.failed = { ...h.asked, at: ++count, why: null }
       return changed()
     }
     // Any other failure was seen; still on its way, its end is said at the foot.
-    if (!h.state.busy) held.delete(key)
+    if (!h.state.busy && held.get(key) === h) held.delete(key)
   }
 }
 
@@ -157,8 +171,9 @@ export function startOver(key: string): void {
   changed()
 }
 
-const makeOnce =
-  (h: Held, keep: () => void): MakeOnce =>
+/** `keep` is told when the ids it has asked under change. */
+export const makeOnce =
+  (h: { ids: Record<string, string> }, keep: () => void = () => {}): MakeOnce =>
   async (what, create, change) => {
     const before = h.ids[what]
     const id = (h.ids[what] ??= newUuid())
@@ -226,7 +241,10 @@ export async function saveForm<V extends object, S>(
   const failed = (state: Partial<FormState>) => {
     if (isGone()) return
     h.state = { ...IDLE, ...state }
-    if (!h.onScreen) h.failed = { name, back, at: ++count }
+    const { error } = h.state
+    // Refused as another account's, no form of this page can be saved: that is what is said.
+    const why = isOtherAccount(error) ? problemText(error) : null
+    if (!h.onScreen || h.away) h.failed = { name, back, at: ++count, why }
     changed()
   }
   try {

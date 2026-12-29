@@ -11,6 +11,7 @@ import {
 import type { MutationKey, QueryClient, QueryKey } from '@tanstack/react-query'
 import type { ComponentType, ReactNode } from 'react'
 import type { RouteObject } from 'react-router-dom'
+import type { MakeOnce } from '../platform/forms/saves'
 import type { KeyTable } from '../platform/keyboard/keyTable'
 import type { IconComponent, Kind } from '../platform/ui/icons'
 
@@ -477,9 +478,10 @@ export type CaptureTarget = {
   /**
    * Writes the line into the project picked, or the default place, on the day picked if any; and
    * starts refreshing the lists that now contain it without waiting. Answers where the made thing
-   * opens, for a New made from search, which opens it; the capture box stays put.
+   * opens, for a New made from search, which opens it; the capture box stays put. What it makes, it
+   * makes through `make`, so that a line sent again after a failure is not made twice.
    */
-  submit: (title: string, where: CaptureWhere) => Promise<string>
+  submit: (title: string, where: CaptureWhere, make: MakeOnce) => Promise<string>
 }
 
 /** What the box lets the person choose beside the line. */

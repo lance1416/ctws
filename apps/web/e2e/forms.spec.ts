@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { apiPost, PASSWORD, registerFreshUser, WEB } from './helpers'
+import { apiPost, captureBox, openCapture, PASSWORD, registerFreshUser, WEB } from './helpers'
 
 /**
  * What is typed in a form outlives what goes wrong with it: a save that fails, a page left before
@@ -154,6 +154,7 @@ for (const form of FORMS) {
     await page.getByRole('button', { name: 'Sign in' }).click()
     await expect(page).toHaveURL(new RegExp(`${form.at}$`))
     await expect(box(page, form.box)).toHaveValue('Harbour')
+    await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0)
     await page.getByRole('button', { name: form.create }).click()
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Harbour')
   })
@@ -268,4 +269,148 @@ test('signing out lets go of what was typed; another account never sees it', asy
   await page.context().clearCookies()
   await registerFreshUser(page, '/people/new')
   await expect(box(page, 'Given name')).toHaveValue('')
+  // Signed out by hand, with a line still in Capture: gone for the same account too.
+  await openCapture(page)
+  await captureBox(page).fill('Only mine')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Account/ }).click()
+  await page.getByRole('menuitem', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain(
+    'Only mine',
+  )
+})
+
+/** What is made in a dialog over the page: opened by its two keys, named in one box. */
+const DIALOGS: Form[] = [
+  {
+    what: 'task',
+    path: 'tasks',
+    at: 't',
+    box: 'Title',
+    create: /^Create$/,
+    lost: 'Couldn’t save the new task',
+  },
+]
+const opens = async (page: Page, form: Form) => {
+  await expect(page.getByRole('button', { name: /^Capture/ })).toBeVisible()
+  await page.keyboard.press('n')
+  await page.keyboard.press(form.at)
+  return page.getByRole('dialog', { name: `New ${form.what}` })
+}
+/** How many of this name there are, wherever they landed. */
+async function found(page: Page, name: string) {
+  const res = await page.request.get(`/api/v1/search?q=${encodeURIComponent(name)}`, {
+    headers: WEB,
+  })
+  const { groups } = (await res.json()) as { groups: { items: { title: string }[] }[] }
+  return groups.flatMap((g) => g.items).filter((h) => h.title === name).length
+}
+const signIn = async (page: Page, email: string) => {
+  await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in to continue.')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+}
+
+for (const form of DIALOGS) {
+  test(`a new ${form.what} whose answer was lost is made once, over a reload too`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const dialog = await opens(page, form)
+    await box(page, form.box).fill('Harbour')
+    const write = await hold(page, form.path, 'POST')
+    write.lose()
+    await dialog.getByRole('button', { name: form.create }).click()
+    await expect(dialog.getByRole('alert')).toBeVisible()
+    await page.reload()
+    await opens(page, form)
+    await expect(box(page, form.box)).toHaveValue('Harbour')
+    await box(page, form.box).fill('Harbour North')
+    await dialog.getByRole('button', { name: form.create }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect.poll(() => found(page, 'Harbour North')).toBe(1)
+    expect(await found(page, 'Harbour')).toBe(0)
+  })
+
+  test(`a new ${form.what} that failed once closed says so, and Open gives the words back`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const dialog = await opens(page, form)
+    await box(page, form.box).fill('Harbour')
+    const write = await hold(page, form.path, 'POST')
+    await dialog.getByRole('button', { name: form.create }).click()
+    await write.asked
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await page.getByRole('link', { name: 'Projects' }).first().click()
+    write.fail()
+    await expect(foot(page)).toContainText(form.lost)
+    await foot(page).getByRole('button', { name: 'Open' }).click()
+    await expect(box(page, form.box)).toHaveValue('Harbour')
+    await expect(page).toHaveURL(/\/projects$/)
+    await dialog.getByRole('button', { name: form.create }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(foot(page)).toHaveCount(0)
+    await expect(page).toHaveURL(/\/projects$/)
+    await expect.poll(() => found(page, 'Harbour')).toBe(1)
+  })
+
+  test(`a new ${form.what} sent after the session ended is a press away after signing in`, async ({
+    page,
+  }) => {
+    const email = await registerFreshUser(page)
+    const dialog = await opens(page, form)
+    await box(page, form.box).fill('Harbour')
+    await page.context().clearCookies()
+    await dialog.getByRole('button', { name: form.create }).click()
+    await expect(page).toHaveURL(/\/login$/)
+    await signIn(page, email)
+    await expect(foot(page)).toContainText(form.lost)
+    await foot(page).getByRole('button', { name: 'Open' }).click()
+    await expect(box(page, form.box)).toHaveValue('Harbour')
+    await dialog.getByRole('button', { name: form.create }).click()
+    await expect.poll(() => found(page, 'Harbour')).toBe(1)
+  })
+}
+
+test('a line in Capture whose answer was lost is made once, over a reload too', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await openCapture(page)
+  await captureBox(page).fill('Harbour')
+  const write = await hold(page, 'tasks', 'POST')
+  write.lose()
+  await captureBox(page).press('Enter')
+  const capture = page.getByRole('dialog', { name: 'Capture' })
+  await expect(capture.getByRole('alert')).toBeVisible()
+  await page.reload()
+  await openCapture(page)
+  await expect(captureBox(page)).toHaveValue('Harbour')
+  await captureBox(page).fill('Harbour North')
+  await captureBox(page).press('Enter')
+  await expect(captureBox(page)).toHaveValue('')
+  await expect.poll(() => found(page, 'Harbour North')).toBe(1)
+  expect(await found(page, 'Harbour')).toBe(0)
+  await page.reload()
+  await openCapture(page)
+  await expect(captureBox(page)).toHaveValue('')
+})
+
+test('a line sent from Capture after the session ended is in it after signing in', async ({
+  page,
+}) => {
+  const email = await registerFreshUser(page)
+  await openCapture(page)
+  await captureBox(page).fill('Harbour')
+  await page.context().clearCookies()
+  await captureBox(page).press('Enter')
+  await expect(page).toHaveURL(/\/login$/)
+  await signIn(page, email)
+  await expect(foot(page)).toContainText('Couldn’t save what you captured')
+  await foot(page).getByRole('button', { name: 'Open' }).click()
+  await expect(captureBox(page)).toHaveValue('Harbour')
 })

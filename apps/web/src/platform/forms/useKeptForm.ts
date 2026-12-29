@@ -5,11 +5,12 @@ import { useLocation } from 'react-router-dom'
 import { problemText } from '../http/api'
 import { NoAnswerError } from '../http/online'
 import { refusalText } from '../http/retry'
-import { keptDraft } from '../ui/drafts'
+import { draftsTurn, keptDraft } from '../ui/drafts'
 import { useUnsavedGuard, type UnsavedGuard } from '../ui/unsavedGuard'
 import { differing, type FormSpec, partOf, rebase } from './kept'
 import {
   forgetForm,
+  formSeen,
   formShown,
   type FormSave,
   formState,
@@ -49,6 +50,8 @@ export type FormSaving<V extends object = object> = {
   busy: boolean
   /** Why the last save failed, in words; null when it did not. */
   error: string | null
+  /** Whether the same words, sent again, may be saved. */
+  again: boolean
   /** Written on, and not on its way: what leaving would lose. */
   unsaved: boolean
   /** `also`: what was settled as it was sent, not yet in the form's values. */
@@ -84,6 +87,8 @@ export function useFormSave<V extends object, S>(
     /** Puts values in the form: a field taken as it is elsewhere. */
     set?: (part: Partial<V>) => void
     saved: (saved: S) => void
+    /** Mounted but put away (Capture's box closed), it does not say itself how a save went. */
+    seen?: boolean
     /** The way back to it; its page unless said. */
     back?: WayBack
     spec?: FormSpec<V> | null
@@ -107,9 +112,14 @@ export function useFormSave<V extends object, S>(
     flushSync(() => {})
     how.saved(what)
   })
+  const seen = how.seen ?? true
   useEffect(() => formShown<S>(key, (what) => saved(what)), [key])
+  useEffect(() => formSeen(key, seen), [key, seen])
+  // Signed out under the form, or someone else in: what it still shows is not theirs to keep.
+  const [turn] = useState(draftsTurn)
   useEffect(() => {
-    if (!state.done) keepForm(key, dirty || state.busy ? { values, opened } : null)
+    if (!state.done && turn === draftsTurn())
+      keepForm(key, dirty || state.busy ? { values, opened } : null)
   })
 
   const there = state.elsewhere
@@ -120,6 +130,7 @@ export function useFormSave<V extends object, S>(
   return {
     busy: state.busy,
     error: formError(state.error),
+    again: state.error !== null && !isSignedOut(state.error) && refusalText(state.error) === null,
     unsaved: dirty && !state.busy && !state.done,
     send: (also) => {
       if (state.busy) return
