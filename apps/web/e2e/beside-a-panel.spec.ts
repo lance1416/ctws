@@ -236,15 +236,13 @@ test('what a page of 538, 698 and 858 beside the panel looks like', async ({ pag
     expect((await box(chip)).right).toBeLessThanOrEqual((await box(thread)).right - 12)
   }
 
-  // An organisation's profile and a project's blocks go by the same widths.
+  // An organisation's page is one column there, its actions at the right of its name.
   await open(page, at.organisation, 1280)
-  // The actions are in line with the name.
   const log = main.getByRole('button', { name: /^Log a message N/ })
-  expect((await box(log)).y).toBeGreaterThan((await box(name)).bottom)
-  expect((await box(log)).x).toBe((await box(name)).x)
-  const about = main.getByRole('region', { name: 'About' })
-  const people = main.getByRole('region', { name: 'People' })
-  expect((await box(about)).y).toBe((await box(people)).y)
+  expect((await box(log)).x).toBeGreaterThanOrEqual((await box(name)).right)
+  const details = main.getByRole('region', { name: 'Details' })
+  const connections = main.getByRole('region', { name: 'Connections' })
+  expect((await box(connections)).y).toBeGreaterThan((await box(details)).bottom)
   await open(page, at.project, 1280)
   const awaiting = main.getByRole('region', { name: 'Awaiting reply' })
   const theirs = main.getByRole('region', { name: 'People' })
@@ -263,7 +261,11 @@ test('a name that is cut has the actions under it and is whole in its title', as
     organisation: LONG.organisation,
     project: LONG.project,
   }
-  for (const which of ['person', 'organisation', 'project'] as const) {
+  // An organisation's name is never cut: it takes the lines it needs.
+  await open(page, at.organisation, 1600)
+  await expect(name).toHaveText(whole.organisation)
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  for (const which of ['person', 'project'] as const) {
     await open(page, at[which], 1600)
     await expect(name).toHaveAttribute('title', whole[which])
     const action = main.getByRole('button', { name: 'More', exact: true })

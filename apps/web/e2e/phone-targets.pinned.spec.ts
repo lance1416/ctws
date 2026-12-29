@@ -220,7 +220,6 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
     ['a meeting, edited', `/meetings/${a.screen}/edit`],
     ['Organisations', '/organisations'],
     ['an organisation', `/organisations/${a.stripe}`],
-    ['an organisation, edited', `/organisations/${a.stripe}/edit`],
     ['Communication', '/communication'],
     ['a message', `/communication/${a.waiting}`],
     ['Reading', '/reading'],

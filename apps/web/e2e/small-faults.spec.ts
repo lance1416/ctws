@@ -40,10 +40,10 @@ test.describe('on a phone', () => {
     await page.goto(`/organisations/${org}`)
 
     const main = page.getByRole('main')
-    const edit = main.getByRole('link', { name: 'Edit', exact: true })
+    const log = main.getByRole('button', { name: /^Log a message/ })
     const more = main.getByRole('button', { name: /^More/ }).first()
     await expect(more).toBeVisible()
-    expect(Math.abs((await top(more)) - (await top(edit)))).toBeLessThan(12)
+    expect(Math.abs((await top(more)) - (await top(log)))).toBeLessThan(12)
   })
 
   test('a form’s bar says its whole name', async ({ page }) => {

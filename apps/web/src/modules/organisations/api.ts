@@ -1,12 +1,15 @@
 import {
   api,
+  idFrom,
   type CreateOrganisationBody,
+  organisationId,
   type OrganisationId,
   type OrganisationResponse,
   type UpdateOrganisationBody,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
-import { call, everyPage } from '../../platform/http/api'
+import type { MakeOnce } from '../../platform/forms/saves'
+import { call, type CallOptions, everyPage } from '../../platform/http/api'
 
 /** This module's query keys. Every one starts with `'organisations'`, so `all` reaches each. */
 export const organisationKeys = {
@@ -49,18 +52,26 @@ export const lastContactsQuery = () =>
     },
   })
 
-export const readOrganisation = (id: OrganisationId): Promise<OrganisationResponse> =>
-  call(api.organisations.get, { params: { id } })
-
 export function createOrganisation(body: CreateOrganisationBody): Promise<OrganisationResponse> {
   return call(api.organisations.create, { body })
+}
+
+/** One with no more than its name. */
+export async function quickOrganisation(name: string, make: MakeOnce) {
+  const made = await make(
+    'organisation',
+    (id) => createOrganisation({ id: idFrom(organisationId, id), name }),
+    (there) => patchOrganisation(there.id, { name }),
+  )
+  return { id: made.id, title: made.name }
 }
 
 export function patchOrganisation(
   id: OrganisationId,
   body: UpdateOrganisationBody,
+  how?: CallOptions,
 ): Promise<OrganisationResponse> {
-  return call(api.organisations.update, { params: { id }, body })
+  return call(api.organisations.update, { params: { id }, body }, how)
 }
 
 export function deleteOrganisation(id: OrganisationId): Promise<void> {

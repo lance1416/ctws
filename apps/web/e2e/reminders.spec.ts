@@ -274,7 +274,7 @@ test('on a phone the dialog starts under its bar, the days a press away', async 
   const { id } = await apiPost(page, '/organisations', { name: 'Northwind Trading' })
   await page.goto(`/organisations/${id}`)
   await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: /^Remind me/ }).click()
+  await page.getByRole('button', { name: /^Remind me/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Remind me about Northwind Trading' })
   const bar = dialog.locator('[data-phone-form-bar]')
   const under = (await bar.boundingBox())!.height

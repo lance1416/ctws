@@ -2,7 +2,7 @@ import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
 import { OrganisationNarrow } from './components/OrganisationNarrow'
 import type { WorkspaceModule } from '../../shell/contract'
-import { organisationKeys } from './api'
+import { organisationKeys, quickOrganisation } from './api'
 import {
   OrganisationFact,
   OrganisationListMark,
@@ -49,7 +49,13 @@ export const organisationModule: WorkspaceModule = {
     { path: ':id/edit', element: <OrganisationEdit />, handle: PAGE },
   ],
   creates: [
-    { kind: 'organisation', key: 'o', label: 'Organisation', to: `/${ORGANISATIONS_ID}/new` },
+    {
+      kind: 'organisation',
+      key: 'o',
+      label: 'Organisation',
+      to: `/${ORGANISATIONS_ID}/new`,
+      quick: quickOrganisation,
+    },
   ],
   chords: [
     {
@@ -70,7 +76,6 @@ export const organisationModule: WorkspaceModule = {
       Fact: OrganisationFact,
       describeChange: describeOrganisationChange,
       Narrow: OrganisationNarrow,
-      edit: (id, _at, params) => `/${ORGANISATIONS_ID}/${id}/edit${narrowingOf(params)}`,
     },
   ],
   // Who works there, what was said with it, and where it stands in projects.
