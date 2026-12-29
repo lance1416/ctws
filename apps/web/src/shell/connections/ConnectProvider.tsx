@@ -6,7 +6,8 @@ type Asked = { of: Subject; to: Subject | null; n: number }
 type Held = {
   asked: Asked | null
   open: (of: Subject, to?: Subject) => void
-  close: () => void
+  /** Closes that window only: another may be open by the time a save in it is done. */
+  close: (n: number) => void
 }
 
 const ConnectContext = createContext<Held | null>(null)
@@ -19,7 +20,8 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
       setAsked((was) => ({ of, to: to ?? null, n: (was?.n ?? 0) + 1 })),
     [],
   )
-  const held = useMemo(() => ({ asked, open, close: () => setAsked(null) }), [asked, open])
+  const close = useCallback((n: number) => setAsked((was) => (was?.n === n ? null : was)), [])
+  const held = useMemo(() => ({ asked, open, close }), [asked, open, close])
   return <ConnectContext.Provider value={held}>{children}</ConnectContext.Provider>
 }
 
@@ -32,7 +34,11 @@ function useHeld(): Held {
 /** Where the window is drawn: in the frame, which knows how a new thing is made. */
 export function ConnectHere() {
   const { asked, close } = useHeld()
-  return asked && <ConnectWindow key={asked.n} of={asked.of} to={asked.to} onClose={close} />
+  return (
+    asked && (
+      <ConnectWindow key={asked.n} of={asked.of} to={asked.to} onClose={() => close(asked.n)} />
+    )
+  )
 }
 
 /** Opens "Connect to …" for a thing; with the other one, at the line that says why. */

@@ -8,7 +8,7 @@ const STOOD = { from: 'From', to: 'To', cc: 'Cc', bcc: 'Bcc' } as const
 
 /**
  * Why a thing is among another's connections, a line for each reason there is: a job, "Attending",
- * the words written on it, "Through its task". `of` is the thing whose page it is.
+ * the words written on it, "Has the task “Pack”". `of` is the thing whose page it is.
  */
 export function whyLines(row: Pick<Connection, 'type' | 'title' | 'reasons'>, of: Named): string[] {
   const lines: string[] = []
@@ -22,7 +22,7 @@ export function whyLines(row: Pick<Connection, 'type' | 'title' | 'reasons'>, of
   }
   for (const line of throughWords(row)) say(line)
   // Joined by hand with no words of its own: said only when nothing else says why.
-  return lines.length > 0 ? lines : ['Linked']
+  return lines.length > 0 ? lines : ['Connected']
 }
 
 function fieldWords(r: FieldReason, row: Named, of: Named): string {
@@ -65,6 +65,10 @@ function jobWords({ jobTitle, to, past }: FieldReason): string {
 const stood = (role: keyof typeof STOOD | null, names: readonly string[]) =>
   `${role ? STOOD[role] : 'With'} ${names.join(', ')}`
 
+/** As a message's head has them: From, To, Cc, Bcc, then who was with it. */
+const placeOf = (role: keyof typeof STOOD | null) =>
+  role ? Object.keys(STOOD).indexOf(role) : Object.keys(STOOD).length
+
 /** The third things between, one line for those that stood the same. */
 function throughWords(row: Pick<Connection, 'type' | 'reasons'>): string[] {
   const groups = new Map<
@@ -72,10 +76,15 @@ function throughWords(row: Pick<Connection, 'type' | 'reasons'>): string[] {
     { role: keyof typeof STOOD | null; past: boolean; names: string[] }
   >()
   const lines: string[] = []
+  const tasks: string[] = []
   for (const r of row.reasons) {
     if (r.how !== 'through') continue
+    if (r.via.type === 'task') {
+      tasks.push(r.via.title)
+      continue
+    }
     if (r.via.type !== 'person') {
-      lines.push(r.via.type === 'task' ? 'Through its task' : `Through ${r.via.title}`)
+      lines.push(`Through ${r.via.title}`)
       continue
     }
     const key = `${r.partyRole ?? ''}:${r.past}`
@@ -83,12 +92,18 @@ function throughWords(row: Pick<Connection, 'type' | 'reasons'>): string[] {
     group.names.push(r.via.title)
     groups.set(key, group)
   }
+  if (tasks.length === 1) lines.push(`Has the task “${tasks[0]}”`)
+  if (tasks.length > 1) lines.push(`Has ${tasks.length} tasks connected here`)
   const met = row.type === 'meeting' || row.type === 'communication'
-  for (const { role, past, names } of groups.values())
-    lines.push(
+  const inOrder = [...groups.values()].sort((a, b) => placeOf(a.role) - placeOf(b.role))
+  const people = inOrder.map(
+    ({ role, past, names }) =>
       (met ? stood(role, names) : `Through ${names.join(', ')}`) +
-        (past ? ', who worked there then' : ''),
-    )
+      (past ? ', who worked there then' : ''),
+  )
+  // Who a message went between is one line, as its head says it.
+  if (met && people.length > 0) lines.push(people.join(', '))
+  else lines.push(...people)
   return lines
 }
 

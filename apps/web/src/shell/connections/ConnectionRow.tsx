@@ -18,7 +18,7 @@ import { viasOf, whyLines } from './why'
  * Six columns where the list is wide; where it is narrow the fact goes beside the name and the
  * chip beside the reason.
  */
-const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_fact_more'_'mark_why_chip_more'_'mark_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_8rem_auto]`
+const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_fact_more'_'mark_why_chip_more'_'mark_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_minmax(8rem,max-content)_auto]`
 
 /** What a row opens: a meeting, on its day. */
 export const thingOf = (row: Connection): Inspectable =>
@@ -38,13 +38,14 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
   const under = underLine(row, of.type === 'project' ? of.id : null)
   const fact = middleFact(row, clock)
   const chips = endChips(row, clock)
-  // The whole row is the press, over what is cut in it: its hover says that whole.
-  const name = `max-w-full truncate text-ui font-medium text-ink after:absolute after:inset-0 after:content-[''] max-lg:text-prose`
+  const name = `line-clamp-2 max-w-full wrap-anywhere text-ui font-medium text-ink after:absolute after:inset-0 after:content-[''] max-lg:text-prose`
+  // What is cut in it, whole on hover, wherever the pointer is.
   const whole = [row.title, ...why].join('\n')
   return (
     <li
       ref={li}
       data-connection={row.id}
+      title={whole}
       data-open={isOpen || undefined}
       className={`relative ${GRID} min-h-10 border-t border-line py-1.5 pr-1.5 pl-(--edge) hover:bg-hover has-[a:focus-visible]:bg-hover data-open:bg-hover data-open:shadow-[inset_2px_0_0_var(--color-task)] max-lg:min-h-14`}
     >
@@ -57,11 +58,11 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       >
         {/* A project is a place to work in: it opens its own page. */}
         {row.type === 'project' ? (
-          <Link to={to} title={whole} className={name}>
+          <Link to={to} className={name}>
             {row.title}
           </Link>
         ) : (
-          <OpensBeside thing={thing} to={to} title={whole} className={name}>
+          <OpensBeside thing={thing} to={to} className={name}>
             {row.title}
           </OpensBeside>
         )}
@@ -76,7 +77,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
         className={`flex min-w-0 flex-col text-ui text-muted [grid-row:why] @max-[619px]/connections:text-meta ${chips ? '[grid-column:why]' : '[grid-column:why-start/chip-end]'} ${fact ? '@min-[620px]/connections:[grid-column:why]' : chips ? '@min-[620px]/connections:[grid-column:why-start/fact-end]' : ''}`}
       >
         {why.map((line) => (
-          <span key={line} className="truncate">
+          <span key={line} className="line-clamp-2 wrap-anywhere">
             {line}
           </span>
         ))}
@@ -149,7 +150,7 @@ function RowMenu({
   return (
     <ActionMenu
       label={`More for ${row.title}`}
-      about={{ mark: <ConnectionMark thing={row} />, title: row.title, says: why[0] ?? null }}
+      about={{ mark: <ConnectionMark thing={row} />, title: row.title, says: why.join('\n') }}
       groups={[
         opens,
         row.canDisconnect

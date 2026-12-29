@@ -37,7 +37,9 @@ function InProject({ id, name }: { id: ProjectId | string; name: string }) {
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
       {project && <ProjectSquare project={project} />}
-      <span className="truncate">{name}</span>
+      <span title={name} className="truncate">
+        {name}
+      </span>
     </span>
   )
 }
@@ -81,7 +83,11 @@ export function underLine(thing: Connection, inside: string | null): ReactNode {
         <InProject id={thing.projectId} name={thing.projectName} />
       ) : null
     case 'reading':
-      return thing.author ? <span className="truncate">{thing.author}</span> : null
+      return thing.author ? (
+        <span title={thing.author} className="truncate">
+          {thing.author}
+        </span>
+      ) : null
     default:
       return null
   }

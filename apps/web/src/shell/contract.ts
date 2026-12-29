@@ -553,7 +553,17 @@ export type Creator = {
     day: string | null
     /** What it is to be called, typed already (in search): in the form's own box for it. */
     name: string | null
+    /**
+     * Called as one is made, whatever became of the form by then: the frame connects it to the
+     * thing it was made for.
+     */
+    onMade: (id: string) => void
   }>
+  /**
+   * The kinds from whose page one made is connected to the thing of the page, where its form does
+   * not say so itself.
+   */
+  joins?: readonly ObjectType[]
   /**
    * Opens a place to make one without leaving the page, given the page it is made from; false
    * when it has none for that page, and `to` is followed.

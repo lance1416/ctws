@@ -30,7 +30,7 @@ export function ActionMenu({
 }: {
   /** The button's name: "More for Priya Nair". */
   label: string
-  /** Over a phone's rows: what they are about, with its mark. */
+  /** Over a phone's rows: what they are about, whole, with its mark. */
   about: { mark?: ReactNode; title: string; says?: string | null }
   groups: readonly (readonly Action[])[]
   className?: string
@@ -57,8 +57,12 @@ export function ActionMenu({
             <div className="flex items-center gap-3 border-b border-line px-4 pt-1 pb-3">
               {about.mark}
               <span className="flex min-w-0 flex-col">
-                <span className="line-clamp-2 text-prose font-medium text-ink">{about.title}</span>
-                {about.says && <span className="truncate text-ui text-muted">{about.says}</span>}
+                <span className="text-prose font-medium wrap-anywhere text-ink">{about.title}</span>
+                {about.says && (
+                  <span className="text-ui wrap-anywhere whitespace-pre-line text-muted">
+                    {about.says}
+                  </span>
+                )}
               </span>
             </div>
             {shown.map((group, i) => (

@@ -195,9 +195,12 @@ export function LogMessage({
   what,
   onClose,
   onDone,
+  onMade,
 }: {
   what: LogWhat
   onClose: () => void
+  /** As one is made, though the form is gone by then. */
+  onMade?: (id: string) => void
   onDone: (saved: CommunicationResponse) => void
 }) {
   const ids = useId()
@@ -244,7 +247,11 @@ export function LogMessage({
     set,
     spec,
     name: what.kind === 'edit' ? (what.message.subject ?? 'the message') : 'the new message',
-    back: { draw: (close) => <LogMessage what={what} onClose={close} onDone={close} /> },
+    back: {
+      draw: (close) => (
+        <LogMessage what={what} onClose={close} onDone={close} {...(onMade ? { onMade } : {})} />
+      ),
+    },
     ...(what.kind === 'edit' && {
       read: async () => {
         const message = await orGone(readMessage(what.message.id))
@@ -263,7 +270,7 @@ export function LogMessage({
       const at = values.when === opened.when ? null : occurredAt(values.when)
       const body = { ...toFields(values), ...(at ? { occurredAt: at } : {}) }
       const into = values.thread ? { threadId: values.thread.id } : {}
-      return make(
+      const logged = await make(
         'message',
         (made) => {
           const id = idFrom(communicationId, made)
@@ -277,6 +284,8 @@ export function LogMessage({
           return patchMessage(there.id, { ...rest, ...waits, ...into })
         },
       )
+      onMade?.(logged.id)
+      return logged
     },
     meta: {
       changes: ['communication', 'person', 'organisation', 'project'],

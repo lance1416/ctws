@@ -47,9 +47,12 @@ describe('why a thing is connected', () => {
     ])
   })
 
-  it('is "Linked" only when nothing else says why', () => {
-    expect(lines('project', linked(null))).toEqual(['Linked'])
-    expect(lines('project', linked(null), via('task', 'Apply'))).toEqual(['Through its task'])
+  it('is "Connected" only when nothing else says why', () => {
+    expect(lines('project', linked(null))).toEqual(['Connected'])
+    expect(lines('project', linked(null), via('task', 'Apply'))).toEqual(['Has the task “Apply”'])
+    expect(lines('project', via('task', 'Apply'), via('task', 'Call')).join()).toBe(
+      'Has 2 tasks connected here',
+    )
   })
 
   it('names the people between, by where they stood', () => {
@@ -59,9 +62,9 @@ describe('why a thing is connected', () => {
     expect(
       lines(
         'communication',
-        via('person', 'Chloe Byrne', { partyRole: 'from', past: true }),
         via('person', 'Priya Nair', { partyRole: 'cc' }),
+        via('person', 'Chloe Byrne', { partyRole: 'from', past: true }),
       ),
-    ).toEqual(['From Chloe Byrne, who worked there then', 'Cc Priya Nair'])
+    ).toEqual(['From Chloe Byrne, who worked there then, Cc Priya Nair'])
   })
 })

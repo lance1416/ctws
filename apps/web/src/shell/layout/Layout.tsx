@@ -14,6 +14,7 @@ import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
 import { FailedForms } from '../../platform/forms/FailedForms'
 import { ConnectHere, ConnectProvider, useConnect } from '../connections/ConnectProvider'
+import { useJoin } from '../connections/useJoin'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { WhyGreyed } from '../../platform/ui/WhyGreyed'
 import { lazyPage } from '../../platform/ui/lazyPage'
@@ -172,6 +173,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const linkFrom = useLinkSubject()
   const remind = useRemind()
   const connect = useConnect()
+  const join = useJoin()
   // What a New makes on a project page belongs to the project.
   const onProject = useMatch('/projects/:id')
   const projectId = onProject?.params.id ? idFrom(projectIdSchema, onProject.params.id) : null
@@ -238,6 +240,12 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                         opens={creating.opens}
                         day={creating.day ?? null}
                         name={creating.name ?? null}
+                        onMade={(id) => {
+                          const { creator, connects } = creating
+                          const about = creating.about ?? subject
+                          if (about && (connects || creator.joins?.includes(about.type)))
+                            join(about, { type: creator.kind, id })
+                        }}
                         onClose={() => setCreating(null)}
                       />
                     )}

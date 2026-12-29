@@ -21,14 +21,16 @@ import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
 import { quickProject } from '../projects/quickProject'
 import { KindBadge } from '../search/SearchDialog'
-import { KIND_WORDS } from '../search/view'
-import { connect, connectionKeys, endOf, pairQuery, sayWhy } from './api'
+import { connect, JOINED, endOf, pairQuery, sayWhy } from './api'
 import type { Chosen } from './ConnectWindow'
 import { useTakeBack } from './useDisconnect'
 import { whyLines } from './why'
+import { wordOf } from './words'
 
 /** The contract's most for a line of why. */
 const MOST = 1000
+/** And for what someone is where they work. */
+const MOST_ROLE = 200
 
 type How = 'field' | 'link'
 
@@ -46,28 +48,31 @@ export function SayHow({
 }) {
   const there =
     chosen.id === null ? null : { type: chosen.type, id: chosen.id, title: chosen.title }
+  // Read once: read again while a reason is written, it would take the box away.
+  const [known, setKnown] = useState<ConnectionPairResponse | null>(null)
   const pair = useQuery({
     ...pairQuery(endOf(of), there ?? endOf(of)),
-    enabled: there !== null,
+    enabled: there !== null && known === null,
     // As it stands now, not as it stood when this window was last open.
     staleTime: 0,
   })
+  if (known === null && pair.data && !pair.isFetching && !pair.isError) setKnown(pair.data)
   const card = <ChosenCard chosen={chosen} onChange={onChange} />
-  if (there && pair.isError)
+  if (there && !known && pair.isError)
     return (
       <div className="pb-4">
         {card}
         <BlockFailed phrase="how they are connected" onRetry={() => void pair.refetch()} />
       </div>
     )
-  if (there && (!pair.data || pair.isFetching))
+  if (there && !known)
     return (
       <div className="pb-4">
         {card}
         <SkeletonRows rows={2} />
       </div>
     )
-  return <HowForm of={of} chosen={chosen} pair={pair.data ?? null} card={card} onClose={onClose} />
+  return <HowForm of={of} chosen={chosen} pair={known} card={card} onClose={onClose} />
 }
 
 function HowForm({
@@ -94,17 +99,40 @@ function HowForm({
   const linked = pair?.reasons.find((r) => r.how === 'linked') ?? null
   // Said already by a field or a link; a mention or a third thing is no connection of its own.
   const isThere = pair?.reasons.some((r) => r.how === 'field' || r.how === 'linked') ?? false
-  const field = pair?.field ?? null
+  // One made here has no job yet, so there is nothing to ask.
+  const field =
+    pair?.field ??
+    (chosen.id === null && isJob(of.type, chosen.type)
+      ? ({ field: 'works-at', state: 'free', holds: null } as const)
+      : null)
   // What it holds is moved only when asked to.
   const [how, setHow] = useState<How>(field?.state === 'free' ? 'field' : 'link')
   const [name, setName] = useState(chosen.title)
   // Kept for the tab: a session that ends under the window does not lose them.
-  const draft = `connect:${of.id}:${chosen.id ?? chosen.type}`
+  const draft = `connect:${of.id}:${chosen.id ?? `${chosen.type}:${chosen.title}`}`
   const [why, setWhy] = useState(() => keptDraft<string>(draft) ?? linked?.note ?? '')
   const typeWhy = (next: string) => {
     setWhy(next)
     keepDraft(draft, next === (linked?.note ?? '') ? null : next)
   }
+  // Where they start to work there, the line is what they are there, and is kept with the job.
+  const isRole = !isThere && field?.field === 'works-at' && how === 'field'
+  const [role, setRole] = useState(() => keptDraft<string>(`${draft}:role`) ?? '')
+  const typeRole = (next: string) => {
+    setRole(next)
+    keepDraft(`${draft}:role`, next === '' ? null : next)
+  }
+  const letGo = () => {
+    forgetDraft(draft)
+    forgetDraft(`${draft}:role`)
+  }
+  const isHere = useRef(false)
+  useEffect(() => {
+    isHere.current = true
+    return () => {
+      isHere.current = false
+    }
+  }, [])
   const isNew = chosen.id === null
   const first = useRef<HTMLInputElement>(null)
   useEffect(() => first.current?.focus(), [])
@@ -135,21 +163,30 @@ function HowForm({
       const { undo } = await connect({
         from: endOf(of),
         to: endOf(to),
-        ...(note ? { why: note } : {}),
-        // One made here takes its field where the two kinds have one: it is free.
+        ...(isRole ? { jobTitle: role.trim() || null } : note ? { why: note } : {}),
         ...(field && !isThere
           ? { as: how, ...(isTaken && how === 'field' ? { move: true } : {}) }
           : {}),
       })
       return { title: to.title, undo: undo.length > 0 ? () => takeBack(undo) : null }
     },
-    meta: { changes: OBJECT_TYPES, awaits: [connectionKeys.all], ownsError: true },
+    meta: { changes: OBJECT_TYPES, awaits: JOINED, ownsError: true },
     onSuccess: ({ title, undo }) => {
-      forgetDraft(draft)
+      letGo()
       onClose()
       const said = isThere ? `Reason saved for ${title}` : `Connected to ${title}`
       if (undo) say.offer({ said, undo })
       else say.note(isThere ? `Already connected to ${title}` : said)
+    },
+    // The window says it, while it is there.
+    onError: (error) => {
+      if (isHere.current) return
+      const what = isNew ? name.trim() : chosen.title
+      say.failed(
+        () => write.mutate(),
+        refusalText(error),
+        isThere ? `Couldn’t save the reason for ${what}` : `Couldn’t connect ${what}`,
+      )
     },
   })
   const isTaken = field?.state === 'taken'
@@ -225,17 +262,17 @@ function HowForm({
         )}
         <div className="flex flex-col gap-1.5 px-5 max-lg:px-4">
           <label htmlFor={`${ids}-why`} className="text-ui font-medium text-ink">
-            Why <span className="font-normal text-muted">(optional)</span>
+            {isRole ? 'Role' : 'Why'} <span className="font-normal text-muted">(optional)</span>
           </label>
           <input
             id={`${ids}-why`}
             ref={isNew ? undefined : first}
-            value={why}
-            maxLength={MOST}
+            value={isRole ? role : why}
+            maxLength={isRole ? MOST_ROLE : MOST}
             {...bind}
-            onChange={(e) => typeWhy(e.target.value)}
+            onChange={(e) => (isRole ? typeRole : typeWhy)(e.target.value)}
             aria-describedby={`${ids}-hint`}
-            placeholder="For example: client"
+            placeholder={isRole ? 'For example: recruiter' : 'For example: client'}
             className={FIELD}
           />
           <p id={`${ids}-hint`} className="text-meta text-muted">
@@ -256,7 +293,7 @@ function HowForm({
         <button
           type="button"
           onClick={() => {
-            forgetDraft(draft)
+            letGo()
             onClose()
           }}
           className={BUTTON.secondary}
@@ -276,9 +313,6 @@ function HowForm({
     </form>
   )
 }
-
-const wordOf = (type: ObjectType) =>
-  type === 'communication' ? 'message' : KIND_WORDS[type].one.toLocaleLowerCase()
 
 function ChosenCard({ chosen, onChange }: { chosen: Chosen; onChange: () => void }) {
   const isNew = chosen.id === null
@@ -343,6 +377,10 @@ function takenWords(field: ConnectionField, holds: string, type: ObjectType): st
   if (field === 'recommended') return `${holds} recommended it. A reading has one person for that.`
   return `It is with ${holds} now. It can be with one at a time.`
 }
+
+/** Whether the two can be connected by a job. */
+const isJob = (a: ObjectType, b: ObjectType) =>
+  (a === 'person' && b === 'organisation') || (a === 'organisation' && b === 'person')
 
 /** The special connection two kinds can have, in a sentence of its own. */
 function fieldChoice(field: ConnectionField, of: Side, chosen: Side): string {

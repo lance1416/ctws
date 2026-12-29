@@ -47,7 +47,7 @@ export const meetingModule: WorkspaceModule = {
     { path: ':id', element: <Meeting />, handle: THING },
     { path: ':id/edit', element: <MeetingEdit />, handle: PAGE },
   ],
-  creates: [{ kind: 'meeting', key: 'm', label: 'Meeting', Dialog: NewMeeting }],
+  creates: [{ kind: 'meeting', key: 'm', label: 'Meeting', Dialog: NewMeeting, joins: ['organisation'] }],
   chords: [
     {
       id: 'meetings',
