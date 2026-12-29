@@ -247,6 +247,7 @@ for (const width of [1440, 1100, 390]) {
       .or(page.getByRole('dialog', { name: 'Delete Monzo' }))
       .getByRole('button', { name: 'Delete Monzo' })
       .click()
+    await expect(page).not.toHaveURL(/inspect=/)
     await expect(panel).toHaveCount(0)
     expect(await onOrganisation(page, id)).toBeUndefined()
   })

@@ -47,6 +47,8 @@ test('a book can be linked to the person who recommended it, with a line of why'
   expect((await made).request().postDataJSON()).toEqual({
     from: { type: 'person', id: person.id },
     to: { type: 'reading', id: book.id },
+    // Reading has a field for it on a person: who recommended it.
+    as: 'field',
     why: 'she recommended it',
   })
 

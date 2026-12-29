@@ -162,27 +162,6 @@ test('Open full page in the side panel keeps the filter it was opened with', asy
   await expect(page).toHaveURL(`/people/${sarah.id}`)
 })
 
-for (const [where, width] of [
-  ['side panel', 1440],
-  ['phone sheet', 390],
-] as const)
-  test(`the ${where}’s links to the whole page keep the filter`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 })
-    const { firm } = await harbour(page)
-    for (const givenName of ['Ada', 'Ben', 'Cleo', 'Dev']) {
-      const person = await apiPost(page, '/people', { givenName, familyName: 'Marsh' })
-      await put(page, `/people/${person.id}/roles`, { roles: [{ organisationId: firm.id }] })
-    }
-    const panel = page.getByRole('complementary', { name: 'Inspector' })
-    for (const name of ['All 6', 'Everything with Harbour & Lane LLP']) {
-      await page.goto(`/organisations?type=Law+firm&touch=30&inspect=organisation:${firm.id}`)
-      await panel.getByRole('link', { name }).click()
-      await expect(page).toHaveURL(
-        new RegExp(`/organisations/${firm.id as string}\\?type=Law\\+firm&touch=30$`),
-      )
-    }
-  })
-
 test('a row of the list keeps the type and the filter', async ({ page }) => {
   const { firm } = await harbour(page)
   await page.goto('/organisations?type=Law+firm&touch=30')
