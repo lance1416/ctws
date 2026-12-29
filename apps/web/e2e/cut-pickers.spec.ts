@@ -64,6 +64,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
     await expect(last(list)).toHaveText('8 more. Type more letters.')
     await last(list).click()
     await expect(editor).toContainText('Call @Nina')
+    // The editor gives a list just opened no key for its first moment.
+    await page.waitForTimeout(200)
     await page.keyboard.press('ArrowUp')
     await expect(list.getByRole('option').last()).toHaveAttribute('aria-selected', 'true')
   })
