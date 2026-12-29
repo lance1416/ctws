@@ -1,33 +1,35 @@
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useCallback, useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { longDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { Waiting } from '../../../platform/ui/Waiting'
-import { inColumns, splitColumns, useColumns } from '../../../platform/ui/columns'
+import { splitColumns, useColumns } from '../../../platform/ui/columns'
 import { CarriedIcon, FlagIcon, InProgressIcon, PLACE_ICON } from '../../../platform/ui/icons'
 import { useTimeZone } from '../../../shell/auth'
 import { useLunarName } from '../../../shell/calendar'
-import { useRegistry, type Registry } from '../../../shell/registry'
-import { dueTodayAt, SaysEmpty } from '../../../shell/rows'
+import { useRegistry } from '../../../shell/registry'
+import { dueTodayAt } from '../../../shell/rows'
 import { readyQuery, todayQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TaskDetail } from '../components/TaskDetail'
 import { useTaskParam } from '../components/tree/useTreeParams'
 import { carriedFrom } from '../logic/todayMarks'
 import { isFinished } from '../logic/status'
+import { openHref } from '../logic/crumb'
 import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLine'
 import { Timeline } from './today/Timeline'
 import { TopLine } from './today/TopLine'
 import { MoveAllMenu, PlanButtons } from './today/planParts'
 import { minutesInto, minutesOf, type TimedItem } from './today/dayLine'
+import { keyOf, NothingIn, Telling, useEmpties, useSideColumns } from './today/emptyBlocks'
 import { useOthersToday, useTodayRows } from './today/useTodayRows'
 import { ALL_ROW, TODAY_LISTS } from '../components/TodayLists'
-import { AllInInspector } from '../../../shell/inspector'
+import { AllInInspector, OpensBeside } from '../../../shell/inspector'
 import { RowAction } from '../components/RowAction'
 import { usePhone } from '../../../platform/ui/phone'
 import { WrapUpButton, WrapUpLine } from './wrapUp/WrapUpEntry'
@@ -74,21 +76,10 @@ function DeskToday() {
   const page = useRef<HTMLDivElement>(null)
   const columns = useColumns(page)
   const { main: taskColumns, side } = splitColumns(columns)
-  // Which blocks have said they have nothing. They stay mounted, out of the columns, so they come
-  // back by themselves.
-  const [empties, setEmpties] = useState<ReadonlySet<string>>(new Set())
-  const says = useCallback((key: string, empty: boolean) => {
-    setEmpties((was) => {
-      if (was.has(key) === empty) return was
-      const now = new Set(was)
-      if (empty) now.add(key)
-      else now.delete(key)
-      return now
-    })
-  }, [])
-  const filled = registry.todayBlocks.filter((b) => !empties.has(keyOf(b)))
+  // Which blocks have said they have nothing. They stay where they are, so they come back by
+  // themselves.
+  const { empties, says } = useEmpties()
   const nothingIn = registry.todayBlocks.filter((b) => empties.has(keyOf(b)))
-  const sideColumns = inColumns(filled, side)
   // How tall each block on the side is, and whether it is there, is its data's to say: the side
   // waits whole the first time, as the tasks do. Watched only: each block reads its own. Once
   // drawn it stays: a new day is read by the blocks in place.
@@ -98,6 +89,7 @@ function DeskToday() {
   })
   const [sideIn, setSideIn] = useState(allIn)
   if (allIn && !sideIn) setSideIn(true)
+  const sideColumns = useSideColumns(registry.todayBlocks, empties, side, sideIn)
 
   // The timed things: meetings from their module, and deadlines today at a time.
   const nowClock = clockTime(now, timeZone)
@@ -144,6 +136,7 @@ function DeskToday() {
         {lunar && (
           <span
             data-lunar-day
+            lang="zh-Hans"
             className="inline-flex h-5.5 items-center rounded-control bg-hover px-2 text-meta text-muted"
           >
             {lunar}
@@ -240,29 +233,16 @@ function DeskToday() {
           </div>
         )}
         {/* Drawn hidden till then, so each block reads what it shows. */}
-        {sideColumns.map((blocks) => (
-          <div
-            key={`${blocks[0]!.moduleId}:${blocks[0]!.id}`}
-            data-today-side
-            hidden={!sideIn}
-            className="flex min-w-0 flex-col gap-3"
-          >
+        {sideColumns.map((blocks, i) => (
+          <div key={i} data-today-side hidden={!sideIn} className="flex min-w-0 flex-col gap-3">
             {blocks.map((b) => (
-              <SideBlock key={keyOf(b)} block={b} day={day} says={says} />
+              <Telling key={keyOf(b)} of={keyOf(b)} says={says}>
+                <b.Block today={day} />
+              </Telling>
             ))}
-            {blocks.at(-1) === filled.at(-1) && <NothingToday blocks={nothingIn} />}
+            {i === sideColumns.length - 1 && <NothingIn blocks={nothingIn} />}
           </div>
         ))}
-        {sideIn && filled.length === 0 && (
-          <div className="min-w-0 lg:col-span-(--side)">
-            <NothingToday blocks={nothingIn} />
-          </div>
-        )}
-        <div hidden>
-          {nothingIn.map((b) => (
-            <SideBlock key={keyOf(b)} block={b} day={day} says={says} />
-          ))}
-        </div>
       </div>
 
       {openTask && (
@@ -271,45 +251,6 @@ function DeskToday() {
         <TaskDetail key={openTask.id} task={openTask} onClose={pane.close} />
       )}
     </div>
-  )
-}
-
-type Beside = Registry['todayBlocks'][number]
-const keyOf = (b: Beside) => `${b.moduleId}:${b.id}`
-
-/** One block on the right, told apart when it says it has nothing. */
-function SideBlock({
-  block: b,
-  day,
-  says,
-}: {
-  block: Beside
-  day: string
-  says: (key: string, empty: boolean) => void
-}) {
-  const key = keyOf(b)
-  const say = useCallback((empty: boolean) => says(key, empty), [says, key])
-  return (
-    <SaysEmpty value={say}>
-      <b.Block today={day} />
-    </SaysEmpty>
-  )
-}
-
-const OR = new Intl.ListFormat('en-GB', { type: 'disjunction' })
-
-/** The blocks with nothing, by name, in one line under the ones with something. */
-function NothingToday({ blocks }: { blocks: readonly Beside[] }) {
-  if (blocks.length === 0) return null
-  return (
-    // A block's last row done, the focus comes here from it (`focusAfter`).
-    <p
-      data-nothing-today
-      tabIndex={-1}
-      className="px-3.5 py-2 text-ui text-muted focus:outline-none"
-    >
-      Nothing today in {OR.format(blocks.map((b) => b.title))}.
-    </p>
   )
 }
 
@@ -361,7 +302,16 @@ function PlannedBlock({
               {/* Its status, as every task row starts. */}
               <StatusMark status={t.status} size={16} />
               <TitleOver
-                title={<span className="max-w-full truncate text-ui text-ink">{t.title}</span>}
+                title={
+                  // In the inspector: the page's own pane is for the tasks on Today's lists.
+                  <OpensBeside
+                    thing={{ type: 'task', id: t.id }}
+                    to={openHref(t.projectId, t.id)}
+                    className="max-w-full truncate text-ui text-ink hover:underline max-lg:tap"
+                  >
+                    {t.title}
+                  </OpensBeside>
+                }
                 under={<TaskPath task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }} />}
               />
               <span className="max-lg:hidden" />

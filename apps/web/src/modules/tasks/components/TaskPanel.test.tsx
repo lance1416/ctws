@@ -34,6 +34,8 @@ const project = (id: string, name: string, archivedAt: string | null): ProjectRe
   columns: {},
   stages: [],
   latestLine: null,
+  purpose: null,
+  endDate: null,
 })
 
 const task: TaskResponse = {

@@ -243,3 +243,22 @@ test.describe('on a phone', () => {
     expect((await serverTask(page, pid, 'Measure the window')).scheduledOn).toBe(dayOffset(0))
   })
 })
+
+test('a task offered for a day with no plan opens beside the page, and Plan stays', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'House')
+  await makeTask(page, pid, 'Measure the door')
+  await page.reload()
+  const row = block(page, 'Planned for today').locator('[data-plan-row]')
+  const name = row.getByRole('link', { name: 'Measure the door' })
+  await name.click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText(
+    'Measure the door',
+  )
+  await expect(page).toHaveURL(/\/today/)
+  await page.keyboard.press('Escape')
+  await expect(name).toBeFocused()
+  await expect(row.getByRole('button', { name: /^Plan “Measure the door”/ })).toBeVisible()
+})

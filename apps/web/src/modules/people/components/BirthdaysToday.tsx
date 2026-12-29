@@ -59,6 +59,7 @@ export function BirthdaysToday() {
 export function BirthdaysPhone() {
   const view = useQuery(birthdaysQuery())
   const rows = view.data?.card ?? []
+  useSaysEmpty(view.isSuccess && rows.length === 0)
   if (rows.length === 0) return null
   return (
     <PhoneSection

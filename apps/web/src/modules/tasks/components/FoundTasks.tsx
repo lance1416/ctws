@@ -90,6 +90,7 @@ function DeskRows({
     addSibling: nothing,
     move: nothing,
     toggle: nothing,
+    select: nothing,
     focusRow: (row) => {
       if (row) handles.get(row.id)?.focus()
     },

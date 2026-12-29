@@ -13,10 +13,33 @@ export function focusAfter(row: HTMLElement | null, on = 'a[href], button'): () 
     const to =
       (left[at] ?? left.at(-1))?.querySelector<HTMLElement>(on) ??
       (head?.isConnected ? head : null) ??
-      document.querySelector<HTMLElement>('main [data-nothing-today]') ??
+      nothingLine() ??
       document.querySelector<HTMLElement>('main h1')
     to?.focus()
+    if (head && to === head) whenGone(head)
   }
+}
+
+const nothingLine = () => document.querySelector<HTMLElement>('main [data-nothing-today]')
+
+/**
+ * A block emptied by its last row may leave a moment after the row does, and its head, with the
+ * focus, too: the focus goes on to Today's line, unless something else is pressed or focused first.
+ */
+function whenGone(head: HTMLElement): void {
+  const main = head.closest('main')
+  if (!main) return
+  const over = new AbortController()
+  const seen = new MutationObserver(() => {
+    const line = nothingLine()
+    if (head.isConnected || !line) return
+    over.abort()
+    line.focus()
+  })
+  over.signal.addEventListener('abort', () => seen.disconnect())
+  for (const type of ['focusin', 'pointerdown', 'keydown'])
+    document.addEventListener(type, () => over.abort(), { signal: over.signal, capture: true })
+  seen.observe(main, { childList: true, subtree: true })
 }
 
 /**

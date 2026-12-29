@@ -138,6 +138,7 @@ const ALL_ROW =
 export function FollowUpsPhone({ today }: { today: string }) {
   const followUps = useQuery(followUpsQuery())
   const rows = followUps.data ?? []
+  useSaysEmpty(followUps.isSuccess && rows.length === 0)
   if (rows.length === 0) return null
   return (
     <PhoneSection

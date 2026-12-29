@@ -17,6 +17,7 @@ import { useForgetWhenGone, useRecordRecent } from '../search/recent'
 import { useEveryProject } from './api'
 import { digitHandlers, PROJECT_KEYS } from './keys'
 import { PROJECT_MAIN, ProjectHead } from './ProjectHead'
+import { MentionedWithoutAt } from '../unlinked'
 import { ProjectLinked } from './ProjectLinked'
 import { PhoneProject } from './PhoneProject'
 import { usePhone } from '../../platform/ui/phone'
@@ -157,6 +158,11 @@ function OpenProject({ id }: { id: ProjectId }) {
         )}
         {!wide && <ProjectLinked projectId={id} columns={side} beside={mainColumns < columns} />}
       </div>
+      {!wide && (
+        <div className="mt-3 empty:hidden">
+          <MentionedWithoutAt of={{ type: 'project', id }} />
+        </div>
+      )}
     </div>
   )
 }

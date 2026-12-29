@@ -40,9 +40,9 @@ test('a new account sees its day with nothing planned, not an error', async ({ p
   await expect(block(page, 'Overdue')).toHaveCount(0)
   // On the right, one line has the names of all that have nothing.
   await expect(page.locator('[data-nothing-today]')).toHaveText(
-    'Nothing today in Follow up, Reminders, Get in touch, Ready to start, This week or Birthdays.',
+    'Nothing in Follow up, Reminders, Get in touch, Ready to start, This week or Birthdays.',
   )
-  await expect(page.locator('[data-today-side]')).toHaveCount(0)
+  await expect(page.locator('[data-today-side] section')).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
@@ -87,7 +87,7 @@ test('each task is in one block, and the blocks stand in the board’s order', a
     'This week',
   ])
   await expect(page.locator('[data-nothing-today]')).toHaveText(
-    'Nothing today in Follow up, Reminders, Get in touch, Ready to start or Birthdays.',
+    'Nothing in Follow up, Reminders, Get in touch, Ready to start or Birthdays.',
   )
   for (const [title, name] of [
     ['甲在做', 'In progress'],
@@ -161,11 +161,11 @@ test('an overdue row becomes a plan with one press: Today, Tomorrow, Mon or a da
   const later = addDaysYmd(dayOffset(0), 9)
   await overdue.getByRole('button', { name: 'Plan “另选一天” for another day' }).click()
   for (let i = 0; i < 2; i++) {
-    const cell = page.getByRole('button', { name: later, exact: true })
+    const cell = page.locator(`[data-cell="${later}"]`)
     if (await cell.isVisible()) break
     await page.getByRole('button', { name: 'Next month' }).click()
   }
-  await page.getByRole('button', { name: later, exact: true }).click()
+  await page.locator(`[data-cell="${later}"]`).click()
   await expect(overdue).toHaveCount(0)
   expect((await serverTask(page, pid, '另选一天')).scheduledOn).toBe(later)
 })
@@ -401,7 +401,8 @@ test('Ready to start offers what waits for nothing and is not on Today already',
   await expect(ready).not.toContainText('已经计划的')
   await ready.getByRole('button', { name: 'Start “可以开始的”' }).click()
   await expect(rowOf(block(page, 'In progress'), '可以开始的')).toBeVisible()
-  await expect(ready).not.toContainText('可以开始的')
+  // The last one gone, so is the block.
+  await expect(ready).toHaveCount(0)
 })
 
 test('a task finished and reopened is offered in Ready to start again, To do', async ({ page }) => {
@@ -600,4 +601,18 @@ test('a task opened on Today takes no width from it, the full list open or not',
   await open()
   await expect(details).toBeVisible()
   expect(await spare()).toBe(edge)
+})
+
+test('on a phone what has nothing is named at the end, in one line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  const nothing = page.locator('[data-nothing-today]')
+  await expect(nothing).toHaveText('Nothing in Follow up, Reminders, Get in touch or Birthdays.')
+  const task = await makeTask(page, await makeProject(page, 'Flat'), 'Call the agent')
+  await page.request.put(`/api/v1/reminders/task/${task}`, {
+    headers: WEB,
+    data: { onDay: dayInZone(await accountZone(page)) },
+  })
+  await page.reload()
+  await expect(nothing).toHaveText('Nothing in Follow up, Get in touch or Birthdays.')
 })

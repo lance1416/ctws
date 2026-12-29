@@ -133,6 +133,8 @@ describe('call', () => {
       columns: {},
       stages: [],
       latestLine: null,
+      purpose: null,
+      endDate: null,
     }
     const page = { limit: 200, nextCursor: null }
     const newer = { projects: [{ ...project, pinned: true }], page: { ...page, total: 1 }, more: 1 }

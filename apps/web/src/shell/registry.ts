@@ -40,6 +40,7 @@ import { useReminderEntries } from './reminders/entries'
 import { remindersList, RemindersPhone, RemindersToday } from './reminders/RemindersToday'
 import { weekCountKeys } from './review/api'
 import { timelineKeys } from './timeline/Timeline'
+import { unlinkedKeys } from './unlinked/api'
 import { projectKeys } from './projects/api'
 import { ProjectNarrow } from './projects/ProjectNarrow'
 import {
@@ -270,6 +271,8 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
     { queryKey: reminderKeys.all, of: OBJECT_TYPES },
     // A timeline holds a thing's changes and whatever is said about it: any write may add a line.
     { queryKey: timelineKeys.all, of: OBJECT_TYPES },
+    // Any text may name a thing, and any write may be to a text.
+    { queryKey: unlinkedKeys.all, of: OBJECT_TYPES },
     // The review's counts are of every module's things.
     { queryKey: weekCountKeys.all, of: OBJECT_TYPES },
     {

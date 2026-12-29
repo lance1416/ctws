@@ -1,18 +1,20 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, useRef, useState, type FocusEvent, type MouseEvent } from 'react'
 import { NavLink } from 'react-router-dom'
 import { KEY } from '../../platform/ui/buttonStyles'
 import { BarCollapseIcon, BarExpandIcon } from '../../platform/ui/icons'
 import { PAGES_BEFORE_THE_LINE, PLACES } from './places'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { LAYER } from '../../platform/ui/layers'
+import { useEscHides } from '../../platform/ui/useEscHides'
 
 /**
  * What a cell says beside it while the bar shows icons only: the keyboard on it at once; the
  * pointer once it has rested `REST` ms, then at once on each cell it moves to until it leaves the
  * bar, so sweeping across does not flash a tip at each. The browser's own `title` takes a second
- * to come and sometimes never does.
+ * to come and sometimes never does. It stays while the pointer is on it, over the gap between too,
+ * and Esc puts it away, as it lies over the page.
  */
-const TIP = `pointer-events-none absolute top-1/2 left-full ml-2.5 hidden -translate-y-1/2 items-center gap-2 rounded-control bg-float px-2 py-1 text-ui whitespace-nowrap text-ink shadow-float group-focus-visible:flex data-shown:flex ${LAYER.menu}`
+const TIP = `absolute before:absolute before:inset-y-0 before:-left-2.5 before:w-2.5 top-1/2 left-full ml-2.5 hidden -translate-y-1/2 items-center gap-2 rounded-control bg-float px-2 py-1 text-ui whitespace-nowrap text-ink shadow-float data-shown:flex ${LAYER.menu}`
 const REST = 300
 
 /** Which cell's tip the pointer has brought up, and the handlers each cell and the bar take. */
@@ -21,8 +23,19 @@ function usePointerTip() {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // A tip has shown since the pointer came onto the bar: the next cell's comes at once.
   const warm = useRef(false)
+  const hide = () => {
+    clearTimeout(timer.current)
+    setShown(null)
+  }
+  useEscHides(shown !== null, hide)
   return {
     shown,
+    // A press on the tip is on what is under it: it goes, and nothing opens.
+    onClick: (e: MouseEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      hide()
+    },
     cell: (id: string) => ({
       onPointerEnter: () => {
         clearTimeout(timer.current)
@@ -33,10 +46,11 @@ function usePointerTip() {
             setShown(id)
           }, REST)
       },
-      onPointerLeave: () => {
-        clearTimeout(timer.current)
-        setShown(null)
+      onPointerLeave: hide,
+      onFocus: (e: FocusEvent) => {
+        if (e.currentTarget.matches(':focus-visible')) setShown(id)
       },
+      onBlur: hide,
     }),
     bar: {
       onPointerLeave: () => {
@@ -93,6 +107,7 @@ export function IconBar({
               <span
                 aria-hidden="true"
                 data-icon-tip
+                onClick={tip.onClick}
                 data-shown={tip.shown === p.id || undefined}
                 className={TIP}
               >
@@ -107,7 +122,7 @@ export function IconBar({
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        aria-label={expanded ? 'Show icons only' : 'Show names'}
+        aria-label={expanded ? undefined : 'Show names'}
         aria-expanded={expanded}
         {...tip.cell('expand')}
         className="group relative mx-2 flex h-9 items-center gap-2.5 rounded-control px-2 text-ui text-muted hover:bg-hover hover:text-ink"
@@ -118,6 +133,7 @@ export function IconBar({
           <span
             aria-hidden="true"
             data-icon-tip
+            onClick={tip.onClick}
             data-shown={tip.shown === 'expand' || undefined}
             className={TIP}
           >

@@ -88,7 +88,7 @@ export function Timeline({
                   {many ? (
                     <Cluster items={node.items} nowMinutes={nowMinutes} />
                   ) : (
-                    <Opens to={first.to} className="flex min-w-0 flex-col">
+                    <Opens to={first.to} className="flex min-w-6 flex-col">
                       <span className="truncate text-meta font-medium group-hover/opens:underline">
                         {first.title}
                       </span>
@@ -126,7 +126,7 @@ export function Timeline({
                   // Before its mark, they may lie over a longer meeting's.
                   <Opens
                     to={first.to}
-                    className={`flex min-w-0 flex-col ${node.before === null ? '' : 'rounded-control bg-hover px-1'}`}
+                    className={`flex min-w-6 flex-col ${node.before === null ? '' : 'rounded-control bg-hover px-1'}`}
                   >
                     <span className="truncate text-meta font-medium text-meeting-t group-hover/opens:underline">
                       {first.title}

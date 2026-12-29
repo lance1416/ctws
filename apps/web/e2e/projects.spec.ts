@@ -157,6 +157,10 @@ test('a project is archived from its own page, and brought back the same way', a
   await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
   expect((await archiving).ok()).toBe(true)
   await expect(page.locator('[data-project-archived]')).toHaveText('Archived')
+  // Open, it is in the list still, under Archived.
+  const shelf = rail.getByRole('button', { name: /^Archived/ })
+  await expect(shelf).toHaveAttribute('aria-expanded', 'true')
+  await shelf.click()
   await expect(rail.getByRole('link', { name: '旧项目' })).toHaveCount(0)
   // Still its page, with its tasks.
   await expect(page.getByText('留下的')).toBeVisible()

@@ -40,6 +40,10 @@ export const updateProjectBody = patchOf({
   name: nameText,
   color: projectColor,
   initials,
+  /** What it is for; null takes it away. */
+  purpose: z.string().trim().min(1).max(500).nullable(),
+  /** The day it should end by; null takes it away. */
+  endDate: calendarDate.nullable(),
   archived: z.boolean(),
 })
 
@@ -91,6 +95,8 @@ export const projectResponse = z.object({
   name: z.string(),
   color: projectColor,
   initials: z.string(),
+  purpose: z.string().nullable(),
+  endDate: calendarDate.nullable(),
   isInbox: z.boolean(),
   rank: z.string(),
   archivedAt: instant.nullable(),

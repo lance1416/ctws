@@ -112,7 +112,7 @@ test('[ hides the sidebar, and the choice survives a reload', async ({ page }) =
   await registerFreshUser(page, '/projects')
   const sidebar = page.getByRole('complementary', { name: 'Projects' })
   await expect(sidebar).toBeVisible()
-  await page.getByRole('heading', { name: 'Projects', level: 1 }).click()
+  await page.getByRole('heading', { name: 'No projects yet' }).click()
   await page.keyboard.press('[')
   await expect(sidebar).toHaveCount(0)
   await page.reload()
@@ -131,7 +131,7 @@ test('the icon bar expands to names and keys, and stays expanded after a reload'
   await expect(bar.getByText('Organisations', { exact: true })).toBeVisible()
   await page.reload()
   await expect(bar.getByText('Organisations', { exact: true })).toBeVisible()
-  await bar.getByRole('button', { name: 'Show icons only' }).click()
+  await bar.getByRole('button', { name: 'Collapse' }).click()
   await expect(bar.getByText('Organisations', { exact: true })).toHaveCount(0)
 })
 

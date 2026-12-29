@@ -30,7 +30,6 @@ export function DayMenu({
   time,
   today,
   inRow = false,
-  framed = false,
   startOpen = false,
   onChange,
   means,
@@ -52,8 +51,6 @@ export function DayMenu({
    * rows are one tab stop each, Tab passes it by.
    */
   inRow?: boolean
-  /** Drawn as a button, beside others. */
-  framed?: boolean
   /** Asked for from elsewhere (a row's "…"): open as it comes. */
   startOpen?: boolean
   onChange: (next: DayAndTime | null) => void
@@ -111,7 +108,7 @@ export function DayMenu({
   return (
     <div
       ref={box}
-      className={`relative min-w-0 ${chip || framed ? '' : '-mx-1.5'}`}
+      className={`relative min-w-0 ${chip ? '' : '-mx-1.5'}`}
       data-calendar-open={open || undefined}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
@@ -130,12 +127,12 @@ export function DayMenu({
         onClick={() => setOpen(!open)}
         className={
           chip ??
-          `group/day flex min-h-8 max-w-full items-center gap-2 rounded-control ${framed ? 'border border-line px-2.5' : 'px-1.5'} text-left text-ui text-ink hover:bg-hover max-lg:tap ${open ? 'bg-hover' : ''}`
+          `group/day flex min-h-8 max-w-full items-center gap-2 rounded-control px-1.5 text-left text-ui text-ink hover:bg-hover max-lg:tap ${open ? 'bg-hover' : ''}`
         }
       >
         {!chip && <span className="sr-only">{name}: </span>}
         {children}
-        {!chip && !framed && (
+        {!chip && (
           <ExpandIcon
             size={12}
             aria-hidden="true"

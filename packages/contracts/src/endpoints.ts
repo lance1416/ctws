@@ -1705,7 +1705,9 @@ export const api = {
     get: endpoint({
       method: 'GET',
       path: '/organisations/:id',
-      summary: 'One organisation, with the people who hold or held a role there.',
+      summary:
+        'One organisation, with the people who hold or held a role there. The id of one merged ' +
+        'into another answers with the one that stayed.',
       params: organisationParams,
       ok: 200,
       response: organisationResponse,

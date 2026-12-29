@@ -409,6 +409,15 @@ kbd {
   outline: none;
 }
 
+/* The chosen one of a row of tabs or options: a line of 2 at its foot, in from its sides. A line on
+   the ground, so nothing moves; the grounds alone are too close to tell apart. */
+@utility chosen {
+  background-image: linear-gradient(var(--color-ink), var(--color-ink));
+  background-repeat: no-repeat;
+  background-size: calc(100% - 1rem) 2px;
+  background-position: center bottom;
+}
+
 /* A target that looks smaller than it is pressed: it keeps its size, and an unseen square of at
    least 44 centred on it takes the finger. Used as `max-lg:tap`; `phone-targets.spec.ts` measures
    this square. */

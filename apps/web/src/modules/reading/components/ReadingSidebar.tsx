@@ -7,7 +7,7 @@ import { KIND_ICON, LinkIcon } from '../../../platform/ui/icons'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
 import { readingQuery, readingTotalQuery } from '../api'
-import { READING_STATUS_LABEL, readingLabel } from '../logic/item'
+import { nameBesideSite, READING_STATUS_LABEL, readingLabel } from '../logic/item'
 import { READING_PARTS } from '../logic/listed'
 
 const ROW = ({ isActive }: { isActive: boolean }) =>
@@ -53,7 +53,7 @@ export function ReadingSidebar() {
                       <li key={i.id} data-reading-row={i.id}>
                         <NavLink to={`/reading/${i.id}`} className={ROW}>
                           <Icon size={14} aria-hidden="true" className="shrink-0 text-reading" />
-                          <OneLine className="flex-1">{readingLabel(i)}</OneLine>
+                          <OneLine className="flex-1">{nameBesideSite(i)}</OneLine>
                         </NavLink>
                       </li>
                     )

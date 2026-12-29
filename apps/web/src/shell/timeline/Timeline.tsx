@@ -167,7 +167,7 @@ export function Timeline({
                 aria-controls={shown}
                 tabIndex={filter.id === f.id ? 0 : -1}
                 onClick={() => setFilter(f)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-meta font-medium text-muted max-lg:tap hover:bg-hover hover:text-ink aria-selected:bg-select aria-selected:text-ink"
+                className="inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-meta font-medium text-muted max-lg:tap hover:bg-hover hover:text-ink aria-selected:chosen aria-selected:bg-select aria-selected:text-ink"
               >
                 {f.id !== 'all' && f.id !== 'change' && <FilterIcon kind={f.id} />}
                 {f.label}
@@ -209,7 +209,8 @@ export function Timeline({
                       <li
                         key={`${entry.at}-${i}`}
                         data-timeline-entry={entry.kind}
-                        className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui"
+                        // On a phone the whole of it is one press.
+                        className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui max-lg:min-h-11"
                       >
                         <time
                           dateTime={entry.at}
@@ -312,6 +313,10 @@ const CHANNEL_WORDS: Record<string, string> = {
 
 /** A mention as notes store it, `[@Mira Chen](ctws://person/…)`: its name is what is shown. */
 const MENTION = /\[@((?:\\.|[^\]\\\n])+)\]\(ctws:\/\/[^)\s]*\)/g
+
+/** A stretch of a text as words: a mention by its name, a link by its words. */
+export const plainWords = (text: string) =>
+  linkWords(text.replace(MENTION, (_, name: string) => fromLinkWords(name)))
 
 /** A note's first line as words: no heading or list marks, links by their words. */
 const firstLine = (markdown: string) =>
@@ -470,9 +475,7 @@ function lineOf(
     case 'mention': {
       // Where it was written, by that kind's icon; the name said plainly, not as typed.
       const Icon = KIND_ICON[entry.from.type]
-      const said = linkWords(
-        entry.excerpt.replace(MENTION, (_, name: string) => fromLinkWords(name)),
-      )
+      const said = plainWords(entry.excerpt)
       return {
         mark: <Icon size={14} />,
         kind: entry.from.type,

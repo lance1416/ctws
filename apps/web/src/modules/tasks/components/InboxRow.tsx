@@ -122,9 +122,13 @@ function OwnPresses({ className, children }: { className: string; children: Reac
 type Day = {
   task: TaskResponse
   today: string
-  /** Drawn as a button, on a phone. */
+  /** Drawn as a button. */
   framed?: boolean
 }
+
+/** Drawn as a button, on a phone beside others. */
+const FRAMED =
+  'flex min-h-8 max-w-full items-center rounded-control border border-line px-2.5 text-left text-ui text-ink hover:bg-hover max-lg:tap'
 
 const NONE = <span className="text-meta text-muted">Add a day</span>
 
@@ -136,10 +140,12 @@ function PlanMenu({ task, today, framed = false }: Day) {
       value={task.scheduledOn}
       today={today}
       inRow
-      framed={framed}
+      {...(framed && { chip: FRAMED })}
       onChange={(next) => actions.patch(task.id, { scheduledOn: next?.day ?? null })}
     >
-      {task.scheduledOn ? <PlannedDay day={task.scheduledOn} today={today} /> : NONE}
+      {framed && !task.scheduledOn && <span className="sr-only">Planned, “{task.title}”: </span>}
+      {task.scheduledOn ? <PlannedDay day={task.scheduledOn} today={today} named={framed} /> : NONE}
+      {framed && task.scheduledOn && <span className="sr-only">, “{task.title}”</span>}
     </DayMenu>
   )
 }
@@ -159,18 +165,20 @@ function DueMenu({
       {...dueParts(task.dueAt, timeZone)}
       today={today}
       inRow
-      framed={framed}
+      {...(framed && { chip: FRAMED })}
       startOpen={startOpen}
       onChange={(next) => actions.patch(task.id, { dueAt: dueFrom(next, timeZone) })}
     >
-      {due ? <DueLabel due={due} /> : NONE}
+      {framed && !due && <span className="sr-only">Due, “{task.title}”: </span>}
+      {due ? <DueLabel due={due} named={framed} /> : NONE}
+      {framed && due && <span className="sr-only">, “{task.title}”</span>}
     </DayMenu>
   )
 }
 
 /**
- * A line of the inbox on a phone: its name over what is decided about it. Held, it opens its "…"
- * (`menu`), which has the day it is due by while there is none.
+ * A line of the inbox on a phone: its name over what is decided about it. Its "…" (`menu`), which
+ * holding the line opens too, has the day it is due by while there is none.
  */
 export function InboxPhoneRow({
   task,
@@ -221,21 +229,28 @@ export function InboxPhoneRow({
         </button>
       )}
       <div className="flex min-w-0 flex-1 flex-col pb-2.5">
-        <button
-          type="button"
-          data-handle-id={task.id}
-          onClick={onOpen}
-          className="flex min-h-11 min-w-0 items-center text-left"
-        >
-          <span
-            data-row-title
-            className={`truncate text-row ${done ? 'text-muted' : 'text-ink'} ${
-              task.status === 'cancelled' ? 'line-through' : ''
-            }`}
+        <div className="flex items-center">
+          <button
+            type="button"
+            data-handle-id={task.id}
+            onClick={onOpen}
+            className="flex min-h-11 min-w-0 flex-1 items-center text-left"
           >
-            {task.title}
-          </span>
-        </button>
+            <span
+              data-row-title
+              className={`truncate text-row ${done ? 'text-muted' : 'text-ink'} ${
+                task.status === 'cancelled' ? 'line-through' : ''
+              }`}
+            >
+              {task.title}
+            </span>
+          </button>
+          {menu({
+            open,
+            onOpenChange: setOpen,
+            onDue: task.dueAt || dating ? undefined : () => setDating(true),
+          })}
+        </div>
         {waiting && (
           <span className="-mt-2 mb-2 flex min-w-0">
             <WaitingOn on={waiting} />
@@ -267,11 +282,6 @@ export function InboxPhoneRow({
           </button>
         </div>
       </div>
-      {menu({
-        open,
-        onOpenChange: setOpen,
-        onDue: task.dueAt || dating ? undefined : () => setDating(true),
-      })}
     </li>
   )
 }

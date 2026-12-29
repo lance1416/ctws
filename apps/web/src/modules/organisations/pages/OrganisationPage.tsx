@@ -17,6 +17,7 @@ import { NewContext } from '../../../shell/creates'
 import { useRegistry } from '../../../shell/registry'
 import { ResourcesBlock } from '../../../shell/resources'
 import { Timeline } from '../../../shell/timeline'
+import { MentionedWithoutAt } from '../../../shell/unlinked'
 import { OrganisationMark } from '../components/OrganisationMark'
 import { useNarrowed } from '../hooks/useNarrowed'
 import { ProjectNamed, StageOf } from '../components/Standing'
@@ -67,6 +68,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
             projectId={null}
           />
           <Timeline of={{ type: 'organisation', id: o.id }} filters logs />
+          <MentionedWithoutAt of={{ type: 'organisation', id: o.id }} />
         </div>
       </div>
     </div>

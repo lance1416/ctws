@@ -115,6 +115,7 @@ export const getInTouchList: InspectorList = {
 export function GetInTouchPhone({ today }: { today: string }) {
   const due = useQuery(getInTouchQuery(today))
   const rows = due.data ?? []
+  useSaysEmpty(due.isSuccess && rows.length === 0)
   const icon = <KeepInTouchIcon size={14} className="text-person" />
   if (due.isError)
     return (

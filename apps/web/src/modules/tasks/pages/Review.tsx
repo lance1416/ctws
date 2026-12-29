@@ -181,11 +181,11 @@ function Week() {
             aria-label="By project"
             className="overflow-x-auto rounded-container border border-line bg-panel"
           >
-            <div className="min-w-[640px]">
-              <div className={`${LANE_GRID} h-8 items-center ${TABLE_HEAD}`}>
-                <span>Project</span>
+            <div role="table" aria-label="By project" className="min-w-[640px]">
+              <div role="row" className={`${LANE_GRID} h-8 items-center ${TABLE_HEAD}`}>
+                <span role="columnheader">Project</span>
                 {LANES.map(({ list, label, status }) => (
-                  <span key={list} className="flex items-center gap-1.5">
+                  <span key={list} role="columnheader" className="flex items-center gap-1.5">
                     <StatusMark status={status} size={14} />
                     {label}
                     <span className="text-meta font-normal tabular-nums">
@@ -198,19 +198,28 @@ function Week() {
                 <Lane key={p.projectId} project={p} week={monday} line={lineOf(p.projectId)} />
               ))}
               {data.projects.length === 0 && (
-                <p className="px-3.5 py-3 text-ui text-muted">Nothing happened {weekSaid}</p>
+                <div role="row">
+                  <p role="cell" className="px-3.5 py-3 text-ui text-muted">
+                    Nothing happened {weekSaid}
+                  </p>
+                </div>
               )}
               {still.length > 0 && (
                 <div
+                  role="row"
                   data-no-movement
                   className={`${LANE_GRID} items-center border-t border-line py-3 first:border-t-0`}
                 >
-                  <span className="text-meta font-medium text-muted">No movement</span>
-                  <ul className="col-span-3 flex flex-wrap items-start gap-x-4 gap-y-2">
-                    {still.map((p) => (
-                      <Still key={p.id} project={p} week={monday} line={lineOf(p.id)} />
-                    ))}
-                  </ul>
+                  <span role="rowheader" className="text-meta font-medium text-muted">
+                    No movement
+                  </span>
+                  <div role="cell" aria-colspan={3} className="col-span-3">
+                    <ul className="flex flex-wrap items-start gap-x-4 gap-y-2">
+                      {still.map((p) => (
+                        <Still key={p.id} project={p} week={monday} line={lineOf(p.id)} />
+                      ))}
+                    </ul>
+                  </div>
                 </div>
               )}
             </div>
@@ -308,10 +317,11 @@ function Lane({ project: p, week, line }: LaneProps) {
   const closed = new Set(p.closedParents.map((c) => c.id))
   return (
     <div
+      role="row"
       data-review-lane={p.projectName}
       className={`group ${LANE_GRID} border-t border-line py-3 first:border-t-0`}
     >
-      <div className="flex min-w-0 flex-col gap-1.5 self-start">
+      <div role="rowheader" className="flex min-w-0 flex-col gap-1.5 self-start">
         <span className="flex items-center gap-2 text-ui font-medium text-ink">
           {project && <ProjectSquare project={project} />}
           <span title={p.projectName} className="min-w-0 truncate">
@@ -329,13 +339,14 @@ function Lane({ project: p, week, line }: LaneProps) {
         )}
       </div>
       {LANES.map(({ list, status }) => (
-        <Cell
-          key={list}
-          lines={cellLines(p[list], closed)}
-          status={status}
-          projectId={p.projectId}
-          label={list}
-        />
+        <div key={list} role="cell" className="min-w-0">
+          <Cell
+            lines={cellLines(p[list], closed)}
+            status={status}
+            projectId={p.projectId}
+            label={list}
+          />
+        </div>
       ))}
     </div>
   )

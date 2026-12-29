@@ -1,5 +1,5 @@
 import { type OrganisationId, type PersonId, type WorkspaceId } from '@ctws/contracts'
-import { asc, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm'
+import { asc, desc, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { type Page, type PageAsked, pageOf, spanOf } from '../../platform/db/page'
@@ -65,6 +65,34 @@ export async function getOrganisation(
     .select()
     .from(organisations)
     .where(within(scoped(organisations, workspaceId), eq(organisations.id, id)))
+  if (!row) throw new NotFound('Organisation')
+  return row
+}
+
+/**
+ * `getOrganisation`, for an address: the id of one that was merged into another reads the one that
+ * stayed, by what the merge wrote in its history.
+ */
+export async function organisationAt(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  id: OrganisationId,
+): Promise<Organisation> {
+  const stayed = sql`(
+    select object_id from events
+    where workspace_id = ${workspaceId} and object_type = 'organisation' and type = 'merged'
+      and payload -> 'from' ->> 'id' = ${id}
+    limit 1)`
+  const rows = await q
+    .select()
+    .from(organisations)
+    .where(
+      within(
+        scoped(organisations, workspaceId),
+        or(eq(organisations.id, id), eq(organisations.id, stayed)),
+      ),
+    )
+  const row = rows.find((r) => r.id === id) ?? rows[0]
   if (!row) throw new NotFound('Organisation')
   return row
 }

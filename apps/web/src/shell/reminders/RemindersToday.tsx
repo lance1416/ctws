@@ -100,6 +100,7 @@ export const remindersList: InspectorList = {
 export function RemindersPhone({ today }: { today: string }) {
   const due = useQuery(dueRemindersQuery(today))
   const rows = due.data ?? []
+  useSaysEmpty(due.isSuccess && rows.length === 0)
   const icon = <RemindIcon size={14} className="text-warn-t" />
   if (isUnread(due))
     return (
@@ -223,7 +224,7 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
             <DropdownMenu.Root modal={false}>
               <DropdownMenu.Trigger
                 aria-label={`More for the reminder about ${thing.title}`}
-                className={`${ICON_BUTTON} hidden shrink-0 max-lg:flex`}
+                className={`${ICON_BUTTON} -mr-3 lg:hidden`}
               >
                 <MoreIcon size={16} aria-hidden="true" />
               </DropdownMenu.Trigger>

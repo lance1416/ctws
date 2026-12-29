@@ -112,8 +112,7 @@ export function TaskLine({
 }) {
   const blocked = blockedLabel(t.blockedBy)
   return (
-    // Blocked rows dim but stay: a list that loses tasks cannot be trusted.
-    <li className={`group/line ${LINE} ${blocked ? 'opacity-60' : ''}`}>
+    <li className={`group/line ${LINE}`}>
       {t.children ? (
         <ProgressSquare status={t.status} children={t.children} />
       ) : (
@@ -129,6 +128,7 @@ export function TaskLine({
       )}
       <TitleOver
         title={
+          // A blocked row is quieter but stays: a list that loses tasks cannot be trusted.
           <button
             type="button"
             ref={rowRef}
@@ -138,7 +138,7 @@ export function TaskLine({
             title={blocked ?? undefined}
             className={`flex max-w-full min-w-0 items-baseline text-left text-ui ${
               t.status === 'in_progress' ? 'font-medium' : ''
-            } ${isFinished(t.status) ? 'text-muted line-through' : 'text-ink'}`}
+            } ${isFinished(t.status) ? 'text-muted line-through' : blocked ? 'text-muted' : 'text-ink'}`}
           >
             <span data-row-title className="truncate">
               {t.title}

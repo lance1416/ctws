@@ -148,10 +148,10 @@ export function NewTask({ phone = false }: { phone?: boolean }) {
       type="button"
       onClick={() => openNew(creator)}
       {...(phone && { 'aria-label': 'New task' })}
-      className={`${BUTTON.primary} shrink-0`}
+      className={phone ? `${ICON_BUTTON} size-11 shrink-0` : `${BUTTON.primary} shrink-0`}
     >
-      <NewIcon size={16} aria-hidden="true" />
-      {phone ? 'New' : 'New task'}
+      <NewIcon size={phone ? 22 : 16} aria-hidden="true" />
+      {!phone && 'New task'}
       {!phone && creator.key && <kbd className={KEY_ON_INK}>N {creator.key.toUpperCase()}</kbd>}
     </button>
   ) : null

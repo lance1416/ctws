@@ -6,8 +6,10 @@
 import type { ComponentProps, ComponentType } from 'react'
 import {
   Archive,
+  ArrowDown,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUp,
   ArrowUpDown,
   ArrowUpRight,
   AtSign,
@@ -248,6 +250,9 @@ export const FileIcon = FileText
  */
 export const LauncherIcon = ArrowUpRight
 export const GoOnIcon = ArrowRight
+/** A row a place up or down in its list. */
+export const MoveUpIcon = ArrowUp
+export const MoveDownIcon = ArrowDown
 export const ReturnedIcon = CornerUpLeft
 export const MarkDoneIcon = CircleCheck
 
