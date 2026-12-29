@@ -89,6 +89,8 @@ test('the Done view is gone: the weeks end with the weeks, and its address is th
 test('a week with nothing in it says so', async ({ page }) => {
   await registerFreshUser(page)
   await page.goto('/review')
+  await expect(page.getByText('Nothing happened that week')).toBeVisible()
+  await page.getByRole('button', { name: 'Next week' }).click()
   await expect(page.getByText('Nothing happened this week')).toBeVisible()
 })
 
@@ -101,7 +103,7 @@ test('it opens on last week; forward reaches this one and stops there', async ({
   const weeks = page.getByRole('navigation', { name: 'Weeks' })
   // Last week: the seed happened this week, so here nothing did.
   await expect(page).not.toHaveURL(/week=/)
-  await expect(page.getByText('Nothing happened this week')).toBeVisible()
+  await expect(page.getByText('Nothing happened that week')).toBeVisible()
   await expect(weeks.locator('[aria-current="true"]')).not.toContainText('so far')
 
   await forward.click()

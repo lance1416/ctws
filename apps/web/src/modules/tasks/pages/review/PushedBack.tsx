@@ -1,17 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { monthDay, ymd } from '../../../../platform/time/dates'
+import { shortDay, ymd } from '../../../../platform/time/dates'
 import { PushedBackIcon } from '../../../../platform/ui/icons'
 import { usePhone } from '../../../../platform/ui/phone'
-import { useTimeZone } from '../../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../../shell/auth'
 import { pushedQuery } from '../../api'
 import { BriefSection, BriefTask } from './BriefSection'
 
 /** The deadlines that went later in the week, each once: from the first day to the last. */
 export function PushedBack({ range }: { range: { from: string; to: string } }) {
   const zone = useTimeZone()
+  const today = useAccountToday()
   const phone = usePhone()
   const pushed = useQuery(pushedQuery(range))
-  const day = (at: string) => monthDay(ymd(new Date(at), zone))
+  const day = (at: string) => shortDay(ymd(new Date(at), zone), today)
   // On a phone, not drawn when there are none; the desk keeps its 0.
   if (phone && pushed.data?.length === 0) return null
   return (

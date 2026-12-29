@@ -14,6 +14,7 @@ import {
   pressSignOut,
   projectActivityAt,
   registerFreshUser,
+  serverSaysNow,
   signInElsewhere,
   WEB,
 } from './helpers'
@@ -40,7 +41,7 @@ const statusOf = async (page: Page, id: string) => {
 const lane = (page: Page, name: string) => page.locator(`[data-review-lane="${name}"]`)
 const brief = (page: Page, name: string) =>
   page
-    .getByRole('complementary', { name: 'This week in brief' })
+    .getByRole('complementary', { name: /^Th(is|at) week in brief$/ })
     .getByRole('region', { name, exact: true })
 const LINE = 'Waiting on the landlord; quote by Friday'
 
@@ -708,4 +709,44 @@ test('on a phone the line, Keep and Drop are there to press', async ({ page }) =
   await expect(lane(page, 'Atlas').getByRole('button', { name: LINE })).toBeVisible()
   await page.goto(`/projects/${pid}`)
   await expect(page.locator('[data-latest-line]')).toContainText(LINE)
+})
+
+test('days of another year say it, and a past week is that week', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Job hunt')
+  const id = await makeTask(page, pid, 'Renew the visa', { dueAt: '2026-10-31T12:00:00Z' })
+  await patch(page, `/tasks/${id}`, { dueAt: '2027-10-31T12:00:00Z' })
+  await page.goto('/review?week=2026-10-19')
+  await expect(brief(page, 'Pushed back').getByRole('listitem')).toHaveText([
+    /Oct 31 → Oct 31, 2027/,
+  ])
+  await expect(brief(page, 'Also this week')).toBeVisible()
+
+  await serverSaysNow(page, '2027-01-06T10:00:00Z')
+  await page.goto('/review?week=2026-10-19')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Week of October 19, 2026')
+  await expect(brief(page, 'Also that week')).toBeVisible()
+  await expect(
+    page.getByRole('navigation', { name: 'Weeks' }).getByRole('heading', { name: 'October 2026' }),
+  ).toBeVisible()
+})
+
+test('the review’s arrows stay on either side of a long week on a phone', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await serverSaysNow(page, '2027-01-06T10:00:00Z')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/review?week=2026-12-21')
+    const [back, title, on] = await Promise.all(
+      [
+        page.getByRole('button', { name: 'Previous week' }),
+        page.getByRole('heading', { level: 1 }),
+        page.getByRole('button', { name: 'Next week' }),
+      ].map(async (l) => (await l.boundingBox())!),
+    )
+    expect(on!.y).toBeCloseTo(back!.y, 0)
+    expect(back!.x + back!.width).toBeLessThanOrEqual(title!.x)
+    expect(title!.x + title!.width).toBeLessThanOrEqual(on!.x)
+    expect(on!.x + on!.width).toBeLessThanOrEqual(width)
+  }
 })
