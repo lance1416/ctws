@@ -313,6 +313,10 @@ const CHANNEL_WORDS: Record<string, string> = {
 /** A mention as notes store it, `[@Mira Chen](ctws://person/…)`: its name is what is shown. */
 const MENTION = /\[@((?:\\.|[^\]\\\n])+)\]\(ctws:\/\/[^)\s]*\)/g
 
+/** A stretch of a text as words: a mention by its name, a link by its words. */
+export const plainWords = (text: string) =>
+  linkWords(text.replace(MENTION, (_, name: string) => fromLinkWords(name)))
+
 /** A note's first line as words: no heading or list marks, links by their words. */
 const firstLine = (markdown: string) =>
   linkWords(
@@ -470,9 +474,7 @@ function lineOf(
     case 'mention': {
       // Where it was written, by that kind's icon; the name said plainly, not as typed.
       const Icon = KIND_ICON[entry.from.type]
-      const said = linkWords(
-        entry.excerpt.replace(MENTION, (_, name: string) => fromLinkWords(name)),
-      )
+      const said = plainWords(entry.excerpt)
       return {
         mark: <Icon size={14} />,
         kind: entry.from.type,

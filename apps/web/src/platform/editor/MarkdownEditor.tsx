@@ -39,7 +39,7 @@ import {
 import { clearOfRow } from './clear'
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
-import { follow } from './follow'
+import { follow, lineGone } from './follow'
 import { lateKey } from './lateKey'
 import { followLinks } from './links'
 import { livePreview, stepIntoBlock } from './livePreview'
@@ -57,6 +57,7 @@ import {
   vimAtRest,
   vimEscape,
   vimHoldsEscape,
+  wholeLetters,
 } from './vim'
 import { isMac } from '../keyboard/keys'
 import { isFocusFree } from '../ui/focusFree'
@@ -596,7 +597,10 @@ export default function MarkdownEditor({
         ]),
       })
       const cm = getCM(at)
-      if (cm) scrollsPage(cm, at)
+      if (cm) {
+        scrollsPage(cm, at)
+        wholeLetters(cm)
+      }
       cm?.on('vim-mode-change', () => reportMode(at, at.hasFocus))
       reportMode(at, at.hasFocus)
     })
@@ -619,8 +623,12 @@ export default function MarkdownEditor({
     // editor arrived, it goes on from their end.
     const place = (at: number) =>
       arriving.current && at === was.length ? value.length : follow(was, value, at)
-    const { ranges, main, mainIndex } = v.state.selection
+    const { ranges, main } = v.state.selection
     const { head } = main
+    // Of the cursors down a block, one whose line is gone goes with it: it would write on another.
+    const staying = ranges.filter((r) => r === main || !lineGone(was, value, r.head))
+    const lasting =
+      staying.length > 1 && lineGone(was, value, head) ? staying.filter((r) => r !== main) : staying
     // What is read or written stays where it is on the screen, whatever is put in above it; at the
     // text's start nothing is, and what is new there shows.
     const held = v.hasFocus && isInSight(v, head) ? head : firstInSight(v)
@@ -630,8 +638,8 @@ export default function MarkdownEditor({
       changes: difference(was, value, v.state.field(ownText)),
       // Each of them: vim's visual block is a selection on every line it takes.
       selection: EditorSelection.create(
-        ranges.map((r) => EditorSelection.range(place(r.anchor), place(r.head))),
-        mainIndex,
+        lasting.map((r) => EditorSelection.range(place(r.anchor), place(r.head))),
+        Math.max(0, lasting.indexOf(main)),
       ),
       // Not this editor's to undo, which would save the text without it; its own late words are.
       annotations: [fromOutside.of(true), Transaction.addToHistory.of(arriving.current)],

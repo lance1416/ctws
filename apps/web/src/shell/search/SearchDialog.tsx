@@ -13,6 +13,7 @@ import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { makeOnce } from '../../platform/forms/saves'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
+import { useDelayed } from '../../platform/time/useDelayed'
 import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
 import { keyLabel } from '../../platform/keyboard/keys'
@@ -448,14 +449,24 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
       results.isSuccess &&
       hits.length === 0 &&
       (doables === 0 || scope !== null)
+  // The rows shown may still answer the words before: past a moment it says so.
+  const waiting =
+    !acting &&
+    (typing.length > 0 || pick !== undefined) &&
+    !scoping &&
+    !results.isError &&
+    !(settled && results.isSuccess)
+  const slow = useDelayed(300, waiting)
   // With nothing, what the page says: that nothing matches.
   const said = acting
     ? `${doables} ${doables === 1 ? 'action' : 'actions'}`
-    : !(settled && debounced.length > 0 && !scoping && results.isSuccess)
-      ? ''
-      : nothing
-        ? `No ${view === 'all' ? 'results' : tabWords(view).toLocaleLowerCase()} match “${debounced}”.`
-        : `${matched} ${matched === 1 ? 'result' : 'results'}`
+    : slow
+      ? 'Searching…'
+      : !(settled && debounced.length > 0 && !scoping && results.isSuccess)
+        ? ''
+        : nothing
+          ? `No ${view === 'all' ? 'results' : tabWords(view).toLocaleLowerCase()} match “${debounced}”.`
+          : `${matched} ${matched === 1 ? 'result' : 'results'}`
   // What a New from an empty result makes: the scoped kind, else a task.
   const newKind: ObjectType = scope ?? 'task'
   const creator = registry.creates.find((c) => c.kind === newKind)
@@ -697,6 +708,11 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
             data-bare
             className={`h-9 min-w-0 flex-1 bg-transparent text-ink placeholder:text-muted max-lg:h-11 ${pick ? 'text-ui' : 'text-prose'}`}
           />
+          {slow && (
+            <span aria-hidden="true" className="shrink-0 text-meta text-muted">
+              Searching…
+            </span>
+          )}
           {!pick && <kbd className={`${KEY} max-lg:hidden`}>Esc</kbd>}
           {/* A phone has no Esc: the full screen closes here. */}
           <button

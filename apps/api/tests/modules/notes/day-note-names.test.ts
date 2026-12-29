@@ -55,8 +55,61 @@ describe("a day note's name", () => {
     ])
       expect(await found(ctx, text!), text).toEqual({ names: [name], total: 1 })
     expect(await found(ctx, 'October 23')).toEqual({ names: [], total: 0 })
+    // The page of notes finds them the same.
+    for (const [text, days] of [
+      ['October 22', ['2025-10-22', '2026-10-22']],
+      ['Oct 22, 2025', ['2025-10-22']],
+      [then, ['2025-10-22']],
+      ['October 23', []],
+    ] as const) {
+      const list = await get<{ notes: { day: string }[]; total: number }>(
+        ctx,
+        `/notes?q=${encodeURIComponent(text)}`,
+      )
+      expect(list.notes.map((n) => n.day).sort(), text).toEqual(days)
+      expect(list.total, text).toBe(days.length)
+    }
     const page = await get<Found>(ctx, '/search?q=Oct%2022&kind=note')
     expect(page.groups[0]!.total).toBe(2)
+  })
+
+  it('an untitled note of a meeting is in the page of notes by what it is called', async () => {
+    const ctx = await setup()
+    const post = async <T>(url: string, payload: object) =>
+      (
+        await ctx.app.inject({
+          method: 'POST',
+          url: `/api/v1${url}`,
+          headers: ctx.authed,
+          payload,
+        })
+      ).json<T>()
+    const meeting = await post<{ meetingId: string }>('/meetings', {
+      title: 'Atlas weekly',
+      startsLocal: '2026-10-05T10:00',
+      timeZone: 'UTC',
+      durationMinutes: 30,
+    })
+    await post('/notes', {
+      body: 'Budget first',
+      anchor: { type: 'meeting', id: meeting.meetingId, occurrenceId: '2026-10-05T10:00' },
+    })
+    // A day that does not exist, as only another client sends: no search fails on it.
+    await post('/notes', {
+      body: 'Nowhere',
+      anchor: { type: 'meeting', id: meeting.meetingId, occurrenceId: '2026-02-30T10:00' },
+    })
+    for (const [text, total] of [
+      ['atlas weekly, oct', 1],
+      ['Atlas weekly, Oct 5', 1],
+      ['budget', 1],
+      ['Atlas weekly, Oct 6', 0],
+    ] as const)
+      expect(
+        (await get<{ total: number }>(ctx, `/notes?q=${encodeURIComponent(text)}`)).total,
+        text,
+      ).toBe(total)
+    expect((await found(ctx, 'Atlas weekly, Oct 5')).total).toBe(1)
   })
 
   it('has the year by the account’s day, not the server’s', async () => {

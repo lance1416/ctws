@@ -1,4 +1,4 @@
-import { EditorSelection } from '@codemirror/state'
+import { EditorSelection, findClusterBreak } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { isMac } from '../keyboard/keys'
@@ -93,22 +93,49 @@ type VimAction = Parameters<VimApi['defineAction']>[1]
 type VimEditor = Parameters<VimAction>[0]
 
 /**
+ * Lines from `first` on, each as `write` makes it of what it is, in one change: one for each line
+ * is seconds down a long block.
+ */
+function rewrite(
+  cm: VimEditor,
+  first: number,
+  count: number,
+  write: (text: string, i: number) => string,
+): void {
+  const last = Math.min(first + count - 1, cm.lastLine())
+  const lines = Array.from({ length: count }, (_, i) =>
+    write(first + i <= last ? cm.getLine(first + i) : '', i),
+  )
+  cm.replaceRange(
+    lines.join('\n'),
+    { line: first, ch: 0 },
+    { line: last, ch: cm.getLine(last).length },
+  )
+}
+
+/** The column, or the start of the letter it is inside: an emoji is several to the text. */
+const letterStart = (text: string, ch: number) =>
+  ch > 0 && ch < text.length && findClusterBreak(text, findClusterBreak(text, ch, false)) !== ch
+    ? findClusterBreak(text, ch, false)
+    : ch
+
+/** The same, or that letter's end. */
+const letterEnd = (text: string, ch: number) =>
+  letterStart(text, ch) === ch ? ch : findClusterBreak(text, ch)
+
+/**
  * A block's lines written down from `line` at column `ch`, `times` over: a line too short to reach
  * the column is filled up to it, and one narrower than the block to its width where text follows.
  */
 function writeBlock(cm: VimEditor, line: number, ch: number, block: string, times: number): void {
   const rows = block.split('\n')
   const width = Math.max(...rows.map((row) => row.length))
-  rows.forEach((row, i) => {
-    const at = line + i
-    if (at > cm.lastLine()) cm.replaceRange('\n', { line: at - 1, ch: cm.getLine(at - 1).length })
-    const { length } = cm.getLine(at)
+  rewrite(cm, line, rows.length, (text, i) => {
+    const row = rows[i]!
     const full = row.padEnd(width)
-    const words = full.repeat(times - 1) + (length > ch ? full : row)
-    cm.replaceRange(' '.repeat(Math.max(0, ch - length)) + words, {
-      line: at,
-      ch: Math.min(ch, length),
-    })
+    const words = full.repeat(times - 1) + (text.length > ch ? full : row)
+    const at = letterStart(text, ch)
+    return text.slice(0, at).padEnd(ch > text.length ? ch : at) + words + text.slice(at)
   })
   cm.setCursor(line, ch)
 }
@@ -146,6 +173,15 @@ const setRegister: VimAction = (_cm, args, vim) => {
   }
 }
 
+/** The package's put, once it has the text. */
+type OwnPut = (
+  cm: VimEditor,
+  args: Parameters<VimAction>[1],
+  vim: Parameters<VimAction>[2],
+  text: string,
+  register: ReturnType<ReturnType<VimApi['getRegisterController']>['getRegister']>,
+) => void
+
 /**
  * `p` and `P` of a copied block, or over one. The package's own takes the block's letters for its
  * lines over a selection, and joins the blocks' ends for a count; and letters put over a block it
@@ -155,15 +191,21 @@ const put: VimAction = function (this: Record<string, VimAction>, cm, args, vim)
   const { Vim } = ready!
   const registers = Vim.getRegisterController()
   const register = registers.getRegister(args.registerName)
-  if (!register.blockwise && !vim.visualBlock) return this.paste!(cm, args, vim)
-  const { blockwise } = register
+  if (args.registerName !== '+' && !register.blockwise && !vim.visualBlock)
+    return this.paste!(cm, args, vim)
   const times = args.repeat ?? 1
   const over = vim.visualMode
 
   const write = (block: string) => {
     const now = cm.state.vim
+    const { blockwise } = register
     // A clipboard answers late: the selection it was asked for may have been given up.
     if (!now || now.visualMode !== over) return
+    if (!blockwise && !now.visualBlock) {
+      const own = this.continuePaste as unknown as OwnPut
+      own.call(this, cm, args, now, block, register)
+      return
+    }
     // As in Vim, `p` over a selection keeps what was there to put next, and `P` what was copied.
     const keep = (gone: string, lines: boolean, asBlock: boolean) => {
       if (args.after) registers.unnamedRegister.setText(gone, lines, asBlock)
@@ -216,7 +258,11 @@ const put: VimAction = function (this: Record<string, VimAction>, cm, args, vim)
         cm.replaceRange(words, { line: first, ch: left })
         cm.setCursor(first, left)
       } else {
-        for (const line of rows) cm.replaceRange(words, { line, ch: left })
+        const taken = new Set(rows)
+        rewrite(cm, first, last - first + 1, (text, i) => {
+          const at = letterStart(text, left)
+          return taken.has(first + i) ? text.slice(0, at) + words + text.slice(at) : text
+        })
         cm.setCursor(rows[0] ?? first, left + words.length - 1)
       }
       keep(gone, false, true)
@@ -233,11 +279,15 @@ const put: VimAction = function (this: Record<string, VimAction>, cm, args, vim)
 
   if (args.registerName !== '+') return write(register.toString())
   navigator.clipboard.readText().then(
-    (block) =>
+    (said) => {
+      const text = said.replace(/\r\n?/g, '\n')
+      // Another program wrote it since: words, or whole lines, and no longer the block copied here.
+      if (text !== register.toString()) register.setText(text, text.endsWith('\n'), false)
       cm.operation(() => {
         cm.curOp!.isVimOp = true
-        write(block)
-      }),
+        write(text)
+      })
+    },
     // Refused: nothing is put, and nothing goes.
     () => {},
   )
@@ -285,6 +335,30 @@ function squareBlocks(Vim: VimApi): void {
     }
     return done
   }
+}
+
+/**
+ * A block takes a letter whole or not at all. The package counts columns as the text is stored,
+ * where an emoji is several, and would leave half of one.
+ */
+export function wholeLetters(cm: InstanceType<VimModule['CodeMirror']>): void {
+  const own = cm.setSelections.bind(cm)
+  cm.setSelections = (ranges, primary) =>
+    own(
+      ranges.length < 2
+        ? ranges
+        : ranges.map(({ anchor, head }) => {
+            const text = cm.getLine(anchor.line)
+            const [from, to] = [Math.min(anchor.ch, head.ch), Math.max(anchor.ch, head.ch)]
+            const start = letterStart(text, from)
+            const end = from === to ? start : letterEnd(text, to)
+            const at = (ch: number) => ({ line: anchor.line, ch })
+            return anchor.ch <= head.ch
+              ? { anchor: at(start), head: at(end) }
+              : { anchor: at(end), head: at(start) }
+          }),
+      primary,
+    )
 }
 
 /**
@@ -434,6 +508,17 @@ export function holdBlock(view: EditorView, place: (at: number) => number): () =
   const head = place(cm.indexFromPos(vim.sel.head))
   return () => {
     vim.sel = { anchor: cm.posFromIndex(anchor), head: cm.posFromIndex(head) }
+    // Drawn again from them: a line put in among the others is in the block too.
+    const { first, last } = blockOf(vim)
+    const [from, to] = [vim.sel.anchor.ch, vim.sel.head.ch]
+    const ranges = Array.from({ length: last - first + 1 }, (_, i) => ({
+      anchor: { line: first + i, ch: from < to ? from : from + 1 },
+      head: { line: first + i, ch: from < to ? to + 1 : to },
+    }))
+    cm.operation(() => {
+      cm.curOp!.isVimOp = true
+      cm.setSelections(ranges, vim.sel.head.line === first ? 0 : ranges.length - 1)
+    })
   }
 }
 

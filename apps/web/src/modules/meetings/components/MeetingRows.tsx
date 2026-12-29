@@ -8,20 +8,27 @@ import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { dayOf } from '../logic/dayOf'
+import { lengthWords } from '../logic/length'
 import { everyWords } from '../api'
 import { earlierTo, occurrenceTo } from './EarlierInSeries'
 
-/** The project is the first to go where the table is narrow, then who is in it. */
+/** Where the table is narrow the place joins the title, then the project goes, then who is in it. */
+const WIDEST = 'max-xl:hidden @max-[840px]/table:hidden'
+const BY_TITLE = 'xl:@min-[840px]/table:hidden'
 const WIDE = '@max-[840px]/table:hidden'
 const MIDDLE = '@max-[620px]/table:hidden'
 
-/** Room for "Tue, Mar 14, 2028" and "15:00". */
+/** Room for "Tue, Mar 14, 2028" and "15:00 1 h 30 min". */
 export const MEETING_COLS =
-  'grid-cols-[8.25rem_2.75rem_minmax(0,1fr)] @min-[620px]/table:grid-cols-[8.25rem_2.75rem_minmax(0,1.3fr)_minmax(0,1fr)] @min-[840px]/table:grid-cols-[8.25rem_2.75rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.7fr)]'
+  'grid-cols-[8.25rem_7rem_minmax(0,1fr)] @min-[620px]/table:grid-cols-[8.25rem_7rem_minmax(0,1.3fr)_minmax(0,1fr)] @min-[840px]/table:grid-cols-[8.25rem_7rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.7fr)] xl:@min-[840px]/table:grid-cols-[8.25rem_7rem_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,0.7fr)]'
+/** The same, with room at the end for Write. */
+export const MEETING_COLS_TO_WRITE =
+  'grid-cols-[8.25rem_7rem_minmax(0,1fr)_4.75rem] @min-[620px]/table:grid-cols-[8.25rem_7rem_minmax(0,1.3fr)_minmax(0,1fr)_4.75rem] @min-[840px]/table:grid-cols-[8.25rem_7rem_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.7fr)_4.75rem] xl:@min-[840px]/table:grid-cols-[8.25rem_7rem_minmax(0,1.4fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,0.7fr)_4.75rem]'
 export const MEETING_HEADS = [
   ['Date'],
   ['Time'],
   ['Meeting'],
+  ['Place', WIDEST],
   ['With', MIDDLE],
   ['Project', WIDE],
 ] as const
@@ -98,12 +105,15 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
   return (
     <li
       data-meeting={m.meetingId}
-      className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 last:border-b-0 hover:bg-hover ${MEETING_COLS}`}
+      className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 last:border-b-0 hover:bg-hover ${toWrite ? MEETING_COLS_TO_WRITE : MEETING_COLS}`}
     >
       <span className={`${MONO} ${m.part === 'coming' ? 'text-meeting-t' : 'text-muted'}`}>
         {day}
       </span>
-      <span className={`${MONO} text-muted`}>{time}</span>
+      <span className="flex min-w-0 items-baseline gap-2 text-meta whitespace-nowrap text-muted">
+        <span className={MONO}>{time}</span>
+        {lengthWords(m.durationMinutes)}
+      </span>
       <span className="flex min-w-0 items-center gap-2">
         {/* The whole row opens the meeting; its project and Write, above it, themselves. */}
         <Link
@@ -131,12 +141,14 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
             {rest}
           </Link>
         )}
-        {toWrite && (
-          <span className="ml-auto flex">
-            <Write meeting={m} day={day} />
-          </span>
+        {/* Cut before the title is. */}
+        {m.location && (
+          <OneLine className={`min-w-0 shrink-[999] text-meta text-muted ${BY_TITLE}`}>
+            {m.location}
+          </OneLine>
         )}
       </span>
+      <OneLine className={`text-ui text-muted ${WIDEST}`}>{m.location ?? ''}</OneLine>
       <OneLine className={`text-ui text-ink ${MIDDLE}`}>{withWords(m)}</OneLine>
       <span className={`flex min-w-0 items-center gap-2 text-ui ${WIDE}`}>
         {project && (
@@ -151,15 +163,44 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
           </>
         )}
       </span>
+      {toWrite && (
+        <span className="flex justify-end">
+          <Write meeting={m} day={day} />
+        </span>
+      )}
     </li>
   )
 }
 
-/** A phone's card: the meeting and its day, then of a series what is not shown, then who is in it. */
+/** A phone's card: the meeting and its day; of a series what is not shown; who; where and for what. */
 function MeetingCard({ meeting: m, day, time, toWrite }: RowProps) {
   const rest = leftOut(m, toWrite)
   const every = !toWrite && m.rrule !== null && m.part === 'coming' ? everyWords(m.rrule) : null
-  const people = <OneLine className="min-w-0 flex-1 text-meta text-muted">{withWords(m)}</OneLine>
+  const project = useEveryProject().data?.find((p) => p.id === m.projectId)
+  const lines = [
+    (every || rest) && (
+      <>
+        {every && (
+          <span aria-hidden="true" className="truncate">
+            {every}
+          </span>
+        )}
+        {rest && <span className="shrink-0">{rest}</span>}
+      </>
+    ),
+    m.attendees.length > 0 && <OneLine className="min-w-0">{withWords(m)}</OneLine>,
+    (m.location || project) && (
+      <>
+        {m.location && <OneLine className="min-w-0">{m.location}</OneLine>}
+        {project && (
+          <span className="flex max-w-full min-w-0 shrink-0 items-center gap-1.5">
+            <ProjectSquare project={project} />
+            <OneLine className="min-w-0">{project.name}</OneLine>
+          </span>
+        )}
+      </>
+    ),
+  ].filter(Boolean)
   return (
     <li
       data-meeting={m.meetingId}
@@ -180,22 +221,17 @@ function MeetingCard({ meeting: m, day, time, toWrite }: RowProps) {
             {day}
           </span>
         </span>
-        <span className="flex items-baseline gap-2">
-          {every || rest ? (
-            <span className="flex min-w-0 flex-1 gap-2 text-meta whitespace-nowrap text-muted">
-              {every && (
-                <span aria-hidden="true" className="truncate">
-                  {every}
-                </span>
-              )}
-              {rest && <span className="shrink-0">{rest}</span>}
-            </span>
-          ) : (
-            people
-          )}
-          <span className={`${MONO} text-muted`}>{time}</span>
-        </span>
-        {(every || rest) && m.attendees.length > 0 && <span className="flex">{people}</span>}
+        {(lines.length > 0 ? lines : [null]).map((line, i) => (
+          <span key={i} className="flex items-baseline gap-2 text-meta text-muted">
+            <span className="flex min-w-0 flex-1 gap-2 whitespace-nowrap">{line}</span>
+            {i === 0 && (
+              <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+                <span className={MONO}>{time}</span>
+                {lengthWords(m.durationMinutes)}
+              </span>
+            )}
+          </span>
+        ))}
       </span>
       {toWrite && <Write meeting={m} day={day} />}
     </li>

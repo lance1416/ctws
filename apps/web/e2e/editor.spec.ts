@@ -44,7 +44,8 @@ async function openNote(page: Page, body: string): Promise<string> {
 
 for (const width of [1440, 390])
   test(`what a mark follows looks as it does with none, at ${width}`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 900 })
+    // Tall enough for every line: the editor draws only those near the window.
+    await page.setViewportSize({ width, height: 2000 })
     await registerFreshUser(page)
     const kinds = [
       ['`code`', '.cm-md-code'],
@@ -58,6 +59,10 @@ for (const width of [1440, 390])
     await openNote(page, ['start', ...lines].join('\n\n'))
     await lineOf(page, 'start').click()
     for (const [i, [text, what]] of kinds.entries()) {
+      // Drawn a moment after the lines are, once the text is read.
+      await expect(
+        page.locator('[data-markdown-editor] .cm-line').filter({ has: page.locator(what) }),
+      ).toHaveCount(after.length)
       // The pieces it is drawn in, as one: no gap between them, and as wide as in one piece.
       const drawn = await page.locator('[data-markdown-editor] .cm-content').evaluate(
         (content, [first, count, what]) =>

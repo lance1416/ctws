@@ -30,6 +30,7 @@ import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { NewContext } from '../../../shell/creates'
 import { useRegistry, type Registry } from '../../../shell/registry'
 import { prefetchTimeline, Timeline } from '../../../shell/timeline'
+import { MentionedWithoutAt } from '../../../shell/unlinked'
 import { circlesQuery, peopleQuery, personTouchQuery } from '../api'
 import { usePhone } from '../hooks/usePhone'
 import { usePhone as usePhoneFrame } from '../../../platform/ui/phone'
@@ -146,6 +147,7 @@ function DeskPerson({ person }: { person: PersonResponse }) {
           {picker}
           {/* Under the blocks, it waits for them: drawn first, it would be pushed down. */}
           {ready && <Timeline of={{ type: 'person', id: person.id }} filters logs />}
+          {ready && <MentionedWithoutAt of={{ type: 'person', id: person.id }} />}
         </div>
       </div>
     </div>
