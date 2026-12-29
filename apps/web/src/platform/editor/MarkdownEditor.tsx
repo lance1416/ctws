@@ -137,17 +137,16 @@ const listLastLine = EditorView.updateListener.of(({ view }) => {
     write: (list) => {
       const first = currentCompletions(view.state)[0]
       const words = (first && lastLineOf.get(first)) ?? null
-      const said = list?.querySelector('[data-more-offers]')
-      if (words === null || !list) return said?.remove()
-      if (said) {
-        if (said.textContent !== words) said.textContent = words
-        return
+      let line = list?.querySelector('[data-more-offers]')
+      if (words === null || !list) return line?.remove()
+      if (!line) {
+        line = document.createElement('div')
+        line.setAttribute('data-more-offers', '')
+        line.addEventListener('mousedown', (e) => e.preventDefault())
       }
-      const line = document.createElement('div')
-      line.dataset.moreOffers = ''
-      line.textContent = words
-      line.addEventListener('mousedown', (e) => e.preventDefault())
-      list.append(line)
+      if (line.textContent !== words) line.textContent = words
+      // New rows come in a new list, put after everything there.
+      if (list.lastElementChild !== line) list.append(line)
     },
   })
 })
