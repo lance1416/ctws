@@ -14,7 +14,7 @@ function deleteQuestion(o: Pick<OrganisationResponse, 'name' | 'roleCount'>): st
       : o.roleCount === 1
         ? ' 1 person loses a role there.'
         : ` ${o.roleCount} people lose a role there.`
-  return `Delete ${o.name}? Its notes, resources and connections go, and the reasons written on them.${roles} The people, projects, tasks, meetings and messages themselves stay.`
+  return `Delete ${o.name}? Its notes, resources and connections go, and the reasons written on them.${roles} The people, projects, tasks, meetings and messages themselves stay. This cannot be undone.`
 }
 
 /** The "…" of an organisation. */
