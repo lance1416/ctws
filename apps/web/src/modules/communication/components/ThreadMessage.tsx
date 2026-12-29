@@ -14,6 +14,7 @@ import {
   FoldedIcon,
   MoreIcon,
   MoveOutIcon,
+  PLACE_ICON,
   RemoveIcon,
   ReplyIcon,
 } from '../../../platform/ui/icons'
@@ -345,15 +346,19 @@ export function MoreMessages({
 export function MessageSheet({
   m,
   actions,
+  onDay,
   onClose,
 }: {
   m: CommunicationResponse
   actions: MessageActions
+  /** Its thread waits for a day: opens the days to move it to. */
+  onDay: (() => void) | undefined
   onClose: () => void
 }) {
   const rows = [
     { label: 'Reply', Icon: ReplyIcon, run: actions.reply },
     { label: 'Edit', Icon: EditIcon, run: actions.edit },
+    ...(onDay ? [{ label: 'Change the day…', Icon: PLACE_ICON.calendar, run: onDay }] : []),
     { label: 'Add to another thread…', Icon: AddToThreadIcon, run: actions.addTo },
     ...(actions.moveOut
       ? [{ label: 'Move out of this thread', Icon: MoveOutIcon, run: actions.moveOut }]

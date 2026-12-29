@@ -662,9 +662,9 @@ export function LogMessage({
             </div>
             {offer}
             <div className={GROUPED.box}>
-              <div data-field className={`${GROUPED.row} items-start py-3`}>
-                <label htmlFor={`${ids}-body`} className={`${GROUPED.label} pt-px`}>
-                  Said
+              <div data-field className={`${GROUPED.row} flex-col items-stretch gap-1 py-3`}>
+                <label htmlFor={`${ids}-body`} className="text-ui text-muted">
+                  What was said
                 </label>
                 {said(`${BARE} min-h-24 max-h-[calc(12*1.5rem)] overflow-x-hidden overflow-y-auto`)}
               </div>

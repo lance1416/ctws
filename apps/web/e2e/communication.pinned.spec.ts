@@ -204,12 +204,33 @@ for (const width of [1440, 390])
     await page.goto('/communication')
     const row = page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Onsite' })
     await expect(row.getByText('Answer by Sat').filter({ visible: true })).toBeVisible()
+    if (width === 1440) {
+      await expect(awaitingAside(page)).toContainText('Answer by Sat')
+      await expect(awaitingAside(page)).not.toContainText('Your turn')
+    } else {
+      // The day moves from the state under the title, and from "…".
+      await row.click()
+      await page.getByRole('button', { name: 'Answer by Sat, change the day' }).click()
+      const days = page.getByRole('dialog', { name: 'Answer by' })
+      await days.locator('[data-cell]').filter({ hasText: /^27/ }).click()
+      await expect(days).toHaveCount(0)
+      await expect(page.getByText('Answer by Tue')).toBeVisible()
+      await page.getByRole('button', { name: 'More for the latest message' }).click()
+      await page.getByRole('button', { name: 'Change the day…' }).click()
+      await expect(days).toBeVisible()
+      await page.keyboard.press('Escape')
+    }
 
     // Its day has come: Today has it, and the reply is mine to send.
     await page.request.patch(`/api/v1/communication/${got.id as string}`, {
       headers: WEB,
       data: { followUpOn: '2026-10-21' },
     })
+    if (width === 1440) {
+      await page.goto('/communication')
+      const late = awaitingAside(page).getByText('Answer was due Oct 21')
+      await expect(late).toHaveClass(/text-stop-t/)
+    }
     await page.goto('/today')
     const due = page.locator(`[data-follow-up="${got.id as string}"]`).filter({ visible: true })
     await expect(due).toContainText('Answer was due Oct 21')
@@ -220,6 +241,31 @@ for (const width of [1440, 390])
     await expect(reply).toHaveCount(0)
     await expect(due).toHaveCount(0)
   })
+
+test('on a phone a follow-up’s name has the row to itself, its day under it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 })
+  await registerFreshUser(page)
+  const priya = await apiPost(page, '/people', { givenName: 'Priya', familyName: 'Nair' })
+  const subject = 'Keys and move-in day for the flat in Hackney'
+  await send(page, {
+    parties: [{ type: 'person', id: priya.id, role: 'to' }],
+    subject,
+    occurredAt: '2026-10-16T09:00:00.000Z',
+    followUpOn: '2026-10-21',
+    turn: 'them',
+  })
+  await page.goto('/today')
+  const row = page.locator('[data-follow-up]').filter({ visible: true })
+  const name = row.getByText(subject)
+  const cut = await name.evaluate((el) => [
+    el.scrollWidth - el.clientWidth,
+    el.scrollHeight - el.clientHeight,
+  ])
+  expect(Math.max(...cut)).toBeLessThanOrEqual(1)
+  const [n, tag] = [(await name.boundingBox())!, (await row.getByText('Due Oct 21').boundingBox())!]
+  expect(tag.y).toBeGreaterThanOrEqual(n.y + n.height)
+  expect(Math.abs(tag.x - n.x)).toBeLessThan(9)
+})
 
 test('a call says who calls next, one of the two at a time', async ({ page }) => {
   await registerFreshUser(page)
