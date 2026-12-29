@@ -96,7 +96,7 @@ test('a line that moves or is deleted leaves the focus to the next one', async (
 test('a right click on a line opens its menu, which sets its status', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const { inbox } = await seed(page, ['Renew the passport'])
-  await page.getByText('Renew the passport').click({ button: 'right' })
+  await page.getByText('Renew the passport', { exact: true }).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Status' }).press('ArrowRight')
   await page.getByRole('menuitem', { name: 'In progress' }).click()
   await expect
