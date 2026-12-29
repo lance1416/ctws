@@ -33,7 +33,7 @@ export type FilterPatch = { [K in keyof Filters]?: Filters[K] | undefined }
 export type FilterName = 'with' | 'channel' | 'direction' | 'project' | 'date' | 'awaiting'
 
 /** In the bar's order. */
-export const FILTER_NAMES: readonly FilterName[] = [
+const FILTER_NAMES: readonly FilterName[] = [
   'awaiting',
   'with',
   'channel',

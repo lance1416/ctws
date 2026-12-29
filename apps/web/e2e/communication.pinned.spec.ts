@@ -5,10 +5,7 @@ import { apiPost, registerFreshUser } from './helpers'
 // that instant.
 test.use({ timezoneId: 'Europe/London' })
 
-const awaitingAside = (page: Page) =>
-  page
-    .getByRole('navigation', { name: 'Communication' })
-    .getByRole('region', { name: 'Awaiting reply' })
+const awaitingAside = (page: Page) => page.getByRole('navigation', { name: 'Communication' })
 
 const send = (page: Page, data: object) =>
   apiPost(page, '/communication', { direction: 'sent', channel: 'email', ...data })
@@ -35,6 +32,11 @@ test('a sent one waits five days by default, and the follow-up day says how near
   const row = page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Onsite dates' })
   await expect(row.first()).toContainText('Priya Nair')
   await expect(row.first()).toContainText('Awaiting reply')
+  await expect(awaitingAside(page)).toContainText('Awaiting')
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Awaiting reply/ })
+    .click()
   await expect(awaitingAside(page)).toContainText('Follow up Oct 27')
 })
 
@@ -121,7 +123,7 @@ test('a project lists who is waiting for a reply in it', async ({ page }) => {
   await expect(block).not.toContainText('Elsewhere')
 })
 
-test('each organisation in touch is one row, with what is next', async ({ page }) => {
+test('an organisation’s row says what is next', async ({ page }) => {
   await registerFreshUser(page)
   const morrow = await apiPost(page, '/organisations', { name: 'Morrow Legal' })
   const clifford = await apiPost(page, '/organisations', { name: 'Clifford Rowe LLP' })
@@ -138,16 +140,11 @@ test('each organisation in touch is one row, with what is next', async ({ page }
     subject: 'Not taking new clients',
     occurredAt: '2026-10-13T09:00:00.000Z',
   })
-  await page.goto('/communication')
-  const table = page.getByRole('region', { name: 'Organisations in touch' })
-  const row = table.locator('[data-in-touch]').filter({ hasText: 'Morrow Legal' })
-  // However many messages, one row; twelve days since the first unanswered one.
-  await expect(row).toHaveCount(1)
-  await expect(row).toContainText('Enquiry 2')
-  await expect(row).toContainText('No reply, 12 days')
-  await expect(
-    table.locator('[data-in-touch]').filter({ hasText: 'Clifford Rowe LLP' }),
-  ).toContainText('Nothing')
+  await page.goto('/organisations')
+  const rows = page.getByRole('main').locator('[data-organisation]')
+  // Twelve days since the first unanswered one; nothing is said of one that answered.
+  await expect(rows.filter({ hasText: 'Morrow Legal' })).toContainText('No reply, 12 days')
+  await expect(rows.filter({ hasText: 'Clifford Rowe LLP' })).not.toContainText(/No reply|Nothing/)
 })
 
 test('a person’s timeline shows its last three months, the rest a press away', async ({ page }) => {

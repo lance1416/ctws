@@ -21,16 +21,15 @@ import { PartyMark } from './Parties'
 export function FollowUpsToday({ today }: { today: string }) {
   const followUps = useQuery(followUpsQuery())
   const rows = followUps.data ?? []
-  const badge = { icon: FollowUpIcon, tint: 'bg-communication-bg text-communication-t' }
   if (followUps.isError)
     return (
-      <Block badge={badge} title="Follow up">
+      <Block badge={FOLLOW_UP_BADGE} title="Follow up">
         <BlockFailed what="follow-ups" onRetry={() => void followUps.refetch()} />
       </Block>
     )
   return (
     <Block
-      badge={badge}
+      badge={FOLLOW_UP_BADGE}
       title="Follow up"
       count={rows.length}
       empty={followUps.isSuccess && rows.length === 0 ? 'Nothing to chase today' : null}
@@ -95,11 +94,7 @@ function FollowUpsList() {
   const rows = followUps.data ?? []
   return (
     <>
-      <ListHead
-        badge={{ icon: FollowUpIcon, tint: 'bg-communication-bg text-communication-t' }}
-        title="Follow up"
-        count={rows.length}
-      />
+      <ListHead badge={FOLLOW_UP_BADGE} title="Follow up" count={rows.length} />
       <ul className="flex flex-col p-1.5">
         {rows.map((m) => (
           <FollowUpRow key={m.id} message={m} today={today} />
@@ -109,8 +104,14 @@ function FollowUpsList() {
   )
 }
 
-/** Today's Follow up names its full list by this. */
-const FOLLOW_UPS = 'today-follow-ups'
+/** Its badge, on Today and the workbench. */
+export const FOLLOW_UP_BADGE = {
+  icon: FollowUpIcon,
+  tint: 'bg-communication-bg text-communication-t',
+}
+
+/** The full list goes by this name, from Today and the workbench. */
+export const FOLLOW_UPS = 'today-follow-ups'
 
 export const followUpLists: InspectorList[] = [
   { name: FOLLOW_UPS, label: 'Today', icon: FollowUpIcon, Body: FollowUpsList },
@@ -120,7 +121,7 @@ export const followUpLists: InspectorList[] = [
 const SHOWN = 5
 
 /** A block's "All N", a row at its foot. */
-const ALL_ROW =
+export const ALL_ROW =
   'flex h-9 max-lg:h-11 w-full items-center border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink'
 
 /**

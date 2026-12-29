@@ -253,7 +253,7 @@ export async function moveLaterLinks(
 /**
  * Moves what relates `gone` onto `kept`, the thing it is folded into, mentions reading as the
  * rewritten text will. A relation that would then join a thing to itself, or repeat one already
- * there, goes; its line of why goes to the one that stays, if that has none.
+ * there, goes; its line of why is kept on the one that stays, after any that one has.
  */
 export async function foldRelations(
   tx: Tx,
@@ -304,8 +304,8 @@ export async function foldRelations(
     const there = stays.get(keyOf(next))
     if (self || there) {
       drop.push(next)
-      if (there && next.note !== null && there.note === null) {
-        there.note = next.note
+      if (there && next.note !== null && next.note !== there.note) {
+        there.note = there.note === null ? next.note : `${there.note}; ${next.note}`
         if (!change.includes(there)) change.push(there)
       }
       continue

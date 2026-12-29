@@ -40,12 +40,12 @@ test('a message’s day in another year keeps to one line, and what follows line
   }
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/communication')
-    const rows = page.locator('[data-in-touch]')
+    await page.goto('/organisations')
+    const rows = page.getByRole('main').locator('[data-organisation]')
     await onOneLine(rows.getByText('Oct 16, 2026'))
     await onOneLine(rows.getByText('Oct 5, 2026'))
     const [one, other] = await Promise.all(
-      ['From Morrow Legal', 'From Stripe'].map((s) => rows.getByText(s).boundingBox()),
+      ['Oct 16, 2026', 'Oct 5, 2026'].map((s) => rows.getByText(s).boundingBox()),
     )
     expect(one!.x).toBeCloseTo(other!.x, 0)
   }
@@ -70,7 +70,8 @@ test('the people overview’s days in another year keep to one line', async ({ p
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/people')
     await onOneLine(page.getByRole('main').getByText('Oct 16, 2026'))
-    // A birthday in the next 30 days says how far off it is, and no year.
+    // A birthday in the next 30 days says its weekday, and no year.
+    await page.goto('/people?birthday=soon')
     await onOneLine(page.getByRole('main').getByText('Wed, Nov 18', { exact: true }))
   }
 })

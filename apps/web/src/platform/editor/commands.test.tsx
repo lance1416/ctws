@@ -1,11 +1,23 @@
 import { history, redo, undo } from '@codemirror/commands'
 import { insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { ensureSyntaxTree } from '@codemirror/language'
-import { EditorSelection, EditorState, type Transaction } from '@codemirror/state'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import {
+  EditorSelection,
+  EditorState,
+  type StateCommand,
+  type Transaction,
+} from '@codemirror/state'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import NoteMarkdown from '../notes/NoteMarkdown'
-import { leaveList, nextCell, toggleBold, toggleItalic, toggleLineMark } from './commands'
+import {
+  leaveList,
+  nextCell,
+  readToCursor,
+  toggleBold,
+  toggleItalic,
+  toggleLineMark,
+} from './commands'
 
 /** The text after a command, the cursor at `‸`. */
 function run(text: string, mark: string): string {
@@ -80,6 +92,30 @@ function enter(text: string): string {
   expect(state.selection.main.head, `redone: ${after}`).toBe(head)
   return after
 }
+
+describe('Enter before the note is read as far as the cursor', () => {
+  /** After Enter in a note of which a slow computer has read the start only. */
+  const enterEarly = (doc: string, first: StateCommand[]) => {
+    let clock = 0
+    const slow = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
+    let state = EditorState.create({
+      doc,
+      selection: EditorSelection.cursor(doc.length),
+      extensions: markdown({ base: markdownLanguage }),
+    })
+    slow.mockRestore()
+    expect(syntaxTree(state).length).toBeLessThan(doc.length)
+    for (const command of [...first, insertNewlineContinueMarkup])
+      if (command({ state, dispatch: (tr) => (state = tr.state) })) break
+    return state.doc.toString()
+  }
+
+  it('goes on with the list all the same', () => {
+    const doc = 'one\n\ntwo\n\n- a\n  - b'
+    expect(enterEarly(doc, [])).toBe(doc)
+    expect(enterEarly(doc, [readToCursor, leaveList])).toBe(`${doc}\n  - `)
+  })
+})
 
 describe('Enter on an empty item', () => {
   it('leaves the list, an empty line after it', () => {

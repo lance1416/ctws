@@ -319,7 +319,8 @@ test('on Communication beside a panel the state is on the second line, whole, at
     parties: [{ type: 'person', id: at.person.split('/').pop(), role: 'to' }],
   })
   const thread = page
-    .getByRole('region', { name: 'Awaiting reply' })
+    .getByRole('main')
+    .getByRole('region', { name: 'Threads' })
     .locator('[data-thread]')
     .filter({ hasText: wide.subject })
   const seen = (text: string | RegExp) => thread.getByText(text).filter({ visible: true })
