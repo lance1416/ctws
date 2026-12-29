@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { taskId, type TaskId } from '@ctws/contracts'
 import { addDays, dayIn, handOn, nextRepeatDay, rankBetween } from '@ctws/core'
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm'
@@ -49,6 +50,21 @@ async function newestOccurrences(
   return new Map(found.filter((f) => f.was !== f.id).map((f) => [f.was, f.id]))
 }
 
+/** The day a repeating task counts from. */
+const anchorOf = (row: Task, cal: Calendar): string | null =>
+  row.scheduledOn ?? (row.dueAt ? dayIn(row.dueAt, cal.zone) : null)
+
+/**
+ * Whether `next` still repeats as `row` made it to. With no rule or no day left on the finished
+ * one there is nothing to hold it against, and it passes.
+ */
+export function repeatsAsMade(row: Task, next: Task, cal: Calendar): boolean {
+  const anchor = anchorOf(row, cal)
+  if (!row.repeat || anchor === null) return true
+  // Not as text: the database keeps the keys of JSON in an order of its own.
+  return isDeepStrictEqual(next.repeat, handOn(row.repeat, anchor))
+}
+
 /**
  * Makes the next one of a repeating task that was just done or cancelled, once: the same title,
  * notes, project, parent and stage, to do, right after it among its siblings. Its plan and its
@@ -63,7 +79,7 @@ export async function comeRound(
   cal: Calendar,
 ): Promise<TaskId | null> {
   if (!row.repeat || row.nextId !== null) return null
-  const anchor = row.scheduledOn ?? (row.dueAt ? dayIn(row.dueAt, cal.zone) : null)
+  const anchor = anchorOf(row, cal)
   if (anchor === null) return null
   const nextDay = nextRepeatDay(row.repeat, { anchor, today: cal.today, doneOn: cal.today })
   if (nextDay === null) return null
