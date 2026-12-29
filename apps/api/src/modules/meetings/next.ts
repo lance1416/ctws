@@ -212,8 +212,8 @@ export async function lastMeetingWith(
           const at = o.startsAt.toISOString()
           const known = out.get(id)
           if (!known || known.at < at) {
-            const meeting = { meetingId: s.id, recurrenceId: o.recurrenceId }
-            out.set(id, { kind: 'meeting', at, ...meeting })
+            const of = { type: 'meeting' as const, id: s.id, recurrenceId: o.recurrenceId }
+            out.set(id, { kind: 'meeting', at, of })
           }
         }
       }

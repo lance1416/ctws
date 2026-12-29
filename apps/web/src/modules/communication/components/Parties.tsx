@@ -6,6 +6,7 @@ import {
   AddressIcon,
   AlertIcon,
   AwaitingIcon,
+  CHANNEL_ICON,
   ReceivedIcon,
   ReplyIcon,
   SentIcon,
@@ -119,6 +120,7 @@ const STATE_LOOK: Record<RowState['kind'], { icon: typeof AlertIcon; tint: strin
   late: { icon: AlertIcon, tint: 'bg-stop-bg text-stop-t' },
   awaiting: { icon: AwaitingIcon, tint: 'bg-communication-bg text-communication-t' },
   yourTurn: { icon: ReplyIcon, tint: 'bg-hover text-ink' },
+  callBack: { icon: CHANNEL_ICON.call, tint: 'bg-hover text-ink' },
 }
 
 /** How a thread stands, as a chip: late, awaiting a reply, or mine to answer. */

@@ -99,7 +99,7 @@ export function NextSevenDays() {
   )
 }
 
-/** One thing on a day: a meeting's time, a deadline's name, or "Follow up". */
+/** One thing on a day: a meeting's time, a deadline's name, or "Follow up", "Answer", "Call back". */
 function Chip({ entry: e, soon }: { entry: ShownEntry; soon: boolean }) {
   const look =
     e.kind === 'occurrence'
@@ -112,7 +112,7 @@ function Chip({ entry: e, soon }: { entry: ShownEntry; soon: boolean }) {
         ? {
             tone: `${KIND_TINT.communication} ${KIND_ON_TINT.communication}`,
             icon: <KIND_ICON.communication size={12} aria-hidden="true" className="shrink-0" />,
-            text: 'Follow up',
+            text: e.step ?? 'Follow up',
           }
         : {
             tone: soon ? 'bg-warn-bg text-warn-t' : 'bg-hover text-muted',

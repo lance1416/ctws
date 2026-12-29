@@ -1,17 +1,25 @@
-import { communicationId, type NextAbout, type ObjectType, type WorkspaceId } from '@ctws/contracts'
-import { sql } from 'drizzle-orm'
+import {
+  communicationId,
+  type CommunicationThreadId,
+  communicationThreadId,
+  type NextAbout,
+  type ObjectType,
+  type WorkspaceId,
+} from '@ctws/contracts'
+import { inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
-import { scoped } from '../../platform/db/scope'
+import { scoped, within } from '../../platform/db/scope'
 import type { Exchange, NextAt, Whom } from '../../shell/links'
-import { waits } from './last'
+import { dueOn, isLast, owed, saidBy } from './last'
 import { heldIn } from './queries'
 import { communications } from './tables'
+import { isMyTurn, waitingOn } from './threads'
 
 /**
- * The soonest follow-up about each thing: of the messages threads wait on, the earliest
- * follow-up day among those related to it or, for an organisation, sent to it, wherever they are
+ * The soonest day about each thing to follow up, answer or call back: of the last messages of
+ * threads, the earliest such day among those related to it or, for an organisation, sent to it, wherever they are
  * filed; or those filed under the project asked from and sent to someone who holds a role there
  * now, as "Organisations in touch" counts them. Nobody waits for someone in Bcc. One whose day
  * has passed is still the soonest.
@@ -32,7 +40,8 @@ export async function nextFollowUpAbout(
   const rows = rowsOf(
     await q.execute(sql`
       select distinct on (s.id) s.id::text as "subjectId", c.id::text as "id",
-             c.follow_up_on::text as "on"
+             ${dueOn('c')}::text as "on",
+             case when c.awaiting_reply then 'them' else c.turn end as turn
       from communications c
       join lateral (
         select cp.party_id as id from communication_parties cp
@@ -50,12 +59,17 @@ export async function nextFollowUpAbout(
         select x.from_id from relations x where x.to_type = 'communication' and x.to_id = c.id
       ) s on true
       where ${scoped(communications, workspaceId, 'c')}
-        and ${waits('c')} and c.follow_up_on is not null
+        and ${owed('c')} and ${dueOn('c')} is not null
         and s.id in (${wanted})
-      order by s.id, c.follow_up_on, c.occurred_at, c.id`),
-    z.object({ subjectId: z.string(), id: communicationId, on: z.string() }),
+      order by s.id, ${dueOn('c')}, c.occurred_at, c.id`),
+    z.object({
+      subjectId: z.string(),
+      id: communicationId,
+      on: z.string(),
+      turn: z.enum(['them', 'me']),
+    }),
   )
-  for (const r of rows) out.set(r.subjectId, { followUp: { id: r.id, on: r.on } })
+  for (const r of rows) out.set(r.subjectId, { followUp: { id: r.id, on: r.on, turn: r.turn } })
   return out
 }
 
@@ -99,7 +113,7 @@ export async function lastMessageWith(
   const rows = rowsOf(
     await q.execute(sql`
       select distinct on (s.id) s.id::text as "subjectId", c.direction as kind, c.occurred_at as at,
-             c.id::text as "communicationId"
+             c.id::text as id, c.thread_id::text as "threadId"
       -- From their side, once: asked message by message, each reads the relations twice.
       from (
         select cp.party_id as id, cp.communication_id,
@@ -125,15 +139,41 @@ export async function lastMessageWith(
       subjectId: z.string(),
       kind: z.enum(['sent', 'received']),
       at: z.coerce.date(),
-      communicationId,
+      id: communicationId,
+      threadId: communicationThreadId,
     }),
   )
+  for (const { subjectId, kind, at, ...message } of rows) {
+    out.set(subjectId, { kind, at: at.toISOString(), of: { type: 'communication', ...message } })
+  }
+  return out
+}
+
+/** Whose turn it is today in each of these threads, by its last message. */
+export async function turnsIn(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  threads: readonly CommunicationThreadId[],
+  at: { now: Date; timezone: string },
+): Promise<Map<string, 'them' | 'me'>> {
+  const out = new Map<string, 'them' | 'me'>()
+  if (threads.length === 0) return out
+  const rows = await q
+    .select()
+    .from(communications)
+    .where(
+      within(
+        scoped(communications, workspaceId),
+        inArray(communications.threadId, [...threads]),
+        isLast('communications'),
+      ),
+    )
   for (const r of rows) {
-    out.set(r.subjectId, {
-      kind: r.kind,
-      at: r.at.toISOString(),
-      communicationId: r.communicationId,
-    })
+    const last = { ...r, said: saidBy(r) }
+    if (last.said.turn === 'them') out.set(r.threadId, 'them')
+    else if (isMyTurn(last, waitingOn(last, at.now, at.timezone).waitingDays)) {
+      out.set(r.threadId, 'me')
+    }
   }
   return out
 }

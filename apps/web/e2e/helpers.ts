@@ -55,12 +55,18 @@ export async function registerFreshUser(page: Page, at: string = '/today'): Prom
 /** Registers a brand-new user through the sign-up form, for the tests whose subject it is. */
 export async function signUpThroughForm(page: Page): Promise<string> {
   const email = freshEmail()
-  await page.goto('/login')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Create an account' }).click()
+  await page.goto('/signup')
+  await fillSignUp(page, email)
   await page.getByTestId('current-user').waitFor()
   return email
+}
+
+/** Fills the sign-up page and sends it. */
+export async function fillSignUp(page: Page, email: string): Promise<void> {
+  await page.getByRole('heading', { name: 'Create an account' }).waitFor()
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
+  await page.getByRole('button', { name: 'Create account' }).click()
 }
 
 /** Presses Sign out in the account menu; whether it signs out is the page's to decide. */

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiPost, registerFreshUser, WEB } from './helpers'
 
 type Logged = {
@@ -33,6 +33,9 @@ async function logged(page: Page): Promise<Logged> {
 }
 const stood = (m: Logged) => m.parties.map((p) => [p.role, p.address ?? p.name])
 
+/** Why at the row itself; the head of the form names the row besides. */
+const why = (pane: Locator) => pane.locator('[role=alert]:not([data-wrong-fields])')
+
 test('an address typed on Cc and not picked is on the message', async ({ page }) => {
   const pane = await form(page)
   await pane.getByRole('button', { name: 'Cc', exact: true }).click()
@@ -56,7 +59,7 @@ test('a full name typed is that person; a name no one has is kept and said', asy
   const bcc = pane.getByRole('combobox', { name: 'Bcc' })
   await bcc.fill('Priy')
   await bcc.press('Control+Enter')
-  await expect(pane.getByRole('alert')).toHaveText(
+  await expect(why(pane)).toHaveText(
     'Pick “Priy” from the list, type a whole address, or clear it.',
   )
   await expect(bcc).toHaveValue('Priy')
@@ -67,13 +70,13 @@ test('a full name typed is that person; a name no one has is kept and said', asy
   await bcc.fill('')
   await to.fill('Priy')
   await to.press('Control+Enter')
-  await expect(pane.getByRole('alert')).toBeVisible()
-  const said = (await pane.getByRole('alert').boundingBox())!
+  await expect(why(pane)).toBeVisible()
+  const said = (await why(pane).boundingBox())!
   expect(said.y).toBeGreaterThan((await to.boundingBox())!.y)
   expect(said.y).toBeLessThan((await bcc.boundingBox())!.y)
   await to.fill('')
   await bcc.fill('priya nair')
-  await expect(pane.getByRole('alert')).toHaveCount(0)
+  await expect(why(pane)).toHaveCount(0)
   await bcc.press('Control+Enter')
   await expect(pane).toHaveCount(0)
   expect((await logged(page)).parties.map((p) => [p.role, p.name])).toEqual([
@@ -108,7 +111,7 @@ test('a link that is no address stays, says so and sends nothing; Esc drops it',
   const link = pane.getByRole('textbox', { name: 'Link' })
   await link.fill('the contract')
   await link.press('Control+Enter')
-  await expect(pane.getByRole('alert')).toHaveText('Use a web address, like github.com/acme.')
+  await expect(why(pane)).toHaveText('Use a web address, like github.com/acme.')
   await expect(link).toHaveValue('the contract')
   await link.fill('example.com/dropped')
   await link.press('Escape')

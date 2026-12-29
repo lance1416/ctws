@@ -32,7 +32,7 @@ import { localDay } from '../../platform/db/time'
 import { groupBy } from '../../platform/values'
 import { afterCursor, type TimelineSpan } from '../../shell/events'
 import { projectScope } from '../../shell/projects'
-import { waits } from './last'
+import { dueOn, isLast, owed, type Said, saidBy, waits } from './last'
 import { type Communication, communicationParties, communications } from './tables'
 
 /** A party as it is stored. A person or organisation has an id; an address has none. */
@@ -50,8 +50,8 @@ export type CommunicationRow = Communication & {
   projectName: string | null
   /** For a sent one, when something first came back in its thread. */
   answeredAt: Date | null
-  /** Its thread waits on it: what it asked (`awaitingReply`) stands only while this holds. */
-  waits: boolean
+  /** What it says of whose turn it is, only while it is the last of its thread. */
+  said: Said
 }
 
 /** Attaches the parties, the project's name and the answer to a page of rows, one query each. */
@@ -93,23 +93,23 @@ async function hydrate(
     }
   }
   const answered = await answersTo(q, workspaceId, rows)
-  const waiting = await waitedOn(q, workspaceId, rows)
+  const standing = await stillSaid(q, workspaceId, rows)
   return rows.map((r) => ({
     ...r,
     parties: partiesOf.get(r.id) ?? [],
     projectName: r.projectId ? (names.get(r.projectId) ?? null) : null,
     answeredAt: answered.get(r.id) ?? null,
-    waits: waiting.has(r.id),
+    said: standing.has(r.id) ? saidBy(r) : { turn: null, on: null },
   }))
 }
 
-/** Those of these messages that their threads wait on. */
-export async function waitedOn(
+/** Those of these messages that say whose turn it is, and are still the last of their threads. */
+export async function stillSaid(
   q: Queryable,
   workspaceId: WorkspaceId,
   rows: readonly Communication[],
 ): Promise<Set<string>> {
-  const asking = rows.filter((r) => r.awaitingReply).map((r) => r.id)
+  const asking = rows.filter((r) => saidBy(r).turn !== null).map((r) => r.id)
   if (asking.length === 0) return new Set()
   const found = await q
     .select({ id: communications.id })
@@ -118,7 +118,7 @@ export async function waitedOn(
       within(
         scoped(communications, workspaceId),
         inArray(communications.id, asking),
-        waits('communications'),
+        isLast('communications'),
       ),
     )
   return new Set(found.map((r) => r.id))
@@ -314,13 +314,13 @@ export async function messagesOf(
 }
 
 /**
- * The messages that threads wait on, soonest follow-up first; `onOrBefore` keeps only those due
- * by a day.
+ * The messages that threads wait on, soonest first; given a day, those due by it, and what I am
+ * to answer by then too.
  */
 export async function listAwaiting(
   q: Queryable,
   workspaceId: WorkspaceId,
-  onOrBefore?: string,
+  by?: string,
 ): Promise<CommunicationRow[]> {
   const rows = await q
     .select()
@@ -328,11 +328,12 @@ export async function listAwaiting(
     .where(
       within(
         scoped(communications, workspaceId),
-        waits('communications'),
-        onOrBefore === undefined ? undefined : lte(communications.followUpOn, onOrBefore),
+        by === undefined
+          ? waits('communications')
+          : and(owed('communications'), lte(dueOn('communications'), by)),
       ),
     )
-    .orderBy(asc(communications.followUpOn), asc(communications.occurredAt), asc(communications.id))
+    .orderBy(asc(dueOn('communications')), asc(communications.occurredAt), asc(communications.id))
   return hydrate(q, workspaceId, rows)
 }
 
@@ -359,6 +360,9 @@ export async function listBetween(
 /** The instant from which an exchange counts as being in touch: the start of the 30th day back. */
 const inTouchSince = (now: Date, timezone: string): SQL =>
   sql`(${localDay(now, timezone)} - ${IN_TOUCH_DAYS}::int)::timestamp at time zone ${timezone}`
+
+/** A sent message that did not say it is nobody's turn after it, or mine: silence is no answer to it. */
+const ASKS = sql`(t.turn is null or t.turn = 'them')`
 
 const inTouchRow = z.object({
   organisationId: z.string(),
@@ -390,7 +394,7 @@ export async function organisationsInTouch(
     with touched as (
       -- Every exchange, with the organisation it reaches: named directly, or through a person
       -- who currently holds a role there.
-      select c.id, c.thread_id, c.direction, c.occurred_at, c.subject, c.follow_up_on,
+      select c.id, c.thread_id, c.direction, c.occurred_at, c.subject, c.turn, ${dueOn('c')} as follow_up_on,
              ${waits('c')} as waits, o.organisation_id,
              case when cp.party_type = 'person' then cp.party_id end as person_id
       from communications c
@@ -424,6 +428,7 @@ export async function organisationsInTouch(
         where t.organisation_id = l.organisation_id and t.waits) as "followUpOn",
       (select (${today} - min((t.occurred_at at time zone ${timezone})::date))::int from touched t
         where t.organisation_id = l.organisation_id and t.direction = 'sent' and not t.waits
+          and ${ASKS}
           and not exists (
             select 1 from communications a
             where a.thread_id = t.thread_id and a.direction = 'received'
@@ -477,14 +482,14 @@ export async function pendingWith(
     ),
     met as (
       select cp.party_id as organisation_id, c.id, c.thread_id, c.direction, c.occurred_at,
-             c.follow_up_on, ${waits('c')} as waits
+             c.turn, ${dueOn('c')} as follow_up_on, ${waits('c')} as waits
       from communication_parties cp
       join communications c on c.id = cp.communication_id
       where cp.party_type = 'organisation' and cp.role is distinct from 'bcc'
         and ${scoped(communications, workspaceId, 'c')}
       union all
       select r.organisation_id, c.id, c.thread_id, c.direction, c.occurred_at,
-             c.follow_up_on, ${waits('c')} as waits
+             c.turn, ${dueOn('c')} as follow_up_on, ${waits('c')} as waits
       from held r
       join communication_parties cp on cp.party_type = 'person' and cp.party_id = r.person_id
       join communications c on c.id = cp.communication_id
@@ -501,7 +506,7 @@ export async function pendingWith(
       select t.organisation_id,
              (${localDay(now, timezone)} - min((t.occurred_at at time zone ${timezone})::date))::int as days
       from met t join pending p on p.organisation_id = t.organisation_id
-      where t.direction = 'sent' and not t.waits and t.occurred_at >= ${inTouchSince(now, timezone)}
+      where t.direction = 'sent' and not t.waits and ${ASKS} and t.occurred_at >= ${inTouchSince(now, timezone)}
         and (p.heard is null or t.occurred_at >= p.heard)
         and not exists (
           select 1 from communications a

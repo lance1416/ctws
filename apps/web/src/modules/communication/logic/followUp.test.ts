@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { followUpChip, followUpLine, followUpTone, nextMonday } from './followUp'
+import { followUpChip, followUpLine, followUpTone, nextMonday, stepLine, stepOf } from './followUp'
 
 // Thursday 22 October 2026.
 const TODAY = '2026-10-22'
@@ -19,6 +19,21 @@ describe('a follow-up day', () => {
     expect(followUpLine('2026-10-21', TODAY)).toBe('Follow up was Oct 21')
     expect(followUpLine('2026-10-23', TODAY)).toBe('Follow up tomorrow')
     expect(followUpLine('2026-10-26', TODAY)).toBe('Follow up Oct 26')
+  })
+
+  it('is an answer or a call back when the turn is mine', () => {
+    expect(stepOf('them', 'call')).toBe('follow-up')
+    expect(stepOf('me', 'email')).toBe('answer')
+    expect(stepOf('me', 'call')).toBe('call-back')
+    expect(stepOf('me', 'in_person')).toBe('get-back')
+    expect(stepLine('get-back', '2026-10-29', TODAY)).toBe('Get back by Oct 29')
+    expect(stepLine('get-back', '2026-10-23', TODAY)).toBe('Get back tomorrow')
+    expect(stepLine('get-back', '2026-10-20', TODAY)).toBe('Get back was due Oct 20')
+    expect(stepLine('answer', '2026-10-24', TODAY)).toBe('Answer by Sat')
+    expect(stepLine('answer', '2026-10-23', TODAY)).toBe('Answer tomorrow')
+    expect(stepLine('answer', '2026-10-20', TODAY)).toBe('Answer was due Oct 20')
+    expect(stepLine('call-back', '2026-10-29', TODAY)).toBe('Call back Oct 29')
+    expect(stepLine('call-back', '2026-10-20', TODAY)).toBe('Call back was due Oct 20')
   })
 
   it('moves to the next Monday, a week on when today is one', () => {

@@ -1,4 +1,10 @@
-import { DAY_MS, type MeetingId, type PersonId, type ProjectId } from '@ctws/contracts'
+import {
+  DAY_MS,
+  type MeetingId,
+  type PersonId,
+  type ProjectId,
+  type WorkspaceId,
+} from '@ctws/contracts'
 import { inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
@@ -14,48 +20,102 @@ import {
   type ConnectionSource,
   named,
 } from '../../shell/connections'
+import { type Exception, type Occurrence, occurrencesIn, type Series } from './occurrences'
 import { wholes } from './parts'
-import { expand, lockMeeting, type OccurrenceRow, seriesOf, type SeriesRow } from './queries'
+import { lockMeeting, seriesOf } from './queries'
 import { updateSeries } from './service'
-import { meetingAttendees, meetings } from './tables'
+import { meetingAttendees, meetingExceptions, meetings } from './tables'
 
-/** How far the next date of a rule is looked for: near first, since it nearly always is. */
-const AHEAD = [60, 1500].map((days) => days * DAY_MS)
-/** The last date of a rule that has none to come is looked for back from its end by as much. */
-const BACK = [60, 1500, 6000].map((days) => days * DAY_MS)
+/** When a series is: its rule and what differs from it, without who attends. */
+type Timed = Series & {
+  id: MeetingId
+  firstStartsAt: Date
+  lastEndsAt: Date | null
+  exceptions: Exception[]
+}
+
+async function timesOf(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  ids: readonly string[],
+): Promise<Timed[]> {
+  const rows = await q
+    .select({
+      id: meetings.id,
+      startsLocal: meetings.startsLocal,
+      timeZone: meetings.timeZone,
+      durationMinutes: meetings.durationMinutes,
+      rrule: meetings.rrule,
+      firstStartsAt: meetings.firstStartsAt,
+      lastEndsAt: meetings.lastEndsAt,
+    })
+    .from(meetings)
+    .where(within(scoped(meetings, workspaceId), sql`${meetings.id} = ${anyOf(ids)}`))
+  const found = await q
+    .select()
+    .from(meetingExceptions)
+    .where(sql`${meetingExceptions.meetingId} = ${anyOf(rows.map((r) => r.id))}`)
+  const exceptions = groupBy(
+    found,
+    (e) => e.meetingId,
+    (e): Exception => e,
+  )
+  return rows.map((r) => ({ ...r, exceptions: exceptions.get(r.id) ?? [] }))
+}
+
+/** How far from now a date is looked for, near first: most rules have one within days. */
+const REACHES = [2, 10, 60, 1500, 6000].map((days) => days * DAY_MS)
+
+/**
+ * The same rule begun later by whole turns of it, so that a walk to `from` starts beside it and
+ * not at the first date, years before.
+ */
+export function nearer<S extends Series>(series: S, from: Date): S {
+  const rule = series.rrule?.toUpperCase() ?? ''
+  const every = /FREQ=(DAILY|WEEKLY)/.exec(rule)
+  if (!every || rule.includes('COUNT=')) return series
+  const days = (every[1] === 'DAILY' ? 1 : 7) * Number(/INTERVAL=(\d+)/.exec(rule)?.[1] ?? 1)
+  const begun = Date.parse(`${series.startsLocal}Z`)
+  // Some turns short of it: the wall clock and the window are each a day out at most.
+  const turns = Math.floor((from.getTime() - begun) / (days * DAY_MS)) - 3
+  if (turns <= 0) return series
+  const startsLocal = new Date(begun + turns * days * DAY_MS).toISOString().slice(0, 16)
+  return { ...series, startsLocal }
+}
 
 /** The date a series shows: the next not over, else the last held; none when all are cancelled. */
-function shownOf(series: SeriesRow, now: Date): { at: OccurrenceRow; upcoming: boolean } | null {
-  const from = now.getTime()
-  if (!series.lastEndsAt || series.lastEndsAt.getTime() > from) {
-    for (const span of AHEAD) {
-      const [next] = expand(series, {
-        from: now,
-        to: new Date(Math.max(from, series.firstStartsAt.getTime()) + span),
-      })
+function shownOf(series: Timed, now: Date): { at: Occurrence; upcoming: boolean } | null {
+  const at = now.getTime()
+  const { exceptions, firstStartsAt, lastEndsAt } = series
+  const inReach = (from: number, to: number) => {
+    const window = { from: new Date(from), to: new Date(to) }
+    return occurrencesIn(nearer(series, window.from), exceptions, window)
+  }
+  if (!lastEndsAt || lastEndsAt.getTime() > at) {
+    for (const reach of REACHES) {
+      const [next] = inReach(at, Math.max(at, firstStartsAt.getTime()) + reach)
       if (next) return { at: next, upcoming: true }
     }
   }
-  const end = Math.min(series.lastEndsAt?.getTime() ?? from, from)
-  for (const span of BACK) {
-    const window = { from: new Date(end - span), to: new Date(end) }
-    const last = expand(series, window).findLast((o) => o.endsAt.getTime() <= from)
+  const end = Math.min(lastEndsAt?.getTime() ?? at, at)
+  for (const reach of REACHES) {
+    const last = inReach(end - reach, end).findLast((o) => o.endsAt.getTime() <= at)
     if (last) return { at: last, upcoming: false }
   }
   return null
 }
 
 /** The date a row shows; for a series with every date cancelled, the one it was to start with. */
-function dateOf(series: SeriesRow, now: Date) {
-  const shown = shownOf(series, now)
-  const startsAt = shown?.at.startsAt ?? series.firstStartsAt
-  return {
-    startsAt,
-    recurrenceId: shown?.at.recurrenceId ?? series.startsLocal,
-    durationMinutes: shown?.at.durationMinutes ?? series.durationMinutes,
-    upcoming: shown?.upcoming ?? false,
-    cancelled: shown === null,
+function dateOf(series: Timed, now: Date) {
+  const { startsLocal: recurrenceId, durationMinutes, firstStartsAt: startsAt, lastEndsAt } = series
+  if (series.rrule === null && series.exceptions.length === 0) {
+    const upcoming = lastEndsAt !== null && lastEndsAt > now
+    return { startsAt, recurrenceId, durationMinutes, upcoming, cancelled: false }
   }
+  const shown = shownOf(series, now)
+  return shown
+    ? { ...shown.at, upcoming: shown.upcoming, cancelled: false }
+    : { startsAt, recurrenceId, durationMinutes, upcoming: false, cancelled: true }
 }
 
 const throughRow = z.object({
@@ -68,7 +128,7 @@ const throughRow = z.object({
 /** Through whoever attends it and worked there at some time while it was held. */
 async function byAttendees(
   q: Queryable,
-  workspaceId: Parameters<ConnectionSource['edges']>[1],
+  workspaceId: WorkspaceId,
   type: 'meeting' | 'organisation',
   ids: readonly string[],
   timezone: string,
@@ -204,7 +264,7 @@ export const meetingConnections: ConnectionSource = {
         (m) => m.id,
       ).values(),
     ].filter((parts) => parts.length > 1)
-    const read = await seriesOf(q, workspaceId, several.flat())
+    const read = await timesOf(q, workspaceId, several.flat())
     const dates = new Map(read.map((s) => [s.id, dateOf(s, now)]))
     const shown = new Map<string, string>()
     for (const parts of several) {
@@ -215,7 +275,7 @@ export const meetingConnections: ConnectionSource = {
   },
 
   async order(q, workspaceId, ids, { now }) {
-    const read = await seriesOf(q, workspaceId, ids)
+    const read = await timesOf(q, workspaceId, ids)
     return read
       .map((s) => ({ id: s.id, date: dateOf(s, now) }))
       .sort((a, b) => soonest(a.date, b.date) || a.id.localeCompare(b.id))

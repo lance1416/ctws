@@ -17,6 +17,7 @@ import {
   removeRelation,
   restoreRelation,
 } from '../relations/store'
+import { forgetAddresses } from '../resources'
 import { fieldBetween, isTaken, pairOf, type Reader, wholesOf } from './read'
 import type { ConnectionFieldSource, Whole, Writer } from './source'
 
@@ -167,6 +168,7 @@ export async function disconnect(
       createdAt: row.createdAt.toISOString(),
     })
   }
+  if (undo.some((step) => step.do === 'link')) await forgetAddresses(tx, w.ctx, own, far)
   return { ...(await pairOf(w, tx, from, to)), undo }
 }
 

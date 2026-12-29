@@ -57,8 +57,9 @@ function response(r: CommunicationRow, name: Namer): CommunicationResponse {
     projectId: r.projectId,
     projectName: r.projectName,
     attachments: r.attachments,
-    awaitingReply: r.waits,
-    followUpOn: r.waits ? r.followUpOn : null,
+    turn: r.said.turn,
+    awaitingReply: r.said.turn === 'them',
+    followUpOn: r.said.on,
     answeredAt: r.answeredAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
@@ -114,13 +115,14 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     })
   }
 
-  /** The messages that threads wait on, with how each stands against today. */
-  async function awaitingRows(req: FastifyRequest, onOrBefore?: string): Promise<AwaitingRow[]> {
+  /** The messages that say whose turn it is, with how each stands against today. */
+  async function awaitingRows(req: FastifyRequest, by?: string): Promise<AwaitingRow[]> {
     const { workspaceId } = currentUser(req)
-    const rows = await listAwaiting(app.db, workspaceId, onOrBefore)
+    const rows = await listAwaiting(app.db, workspaceId, by)
     const { now, timezone } = at(req)
     return (await withThreads(workspaceId, rows)).map(({ row, message }) => ({
       ...message,
+      turn: row.said.turn === 'me' ? ('me' as const) : ('them' as const),
       ...waitingOn(row, now, timezone),
     }))
   }
@@ -236,7 +238,10 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     }),
 
     on(api.communication.followUps, async (req) => ({
-      awaiting: await awaitingRows(req, dayIn(app.clock(), currentUser(req).timezone)),
+      awaiting: await awaitingRows(
+        req,
+        req.query.to ?? dayIn(app.clock(), currentUser(req).timezone),
+      ),
     })),
 
     on(api.communication.overview, async (req) => {
@@ -304,9 +309,16 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
       const today = dayIn(now, timezone)
       const { recent } = touchSides(now, timezone)
       return {
-        contacts: [...last].map(([id, { at, ...exchange }]) => ({
+        contacts: [...last].map(([id, { kind, at, of }]) => ({
           organisationId: id as LastContact['organisationId'],
-          lastContact: { occurredAt: at, ...exchange } as LastContact['lastContact'],
+          lastContact: (of.type === 'communication'
+            ? { kind, occurredAt: at, communicationId: of.id }
+            : {
+                kind,
+                occurredAt: at,
+                meetingId: of.id,
+                recurrenceId: of.recurrenceId,
+              }) as LastContact['lastContact'],
           recent: recent(at),
           next: nextWith(waiting.get(id) ?? { followUpOn: null, unansweredDays: null }, today),
         })),

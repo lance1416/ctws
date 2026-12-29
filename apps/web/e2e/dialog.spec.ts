@@ -172,7 +172,8 @@ test('an empty title creates nothing and says so', async ({ page }) => {
 
   await openNewTask(page)
   await dialog(page).getByRole('button', { name: 'Create', exact: true }).click()
-  await expect(dialog(page).getByRole('alert')).toHaveText('Title is required')
+  await expect(dialog(page).getByText('Title is required')).toBeVisible()
+  await expect(dialog(page).locator('[data-wrong-fields]')).toHaveText(/^Not created yet:\s*Title$/)
   await expect(titleField(page)).toBeFocused()
   await expect(dialog(page)).toBeVisible()
 

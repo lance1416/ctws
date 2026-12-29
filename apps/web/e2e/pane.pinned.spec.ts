@@ -24,7 +24,7 @@ test('the named days, the typed day and the calendar write the same field', asyn
   const id = await makeTask(page, pid, '改简历')
   await openTaskPane(page, pid, '改简历')
   const planned = page.getByRole('button', { name: /^Planned:/ })
-  await expect(planned).toContainText('Set a day')
+  await expect(planned).toContainText('Add a day')
 
   expect(await pickDay(page, 'Planned', 'tomorrow')).toEqual({ scheduledOn: '2026-10-23' })
   expect((await serverTask(page, pid, id)).scheduledOn).toBe('2026-10-23')
@@ -40,6 +40,6 @@ test('the named days, the typed day and the calendar write the same field', asyn
   await expect(planned).toContainText('Oct 26')
 
   expect(await clearDay(page, 'Planned')).toEqual({ scheduledOn: null })
-  await expect(planned).toContainText('Set a day')
+  await expect(planned).toContainText('Add a day')
   await expect(page.locator('[data-row-planned]')).toHaveCount(0)
 })
