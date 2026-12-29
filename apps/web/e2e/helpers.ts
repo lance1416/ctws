@@ -1193,7 +1193,11 @@ export async function goesUnasked(page: Page) {
  */
 export async function serverSaysNow(page: Page, now: string): Promise<void> {
   await page.route('**/api/v1/auth/me', async (route) => {
-    const answer = await route.fetch()
-    await route.fulfill({ response: answer, json: { ...(await answer.json()), now } })
+    try {
+      const answer = await route.fetch()
+      await route.fulfill({ response: answer, json: { ...(await answer.json()), now } })
+    } catch {
+      // Still on its way when the test ends: there is no page left to answer.
+    }
   })
 }
