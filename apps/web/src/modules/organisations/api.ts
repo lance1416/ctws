@@ -49,6 +49,9 @@ export const lastContactsQuery = () =>
     },
   })
 
+export const readOrganisation = (id: OrganisationId): Promise<OrganisationResponse> =>
+  call(api.organisations.get, { params: { id } })
+
 export function createOrganisation(body: CreateOrganisationBody): Promise<OrganisationResponse> {
   return call(api.organisations.create, { body })
 }

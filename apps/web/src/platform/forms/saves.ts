@@ -1,0 +1,287 @@
+import type { QueryClient, Register } from '@tanstack/react-query'
+import type { ReactElement } from 'react'
+import { ApiError } from '../http/api'
+import { newUuid } from '../http/saveEditor'
+import { forgetDraft, heldForAccount, keepDraft, keptDraft } from '../ui/drafts'
+import { changedElsewhere, type FormField, type FormSpec, partOf } from './kept'
+
+/** A form's words as the tab keeps them, until they are saved, discarded or signed out. */
+export type KeptForm<V> = {
+  values: V
+  /** What each field was changed from. */
+  opened: V
+  /** What Create has asked to be made, each by the id it was asked under. */
+  ids?: Record<string, string>
+}
+
+/** The way back to a form: its page, or the dialog drawn again. */
+export type WayBack =
+  { to: string; state?: unknown } | { draw: (close: () => void) => ReactElement }
+
+/**
+ * Makes one thing of a form's save, at most once however often the form is sent: `what` tells it
+ * from the form's others. Asked for before, it may be there already, so it is changed to what the
+ * form says now.
+ */
+type MakeOnce = <M>(
+  what: string,
+  create: (id: string) => Promise<M>,
+  change?: (made: M) => Promise<M>,
+) => Promise<M>
+
+export type FormState = {
+  busy: boolean
+  error: unknown
+  /** The fields also changed elsewhere, and what they are there. */
+  elsewhere: { labels: string[]; now: object } | null
+  /** Saved: there is nothing left to keep or to ask about. */
+  done: boolean
+}
+const IDLE: FormState = { busy: false, error: null, elsewhere: null, done: false }
+
+type Held = {
+  state: FormState
+  /** As `KeptForm.ids`: here too, for a browser that keeps no drafts. */
+  ids: Record<string, string>
+  /** The server has it: nothing of it is kept while the page's lists catch up. */
+  landed: boolean
+  /** What was shown of the fields changed elsewhere. */
+  seen: object | null
+  /** Called with what was saved, while the form is on screen. */
+  onScreen: ((saved: never) => void) | null
+  /** The save last asked for: what the foot would say of it. */
+  asked: { name: string; back: WayBack } | null
+  /** Failed where the form was not on screen to say so, and not said since. */
+  failed: { name: string; back: WayBack; at: number } | null
+}
+
+/** A write refused because nobody is signed in any more. */
+export const isSignedOut = (error: unknown) => error instanceof ApiError && error.status === 401
+
+const held = new Map<string, Held>()
+const listeners = new Set<() => void>()
+let count = 0
+let failures: readonly { key: string; name: string; back: WayBack }[] = []
+
+function changed(): void {
+  failures = [...held]
+    .flatMap(([key, h]) => (h.failed ? [{ key, ...h.failed }] : []))
+    .sort((a, b) => b.at - a.at)
+  for (const listener of listeners) listener()
+}
+
+export const subscribeToForms = (listener: () => void) => {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
+// A save on its way then is another account's: how it ends is not said to this one.
+heldForAccount(() => {
+  held.clear()
+  changed()
+})
+
+const of = (key: string): Held => {
+  const there = held.get(key)
+  if (there) return there
+  const made: Held = {
+    state: IDLE,
+    landed: false,
+    ids: keptDraft<KeptForm<unknown>>(key)?.ids ?? {},
+    seen: null,
+    onScreen: null,
+    asked: null,
+    failed: null,
+  }
+  held.set(key, made)
+  return made
+}
+
+export const formState = (key: string): FormState => held.get(key)?.state ?? IDLE
+
+/** Keeps a form's words for the tab, with the ids of what it has asked to be made. */
+export function keepForm<V>(key: string, words: { values: V; opened: V } | null): void {
+  const h = held.get(key)
+  if (h?.landed) return
+  const ids = h?.ids ?? {}
+  const hasAsked = Object.keys(ids).length > 0
+  keepDraft(key, words && (hasAsked ? { ...words, ids } : words))
+}
+
+/** The forms that could not be saved, out of sight of whoever pressed Save; the newest first. */
+export const failedForms = () => failures
+
+/** Closes what is said of them; the words stay kept. */
+export function dismissFailedForms(): void {
+  for (const h of held.values()) h.failed = null
+  changed()
+}
+
+/** The form is on screen, and says itself how its save went. Returns what stops that. */
+export function formShown<S>(key: string, onSaved: (saved: S) => void): () => void {
+  const h = of(key)
+  const mine = onSaved as (saved: never) => void
+  h.onScreen = mine
+  if (h.failed) {
+    h.failed = null
+    changed()
+  }
+  return () => {
+    if (h.onScreen !== mine) return
+    h.onScreen = null
+    // The session ended with it: said once they are in again.
+    if (h.asked && isSignedOut(h.state.error)) {
+      h.failed = { ...h.asked, at: ++count }
+      return changed()
+    }
+    // Any other failure was seen; still on its way, its end is said at the foot.
+    if (!h.state.busy) held.delete(key)
+  }
+}
+
+/** Lets a form's words go. A save still on its way is no longer the form's: its end is not said. */
+export function forgetForm(key: string): void {
+  forgetDraft(key)
+  const onScreen = held.get(key)?.onScreen
+  held.delete(key)
+  // Still drawn for a moment, it must not keep them again.
+  if (onScreen) Object.assign(of(key), { onScreen, state: { ...IDLE, done: true } })
+  changed()
+}
+
+/** A form that stays open once saved, for the next one. */
+export function startOver(key: string): void {
+  const h = of(key)
+  h.landed = false
+  h.state = IDLE
+  changed()
+}
+
+const makeOnce =
+  (h: Held, keep: () => void): MakeOnce =>
+  async (what, create, change) => {
+    const before = h.ids[what]
+    const id = (h.ids[what] ??= newUuid())
+    // Kept before it is asked: a page gone before the answer asks under the same id.
+    if (!before) keep()
+    try {
+      const made = await create(id)
+      return before && change ? await change(made) : made
+    } catch (error) {
+      // Made and deleted since, that id makes nothing: the next press asks under another.
+      if (error instanceof ApiError && error.status === 404) {
+        delete h.ids[what]
+        keep()
+      }
+      throw error
+    }
+  }
+
+/** Nothing was written: fields of this edit were changed elsewhere too. */
+class AlsoChanged extends Error {
+  readonly fields: FormField<object>[]
+  constructor(
+    fields: FormField<never>[],
+    readonly now: object,
+  ) {
+    super()
+    this.fields = fields as unknown as FormField<object>[]
+  }
+}
+
+export type FormSave<V, S> = {
+  key: string
+  /** What could not be saved, as the foot names it: "the new person". */
+  name: string
+  back: WayBack
+  spec: FormSpec<V> | null
+  values: V
+  opened: V
+  /** An edit: the thing as it is now, null once it is gone. */
+  read?: (() => Promise<V | null>) | undefined
+  write: (form: { values: V; opened: V; make: MakeOnce }) => Promise<S>
+  meta: NonNullable<Register['mutationMeta']>
+}
+
+/**
+ * Saves a form. It goes on over a change of page: a form still on screen hears how it went, and
+ * one that is not keeps its words and says at the foot that it failed.
+ */
+export async function saveForm<V extends object, S>(
+  qc: QueryClient,
+  { key, name, back, spec, values, opened, read, write, meta }: FormSave<V, S>,
+): Promise<void> {
+  const h = of(key)
+  if (h.state.busy) return
+  keepForm(key, { values, opened })
+  h.asked = { name, back }
+  h.landed = false
+  h.state = { ...IDLE, busy: true }
+  changed()
+  // Signed out, or another account's page by now: what it holds is gone.
+  const isGone = () => held.get(key) !== h
+  const keepIds = () => {
+    if (!isGone()) keepForm(key, keptDraft<KeptForm<V>>(key) ?? { values, opened })
+  }
+  const failed = (state: Partial<FormState>) => {
+    if (isGone()) return
+    h.state = { ...IDLE, ...state }
+    if (!h.onScreen) h.failed = { name, back, at: ++count }
+    changed()
+  }
+  try {
+    const saved = await qc
+      .getMutationCache()
+      .build(qc, {
+        mutationFn: async () => {
+          const now = read && spec ? await read() : null
+          const fields =
+            now && spec
+              ? changedElsewhere(spec, { values, opened, now, seen: h.seen as V | null })
+              : []
+          if (now && fields.length > 0) throw new AlsoChanged(fields, now)
+          const saved = await write({ values, opened, make: makeOnce(h, keepIds) })
+          if (!isGone()) {
+            forgetDraft(key)
+            h.landed = true
+            h.seen = null
+            h.ids = {}
+          }
+          return saved
+        },
+        networkMode: 'always',
+        meta: { ...meta, ownsError: true },
+      })
+      .execute(undefined)
+    if (isGone()) return
+    const onScreen = h.onScreen as ((saved: S) => void) | null
+    if (!onScreen) held.delete(key)
+    else h.state = { ...IDLE, done: true }
+    changed()
+    onScreen?.(saved)
+  } catch (error) {
+    if (!(error instanceof AlsoChanged)) return failed({ error })
+    const { fields, now } = error
+    h.seen = Object.assign({ ...(h.seen ?? opened) }, ...fields.map((f) => partOf(now, f)))
+    failed({ elsewhere: { labels: fields.map((f) => f.label), now } })
+  }
+}
+
+/** A thing as it is now, null once it is not there. */
+export async function orGone<T>(asked: Promise<T>): Promise<T | null> {
+  try {
+    return await asked
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}
+
+/** The dialog the foot's Open draws again. */
+let drawn: ((close: () => void) => ReactElement) | null = null
+export const drawnAgain = () => drawn
+export function drawAgain(draw: typeof drawn): void {
+  drawn = draw
+  changed()
+}
+heldForAccount(() => drawAgain(null))

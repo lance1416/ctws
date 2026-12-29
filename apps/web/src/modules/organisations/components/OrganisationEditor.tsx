@@ -1,21 +1,33 @@
-import type {
-  CreateOrganisationBody,
-  OrganisationResponse,
-  UpdateOrganisationBody,
+import {
+  api,
+  idFrom,
+  OBJECT_TYPES,
+  organisationId,
+  type OrganisationId,
+  type OrganisationResponse,
 } from '@ctws/contracts'
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { useQuery } from '@tanstack/react-query'
-import { useId, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { FormNotices } from '../../../platform/forms/FormNotices'
+import { changesOf, type FormSpec } from '../../../platform/forms/kept'
+import { orGone } from '../../../platform/forms/saves'
+import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
+import { call } from '../../../platform/http/api'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { area, field, label } from '../../../platform/ui/formStyles'
 import { DoneIcon, KIND_ICON, PlacesIcon, type IconComponent } from '../../../platform/ui/icons'
-import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
-import { useUnsavedGuard } from '../../../platform/ui/unsavedGuard'
 import { PickCity } from '../../../shell/cities'
-import { overviewQuery } from '../api'
+import {
+  createOrganisation,
+  organisationKeys,
+  overviewQuery,
+  patchOrganisation,
+  readOrganisation,
+} from '../api'
 import { OrganisationMark } from './OrganisationMark'
 
 type Draft = {
@@ -44,6 +56,33 @@ const site = (v: string) => {
   return t === null || /^https?:\/\//i.test(t) ? t : `https://${t}`
 }
 
+/** What the form says, as Create or Save sends it. */
+const bodyOf = (d: Draft) => ({
+  name: d.name.trim(),
+  type: text(d.type),
+  website: site(d.website),
+  city: text(d.city),
+  cityKey: d.cityKey,
+  note: text(d.note),
+})
+
+const FIELD_ID = {
+  name: 'organisation-name',
+  type: 'organisation-type',
+  website: 'organisation-website',
+  city: 'organisation-city',
+  note: 'organisation-notes',
+}
+const SPEC: FormSpec<Draft> = {
+  fields: [
+    { label: 'Name', keys: ['name'], says: (d) => d.name, at: FIELD_ID.name },
+    { label: 'Type', keys: ['type'], says: (d) => d.type, at: FIELD_ID.type },
+    { label: 'Website', keys: ['website'], says: (d) => d.website, at: FIELD_ID.website },
+    { label: 'City', keys: ['city', 'cityKey'], says: (d) => d.city, at: FIELD_ID.city },
+    { label: 'Notes', keys: ['note'], says: (d) => d.note, at: FIELD_ID.note },
+  ],
+}
+
 /**
  * Writing an organisation down: the name, its type
  * from the ones used so far or a new one, its website and city, and notes. Only the name is
@@ -52,47 +91,76 @@ const site = (v: string) => {
 export function OrganisationEditor({
   organisation,
   typedName = null,
-  busy,
-  error,
+  projectId = null,
   cancelTo,
-  onSubmit,
+  onSaved,
   children,
 }: {
   /** Null on New organisation. */
   organisation: OrganisationResponse | null
   /** The words New organisation was asked for under (a project's picker). */
   typedName?: string | null
-  busy: boolean
-  error: string | null
+  /** The project New organisation was asked for from, linked to it. */
+  projectId?: string | null
   cancelTo: string
-  onSubmit: (body: CreateOrganisationBody & UpdateOrganisationBody) => void
+  onSaved: (saved: OrganisationId) => void
   /** Under the form: an edit's delete. */
   children?: ReactNode
 }) {
-  const ids = useId()
-  const [opened] = useState(() => draftOf(organisation))
-  // What was typed counts as written: leaving asks, as it would had it been typed here.
-  const [d, setDraft] = useState(() => (typedName ? { ...opened, name: typedName } : opened))
+  const form = useOpenedForm<Draft>(
+    organisation ? `organisation:edit:${organisation.id}` : `organisation:new:${projectId ?? ''}`,
+    draftOf(organisation),
+    { spec: SPEC, typed: typedName ? { name: typedName } : null },
+  )
+  const [d, setDraft] = useState(form.values)
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
   const [unnamed, setUnnamed] = useState(false)
   const types = useQuery(overviewQuery()).data?.types.map((t) => t.type) ?? []
-  const dirty = JSON.stringify(d) !== JSON.stringify(opened)
-  const guard = useUnsavedGuard(dirty && !busy)
+  const saving = useFormSave(form, {
+    values: d,
+    set,
+    spec: SPEC,
+    name: organisation?.name ?? 'the new organisation',
+    ...(organisation && {
+      read: async () => {
+        const now = await orGone(readOrganisation(organisation.id))
+        return now && draftOf(now)
+      },
+    }),
+    write: async ({ values, opened, make }) => {
+      const body = bodyOf(values)
+      if (organisation) {
+        const changes = changesOf(body, bodyOf(opened), [['city', 'cityKey']])
+        if (changes) await patchOrganisation(organisation.id, changes)
+        return organisation.id
+      }
+      const made = await make(
+        'organisation',
+        (id) => createOrganisation({ id: idFrom(organisationId, id), ...body }),
+        (there) => patchOrganisation(there.id, body),
+      )
+      if (projectId)
+        await call(api.relations.create, {
+          body: {
+            from: { type: 'project', id: projectId },
+            to: { type: 'organisation', id: made.id },
+          },
+        })
+      return made.id
+    },
+    meta: { changes: OBJECT_TYPES, awaits: [organisationKeys.all] },
+    saved: onSaved,
+  })
+  const { busy } = saving
+  const guard = useFormGuard(saving)
 
   const send = () => {
     if (text(d.name) === null) {
       setUnnamed(true)
-      document.getElementById(`${ids}-name`)?.focus()
+      document.getElementById(FIELD_ID.name)?.focus()
       return
     }
-    onSubmit({
-      name: d.name.trim(),
-      type: text(d.type),
-      website: site(d.website),
-      city: text(d.city),
-      cityKey: d.cityKey,
-      note: text(d.note),
-    })
+    saving.send()
   }
 
   return (
@@ -120,23 +188,18 @@ export function OrganisationEditor({
       </div>
 
       <div className="col-span-2 row-start-2 flex flex-col gap-3">
-        {guard.asking && <UnsavedAsk guard={guard} />}
-        {error && (
-          <p role="alert" className="text-ui text-stop-t">
-            {error}
-          </p>
-        )}
+        <FormNotices form={saving} guard={guard} />
       </div>
 
       <div className="col-span-2 row-start-3 grid items-start gap-3 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
           <Group title="Name" icon={KIND_ICON.organisation}>
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={`${ids}-name`} className={label}>
+              <label htmlFor={FIELD_ID.name} className={label}>
                 Name
               </label>
               <input
-                id={`${ids}-name`}
+                id={FIELD_ID.name}
                 value={d.name}
                 autoFocus
                 aria-invalid={unnamed || undefined}
@@ -153,11 +216,11 @@ export function OrganisationEditor({
               )}
             </div>
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={`${ids}-type`} className={label}>
+              <label htmlFor={FIELD_ID.type} className={label}>
                 Type
               </label>
               <input
-                id={`${ids}-type`}
+                id={FIELD_ID.type}
                 value={d.type}
                 placeholder="Company, Law firm, School"
                 onChange={(e) => set({ type: e.target.value })}
@@ -183,11 +246,11 @@ export function OrganisationEditor({
           </Group>
           <Group title="About" icon={PlacesIcon}>
             <div className="flex min-w-0 flex-col gap-1">
-              <label htmlFor={`${ids}-website`} className={label}>
+              <label htmlFor={FIELD_ID.website} className={label}>
                 Website
               </label>
               <input
-                id={`${ids}-website`}
+                id={FIELD_ID.website}
                 value={d.website}
                 inputMode="url"
                 placeholder="example.com"
@@ -196,7 +259,7 @@ export function OrganisationEditor({
               />
             </div>
             <PickCity
-              id={`${ids}-city`}
+              id={FIELD_ID.city}
               label="City"
               value={d.city}
               onChange={(city) => set({ city })}
@@ -207,6 +270,7 @@ export function OrganisationEditor({
         <div className="flex min-w-0 flex-col gap-3">
           <Group title="Notes" icon={KIND_ICON.note}>
             <textarea
+              id={FIELD_ID.note}
               aria-label="Notes"
               placeholder="What you want to remember"
               value={d.note}

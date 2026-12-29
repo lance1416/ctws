@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/react-query'
 import { refreshAfterWrites } from '../platform/http/refresh'
 import { retryOnce } from '../platform/http/retry'
+import { meKey } from '../shell/auth'
 import { registry } from './registry'
 
 /**
@@ -53,5 +54,5 @@ export const queryClient: QueryClient = new QueryClient({
     // fails at once and says so, and nothing is sent later behind the page's back.
     mutations: { networkMode: 'always' },
   },
-  mutationCache: refreshAfterWrites(() => queryClient, registry.staleFor),
+  mutationCache: refreshAfterWrites(() => queryClient, registry.staleFor, meKey),
 })

@@ -136,6 +136,9 @@ export const birthdayPreviewQuery = (draft: BirthdayDraft) =>
     queryFn: ({ signal }) => previewBirthday(draft, signal),
   })
 
+export const readPerson = (id: PersonId): Promise<PersonResponse> =>
+  call(api.people.get, { params: { id } })
+
 export function createPerson(body: CreatePersonBody): Promise<PersonResponse> {
   return call(api.people.create, { body })
 }
@@ -175,6 +178,9 @@ export const organisationSearchQuery = (q: string) =>
   })
 
 /** A new organisation, named where a role is typed. */
-export async function createOrganisation(name: string): Promise<OrganisationId> {
-  return (await call(api.organisations.create, { body: { name } })).id
+export async function createOrganisation(
+  id: OrganisationId,
+  name: string,
+): Promise<OrganisationId> {
+  return (await call(api.organisations.create, { body: { id, name } })).id
 }

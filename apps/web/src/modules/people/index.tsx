@@ -25,6 +25,7 @@ import { PeopleSidebar } from './components/PeopleSidebar'
 import { Person, PersonEdit, PersonNew } from './pages/Person'
 import { peopleLists } from './components/TouchLists'
 import { personProjectsList } from './components/PersonProjects'
+import { narrowingOf } from './logic/narrowing'
 import { prefetchPerson } from './pages/PersonPage'
 const People = lazyPage(() => import('./pages/People').then((m) => m.People))
 
@@ -123,7 +124,7 @@ export const peopleModule: WorkspaceModule = {
       Fact: PersonFact,
       describeChange: describePersonChange,
       Narrow: PersonNarrow,
-      edit: (id) => `/${PEOPLE_ID}/${id}/edit`,
+      edit: (id, _at, params) => `/${PEOPLE_ID}/${id}/edit${narrowingOf(params)}`,
     },
   ],
   // A person names the projects they are on.

@@ -283,4 +283,26 @@ describe('a failed write nobody says', () => {
     await write(qc)
     expect(writeFailure()).toBeNull()
   })
+
+  it('reads who is signed in again when a write is refused because nobody is', async () => {
+    const qc: QueryClient = new QueryClient({
+      mutationCache: refreshAfterWrites(() => qc, staleFor, ['me']),
+    })
+    const me = watch(qc, ['me'])
+    await settle()
+    const refuse = (status: number) =>
+      new MutationObserver(qc, {
+        mutationFn: () => Promise.reject(new ApiError(status, 'no')),
+        meta: { changes: ['task'], ownsError: true },
+      })
+        .mutate()
+        .catch(() => {})
+    await refuse(409)
+    await settle()
+    expect(me.read).toHaveBeenCalledTimes(1)
+    await refuse(401)
+    await settle()
+    expect(me.read).toHaveBeenCalledTimes(2)
+    me.stop()
+  })
 })

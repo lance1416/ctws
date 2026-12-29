@@ -1,9 +1,4 @@
-import {
-  type BirthdayPreviewResponse,
-  type BirthdayResponse,
-  REMIND_LEAD_DEFAULT,
-  type RemindLead,
-} from '@ctws/contracts'
+import { type BirthdayPreviewResponse, REMIND_LEAD_DEFAULT, type RemindLead } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../../../platform/http/api'
@@ -14,17 +9,15 @@ import { BirthdayPicker } from '../../../shell/dates'
 import { birthdayPreviewQuery, type BirthdayDraft } from '../api'
 import { LEAD_CHOICES } from '../logic/labels'
 
-/** Where a draft starts: the editor's first state, and New person's before the editor reports. */
-function birthdayDraftOf(birthday: BirthdayResponse | null): BirthdayDraft {
-  return {
-    calendar: birthday?.calendar ?? 'solar',
-    year: birthday?.year ?? null,
-    month: birthday?.month ?? 1,
-    day: birthday?.day ?? 1,
-    leapMonth: birthday?.leapMonth ?? false,
-    hourBranch: birthday?.hourBranch ?? null,
-    remindLead: birthday?.remindLead ?? REMIND_LEAD_DEFAULT,
-  }
+/** Where the controls stand before a day is picked. */
+const UNPICKED: BirthdayDraft = {
+  calendar: 'solar',
+  year: null,
+  month: 1,
+  day: 1,
+  leapMonth: false,
+  hourBranch: null,
+  remindLead: REMIND_LEAD_DEFAULT,
 }
 
 /**
@@ -36,14 +29,15 @@ export function BirthdayEditor({
   onChange,
   onYearRefused,
 }: {
-  birthday: BirthdayResponse | null
+  /** What it opens on; the draft is its own from then. */
+  birthday: BirthdayDraft | null
   /** Every change reports the draft, and whether the server has already refused it. */
   onChange: (draft: BirthdayDraft, refused: boolean) => void
   /** The year's box while it holds a year no birth can have, null once it does not. */
   onYearRefused: (box: HTMLInputElement | null) => void
 }) {
   const today = useAccountToday()
-  const [draft, setDraft] = useState<BirthdayDraft>(() => birthdayDraftOf(birthday))
+  const [draft, setDraft] = useState(birthday ?? UNPICKED)
   // Someone with no birthday yet has none until a day is picked: a calendar or a year alone is not
   // a birthday.
   const [picked, setPicked] = useState(birthday !== null)

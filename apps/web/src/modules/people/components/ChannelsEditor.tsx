@@ -7,26 +7,20 @@ import { MenuTick } from '../../../platform/ui/MenuTick'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { byKind, channelPlaceholder, KIND_CHOICES, KIND_LABEL } from '../logic/channels'
+import type { ChannelRow } from '../logic/channelRows'
 import { usePhone } from '../hooks/usePhone'
-
-/**
- * One way to reach someone, as a form holds it. `touched`: left at least once, so a row still
- * being typed is not scolded. `seed`: the country code the form put there itself; a row holding
- * only that is still empty. `saved`: as stored, untouched this time. `raw`: not yet seen by the
- * phone module, which loads late.
- */
-type ChannelRow = PersonChannel & { touched?: boolean; seed?: string; saved?: boolean; raw?: true }
 
 /** A row holding only the seeded country code is not written on. */
 const written = (c: ChannelRow) => c.value.trim() !== '' && c.value !== c.seed
 
 /**
  * A form's channel rows: phones grouped as typed and saved as E.164, an empty phone row seeded with
- * the local code, and each row judged only once it has been left.
+ * the local code, and each row judged only once it has been left. The form holds them (`held`).
  */
-export function useChannelRows(initial: () => ChannelRow[]) {
-  const [opened] = useState(initial)
-  const [held, setRows] = useState<ChannelRow[]>(() => opened.map((row) => ({ ...row, raw: true })))
+export function useChannelRows(
+  held: ChannelRow[],
+  setRows: (change: (rows: ChannelRow[]) => ChannelRow[]) => void,
+) {
   const phone = usePhone()
   const region = phone?.currentRegion()
   const save = (list: ChannelRow[]): PersonChannel[] =>
@@ -100,14 +94,12 @@ export function useChannelRows(initial: () => ChannelRow[]) {
     setLabel: (at: number, label: string) => edit(at, (row) => ({ ...row, label })),
     add: () => setRows((all) => [...all, { kind: 'email', value: '', label: null }]),
     remove: (at: number) => setRows((all) => all.filter((_, i) => i !== at)),
-    /** The rows worth saving, in kind order, phones as E.164. */
-    toSave: () => save(rows),
     /**
-     * Whether saving would write something other than what the form opened on. Both sides are read
-     * the same way now, so a stored number in an older spelling is not a change once the phone
-     * module has normalised it.
+     * The rows worth saving, in kind order, phones as E.164. Two lists are compared read this way,
+     * so a stored number in an older spelling is not a change once the phone module has normalised
+     * it.
      */
-    changed: () => JSON.stringify(save(rows)) !== JSON.stringify(save(opened)),
+    save: (list: ChannelRow[]) => save(list.map(settled)),
   }
 }
 

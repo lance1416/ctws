@@ -7,7 +7,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query'
-import { isOtherAccount } from './api'
+import { ApiError, isOtherAccount } from './api'
 import { clearWriteFailure, reportWriteFailure } from './writeFailure'
 
 declare module '@tanstack/react-query' {
@@ -72,9 +72,14 @@ const union = (a: Stale, b: Stale): Stale => (a === 'all' || b === 'all' ? 'all'
  * landed. While another write is still pending, only the last to finish refreshes, and it
  * refreshes what every one of them left stale: an answer read in between would put back what that
  * write already shows. A failure no write claims (`ownsError`) is reported for the frame to say;
- * the next write clears it.
+ * the next write clears it. One refused because nobody is signed in reads `session` again, which
+ * says who is.
  */
-export function refreshAfterWrites(client: () => QueryClient, staleFor: StaleFor): MutationCache {
+export function refreshAfterWrites(
+  client: () => QueryClient,
+  staleFor: StaleFor,
+  session?: QueryKey,
+): MutationCache {
   let owed: Stale = []
   let removed: QueryKey[] = []
   const refresh = async (meta: Mutation['meta'], landed: boolean) => {
@@ -99,6 +104,8 @@ export function refreshAfterWrites(client: () => QueryClient, staleFor: StaleFor
     onMutate: () => clearWriteFailure(),
     onError: (error, _variables, _context, mutation) => {
       if (!mutation.meta?.ownsError) reportWriteFailure(error)
+      if (session && error instanceof ApiError && error.status === 401)
+        void client().invalidateQueries({ queryKey: session })
     },
     onSuccess: (_data, _variables, _context, mutation) => refresh(mutation.meta, true),
     onSettled: (_data, error, _variables, _context, mutation) =>

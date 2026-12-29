@@ -1,5 +1,6 @@
 import {
   api,
+  type CreateProjectBody,
   type ProjectColor,
   type ProjectId,
   type ProjectResponse,
@@ -58,11 +59,10 @@ export function useEveryProject(): { data: ProjectResponse[] | undefined; isSucc
   }
 }
 
-export function createProject(body: {
-  name: string
-  color?: ProjectColor
-  initials?: string
-}): Promise<ProjectResponse> {
+export const readProject = (id: ProjectId): Promise<ProjectResponse> =>
+  call(api.projects.get, { params: { id } })
+
+export function createProject(body: CreateProjectBody): Promise<ProjectResponse> {
   return call(api.projects.create, { body })
 }
 

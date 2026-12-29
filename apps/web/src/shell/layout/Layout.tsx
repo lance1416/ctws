@@ -7,9 +7,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { accountIsShown, call } from '../../platform/http/api'
+import type { SessionEnded } from '../auth/Login'
 import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
+import { FailedForms } from '../../platform/forms/FailedForms'
 import { LinkDialog } from '../links/LinkDialog'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { WhyGreyed } from '../../platform/ui/WhyGreyed'
@@ -57,6 +59,9 @@ export function Layout() {
   const drafts = useNoteDrafts()
   const [askSignOut, setAskSignOut] = useState(false)
 
+  const wasIn = useRef(false)
+  if (me.data) wasIn.current = true
+
   // Once its page is drawn, not as the answer comes: until then a press is still the one before's.
   const account = me.data?.id ?? null
   useLayoutEffect(() => {
@@ -100,8 +105,10 @@ export function Layout() {
   if (!me.data) {
     // Signing out still lands on the sign-in page, wherever it was done.
     if (pathname === '/' && !logout.isSuccess) return <Landing />
-    const from = logout.isSuccess ? undefined : `${pathname}${location.search}`
-    return <Navigate to="/login" replace state={from ? { from } : undefined} />
+    const ended: SessionEnded | undefined = logout.isSuccess
+      ? undefined
+      : { from: `${pathname}${location.search}`, wasIn: wasIn.current }
+    return <Navigate to="/login" replace state={ended} />
   }
 
   return (
@@ -201,6 +208,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                   <LeaveGuardContext.Provider value={leaveGuard}>
                     <PhoneBack />
                     <Outlet />
+                    <FailedForms />
                     {/* Inside main: one that opens as a column (Log a message) makes room for
                       itself as the page's own panes do. */}
                     {creating?.creator.Dialog && (

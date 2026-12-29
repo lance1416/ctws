@@ -1,7 +1,7 @@
 import type { ProjectId } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { MoreIcon, type IconComponent } from '../../platform/ui/icons'
 import { MenuContent } from '../../platform/ui/MenuContent'
@@ -12,6 +12,7 @@ import { projectKeys, updateProject, useEveryProject } from './api'
 import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
 import { ProjectSquare } from './ProjectSquare'
+import { shownAs } from './shownAs'
 import { ReminderChip, RemindItem } from '../reminders'
 
 /** The project's main column, which its View switches (`aria-controls`). */
@@ -121,6 +122,7 @@ export function MoreMenu({
   more?: readonly { label: string; onSelect: () => void }[]
 }) {
   const navigate = useNavigate()
+  const [params] = useSearchParams()
   const toggle = useMutation({
     mutationFn: () => updateProject(id, { archived: !archived }),
     meta: { changes: ['project'], awaits: [projectKeys.all], ownsError: true },
@@ -135,7 +137,7 @@ export function MoreMenu({
           <MenuContent align="end" sideOffset={6} className={MENU_SURFACE}>
             <RemindItem thing={{ type: 'project', id, title: name }} />
             <DropdownMenu.Item
-              onSelect={() => navigate(`/projects/${id}/edit`)}
+              onSelect={() => navigate(`/projects/${id}/edit${shownAs(params)}`)}
               className={MENU_ITEM}
             >
               Edit project

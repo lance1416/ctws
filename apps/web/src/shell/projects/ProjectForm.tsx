@@ -7,20 +7,29 @@ import {
 } from '@ctws/contracts'
 import { PhoneFormBar } from '../../platform/ui/PhoneFormBar'
 import { initialsOf, leastUsedColor } from '@ctws/core'
-import { useMutation } from '@tanstack/react-query'
 import { useId, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { problemText } from '../../platform/http/api'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { FormNotices } from '../../platform/forms/FormNotices'
+import { changesOf, type FormSpec } from '../../platform/forms/kept'
+import { orGone } from '../../platform/forms/saves'
+import {
+  type FormSaving,
+  type OpenedForm,
+  useFormGuard,
+  useFormSave,
+  useOpenedForm,
+} from '../../platform/forms/useKeptForm'
 import { keyLabel } from '../../platform/keyboard/keys'
 import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
 import { DangerZone } from '../../platform/ui/DangerZone'
 import { boxed, field, label } from '../../platform/ui/formStyles'
 import { DoneIcon, KIND_ICON } from '../../platform/ui/icons'
 import type { Crumbs } from '../layout/page'
-import { createProject, projectKeys, updateProject, useEveryProject } from './api'
+import { createProject, projectKeys, readProject, updateProject, useEveryProject } from './api'
 import { DeleteProject } from './DeleteProject'
 import { squareClass } from './projectColor'
 import { ProjectSquare } from './ProjectSquare'
+import { shownAs } from './shownAs'
 
 const ProjectIcon = KIND_ICON.project
 
@@ -32,6 +41,40 @@ type Draft = { name: string; color: ProjectColor | null; initials: string; own: 
 
 const shownInitials = (d: Draft) => (d.own ? d.initials : initialsOf(d.name.trim() || ' ').trim())
 
+const draftOf = (p: ProjectResponse): Draft => ({
+  name: p.name,
+  color: p.color,
+  initials: p.initials,
+  own: true,
+})
+
+/** What the form says, as Create or Save sends it. */
+const bodyOf = (d: Draft) => {
+  const name = d.name.trim()
+  return {
+    name,
+    ...(d.color ? { color: d.color } : {}),
+    initials: shownInitials(d) || initialsOf(name),
+  }
+}
+
+const colorName = (color: ProjectColor) => color.charAt(0).toUpperCase() + color.slice(1)
+
+const FIELD_ID = { name: 'project-name', color: 'project-color', initials: 'project-initials' }
+const SPEC: FormSpec<Draft> = {
+  fields: [
+    { label: 'Name', keys: ['name'], says: (d) => d.name, at: FIELD_ID.name },
+    {
+      label: 'Colour',
+      keys: ['color'],
+      says: (d) => (d.color ? colorName(d.color) : ''),
+      at: FIELD_ID.color,
+    },
+    { label: 'Initials', keys: ['initials', 'own'], says: shownInitials, at: FIELD_ID.initials },
+  ],
+}
+const META = { changes: ['project'], awaits: [projectKeys.all] } as const
+
 export const useNewProjectCrumbs = (): Crumbs => [
   { label: 'Projects', to: '/projects' },
   { label: 'New project' },
@@ -41,22 +84,35 @@ export const useNewProjectCrumbs = (): Crumbs => [
 export function NewProject() {
   const navigate = useNavigate()
   const every = useEveryProject()
-  const create = useMutation({
-    mutationFn: createProject,
-    meta: { changes: ['project'], awaits: [projectKeys.all], ownsError: true },
-    onSuccess: (made) => navigate(`/projects/${made.id}`),
+  const form = useOpenedForm<Draft>(
+    'project:new',
+    { name: '', color: null, initials: '', own: false },
+    { spec: SPEC },
+  )
+  const [draft, setDraft] = useState(form.values)
+  const saving = useFormSave(form, {
+    values: draft,
+    spec: SPEC,
+    name: 'the new project',
+    write: ({ values, make }) =>
+      make(
+        'project',
+        (id) => createProject({ id: idFrom(projectId, id), ...bodyOf(values) }),
+        (made) => updateProject(made.id, bodyOf(values)),
+      ),
+    meta: META,
+    saved: (made) => navigate(`/projects/${made.id}`),
   })
   return (
     <ProjectForm
       title="New project"
-      start={{ name: '', color: null, initials: '', own: false }}
+      draft={draft}
+      setDraft={setDraft}
+      saving={saving}
       // Counted over every project, archived ones and the inbox too, as the server counts them.
       chosen={leastUsedColor(every.data?.map((p) => p.color) ?? [])}
       submit="Create project"
-      busy={create.isPending}
-      error={create.isError ? problemText(create.error) : null}
       cancelTo="/projects"
-      onSubmit={(body) => create.mutate(body)}
     />
   )
 }
@@ -80,26 +136,44 @@ export function useEditProjectCrumbs(): Crumbs {
  * change everywhere; renaming leaves the initials as they are.
  */
 export function EditProject() {
-  const navigate = useNavigate()
   const { project, gone } = useEditedProject()
-  const save = useMutation({
-    mutationFn: (body: Parameters<typeof updateProject>[1]) => updateProject(project!.id, body),
-    meta: { changes: ['project'], awaits: [projectKeys.all], ownsError: true },
-    onSuccess: (saved) => navigate(`/projects/${saved.id}`),
-  })
   if (gone) return <p className="text-ui text-muted">This project is not here any more.</p>
-  if (!project) return null
+  return project ? <EditOpen key={project.id} project={project} /> : null
+}
+
+function EditOpen({ project }: { project: ProjectResponse }) {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const back = `/projects/${project.id}${shownAs(params)}`
+  const form: OpenedForm<Draft> = useOpenedForm(`project:edit:${project.id}`, draftOf(project), {
+    spec: SPEC,
+  })
+  const [draft, setDraft] = useState(form.values)
+  const saving = useFormSave(form, {
+    values: draft,
+    set: (part) => setDraft((was) => ({ ...was, ...part })),
+    spec: SPEC,
+    name: project.name,
+    read: async () => {
+      const now = await orGone(readProject(project.id))
+      return now && draftOf(now)
+    },
+    write: async ({ values, opened }) => {
+      const changes = changesOf(bodyOf(values), bodyOf(opened))
+      if (changes) await updateProject(project.id, changes)
+    },
+    meta: META,
+    saved: () => navigate(back),
+  })
   return (
     <ProjectForm
-      key={project.id}
       title="Edit project"
-      start={{ name: project.name, color: project.color, initials: project.initials, own: true }}
+      draft={draft}
+      setDraft={setDraft}
+      saving={saving}
       chosen={project.color}
       submit="Save"
-      busy={save.isPending}
-      error={save.isError ? problemText(save.error) : null}
-      cancelTo={`/projects/${project.id}`}
-      onSubmit={(body) => save.mutate(body)}
+      cancelTo={back}
     >
       <DangerZone>
         <DeleteProject id={project.id} />
@@ -113,43 +187,34 @@ export function EditProject() {
  */
 function ProjectForm({
   title,
-  start,
+  draft,
+  setDraft,
+  saving,
   chosen,
   submit,
-  busy,
-  error,
   cancelTo,
-  onSubmit,
   children,
 }: {
   title: string
-  start: Draft
+  draft: Draft
+  setDraft: (next: Draft) => void
+  saving: FormSaving
   /** The colour it has while none is picked. */
   chosen: ProjectColor
   submit: string
-  busy: boolean
-  error: string | null
   cancelTo: string
-  onSubmit: (body: { name: string; color?: ProjectColor; initials: string }) => void
   children?: ReactNode
 }) {
-  const [draft, setDraft] = useState(start)
   const [unnamed, setUnnamed] = useState(false)
+  const guard = useFormGuard(saving)
+  const { busy } = saving
   const ids = useId()
   const initials = shownInitials(draft)
   const color = draft.color ?? chosen
 
   const send = () => {
-    const name = draft.name.trim()
-    if (!name) {
-      setUnnamed(true)
-      return
-    }
-    onSubmit({
-      name,
-      ...(draft.color ? { color: draft.color } : {}),
-      initials: initials || initialsOf(name),
-    })
+    if (draft.name.trim() === '') setUnnamed(true)
+    else saving.send()
   }
 
   return (
@@ -189,11 +254,7 @@ function ProjectForm({
           <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
         </button>
       </div>
-      {error && (
-        <p role="alert" className="text-ui text-stop-t">
-          {error}
-        </p>
-      )}
+      <FormNotices form={saving} guard={guard} />
 
       <section
         aria-labelledby={`${ids}-head`}
@@ -208,11 +269,11 @@ function ProjectForm({
         </h2>
         <div className="flex flex-col gap-4 p-3">
           <div className="flex flex-col gap-1">
-            <label htmlFor={`${ids}-name`} className={label}>
+            <label htmlFor={FIELD_ID.name} className={label}>
               Name
             </label>
             <input
-              id={`${ids}-name`}
+              id={FIELD_ID.name}
               autoFocus
               value={draft.name}
               onChange={(e) => {
@@ -230,7 +291,7 @@ function ProjectForm({
             )}
           </div>
 
-          <fieldset className="flex flex-col gap-1.5">
+          <fieldset id={FIELD_ID.color} className="flex flex-col gap-1.5">
             <legend className={`${label} mb-1.5`}>Colour</legend>
             <div className="flex flex-wrap gap-2">
               {projectColors.map((c) => (
@@ -246,12 +307,12 @@ function ProjectForm({
           </fieldset>
 
           <div className="flex flex-col gap-1">
-            <label htmlFor={`${ids}-initials`} className={label}>
+            <label htmlFor={FIELD_ID.initials} className={label}>
               Initials
             </label>
             <div className="flex items-center gap-3">
               <input
-                id={`${ids}-initials`}
+                id={FIELD_ID.initials}
                 value={initials}
                 maxLength={2}
                 // Cleared, they are the name's again.
@@ -289,7 +350,7 @@ function Swatch({
   checked: boolean
   onPick: () => void
 }) {
-  const word = color.charAt(0).toUpperCase() + color.slice(1)
+  const word = colorName(color)
   return (
     <label
       title={word}

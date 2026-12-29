@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { Children, type ComponentProps, useEffect, useState, type ReactNode } from 'react'
 import { ICON_BUTTON } from './buttonStyles'
 import { CloseIcon } from './icons'
 
@@ -48,15 +48,41 @@ function useRaisedFoot(): number | null {
 }
 
 /**
+ * The foot of the window, 12 clear of what ends it: the status bar, the tab bar (its safe area
+ * under it not counted), or the keyboard or a sheet over it. The first line is the lowest, and the
+ * last to be reached by Tab.
+ */
+export function Foot({ children }: { children: ReactNode }) {
+  const raised = useRaisedFoot()
+  return (
+    <div
+      style={raised === null ? undefined : { bottom: raised }}
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 flex flex-col items-center gap-2 lg:bottom-9"
+    >
+      {[...Children.toArray(children)].reverse()}
+    </div>
+  )
+}
+
+export function Toast(line: ComponentProps<typeof ToastLine>) {
+  return (
+    <Foot>
+      <ToastLine {...line} />
+    </Foot>
+  )
+}
+
+/**
  * A line of what was done, at the foot of the window. Said once by a screen reader as it comes.
  * With `lines` under it there is more to read than a few seconds allow, so it stays until closed.
  */
-export function Toast({
+export function ToastLine({
   children,
   lines,
   action,
   also,
   stands = false,
+  quiet = false,
   onGone,
 }: {
   children: ReactNode
@@ -67,12 +93,13 @@ export function Toast({
   also?: { label: string; onPress: () => void } | undefined
   /** Stays until it is acted on or closed. */
   stands?: boolean
+  /** Read out before: back after a line of the moment, it is not said again. */
+  quiet?: boolean
   onGone: () => void
 }) {
   const stays = lines !== undefined && lines.length > 0
   const [held, setHeld] = useState(false)
   const ms = action ? ACTION_MS : SHOWN_MS
-  const raised = useRaisedFoot()
   useEffect(() => {
     if (stays || stands || held) return
     const timer = setTimeout(onGone, ms)
@@ -80,14 +107,12 @@ export function Toast({
   }, [onGone, stays, stands, held, ms])
   return (
     <div
-      role="status"
+      {...(quiet ? {} : { role: 'status' })}
       data-toast
       onPointerEnter={() => setHeld(action !== undefined)}
       onPointerLeave={() => setHeld(false)}
-      style={raised === null ? undefined : { bottom: raised }}
-      // 44 for a line, 48 on a phone; 12 clear of what ends the window: the status bar, the tab bar
-      // (its safe area under it not counted), or the keyboard or a sheet over it.
-      className={`pointer-events-auto fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 gap-3 rounded-container bg-float px-3.5 text-ui text-ink shadow-float lg:bottom-9 ${
+      // 44 for a line, 48 on a phone.
+      className={`pointer-events-auto flex max-w-full gap-3 rounded-container bg-float px-3.5 text-ui text-ink shadow-float ${
         stays ? 'w-md items-start py-2.5' : 'min-h-11 items-center py-1.5 max-lg:min-h-12'
       }`}
     >
@@ -112,7 +137,9 @@ export function Toast({
         </>
       ) : (
         <>
-          <span className="truncate">{children}</span>
+          <span className={stands ? 'line-clamp-2 min-w-0 wrap-anywhere' : 'truncate'}>
+            {children}
+          </span>
           {action && (
             <button
               type="button"

@@ -99,11 +99,14 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
   )
   const [lost, setLost] = useState(false)
   useEffect(() => {
-    if (lost) return say.stand({ said: LOST, retry: null, close: () => setLost(false) })
+    if (lost) return say.stand('notes', { said: LOST, action: null, close: () => setLost(false) })
     say.stand(
+      'notes',
       standing && {
         said: why,
-        retry: canRetry(standing.state) ? () => drafts.flush(standing, { again: true }) : null,
+        action: canRetry(standing.state)
+          ? { label: 'Retry', onPress: () => drafts.flush(standing, { again: true }) }
+          : null,
         close: () => drafts.dismiss(standing),
       },
     )

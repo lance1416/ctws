@@ -1,18 +1,22 @@
 import {
   type CircleId,
-  type CreatePersonBody,
-  type Gender,
-  type OrganisationId,
+  idFrom,
+  organisationId,
+  personId,
+  type PersonId,
   type PersonResponse,
   type PersonRoleInput,
   type ProjectId,
-  type UpdatePersonBody,
 } from '@ctws/contracts'
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
-import { avatarInitials, clockTime, displayName, splitName } from '@ctws/core'
+import { avatarInitials, clockTime, displayName } from '@ctws/core'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { FormNotices } from '../../../platform/forms/FormNotices'
+import { changesOf, type FormSpec, sameJson } from '../../../platform/forms/kept'
+import { orGone } from '../../../platform/forms/saves'
+import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { useDebouncedValue } from '../../../platform/time/useDebouncedValue'
@@ -35,24 +39,39 @@ import {
 import { LAYER } from '../../../platform/ui/layers'
 import { useUnder } from '../../../platform/ui/useUnder'
 import { ZoneBox, zoneFrom } from '../../../platform/ui/ZoneBox'
-import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
-import { useUnsavedGuard } from '../../../platform/ui/unsavedGuard'
 import { useAccountToday } from '../../../shell/auth'
 import { PickCity } from '../../../shell/cities'
 import { DayField } from '../../../shell/dates'
 import {
   circlesQuery,
   createOrganisation,
+  createPerson,
   organisationSearchQuery,
+  patchPerson,
   peopleKeys,
   putCircles,
-  type BirthdayDraft,
+  putRoles,
+  readPerson,
 } from '../api'
 import { BirthdayEditor } from '../birthday/BirthdayEditor'
-import { byKind } from '../logic/channels'
 import { cityAndCountry } from '../logic/places'
 import { GENDER_CHOICES } from '../logic/labels'
 import { setNewPersonDraft } from '../logic/newPersonDraft'
+import {
+  aliasesOf,
+  birthdayText,
+  draftOf,
+  namedParts,
+  nameParts,
+  nextKey,
+  personBody,
+  type PersonDraft,
+  type Role,
+  roleProblem,
+  rolesOf,
+  textOrNull,
+  TOGETHER,
+} from '../logic/personForm'
 import { ChannelsEditor, useChannelRows } from './ChannelsEditor'
 import { useSortKey } from '../hooks/useSortKey'
 import { PersonPhoto } from './PersonPhoto'
@@ -61,101 +80,7 @@ const PersonIcon = KIND_ICON.person
 const OrganisationIcon = KIND_ICON.organisation
 const NoteIcon = KIND_ICON.note
 
-type Alias = { key: number; name: string; label: string }
-
-/** A role as the form holds it: an organisation picked (an id) or only named (to be added). */
-type Role = {
-  key: number
-  organisationId: OrganisationId | null
-  organisationName: string
-  title: string
-  from: string | null
-  to: string | null
-}
-
-/** Everything the form holds but the addresses and the birthday, which keep their own state. */
-type Draft = {
-  givenName: string
-  middleName: string
-  familyName: string
-  aliases: Alias[]
-  roles: Role[]
-  city: string
-  cityKey: string | null
-  /** The zone of the city they live in, when it is known. */
-  cityZone: string | null
-  hometown: string
-  hometownKey: string | null
-  /** Set by hand; otherwise the zone is the city's. */
-  manualZone: string | null
-  circleIds: CircleId[]
-  gender: Gender | null
-  note: string
-}
-
-let keys = 0
-const nextKey = () => ++keys
-
-function draftOf(person: PersonResponse | null): Draft {
-  return {
-    givenName: person?.givenName ?? '',
-    middleName: person?.middleName ?? '',
-    familyName: person?.familyName ?? '',
-    aliases: (person?.aliases ?? []).map((a) => ({
-      key: nextKey(),
-      name: a.name,
-      label: a.label ?? '',
-    })),
-    roles: (person?.roles ?? []).map((r) => ({
-      key: nextKey(),
-      organisationId: r.organisationId,
-      organisationName: r.organisationName,
-      title: r.title ?? '',
-      from: r.from,
-      to: r.to,
-    })),
-    city: person?.city ?? '',
-    cityKey: person?.cityKey ?? null,
-    cityZone: person?.timeZoneSource === 'city' ? person.timeZone : null,
-    hometown: person?.hometown ?? '',
-    hometownKey: person?.hometownKey ?? null,
-    manualZone: person?.timeZoneSource === 'manual' ? person.timeZone : null,
-    circleIds: person?.circleIds ?? [],
-    gender: person?.gender ?? null,
-    note: person?.note ?? '',
-  }
-}
-
-/** A name typed as one string, in the form's three boxes. */
-function namedParts(name: string): Pick<Draft, 'givenName' | 'middleName' | 'familyName'> {
-  const parts = splitName(name)
-  return {
-    givenName: parts.givenName,
-    middleName: parts.middleName ?? '',
-    familyName: parts.familyName ?? '',
-  }
-}
-
-/** What is wrong with a role, for the words under them; null when it can be sent. */
-function roleProblem(r: Role, at: number): string | null {
-  if (r.from && r.to && r.from > r.to) return `Role ${at} ends before it starts.`
-  const given = r.title.trim() !== '' || r.from !== null || r.to !== null
-  if (given && !r.organisationId && r.organisationName.trim() === '')
-    return `Name the organisation of role ${at}.`
-  return null
-}
-
 const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
-
-const text = (v: string) => (v.trim() === '' ? null : v.trim())
-
-/** Who is written down, as Create or Save sends it; roles go after, as their own list. */
-export type PersonWrite = {
-  body: CreatePersonBody & UpdatePersonBody
-  /** The roles, with the organisations only named so far to be added first. */
-  roles: () => Promise<PersonRoleInput[]>
-  rolesChanged: boolean
-}
 
 /**
  * New person, and the same form filled to edit them. Tab runs from the first field to Create, and
@@ -165,10 +90,8 @@ export function PersonEditor({
   person,
   projectId = null,
   typedName = null,
-  busy,
-  error,
   cancelTo,
-  onSubmit,
+  onSaved,
   children,
 }: {
   /** Null on New person. */
@@ -177,52 +100,39 @@ export function PersonEditor({
   projectId?: ProjectId | null
   /** The words New person was asked for under (a project's picker): split into the name's parts. */
   typedName?: string | null
-  busy: boolean
-  error: string | null
   cancelTo: string
-  onSubmit: (write: PersonWrite) => void
+  onSaved: (saved: PersonId) => void
   /** Under the form: an edit's delete. */
   children?: ReactNode
 }) {
   const ids = useId()
-  const qc = useQueryClient()
   const today = useAccountToday()
   const now = useNow()
-  const [opened] = useState(() => draftOf(person))
-  // What was typed counts as written: leaving asks, as it would had it been typed here.
-  const [d, setDraft] = useState(() =>
-    typedName ? { ...opened, ...namedParts(typedName) } : opened,
+  const spec = usePersonSpec(ids)
+  const form = useOpenedForm(
+    person ? `person:edit:${person.id}` : `person:new:${projectId ?? ''}`,
+    draftOf(person),
+    { spec, typed: typedName ? namedParts(typedName) : null },
   )
-  const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
-  const channels = useChannelRows(() =>
-    person
-      ? byKind(person.channels).map((c) => ({ ...c, saved: true }))
-      : [{ kind: 'email', value: '', label: null }],
+  const [d, setDraft] = useState(form.values)
+  const set = (patch: Partial<PersonDraft>) => setDraft((was) => ({ ...was, ...patch }))
+  const channels = useChannelRows(d.channels, (change) =>
+    setDraft((was) => ({ ...was, channels: change(was.channels) })),
   )
-  // Left alone, the birthday is not written: `undefined`. Cleared, `null`.
-  const [birthday, setBirthday] = useState<BirthdayDraft | null | undefined>(undefined)
   const [badDay, setBadDay] = useState(false)
   const badYear = useRef<HTMLInputElement>(null)
   const refuseYear = useCallback((box: HTMLInputElement | null) => {
     badYear.current = box
   }, [])
-  // Folded until asked for: an open grid with a day picked reads as a birthday given.
-  // Bumped to start the birthday controls afresh, after a day picked on New person is cleared.
+  // Bumped to start the birthday controls afresh, after its day is cleared or taken from elsewhere.
   const [dayKey, setDayKey] = useState(0)
   const [unnamed, setUnnamed] = useState(false)
   // Asked for once Create was pressed; the words go as the role is put right.
   const [rolesAsked, setRolesAsked] = useState(false)
-  // Organisations this form has added, by name: sent again after a failure, or named in two
-  // roles, one is not added twice.
-  const newOnes = useRef(new Map<string, OrganisationId>())
   // The row Another name or Another role just added: its first box takes the typing.
-  const [added, setAdded] = useState<number | null>(null)
+  const [added, setAdded] = useState<{ to: 'aliases' | 'roles'; key: number } | null>(null)
 
-  const parts = {
-    givenName: d.givenName.trim(),
-    middleName: text(d.middleName),
-    familyName: text(d.familyName),
-  }
+  const parts = nameParts(d)
   const named = parts.givenName !== '' || parts.familyName !== null
   // A family name alone is the name they go by.
   const shown = parts.givenName
@@ -246,20 +156,77 @@ export function PersonEditor({
   }, [person, named, shown, filed, initials])
   useEffect(() => () => setNewPersonDraft(null), [])
 
-  const rolesChanged =
-    JSON.stringify(d.roles.map(({ key: _, ...r }) => r)) !==
-    JSON.stringify(opened.roles.map(({ key: _, ...r }) => r))
-  const dirty =
-    JSON.stringify({ ...d, aliases: d.aliases.map(({ key: _, ...a }) => a), roles: [] }) !==
-      JSON.stringify({
-        ...opened,
-        aliases: opened.aliases.map(({ key: _, ...a }) => a),
-        roles: [],
-      }) ||
-    rolesChanged ||
-    channels.changed() ||
-    birthday !== undefined
-  const guard = useUnsavedGuard(dirty && !busy)
+  const saving = useFormSave(form, {
+    values: d,
+    set: (part) => {
+      set(part)
+      if ('birthday' in part) {
+        setBadDay(false)
+        setDayKey((k) => k + 1)
+      }
+    },
+    spec,
+    name: person?.name ?? 'the new person',
+    ...(person && {
+      read: async () => {
+        const now = await orGone(readPerson(person.id))
+        return now && draftOf(now)
+      },
+    }),
+    write: async ({ values, opened, make }) => {
+      const body = {
+        ...personBody(values, channels.save),
+        ...(person === null && projectId ? { projectIds: [projectId] } : {}),
+      }
+      /** The roles, with the organisations only named so far added first. */
+      const roles = async () => {
+        const out: PersonRoleInput[] = []
+        for (const r of values.roles) {
+          const name = r.organisationName.trim()
+          if (!r.organisationId && !name) continue
+          out.push({
+            organisationId:
+              r.organisationId ??
+              // One name in two roles is one organisation.
+              (await make(`organisation:${name}`, (id) =>
+                createOrganisation(idFrom(organisationId, id), name),
+              )),
+            title: textOrNull(r.title),
+            from: r.from,
+            to: r.to,
+          })
+        }
+        return out
+      }
+      if (person) {
+        const was = personBody(opened, channels.save)
+        const changes = changesOf<typeof was>(body, was, TOGETHER)
+        if (changes) await patchPerson(person.id, changes)
+        if (!sameJson(rolesOf(values.roles), rolesOf(opened.roles)))
+          await putRoles(person.id, await roles())
+        return person.id
+      }
+      const made = await make(
+        'person',
+        (id) => {
+          const { birthday, ...said } = body
+          return createPerson({
+            id: idFrom(personId, id),
+            ...said,
+            ...(birthday ? { birthday } : {}),
+          })
+        },
+        (there) => patchPerson(there.id, body),
+      )
+      const list = await roles()
+      if (list.length > 0 || made.roles.length > 0) await putRoles(made.id, list)
+      return made.id
+    },
+    meta: { changes: ['person', 'organisation'], awaits: [peopleKeys.all] },
+    saved: onSaved,
+  })
+  const { busy } = saving
+  const guard = useFormGuard(saving)
 
   const zone = d.manualZone ?? d.cityZone
   const badRole = d.roles.map((r, i) => roleProblem(r, i + 1)).find((p) => p !== null) ?? null
@@ -278,42 +245,7 @@ export function PersonEditor({
       setRolesAsked(true)
       return
     }
-    const roles = d.roles.filter((r) => r.organisationId || r.organisationName.trim())
-    onSubmit({
-      body: {
-        givenName: parts.givenName || (parts.familyName ?? ''),
-        middleName: parts.givenName ? parts.middleName : null,
-        familyName: parts.givenName ? parts.familyName : null,
-        aliases: d.aliases
-          .filter((a) => a.name.trim())
-          .map((a) => ({ name: a.name.trim(), label: text(a.label) })),
-        circleIds: d.circleIds,
-        city: text(d.city),
-        cityKey: text(d.city) ? d.cityKey : null,
-        hometown: text(d.hometown),
-        hometownKey: text(d.hometown) ? d.hometownKey : null,
-        timeZone: d.manualZone,
-        gender: d.gender,
-        note: text(d.note),
-        channels: channels.toSave(),
-        ...(birthday === undefined ? {} : { birthday }),
-        ...(person === null && projectId ? { projectIds: [projectId] } : {}),
-      },
-      rolesChanged: rolesChanged || (person === null && roles.length > 0),
-      roles: async () => {
-        const out: PersonRoleInput[] = []
-        for (const r of roles) {
-          const name = r.organisationName.trim()
-          const organisationId =
-            r.organisationId ?? newOnes.current.get(name) ?? (await createOrganisation(name))
-          if (!r.organisationId) newOnes.current.set(name, organisationId)
-          out.push({ organisationId, title: text(r.title), from: r.from, to: r.to })
-        }
-        // New organisations are in the list now.
-        void qc.invalidateQueries({ queryKey: ['organisations'] })
-        return out
-      },
-    })
+    saving.send()
   }
 
   const nowRoles = d.roles.filter((r) => r.to === null).length
@@ -355,12 +287,7 @@ export function PersonEditor({
       </div>
 
       <div className="col-span-2 row-start-2 flex flex-col gap-3">
-        {guard.asking && <UnsavedAsk guard={guard} />}
-        {error && (
-          <p role="alert" className="text-ui text-stop-t">
-            {error}
-          </p>
-        )}
+        <FormNotices form={saving} guard={guard} />
       </div>
 
       <div className="col-span-2 row-start-3 grid items-start gap-3 xl:grid-cols-2">
@@ -401,12 +328,12 @@ export function PersonEditor({
                 Give them a name.
               </p>
             )}
-            <div className="flex flex-col gap-2">
+            <div id={`${ids}-aliases`} className="flex flex-col gap-2">
               <span className={label}>Other names</span>
               {d.aliases.map((a, i) => (
                 <div key={a.key} className="flex items-center gap-2">
                   <input
-                    autoFocus={a.key === added}
+                    autoFocus={added?.to === 'aliases' && a.key === added.key}
                     aria-label={`Label of other name ${i + 1}`}
                     placeholder="Label"
                     value={a.label}
@@ -440,8 +367,8 @@ export function PersonEditor({
               ))}
               <Another
                 onAdd={() => {
-                  const key = nextKey()
-                  setAdded(key)
+                  const key = nextKey(d.aliases)
+                  setAdded({ to: 'aliases', key })
                   set({ aliases: [...d.aliases, { key, name: '', label: '' }] })
                 }}
               >
@@ -452,6 +379,7 @@ export function PersonEditor({
 
           <Block
             title="Work"
+            id={`${ids}-work`}
             icon={OrganisationIcon}
             note={
               d.roles.length === 0
@@ -480,7 +408,7 @@ export function PersonEditor({
                       key={r.key}
                       at={i + 1}
                       role={r}
-                      fresh={r.key === added}
+                      fresh={added?.to === 'roles' && r.key === added.key}
                       today={today}
                       onChange={change}
                       onRemove={() => set({ roles: d.roles.filter((x) => x.key !== r.key) })}
@@ -496,8 +424,8 @@ export function PersonEditor({
             )}
             <Another
               onAdd={() => {
-                const key = nextKey()
-                setAdded(key)
+                const key = nextKey(d.roles)
+                setAdded({ to: 'roles', key })
                 set({
                   roles: [
                     ...d.roles,
@@ -537,6 +465,7 @@ export function PersonEditor({
               />
             </div>
             <ZoneLine
+              id={`${ids}-zone`}
               zone={zone}
               fromCity={d.manualZone === null && d.cityZone !== null}
               now={now}
@@ -544,9 +473,9 @@ export function PersonEditor({
             />
           </Block>
 
-          <Block title="Circles" icon={CirclesIcon} note="Pick any">
+          <Block title="Circles" id={`${ids}-circles`} icon={CirclesIcon} note="Pick any">
             <Circles picked={d.circleIds} onPick={(circleIds) => set({ circleIds })} />
-            <fieldset className="flex flex-wrap items-center gap-3">
+            <fieldset id={`${ids}-gender`} className="flex flex-wrap items-center gap-3">
               {/* Centred on the 32 of the choices beside it by the box, not by a tall line. */}
               <legend className={`${label} float-left mr-3 flex h-8 items-center`}>Gender</legend>
               <div className="flex gap-0.5 rounded-control bg-hover p-0.5">
@@ -571,18 +500,18 @@ export function PersonEditor({
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">
-          <Block title="Ways to reach them" icon={ContactIcon}>
+          <Block title="Ways to reach them" id={`${ids}-channels`} icon={ContactIcon}>
             <ChannelsEditor channels={channels} />
           </Block>
 
-          <Block title="Birthday" icon={CakeIcon} tint="text-person">
+          <Block title="Birthday" id={`${ids}-birthday`} icon={CakeIcon} tint="text-person">
             {/* Out from the start, nothing chosen until a day is picked. */}
-            {birthday === null ? (
+            {d.birthday === null && person?.birthday ? (
               <p className="flex items-center gap-2 text-ui text-muted">
                 No birthday.
                 <button
                   type="button"
-                  onClick={() => setBirthday(undefined)}
+                  onClick={() => set({ birthday: draftOf(person).birthday })}
                   className={BUTTON.link}
                 >
                   Undo
@@ -592,9 +521,9 @@ export function PersonEditor({
               <>
                 <BirthdayEditor
                   key={dayKey}
-                  birthday={person?.birthday ?? null}
-                  onChange={(draft, refused) => {
-                    setBirthday(draft)
+                  birthday={d.birthday}
+                  onChange={(birthday, refused) => {
+                    set({ birthday })
                     setBadDay(refused)
                   }}
                   onYearRefused={refuseYear}
@@ -602,18 +531,21 @@ export function PersonEditor({
                 {person?.birthday ? (
                   <button
                     type="button"
-                    onClick={() => setBirthday(null)}
+                    onClick={() => {
+                      set({ birthday: null })
+                      setBadDay(false)
+                    }}
                     // Its words in line with the fields above; the hover keeps its padding.
                     className={`${BUTTON.inline} -ml-2 self-start`}
                   >
                     Remove the birthday
                   </button>
                 ) : (
-                  birthday !== undefined && (
+                  d.birthday !== null && (
                     <button
                       type="button"
                       onClick={() => {
-                        setBirthday(undefined)
+                        set({ birthday: null })
                         setBadDay(false)
                         setDayKey((k) => k + 1)
                       }}
@@ -629,6 +561,7 @@ export function PersonEditor({
 
           <Block title="Notes" icon={NoteIcon}>
             <textarea
+              id={`${ids}-note`}
               aria-label="Notes"
               placeholder="What you want to remember"
               value={d.note}
@@ -662,14 +595,98 @@ export function PersonEditor({
   )
 }
 
+/** The form's fields as it names them, for what was also changed elsewhere. */
+function usePersonSpec(ids: string): FormSpec<PersonDraft> {
+  const circles = useQuery(circlesQuery()).data
+  const { save } = useChannelRows([], () => {})
+  const at = (part: string) => `${ids}-${part}`
+  return {
+    same: {
+      aliases: (a, b) => sameJson(aliasesOf(a), aliasesOf(b)),
+      roles: (a, b) => sameJson(rolesOf(a), rolesOf(b)),
+      channels: (a, b) => sameJson(save(a), save(b)),
+    },
+    fields: [
+      { label: 'Given name', keys: ['givenName'], says: (d) => d.givenName, at: at('given') },
+      { label: 'Middle name', keys: ['middleName'], says: (d) => d.middleName, at: at('middle') },
+      { label: 'Family name', keys: ['familyName'], says: (d) => d.familyName, at: at('family') },
+      {
+        label: 'Other names',
+        keys: ['aliases'],
+        says: (d) => d.aliases.map((a) => a.name).join('\n'),
+        at: at('aliases'),
+      },
+      {
+        label: 'Work',
+        keys: ['roles'],
+        says: (d) =>
+          d.roles.map((r) => [r.title, r.organisationName].filter(Boolean).join(', ')).join('\n'),
+        at: at('work'),
+      },
+      {
+        label: 'Lives in',
+        keys: ['city', 'cityKey', 'cityZone'],
+        says: (d) => (d.cityKey ? cityAndCountry(d.city) : d.city),
+        at: at('city'),
+      },
+      {
+        label: 'Hometown',
+        keys: ['hometown', 'hometownKey'],
+        says: (d) => (d.hometownKey ? cityAndCountry(d.hometown) : d.hometown),
+        at: at('hometown'),
+      },
+      {
+        label: 'Time zone',
+        keys: ['manualZone'],
+        says: (d) => d.manualZone ?? 'From Lives in',
+        at: at('zone'),
+      },
+      {
+        label: 'Circles',
+        keys: ['circleIds'],
+        says: (d) =>
+          (circles ?? [])
+            .filter((c) => d.circleIds.includes(c.id))
+            .map((c) => c.name)
+            .join(', '),
+        at: at('circles'),
+      },
+      {
+        label: 'Gender',
+        keys: ['gender'],
+        says: (d) => GENDER_CHOICES.find((g) => g.value === d.gender)?.label ?? '',
+        at: at('gender'),
+      },
+      {
+        label: 'Ways to reach them',
+        keys: ['channels'],
+        says: (d) =>
+          save(d.channels)
+            .map((c) => c.value)
+            .join('\n'),
+        at: at('channels'),
+      },
+      {
+        label: 'Birthday',
+        keys: ['birthday'],
+        says: (d) => birthdayText(d.birthday),
+        at: at('birthday'),
+      },
+      { label: 'Notes', keys: ['note'], says: (d) => d.note, at: at('note') },
+    ],
+  }
+}
+
 /** One group of the form, a block with its icon and title. */
 function Block({
+  id,
   title,
   icon: Icon,
   tint = 'text-muted',
   note,
   children,
 }: {
+  id?: string
   title: string
   icon: IconComponent
   tint?: string
@@ -678,6 +695,7 @@ function Block({
 }) {
   return (
     <section
+      id={id}
       aria-label={title}
       className="flex min-w-0 flex-col rounded-container border border-line bg-panel"
     >
@@ -957,11 +975,13 @@ function OrganisationBox({
 
 /** Where they keep time: their city's zone, said so, or one chosen by hand; and their clock now. */
 function ZoneLine({
+  id,
   zone,
   fromCity,
   now,
   onZone,
 }: {
+  id: string
   zone: string | null
   fromCity: boolean
   now: Date
@@ -977,7 +997,10 @@ function ZoneLine({
     setChanging(false)
   }
   return (
-    <div className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-control bg-hover px-3 py-2 text-ui">
+    <div
+      id={id}
+      className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-control bg-hover px-3 py-2 text-ui"
+    >
       <span className="text-meta text-muted">Time zone</span>
       {changing ? (
         <ZoneBox

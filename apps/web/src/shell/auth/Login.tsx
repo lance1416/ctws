@@ -15,12 +15,20 @@ import { textbox } from '../../platform/ui/formStyles'
 /** Something, an @, something, a dot, something: enough to catch a slip, as the server's is the rule. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+/** What the frame hands over when it sends someone here to sign in. */
+export type SessionEnded = {
+  /** The page to go back to. */
+  from: string
+  /** They were signed in on it, and did not sign out. */
+  wasIn: boolean
+}
+
 export function Login() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
-  /** The page a session ended on, which signing in again goes back to. */
-  const from = (location.state as { from?: string } | null)?.from ?? WORKBENCH_PATH
+  const ended = location.state as Partial<SessionEnded> | null
+  const from = ended?.from ?? WORKBENCH_PATH
   const me = useMe()
   const open = useRegistrationOpen()
   const [email, setEmail] = useState('')
@@ -101,6 +109,11 @@ export function Login() {
             ask('login')
           }}
         >
+          {ended?.wasIn && (
+            <p role="status" className="text-ui text-ink">
+              Your session ended. Sign in to continue.
+            </p>
+          )}
           <div>
             <label htmlFor="login-email" className="block text-meta text-muted">
               Email

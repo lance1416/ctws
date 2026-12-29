@@ -1,0 +1,271 @@
+import { expect, test, type Page, type Route } from '@playwright/test'
+import { apiPost, PASSWORD, registerFreshUser, WEB } from './helpers'
+
+/**
+ * What is typed in a form outlives what goes wrong with it: a save that fails, a page left before
+ * the answer, a reload, a session that ends. Nothing is made twice, and an edit writes over
+ * nothing it did not mean to.
+ */
+type Form = {
+  what: string
+  /** The kind's part of the API's paths. */
+  path: string
+  /** Its new page, and the box that names the thing there. */
+  at: string
+  box: string
+  create: RegExp
+  lost: string
+}
+const FORMS: Form[] = [
+  {
+    what: 'project',
+    path: 'projects',
+    at: '/projects/new',
+    box: 'Name',
+    create: /^Create project/,
+    lost: 'Couldn’t save the new project',
+  },
+  {
+    what: 'organisation',
+    path: 'organisations',
+    at: '/organisations/new',
+    box: 'Name',
+    create: /^Create organisation/,
+    lost: 'Couldn’t save the new organisation',
+  },
+  {
+    what: 'person',
+    path: 'people',
+    at: '/people/new',
+    box: 'Given name',
+    create: /^Create person/,
+    lost: 'Couldn’t save the new person',
+  },
+]
+
+const box = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true })
+const foot = (page: Page) => page.locator('[data-toast]')
+const named = async (page: Page, { path }: Form, name: string) => {
+  const res = await page.request.get(`/api/v1/${path}`, { headers: WEB })
+  const all = ((await res.json()) as Record<string, { name?: string; title?: string }[]>)[path]!
+  return all.filter((x) => (x.name ?? x.title) === name).length
+}
+/** Holds the next write of `method` to `path` until told how it ends. */
+async function hold(page: Page, path: string, method: 'POST' | 'PATCH') {
+  let end: ((how: (route: Route) => Promise<void>) => void) | null = null
+  const told = new Promise<(route: Route) => Promise<void>>((r) => (end = r))
+  let reached: () => void
+  const asked = new Promise<void>((r) => (reached = r))
+  let held = false
+  await page.route(new RegExp(`/api/v1/${path}(/[^/]+)?$`), async (route) => {
+    if (held || route.request().method() !== method) return route.fallback()
+    held = true
+    reached()
+    await (
+      await told
+    )(route)
+  })
+  return {
+    asked,
+    fail: () => end!((route) => route.fulfill({ status: 500, body: '' })),
+    answer: () => end!((route) => route.continue()),
+    /** The server does it, and its answer never arrives. */
+    lose: () =>
+      end!(async (route) => {
+        await route.fetch()
+        await route.abort()
+      }),
+  }
+}
+
+for (const form of FORMS) {
+  test(`a new ${form.what} whose answer was lost is made once`, async ({ page }) => {
+    await registerFreshUser(page)
+    await page.goto(form.at)
+    await box(page, form.box).fill('Harbour')
+    const write = await hold(page, form.path, 'POST')
+    write.lose()
+    await page.getByRole('button', { name: form.create }).click()
+    await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
+    await page.reload()
+    await expect(box(page, form.box)).toHaveValue('Harbour')
+    await box(page, form.box).fill('Harbour North')
+    await page.getByRole('button', { name: form.create }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Harbour North')
+    expect(await named(page, form, 'Harbour')).toBe(0)
+    expect(await named(page, form, 'Harbour North')).toBe(1)
+    // Saved, nothing is left of it.
+    await page.goto(form.at)
+    await expect(box(page, form.box)).toHaveValue('')
+  })
+
+  test(`a new ${form.what} that failed once its page was left says so and gives the words back`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    await page.goto(form.at)
+    await box(page, form.box).fill('Harbour')
+    const write = await hold(page, form.path, 'POST')
+    await page.getByRole('button', { name: form.create }).click()
+    await write.asked
+    await page.getByRole('link', { name: 'Today' }).first().click()
+    await expect(page).toHaveURL(/\/today$/)
+    write.fail()
+    await expect(foot(page)).toContainText(form.lost)
+    await foot(page).getByRole('button', { name: 'Open' }).click()
+    await expect(box(page, form.box)).toHaveValue('Harbour')
+    await expect(foot(page)).toHaveCount(0)
+    await page.getByRole('button', { name: form.create }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Harbour')
+    expect(await named(page, form, 'Harbour')).toBe(1)
+  })
+
+  test(`a new ${form.what} saved once its page was left moves nobody`, async ({ page }) => {
+    await registerFreshUser(page)
+    await page.goto(form.at)
+    await box(page, form.box).fill('Harbour')
+    const write = await hold(page, form.path, 'POST')
+    await page.getByRole('button', { name: form.create }).click()
+    await write.asked
+    await page.getByRole('link', { name: 'Today' }).first().click()
+    await expect(page).toHaveURL(/\/today$/)
+    const made = page.waitForResponse((r) => r.request().method() === 'POST')
+    write.answer()
+    await made
+    await expect.poll(() => named(page, form, 'Harbour')).toBe(1)
+    await expect(page).toHaveURL(/\/today$/)
+    await expect(foot(page)).toHaveCount(0)
+    await page.goto(form.at)
+    await expect(box(page, form.box)).toHaveValue('')
+  })
+
+  test(`a new ${form.what} sent after the session ended is there after signing in`, async ({
+    page,
+  }) => {
+    const email = await registerFreshUser(page)
+    await page.goto(form.at)
+    await box(page, form.box).fill('Harbour')
+    await page.context().clearCookies()
+    await page.getByRole('button', { name: form.create }).click()
+    await expect(page).toHaveURL(/\/login$/)
+    await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in to continue.')
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Password').fill(PASSWORD)
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await expect(page).toHaveURL(new RegExp(`${form.at}$`))
+    await expect(box(page, form.box)).toHaveValue('Harbour')
+    await page.getByRole('button', { name: form.create }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Harbour')
+  })
+
+  test(`leaving a new ${form.what} written on asks, and Discard lets it go`, async ({ page }) => {
+    await registerFreshUser(page)
+    await page.goto(form.at)
+    await box(page, form.box).fill('Harbour')
+    await page.getByRole('link', { name: 'Today' }).first().click()
+    await expect(page.getByRole('alert')).toContainText('You have unsaved changes')
+    await page.getByRole('button', { name: 'Discard changes' }).click()
+    await expect(page).toHaveURL(/\/today$/)
+    await page.goto(form.at)
+    await expect(box(page, form.box)).toHaveValue('')
+  })
+}
+
+const change = (page: Page, path: string, data: object) =>
+  page.request.patch(`/api/v1${path}`, { headers: WEB, data })
+
+test('an edit leaves alone what was changed elsewhere, and asks about what both changed', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/projects', { name: 'Harbour', color: 'blue' })
+  await page.goto(`/projects/${id}/edit`)
+  await box(page, 'Name').fill('Harbour North')
+  await change(page, `/projects/${id}`, { color: 'red', name: 'Harbour South' })
+  const save = page.getByRole('button', { name: /^Save/ })
+  await save.click()
+  const both = page.locator('[data-changed-elsewhere]')
+  await expect(both).toContainText('This was also changed somewhere else.')
+  await expect(both).toContainText('Harbour South')
+  await expect(both).not.toContainText('Colour')
+  await expect(page).toHaveURL(/\/edit$/)
+  await save.click()
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}$`))
+  const saved = await (await page.request.get(`/api/v1/projects/${id}`, { headers: WEB })).json()
+  expect(saved).toMatchObject({ name: 'Harbour North', color: 'red' })
+})
+
+test('Use this takes the other value, and saves nothing by itself', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/projects', { name: 'Harbour', color: 'blue' })
+  await page.goto(`/projects/${id}/edit`)
+  await box(page, 'Name').fill('Harbour North')
+  await box(page, 'Initials').fill('HN')
+  await change(page, `/projects/${id}`, { name: 'Harbour South', initials: 'HS' })
+  const save = page.getByRole('button', { name: /^Save/ })
+  await save.click()
+  const both = page.locator('[data-changed-elsewhere]')
+  await expect(both).toContainText('These were also changed somewhere else.')
+  await both.getByRole('button', { name: 'Use this for Name' }).click()
+  await expect(both).toContainText('This was also changed somewhere else.')
+  await both.getByRole('button', { name: 'Use this for Initials' }).click()
+  await expect(both).toHaveCount(0)
+  await expect(box(page, 'Name')).toHaveValue('Harbour South')
+  await expect(box(page, 'Initials')).toBeFocused()
+  await save.click()
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}$`))
+  const saved = await (await page.request.get(`/api/v1/projects/${id}`, { headers: WEB })).json()
+  expect(saved).toMatchObject({ name: 'Harbour South', initials: 'HS' })
+})
+
+test('a person’s form keeps its rows over a reload, and shows what else was changed', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/people', { givenName: 'Ying', city: 'Paris' })
+  await page.goto(`/people/${id}/edit?circle=none`)
+  await page.getByRole('button', { name: 'Another way' }).click()
+  await box(page, 'Item 1').fill('ying@example.com')
+  await page.getByRole('button', { name: 'Another role' }).click()
+  await page.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Harbour Ltd')
+  await box(page, 'Notes').fill('Met in spring')
+  await page.reload()
+  await expect(box(page, 'Item 1')).toHaveValue('ying@example.com')
+  await expect(page.getByRole('combobox', { name: 'Organisation of role 1' })).toHaveValue(
+    'Harbour Ltd',
+  )
+  await change(page, `/people/${id}`, {
+    note: 'Met in autumn',
+    channels: [{ kind: 'phone', value: '+33142685300', label: null }],
+    familyName: 'Chen',
+  })
+  const save = page.getByRole('button', { name: /^Save/ })
+  await save.click()
+  const both = page.locator('[data-changed-elsewhere]')
+  await expect(both).toContainText('These were also changed somewhere else.')
+  await expect(both).toContainText('Met in autumn')
+  await expect(both).not.toContainText('Chen')
+  await both.getByRole('button', { name: 'Use this for Ways to reach them' }).click()
+  await expect(box(page, 'Item 1')).toHaveValue('+33 1 42 68 53 00')
+  await save.click()
+  await expect(page).toHaveURL(new RegExp(`/people/${id}\\?circle=none$`))
+  const saved = await (await page.request.get(`/api/v1/people/${id}`, { headers: WEB })).json()
+  expect(saved).toMatchObject({
+    name: 'Ying Chen',
+    note: 'Met in spring',
+    channels: [{ value: '+33142685300' }],
+    roles: [{ organisationName: 'Harbour Ltd' }],
+  })
+})
+
+test('signing out lets go of what was typed; another account never sees it', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/people/new')
+  await box(page, 'Given name').fill('Mira')
+  await page.reload()
+  await expect(box(page, 'Given name')).toHaveValue('Mira')
+  // The session ends, and someone else signs in on the page it leaves.
+  await page.context().clearCookies()
+  await registerFreshUser(page, '/people/new')
+  await expect(box(page, 'Given name')).toHaveValue('')
+})

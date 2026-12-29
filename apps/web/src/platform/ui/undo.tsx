@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -12,7 +13,7 @@ import { OFFLINE_WHY } from '../http/online'
 import { refusalText } from '../http/retry'
 import { isTypingTarget } from '../keyboard/keys'
 import { heldForAccount } from './drafts'
-import { Toast } from './Toast'
+import { Foot, Toast, ToastLine } from './Toast'
 
 /** A write done and how to take it back: "Done", and the write that restores what was. */
 export type Undoable = {
@@ -32,12 +33,16 @@ type Say = {
   failed: (retry: () => void, refused?: string | null) => void
   /** What happened out of sight, and one thing to do about it. */
   tell: (said: string, action: { label: string; onPress: () => void }) => void
-  /** Something still not saved, said for as long as it is; null once there is nothing. */
-  stand: (standing: Standing | null) => void
+  /** Something still not saved, said for as long as it is by whose it is; null once there is nothing. */
+  stand: (whose: string, standing: Standing | null) => void
 }
 
-/** What a line that stays says, what Retry does, unless it can do nothing, and closing it. */
-type Standing = { said: string | null; retry: (() => void) | null; close: () => void }
+/** What a line that stays says, what can be done about it, and closing it. */
+type Standing = {
+  said: string | null
+  action: { label: string; onPress: () => void } | null
+  close: () => void
+}
 
 const COULD_NOT_SAVE = 'Couldn’t save. Try again'
 
@@ -54,7 +59,10 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     | (Undoable & { kind: 'done'; n: number })
     | { kind: 'failed'; retry: () => void; refused: string | null; offline?: boolean; n: number }
   const [shown, setShown] = useState<Shown | null>(null)
-  const [standing, stand] = useState<Standing | null>(null)
+  /** In the order they came: the first stands lowest. */
+  const [standing, setStanding] = useState<ReadonlyMap<string, Standing>>(new Map())
+  // Read out as it comes, not each time it is back after a line of the moment.
+  const [readOut, setReadOut] = useState<ReadonlySet<string>>(new Set())
   // Taken once: a second Undo, or Ctrl Z after it, finds nothing.
   const pending = useRef<Undoable | null>(null)
   // Each line its own, so a second "Done" starts its own few seconds.
@@ -84,6 +92,16 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     const tell: Say['tell'] = (said, action) => {
       pending.current = null
       setShown({ kind: 'told', said, action, n: ++count.current })
+    }
+    const stand: Say['stand'] = (whose, next) => {
+      setStanding((was) => {
+        if (!next && !was.has(whose)) return was
+        const now = new Map(was)
+        if (next) now.set(whose, next)
+        else now.delete(whose)
+        return now
+      })
+      if (!next) setReadOut((was) => new Set([...was].filter((w) => w !== whose)))
     }
     return { offer, failed, tell, stand, takeBack }
   }, [])
@@ -161,16 +179,43 @@ export function UndoProvider({ children }: { children: ReactNode }) {
           </Toast>
         ))}
       {/* A line of the moment is read first; this one is there again after it. */}
-      {!shown && standing && (
-        <Toast
-          stands
-          onGone={standing.close}
-          {...(standing.retry ? { action: { label: 'Retry', onPress: standing.retry } } : {})}
-        >
-          {standing.said ?? COULD_NOT_SAVE}
-        </Toast>
+      {!shown && standing.size > 0 && (
+        <Foot>
+          {[...standing].map(([whose, line]) => (
+            <StandingLine
+              key={whose}
+              line={line}
+              isNew={!readOut.has(whose)}
+              onRead={() => setReadOut((was) => new Set(was).add(whose))}
+            />
+          ))}
+        </Foot>
       )}
     </UndoContext.Provider>
+  )
+}
+
+function StandingLine({
+  line,
+  isNew,
+  onRead,
+}: {
+  line: Standing
+  isNew: boolean
+  onRead: () => void
+}) {
+  const [quiet] = useState(!isNew)
+  const read = useEffectEvent(onRead)
+  useEffect(() => read(), [])
+  return (
+    <ToastLine
+      stands
+      quiet={quiet}
+      onGone={line.close}
+      {...(line.action ? { action: line.action } : {})}
+    >
+      {line.said ?? COULD_NOT_SAVE}
+    </ToastLine>
   )
 }
 
