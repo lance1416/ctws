@@ -7,6 +7,7 @@ import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { NewContext } from '../creates'
 import { call } from '../../platform/http/api'
 import { monthDay, monthTitle, shortDay, ymd } from '../../platform/time/dates'
+import { lasted } from '../../platform/time/lengths'
 import { BlockFailed } from '../../platform/ui/Block'
 import { dayColumn } from '../../platform/ui/columns'
 import { tabKeys } from '../../platform/ui/choiceKeys'
@@ -264,13 +265,6 @@ function FilterIcon({ kind }: { kind: 'message' | 'meeting' }) {
       className={KIND_TEXT[kind === 'message' ? 'communication' : 'meeting']}
     />
   )
-}
-
-/** "1h 30m", "45m": how long a meeting ran. */
-const lasted = (minutes: number) => {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return h === 0 ? `${m}m` : m === 0 ? `${h}h` : `${h}h ${m}m`
 }
 
 /** "harbour-lane.example/letter.pdf" from an attached link: its host and the last of its path. */

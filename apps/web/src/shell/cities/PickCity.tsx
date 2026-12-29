@@ -20,6 +20,7 @@ export function PickCity({
   onChange,
   onPick,
   shown,
+  inPlace,
 }: {
   label: string
   id: string
@@ -29,6 +30,14 @@ export function PickCity({
   onPick?: (city: City | null) => void
   /** How a city picked from the list reads until it is typed over ("London, United Kingdom"). */
   shown?: string | undefined
+  /** Written where it is read, its name beside it: Enter and leaving it keep it, Esc does not. */
+  inPlace?: {
+    describedBy: string | undefined
+    /** Enter, or one picked from the list. */
+    onEnter: (picked: City | null) => void
+    onEscape: () => void
+    onLeave: () => void
+  }
 }) {
   const [typing, setTyping] = useState(false)
   const [at, setAt] = useState(0)
@@ -53,18 +62,22 @@ export function PickCity({
     onChange(c.label)
     onPick?.(c)
     setTyping(false)
+    inPlace?.onEnter(c)
   }
 
   const input = useRef<HTMLInputElement>(null)
   const list = useUnder<HTMLUListElement>(input, listed, { side: 'left', match: true })
   return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-meta text-muted">
+    <div className="min-w-0 flex-1">
+      <label htmlFor={id} className={inPlace ? 'sr-only' : 'mb-1 block text-meta text-muted'}>
         {label}
       </label>
       <input
         ref={input}
         id={id}
+        autoFocus={inPlace !== undefined}
+        aria-describedby={inPlace?.describedBy}
+        onFocus={(e) => inPlace && e.currentTarget.select()}
         value={typing || shown === undefined ? value : shown}
         autoComplete="off"
         role="combobox"
@@ -79,7 +92,17 @@ export function PickCity({
         }}
         {...composing.bind}
         onKeyDown={(e) => {
-          if (composing.composingNow(e) || !listed) return
+          if (composing.composingNow(e)) return
+          if (inPlace && e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation()
+            return inPlace.onEscape()
+          }
+          if (inPlace && !listed && e.key === 'Enter') {
+            e.preventDefault()
+            return inPlace.onEnter(null)
+          }
+          if (!listed) return
           if (e.key === 'ArrowDown') {
             e.preventDefault()
             setAt((active + 1) % cities.length)
@@ -97,6 +120,7 @@ export function PickCity({
           }
         }}
         onBlur={() => {
+          inPlace?.onLeave()
           // A click on the list lands after this blur, so the list closes a beat later.
           window.setTimeout(() => setTyping(false), 120)
         }}

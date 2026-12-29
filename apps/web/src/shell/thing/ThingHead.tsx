@@ -1,0 +1,189 @@
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
+import { ValueBox } from '../../platform/forms/ValueBox'
+import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
+import type { IconComponent } from '../../platform/ui/icons'
+import { LAYER } from '../../platform/ui/layers'
+import { NotSaved } from '../../platform/ui/NotSaved'
+import { usePhone } from '../../platform/ui/phone'
+import { useScrolledPast } from '../../platform/ui/useScrolledPast'
+import { PhoneBar } from '../layout/PhoneBack'
+import { Saving } from './Values'
+
+/** What a thing's page is mostly opened to do. */
+type MainAction = {
+  label: string
+  /** As a phone's bar says it: "Log". */
+  short: string
+  icon: IconComponent
+  keys?: string
+  run: () => void
+}
+
+/** The head's one line once the page is scrolled past it, in pixels: `h-14`. */
+const LINE = 56
+
+/**
+ * The head every thing's page has: its mark, its name, which a press renames, and its facts; at the
+ * right one main button, then the "…". Scrolled past, one line of it stays, the two buttons where
+ * they were. On a phone those are in the bar with the way back, which stays too.
+ */
+export function ThingHead({
+  mark,
+  smallMark,
+  name,
+  state,
+  main,
+  menu,
+  children,
+}: {
+  mark: ReactNode
+  /** Its mark at 24, on the line that stays. */
+  smallMark: ReactNode
+  name: ValueInPlace<string>
+  /** The first of its facts, beside the name on the line that stays. */
+  state?: ReactNode
+  main?: MainAction | undefined
+  menu: ReactNode
+  /** Its facts, as chips. */
+  children?: ReactNode
+}) {
+  const phone = usePhone()
+  const Icon = main?.icon
+  const head = useRef<HTMLElement>(null)
+  const isPast = useScrolledPast(head, LINE)
+  const actions = useRef<HTMLDivElement>(null)
+  const room = useWidth(actions)
+  return (
+    <>
+      {phone ? (
+        <PhoneBar>
+          {main && Icon && (
+            <button
+              type="button"
+              onClick={main.run}
+              aria-label={main.label}
+              className="flex min-h-11 items-center gap-2 rounded-control px-2 text-prose font-medium text-ink active:bg-hover"
+            >
+              <Icon size={18} aria-hidden="true" />
+              {main.short}
+            </button>
+          )}
+          {menu}
+        </PhoneBar>
+      ) : (
+        // Over the head, not above it: nothing moves as the line comes and goes.
+        <div
+          data-thing-bar
+          className={`sticky -top-5 ${LAYER.pane} -mx-5 -mt-5 -mb-18 box-content flex h-14 items-center gap-2 border-b px-5 pt-5 ${
+            isPast ? 'border-line bg-ground' : 'pointer-events-none border-transparent'
+          }`}
+        >
+          {/* The head says it all to a reader. */}
+          <div aria-hidden="true" className="flex min-w-0 flex-1 items-center gap-2.5">
+            {isPast && (
+              <>
+                {smallMark}
+                <span className="truncate text-head text-ink">{name.shown}</span>
+                {state}
+              </>
+            )}
+          </div>
+          <div ref={actions} className="pointer-events-auto flex shrink-0 items-center gap-2">
+            {main && Icon && (
+              <button type="button" onClick={main.run} className={BUTTON.primary}>
+                <Icon size={16} aria-hidden="true" />
+                {main.label}
+                {main.keys && <kbd className={KEY_ON_INK}>{main.keys}</kbd>}
+              </button>
+            )}
+            {menu}
+          </div>
+        </div>
+      )}
+      <header
+        ref={head}
+        className="flex items-start gap-4"
+        style={phone ? undefined : { paddingRight: room + 16 }}
+      >
+        <span className="shrink-0">{mark}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <Name name={name} />
+          <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{children}</div>
+        </div>
+      </header>
+    </>
+  )
+}
+
+function useWidth(of: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = of.current
+    if (!el) return
+    const measure = () => setWidth(el.offsetWidth)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  })
+  return width
+}
+
+function Name({ name }: { name: ValueInPlace<string> }) {
+  const why = useId()
+  const [editing, setEditing] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  const back = useRef(false)
+  useEffect(() => {
+    if (editing || !back.current) return
+    back.current = false
+    button.current?.focus()
+  }, [editing])
+  const describedBy = name.notSaved ? why : undefined
+  const place = '-mx-1.5 -my-px min-w-0 rounded-control border px-1.25 text-title'
+  return (
+    <>
+      <h1 tabIndex={-1} className="flex min-w-0 text-title focus:outline-none">
+        {editing ? (
+          <ValueBox
+            label="Name"
+            describedBy={describedBy}
+            start={name.shown}
+            // It has a name: emptied, it keeps the one it had.
+            onSave={(text, going) => {
+              if (text.trim() !== '') name.save(text.trim(), going)
+            }}
+            done={(refocus) => {
+              back.current = refocus
+              setEditing(false)
+            }}
+            className={`${place} w-full border-line-strong bg-panel`}
+          />
+        ) : (
+          <button
+            ref={button}
+            type="button"
+            onClick={() => setEditing(true)}
+            title="Rename"
+            aria-describedby={describedBy}
+            className={`${place} cursor-text border-transparent text-left wrap-anywhere text-ink hover:border-line-strong focus-visible:border-line-strong`}
+          >
+            {name.shown}
+          </button>
+        )}
+      </h1>
+      <Saving shown={name.saving} />
+      {name.notSaved && <NotSaved id={why} label="Name" {...name.notSaved} />}
+    </>
+  )
+}
