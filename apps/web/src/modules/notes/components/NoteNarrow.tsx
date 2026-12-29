@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { monthDay, ymd } from '../../../platform/time/dates'
+import { shortDay, ymd } from '../../../platform/time/dates'
 import { KIND_ICON, type Kind } from '../../../platform/ui/icons'
 import { KIND_ON_TINT, KIND_TEXT, KIND_TINT } from '../../../platform/ui/kinds'
-import { useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { InspectLink, NarrowHead } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
 import { notesQuery } from '../api'
@@ -15,6 +15,7 @@ export function NoteNarrow({ id }: { id: string }) {
   const titleOf = useNoteTitle()
   const notes = useQuery(notesQuery())
   const zone = useTimeZone()
+  const today = useAccountToday()
   const relationFor = useRegistry().relationFor
   const note = notes.data?.find((n) => n.id === id)
   if (notes.isSuccess && !note)
@@ -44,7 +45,7 @@ export function NoteNarrow({ id }: { id: string }) {
               </span>
             )}
             <span className="font-mono text-muted tabular-nums">
-              {monthDay(ymd(new Date(day), zone))}
+              {shortDay(ymd(new Date(day), zone), today)}
             </span>
             <ReminderChip thing={{ type: 'note', id, title: titleOf(note) }} />
           </>

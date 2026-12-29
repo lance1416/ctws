@@ -2,7 +2,7 @@ import type { ProjectId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import type { OwnThings } from '../../../shell/contract'
 import { addDays } from '@ctws/core/day'
-import { monthDay, nearDay, ymd } from '../../../platform/time/dates'
+import { nearDay, shortDay, ymd } from '../../../platform/time/dates'
 import { FollowUpIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { awaitingQuery } from '../api'
@@ -24,7 +24,7 @@ export function useProjectAwaiting(projectId: ProjectId): OwnThings {
         id: m.id,
         // One line: the day it was sent, who with, what, and when to chase
         // it; a day gone by is a nudge in warn, not a missed deadline in red.
-        lead: monthDay(ymd(new Date(m.occurredAt), timeZone)),
+        lead: shortDay(ymd(new Date(m.occurredAt), timeZone), today),
         withMark: m.parties[0] && <PartyMark party={m.parties[0]} />,
         title: m.subject ?? 'No subject',
         trail: m.followUpOn ? (

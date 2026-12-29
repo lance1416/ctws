@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isGone } from '../../../platform/http/gone'
 import { NoteBody } from '../../../platform/notes/NoteBody'
-import { monthDay, ymd } from '../../../platform/time/dates'
+import { shortDay, ymd } from '../../../platform/time/dates'
 import { BlockFailed } from '../../../platform/ui/Block'
 import {
   CHANNEL_ICON,
@@ -55,7 +55,7 @@ export function MessageNarrow({ id }: { id: string }) {
             <span className="text-muted">
               {m.direction === 'sent' ? 'Sent' : 'Received'}{' '}
               <span className="font-mono tabular-nums">
-                {monthDay(ymd(new Date(m.occurredAt), zone))}
+                {shortDay(ymd(new Date(m.occurredAt), zone), today)}
               </span>
             </span>
             {waiting && (

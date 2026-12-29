@@ -13,7 +13,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { call } from '../../platform/http/api'
-import { monthDay } from '../../platform/time/dates'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { boxed, label } from '../../platform/ui/formStyles'
 import {
@@ -26,7 +25,7 @@ import {
   TimeZoneIcon,
   type IconComponent,
 } from '../../platform/ui/icons'
-import { meKey } from '../auth/useMe'
+import { meKey, useDayOf } from '../auth/useMe'
 import { settingsPath } from '../settings/paths'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { STATUS_LABEL, StatusMark } from '../../platform/ui/StatusMark'
@@ -106,6 +105,7 @@ const waiting = (i: MigrationItem) => i.attention && !i.checked
  * ends it, and its prompts go.
  */
 export function MigrationReport() {
+  const dayOf = useDayOf()
   const report = useQuery(migrationQuery())
   const [chosen, setChosen] = useState<Section | 'else'>('names')
   const qc = useQueryClient()
@@ -173,8 +173,8 @@ export function MigrationReport() {
           <div className="flex min-w-0 flex-1 flex-col gap-1 max-lg:basis-full">
             <h1 className="text-title text-ink">Your data in the new layout</h1>
             <p className="text-ui text-muted">
-              Moved on {monthDay(data.ranAt.slice(0, 10))}. A backup from just before is kept. These
-              are the places where a guess was made for you.
+              Moved on {dayOf(data.ranAt)}. A backup from just before is kept. These are the places
+              where a guess was made for you.
             </p>
           </div>
           <span
@@ -187,7 +187,7 @@ export function MigrationReport() {
             // Looked over: kept to read again from Settings, Data.
             <span className="inline-flex h-7.5 items-center gap-1 rounded-control bg-go-bg px-2.5 text-meta font-medium text-go-t">
               <DoneIcon size={14} aria-hidden="true" />
-              Reviewed {monthDay(data.doneAt.slice(0, 10))}
+              Reviewed {dayOf(data.doneAt)}
             </span>
           ) : (
             <button

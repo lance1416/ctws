@@ -1,12 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ApiError } from '../../platform/http/api'
-import { monthDay } from '../../platform/time/dates'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { field, label } from '../../platform/ui/formStyles'
 import { EmailIcon, LockIcon, SignOutIcon } from '../../platform/ui/icons'
 import { changePassword } from '../account/api'
-import { meKey, useMe } from '../auth/useMe'
+import { meKey, useDayOf, useMe } from '../auth/useMe'
 import { useSignOut } from '../layout/signOut'
 import { SAVE_GREY, SettingRow, SettingsBlock, SettingsPage } from './parts'
 
@@ -33,7 +32,9 @@ export function AccountSection() {
         ) : (
           <SettingRow name="Password">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-ui text-ink">{changedOn(changedAt)}</span>
+              <span className="text-ui text-ink">
+                <ChangedOn at={changedAt} />
+              </span>
               <button type="button" onClick={() => setChanging(true)} className={BUTTON.secondary}>
                 Change password
               </button>
@@ -56,8 +57,9 @@ export function AccountSection() {
   )
 }
 
-function changedOn(changedAt: string | null) {
-  return changedAt ? `Changed ${monthDay(changedAt.slice(0, 10))}` : 'Set'
+function ChangedOn({ at }: { at: string | null }) {
+  const dayOf = useDayOf()
+  return at ? `Changed ${dayOf(at)}` : 'Set'
 }
 
 type Fields = { current: string; next: string; again: string }
@@ -137,7 +139,9 @@ function ChangePassword({ changedAt, onClose }: { changedAt: string | null; onCl
           save.isError && !wrongCurrent ? 'Couldn’t change it. Your password is as it was.' : null
         }
       >
-        <span className="pt-1.5 text-ui text-ink">{changedOn(changedAt)}</span>
+        <span className="pt-1.5 text-ui text-ink">
+          <ChangedOn at={changedAt} />
+        </span>
         {input(
           'current',
           'Current password',

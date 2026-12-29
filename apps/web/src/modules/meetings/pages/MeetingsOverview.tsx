@@ -4,11 +4,12 @@ import { addDays } from '@ctws/core/day'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { monthDay, weekdayOf, ymd } from '../../../platform/time/dates'
+import { shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { EditIcon, KIND_ICON, NewIcon } from '../../../platform/ui/icons'
+import { dayColumn } from '../../../platform/ui/columns'
 import { PageHead } from '../../../platform/ui/PageHead'
 import { useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
@@ -148,6 +149,8 @@ function NotesToWrite() {
     ? over.filter((m) => !written(m)).sort((a, b) => b.startsAt.localeCompare(a.startsAt))
     : []
   const shown = all ? rows : rows.slice(0, SHOWN)
+  const dayOf = (m: MeetingOccurrence) => shortDay(ymd(new Date(m.startsAt), zone), today)
+  const dayWidth = dayColumn(shown.map(dayOf), 3.5)
   return (
     <Block
       kind="note"
@@ -160,10 +163,13 @@ function NotesToWrite() {
           <li
             key={`${m.meetingId}@${m.recurrenceId}`}
             data-to-write
-            className="grid min-h-10 grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 text-ui"
+            className="grid min-h-10 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3 text-ui"
           >
-            <span className="font-mono text-meta text-muted tabular-nums">
-              {monthDay(ymd(new Date(m.startsAt), zone))}
+            <span
+              style={dayWidth}
+              className="font-mono text-meta whitespace-nowrap text-muted tabular-nums"
+            >
+              {dayOf(m)}
             </span>
             <span className="flex min-w-0 items-center gap-2 text-ink">
               <KIND_ICON.meeting size={14} aria-hidden="true" className="shrink-0 text-meeting" />
@@ -171,7 +177,7 @@ function NotesToWrite() {
             </span>
             <Link
               to={`${occurrenceTo(m)}&write=1`}
-              aria-label={`Write the notes for ${m.title}, ${monthDay(ymd(new Date(m.startsAt), zone))}`}
+              aria-label={`Write the notes for ${m.title}, ${dayOf(m)}`}
               className="inline-flex h-7 items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover max-lg:tap"
             >
               <EditIcon size={12} aria-hidden="true" />

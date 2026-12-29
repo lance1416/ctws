@@ -277,3 +277,76 @@ test('a change from one year to another breaks between its days, not inside one'
   })
   expect(lines).toEqual([1, 1])
 })
+
+test('the days said in a word or two have their year when it is another', async ({ page }) => {
+  await registerFreshUser(page)
+  await inJanuary(page)
+  const pid = await makeProject(page, 'House')
+  const main = page.getByRole('main')
+  // A note, in the list and on its meeting.
+  const { meetingId } = await apiPost(page, '/meetings', {
+    title: 'Standing call',
+    startsLocal: '2026-10-08T09:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 30,
+    rrule: 'FREQ=WEEKLY;BYDAY=TH',
+  })
+  await apiPost(page, '/notes', {
+    body: 'Minutes',
+    anchor: { type: 'meeting', id: meetingId!, occurrenceId: '2026-10-08T09:00' },
+  })
+  await page.goto('/notes')
+  const note = main.locator('[data-note-row]')
+  await expect(note).toContainText('Standing call, Oct 8, 2026')
+  await onOneLine(note.locator('.font-mono'), note)
+  // Earlier in a series, each on one line and every title from the same place.
+  await page.goto(`/meetings/${meetingId}?at=2026-10-22T09:00`)
+  await onOneLine(
+    page.locator('[data-earlier] time').first(),
+    page.locator('[data-earlier]').first(),
+  )
+  await expect(page.locator('[data-earlier] time').first()).toHaveText('Oct 15, 2026')
+  // A message waiting for its answer, in a project.
+  const { id: agency } = await apiPost(page, '/organisations', { name: 'Morrow' })
+  await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    parties: [{ type: 'organisation', id: agency, role: 'to' }],
+    subject: 'The boiler',
+    projectId: pid,
+    occurredAt: '2026-10-16T09:00:00.000Z',
+    awaitingReply: true,
+    followUpOn: '2026-10-20',
+  })
+  await page.goto(`/projects/${pid}`)
+  await expect(main).toContainText('Oct 16, 2026')
+  // A reminder, on the thing and in Today's block.
+  const id = await makeTask(page, pid, 'Boiler')
+  await page.request.put(`/api/v1/reminders/task/${id}`, {
+    headers: WEB,
+    data: { onDay: '2026-10-22', why: null },
+  })
+  await page.goto('/today')
+  await expect(main).toContainText('Set for Oct 22, 2026')
+  await page.goto(`/projects/${pid}?task=${id}`)
+  await expect(page.locator('[data-reminder-chip]').first()).toContainText(
+    'Reminder on Oct 22, 2026',
+  )
+  // The calendar's day.
+  await page.goto('/calendar?day=2026-10-23')
+  await expect(page.getByRole('heading', { name: 'Friday, October 23, 2026' })).toBeVisible()
+  await page.unrouteAll({ behavior: 'wait' })
+})
+
+test('Settings say the day the password changed on the account’s clock', async ({ page }) => {
+  await registerFreshUser(page)
+  const res = await page.request.get('/api/v1/auth/me', { headers: WEB })
+  const me = {
+    ...((await res.json()) as object),
+    timezone: 'Pacific/Kiritimati',
+    passwordChangedAt: '2026-10-20T14:24:00.000Z',
+  }
+  await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: me }))
+  await page.goto('/settings/account')
+  await expect(page.getByRole('region', { name: 'Password' })).toContainText('Changed Oct 21')
+})

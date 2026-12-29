@@ -15,7 +15,7 @@ import { setVimKeys } from '../../platform/editor/vim'
 import { draftsAre } from '../../platform/ui/drafts'
 import { applyTheme, readTheme } from '../../platform/ui/theme'
 import { setShortcutsEnabled } from '../../platform/keyboard/enabled'
-import { browserZone, ymd } from '../../platform/time/dates'
+import { browserZone, shortDay, ymd } from '../../platform/time/dates'
 import { setServerNow } from '../../platform/time/serverClock'
 import { useNow } from '../../platform/time/useNow'
 
@@ -94,6 +94,13 @@ export function useTimeZone(): string {
 /** Today in the account's zone, `YYYY-MM-DD`, turning at its midnight while the page stays open. */
 export function useAccountToday(): string {
   return ymd(useNow(), useTimeZone())
+}
+
+/** The day an instant fell on for the account, as `Oct 12`, or `Apr 15, 2027` outside this year. */
+export function useDayOf(): (at: string) => string {
+  const zone = useTimeZone()
+  const today = useAccountToday()
+  return (at) => shortDay(ymd(new Date(at), zone), today)
 }
 
 /**

@@ -1,6 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery } from '@tanstack/react-query'
-import { weekdayDay, monthDay } from '../../platform/time/dates'
+import { shortDay, weekdayDay } from '../../platform/time/dates'
 import { ICON_BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { CloseIcon, MoreIcon, PLACE_ICON, RemindIcon } from '../../platform/ui/icons'
 import { MenuContent } from '../../platform/ui/MenuContent'
@@ -71,7 +71,7 @@ function Chip({
         className={`inline-flex h-5.5 shrink-0 items-center gap-1 rounded-control bg-warn-bg px-2 text-meta font-medium text-warn-t hover:brightness-95 max-lg:tap ${className}`}
       >
         <RemindIcon size={12} aria-hidden="true" />
-        Reminder on {monthDay(r.onDay)}
+        Reminder on {shortDay(r.onDay, today)}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <MenuContent align="start" sideOffset={4} className={`${MENU_SURFACE} w-64`}>

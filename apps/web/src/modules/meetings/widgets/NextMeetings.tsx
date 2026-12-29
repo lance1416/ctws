@@ -2,11 +2,13 @@ import { addDays } from '@ctws/core/day'
 import { clockTime } from '@ctws/core/clock'
 import type { MeetingOccurrence } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { monthDay, weekdayOf, ymd } from '../../../platform/time/dates'
+import { shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
+import { dayColumn } from '../../../platform/ui/columns'
 import { JoinIcon, KIND_ICON, PlacesIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useRowsThatFit } from '../../../shell/workbench'
@@ -44,10 +46,14 @@ export function NextMeetings() {
             ? 'Tomorrow'
             : day <= addDays(today, 6)
               ? weekdayOf(day, true)
-              : monthDay(day),
+              : shortDay(day, today),
       time: clockTime(new Date(m.startsAt), zone),
     }
   }
+  const dayWidth = dayColumn(
+    coming.map((m) => when(m).day),
+    4.25,
+  )
   return (
     <Block
       kind="meeting"
@@ -61,7 +67,7 @@ export function NextMeetings() {
         <SkeletonRows rows={2} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-3 py-2.5">
-          <NextOne meeting={next} when={when(next)} />
+          <NextOne meeting={next} when={when(next)} dayWidth={dayWidth} />
           <ul ref={later} className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {after.slice(0, fits).map((m) => {
               const w = when(m)
@@ -71,9 +77,14 @@ export function NextMeetings() {
                     thing={{ type: 'meeting', id: m.meetingId, at: m.recurrenceId }}
                     to={occurrenceTo(m)}
                     data-next-meeting={m.meetingId}
-                    className="grid h-7.5 grid-cols-[4.25rem_44px_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2.5 hover:bg-hover max-lg:h-11"
+                    className="grid h-7.5 grid-cols-[auto_44px_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2.5 hover:bg-hover max-lg:h-11"
                   >
-                    <span className="font-mono text-meta text-muted">{w.day}</span>
+                    <span
+                      style={dayWidth}
+                      className="font-mono text-meta whitespace-nowrap text-muted"
+                    >
+                      {w.day}
+                    </span>
                     <span className="font-mono text-meta text-muted">{w.time}</span>
                     <span className="truncate text-ui text-ink">{m.title}</span>
                   </OpensBeside>
@@ -91,17 +102,23 @@ export function NextMeetings() {
 function NextOne({
   meeting: m,
   when,
+  dayWidth,
 }: {
   meeting: MeetingOccurrence
   when: { day: string; time: string }
+  /** As wide as the days of the lines under it, so they line up. */
+  dayWidth: CSSProperties
 }) {
   const join = joinLink(m.joinUrl, m.location)
   return (
     <div
       data-next-meeting-card={m.meetingId}
-      className="grid shrink-0 grid-cols-[4.25rem_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 rounded-container bg-meeting-bg p-2.5"
+      className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 rounded-container bg-meeting-bg p-2.5"
     >
-      <span className="flex flex-col font-mono text-meta font-medium text-meeting-t">
+      <span
+        style={dayWidth}
+        className="flex flex-col font-mono text-meta font-medium whitespace-nowrap text-meeting-t"
+      >
         <span>{when.day}</span>
         <span>{when.time}</span>
       </span>

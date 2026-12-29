@@ -3,10 +3,12 @@ import { linkWords } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { monthDay } from '../../../platform/time/dates'
+import { shortDay } from '../../../platform/time/dates'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
+import { dayColumn } from '../../../platform/ui/columns'
 import { boxed } from '../../../platform/ui/formStyles'
 import { ForwardIcon, KIND_ICON, RepeatIcon } from '../../../platform/ui/icons'
+import { useAccountToday } from '../../../shell/auth'
 import { earlierQuery, seriesNotesQuery } from '../api'
 import { MEETINGS_ID } from '../logic/id'
 
@@ -24,6 +26,7 @@ export const occurrenceTo = (m: Pick<MeetingOccurrence, 'meetingId' | 'recurrenc
 export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) {
   const earlier = useQuery(earlierQuery(m.meetingId, m.startsLocal.slice(0, 10)))
   const notes = useQuery(seriesNotesQuery(m.meetingId))
+  const today = useAccountToday()
   const [asked, setAsked] = useState('')
   const rows = earlier.data ?? []
   if (!m.rrule || (earlier.isSuccess && rows.length === 0)) return null
@@ -34,6 +37,8 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
     ? rows.filter((o) => (noteOf(o)?.body ?? '').toLocaleLowerCase().includes(words))
     : rows.slice(0, SHOWN)
   const first = rows.at(-1)
+  const dayOf = (o: MeetingOccurrence) => shortDay(o.startsLocal.slice(0, 10), today)
+  const day = dayColumn(found.map(dayOf), 3.25).minWidth
   return (
     <Block
       badge={{ icon: RepeatIcon, tint: 'bg-hover text-muted' }}
@@ -64,15 +69,20 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
                 {/* The thread from one to the next; the last has none. */}
                 <span
                   aria-hidden="true"
-                  className="thread absolute top-9 -bottom-2 left-[calc(1rem+52px+0.625rem+11.5px)] w-px bg-line"
+                  // Under the mark, past the day: in the day's face, which its width is in.
+                  className="thread absolute top-9 -bottom-2 w-px bg-line font-mono text-meta"
+                  style={{ left: `calc(1rem + ${day} + 0.625rem + 11.5px)` }}
                 />
                 <Link
                   to={occurrenceTo(o)}
                   data-earlier={o.recurrenceId}
-                  className="relative grid grid-cols-[52px_24px_minmax(0,1fr)] items-start gap-x-2.5 px-4 py-2 text-ui hover:bg-hover max-lg:min-h-11 max-lg:items-center"
+                  className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 px-4 py-2 text-ui hover:bg-hover max-lg:min-h-11 max-lg:items-center"
                 >
-                  <time className="pt-0.5 font-mono text-meta text-muted tabular-nums">
-                    {monthDay(o.startsLocal.slice(0, 10))}
+                  <time
+                    style={{ minWidth: day }}
+                    className="pt-0.5 font-mono text-meta whitespace-nowrap text-muted tabular-nums"
+                  >
+                    {dayOf(o)}
                   </time>
                   <span
                     aria-hidden="true"

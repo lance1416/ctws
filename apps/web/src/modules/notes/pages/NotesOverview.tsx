@@ -2,13 +2,13 @@ import type { NoteResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { monthDay, ymd } from '../../../platform/time/dates'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { KIND_ICON, NewIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { PageHead } from '../../../platform/ui/PageHead'
-import { useTimeZone } from '../../../shell/auth'
+import { dayColumn } from '../../../platform/ui/columns'
+import { useDayOf } from '../../../shell/auth'
 import { ModuleEmpty } from '../../../shell/layout'
 import { usePhone } from '../../../platform/ui/phone'
 import { notesQuery } from '../api'
@@ -27,7 +27,7 @@ const SHOWN = 5
 export function NotesOverview() {
   const titleOf = useNoteTitle()
   const notes = useQuery(notesQuery())
-  const zone = useTimeZone()
+  const dayOf = useDayOf()
   const phone = usePhone()
   const [all, setAll] = useState(false)
   const [filesOver, setFilesOver] = useState(false)
@@ -81,6 +81,10 @@ export function NotesOverview() {
       </div>
     )
   const shown = all ? rows : rows.slice(0, SHOWN)
+  const dayWidth = dayColumn(
+    shown.map((n) => dayOf(n.updatedAt)),
+    3.5,
+  )
   return (
     <div {...dropHere} className={`flex flex-col gap-3.5 ${lit}`}>
       <div className="flex items-center gap-3">
@@ -104,12 +108,15 @@ export function NotesOverview() {
                   to={`/${NOTES_ID}/${n.id}`}
                   data-note-row={n.id}
                   // On a phone two lines: the note, then what it hangs on and when.
-                  className="grid min-h-9 grid-cols-[minmax(0,2fr)_minmax(0,1fr)_3.5rem] items-center gap-x-3 px-3 text-ui hover:bg-hover max-lg:min-h-14 max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-y-0.5 max-lg:py-2"
+                  className="grid min-h-9 grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] items-center gap-x-3 px-3 text-ui hover:bg-hover max-lg:min-h-14 max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:gap-y-0.5 max-lg:py-2"
                 >
                   <span className="truncate text-ink max-lg:col-span-2">{titleOf(n)}</span>
                   <Anchor note={n} />
-                  <span className="text-right font-mono text-meta text-muted tabular-nums">
-                    {monthDay(ymd(new Date(n.updatedAt), zone))}
+                  <span
+                    style={dayWidth}
+                    className="text-right font-mono text-meta whitespace-nowrap text-muted tabular-nums"
+                  >
+                    {dayOf(n.updatedAt)}
                   </span>
                 </Link>
               </li>
