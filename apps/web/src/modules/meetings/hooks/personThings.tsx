@@ -1,9 +1,9 @@
 import type { MeetingOccurrence, PersonId } from '@ctws/contracts'
-import { clockTime } from '@ctws/core/clock'
 import { addDays } from '@ctws/core/day'
 import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
 import { OneLine } from '../../../platform/ui/OneLine'
-import { shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
+import { ymd } from '../../../platform/time/dates'
+import { meetingWhen } from '../../../platform/time/meetingWhen'
 import { useNow } from '../../../platform/time/useNow'
 import { useTimeZone } from '../../../shell/auth'
 import type { OwnThings } from '../../../shell/contract'
@@ -22,7 +22,7 @@ const HELD = 12
 /**
  * The meetings a person is in: those still to come first, each series once at its next
  * occurrence, then those held, each series once at its latest, the latest first. Said by day and
- * time on the account's clock, a weekday within a week of today and a date beyond.
+ * time on the account's clock.
  */
 /** The meetings the block reads: from today, AHEAD_DAYS on. */
 const comingQuery = (today: string) =>
@@ -60,19 +60,12 @@ export function useMeetingsWith(personId: PersonId): OwnThings {
       .slice(0, HELD)
       .map((h) => occurrenceQuery(h.meetingId, h.recurrenceId)),
   })
-  const held = occurrences.flatMap((o) => (o.data ? [o.data] : []))
+  // One going on now is with those to come already.
+  const held = occurrences.flatMap((o) => (o.data && over(o.data) ? [o.data] : []))
   const projects = useEveryProject()
   const projectOf = (id: string | null) => {
     const p = id ? projects.data?.find((x) => x.id === id) : undefined
     return p ? <ProjectSquare project={p} /> : null
-  }
-  const said = (m: MeetingOccurrence) => {
-    const at = new Date(m.startsAt)
-    const day = ymd(at, timeZone)
-    const near = day >= addDays(today, -6) && day <= addDays(today, 6)
-    // Within a week its weekday and time; further, the day alone (its year when another year's),
-    // so the column keeps one width and the names line up.
-    return near ? `${weekdayOf(day, true)} ${clockTime(at, timeZone)}` : shortDay(day, today)
   }
   return {
     things: [
@@ -88,7 +81,8 @@ export function useMeetingsWith(personId: PersonId): OwnThings {
       id,
       title: m.title,
       to: `/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId })}`,
-      lead: said(m),
+      // Within a week its weekday and time; else the day alone, so the column keeps one width.
+      lead: meetingWhen(m.startsAt, timeZone, now),
       upcoming: !over(m),
       sub: m.location && (
         <span className="inline-flex min-w-0 items-center gap-1">

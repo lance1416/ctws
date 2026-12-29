@@ -54,7 +54,8 @@ function Everything() {
   const past: At[] = rows.filter((m) => m.part === 'past')
   const comingDay = (m: At) => {
     const day = dayOf(m, zone)
-    return day >= today && day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
+    if (day === today) return 'Today'
+    return day > today && day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
   }
   const pastDay = (m: At) => shortDay(dayOf(m, zone), today)
   const dayWidth = dayColumn([...coming.map(comingDay), ...past.map(pastDay)], DAY_REM)
