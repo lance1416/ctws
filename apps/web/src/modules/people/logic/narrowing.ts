@@ -1,8 +1,13 @@
-/** How the sidebar's list is narrowed: to a circle, or to the birthdays. */
-const NARROWS = ['circle', 'list']
-
-/** The part of an address that says so, to go on to the next address; '' for none. */
+/**
+ * How the people list is narrowed, as a query: `?circle=` to a circle, `?list=birthdays` to those
+ * with one; empty when it is not. An address carries it to the next, for the sidebar beside it.
+ */
 export function narrowingOf(params: URLSearchParams): string {
-  const kept = new URLSearchParams([...params].filter(([key]) => NARROWS.includes(key)))
-  return kept.size > 0 ? `?${kept}` : ''
+  const circle = params.get('circle')
+  const parts = [
+    circle && `circle=${encodeURIComponent(circle)}`,
+    params.get('list') === 'birthdays' && 'list=birthdays',
+  ]
+  const query = parts.filter(Boolean).join('&')
+  return query && `?${query}`
 }

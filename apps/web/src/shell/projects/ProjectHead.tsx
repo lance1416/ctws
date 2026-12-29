@@ -12,7 +12,7 @@ import { projectKeys, updateProject, useEveryProject } from './api'
 import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
 import { ProjectSquare } from './ProjectSquare'
-import { shownAs } from './shownAs'
+import { viewOf } from './viewOf'
 import { ReminderChip, RemindItem } from '../reminders'
 
 /** The project's main column, which its View switches (`aria-controls`). */
@@ -137,7 +137,7 @@ export function MoreMenu({
           <MenuContent align="end" sideOffset={6} className={MENU_SURFACE}>
             <RemindItem thing={{ type: 'project', id, title: name }} />
             <DropdownMenu.Item
-              onSelect={() => navigate(`/projects/${id}/edit${shownAs(params)}`)}
+              onSelect={() => navigate(`/projects/${id}/edit${viewOf(params)}`)}
               className={MENU_ITEM}
             >
               Edit project

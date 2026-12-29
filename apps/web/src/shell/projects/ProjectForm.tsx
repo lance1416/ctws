@@ -29,7 +29,7 @@ import { createProject, projectKeys, readProject, updateProject, useEveryProject
 import { DeleteProject } from './DeleteProject'
 import { squareClass } from './projectColor'
 import { ProjectSquare } from './ProjectSquare'
-import { shownAs } from './shownAs'
+import { viewOf } from './viewOf'
 
 const ProjectIcon = KIND_ICON.project
 
@@ -144,7 +144,7 @@ export function EditProject() {
 function EditOpen({ project }: { project: ProjectResponse }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const back = `/projects/${project.id}${shownAs(params)}`
+  const back = `/projects/${project.id}${viewOf(params)}`
   const form: OpenedForm<Draft> = useOpenedForm(`project:edit:${project.id}`, draftOf(project), {
     spec: SPEC,
   })
