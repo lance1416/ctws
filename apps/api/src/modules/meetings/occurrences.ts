@@ -288,13 +288,15 @@ export function seriesBounds(series: Series, exceptions: readonly Exception[]): 
 }
 
 /**
- * The rule with an UNTIL just before `recurrenceId`: "from here on" ends the series and starts a
- * new one, which keeps the past as it happened.
+ * A series' rule ending at its last date before `recurrenceId`: "from here on" ends the series
+ * there and starts a new one, which keeps the past as it happened. The end is that date, not the
+ * split's, since it is said as "until" it.
  */
-export function endedBefore(rule: string, recurrenceId: LocalTime): string {
-  // One minute before, in the series' naive terms: UNTIL is inclusive.
-  const before = new Date(asNaive(recurrenceId).getTime() - 60_000)
-  return ruleEndingAt(rule, before.toISOString().slice(0, 19))
+export function endedBefore(series: Series, recurrenceId: LocalTime): string {
+  const split = asNaive(recurrenceId)
+  // With no date before the split, a minute before it: UNTIL is inclusive.
+  const last = ruleOf(series)?.before(split, false) ?? new Date(split.getTime() - 60_000)
+  return ruleEndingAt(series.rrule!, last.toISOString().slice(0, 19))
 }
 
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { apiPost, registerFreshUser, WEB, fillStart } from './helpers'
+import { PHONE } from './targets'
 
 /**
  * Meetings on the server pinned at Thursday, October 22, 2026, 00:30 UTC (01:30 in London,
@@ -72,10 +73,11 @@ test('a past occurrence opens as itself, not as the next one', async ({ page }) 
     rrule: 'FREQ=WEEKLY;BYDAY=TH',
   })
   await page.goto('/meetings')
-  // Past shows each series' latest occurrence held: last week's.
-  await sidebar(page)
-    .getByRole('region', { name: 'Past' })
-    .getByRole('link', { name: /Standing call/ })
+  // Its one row is at today's, and says how many were before it: they are behind that.
+  await page.getByRole('main').getByRole('link', { name: '2 earlier, Standing call' }).click()
+  await page
+    .getByRole('navigation', { name: 'Standing call series' })
+    .getByRole('link', { name: /Oct 15/ })
     .click()
   await expect(page).toHaveURL(/at=2026-10-15T09(%3A|:)00/)
   // This year's day, so said without its year.
@@ -197,7 +199,7 @@ test('a meeting’s page says when on your clock and theirs, and what was said b
     rrule: 'FREQ=WEEKLY;BYDAY=TH',
     attendeeIds: [wen.id, here.id],
   })
-  await note(page, m.meetingId, '2026-10-08T10:00', 'Agreed the roadmap.')
+  await note(page, m.meetingId, '2026-10-08T10:00', '- [ ] Agreed the **roadmap**.')
   await page.goto(`/meetings/${m.meetingId}?at=2026-10-22T10:00`)
   await expect(title(page)).toHaveText('Weekly sync')
 
@@ -264,6 +266,55 @@ test('Edit on a repeating meeting asks which; from this one on leaves the earlie
   await expect(title(page)).toHaveText('Weekly sync')
 })
 
+test('a series given a new time from one date on still shows what came before it', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const m = await meet(page, {
+    title: 'Weekly sync',
+    startsLocal: '2026-10-01T10:00',
+    rrule: 'FREQ=WEEKLY;BYDAY=TH',
+  })
+  await note(page, m.meetingId, '2026-10-08T10:00', 'Agreed the roadmap.')
+  const later = await apiPost<{ meetingId: string }>(page, `/meetings/${m.meetingId}/successors`, {
+    from: '2026-10-29T10:00',
+    startsLocal: '2026-10-29T11:00',
+  })
+
+  await page.goto(`/meetings/${later.meetingId}?at=2026-10-29T11:00`)
+  const earlier = page.getByRole('main').getByRole('region', { name: 'Earlier in this series' })
+  await expect(earlier.locator('[data-earlier]')).toHaveCount(3)
+  // Three of the four shown, and the way to them all.
+  await expect(earlier).toContainText('Agreed the roadmap.')
+  await expect(earlier).toContainText('All 4 earlier meetings')
+
+  // The part before ends on its last meeting.
+  await page.goto(`/meetings/${m.meetingId}?at=2026-10-22T10:00`)
+  await expect(page.getByRole('main')).toContainText('until Oct 22')
+
+  // Ending from a date to come leaves the meetings before it, of both parts.
+  await page.goto(`/meetings/${later.meetingId}?at=2026-11-05T11:00`)
+  await page.getByRole('main').getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'End the series here…' }).click()
+  const ask = page.getByRole('alertdialog')
+  await expect(ask).toContainText(
+    'End Weekly sync? Thu, Nov 5 and all later ones go. The 5 earlier ones stay, with their notes.',
+  )
+  await ask.getByRole('button', { name: 'End the series' }).click()
+  await expect(page).toHaveURL(/at=2026-10-29T11(%3A|:)00/)
+  expect(await heldOn(page, '2026-11-05')).toEqual([])
+  expect(await heldOn(page, '2026-10-08')).toEqual([['Weekly sync', '2026-10-08T10:00']])
+  await expect(earlier).toContainText('All 4 earlier meetings')
+
+  // Deleting the whole series takes every part.
+  await page.getByRole('main').getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Delete the whole series…' }).click()
+  await ask.getByRole('button', { name: 'Delete the series' }).click()
+  await expect(page).toHaveURL(/\/meetings$/)
+  expect(await heldOn(page, '2026-10-08')).toEqual([])
+  expect(await heldOn(page, '2026-10-29')).toEqual([])
+})
+
 test('one occurrence cancelled from More can be taken back', async ({ page }) => {
   await registerFreshUser(page)
   const m = await meet(page, {
@@ -273,7 +324,10 @@ test('one occurrence cancelled from More can be taken back', async ({ page }) =>
   })
   await page.goto(`/meetings/${m.meetingId}?at=2026-10-29T10:00`)
   await page.getByRole('main').getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Cancel this one' }).click()
+  await page.getByRole('menuitem', { name: 'Cancel this one…' }).click()
+  const ask = page.getByRole('alertdialog')
+  await expect(ask).toContainText('Cancel Weekly sync on Thu, Oct 29? The others stay.')
+  await ask.getByRole('button', { name: 'Cancel this one' }).click()
 
   await expect(page.getByRole('heading', { name: 'This one is cancelled' })).toBeVisible()
   expect(await heldOn(page, '2026-10-29')).toEqual([])
@@ -294,7 +348,9 @@ test('one occurrence cancelled from More can be taken back', async ({ page }) =>
   expect(await heldOn(page, '2026-10-29')).toEqual([['Weekly sync', '2026-10-29T10:00']])
 })
 
-test('Delete this meeting, at the edit page’s foot, removes the whole series', async ({ page }) => {
+test('Delete the whole series, at the edit page’s foot, says what goes and removes it', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const m = await meet(page, {
     title: 'Weekly sync',
@@ -309,13 +365,13 @@ test('Delete this meeting, at the edit page’s foot, removes the whole series',
     .getByRole('button', { name: 'Edit', exact: true })
     .click()
   const zone = page.locator('main [data-stop-zone]')
-  await zone.getByRole('button', { name: 'Delete this meeting' }).click()
+  await zone.getByRole('button', { name: 'Delete the whole series' }).click()
   const ask = page.getByRole('alertdialog')
   // Three Thursdays held before the pinned day, 10-22.
   await expect(ask).toContainText(
     'Delete Weekly sync? The series goes, with the 3 meetings already held. Their notes stay, as notes on their own.',
   )
-  await ask.getByRole('button', { name: 'Delete this meeting' }).click()
+  await ask.getByRole('button', { name: 'Delete the whole series' }).click()
 
   await expect(page).toHaveURL(/\/meetings$/)
   expect(await occurrence(page, m.meetingId, '2026-10-01T10:00')).toBeNull()
@@ -478,6 +534,75 @@ test('a long series shows its three latest, and the rest in the sidebar by month
   await series.getByRole('link', { name: 'All meetings' }).click()
   await expect(sidebar(page).getByRole('region', { name: 'Coming' })).toBeVisible()
 })
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, PHONE])
+  test(`a series is one row that says what it leaves out, at ${viewport.width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await registerFreshUser(page)
+    // Thursdays: the 1st, 8th and 15th are held, the 22nd is to come.
+    const weekly = await meet(page, {
+      title: 'Weekly sync',
+      startsLocal: '2026-10-01T10:00',
+      rrule: 'FREQ=WEEKLY;BYDAY=TH',
+    })
+    await meet(page, {
+      title: 'Course',
+      startsLocal: '2026-05-04T10:00',
+      rrule: 'FREQ=DAILY;UNTIL=20260506T235959Z',
+    })
+    await meet(page, { title: 'Kick-off', startsLocal: '2026-04-01T10:00' })
+    await note(page, weekly.meetingId, '2026-10-15T10:00', 'Agreed the budget.')
+    await page.goto('/meetings')
+    const main = page.getByRole('main')
+    const row = (name: string) => main.locator('[data-meeting]').filter({ hasText: name })
+    const every = row('Weekly sync').getByText('Every week', { exact: true })
+    await expect(row('Weekly sync')).toContainText('Oct 22')
+    await expect(row('Weekly sync')).toContainText('3 earlier')
+    await expect(row('Course')).toContainText('2 earlier')
+    await expect(row('Course')).not.toContainText('Every')
+    await expect(row('Kick-off')).not.toContainText('earlier')
+    // The icon says it to a screen reader; the words show where there is room.
+    await expect(every.and(page.locator(':visible:not(.sr-only)'))).toHaveCount(
+      viewport.width === 1024 ? 0 : 1,
+    )
+    // Every number counts meetings, so the filter's is never over the total.
+    const filter = main.getByRole('button', { name: /^No notes yet/ })
+    await expect(filter).toHaveText('No notes yet3')
+    if (viewport.width === 1440)
+      await expect(sidebar(page).locator('[data-meeting-row]')).toHaveCount(3)
+
+    await filter.click()
+    await expect(main.locator('[data-meeting]')).toHaveText([/Weekly/, /Course/, /Kick-off/])
+    await expect(main.getByRole('status')).toContainText('3 meetings held without notes')
+    // At the latest date with none, and how many there are.
+    await expect(row('Weekly sync')).toContainText('Oct 8')
+    await expect(row('Weekly sync')).toContainText('2 without notes')
+    await expect(row('Course')).toContainText('3 without notes')
+    await expect(row('Kick-off')).not.toContainText('without')
+    await expect(row('Weekly sync').getByRole('link', { name: /^Write/ })).toHaveAttribute(
+      'href',
+      /at=2026-10-08T10%3A00&write=1$/,
+    )
+    await filter.click()
+
+    if (viewport.width === 390) {
+      // The card is the one way in.
+      await expect(row('Weekly sync').getByRole('link')).toHaveCount(1)
+      return
+    }
+    await row('Weekly sync').getByRole('link', { name: '3 earlier, Weekly sync' }).click()
+    await expect(page).toHaveURL(/at=2026-10-22T10%3A00&list=series#earlier$/)
+    if (viewport.width === 1440)
+      await expect(
+        page.getByRole('navigation', { name: 'Weekly sync series' }).locator('a[href*="at="]'),
+      ).not.toHaveCount(0)
+    else
+      await expect(page.getByRole('region', { name: 'Earlier in this series' })).toBeInViewport({
+        ratio: 1,
+      })
+  })
 
 test('the workbench says a meeting past this week by its date, not a weekday', async ({ page }) => {
   await registerFreshUser(page, '/')

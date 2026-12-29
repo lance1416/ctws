@@ -1,5 +1,5 @@
 import type { ObjectType, WorkspaceId } from '@ctws/contracts'
-import { and, asc, between, eq, lte } from 'drizzle-orm'
+import { and, asc, inArray, between, eq, lte } from 'drizzle-orm'
 import type { Queryable } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
 import { reminders } from './tables'
@@ -54,6 +54,27 @@ export async function dismissReminder(
   thing: Thing,
 ): Promise<void> {
   await q.delete(reminders).where(at(workspaceId, thing))
+}
+
+/** The day of the reminder on each thing of one kind that has one, by its id. */
+export async function reminderDays(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  type: ObjectType,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const rows = await q
+    .select({ id: reminders.objectId, onDay: reminders.onDay })
+    .from(reminders)
+    .where(
+      and(
+        eq(reminders.workspaceId, workspaceId),
+        eq(reminders.objectType, type),
+        inArray(reminders.objectId, [...ids]),
+      ),
+    )
+  return new Map(rows.map((r) => [r.id, r.onDay]))
 }
 
 /** Every reminder whose day has come by `today`, oldest day first. */

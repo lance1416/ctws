@@ -22,6 +22,7 @@ import { cityTimeZone } from '../../shell/cities'
 import { eventLog } from '../../shell/events'
 import { letGo } from '../../shell/files'
 import { madeBefore } from '../../shell/made'
+import { syncMentions } from '../../shell/relations'
 import { bury } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { DomainError } from '../../platform/errors'
@@ -229,6 +230,9 @@ export async function createPerson(
     await eventLog(tx, { workspaceId, now }).append({ type: 'person', id }, 'created', {
       to: { name: named.name },
     })
+    if (body.note) {
+      await syncMentions(tx, { workspaceId, now }, { type: 'person', id }, 'note', body.note)
+    }
     return getPerson(tx, workspaceId, id)
   })
 }
@@ -293,6 +297,9 @@ export async function updatePerson(
           to: next,
         })
       }
+    }
+    if (fields.note !== undefined && fields.note !== current.note) {
+      await syncMentions(tx, { workspaceId, now }, { type: 'person', id }, 'note', fields.note)
     }
     return getPerson(tx, workspaceId, id)
   })

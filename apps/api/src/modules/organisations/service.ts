@@ -15,6 +15,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
+import { syncMentions } from '../../shell/relations'
 import { bury, fold } from '../../shell/tombstones'
 import { MergeIntoItself } from './errors'
 import {
@@ -56,6 +57,7 @@ export async function createOrganisation(
       })
       .returning()
     await eventLog(tx, ctx).append(subject(row!.id), 'created', { to: { name: row!.name } })
+    if (row!.note) await syncMentions(tx, ctx, subject(row!.id), 'note', row!.note)
     return row!
   })
 }
@@ -85,6 +87,9 @@ export async function updateOrganisation(
       .set({ ...changed, updatedAt: ctx.now })
       .where(eq(organisations.id, id))
       .returning()
+    if (changed.note !== undefined) {
+      await syncMentions(tx, ctx, subject(id), 'note', changed.note)
+    }
     return updated!
   })
 }
@@ -127,6 +132,8 @@ export async function mergeOrganisation(
       .update(personRoles)
       .set({ organisationId: kept.id })
       .where(eq(personRoles.organisationId, gone.id))
+    // Its note goes with it, and what that mentions.
+    await syncMentions(tx, ctx, subject(gone.id), 'note', null)
     await fold(tx, ctx, 'organisation', gone.id, kept.id)
     // The exchanges it was party to are the kept one's now; one that already named both keeps
     // the one row, with the stronger of the two roles so that no email loses its From.

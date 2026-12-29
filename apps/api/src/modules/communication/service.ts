@@ -14,7 +14,7 @@ import {
 } from '@ctws/contracts'
 import { addDays, dayIn } from '@ctws/core'
 import { asc, eq } from 'drizzle-orm'
-import type { Db, Tx } from '../../platform/db/client'
+import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { lockMessages } from '../../platform/db/locks'
 import { DomainError } from '../../platform/errors'
@@ -273,7 +273,7 @@ async function changesOnly(
 
 export async function updateCommunication(
   registry: LinkRegistry,
-  db: Db,
+  db: Queryable,
   ctx: Actor,
   zone: string,
   id: CommunicationId,

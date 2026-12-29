@@ -113,6 +113,8 @@ export async function fold(
     ['notes', 'body'],
     ['tasks', 'notes'],
     ['communications', 'body'],
+    ['people', 'note'],
+    ['organisations', 'note'],
   ].map((names) => names.map((name) => sql.identifier(name)))) {
     await tx.execute(sql`
       update ${table} set ${column} = replace(${column}, ${was}, ${now})

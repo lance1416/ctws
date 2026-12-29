@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { importedLine, isMarkdownFile, noteFromFile } from './importNote'
+import { alreadyThere, importedLine, isMarkdownFile, noteFromFile } from './importNote'
 
 const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer
 
@@ -50,6 +50,24 @@ describe('a .md file as a note', () => {
 
   it('leaves a file named only .md untitled', () => {
     expect(noteFromFile('.md', bytes('x'))).toEqual({ ok: true, title: null, body: 'x' })
+  })
+})
+
+describe('a file against the notes there are', () => {
+  const notes = [
+    { title: 'Ideas', body: 'one' },
+    { title: 'Ideas', body: 'two' },
+    { title: null, body: 'loose' },
+  ]
+  it('knows one of the same name and text, one of the same name only, and a new one', () => {
+    expect(alreadyThere({ title: 'Ideas', body: 'two' }, notes)).toBe('same')
+    expect(alreadyThere({ title: 'Ideas', body: 'three' }, notes)).toBe('named')
+    expect(alreadyThere({ title: 'Plans', body: 'one' }, notes)).toBeNull()
+  })
+
+  it('takes no name for no name in common', () => {
+    expect(alreadyThere({ title: null, body: 'other' }, notes)).toBeNull()
+    expect(alreadyThere({ title: null, body: 'loose' }, notes)).toBe('same')
   })
 })
 

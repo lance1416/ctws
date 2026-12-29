@@ -1,94 +1,42 @@
 import type { MeetingOccurrence, PersonId } from '@ctws/contracts'
-import { clockTime } from '@ctws/core/clock'
-import { addDays } from '@ctws/core/day'
-import { useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { OneLine } from '../../../platform/ui/OneLine'
-import { shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
+import { meetingWhen } from '../../../platform/time/meetingWhen'
 import { useNow } from '../../../platform/time/useNow'
 import { useTimeZone } from '../../../shell/auth'
 import type { OwnThings } from '../../../shell/contract'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { DurationIcon, PlacesIcon } from '../../../platform/ui/icons'
-import { heldWithQuery, meetingsQuery, occurrenceQuery } from '../api'
+import { meetingsWithQuery } from '../api'
 import { MEETINGS_ID } from '../logic/id'
-import { nextOfEach } from '../logic/nextOfEach'
-
-/** How far ahead a person's page looks for the meetings they are in. */
-const AHEAD_DAYS = 60
-
-/** How many series held with them are read in full; the block shows five before "N more". */
-const HELD = 12
-
-/**
- * The meetings a person is in: those still to come first, each series once at its next
- * occurrence, then those held, each series once at its latest, the latest first. Said by day and
- * time on the account's clock, a weekday within a week of today and a date beyond.
- */
-/** The meetings the block reads: from today, AHEAD_DAYS on. */
-const comingQuery = (today: string) =>
-  meetingsQuery({ from: today, to: addDays(today, AHEAD_DAYS) })
 
 /** Starts what the block will read, when its page is opened. */
-export function prefetchMeetingsWith(qc: QueryClient, personId: PersonId, today: string): void {
-  void qc.prefetchQuery(comingQuery(today))
-  // The held ones' occurrences the moment it is known which they are, not once the block is drawn.
-  void qc.fetchQuery(heldWithQuery(personId)).then(
-    (held) => {
-      for (const h of held.slice(0, HELD))
-        void qc.prefetchQuery(occurrenceQuery(h.meetingId, h.recurrenceId))
-    },
-    () => undefined,
-  )
+export function prefetchMeetingsWith(qc: QueryClient, personId: PersonId): void {
+  void qc.prefetchQuery(meetingsWithQuery(personId))
 }
 
+/**
+ * Every meeting a person is in, as the page of meetings lists them: those to come first, each
+ * series once at its next occurrence, then those held, the latest first. Said by day and time on
+ * the account's clock, a weekday in the week to come and a date beyond.
+ */
 export function useMeetingsWith(personId: PersonId): OwnThings {
   const timeZone = useTimeZone()
   const now = useNow()
-  const today = ymd(now, timeZone)
-  const window = useQuery(comingQuery(today))
-  const theirs = (window.data ?? []).filter((m) => m.attendees.some((a) => a.id === personId))
+  const all = useQuery(meetingsWithQuery(personId))
   const over = (m: MeetingOccurrence) => new Date(m.endsAt).getTime() <= now.getTime()
-  const coming = nextOfEach(
-    theirs.filter((m) => !over(m)),
-    now,
-  )
-  // Those held, however long ago: a series that meets again is here twice, at its next
-  // and at its last, since "when did we last meet" is the question the block answers too.
-  const heldWith = useQuery(heldWithQuery(personId))
-  const occurrences = useQueries({
-    queries: (heldWith.data ?? [])
-      .slice(0, HELD)
-      .map((h) => occurrenceQuery(h.meetingId, h.recurrenceId)),
-  })
-  const held = occurrences.flatMap((o) => (o.data ? [o.data] : []))
   const projects = useEveryProject()
   const projectOf = (id: string | null) => {
     const p = id ? projects.data?.find((x) => x.id === id) : undefined
     return p ? <ProjectSquare project={p} /> : null
   }
-  const said = (m: MeetingOccurrence) => {
-    const at = new Date(m.startsAt)
-    const day = ymd(at, timeZone)
-    const near = day >= addDays(today, -6) && day <= addDays(today, 6)
-    // Within a week its weekday and time; further, the day alone (its year when another year's),
-    // so the column keeps one width and the names line up.
-    return near ? `${weekdayOf(day, true)} ${clockTime(at, timeZone)}` : shortDay(day, today)
-  }
   return {
-    things: [
-      ...coming.map((m) => ({ m, id: m.meetingId as string })),
-      // A series already listed as coming is told apart by the occurrence.
-      ...held.map((m) => ({
-        m,
-        id: coming.some((c) => c.meetingId === m.meetingId)
-          ? `${m.meetingId}@${m.recurrenceId}`
-          : m.meetingId,
-      })),
-    ].map(({ m, id }) => ({
-      id,
+    things: (all.data ?? []).map((m) => ({
+      id: m.meetingId,
       title: m.title,
       to: `/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId })}`,
-      lead: said(m),
+      // In the week to come its weekday and time; else the day alone, so the column keeps one width.
+      lead: meetingWhen(m.startsAt, timeZone, now),
       upcoming: !over(m),
       sub: m.location && (
         <span className="inline-flex min-w-0 items-center gap-1">
@@ -110,12 +58,9 @@ export function useMeetingsWith(personId: PersonId): OwnThings {
         </span>
       ),
     })),
-    isPending: window.isPending || heldWith.isPending,
-    isError: window.isError || heldWith.isError,
-    retry: () => {
-      void window.refetch()
-      void heldWith.refetch()
-    },
+    isPending: all.isPending,
+    isError: all.isError,
+    retry: () => void all.refetch(),
   }
 }
 

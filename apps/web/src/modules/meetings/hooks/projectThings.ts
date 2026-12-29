@@ -36,7 +36,12 @@ export function useProjectMeetings(projectId: ProjectId): OwnThings {
     things: nextOfEach(mine, now).map((m) => {
       const at = new Date(m.startsAt)
       const day = ymd(at, timeZone)
-      const said = day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
+      const said =
+        day === today
+          ? 'Today'
+          : day <= addDays(today, 6)
+            ? weekdayOf(day, true)
+            : shortDay(day, today)
       return {
         id: m.meetingId,
         title: m.title,

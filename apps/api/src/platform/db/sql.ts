@@ -67,6 +67,9 @@ export function writtenMatches(columns: readonly string[], query: string): SQL {
   return sql`(${sql.join(clauses, sql` or `)})`
 }
 
+/** Any of these ids, sent as one value: a list of thousands costs a query no more to read. */
+export const anyOf = (ids: readonly string[]): SQL => sql`any(${sql.param([...ids])}::uuid[])`
+
 /** A table alias or column name interpolated raw, so it must be a plain lower-case identifier. */
 export function ident(name: string): SQL {
   if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new Error(`not an identifier: ${name}`)
