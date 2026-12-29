@@ -1,0 +1,151 @@
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { Fragment, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { BottomSheet } from './BottomSheet'
+import { ICON_BUTTON, KEY } from './buttonStyles'
+import { MoreIcon, type IconComponent } from './icons'
+import { MenuContent } from './MenuContent'
+import { MENU_ITEM, MENU_SURFACE } from './menuSurface'
+import { usePhone } from './phone'
+
+/** One row of a "…": what it does, or where it goes. */
+export type Action = {
+  label: string
+  icon: IconComponent
+  /** Its key, shown where there is a keyboard. */
+  keys?: string
+  /** Deletes: in red. */
+  danger?: boolean
+} & ({ run: () => void } | { to: string })
+
+/**
+ * The "…" of a thing or a row, always on show: a menu on a desk, a sheet from the foot on a phone.
+ * `groups` are parted by a line.
+ */
+export function ActionMenu({
+  label,
+  about,
+  groups,
+  className = '',
+}: {
+  /** The button's name: "More for Priya Nair". */
+  label: string
+  /** Over a phone's rows: what they are about, with its mark. */
+  about: { mark?: ReactNode; title: string; says?: string | null }
+  groups: readonly (readonly Action[])[]
+  className?: string
+}) {
+  const phone = usePhone()
+  const [open, setOpen] = useState(false)
+  const shown = groups.filter((g) => g.length > 0)
+  const button = `${ICON_BUTTON} ${className}`
+  if (phone)
+    return (
+      <>
+        <button
+          type="button"
+          aria-label={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+          className={button}
+        >
+          <MoreIcon size={20} aria-hidden="true" />
+        </button>
+        {open && (
+          <BottomSheet title={about.title} head={false} onClose={() => setOpen(false)}>
+            <div className="flex items-center gap-3 border-b border-line px-4 pt-1 pb-3">
+              {about.mark}
+              <span className="flex min-w-0 flex-col">
+                <span className="line-clamp-2 text-prose font-medium text-ink">{about.title}</span>
+                {about.says && <span className="truncate text-ui text-muted">{about.says}</span>}
+              </span>
+            </div>
+            {shown.map((group, i) => (
+              <div key={i} className={`py-1 ${i > 0 ? 'border-t border-line' : ''}`}>
+                {group.map((a) => (
+                  <SheetRow key={a.label} action={a} close={() => setOpen(false)} />
+                ))}
+              </div>
+            ))}
+          </BottomSheet>
+        )}
+      </>
+    )
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger aria-label={label} title="More" className={button}>
+        <MoreIcon size={16} aria-hidden="true" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <MenuContent align="end" sideOffset={4} className={`${MENU_SURFACE} max-w-80`}>
+          {shown.map((group, i) => (
+            <Fragment key={i}>
+              {i > 0 && <DropdownMenu.Separator className="my-1 h-px bg-line" />}
+              {group.map((a) =>
+                'to' in a ? (
+                  <DropdownMenu.Item key={a.label} asChild className={MENU_ITEM}>
+                    <Link to={a.to}>
+                      <Words action={a} />
+                    </Link>
+                  </DropdownMenu.Item>
+                ) : (
+                  <DropdownMenu.Item
+                    key={a.label}
+                    onSelect={a.run}
+                    className={`${MENU_ITEM} ${a.danger ? 'text-stop-t' : ''}`}
+                  >
+                    <Words action={a} />
+                  </DropdownMenu.Item>
+                ),
+              )}
+            </Fragment>
+          ))}
+        </MenuContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+function Words({ action: { icon: Icon, label, keys, danger } }: { action: Action }) {
+  return (
+    <>
+      <Icon size={14} aria-hidden="true" className={`shrink-0 ${danger ? '' : 'text-muted'}`} />
+      <span title={label} className="min-w-0 flex-1 truncate">
+        {label}
+      </span>
+      {keys && <kbd className={KEY}>{keys}</kbd>}
+    </>
+  )
+}
+
+function SheetRow({ action, close }: { action: Action; close: () => void }) {
+  const { icon: Icon, label, danger } = action
+  const className = `flex min-h-12 w-full items-center gap-3 px-4 text-left text-prose active:bg-hover ${
+    danger ? 'text-stop-t' : 'text-ink'
+  }`
+  const words = (
+    <>
+      <Icon size={18} aria-hidden="true" className={`shrink-0 ${danger ? '' : 'text-muted'}`} />
+      <span className="min-w-0 wrap-anywhere">{label}</span>
+    </>
+  )
+  if ('to' in action)
+    return (
+      <Link to={action.to} onClick={close} className={className}>
+        {words}
+      </Link>
+    )
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        close()
+        action.run()
+      }}
+      className={className}
+    >
+      {words}
+    </button>
+  )
+}

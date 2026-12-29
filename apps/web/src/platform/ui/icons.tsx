@@ -36,6 +36,7 @@ import {
   CloudCheck,
   CloudOff,
   CloudSun,
+  Copy,
   CornerDownRight,
   CornerUpLeft,
   Database,
@@ -99,6 +100,7 @@ import {
   Tag,
   Trash,
   Undo2,
+  Unlink,
   Upload,
   UserRound,
   UsersRound,
@@ -192,6 +194,12 @@ export const PinIcon = Pin
 /** Taking a resource out of its project's head. */
 export const UnpinIcon = PinOff
 /** Following an outside address, in a new tab. */
+/** A thing's own page, out of a row. */
+export const OpenPageIcon = ArrowUpRight
+/** Its address, to the clipboard. */
+export const CopyLinkIcon = Copy
+/** A connection taken away; both things stay. */
+export const DisconnectIcon = Unlink
 export const OpenLinkIcon = ExternalLink
 /** Find's places: the one before, the next. */
 export const FindPreviousIcon = ChevronUp
