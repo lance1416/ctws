@@ -6,6 +6,7 @@ import { readyQuery, todayQuery } from '../../api'
 import { offeredReady } from '../../logic/today'
 import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
 import { AllInInspector } from '../../../../shell/inspector'
+import { useTaskParam } from '../../components/tree/useTreeParams'
 import { ReadyActions } from './planParts'
 
 /** How many leaves the block offers; the rest are its "All N", beside it. */
@@ -16,6 +17,7 @@ const SHOWN = 5
  * Start. Two lines a row, its own columns: what it is, and where it sits.
  */
 export function ReadyBlock({ today }: { today: string }) {
+  const { setOpenId } = useTaskParam()
   const ready = useQuery(readyQuery(today))
   // What the left column already lists is not offered again here.
   const listed = useQuery(todayQuery(today)).data ?? []
@@ -48,13 +50,19 @@ export function ReadyBlock({ today }: { today: string }) {
               className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-control px-1.5 py-1 hover:bg-hover"
             >
               <ToDoIcon size={16} aria-hidden="true" className="justify-self-center text-muted" />
-              <span className="flex min-w-0 flex-col py-1">
-                <span className="truncate text-ui text-ink">{t.title}</span>
+              <button
+                type="button"
+                onClick={() => setOpenId(t.id)}
+                className="group/title flex min-w-0 flex-col rounded-control py-1 text-left"
+              >
+                <span className="truncate text-ui text-ink group-hover/title:underline">
+                  {t.title}
+                </span>
                 <span className="inline-flex min-w-0 items-center gap-1.5 text-meta text-muted">
                   {project && <ProjectSquare project={project} />}
                   <span className="truncate">{where}</span>
                 </span>
-              </span>
+              </button>
               <ReadyActions task={t} day={today} />
             </li>
           )

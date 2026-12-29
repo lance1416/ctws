@@ -100,7 +100,9 @@ function DeskToday() {
     }),
     ...[...inProgress, ...planned].flatMap((t): TimedItem[] => {
       const at = dueTodayAt(t.dueAt, day, timeZone)
-      return at ? [{ key: `task:${t.id}`, kind: 'due', title: t.title, start: minutesOf(at) }] : []
+      if (!at) return []
+      const to = `?task=${t.id}`
+      return [{ key: `task:${t.id}`, kind: 'due', title: t.title, start: minutesOf(at), to }]
     }),
   ]
 

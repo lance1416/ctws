@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Link } from 'react-router-dom'
 import { BlockFailed } from '../../../../platform/ui/Block'
 import { BUTTON } from '../../../../platform/ui/buttonStyles'
@@ -88,10 +88,12 @@ export function Timeline({
                   {many ? (
                     <Cluster items={node.items} nowMinutes={nowMinutes} />
                   ) : (
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-meta font-medium">{first.title}</span>
+                    <Opens to={first.to} className="flex min-w-0 flex-col">
+                      <span className="truncate text-meta font-medium group-hover/opens:underline">
+                        {first.title}
+                      </span>
                       <span className="font-mono text-meta">{clock(first.start)}</span>
-                    </span>
+                    </Opens>
                   )}
                 </div>
               </div>
@@ -122,16 +124,17 @@ export function Timeline({
                   <Cluster items={node.items} nowMinutes={nowMinutes} />
                 ) : (
                   // Before its mark, they may lie over a longer meeting's.
-                  <span
+                  <Opens
+                    to={first.to}
                     className={`flex min-w-0 flex-col ${node.before === null ? '' : 'rounded-control bg-hover px-1'}`}
                   >
-                    <span className="truncate text-meta font-medium text-meeting-t">
+                    <span className="truncate text-meta font-medium text-meeting-t group-hover/opens:underline">
                       {first.title}
                     </span>
                     <span className="truncate font-mono text-meta text-muted">
                       {clock(first.start)}
                     </span>
-                  </span>
+                  </Opens>
                 )}
                 {joinable && (
                   <a
@@ -182,6 +185,24 @@ export function Timeline({
         )}
       </div>
     </section>
+  )
+}
+
+/** The words of one thing on the line: a press on them opens it, where it has somewhere to go. */
+function Opens({
+  to,
+  className,
+  children,
+}: {
+  to: string | undefined
+  className: string
+  children: ReactNode
+}) {
+  if (!to) return <span className={className}>{children}</span>
+  return (
+    <Link to={to} className={`group/opens rounded-control ${className}`}>
+      {children}
+    </Link>
   )
 }
 
