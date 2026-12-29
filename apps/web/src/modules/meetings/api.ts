@@ -2,6 +2,7 @@ import {
   type PersonId,
   api,
   type CreateMeetingBody,
+  type MeetingListQuery,
   type MeetingOccurrence,
   type MeetingSeries,
   ruleEndDay,
@@ -16,6 +17,7 @@ import { addDays } from '@ctws/core/day'
 import { queryOptions, skipToken } from '@tanstack/react-query'
 import { ApiError, call, type CallOptions, everyPage } from '../../platform/http/api'
 import { shortDay } from '../../platform/time/dates'
+import { listPages } from '../../shell/lists'
 
 type DayRange = { from: string; to: string }
 
@@ -128,6 +130,22 @@ export const heldWithQuery = (personId: PersonId) =>
         ]
       })
     },
+  })
+
+type AllMeetings = Omit<MeetingListQuery, 'view' | 'cursor' | 'limit'>
+
+/** Every meeting the search and the filters leave, a page at a time: coming, then past. */
+export const meetingPagesQuery = (query: AllMeetings) =>
+  listPages([...meetingKeys.all, 'pages', query], (page, signal) =>
+    call(api.meetings.all, { query: { view: 'all', ...query, ...page } }, { signal }),
+  )
+
+/** How many meetings there are. */
+export const meetingTotalQuery = () =>
+  queryOptions({
+    queryKey: [...meetingKeys.all, 'total'] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.meetings.all, { query: { view: 'all', limit: 1 } }, { signal })).all,
   })
 
 /** The occurrences in a range of days, in time order. */
@@ -417,9 +435,14 @@ export function repeatLabel(rule: string | null, startsLocal: string, today: str
   const tail = ends ? `, until ${shortDay(ends, today)}` : ''
   const named = repeatChoices(startsLocal).find((c) => c.value === withUntil(rule, null))
   if (named) return `${named.label}${tail}`
+  return `${everyWords(rule)}${tail}`
+}
+
+/** How often a rule comes round, with no day and no end: "Every week". */
+export function everyWords(rule: string): string {
   const freq = /FREQ=([A-Z]+)/i.exec(rule)?.[1]?.toUpperCase()
   const unit = freq ? FREQ_NAME[freq] : undefined
-  if (!unit) return `Custom${tail}`
+  if (!unit) return 'Custom'
   const every = Number(/INTERVAL=(\d+)/i.exec(rule)?.[1] ?? 1)
   // A weekly rule on several days names them: "Every week" for MO,TU,WE,TH,FR says nothing useful.
   const byDay = /BYDAY=([A-Z,]+)/i.exec(rule)?.[1]
@@ -428,9 +451,9 @@ export function repeatLabel(rule: string | null, startsLocal: string, today: str
       .split(',')
       .map((d) => DAY_NAME[d.trim().toUpperCase()])
       .filter(Boolean)
-    if (named.length > 0) return `Weekly on ${named.join(', ')}${tail}`
+    if (named.length > 0) return `Weekly on ${named.join(', ')}`
   }
-  return `${every > 1 ? `Every ${every} ${unit}s` : `Every ${unit}`}${tail}`
+  return every > 1 ? `Every ${every} ${unit}s` : `Every ${unit}`
 }
 
 /** The same rule, ending on `day` (its last minute included), or never when `day` is null. */

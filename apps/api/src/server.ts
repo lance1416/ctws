@@ -1,5 +1,6 @@
 import { buildApp } from './app'
 import { apiModules } from './modules'
+import { endSplitSeries } from './modules/meetings'
 import { closeDb, createDb, REQUEST_LIMITS } from './platform/db/client'
 import { parseEnv } from './platform/config'
 import { s3Store, storageConfig } from './platform/storage'
@@ -30,6 +31,8 @@ await runRedesignMigration(unhurried, {
   failAt: parseFailAt(env.migrationFailAt),
   now: app.clock(),
 })
+const ended = await endSplitSeries(unhurried)
+if (ended > 0) console.log(`repair: ended ${ended} split series at their last meeting`)
 await closeDb(unhurried)
 
 await app.listen({ port: env.port, host: '0.0.0.0' })

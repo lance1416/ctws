@@ -133,3 +133,4 @@ export const readingListQuery = z
     message: 'the list is searched with `view=list`',
     path: ['q'],
   })
+export type ReadingListQuery = z.input<typeof readingListQuery>

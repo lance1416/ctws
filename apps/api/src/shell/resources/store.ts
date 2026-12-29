@@ -86,6 +86,8 @@ export async function resourcesOf(
   q: Queryable,
   workspaceId: WorkspaceId,
   owner: Owner,
+  /** Every id of the owner, where one thing is several rows. */
+  ids: string[] = [owner.id],
 ): Promise<Resource[]> {
   return q
     .select()
@@ -94,7 +96,7 @@ export async function resourcesOf(
       within(
         scoped(resources, workspaceId),
         eq(resources.ownerType, owner.type),
-        eq(resources.ownerId, owner.id),
+        inArray(resources.ownerId, ids),
       ),
     )
     .orderBy(asc(resources.rank), asc(resources.id))
@@ -183,12 +185,13 @@ async function resourceAt(
   q: Queryable,
   owner: Owner,
   url: string,
+  ids: string[],
   except?: ResourceId,
 ): Promise<Resource | null> {
   const rows = await q
     .select()
     .from(resources)
-    .where(and(eq(resources.ownerType, owner.type), eq(resources.ownerId, owner.id)))
+    .where(and(eq(resources.ownerType, owner.type), inArray(resources.ownerId, ids)))
   return rows.find((r) => r.id !== except && sameAddress(r.url, url)) ?? null
 }
 
@@ -200,21 +203,23 @@ export async function addResource(
   tx: Tx,
   ctx: Actor,
   input: { owner: Owner; url: string; name?: string | null | undefined },
+  ids: string[] = [input.owner.id],
 ): Promise<Resource & { existing: boolean }> {
-  const had = await resourceAt(tx, input.owner, input.url)
+  const had = await resourceAt(tx, input.owner, input.url, ids)
   if (had) return { ...had, existing: true }
-  return { ...(await insertResource(tx, ctx, input)), existing: false }
+  return { ...(await insertResource(tx, ctx, input, ids)), existing: false }
 }
 
 async function insertResource(
   tx: Tx,
   ctx: Actor,
   input: { owner: Owner; url: string; name?: string | null | undefined },
+  ids: string[],
 ): Promise<Resource> {
   const [last] = await tx
     .select({ rank: resources.rank })
     .from(resources)
-    .where(and(eq(resources.ownerType, input.owner.type), eq(resources.ownerId, input.owner.id)))
+    .where(and(eq(resources.ownerType, input.owner.type), inArray(resources.ownerId, ids)))
     .orderBy(desc(resources.rank), desc(resources.id))
     .limit(1)
   const [row] = await tx
@@ -269,8 +274,10 @@ export async function updateResource(
   ctx: Actor,
   id: ResourceId,
   patch: UpdateResourceBody,
+  idsOf: (owner: Owner) => Promise<string[]> = async (owner) => [owner.id],
 ): Promise<Resource> {
   const row = await getResource(tx, ctx.workspaceId, id)
+  const ids = await idsOf({ type: row.ownerType, id: row.ownerId })
   if (patch.pinnedRank !== undefined && patch.pinnedRank !== null && row.ownerType !== 'project') {
     throw new OnlyProjectsPin()
   }
@@ -290,7 +297,10 @@ export async function updateResource(
   const neighbourId = patch.beforeId ?? patch.afterId
   // Another address is another page: its card is fetched anew, and the old one's pictures go.
   const moved = patch.url !== undefined && patch.url !== row.url
-  if (moved && (await resourceAt(tx, { type: row.ownerType, id: row.ownerId }, patch.url!, id))) {
+  if (
+    moved &&
+    (await resourceAt(tx, { type: row.ownerType, id: row.ownerId }, patch.url!, ids, id))
+  ) {
     throw new AlreadyThere()
   }
   if (moved) await letGo(tx, ctx.now, [row.iconId, row.imageId])
@@ -300,7 +310,7 @@ export async function updateResource(
     ...(patch.name !== undefined ? { name: patch.name } : {}),
     ...(patch.pinnedRank !== undefined ? { pinnedRank: patch.pinnedRank } : {}),
     ...(neighbourId !== undefined
-      ? { rank: await rankNextTo(tx, row, neighbourId, patch.beforeId !== undefined) }
+      ? { rank: await rankNextTo(tx, row, ids, neighbourId, patch.beforeId !== undefined) }
       : {}),
   }
   if (Object.keys(set).length === 0) return row
@@ -365,12 +375,13 @@ async function renumberPinned(
 async function rankNextTo(
   tx: Tx,
   row: Resource,
+  ids: string[],
   neighbourId: ResourceId,
   before: boolean,
 ): Promise<string> {
   const siblings = and(
     eq(resources.ownerType, row.ownerType),
-    eq(resources.ownerId, row.ownerId),
+    inArray(resources.ownerId, ids),
     ne(resources.id, row.id),
   )
   const [neighbour] = await tx
@@ -395,6 +406,20 @@ async function rankNextTo(
     .orderBy(asc(resources.rank), asc(resources.id))
     .limit(1)
   return rankBetween(neighbour.rank, next?.rank ?? null)
+}
+
+/**
+ * Moves the resources of `from`, a row of a thing about to be deleted, to `to`, another of its
+ * rows, in their places; an address `to` already has goes with `from`.
+ */
+export async function moveResources(tx: Tx, ctx: Actor, from: Owner, to: Owner): Promise<void> {
+  for (const r of await resourcesOf(tx, ctx.workspaceId, from)) {
+    if (await resourceAt(tx, to, r.url, [to.id])) continue
+    await tx
+      .update(resources)
+      .set({ ownerType: to.type, ownerId: to.id })
+      .where(eq(resources.id, r.id))
+  }
 }
 
 /** What a resource's card was, cleared. */

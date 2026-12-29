@@ -26,6 +26,7 @@ import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { deleteNote, noteKeys, notesQuery } from '../api'
 import { NoteEditor } from '../components/NoteEditor'
 import { NOTES_ID } from '../logic/id'
+import { useAnchorTo } from '../hooks/useAnchorTo'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 
 /**
@@ -134,22 +135,18 @@ const isOwnTurn = (state: unknown) =>
 
 /** What the note hangs on, and its day when that is a meeting's. */
 function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
-  const registry = useRegistry()
+  const anchorTo = useAnchorTo()
   const today = useAccountToday()
   const zone = useTimeZone()
   const a = note.anchor
   if (!a) return <p className="text-meta text-muted max-lg:hidden">On its own</p>
   const Icon = KIND_ICON[a.type]
-  const to =
-    a.type === 'meeting' && a.occurrenceId
-      ? `${registry.relationFor('meeting').to(a.id)}?${new URLSearchParams({ at: a.occurrenceId })}`
-      : registry.relationFor(a.type).to(a.id)
   return (
     // Running text, so the comma sits against the name.
     <p className="text-meta text-muted">
       On{' '}
       <Link
-        to={to}
+        to={anchorTo(a)}
         className="inline-flex items-center gap-1 align-bottom text-ink hover:underline max-lg:tap"
       >
         <Icon size={12} aria-hidden="true" className={KIND_TEXT[a.type]} />

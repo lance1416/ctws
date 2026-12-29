@@ -199,14 +199,14 @@ test('the Meetings sidebar says the year of a day in another one', async ({ page
   }
 })
 
-test('To read says the year a thing was added in, when it is another', async ({ page }) => {
+test('Reading says the year a thing was added in, when it is another', async ({ page }) => {
   await registerFreshUser(page)
   await apiPost(page, '/reading', { kind: 'book', title: 'Dune' })
   await inJanuary(page)
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/reading')
-    const day = page.locator('[data-to-read]').getByText('Oct 22, 2026')
+    const day = page.locator('[data-reading]').getByText('Oct 22, 2026')
     await onOneLine(day, day)
   }
 })
@@ -297,7 +297,7 @@ test('the days said in a word or two have their year when it is another', async 
     anchor: { type: 'meeting', id: meetingId!, occurrenceId: '2026-10-08T09:00' },
   })
   await page.goto('/notes')
-  const note = main.locator('[data-note-row]')
+  const note = main.locator('[data-note]')
   await expect(note).toContainText('Standing call, Oct 8, 2026')
   await onOneLine(note.locator('.font-mono'), note)
   // Earlier in a series, each on one line and every title from the same place.

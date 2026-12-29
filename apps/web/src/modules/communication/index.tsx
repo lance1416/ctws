@@ -16,7 +16,7 @@ import { PersonThreads } from './components/PersonThreads'
 import { useFollowUpEntries } from './hooks/followUpEntries'
 import { useProjectAwaiting } from './hooks/projectThings'
 import { COMMUNICATION_ID } from './logic/id'
-import { FollowUps } from './widgets/FollowUps'
+import { AwaitingReply } from './widgets/AwaitingReply'
 import { followUpLists } from './components/FollowUpsToday'
 const MessageAt = lazyPage(() => import('./pages/MessageAt').then((m) => m.MessageAt))
 const Thread = lazyPage(() => import('./pages/Thread').then((m) => m.Thread))
@@ -88,7 +88,7 @@ export const communicationModule: WorkspaceModule = {
       key: () => followUpsQuery().queryKey,
     },
   ],
-  widgets: [{ place: 'followUps', Component: FollowUps }],
+  widgets: [{ place: 'awaiting', Component: AwaitingReply }],
   // The day each is to be chased; the workbench's week shows them too.
   calendar: {
     label: 'Follow-ups',

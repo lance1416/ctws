@@ -16,6 +16,7 @@ import { scoped, within } from '../../platform/db/scope'
 import { groupBy } from '../../platform/values'
 import { projectNameSql } from '../../shell/projects'
 import { type Exception, type Occurrence, occurrencesIn } from './occurrences'
+import { partsOf } from './parts'
 import { meetingExceptions, meetings } from './tables'
 import { OccurrenceCancelledError } from './errors'
 import { windowOf } from './zone'
@@ -232,8 +233,17 @@ export async function seriesOccurrences(
   window: Window,
   order: 'asc' | 'desc',
   asked: PageAsked,
+  /** Those of every part of the series, or of this one alone. */
+  whole = false,
 ): Promise<Page<OccurrenceRow>> {
-  const all = expand(await getMeeting(q, workspaceId, id), window)
+  const named = await getMeeting(q, workspaceId, id)
+  const parts = whole ? await partsOf(q, workspaceId, id) : [id]
+  const series = await Promise.all(
+    parts.map((part) => (part === id ? named : getMeeting(q, workspaceId, part))),
+  )
+  const all = series
+    .flatMap((s) => expand(s, window))
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
   const { limit, offset } = spanOf(asked)
   return pageOf((order === 'asc' ? all : all.reverse()).slice(offset, offset + limit), asked)
 }

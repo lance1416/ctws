@@ -1,8 +1,8 @@
 import type { MeetingOccurrence, NoteResponse } from '@ctws/contracts'
 import { linkWords } from '@ctws/core'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { dayColumn } from '../../../platform/ui/columns'
@@ -20,6 +20,12 @@ const SHOWN = 3
 /** Where one occurrence opens. */
 export const occurrenceTo = (m: Pick<MeetingOccurrence, 'meetingId' | 'recurrenceId'>) =>
   `/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId })}`
+
+const EARLIER = '#earlier'
+
+/** One occurrence with the rest of its series: in the sidebar, or on its page where that is away. */
+export const earlierTo = (m: Pick<MeetingOccurrence, 'meetingId' | 'recurrenceId'>) =>
+  `${occurrenceTo(m)}&list=series${EARLIER}`
 
 /**
  * The series' notes that no meeting shows: the date they were written on is no longer one of the
@@ -64,6 +70,14 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
   const today = useAccountToday()
   const [asked, setAsked] = useState('')
   const rows = earlier.data ?? []
+  const block = useRef<HTMLDivElement>(null)
+  const wanted = useLocation().hash === EARLIER
+  const read = earlier.isSuccess && notes.isSuccess
+  // The sidebar holds the series from 1280; below that it is away, and the page goes to it here.
+  useEffect(() => {
+    if (wanted && read && !window.matchMedia('(min-width: 1280px)').matches)
+      block.current?.scrollIntoView({ block: 'start' })
+  }, [wanted, read])
   // Until the earlier meetings are read, their notes would pass for ones with no meeting.
   const others = useOtherNotes(m, rows, earlier.isSuccess ? (notes.data ?? []) : [])
   if (others.length === 0 && (!m.rrule || (earlier.isSuccess && rows.length === 0))) return null
@@ -84,71 +98,73 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
     3.25,
   ).minWidth
   return (
-    <Block
-      badge={{ icon: RepeatIcon, tint: 'bg-hover text-muted' }}
-      title={m.rrule ? 'Earlier in this series' : 'Other notes'}
-      count={rows.length + others.length}
-      actions={
-        rows.length + others.length > SHOWN && (
-          <input
-            type="search"
-            aria-label="Search these notes"
-            placeholder="Search these notes"
-            value={asked}
-            onChange={(e) => setAsked(e.target.value)}
-            // On a phone a line of its own under the name, the width of the block.
-            className={`${boxed} h-7 w-56 max-lg:mr-1.5 max-lg:w-full`}
-          />
-        )
-      }
-    >
-      {earlier.isError ? (
-        <BlockFailed what="earlier meetings" onRetry={() => void earlier.refetch()} />
-      ) : (
-        <ol className="flex flex-col py-1.5 [&>li:last-of-type>.thread]:hidden">
-          {found.map((o) => {
-            const note = noteOf(o)
-            return (
+    <div ref={block} className="scroll-mt-4">
+      <Block
+        badge={{ icon: RepeatIcon, tint: 'bg-hover text-muted' }}
+        title={m.rrule ? 'Earlier in this series' : 'Other notes'}
+        count={rows.length + others.length}
+        actions={
+          rows.length + others.length > SHOWN && (
+            <input
+              type="search"
+              aria-label="Search these notes"
+              placeholder="Search these notes"
+              value={asked}
+              onChange={(e) => setAsked(e.target.value)}
+              // On a phone a line of its own under the name, the width of the block.
+              className={`${boxed} h-7 w-56 max-lg:mr-1.5 max-lg:w-full`}
+            />
+          )
+        }
+      >
+        {earlier.isError ? (
+          <BlockFailed what="earlier meetings" onRetry={() => void earlier.refetch()} />
+        ) : (
+          <ol className="flex flex-col py-1.5 [&>li:last-of-type>.thread]:hidden">
+            {found.map((o) => {
+              const note = noteOf(o)
+              return (
+                <Row
+                  key={o.recurrenceId}
+                  to={occurrenceTo(o)}
+                  earlier={o.recurrenceId}
+                  day={shown(dayOf(o, zone))}
+                  width={width}
+                  noted={note !== null}
+                >
+                  {note ? said(note) : o === first ? 'First meeting, no notes' : 'No notes'}
+                </Row>
+              )
+            })}
+            {foundOthers.map((n) => (
               <Row
-                key={o.recurrenceId}
-                to={occurrenceTo(o)}
-                earlier={o.recurrenceId}
-                day={shown(dayOf(o, zone))}
+                key={n.id}
+                to={registry.relationFor('note').to(n.id)}
+                day={shown(dayOfNote(n))}
                 width={width}
-                noted={note !== null}
+                noted
               >
-                {note ? said(note) : o === first ? 'First meeting, no notes' : 'No notes'}
+                <span className="block text-meta text-muted">No meeting on this date</span>
+                {said(n)}
               </Row>
-            )
-          })}
-          {foundOthers.map((n) => (
-            <Row
-              key={n.id}
-              to={registry.relationFor('note').to(n.id)}
-              day={shown(dayOfNote(n))}
-              width={width}
-              noted
-            >
-              <span className="block text-meta text-muted">No meeting on this date</span>
-              {said(n)}
-            </Row>
-          ))}
-          {words && found.length + foundOthers.length === 0 && (
-            <li className="px-4 py-2 text-ui text-muted">No notes in this series say that.</li>
-          )}
-        </ol>
-      )}
-      {!words && rows.length > SHOWN && (
-        <Link
-          to={`/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId, list: 'series' })}`}
-          // Its words start where the dates above do.
-          className="flex h-9 max-lg:h-11 items-center justify-between border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink"
-        >
-          All {rows.length} earlier meetings
-          <ForwardIcon size={14} aria-hidden="true" />
-        </Link>
-      )}
-    </Block>
+            ))}
+            {words && found.length + foundOthers.length === 0 && (
+              <li className="px-4 py-2 text-ui text-muted">No notes in this series say that.</li>
+            )}
+          </ol>
+        )}
+        {!words && rows.length > SHOWN && (
+          <Link
+            to={`/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId, list: 'series' })}`}
+            // Its words start where the dates above do.
+            className="flex h-9 max-lg:h-11 items-center justify-between border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink"
+          >
+            All {rows.length} earlier meetings
+            <ForwardIcon size={14} aria-hidden="true" />
+          </Link>
+        )}
+      </Block>
+    </div>
   )
 }
 

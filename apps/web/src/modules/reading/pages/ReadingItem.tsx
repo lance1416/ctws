@@ -30,14 +30,13 @@ import { useRegistry } from '../../../shell/registry'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { Timeline } from '../../../shell/timeline'
 import { patchReadingItem, readingKeys, readingQuery } from '../api'
-import { byline } from '../components/ReadingCard'
 import {
   DeleteReading,
   ReadingForm,
   STATUS_CHOICES,
   useReadingEdit,
 } from '../components/ReadingForm'
-import { readingLabel, recentEntry } from '../logic/item'
+import { byline, readingLabel, recentEntry } from '../logic/item'
 import { ReminderChip, RemindMore } from '../../../shell/reminders'
 
 /** The item the address names, or that there is none. */

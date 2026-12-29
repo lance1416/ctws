@@ -1,6 +1,6 @@
 import { idFrom, projectId, taskId, type TaskResponse } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { applyMove, ownBefore, placeOf, stagesUnder } from './applyMove'
+import { applyMove, lostWords, ownBefore, placeOf, stagesUnder } from './applyMove'
 
 const P = idFrom(projectId, 'project')
 const id = (s: string) => idFrom(taskId, s)
@@ -134,5 +134,26 @@ describe('undoing a move of several', () => {
       { id: 'a', body: { stageId: 's' } },
       { id: 'c', body: { stageId: 'r' } },
     ])
+  })
+})
+
+describe('lostWords', () => {
+  const d = (own: Partial<TaskResponse>) => [
+    { ...t('d', null, '1'), title: 'Pack the books', scheduledOn: null, ...own } as TaskResponse,
+  ]
+
+  it('says what the first subtask takes from a task', () => {
+    expect(lostWords(d({ status: 'in_progress' }), id('d'), 'todo')).toBe(
+      '“Pack the books” is no longer in progress',
+    )
+    expect(
+      lostWords(d({ status: 'in_progress', scheduledOn: '2026-10-22' }), id('d'), 'todo'),
+    ).toBe('“Pack the books” is no longer in progress or planned')
+  })
+
+  it('says nothing where nothing is taken', () => {
+    expect(lostWords(d({ status: 'todo' }), id('d'), 'todo')).toBeNull()
+    expect(lostWords(d({ status: 'in_progress' }), id('d'), 'in_progress')).toBeNull()
+    expect(lostWords(TREE, id('a'), 'todo')).toBeNull()
   })
 })
