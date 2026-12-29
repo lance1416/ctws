@@ -150,5 +150,5 @@ export function narrowed(
   )
   if (sortOf(l, text) === 'project') return left
   // The sort keeps the projects' order among those due the same day, and among those with none.
-  return left.toSorted((a, b) => (a.dueOn ?? '~').localeCompare(b.dueOn ?? '~'))
+  return left.toSorted((a, b) => (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999'))
 }
