@@ -4,8 +4,10 @@ import { useNow } from '../../../platform/time/useNow'
 import { Field } from '../../../platform/ui/Field'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
 import { AlertIcon } from '../../../platform/ui/icons'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { FormNotices } from '../../../platform/forms/FormNotices'
+import { useWrongFields } from '../../../platform/forms/useWrongFields'
+import { WrongFields } from '../../../platform/forms/WrongFields'
 import { FormBar, saveOnChord } from '../../../shell/detail'
 import { ProjectPicker } from '../../../shell/projects'
 import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
@@ -16,6 +18,7 @@ import { ONE_HAS_ITS_OWN } from './ScopeAsk'
 import {
   AttendeesPicker,
   EndsPicker,
+  endsEarly,
   LengthPicker,
   RepeatPicker,
   ZonePicker,
@@ -42,16 +45,26 @@ export function MeetingForm({
   // An emptied field takes the link away; other words have to be an address.
   const badLink = !!values.joinUrl?.trim() && !typedUrl(values.joinUrl)
 
+  const firstDay = meeting.startsLocal.slice(0, 10)
+  // Beside what greys Save, a last day too early, or a day or time that could not be read.
+  const formBox = useRef<HTMLFormElement>(null)
+  const { said, refuse } = useWrongFields(
+    formBox,
+    values.rule && endsEarly(values.until, firstDay) ? [{ label: 'Ends', at: 'm-until' }] : [],
+  )
+
   return (
     <form
+      ref={formBox}
       aria-label="Edit meeting"
       onSubmit={form.handleSubmit(() => {
-        if (!saving.busy && !badLink) edit.submit()
+        if (!saving.busy && !badLink && !refuse()) edit.submit()
       })}
       onKeyDown={saveOnChord}
       className="flex flex-col gap-4"
     >
       <FormNotices form={saving} />
+      <WrongFields fields={said} not="saved" />
       {oneOnly ? (
         <p className="text-ui text-muted">{ONE_HAS_ITS_OWN}</p>
       ) : (
@@ -122,15 +135,12 @@ export function MeetingForm({
               </Field>
               {values.rule !== null && (
                 <Field label="Ends">
-                  <span className="flex items-center gap-2">
-                    <EndsPicker
-                      label="Ends"
-                      until={values.until}
-                      min={meeting.startsLocal.slice(0, 10)}
-                      onChange={(day) => form.setValue('until', day, dirty)}
-                      className={`${boxed} text-ui`}
-                    />
-                  </span>
+                  <EndsPicker
+                    id="m-until"
+                    until={values.until}
+                    start={firstDay}
+                    onChange={(day) => form.setValue('until', day, dirty)}
+                  />
                 </Field>
               )}
               <Field label="Projects" id={FIELD_ID.project}>

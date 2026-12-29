@@ -29,10 +29,29 @@ for (const width of [1440, 390]) {
     await time.fill('4:05 pm')
     await time.press('Tab')
     await reads(time, '16:05')
-    // Words that are no time set nothing.
-    await time.fill('25:00')
+    await time.fill('930')
     await time.press('Tab')
-    await reads(time, '16:05')
+    await reads(time, '09:30')
+    // What is no time stays, says so, and is not sent.
+    await time.fill('2570')
+    await time.press('Tab')
+    await expect(time).toHaveValue('2570')
+    await expect(page.getByText('Use a time from 00:00 to 23:59')).toBeVisible()
+    let sent = 0
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/communications')) sent += 1
+    })
+    await page
+      .getByRole('button', { name: /^Log( message)?/ })
+      .filter({ visible: true })
+      .last()
+      .click()
+    await expect(page.locator('[data-wrong-fields]')).toContainText('When time')
+    expect(sent).toBe(0)
+    await time.fill('1630')
+    await time.press('Tab')
+    await reads(time, '16:30')
+    await expect(page.getByText('Use a time from 00:00 to 23:59')).toHaveCount(0)
   })
 
   test(`a new meeting starts at the next full hour, ${width} wide`, async ({ page }) => {

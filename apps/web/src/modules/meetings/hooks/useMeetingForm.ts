@@ -159,7 +159,7 @@ export function useMeetingForm(opened: MeetingForm) {
   const form = useForm<MeetingForm>({
     resolver: zodResolver(meetingForm),
     defaultValues: opened,
-    // Save is disabled until it can be sent; nothing is said, so focus stays where it is.
+    // Where the caret goes on a refusal is the form's to say (`useWrongFields`).
     shouldFocusError: false,
   })
   const values = form.watch()
