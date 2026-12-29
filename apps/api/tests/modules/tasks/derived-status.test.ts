@@ -233,6 +233,35 @@ describe('only leaves are listed as in progress or ready', () => {
     expect((await ready(ctx)).map((r) => r.id)).toEqual([flights])
   })
 
+  it('leaves out what is planned for a later day, until that day in the account’s zone', async () => {
+    let now = new Date('2026-10-21T12:00:00Z')
+    const ctx = await appWithUser(undefined, {
+      clock: () => now,
+      timezone: 'Pacific/Kiritimati',
+    })
+    cleanups.push(ctx.stop)
+    const projectId = await createProject(ctx, 'Job hunt')
+    const add = (title: string, fields: object) =>
+      createTask(ctx, projectId, title, undefined, fields)
+    // In Kiritimati it is the 22nd already.
+    const today = await add('Today', { scheduledOn: '2026-10-22' })
+    const tomorrow = await add('Tomorrow', { scheduledOn: '2026-10-23' })
+    const due = await add('Only due', { dueAt: '2026-11-02T12:00:00Z' })
+    const late = await add('Late, planned on', {
+      scheduledOn: '2026-10-23',
+      dueAt: '2026-10-01T12:00:00Z',
+    })
+    const ids = async () => (await ready(ctx)).map((r) => r.id)
+    expect(await ids()).toEqual([today, due])
+
+    now = new Date('2026-10-22T10:01:00Z')
+    expect(await ids()).toEqual([today, late, tomorrow, due])
+
+    now = new Date('2026-10-21T12:00:00Z')
+    expect((await patchTask(ctx, tomorrow, { scheduledOn: null })).statusCode).toBe(200)
+    expect(await ids()).toEqual([today, due, tomorrow])
+  })
+
   it('leaves the inbox out: what is there is still to be sorted', async () => {
     const { ctx, projectId } = await setup()
     const projects = await ctx.app.inject({

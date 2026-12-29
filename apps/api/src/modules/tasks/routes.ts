@@ -76,7 +76,8 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     }),
 
     on(api.tasks.ready, async (req) => {
-      const rows = await listReady(app.db, currentUser(req).workspaceId)
+      const user = currentUser(req)
+      const rows = await listReady(app.db, user.workspaceId, user.timezone, app.clock())
       return { tasks: rows.map(toReadyResponse) }
     }),
 
