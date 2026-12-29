@@ -191,7 +191,7 @@ export function TaskPanel({
               {task.scheduledOn ? (
                 <span className="tabular-nums">{dayPhrase(task.scheduledOn, today)}</span>
               ) : (
-                <span className="text-muted">Set a day</span>
+                <span className="text-muted">Add a day</span>
               )}
             </DayMenu>
           </Field>
@@ -214,7 +214,7 @@ export function TaskPanel({
                 {dueReading}
               </span>
             ) : (
-              <span className="text-muted">Set a day</span>
+              <span className="text-muted">Add a day</span>
             )}
           </DayMenu>
         </Field>

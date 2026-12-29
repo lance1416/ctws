@@ -4,9 +4,7 @@ import { CaptureLine } from './CaptureLine'
 import { radioKeys } from '../../platform/ui/choiceKeys'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { BUTTON } from '../../platform/ui/buttonStyles'
-import { InboxIcon, KIND_ICON, PLACE_ICON } from '../../platform/ui/icons'
-import { dayPhrase } from '../../platform/time/dates'
-import { DayGrid, monthOf } from '../dates/grids'
+import { InboxIcon, KIND_ICON } from '../../platform/ui/icons'
 import { MoveToProject } from '../projects/MoveToProject'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import { ReadingImports } from './ReadingImports'
@@ -22,8 +20,7 @@ export type Landing = { projectId: ProjectId | null; parent: { id: TaskId; title
  */
 export function CaptureSheet({
   line,
-  readOuts,
-  noDate,
+  days,
   kind,
   setKind,
   landing,
@@ -31,9 +28,6 @@ export function CaptureSheet({
   landingName,
   inbox,
   projects,
-  date,
-  setDate,
-  today,
   canAdd,
   onAdd,
   onClose,
@@ -41,10 +35,8 @@ export function CaptureSheet({
 }: {
   /** The line itself, read as on a desk. */
   line: Omit<ComponentProps<typeof CaptureLine>, 'look' | 'boxLook' | 'rows'>
-  /** The deadline and repeat read from it. */
-  readOuts: ReactNode
-  /** What the day says with none: "No plan date" beside a deadline. */
-  noDate: string
+  /** A task's dates, and the repeat read from the line; nothing for a reading. */
+  days: ReactNode
   kind: Kind
   setKind: (kind: Kind) => void
   landing: Landing
@@ -53,9 +45,6 @@ export function CaptureSheet({
   landingName: string
   inbox: ProjectResponse | undefined
   projects: readonly ProjectResponse[]
-  date: string | null
-  setDate: (date: string | null) => void
-  today: string
   canAdd: boolean
   onAdd: () => void
   onClose: () => void
@@ -63,8 +52,6 @@ export function CaptureSheet({
   status: ReactNode
 }) {
   const [where, setWhere] = useState(false)
-  const [picking, setPicking] = useState(false)
-  const [month, setMonth] = useState(monthOf(date ?? today))
   const [soon, setSoon] = useState(false)
   const project = landing.projectId ? projects.find((p) => p.id === landing.projectId) : undefined
   const chip =
@@ -105,6 +92,7 @@ export function CaptureSheet({
           </p>
         )}
         {kind === 'reading' && <ReadingImports />}
+        {days && <div className="flex flex-wrap gap-2">{days}</div>}
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-ui whitespace-nowrap text-muted">Lands in</span>
           <button
@@ -124,15 +112,6 @@ export function CaptureSheet({
               {landing.parent ? landing.parent.title : (project?.name ?? landingName)}
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => setPicking(true)}
-            aria-label={date ? `On ${dayPhrase(date, today)}` : noDate}
-            className={`${chip} shrink-0 ${date ? 'bg-task-bg text-task-t' : 'bg-hover text-muted'}`}
-          >
-            <PLACE_ICON.calendar size={14} aria-hidden="true" />
-            {date ? dayPhrase(date, today) : noDate}
-          </button>
           <span aria-hidden="true" className="flex-1" />
           <button
             type="button"
@@ -143,7 +122,6 @@ export function CaptureSheet({
             Add
           </button>
         </div>
-        <div className="-mt-1 flex flex-wrap gap-2 empty:hidden">{readOuts}</div>
         {status}
       </div>
 
@@ -169,34 +147,6 @@ export function CaptureSheet({
             : {})}
           onClose={() => setWhere(false)}
         />
-      )}
-      {picking && (
-        <BottomSheet title="Day" onClose={() => setPicking(false)}>
-          <div className="flex flex-col gap-3 px-3 pb-4">
-            <DayGrid
-              month={month}
-              setMonth={setMonth}
-              value={date}
-              today={today}
-              onPick={(day) => {
-                setDate(day)
-                setPicking(false)
-              }}
-            />
-            {date && (
-              <button
-                type="button"
-                onClick={() => {
-                  setDate(null)
-                  setPicking(false)
-                }}
-                className={`${BUTTON.secondary} h-11`}
-              >
-                No date
-              </button>
-            )}
-          </div>
-        </BottomSheet>
       )}
     </BottomSheet>
   )

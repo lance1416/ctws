@@ -44,8 +44,8 @@ test('a deadline keeps its time and plans nothing; a repeat with no day starts o
 
   await box.fill('Send invoice due tomorrow at 4pm')
   await expect(read(page, 'due')).toHaveText('due tomorrow at 4pm')
-  await expect(dialog(page).locator('[data-read-out="due"]')).toContainText(', 16:00')
-  await expect(dialog(page).getByRole('button', { name: 'No plan date' })).toBeVisible()
+  await expect(dialog(page).getByRole('button', { name: /^Due / })).toContainText(', 16:00')
+  await expect(dialog(page).getByRole('button', { name: 'Planned', exact: true })).toBeVisible()
   await box.press('Enter')
   await expect(box).toHaveValue('')
   const invoice = await serverTask(page, inbox, 'Send invoice')
@@ -74,7 +74,7 @@ test('a tint clicked is words again, and a place picked by hand wins', async ({ 
   await expect(page.getByRole('tooltip')).toHaveText('Keep as text')
   await read(page, 'plan').click()
   await expect(read(page, 'plan')).toHaveCount(0)
-  await expect(dialog(page).getByRole('button', { name: 'No date' })).toBeVisible()
+  await expect(dialog(page).getByRole('button', { name: 'Planned', exact: true })).toBeVisible()
   await box.press('Enter')
   await expect(box).toHaveValue('')
   expect(await serverTask(page, inbox, 'Read about Monday.com')).toMatchObject({
@@ -132,8 +132,48 @@ test('letters an IME is still choosing from are not read', async ({ page, browse
   await cdp.send('Input.imeSetComposition', { text: 'sun', selectionStart: 3, selectionEnd: 3 })
   await expect(box).toHaveValue('Ring Mira sun')
   await expect(read(page, 'plan')).toHaveCount(0)
-  await expect(dialog(page).getByRole('button', { name: 'No date' })).toBeVisible()
+  await expect(dialog(page).getByRole('button', { name: 'Planned', exact: true })).toBeVisible()
   await cdp.send('Input.insertText', { text: '孙' })
   await expect(box).toHaveValue('Ring Mira 孙')
   await expect(read(page, 'plan')).toHaveCount(0)
+})
+
+test('a day is picked for the plan and for the deadline, each under its own name', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const inbox = await inboxOf(page)
+  const box = await openCapture(page)
+  await box.fill('Send the lease back')
+  const chip = (name: RegExp | string) => dialog(page).getByRole('button', { name, exact: true })
+  await expect(chip('Planned')).toBeVisible()
+
+  await chip('Due').click()
+  const picker = page.getByRole('dialog', { name: 'Due' })
+  await expect(picker).toContainText('The last day it can be done')
+  const typed = picker.getByRole('textbox')
+  await expect(typed).toHaveAttribute('placeholder', 'Type a day, or choose one')
+  await typed.fill(dayOffset(7))
+  await typed.press('Enter')
+  // A day alone brings no time with it.
+  await expect(chip(/^Due /)).not.toContainText(':')
+
+  await chip('Planned').click()
+  await expect(page.getByRole('dialog', { name: 'Planned' })).toContainText(
+    'The day you want to do it',
+  )
+  await page.getByRole('button', { name: 'Planned tomorrow' }).click()
+  await expect(chip(/^Planned /)).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'Remove the planned day' }).click()
+  await expect(chip('Planned')).toBeVisible()
+
+  // A reading has no dates to give.
+  await dialog(page).getByRole('radio', { name: 'Reading' }).click()
+  await expect(chip(/^Due /)).toHaveCount(0)
+  await dialog(page).getByRole('radio', { name: 'Task' }).click()
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  const made = await serverTask(page, inbox, 'Send the lease back')
+  expect(made.scheduledOn).toBeNull()
+  expect(made.dueAt).not.toBeNull()
 })

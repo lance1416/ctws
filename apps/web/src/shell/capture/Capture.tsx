@@ -1,9 +1,9 @@
-import type { ProjectId, Repeat, TaskId } from '@ctws/contracts'
+import type { ProjectId, TaskId } from '@ctws/contracts'
 import { usePhone } from '../../platform/ui/phone'
 import { CaptureSheet } from './CaptureSheet'
 import { radioKeys } from '../../platform/ui/choiceKeys'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
@@ -11,14 +11,11 @@ import { BUTTON, KEY, KEY_ON_INK, LINK } from '../../platform/ui/buttonStyles'
 import { useFormSave, useOpenedForm } from '../../platform/forms/useKeptForm'
 import { useOnline } from '../../platform/http/online'
 import {
-  AlertIcon,
   ExpandIcon,
-  FlagIcon,
   InboxIcon,
   KIND_ICON,
   LinkIcon,
   NewIcon,
-  PLACE_ICON,
   RepeatIcon,
 } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
@@ -32,10 +29,11 @@ import { useProjects } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import { useRegistry } from '../registry'
 import { useAccountToday, useTimeZone } from '../auth/useMe'
-import { dayEndIso, fromDayTimeInput, shortDay, weekdayOf } from '../../platform/time/dates'
+import { dayEndIso, fromDayTimeInput } from '../../platform/time/dates'
 import { CaptureLine } from './CaptureLine'
 import { datesOf, ofKind, readLine, titleOf, type Part } from './readLine'
-import { DayField } from '../dates'
+import type { DayAndTime } from '../dates'
+import { DayChips } from './DayChips'
 import { ReadingImports } from './ReadingImports'
 
 type Kind = 'task' | 'reading'
@@ -47,12 +45,15 @@ type Held = {
   projectId: ProjectId | null
   /** A task in the project to put it under, picked on a phone's Lands in. */
   parent: { id: TaskId; title: string } | null
+  /** The day planned and the deadline, picked by hand. */
   date: string | null
+  due: DayAndTime | null
   /** Parts of the line clicked back into words, until the box is emptied. */
   kept: string[]
   /** A place or a day picked by hand wins over one read from the line. */
   handPlace: boolean
   handDay: boolean
+  handDue: boolean
   /** The line that was here when a project's own Add asked for an empty box: back after it. */
   before: Omit<Held, 'before'> | null
 }
@@ -62,9 +63,11 @@ const EMPTY: Held = {
   projectId: null,
   parent: null,
   date: null,
+  due: null,
   kept: [],
   handPlace: false,
   handDay: false,
+  handDue: false,
   before: null,
 }
 
@@ -121,11 +124,8 @@ export function Capture() {
   const form = useOpenedForm<Held>('capture', EMPTY)
   const [held, setHeld] = useState(form.values)
   const set = (part: Partial<Held>) => setHeld((was) => ({ ...was, ...part }))
-  const { text, switched, projectId, parent, date, kept, handPlace, handDay } = held
+  const { text, switched, projectId, parent, date, kept, handPlace, handDay, handDue } = held
   const phone = usePhone()
-  const [picking, setPicking] = useState(false)
-  // A day the field could not read, said in the box's status line so the row does not grow.
-  const [refusal, setRefusal] = useState<string | null>(null)
   const online = useOnline()
   // Where the last line landed, and the page it was said on: another page has moved on.
   const [said, setLanded] = useState<{ name: string; to: string; on: string } | null>(null)
@@ -174,12 +174,19 @@ export function Capture() {
       projects: projects.data?.filter((p) => !p.isInbox) ?? [],
       datesToo: sayRepeat !== undefined,
       kept: new Set(kept),
-    }).filter((p) => !(p.kind === 'project' && handPlace) && !(p.kind === 'plan' && handDay))
+    }).filter(
+      (p) =>
+        !(p.kind === 'project' && handPlace) &&
+        !(p.kind === 'plan' && handDay) &&
+        !(p.kind === 'due' && handDue),
+    )
   const parts = lastRead.current
   const dates = datesOf(parts, today)
   const readPlace = ofKind(parts, 'project')
   const place = readPlace?.projectId ?? projectId
-  const day = handDay ? date : dates.plan
+  const due = handDue ? held.due : dates.due
+  // A repeat's first day stands in for a plan only while there is no deadline either.
+  const day = handDay ? date : due && !ofKind(parts, 'plan') ? null : dates.plan
   const title = titleOf(line, parts)
   const trouble = fallback?.missing ?? fallback?.unavailable ?? null
 
@@ -219,12 +226,12 @@ export function Capture() {
     seen: open,
     back: { open: () => ask({ back: true }) },
     write: async ({ make }) => {
-      const due = dates.due
       await target!.submit(
         title,
         {
           projectId: place,
-          date: day,
+          // Reading has no line of dates: one picked while it was a task stays behind.
+          date: kind === 'task' ? day : null,
           // A task picked to go under is in the project picked by hand, not one read.
           parentId: readPlace ? null : (parent?.id ?? null),
           dueAt: due
@@ -326,11 +333,32 @@ export function Capture() {
   const pickPlace = (to: ProjectId | null) => {
     set({ projectId: to, handPlace: true })
   }
-  const pickDay = (next: string | null) => {
-    set({ date: next, handDay: true })
-  }
-  const readOuts = (
-    <ReadOuts due={dates.due} repeat={dates.repeat} sayRepeat={sayRepeat} today={today} />
+  const days = kind === 'task' && (
+    <>
+      <DayChips
+        dates={{ planned: day ? { day, time: null } : null, due }}
+        onChange={(which, next) =>
+          set(
+            which === 'due'
+              ? { due: next, handDue: true }
+              : { date: next?.day ?? null, handDay: true },
+          )
+        }
+        today={today}
+        phone={phone}
+      />
+      {dates.repeat && sayRepeat && (
+        <span
+          data-read-out="repeat"
+          className={`inline-flex items-center gap-1.5 rounded-control bg-task-bg font-medium text-task-t ${
+            phone ? 'h-11 px-2.5 text-ui' : 'h-6.5 px-2 text-meta'
+          }`}
+        >
+          <RepeatIcon size={phone ? 14 : 12} aria-hidden="true" />
+          {sayRepeat(dates.repeat, today)}
+        </span>
+      )}
+    </>
   )
 
   const KindIcon = KIND_ICON[kind]
@@ -347,14 +375,8 @@ export function Capture() {
   const landing = place ? (projects.data?.find((p) => p.id === place) ?? null) : null
   const inbox = projects.data?.find((p) => p.isInbox)
 
-  const statusLines = (trouble || landed || add.error || refusal || !online) && (
+  const statusLines = (trouble || landed || add.error || !online) && (
     <div className="flex flex-col gap-1 border-t border-line px-3 py-2 text-meta">
-      {refusal && (
-        <p role="alert" className="flex items-start gap-1 text-stop-t">
-          <AlertIcon size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
-          {refusal}
-        </p>
-      )}
       {!online && (
         <p role="status" className="text-muted">
           You’re offline. This stays here until you can save.
@@ -397,16 +419,7 @@ export function Capture() {
     return open ? (
       <CaptureSheet
         line={line_}
-        readOuts={
-          <ReadOuts
-            due={dates.due}
-            repeat={dates.repeat}
-            sayRepeat={sayRepeat}
-            today={today}
-            size="phone"
-          />
-        }
-        noDate={dates.due ? 'No plan date' : 'No date'}
+        days={days}
         kind={kind}
         setKind={(k) => {
           set({ switched: k, ...(k === 'reading' ? { parent: null } : {}) })
@@ -419,9 +432,6 @@ export function Capture() {
         landingName={target?.name ?? (kind === 'task' ? 'Inbox' : 'To read')}
         inbox={inbox}
         projects={projects.data ?? []}
-        date={day}
-        setDate={pickDay}
-        today={today}
         canAdd={canAdd}
         onAdd={() => add.send()}
         onClose={() => setOpen(false)}
@@ -497,6 +507,7 @@ export function Capture() {
               <ReadingImports />
             </div>
           )}
+          {days && <div className="mx-3 mt-2.5 flex flex-wrap gap-2">{days}</div>}
           <div className="mt-2.5 flex items-start gap-2 border-t border-line px-3 py-2.5">
             <span className="text-meta leading-7.5 whitespace-nowrap text-muted">Lands in</span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-0.75">
@@ -555,43 +566,6 @@ export function Capture() {
                   </MenuContent>
                 </DropdownMenu.Portal>
               </DropdownMenu.Root>
-              {picking || (handDay && date) ? (
-                <DayField
-                  label="Day"
-                  value={date}
-                  onChange={(next) => {
-                    pickDay(next)
-                    if (next === null) setPicking(false)
-                  }}
-                  today={today}
-                  onRefusal={setRefusal}
-                  // Room for "Oct 29" and its two buttons; it gives way before the chip or Add do.
-                  className="w-28 min-w-24 shrink"
-                />
-              ) : day ? (
-                // Read from the line: opened, it is the day picked by hand from then on.
-                <button
-                  type="button"
-                  onClick={() => {
-                    pickDay(day)
-                    setPicking(true)
-                  }}
-                  className="inline-flex h-6 items-center gap-1.5 rounded-control bg-task-bg px-2 text-meta font-medium text-task-t"
-                >
-                  <PLACE_ICON.calendar size={12} aria-hidden="true" />
-                  Planned {shortDay(day, today)}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setPicking(true)}
-                  className="inline-flex h-6 items-center gap-1.5 rounded-control bg-hover px-2 text-meta font-medium text-muted"
-                >
-                  <PLACE_ICON.calendar size={12} aria-hidden="true" />
-                  {dates.due ? 'No plan date' : 'No date'}
-                </button>
-              )}
-              {readOuts}
             </div>
             <button
               type="button"
@@ -638,42 +612,5 @@ function Segment({
       <Icon size={14} aria-hidden="true" />
       {children}
     </button>
-  )
-}
-
-const PILL = 'inline-flex items-center gap-1.5 rounded-control font-medium'
-
-/** What was read beside the plan: the deadline, in the due flag's tint, and the repeat. */
-function ReadOuts({
-  due,
-  repeat,
-  sayRepeat,
-  today,
-  size = 'desk',
-}: {
-  due: { day: string; time: string | null } | null
-  repeat: Repeat | null
-  sayRepeat: ((repeat: Repeat, today: string) => string) | undefined
-  today: string
-  size?: 'desk' | 'phone'
-}): ReactNode {
-  const look = size === 'phone' ? `${PILL} h-11 px-2.5 text-ui` : `${PILL} h-6 px-2 text-meta`
-  const icon = size === 'phone' ? 14 : 12
-  return (
-    <>
-      {due && (
-        <span data-read-out="due" className={`${look} bg-warn-bg text-warn-t`}>
-          <FlagIcon size={icon} aria-hidden="true" />
-          Due {weekdayOf(due.day, true)} {shortDay(due.day, today)}
-          {due.time && `, ${due.time}`}
-        </span>
-      )}
-      {repeat && sayRepeat && (
-        <span data-read-out="repeat" className={`${look} bg-task-bg text-task-t`}>
-          <RepeatIcon size={icon} aria-hidden="true" />
-          {sayRepeat(repeat, today)}
-        </span>
-      )}
-    </>
   )
 }

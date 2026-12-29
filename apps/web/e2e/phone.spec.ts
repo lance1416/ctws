@@ -90,11 +90,11 @@ test('Lands in is Move to…, Inbox first, and a project’s parents a step in',
   await picker.getByRole('option', { name: /Amazon/ }).click()
   await expect(sheet.getByRole('button', { name: 'Lands in Job hunt, under Amazon' })).toBeVisible()
 
-  await sheet.getByRole('button', { name: 'No date' }).click()
-  const day = page.getByRole('dialog', { name: 'Day' })
+  await sheet.getByRole('button', { name: 'Planned', exact: true }).click()
+  const day = page.getByRole('dialog', { name: 'Planned' })
   const today = dayInZone(await accountZone(page))
   await day.getByRole('button', { name: today, exact: true }).click()
-  await expect(sheet.getByRole('button', { name: 'On Today' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: /^Planned ./ })).toBeVisible()
 
   await sheet.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(sheet.getByRole('status').filter({ hasText: 'Added to' })).toBeVisible()
