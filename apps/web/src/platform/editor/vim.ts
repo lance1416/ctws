@@ -368,13 +368,13 @@ export function wholeLetters(cm: InstanceType<VimModule['CodeMirror']>): void {
 export function scrollsPage(cm: InstanceType<VimModule['CodeMirror']>, view: EditorView): void {
   const own = { info: cm.getScrollInfo.bind(cm), by: cm.findPosV.bind(cm) }
   const tall = () => {
-    const { top, bottom } = sightOf(view)
+    const { top, bottom } = sightOf(view.dom)
     return Math.max(0, bottom - top)
   }
   cm.getScrollInfo = () => ({
     ...own.info(),
     // Where the window's top is in the text, as the package counts places in it.
-    top: sightOf(view).top - view.contentDOM.getBoundingClientRect().top,
+    top: sightOf(view.dom).top - view.contentDOM.getBoundingClientRect().top,
     clientHeight: tall(),
   })
   cm.scrollTo = (_x, y) => {

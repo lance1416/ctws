@@ -1,4 +1,5 @@
 import type { Direction } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import { clockTime } from '@ctws/core/clock'
 import { useQuery } from '@tanstack/react-query'
 import { useTimeZone } from '../../../shell/auth'
@@ -19,7 +20,7 @@ function DayMessages({ day, direction }: { day: string; direction: Direction }) 
             key={m.id}
             to={`/${COMMUNICATION_ID}/threads/${m.threadId}`}
             lead={m.otherParty.party && <PartyMark party={m.otherParty.party} />}
-            title={m.subject ?? m.threadTitle ?? 'No subject'}
+            title={messageName(m)}
             under={
               <>
                 <span title={partyName(m.otherParty.party)} className="truncate">

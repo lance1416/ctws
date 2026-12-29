@@ -59,9 +59,9 @@ export function MeetingMore({
     },
   })
   const date = weekdayDay(day, today)
-  // Ending here is for what has not been held: every meeting held stays. With none before it,
+  // Ending here is for what has not begun: every meeting held stays. With none before it,
   // ending here would be deleting the series.
-  const canEndHere = new Date(m.endsAt) > now && (earlier.data?.length ?? 0) > 0
+  const canEndHere = new Date(m.startsAt) > now && (earlier.data?.length ?? 0) > 0
   const QUESTIONS = {
     one: { confirm: 'Cancel this one', message: () => cancelOneQuestion(m.title, date) },
     following: {

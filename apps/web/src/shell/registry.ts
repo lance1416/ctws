@@ -130,7 +130,6 @@ type CalendarProvider = {
     isPending?: boolean
     retry: () => void
   }
-  opens?: CalendarContribution['opens']
   prefetch?: CalendarContribution['prefetch']
 }
 
@@ -158,7 +157,6 @@ function calendarProvider(moduleId: string, c: CalendarContribution): CalendarPr
   return {
     moduleId,
     label: c.label,
-    ...(c.opens ? { opens: c.opens } : {}),
     ...(c.prefetch ? { prefetch: c.prefetch } : {}),
     useEntries: function useShownEntries(range) {
       const accountZone = useTimeZone()

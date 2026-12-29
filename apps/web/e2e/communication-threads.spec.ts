@@ -1023,3 +1023,134 @@ test('a message that cannot be saved offline says so in the app’s words', asyn
   await f.getByRole('button', { name: /^Log message/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Kept' })).toBeVisible()
 })
+
+for (const width of [1440, 390])
+  test(`at ${width}, the inspector and the thread say who a message is from, to and copied to`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const person = (givenName: string, familyName: string) =>
+      apiPost(page, '/people', { givenName, familyName }) as Promise<{ id: string }>
+    const chloe = await person('Chloe', 'Byrne')
+    const femi = await person('Femi', 'Doyle')
+    const kim = await person('Kim', 'Reed')
+    const as = (p: { id: string }, role?: string) => ({ type: 'person', id: p.id, role })
+    const email = { channel: 'email', occurredAt: '2026-10-05T10:00:00Z' }
+    const got = await log(page, {
+      ...email,
+      direction: 'received',
+      subject: 'Onsite schedule',
+      parties: [as(chloe, 'from'), as(femi, 'cc'), as(kim, 'to')],
+    })
+    const sent = await log(page, {
+      ...email,
+      direction: 'sent',
+      subject: 'A reference',
+      parties: [as(femi, 'cc'), as(chloe, 'to'), as(kim, 'bcc')],
+    })
+    const call = await log(page, {
+      direction: 'sent',
+      channel: 'call',
+      subject: 'Onsite call',
+      occurredAt: '2026-10-05T10:00:00Z',
+      parties: [as(chloe), as(femi)],
+    })
+    /** Each word beside a name, with the names it is beside. */
+    const said = (within: Locator) =>
+      within.locator('dl > div').evaluateAll((rows) =>
+        rows.flatMap((row) => {
+          const word = row.querySelector('dt')?.textContent ?? ''
+          const names = row.querySelector('dd')?.textContent ?? ''
+          return ['From', 'To', 'Cc', 'Bcc', 'With'].includes(word)
+            ? [
+                `${word}: ${['Chloe Byrne', 'Femi Doyle', 'Kim Reed']
+                  .filter((name) => names.includes(name))
+                  .join(', ')}`,
+              ]
+            : []
+        }),
+      )
+    const inspector = page.getByRole('complementary', { name: 'Inspector' })
+    for (const [m, beside, onThread] of [
+      [
+        got,
+        ['From: Chloe Byrne', 'To: Kim Reed', 'Cc: Femi Doyle'],
+        ['To: Kim Reed', 'Cc: Femi Doyle'],
+      ],
+      [
+        sent,
+        ['To: Chloe Byrne', 'Cc: Femi Doyle', 'Bcc: Kim Reed'],
+        ['To: Chloe Byrne', 'Cc: Femi Doyle', 'Bcc: Kim Reed'],
+      ],
+      [call, ['With: Chloe Byrne, Femi Doyle'], ['With: Chloe Byrne, Femi Doyle']],
+    ] as const) {
+      await page.goto(`/people?inspect=communication:${m.id}`)
+      await expect.poll(() => said(inspector)).toEqual(beside)
+      await page.goto(`/communication/${m.id}`)
+      await expect.poll(() => said(page.locator(`#message-${m.id}`))).toEqual(onThread)
+    }
+  })
+
+test('who to chase or answer is who it was to or from, not who was copied', async ({ page }) => {
+  await registerFreshUser(page)
+  const femi = await apiPost(page, '/people', { givenName: 'Femi', familyName: 'Doyle' })
+  const said = {
+    channel: 'email',
+    occurredAt: '2026-10-05T10:00:00Z',
+    followUpOn: '2026-10-08',
+  }
+  const copied = { type: 'person', id: femi.id, role: 'cc' }
+  await log(page, {
+    ...said,
+    direction: 'sent',
+    subject: 'A reference',
+    turn: 'them',
+    parties: [copied, { type: 'address', address: 'hr@monzo.example', role: 'to' }],
+  })
+  await log(page, {
+    ...said,
+    direction: 'received',
+    subject: 'Onsite schedule',
+    turn: 'me',
+    parties: [copied, { type: 'address', address: 'recruiting@monzo.example', role: 'from' }],
+  })
+  await page.goto('/')
+  const waits = page.locator('[data-awaiting]').filter({ hasText: 'A reference' })
+  await expect(waits).toContainText('hr@monzo.example')
+  await page.goto('/today')
+  const due = page.locator('[data-follow-up]')
+  await expect(due.filter({ hasText: 'A reference' })).toContainText('hr@monzo.example')
+  await expect(due.filter({ hasText: 'Onsite schedule' })).toContainText('recruiting@monzo.example')
+  await expect(due.filter({ hasText: 'Femi' })).toHaveCount(0)
+})
+
+test('on a phone, a message come to by its own address leaves the way back in sight', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  const lena = await apiPost(page, '/people', { givenName: 'Lena', familyName: 'Fischer' })
+  const call = (body: string, more: Record<string, unknown> = {}) =>
+    log(page, {
+      direction: 'sent',
+      channel: 'call',
+      subject: 'Call with Lena',
+      body,
+      parties: [{ type: 'person', id: lena.id }],
+      ...more,
+    })
+  const back = page.getByRole('main').getByRole('link', { name: 'Communication' })
+  const short = await call('They confirmed Friday.')
+  const long = await call('A long talk.\n\n'.repeat(60))
+  for (const m of [short, long]) {
+    await page.goto(`/communication/${m.id}`)
+    await expect(page.locator(`#message-${m.id}`)).toBeInViewport()
+    await expect(back).toBeInViewport({ ratio: 1 })
+  }
+
+  // One further down than the screen is still gone to.
+  const later = await call('And one more thing.', { threadId: long.threadId })
+  await page.goto(`/communication/${later.id}`)
+  await expect(page.getByText('And one more thing.')).toBeInViewport()
+})
