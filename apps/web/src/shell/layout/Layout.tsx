@@ -166,6 +166,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const openNew = (creator: Creator, how: NewHow = { opens: false }) => {
     rememberKind(creator.kind)
     if (creator.Dialog) setCreating({ creator, ...how })
+    else if (creator.open?.(how.about ?? subject)) return
     else if (creator.to) navigate(typeof creator.to === 'string' ? creator.to : creator.to(subject))
   }
 

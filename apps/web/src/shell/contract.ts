@@ -533,6 +533,11 @@ export type Creator = {
     /** The day it is for, made from a day on the calendar: a task planned, a meeting held. */
     day: string | null
   }>
+  /**
+   * Opens a place to make one without leaving the page, given the page it is made from; false
+   * when it has none for that page, and `to` is followed.
+   */
+  open?: (about: { type: ObjectType; id: string; title: string } | null) => boolean
   /** Where to go instead, when the kind is made on its own page; given the page it is made from. */
   to?: string | ((about: { type: ObjectType; id: string; title: string } | null) => string)
 }

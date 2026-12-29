@@ -34,6 +34,8 @@ export function AddReading({
   return (
     <div>
       <input
+        // Drawn only when asked for from a person's page: the caret goes there.
+        autoFocus={recommendedBy !== null}
         {...line.field({ onSubmit: add.mutate, busy: add.isPending })}
         placeholder="Paste a link, or type a book title"
         aria-label="Add to the reading list"
