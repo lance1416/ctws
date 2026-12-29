@@ -1,6 +1,7 @@
 import type { Connection, ConnectionsResponse, ObjectType } from '@ctws/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
+import { useSingleKeysAct } from '../../platform/keyboard/singleKeys'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { AllHere } from '../../platform/ui/AllHere'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -34,6 +35,7 @@ const ALL = 'connections'
 export function Connections({ of }: { of: Subject }) {
   const all = useQuery(connectionsQuery({ type: of.type, id: of.id }))
   const connect = useConnect()
+  const keyActs = useSingleKeysAct()
   const today = useAccountToday()
   const timeZone = useTimeZone()
   const panel = useIsInPanel()
@@ -67,7 +69,7 @@ export function Connections({ of }: { of: Subject }) {
         >
           <LinkIcon size={16} aria-hidden="true" />
           Connect
-          <kbd className={`${KEY} max-lg:hidden`}>L</kbd>
+          {keyActs && <kbd className={`${KEY} max-lg:hidden`}>L</kbd>}
         </button>
       </div>
       {all.isPending && <SkeletonRows />}
