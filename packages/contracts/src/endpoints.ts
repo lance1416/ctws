@@ -88,6 +88,7 @@ import {
   createMeetingBody,
   meetingCalendarView,
   meetingEntriesResponse,
+  contactsBeforeResponse,
   meetingOccurrence,
   meetingParams,
   meetingSeries,
@@ -1072,6 +1073,16 @@ export const api = {
       response: meetingOccurrence,
       refusals: [404],
     }),
+    contactsBefore: endpoint({
+      method: 'GET',
+      path: '/meetings/:id/occurrences/:recurrenceId/contacts',
+      summary:
+        'The last message or meeting with each attendee before an occurrence; Bcc does not count.',
+      params: occurrenceParams,
+      ok: 200,
+      response: contactsBeforeResponse,
+      refusals: [404],
+    }),
     create: endpoint({
       method: 'POST',
       path: '/meetings',
@@ -1429,7 +1440,8 @@ export const api = {
     followUps: endpoint({
       method: 'GET',
       path: '/communication',
-      summary: 'Waiting messages whose follow-up day is today or past (view=followups).',
+      summary:
+        'What I follow up, answer or call back by a day, today when none is given (view=followups).',
       query: followUpsQuery,
       ok: 200,
       response: awaitingResponse,

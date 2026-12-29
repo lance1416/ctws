@@ -122,9 +122,13 @@ function OwnPresses({ className, children }: { className: string; children: Reac
 type Day = {
   task: TaskResponse
   today: string
-  /** Drawn as a button, on a phone. */
+  /** Drawn as a button. */
   framed?: boolean
 }
+
+/** Drawn as a button, on a phone beside others. */
+const FRAMED =
+  'flex min-h-8 max-w-full items-center rounded-control border border-line px-2.5 text-left text-ui text-ink hover:bg-hover max-lg:tap'
 
 const NONE = <span className="text-meta text-muted">Add a day</span>
 
@@ -136,9 +140,10 @@ function PlanMenu({ task, today, framed = false }: Day) {
       value={task.scheduledOn}
       today={today}
       inRow
-      framed={framed}
+      {...(framed && { chip: FRAMED })}
       onChange={(next) => actions.patch(task.id, { scheduledOn: next?.day ?? null })}
     >
+      {framed && <span className="sr-only">Planned, “{task.title}”: </span>}
       {task.scheduledOn ? <PlannedDay day={task.scheduledOn} today={today} /> : NONE}
     </DayMenu>
   )
@@ -159,10 +164,11 @@ function DueMenu({
       {...dueParts(task.dueAt, timeZone)}
       today={today}
       inRow
-      framed={framed}
+      {...(framed && { chip: FRAMED })}
       startOpen={startOpen}
       onChange={(next) => actions.patch(task.id, { dueAt: dueFrom(next, timeZone) })}
     >
+      {framed && <span className="sr-only">Due, “{task.title}”: </span>}
       {due ? <DueLabel due={due} /> : NONE}
     </DayMenu>
   )

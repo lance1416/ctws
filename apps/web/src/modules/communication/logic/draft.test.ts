@@ -1,6 +1,6 @@
 import { idFrom, personId } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { changedFields, changesRoles, type Draft } from './draft'
+import { changedFields, changesRoles, toFields, type Draft } from './draft'
 
 const lena = idFrom(personId, '0190a000-0000-7000-8000-000000000001')
 
@@ -16,13 +16,13 @@ const opened: Draft = {
   attachments: [],
   link: null,
   projectId: null,
-  awaiting: false,
+  turn: null,
   followUpOn: null,
   thread: null,
   notNow: null,
 }
 const at = (when: string) => `${when}:00.000Z`
-const waiting: Draft = { ...opened, direction: 'sent', awaiting: true, followUpOn: '2026-10-12' }
+const waiting: Draft = { ...opened, direction: 'sent', turn: 'them', followUpOn: '2026-10-12' }
 
 describe('what an edit sends', () => {
   it('is nothing when nothing changed', () => {
@@ -47,8 +47,23 @@ describe('what an edit sends', () => {
     expect(changedFields({ ...waiting, followUpOn: '2026-10-14' }, waiting, at)).toEqual({
       followUpOn: '2026-10-14',
     })
-    expect(changedFields({ ...waiting, awaiting: false }, waiting, at)).toEqual({
-      awaitingReply: false,
+    expect(changedFields({ ...waiting, turn: null }, waiting, at)).toEqual({ turn: null })
+  })
+
+  it('says an answer is mine to give, or that none is due', () => {
+    const mine: Draft = { ...opened, turn: 'me', followUpOn: '2026-10-09' }
+    expect(changedFields(mine, opened, at)).toEqual({ turn: 'me', followUpOn: '2026-10-09' })
+    expect(changedFields({ ...mine, turn: 'nobody' }, mine, at)).toEqual({ turn: 'nobody' })
+  })
+
+  it('drops a turn that its direction cannot have; a call can have either', () => {
+    expect(toFields({ ...waiting, direction: 'received' })).toMatchObject({
+      turn: null,
+      followUpOn: null,
+    })
+    expect(toFields({ ...waiting, direction: 'received', channel: 'call' })).toMatchObject({
+      turn: 'them',
+      followUpOn: '2026-10-12',
     })
   })
 })

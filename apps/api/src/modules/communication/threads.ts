@@ -29,7 +29,7 @@ import { scoped, within } from '../../platform/db/scope'
 import { z } from 'zod'
 import { rowsOf } from '../../platform/db/raw'
 import { daysBetween } from './days'
-import { isLast, waits } from './last'
+import { dueOn, isLast, type Said, waits } from './last'
 import type { Namer } from './names'
 import { isParty, type CommunicationRow, type StoredParty, type ThreadSummary } from './queries'
 import { communications, communicationThreads } from './tables'
@@ -201,7 +201,7 @@ export async function listThreadIds(
 
   if (sort === 'followup') {
     const isWaiting = waits('communications')
-    const due = sql`case when ${isWaiting} then ${communications.followUpOn} end`
+    const due = sql`case when ${isWaiting} then ${dueOn('communications')} end`
     const since = sql`case when ${isWaiting} then ${communications.occurredAt} end`
     const ordered = q
       .select(picked)
@@ -290,7 +290,7 @@ export async function threadTitles(
 
 /** How a waiting message stands against today, on the account's calendar. */
 export function waitingOn(
-  message: { occurredAt: Date; followUpOn: string | null },
+  message: { occurredAt: Date; said: Said },
   now: Date,
   timezone: string,
 ): { waitingDays: number; daysToFollowUp: number | null } {
@@ -298,9 +298,17 @@ export function waitingOn(
   return {
     // Never negative: a message may be dated ahead.
     waitingDays: Math.max(daysBetween(dayIn(message.occurredAt, timezone), today), 0),
-    daysToFollowUp: message.followUpOn === null ? null : daysBetween(today, message.followUpOn),
+    daysToFollowUp: message.said.on === null ? null : daysBetween(today, message.said.on),
   }
 }
+
+/** Whether the last message of a thread makes it my turn: said so, or by how lately it came in. */
+export const isMyTurn = (
+  last: { direction: Direction; said: Said },
+  waitingDays: number,
+): boolean =>
+  last.said.turn === 'me' ||
+  (last.said.turn === null && last.direction === 'received' && waitingDays <= YOUR_TURN_DAYS)
 
 /** Where one party stood the last time they were on the thread. */
 function standingIn(roles: ThreadSummary['roles']): ThreadRow['partyRole'] {
@@ -324,6 +332,8 @@ export function threadRow(
   say: { name: Namer; now: Date; timezone: string },
 ): ThreadRow {
   const other = otherPartyOf(last.direction, say.name(last.parties))
+  const { turn, on } = last.said
+  const days = waitingOn(last, say.now, say.timezone)
   return {
     id: last.threadId,
     title: customTitle ?? thread.firstSubject,
@@ -337,16 +347,11 @@ export function threadRow(
     projectName: last.projectName,
     otherParty: other,
     messageCount: thread.count,
-    awaiting: last.waits
-      ? {
-          messageId: last.id,
-          followUpOn: last.followUpOn,
-          ...waitingOn(last, say.now, say.timezone),
-        }
-      : null,
-    yourTurn:
-      last.direction === 'received' &&
-      waitingOn(last, say.now, say.timezone).waitingDays <= YOUR_TURN_DAYS,
+    awaiting:
+      turn === 'them' || turn === 'me'
+        ? { turn, messageId: last.id, followUpOn: on, ...days }
+        : null,
+    yourTurn: isMyTurn(last, days.waitingDays),
     partyRole: standingIn(thread.roles),
   }
 }

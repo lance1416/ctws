@@ -94,8 +94,11 @@ export const communicationModule: WorkspaceModule = {
   calendar: {
     label: 'Follow-ups',
     useEntries: useFollowUpEntries,
-    prefetch: (qc) => void qc.prefetchQuery(awaitingQuery()),
-    show: (e) => ({ to: `/${COMMUNICATION_ID}/${e.id}`, label: 'follow up' }),
+    prefetch: (qc, range) => void qc.prefetchQuery(followUpsQuery(range.to)),
+    show: (e) => ({
+      to: `/${COMMUNICATION_ID}/${e.id}`,
+      label: (e.step ?? 'Follow up').toLocaleLowerCase(),
+    }),
   },
   // A project's page lists who is waiting for a reply in it.
   project: {

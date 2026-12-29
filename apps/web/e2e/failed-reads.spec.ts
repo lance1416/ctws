@@ -250,6 +250,200 @@ const breaks = (page: Page, path: string | RegExp) =>
     r.request().method() === 'GET' ? r.fulfill({ status: 500, body: '' }) : r.continue(),
   )
 
+const SYNC = { title: 'Weekly sync', startsLocal: '2026-09-11T10:30', durationMinutes: 30 }
+
+for (const [where, viewport] of [
+  ['a desk', { width: 1440, height: 900 }],
+  ['a phone', PHONE],
+] as const)
+  test(`a meeting’s page, its form and a project’s say what could not be read, on ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'Harbour')
+    const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
+      ...SYNC,
+      timeZone: await accountZone(page),
+    })
+    const main = page.getByRole('main')
+    const at = `at=${encodeURIComponent(SYNC.startsLocal)}`
+    const alert = main.getByRole('alert')
+    for (const [to, read, said, there] of [
+      [
+        `/meetings/${meetingId}?${at}`,
+        /\/meetings\/[^/?]+\/occurrences\//,
+        'Couldn’t load the meeting.',
+        main.getByRole('heading', { level: 1, name: 'Weekly sync' }),
+      ],
+      [
+        `/meetings/${meetingId}/edit?${at}`,
+        /\/meetings\/[^/?]+\/occurrences\//,
+        'Couldn’t load the meeting.',
+        main.getByRole('textbox', { name: 'Title', exact: true }),
+      ],
+      [
+        `/projects/${pid}`,
+        /\/api\/v1\/projects(\?|$)/,
+        'Couldn’t load the project.',
+        main.getByRole('heading', { level: 1, name: 'Harbour' }),
+      ],
+    ] as const) {
+      await breaks(page, read)
+      await page.goto(to)
+      await expect(alert.filter({ hasText: said })).toBeVisible({ timeout: 15_000 })
+      await page.unroute(read)
+      await main.getByRole('button', { name: 'Try again' }).first().click()
+      await expect(there).toBeVisible()
+      await expect(alert.filter({ hasText: said })).toHaveCount(0)
+    }
+  })
+
+test('a meeting whose series cannot be asked about is not said to be deleted', async ({ page }) => {
+  await registerFreshUser(page)
+  const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
+    ...SYNC,
+    timeZone: await accountZone(page),
+  })
+  const series = new RegExp(`/api/v1/meetings/${meetingId}(\\?|$)`)
+  await breaks(page, series)
+  await page.goto(`/meetings/${meetingId}?at=2026-09-12T10:30`)
+  const main = page.getByRole('main')
+  await expect(main.getByRole('alert')).toHaveText('Couldn’t load the meeting.', {
+    timeout: 15_000,
+  })
+  await expect(main.getByText(/was deleted/)).toHaveCount(0)
+  await page.unroute(series)
+  await main.getByRole('button', { name: 'Try again' }).click()
+  await expect(main.getByText('No meeting on this date')).toBeVisible()
+})
+
+/** What each kind's panel reads itself from, a list of the whole kind. */
+const FROM_LISTS = {
+  person: { path: '/people', body: { givenName: 'Ana' }, name: 'Ana' },
+  organisation: { path: '/organisations', body: { name: 'Monzo' }, name: 'Monzo' },
+  note: { path: '/notes', body: { title: 'Prep', body: 'Words' }, name: 'Prep' },
+  reading: { path: '/reading', body: { kind: 'book', title: 'Dune' }, name: 'Dune' },
+  project: { path: '/projects', body: { name: 'Harbour' }, name: 'Harbour' },
+}
+
+for (const [kind, { path, body, name }] of Object.entries(FROM_LISTS))
+  test(`a ${kind} in the inspector says that it could not be read`, async ({ page }) => {
+    await registerFreshUser(page)
+    const { id } = await apiPost<{ id: string }>(page, path, body)
+    const list = new RegExp(`/api/v1${path}(\\?|$)`)
+    await breaks(page, list)
+    await page.goto(`/today?inspect=${kind}:${id}`)
+    const inspector = page.getByRole('complementary', { name: 'Inspector' })
+    const what = kind === 'reading' ? 'item' : kind
+    await expect(inspector.getByRole('alert')).toHaveText(`Couldn’t load the ${what}.`, {
+      timeout: 15_000,
+    })
+    await page.unroute(list)
+    await inspector.getByRole('button', { name: 'Try again' }).click()
+    await expect(inspector.getByRole('heading', { name, exact: true })).toBeVisible()
+  })
+
+test('a project in the inspector does not say that nothing is open when its tasks fail', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Harbour')
+  await makeTask(page, pid, 'Pick a mover')
+  const tasks = /\/api\/v1\/tasks\?projectId=/
+  await breaks(page, tasks)
+  await page.goto(`/today?inspect=project:${pid}`)
+  const block = page
+    .getByRole('complementary', { name: 'Inspector' })
+    .getByRole('region', { name: 'Tasks' })
+  await expect(block.getByRole('alert')).toHaveText('Couldn’t load the tasks.', { timeout: 15_000 })
+  await expect(block.getByText('Nothing open')).toHaveCount(0)
+  await page.unroute(tasks)
+  await block.getByRole('button', { name: 'Try again' }).click()
+  await expect(block.getByText('Pick a mover')).toBeVisible()
+})
+
+test('a meeting opened over the calendar says that it could not be read', async ({ page }) => {
+  await registerFreshUser(page)
+  const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
+    ...SYNC,
+    timeZone: await accountZone(page),
+  })
+  const read = /\/meetings\/[^/?]+\/occurrences\//
+  await breaks(page, read)
+  await page.goto(`/calendar?meeting=${meetingId}&at=${encodeURIComponent(SYNC.startsLocal)}`)
+  const pane = page.getByRole('dialog', { name: 'Meetings' })
+  await expect(pane.getByRole('alert')).toHaveText('Couldn’t load the meeting.', {
+    timeout: 15_000,
+  })
+  await page.unroute(read)
+  await pane.getByRole('button', { name: 'Try again' }).click()
+  await expect(pane).toContainText('Weekly sync')
+})
+
+for (const [kind, name] of [
+  ['notes', 'Notes'],
+  ['organisations', 'Organisations'],
+  ['projects', 'Projects'],
+] as const)
+  test(`the ${kind} in the sidebar say that they could not be read`, async ({ page }) => {
+    await registerFreshUser(page)
+    await apiPost(
+      page,
+      `/${kind}`,
+      kind === 'notes' ? { title: 'Prep', body: '' } : { name: 'Ada' },
+    )
+    const read = new RegExp(`/api/v1/${kind}(\\?|$)`)
+    await breaks(page, read)
+    await page.goto(`/${kind}`)
+    const nav = page.getByRole('navigation', { name, exact: true })
+    const said = nav.getByText(`Couldn’t load the ${kind}.`, { exact: true })
+    await expect(said).toBeVisible({ timeout: 15_000 })
+    await page.unroute(read)
+    await nav.getByRole('button', { name: 'Try again' }).first().click()
+    await expect(said).toHaveCount(0)
+    await expect(nav.getByText(kind === 'notes' ? 'Prep' : 'Ada')).toBeVisible()
+  })
+
+test('a task says that what it waits on could not be read', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Harbour')
+  const id = await makeTask(page, pid, 'Pick a mover')
+  const read = /\/tasks\/[^/?]+\/dependencies/
+  await breaks(page, read)
+  await page.goto(`/projects/${pid}?task=${id}`)
+  const pane = page.getByRole('dialog', { name: 'Task details' })
+  const said = pane.getByText('Couldn’t load what this task waits on.')
+  await expect(said).toBeVisible({ timeout: 15_000 })
+  await page.unroute(read)
+  await pane.getByRole('button', { name: 'Try again' }).click()
+  await expect(said).toHaveCount(0)
+})
+
+test('a report of the move that could not be read is not said to be missing', async ({ page }) => {
+  await registerFreshUser(page)
+  const read = /\/api\/v1\/migration$/
+  await breaks(page, read)
+  await page.goto('/migration')
+  await expect(page.getByText('Couldn’t load the report.')).toBeVisible({ timeout: 15_000 })
+  await page.unroute(read)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByText('There is no report of a move to show.')).toBeVisible()
+})
+
+test('a person’s page says that their threads could not be read', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/people', { givenName: 'Ana' })
+  const threads = /\/communication\/[^?]*\?.*person/i
+  await breaks(page, threads)
+  await page.goto(`/people/${id}`)
+  const main = page.getByRole('main')
+  await expect(main.getByText('Couldn’t load the threads.')).toBeVisible({ timeout: 15_000 })
+  await page.unroute(threads)
+  await main.getByRole('button', { name: 'Try again' }).first().click()
+  await expect(main.getByText('Couldn’t load the threads.')).toHaveCount(0)
+})
+
 test('a note’s page says its note could not be read, and reads it again', async ({ page }) => {
   await registerFreshUser(page)
   const { id } = await apiPost(page, '/notes', { title: 'Prep', body: 'Words' })

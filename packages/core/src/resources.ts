@@ -1,3 +1,5 @@
+import type { ObjectType } from '@ctws/contracts'
+
 /**
  * What a resource's address says about itself, read from the address alone: no request
  * is made. A recognised site gets its own icon and a short label; a GitHub pull request or issue
@@ -67,4 +69,36 @@ export function resourceLook(url: string): ResourceLook {
     return { service: 'figma', label: 'Figma file', source: 'Figma' }
   }
   return { service: 'web', label: host, source: host }
+}
+
+/** The path of each kind's own page: `/people/<id>`. */
+const PAGES = {
+  projects: 'project',
+  tasks: 'task',
+  people: 'person',
+  organisations: 'organisation',
+  meetings: 'meeting',
+  communication: 'communication',
+  reading: 'reading',
+  notes: 'note',
+} as const satisfies Record<string, ObjectType>
+
+const ID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+const PAGE = new RegExp(`^https?://[^/?#]+/(${Object.keys(PAGES).join('|')})/(${ID})/?$`, 'i')
+/** A task has no page of its own: it opens beside any other. */
+const BESIDE = new RegExp(`^https?://[^/?#]+(?:/[^?#]*)?\\?task=(${ID})$`, 'i')
+
+/**
+ * The thing whose page an address is, by the address alone: the host is not known here, so whoever
+ * asks looks whether there is such a thing. One that says more (a date of a meeting) is none.
+ */
+export function thingAddress(url: string): { type: ObjectType; id: string } | null {
+  const beside = BESIDE.exec(url)
+  if (beside) return { type: 'task', id: beside[1]!.toLowerCase() }
+  const page = PAGE.exec(url)
+  if (!page) return null
+  return {
+    type: PAGES[page[1]!.toLowerCase() as keyof typeof PAGES],
+    id: page[2]!.toLowerCase(),
+  }
 }

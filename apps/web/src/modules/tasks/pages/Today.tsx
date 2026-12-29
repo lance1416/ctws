@@ -19,6 +19,7 @@ import { TaskDetail } from '../components/TaskDetail'
 import { useTaskParam } from '../components/tree/useTreeParams'
 import { carriedFrom } from '../logic/todayMarks'
 import { isFinished } from '../logic/status'
+import { openHref } from '../logic/crumb'
 import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLine'
 import { Timeline } from './today/Timeline'
@@ -27,7 +28,7 @@ import { minutesInto, minutesOf, type TimedItem } from './today/dayLine'
 import { keyOf, NothingIn, Telling, useEmpties } from './today/emptyBlocks'
 import { useOthersToday, useTodayRows } from './today/useTodayRows'
 import { ALL_ROW, TODAY_LISTS } from '../components/TodayLists'
-import { AllInInspector } from '../../../shell/inspector'
+import { AllInInspector, OpensBeside } from '../../../shell/inspector'
 import { RowAction } from '../components/RowAction'
 import { usePhone } from '../../../platform/ui/phone'
 import { WrapUpButton, WrapUpLine } from './wrapUp/WrapUpEntry'
@@ -316,7 +317,16 @@ function PlannedBlock({
               {/* Its status, as every task row starts. */}
               <StatusMark status={t.status} size={16} />
               <TitleOver
-                title={<span className="max-w-full truncate text-ui text-ink">{t.title}</span>}
+                title={
+                  // In the inspector: the page's own pane is for the tasks on Today's lists.
+                  <OpensBeside
+                    thing={{ type: 'task', id: t.id }}
+                    to={openHref(t.projectId, t.id)}
+                    className="max-w-full truncate text-ui text-ink hover:underline max-lg:tap"
+                  >
+                    {t.title}
+                  </OpensBeside>
+                }
                 under={<TaskPath task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }} />}
               />
               <span className="max-lg:hidden" />

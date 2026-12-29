@@ -42,8 +42,34 @@ export type MeAs = (typeof ME_AS)[number]
 
 export const MAX_PARTIES = 20
 
+/**
+ * Whose turn the last message of a thread makes it, as said by hand: theirs (I wait for them), mine
+ * (I answer or call back), or nobody's. Not said, a message received is mine for a while.
+ */
+export const TURNS = ['them', 'me', 'nobody'] as const
+export type Turn = (typeof TURNS)[number]
+const turn = z.enum(TURNS)
+/** The turns that have a day. */
+const owed = z.enum(['them', 'me'])
+
 /** How many days after sending a follow-up falls when none is given. */
 export const FOLLOW_UP_DAYS = 5
+/** And how many after a message received its answer is due, or after a call the one back. */
+export const ANSWER_DAYS = 2
+export const CALL_BACK_DAYS = 7
+
+/** Whether they spoke: a call or a meeting goes both ways, whoever began it. */
+export const spoken = (channel: Channel): boolean => channel === 'call' || channel === 'in_person'
+
+/** Whether a message can say this turn: they answer what I sent, I answer what I received. */
+export const turnFits = (
+  said: Turn | null,
+  message: { direction: Direction; channel: Channel },
+): boolean =>
+  said === null ||
+  said === 'nobody' ||
+  spoken(message.channel) ||
+  (said === 'them') === (message.direction === 'sent')
 
 /** Sent this long ago with no reply and no follow-up set: "No reply, N days". */
 export const NO_REPLY_AFTER_DAYS = 7
@@ -204,8 +230,10 @@ const communicationFields = {
   body: documentText.nullable(),
   projectId: projectId.nullable(),
   attachments: z.array(attachment).max(20),
-  /** Only a sent one waits. */
+  turn: turn.nullable(),
+  /** `turn: 'them'`, from a page that knows no other. */
   awaitingReply: z.boolean(),
+  /** The day of the turn: to follow up, to answer by or to call back. */
   followUpOn: calendarDate.nullable(),
 }
 
@@ -223,6 +251,10 @@ export const createCommunicationBody = z
   .refine((b) => b.direction === 'sent' || !b.awaitingReply, {
     message: 'only a sent message waits for a reply',
     path: ['awaitingReply'],
+  })
+  .refine((b) => turnFits(b.turn ?? null, b), {
+    message: 'it cannot be that one’s turn after this message',
+    path: ['turn'],
   })
   .superRefine((b, ctx) => {
     const problem = partyProblem(b)
@@ -297,7 +329,9 @@ export const communicationResponse = z.object({
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
   attachments: z.array(z.string()),
-  /** True only while this is the message its thread waits on; `followUpOn` is null otherwise. */
+  /** What was said, only while this is the last of its thread; `followUpOn` too. */
+  turn: turn.nullable(),
+  /** `turn` is 'them'. */
   awaitingReply: z.boolean(),
   followUpOn: calendarDate.nullable(),
   /** For a sent one, when something first came back in its thread. */
@@ -316,6 +350,7 @@ const waiting = {
 
 /** The last message of a thread that waits, with how it stands against today. */
 const awaitingRow = communicationResponse.extend({
+  turn: owed,
   ...waiting,
   threadTitle: z.string().nullable(),
   messageCount: z.number().int().positive(),
@@ -339,8 +374,8 @@ export const dayMessagesResponse = z.object({
 })
 export type DayMessagesResponse = z.infer<typeof dayMessagesResponse>
 
-/** "Follow up": those whose follow-up day is today or past, for Today and the Workbench. */
-export const followUpsQuery = viewQuery('followups')
+/** Both turns that have a day, by `to`: today when left out, for Today; later for a calendar. */
+export const followUpsQuery = viewQuery('followups', { to: askedDay.optional() })
 
 /** One thread as a row: what its last message says, and how it stands. */
 const threadRow = z.object({
@@ -360,11 +395,18 @@ const threadRow = z.object({
   projectName: z.string().nullable(),
   otherParty,
   messageCount: z.number().int().positive(),
-  /** Set while the last message is a sent one that waits. */
+  /** Set while the last message says whose turn it is, theirs or mine. */
   awaiting: z
-    .object({ messageId: communicationId, followUpOn: calendarDate.nullable(), ...waiting })
+    .object({
+      turn: owed,
+      messageId: communicationId,
+      followUpOn: calendarDate.nullable(),
+      ...waiting,
+    })
     .nullable(),
-  /** The last message came in, nothing has gone back, and it is at most `YOUR_TURN_DAYS` old. */
+  /**
+   * My turn: said so, or nothing was said and the last message came in at most `YOUR_TURN_DAYS` ago.
+   */
   yourTurn: z.boolean(),
   /**
    * With a `with` filter, where that party stood the last time they were on the thread, and
@@ -579,6 +621,7 @@ export type LastContact = z.infer<typeof lastContact>
  * not in touch.
  */
 export const lastContactsResponse = z.object({ contacts: z.array(lastContact) })
+export type LastContactsResponse = z.infer<typeof lastContactsResponse>
 
 /** "In touch": an exchange within this many days. */
 export const IN_TOUCH_DAYS = 30

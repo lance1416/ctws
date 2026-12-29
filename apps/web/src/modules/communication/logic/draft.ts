@@ -1,10 +1,12 @@
-import type {
-  Channel,
-  CommunicationThreadId,
-  Direction,
-  MeAs,
-  ProjectId,
-  UpdateCommunicationBody,
+import {
+  turnFits,
+  type Channel,
+  type CommunicationThreadId,
+  type Direction,
+  type MeAs,
+  type ProjectId,
+  type Turn,
+  type UpdateCommunicationBody,
 } from '@ctws/contracts'
 import { toBody, type FormParty, type PartyRow } from './parties'
 
@@ -24,13 +26,19 @@ export type Draft = {
   /** The words in the box of a link being added; null while it is closed. */
   link: string | null
   projectId: ProjectId | null
-  awaiting: boolean
+  turn: Turn | null
   followUpOn: string | null
   /** Recorded into this thread, taken from the same-subject offer. */
   thread: { id: CommunicationThreadId; title: string } | null
   /** The offer was turned down for this subject. */
   notNow: string | null
 }
+
+/** Whose turn it makes it, as it is sent: what is held may not fit its direction any more. */
+export const sentTurn = (d: Pick<Draft, 'direction' | 'channel' | 'turn'>): Turn | null =>
+  turnFits(d.turn, d) ? d.turn : null
+
+const owed = (turn: Turn | null | undefined) => turn === 'them' || turn === 'me'
 
 const text = (v: string) => (v.trim() === '' ? null : v.trim())
 
@@ -40,7 +48,7 @@ export const sentMeAs = (d: Pick<Draft, 'direction' | 'channel' | 'meAs'>): MeAs
 
 /** A draft as the server takes it, but for when it happened. */
 export function toFields(d: Draft) {
-  const awaitingReply = d.direction === 'sent' && d.awaiting
+  const turn = sentTurn(d)
   return {
     direction: d.direction,
     channel: d.channel,
@@ -50,8 +58,8 @@ export function toFields(d: Draft) {
     body: text(d.body),
     attachments: d.attachments,
     projectId: d.projectId,
-    awaitingReply,
-    followUpOn: awaitingReply ? d.followUpOn : null,
+    turn,
+    followUpOn: owed(turn) ? d.followUpOn : null,
   }
 }
 
@@ -73,8 +81,8 @@ export function changedFields(
       ([key, value]) => !same(value, was[key as keyof typeof was]),
     ),
   )
-  // No longer waiting takes the day with it.
-  if (patch.awaitingReply === false) delete patch.followUpOn
+  // No longer anyone's turn takes the day with it.
+  if (patch.turn !== undefined && !owed(patch.turn)) delete patch.followUpOn
   const occurredAt = d.when === opened.when ? null : instantOf(d.when)
   return occurredAt ? { ...patch, occurredAt } : patch
 }

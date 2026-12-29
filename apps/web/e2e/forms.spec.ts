@@ -241,12 +241,12 @@ test('a person’s form keeps its rows over a reload, and shows what else was ch
   const { id } = await apiPost(page, '/people', { givenName: 'Ying', city: 'Paris' })
   await page.goto(`/people/${id}/edit?circle=none`)
   await page.getByRole('button', { name: 'Another way' }).click()
-  await box(page, 'Item 1').fill('ying@example.com')
+  await box(page, 'Email').fill('ying@example.com')
   await page.getByRole('button', { name: 'Another role' }).click()
   await page.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Harbour Ltd')
   await box(page, 'Notes').fill('Met in spring')
   await page.reload()
-  await expect(box(page, 'Item 1')).toHaveValue('ying@example.com')
+  await expect(box(page, 'Email')).toHaveValue('ying@example.com')
   await expect(page.getByRole('combobox', { name: 'Organisation of role 1' })).toHaveValue(
     'Harbour Ltd',
   )
@@ -262,7 +262,7 @@ test('a person’s form keeps its rows over a reload, and shows what else was ch
   await expect(both).toContainText('Met in autumn')
   await expect(both).not.toContainText('Chen')
   await both.getByRole('button', { name: 'Use this for Ways to reach them' }).click()
-  await expect(box(page, 'Item 1')).toHaveValue('+33 1 42 68 53 00')
+  await expect(box(page, 'Phone number')).toHaveValue('01 42 68 53 00')
   await save.click()
   await expect(page).toHaveURL(new RegExp(`/people/${id}\\?circle=none$`))
   const saved = await (await page.request.get(`/api/v1/people/${id}`, { headers: WEB })).json()

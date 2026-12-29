@@ -4,4 +4,4 @@ export { resourceMatches } from './store'
 export { outsidePreviewer, previewPending, refetchFor, type Previewer } from './preview'
 
 // For modules: what a resource says on another module's rows, and copying one thing's to another.
-export { copyResources, moveResources, pullRequestsOf } from './store'
+export { copyResources, forgetAddresses, moveResources, pullRequestsOf } from './store'

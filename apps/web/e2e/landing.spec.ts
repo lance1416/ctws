@@ -87,6 +87,10 @@ test('with sign-ups closed, Create an account is greyed and says why, here and o
   await create.click({ force: true })
   await expect(page.getByTestId('current-user')).toHaveCount(0)
   expect(registered).toBe(false)
+  await page.goto('/signup')
+  await expect(page.getByText(/Sign-ups are closed on this server/)).toBeVisible()
+  await expect(page.getByLabel('Email')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
   // The way it points to instead is the guide to running a copy of one's own.
   await expect(page.getByRole('link', { name: 'run your own' })).toHaveAttribute(
     'href',
@@ -94,13 +98,12 @@ test('with sign-ups closed, Create an account is greyed and says why, here and o
   )
 })
 
-test('with sign-ups open, Create an account goes to the sign-in page to make one', async ({
-  page,
-}) => {
+test('with sign-ups open, Create an account goes to a page of its own', async ({ page }) => {
   await page.goto('/')
   const offer = page.getByRole('main').getByRole('link', { name: 'Create an account' }).first()
   await offer.click()
-  await expect(page).toHaveURL(/\/login$/)
+  await expect(page).toHaveURL(/\/signup$/)
+  await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
   await expect(page.getByText('Sign-ups are closed', { exact: false })).toHaveCount(0)
 })
 

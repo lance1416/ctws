@@ -29,6 +29,7 @@ import {
   BarExpandIcon,
   EditIcon,
   FollowUpIcon,
+  ReplyIcon,
   InStageIcon,
   KIND_ICON,
   NewIcon,
@@ -545,7 +546,7 @@ function CardFace({ card, counts, organisations, now, today, timeZone }: CardPro
     )
   const due = <DateChip task={task} today={today} timeZone={timeZone} />
   const hasDue = task.dueAt !== null && card.dueDay !== null
-  const awaited = followUp && <FollowUpChip on={followUp.on} today={today} />
+  const awaited = followUp && <FollowUpChip on={followUp.on} turn={followUp.turn} today={today} />
   const own = orgOf(task.id)
   const nameRow = (
     <span className="flex min-w-0 items-center gap-2">
@@ -597,19 +598,24 @@ function CardFace({ card, counts, organisations, now, today, timeZone }: CardPro
   )
 }
 
-/** The day a reply is awaited by: the communication tint, warn once it has passed. */
-function FollowUpChip({ on, today }: { on: string; today: string }) {
+/** The day a reply is awaited by, or is mine to give by: the communication tint, warn once it has passed. */
+function FollowUpChip({ on, turn, today }: { on: string; turn: 'them' | 'me'; today: string }) {
   const said = followUpWords(on, today)
+  const Icon = turn === 'me' ? ReplyIcon : FollowUpIcon
   return (
     <span
       data-stage-follow-up={said.late ? 'late' : 'soon'}
-      title={`Awaiting a reply, follow up ${shortDay(on, today)}`}
+      title={
+        turn === 'me'
+          ? `Your turn, by ${shortDay(on, today)}`
+          : `Awaiting a reply, follow up ${shortDay(on, today)}`
+      }
       className={`${CHIP} ${
         said.late ? 'bg-warn-bg text-warn-t' : 'bg-communication-bg text-communication-t'
       }`}
     >
-      <span className="sr-only">Follow up </span>
-      <FollowUpIcon size={12} aria-hidden="true" className="shrink-0" />
+      <span className="sr-only">{turn === 'me' ? 'Your turn, by ' : 'Follow up '}</span>
+      <Icon size={12} aria-hidden="true" className="shrink-0" />
       {said.text}
     </span>
   )

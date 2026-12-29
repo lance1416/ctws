@@ -22,17 +22,23 @@ import { boxed, field, label } from '../../../platform/ui/formStyles'
 import { DialogFooter } from '../../../platform/ui/DialogFooter'
 import { Modal } from '../../../platform/ui/Modal'
 import { FormNotices } from '../../../platform/forms/FormNotices'
+import { useWrongFields } from '../../../platform/forms/useWrongFields'
+import { WrongFields } from '../../../platform/forms/WrongFields'
 import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { useMeetingSpec } from './useMeetingSpec'
 import { useNow } from '../../../platform/time/useNow'
 import {
   AttendeesPicker,
   EndsPicker,
+  endsEarly,
   LengthPicker,
   RepeatPicker,
   ZonePicker,
 } from './MeetingControls'
-import { DayField } from '../../../shell/dates'
+import { DayField, TimeField } from '../../../shell/dates'
+
+const TITLE_ID = 'meeting-title'
+const START_ID = 'meeting-start'
 
 /**
  * A new meeting in one act: it needs a time, a zone and usually people, so unlike the rest of the
@@ -58,7 +64,8 @@ export function NewMeetingDialog({
   onMade: (made: MeetingOccurrence) => void
 }) {
   const accountZone = useTimeZone()
-  const today = ymd(useNow(), accountZone)
+  const now = useNow()
+  const today = ymd(now, accountZone)
   const titleField = useRef<HTMLInputElement>(null)
   const composing = useComposing()
 
@@ -66,10 +73,10 @@ export function NewMeetingDialog({
   // What was typed before Esc closed it, opened from the same place.
   const kept = useOpenedForm<MeetingFormValues>(
     `meeting:new:${projectId ?? ''}:${heldOn ?? ''}:${attendeeIds.join(',')}${name ? `:${name}` : ''}`,
-    { ...newMeeting(heldOn ?? today, accountZone, projectId), attendeeIds },
+    { ...newMeeting(heldOn, accountZone, now, projectId), attendeeIds },
     { spec, typed: name ? { title: name } : null },
   )
-  const { form, values, ready } = useMeetingForm(kept.values)
+  const { form, values } = useMeetingForm(kept.values)
   const dirty = { shouldDirty: true }
   const title = form.register('title')
   // The dialog's two boxes are the halves of one start.
@@ -111,7 +118,19 @@ export function NewMeetingDialog({
     saved: onMade,
   })
 
-  const submit = form.handleSubmit(() => saving.send())
+  const formBox = useRef<HTMLFormElement>(null)
+  const untitled = values.title.trim() === ''
+  const { asked, said, refuse } = useWrongFields(formBox, [
+    ...(untitled ? [{ label: 'Title', at: TITLE_ID }] : []),
+    ...(day && clock ? [] : [{ label: 'Starts', at: START_ID }]),
+    ...(values.rule && endsEarly(values.until, day)
+      ? [{ label: 'Ends', at: 'meeting-until' }]
+      : []),
+  ])
+  const problem = asked && untitled
+  const submit = async () => {
+    if (!saving.busy && !refuse()) await form.handleSubmit(() => saving.send())()
+  }
 
   return (
     <Modal
@@ -123,10 +142,15 @@ export function NewMeetingDialog({
       dismissLabel={null}
     >
       <form
-        onSubmit={(e) => void submit(e)}
+        ref={formBox}
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit()
+        }}
         {...composing.bind}
         className="flex flex-col gap-5 px-5 py-4"
       >
+        <WrongFields fields={said} not="created" />
         <div>
           {/* "No project" is a choice, not only the placeholder, so a picked project can be undone. */}
           <ProjectPicker
@@ -140,7 +164,10 @@ export function NewMeetingDialog({
               title.ref(el)
               titleField.current = el
             }}
+            id={TITLE_ID}
             aria-label="Title"
+            aria-invalid={problem || undefined}
+            aria-describedby={problem ? `${TITLE_ID}-why` : undefined}
             placeholder="What is this meeting?"
             onKeyDown={(e) => {
               // isComposing: Enter confirms an IME candidate, it must not submit half a word.
@@ -151,13 +178,18 @@ export function NewMeetingDialog({
             }}
             className={`${field} mt-1.5 text-subject`}
           />
+          {problem && (
+            <p id={`${TITLE_ID}-why`} role="alert" className="mt-1 text-meta text-stop-t">
+              Title is required
+            </p>
+          )}
         </div>
 
         {/* Each control has its own name: names are matched by substring, so a bare "Time" would
             also answer to "Time zone". */}
         <div>
           <span className={label}>Starts</span>
-          <div className="mt-1.5 flex flex-wrap gap-2">
+          <div id={START_ID} className="mt-1.5 flex flex-wrap gap-2">
             {/* The shared date picker, as every date in the app. */}
             <DayField
               label="Date"
@@ -167,11 +199,10 @@ export function NewMeetingDialog({
               onChange={(next) => next && setStart(next, clock)}
               className="min-w-[9rem] flex-1"
             />
-            <input
-              aria-label="Start time"
-              type="time"
+            <TimeField
+              label="Start time"
               value={clock}
-              onChange={(e) => setStart(day, e.target.value)}
+              onChange={(time) => setStart(day, time)}
               className={`${boxed} min-w-[7rem] flex-1`}
             />
           </div>
@@ -216,13 +247,12 @@ export function NewMeetingDialog({
               <label htmlFor="meeting-until" className={label}>
                 Ends
               </label>
-              <div className="mt-1.5 flex items-center gap-2">
+              <div className="mt-1.5">
                 <EndsPicker
                   id="meeting-until"
                   until={values.until}
-                  min={day}
+                  start={day}
                   onChange={(end) => form.setValue('until', end, dirty)}
-                  className={boxed}
                 />
               </div>
             </div>
@@ -256,7 +286,6 @@ export function NewMeetingDialog({
           title="New meeting"
           submit="Create"
           busy={saving.busy}
-          disabled={!ready}
           onCancel={() => {
             saving.forget()
             onClose()

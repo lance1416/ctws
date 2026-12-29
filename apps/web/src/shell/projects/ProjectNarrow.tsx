@@ -1,5 +1,6 @@
 import { idFrom, projectId as projectIdSchema } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { BlockFailed } from '../../platform/ui/Block'
 import { NarrowBlocks, NarrowHead } from '../inspector/narrow'
 import { useNarrowKindBlocks } from '../inspector/kindBlocks'
 import { useRegistry } from '../registry'
@@ -28,7 +29,8 @@ export function ProjectNarrow({ id }: { id: string }) {
   const project = projects.data?.find((p) => p.id === id)
   if (projects.isSuccess && !project)
     return <p className="p-4 text-ui text-muted">This project is not here any more.</p>
-  if (!project) return null
+  if (!project)
+    return projects.unread ? <BlockFailed what="project" onRetry={projects.retry} /> : null
   const Tasks = registry.projectNarrow
   const pinned = pinnedOf(resources.data ?? [])
   return (

@@ -132,6 +132,7 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
 
     on(api.notes.earlier, async (req) => {
       const groups = await earlierItems(
+        registry,
         app.db,
         currentUser(req).workspaceId,
         req.query.meetingId,

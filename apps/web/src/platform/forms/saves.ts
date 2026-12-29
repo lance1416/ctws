@@ -45,6 +45,10 @@ type Held = {
   state: FormState
   /** As `KeptForm.ids`: here too, for a browser that keeps no drafts. */
   ids: Record<string, string>
+  /** What was last sent and is not saved: what a value written in place says of itself. */
+  values: unknown
+  /** Written while a save was on its way: sent after it. */
+  next: (() => Promise<void>) | null
   /** The server has it: nothing of it is kept while the page's lists catch up. */
   landed: boolean
   /** What was shown of the fields changed elsewhere. */
@@ -54,7 +58,7 @@ type Held = {
   /** Mounted, but put away: how a save went is not seen there. */
   away: boolean
   /** The save last asked for: what the foot would say of it. */
-  asked: { name: string; back: WayBack } | null
+  asked: { name: string; back: WayBack; stays: boolean } | null
   /** Failed where the form was not on screen to say so, and not said since. */
   failed: { name: string; back: WayBack; at: number; why: string | null } | null
 }
@@ -88,10 +92,13 @@ heldForAccount(() => {
 const of = (key: string): Held => {
   const there = held.get(key)
   if (there) return there
+  const kept = keptDraft<KeptForm<unknown>>(key)
   const made: Held = {
     state: IDLE,
+    values: kept?.values ?? null,
+    next: null,
     landed: false,
-    ids: keptDraft<KeptForm<unknown>>(key)?.ids ?? {},
+    ids: kept?.ids ?? {},
     seen: null,
     onScreen: null,
     away: false,
@@ -103,6 +110,9 @@ const of = (key: string): Held => {
 }
 
 export const formState = (key: string): FormState => held.get(key)?.state ?? IDLE
+
+/** What was sent of it, or kept by the tab, and is not saved; null when nothing is. */
+export const unsavedValues = (key: string): unknown => of(key).values
 
 /** Keeps a form's words for the tab, with the ids of what it has asked to be made. */
 export function keepForm<V>(key: string, words: { values: V; opened: V } | null): void {
@@ -143,9 +153,12 @@ export function formShown<S>(key: string, onSaved: (saved: S) => void): () => vo
   return () => {
     if (h.onScreen !== mine) return
     h.onScreen = null
-    // The session ended with it: said once they are in again.
-    if (h.asked && isSignedOut(h.state.error)) {
-      h.failed = { ...h.asked, at: ++count, why: null }
+    // The session ended with it: said once they are in again. A value that said here that it is not
+    // saved says it at the foot from now on.
+    const isStillSaid = h.asked?.stays && !h.state.busy && h.values !== null
+    if (h.asked && (isSignedOut(h.state.error) || isStillSaid)) {
+      const { name, back } = h.asked
+      h.failed = { name, back, at: ++count, why: null }
       return changed()
     }
     // Any other failure was seen; still on its way, its end is said at the foot.
@@ -215,6 +228,11 @@ export type FormSave<V, S> = {
   /** An edit: the thing as it is now, null once it is gone. */
   read?: (() => Promise<V | null>) | undefined
   write: (form: { values: V; opened: V; make: MakeOnce }) => Promise<S>
+  /**
+   * A value written in place, with no Save to press again: one not saved is said for as long as it
+   * is, and one written while another is on its way is sent after it.
+   */
+  stays?: boolean
   meta: NonNullable<Register['mutationMeta']>
 }
 
@@ -224,13 +242,22 @@ export type FormSave<V, S> = {
  */
 export async function saveForm<V extends object, S>(
   qc: QueryClient,
-  { key, name, back, spec, values, opened, read, write, meta }: FormSave<V, S>,
+  form: FormSave<V, S>,
 ): Promise<void> {
+  const { key, name, back, spec, values, opened, read, write, stays = false, meta } = form
   const h = of(key)
-  if (h.state.busy) return
-  keepForm(key, { values, opened })
-  h.asked = { name, back }
+  if (h.state.busy) {
+    if (!stays) return
+    keepForm(key, { values, opened })
+    h.values = values
+    h.next = () => saveForm(qc, form)
+    return changed()
+  }
   h.landed = false
+  keepForm(key, { values, opened })
+  h.asked = { name, back, stays }
+  h.values = values
+  h.failed = null
   h.state = { ...IDLE, busy: true }
   changed()
   // Signed out, or another account's page by now: what it holds is gone.
@@ -238,8 +265,17 @@ export async function saveForm<V extends object, S>(
   const keepIds = () => {
     if (!isGone()) keepForm(key, keptDraft<KeptForm<V>>(key) ?? { values, opened })
   }
+  /** Only the last that was written counts, however the one before it went. */
+  const goesOn = () => {
+    const { next } = h
+    if (!next) return false
+    h.next = null
+    h.state = IDLE
+    void next()
+    return true
+  }
   const failed = (state: Partial<FormState>) => {
-    if (isGone()) return
+    if (isGone() || goesOn()) return
     h.state = { ...IDLE, ...state }
     const { error } = h.state
     // Refused as another account's, no form of this page can be saved: that is what is said.
@@ -271,7 +307,8 @@ export async function saveForm<V extends object, S>(
         meta: { ...meta, ownsError: true },
       })
       .execute(undefined)
-    if (isGone()) return
+    if (isGone() || goesOn()) return
+    h.values = null
     const onScreen = h.onScreen as ((saved: S) => void) | null
     if (!onScreen) held.delete(key)
     else h.state = { ...IDLE, done: true }

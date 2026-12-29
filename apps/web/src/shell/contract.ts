@@ -326,8 +326,11 @@ export type RelationContribution = {
  */
 export type ChangeLine = { mark: ReactNode; kind?: Kind; text: ReactNode }
 
+/** A calendar entry as its module gives it; `step`, what is to be done that day: "Call back". */
+export type DatedEntry = CalendarEntry & { step?: string }
+
 /** A calendar entry with its times said on the account's clock, as every reader of one draws it. */
-export type SaidEntry = CalendarEntry & {
+export type SaidEntry = DatedEntry & {
   /** The time of day in the account's zone, for a thing that has one; squares sort by it. */
   time: string | null
   /** When it ends on the same clock, for a thing that lasts. */
@@ -370,7 +373,7 @@ export type CalendarContribution = {
   label: string
   /** A hook: this module's entries for an inclusive day range. */
   useEntries: (range: { from: string; to: string }) => {
-    entries: CalendarEntry[]
+    entries: DatedEntry[]
     isError: boolean
     /** Reads them again, after a failure. */
     retry: () => void

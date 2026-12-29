@@ -1,5 +1,7 @@
 import type { OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { organisationsQuery, overviewQuery } from '../api'
@@ -47,6 +49,9 @@ export function OrganisationsSidebar() {
           </TypeTab>
         ))}
       </div>
+      {isUnread(organisations) && (
+        <BlockFailed what="organisations" onRetry={() => void organisations.refetch()} />
+      )}
       {[...groups].map(([letter, filed]) => (
         <section key={letter} aria-label={letter}>
           <h3 className="px-3.5 pt-2.5 pb-1 text-meta text-muted">{letter}</h3>
