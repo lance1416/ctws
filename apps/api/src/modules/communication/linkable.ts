@@ -4,7 +4,7 @@ import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
 import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
 import { countWhere, matchingOr, wanted, type Linkable } from '../../shell/links'
-import { lastMessageWith, nextFollowUpAbout } from './next'
+import { lastMessageWith, nextFollowUpAbout, turnsIn } from './next'
 import { communications } from './tables'
 
 /** What a text is looked for in. */
@@ -77,4 +77,5 @@ export const communicationLinkable: Linkable = {
   },
   nextAbout: nextFollowUpAbout,
   lastAbout: lastMessageWith,
+  turnsIn,
 }

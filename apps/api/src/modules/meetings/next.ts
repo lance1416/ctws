@@ -1,10 +1,10 @@
-import type { LastExchange, MeetingId, NextAbout, ObjectType, WorkspaceId } from '@ctws/contracts'
+import type { MeetingId, NextAbout, ObjectType, WorkspaceId } from '@ctws/contracts'
 import { and, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
-import type { NextAt } from '../../shell/links'
+import type { Exchange, NextAt } from '../../shell/links'
 import { type Occurrence, occurrencesIn } from './occurrences'
 import { meetingExceptions, meetings } from './tables'
 import { heldOn, type Tenure } from './tenure'
@@ -137,8 +137,8 @@ export async function lastMeetingWith(
   workspaceId: WorkspaceId,
   people: readonly string[],
   now: Date,
-): Promise<Map<string, LastExchange>> {
-  const out = new Map<string, LastExchange>()
+): Promise<Map<string, Exchange>> {
+  const out = new Map<string, Exchange>()
   if (people.length === 0) return out
   const pairs = rowsOf(
     await q.execute(sql`
@@ -180,7 +180,9 @@ export async function lastMeetingWith(
     const at = last.startsAt.toISOString()
     for (const p of pairs.filter((p) => p.meetingId === s.id)) {
       const known = out.get(p.personId)
-      if (!known || known.at < at) out.set(p.personId, { kind: 'meeting', at })
+      if (known && known.at >= at) continue
+      const of = { type: 'meeting' as const, id: s.id, recurrenceId: last.recurrenceId }
+      out.set(p.personId, { kind: 'meeting', at, of })
     }
   }
   return out

@@ -1,12 +1,6 @@
-import type {
-  LastExchange,
-  NextAbout,
-  ObjectType,
-  ProjectStanding,
-  WorkspaceId,
-} from '@ctws/contracts'
+import type { NextAbout, ObjectType, ProjectStanding, WorkspaceId } from '@ctws/contracts'
 import type { Queryable } from '../../platform/db/client'
-import type { NextAt } from './linkable'
+import type { Exchange, NextAt } from './linkable'
 import type { LinkRegistry } from './registry'
 
 /**
@@ -40,8 +34,8 @@ export async function lastAbout(
   workspaceId: WorkspaceId,
   people: readonly string[],
   now: Date,
-): Promise<Map<string, LastExchange>> {
-  const out = new Map<string, LastExchange>()
+): Promise<Map<string, Exchange>> {
+  const out = new Map<string, Exchange>()
   if (people.length === 0) return out
   const parts = await Promise.all(
     registry.all.map((l) => l.lastAbout?.(q, workspaceId, people, now)),
