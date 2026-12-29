@@ -61,3 +61,7 @@ export const SWIPE = {
   remove:
     'flex w-21 flex-col items-center justify-center gap-1 bg-swipe-remove text-meta font-medium text-on-ink',
 } as const
+
+/** What a thing's page is mostly opened to do, in a phone's bar: its icon and a short word. */
+export const PHONE_MAIN =
+  'flex min-h-11 shrink-0 items-center gap-2 rounded-control px-2 text-prose font-medium text-ink active:bg-hover'
