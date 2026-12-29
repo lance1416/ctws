@@ -76,8 +76,15 @@ export function OrganisationsOverview() {
     .sort(byFile)
   const at = (o: OrganisationResponse) => contacts?.get(o.id)?.lastContact.occurredAt ?? ''
   if (sort === 'contact') rows.sort((a, b) => at(b).localeCompare(at(a)))
-  // Being in touch, and the order by it, wait for when that was.
-  const loaded = everyone !== undefined && ((!touched && sort === 'name') || contacts !== undefined)
+  // What comes later would move the rows under a finger: a type's button above them, a card's
+  // second line. So the list waits for both, unless one of them fails.
+  const isIn = (q: { data: unknown; failureCount: number }) =>
+    q.data !== undefined || q.failureCount > 0
+  // Being in touch, and the order by it, cannot be said without the contacts.
+  const loaded =
+    everyone !== undefined &&
+    isIn(overview) &&
+    (contacts !== undefined || (!touched && sort === 'name' && isIn(last)))
   return (
     <AreaPage
       title="Organisations"

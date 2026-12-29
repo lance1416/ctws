@@ -45,6 +45,34 @@ describe('GET /search', () => {
     expect(body.page).toBeNull()
   })
 
+  it('finds a thing by a link saved on it, and shows the link', async () => {
+    const ctx = await setup()
+    const pid = await createProject(ctx, 'Move house')
+    const tid = await createTask(ctx, pid, 'Send the forms')
+    const save = async (type: string, id: string, payload: object) => {
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/resources',
+        headers: ctx.authed,
+        payload: { owner: { type, id }, ...payload },
+      })
+      expect(res.statusCode, res.body).toBe(201)
+    }
+    await save('project', pid, { url: 'https://example.com/careers', name: 'Applications sheet' })
+    await save('task', tid, { url: 'https://example.com/careers/form' })
+
+    const found = await search(ctx, 'q=careers&notes=true')
+    expect(found.groups.map((g) => [g.type, g.total, g.items.map((x) => x.id)])).toEqual([
+      ['task', 1, [tid]],
+      ['project', 1, [pid]],
+    ])
+    expect(found.groups[1]!.items[0]!.excerpt).toContain('/careers')
+    const one = await search(ctx, 'q=applications+sheet&kind=project&notes=true')
+    expect(one.groups.map((g) => [g.type, g.total])).toEqual([['project', 1]])
+    // A search by name alone, as the picker asks, does not look at links.
+    expect((await search(ctx, 'q=careers')).groups).toEqual([])
+  })
+
   it('pages through one kind, all of it', async () => {
     const ctx = await setup()
     for (let i = 1; i <= 7; i++) await createPerson(ctx, { name: `Stripe contact ${i}` })

@@ -43,7 +43,7 @@ import { useInlineAdd } from './tree/useInlineAdd'
 import { useTreeKeys } from './tree/useTreeKeys'
 import { dragSlot, REFUSED, useTreeMove } from './tree/useTreeMove'
 import { isTaskInAddress, useOwnTask, useTreeParams } from './tree/useTreeParams'
-import { foldedWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
+import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 import { useRemind } from '../../../shell/reminders'
 
 const NONE: readonly TaskResponse[] = []
@@ -229,6 +229,11 @@ export function TaskTree({
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.title })
     },
+    selected: () => {
+      const id = handles.focused()
+      const t = id && byId.get(id)
+      return t ? { id, title: t.title, moveTo: () => setMoving(t), grows: !t.repeat } : null
+    },
   })
 
   const stageOf = (id: StageId | null) => {
@@ -283,7 +288,7 @@ export function TaskTree({
                 aria-hidden="true"
                 className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
               />
-              {open ? 'Hide done' : foldedWords(shown.closed.get(group)!)}
+              {(open ? hideWords : foldedWords)(shown.closed.get(group)!)}
             </button>
           </div>
         </li>

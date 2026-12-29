@@ -209,3 +209,29 @@ test('on a phone the tab bar hides nothing that has the focus', async ({ page })
     expect(await under()).toBeNull()
   }
 })
+
+test('a chip low on a six column Workbench leaves every block as high after its panel', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  await world(page)
+  await page.goto('/')
+  await expect(page.locator('[data-next-meeting-card]')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  const chip = page.locator('[data-week-day] a').filter({ hasText: /\d\d:\d\d/ })
+  await expect(chip.first()).toBeVisible()
+  const heights = () =>
+    page
+      .locator('[data-place]')
+      .evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().height)))
+  const before = JSON.parse(await settled(page)) as unknown
+  const high = await heights()
+  await chip.last().click()
+  const panel = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(panel).toBeVisible()
+  await settled(page)
+  await panel.getByRole('button', { name: 'Close', exact: true }).first().click()
+  await expect(panel).toHaveCount(0)
+  expect(JSON.parse(await settled(page))).toEqual(before)
+  expect(await heights()).toEqual(high)
+})

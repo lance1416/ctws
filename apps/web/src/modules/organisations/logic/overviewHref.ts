@@ -3,8 +3,11 @@
  * lately; empty when it is not. An organisation's page carries it too, for its sidebar's way back.
  */
 export function narrowed(type: string | null, touched: boolean): string {
-  const parts = [type !== null && `type=${encodeURIComponent(type)}`, touched && 'touch=30']
-  const query = parts.filter(Boolean).join('&')
+  // Written as the filters' own chips write it, so that one narrowing has one address.
+  const query = new URLSearchParams({
+    ...(type !== null && { type }),
+    ...(touched && { touch: '30' }),
+  }).toString()
   return query && `?${query}`
 }
 

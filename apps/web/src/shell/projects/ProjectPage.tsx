@@ -6,6 +6,8 @@ import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { splitColumns, useColumns } from '../../platform/ui/columns'
 import { useViewParam } from '../../platform/ui/ViewTabs'
 import { DeletedNotice } from '../detail/DeletedNotice'
+import { useActions } from '../actions'
+import { OpenLinkIcon, TreeIcon } from '../../platform/ui/icons'
 import type { Crumbs } from '../layout/page'
 import { useSubjectOf } from '../layout/subject'
 import { useRegistry } from '../registry'
@@ -70,25 +72,55 @@ function OpenProject({ id }: { id: ProjectId }) {
   const view = inbox ? (main?.views[0].id ?? asked) : asked
   const pinned = pinnedOf(useQuery(resourcesQuery({ type: 'project', id })).data ?? [])
   const views = main?.views ?? []
-  useDocumentKeys(PROJECT_KEYS, {
-    switchView: () => {
-      if (inbox) return
-      const at = views.findIndex((v) => v.id === view)
-      const next = views[(at + 1) % views.length]
-      if (next) pickView(next.id)
-    },
-    ...digitHandlers((digit) => {
-      const r = pinned.find((p) => p.pinnedRank === digit)
-      const url = followable(r?.url ?? '')
-      if (!r || !url) return
-      goOut({
-        url,
-        name: resourceName(r),
-        from: { type: 'project', id, title: project?.name ?? '', projectId: id },
-      })
-      window.open(url, '_blank', 'noopener,noreferrer')
-    }),
-  })
+  const next = inbox ? undefined : views[(views.findIndex((v) => v.id === view) + 1) % views.length]
+  const switchView = () => {
+    if (next) pickView(next.id)
+  }
+  const openPinned = (digit: number) => {
+    const r = pinned.find((p) => p.pinnedRank === digit)
+    const url = followable(r?.url ?? '')
+    if (!r || !url) return
+    goOut({
+      url,
+      name: resourceName(r),
+      from: { type: 'project', id, title: project?.name ?? '', projectId: id },
+    })
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+  useDocumentKeys(PROJECT_KEYS, { switchView, ...digitHandlers(openPinned) })
+  useActions(() => ({
+    at: 'page',
+    title: 'On this project',
+    actions: [
+      ...(next && next.id !== view
+        ? [
+            {
+              id: 'project.view',
+              label: `Switch to ${next.label.toLocaleLowerCase()}`,
+              icon: next.icon ?? TreeIcon,
+              on: project?.name ?? 'This project',
+              keys: 'B',
+              run: switchView,
+            },
+          ]
+        : []),
+      ...pinned.flatMap((r) => {
+        const digit = r.pinnedRank
+        return digit !== null && digit <= 9 && followable(r.url)
+          ? [
+              {
+                id: `resource.open:${r.id}`,
+                label: `Open ${resourceName(r)}`,
+                icon: OpenLinkIcon,
+                on: 'Pinned here',
+                keys: String(digit),
+                run: () => openPinned(digit),
+              },
+            ]
+          : []
+      }),
+    ],
+  }))
   // Across the page's columns: the tree takes half, its blocks the rest, or
   // they go under it when there is no column to spare.
   const page = useRef<HTMLDivElement>(null)

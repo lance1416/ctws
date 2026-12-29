@@ -300,8 +300,11 @@ test('search goes to places: before typing, and by name', async ({ page }) => {
   await expect(dialog.getByRole('option', { name: /^Organisations/ })).toBeVisible()
   await expect(dialog.getByRole('option', { name: /^People/ })).toContainText('G E')
 
+  // What can be done comes first, then the places.
   await searchBox(page).fill('organ')
-  await expect(dialog.getByRole('option').first()).toContainText('Organisations')
+  await expect(dialog.getByRole('option').first()).toContainText('New organisation')
+  await expect(dialog.getByRole('option').nth(1)).toContainText('Organisations')
+  await searchBox(page).press('ArrowDown')
   await searchBox(page).press('Enter')
   await expect(page).toHaveURL(/\/organisations$/)
 })

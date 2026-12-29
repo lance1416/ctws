@@ -5,6 +5,7 @@ import {
   deepText,
   excerptFor,
   matchingWith,
+  withAlso,
   wanted,
   type Linkable,
 } from '../../shell/links'
@@ -19,11 +20,14 @@ const COLUMNS = { text: ['meetings.title'], written: ['meetings.note', 'meetings
 export const meetingLinkable: Linkable = {
   type: 'meeting',
   same: partsOf,
-  count: (q, workspaceId, text, _also, notes) =>
+  count: (q, workspaceId, text, also, notes) =>
     countWhere(
       q,
       meetings,
-      within(scoped(meetings, workspaceId), matchingWith(COLUMNS, text, notes)),
+      within(
+        scoped(meetings, workspaceId),
+        withAlso(matchingWith(COLUMNS, text, notes), meetings.id, also),
+      ),
     ),
   rows: async (q, workspaceId, want) => {
     const { where, orderBy, limit, offset, named } = wanted(

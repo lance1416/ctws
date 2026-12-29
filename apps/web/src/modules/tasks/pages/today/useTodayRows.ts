@@ -8,6 +8,8 @@ import { useRowPane, useRowRefs } from '../../components/useRowPane'
 import { useTaskActions } from '../../hooks/useTaskActions'
 import { TASKS_ID } from '../../logic/id'
 import { statusActions, TODAY_KEYS } from '../../logic/keys'
+import { remindOf, statusToDo } from '../../logic/toDo'
+import { useActions } from '../../../../shell/actions'
 import { useRemind } from '../../../../shell/reminders'
 
 /** How long a row finished here stays, ticked and struck, before it leaves its list. */
@@ -124,6 +126,19 @@ export function useTodayRows({
     const onHead = () => setTimeout(() => focusBlock('Overdue', 'Planned for today'), 0)
     void actions.planAll(ids, to, day, onHead)
   }
+  useActions(() => {
+    const id = titles.focused()
+    const t = rows.find((r) => r.id === id)
+    if (!t) return null
+    return {
+      at: 'selected',
+      title: t.title,
+      actions: [
+        ...(t.children ? [] : statusToDo(t.status, (next) => setStatus(t.id, next))),
+        remindOf(() => remind({ type: 'task', id: t.id, title: t.title })),
+      ],
+    }
+  })
   return {
     titles,
     pane,

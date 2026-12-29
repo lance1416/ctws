@@ -204,3 +204,22 @@ test('the month gone to stays through a reload, on a phone too', async ({ page }
     await expect(page).toHaveURL(/\/calendar$/)
   }
 })
+
+test('a click anywhere in a square opens its day, and in another one goes on to that', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page, '/calendar?month=2027-06')
+  const foot = async (day: string) => {
+    const box = (await square(page, day).boundingBox())!
+    // By its place in the square, so that a page still settling does not move it from under.
+    await square(page, day).click({ position: { x: box.width / 2, y: box.height - 12 } })
+  }
+  await foot('2027-06-08')
+  await expect(page.getByRole('dialog', { name: 'Tuesday, June 8, 2027' })).toBeVisible()
+  await foot('2027-06-16')
+  await expect(page.getByRole('dialog', { name: 'Wednesday, June 16, 2027' })).toBeVisible()
+  await expect(page).toHaveURL(/day=2027-06-16/)
+  // It says so under the pointer.
+  await expect(square(page, '2027-06-16')).toHaveCSS('cursor', 'pointer')
+})

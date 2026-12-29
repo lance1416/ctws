@@ -27,6 +27,7 @@ import { MenuContent } from '../../platform/ui/MenuContent'
 import { useUndo } from '../../platform/ui/undo'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import type { CaptureTarget } from '../contract'
+import { useActions } from '../actions'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { useProjects } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
@@ -186,6 +187,11 @@ export function Capture() {
   useDocumentKeys(registry.anywhere, {
     capture: reopen,
   })
+  useActions(() => ({
+    at: 'anywhere',
+    title: 'Anywhere',
+    actions: [{ id: 'capture', label: 'Capture', icon: NewIcon, keys: 'C', run: show }],
+  }))
   // And again once the box can take it: with nowhere to add to, it is disabled.
   const shut = trouble !== null
   useEffect(() => {
