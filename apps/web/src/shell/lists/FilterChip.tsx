@@ -136,7 +136,9 @@ export function FilterChoices<T extends string | number>({
           >
             {Icon && <Icon size={14} aria-hidden="true" className="text-muted" />}
             {mark}
-            <span className="truncate">{label}</span>
+            <span title={label} className="truncate">
+              {label}
+            </span>
             {count !== undefined && (
               <span className="ml-auto text-meta">
                 <Count>{count}</Count>

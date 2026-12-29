@@ -108,13 +108,16 @@ export function AreaPage({
               {narrowed.shown !== undefined && total !== undefined && (
                 <span>{narrowed.says ?? resultWords(narrowed.shown, total, ...words)}</span>
               )}
-              <button
-                type="button"
-                onClick={narrowed.onClear}
-                className="rounded-control text-task-t hover:underline max-lg:ml-auto max-lg:tap"
-              >
-                Clear filters
-              </button>
+              {/* With nothing left the list says so, with the button. */}
+              {narrowed.shown !== 0 && (
+                <button
+                  type="button"
+                  onClick={narrowed.onClear}
+                  className="rounded-control text-task-t hover:underline max-lg:ml-auto max-lg:tap"
+                >
+                  Clear filters
+                </button>
+              )}
             </p>
           )}
         </div>

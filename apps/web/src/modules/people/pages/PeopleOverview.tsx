@@ -137,7 +137,11 @@ export function PeopleOverview() {
           <>
             {groups.map((g) => (
               <ListGroup key={g.head ?? ''} head={g.head}>
-                <PersonRows rows={g.rows} narrowing={listed.circle} />
+                <PersonRows
+                  rows={g.rows}
+                  narrowing={listed.circle}
+                  byBirthday={sort === 'birthday'}
+                />
               </ListGroup>
             ))}
             <MoreRows {...moreOf(people, rows.length)} />
@@ -213,10 +217,13 @@ function CircleFilter({
 function PersonRows({
   rows,
   narrowing,
+  byBirthday,
 }: {
   rows: readonly PersonListRow[]
   /** The circle in force: the person's page keeps its sidebar narrowed to it. */
   narrowing: string | null
+  /** A phone's card has room for one day: the birthday, in a list by birthday. */
+  byBirthday: boolean
 }) {
   const phone = usePhone()
   const day = useTouchDay()
@@ -227,6 +234,7 @@ function PersonRows({
       person={p}
       to={`/people/${p.id}${narrowing ? `?circle=${encodeURIComponent(narrowing)}` : ''}`}
       touched={p.lastTouch && day(p.lastTouch.at)}
+      byBirthday={byBirthday}
     />
   ))
 }
@@ -236,6 +244,7 @@ type RowProps = {
   to: string
   /** The day you were last in touch, in words. */
   touched: string | null
+  byBirthday: boolean
 }
 
 const DAY = 'font-mono text-meta whitespace-nowrap text-muted tabular-nums'
@@ -285,12 +294,13 @@ function PersonLine({ person: p, to, touched }: RowProps) {
 
 /** A near one with its weekday; one further off by its date alone. */
 function BirthdayDay({ day, inDays }: { day: string; inDays: number }) {
+  if (inDays === 0) return 'Today'
   if (inDays > NEAR_DAYS) return <span className="text-muted">{monthDay(day)}</span>
   return `${weekdayOf(day, true)}, ${monthDay(day)}`
 }
 
-/** A phone's card: who, where they are under it, and when you were last in touch. */
-function PersonCard({ person: p, to, touched }: RowProps) {
+/** A phone's card: who, where they are under it, and when you were last in touch or their birthday. */
+function PersonCard({ person: p, to, touched, byBirthday }: RowProps) {
   return (
     <li data-person={p.id} className="border-b border-line last:border-b-0">
       <Link to={to} className="flex min-h-15 items-center gap-3 px-3 py-2">
@@ -301,7 +311,12 @@ function PersonCard({ person: p, to, touched }: RowProps) {
             <OneLine className="text-meta text-muted">{p.organisationName}</OneLine>
           )}
         </span>
-        {p.lastTouch && touched && (
+        {byBirthday && p.birthday && (
+          <span className="text-meta whitespace-nowrap text-ink">
+            <BirthdayDay {...p.birthday} />
+          </span>
+        )}
+        {!byBirthday && p.lastTouch && touched && (
           <span className="flex items-center gap-1.5">
             <TouchMark kind={p.lastTouch.kind} />
             <span className={DAY}>{touched}</span>
