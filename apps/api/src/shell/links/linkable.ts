@@ -94,6 +94,15 @@ export type Linkable = {
     whom: Whom,
   ) => Promise<Map<string, Exchange>>
   /**
+   * For a module whose things name people or organisations (an attendee, a party), how many of
+   * them name this one. Deleting it takes it off them, and they stay.
+   */
+  namedIn?: (
+    q: Queryable,
+    workspaceId: WorkspaceId,
+    who: { type: ObjectType; ids: readonly string[] },
+  ) => Promise<number>
+  /**
    * For a module whose things are exchanges in threads, whose turn it is today in each of these
    * threads, by its id. Nobody's, not a key.
    */

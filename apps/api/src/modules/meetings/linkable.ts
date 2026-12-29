@@ -11,6 +11,7 @@ import {
 } from '../../shell/links'
 import { instantOf } from '../../platform/zone'
 import { partsOf } from './parts'
+import { meetingsNaming } from './naming'
 import { lastMeetingWith, nextMeetingAbout } from './next'
 import { meetings } from './tables'
 
@@ -65,4 +66,5 @@ export const meetingLinkable: Linkable = {
   },
   nextAbout: nextMeetingAbout,
   lastAbout: lastMeetingWith,
+  namedIn: meetingsNaming,
 }

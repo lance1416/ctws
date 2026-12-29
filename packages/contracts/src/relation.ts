@@ -65,11 +65,38 @@ const objectTypeList = z
 
 /** The thing whose relations are asked for, and the kinds at the far end to list. */
 export const relationsQuery = z
-  .object({ type: objectType, id: objectId, types: objectTypeList.optional() })
+  .object({
+    type: objectType,
+    id: objectId,
+    types: objectTypeList.optional(),
+    /** With `true`, also what deleting the thing would take with it, for its question. */
+    goes: z.literal('true').optional(),
+  })
   .strict()
+
+const count = z.number().int().min(0)
+
+/**
+ * What goes when the thing is deleted, besides the thing itself. A project's counts its tasks'
+ * too and a repeating meeting's all its parts'; a task's subtasks are not counted.
+ */
+export const deletionCounts = z.object({
+  /** Links saved on it; an address that shows as a connection counts there. */
+  savedLinks: count,
+  reminders: count,
+  /** Connections made by hand, with those of them that have a line of why. */
+  connections: count,
+  connectionsWithWhy: count,
+  /** The meetings a person attends and the messages they, or an organisation, are on: they stay. */
+  meetings: count,
+  messages: count,
+})
+export type DeletionCounts = z.infer<typeof deletionCounts>
 
 /** Everything related to one thing, grouped by kind the way its page shows it. */
 export const relationsResponse = z.object({
   groups: z.array(z.object({ type: objectType, items: z.array(relatedObject) })),
+  /** Only when asked for. */
+  goes: deletionCounts.optional(),
 })
 export type RelationsResponse = z.infer<typeof relationsResponse>
