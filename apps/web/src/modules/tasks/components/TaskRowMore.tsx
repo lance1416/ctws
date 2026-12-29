@@ -37,8 +37,8 @@ export function TaskRowMore({
   onStatus?: ((to: TaskStatus) => void) | undefined
   onDue?: (() => void) | undefined
   onDelete?: (() => void) | undefined
-  /** Opened by a press held on the row, or a right click; `quiet`, there is no "…" to see. */
-  held?: { open: boolean; onOpenChange: (open: boolean) => void; quiet?: boolean } | undefined
+  /** Opened by a press held on the row or a right click too. */
+  held?: { open: boolean; onOpenChange: (open: boolean) => void } | undefined
 }) {
   return (
     <DropdownMenu.Root
@@ -48,11 +48,7 @@ export function TaskRowMore({
       <DropdownMenu.Trigger
         aria-label={`More for “${task.title}”`}
         title="More"
-        className={
-          held?.quiet
-            ? 'pointer-events-none absolute top-1/2 right-4 size-px opacity-0'
-            : `${ICON_BUTTON} shrink-0 max-lg:size-11`
-        }
+        className={`${ICON_BUTTON} shrink-0 max-lg:size-11`}
       >
         <MoreIcon size={16} aria-hidden="true" />
       </DropdownMenu.Trigger>

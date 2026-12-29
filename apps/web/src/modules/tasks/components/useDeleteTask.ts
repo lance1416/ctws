@@ -69,9 +69,9 @@ export function useDeleteTask(
         ? // The next in the series takes over the links, so nothing is said of them.
           `Delete “${task.title}”? It repeats ${lower(repeatName(task.repeat, today))}. Delete this one, or stop the series too?`
         : descendants < 0
-          ? `Delete “${task.title}” and all its subtasks.${links} This cannot be undone.`
+          ? `Delete “${task.title}” and all its subtasks?${links} This cannot be undone.`
           : descendants === 0
-            ? `Delete “${task.title}”.${links} This cannot be undone.`
-            : `Delete “${task.title}” and its ${descendants} subtasks.${links} This cannot be undone.`
+            ? `Delete “${task.title}”?${links} This cannot be undone.`
+            : `Delete “${task.title}” and its ${descendants} subtasks?${links} This cannot be undone.`
   return { message, ask, remove }
 }

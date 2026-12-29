@@ -167,7 +167,7 @@ export function PhoneProjectTree({
                     onDue={onDue}
                     onMove={() => setMoving(t)}
                     onDelete={() => setDeleting(t)}
-                    held={{ ...held, quiet: true }}
+                    held={held}
                   />
                 )}
               />

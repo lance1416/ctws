@@ -86,7 +86,7 @@ test('a line that moves or is deleted leaves the focus to the next one', async (
 
   await page.getByRole('button', { name: 'Delete “Two”' }).click()
   const question = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
-  await expect(question).toContainText('Delete “Two”. This cannot be undone.')
+  await expect(question).toContainText('Delete “Two”? This cannot be undone.')
   await question.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(handle('Two')).toHaveCount(0)
   await expect(handle('Three')).toBeFocused()
@@ -109,7 +109,7 @@ test('an empty inbox says so, over New task', async ({ page }) => {
   await expect(page.getByText('Nothing in the Inbox.')).toBeVisible()
 })
 
-test('on a phone each line has its decisions under it, and held it opens the rest', async ({
+test('on a phone each line has its decisions under it, and “…” or a held finger opens the rest', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -118,7 +118,14 @@ test('on a phone each line has its decisions under it, and held it opens the res
   await expect(row.getByRole('button', { name: 'Move “Renew the passport” to…' })).toBeVisible()
   await expect(row.getByRole('button', { name: /^Due/ })).toHaveCount(0)
 
-  // The day it is due by comes from what a held finger opens.
+  const more = row.getByRole('button', { name: 'More for “Renew the passport”' })
+  const size = (await more.boundingBox())!
+  expect([size.width, size.height]).toEqual([44, 44])
+  await more.click()
+  await expect(page.getByRole('menuitem', { name: 'Status' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // The day it is due by comes from the same menu, held open.
   const name = row.getByRole('button', { name: 'Renew the passport', exact: true })
   await name.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true })
   const menu = page.getByRole('menu')
