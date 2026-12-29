@@ -4,10 +4,11 @@ import { useMutation } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
-import { MoreIcon, type IconComponent } from '../../platform/ui/icons'
+import { ArchiveIcon, EditIcon, MoreIcon, type IconComponent } from '../../platform/ui/icons'
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { Segmented } from '../../platform/ui/Segmented'
+import { useActions } from '../actions'
 import { NewMenu } from '../creates'
 import { projectKeys, updateProject, useEveryProject } from './api'
 import { LatestLine } from './ProjectLine'
@@ -129,6 +130,25 @@ export function MoreMenu({
     mutationFn: () => updateProject(id, { archived: !archived }),
     meta: { changes: ['project'], awaits: [projectKeys.all], ownsError: true },
   })
+  const edit = () => void navigate(`/projects/${id}/edit${viewOf(params)}`)
+  useActions(() => ({
+    at: 'page',
+    title: 'On this project',
+    actions: [
+      { id: 'project.edit', label: 'Edit project', icon: EditIcon, on: name, run: edit },
+      ...(archived === null || toggle.isPending
+        ? []
+        : [
+            {
+              id: 'project.archive',
+              label: archived ? 'Unarchive' : 'Archive',
+              icon: ArchiveIcon,
+              on: name,
+              run: () => toggle.mutate(),
+            },
+          ]),
+    ],
+  }))
   return (
     <div className="relative flex shrink-0 flex-col items-end">
       <DropdownMenu.Root modal={false}>
@@ -138,10 +158,7 @@ export function MoreMenu({
         <DropdownMenu.Portal>
           <MenuContent align="end" sideOffset={6} className={MENU_SURFACE}>
             <RemindItem thing={{ type: 'project', id, title: name }} />
-            <DropdownMenu.Item
-              onSelect={() => navigate(`/projects/${id}/edit${viewOf(params)}`)}
-              className={MENU_ITEM}
-            >
+            <DropdownMenu.Item onSelect={edit} className={MENU_ITEM}>
               Edit project
             </DropdownMenu.Item>
             {more.map((m) => (

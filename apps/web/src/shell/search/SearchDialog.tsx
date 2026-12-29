@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { makeOnce } from '../../platform/forms/saves'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
@@ -17,9 +18,25 @@ import { useComposing } from '../../platform/keyboard/composition'
 import { keyLabel } from '../../platform/keyboard/keys'
 import { pressesWith, useKeyTable, type KeyTable } from '../../platform/keyboard/keyTable'
 import { BUTTON, KEY, KEY_ON_INK } from '../../platform/ui/buttonStyles'
-import { ForwardIcon, KIND_ICON, LinkIcon, NewIcon, PLACE_ICON } from '../../platform/ui/icons'
+import {
+  ActionIcon,
+  ForwardIcon,
+  KIND_ICON,
+  LinkIcon,
+  NewIcon,
+  PLACE_ICON,
+} from '../../platform/ui/icons'
 import { SkeletonRows } from '../../platform/ui/Block'
 import { Modal } from '../../platform/ui/Modal'
+import { usePhone } from '../../platform/ui/phone'
+import {
+  actionsUsed,
+  named,
+  recordAction,
+  useActionsNow,
+  type Action,
+  type ActionGroup,
+} from '../actions'
 import { useMe } from '../auth/useMe'
 import { NewContext } from '../creates'
 import { useInspector } from '../layout/inspectorAddress'
@@ -37,13 +54,14 @@ import {
   kindsWithHits,
   nextTab,
   scopesMatching,
+  tabWords,
   type Tab,
 } from './view'
 
 /** How long the box is still before search asks. */
 const SEARCH_PAUSE_MS = 250
 
-/** A line the keyboard can land on: something to open, a place to go, or a kind to scope to. */
+/** A line the keyboard can land on: a thing, a place, a kind to scope to, or something to do. */
 type Row =
   | {
       kind: 'hit'
@@ -63,7 +81,8 @@ type Row =
   | { kind: 'place'; key: string; to: string; title: string; hint: string; icon: ReactNode }
   | { kind: 'scope'; key: string; type: ObjectType }
   | { kind: 'new'; key: string; title: string; label: string }
-  | { kind: 'all'; key: string; type: ObjectType; title: string }
+  | { kind: 'all'; key: string; type: ObjectType | 'action'; title: string }
+  | { kind: 'action'; key: string; heading: string; action: Action; on: string | undefined }
 
 /** Any modifier, or none: the box's keys mean the same with any held. */
 const ANY = { either: ['Ctrl', 'Meta', 'Alt', 'Shift'] } as const
@@ -90,6 +109,7 @@ export const SEARCH_KEYS: KeyTable<'next' | 'previous' | 'open' | 'beside' | 'ta
     },
     { keys: 'Tab', does: 'Next kind', presses: { Tab: 'tab', 'Shift+Tab': 'back' } },
     { keys: '/', does: 'Scope to a kind', presses: {} },
+    { keys: '>', does: 'Actions only', presses: {} },
     {
       keys: 'Ctrl+Enter',
       does: 'Open beside, in the inspector',
@@ -98,6 +118,18 @@ export const SEARCH_KEYS: KeyTable<'next' | 'previous' | 'open' | 'beside' | 'ta
     { keys: 'Enter', does: 'Go to the result', presses: { Enter: 'open', 'Shift+Enter': 'open' } },
   ],
 }
+
+/** The actions shown before anything is typed, and in All. */
+const ACTIONS_SHOWN = 5
+
+const actionRows = (heading: string, actions: readonly Action[]): Row[] =>
+  actions.map((action) => ({
+    kind: 'action',
+    key: `action:${heading}:${action.id}`,
+    heading,
+    action,
+    on: action.on,
+  }))
 
 /** The places before anything is typed: the pages across kinds, then the kinds in search's order. */
 const PLACES_IN_ORDER = [
@@ -153,7 +185,8 @@ export type Pick = {
 }
 
 /**
- * Search everything: results sit under tabs by kind; `/` scopes the box to one kind. The combobox
+ * Search everything: results sit under tabs by kind; `/` scopes the box to one kind, and `>` to
+ * what can be done here. The combobox
  * is written out rather than taken from a library so Escape reaches the dialog and closes the
  * whole thing.
  */
@@ -162,7 +195,12 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const keys = useKeyTable(SEARCH_KEYS)
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<ObjectType | null>(pick?.only ?? null)
-  const [tab, setTab] = useState<Tab>('all')
+  /** After `>`: what can be done here, and nothing else. */
+  const [acting, setActing] = useState(false)
+  // Asked as it opens, with the focus still on what the actions are for.
+  const actionsNow = useActionsNow()
+  const [actions] = useState<ActionGroup[]>(() => (pick ? [] : actionsNow()))
+  const [asked, setTab] = useState<Tab>('all')
   // Search reads every note: a longer pause than a picker's, so a usual typist's letters are
   // one question and not one each.
   const debounced = useDebouncedValue(query.trim(), pick ? undefined : SEARCH_PAUSE_MS)
@@ -173,6 +211,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const [why, setWhy] = useState('')
   // As a picker: the thing gone into, while its next step is shown.
   const [inside, setInside] = useState<LinkCandidate | null>(null)
+  const phone = usePhone()
   const navigate = useNavigate()
   const inspector = useInspector()
   const openNew = useContext(NewContext)
@@ -197,7 +236,15 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   }
   // Every kind from one question (`GET /search`): All, and the counts on the tabs; a kind
   // looked at alone is read a page at a time as the list is scrolled.
-  const kindView: ObjectType | null = pick ? null : (scope ?? (tab === 'all' ? null : tab))
+  const doable = actions
+    .map((g) => ({ ...g, actions: g.actions.filter((a) => named(a, query.trim())) }))
+    .filter((g) => g.actions.length > 0)
+  const doables = doable.reduce((n, g) => n + g.actions.length, 0)
+  // New words that name no action leave the actions' tab.
+  const tab: Tab = asked === 'action' && doables === 0 ? 'all' : asked
+  const kindView: ObjectType | null = pick
+    ? null
+    : (scope ?? (tab === 'all' || tab === 'action' ? null : tab))
   // Read once when the dialog opens: the list must not reshuffle under the reader. It also puts
   // what was opened lately first among equally good matches.
   const userId = useMe().data?.id
@@ -205,7 +252,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const recentIds = recent.map((r) => r.id)
   const everything = useQuery({
     ...everythingQuery(debounced, recentIds, true),
-    enabled: !pick && debounced.length > 0 && scope === null,
+    enabled: !pick && !acting && debounced.length > 0 && scope === null,
     // While the words change, the last answer stays until the next is in.
     placeholderData: keepPreviousData,
   })
@@ -223,11 +270,11 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const served: LinkCandidate[] = kindView
     ? kindItems
     : (everything.data?.groups ?? []).flatMap((g) => g.items)
-  const asked = kindView ? oneKind : everything
+  const answer = kindView ? oneKind : everything
   const found = {
     rows: served.map((c) => ({ ...thingHit(c), moduleId: '', moduleLabel: '' })),
-    isError: asked.isError,
-    isSuccess: asked.isSuccess && !asked.isPlaceholderData,
+    isError: answer.isError,
+    isSuccess: answer.isSuccess && !answer.isPlaceholderData,
   }
   // As a picker the server's candidates are the hits: every kind, the likely few first.
   const candidates = useQuery({
@@ -254,8 +301,8 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const inbox = capture.capture.useTarget()
   const typing = query.trim()
   const typed = typing.toLocaleLowerCase()
-  const scoping = scope === null && query.startsWith('/')
-  const hits = (debounced.length > 0 || pick ? results.rows : [])
+  const scoping = scope === null && !acting && query.startsWith('/')
+  const hits = (!acting && (debounced.length > 0 || pick) ? results.rows : [])
     .filter(
       (h) => ((scope ?? 'all') === 'all' || h.type === scope) && !pick?.leaveOut?.includes(h.id),
     )
@@ -266,77 +313,109 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const view: Tab = pick ? (pick.only ?? 'all') : (scope ?? tab)
   const tabs: Tab[] = pick
     ? ['all', ...kindsWithHits(hits).map((k) => k.type)]
-    : ['all', ...(everything.data?.groups ?? []).map((g) => g.type)]
+    : [
+        'all',
+        ...(doables > 0 ? (['action'] as const) : []),
+        ...(everything.data?.groups ?? []).map((g) => g.type),
+      ]
   // The server's groups: All's first five a kind and how many more; a kind alone, all read so far.
   const groups = pick
     ? grouped(hits, view)
-    : kindView
-      ? [{ type: kindView, rows: hits, more: 0 }]
-      : KIND_ORDER.flatMap((type) => {
-          const rows = hits.filter((h) => h.type === type)
-          return rows.length > 0
-            ? [{ type, rows, more: (totals.get(type) ?? 0) - rows.length }]
-            : []
-        })
+    : tab === 'action'
+      ? []
+      : kindView
+        ? [{ type: kindView, rows: hits, more: 0 }]
+        : KIND_ORDER.flatMap((type) => {
+            const rows = hits.filter((h) => h.type === type)
+            return rows.length > 0
+              ? [{ type, rows, more: (totals.get(type) ?? 0) - rows.length }]
+              : []
+          })
 
-  const rows: Row[] = scoping
-    ? scopesMatching(query.slice(1)).map((type) => ({ kind: 'scope', key: `scope:${type}`, type }))
-    : typing.length === 0 && scope === null && !pick
-      ? [
-          ...recent.map((r) => ({
-            kind: 'recent' as const,
-            key: `recent:${r.type}:${r.id}`,
-            type: r.type as ObjectType,
-            id: r.id,
-            to: r.to,
-            title: r.title,
-          })),
-          ...PLACES_IN_ORDER.map(placeRow),
-        ]
+  // Before anything is typed: what the selected thing can have done to it, and what was used last.
+  const chosenFirst = actions.filter((g) => g.at === 'selected')
+  const [used] = useState(() => (userId ? actionsUsed(userId) : []))
+  const others = actions.filter((g) => g.at !== 'selected').flatMap((g) => g.actions)
+  const lately = used.flatMap((id) => others.find((a) => a.id === id) ?? []).slice(0, ACTIONS_SHOWN)
+  // Typed: the selected thing's under its name, the rest together.
+  const byName = doable.flatMap((g) =>
+    actionRows(g.at === 'selected' ? g.title : 'Actions', g.actions),
+  )
+  const inAll: Row[] =
+    asked === 'action' || byName.length <= ACTIONS_SHOWN
+      ? byName
       : [
-          // Places follow the typing at once; only module hits wait for the debounce.
-          ...(scope === null && view === 'all' && !pick
-            ? PLACES_IN_ORDER.filter((p) => p.label.toLocaleLowerCase().includes(typed)).map(
-                placeRow,
-              )
-            : []),
-          ...groups.flatMap((g) => [
-            ...g.rows.map((hit) => {
-              const thing = hitsById.get(hit.id)
-              return {
-                kind: 'hit' as const,
-                key: `${hit.type}:${hit.id}`,
-                type: hit.type,
-                id: hit.id,
-                to: hit.to,
-                title: hit.title,
-                meta: hit.meta,
-                mark: hit.mark,
-                excerpt: thing?.excerpt,
-                word:
-                  thing?.type === 'communication'
-                    ? thing.direction === 'sent'
-                      ? 'Sent'
-                      : 'Received'
-                    : KIND_WORDS[hit.type].one,
-              }
-            }),
-            // "All 23 people": the rest of a kind, its tab.
-            ...(g.more > 0 && view === 'all'
-              ? [
-                  {
-                    kind: 'all' as const,
-                    key: `all:${g.type}`,
-                    type: g.type,
-                    title: `All ${g.rows.length + g.more} ${KIND_WORDS[g.type].many.toLocaleLowerCase()}`,
-                  },
-                ]
-              : []),
-          ]),
-          ...(pick?.makes && typing.length > 0 && !scoping
-            ? [{ kind: 'new' as const, key: 'new', title: typing, label: pick.makes.label }]
-            : []),
+          ...byName.slice(0, ACTIONS_SHOWN),
+          { kind: 'all', key: 'all:action', type: 'action', title: `All ${byName.length} actions` },
         ]
+
+  const rows: Row[] = acting
+    ? doable.flatMap((g) => actionRows(g.title, g.actions))
+    : scoping
+      ? scopesMatching(query.slice(1)).map((type) => ({
+          kind: 'scope',
+          key: `scope:${type}`,
+          type,
+        }))
+      : typing.length === 0 && scope === null && !pick
+        ? [
+            ...chosenFirst.flatMap((g) => actionRows(g.title, g.actions)),
+            ...actionRows('Recent actions', lately),
+            ...recent.map((r) => ({
+              kind: 'recent' as const,
+              key: `recent:${r.type}:${r.id}`,
+              type: r.type as ObjectType,
+              id: r.id,
+              to: r.to,
+              title: r.title,
+            })),
+            ...PLACES_IN_ORDER.map(placeRow),
+          ]
+        : [
+            ...(scope === null && !pick && (view === 'all' || view === 'action') ? inAll : []),
+            // Places follow the typing at once; only module hits wait for the debounce.
+            ...(scope === null && view === 'all' && !pick
+              ? PLACES_IN_ORDER.filter((p) => p.label.toLocaleLowerCase().includes(typed)).map(
+                  placeRow,
+                )
+              : []),
+            ...groups.flatMap((g) => [
+              ...g.rows.map((hit) => {
+                const thing = hitsById.get(hit.id)
+                return {
+                  kind: 'hit' as const,
+                  key: `${hit.type}:${hit.id}`,
+                  type: hit.type,
+                  id: hit.id,
+                  to: hit.to,
+                  title: hit.title,
+                  meta: hit.meta,
+                  mark: hit.mark,
+                  excerpt: thing?.excerpt,
+                  word:
+                    thing?.type === 'communication'
+                      ? thing.direction === 'sent'
+                        ? 'Sent'
+                        : 'Received'
+                      : KIND_WORDS[hit.type].one,
+                }
+              }),
+              // "All 23 people": the rest of a kind, its tab.
+              ...(g.more > 0 && view === 'all'
+                ? [
+                    {
+                      kind: 'all' as const,
+                      key: `all:${g.type}`,
+                      type: g.type,
+                      title: `All ${g.rows.length + g.more} ${KIND_WORDS[g.type].many.toLocaleLowerCase()}`,
+                    },
+                  ]
+                : []),
+            ]),
+            ...(pick?.makes && typing.length > 0 && !scoping
+              ? [{ kind: 'new' as const, key: 'new', title: typing, label: pick.makes.label }]
+              : []),
+          ]
   // The debounced hits landing later keep it, or a row the keyboard already moved to would be lost
   // under the Enter about to choose it. A shorter result set must not leave it past the end.
   const active = picked.under === `${view}:${query}` ? picked.at : 0
@@ -359,18 +438,29 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
     ? hits.length
     : kindView
       ? (oneKind.data?.pages[0]?.groups[0]?.total ?? 0)
-      : [...totals.values()].reduce((a, b) => a + b, 0)
-  const nothing = debounced.length > 0 && !scoping && results.isSuccess && hits.length === 0
+      : tab === 'action'
+        ? doables
+        : [...totals.values()].reduce((a, b) => a + b, scope === null ? doables : 0)
+  const nothing = acting
+    ? rows.length === 0
+    : debounced.length > 0 &&
+      !scoping &&
+      results.isSuccess &&
+      hits.length === 0 &&
+      (doables === 0 || scope !== null)
   // With nothing, what the page says: that nothing matches.
-  const said = !(settled && debounced.length > 0 && !scoping && results.isSuccess)
-    ? ''
-    : nothing
-      ? `No ${view === 'all' ? 'results' : KIND_WORDS[view].many.toLocaleLowerCase()} match “${debounced}”.`
-      : `${matched} ${matched === 1 ? 'result' : 'results'}`
+  const said = acting
+    ? `${doables} ${doables === 1 ? 'action' : 'actions'}`
+    : !(settled && debounced.length > 0 && !scoping && results.isSuccess)
+      ? ''
+      : nothing
+        ? `No ${view === 'all' ? 'results' : tabWords(view).toLocaleLowerCase()} match “${debounced}”.`
+        : `${matched} ${matched === 1 ? 'result' : 'results'}`
   // What a New from an empty result makes: the scoped kind, else a task.
   const newKind: ObjectType = scope ?? 'task'
   const creator = registry.creates.find((c) => c.kind === newKind)
-  const canNew = !pick && (newKind === 'task' ? inbox.target !== null : creator !== undefined)
+  const canNew =
+    !pick && !acting && (newKind === 'task' ? inbox.target !== null : creator !== undefined)
   const newLabel = `New ${KIND_WORDS[newKind].one.toLocaleLowerCase()}`
   // Set at the press: a second Enter can come before the first is drawn as on its way.
   const sent = useRef(false)
@@ -416,6 +506,14 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const open = (row: Row, beside: boolean, typed = false) => {
     if (row.kind === 'scope') return scopeTo(row.type)
     if (row.kind === 'all') return showTab(row.type)
+    if (row.kind === 'action') {
+      if (userId) recordAction(userId, row.action.id)
+      // The palette is gone, and the focus back on what it was on, before the action is done: a
+      // form it opens hands the focus back there in turn.
+      flushSync(onClose)
+      setTimeout(row.action.run)
+      return
+    }
     if (row.kind === 'hit' && typed && !settled) return
     if (row.kind === 'new') {
       if (!pick?.busy) pick?.makes?.run(row.title)
@@ -465,15 +563,18 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
             ? 'Choose'
             : current.kind === 'place'
               ? 'Go'
-              : 'Open',
+              : current.kind === 'action'
+                ? 'Run'
+                : 'Open',
     ])
     if (!pick && (current.kind === 'hit' || current.kind === 'recent'))
       legends.push([keyLabel('Ctrl Enter'), 'Open beside'])
     if (intoOf(current)) legends.push(['→', 'Inside'])
   } else if (nothing && canNew) legends.push(['Enter', newLabel])
-  if (!pick && scope === null && tabs.length > 2) legends.push(['Tab', 'Next kind'])
+  if (!pick && scope === null && !acting && tabs.length > 2) legends.push(['Tab', 'Next kind'])
   if (scope !== null && nothing && !pick?.only) legends.push(['Tab', 'Search every kind'])
-  if (scope === null && !scoping) legends.push(['/', 'Scope to a kind'])
+  if (!pick && scope === null && !acting && !scoping) legends.push(['>', 'Actions only'])
+  if (scope === null && !acting && !scoping) legends.push(['/', 'Scope to a kind'])
 
   return (
     // `initialFocus`, not `autoFocus`: Radix moves focus itself on open, and would land on Close.
@@ -504,11 +605,20 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
               {KIND_WORDS[scope].many}
             </span>
           )}
+          {acting && (
+            <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-control bg-hover px-2 text-meta font-medium text-ink">
+              <ActionIcon size={12} aria-hidden="true" />
+              Actions
+            </span>
+          )}
           <input
             ref={box}
             value={query}
             onChange={(e) => {
-              setQuery(e.target.value)
+              const typed = e.target.value
+              const only = !pick && !acting && scope === null && typed.startsWith('>')
+              if (only) setActing(true)
+              setQuery(only ? typed.slice(1).trimStart() : typed)
               setChosen(null)
               if (making.isError) making.reset()
             }}
@@ -520,9 +630,15 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
             {...composing.bind}
             onKeyDown={(e) => {
               // Backspace on an empty box takes the scope off.
-              if (e.key === 'Backspace' && query === '' && scope !== null && !pick?.only) {
+              if (
+                e.key === 'Backspace' &&
+                query === '' &&
+                (scope !== null || acting) &&
+                !pick?.only
+              ) {
                 e.preventDefault()
                 setScope(null)
+                setActing(false)
                 return
               }
               // → at the end of the words goes into the row's thing, where it has a next step.
@@ -554,11 +670,13 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                   if (row && !pick) open(row, true, true)
                 },
                 tab: () => {
+                  if (acting) return
                   if (scope !== null || tabs.length < 2 || pick)
                     return nothing && !pick?.only ? setScope(null) : false
                   setTab(nextTab(tabs, tab))
                 },
                 back: () => {
+                  if (acting) return
                   if (scope !== null || tabs.length < 2 || pick) return false
                   setTab(nextTab(tabs, tab, true))
                 },
@@ -569,7 +687,11 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 ? `Search ${KIND_WORDS[scope].many.toLocaleLowerCase()}`
                 : pick
                   ? pick.title
-                  : 'Search everything'
+                  : acting
+                    ? 'What to do'
+                    : phone
+                      ? 'Search everything'
+                      : 'Search, or type > for actions'
             }
             aria-label="Search"
             data-bare
@@ -586,7 +708,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
           </button>
         </div>
 
-        {totals.size > 0 && scope === null && !scoping && !pick && (
+        {totals.size > 0 && scope === null && !acting && !scoping && !pick && (
           <div
             role="tablist"
             className="flex gap-0.5 overflow-hidden border-b border-line px-2.5 py-1.5 max-lg:flex-wrap"
@@ -594,14 +716,18 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
             {tabs.map((t) => {
               // Totals, from the server; a big one is said as 999+.
               const n =
-                t === 'all' ? [...totals.values()].reduce((a, b) => a + b, 0) : (totals.get(t) ?? 0)
+                t === 'all'
+                  ? [...totals.values()].reduce((a, b) => a + b, doables)
+                  : t === 'action'
+                    ? doables
+                    : (totals.get(t) ?? 0)
               return (
                 <button
                   key={t}
                   type="button"
                   role="tab"
                   // Read as "Tasks, 12": the name and its total, one phrase.
-                  aria-label={`${t === 'all' ? 'All' : KIND_WORDS[t].many}, ${n > 999 ? '999+' : n}`}
+                  aria-label={`${tabWords(t)}, ${n > 999 ? '999+' : n}`}
                   aria-selected={view === t}
                   tabIndex={-1}
                   onClick={() => showTab(t)}
@@ -609,17 +735,18 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                     view === t ? 'bg-select text-ink' : 'text-muted hover:bg-hover'
                   }`}
                 >
-                  {t !== 'all' && <ScopeIcon type={t} size={14} />}
-                  {t === 'all' ? 'All' : KIND_WORDS[t].many}
+                  {t === 'action' && <ActionIcon size={14} aria-hidden="true" />}
+                  {t !== 'all' && t !== 'action' && <ScopeIcon type={t} size={14} />}
+                  {tabWords(t)}
                   <span className="font-normal text-muted tabular-nums">
                     {n > 999 ? '999+' : n}
                   </span>
                 </button>
               )
             })}
-            {8 - (tabs.length - 1) > 0 && (
+            {8 - totals.size > 0 && (
               <span className="inline-flex h-7 items-center px-2.5 text-meta text-muted whitespace-nowrap">
-                {8 - (tabs.length - 1)} more kinds with nothing
+                {8 - totals.size} more kinds with nothing
               </span>
             )}
           </div>
@@ -627,6 +754,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
 
         {/* Grey rows while the first answer for these words is out. */}
         {debounced.length > 0 &&
+          !acting &&
           !scoping &&
           !results.isSuccess &&
           !results.isError &&
@@ -635,7 +763,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
               <SkeletonRows rows={3} />
             </div>
           )}
-        {results.isError && (
+        {results.isError && !acting && (
           <p role="alert" className="px-4 py-3 text-ui text-stop-t">
             Search failed. Check that the server is running.
           </p>
@@ -643,8 +771,8 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
         {nothing && (
           <div className="flex flex-col pb-1.5">
             <p className="px-4 pt-3 pb-2 text-ui text-ink">
-              No {view === 'all' ? 'results' : KIND_WORDS[view].many.toLocaleLowerCase()} match “
-              {debounced}”.
+              No {view === 'all' ? 'results' : tabWords(view).toLocaleLowerCase()} match “
+              {acting ? typing : debounced}”.
             </p>
             {/* The two next steps: a line each, the key at the end. */}
             {scope !== null && !pick?.only && (
@@ -680,7 +808,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
         <ul
           id={listId}
           role="listbox"
-          aria-label={`Results, ${view === 'all' ? 'all kinds' : KIND_WORDS[view].many.toLocaleLowerCase()}`}
+          aria-label={`Results, ${acting ? 'actions' : view === 'all' ? 'all kinds' : tabWords(view).toLocaleLowerCase()}`}
           onScroll={(e) => {
             const list = e.currentTarget
             if (list.scrollHeight - list.scrollTop - list.clientHeight < 80) readOn()
@@ -693,7 +821,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
               <SearchRow
                 key={row.key}
                 row={row}
-                words={debounced}
+                words={row.kind === 'action' ? typing : debounced}
                 id={optionId(run.start + j)}
                 selected={
                   chosen ? row.kind === 'hit' && row.id === chosen.id : run.start + j === at
@@ -848,6 +976,8 @@ type Run = {
   key: string
   group: Row['kind']
   type?: ObjectType | undefined
+  /** An action's group. */
+  heading?: string
   start: number
   rows: Row[]
 }
@@ -856,17 +986,34 @@ type Run = {
 function runs(rows: Row[]): Run[] {
   const out: Run[] = []
   rows.forEach((row, i) => {
-    const type = row.kind === 'hit' || row.kind === 'all' ? row.type : undefined
-    const key = type ? `hit:${type}` : row.kind
+    const type =
+      row.kind === 'hit' || (row.kind === 'all' && row.type !== 'action')
+        ? (row.type as ObjectType)
+        : undefined
+    const heading =
+      row.kind === 'action'
+        ? row.heading
+        : row.kind === 'all' && row.type === 'action'
+          ? 'Actions'
+          : undefined
+    const key = type ? `hit:${type}` : heading ? `action:${heading}` : row.kind
     const last = out[out.length - 1]
     if (last && last.key === key) last.rows.push(row)
     else
-      out.push({ key, group: row.kind === 'all' ? 'hit' : row.kind, type, start: i, rows: [row] })
+      out.push({
+        key,
+        group: row.kind === 'all' ? 'hit' : row.kind,
+        type,
+        start: i,
+        rows: [row],
+        ...(heading && { heading }),
+      })
   })
   return out
 }
 
 function runLabel(run: Run, view: Tab, scope: ObjectType | null): string | null {
+  if (run.heading) return run.heading
   if (run.group === 'recent') return 'Recent'
   if (run.group === 'place') return 'Go to'
   if (run.group === 'scope') return 'Only'
@@ -946,6 +1093,40 @@ function SearchRow({
         <kbd className={`${KEY} max-lg:hidden`}>{row.hint}</kbd>
       </li>
     )
+  if (row.kind === 'action') {
+    const Icon = row.action.icon
+    return (
+      <li
+        id={id}
+        role="option"
+        aria-selected={selected}
+        data-search-action={row.action.id}
+        onClick={onChoose}
+        onMouseEnter={onHover}
+        className={`${shared} grid-cols-[24px_minmax(0,1fr)_auto_auto]`}
+      >
+        <span
+          className={`inline-grid size-6 place-items-center ${row.action.stop ? 'text-stop-t' : 'text-muted'}`}
+        >
+          <Icon size={16} aria-hidden="true" />
+        </span>
+        <span className="truncate">
+          <Matched text={row.action.label} words={words} />
+        </span>
+        <span className="text-meta text-muted">{row.on}</span>
+        <span className="flex gap-1 max-lg:hidden">
+          {row.action.keys &&
+            keyLabel(row.action.keys)
+              .split(/[+ ]/)
+              .map((k) => (
+                <kbd key={k} className={KEY}>
+                  {k}
+                </kbd>
+              ))}
+        </span>
+      </li>
+    )
+  }
   if (row.kind === 'new')
     return (
       <li
@@ -969,7 +1150,7 @@ function SearchRow({
       <li
         id={id}
         role="option"
-        aria-label={`${row.title}, switch to ${KIND_WORDS[row.type].many}`}
+        aria-label={`${row.title}, switch to ${tabWords(row.type)}`}
         aria-selected={selected}
         data-search-all={row.type}
         onClick={onChoose}

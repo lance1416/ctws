@@ -101,6 +101,11 @@ function DeskRows({
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.task.title })
     },
+    selected: () => {
+      const id = handles.focused()
+      const t = id && byId.get(id)?.task
+      return t ? { id, title: t.title, moveTo: () => onMove(t), grows: false } : null
+    },
   })
   const stages = new Map(from.projects.flatMap((p) => p.stages.map((s) => [s.id, s])))
   return (
