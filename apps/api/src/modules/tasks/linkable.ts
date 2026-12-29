@@ -11,7 +11,14 @@ import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { within } from '../../platform/db/scope'
-import { deepText, excerptFor, matchingWith, wanted, type Linkable } from '../../shell/links'
+import {
+  deepText,
+  excerptFor,
+  matchingWith,
+  wanted,
+  withAlso,
+  type Linkable,
+} from '../../shell/links'
 import { visibleTasks } from './queries'
 import { tasks } from './tables'
 
@@ -76,7 +83,7 @@ const COLUMNS = {
 export const taskLinkable: Linkable = {
   type: 'task',
   // Counted as `taskRows` finds them: visible in a visible project.
-  count: async (q, workspaceId, text, _also, notes) => {
+  count: async (q, workspaceId, text, also, notes) => {
     const [row] = await q
       .select({ n: sql<number>`count(*)::int` })
       .from(tasks)
@@ -84,7 +91,7 @@ export const taskLinkable: Linkable = {
       .where(
         within(
           visibleTasks(workspaceId, { task: 'tasks', project: 'p' }),
-          matchingWith(COLUMNS, text, notes),
+          withAlso(matchingWith(COLUMNS, text, notes), tasks.id, also),
         ),
       )
     return row?.n ?? 0

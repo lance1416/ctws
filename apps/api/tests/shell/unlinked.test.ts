@@ -82,6 +82,35 @@ describe('a person named without @', () => {
     expect(related.body).toContain(id)
   })
 
+  it('is plain words again after Unlink, unless the text moved on', async () => {
+    const ctx = await setup()
+    const lena = await createPerson(ctx, { name: 'Lena Fischer' })
+    const body = 'Lunch with Lena Fischer next week. Then the gym.'
+    const id = await note(ctx, body)
+    const { source, ...place } = (await unlinked(ctx, 'person', lena.id)).items[0]
+    const at = { source: { type: source.type, id: source.id }, ...place }
+    const post = (action: string) => call(ctx, 'POST', `/unlinked/person/${lena.id}/${action}`, at)
+
+    expect((await post('unlink')).statusCode).toBe(409)
+    expect((await post('link')).statusCode).toBe(204)
+    const undone = await post('unlink')
+    expect(undone.statusCode, undone.body).toBe(204)
+    expect((await call(ctx, 'GET', `/notes/${id}`)).json().body).toBe(body)
+    const related = await call(ctx, 'GET', `/relations?type=person&id=${lena.id}`)
+    expect(related.body).not.toContain(id)
+    expect((await unlinked(ctx, 'person', lena.id)).total).toBe(1)
+  })
+
+  it('gives the first twenty places, and all of them when asked', async () => {
+    const ctx = await setup()
+    const lena = await createPerson(ctx, { name: 'Lena Fischer' })
+    for (let i = 0; i < 21; i += 1) await note(ctx, `Call ${i} with Lena Fischer.`)
+    const first = await unlinked(ctx, 'person', lena.id)
+    expect([first.items.length, first.total]).toEqual([20, 21])
+    const all = (await call(ctx, 'GET', `/unlinked/person/${lena.id}?all=true`)).json()
+    expect([all.items.length, all.total]).toEqual([21, 21])
+  })
+
   it('is found by her other names too, in task notes and in messages', async () => {
     const ctx = await setup()
     const lena = await createPerson(ctx, {
