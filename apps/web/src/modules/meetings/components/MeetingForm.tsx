@@ -20,7 +20,7 @@ import {
   RepeatPicker,
   ZonePicker,
 } from './MeetingControls'
-import { DayField } from '../../../shell/dates'
+import { DayField, TimeField } from '../../../shell/dates'
 
 /** The meeting form, with one Save; cancelling the meeting is at the foot of the pane. */
 export function MeetingForm({
@@ -82,12 +82,11 @@ export function MeetingForm({
                   onChange={(next) => next && setStart(next, startClock)}
                   className="w-40"
                 />
-                <input
-                  type="time"
-                  aria-label="Start time"
+                <TimeField
+                  label="Start time"
                   value={startClock}
-                  onChange={(e) => setStart(startDay, e.target.value)}
-                  className={`${boxed} h-8 w-28 py-0 text-ui tabular-nums`}
+                  onChange={(time) => setStart(startDay, time)}
+                  className={`${boxed} h-8 w-28 py-0 text-ui`}
                 />
                 {!oneOnly && (
                   <Boxed id={FIELD_ID.zone}>

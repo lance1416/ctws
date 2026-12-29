@@ -2,5 +2,6 @@
 export { DayField } from './DayField'
 export { BirthdayPicker } from './BirthdayPicker'
 export { DayMenu, type DayAndTime } from './DayMenu'
+export { TimeField } from './TimeField'
 export { DayPickButton } from './DayPickButton'
 export { DayGrid, monthOf } from './grids'

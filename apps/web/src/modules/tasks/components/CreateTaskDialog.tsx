@@ -13,7 +13,7 @@ import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { FormNotices } from '../../../platform/forms/FormNotices'
 import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
-import { DayField } from '../../../shell/dates'
+import { DayField, TimeField } from '../../../shell/dates'
 import { ProjectChip, useEveryProject } from '../../../shell/projects'
 import { createTask, patchTask, projectTasksQuery, relateTask } from '../api'
 import {
@@ -300,14 +300,13 @@ export function CreateTaskDialog({
                 clearable={false}
                 className="max-w-60 min-w-0 flex-1"
               />
-              <input
-                type="time"
-                aria-label="Due, time"
+              <TimeField
+                label="Due, time"
                 disabled={!dueDay}
                 value={dueTime}
-                onChange={(e) => {
-                  setTimeSaid(e.target.value !== '')
-                  dueOn(dueDay, e.target.value)
+                onChange={(time) => {
+                  setTimeSaid(time !== '')
+                  dueOn(dueDay, time)
                 }}
                 className={`${boxed} w-22 shrink-0 disabled:text-muted disabled:opacity-60 max-lg:w-28`}
               />

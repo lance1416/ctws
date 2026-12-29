@@ -10,6 +10,7 @@ import { giveBack } from '../../platform/ui/opener'
 import { usePhone } from '../../platform/ui/phone'
 import { PhoneCover } from '../../platform/ui/PhoneCover'
 import { DayGrid, monthOf } from './grids'
+import { TimeField } from './TimeField'
 import { useUnder } from '../../platform/ui/useUnder'
 
 /** What a day is set to: the day, and its time of day where the field has one. */
@@ -247,13 +248,12 @@ function Menu({
       {time !== undefined && (
         <label className="mt-2 flex items-center gap-2 border-t border-line pt-2.5 text-ui text-muted">
           Time
-          <input
-            type="time"
-            aria-label={`${name} time`}
+          <TimeField
+            label={`${name} time`}
             // A time is a day's: it can be set once there is one, typed or picked.
             disabled={typed() === null}
             value={clock}
-            onChange={(e) => setClock(e.target.value)}
+            onChange={setClock}
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return
               e.preventDefault()

@@ -45,7 +45,7 @@ import {
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { Segmented } from '../../../platform/ui/Segmented'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { DayField, DayPickButton } from '../../../shell/dates'
+import { DayField, DayPickButton, TimeField } from '../../../shell/dates'
 import { ProjectPicker, useEveryProject } from '../../../shell/projects'
 import { MarkdownField } from '../../../shell/links'
 import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
@@ -372,13 +372,10 @@ export function LogMessage({
         className="min-w-0 flex-1"
         onChange={(day) => day && set({ when: `${day}T${d.when.slice(11, 16)}` })}
       />
-      <input
-        aria-label="When, time"
-        type="time"
+      <TimeField
+        label="When, time"
         value={d.when.slice(11, 16)}
-        onChange={(e) =>
-          e.target.value && set({ when: `${d.when.slice(0, 10)}T${e.target.value}` })
-        }
+        onChange={(time) => time && set({ when: `${d.when.slice(0, 10)}T${time}` })}
         className={
           look === BARE
             ? 'w-24 shrink-0 bg-transparent text-ui text-ink'
