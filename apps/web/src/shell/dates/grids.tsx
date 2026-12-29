@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useLayoutEffect, useRef } from 'react'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { BackIcon, ForwardIcon } from '../../platform/ui/icons'
-import { MONTHS } from '../../platform/time/dates'
+import { longDay, MONTHS } from '../../platform/time/dates'
 import { calendarDaysQuery, lunarWindowQuery } from '../calendar/api'
 import { lunarSquareName } from '../calendar/monthGrid'
 
@@ -33,6 +33,7 @@ function Cell({
   out = false,
   gone = false,
   accent,
+  id,
   label,
   onPick,
 }: {
@@ -44,6 +45,9 @@ function Cell({
   /** Outside the days that can be picked: faded, and not pickable. */
   gone?: boolean
   accent: string
+  /** Which one it is, for the grid to find it again. */
+  id: string
+  /** What it is in full, said after the words it shows. */
   label: string
   onPick: () => void
 }) {
@@ -52,19 +56,19 @@ function Cell({
       type="button"
       onClick={onPick}
       disabled={gone}
-      aria-label={label}
+      aria-label={label.startsWith(big) ? label : `${small ? `${big} ${small}` : big}, ${label}`}
       aria-pressed={selected}
-      data-cell={label}
-      {...(today ? { 'data-today': '' } : {})}
+      data-cell={id}
+      {...(today ? { 'data-today': '', 'aria-current': 'date' as const } : {})}
       {...(out ? { 'data-out': '' } : {})}
       className={`flex h-13 flex-col items-center justify-center rounded-control ${
         selected
           ? `${accent} text-on-project`
-          : `text-ink hover:bg-hover ${today ? 'shadow-[inset_0_0_0_1.5px_var(--color-line-strong)]' : ''}`
-      } ${out || gone ? 'opacity-40' : ''} disabled:hover:bg-transparent`}
+          : `${out ? 'text-muted' : 'text-ink'} hover:bg-hover ${today ? 'shadow-[inset_0_0_0_1.5px_var(--color-line-strong)]' : ''}`
+      } ${gone ? 'opacity-40' : ''} disabled:hover:bg-transparent`}
     >
       <span className="text-prose">{big}</span>
-      <span className={`text-meta tabular-nums ${selected ? 'text-on-project/85' : 'text-muted'}`}>
+      <span className={`text-meta tabular-nums ${selected ? 'text-on-project' : 'text-muted'}`}>
         {small ?? ' '}
       </span>
     </button>
@@ -258,7 +262,8 @@ export function DayGrid({
               (years !== undefined && (day < `${years.min}-01-01` || day > `${years.max}-12-31`))
             }
             accent={accent}
-            label={day}
+            id={day}
+            label={longDay(day, today)}
             onPick={() => onPick(day)}
           />
         ))}
@@ -453,6 +458,7 @@ export function LunarGrid({
               }
               today={d.solar === today}
               accent={accent}
+              id={`${month.name}${d.name}`}
               label={`${month.name}${d.name}`}
               onPick={() => {
                 // The grid stays with the day pointed at, whatever month was on its way.
@@ -502,6 +508,7 @@ export function MonthGrid({
               selected={month === value}
               today={month === monthOf(today)}
               accent={accent}
+              id={`${name} ${year}`}
               label={`${name} ${year}`}
               onPick={() => onPick(month)}
             />

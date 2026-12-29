@@ -131,7 +131,7 @@ test('what was not touched is planned on, can be undone, and comes back when it 
 
   // The picker under the last row is whole, not cut off by its block.
   await page.getByRole('button', { name: 'Plan “Record the walkthrough” for another day' }).click()
-  await page.getByRole('button', { name: '2026-10-30', exact: true }).click()
+  await page.locator('[data-cell="2026-10-30"]').click()
   await expect.poll(() => plan(left.walk)).toBe('2026-10-30')
 
   await page.route(`**/api/v1/tasks/${left.email}`, (r) =>
