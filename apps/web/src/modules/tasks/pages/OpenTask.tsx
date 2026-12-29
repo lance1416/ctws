@@ -1,5 +1,6 @@
 import { idFrom, taskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { isGone } from '../../../platform/http/gone'
@@ -26,11 +27,10 @@ export function OpenTask() {
   // Gone only on the server's 404; anything else is a failure to ask, and the task may still exist.
   const gone = !isId || isGone(found.error)
   if (gone && isId) return <DeletedNotice type="task" id={id} />
+  if (!gone) return <BlockFailed what="task" onRetry={() => void found.refetch()} />
   return (
     <p role="alert" className={`mt-4 ${HANG} text-ui text-muted`}>
-      {gone
-        ? 'There is no such task.'
-        : 'Couldn’t open this task. Check that the server is running.'}
+      There is no such task.
     </p>
   )
 }

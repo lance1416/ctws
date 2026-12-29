@@ -3,10 +3,12 @@ import { clockTime } from '@ctws/core/clock'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
+import { isGone, isUnread } from '../../../platform/http/gone'
 import { dayIn, longDay, weekdayDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { usePhone } from '../../../platform/ui/phone'
 import { useTimeZone } from '../../../shell/auth'
+import { UnreadPane } from '../../../shell/detail'
 import { useShowInInspector } from '../../../shell/inspector'
 import { MORE_PATH, PhoneHead } from '../../../shell/layout'
 import { useRegistry } from '../../../shell/registry'
@@ -145,6 +147,14 @@ function DayWrapUp({
           {notTouched}
         </div>
       </div>
+      {pane.openTask && isUnread(opened) && !isGone(opened.error) && (
+        <UnreadPane
+          label="Task details"
+          what="task"
+          onRetry={() => void opened.refetch()}
+          onClose={pane.close}
+        />
+      )}
       {pane.openTask && opened.data && (
         <TaskDetail key={opened.data.id} task={opened.data} onClose={pane.close} />
       )}

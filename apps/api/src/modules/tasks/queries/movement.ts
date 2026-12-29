@@ -44,6 +44,9 @@ export async function listProjectMovement(
   const inWeek = sql`ev.occurred_at >= ${thisWeek}`
   const changedThisWeek = sql`ev.object_id in (
     select since.object_id from events since
+    -- Only a task that is done now is counted as finished: the others' logs are not read.
+    join tasks done_now on done_now.id = since.object_id
+      and done_now.status = 'done' and done_now.deleted_at is null
     where ${scoped(events, workspaceId, 'since')}
       and since.type in ('status_changed', 'created') and since.occurred_at >= ${thisWeek})`
   const ids = sql`array[${sql.join(

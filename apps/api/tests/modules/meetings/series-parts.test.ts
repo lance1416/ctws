@@ -110,6 +110,33 @@ async function splitSeries(ctx: Harness) {
   return { old: first.meetingId, later: later.meetingId, project, task }
 }
 
+describe('a series that began more than a year ago', () => {
+  it('gives every meeting of its parts up to a day, and a year of one part otherwise', async () => {
+    const ctx = await setup()
+    const made = await createMeeting(ctx, {
+      title: 'Old course',
+      startsLocal: '2020-01-06T10:00',
+      timeZone: 'Europe/London',
+      rrule: 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20200201T235959Z',
+    })
+    const upTo = async (query: string) =>
+      (
+        await send<{ occurrences: MeetingOccurrence[] }>(
+          ctx,
+          'GET',
+          `/meetings/${made.meetingId}/occurrences?to=2026-12-17&order=desc${query}`,
+        )
+      ).occurrences.map((o) => o.startsLocal.slice(0, 10))
+    expect(await upTo('&parts=all')).toEqual([
+      '2020-01-27',
+      '2020-01-20',
+      '2020-01-13',
+      '2020-01-06',
+    ])
+    expect(await upTo('')).toEqual([])
+  })
+})
+
 describe('a series changed from one date on', () => {
   it('lists the meetings of every part from either of them, and names the parts', async () => {
     const ctx = await setup()

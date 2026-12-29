@@ -73,6 +73,7 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
         req.query.order,
         req.query,
         req.query.parts === 'all',
+        req.query.parts === 'all' && req.query.from === undefined,
       )
       return { occurrences: rows.map(toOccurrenceResponse), page }
     }),
