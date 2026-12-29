@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   apiPost,
   makeProject,
+  makeTask,
   registerFreshUser,
   stageSince,
   taskPatched,
@@ -338,4 +339,25 @@ test('Edit stages renames, merges, folds, removes, adds and reorders, as the who
   await page.keyboard.press('Alt+ArrowUp')
   await expect(rows.nth(2)).toContainText('Withdrawn')
   await expect(rows.nth(3)).toContainText('Rejected')
+})
+
+test('a new stage with a name that is taken says so', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Search')
+  const put = await page.request.put(`/api/v1/projects/${pid}/stages`, {
+    headers: WEB,
+    data: { stages: [{ name: 'Applied' }] },
+  })
+  expect(put.ok()).toBe(true)
+  const { stages } = (await put.json()) as { stages: Stage[] }
+  await makeTask(page, pid, 'Acme', { stageId: stages[0]!.id })
+  await page.goto(`/projects/${pid}?view=board&columns=stage`)
+  await page.getByRole('button', { name: 'Edit stages' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Stages in Search' })
+  await sheet.getByRole('button', { name: 'New stage' }).click()
+  const box = sheet.getByRole('textbox', { name: 'New stage' })
+  await box.fill('applied')
+  await box.press('Enter')
+  await expect(sheet.getByRole('alert')).toHaveText('There is a stage called applied already.')
+  await expect(box).toBeFocused()
 })
