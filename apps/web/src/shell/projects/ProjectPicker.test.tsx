@@ -19,6 +19,8 @@ const project = (id: string, name: string, archivedAt: string | null): ProjectRe
   columns: {},
   stages: [],
   latestLine: null,
+  purpose: null,
+  endDate: null,
 })
 
 function render(node: ReactNode) {

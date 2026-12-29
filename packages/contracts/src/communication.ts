@@ -13,11 +13,13 @@ import {
   communicationId,
   communicationThreadId,
   fileId,
+  meetingId,
   objectId,
   organisationId,
   personId,
   projectId,
 } from './id'
+import { localTime } from './meeting'
 import { projectStanding } from './organisation'
 import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals, monthCounts } from './page'
 
@@ -603,11 +605,16 @@ export type CommunicationOverviewResponse = z.infer<typeof communicationOverview
 /** An organisation's last exchange, however long ago. */
 const lastContact = z.object({
   organisationId,
-  lastContact: z.object({
-    communicationId,
-    direction: z.enum(DIRECTIONS),
-    occurredAt: instant,
-  }),
+  /** A message either way, or a meeting that took place: the same rule as for a person. */
+  lastContact: z.discriminatedUnion('kind', [
+    z.object({ kind: z.enum(DIRECTIONS), occurredAt: instant, communicationId }),
+    z.object({
+      kind: z.literal('meeting'),
+      occurredAt: instant,
+      meetingId,
+      recurrenceId: localTime,
+    }),
+  ]),
   /** Whether it was in the last `IN_TOUCH_DAYS`, on your calendar. */
   recent: z.boolean(),
   /** What comes next with it: the overview's "Next". */
@@ -616,9 +623,9 @@ const lastContact = z.object({
 export type LastContact = z.infer<typeof lastContact>
 
 /**
- * The last exchange with each organisation there was one with: those naming it, and those with
- * someone who had a role there that month, as its timeline counts them. Someone only in Bcc was
- * not in touch.
+ * The last exchange with each organisation there was one with: a message or a meeting naming it,
+ * or with someone who had a role there at the time, as its timeline counts them. Someone only in
+ * Bcc was not in touch, and what is still to come does not count.
  */
 export const lastContactsResponse = z.object({ contacts: z.array(lastContact) })
 export type LastContactsResponse = z.infer<typeof lastContactsResponse>

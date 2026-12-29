@@ -2,7 +2,6 @@ import {
   type Channel,
   type CommunicationId,
   type CommunicationThreadId,
-  DIRECTIONS,
   idFrom,
   IN_TOUCH_DAYS,
   PARTY_ROLES,
@@ -456,12 +455,8 @@ export const until = (timezone: string): SQL =>
 export const heldIn = (at: SQLWrapper, from: SQL, to: SQL): SQL =>
   sql`(${from} is null or ${at} >= ${from}) and (${to} is null or ${at} < ${to})`
 
-const lastContactRow = z.object({
+const pendingRow = z.object({
   organisationId: z.string(),
-  id: z.string(),
-  direction: z.enum(DIRECTIONS),
-  at: z.coerce.date(),
-  recent: z.boolean(),
   /** The earliest day to follow up of a message with it that waits. */
   followUpOn: z.string().nullable(),
   /** Days since a send of the last 30 that nothing from it or in its thread came after. */
@@ -469,16 +464,16 @@ const lastContactRow = z.object({
 })
 
 /**
- * The last exchange with each organisation, however long ago: of those its timeline has
+ * What waits with each organisation there was a message with: of those its timeline has
  * (`communicationsWith`), without the ones where it or its people were only in Bcc. Its people are
  * who worked there then, so an old exchange does not follow someone to where they are now.
  */
-export async function lastContacts(
+export async function pendingWith(
   q: Queryable,
   workspaceId: WorkspaceId,
   timezone: string,
   now: Date,
-): Promise<z.output<typeof lastContactRow>[]> {
+): Promise<z.output<typeof pendingRow>[]> {
   const result = await q.execute(sql`
     -- Each role's months are placed once, not once for each message.
     with held as materialized (
@@ -502,10 +497,6 @@ export async function lastContacts(
         and ${scoped(communications, workspaceId, 'c')}
         and ${heldIn(sql`c.occurred_at`, sql`r.since`, sql`r.until`)}
     ),
-    last as (
-      select distinct on (organisation_id) organisation_id, id, direction, occurred_at
-      from met order by organisation_id, occurred_at desc, id desc
-    ),
     pending as (
       select organisation_id, min(follow_up_on) filter (where waits)::text as follow_up_on,
              max(occurred_at) filter (where direction = 'received') as heard
@@ -524,15 +515,12 @@ export async function lastContacts(
         )
       group by t.organisation_id
     )
-    select l.organisation_id as "organisationId", l.id, l.direction, l.occurred_at as at,
-      l.occurred_at >= ${inTouchSince(now, timezone)} as recent,
+    select p.organisation_id as "organisationId",
       p.follow_up_on as "followUpOn", u.days as "unansweredDays"
-    from last l
-    join pending p on p.organisation_id = l.organisation_id
-    left join unanswered u on u.organisation_id = l.organisation_id
-    order by l.organisation_id
+    from pending p
+    left join unanswered u on u.organisation_id = p.organisation_id
   `)
-  return rowsOf(result, lastContactRow)
+  return rowsOf(result, pendingRow)
 }
 
 /**

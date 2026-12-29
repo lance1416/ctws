@@ -4,8 +4,8 @@ import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
-import type { Exchange, NextAt } from '../../shell/links'
-import { type Occurrence, occurrencesIn } from './occurrences'
+import type { Exchange, NextAt, Whom } from '../../shell/links'
+import { occurrencesIn } from './occurrences'
 import { meetingExceptions, meetings } from './tables'
 import { heldOn, type Tenure } from './tenure'
 
@@ -123,38 +123,64 @@ export async function nextMeetingAbout(
 }
 
 /**
- * How far back a series' rule is walked for the last occurrence with someone: a short way first,
- * which holds one for any series still running, then the whole way for one that does not.
+ * A series' rule is walked back from now in stretches, for the last occurrence with someone: a
+ * short one first, which holds one for any series still running, then long ones to its start. Each
+ * is short of the most one walk returns, even for a daily series.
  */
-const BACK_MS = [62 * DAY_MS, 3 * 366 * DAY_MS]
+const FIRST_BACK_MS = 62 * DAY_MS
+const BACK_MS = 3 * 366 * DAY_MS
 
 /**
- * The last meeting with each of these people: the latest occurrence started by `now` of a
- * series they attend, or of one related to them outright.
+ * The last meeting with each of these people or organisations: the latest occurrence started by
+ * `now`, not cancelled, of a series they attend, or of one related to them outright. An
+ * organisation attends through whoever had a role there on that day.
  */
 export async function lastMeetingWith(
   q: Queryable,
   workspaceId: WorkspaceId,
-  people: readonly string[],
+  about: readonly string[],
   now: Date,
+  whom: Whom,
 ): Promise<Map<string, Exchange>> {
   const out = new Map<string, Exchange>()
-  if (people.length === 0) return out
+  if (about.length === 0) return out
+  const attended =
+    whom.type === 'person'
+      ? sql`
+        select a.meeting_id::text as "meetingId", a.person_id::text as "subjectId",
+               null as "from", null as "to"
+        from meeting_attendees a where a.person_id in (${uuids(about)})`
+      : sql`
+        select a.meeting_id::text as "meetingId", r.organisation_id::text as "subjectId",
+               r.from_month::text as "from", r.to_month::text as "to"
+        from person_roles r join meeting_attendees a on a.person_id = r.person_id
+        where r.workspace_id = ${workspaceId} and r.organisation_id in (${uuids(about)})`
   const pairs = rowsOf(
     await q.execute(sql`
-      select a.meeting_id::text as "meetingId", a.person_id::text as "personId"
-      from meeting_attendees a where a.person_id in (${uuids(people)})
+      ${attended}
       union
-      select x.from_id::text, x.to_id::text from relations x
-      where x.workspace_id = ${workspaceId} and x.from_type = 'meeting' and x.to_type = 'person'
-        and x.to_id in (${uuids(people)})
+      select x.from_id::text, x.to_id::text, null, null from relations x
+      where x.workspace_id = ${workspaceId} and x.from_type = 'meeting'
+        and x.to_type = ${whom.type} and x.to_id in (${uuids(about)})
       union
-      select x.to_id::text, x.from_id::text from relations x
-      where x.workspace_id = ${workspaceId} and x.to_type = 'meeting' and x.from_type = 'person'
-        and x.from_id in (${uuids(people)})`),
-    z.object({ meetingId: z.string(), personId: z.string() }),
+      select x.to_id::text, x.from_id::text, null, null from relations x
+      where x.workspace_id = ${workspaceId} and x.to_type = 'meeting'
+        and x.from_type = ${whom.type} and x.from_id in (${uuids(about)})`),
+    z.object({
+      meetingId: z.string(),
+      subjectId: z.string(),
+      from: z.string().nullable(),
+      to: z.string().nullable(),
+    }),
   )
-  const ids = [...new Set(pairs.map((p) => p.meetingId as MeetingId))]
+  // Of each series, who is in it and in which months: no month, no bound.
+  const bySeries = new Map<string, Map<string, { from: string | null; to: string | null }[]>>()
+  for (const p of pairs) {
+    const inIt = bySeries.get(p.meetingId) ?? new Map()
+    inIt.set(p.subjectId, [...(inIt.get(p.subjectId) ?? []), p])
+    bySeries.set(p.meetingId, inIt)
+  }
+  const ids = [...bySeries.keys()] as MeetingId[]
   if (ids.length === 0) return out
   const [series, exceptions] = await Promise.all([
     q
@@ -170,19 +196,29 @@ export async function lastMeetingWith(
   ])
   for (const s of series) {
     const own = exceptions.filter((e) => e.meetingId === s.id)
-    let last: Occurrence | undefined
-    for (const back of BACK_MS) {
-      const from = new Date(Math.max(s.firstStartsAt.getTime(), now.getTime() - back))
-      last = occurrencesIn(s, own, { from, to: now }).findLast((o) => o.startsAt <= now)
-      if (last) break
-    }
-    if (!last) continue
-    const at = last.startsAt.toISOString()
-    for (const p of pairs.filter((p) => p.meetingId === s.id)) {
-      const known = out.get(p.personId)
-      if (known && known.at >= at) continue
-      const of = { type: 'meeting' as const, id: s.id, recurrenceId: last.recurrenceId }
-      out.set(p.personId, { kind: 'meeting', at, of })
+    const open = new Map(bySeries.get(s.id))
+    let to = now
+    for (let back = FIRST_BACK_MS; open.size > 0; back = BACK_MS) {
+      const from = new Date(Math.max(s.firstStartsAt.getTime(), to.getTime() - back))
+      const held = occurrencesIn(s, own, { from, to })
+        .filter((o) => o.startsAt <= now)
+        .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime())
+      for (const o of held) {
+        if (open.size === 0) break
+        const day = o.startsLocal.slice(0, 10)
+        for (const [id, tenures] of open) {
+          if (!tenures.some((t) => heldOn(t, day))) continue
+          open.delete(id)
+          const at = o.startsAt.toISOString()
+          const known = out.get(id)
+          if (!known || known.at < at) {
+            const of = { type: 'meeting' as const, id: s.id, recurrenceId: o.recurrenceId }
+            out.set(id, { kind: 'meeting', at, of })
+          }
+        }
+      }
+      if (from <= s.firstStartsAt) break
+      to = from
     }
   }
   return out

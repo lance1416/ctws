@@ -132,8 +132,6 @@ export function PersonEditor({
     person?.id,
   )
   const [badDay, setBadDay] = useState(false)
-  // The box of a year no birth can have.
-  const [badYear, setBadYear] = useState<HTMLInputElement | null>(null)
   // Bumped to start the birthday controls afresh, after its day is cleared or taken from elsewhere.
   const [dayKey, setDayKey] = useState(0)
   // The row Another name or Another role just added: its first box takes the typing.
@@ -246,7 +244,7 @@ export function PersonEditor({
     ...channels.problems.flatMap((why, i) =>
       why ? [{ label: VALUE_LABEL[channels.rows[i]!.kind], at: channelBox(`${ids}-way`, i) }] : [],
     ),
-    ...(badYear || badDay ? [{ label: 'Birthday', at: badYear ?? `${ids}-birthday` }] : []),
+    ...(badDay ? [{ label: 'Birthday', at: `${ids}-birthday` }] : []),
   ])
   const unnamed = asked && !named
 
@@ -550,7 +548,6 @@ export function PersonEditor({
                     set({ birthday })
                     setBadDay(refused)
                   }}
-                  onYearRefused={setBadYear}
                 />
                 {person?.birthday ? (
                   <button

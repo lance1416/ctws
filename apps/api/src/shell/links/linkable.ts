@@ -83,14 +83,15 @@ export type Linkable = {
     at: NextAt,
   ) => Promise<Map<string, NextAbout>>
   /**
-   * For a module whose things are exchanges with people, the latest of its own with each of these
-   * people by their id, up to `now`: a message, a meeting together. None, not a key.
+   * For a module whose things are exchanges, the latest of its own with each of these people or
+   * organisations by their id, up to `now`: a message, a meeting together. None, not a key.
    */
   lastAbout?: (
     q: Queryable,
     workspaceId: WorkspaceId,
     about: readonly string[],
     now: Date,
+    whom: Whom,
   ) => Promise<Map<string, Exchange>>
   /**
    * For a module whose things are exchanges in threads, whose turn it is today in each of these
@@ -122,6 +123,12 @@ export type Linkable = {
   /** For a kind with email addresses, gives one of its things this one, if it has it not. */
   addEmail?: (tx: Tx, actor: Actor, id: string, address: string) => Promise<void>
 }
+
+/**
+ * Whose last exchange is asked. An organisation's is also one with whoever had a role there at the
+ * time, by the months of the account's calendar.
+ */
+export type Whom = { type: 'person' } | { type: 'organisation'; timezone: string }
 
 /** An exchange, and where it is: the message, or the occurrence of the meeting. */
 export type Exchange = LastExchange & {
