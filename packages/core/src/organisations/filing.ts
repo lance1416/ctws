@@ -1,4 +1,5 @@
 import { pinyin } from 'pinyin-pro'
+import { latinInitial } from '../people/latin'
 import { CJK } from '../people/names'
 
 /**
@@ -16,6 +17,5 @@ export function filing(name: string): { sortKey: string; sortName: string } {
         .map((said) => said.trim())
         .join(' ')
     : text
-  const first = sortName.normalize('NFD').charAt(0).toUpperCase()
-  return { sortKey: /^[A-Z]$/.test(first) ? first : '#', sortName }
+  return { sortKey: latinInitial(sortName) ?? '#', sortName }
 }

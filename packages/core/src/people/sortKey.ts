@@ -1,4 +1,5 @@
 import { pinyin } from 'pinyin-pro'
+import { latinInitial } from './latin'
 import { CJK, type NameParts } from './names'
 
 // Its own module, and a subpath of the package (`@ctws/core/sort-key`): the pinyin dictionary it
@@ -17,9 +18,5 @@ export function sortKey(parts: NameParts): string {
     const letter = pinyin(first, { pattern: 'first', toneType: 'none', mode: 'surname' })
     return /^[a-z]$/i.test(letter) ? letter.toUpperCase() : '#'
   }
-  const plain = first
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toUpperCase()
-  return /^[A-Z]$/.test(plain) ? plain : '#'
+  return latinInitial(first) ?? '#'
 }
