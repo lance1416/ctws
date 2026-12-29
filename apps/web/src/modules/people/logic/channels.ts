@@ -24,17 +24,18 @@ export function channelLabel(
   return value
 }
 
-export function channelPlaceholder(kind: ChannelKind): string {
-  if (kind === 'email') return 'name@example.com'
-  if (kind === 'phone') return '+86 139 0000 0000'
-  return 'github.com/you'
-}
-
 /** `url` is called Link on screen: a person says link, not URL. */
 export const KIND_LABEL: Record<ChannelKind, string> = {
   email: 'Email',
   phone: 'Phone',
   url: 'Link',
+}
+
+/** What a row's value is called over its box. */
+export const VALUE_LABEL: Record<ChannelKind, string> = {
+  email: 'Email',
+  phone: 'Phone number',
+  url: 'Address',
 }
 
 export const KIND_CHOICES = CHANNEL_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))

@@ -93,7 +93,7 @@ test('an address removed in the form is really gone', async ({ page }) => {
     ],
   })
   await edit(page, made.id)
-  await page.getByRole('button', { name: 'Remove item 1' }).click()
+  await page.getByRole('button', { name: 'Remove email old@acme.test' }).click()
   await save(page).click()
   await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
   await expect(contact(page)).toContainText('keep@acme.test')
@@ -461,65 +461,65 @@ test('addresses group by kind, not by the order they were written', async ({ pag
   ])
 })
 
-test('a new address row is empty, with a placeholder showing its kind', async ({ page }) => {
+test('a new row of a way to reach them is empty, and every box has its name over it', async ({
+  page,
+}) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, { name: '陈颖' })
   await edit(page, made.id)
   await page.getByRole('button', { name: 'Another way' }).click()
-  const box = page.getByRole('textbox', { name: 'Item 1' })
-  // Empty: a placeholder is not content, and only what a person types is saved.
-  await expect(box).toHaveValue('')
-  await expect(box).toHaveAttribute('placeholder', 'name@example.com')
-  // Switched to phone, the placeholder follows: each kind is its own structured text.
-  await pickOne(page.getByRole('region', { name: 'Ways to reach them' }), 'Type of item 1', 'Phone')
-  await expect(box).toHaveAttribute('placeholder', '+86 139 0000 0000')
+  const ways = page.getByRole('region', { name: 'Ways to reach them' })
+  await expect(ways.getByRole('textbox', { name: 'Email' })).toHaveValue('')
+  for (const name of ['Type', 'Email', 'Label'])
+    await expect(ways.getByText(name, { exact: true }).first()).toBeVisible()
+  await pickOne(ways, 'Type', 'Phone')
+  await expect(ways.getByRole('textbox', { name: 'Phone number' })).toHaveValue('')
+  await expect(ways.getByText('Country', { exact: true })).toBeVisible()
   // An empty row does not block Save: adding one and changing your mind is common.
-  await expect(save(page)).toBeEnabled()
   await save(page).click()
   await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
 })
 
-test('a value that does not fit its kind is called out before saving', async ({ page }) => {
+test('a number that is wrong for its country is said so once its box is left', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, { name: '陈颖' })
   await edit(page, made.id)
   const ways = page.getByRole('region', { name: 'Ways to reach them' })
   await page.getByRole('button', { name: 'Another way' }).click()
-  await pickOne(ways, 'Type of item 1', 'Phone')
-  const box = page.getByRole('textbox', { name: 'Item 1' })
+  await pickOne(ways, 'Type', 'Phone')
+  const box = ways.getByRole('textbox', { name: 'Phone number' })
 
-  // Nothing is said while typing: `+44` is unfinished, not wrong, and a disabled Save says enough.
   // Typed for real, because `fill()` moves focus away, which counts as leaving the box.
-  await box.pressSequentially('+44')
-  await expect(ways).not.toContainText('numbers are not that length')
-  await expect(ways).not.toContainText('too short')
+  await box.pressSequentially('+4407700900')
+  await expect(box).toHaveValue('07700 900')
+  await expect(ways.getByRole('button', { name: 'Country: United Kingdom +44' })).toBeVisible()
+  await expect(ways.getByRole('alert')).toHaveCount(0)
+  await box.blur()
+  await expect(ways.getByRole('alert')).toHaveText('Too short for a number in the United Kingdom.')
 
   await box.fill('')
   await box.pressSequentially('to fill in')
-  await expect(ways).not.toContainText('a phone number is digits')
-  await expect(save(page)).toBeDisabled()
+  await expect(ways.getByRole('alert')).toHaveCount(0)
+  // Save says what stands in its way, and puts the caret there.
+  await save(page).click()
+  const head = page.locator('[data-wrong-fields]')
+  await expect(head).toContainText('Not saved yet:')
+  await expect(ways.getByRole('alert')).toHaveText('Use only digits, spaces, dashes and brackets.')
+  await expect(box).toBeFocused()
 
-  // Leaving the box says it, and says what is missing.
-  await box.blur()
-  await expect(ways).toContainText('a phone number is digits, spaces, dashes and brackets')
-
-  // Pasted without a country code: said on leaving, and again it says what is missing.
-  await box.fill('139 0000 1234')
-  await box.blur()
-  await expect(ways).toContainText('start with the country code, like +86')
-
-  await box.fill('+86 139 0000 1234')
-  await expect(ways).not.toContainText('start with the country code')
-  await expect(save(page)).toBeEnabled()
+  await box.fill('07700900123')
+  await expect(head).toHaveCount(0)
+  await save(page).click()
+  await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
+  await expect(contact(page).getByRole('link', { name: '+44 7700 900123' })).toBeVisible()
 })
 
 test.describe(() => {
-  // The pass below guesses a country code from the browser's region; pinned, so the guess is
-  // the same on every machine.
+  // A country is taken from the browser's region when nothing else says one; pinned, so it is the
+  // same on every machine.
   test.use({ locale: 'en-US' })
 
-  // When the phone bundle arrives it formats the saved numbers in the form, but not what was typed:
-  // a region guess would turn `139 0000 1234` into `+1 390 000 1234`, a different number.
+  // When the phone bundle arrives it lays out the saved numbers in the form, but not what was typed.
   test('a late phone bundle does not rewrite what the person typed', async ({ page }) => {
     await registerFreshUser(page, '/people')
     const made = await add(page, {
@@ -538,33 +538,32 @@ test.describe(() => {
     await edit(page, made.id)
     const ways = page.getByRole('region', { name: 'Ways to reach them' })
     // Retype a saved number: once typed, it is the person's own text.
-    const box = page.getByRole('textbox', { name: 'Item 2' })
+    const box = ways.getByRole('textbox', { name: 'Phone number' }).nth(1)
     await box.fill('139 0000 1234')
     await box.blur()
-    await expect(ways).toContainText('start with the country code, like +86')
 
     release()
-    // Arrived: the saved number is formatted.
-    await expect(page.getByRole('textbox', { name: 'Item 1' })).toHaveValue('+86 139 0000 1234')
+    // Arrived: the saved number is in its two boxes.
+    await expect(ways.getByRole('button', { name: 'Country: China +86' })).toBeVisible()
+    await expect(ways.getByRole('textbox', { name: 'Phone number' }).first()).toHaveValue(
+      '139 0000 1234',
+    )
     await expect(box).toHaveValue('139 0000 1234')
-    await expect(ways).toContainText('start with the country code, like +86')
-    await expect(save(page)).toBeDisabled()
   })
 })
 
-test('a phone number is formatted as typed, and saved in its normal form', async ({ page }) => {
+test('a pasted number moves the country, and is saved in its normal form', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, { name: '陈颖' })
   await edit(page, made.id)
   await page.getByRole('button', { name: 'Another way' }).click()
-  await pickOne(page.getByRole('region', { name: 'Ways to reach them' }), 'Type of item 1', 'Phone')
+  const ways = page.getByRole('region', { name: 'Ways to reach them' })
+  await pickOne(ways, 'Type', 'Phone')
 
-  const box = page.getByRole('textbox', { name: 'Item 1' })
-  // Switched to phone, the empty box already holds a country code: it is required.
-  await expect(box).toHaveValue(/^\+\d+$/)
-  // With a country code it takes the international form, as a number pasted from elsewhere would.
+  const box = ways.getByRole('textbox', { name: 'Phone number' })
   await box.fill('+8613900001234')
-  await expect(box).toHaveValue('+86 139 0000 1234')
+  await expect(box).toHaveValue('139 0000 1234')
+  await expect(ways.getByRole('button', { name: 'Country: China +86' })).toBeVisible()
 
   const written = patchAnswered(page, 'people/')
   await save(page).click()
@@ -630,22 +629,69 @@ test('a misspelt city is flagged but can still be saved', async ({ page }) => {
   await expect(save(page)).toBeEnabled()
 })
 
-test('a new person refuses a number without a country code too', async ({ page }) => {
+test('a new number starts in the country most used on other people', async ({ page }) => {
   await registerFreshUser(page, '/people')
+  await add(page, { name: 'Sam', channels: [{ kind: 'phone', value: '+447700900555' }] })
   await page.goto('/people/new')
   await page.getByRole('textbox', { name: 'Given name', exact: true }).fill('陈颖')
   const ways = page.getByRole('region', { name: 'Ways to reach them' })
-  await pickOne(ways, 'Type of item 1', 'Phone')
-  const box = page.getByRole('textbox', { name: 'Item 1' })
-  // Typed for real: `fill()` moves focus away, which counts as leaving, and this is about staying.
-  await box.fill('')
-  await box.pressSequentially('13800000000')
-  // No error while still in the box.
-  await expect(ways).not.toContainText('start with the country code')
-  await box.blur()
-  await expect(ways).toContainText('start with the country code, like +86')
-  await expect(page.getByRole('button', { name: /^Create person/ })).toBeDisabled()
+  await pickOne(ways, 'Type', 'Phone')
+  const country = ways.getByRole('button', { name: /^Country: / })
+  await expect(country).toHaveText('GB +44')
+  const box = ways.getByRole('textbox', { name: 'Phone number' })
+  // The caret put before anything there is typed at the start of an empty box.
+  await box.click()
+  await page.keyboard.press('Home')
+  await page.keyboard.type('07700900123')
+  await expect(box).toHaveValue('07700 900123')
+
+  // Another country, found by its name.
+  await country.click()
+  const list = page.getByRole('dialog', { name: 'Country' })
+  await expect(list.getByRole('group', { name: 'On other people' }).getByRole('option')).toHaveText(
+    /United Kingdom/,
+  )
+  await list.getByRole('combobox', { name: 'Find a country' }).fill('chi')
+  await list.getByRole('option', { name: /^China/ }).click()
+  await expect(country).toHaveText('CN +86')
+  await country.click()
+  await page.getByRole('combobox', { name: 'Find a country' }).fill('+44')
+  await page
+    .getByRole('option', { name: /^United Kingdom/ })
+    .first()
+    .click()
+
+  const made = page.waitForRequest(
+    (r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/people',
+  )
+  await page.getByRole('button', { name: /^Create person/ }).click()
+  expect((await made).postDataJSON()).toMatchObject({
+    channels: [{ kind: 'phone', value: '+447700900123' }],
+  })
 })
+
+for (const width of [1440, 390])
+  test(`Create says every field that is wrong and goes to the first, ${width} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page)
+    await page.goto('/people/new')
+    const ways = page.getByRole('region', { name: 'Ways to reach them' })
+    await ways.getByRole('textbox', { name: 'Email' }).fill('nobody')
+    const create = page.getByRole('button', { name: /^Create/ }).filter({ visible: true })
+    await expect(create).toBeEnabled()
+    await create.click()
+    const head = page.locator('[data-wrong-fields]')
+    await expect(head).toContainText('Not created yet:')
+    await expect(head.getByRole('button')).toHaveText(['Given name', 'Email'])
+    const name = page.getByRole('textbox', { name: 'Given name', exact: true })
+    await expect(name).toBeFocused()
+    await head.getByRole('button', { name: 'Email' }).click()
+    await expect(ways.getByRole('textbox', { name: 'Email' })).toBeFocused()
+    await name.fill('Mira')
+    await expect(head.getByRole('button')).toHaveText(['Email'])
+  })
 
 /**
  * The form writes every address back, so a stored number that fails validation would block Save on
@@ -658,8 +704,8 @@ test('an old stored number gains its country code when the form opens', async ({
     channels: [{ kind: 'phone', value: '+1 (730) 197-4443' }],
   })
   await edit(page, made.id)
-  await expect(page.getByRole('textbox', { name: 'Item 1' })).toHaveValue('+1 730 197 4443')
-  await expect(save(page)).toBeEnabled()
+  await expect(page.getByRole('textbox', { name: 'Phone number' })).toHaveValue('(730) 197-4443')
+  await expect(page.getByRole('button', { name: 'Country: United States +1' })).toBeVisible()
 })
 
 test('a birthday left untouched is not written with what else was changed', async ({ page }) => {

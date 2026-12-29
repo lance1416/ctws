@@ -84,7 +84,9 @@ export const router = createBrowserRouter(
       // the frame's or sign-in's on its own.
       errorElement: <RouteError />,
       children: [
-        { path: '/login', element: <Login /> },
+        // Keyed, so nothing but the email goes from one to the other.
+        { path: '/login', element: <Login key="login" how="login" /> },
+        { path: '/signup', element: <Login key="signup" how="register" /> },
         {
           // The catch-all is under Layout, so an unknown path is handled like any signed-out visit.
           element: <Layout />,

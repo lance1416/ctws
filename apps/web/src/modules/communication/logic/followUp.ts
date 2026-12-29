@@ -1,3 +1,4 @@
+import type { Channel, Turn } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import { nearDay, shortDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
 
@@ -28,6 +29,41 @@ export function followUpLine(on: string, today: string): string {
   if (on < today) return `Follow up was ${shortDay(on, today)}`
   const near = nearDay(on, today)
   return near ? `Follow up ${near.toLocaleLowerCase()}` : `Follow up ${shortDay(on, today)}`
+}
+
+/** What is to be done on a turn's day. */
+export type Step = 'follow-up' | 'answer' | 'call-back' | 'get-back'
+
+export const stepOf = (turn: Exclude<Turn, 'nobody'>, channel: Channel): Step =>
+  turn === 'them'
+    ? 'follow-up'
+    : channel === 'call'
+      ? 'call-back'
+      : channel === 'in_person'
+        ? 'get-back'
+        : 'answer'
+
+export const STEP_NAME: Record<Step, string> = {
+  'follow-up': 'Follow up',
+  answer: 'Answer by',
+  'call-back': 'Call back',
+  'get-back': 'Get back by',
+}
+
+/** The same as what a button does: "Answer Mon". */
+export const STEP_VERB: Record<Step, string> = {
+  ...STEP_NAME,
+  answer: 'Answer',
+  'get-back': 'Get back',
+}
+
+/** "Answer by Thu", "Call back Jan 5", "Answer was due Dec 27"; a follow-up as `followUpLine`. */
+export function stepLine(step: Step, on: string, today: string): string {
+  if (step === 'follow-up') return followUpLine(on, today)
+  if (on < today) return `${STEP_VERB[step]} was due ${shortDay(on, today)}`
+  const near = nearDay(on, today)
+  if (near) return `${STEP_VERB[step]} ${near.toLocaleLowerCase()}`
+  return `${STEP_NAME[step]} ${on <= addDays(today, 6) ? weekdayOf(on, true) : shortDay(on, today)}`
 }
 
 /** The Monday after today: the day "Follow up Mon" moves a follow-up to. */

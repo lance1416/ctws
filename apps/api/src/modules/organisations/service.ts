@@ -103,10 +103,12 @@ export async function deleteOrganisation(db: Db, ctx: Actor, id: OrganisationId)
     await tx.execute(
       sql`delete from communication_parties where party_type = 'organisation' and party_id = ${id}`,
     )
-    // A message whose last party just went waits for nobody any more.
+    // After a message whose last party just went, it is nobody's turn any more.
     await tx.execute(sql`
-      update communications set awaiting_reply = false, updated_at = ${ctx.now}
-      where workspace_id = ${ctx.workspaceId} and awaiting_reply
+      update communications
+      set awaiting_reply = false, follow_up_on = null,
+        turn = nullif(nullif(turn, 'them'), 'me'), turn_on = null, updated_at = ${ctx.now}
+      where workspace_id = ${ctx.workspaceId} and (awaiting_reply or turn in ('them', 'me'))
         and not exists (select 1 from communication_parties p where p.communication_id = communications.id)`)
     await tx.delete(organisations).where(eq(organisations.id, row.id))
   })
