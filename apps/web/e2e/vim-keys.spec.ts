@@ -284,9 +284,7 @@ test('a block down drawn lines shows their marks, and what is typed goes on each
   await expect.poll(() => stored(page, id)).toBe('- **one**\n- *two*\n\n- three\n\nlast')
 })
 
-test('an IME composes in INSERT, its Enter its own; the cursors added by key go at Esc', async ({
-  page,
-}) => {
+test('an IME composes in INSERT, its Enter its own; no key adds a cursor', async ({ page }) => {
   const id = await open(page, MAC, 'one\ntwo')
   await page.keyboard.press('A')
   await expect(mode(page)).toContainText('INSERT')
@@ -302,12 +300,13 @@ test('an IME composes in INSERT, its Enter its own; the cursors added by key go 
   await expect(mode(page)).toContainText('INSERT')
   await page.keyboard.press('Escape')
 
-  const cursors = page.locator('.cm-fat-cursor')
-  await expect(cursors).toHaveCount(1)
-  await page.keyboard.press('Meta+Alt+ArrowDown')
-  await expect(cursors).toHaveCount(2)
-  await page.keyboard.press('Escape')
-  await expect(cursors).toHaveCount(1)
+  for (const typing of ['', 'i']) {
+    await page.keyboard.type(`gg0${typing}`)
+    await page.keyboard.press('Meta+Alt+ArrowDown')
+    await page.keyboard.type(typing && 'x')
+    await page.keyboard.press('Escape')
+  }
+  await text(page).toBe('xone你\ntwo')
   await expect(note(page)).toBeFocused()
 })
 
@@ -603,6 +602,53 @@ test('a copied block is put over letters, and over whole lines as lines of its o
   // Text that is no block goes over a selection as it did.
   await page.keyboard.type('gg0yljlvlp')
   await text(page).toBe('abcd\neah\nijkl\nmnop')
+})
+
+/** What Vim itself makes of each: a text, the keys (`^V` the visual block), and what is left. */
+const AS_VIM: readonly [what: string, body: string, keys: string, read: string][] = [
+  ['D of a block one column wide', 'ab\ncd\nef', 'l^VjD', 'a\nc\nef'],
+  ['D of a block drawn leftwards', 'abcd\nefgh\nijkl', 'lll^VjhD', 'ab\nef\nijkl'],
+  ['C of a block with a short line', 'abcd\nefgh\nij', 'l^VjjCX', 'aX\neX\niX'],
+  ['J of a block', 'ab\ncd\nef\ngh', 'l^VjjJ', 'ab cd ef\ngh'],
+  ['gJ of a block', 'ab\ncd\nef', 'l^VjgJ', 'abcd\nef'],
+  ['J of one line selected', 'ab\ncd\nef', 'VJ', 'ab cd\nef'],
+  ['I passes over what is too short', 'abcd\ne\n\nijkl', 'll^VjjjIX', 'abXcd\ne\n\nijXkl'],
+  ['I on a line that just reaches', 'abcd\nef\n\nijkl', 'll^VjjjIX', 'abXcd\nefX\n\nijXkl'],
+  ['c passes over what is too short', 'abcd\ne\n\nijkl', 'll^VjjjcX', 'abXd\ne\n\nijXl'],
+  ['I down empty lines from the edge', 'ab\n\n\ncd', '^VjjjIX', 'Xab\nX\nX\nXcd'],
+  ['p of a word', 'ZZ abcd\nefghij\ni\nijklmn', 'yewl^Vjjjp', 'ZZ aZZcd\nefghZZj\ni\nijklZZn'],
+  ['2p of a word', 'ZZ abcd\nefghij\nijklmn', 'yewl^Vjj2p', 'ZZ aZZZZcd\nefghZZZZj\nijklZZZZn'],
+  ['p of a line', 'top\nabcd\nefgh\nijkl', 'yyjl^Vjp', 'top\nacd\negh\ntop\nijkl'],
+  ['P of a line', 'top\nabcd\nefgh\nijkl', 'yyjl^VjP', 'top\ntop\nacd\negh\nijkl'],
+  ['p of letters over two lines', 'to\nabcd\nefgh', 'vjyjl^Vjp', 'to\nato\nacd\negh'],
+  ['a count before a register', 'ab cd', '"ayw2"ap', 'aab ab b cd'],
+  ['a count on each side of it', 'ab cd', '"ayw2"a3p', 'aab ab ab ab ab ab b cd'],
+  ['a count before a register, for d', 'a\nb\nc\nd', '2"add', 'c\nd'],
+  ['Enter in VISUAL moves down', 'one\n\ntwo', 'jj$v⏎', 'one\n\ntwo'],
+  ['Enter in VISUAL takes the line’s first letter', 'abc\n def\ng', 'v⏎d', 'ef\ng'],
+]
+
+test('a selection is changed as Vim changes it, and u takes it back', async ({ page }) => {
+  test.slow()
+  await open(page, MAC, GRID)
+  const made = async (body: string) =>
+    (await apiPost<{ id: string }>(page, '/notes', { title: 'Next', body })).id
+  for (const [what, body, keys, read] of AS_VIM) {
+    await page.goto(`/notes/${await made(body)}`)
+    await note(page).focus()
+    await expect(mode(page)).toContainText('NORMAL')
+    await page.keyboard.type('gg0')
+    for (const key of keys.split(/(\^V|⏎)/))
+      if (key === '^V') await page.keyboard.press('Control+v')
+      else if (key === '⏎') await page.keyboard.press('Enter')
+      else await page.keyboard.type(key)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => editorText(note(page)), what).toBe(read)
+    if (read === body) continue
+    // What is typed after a change is a step of its own.
+    await page.keyboard.type('uuu')
+    await expect.poll(() => editorText(note(page)), `${what}, u`).toBe(body)
+  }
 })
 
 for (const leave of ['Escape', 'Control+[']) {
