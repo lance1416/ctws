@@ -172,6 +172,7 @@ async function openOctober(page: Page) {
       return
     }
     await page.getByRole('button', { name: at > want ? 'Previous month' : 'Next month' }).click()
+    await expect.poll(monthOn).not.toBe(at)
   }
   throw new Error('could not reach October 2026')
 }
