@@ -12,6 +12,7 @@ import { MEETINGS_ID, occurrencePath } from './logic/id'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { MeetingsHeld } from './components/MeetingsHeld'
 import { MeetingNarrow } from './components/MeetingNarrow'
+import { MeetingPanelMore } from './components/MeetingPanelMore'
 import { MeetingFact } from './components/MeetingFact'
 import { NewMeeting } from './components/NewMeeting'
 import { MeetingsSidebar } from './components/MeetingsSidebar'
@@ -105,6 +106,7 @@ export const meetingModule: WorkspaceModule = {
       to: (id) => `/${MEETINGS_ID}/${id}`,
       Fact: MeetingFact,
       Narrow: MeetingNarrow,
+      More: MeetingPanelMore,
       // Its own page at the occurrence shown, whose Edit asks which ones a change touches.
       edit: (id, at) => `/${MEETINGS_ID}/${id}${at ? `?${new URLSearchParams({ at })}` : ''}`,
     },

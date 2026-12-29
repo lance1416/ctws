@@ -1,3 +1,4 @@
+import type { ProjectId } from '@ctws/contracts'
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
 import { ReadingNarrow } from './components/ReadingNarrow'
@@ -5,7 +6,7 @@ import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { FinishedThatDay } from './components/FinishedThatDay'
 import type { WorkspaceModule } from '../../shell/contract'
-import { openCapture } from '../../shell/capture'
+import { openCapture, openCaptureIn } from '../../shell/capture'
 import { useRecommendedBy } from './hooks/personThings'
 import { useProjectReading } from './hooks/projectThings'
 import { readingCalendarQuery, readingKeys, readingQuery } from './api'
@@ -54,7 +55,8 @@ export const readingModule: WorkspaceModule = {
       // recommended, which the line on the reading page says.
       open: (about) => {
         if (about?.type === 'person') return false
-        openCapture('reading')
+        if (about?.type === 'project') openCaptureIn(about.id as ProjectId, 'reading')
+        else openCapture('reading')
         return true
       },
       to: (about) =>

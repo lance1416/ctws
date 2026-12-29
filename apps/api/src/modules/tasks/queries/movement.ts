@@ -7,8 +7,7 @@ import { scoped } from '../../../platform/db/scope'
 import { dayStart, localDay, weekStart } from '../../../platform/db/time'
 import { events } from '../../../shell/events'
 import { unarchivedProjects } from '../../../shell/projects'
-import { isLeafSql } from './rows'
-import { lateSql, openTaskCountSql, taskOpenSql } from './scope'
+import { lateSql, taskOpenSql } from './scope'
 import { statusChanges } from './standing'
 
 const movementRow = z.object({
@@ -42,69 +41,73 @@ export async function listProjectMovement(
   const todayStarts = dayStart(now, timezone)
   const projects = await unarchivedProjects(q, workspaceId)
   if (projects.length === 0) return []
-  const project = sql`m.project_id`
-
   const inWeek = sql`ev.occurred_at >= ${thisWeek}`
   const changedThisWeek = sql`ev.object_id in (
     select since.object_id from events since
     where ${scoped(events, workspaceId, 'since')}
       and since.type in ('status_changed', 'created') and since.occurred_at >= ${thisWeek})`
+  const ids = sql`array[${sql.join(
+    projects.map((p) => sql`${p.id}`),
+    sql`, `,
+  )}]::uuid[]`
 
+  // One pass over the projects' tasks for every count: asked project by project, each column
+  // reads the tasks, and the changes finished this week, again.
   const result = await q.execute(sql`
     with closed as (
       select ev.object_id from ${statusChanges(workspaceId, inWeek, changedThisWeek)} ev
       where ${scoped(events, workspaceId, 'ev')}
         and ev.period and ev.is_last and ev.payload ->> 'to' = 'done'
+    ),
+    live as (
+      select t.* from tasks t
+      where t.project_id = any(${ids}) and t.deleted_at is null
+    ),
+    parents as (
+      select distinct child.parent_id as id from tasks child
+      where child.parent_id is not null and child.deleted_at is null
+    ),
+    counts as (
+      select
+        live.project_id,
+        -- Finished this week as the review counts it.
+        count(*) filter (where leaf and live.status = 'done' and closed.object_id is not null)
+          as done_week,
+        count(*) filter (where leaf and ${taskOpenSql('live')}) as remaining,
+        count(*) filter (where leaf and live.status = 'in_progress') as in_progress,
+        count(*) filter (where leaf and live.status = 'done') as done,
+        count(*) filter (where leaf and live.status not in ('backlog', 'cancelled')) as counted,
+        count(*) filter (where ${lateSql('live', todayStarts)}) as overdue,
+        min(live.due_at) filter (where ${taskOpenSql('live')} and live.due_at >= ${todayStarts})
+          as next_due
+      from live
+      left join parents on parents.id = live.id
+      left join (select distinct object_id from closed) closed on closed.object_id = live.id
+      cross join lateral (select parents.id is null as leaf) is_leaf
+      group by live.project_id
+    ),
+    -- The day of each project's last logged change.
+    activity as (
+      select ev_t.project_id, (max(ev.occurred_at) at time zone ${timezone})::date as day
+      from events ev
+      join tasks ev_t on ev_t.id = ev.object_id and ev.object_type = 'task'
+      where ev_t.project_id = any(${ids})
+      group by ev_t.project_id
     )
     select
       m.project_id as "projectId",
-      (
-        select count(*) from tasks done_t
-        where done_t.project_id = ${project}
-          and done_t.deleted_at is null
-          and done_t.status = 'done'
-          -- Finished this week as the review counts it.
-          and done_t.id in (select object_id from closed)
-          and ${isLeafSql('done_t')}
-      ) as "doneThisWeek",
-      ${openTaskCountSql(project)} as remaining,
-      leaves.in_progress as "inProgress",
-      leaves.done,
-      leaves.counted,
-      (
-        select count(*) from tasks late_t
-        where late_t.project_id = ${project}
-          and late_t.deleted_at is null
-          and ${lateSql('late_t', todayStarts)}
-      ) as overdue,
-      last_activity.day as "lastActivityOn",
-      ${today} - last_activity.day as "quietDays",
-      (((
-        select min(next_t.due_at) from tasks next_t
-        where next_t.project_id = ${project}
-          and next_t.deleted_at is null
-          and ${taskOpenSql('next_t')}
-          and next_t.due_at >= ${todayStarts}
-      ) at time zone ${timezone})::date) as "nextDueOn"
-    from unnest(array[${sql.join(
-      projects.map((p) => sql`${p.id}`),
-      sql`, `,
-    )}]::uuid[]) as m(project_id)
-    -- The day of the project's last logged change, read once for both columns that use it.
-    cross join lateral (
-      select (max(ev.occurred_at) at time zone ${timezone})::date as day
-      from events ev
-      join tasks ev_t on ev_t.id = ev.object_id and ev.object_type = 'task'
-      where ev_t.project_id = ${project}
-    ) last_activity
-    cross join lateral (
-      select
-        count(*) filter (where leaf_t.status = 'in_progress') as in_progress,
-        count(*) filter (where leaf_t.status = 'done') as done,
-        count(*) filter (where leaf_t.status not in ('backlog', 'cancelled')) as counted
-      from tasks leaf_t
-      where leaf_t.project_id = ${project} and leaf_t.deleted_at is null and ${isLeafSql('leaf_t')}
-    ) leaves
+      coalesce(counts.done_week, 0) as "doneThisWeek",
+      coalesce(counts.remaining, 0) as remaining,
+      coalesce(counts.in_progress, 0) as "inProgress",
+      coalesce(counts.done, 0) as done,
+      coalesce(counts.counted, 0) as counted,
+      coalesce(counts.overdue, 0) as overdue,
+      activity.day as "lastActivityOn",
+      ${today} - activity.day as "quietDays",
+      ((counts.next_due at time zone ${timezone})::date) as "nextDueOn"
+    from unnest(${ids}) as m(project_id)
+    left join counts on counts.project_id = m.project_id
+    left join activity on activity.project_id = m.project_id
   `)
   const moved = new Map(rowsOf(result, movementRow).map((r) => [r.projectId, r]))
 

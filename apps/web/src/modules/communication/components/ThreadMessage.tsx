@@ -71,6 +71,8 @@ const nameOf = (who: NamedParty | 'you') =>
 
 /** What a message's menu does. */
 export type MessageActions = {
+  /** The message the page's own keys act on: its menu alone shows them. */
+  latest: string
   reply: (m: CommunicationResponse) => void
   edit: (m: CommunicationResponse) => void
   addTo: (m: CommunicationResponse) => void
@@ -90,6 +92,7 @@ export function MessageMenu({
   trigger?: ReactNode
 }) {
   const about = m.subject ?? 'this message'
+  const keyed = m.id === actions.latest
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
@@ -104,12 +107,12 @@ export function MessageMenu({
           <DropdownMenu.Item onSelect={() => actions.reply(m)} className={MENU_ITEM}>
             <ReplyIcon size={14} aria-hidden="true" />
             <span className="flex-1">Reply</span>
-            <kbd className={`${KEY} max-lg:hidden`}>R</kbd>
+            {keyed && <kbd className={`${KEY} max-lg:hidden`}>R</kbd>}
           </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => actions.edit(m)} className={MENU_ITEM}>
             <EditIcon size={14} aria-hidden="true" />
             <span className="flex-1">Edit</span>
-            <kbd className={`${KEY} max-lg:hidden`}>E</kbd>
+            {keyed && <kbd className={`${KEY} max-lg:hidden`}>E</kbd>}
           </DropdownMenu.Item>
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
           <DropdownMenu.Item onSelect={() => actions.addTo(m)} className={MENU_ITEM}>

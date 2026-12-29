@@ -314,6 +314,8 @@ export type RelationContribution = {
    * `params` is the search of the page under the inspector, for a filter to go on with.
    */
   edit?: (id: string, at: string | undefined, params: URLSearchParams) => string
+  /** The inspector's "…" for one of this kind, where a reminder is not all it offers. */
+  More?: ComponentType<{ id: string; at?: string | undefined; className?: string | undefined }>
   /** Its narrow page has a head of its own (a task's pane); the inspector's goes. */
   ownHead?: boolean
 }

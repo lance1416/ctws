@@ -12,10 +12,37 @@ import type { Queryable, Tx } from '../../platform/db/client'
 import { DomainError, NotFound } from '../../platform/errors'
 import { newId } from '../../platform/db/ids'
 import { type Actor, scoped, within } from '../../platform/db/scope'
+import { textMatches } from '../../platform/db/sql'
 import { eventLog } from '../events'
 import { letGo } from '../files/service'
 import { projects } from '../projects/tables'
 import { type Resource, resources } from './tables'
+
+/** The things of a kind with a resource the text finds, by name, address or page title. */
+export async function resourceMatches(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  type: ObjectType,
+  text: string,
+): Promise<Map<string, string>> {
+  const rows = await q
+    .select()
+    .from(resources)
+    .where(
+      within(
+        scoped(resources, workspaceId),
+        eq(resources.ownerType, type),
+        textMatches(['resources.name', 'resources.url', 'resources.preview_title'], text),
+      ),
+    )
+    .orderBy(asc(resources.rank), asc(resources.id))
+  const out = new Map<string, string>()
+  for (const r of rows) {
+    if (out.has(r.ownerId)) continue
+    out.set(r.ownerId, [r.name ?? r.previewTitle, r.url].filter(Boolean).join(' '))
+  }
+  return out
+}
 
 /** The thing a resource hangs on. */
 export type Owner = { type: ObjectType; id: string }

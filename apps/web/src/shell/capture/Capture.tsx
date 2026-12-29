@@ -54,6 +54,8 @@ type Held = {
   /** A place or a day picked by hand wins over one read from the line. */
   handPlace: boolean
   handDay: boolean
+  /** The line that was here when a project's own Add asked for an empty box: back after it. */
+  before: Omit<Held, 'before'> | null
 }
 const EMPTY: Held = {
   text: '',
@@ -64,11 +66,36 @@ const EMPTY: Held = {
   kept: [],
   handPlace: false,
   handDay: false,
+  before: null,
 }
+
+/** An empty box for `projectId`, with a line that was there put aside. */
+function startIn(was: Held, projectId: ProjectId, kind: Kind | null): Held {
+  const { before, ...line } = was
+  // One line is put aside at a time; a second stays where it is.
+  if (before && line.text.trim() !== '')
+    return { ...was, switched: kind, projectId, handPlace: true }
+  return {
+    ...EMPTY,
+    switched: kind,
+    projectId,
+    handPlace: true,
+    before: line.text.trim() === '' ? before : line,
+  }
+}
+
+/** The line put aside, once the box is empty again. */
+const tookBack = (was: Held): Held =>
+  was.before && was.text.trim() === '' ? { ...was.before, before: null } : was
 
 /** The event a page's own Add sends to open the box on one kind: "Add reading". */
 const OPEN = 'ctws:capture'
-type Asked = { kind?: Kind | undefined; text?: string | undefined; back?: true }
+type Asked = {
+  kind?: Kind | undefined
+  text?: string | undefined
+  projectId?: ProjectId | undefined
+  back?: true
+}
 const ask = (asked: Asked) => window.dispatchEvent(new CustomEvent<Asked>(OPEN, { detail: asked }))
 
 /**
@@ -77,6 +104,11 @@ const ask = (asked: Asked) => window.dispatchEvent(new CustomEvent<Asked>(OPEN, 
  */
 export function openCapture(kind?: Kind, text?: string): void {
   ask({ kind, text })
+}
+
+/** Opens it empty, to add to this project: a line there already is put aside, and back after. */
+export function openCaptureIn(projectId: ProjectId, kind: Kind): void {
+  ask({ kind, projectId })
 }
 
 /**
@@ -107,6 +139,11 @@ export function Capture() {
     if (!box.current) from.current = openerNow()
     setOpen(true)
     box.current?.focus()
+  }
+  /** Opened by hand, for a line of its own: one put aside is back. */
+  const reopen = () => {
+    setHeld(tookBack)
+    show()
   }
   const projects = useProjects()
   const today = useAccountToday()
@@ -148,7 +185,7 @@ export function Capture() {
   const trouble = fallback?.missing ?? fallback?.unavailable ?? null
 
   useDocumentKeys(registry.anywhere, {
-    capture: show,
+    capture: reopen,
   })
   useActions(() => ({
     at: 'anywhere',
@@ -163,11 +200,15 @@ export function Capture() {
   useEffect(() => {
     const onOpen = (e: Event) => {
       const asked = (e as CustomEvent<Asked>).detail
-      setHeld((was) => ({
-        ...was,
-        switched: asked.back ? was.switched : (asked.kind ?? null),
-        text: was.text.trim() === '' ? (asked.text ?? was.text) : was.text,
-      }))
+      setHeld((was) => {
+        if (asked.projectId) return startIn(was, asked.projectId, asked.kind ?? null)
+        const now = tookBack(was)
+        return {
+          ...now,
+          switched: asked.back ? now.switched : (asked.kind ?? null),
+          text: now.text.trim() === '' ? (asked.text ?? now.text) : now.text,
+        }
+      })
       show()
     }
     window.addEventListener(OPEN, onOpen)
@@ -179,7 +220,7 @@ export function Capture() {
   const navigate = useNavigate()
   const add = useFormSave(form, {
     values: held,
-    dirty: line !== '',
+    dirty: line !== '' || held.before !== null,
     name: 'what you captured',
     seen: open,
     back: { open: () => ask({ back: true }) },
@@ -219,6 +260,7 @@ export function Capture() {
         text: was.text.trim() === sent ? '' : was.text,
         projectId: was.projectId,
         parent: was.parent,
+        before: was.before,
       }))
       add.startOver()
       box.current?.focus()
@@ -397,7 +439,7 @@ export function Capture() {
     <div className="relative w-60 shrink">
       <button
         type="button"
-        onClick={() => (open ? setOpen(false) : show())}
+        onClick={() => (open ? setOpen(false) : reopen())}
         aria-expanded={open}
         className={`flex h-7.5 w-full items-center gap-2 rounded-control border bg-panel px-2.5 text-ui hover:bg-hover ${
           open ? 'border-task text-ink' : 'border-line-strong text-muted'

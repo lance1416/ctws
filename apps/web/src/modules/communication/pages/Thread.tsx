@@ -35,6 +35,7 @@ import { useActions } from '../../../shell/actions'
 import { useAccountToday } from '../../../shell/auth'
 import { DayPickButton } from '../../../shell/dates'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
+import { useLinksLost } from '../../../shell/links'
 import { PhoneHead, useSubjectOf } from '../../../shell/layout'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { communicationKeys, deleteMessage, patchMessage, renameThread, threadQuery } from '../api'
@@ -132,15 +133,23 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const [adding, setAdding] = useState<CommunicationResponse | null>(null)
   const [removing, setRemoving] = useState<CommunicationResponse | null>(null)
   const [sheet, setSheet] = useState<CommunicationResponse | null>(null)
+  const links = useLinksLost('communication')
   const latest = messages.at(-1)!
   const actions: MessageActions = {
+    latest: latest.id,
     reply: (m) => setWriting({ kind: 'reply', to: m, threadTitle: title }),
     edit: (m) => setWriting({ kind: 'edit', message: m }),
     addTo: setAdding,
     moveOut: messages.length > 1 ? moves.out : undefined,
-    remove: setRemoving,
+    remove: (m) => {
+      links.ask(m.id)
+      setRemoving(m)
+    },
   }
-  useDocumentKeys(THREAD_KEYS, { reply: () => actions.reply(latest) })
+  useDocumentKeys(THREAD_KEYS, {
+    reply: () => actions.reply(latest),
+    edit: () => actions.edit(latest),
+  })
   // The latest message's, as its "…" has them.
   useActions(() => ({
     at: 'page',
@@ -157,6 +166,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         id: 'message.edit',
         label: 'Edit message',
         icon: EditIcon,
+        keys: 'E',
         run: () => actions.edit(latest),
       },
       {
@@ -305,11 +315,11 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           label="Delete this message"
           message={
             messages.length === 1
-              ? 'Delete this message? It is the last in its thread, so the thread goes too. The people it was with stay.'
-              : 'Delete this message? The rest of the thread stays.'
+              ? `Delete this message? It is the last in its thread, so the thread goes too.${links.lost ?? ''} The people it was with stay.`
+              : `Delete this message?${links.lost ?? ''} The rest of the thread stays.`
           }
           confirm="Delete"
-          busy={drop.isPending}
+          busy={links.lost === null || drop.isPending}
           onConfirm={() => drop.mutate()}
           onCancel={() => setRemoving(null)}
         />

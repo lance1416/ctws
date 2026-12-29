@@ -228,7 +228,7 @@ export function NoteEditor({
             value={body}
             onChange={setBody}
             label="Note"
-            placeholder="Write, or type @ to mention someone"
+            placeholder="Start writing. # makes a heading, - [ ] a check box, @ names a person."
             // A note opened to read on a phone waits for a tap: no keyboard, no row over it.
             autoFocus={note !== null && !phone}
             className="min-h-80"

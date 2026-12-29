@@ -208,6 +208,7 @@ describe('the OpenAPI document', () => {
     const tasks = doc.paths['/api/v1/tasks']!.get!.parameters
     const views = tasks.find((p) => p.name === 'view')!.schema as { enum: string[] }
     expect([...views.enum].sort()).toEqual([
+      'all',
       'calendar',
       'day',
       'movement',
