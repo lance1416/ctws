@@ -3,13 +3,14 @@ import { BlockFailed } from '../../../platform/ui/Block'
 import type { ReactElement } from 'react'
 import { idFrom, organisationId, type OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DangerZone } from '../../../platform/ui/DangerZone'
 import { DeletedNotice } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { organisationsQuery } from '../api'
 import { DeleteOrganisation } from '../components/DeleteOrganisation'
+import { Merged } from '../components/Merged'
 import { OrganisationEditor } from '../components/OrganisationEditor'
 import { useNarrowed } from '../hooks/useNarrowed'
 import { OrganisationPage } from './OrganisationPage'
@@ -37,6 +38,16 @@ function useAddressed(): {
   }
 }
 
+/** Nothing at this address: it leads to the one this was merged into, or says it was deleted. */
+function Gone({ id }: { id: string }) {
+  const { pathname, search } = useLocation()
+  return (
+    <Merged id={id} otherwise={<DeletedNotice type="organisation" id={id} />}>
+      {(kept) => <Navigate to={{ pathname: pathname.replace(id, kept.id), search }} replace />}
+    </Merged>
+  )
+}
+
 /** `/organisations/:id`: its page, or what happened to it. */
 export function Organisation() {
   const { organisation: o, id, gone, unread } = useAddressed()
@@ -53,7 +64,7 @@ export function Organisation() {
         }
       : null,
   )
-  if (gone && id) return <DeletedNotice type="organisation" id={id} />
+  if (gone && id) return <Gone id={id} />
   if (!o) return unread
   return <OrganisationPage key={o.id} organisation={o} />
 }
@@ -87,7 +98,7 @@ export function OrganisationEdit() {
   const { organisation: o, id, gone, unread } = useAddressed()
   const navigate = useNavigate()
   const narrowing = useNarrowed()
-  if (gone && id) return <DeletedNotice type="organisation" id={id} />
+  if (gone && id) return <Gone id={id} />
   if (!o) return unread
   const page = `/organisations/${o.id}${narrowing}`
   return (

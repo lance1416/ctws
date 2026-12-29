@@ -122,6 +122,17 @@ describe('merging organisations', () => {
     expect(byHand.map((r) => r.note).sort()).toEqual(['met there', 'their pilot'])
   })
 
+  it('leads from the old address to the one that stays, after a second merge too', async () => {
+    const { ctx, gone, kept } = await setup()
+    const last = await createOrganisation(ctx, { name: 'Stripe Payments' })
+    await merge(ctx, gone.id, kept.id)
+    expect((await send(ctx, 'GET', `/organisations/${gone.id}`))!.id).toBe(kept.id)
+
+    await merge(ctx, kept.id, last.id)
+    expect((await send(ctx, 'GET', `/organisations/${gone.id}`))!.id).toBe(last.id)
+    expect((await send(ctx, 'GET', `/organisations/${kept.id}`))!.id).toBe(last.id)
+  })
+
   it('keeps a "not this one" said about it', async () => {
     const { ctx, gone, kept } = await setup()
     const source = randomUUID()
