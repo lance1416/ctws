@@ -7,6 +7,9 @@ const SHOWN_MS = 4000
 /** Longer with something to press, and held while the pointer or the focus is on it. */
 const ACTION_MS = 5000
 
+/** How long its box is there before its words: a reader only says what changes in a box it knows. */
+const BOX_FIRST_MS = 100
+
 /** The gap a line keeps above whatever ends the window under it. */
 const CLEAR_PX = 12
 
@@ -102,6 +105,11 @@ export function ToastLine({
   const stays = lines !== undefined && lines.length > 0
   const [pointed, setPointed] = useState(false)
   const [focused, setFocused] = useState(false)
+  const [worded, setWorded] = useState(quiet)
+  useEffect(() => {
+    const timer = setTimeout(() => setWorded(true), BOX_FIRST_MS)
+    return () => clearTimeout(timer)
+  }, [])
   const held = action !== undefined && (pointed || focused)
   const ms = action ? ACTION_MS : SHOWN_MS
   useEffect(() => {
@@ -124,7 +132,7 @@ export function ToastLine({
     >
       {stays ? (
         <>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className={`flex min-w-0 flex-1 flex-col gap-1 ${worded ? '' : 'invisible'}`}>
             <span>{children}</span>
             <ul className="flex flex-col gap-0.5 text-muted">
               {lines.map((line, i) => (
@@ -143,7 +151,9 @@ export function ToastLine({
         </>
       ) : (
         <>
-          <span className={stands ? 'line-clamp-2 min-w-0 wrap-anywhere' : 'truncate'}>
+          <span
+            className={`${stands ? 'line-clamp-2 min-w-0 wrap-anywhere' : 'truncate'} ${worded ? '' : 'invisible'}`}
+          >
             {children}
           </span>
           {action && (
