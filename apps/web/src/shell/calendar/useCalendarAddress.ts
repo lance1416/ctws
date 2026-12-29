@@ -1,0 +1,28 @@
+import { useSearchParams } from 'react-router-dom'
+import { dayIn } from '../../platform/time/dates'
+
+/**
+ * What the calendar shows, in the address so that a reload and Back keep it: the day chosen
+ * (`?day=`), and the month (`?month=2027-03`) when it is not that day's, or today's with none.
+ */
+export function useCalendarAddress(today: string) {
+  const [params, setParams] = useSearchParams()
+  const day = dayIn(params.get('day'))
+  /** A day of the month shown. */
+  const cursor = dayIn(`${params.get('month')}-01`) ?? day ?? today
+  const go = (to: { day?: string | null; cursor?: string }) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        const chosen = to.day === undefined ? day : to.day
+        const month = (to.cursor ?? cursor).slice(0, 7)
+        if (chosen) next.set('day', chosen)
+        else next.delete('day')
+        if (month === (chosen ?? today).slice(0, 7)) next.delete('month')
+        else next.set('month', month)
+        return next
+      },
+      { replace: true },
+    )
+  return { day, cursor, go }
+}

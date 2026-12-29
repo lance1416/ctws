@@ -60,7 +60,7 @@ export function DayPanel({
     <div className="flex flex-col">
       <div className="flex flex-col gap-0.5 p-4">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-subject text-ink">{longDay(day)}</h2>
+          <h2 className="text-subject text-ink">{longDay(day, today)}</h2>
           {onClose && (
             <button
               type="button"

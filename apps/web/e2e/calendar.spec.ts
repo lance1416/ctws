@@ -174,3 +174,28 @@ test('clicking a deadline on the grid opens its task beside the grid', async ({ 
   await expect(page).toHaveURL(new RegExp(`/calendar\\?.*inspect=task%3A${task}`))
   void pid
 })
+
+test('the month gone to stays through a reload, on a phone too', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/calendar')
+    const month = page.getByRole('heading', { level: 1 })
+    const now = await month.innerText()
+    const step = async (name: string) => {
+      for (let i = 0; i < 3; i++) {
+        const was = await month.innerText()
+        await page.getByRole('button', { name }).click()
+        await expect(month).not.toHaveText(was)
+      }
+    }
+    await step('Next month')
+    await expect(page).toHaveURL(/month=\d{4}-\d{2}$/)
+    const then = await month.innerText()
+    await page.reload()
+    await expect(month).toHaveText(then)
+    await step('Previous month')
+    await expect(month).toHaveText(now)
+    await expect(page).toHaveURL(/\/calendar$/)
+  }
+})
