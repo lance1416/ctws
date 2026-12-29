@@ -17,10 +17,14 @@ import { createPortal } from 'react-dom'
 import type {
   EditorHandle,
   EditorMentions,
+  Held,
   MentionOption,
   Selected,
+  TakenOver,
 } from '../../platform/editor/MarkdownEditor'
+import { sightOf } from '../../platform/editor/sight'
 import { storedRange } from '../../platform/notes/mention'
+import { caretPoint, lineAtHeight } from '../../platform/ui/caretPoint'
 import { isFocusFree } from '../../platform/ui/focusFree'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
@@ -76,9 +80,9 @@ export function MarkdownField({ fallback, reading, value, ...rest }: Field) {
   // line end as one: given it as one, their places are places in the text.
   const field = { ...rest, value: useMemo(() => value.replace(/\r\n?/g, '\n'), [value]) }
   const mentions = useEditorMentions()
-  // What the stand-in had selected if it had the focus as the editor arrived: the editor takes
-  // over there, and nothing typed in between is lost.
-  const handover = useRef<Selected | null>(null)
+  // What the stand-in had selected if it had the focus as the editor arrived, and what was at the
+  // top of the page: the editor takes over there, and no word typed or line read is lost.
+  const handover = useRef<TakenOver | null>(null)
   const standIn = <StandIn {...field} box={fallback ?? {}} handover={handover} />
   return (
     <>
@@ -103,7 +107,7 @@ function StandIn({
   handover,
 }: Field & {
   box: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>
-  handover: RefObject<Selected | null>
+  handover: RefObject<TakenOver | null>
 }) {
   const mentioned = useMentionText(value, onChange)
   const stored = useRef(value)
@@ -119,17 +123,11 @@ function StandIn({
   useLayoutEffect(() => {
     const box = area.current
     return () => {
-      // The box shows mentions as their words: its offsets count those, the editor's the links.
-      // At the end, the end, however long the text is by the time it arrives.
-      if (!box || document.activeElement !== box) return
-      const at = (offset: number) =>
-        offset >= stored.current.length ? Number.MAX_SAFE_INTEGER : offset
-      const [start, end] = storedRange(stored.current, box.selectionStart, box.selectionEnd)
-      const [from, to] = [at(start), at(end)]
-      handover.current =
-        box.selectionDirection === 'backward'
-          ? { anchor: to, head: from }
-          : { anchor: from, head: to }
+      if (!box) return
+      handover.current = {
+        selected: document.activeElement === box ? selectedIn(box, stored.current) : null,
+        held: heldIn(box, stored.current),
+      }
     }
   }, [handover])
   return (
@@ -141,6 +139,29 @@ function StandIn({
       {...(placeholder ? { placeholder } : {})}
     />
   )
+}
+
+/**
+ * What `box` has selected, in the text as stored: the box shows mentions as their words, and its
+ * offsets count those. At the end, the end, however long the text is by the time it arrives.
+ */
+function selectedIn(box: HTMLTextAreaElement, stored: string): Selected {
+  const at = (offset: number) => (offset >= stored.length ? Number.MAX_SAFE_INTEGER : offset)
+  const [start, end] = storedRange(stored, box.selectionStart, box.selectionEnd)
+  const [from, to] = [at(start), at(end)]
+  return box.selectionDirection === 'backward'
+    ? { anchor: to, head: from }
+    : { anchor: from, head: to }
+}
+
+/** What stays in its place as `box` goes; nothing while its first line shows, which stays by itself. */
+function heldIn(box: HTMLTextAreaElement, stored: string): Held | null {
+  const { top, bottom } = box.getBoundingClientRect()
+  const sight = sightOf(box).top
+  if (bottom <= sight) return { bottom }
+  if (top >= sight && box.scrollTop === 0) return null
+  const line = lineAtHeight(box, Math.max(sight, top) - top)
+  return { at: storedRange(stored, line, line)[0], top: top + caretPoint(box, line).top }
 }
 
 /** The editor that failed to load gives way to the text box, for the rest of the visit. */
