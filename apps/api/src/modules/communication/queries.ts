@@ -494,22 +494,23 @@ export async function communicationsWith(
     at: communications.occurredAt,
     id: communications.id,
   })
+  // Found from the party's side, and found first (`array`): asked message by message, one that
+  // is in none reads them all, and one with many asks the same of each.
+  const ofParty = sql`
+    select cp.communication_id from communication_parties cp
+    where cp.party_type = ${party.type} and cp.party_id = ${party.id}`
   const named =
     party.type === 'project'
       ? eq(communications.projectId, idFrom(projectId, party.id))
       : party.type === 'person'
-        ? sql`exists (
-            select 1 from communication_parties cp
-            where cp.communication_id = ${communications.id}
-              and cp.party_type = 'person' and cp.party_id = ${party.id})`
-        : sql`exists (
-            select 1 from communication_parties cp
-            where cp.communication_id = ${communications.id}
-              and ((cp.party_type = 'organisation' and cp.party_id = ${party.id})
-                or (cp.party_type = 'person' and exists (
-                  select 1 from person_roles r
-                  where r.person_id = cp.party_id and r.organisation_id = ${party.id}
-                    and ${heldIn(communications.occurredAt, since(span.timezone), until(span.timezone))}))))`
+        ? sql`${communications.id} = any(array(${ofParty}))`
+        : sql`${communications.id} = any(array(${ofParty}
+            union all
+            select cp.communication_id from person_roles r
+            join communication_parties cp on cp.party_type = 'person' and cp.party_id = r.person_id
+            join communications m on m.id = cp.communication_id
+            where r.organisation_id = ${party.id}
+              and ${heldIn(sql`m.occurred_at`, since(span.timezone), until(span.timezone))}))`
   const rows = await q
     .select()
     .from(communications)

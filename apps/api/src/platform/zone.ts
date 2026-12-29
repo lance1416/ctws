@@ -1,6 +1,6 @@
 import { DAY_MS } from '@ctws/contracts'
 import { addDays } from '@ctws/core'
-import { TZDate } from '@date-fns/tz'
+import { TZDate, tzOffset } from '@date-fns/tz'
 
 /** A wall-clock time with no zone, `YYYY-MM-DDTHH:mm`: a meeting's local start, an occurrence's id. */
 export type LocalTime = string
@@ -16,19 +16,20 @@ function split(local: LocalTime): [number, number, number, number, number] {
 /**
  * The instant a wall clock names in a zone, as RFC 5545 reads it: a time skipped by
  * spring-forward resolves to the instant after the jump, and one that autumn has twice to the
- * first of the two.
+ * first of the two. From the zone's offsets alone: a year of meetings asks thousands of times.
  */
 export function instantOf(local: LocalTime, timeZone: string): Date {
   const [y, m, d, hh, mm] = split(local)
-  const at = new TZDate(y, m - 1, d, hh, mm, 0, 0, timeZone)
-  // Minutes west of Greenwich: more now than a day ago where the clocks have gone back since.
-  const back =
-    at.getTimezoneOffset() - new TZDate(at.getTime() - DAY_MS, timeZone).getTimezoneOffset()
-  if (back > 0) {
-    const first = new Date(at.getTime() - back * 60_000)
-    if (localOf(first, timeZone) === local) return first
-  }
-  return new Date(at.getTime())
+  const wall = Date.UTC(y, m - 1, d, hh, mm)
+  const at = (offset: number) => new Date(wall - offset * 60_000)
+  // The offset a day earlier is the one in force before any change near this time.
+  const before = tzOffset(timeZone, new Date(wall - DAY_MS))
+  const first = at(before)
+  if (tzOffset(timeZone, first) === before) return first
+  const after = tzOffset(timeZone, new Date(wall + DAY_MS))
+  const second = at(after)
+  // Neither offset gives this wall clock where the clocks skipped it: it is read as before.
+  return tzOffset(timeZone, second) === after ? second : first
 }
 
 /** The wall clock an instant shows in a zone; the inverse of `instantOf`. */

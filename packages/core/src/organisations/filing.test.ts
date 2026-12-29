@@ -9,6 +9,13 @@ describe('filing', () => {
     expect(filing('Éclair').sortName).toBe('Éclair')
   })
 
+  it('files a letter with a stroke, a joined one and a wide one under its plain letter', () => {
+    expect(letters(['Ørsted', 'Łódź Works', 'Đà Nẵng', 'Æon', 'Œuvre', 'ßeta', 'Þing'])).toBe(
+      'OLDAOST',
+    )
+    expect(letters(['Ａcme', 'ｚeta'])).toBe('AZ')
+  })
+
   it('files a Chinese name by its pinyin', () => {
     expect(letters(['阿里巴巴', '腾讯', '中信'])).toBe('ATZ')
     expect(filing('中信').sortName).toBe('zhong xin')

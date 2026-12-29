@@ -160,6 +160,30 @@ describe('the last time in touch', () => {
     })
   })
 
+  it('finds a meeting held long ago, one-off or the last of a series that stopped', async () => {
+    const { ctx } = await setup('2026-10-02')
+    const [one, series] = [
+      await createPerson(ctx, { name: 'Once Only' }),
+      await createPerson(ctx, { name: 'Every Week' }),
+    ]
+    await createMeeting(ctx, {
+      title: 'Lunch',
+      startsLocal: '2025-03-04T12:00',
+      timeZone: 'UTC',
+      attendeeIds: [one.id],
+    })
+    await createMeeting(ctx, {
+      title: 'Old sync',
+      startsLocal: '2025-01-07T09:00',
+      timeZone: 'UTC',
+      rrule: 'FREQ=WEEKLY;UNTIL=20250401T000000Z',
+      attendeeIds: [series.id],
+    })
+
+    expect((await touch(ctx, one.id)).lastInTouch).toContain('2025-03-04')
+    expect((await touch(ctx, series.id)).lastInTouch).toContain('2025-03-25')
+  })
+
   it('counts from the day the rhythm was set for someone never in touch', async () => {
     const { ctx, onDay } = await setup('2026-10-02')
     const priya = await createPerson(ctx, { name: 'Priya Shah', touchEvery: '1w' })

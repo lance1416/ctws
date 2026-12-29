@@ -83,20 +83,23 @@ export async function lastMessageWith(
   const rows = rowsOf(
     await q.execute(sql`
       select distinct on (s.id) s.id::text as "personId", c.direction as kind, c.occurred_at as at
-      from communications c
-      join lateral (
-        select cp.party_id as id from communication_parties cp
-        where cp.communication_id = c.id and cp.party_type = 'person'
-          and cp.role is distinct from 'bcc'
-        union
-        select x.to_id from relations x
-        where x.from_type = 'communication' and x.from_id = c.id and x.to_type = 'person'
-        union
-        select x.from_id from relations x
-        where x.to_type = 'communication' and x.to_id = c.id and x.from_type = 'person'
-      ) s on true
+      -- From the people's side, once: asked message by message, each reads the relations twice.
+      from (
+        select cp.party_id as id, cp.communication_id from communication_parties cp
+        where cp.party_type = 'person' and cp.role is distinct from 'bcc'
+          and cp.party_id in (${wanted})
+        union all
+        select x.to_id, x.from_id from relations x
+        where x.workspace_id = ${workspaceId} and x.from_type = 'communication'
+          and x.to_type = 'person' and x.to_id in (${wanted})
+        union all
+        select x.from_id, x.to_id from relations x
+        where x.workspace_id = ${workspaceId} and x.to_type = 'communication'
+          and x.from_type = 'person' and x.from_id in (${wanted})
+      ) s
+      join communications c on c.id = s.communication_id
       where ${scoped(communications, workspaceId, 'c')}
-        and c.occurred_at <= ${now.toISOString()}::timestamptz and s.id in (${wanted})
+        and c.occurred_at <= ${now.toISOString()}::timestamptz
       order by s.id, c.occurred_at desc, c.id desc`),
     z.object({ personId: z.string(), kind: z.enum(['sent', 'received']), at: z.coerce.date() }),
   )

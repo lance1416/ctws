@@ -26,8 +26,8 @@ function shellFor(html: string, publicOrigin: string | undefined): string {
 }
 
 /**
- * Serves the built web app, if there is one, after the API routes so they win. Browser
- * navigations outside `/api/` get the SPA shell; everything else that misses is a 404. The
+ * Serves the built web app, if there is one, after the API routes so they win. A page asked for
+ * outside `/api/` gets the SPA shell; everything else that misses is a 404. The
  * shell is read once and sent as this deploy's, wherever it is asked for.
  */
 export async function serveWeb(
@@ -69,9 +69,20 @@ export async function serveWeb(
   }
 
   app.setNotFoundHandler((req, reply) => {
-    const navigation = req.method === 'GET' && (req.headers.accept ?? '').includes('text/html')
-    if (shell !== undefined && navigation && !req.url.startsWith('/api/'))
-      return sendShell(req, reply)
+    if (shell !== undefined && asksForPage(req)) return sendShell(req, reply)
     return sendProblem(reply, plainProblem(404))
   })
+}
+
+/**
+ * Whether a miss is a page of the app being asked for. A browser says it takes HTML; a monitor
+ * that only asks whether a page is up says it takes anything, and its address names no file.
+ */
+function asksForPage(req: FastifyRequest): boolean {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false
+  const path = req.url.split('?', 1)[0]!
+  if (path.startsWith('/api/')) return false
+  const accept = req.headers.accept ?? '*/*'
+  if (accept.includes('text/html')) return true
+  return accept.includes('*/*') && !path.startsWith('/assets/') && !/\.[^/]*$/.test(path)
 }

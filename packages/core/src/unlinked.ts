@@ -21,6 +21,41 @@ export function findable(name: string): boolean {
   return [...n].filter((c) => /\p{L}/u.test(c)).length >= MIN_LATIN
 }
 
+/**
+ * The longest sentence given whole: in units, what the answer's contract holds, and in bytes,
+ * what the key of a "not this one" can. A longer one is cut around the name.
+ */
+const WHOLE_UNITS = 2000
+const WHOLE_BYTES = 2400
+const CUT = 600
+
+/** How long `text` is in UTF-8, each half of a surrogate pair counting two. */
+const bytesOf = (text: string): number => {
+  let bytes = text.length
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i)
+    if (unit >= 0x80) bytes += unit < 0x800 || (unit >= 0xd800 && unit < 0xe000) ? 1 : 2
+  }
+  return bytes
+}
+
+/**
+ * The stretch of `sentence` to show for a name at `start`: the same words for every name near
+ * it, so that "not this one" holds for them together, and never half of a character.
+ */
+function excerptAround(sentence: string, start: number, end: number): Unlinked {
+  if (sentence.length <= WHOLE_UNITS && bytesOf(sentence) <= WHOLE_BYTES)
+    return { excerpt: sentence, start, end }
+  const half = (at: number) => /[\uDC00-\uDFFF]/.test(sentence.charAt(at))
+  let from = Math.floor(start / (CUT / 2)) * (CUT / 2)
+  if (half(from)) from += 1
+  let to = from + CUT - 1
+  if (half(to)) to -= 1
+  const excerpt = sentence.slice(from, to).trim()
+  const lead = sentence.indexOf(excerpt, from)
+  return { excerpt, start: start - lead, end: end - lead }
+}
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
@@ -58,16 +93,18 @@ export function unlinkedIn(
       start: m.index,
       end: m.index + m[0].length,
     }))
-    const found: Unlinked[] = []
+    const found: { start: number; end: number }[] = []
     for (const name of wanted) {
       for (const m of excerpt.matchAll(patternOf(name))) {
         const span = { start: m.index, end: m.index + m[0].length }
         if (taken.some((t) => span.start < t.end && t.start < span.end)) continue
         taken.push(span)
-        found.push({ excerpt, ...span })
+        found.push(span)
       }
     }
-    out.push(...found.sort((a, b) => a.start - b.start))
+    out.push(
+      ...found.sort((a, b) => a.start - b.start).map((f) => excerptAround(excerpt, f.start, f.end)),
+    )
   }
   return out
 }
