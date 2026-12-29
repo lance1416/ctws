@@ -17,6 +17,7 @@ import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { dragAnnouncements, type DragPlace } from '../../../platform/ui/dragWords'
+import type { GripAct } from '../../../platform/ui/GripMenu'
 import { CollapseIcon } from '../../../platform/ui/icons'
 import { useCloseIfOpen } from '../../../shell/inspector'
 import { useProjects } from '../../../shell/projects'
@@ -24,7 +25,7 @@ import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { SELECTION_KEYS } from '../logic/keys'
 import { isFinished, REOPEN, type StatusMove } from '../logic/status'
-import { blockLength, flatten } from '../logic/tree/flatten'
+import { blockLength, flatten, type FlatRow } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { applyMove } from '../logic/tree/applyMove'
 import { planDrop } from '../logic/tree/drop'
@@ -39,7 +40,7 @@ import { useRowPane, useRowRefs } from './useRowPane'
 import { DERIVED_STATUS, useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
 import { useInlineAdd } from './tree/useInlineAdd'
-import { useTreeKeys } from './tree/useTreeKeys'
+import { treeMoves, useTreeKeys } from './tree/useTreeKeys'
 import { dragSlot, REFUSED, useTreeMove } from './tree/useTreeMove'
 import { isTaskInAddress, useTreeParams } from './tree/useTreeParams'
 import { useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
@@ -50,7 +51,7 @@ const NONE: readonly TaskResponse[] = []
 /** What a tree handle says it does: the tree is moved by its own keys, not picked up. */
 const TREE_INSTRUCTIONS = {
   draggable:
-    'Alt and the up or down arrow move it. Alt and the left or right arrow move it out a level or in a level.',
+    'Alt and the up or down arrow move it. Alt and the left or right arrow move it out a level or in a level. Space opens a menu that moves or selects it.',
 }
 
 /** Where a task stands among its siblings, under its parent by name; at the top, by place alone. */
@@ -208,6 +209,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
         : adder.addChild(row),
     addSibling: (row) => adder.start(row.parentId, row.id),
     move: run,
+    select: picked.toggle,
     toggle: folds.toggle,
     focusRow: (row) => {
       if (row) handles.get(row.id)?.focus()
@@ -218,6 +220,20 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
       if (t) remind({ type: 'task', id, title: t.title })
     },
   })
+
+  /** What the grip's menu moves a row by: a drag's moves, for a press. */
+  const gripMoves = (row: FlatRow): GripAct[] => {
+    const moves = treeMoves(rowsNow(), row.id, run)
+    // The rows its level is measured by: the first of a group has none to go under.
+    const at = rows.findIndex((r) => r.id === row.id)
+    const under = (rows[at - 1]?.depth ?? 0) >= row.depth
+    return [
+      { label: 'Move up', keys: 'Alt+↑', run: moves?.up ?? null },
+      { label: 'Move down', keys: 'Alt+↓', run: moves?.down ?? null },
+      { label: 'Indent', keys: 'Alt+→', run: (under && moves?.indent) || null },
+      { label: 'Outdent', keys: 'Alt+←', run: (row.depth > 1 && moves?.outdent) || null },
+    ]
+  }
 
   const stageOf = (id: StageId | null) => {
     const stage = id === null ? undefined : stages.get(id)
@@ -367,6 +383,7 @@ export function TaskTree({ projectId, last }: { projectId: ProjectId; last: Reac
                     keyDown: (e) => onKeyDown(e, row.id),
                     open: () => setOpenId(row.id),
                     toggleSelected: () => picked.toggle(row.id),
+                    moves: () => gripMoves(row),
                     addChild: () => adder.addChild(row),
                     moveTo: inInbox ? () => setMoving(byId.get(row.id) ?? null) : undefined,
                   }}
