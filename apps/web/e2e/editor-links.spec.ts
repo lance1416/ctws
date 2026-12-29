@@ -21,14 +21,18 @@ const BODY = [
   'nor [this one](javascript:alert(1)) here',
 ].join('\n')
 
-async function open(page: Page, body: string, { vim = false } = {}): Promise<string> {
+async function open(
+  page: Page,
+  body: string,
+  { vim = false, signedIn = false } = {},
+): Promise<string> {
   // The pages opened are not fetched: a stand-in answers for them.
   await page
     .context()
     .route('https://example.com/**', (r) =>
       r.fulfill({ contentType: 'text/html', body: '<title>There</title>' }),
     )
-  await registerFreshUser(page)
+  if (!signedIn) await registerFreshUser(page)
   if (vim) await page.request.patch('/api/v1/auth/me', { headers: WEB, data: { vimKeys: true } })
   const made = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body })
   await page.goto(`/notes/${made.id}`)
@@ -492,4 +496,41 @@ test('a thing with brackets in its name is mentioned, and drawn by its name', as
       return ((await res.json()) as { body: string }).body
     })
     .toContain(`[@Mira \\[ext\\] Chen](ctws://person/${person})`)
+})
+
+for (const vim of [false, true]) {
+  test(`Alt Enter opens the link or the mention at the cursor, vim’s keys ${vim ? 'on' : 'off'}`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    const person = await apiPost<{ id: string }>(page, '/people', { name: 'Ying Chen' })
+    const id = await open(
+      page,
+      `[the plan](https://example.com/plan)\n\nplain words\n\n[@Ying Chen](ctws://person/${person.id}) knows`,
+      { vim, signedIn: true },
+    )
+    await note(page).focus()
+    await page.keyboard.press('ControlOrMeta+Home')
+    await expect(place(page)).toContainText('Ln 1')
+    expect(await opened(page, () => page.keyboard.press('Alt+Enter'))).toBe(
+      'https://example.com/plan',
+    )
+    for (const line of [2, 3, 4, 5]) {
+      await page.keyboard.press('ArrowDown')
+      await expect(place(page)).toContainText(`Ln ${line}`)
+      if (line === 3) await page.keyboard.press('Alt+Enter')
+    }
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Alt+Enter')
+    await expect(page).toHaveURL(new RegExp(`person.*${person.id}`))
+    // Nothing was written by the keys.
+    const res = await page.request.get(`/api/v1/notes/${id}`)
+    expect(((await res.json()) as { body: string }).body).toContain('plain words\n\n[@Ying')
+  })
+}
+
+test('a heading in a note is a heading to a screen reader, at its level', async ({ page }) => {
+  await open(page, '# The move\n\nwords\n\n### Boxes')
+  await expect(note(page).getByRole('heading', { name: 'The move', level: 1 })).toBeVisible()
+  await expect(note(page).getByRole('heading', { name: 'Boxes', level: 3 })).toBeVisible()
 })

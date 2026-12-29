@@ -4,8 +4,11 @@ import { CloseIcon } from './icons'
 
 /** How long a line of what was done stays, read and gone. */
 const SHOWN_MS = 4000
-/** Longer with something to press, and held while the pointer is on it. */
+/** Longer with something to press, and held while the pointer or the focus is on it. */
 const ACTION_MS = 5000
+
+/** How long its box is there before its words: a reader only says what changes in a box it knows. */
+const BOX_FIRST_MS = 100
 
 /** The gap a line keeps above whatever ends the window under it. */
 const CLEAR_PX = 12
@@ -100,7 +103,14 @@ export function ToastLine({
   onGone: () => void
 }) {
   const stays = lines !== undefined && lines.length > 0
-  const [held, setHeld] = useState(false)
+  const [pointed, setPointed] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [worded, setWorded] = useState(quiet)
+  useEffect(() => {
+    const timer = setTimeout(() => setWorded(true), BOX_FIRST_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  const held = action !== undefined && (pointed || focused)
   const ms = action ? ACTION_MS : SHOWN_MS
   useEffect(() => {
     if (stays || stands || held) return
@@ -111,8 +121,10 @@ export function ToastLine({
     <div
       {...(quiet ? {} : { role: 'status' })}
       data-toast
-      onPointerEnter={() => setHeld(action !== undefined)}
-      onPointerLeave={() => setHeld(false)}
+      onPointerEnter={() => setPointed(true)}
+      onPointerLeave={() => setPointed(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => setFocused(e.currentTarget.contains(e.relatedTarget))}
       // 44 for a line, 48 on a phone.
       className={`pointer-events-auto flex max-w-full gap-3 rounded-container bg-float px-3.5 text-ui text-ink shadow-float ${
         stays ? 'w-md items-start py-2.5' : 'min-h-11 items-center py-1.5 max-lg:min-h-12'
@@ -120,7 +132,7 @@ export function ToastLine({
     >
       {stays ? (
         <>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className={`flex min-w-0 flex-1 flex-col gap-1 ${worded ? '' : 'invisible'}`}>
             <span>{children}</span>
             <ul className="flex flex-col gap-0.5 text-muted">
               {lines.map((line, i) => (
@@ -139,7 +151,9 @@ export function ToastLine({
         </>
       ) : (
         <>
-          <span className="line-clamp-2 min-w-0 wrap-anywhere">{children}</span>
+          <span className={`line-clamp-2 min-w-0 wrap-anywhere ${worded ? '' : 'invisible'}`}>
+            {children}
+          </span>
           {action && (
             <button
               type="button"

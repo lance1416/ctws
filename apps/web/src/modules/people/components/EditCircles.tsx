@@ -1,13 +1,14 @@
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { problemText } from '../../../platform/http/api'
 import { Button } from '../../../platform/ui/Button'
 import { DetailHead, DetailPane } from '../../../platform/ui/DetailPane'
 import { moveBy, moveTo } from '../../../platform/ui/moved'
 import { boxed } from '../../../platform/ui/formStyles'
-import { Grip } from '../../../platform/ui/Grip'
+import { GripMenu, upAndDown } from '../../../platform/ui/GripMenu'
+import { dragAnnouncements, movedWords, STEP_INSTRUCTIONS } from '../../../platform/ui/dragWords'
 import { CirclesIcon, KIND_ICON, NewIcon, RemoveIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { circlesQuery, peopleKeys, putCircles, setCircleTouch } from '../api'
@@ -55,6 +56,17 @@ export function EditCircles({
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<Circle['id'] | null>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  // Said to a reader after a move by key or menu: a drag says its own.
+  const [said, setSaid] = useState('')
+  const placeOf = (id: string) => {
+    const i = circles.findIndex((x) => x.id === id)
+    return i < 0 ? null : { in: null, at: i + 1, of: circles.length }
+  }
+  const announcements = dragAnnouncements({
+    name: (id) => circles.find((x) => x.id === id)?.name ?? '',
+    from: placeOf,
+    placeOf: (_, over) => placeOf(over),
+  })
   const write = (edit: Edit) => {
     setFailed(null)
     save.mutate(edit)
@@ -80,6 +92,7 @@ export function EditCircles({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          accessibility={{ announcements, screenReaderInstructions: STEP_INSTRUCTIONS }}
           onDragEnd={({ active, over }) => {
             if (over && over.id !== active.id) write((now) => moveTo(now, active.id, over.id))
           }}
@@ -89,6 +102,7 @@ export function EditCircles({
               {circles.map((circle, i) => (
                 <CircleRow
                   key={circle.id}
+                  ends={{ first: i === 0, last: i === circles.length - 1 }}
                   circle={circle}
                   busy={save.isPending}
                   taken={(name) => circles.some((c) => c.id !== circle.id && same(c.name, name))}
@@ -96,8 +110,12 @@ export function EditCircles({
                     write((now) => now.map((e) => (e.id === circle.id ? { ...e, name } : e)))
                   }
                   onStep={(step) => {
-                    if (circles[i + step] || save.isPending)
-                      write((now) => moveBy(now, circle.id, step))
+                    if (!circles[i + step] && !save.isPending) return
+                    write((now) => moveBy(now, circle.id, step))
+                    if (circles[i + step])
+                      setSaid(
+                        movedWords(circle.name, { in: null, at: i + step + 1, of: circles.length }),
+                      )
                   }}
                   deleting={deleting === circle.id}
                   onAsk={() => setDeleting(circle.id)}
@@ -111,6 +129,9 @@ export function EditCircles({
             </ul>
           </SortableContext>
         </DndContext>
+        <p aria-live="polite" className="sr-only">
+          {said}
+        </p>
         {adding ? (
           <NewCircle
             taken={(name) => circles.some((c) => same(c.name, name))}
@@ -138,6 +159,7 @@ export function EditCircles({
 /** One circle: its grip, its name, how many are in it, and its delete. */
 function CircleRow({
   circle,
+  ends,
   busy,
   taken,
   onRename,
@@ -148,6 +170,8 @@ function CircleRow({
   onDelete,
 }: {
   circle: Circle
+  /** Whether it is the first of the list, or the last: it cannot move past them. */
+  ends: { first: boolean; last: boolean }
   busy: boolean
   taken: (name: string) => boolean
   onRename: (name: string) => void
@@ -163,6 +187,7 @@ function CircleRow({
   const [naming, setNaming] = useState<string | null>(null)
   // The box is left one way, its blur: Enter blurs it, Esc says first that it is not kept.
   const undo = useRef(false)
+  const why = useId()
   const typed = naming?.trim() ?? ''
   const clash = naming !== null && typed !== circle.name && taken(typed)
   const keep = () => {
@@ -181,21 +206,19 @@ function CircleRow({
       className={`flex flex-col rounded-control ${isDragging ? 'bg-float shadow-float' : ''}`}
     >
       <div className="flex min-h-10 items-center gap-2.5 px-1">
-        <button
-          type="button"
-          {...attributes}
-          {...listeners}
+        <GripMenu
+          attributes={attributes}
+          listeners={listeners}
           aria-label={`Move ${circle.name}`}
-          // Alt and an arrow moves it a place, as a stage moves.
-          onKeyDown={(e) => {
+          // Alt and an arrow moves it a place, as a tree row moves.
+          onKeys={(e) => {
             if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
             e.preventDefault()
             onStep(e.key === 'ArrowUp' ? -1 : 1)
           }}
-          className="flex h-8 w-3 cursor-grab touch-none items-center justify-center text-muted"
-        >
-          <Grip />
-        </button>
+          acts={() => [upAndDown(onStep, ends)]}
+          className="flex h-8 w-3 cursor-grab touch-none max-lg:tap items-center justify-center text-muted"
+        />
         <CirclesIcon size={16} aria-hidden="true" className="shrink-0 text-muted" />
         {naming === null ? (
           <button
@@ -224,6 +247,7 @@ function CircleRow({
             }}
             aria-label={`Name of ${circle.name}`}
             aria-invalid={clash || undefined}
+            aria-describedby={clash ? why : undefined}
             className={`min-w-0 flex-1 ${boxed}`}
           />
         )}
@@ -245,7 +269,7 @@ function CircleRow({
       </div>
       <CircleRhythm circle={circle} />
       {clash && (
-        <p role="alert" className="mb-1 ml-8 text-meta text-stop-t">
+        <p id={why} role="alert" className="mb-1 ml-8 text-meta text-stop-t">
           There is a circle called {typed} already.
         </p>
       )}
@@ -310,6 +334,7 @@ function NewCircle({
 }) {
   const [name, setName] = useState('')
   const undo = useRef(false)
+  const why = useId()
   const typed = name.trim()
   const clash = typed !== '' && taken(typed)
   return (
@@ -330,11 +355,12 @@ function NewCircle({
         }}
         aria-label="New circle"
         aria-invalid={clash || undefined}
+        aria-describedby={clash ? why : undefined}
         placeholder="New circle"
         className={`ml-8 w-auto ${boxed}`}
       />
       {clash && (
-        <p role="alert" className="mt-1 ml-8 text-meta text-stop-t">
+        <p id={why} role="alert" className="mt-1 ml-8 text-meta text-stop-t">
           There is a circle called {typed} already.
         </p>
       )}

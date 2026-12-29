@@ -13,6 +13,7 @@ import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { makeOnce } from '../../platform/forms/saves'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
+import { useDelayed } from '../../platform/time/useDelayed'
 import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
 import { keyLabel } from '../../platform/keyboard/keys'
@@ -453,16 +454,26 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
     : view === 'all'
       ? 'results'
       : tabWords(view).toLocaleLowerCase()
+  // The rows shown may still answer the words before: past a moment it says so.
+  const waiting =
+    !acting &&
+    (typing.length > 0 || pick !== undefined) &&
+    !scoping &&
+    !results.isError &&
+    !(settled && results.isSuccess)
+  const slow = useDelayed(300, waiting)
   // With nothing, what the page says: that nothing matches.
-  const said = nothing
-    ? acting || settled
-      ? `No ${sought} match “${acting ? typing : debounced}”.`
-      : ''
-    : acting
-      ? `${doables} ${doables === 1 ? 'action' : 'actions'}`
-      : settled && debounced.length > 0 && !scoping && results.isSuccess
-        ? `${matched} ${matched === 1 ? 'result' : 'results'}`
-        : ''
+  const said = acting
+    ? nothing
+      ? `No actions match “${typing}”.`
+      : `${doables} ${doables === 1 ? 'action' : 'actions'}`
+    : slow
+      ? 'Searching…'
+      : !(settled && debounced.length > 0 && !scoping && results.isSuccess)
+        ? ''
+        : nothing
+          ? `No ${sought} match “${debounced}”.`
+          : `${matched} ${matched === 1 ? 'result' : 'results'}`
   // What a New from an empty result makes: the scoped kind, else a task.
   const newKind: ObjectType = scope ?? 'task'
   const creator = registry.creates.find((c) => c.kind === newKind)
@@ -704,6 +715,11 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
             data-bare
             className={`h-9 min-w-0 flex-1 bg-transparent text-ink placeholder:text-muted max-lg:h-11 ${pick ? 'text-ui' : 'text-prose'}`}
           />
+          {slow && (
+            <span aria-hidden="true" className="shrink-0 text-meta text-muted">
+              Searching…
+            </span>
+          )}
           {!pick && <kbd className={`${KEY} max-lg:hidden`}>Esc</kbd>}
           {/* A phone has no Esc: the full screen closes here. */}
           <button
@@ -718,6 +734,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
         {totals.size > 0 && scope === null && !acting && !scoping && !pick && (
           <div
             role="tablist"
+            aria-label="Kinds"
             className="flex gap-0.5 overflow-hidden border-b border-line px-2.5 py-1.5 max-lg:flex-wrap"
           >
             {tabs.map((t) => {
@@ -736,10 +753,11 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                   // Read as "Tasks, 12": the name and its total, one phrase.
                   aria-label={`${tabWords(t)}, ${n > 999 ? '999+' : n}`}
                   aria-selected={view === t}
+                  aria-controls={listId}
                   tabIndex={-1}
                   onClick={() => showTab(t)}
                   className={`inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-meta font-medium whitespace-nowrap max-lg:tap ${
-                    view === t ? 'bg-select text-ink' : 'text-muted hover:bg-hover'
+                    view === t ? 'chosen bg-select text-ink' : 'text-muted hover:bg-hover'
                   }`}
                 >
                   {t === 'action' && <ActionIcon size={14} aria-hidden="true" />}

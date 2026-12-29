@@ -99,6 +99,7 @@ export function PartyRows({
     if (caret) box.current?.querySelector('input')?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+  const problemId = useId()
   const look = grouped ? GROUPED : SPACED
   const [asked, setAsked] = useState<ReadonlySet<PartyRole>>(() => new Set())
   const email = channel === 'email'
@@ -160,6 +161,7 @@ export function PartyRows({
               typed={typed[role ?? 'with'] ?? ''}
               onType={(words) => onType(role ?? 'with', words)}
               invalid={wrong(role, i)}
+              why={problemId}
               onAdd={add}
               onReplace={replace}
               onRemove={remove}
@@ -191,7 +193,7 @@ export function PartyRows({
               />
             ))}
           {wrong(role, i) && (
-            <p role="alert" className={look.alert}>
+            <p id={problemId} role="alert" className={look.alert}>
               {problem}
             </p>
           )}
@@ -329,6 +331,7 @@ function PartyBox({
   typed,
   onType,
   invalid,
+  why,
   onAdd,
   onReplace,
   onRemove,
@@ -345,6 +348,8 @@ function PartyBox({
   typed: string
   onType: (words: string) => void
   invalid: boolean
+  /** The id of what says why it is invalid. */
+  why: string
   onAdd: (p: FormParty) => void
   onReplace: (was: FormParty, by: FormParty) => void
   onRemove: (p: FormParty) => void
@@ -443,6 +448,7 @@ function PartyBox({
           aria-expanded={listed}
           aria-controls={listId}
           aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? why : undefined}
           aria-activedescendant={listed ? `${listId}-${active}` : undefined}
           value={typed}
           onChange={(e) => {

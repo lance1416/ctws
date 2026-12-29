@@ -1,8 +1,9 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { ensureSyntaxTree } from '@codemirror/language'
 import { EditorSelection, EditorState } from '@codemirror/state'
+import type { Decoration } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
-import { previewDecorations } from './livePreview'
+import { focusMoved, livePreview, previewDecorations } from './livePreview'
 
 /** A note with the cursor at `‸` (not `|`, which tables are made of), parsed through. */
 function note(text: string) {
@@ -32,7 +33,64 @@ function drawn(text: string) {
   })
 }
 
+const EVERYTHING = `# Plan for *it*
+
+One **two** \`code\`, [a site](https://example.com/a), then $x+1$.
+More of [@Mira](ctws://person/0b9d6c0e-6a3c-4b53-9d0c-1d2f3a4b5c6d) and <https://b.example>.
+
+- one
+  - [ ] in *it*
+  - [x] done
+10. ten
+
+> - quoted
+> on, <br> and on
+
+| a | b |
+| - | - |
+| 1 | 2 |
+
+\`\`\`js
+let a = 1
+\`\`\`
+$$
+y^2
+$$
+
+---
+[the doc][doc]
+
+[doc]: https://example.com/doc`
+
 describe('the live preview', () => {
+  it('drawn anew only where the cursor is, is what it is drawn whole', () => {
+    const at = note(EVERYTHING)
+    let state = EditorState.create({
+      doc: at.doc,
+      extensions: [markdown({ base: markdownLanguage }), livePreview],
+    })
+    ensureSyntaxTree(state, state.doc.length, 5000)
+    // A change of nothing: the tree is read again, whole.
+    state = state.update({
+      changes: { from: 0, insert: '' },
+      effects: focusMoved.of(true),
+    }).state
+    const said = (from: number, to: number, d: Decoration) =>
+      `${from}-${to} ${d.spec.widget?.constructor.name ?? d.spec.class ?? JSON.stringify(d.spec.attributes) ?? 'hidden'}`
+    expect(state.field(livePreview).read.all.size).toBeGreaterThan(30)
+    const size = state.doc.length
+    for (let from = 0; from <= size; from += 1)
+      for (const to of [from, Math.min(size, from + 40)]) {
+        state = state.update({ selection: EditorSelection.range(from, to) }).state
+        const { all, outer } = state.field(livePreview)
+        const drawn: string[] = []
+        for (const set of [all, outer])
+          set.between(0, size, (a, b, d) => void drawn.push(said(a, b, d)))
+        const whole = previewDecorations(state).map((r) => said(r.from, r.to, r.value))
+        expect(drawn.sort(), `${from} to ${to}`).toEqual(whole.sort())
+      }
+  })
+
   it('grounds the cursor’s line, and only that one; not a selection, which it would hide', () => {
     expect(drawn('one\ntw‸o\nthree').filter(([, w]) => w === 'cm-md-active')).toHaveLength(1)
     const state = EditorState.create({
@@ -67,6 +125,14 @@ describe('the live preview', () => {
       ['######', 'cm-md-h4'],
     ] as const)
       expect(drawn(`${marks} Plan\n\n‸`)).toContainEqual(['', step])
+  })
+
+  it('says a heading’s line is one, and its level', () => {
+    const lines = previewDecorations(note('# One\n\n##### Five\n\n‸')).flatMap((r) => {
+      const { attributes } = r.value.spec as { attributes?: Record<string, string> }
+      return attributes?.role === 'heading' ? [attributes['aria-level']] : []
+    })
+    expect(lines).toEqual(['1', '5'])
   })
 
   it('gives a link’s last letter, whole, the room of the arrow after it', () => {

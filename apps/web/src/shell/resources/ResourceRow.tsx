@@ -3,12 +3,15 @@ import { useSortable } from '@dnd-kit/sortable'
 import { useState, type ReactNode } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { OFFLINE_WHY, useSaveGate } from '../../platform/http/online'
+import { keyLabel } from '../../platform/keyboard/keys'
 import { ICON_BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { Grip } from '../../platform/ui/Grip'
 import {
   EditIcon,
   LinkIcon,
   MoreIcon,
+  MoveDownIcon,
+  MoveUpIcon,
   OpenLinkIcon,
   PinIcon,
   RemoveIcon,
@@ -41,6 +44,8 @@ export function ResourceRow({
   resource: r,
   hit = false,
   lifted = false,
+  first,
+  last,
   pins,
   pinFull,
   onFollow,
@@ -56,6 +61,9 @@ export function ResourceRow({
   hit?: boolean
   /** It is being dragged: its place shows as a dashed slot. */
   lifted?: boolean
+  /** Its place, at an end of the list or both: it cannot move past it. */
+  first: boolean
+  last: boolean
   /** It belongs to a project, whose resources pin to its head. */
   pins: boolean
   /** All nine digits are taken. */
@@ -201,6 +209,26 @@ export function ResourceRow({
               <DropdownMenu.Item {...saves} onSelect={onEdit} className={`${MENU_ITEM} ${GREYED}`}>
                 <EditIcon size={14} aria-hidden="true" className="text-muted" />
                 Edit
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                {...saves}
+                disabled={!online || first}
+                onSelect={() => onStep(-1)}
+                className={`${MENU_ITEM} ${GREYED}`}
+              >
+                <MoveUpIcon size={14} aria-hidden="true" className="text-muted" />
+                <span className="flex-1">Move up</span>
+                <kbd className={`${KEY} max-lg:hidden`}>{keyLabel('Alt+↑')}</kbd>
+              </DropdownMenu.Item>
+              <DropdownMenu.Item
+                {...saves}
+                disabled={!online || last}
+                onSelect={() => onStep(1)}
+                className={`${MENU_ITEM} ${GREYED}`}
+              >
+                <MoveDownIcon size={14} aria-hidden="true" className="text-muted" />
+                <span className="flex-1">Move down</span>
+                <kbd className={`${KEY} max-lg:hidden`}>{keyLabel('Alt+↓')}</kbd>
               </DropdownMenu.Item>
               {onRefresh && (
                 <DropdownMenu.Item

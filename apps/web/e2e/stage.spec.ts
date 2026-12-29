@@ -57,7 +57,7 @@ test('a stage is set in the inspector, offered again, and logged', async ({ page
 
   await openRow(page, 'Stripe')
   const pane = page.getByRole('dialog', { name: 'Task details' })
-  await pane.getByRole('button', { name: 'Stage: none' }).click()
+  await pane.getByRole('button', { name: 'Choose a stage' }).click()
   await page.getByRole('menuitem', { name: 'New stage…' }).click()
   const box = pane.getByRole('textbox', { name: 'New stage' })
   await box.fill('Phone screen')
@@ -83,7 +83,7 @@ test('a stage is set in the inspector, offered again, and logged', async ({ page
 
   // Offered again, for another company; typed as new, whatever its case, it is the same stage.
   await openRow(page, 'Monzo')
-  await pane.getByRole('button', { name: 'Stage: none' }).click()
+  await pane.getByRole('button', { name: 'Choose a stage' }).click()
   await expect(page.getByRole('menuitem', { name: 'Phone screen' })).toBeVisible()
   await page.getByRole('menuitem', { name: 'New stage…' }).click()
   await pane.getByRole('textbox', { name: 'New stage' }).fill('phone SCREEN')
@@ -93,7 +93,7 @@ test('a stage is set in the inspector, offered again, and logged', async ({ page
   // And taken off, with the way back.
   await pane.getByRole('button', { name: 'Stage: Phone screen' }).click()
   await page.getByRole('menuitem', { name: 'No stage' }).click()
-  await expect(pane.getByRole('button', { name: 'Stage: none' })).toBeVisible()
+  await expect(pane.getByRole('button', { name: 'Choose a stage' })).toBeVisible()
   await page.locator('[data-toast]').getByRole('button', { name: 'Undo' }).click()
   await expect(pane.getByRole('button', { name: 'Stage: Phone screen' })).toBeVisible()
 })
