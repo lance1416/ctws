@@ -658,3 +658,16 @@ test('in the inspector, more than five projects have their number and a way to t
     page.getByRole('region', { name: 'In projects' }).getByRole('link', { name: /^Project \d$/ }),
   ).toHaveCount(6)
 })
+
+test('the address of one merged into another leads to the one that stayed', async ({ page }) => {
+  await registerFreshUser(page, '/organisations')
+  const gone = await apiPost(page, '/organisations', { name: 'Stripe' })
+  const kept = await apiPost(page, '/organisations', { name: 'Stripe Inc.' })
+  await apiPost(page, `/organisations/${gone.id}/merge`, { into: kept.id })
+  await page.goto(`/organisations/${gone.id}`)
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Stripe Inc.' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/organisations/${kept.id}$`))
+
+  await page.goto(`/organisations?inspect=organisation:${gone.id}`)
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('Stripe Inc.')
+})

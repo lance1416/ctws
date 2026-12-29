@@ -90,7 +90,7 @@ test('a message needs someone it was with, and leaving a typed one asks first', 
   page,
 }) => {
   await registerFreshUser(page, '/communication')
-  await page.getByText('Nothing logged yet.').waitFor()
+  await page.getByRole('heading', { name: 'No communication yet' }).waitFor()
   await page.keyboard.press('n')
   await page.keyboard.press('x')
   const form = pane(page)

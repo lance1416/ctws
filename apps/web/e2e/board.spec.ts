@@ -210,16 +210,18 @@ test('Stage in a project without stages says what they are, and starts the first
   await expect(page.locator('[data-stage-column]')).toContainText('Viewing')
 })
 
-test('Edit stages is in the project’s "…" too, in the place of an open task', async ({ page }) => {
+test('Edit stages is in the project’s "…" too, once an open task is closed', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Flat')
   const id = await makeTask(page, pid, 'One')
   await page.goto(`/projects/${pid}?task=${id}`)
   await expect(page.getByRole('dialog', { name: 'Task details' })).toBeVisible()
+  // The panel is over the page's right side, its "…" included.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Task details' })).toHaveCount(0)
   await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).first().click()
   await page.getByRole('menuitem', { name: 'Edit stages' }).click()
   await expect(page.getByRole('dialog', { name: 'Stages in Flat' })).toBeVisible()
-  await expect(page.getByRole('dialog', { name: 'Task details' })).toHaveCount(0)
 })
 
 test('“New task” at the top of To do adds one there, with no dialog', async ({ page }) => {

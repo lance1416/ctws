@@ -22,7 +22,8 @@ export const projectLinkKinds = (registry: Registry): ObjectType[] =>
 /**
  * The project's blocks, a kind each. A block's + makes a new thing in the project, or links one
  * where its kind does not belong to a project. People and organisations are found first: the +
- * puts one already written down on the project, and the last row writes one new.
+ * puts one already written down on the project, and the last row writes one new. The inbox asks for
+ * nothing to be linked: it has the blocks that hold something, under its list.
  */
 export function ProjectLinked({
   projectId,
@@ -38,8 +39,9 @@ export function ProjectLinked({
   const kinds = projectLinkKinds(registry)
   // One hook per module that lists its own things: the registry's list is fixed.
   const owned = registry.projectThings.map((t) => ({ kind: t.kind, ...t.useThings(projectId) }))
-  const name = useEveryProject().data?.find((p) => p.id === projectId)?.name
-  const { blocks: nodes, picker } = useKindBlocks({
+  const project = useEveryProject().data?.find((p) => p.id === projectId)
+  const name = project?.name
+  const { blocks, full, picker } = useKindBlocks({
     of: { type: 'project', id: projectId },
     ...(name ? { ofName: name } : {}),
     resources: { title: name ?? '', projectId },
@@ -65,6 +67,7 @@ export function ProjectLinked({
     },
   })
 
+  const nodes = project?.isInbox ? blocks.slice(0, full) : blocks
   return (
     <>
       {beside ? (

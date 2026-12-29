@@ -97,7 +97,7 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
   await reply.getByRole('textbox', { name: 'What was said' }).fill('Sent it over.')
   await reply.getByRole('button', { name: /^Log message/ }).click()
   await expect(reply).toHaveCount(0)
-  await expect(block).toContainText('Nothing to chase today')
+  await expect(page.locator('[data-nothing-today]')).toContainText('Follow up')
 
   await page.goto('/communication?awaiting=1')
   await expect(awaitingAside(page)).toContainText('Follow up Oct 26')
