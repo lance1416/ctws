@@ -149,3 +149,24 @@ test.describe('on a phone', () => {
     await expect(page.locator('input[type="file"]')).toHaveCount(0)
   })
 })
+
+test('a file that is a note already is not made twice, and one that shares its name says so', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await apiPost(page, '/notes', { title: 'Ideas', body: 'one' })
+  await page.goto('/notes')
+  const picker = page.getByLabel('Import .md files')
+  await picker.setInputFiles([file('Ideas.md', 'one')])
+  await expect(toast(page)).toContainText('No notes imported')
+  await expect(toast(page)).toContainText('Ideas.md is already a note, with the same text.')
+  expect(await kept(page)).toHaveLength(1)
+
+  // Changed since: both are kept, and the one made is said.
+  await picker.setInputFiles([file('Ideas.md', 'two')])
+  await expect(toast(page)).toContainText('1 note imported')
+  await expect(toast(page)).toContainText(
+    'Ideas.md has the name of another note, and different text. Both are kept.',
+  )
+  expect((await kept(page)).map((n) => n.body).sort()).toEqual(['one', 'two'])
+})

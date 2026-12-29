@@ -30,6 +30,19 @@ export function noteFromFile(name: string, bytes: ArrayBuffer): Imported {
   return { ok: true, title: title || null, body }
 }
 
+/**
+ * A file against the notes there are: `same` where one has its title and its text, `named` where
+ * one has only its title, null where none has.
+ */
+export function alreadyThere(
+  file: { title: string | null; body: string },
+  notes: readonly { title: string | null; body: string }[],
+): 'same' | 'named' | null {
+  const namesakes = notes.filter((n) => n.title === file.title)
+  if (namesakes.some((n) => n.body === file.body)) return 'same'
+  return file.title !== null && namesakes.length > 0 ? 'named' : null
+}
+
 /** The line said once the files are in: how many, and where. */
 export function importedLine(count: number, folderName: string | null): string {
   const where = folderName ?? 'Not in a folder'
