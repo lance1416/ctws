@@ -25,7 +25,7 @@ export function useProjectAwaiting(projectId: ProjectId): OwnThings {
         // One line: the day it was sent, who with, what, and when to chase
         // it; a day gone by is a nudge in warn, not a missed deadline in red.
         lead: shortDay(ymd(new Date(m.occurredAt), timeZone), today),
-        withMark: m.parties[0] && <PartyMark party={m.parties[0]} />,
+        withMark: m.otherParty.party && <PartyMark party={m.otherParty.party} />,
         title: m.subject ?? 'No subject',
         trail: m.followUpOn ? (
           <span

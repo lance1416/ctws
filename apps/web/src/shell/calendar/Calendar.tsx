@@ -7,7 +7,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { longDay, monthDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
 import { BUTTON, CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
@@ -26,7 +26,7 @@ import { KIND_ON_TINT, KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useTimeZone } from '../auth/useMe'
 import { useEveryProject } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
-import { useInspector } from '../layout/inspectorAddress'
+import { formatInspect, INSPECT, useInspector } from '../layout/inspectorAddress'
 import { useRegistry } from '../registry'
 import { lunarWindowQuery } from './api'
 import { CalendarFailed } from './CalendarFailed'
@@ -84,13 +84,26 @@ const LEGEND = [
  * task.
  */
 export function Calendar() {
-  return usePhone() ? <PhoneCalendar /> : <DeskCalendar />
+  const phone = usePhone()
+  const [params] = useSearchParams()
+  const meeting = params.get('meeting')
+  if (meeting !== null) return <Navigate to={{ search: inspecting(params, meeting) }} replace />
+  return phone ? <PhoneCalendar /> : <DeskCalendar />
+}
+
+/** A bookmark's `?meeting=<id>&at=<occurrence>` as the inspector's address. */
+function inspecting(params: URLSearchParams, id: string): string {
+  const next = new URLSearchParams(params)
+  const at = next.get('at')
+  next.delete('meeting')
+  next.delete('at')
+  if (id) next.set(INSPECT, formatInspect({ type: 'meeting', id, ...(at ? { at } : {}) }))
+  return `?${next}`
 }
 
 function DeskCalendar() {
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
-  const [, setParams] = useSearchParams()
   const { day: picked, cursor, go } = useCalendarAddress(today)
   const resident = useResident()
   const chosen = picked ?? (resident ? today : null)
@@ -116,25 +129,17 @@ function DeskCalendar() {
       else byDay.set(entry.day, [{ ...entry, moduleId }])
     }
 
-  // What has a narrow page opens in the inspector, a meeting as the occurrence clicked; else over
-  // the grid, named in the address, where its module opens it; else it is a link.
-  const opener = (entry: Placed) => {
-    if (registry.relationFor(entry.type).Narrow)
-      return () =>
-        inspector.show({
-          type: entry.type,
-          id: entry.id,
-          ...(entry.recurrenceId ? { at: entry.recurrenceId } : {}),
-        })
-    const opens = providers.find((p) => p.moduleId === entry.moduleId)?.opens
-    if (!opens) return null
-    return () =>
-      setParams((prev) => {
-        const next = new URLSearchParams(prev)
-        for (const [k, v] of Object.entries(opens.params(entry))) next.set(k, v)
-        return next
-      })
-  }
+  // What has a narrow page opens in the inspector, a meeting as the occurrence clicked; else it is
+  // a link.
+  const opener = (entry: Placed) =>
+    registry.relationFor(entry.type).Narrow
+      ? () =>
+          inspector.show({
+            type: entry.type,
+            id: entry.id,
+            ...(entry.recurrenceId ? { at: entry.recurrenceId } : {}),
+          })
+      : null
 
   const squares = monthSquares(cursor)
   // The Tab stop: the day the arrows are on, or this month's first when it is on another month.
@@ -281,7 +286,6 @@ function DeskCalendar() {
           {panel}
         </DetailPane>
       )}
-      {providers.map(({ moduleId, opens }) => opens && <opens.Pane key={moduleId} />)}
     </div>
   )
 }

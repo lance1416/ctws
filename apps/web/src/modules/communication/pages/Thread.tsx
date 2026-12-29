@@ -114,7 +114,8 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const moves = useMoves()
   const { hash, state: arrived } = useLocation()
   const [params] = useSearchParams()
-  // Reached at one message (`#message-<id>`): it opens, and the page goes to it.
+  // Reached at one message (`#message-<id>`): it opens, and the page goes to it if it is not in
+  // sight. Over the first is the page’s own head, with the way back.
   const at = hash.startsWith('#message-') ? hash.slice('#message-'.length) : null
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(at ? [at] : []))
   const [writing, setWriting] = useState<LogWhat | null>(() => {
@@ -128,7 +129,14 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       rest.delete('edit')
       void navigate({ search: rest.toString(), hash }, { replace: true, state: arrived })
     }
-    if (at) document.getElementById(`message-${at}`)?.scrollIntoView({ block: 'start' })
+    const message = at && document.getElementById(`message-${at}`)
+    const foot = document.querySelector('[data-reply-bar]')?.getBoundingClientRect().top
+    if (
+      message &&
+      at !== messages[0]!.id &&
+      message.getBoundingClientRect().bottom > (foot ?? window.innerHeight)
+    )
+      message.scrollIntoView({ block: 'start' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens.
   }, [])
   const [adding, setAdding] = useState<CommunicationResponse | null>(null)
@@ -660,7 +668,10 @@ function ReplyBar({ turn, onReply }: { turn: ReturnType<typeof useTurnDay>; onRe
       </div>
     )
   return (
-    <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex min-h-14 items-center gap-2 border-t border-line bg-chrome px-5 py-2.5">
+    <div
+      data-reply-bar
+      className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex min-h-14 items-center gap-2 border-t border-line bg-chrome px-5 py-2.5"
+    >
       {turn ? (
         <span className="flex flex-1 items-center gap-2 text-ui text-muted">
           <Turned size={14} aria-hidden="true" />

@@ -331,30 +331,6 @@ test('a meeting moved by its edit opens where it went, once', async ({ page }) =
   await expect(foot(page)).toHaveCount(0)
 })
 
-test('a meeting’s form in a pane, closed before its save failed, is opened again on the words', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const { id, at } = await aMeeting(page)
-  at.set('meeting', id)
-  await page.goto(`/calendar?${at}`)
-  const pane = page.getByRole('dialog', { name: 'Meetings' })
-  await pane.getByRole('button', { name: 'Edit' }).click()
-  await box(page, 'Title').fill('Harbour North')
-  const write = await hold(page, 'meetings', 'PATCH')
-  await page.keyboard.press('ControlOrMeta+Enter')
-  await write.asked
-  await page.keyboard.press('Escape')
-  await expect(pane).toHaveCount(0)
-  write.fail()
-  await expect(foot(page)).toContainText('Couldn’t save Harbour')
-  await foot(page).getByRole('button', { name: 'Open' }).click()
-  await expect(box(page, 'Title')).toHaveValue('Harbour North')
-  await pane.getByRole('button', { name: /^Save/ }).click()
-  await expect(pane.getByRole('heading', { name: 'Harbour North' })).toBeVisible()
-  await expect(foot(page)).toHaveCount(0)
-})
-
 test('a reading’s edit keeps its words over a reload, and sends only what was changed', async ({
   page,
 }) => {

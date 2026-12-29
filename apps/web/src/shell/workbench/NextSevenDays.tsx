@@ -29,19 +29,11 @@ export function NextSevenDays() {
   const registry = useRegistry()
   const providers = registry.calendar
   // The registry is fixed for the app's life: each provider's hook is called in the same order.
-  const results = providers.map((p) => ({ ...p.useEntries(range), opens: p.opens }))
+  const results = providers.map((p) => p.useEntries(range))
   const failed = results.find((r) => r.isError)
-  // What has a narrow page opens in the inspector, a meeting as that occurrence; one that
-  // opens over the calendar's grid opens there; the rest go where their module says.
-  const entries = results.flatMap(({ entries, opens }) =>
-    entries
-      // A deadline met is the calendar's to keep, not the week's to do.
-      .filter((e) => (SHOWN_KINDS as readonly string[]).includes(e.kind) && !e.done)
-      .map((e) =>
-        opens && !registry.relationFor(e.type).Narrow
-          ? { ...e, to: `/calendar?${new URLSearchParams(opens.params(e))}` }
-          : e,
-      ),
+  // A deadline met is the calendar's to keep, not the week's to do.
+  const entries = results.flatMap(({ entries }) =>
+    entries.filter((e) => (SHOWN_KINDS as readonly string[]).includes(e.kind) && !e.done),
   )
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i))
   return (
