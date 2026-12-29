@@ -61,10 +61,9 @@ export function ReadingForm({
   const form = useForm<ReadingForm, unknown, UpdateReadingItemBody>({
     resolver: zodResolver(readingForm),
     defaultValues: readingDefaults(item),
-    // A book with no title is simply not saved, as before; focus stays where it is.
-    shouldFocusError: false,
   })
   const { status, planOn, projectId, recommendedBy } = form.watch()
+  const { title: badTitle, url: badUrl } = form.formState.errors
   const dirty = { shouldDirty: true }
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
@@ -87,9 +86,12 @@ export function ReadingForm({
           id="r-title"
           autoFocus
           {...form.register('title')}
+          aria-invalid={badTitle ? true : undefined}
+          aria-describedby={badTitle ? 'r-title-why' : undefined}
           placeholder={item.kind === 'link' ? readingLabel({ title: null, url: item.url }) : ''}
           className={`${field} mt-1.5 text-subject`}
         />
+        <Why id="r-title-why">{badTitle?.message}</Why>
       </div>
 
       {item.kind === 'link' ? (
@@ -97,7 +99,14 @@ export function ReadingForm({
           <label htmlFor="r-url" className={label}>
             Link
           </label>
-          <input id="r-url" {...form.register('url')} className={`${field} mt-1.5 text-ui`} />
+          <input
+            id="r-url"
+            {...form.register('url')}
+            aria-invalid={badUrl ? true : undefined}
+            aria-describedby={badUrl ? 'r-url-why' : undefined}
+            className={`${field} mt-1.5 text-ui`}
+          />
+          <Why id="r-url-why">{badUrl?.message}</Why>
         </div>
       ) : (
         <div>
@@ -157,6 +166,14 @@ export function ReadingForm({
     </form>
   )
 }
+
+/** What is wrong with a field, under it. */
+const Why = ({ id, children }: { id: string; children: string | undefined }) =>
+  children ? (
+    <p id={id} role="alert" className="mt-1 text-meta text-stop-t">
+      {children}
+    </p>
+  ) : null
 
 /** A picker drawn as a field. */
 const Boxed = ({ children }: { children: ReactNode }) => (

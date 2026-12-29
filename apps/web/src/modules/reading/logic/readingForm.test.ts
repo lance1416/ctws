@@ -24,9 +24,15 @@ describe('the reading form', () => {
     })
   })
 
-  it('lets a link lose its title, and keeps its address when the box is emptied', () => {
-    expect(readingForm.parse({ ...link, title: ' ', url: '' })).toEqual({
+  it('lets a link lose its title, never its address, which may come without its https', () => {
+    const said = readingForm.safeParse({ ...link, url: ' ' }).error?.issues[0]
+    expect(said).toMatchObject({
+      path: ['url'],
+      message: 'Use a web address, like github.com/acme.',
+    })
+    expect(readingForm.parse({ ...link, title: ' ', url: 'example.com/a' })).toEqual({
       title: null,
+      url: 'https://example.com/a',
       status: 'reading',
       planOn: '2026-10-20',
       projectId: null,
