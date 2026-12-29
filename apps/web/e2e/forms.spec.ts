@@ -545,7 +545,9 @@ test('a message that failed once closed says so, and Open gives the words back',
   await expect(box(page, 'Subject')).toHaveValue('Lease')
   await pane.getByRole('button', { name: /^Log message/ }).click()
   await expect(pane).toHaveCount(0)
-  await expect(foot(page)).toHaveCount(0)
+  // The line of what was not saved is gone; the foot says it is logged.
+  await expect(foot(page)).toHaveCount(1)
+  await expect(foot(page)).toContainText('Message logged')
   await expect(page).toHaveURL(/\/projects$/)
   const { threads } = await read(page, '/communication/threads')
   expect(threads).toHaveLength(1)
