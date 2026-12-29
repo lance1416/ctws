@@ -8,7 +8,8 @@ const group = (page: Page, name: string) => main(page).getByRole('region', { nam
 const rows = (page: Page) => main(page).locator('[data-row-title]')
 const chip = (page: Page, name: RegExp) => main(page).getByRole('button', { name })
 const total = (page: Page) => main(page).locator('[data-total]:visible')
-const status = (page: Page) => main(page).getByRole('status')
+// The trees' own live regions say what a drag does.
+const status = (page: Page) => main(page).locator('[role=status]:not([id^=DndLive])')
 const due = (day: string) => ({ dueAt: `${day}T12:00:00.000Z` })
 
 /** On October 22nd 2026: two projects and the Inbox, with seven open tasks of which one has two. */
@@ -124,7 +125,7 @@ test('a task opens beside the page and closes again; done in a filter it leaves,
   await page.setViewportSize({ width: 1440, height: 900 })
   await seed(page)
   await page.goto('/tasks')
-  const pane = page.getByRole('complementary', { name: 'Task details' })
+  const pane = page.getByRole('dialog', { name: 'Task details' })
   await rows(page).filter({ hasText: 'Send the references' }).click()
   await expect(pane).toBeVisible()
   // Refreshed, it is still open: the other projects' trees do not close it.
@@ -162,7 +163,9 @@ test('on a phone it is under More, and a task opens in the sheet', async ({ page
   await expect(page).toHaveURL(/\/tasks$/)
   await expect(rows(page)).toHaveCount(6)
   await rows(page).filter({ hasText: 'Pack the books' }).click()
-  await expect(page.getByRole('dialog').getByText('Pack the books').first()).toBeVisible()
+  await expect(
+    page.getByLabel('Inspector').getByRole('heading', { name: 'Pack the books' }),
+  ).toBeVisible()
   await page.goBack()
   await main(page).getByRole('link', { name: 'More', exact: true }).click()
   await expect(page).toHaveURL(/\/more$/)

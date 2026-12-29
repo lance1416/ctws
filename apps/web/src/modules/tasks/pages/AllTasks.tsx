@@ -322,7 +322,11 @@ function Groups({
           </button>
           <ProjectSquare project={p} />
           <h2 className="ml-0.5 min-w-0 truncate text-head text-ink">
-            <Link to={`/projects/${p.id}`} title={p.name} className="hover:underline">
+            <Link
+              to={`/projects/${p.id}`}
+              title={p.name}
+              className="hover:underline max-lg:block max-lg:min-w-11 max-lg:truncate max-lg:leading-11"
+            >
               {p.name}
             </Link>
           </h2>
