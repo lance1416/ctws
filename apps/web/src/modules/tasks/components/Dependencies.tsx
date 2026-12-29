@@ -51,9 +51,8 @@ function Row({
 }
 
 /**
- * What it waits on and what it holds up, as the inspector's field rows, each only when there is
- * one: the first is named from the "…" (`adding`), the rest here. Each change is written the moment it
- * is made. Blocks is the other task's to change.
+ * What it waits on, always there as the other fields are, and what it holds up, when there is
+ * something. Each change is written the moment it is made. Blocks is the other task's to change.
  */
 export function DependencyRows({
   taskId,
@@ -103,54 +102,50 @@ export function DependencyRows({
 
   return (
     <>
-      {(adding || blockedBy.length > 0 || error !== null) && (
-        <Field icon={lock} name="Waiting on" top>
-          <div className="flex min-w-0 flex-1 flex-col">
-            {blockedBy.length > 0 && (
-              <ul data-blocked-by className="flex flex-col">
-                {blockedBy.map((t) => (
-                  <Row key={t.id} item={t} here={projectId} onRemove={() => drop.mutate(t.id)} />
-                ))}
-              </ul>
-            )}
-            {blockedBy.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  add.reset()
-                  setError(null)
-                  onAdding(true)
-                }}
-                className="-mx-1.5 h-8 self-start rounded-control px-1.5 text-ui text-muted hover:bg-hover hover:text-ink max-lg:tap"
-              >
-                Add
-              </button>
-            )}
-            {/* Tasks only, never this one, which the server refuses outright, nor what it already
+      <Field icon={lock} name="Waiting on" top>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {blockedBy.length > 0 && (
+            <ul data-blocked-by className="flex flex-col">
+              {blockedBy.map((t) => (
+                <Row key={t.id} item={t} here={projectId} onRemove={() => drop.mutate(t.id)} />
+              ))}
+            </ul>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              add.reset()
+              setError(null)
+              onAdding(true)
+            }}
+            className="-mx-1.5 h-8 self-start rounded-control px-1.5 text-ui text-muted hover:bg-hover hover:text-ink max-lg:tap"
+          >
+            {blockedBy.length > 0 ? 'Add' : 'Choose a task'}
+          </button>
+          {/* Tasks only, never this one, which the server refuses outright, nor what it already
                 waits on. */}
-            {adding && (
-              <PickThing
-                of={{ type: 'task', id: taskId }}
-                title={`“${title}” waits on`}
-                only="task"
-                leaveOut={[taskId, ...blockedBy.map((t) => t.id)]}
-                busy={add.isPending}
-                error={error}
-                onPick={(t) => add.mutate(idFrom(taskIdSchema, t.id))}
-                onClose={() => {
-                  setError(null)
-                  onAdding(false)
-                }}
-              />
-            )}
-            {error && !adding && (
-              <p role="alert" className="text-ui text-stop-t">
-                {error}
-              </p>
-            )}
-          </div>
-        </Field>
-      )}
+          {adding && (
+            <PickThing
+              of={{ type: 'task', id: taskId }}
+              title={`“${title}” waits on`}
+              only="task"
+              leaveOut={[taskId, ...blockedBy.map((t) => t.id)]}
+              busy={add.isPending}
+              error={error}
+              onPick={(t) => add.mutate(idFrom(taskIdSchema, t.id))}
+              onClose={() => {
+                setError(null)
+                onAdding(false)
+              }}
+            />
+          )}
+          {error && !adding && (
+            <p role="alert" className="text-ui text-stop-t">
+              {error}
+            </p>
+          )}
+        </div>
+      </Field>
       {blocks.length > 0 && (
         <Field icon={lock} name="Blocks" top>
           {/* No remove on this side: the edge belongs to the other task, which is not open. */}

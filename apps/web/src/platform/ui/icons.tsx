@@ -17,6 +17,7 @@ import {
   Cake,
   CalendarClock,
   CalendarDays,
+  CalendarOff,
   Camera,
   Check,
   ChevronDown,
@@ -100,6 +101,7 @@ import {
   UsersRound,
   Video,
   X,
+  Zap,
 } from 'lucide-react'
 
 export type IconComponent = ComponentType<ComponentProps<typeof Circle>>
@@ -287,6 +289,12 @@ export const MoveOutIcon = Split
 export const AttachmentIcon = Paperclip
 
 export const RemindIcon = Bell
+/** The side panel, hidden or shown. */
+export const SidePanelIcon = PanelLeftOpen
+/** What can be done, in search. */
+export const ActionIcon = Zap
+/** A task with no day, planned or due. */
+export const NoDateIcon = CalendarOff
 /** Waiting on another task that is not finished. */
 export const LockIcon = Lock
 export const JoinIcon = Video

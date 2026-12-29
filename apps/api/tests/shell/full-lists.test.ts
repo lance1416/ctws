@@ -106,6 +106,19 @@ describe('every meeting', () => {
     expect(body.counts.noNotes).toBe(3)
   })
 
+  it('has a series with no end that starts years ahead', async () => {
+    const ctx = await setup()
+    await createMeeting(ctx, {
+      title: 'Reunion',
+      startsLocal: '2033-06-06T10:00',
+      rrule: 'FREQ=WEEKLY;BYDAY=MO',
+    })
+    const body = await list(ctx)
+    expect(body.meetings.map((m) => [m.title, m.part, m.recurrenceId])).toEqual([
+      ['Reunion', 'coming', '2033-06-06T10:00'],
+    ])
+  })
+
   it('pages, and keeps the numbers of the whole on every page', async () => {
     const { ctx } = await seeded()
     const first = await list(ctx, '&limit=2')

@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { PAGES_BEFORE_THE_LINE, PLACES, placeOf } from './places'
 
 describe('the icon bar', () => {
-  it('has the eleven entries in order, the four pages first', () => {
+  it('has the twelve entries in order, the four pages first', () => {
     expect(PLACES.map((p) => p.label)).toEqual([
       'Workbench',
       'Today',
       'Calendar',
       'Review',
+      'Tasks',
       'Projects',
       'People',
       'Organisations',
@@ -31,7 +32,8 @@ describe('the icon bar', () => {
     expect(placeOf('/')?.id).toBe('workbench')
     expect(placeOf('/people/abc')?.id).toBe('people')
     expect(placeOf('/projects')?.id).toBe('projects')
-    // The Workbench is the root only: a task's own address is in no place.
-    expect(placeOf('/tasks/abc')).toBeNull()
+    expect(placeOf('/tasks')?.id).toBe('tasks')
+    // The Workbench is the root only.
+    expect(placeOf('/more')).toBeNull()
   })
 })

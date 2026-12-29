@@ -1,0 +1,154 @@
+import {
+  projectId,
+  type AllTasksResponse,
+  type ProjectId,
+  type TaskId,
+  type TaskResponse,
+} from '@ctws/contracts'
+import { addDays } from '@ctws/core/day'
+import { ymd } from '../../../platform/time/dates'
+import { isFinished } from './status'
+import { flatten } from './tree/flatten'
+
+/** The statuses an open task can have, in the order the page offers them. */
+export const OPEN_STATUSES = ['in_progress', 'todo', 'backlog'] as const
+type OpenStatus = (typeof OPEN_STATUSES)[number]
+
+export const TASK_SORTS = [
+  { id: 'project', label: 'Project' },
+  { id: 'due', label: 'Due' },
+] as const
+type TaskSort = (typeof TASK_SORTS)[number]['id']
+
+/** "Due in 14 days": today, and as many after it. */
+const SOON_DAYS = 14
+
+const DUE = ['late', 'soon', 'none'] as const
+
+/** What the page with all tasks is narrowed to and ordered by, as the address keeps it. */
+export type Listed = {
+  due: (typeof DUE)[number] | null
+  waiting: boolean
+  reminder: boolean
+  status: OpenStatus | null
+  project: ProjectId | null
+  /** As picked; null is the order the filters give it. */
+  picked: TaskSort | null
+}
+
+export function listedOf(params: URLSearchParams): Listed {
+  return {
+    due: DUE.find((d) => d === params.get('due')) ?? null,
+    waiting: params.has('waiting'),
+    reminder: params.has('reminder'),
+    status: OPEN_STATUSES.find((s) => s === params.get('status')) ?? null,
+    project: projectId.safeParse(params.get('project')).data ?? null,
+    picked: TASK_SORTS.find((s) => s.id === params.get('sort'))?.id ?? null,
+  }
+}
+
+/** Whether it is narrowed by more than a project, whose tasks stay a tree. */
+const isByTask = (l: Listed, text: string) =>
+  l.due !== null || l.waiting || l.reminder || l.status !== null || text !== ''
+
+export const isFiltered = (l: Listed) => isByTask(l, '') || l.project !== null
+
+/** The order in force: the one picked, else by due day once the tasks are picked out of their trees. */
+export const sortOf = (l: Listed, text: string): TaskSort =>
+  l.picked ?? (isByTask(l, text) ? 'due' : 'project')
+
+/** Whether whole trees are shown, a project's after another's. */
+export const isTrees = (l: Listed, text: string) =>
+  !isByTask(l, text) && sortOf(l, text) === 'project'
+
+/** An open task, with what its row says beside it. */
+export type OpenTask = {
+  task: TaskResponse
+  /** The task it is part of. */
+  under: string | null
+  isParent: boolean
+  /** The day of its deadline, in the account's zone. */
+  dueOn: string | null
+}
+
+/** Every open task, the projects in the order given and each project's in its tree's. */
+export function openTasksIn(
+  all: Pick<AllTasksResponse, 'tasks'>,
+  projects: readonly ProjectId[],
+  timeZone: string,
+): OpenTask[] {
+  const byId = new Map(all.tasks.map((t) => [t.id, t]))
+  const parents = new Set(all.tasks.map((t) => t.parentId))
+  return projects.flatMap((project) =>
+    flatten(
+      all.tasks.filter((t) => t.projectId === project),
+      new Set<TaskId>(),
+    ).flatMap(({ id }) => {
+      const task = byId.get(id)!
+      if (isFinished(task.status)) return []
+      const under = task.parentId === null ? undefined : byId.get(task.parentId)
+      return {
+        task,
+        under: under?.title ?? null,
+        isParent: parents.has(id),
+        dueOn: task.dueAt === null ? null : ymd(new Date(task.dueAt), timeZone),
+      }
+    }),
+  )
+}
+
+type Facts = Pick<AllTasksResponse, 'blockers' | 'reminders'>
+
+const isLate = (t: OpenTask, today: string) => t.dueOn !== null && t.dueOn < today
+const isSoon = (t: OpenTask, today: string) =>
+  t.dueOn !== null && t.dueOn >= today && t.dueOn <= addDays(today, SOON_DAYS)
+// A task with subtasks is planned by them: without a date are only the others.
+const isUndated = (t: OpenTask) => !t.isParent && t.dueOn === null && t.task.scheduledOn === null
+const isWaiting = (t: OpenTask, { blockers }: Facts) => (blockers[t.task.id]?.length ?? 0) > 0
+const isReminded = (t: OpenTask, { reminders }: Facts) => reminders[t.task.id] !== undefined
+
+/** What each filter would leave of all of them. */
+export function filterCounts(open: readonly OpenTask[], facts: Facts, today: string) {
+  const count = (is: (t: OpenTask) => boolean) => open.filter(is).length
+  return {
+    late: count((t) => isLate(t, today)),
+    soon: count((t) => isSoon(t, today)),
+    none: count(isUndated),
+    waiting: count((t) => isWaiting(t, facts)),
+    reminder: count((t) => isReminded(t, facts)),
+    /** A task with subtasks has their status, so it is not one more. */
+    status: (s: OpenStatus) => count((t) => !t.isParent && t.task.status === s),
+  }
+}
+
+/**
+ * The tasks a search and the filters leave, in order. Without either, by due day, a task with
+ * subtasks is there only for a deadline of its own.
+ */
+export function narrowed(
+  open: readonly OpenTask[],
+  facts: Facts,
+  l: Listed,
+  text: string,
+  today: string,
+): OpenTask[] {
+  const words = text.toLocaleLowerCase()
+  const left = open.filter(
+    (t) =>
+      (l.project === null || t.task.projectId === l.project) &&
+      (l.due === null ||
+        (l.due === 'late'
+          ? isLate(t, today)
+          : l.due === 'soon'
+            ? isSoon(t, today)
+            : isUndated(t))) &&
+      (!l.waiting || isWaiting(t, facts)) &&
+      (!l.reminder || isReminded(t, facts)) &&
+      (l.status === null || (!t.isParent && t.task.status === l.status)) &&
+      t.task.title.toLocaleLowerCase().includes(words) &&
+      (isByTask(l, text) || !t.isParent || t.dueOn !== null),
+  )
+  if (sortOf(l, text) === 'project') return left
+  // The sort keeps the projects' order among those due the same day, and among those with none.
+  return left.toSorted((a, b) => (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999'))
+}

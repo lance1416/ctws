@@ -179,11 +179,11 @@ for (const [where, width] of [
     const panel = page.getByRole('complementary', { name: 'Inspector' })
     await panel.getByRole('button', { name: 'Edit', exact: true }).click()
     await expect(page).toHaveURL(
-      new RegExp(`/organisations/${firm.id as string}/edit\\?type=Law(\\+|%20)firm&touch=30$`),
+      new RegExp(`/organisations/${firm.id as string}/edit\\?type=Law\\+firm&touch=30$`),
     )
     await page.getByRole('main').getByRole('link', { name: 'Cancel' }).click()
     await expect(page).toHaveURL(
-      new RegExp(`/organisations/${firm.id as string}\\?type=Law(\\+|%20)firm&touch=30$`),
+      new RegExp(`/organisations/${firm.id as string}\\?type=Law\\+firm&touch=30$`),
     )
   })
 
@@ -195,7 +195,7 @@ test('Open full page in the side panel keeps the filter it was opened with', asy
   await page.goto(`/organisations?type=Law+firm&touch=30&inspect=organisation:${firm.id}`)
   await full.click()
   await expect(page).toHaveURL(
-    new RegExp(`/organisations/${firm.id as string}\\?type=Law(\\+|%20)firm&touch=30$`),
+    new RegExp(`/organisations/${firm.id as string}\\?type=Law\\+firm&touch=30$`),
   )
   // Another kind's page has no such filter to go on with.
   await page.goto(`/organisations?type=Law+firm&touch=30&inspect=person:${sarah.id}`)
@@ -219,7 +219,7 @@ for (const [where, width] of [
       await page.goto(`/organisations?type=Law+firm&touch=30&inspect=organisation:${firm.id}`)
       await panel.getByRole('link', { name }).click()
       await expect(page).toHaveURL(
-        new RegExp(`/organisations/${firm.id as string}\\?type=Law(\\+|%20)firm&touch=30$`),
+        new RegExp(`/organisations/${firm.id as string}\\?type=Law\\+firm&touch=30$`),
       )
     }
   })
@@ -229,7 +229,7 @@ test('a row of the list keeps the type and the filter', async ({ page }) => {
   await page.goto('/organisations?type=Law+firm&touch=30')
   await listed(page).getByRole('link', { name: 'Harbour & Lane LLP' }).click()
   await expect(page).toHaveURL(
-    new RegExp(`/organisations/${firm.id as string}\\?type=Law(\\+|%20)firm&touch=30$`),
+    new RegExp(`/organisations/${firm.id as string}\\?type=Law\\+firm&touch=30$`),
   )
   await expect(sidebar(page).locator('[data-organisation-row]')).toHaveCount(2)
 })
@@ -245,7 +245,7 @@ test('on a phone the way back to the list keeps the type and the filter', async 
   await expect(back('Reading')).toHaveAttribute('href', '/reading')
   await page.goto(`/organisations/${firm.id}?type=Law+firm&touch=30`)
   await back('Organisations').click()
-  await expect(page).toHaveURL(/\/organisations\?type=Law(\+|%20)firm&touch=30$/)
+  await expect(page).toHaveURL(/\/organisations\?type=Law\+firm&touch=30$/)
   await expect(listed(page)).toHaveCount(1)
 })
 
@@ -352,7 +352,7 @@ test('a type and being in touch narrow the list together, and the address keeps 
   await expect(page).toHaveURL(/\/organisations\?touch=30$/)
   await expect(listed(page)).toHaveCount(1)
 
-  await page.goBack()
+  await type('Companies 0').click()
   await expect(block(page)).toContainText('No companies in touch in the last 30 days.')
   await block(page).getByRole('button', { name: 'Clear filters' }).click()
   await expect(page).toHaveURL(/\/organisations$/)

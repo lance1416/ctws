@@ -10,8 +10,11 @@ const CHIP =
 const OFF = `${CHIP} border-dashed text-muted hover:bg-hover hover:text-ink`
 const ON = `${CHIP} bg-panel text-ink max-lg:-order-1`
 
-const Count = ({ children }: { children: number }) => (
-  <span className="font-normal text-muted tabular-nums">{children.toLocaleString('en-US')}</span>
+/** Its room is there before it is known, so the chips after it stay where they are. */
+const Count = ({ children }: { children: number | undefined }) => (
+  <span className="min-w-[2ch] text-left font-normal text-muted tabular-nums">
+    {children?.toLocaleString('en-US')}
+  </span>
 )
 
 /**
@@ -25,7 +28,7 @@ export function FilterChip({
   children,
 }: {
   icon: IconComponent
-  count?: number | undefined
+  count: number | undefined
   on: boolean
   onToggle: () => void
   children: string
@@ -39,11 +42,7 @@ export function FilterChip({
     >
       <Icon size={12} aria-hidden="true" />
       {children}
-      {on ? (
-        <CloseIcon size={12} aria-hidden="true" />
-      ) : (
-        count !== undefined && <Count>{count}</Count>
-      )}
+      {on ? <CloseIcon size={12} aria-hidden="true" /> : <Count>{count}</Count>}
     </button>
   )
 }

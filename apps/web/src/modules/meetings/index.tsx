@@ -4,7 +4,7 @@ import { KIND_ICON } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
 import { prefetchMeetingsWith, useMeetingsWith } from './hooks/personThings'
 import { prefetchProjectMeetings, useProjectMeetings } from './hooks/projectThings'
-import { meetingCalendarQuery, meetingKeys } from './api'
+import { endSeries, meetingCalendarQuery, meetingKeys, repeatingQuery } from './api'
 import { CalendarOccurrence } from './components/OccurrencePane'
 import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
@@ -12,6 +12,7 @@ import { MEETINGS_ID, occurrencePath } from './logic/id'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { MeetingsHeld } from './components/MeetingsHeld'
 import { MeetingNarrow } from './components/MeetingNarrow'
+import { MeetingPanelMore } from './components/MeetingPanelMore'
 import { MeetingFact } from './components/MeetingFact'
 import { NewMeeting } from './components/NewMeeting'
 import { MeetingsSidebar } from './components/MeetingsSidebar'
@@ -88,6 +89,7 @@ export const meetingModule: WorkspaceModule = {
       useThings: useProjectMeetings,
       prefetch: (qc, _, today) => prefetchProjectMeetings(qc, today),
     },
+    Repeats: { query: repeatingQuery, end: endSeries },
   },
   person: {
     Things: {
@@ -104,6 +106,7 @@ export const meetingModule: WorkspaceModule = {
       to: (id) => `/${MEETINGS_ID}/${id}`,
       Fact: MeetingFact,
       Narrow: MeetingNarrow,
+      More: MeetingPanelMore,
       // Its own page at the occurrence shown, whose Edit asks which ones a change touches.
       edit: (id, at) => `/${MEETINGS_ID}/${id}${at ? `?${new URLSearchParams({ at })}` : ''}`,
     },

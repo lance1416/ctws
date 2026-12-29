@@ -1,10 +1,12 @@
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { idFrom, projectId, taskId, type TaskId } from '@ctws/contracts'
 import { EditStagesSheet, PhoneProjectTree } from './components/PhoneProjectTree'
+import { ByStageIcon } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
 import { prefetchLunarName } from '../../shell/calendar'
 import { topPage, type PageHandle } from '../../shell/layout'
 import {
+  allTasksQuery,
   movementQuery,
   patchTask,
   projectTasksQuery,
@@ -31,7 +33,9 @@ import { WeekBlock } from './pages/today/WeekBlock'
 import { hasParentTasks, openTasksOf } from './logic/openTasks'
 import { MoveUnderParent } from './components/MoveUnderParent'
 import { NewTask } from './components/NewTask'
+import { AllTasks } from './pages/AllTasks'
 import { OpenTask } from './pages/OpenTask'
+import { TasksSidebar } from './components/TasksSidebar'
 import { TaskNarrow } from './components/TaskNarrow'
 import { ProjectNarrowTasks } from './components/ProjectNarrowTasks'
 import { ReviewWeeks } from './pages/ReviewWeeks'
@@ -74,12 +78,11 @@ export const taskModule: WorkspaceModule = {
       MoreCount: ReviewMoreCount,
     },
   ],
-  // Tasks have no list page of their own yet: they are dealt with on Today and live in their
-  // projects, so that is where this kind's row goes.
   kind: {
     label: 'Tasks',
-    to: '/today',
+    to: `/${TASKS_ID}`,
     Count: OpenTaskCount,
+    List: TasksSidebar,
     Status: TaskStatusLine,
     order: 10,
   },
@@ -110,10 +113,21 @@ export const taskModule: WorkspaceModule = {
     { path: '/review', element: <Review />, handle: topPage('Review') },
   ],
   wrapUp: { to: wrapUpPath, useFinished: useFinishedOn },
-  routes: [{ path: ':id', element: <OpenTask /> }],
+  routes: [
+    {
+      index: true,
+      element: <AllTasks />,
+      handle: {
+        ...topPage('Tasks'),
+        prefetch: ({ qc }) => void qc.prefetchQuery(allTasksQuery()),
+      } satisfies PageHandle,
+    },
+    { path: ':id', element: <OpenTask /> },
+  ],
   capture: { kind: 'task', useTarget: useInboxCapture, repeatName },
   creates: [{ kind: 'task', key: 't', label: 'Task', Dialog: NewTask }],
   chords: [
+    { id: 'tasks', key: 'k', label: 'Tasks', resolve: () => `/${TASKS_ID}`, order: 25 },
     { id: 'today', key: 't', label: 'Today', resolve: () => '/today', order: 10 },
     {
       id: 'review',
@@ -142,7 +156,7 @@ export const taskModule: WorkspaceModule = {
       views: PROJECT_VIEWS,
       Phone: PhoneProjectTree,
       prefetch: (qc, projectId) => void qc.prefetchQuery(projectTasksQuery(projectId)),
-      phoneMore: [{ label: 'Edit stages', Sheet: EditStagesSheet }],
+      more: [{ label: 'Edit stages', icon: ByStageIcon, Sheet: EditStagesSheet }],
     },
     Card: { Moved: ProjectMoved, Facts: ProjectCardFacts, useOrder: useProjectOrder },
     Outline: ProjectOutline,
@@ -156,7 +170,7 @@ export const taskModule: WorkspaceModule = {
     },
   },
   keys: TASK_KEYS,
-  // No page of its own: a task's address opens its tree, where its parent and siblings are.
+  // A task has no page of its own: its address opens its tree, where its parent and siblings are.
   today: [
     {
       id: 'ready',

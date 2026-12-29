@@ -1,30 +1,31 @@
-import type { ProjectId, TaskId } from '@ctws/contracts'
+import type { ChildCounts, ProjectId, TaskId, TaskResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useContext } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isUnread } from '../../../platform/http/gone'
-import { ymd } from '../../../platform/time/dates'
-import { useNow } from '../../../platform/time/useNow'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { CollapseIcon, FlagIcon, NewIcon } from '../../../platform/ui/icons'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { StatusMark } from '../../../platform/ui/StatusMark'
-import { useTimeZone } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
 import { useShowInInspector } from '../../../shell/inspector'
 import { useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
+import { blockedLabel } from '../logic/blockedLabel'
 import { isFinished, toggleDoneTarget } from '../logic/status'
 import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { treeDue } from '../logic/tree/treeDue'
 import { EditStages } from './board/EditStages'
+import { MoveTask } from './MoveTask'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
-import { RULE } from './TaskRow'
-import { useLinkedTaskInSheet } from './tree/useTreeParams'
-import { useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
+import { RULE, WaitingLabel } from './TaskRow'
+import { TaskRowMore } from './TaskRowMore'
+import { useLinkedTaskInSheet, useTaskParam } from './tree/useTreeParams'
+import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 
 /** Each level in, as far as the fourth; deeper rows say so with "…" before the name. */
 const LEVEL_PX = 16
@@ -39,22 +40,32 @@ const DUE_TONE: Record<string, string> = {
 /**
  * A project's tree on a phone: no board and no dragging. What the desk's columns say (its stage,
  * its days, "1/4") goes as tags on a second line. The circle finishes a leaf; its name opens it
- * in the sheet.
+ * in the sheet. `among` other projects' trees it is its rows alone, each with a "…".
  */
-export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
+export function PhoneProjectTree({
+  projectId,
+  among = false,
+}: {
+  projectId: ProjectId
+  among?: boolean
+}) {
   const tasks = useQuery(projectTasksQuery(projectId))
   const all = tasks.data?.tasks ?? []
   const shown = useTreeVisibility(projectId, all)
   useLinkedTaskInSheet()
   const actions = useTaskActions()
   const inspect = useShowInInspector()
-  const timeZone = useTimeZone()
-  const today = ymd(useNow(), timeZone)
+  const today = useAccountToday()
+  const [moving, setMoving] = useState<TaskResponse | null>(null)
   const openNew = useContext(NewContext)
   const creator = useRegistry().creates.find((c) => c.kind === 'task')
   if (isUnread(tasks)) return <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
-  if (tasks.isPending) return <SkeletonRows rows={4} />
+  if (tasks.isPending) return among ? null : <SkeletonRows rows={4} />
   const byId = new Map(all.map((t) => [t.id, t]))
+  const stageOf = (t: TaskResponse) => {
+    const stage = t.stageId ? stages.get(t.stageId) : undefined
+    return stage && { name: stage.name, quiet: stage.collapsed }
+  }
   const counts = leafCounts(all)
   const stages = new Map((tasks.data?.stages ?? []).map((s) => [s.id, s]))
   const rows = flatten(shown.visible, new Set<TaskId>(), all)
@@ -94,7 +105,7 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
               aria-hidden="true"
               className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
             />
-            {open ? 'Hide done' : `${shown.closed.get(group)!.hidden} done`}
+            {(open ? hideWords : foldedWords)(shown.closed.get(group)!)}
           </button>
         </li>
       )
@@ -104,88 +115,42 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
       <ul
         aria-label="Tasks"
         data-task-tree
-        className="overflow-hidden rounded-phone border border-line bg-panel"
+        className={among ? undefined : 'overflow-hidden rounded-phone border border-line bg-panel'}
       >
         {rows.length === 0 && doneRows(0)}
         {rows.map((row, i) => {
           const t = byId.get(row.id)!
-          const children = counts.get(row.id)
-          const stage = t.stageId ? stages.get(t.stageId) : undefined
-          const due = treeDue({ dueAt: t.dueAt, status: t.status, waiting: false }, today, timeZone)
-          const deeper = row.depth > DEEPEST
-          const done = isFinished(t.status)
-          const planned = !children && !done ? t.scheduledOn : null
           return [
-            <li
+            <PhoneTaskRow
               key={row.id}
-              data-phone-tree-row={row.id}
-              style={{ paddingLeft: 4 + (Math.min(row.depth, DEEPEST) - 1) * LEVEL_PX }}
-              // A parent heads its group, on the band between two lines.
-              className={`flex min-h-14 items-center gap-1 pr-3.5 ${
-                children ? `bg-band ${i === 0 ? RULE.under : RULE.both}` : ''
-              }`}
-            >
-              {children ? (
-                <span className="grid size-11 shrink-0 place-items-center">
-                  <ProgressSquare status={t.status} children={children} size={20} />
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    // Finished here, it stays where it was to be undone, as on a desk; undone, it
-                    // is what it was before.
-                    if (!done) shown.keep([t.id])
-                    actions.setStatus(t.id, toggleDoneTarget(t.status))
-                  }}
-                  aria-label={done ? `Not done “${t.title}”` : `Done “${t.title}”`}
-                  className="grid size-11 shrink-0 place-items-center"
-                >
-                  <StatusMark status={t.status} size={20} />
-                </button>
-              )}
-              <button
-                type="button"
-                // The row's focus carrier, as the desk tree's handle is.
-                data-handle-id={t.id}
-                onClick={() => inspect({ type: 'task', id: t.id })}
-                className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 self-stretch py-2 text-left"
-              >
-                <span
-                  data-row-title
-                  className={`truncate ${children ? 'text-row-head' : 'text-row'} ${done ? 'text-muted' : 'text-ink'}`}
-                >
-                  {deeper && <span className="text-muted">… </span>}
-                  {t.title}
-                </span>
-                {(stage || planned || due || children) && (
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    {stage && <StageLabel name={stage.name} quiet={stage.collapsed} />}
-                    {planned && <PlannedDay day={planned} today={today} />}
-                    {due && (
-                      <span
-                        data-row-due
-                        className={`inline-flex h-5.5 items-center gap-1 rounded-control px-2 text-meta font-medium ${
-                          DUE_TONE[due.tone] ?? 'bg-warn-bg text-warn-t'
-                        }`}
-                      >
-                        <FlagIcon size={12} aria-hidden="true" />
-                        {due.text}
-                      </span>
-                    )}
-                    {children && (
-                      <span className="text-meta text-muted tabular-nums">
-                        {children.done}/{children.counted}
-                      </span>
-                    )}
-                  </span>
-                )}
-              </button>
-            </li>,
+              task={t}
+              depth={row.depth}
+              counts={counts.get(row.id)}
+              first={i === 0}
+              stage={stageOf(t)}
+              waiting={blockedLabel(tasks.data?.blockers[t.id]) !== null}
+              today={today}
+              onDone={() => {
+                // Finished here, it stays where it was to be undone, as on a desk; undone, it is
+                // what it was before.
+                if (!isFinished(t.status)) shown.keep([t.id])
+                actions.setStatus(t.id, toggleDoneTarget(t.status))
+              }}
+              onOpen={() => inspect({ type: 'task', id: t.id })}
+              more={
+                among && (
+                  <TaskRowMore
+                    task={t}
+                    onOpen={() => inspect({ type: 'task', id: t.id })}
+                    onMove={() => setMoving(t)}
+                  />
+                )
+              }
+            />,
             ...doneRows(i + 1),
           ]
         })}
-        {creator && (
+        {creator && !among && (
           <li>
             <button
               type="button"
@@ -199,11 +164,121 @@ export function PhoneProjectTree({ projectId }: { projectId: ProjectId }) {
           </li>
         )}
       </ul>
+      {moving && (
+        <MoveTask
+          task={moving}
+          height={rows.find((r) => r.id === moving.id)?.subtreeHeight ?? 1}
+          onClose={() => setMoving(null)}
+        />
+      )}
     </div>
   )
 }
 
-/** Edit stages on a phone: the board's editor, which draws its own panel. */
+/**
+ * A task on a phone: its circle or its square, its name over its tags, and a "…" where the list has
+ * them. `under` is what it is part of, on a list out of its tree.
+ */
+export function PhoneTaskRow({
+  task: t,
+  depth = 1,
+  counts,
+  first,
+  stage,
+  under,
+  waiting = false,
+  today,
+  onDone,
+  onOpen,
+  more,
+}: {
+  task: TaskResponse
+  depth?: number
+  /** A parent's leaves; a leaf has none. */
+  counts: ChildCounts | undefined
+  /** The first of its list: no line above it. */
+  first: boolean
+  stage: { name: string; quiet: boolean } | undefined
+  under?: ReactNode
+  /** Something unfinished holds it up. */
+  waiting?: boolean
+  today: string
+  onDone: () => void
+  onOpen: () => void
+  more?: ReactNode
+}) {
+  const due = treeDue({ dueAt: t.dueAt, status: t.status }, today, useTimeZone())
+  const done = isFinished(t.status)
+  const planned = !counts && !done ? t.scheduledOn : null
+  const waits = waiting && !done
+  return (
+    <li
+      data-phone-tree-row={t.id}
+      style={{ paddingLeft: 4 + (Math.min(depth, DEEPEST) - 1) * LEVEL_PX }}
+      // A parent heads its group, on the band between two lines.
+      className={`flex min-h-14 items-center gap-1 ${more ? 'pr-1' : 'pr-3.5'} ${
+        counts ? `bg-band ${first ? RULE.under : RULE.both}` : ''
+      }`}
+    >
+      {counts ? (
+        <span className="grid size-11 shrink-0 place-items-center">
+          <ProgressSquare status={t.status} children={counts} size={20} />
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={onDone}
+          aria-label={done ? `Not done “${t.title}”` : `Done “${t.title}”`}
+          className="grid size-11 shrink-0 place-items-center"
+        >
+          <StatusMark status={t.status} size={20} />
+        </button>
+      )}
+      <button
+        type="button"
+        // The row's focus carrier, as the desk tree's handle is.
+        data-handle-id={t.id}
+        onClick={onOpen}
+        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 self-stretch py-2 text-left"
+      >
+        <span
+          data-row-title
+          className={`truncate ${counts ? 'text-row-head' : 'text-row'} ${done ? 'text-muted' : 'text-ink'}`}
+        >
+          {depth > DEEPEST && <span className="text-muted">… </span>}
+          {t.title}
+        </span>
+        {under}
+        {(stage || planned || due || waits || counts) && (
+          <span className="flex flex-wrap items-center gap-1.5">
+            {stage && <StageLabel name={stage.name} quiet={stage.quiet} />}
+            {planned && <PlannedDay day={planned} today={today} />}
+            {due && (
+              <span
+                data-row-due
+                className={`inline-flex h-5.5 items-center gap-1 rounded-control px-2 text-meta font-medium ${
+                  DUE_TONE[due.tone] ?? 'bg-warn-bg text-warn-t'
+                }`}
+              >
+                <FlagIcon size={12} aria-hidden="true" />
+                {due.text}
+              </span>
+            )}
+            {waits && <WaitingLabel />}
+            {counts && (
+              <span className="text-meta text-muted tabular-nums">
+                {counts.done}/{counts.counted}
+              </span>
+            )}
+          </span>
+        )}
+      </button>
+      {more}
+    </li>
+  )
+}
+
+/** Edit stages from the project's "…": the board's editor, in the place of an open task. */
 export function EditStagesSheet({
   projectId,
   onClose,
@@ -213,6 +288,14 @@ export function EditStagesSheet({
 }) {
   const project = useEveryProject().data?.find((p) => p.id === projectId)
   const stages = useQuery(projectTasksQuery(projectId)).data?.stages
+  const { openId, setOpenId } = useTaskParam()
+  const was = useRef(openId)
+  useEffect(() => {
+    if (openId === null) was.current = null
+    else if (openId === was.current) setOpenId(null)
+    else onClose()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- about the task opening or closing.
+  }, [openId])
   return project && stages ? (
     <EditStages project={project} stages={stages} onClose={onClose} />
   ) : null

@@ -6,6 +6,7 @@ const PLACES = [
   'Today',
   'Calendar',
   'Review',
+  'Tasks',
   'Projects',
   'People',
   'Organisations',
@@ -15,7 +16,7 @@ const PLACES = [
   'Notes',
 ]
 
-test('the icon bar holds the eleven places in order, the current one selected', async ({
+test('the icon bar holds the twelve places in order, the current one selected', async ({
   page,
 }) => {
   await registerFreshUser(page)

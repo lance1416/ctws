@@ -52,7 +52,8 @@ test('a meeting cancel the server refuses says so, and the page stays', async ({
   await page.goto(`/meetings/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId })}`)
   await refuse(page, `**/api/v1/meetings/${m.meetingId}/occurrences/**`, 'DELETE')
   await page.getByRole('main').getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Cancel this one' }).click()
+  await page.getByRole('menuitem', { name: 'Cancel this one…' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel this one' }).click()
   await expect(said(page)).toBeVisible()
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Weekly')
 })
@@ -68,7 +69,7 @@ test('a meeting delete the server refuses says so, and the edit page stays', asy
   await page.goto(
     `/meetings/${m.meetingId}/edit?${new URLSearchParams({ at: m.recurrenceId, scope: 'all' })}`,
   )
-  await refuse(page, `**/api/v1/meetings/${m.meetingId}`, 'DELETE')
+  await refuse(page, `**/api/v1/meetings/${m.meetingId}?*`, 'DELETE')
   await page.getByRole('button', { name: 'Delete this meeting' }).click()
   // The question is its own small dialog.
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete this meeting' }).click()

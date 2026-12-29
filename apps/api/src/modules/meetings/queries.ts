@@ -13,6 +13,7 @@ import type { Queryable, Tx } from '../../platform/db/client'
 import { type LocalTime, localOf } from '../../platform/zone'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
+import { anyOf } from '../../platform/db/sql'
 import { groupBy } from '../../platform/values'
 import { projectNameSql } from '../../shell/projects'
 import { type Exception, type Occurrence, occurrencesIn } from './occurrences'
@@ -166,6 +167,20 @@ export async function allSeries(q: Queryable, workspaceId: WorkspaceId): Promise
   return hydrate(q, rows)
 }
 
+/** These series, in any order, with what each needs to be expanded. */
+export async function seriesOf(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  ids: readonly string[],
+): Promise<SeriesRow[]> {
+  if (ids.length === 0) return []
+  const rows = await q
+    .select({ meeting: meetings, projectName: projectNameSql(meetings.projectId) })
+    .from(meetings)
+    .where(within(scoped(meetings, workspaceId), sql`${meetings.id} = ${anyOf(ids)}`))
+  return hydrate(q, rows)
+}
+
 /** A page of the series that meet a window, each to be expanded over it whole. */
 async function seriesPage(
   q: Queryable,
@@ -235,14 +250,23 @@ export async function seriesOccurrences(
   asked: PageAsked,
   /** Those of every part of the series, or of this one alone. */
   whole = false,
+  /** No first day was asked: the whole series is read from where it starts. */
+  fromStart = false,
 ): Promise<Page<OccurrenceRow>> {
   const named = await getMeeting(q, workspaceId, id)
   const parts = whole ? await partsOf(q, workspaceId, id) : [id]
   const series = await Promise.all(
     parts.map((part) => (part === id ? named : getMeeting(q, workspaceId, part))),
   )
+  // A day before the first, which the earliest part's own times say.
+  const reach = fromStart
+    ? {
+        ...window,
+        from: new Date(Math.min(...series.map((s) => s.firstStartsAt.getTime())) - DAY_MS),
+      }
+    : window
   const all = series
-    .flatMap((s) => expand(s, window))
+    .flatMap((s) => expand(s, reach))
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
   const { limit, offset } = spanOf(asked)
   return pageOf((order === 'asc' ? all : all.reverse()).slice(offset, offset + limit), asked)

@@ -198,6 +198,7 @@ test('More: search on top, the pages, every other kind, the projects, the accoun
   ])
   const kinds = main.getByRole('region', { name: 'Everything else' }).getByRole('link')
   await expect(kinds).toHaveText([
+    /^Tasks\s*2/,
     /^Projects/,
     /^Organisations/,
     /^Meetings/,

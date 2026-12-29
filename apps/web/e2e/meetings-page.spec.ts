@@ -352,9 +352,7 @@ test('an occurrence that ends while it is being edited keeps the edit', async ({
   await expect(page.getByLabel('Start time')).toHaveValue('23:45')
 })
 
-test('a held Enter on Delete this meeting does not also delete a repeating one', async ({
-  page,
-}) => {
+test('a held Enter on Delete the whole series does not also delete it', async ({ page }) => {
   await registerFreshUser(page)
   const day = dayOffset(1)
   const made = await meeting(page, {
@@ -363,7 +361,7 @@ test('a held Enter on Delete this meeting does not also delete a repeating one',
     rrule: `FREQ=WEEKLY;BYDAY=${weekdayCode(day)}`,
   })
   await page.goto(`/meetings/${made.meetingId}/edit?at=${day}T09:00&scope=all`)
-  await page.getByRole('button', { name: 'Delete this meeting' }).focus()
+  await page.getByRole('button', { name: 'Delete the whole series' }).focus()
   // Key repeat: the second Enter lands on whatever took focus when the question opened.
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')

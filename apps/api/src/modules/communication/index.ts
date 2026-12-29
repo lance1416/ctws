@@ -4,6 +4,7 @@ import type { TimelineEntry } from '@ctws/contracts'
 import type { TimelineSource } from '../../shell/events'
 import type { LinkRegistry } from '../../shell/links'
 import { fixedModule } from '../../shell/module'
+import { communicationConnections } from './connections'
 import { communicationLinkable } from './linkable'
 import { partyNamer } from './names'
 import { communicationsWith } from './queries'
@@ -50,6 +51,7 @@ export const communicationModule = fixedModule({
   id: 'communication',
   routes: communicationRoutes,
   linkable: communicationLinkable,
+  connections: communicationConnections,
   timelineSources: (registry) => [messages(registry)],
   weekCounts: communicationWeekCounts,
   texts: textSourceOf({

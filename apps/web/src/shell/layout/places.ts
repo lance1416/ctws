@@ -37,6 +37,14 @@ export const PLACES: readonly Place[] = [
   },
   { id: 'review', label: 'Review', to: '/review', icon: PLACE_ICON.review, kind: null, key: 'v' },
   {
+    id: 'tasks',
+    label: 'Tasks',
+    to: '/tasks',
+    icon: KIND_ICON.task,
+    kind: 'task',
+    key: 'k',
+  },
+  {
     id: 'projects',
     label: 'Projects',
     to: '/projects',

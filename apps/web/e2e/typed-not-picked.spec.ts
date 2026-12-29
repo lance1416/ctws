@@ -62,6 +62,16 @@ test('a full name typed is that person; a name no one has is kept and said', asy
   await expect(bcc).toHaveValue('Priy')
   await expect(bcc).toHaveAttribute('aria-invalid', 'true')
   await expect(pane.getByRole('combobox', { name: 'To' })).not.toHaveAttribute('aria-invalid')
+  // What is wrong is said under the row it is in, not under the last.
+  const to = pane.getByRole('combobox', { name: 'To' })
+  await bcc.fill('')
+  await to.fill('Priy')
+  await to.press('Control+Enter')
+  await expect(pane.getByRole('alert')).toBeVisible()
+  const said = (await pane.getByRole('alert').boundingBox())!
+  expect(said.y).toBeGreaterThan((await to.boundingBox())!.y)
+  expect(said.y).toBeLessThan((await bcc.boundingBox())!.y)
+  await to.fill('')
   await bcc.fill('priya nair')
   await expect(pane.getByRole('alert')).toHaveCount(0)
   await bcc.press('Control+Enter')
