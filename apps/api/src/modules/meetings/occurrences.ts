@@ -73,7 +73,16 @@ const MAX_COUNT = 1000
 const MAX_INTERVAL = 1000
 
 const SHAPE = 'a meeting repeats daily, weekly on given days, or monthly on a date'
-const SHAPE_PARTS = new Set(['dtstart', 'freq', 'interval', 'byweekday', 'bymonthday', 'until'])
+// `wkst` comes only from `shiftedRule`, which keeps the weeks of a two-day rule together with it.
+const SHAPE_PARTS = new Set([
+  'dtstart',
+  'freq',
+  'interval',
+  'byweekday',
+  'bymonthday',
+  'until',
+  'wkst',
+])
 
 /**
  * Only the repeats the editor makes are stored: daily, weekly on given days, monthly on one date,
@@ -286,4 +295,102 @@ export function endedBefore(rule: string, recurrenceId: LocalTime): string {
   // One minute before, in the series' naive terms: UNTIL is inclusive.
   const before = new Date(asNaive(recurrenceId).getTime() - 60_000)
   return ruleEndingAt(rule, before.toISOString().slice(0, 19))
+}
+
+const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
+
+/** A rule's parts by name: `{ FREQ: 'WEEKLY', BYDAY: 'MO,WE' }`. */
+const partsOf = (rule: string) =>
+  new Map(
+    rule
+      .replace(/^RRULE:/i, '')
+      .split(';')
+      .filter((part) => part !== '')
+      .map((part) => part.split('=') as [string, string])
+      .map(([name, value]) => [name.toUpperCase(), value]),
+  )
+
+export const isMonthly = (rule: string | null) =>
+  rule !== null && partsOf(rule).get('FREQ')?.toUpperCase() === 'MONTHLY'
+
+/**
+ * Whether every date of a rule moves by the same days: not for "the last Friday", nor for any
+ * other rule the editor does not make.
+ */
+export function canShift(rule: string | null): boolean {
+  if (rule === null) return true
+  const parts = partsOf(rule)
+  const days = parts.get('BYDAY')
+  switch (parts.get('FREQ')?.toUpperCase()) {
+    case 'DAILY':
+      return days === undefined
+    case 'WEEKLY':
+      return days === undefined || days.split(',').every((d) => WEEKDAYS.includes(d.toUpperCase()))
+    case 'MONTHLY':
+      return days === undefined && /^\d{1,2}$/.test(parts.get('BYMONTHDAY') ?? '1')
+    default:
+      return false
+  }
+}
+
+/**
+ * The rule `days` later: its weekdays move with them, and a monthly one falls on `dayOfMonth`.
+ * Every other week on two days keeps each pair in one week, by starting the week where they went.
+ */
+export function shiftedRule(rule: string, days: number, dayOfMonth: number): string {
+  const parts = partsOf(rule)
+  const later = (day: string) =>
+    WEEKDAYS[(WEEKDAYS.indexOf(day.toUpperCase()) + days + 7_000_000) % 7]!
+  const byDay = parts.get('BYDAY')?.split(',')
+  if (byDay) {
+    parts.set('BYDAY', byDay.map(later).join(','))
+    if (byDay.length > 1 && Number(parts.get('INTERVAL') ?? 1) > 1) {
+      parts.set('WKST', later(parts.get('WKST') ?? 'MO'))
+    }
+  }
+  if (parts.has('BYMONTHDAY')) parts.set('BYMONTHDAY', String(dayOfMonth))
+  return [...parts].map(([name, value]) => `${name}=${value}`).join(';')
+}
+
+/** More dates than any series has: a daily one for fifty years. */
+const EVERY_DATE = 20_000
+
+/** Which of these recurrence ids the series makes, exceptions aside. */
+export function keysMade(series: Series, keys: readonly LocalTime[]): Set<LocalTime> {
+  if (keys.length === 0) return new Set()
+  const rule = ruleOf(series)
+  if (!rule) return new Set(keys.filter((key) => key === series.startsLocal))
+  const sorted = [...keys].sort()
+  const made = rule.between(
+    asNaive(sorted[0]!),
+    asNaive(sorted.at(-1)!),
+    true,
+    (_, count) => count < EVERY_DATE,
+  )
+  const all = new Set(made.map(fromNaive))
+  return new Set(keys.filter((key) => all.has(key)))
+}
+
+/** A rule's first date at or after `from`; null for a rule the editor does not make. */
+export function firstFrom(rule: string, from: LocalTime): LocalTime | null {
+  if (!isOneLine(rule)) return null
+  let parsed: Rule
+  try {
+    parsed = RRule.fromString(withDtstart(rule, from))
+  } catch {
+    return null
+  }
+  // Only these fall within a month of any start: February 30th would be walked to the year 9999.
+  if (shapeProblem(parsed.origOptions) || !expandable(parsed)) return null
+  const first = parsed.after(asNaive(from), true)
+  return first ? fromNaive(first) : null
+}
+
+/** The series' last date; null for one that never ends, and for one that never happens. */
+export function lastKey(series: Series): LocalTime | null {
+  const rule = ruleOf(series)
+  if (!rule) return series.startsLocal
+  if (!rule.options.until && rule.options.count == null) return null
+  const last = rule.all((_, i) => i < EVERY_DATE).at(-1)
+  return last ? fromNaive(last) : null
 }
