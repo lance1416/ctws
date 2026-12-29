@@ -1,4 +1,5 @@
 import type { OrganisationResponse, PersonResponse } from '@ctws/contracts'
+import { textChange } from '@ctws/core'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createOrganisation, createPerson } from '../../helpers/builders'
@@ -54,6 +55,42 @@ describe('organisations', () => {
       payload: { name: 'Éclair' },
     })
     expect(await filed()).toEqual(['E', 'Éclair'])
+  })
+
+  it('keep what others wrote in the notes, one line of the timeline for one sitting', async () => {
+    const ctx = await setup()
+    const maya = await createPerson(ctx, { givenName: 'Maya' })
+    const made = await createOrganisation(ctx, { name: 'Acme' })
+    const write = async (n: number, was: string, note: string) => {
+      const res = await ctx.app.inject({
+        method: 'PATCH',
+        url: `/api/v1/organisations/${made.id}`,
+        headers: { ...ctx.authed, 'x-ctws-save': `editor-${was === '' ? 'one' : 'two'}:${n}` },
+        payload: { note, from: [{ save: null, ...textChange(was, note) }] },
+      })
+      expect(res.statusCode, res.body).toBe(200)
+      return (res.json() as OrganisationResponse).note
+    }
+    const said = `Ask [@Maya](ctws://person/${maya.id}) first`
+    expect(await write(1, '', 'One')).toBe('One')
+    expect(await write(1, 'One', 'One\nTwo')).toBe('One\nTwo')
+    // Written from "One" alone, it leaves the other's line.
+    expect(await write(2, 'One', `One\n${said}`)).toContain('Two')
+    // Sent again, it is not written again.
+    const before = (await org(ctx, made.id)).note
+    expect(await write(2, 'One', 'One')).toBe(before)
+    const events = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/timeline?type=organisation&id=${made.id}`,
+      headers: ctx.authed,
+    })
+    expect(events.body.match(/"field":"note"/g)).toHaveLength(1)
+    const links = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/relations?type=person&id=${maya.id}`,
+      headers: ctx.authed,
+    })
+    expect(links.body).toContain(made.id)
   })
 
   it('are created with a free-text type, listed by type, and the types offered as a list', async () => {
