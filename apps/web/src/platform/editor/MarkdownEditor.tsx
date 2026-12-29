@@ -85,6 +85,15 @@ export type EditorMentions = MentionDisplay & {
 /** What was selected in the box an editor replaces, both ends the same for a caret alone. */
 export type Selected = { anchor: number; head: number }
 
+/**
+ * What stays where it is in the window as an editor replaces a box: the line the box had at the top
+ * of the page, or, for a box above that, its own bottom edge.
+ */
+export type Held = { at: number; top: number } | { bottom: number }
+
+/** What an editor takes over from the box it replaces. */
+export type TakenOver = { selected: Selected | null; held: Held | null }
+
 /** What a page may do to the editor it holds: the outline's jump to a heading. */
 export type EditorHandle = {
   /** The cursor to `offset` in the text, scrolled to near the top, the editor focused. */
@@ -281,8 +290,8 @@ export default function MarkdownEditor({
   onFind?: () => void
   /** Esc, where it puts the editor away (a meeting's notes); the `@` list's own Esc comes first. */
   onEscape?: () => void
-  /** What the box it replaces had selected, when it had the focus: the editor takes over there. */
-  takeOver?: RefObject<Selected | null>
+  /** From the box it replaces: its selection, when it had the focus, and what stays in its place. */
+  takeOver?: RefObject<TakenOver | null>
   /** The note as it is kept, every mark shown, nothing drawn; else the live preview. */
   source?: boolean
 }) {
@@ -448,12 +457,13 @@ export default function MarkdownEditor({
           ],
         }),
       )
-    // The stand-in's selection, taken once: let go a moment later, as a remount in React's strict
+    // What the stand-in left, taken once: let go a moment later, as a remount in React's strict
     // mode comes straight after and takes it too.
-    const given = takeOver?.current ?? null
+    const given = takeOver?.current?.selected ?? null
+    const held = takeOver?.current?.held ?? null
     arriving.current = given !== null
     const arrived = setTimeout(() => (arriving.current = false), ARRIVING_MS)
-    if (takeOver && given !== null) setTimeout(() => (takeOver.current = null))
+    if (takeOver?.current) setTimeout(() => (takeOver.current = null))
     const created = new EditorView({
       parent: host.current!,
       state: EditorState.create({
@@ -470,6 +480,7 @@ export default function MarkdownEditor({
       }),
     })
     view.current = created
+    const letGo = held && holdPlace(created, held)
     if (handle)
       handle.current = {
         goTo: (offset) => {
@@ -496,6 +507,7 @@ export default function MarkdownEditor({
     }
     return () => {
       clearTimeout(arrived)
+      letGo?.()
       reportMode(created, false)
       releaseFocus(asFocused)
       created.destroy()
@@ -680,13 +692,13 @@ function underTheFoot(view: EditorView): { bottom: number } | null {
 /** Where in the text the top of what shows of the editor is. */
 function firstInSight(view: EditorView): number {
   const box = view.dom.getBoundingClientRect()
-  const y = Math.min(Math.max(box.top, sightOf(view).top) + 1, box.bottom - 1)
+  const y = Math.min(Math.max(box.top, sightOf(view.dom).top) + 1, box.bottom - 1)
   return view.lineBlockAtHeight(y - view.documentTop).from
 }
 
 /** Whether the line at `pos` shows. */
 function isInSight(view: EditorView, pos: number): boolean {
-  const { top, bottom } = sightOf(view)
+  const { top, bottom } = sightOf(view.dom)
   const line = lineTop(view, pos)
   return line >= top && line < bottom
 }
@@ -706,26 +718,48 @@ const HOLD_MS = 2000
 
 /**
  * Keeps the line at `head` `top` from the top of the window: the page scrolls by however far it
- * moved, now and each time the text's height changes, until the hold runs out or the hand scrolls,
+ * moved, now and at each frame drawn, until the hold runs out or the hand scrolls,
  * presses or moves the cursor. Returns the way to let go.
  */
 function holdLine(view: EditorView, head: number, top: number): () => void {
+  return hold(view, () => lineTop(view, head), top)
+}
+
+/** Keeps in its place what the box this editor replaced had there. */
+function holdPlace(view: EditorView, held: Held): () => void {
+  if ('bottom' in held)
+    return hold(view, () => view.dom.getBoundingClientRect().bottom, held.bottom, ARRIVING_MS)
+  const at = Math.min(held.at, view.state.doc.length)
+  // Drawn first, wherever it is in a long note: the lines above it have heights only guessed.
+  const box = scrollerOf(view.dom)?.getBoundingClientRect().top ?? 0
+  view.dispatch({
+    effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: held.top - Math.max(0, box) }),
+  })
+  return hold(view, () => lineTop(view, at), held.top, ARRIVING_MS)
+}
+
+/** `holdLine` for anything: `place` reads where it is now. */
+function hold(view: EditorView, place: () => number, top: number, ms = HOLD_MS): () => void {
+  let over = false
+  let frame = 0
   const keep = () =>
     view.requestMeasure({
-      read: () => lineTop(view, head),
+      read: place,
       write: (now) => {
+        if (over) return
         if (Math.abs(now - top) > 0.5) scrollerOf(view.dom)?.scrollBy({ top: now - top })
+        // The editor moves the page itself for lines it has now measured, its own size the same.
+        frame = requestAnimationFrame(keep)
       },
     })
   keep()
-  const grown = new ResizeObserver(keep)
-  grown.observe(view.contentDOM)
   const done = () => {
-    grown.disconnect()
+    over = true
+    cancelAnimationFrame(frame)
     clearTimeout(timer)
     for (const type of LET_GO) window.removeEventListener(type, done, true)
   }
-  const timer = setTimeout(done, HOLD_MS)
+  const timer = setTimeout(done, ms)
   for (const type of LET_GO) window.addEventListener(type, done, true)
   return done
 }
