@@ -618,3 +618,36 @@ test('the workbench says a meeting past this week by its date, not a weekday', a
   await expect(rows.filter({ hasText: 'Quarterly' })).toContainText('Oct 30')
   await expect(rows.filter({ hasText: 'Quarterly' })).not.toContainText('Fri')
 })
+
+test('each who attends has the last message or meeting before it, which opens beside', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const person = (name: string) => apiPost(page, '/people', { name })
+  const [ann, bob, cat] = [await person('Ann'), await person('Bob'), await person('Cat')]
+  await meet(page, { title: 'Intro', startsLocal: '2026-10-15T10:00', attendeeIds: [bob.id] })
+  await apiPost(page, '/communication', {
+    direction: 'received',
+    channel: 'email',
+    subject: 'The offer',
+    occurredAt: '2026-10-20T09:00:00Z',
+    parties: [{ type: 'person', id: ann.id, role: 'from' }],
+  })
+  const m = await meet(page, {
+    title: 'Review',
+    startsLocal: '2026-10-23T10:00',
+    attendeeIds: [ann.id, bob.id, cat.id],
+  })
+  await page.goto(`/meetings/${m.meetingId}`)
+  const row = (name: string) =>
+    profile(page)
+      .getByRole('region', { name: 'Attending' })
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('link', { name, exact: true }) })
+  await expect(row('Ann').locator('[data-last-contact]')).toHaveText('Message Oct 20Your turn')
+  await expect(row('Bob').locator('[data-last-contact]')).toHaveText('Met Oct 15')
+  await expect(row('Cat').locator('[data-last-contact]')).toHaveCount(0)
+  await row('Ann').getByRole('link', { name: 'Message Oct 20' }).click()
+  await expect(page.getByRole('dialog')).toContainText('The offer')
+  await expect(page).toHaveURL(new RegExp(`/meetings/${m.meetingId}`))
+})

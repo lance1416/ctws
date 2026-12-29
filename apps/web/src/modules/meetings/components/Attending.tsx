@@ -1,16 +1,20 @@
-import type { MeetingOccurrence, PersonResponse } from '@ctws/contracts'
+import type { ContactBefore, MeetingOccurrence, PersonResponse } from '@ctws/contracts'
 import { avatarInitials, currentRole, workplaceOf } from '@ctws/core'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '../../../platform/ui/Avatar'
+import { shortDay, ymd } from '../../../platform/time/dates'
 import { DetailPane } from '../../../platform/ui/DetailPane'
 import { boxed } from '../../../platform/ui/formStyles'
 import { CloseIcon, ForwardIcon, KIND_ICON, PLACE_ICON } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { initialsOf, useMe } from '../../../shell/auth'
+import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
+import { ThingName } from '../../../shell/inspector'
 import { OrganisationMark } from '../../organisations'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { usePeople } from '../../people'
+import { contactsBeforeQuery } from '../api'
 
 /** Past this many, the list is a row of faces, counted by organisation. */
 const LISTED = 7
@@ -41,6 +45,7 @@ function byWorkplace(people: readonly Attendee[]) {
 export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
   const people = usePeople()
   const me = useMe().data
+  const contacts = useQuery(contactsBeforeQuery(m)).data
   const [all, setAll] = useState(false)
   const attendees: Attendee[] = m.attendees.map((a) => ({
     ...a,
@@ -65,15 +70,12 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
             You
           </li>
           {attendees.map((a) => (
-            <li key={a.id}>
-              <Link
-                to={`/people/${a.id}`}
-                className="flex min-w-0 items-center gap-2.5 text-ui text-ink hover:underline max-lg:min-h-11"
-              >
-                <Avatar initials={initials(a)} photo={a.person?.avatarId ?? null} />
-                <span className="truncate">{a.name}</span>
-              </Link>
-            </li>
+            <Attends
+              key={a.id}
+              attendee={a}
+              initials={initials(a)}
+              last={contacts?.find((c) => c.personId === a.id)?.last}
+            />
           ))}
         </ul>
       ) : (
@@ -114,6 +116,57 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
         <EveryAttendee attendees={attendees} initials={initials} onClose={() => setAll(false)} />
       )}
     </section>
+  )
+}
+
+/** Someone in it: their name opens them; under it, the last message or meeting with them opens that. */
+function Attends({
+  attendee: a,
+  initials,
+  last,
+}: {
+  attendee: Attendee
+  initials: string | null
+  last: ContactBefore | undefined
+}) {
+  const today = useAccountToday()
+  const timeZone = useTimeZone()
+  const message = last?.type === 'communication'
+  const Icon = message ? KIND_ICON.communication : KIND_ICON.meeting
+  const turn = message && last.turn
+  return (
+    <li className={`flex min-w-0 gap-2.5 ${last ? 'items-start max-lg:min-h-14' : 'items-center'}`}>
+      <Avatar initials={initials} photo={a.person?.avatarId ?? null} />
+      <div className="flex min-w-0 flex-1 flex-col items-start">
+        <Link
+          to={`/people/${a.id}`}
+          className={`flex max-w-full min-w-0 items-center text-ui text-ink hover:underline ${last ? 'min-h-6 max-lg:tap' : 'max-lg:min-h-11'}`}
+        >
+          <span className="truncate">{a.name}</span>
+        </Link>
+        {last && (
+          <span
+            data-last-contact
+            className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1"
+          >
+            <ThingName
+              type={last.type}
+              id={last.id}
+              at={last.type === 'meeting' ? last.recurrenceId : undefined}
+              className="inline-flex min-h-6 items-center gap-1.5 text-meta text-muted hover:text-ink hover:underline max-lg:tap"
+            >
+              <Icon size={12} aria-hidden="true" className="shrink-0" />
+              {message ? 'Message' : 'Met'} {shortDay(ymd(new Date(last.at), timeZone), today)}
+            </ThingName>
+            {turn && (
+              <span className="inline-flex h-5.5 items-center rounded-control bg-hover px-2 text-meta font-medium whitespace-nowrap text-ink">
+                {turn === 'me' ? 'Your turn' : 'Awaiting'}
+              </span>
+            )}
+          </span>
+        )}
+      </div>
+    </li>
   )
 }
 
