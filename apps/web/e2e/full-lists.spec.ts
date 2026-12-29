@@ -319,3 +319,33 @@ test('Projects has its total and a search, and the archived ones are a filter', 
   await cards.getByRole('link', { name: 'Old flat' }).click()
   await expect(page).toHaveURL(new RegExp(`/projects/${old.id}`))
 })
+
+for (const viewport of [WIDTHS[1]!, PHONE])
+  test(`what loads late does not move Organisations’ rows, at ${viewport.width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport)
+    await registerFreshUser(page)
+    const types = ['Law firm', 'Accountant', 'Charity', 'University', 'Agency', 'Bank']
+    for (const type of types) await apiPost(page, '/organisations', { name: `A ${type}`, type })
+    const first = await apiPost(page, '/organisations', { name: 'Aardvark', type: 'Company' })
+    await apiPost(page, '/organisations', { name: 'Zeta', type: 'Company' })
+    await apiPost(page, '/communication', {
+      direction: 'sent',
+      channel: 'email',
+      parties: [{ type: 'organisation', id: first.id, role: 'to' }],
+      subject: 'Hello',
+    })
+    // The names come first; the types and the last contacts after them.
+    await page.route(/view=(overview|last-contacts)/, async (r) => {
+      await new Promise((done) => setTimeout(done, 1500))
+      await r.continue()
+    })
+    await page.goto('/organisations')
+    const last = main(page).locator('[data-organisation]').filter({ hasText: 'Zeta' })
+    await expect(last).toBeVisible()
+    const was = (await last.boundingBox())!.y
+    await expect(main(page).getByRole('button', { name: /^Law firms/ })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expect((await last.boundingBox())!.y).toBe(was)
+  })

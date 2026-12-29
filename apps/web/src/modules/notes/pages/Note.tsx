@@ -26,6 +26,7 @@ import { KIND_ICON } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
+import { useLinksLost } from '../../../shell/links'
 import { useSubjectOf } from '../../../shell/layout'
 import { useNoteDrafts, useUnsavedNote } from '../../../shell/notes'
 import { useRegistry } from '../../../shell/registry'
@@ -207,12 +208,18 @@ function DeleteNote({ note, onDeleted }: { note: NoteResponse; onDeleted: () => 
     awaits: [noteKeys.all],
     onDone: onDeleted,
   })
+  const links = useLinksLost('note')
   return (
     <>
       <DangerAction
         label={`Delete ${titleOf(note)}`}
         confirmLabel="Confirm deleting this note"
-        message={`Delete ${titleOf(note)}? The note goes. What it hangs on stays.`}
+        message={
+          links.lost === null
+            ? null
+            : `Delete ${titleOf(note)}? The note goes.${links.lost} What it hangs on stays.`
+        }
+        onAsk={() => links.ask(note.id)}
         confirm={`Delete ${titleOf(note)}`}
         busy={drop.isPending}
         onConfirm={() => drop.mutate()}

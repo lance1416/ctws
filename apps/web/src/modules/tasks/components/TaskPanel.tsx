@@ -12,14 +12,23 @@ import {
 import { useNow } from '../../../platform/time/useNow'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { DetailHead } from '../../../platform/ui/DetailPane'
-import { FlagIcon, OpenFullIcon, PLACE_ICON } from '../../../platform/ui/icons'
+import {
+  FlagIcon,
+  LockIcon,
+  OpenFullIcon,
+  PLACE_ICON,
+  RemoveIcon,
+  RepeatIcon,
+  StopRepeatIcon,
+} from '../../../platform/ui/icons'
 import { InSheet } from '../../../platform/ui/phone'
 import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
+import { useActions } from '../../../shell/actions'
 import { useTimeZone } from '../../../shell/auth'
 import { DayMenu, type DayAndTime } from '../../../shell/dates'
 import { LinkedChips } from '../../../shell/links'
 import { ProjectSquare } from '../../../shell/projects'
-import { ReminderChip } from '../../../shell/reminders'
+import { ReminderChip, useRemind } from '../../../shell/reminders'
 import { ResourcesBlock } from '../../../shell/resources'
 import { Timeline } from '../../../shell/timeline'
 import { patchTask, WRITE_AWAITS } from '../api'
@@ -27,6 +36,7 @@ import { useTaskActions } from '../hooks/useTaskActions'
 import { openHref } from '../logic/crumb'
 import { instantPhrase, lateNote } from '../logic/dueDates'
 import { isFinished } from '../logic/status'
+import { moveOf, remindOf, statusToDo } from '../logic/toDo'
 import { treeDue } from '../logic/tree/treeDue'
 import { DependencyRows } from './Dependencies'
 import { Field, FIELDS } from './InspectorField'
@@ -76,6 +86,7 @@ export function TaskPanel({
 
   // As a row's changes: shown at once, with Undo, or Retry when the save fails.
   const actions = useTaskActions()
+  const remind = useRemind()
   const [waiting, setWaiting] = useState(false)
   const [moving, setMoving] = useState(false)
   const [repeating, setRepeating] = useState(false)
@@ -100,12 +111,41 @@ export function TaskPanel({
   // A deadline whose day has gone says how late, in the row's words; a finished task is never
   // late, as on its row. Within the week, or missed, it wears the row's chip.
   const late = lateNote(task, timeZone, now)
-  const due = treeDue({ dueAt: task.dueAt, status: task.status, waiting: false }, today, timeZone)
+  const due = treeDue({ dueAt: task.dueAt, status: task.status }, today, timeZone)
   const dueReading = (() => {
     if (!task.dueAt) return null
     const exact = instantPhrase(task.dueAt, today, timeZone)
     return late ? `${exact}, ${late}` : exact
   })()
+
+  useActions(() => ({
+    at: 'selected',
+    title: task.title,
+    actions: [
+      // A parent's status is its children's.
+      ...(counts ? [] : statusToDo(task.status, (next) => actions.setStatus(task.id, next))),
+      remindOf(() => remind({ type: 'task', id: task.id, title: task.title })),
+      ...(task.repeat
+        ? [
+            {
+              id: 'task.editRepeat',
+              label: 'Edit repeat',
+              icon: RepeatIcon,
+              run: () => setRepeating(true),
+            },
+            {
+              id: 'task.stopRepeat',
+              label: 'Stop repeating',
+              icon: StopRepeatIcon,
+              run: () => stopRepeat.mutate(),
+            },
+          ]
+        : []),
+      { id: 'task.waitOn', label: 'Waiting on…', icon: LockIcon, run: () => setWaiting(true) },
+      moveOf(() => setMoving(true)),
+      { id: 'task.delete', label: 'Delete…', icon: RemoveIcon, stop: true, run: onDelete },
+    ],
+  }))
 
   const inSheet = useContext(InSheet)
   const isDeleted = useIsDeleted(task.id)
@@ -242,7 +282,6 @@ export function TaskPanel({
             onPick={(stageId) => actions.patch(task.id, { stageId })}
           />
         </Field>
-        {/* Beside the fields, each only when there is one; the first is named from the "…". */}
         <DependencyRows
           taskId={task.id}
           title={task.title}

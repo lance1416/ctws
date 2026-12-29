@@ -1,8 +1,8 @@
 import type { ProjectId } from '@ctws/contracts'
-import { useState } from 'react'
 import { BarBack } from '../layout'
 import { useRegistry } from '../registry'
 import { useEveryProject } from './api'
+import { ArchivedLine } from './ArchivedLine'
 import { MoreMenu } from './ProjectHead'
 import { NewMenu } from '../creates'
 import { LatestLine } from './ProjectLine'
@@ -19,10 +19,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
   const registry = useRegistry()
   const main = registry.projectMain
   const project = useEveryProject().data?.find((p) => p.id === id)
-  const [sheet, setSheet] = useState<number | null>(null)
   if (!project) return null
-  const more = main?.phoneMore ?? []
-  const Open = sheet === null ? null : (more[sheet]?.Sheet ?? null)
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex min-h-11 items-center gap-1">
@@ -33,7 +30,6 @@ export function PhoneProject({ id }: { id: ProjectId }) {
           id={id}
           name={project.name}
           archived={project.isInbox ? null : project.archivedAt !== null}
-          more={more.map((m, i) => ({ label: m.label, onSelect: () => setSheet(i) }))}
         />
       </div>
       <div className="flex min-w-0 items-center gap-3">
@@ -52,6 +48,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
         )}
         <ReminderChip thing={{ type: 'project', id, title: project.name }} className="shrink-0" />
       </div>
+      <ArchivedLine project={project} />
       <LatestLine latest={project.latestLine} />
       <PinnedResources projectId={id} name={project.name} />
       {main && (
@@ -64,7 +61,6 @@ export function PhoneProject({ id }: { id: ProjectId }) {
         </section>
       )}
       <ProjectLinked projectId={id} columns={1} beside={false} />
-      {Open && <Open projectId={id} onClose={() => setSheet(null)} />}
     </div>
   )
 }

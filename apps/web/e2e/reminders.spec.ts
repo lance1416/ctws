@@ -124,6 +124,11 @@ test('a reminder that cannot be read is said so, and is not replaced by an empty
     r.request().method() === 'GET' ? r.fulfill({ status: 500, body: '' }) : r.continue(),
   )
   await page.reload()
+  // The key is the task's: until its row and its details are drawn, it is nobody's.
+  await expect(page.getByRole('button', { name: 'Task: Send the contract' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Task details' })).toContainText(
+    'Send the contract',
+  )
   await page.locator('body').click({ position: { x: 1, y: 1 } })
   await page.keyboard.press('r')
   const dialog = page.getByRole('dialog', { name: 'Remind me about Send the contract' })

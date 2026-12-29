@@ -1,6 +1,6 @@
 import type { ChildCounts, ProjectId, TaskId, TaskResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { CollapseIcon, FlagIcon, NewIcon } from '../../../platform/ui/icons'
@@ -13,6 +13,7 @@ import { useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
+import { blockedLabel } from '../logic/blockedLabel'
 import { isFinished, toggleDoneTarget } from '../logic/status'
 import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
@@ -21,10 +22,10 @@ import { EditStages } from './board/EditStages'
 import { MoveTask } from './MoveTask'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
-import { RULE } from './TaskRow'
+import { RULE, WaitingLabel } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
-import { useLinkedTaskInSheet } from './tree/useTreeParams'
-import { foldedWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
+import { useLinkedTaskInSheet, useTaskParam } from './tree/useTreeParams'
+import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 
 /** Each level in, as far as the fourth; deeper rows say so with "…" before the name. */
 const LEVEL_PX = 16
@@ -104,7 +105,7 @@ export function PhoneProjectTree({
               aria-hidden="true"
               className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`}
             />
-            {open ? 'Hide done' : foldedWords(shown.closed.get(group)!)}
+            {(open ? hideWords : foldedWords)(shown.closed.get(group)!)}
           </button>
         </li>
       )
@@ -127,6 +128,7 @@ export function PhoneProjectTree({
               counts={counts.get(row.id)}
               first={i === 0}
               stage={stageOf(t)}
+              waiting={blockedLabel(tasks.data?.blockers[t.id]) !== null}
               today={today}
               onDone={() => {
                 // Finished here, it stays where it was to be undone, as on a desk; undone, it is
@@ -184,6 +186,7 @@ export function PhoneTaskRow({
   first,
   stage,
   under,
+  waiting = false,
   today,
   onDone,
   onOpen,
@@ -197,14 +200,17 @@ export function PhoneTaskRow({
   first: boolean
   stage: { name: string; quiet: boolean } | undefined
   under?: ReactNode
+  /** Something unfinished holds it up. */
+  waiting?: boolean
   today: string
   onDone: () => void
   onOpen: () => void
   more?: ReactNode
 }) {
-  const due = treeDue({ dueAt: t.dueAt, status: t.status, waiting: false }, today, useTimeZone())
+  const due = treeDue({ dueAt: t.dueAt, status: t.status }, today, useTimeZone())
   const done = isFinished(t.status)
   const planned = !counts && !done ? t.scheduledOn : null
+  const waits = waiting && !done
   return (
     <li
       data-phone-tree-row={t.id}
@@ -243,7 +249,7 @@ export function PhoneTaskRow({
           {t.title}
         </span>
         {under}
-        {(stage || planned || due || counts) && (
+        {(stage || planned || due || waits || counts) && (
           <span className="flex flex-wrap items-center gap-1.5">
             {stage && <StageLabel name={stage.name} quiet={stage.quiet} />}
             {planned && <PlannedDay day={planned} today={today} />}
@@ -258,6 +264,7 @@ export function PhoneTaskRow({
                 {due.text}
               </span>
             )}
+            {waits && <WaitingLabel />}
             {counts && (
               <span className="text-meta text-muted tabular-nums">
                 {counts.done}/{counts.counted}
@@ -271,7 +278,7 @@ export function PhoneTaskRow({
   )
 }
 
-/** Edit stages on a phone: the board's editor, which draws its own panel. */
+/** Edit stages from the project's "…": the board's editor, in the place of an open task. */
 export function EditStagesSheet({
   projectId,
   onClose,
@@ -281,6 +288,14 @@ export function EditStagesSheet({
 }) {
   const project = useEveryProject().data?.find((p) => p.id === projectId)
   const stages = useQuery(projectTasksQuery(projectId)).data?.stages
+  const { openId, setOpenId } = useTaskParam()
+  const was = useRef(openId)
+  useEffect(() => {
+    if (openId === null) was.current = null
+    else if (openId === was.current) setOpenId(null)
+    else onClose()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- about the task opening or closing.
+  }, [openId])
   return project && stages ? (
     <EditStages project={project} stages={stages} onClose={onClose} />
   ) : null

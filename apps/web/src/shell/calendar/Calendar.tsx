@@ -321,7 +321,7 @@ function Square({
     <div
       data-day={day}
       onClick={onPick}
-      className={`flex min-h-0 min-w-0 cursor-default flex-col gap-1 overflow-hidden px-2.5 py-2 ${
+      className={`flex min-h-0 min-w-0 cursor-pointer flex-col gap-1 overflow-hidden px-2.5 py-2 hover:bg-hover ${
         last.column ? '' : 'border-r'
       } ${last.row ? '' : 'border-b'} border-line ${inMonth ? '' : 'bg-chrome'} ${
         chosen ? 'shadow-[inset_0_0_0_2px_var(--color-ink)]' : ''

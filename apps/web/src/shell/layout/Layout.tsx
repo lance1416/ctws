@@ -9,6 +9,7 @@ import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-rout
 import { accountIsShown, call } from '../../platform/http/api'
 import type { SessionEnded } from '../auth/Login'
 import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
+import { ActionsProvider } from '../actions'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
 import { FailedForms } from '../../platform/forms/FailedForms'
@@ -115,32 +116,34 @@ export function Layout() {
   return (
     // Another account, signed in from another tab: every page starts again as its own.
     <SubjectProvider key={me.data.id}>
-      <RemindProvider>
-        <ConnectProvider>
-          <Frame
-            leaveGuard={leaveGuard}
-            onLogout={() => {
-              const out = () => void signOut()
-              // An open form with unsaved edits asks first, and runs this if let go.
-              if (!leaveGuard.current?.(out)) out()
-            }}
-          />
-        </ConnectProvider>
-        {askSignOut && (
-          <DeleteConfirm
-            label="Sign out"
-            message="Something you wrote isn’t saved. Signing out discards what isn’t saved."
-            confirm="Sign out anyway"
-            back="Keep writing"
-            busy={false}
-            onConfirm={() => {
-              setAskSignOut(false)
-              logout.mutate()
-            }}
-            onCancel={() => setAskSignOut(false)}
-          />
-        )}
-      </RemindProvider>
+      <ActionsProvider>
+        <RemindProvider>
+          <ConnectProvider>
+            <Frame
+              leaveGuard={leaveGuard}
+              onLogout={() => {
+                const out = () => void signOut()
+                // An open form with unsaved edits asks first, and runs this if let go.
+                if (!leaveGuard.current?.(out)) out()
+              }}
+            />
+          </ConnectProvider>
+          {askSignOut && (
+            <DeleteConfirm
+              label="Sign out"
+              message="Something you wrote isn’t saved. Signing out discards what isn’t saved."
+              confirm="Sign out anyway"
+              back="Keep writing"
+              busy={false}
+              onConfirm={() => {
+                setAskSignOut(false)
+                logout.mutate()
+              }}
+              onCancel={() => setAskSignOut(false)}
+            />
+          )}
+        </RemindProvider>
+      </ActionsProvider>
     </SubjectProvider>
   )
 }
@@ -250,12 +253,11 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
               help={help}
               setHelp={setHelp}
               onSidebar={() => setSidebarOpen(!sidebarOpen)}
+              about={linkFrom}
               onLink={() => {
                 if (linkFrom) connect(linkFrom)
               }}
-              onRemind={() => {
-                if (linkFrom) remind(linkFrom)
-              }}
+              onRemind={remind}
               onNew={openNew}
               onPinLink={() => setPinning(true)}
             />

@@ -82,7 +82,7 @@ test('their Meetings block has what is coming, then what was held, however long 
 
   const rows = page.getByRole('region', { name: 'Meetings' }).locator('[data-linked]')
   await expect(rows).toHaveText([
-    /Thu 14:00\s*Stripe phone screen/,
+    /Today 14:00\s*Stripe phone screen/,
     // A series once, at its next, as the page of meetings has it.
     /Fri 10:30\s*rust-analyzer sync/,
     // Past the week, the day alone: the column keeps one width.
@@ -106,6 +106,23 @@ test('their Meetings block has what is coming, then what was held, however long 
   const tasksBox = await tasks.boundingBox()
   expect(tasksBox!.y).toBe(meetingsBox!.y)
   expect(tasksBox!.height).toBe(meetingsBox!.height)
+})
+
+test('a meeting going on now is one row on a person’s page', async ({ page }) => {
+  await registerFreshUser(page)
+  const mira = await apiPost(page, '/people', { name: 'Mira Chen' })
+  // From 00:00 in London to 23:59, so it is on whenever in the pinned day this runs.
+  await apiPost(page, '/meetings', {
+    title: 'Offsite',
+    startsLocal: '2026-10-22T00:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 1439,
+    attendeeIds: [mira.id],
+  })
+  await page.goto(`/people/${mira.id as string}`)
+  await expect(page.getByRole('region', { name: 'Meetings' }).locator('[data-linked]')).toHaveText([
+    /Today 00:00\s*Offsite/,
+  ])
 })
 
 test('their Meetings block counts every one, as the page of meetings does', async ({ page }) => {

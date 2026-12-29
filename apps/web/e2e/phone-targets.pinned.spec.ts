@@ -197,7 +197,7 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
   await page.goto(`/organisations/${a.stripe}`)
   await expect(page.getByRole('region', { name: 'In projects' })).toBeVisible()
   await page.goto('/people')
-  await expect(page.getByRole('link', { name: /^Family/ })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('link', { name: /Mira Chen/ })).toBeVisible()
   await page.goto(`/meetings/${a.crowded}?at=2026-10-23T10:00`)
   await expect(page.getByRole('button', { name: /^All 10/ })).toBeVisible()
   const pages: [string, string][] = [

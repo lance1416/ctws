@@ -40,6 +40,8 @@ export function useRowRefs() {
     /** The drawn rows' ids in reading order. */
     ids: () => inOrder().map((row) => row.id),
     first: () => inOrder()[0]?.el ?? null,
+    /** The row the focus is on. */
+    focused: () => inOrder().find((row) => row.el.contains(document.activeElement))?.id ?? null,
   }
 }
 

@@ -9,6 +9,7 @@ import {
   setDetailStatus,
   taskMore,
 } from './helpers'
+import { dayOffset } from './days'
 
 // The API suite covers the edges themselves (loops refused, tenants separated, both directions
 // readable); these cover what the list and the pane show of them.
@@ -36,7 +37,7 @@ test('a blocked row names what is in the way, and finishing that frees it', asyn
   await registerFreshUser(page)
   const pid = await makeProject(page, '改版')
   const ci = await makeTask(page, pid, '跑通 CI')
-  const ship = await makeTask(page, pid, '发 v0.8.0')
+  const ship = await makeTask(page, pid, '发 v0.8.0', { dueAt: `${dayOffset(-3)}T12:00:00Z` })
   const dep = await page.request.put(`/api/v1/tasks/${ship}/dependencies/${ci}`, { headers: WEB })
   expect(dep.status()).toBe(204)
   await openTree(page, pid)
@@ -48,14 +49,16 @@ test('a blocked row names what is in the way, and finishing that frees it', asyn
   )
   // Still listed, and its Due column says it is waiting: a list that drops tasks cannot be trusted.
   await expect(row(page, '发 v0.8.0')).toBeVisible()
-  await expect(row(page, '发 v0.8.0').locator('[data-row-due]')).toHaveText('Waiting')
+  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveText('Waiting')
+  // Its deadline is no less close for that.
+  await expect(row(page, '发 v0.8.0').locator('[data-row-due="late"]')).toBeVisible()
   await expect(row(page, '发 v0.8.0').locator('[data-waiting-badge]')).toBeVisible()
 
   // Finishing the blocker is the only write. Nothing touches the waiting task.
   await openPane(page, '跑通 CI')
   await setDetailStatus(page, 'Done')
 
-  await expect(row(page, '发 v0.8.0').locator('[data-row-due="waiting"]')).toHaveCount(0)
+  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveCount(0)
   // The whole title still, with nothing in the way after it.
   await expect(row(page, '发 v0.8.0').locator('[data-row-title]')).toHaveAttribute(
     'title',
@@ -75,10 +78,9 @@ test('a dependency is added by searching, and it reaches into another project', 
   await openTree(page, mine)
 
   await openPane(page, '发 v0.8.0')
-  // With none, there is no line for them at all, not a "None".
-  await expect(pane(page).getByText('Waiting on', { exact: true })).toHaveCount(0)
-  await expect(pane(page).getByText('None', { exact: true })).toHaveCount(0)
-  await taskMore(page, 'Waiting on…')
+  // With none, the row is there and says how to choose one, as the other fields do.
+  await expect(pane(page).getByText('Waiting on', { exact: true })).toBeVisible()
+  await pane(page).getByRole('button', { name: 'Choose a task' }).click()
   // From the keyboard alone: type, and Enter takes the first.
   const search = waitsOn(page).getByRole('combobox', { name: 'Search' })
   // The answer for these words, not the likely few shown before any were typed.
@@ -100,6 +102,21 @@ test('a dependency is added by searching, and it reaches into another project', 
     'title',
     '发 v0.8.0\nBlocked by “跑通 rrgen 的 CI”',
   )
+})
+
+test('on a phone a waiting task says so, in its project and among all tasks', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Moving')
+  const lease = await makeTask(page, pid, 'Sign the lease')
+  const van = await makeTask(page, pid, 'Book a van')
+  await page.request.put(`/api/v1/tasks/${van}/dependencies/${lease}`, { headers: WEB })
+  for (const at of [`/projects/${pid}`, '/tasks', '/tasks?waiting=1']) {
+    await page.goto(at)
+    const waiting = page.locator('[data-phone-tree-row]').filter({ hasText: 'Waiting' })
+    await expect(waiting).toHaveCount(1)
+    await expect(waiting).toContainText('Book a van')
+  }
 })
 
 test('the search never offers the task itself', async ({ page }) => {
@@ -134,7 +151,7 @@ test('a dependency is removed from the pane, and the row stops waiting', async (
   await expect(waitingFor(page).first()).not.toContainText('改版')
   await pane(page).getByRole('button', { name: 'Remove dependency “跑通 CI”' }).click()
   await expect(waitingFor(page)).toHaveCount(0)
-  await expect(row(page, '发 v0.8.0').locator('[data-row-due="waiting"]')).toHaveCount(0)
+  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveCount(0)
   // The whole title still, with nothing in the way after it.
   await expect(row(page, '发 v0.8.0').locator('[data-row-title]')).toHaveAttribute(
     'title',

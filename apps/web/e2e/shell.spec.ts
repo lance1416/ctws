@@ -341,7 +341,7 @@ test('at 320px what capture says stays on the screen, however long the name', as
   expect(box.x + box.width).toBeLessThanOrEqual(320)
 })
 
-test('an overview’s head stays on the screen, its button under the title where it lacks the room', async ({
+test('an overview’s head stays on the screen, its name whole and its button on one line', async ({
   page,
 }) => {
   await registerFreshUser(page, '/')
@@ -375,18 +375,23 @@ test('an overview’s head stays on the screen, its button under the title where
       const at = `${path} at ${width}`
       const box = (await button.boundingBox())!
       expect.soft(box.x + box.width, `${at}: its right edge`).toBeLessThanOrEqual(width - 16)
+      const cut = await head.evaluate((el) => el.scrollWidth > el.clientWidth + 1)
+      expect.soft(cut, `${at}: its name is cut`).toBe(false)
+      const name = (await head.boundingBox())!
+      // A + is a finger's square on the name's line. A button with words keeps them on one line,
+      // and goes under the name only where it lacks the room.
       const lines = await button.evaluate((el) => {
+        if (el.hasAttribute('aria-label')) return null
         const words = document.createRange()
         words.selectNodeContents(el.lastChild!)
         return words.getClientRects().length
       })
-      expect.soft(lines, `${at}: lines of its label`).toBe(1)
-      const name = (await head.boundingBox())!
-      if (width === 390) expect.soft(box.y, `${at}: beside`).toBeLessThan(name.y + name.height)
-      if (width === 320 && title === 'Organisations') {
-        expect.soft(box.y, `${at}: under`).toBeGreaterThanOrEqual(name.y + name.height)
-        expect.soft(box.x, `${at}: at the left`).toBe(name.x)
-      }
+      if (lines === null) {
+        expect.soft([box.width, box.height], `${at}: its +`).toEqual([44, 44])
+        expect.soft(box.x, `${at}: clear of the name`).toBeGreaterThanOrEqual(name.x + name.width)
+      } else expect.soft(lines, `${at}: lines of its label`).toBe(1)
+      if (lines === null || width === 390)
+        expect.soft(box.y, `${at}: beside`).toBeLessThan(name.y + name.height)
     }
   }
 })

@@ -1,12 +1,30 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import type { ObjectType } from '@ctws/contracts'
+import { useActions } from '../actions'
 import type { Creator } from '../contract'
+import type { Subject } from '../layout/subject'
+import { KIND_WORDS } from '../search/view'
+import { usePhone } from '../../platform/ui/phone'
+import { KeyboardIcon, LinkIcon, NewIcon, RemindIcon, SidePanelIcon } from '../../platform/ui/icons'
 import { useRegistry } from '../registry'
 import { CHORD_TIMEOUT_MS, JUMP_PREFIX, NEW_PREFIX, PIN_LINK_KEY } from './chords'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { SearchDialog } from '../search/SearchDialog'
 import { ShortcutHelp } from './ShortcutHelp'
+
+/** A kind inside a sentence: "This note". */
+const ABOUT: Record<ObjectType, string> = {
+  task: 'task',
+  reading: 'reading',
+  person: 'person',
+  meeting: 'meeting',
+  project: 'project',
+  organisation: 'organisation',
+  communication: 'message',
+  note: 'note',
+}
 
 /**
  * The document-level keys, and the two overlays they open. The top bar's buttons do the same jobs
@@ -19,6 +37,7 @@ export function Shortcuts({
   setSearch,
   help,
   setHelp,
+  about,
   onSidebar,
   onLink,
   onRemind,
@@ -29,9 +48,11 @@ export function Shortcuts({
   setSearch: (open: boolean) => void
   help: boolean
   setHelp: (open: boolean) => void
+  /** What the page or the inspector is on: what L links and R reminds of. */
+  about: Subject | null
   onSidebar: () => void
   onLink: () => void
-  onRemind: () => void
+  onRemind: (thing: Subject) => void
   onNew: (creator: Creator) => void
   /** N L: a link, hung where you are. */
   onPinLink: () => void
@@ -57,8 +78,12 @@ export function Shortcuts({
       search: () => setSearch(true),
       help: () => setHelp(true),
       sidebar: onSidebar,
-      link: onLink,
-      remind: onRemind,
+      link: () => {
+        if (about) onLink()
+      },
+      remind: () => {
+        if (about) onRemind(about)
+      },
       jump: () => expect(JUMP_PREFIX),
       new: () => expect(NEW_PREFIX),
     },
@@ -91,6 +116,68 @@ export function Shortcuts({
       yields: true,
     },
   )
+
+  const phone = usePhone()
+  useActions(() => {
+    if (!about) return null
+    const kind = ABOUT[about.type]
+    const on = `This ${kind}`
+    return {
+      at: 'page',
+      title: `On this ${kind}`,
+      actions: [
+        {
+          id: 'remind',
+          label: 'Remind me…',
+          icon: RemindIcon,
+          on,
+          // R replies on a message's page.
+          ...(about.type === 'communication' ? {} : { keys: 'R' }),
+          run: () => onRemind(about),
+        },
+        { id: 'link', label: 'Connect…', icon: LinkIcon, on, keys: 'L', run: onLink },
+      ],
+    }
+  })
+  useActions(() => ({
+    at: 'anywhere',
+    title: 'Anywhere',
+    actions: [
+      ...registry.creates.map((c) => ({
+        id: `new.${c.kind}`,
+        label: `New ${KIND_WORDS[c.kind].one.toLocaleLowerCase()}`,
+        icon: NewIcon,
+        keys: `${NEW_PREFIX.toUpperCase()} ${c.key.toUpperCase()}`,
+        run: () => onNew(c),
+      })),
+      {
+        id: 'new.link',
+        label: 'New resource (a link)',
+        icon: NewIcon,
+        keys: `${NEW_PREFIX.toUpperCase()} ${PIN_LINK_KEY.toUpperCase()}`,
+        run: onPinLink,
+      },
+      // A phone has neither.
+      ...(phone
+        ? []
+        : [
+            {
+              id: 'sidebar',
+              label: 'Hide or show the side panel',
+              icon: SidePanelIcon,
+              keys: '[',
+              run: onSidebar,
+            },
+            {
+              id: 'help',
+              label: 'Keyboard shortcuts',
+              icon: KeyboardIcon,
+              keys: '?',
+              run: () => setHelp(true),
+            },
+          ]),
+    ],
+  }))
 
   return (
     <>
