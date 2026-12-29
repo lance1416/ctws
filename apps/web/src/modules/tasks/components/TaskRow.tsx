@@ -122,9 +122,9 @@ export function TaskRow({
   const waiting = settled ? null : waitingOn(blockedBy)
   // A parent's plan is its children's, and a finished task has nothing planned.
   const planned = !counts && !settled ? (task?.scheduledOn ?? null) : null
-  // The inbox's rows say their age while no date says more.
+  // The inbox's rows say their age while no date says more; on its own page a column has it.
   const age =
-    aged && !dueAt && !task?.scheduledOn && task
+    aged && !inbox && !dueAt && !task?.scheduledOn && task
       ? capturedLabel(task.createdAt, timeZone, now)
       : null
 

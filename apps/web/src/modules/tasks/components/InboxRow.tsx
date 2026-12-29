@@ -241,24 +241,27 @@ export function InboxPhoneRow({
             <WaitingOn on={waiting} />
           </span>
         )}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3">
-          <button
-            type="button"
-            aria-label={`Move “${task.title}” to…`}
-            onClick={onMove}
-            className={BUTTON.small}
-          >
-            Move to…
-          </button>
-          {!counts && !done && <PlanMenu task={task} today={today} framed />}
-          {(task.dueAt || dating) && (
-            <DueMenu task={task} today={today} framed startOpen={dating} />
-          )}
+        <div className="flex min-w-0 items-start">
+          {/* Those that do not fit go under; Delete stays at the end of the first line. */}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-3">
+            <button
+              type="button"
+              aria-label={`Move “${task.title}” to…`}
+              onClick={onMove}
+              className={BUTTON.small}
+            >
+              Move to…
+            </button>
+            {!counts && !done && <PlanMenu task={task} today={today} framed />}
+            {(task.dueAt || dating) && (
+              <DueMenu task={task} today={today} framed startOpen={dating} />
+            )}
+          </div>
           <button
             type="button"
             aria-label={`Delete “${task.title}”`}
             onClick={onDelete}
-            className={`${ICON_BUTTON} -my-1.5 ml-auto`}
+            className={`${ICON_BUTTON} -my-1.5 shrink-0`}
           >
             <RemoveIcon size={18} aria-hidden="true" />
           </button>

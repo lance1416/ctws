@@ -42,6 +42,8 @@ test('the inbox has its own columns and nothing that a project has', async ({ pa
   // Nothing is linked to it, so no block asks for something.
   for (const kind of ['Meetings', 'People', 'Notes', 'Resources'])
     await expect(page.getByRole('main').getByRole('region', { name: kind })).toHaveCount(0)
+  // When it was captured is a column's to say, once.
+  await expect(page.locator('[data-row-age]')).toHaveCount(0)
 })
 
 test('a day is chosen in the row, and the row does not open', async ({ page }) => {
@@ -129,4 +131,9 @@ test('on a phone each line has its decisions under it, and held it opens the res
     .click()
   await expect(row.getByRole('button', { name: /^Due.*Tomorrow/ })).toBeVisible()
   await expect.poll(async () => (await tasksIn(page, inbox))[0]!.dueAt).not.toBeNull()
+  // A due day beside them does not push Delete off their line.
+  const boxOf = async (name: RegExp) => (await row.getByRole('button', { name }).boundingBox())!
+  const move = await boxOf(/^Move “/)
+  const remove = await boxOf(/^Delete “/)
+  expect(Math.abs(move.y + move.height / 2 - remove.y - remove.height / 2)).toBeLessThan(2)
 })
