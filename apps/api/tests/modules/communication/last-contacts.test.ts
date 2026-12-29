@@ -1,7 +1,7 @@
 import type { LastContact, OrganisationInTouch, PersonResponse } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createOrganisation, createPerson } from '../../helpers/builders'
+import { createMeeting, createOrganisation, createPerson } from '../../helpers/builders'
 import { type Harness, secondUser } from '../../helpers/harness'
 import { at, call, ok, organisation, person, say, setup } from './helpers'
 
@@ -13,6 +13,10 @@ afterEach(async () => {
 
 const contacts = async (ctx: Harness) =>
   (await ok<{ contacts: LastContact[] }>(ctx, '/communication?view=last-contacts')).contacts
+
+/** The message the last exchange was, if it was a message. */
+const messageOf = ({ lastContact }: LastContact) =>
+  lastContact.kind === 'meeting' ? null : lastContact.communicationId
 
 /** The roles someone holds or held, months as `YYYY-MM`. */
 async function roles(ctx: Harness, who: PersonResponse, held: object[]) {
@@ -37,12 +41,12 @@ describe('the last contact with each organisation', () => {
     const found = await contacts(ctx)
     expect(found).toHaveLength(2)
     expect(found.find((c) => c.organisationId === harbour.id)).toMatchObject({
-      lastContact: { communicationId: latest.id, direction: 'sent' },
+      lastContact: { communicationId: latest.id, kind: 'sent' },
       recent: true,
     })
     const was = found.find((c) => c.organisationId === morrow.id)!
     expect(was).toMatchObject({
-      lastContact: { communicationId: old.id, direction: 'received' },
+      lastContact: { communicationId: old.id, kind: 'received' },
       recent: false,
     })
     expect(new Date(was.lastContact.occurredAt).toISOString()).toBe('2024-10-05T10:00:00.000Z')
@@ -63,9 +67,7 @@ describe('the last contact with each organisation', () => {
     const there = await wrote('2025-03-31T10:00:00Z')
     await wrote('2025-04-01T10:00:00Z')
     const found = await contacts(ctx)
-    expect(found.map((c) => [c.organisationId, c.lastContact.communicationId])).toEqual([
-      [harbour.id, there.id],
-    ])
+    expect(found.map((c) => [c.organisationId, messageOf(c)])).toEqual([[harbour.id, there.id]])
   })
 
   it('counts the whole of the month a role began in, and not the one before', async () => {
@@ -79,9 +81,9 @@ describe('the last contact with each organisation', () => {
       parties: [person(james, 'to')],
       occurredAt: '2025-06-01T10:00:00Z',
     })
-    expect(
-      (await contacts(ctx)).map((c) => [c.organisationId, c.lastContact.communicationId]),
-    ).toEqual([[harbour.id, first.id]])
+    expect((await contacts(ctx)).map((c) => [c.organisationId, messageOf(c)])).toEqual([
+      [harbour.id, first.id],
+    ])
   })
 
   // Half an hour before and after July begins there; in UTC, one of the two is in the other month.
@@ -101,7 +103,7 @@ describe('the last contact with each organisation', () => {
     const after = await wrote(july)
 
     const found = await contacts(ctx)
-    expect(new Map(found.map((c) => [c.organisationId, c.lastContact.communicationId]))).toEqual(
+    expect(new Map(found.map((c) => [c.organisationId, messageOf(c)]))).toEqual(
       new Map([
         [harbour.id, before.id],
         [morrow.id, after.id],
@@ -133,9 +135,7 @@ describe('the last contact with each organisation', () => {
     })
     expect([...named.parties, ...withSarah.parties].map((p) => p.role)).toEqual([null, null])
 
-    const last = new Map(
-      (await contacts(ctx)).map((c) => [c.organisationId, c.lastContact.communicationId]),
-    )
+    const last = new Map((await contacts(ctx)).map((c) => [c.organisationId, messageOf(c)]))
     expect(last.get(morrow.id)).toBe(named.id)
     expect(last.get(harbour.id)).toBe(withSarah.id)
   })
@@ -145,7 +145,7 @@ describe('the last contact with each organisation', () => {
     const said = { parties: [organisation(harbour.id, 'to')], occurredAt: at(20) }
     const ids = [(await say(ctx, said)).id, (await say(ctx, said)).id]
     const found = await contacts(ctx)
-    expect(found.map((c) => c.lastContact.communicationId)).toEqual([ids.sort().at(-1)])
+    expect(found.map((c) => messageOf(c))).toEqual([ids.sort().at(-1)])
   })
 
   it('leaves out who was only in Bcc', async () => {
@@ -195,5 +195,111 @@ describe('the last contact with each organisation', () => {
     })
     expect(res.json()).toEqual({ contacts: [] })
     expect(await contacts(ctx)).toHaveLength(1)
+  })
+})
+
+// The same rule as "Last in touch" with a person. It is Thursday October 22, 09:10, in London.
+describe('a meeting as the last contact with an organisation', () => {
+  const zone = { timeZone: 'Europe/London' }
+  const only = async (ctx: Harness) => {
+    const found = await contacts(ctx)
+    expect(found).toHaveLength(1)
+    return found[0]!
+  }
+
+  it('counts one with someone there, though no message was ever written', async () => {
+    const { ctx, harbour, sarah } = await setup(cleanups)
+    const met = await createMeeting(ctx, {
+      ...zone,
+      startsLocal: '2026-10-20T15:00',
+      attendeeIds: [sarah.id],
+    })
+    expect(await only(ctx)).toEqual({
+      organisationId: harbour.id,
+      lastContact: {
+        kind: 'meeting',
+        occurredAt: '2026-10-20T14:00:00.000Z',
+        meetingId: met.meetingId,
+        recurrenceId: '2026-10-20T15:00',
+      },
+      recent: true,
+      next: { kind: 'nothing' },
+    })
+  })
+
+  it('is the later of the message and the meeting, and never one still to come', async () => {
+    const { ctx, harbour, sarah } = await setup(cleanups)
+    const sent = await say(ctx, { parties: [organisation(harbour.id, 'to')], occurredAt: at(20) })
+    const meet = (startsLocal: string) =>
+      createMeeting(ctx, { ...zone, startsLocal, attendeeIds: [sarah.id] })
+    await meet('2026-10-19T09:00')
+    await meet('2026-10-23T09:00')
+    // Later today.
+    await meet('2026-10-22T17:00')
+    expect((await only(ctx)).lastContact).toMatchObject({
+      kind: 'sent',
+      communicationId: sent.id,
+    })
+    await meet('2026-10-21T09:00')
+    expect((await only(ctx)).lastContact).toMatchObject({
+      kind: 'meeting',
+      recurrenceId: '2026-10-21T09:00',
+    })
+  })
+
+  it('goes back past a cancelled week of a series', async () => {
+    const { ctx, sarah } = await setup(cleanups)
+    const series = await createMeeting(ctx, {
+      ...zone,
+      startsLocal: '2026-10-07T09:00',
+      rrule: 'FREQ=WEEKLY;BYDAY=WE',
+      attendeeIds: [sarah.id],
+    })
+    const res = await call(
+      ctx,
+      'DELETE',
+      `/meetings/${series.meetingId}/occurrences/2026-10-21T09:00`,
+    )
+    expect(res.statusCode, res.body).toBeLessThan(300)
+    expect((await only(ctx)).lastContact).toMatchObject({
+      kind: 'meeting',
+      recurrenceId: '2026-10-14T09:00',
+    })
+  })
+
+  it('counts only the meetings of the days a role lasted, however old', async () => {
+    const { ctx, harbour, james } = await setup(cleanups)
+    await createMeeting(ctx, {
+      ...zone,
+      startsLocal: '2018-01-01T09:00',
+      rrule: 'FREQ=DAILY',
+      attendeeIds: [james.id],
+    })
+    // A daily series for eight years, and a role that ended after the first.
+    await roles(ctx, james, [
+      { organisationId: harbour.id, title: 'Associate', from: '2018-02', to: '2019-03' },
+    ])
+    const found = (await contacts(ctx)).find((c) => c.organisationId === harbour.id)!
+    expect(found).toMatchObject({
+      lastContact: { kind: 'meeting', recurrenceId: '2019-03-31T09:00' },
+      recent: false,
+    })
+  })
+
+  it('counts a meeting or a message related to the organisation itself', async () => {
+    const { ctx, harbour } = await setup(cleanups)
+    const morrow = await createOrganisation(ctx, { name: 'Morrow Legal' })
+    const lena = await createPerson(ctx, { name: 'Lena Fischer' })
+    const relate = async (from: object, to: object) => {
+      const res = await call(ctx, 'POST', '/relations', { from, to })
+      expect(res.statusCode, res.body).toBeLessThan(300)
+    }
+    const met = await createMeeting(ctx, { ...zone, startsLocal: '2026-10-20T09:00' })
+    await relate({ type: 'meeting', id: met.meetingId }, { type: 'organisation', id: morrow.id })
+    const said = await say(ctx, { parties: [person(lena, 'to')], occurredAt: at(19) })
+    await relate({ type: 'communication', id: said.id }, { type: 'organisation', id: harbour.id })
+    const last = new Map((await contacts(ctx)).map((c) => [c.organisationId, c.lastContact]))
+    expect(last.get(morrow.id)).toMatchObject({ kind: 'meeting', meetingId: met.meetingId })
+    expect(last.get(harbour.id)).toMatchObject({ kind: 'sent', communicationId: said.id })
   })
 })

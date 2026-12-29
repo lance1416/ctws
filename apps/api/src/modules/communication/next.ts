@@ -1,17 +1,12 @@
-import {
-  communicationId,
-  type LastExchange,
-  type NextAbout,
-  type ObjectType,
-  type WorkspaceId,
-} from '@ctws/contracts'
+import { communicationId, type NextAbout, type ObjectType, type WorkspaceId } from '@ctws/contracts'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped } from '../../platform/db/scope'
-import type { NextAt } from '../../shell/links'
+import type { Exchange, NextAt, Whom } from '../../shell/links'
 import { waits } from './last'
+import { heldIn } from './queries'
 import { communications } from './tables'
 
 /**
@@ -65,44 +60,80 @@ export async function nextFollowUpAbout(
 }
 
 /**
- * The last message with each of these people: the latest, sent or received by `now`, that
- * was from, to or copied to them, or is related to them outright. Bcc does not count.
+ * The last message with each of these people or organisations: the latest, sent or received by
+ * `now`, that was from, to or copied to them, or is related to them outright. An organisation's is
+ * also one with someone who had a role there that month. Bcc does not count.
  */
 export async function lastMessageWith(
   q: Queryable,
   workspaceId: WorkspaceId,
-  people: readonly string[],
+  about: readonly string[],
   now: Date,
-): Promise<Map<string, LastExchange>> {
-  const out = new Map<string, LastExchange>()
-  if (people.length === 0) return out
+  whom: Whom,
+): Promise<Map<string, Exchange>> {
+  const out = new Map<string, Exchange>()
+  if (about.length === 0) return out
   const wanted = sql.join(
-    people.map((id) => sql`${id}::uuid`),
+    about.map((id) => sql`${id}::uuid`),
     sql`, `,
   )
+  // With whom each message was, and in which months that counts: no month, no bound.
+  const throughRoles =
+    whom.type === 'organisation'
+      ? sql`
+        union all
+        select r.organisation_id, cp.communication_id, r.from_month, r.to_month
+        from person_roles r
+        join communication_parties cp on cp.party_type = 'person' and cp.party_id = r.person_id
+        where r.workspace_id = ${workspaceId} and r.organisation_id in (${wanted})
+          and cp.role is distinct from 'bcc'`
+      : sql``
+  const during =
+    whom.type === 'organisation'
+      ? sql`and ${heldIn(
+          sql`c.occurred_at`,
+          sql`s.from_month::timestamp at time zone ${whom.timezone}`,
+          sql`(s.to_month + interval '1 month') at time zone ${whom.timezone}`,
+        )}`
+      : sql``
   const rows = rowsOf(
     await q.execute(sql`
-      select distinct on (s.id) s.id::text as "personId", c.direction as kind, c.occurred_at as at
-      -- From the people's side, once: asked message by message, each reads the relations twice.
+      select distinct on (s.id) s.id::text as "subjectId", c.direction as kind, c.occurred_at as at,
+             c.id::text as "communicationId"
+      -- From their side, once: asked message by message, each reads the relations twice.
       from (
-        select cp.party_id as id, cp.communication_id from communication_parties cp
-        where cp.party_type = 'person' and cp.role is distinct from 'bcc'
+        select cp.party_id as id, cp.communication_id,
+               null::date as from_month, null::date as to_month
+        from communication_parties cp
+        where cp.party_type = ${whom.type} and cp.role is distinct from 'bcc'
           and cp.party_id in (${wanted})
         union all
-        select x.to_id, x.from_id from relations x
+        select x.to_id, x.from_id, null, null from relations x
         where x.workspace_id = ${workspaceId} and x.from_type = 'communication'
-          and x.to_type = 'person' and x.to_id in (${wanted})
+          and x.to_type = ${whom.type} and x.to_id in (${wanted})
         union all
-        select x.from_id, x.to_id from relations x
+        select x.from_id, x.to_id, null, null from relations x
         where x.workspace_id = ${workspaceId} and x.to_type = 'communication'
-          and x.from_type = 'person' and x.from_id in (${wanted})
+          and x.from_type = ${whom.type} and x.from_id in (${wanted})
+        ${throughRoles}
       ) s
       join communications c on c.id = s.communication_id
       where ${scoped(communications, workspaceId, 'c')}
-        and c.occurred_at <= ${now.toISOString()}::timestamptz
+        and c.occurred_at <= ${now.toISOString()}::timestamptz ${during}
       order by s.id, c.occurred_at desc, c.id desc`),
-    z.object({ personId: z.string(), kind: z.enum(['sent', 'received']), at: z.coerce.date() }),
+    z.object({
+      subjectId: z.string(),
+      kind: z.enum(['sent', 'received']),
+      at: z.coerce.date(),
+      communicationId,
+    }),
   )
-  for (const r of rows) out.set(r.personId, { kind: r.kind, at: r.at.toISOString() })
+  for (const r of rows) {
+    out.set(r.subjectId, {
+      kind: r.kind,
+      at: r.at.toISOString(),
+      communicationId: r.communicationId,
+    })
+  }
   return out
 }

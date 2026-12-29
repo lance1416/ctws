@@ -4,7 +4,7 @@ import { useContext } from 'react'
 import { Link } from 'react-router-dom'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
-import { InTouchIcon, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
+import { InTouchIcon, KIND_ICON, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
 import { matches, ModuleEmpty, MORE_PATH } from '../../../shell/layout'
@@ -308,20 +308,27 @@ function NextChip({ next, className = '' }: { next: NextStep; className?: string
   )
 }
 
-/** The last exchange, by its day, opening it. */
+/** The last exchange, by its day, opening it: a message either way, or a meeting. */
 function ContactDay({ at }: { at: LastContact['lastContact'] }) {
   const today = useAccountToday()
   const day = ymd(new Date(at.occurredAt), useTimeZone())
-  const Way = at.direction === 'sent' ? SentIcon : ReceivedIcon
+  const met = at.kind === 'meeting'
+  const Way = met ? KIND_ICON.meeting : at.kind === 'sent' ? SentIcon : ReceivedIcon
   return (
     <Link
-      to={`/communication/${at.communicationId}`}
+      to={
+        at.kind === 'meeting'
+          ? `/meetings/${at.meetingId}?at=${encodeURIComponent(at.recurrenceId)}`
+          : `/communication/${at.communicationId}`
+      }
       className="inline-flex items-center gap-2 hover:text-ink hover:underline max-lg:tap"
     >
-      {/* Either way on the message tint, as the people overview marks them. */}
-      <span className="inline-grid size-6 shrink-0 place-items-center rounded-control bg-communication-bg text-communication-t">
+      {/* On the tint of what it was, as the people overview marks them. */}
+      <span
+        className={`inline-grid size-6 shrink-0 place-items-center rounded-control ${met ? 'bg-meeting-bg text-meeting-t' : 'bg-communication-bg text-communication-t'}`}
+      >
         <Way size={14} aria-hidden="true" />
-        <span className="sr-only">{at.direction === 'sent' ? 'Sent' : 'Received'}</span>
+        <span className="sr-only">{met ? 'Met' : at.kind === 'sent' ? 'Sent' : 'Received'}</span>
       </span>
       <span className="font-mono whitespace-nowrap tabular-nums">
         {day === today ? 'Today' : shortDay(day, today)}

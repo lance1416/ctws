@@ -1,6 +1,8 @@
 import type { LinkRegistry } from './registry'
 import {
+  type CommunicationId,
   type LastExchange,
+  type MeetingId,
   type FoundThing,
   type LinkCandidate,
   type NextAbout,
@@ -80,15 +82,16 @@ export type Linkable = {
     at: NextAt,
   ) => Promise<Map<string, NextAbout>>
   /**
-   * For a module whose things are exchanges with people, the latest of its own with each of these
-   * people by their id, up to `now`: a message, a meeting together. None, not a key.
+   * For a module whose things are exchanges, the latest of its own with each of these people or
+   * organisations by their id, up to `now`: a message, a meeting together. None, not a key.
    */
   lastAbout?: (
     q: Queryable,
     workspaceId: WorkspaceId,
     about: readonly string[],
     now: Date,
-  ) => Promise<Map<string, LastExchange>>
+    whom: Whom,
+  ) => Promise<Map<string, Exchange>>
   /**
    * For a module whose things sit in projects at a stage, where each of these other things stands:
    * by their id, a project each, through a thing of its own related to it, the
@@ -109,6 +112,16 @@ export type Linkable = {
   /** For a kind with email addresses, gives one of its things this one, if it has it not. */
   addEmail?: (tx: Tx, actor: Actor, id: string, address: string) => Promise<void>
 }
+
+/**
+ * Whose last exchange is asked. An organisation's is also one with whoever had a role there at the
+ * time, by the months of the account's calendar.
+ */
+export type Whom = { type: 'person' } | { type: 'organisation'; timezone: string }
+
+/** An exchange, and the message or meeting it was. */
+export type Exchange = LastExchange &
+  ({ communicationId: CommunicationId } | { meetingId: MeetingId; recurrenceId: string })
 
 /** When, and from which project, what comes next is asked. */
 export type NextAt = { now: Date; projectId: ProjectId }

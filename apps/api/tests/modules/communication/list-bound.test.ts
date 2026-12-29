@@ -115,7 +115,11 @@ describe('the first page among many threads', () => {
       () => ok<{ contacts: LastContact[] }>(ctx, '/communication?view=last-contacts'),
       MESSAGES,
     )
-    expect(last.answer.contacts.map((c) => c.lastContact.communicationId)).toEqual([waiting.id])
+    expect(
+      last.answer.contacts.map((c) =>
+        c.lastContact.kind === 'meeting' ? null : c.lastContact.communicationId,
+      ),
+    ).toEqual([waiting.id])
     expect(last.read).toBeLessThan(50)
 
     // A second person who is on nothing costs nothing.
