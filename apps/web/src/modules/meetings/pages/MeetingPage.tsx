@@ -1,289 +1,247 @@
-import { ruleEndDay, type MeetingOccurrence } from '@ctws/contracts'
+import type { MeetingOccurrence } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { shortDay, weekdayOf } from '../../../platform/time/dates'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import type { ValueInPlace } from '../../../platform/forms/useValueInPlace'
+import { weekdayDay } from '../../../platform/time/dates'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import {
-  DurationIcon,
-  EditIcon,
+  DescriptionIcon,
   JoinIcon,
   KIND_ICON,
-  PlacesIcon,
+  LinkIcon,
+  NewIcon,
+  PLACE_ICON,
   RepeatIcon,
-  type IconComponent,
 } from '../../../platform/ui/icons'
-import { Block } from '../../../platform/ui/Block'
+import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { useKindBlocks } from '../../../shell/links'
+import { Connections } from '../../../shell/connections'
+import { useOpenNew } from '../../../shell/creates'
+import { ThingName, useIsInPanel } from '../../../shell/inspector'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
-import { usePeople } from '../../people'
-import { earlierQuery, repeatLabel, seriesEndQuery, wholeNotesQuery, withUntil } from '../api'
-import { Waiting } from '../../../platform/ui/Waiting'
-import { Attending } from '../components/Attending'
+import { ReminderChip } from '../../../shell/reminders'
+import { ResourcesBlock, resourcesQuery } from '../../../shell/resources'
+import { ThingHead, Values } from '../../../shell/thing'
+import { Timeline } from '../../../shell/timeline'
+import { everyWords } from '../api'
+import { Description } from '../components/Description'
 import { EarlierInSeries, occurrenceTo } from '../components/EarlierInSeries'
-import { OccurrenceNotes } from '../components/OccurrenceNotes'
-import { ScopeChoice } from '../components/ScopeChoice'
-import { joinLink, meetingLink } from '../logic/meetingPlace'
+import { MeetingMore } from '../components/MeetingMore'
+import { MeetingNotes } from '../components/MeetingNotes'
+import { useMeetingValues } from '../hooks/useMeetingValues'
 import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
-import { MeetingMore } from '../components/MeetingMore'
-import { ReminderChip } from '../../../shell/reminders'
+import { joinLink } from '../logic/meetingPlace'
 
-const TAG = 'inline-flex h-5.5 items-center gap-1 rounded-control px-2 text-meta font-medium'
+const TAG =
+  'inline-flex h-5.5 max-w-full min-w-0 items-center gap-1 rounded-control px-2 text-meta font-medium whitespace-nowrap'
 
-/** Where an occurrence is edited, and how far the edit reaches. */
-const editTo = (m: MeetingOccurrence, scope: string) =>
-  `/${MEETINGS_ID}/${m.meetingId}/edit?${new URLSearchParams({ at: m.recurrenceId, scope })}`
-
-/** One occurrence's page. */
+/**
+ * One date of a meeting: what it is, each value changed where it is read; what was said on it; the
+ * dates before it; and everything connected to it. In the inspector, the same in one column.
+ */
 export function MeetingPage({
   meeting: m,
-  writing,
+  writing = false,
 }: {
   meeting: MeetingOccurrence
-  /** Opened from "Write": straight into this occurrence's notes. */
-  writing: boolean
+  /** Opened to write its notes: the cursor is in them. */
+  writing?: boolean
 }) {
-  const registry = useRegistry()
-  const { blocks, ready, picker } = useKindBlocks({
-    of: { type: 'meeting', id: m.meetingId },
-    kinds: (['task'] as const).filter((k) => registry.relations.some((r) => r.type === k)),
-    owned: [],
-    titles: { task: 'Tasks from these meetings' },
-    none: () => 'None yet',
-    linkedRows: registry.personLinked,
-    creatorFor: (kind) => registry.creates.find((c) => c.kind === kind) ?? null,
-    sayAdd: true,
-    resources: {
-      title: m.title,
-      projectId: m.projectId,
-      // A series' resources are on every one of its meetings.
-      note: m.rrule && (
-        <p className="flex gap-1.5 px-1 text-meta text-muted">
-          <RepeatIcon size={12} aria-hidden="true" className="mt-[0.2em] shrink-0" />
-          {`${m.title} repeats. These show on every meeting in the series; the join link stays in the meeting itself.`}
-        </p>
-      ),
+  const phone = usePhone()
+  const panel = useIsInPanel()
+  const { name, first, rest, description, question } = useMeetingValues(m)
+  const thing = { type: 'meeting' as const, id: m.meetingId, title: m.title }
+  const owner = { type: 'meeting' as const, id: m.meetingId }
+  const hasResources = (useQuery(resourcesQuery(owner)).data?.length ?? 0) > 0
+  // Counted, so that a second press opens its form again.
+  const [adding, setAdding] = useState(0)
+  const more = {
+    of: name.shown,
+    adds: [
+      { id: 'person', label: 'Person', icon: KIND_ICON.person, opens: 'attending' },
+      { id: 'resource', label: 'Resource', icon: LinkIcon, run: () => setAdding((n) => n + 1) },
+    ],
+    section: {
+      id: 'description',
+      label: 'Description',
+      icon: DescriptionIcon,
+      isFilled: description.shown !== '' || description.notSaved !== null,
+      body: (opened: boolean) => <Description value={description} opened={opened} />,
     },
-  })
-  // The notes, the earlier ones and the linked tasks decide the column's shape: it waits for all
-  // of them, one bar. Read here, so the blocks find them in when they are drawn.
-  const zone = useTimeZone()
-  const notes = useQuery(wholeNotesQuery(m.meetingId))
-  const earlier = useQuery(earlierQuery(m.meetingId, dayOf(m, zone)))
-  // Read once, well or not: a failed one read again is pending once more, and waiting on that
-  // would take its block away, whose return reads it again, without end.
-  const allIn = ready && notes.isFetched && earlier.isFetched
-  return (
-    <div className="flex flex-col gap-4">
-      <MeetingHead meeting={m} />
-      {/* The tasks go under the notes, one block after another however tall the left column
-          is. */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[16.5rem_minmax(0,1fr)]">
-        <Profile meeting={m} />
-        <div className="flex min-w-0 flex-col gap-4">
-          {!allIn ? (
-            <Waiting />
-          ) : (
-            <>
-              {m.note && (
-                // What the meeting is about, the same on every date; the notes are of this one.
-                <Block kind="meeting" title="Description">
-                  <p className="max-w-reading px-4 py-3 text-ui break-words whitespace-pre-wrap text-ink">
-                    {m.note}
-                  </p>
-                </Block>
-              )}
-              <OccurrenceNotes key={m.recurrenceId} meeting={m} writing={writing} />
-              <EarlierInSeries meeting={m} />
-              {blocks}
-              {picker}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function MeetingHead({ meeting: m }: { meeting: MeetingOccurrence }) {
-  const today = useAccountToday()
-  const navigate = useNavigate()
-  const project = useEveryProject().data?.find((p) => p.id === m.projectId)
-  const zone = useTimeZone()
-  const day = dayOf(m, zone)
-  const earlier = useQuery({ ...earlierQuery(m.meetingId, day), enabled: m.rrule !== null })
-  const ends = useQuery({ ...seriesEndQuery(m.meetingId), enabled: ruleEndDay(m.rrule) !== null })
-  const [asking, setAsking] = useState(false)
-  const join = joinLink(m.joinUrl, m.location)
-  // "The whole series" changes this part of it: earlier parts stay as they were.
-  const firstDay = dayOf(earlier.data?.findLast((o) => o.meetingId === m.meetingId) ?? m, zone)
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <span
-        aria-hidden="true"
-        className="inline-grid size-14 shrink-0 place-items-center rounded-container bg-meeting-bg text-meeting-t"
-      >
-        <KIND_ICON.meeting size={24} />
-      </span>
-      {/* On a phone the name wraps; the buttons go under it, on the left. */}
-      <div className="flex min-w-0 flex-1 flex-col gap-1 max-lg:basis-[calc(100%-5rem)]">
-        <h1
-          tabIndex={-1}
-          className="truncate text-title focus:outline-none max-lg:overflow-visible max-lg:whitespace-normal"
-        >
-          {m.title}
-        </h1>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className={`${TAG} bg-meeting-bg text-meeting-t`}>
-            {weekdayOf(day, true)}, {shortDay(day, today)}
-          </span>
-          {m.rrule && (
-            <span className={`${TAG} bg-hover text-muted`}>
-              <RepeatIcon size={12} aria-hidden="true" />
-              {repeatLabel(withUntil(m.rrule, ends.data ?? null), m.startsLocal, today)}
-            </span>
-          )}
-          {project && (
-            <Link
-              to={`/projects/${project.id}`}
-              className="inline-flex items-center gap-1.5 text-ui text-muted hover:text-ink max-lg:tap"
-            >
-              <ProjectSquare project={project} />
-              {project.name}
-            </Link>
-          )}
-          <ReminderChip thing={{ type: 'meeting', id: m.meetingId, title: m.title }} />
-        </div>
-      </div>
-      {join && (
-        <a href={join} target="_blank" rel="noreferrer" className={BUTTON.primary}>
-          <JoinIcon size={16} aria-hidden="true" />
-          Join
-        </a>
-      )}
-      <div className="relative">
-        {m.rrule ? (
-          <button
-            type="button"
-            aria-expanded={asking}
-            onClick={() => setAsking(!asking)}
-            className={BUTTON.secondary}
-          >
-            <EditIcon size={16} aria-hidden="true" />
-            Edit
-          </button>
-        ) : (
-          <Link to={editTo(m, 'all')} className={BUTTON.secondary}>
-            <EditIcon size={16} aria-hidden="true" />
-            Edit
-          </Link>
-        )}
-        {asking && (
-          <ScopeChoice
-            meeting={m}
-            firstDay={firstDay}
-            onPick={(scope) => navigate(editTo(m, scope))}
-            onCancel={() => setAsking(false)}
-          />
-        )}
-      </div>
-      <MeetingMore
-        meeting={m}
-        onGone={(scope, last) => {
-          // One cancelled: its own address says so, with the way to take it back.
-          if (scope === 'one') navigate(occurrenceTo(m), { replace: true })
-          else navigate(last ? occurrenceTo(last) : `/${MEETINGS_ID}`, { replace: true })
-        }}
-      />
-    </div>
-  )
-}
-
-/** When (on your clock, then on each other clock in the room), where, and who. */
-function Profile({ meeting: m }: { meeting: MeetingOccurrence }) {
-  const zone = useTimeZone()
-  const people = usePeople()
-  const start = new Date(m.startsAt)
-  const end = new Date(m.endsAt)
-  const span = (z: string) => `${clockTime(start, z)} to ${clockTime(end, z)}`
-  // Each other zone someone in it keeps time in, and whose it is.
-  const elsewhere = new Map<string, string[]>()
-  for (const a of m.attendees) {
-    const p = people.data?.find((x) => x.id === a.id)
-    if (p?.timeZone && p.timeZone !== zone)
-      elsewhere.set(p.timeZone, [...(elsewhere.get(p.timeZone) ?? []), p.givenName])
   }
-  const link = joinLink(m.joinUrl, m.location)
-  return (
-    <aside
-      aria-label="Profile"
-      className="flex flex-col gap-5 rounded-container border border-line bg-panel p-4"
-    >
-      <Section title="When" icon={DurationIcon}>
-        <div className="flex flex-col gap-2.5 pl-6">
-          <Clock span={span(zone)} where={zone} />
-          {[...elsewhere].map(([z, names]) => (
-            <Clock
-              key={z}
-              span={span(z)}
-              where={`${z.split('/').pop()!.replace(/_/g, ' ')}, for ${names.join(', ')}`}
-            />
-          ))}
+  const head = <MeetingHead meeting={m} name={name} />
+  const notes = <MeetingNotes meeting={m} writing={writing} />
+  const connections = <Connections of={thing} also={<NewTask meeting={m} />} />
+  const resources = (hasResources || adding > 0) && (
+    <ResourcesBlock
+      key={adding}
+      owner={owner}
+      title={m.title}
+      projectId={m.projectId}
+      flat={panel}
+      startAdding={adding > 0}
+      onEmpty={() => setAdding(0)}
+      // A series' resources are on every one of its meetings.
+      note={
+        m.rrule && (
+          <p className="flex gap-1.5 px-1 text-meta text-muted">
+            <RepeatIcon size={12} aria-hidden="true" className="mt-[0.2em] shrink-0" />
+            {`${m.title} repeats. These show on every meeting in the series; the join link stays in the meeting itself.`}
+          </p>
+        )
+      }
+    />
+  )
+  if (panel)
+    return (
+      <div className="flex flex-col">
+        {head}
+        <Values fields={[...first, ...rest]} {...more} />
+        {notes}
+        <EarlierInSeries meeting={m} />
+        {connections}
+        {resources && <div className="border-t border-line">{resources}</div>}
+        <div className="border-t border-line p-4">
+          <Timeline of={thing} filters />
         </div>
-      </Section>
-      {(m.location || link) && (
-        <Section title="Where" icon={PlacesIcon}>
-          <div className="flex flex-col gap-1 pl-6 text-ui">
-            {m.location && (!link || meetingLink(m.location) !== link) && (
-              <span className="break-words text-ink">{m.location}</span>
-            )}
-            {link && (
-              <a
-                href={link}
-                target="_blank"
-                rel="noreferrer"
-                className="truncate text-ink hover:underline max-lg:tap"
-              >
-                {link.replace(/^https?:\/\//i, '')}
-              </a>
-            )}
+        {question}
+      </div>
+    )
+  return (
+    <div className="@container/meeting flex flex-col gap-4">
+      {head}
+      {phone ? (
+        // When and where, then what was said: both on the first screen.
+        <>
+          <Values of={name.shown} fields={first} />
+          {notes}
+          <Values fields={rest} label="More details" {...more} />
+          <EarlierInSeries meeting={m} />
+          {connections}
+          {resources}
+        </>
+      ) : (
+        // By the page's own width: a form open beside it leaves room for one column.
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/meeting:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/meeting:grid-cols-[20rem_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <Values fields={[...first, ...rest]} {...more} />
+            {resources}
           </div>
-        </Section>
+          <div className="flex min-w-0 flex-col gap-4">
+            {notes}
+            <EarlierInSeries meeting={m} />
+            {connections}
+          </div>
+        </div>
       )}
-      <Attending meeting={m} />
-    </aside>
+      {question}
+    </div>
   )
 }
 
-function Clock({ span, where }: { span: string; where: string }) {
+function MeetingHead({
+  meeting: m,
+  name,
+}: {
+  meeting: MeetingOccurrence
+  name: ValueInPlace<string>
+}) {
+  const navigate = useNavigate()
+  const panel = useIsInPanel()
+  const today = useAccountToday()
+  const zone = useTimeZone()
+  const project = useEveryProject().data?.find((p) => p.id === m.projectId)
+  const day = dayOf(m, zone)
+  const join = joinLink(m.joinUrl, m.location)
+  const Calendar = PLACE_ICON.calendar
+  const when = (
+    <span className={`${TAG} bg-meeting-bg text-meeting-t`}>
+      <Calendar size={12} aria-hidden="true" className="shrink-0" />
+      {day === today ? 'Today' : weekdayDay(day, today)} {clockTime(new Date(m.startsAt), zone)}
+    </span>
+  )
   return (
-    <span className="flex flex-col">
-      <span className="font-mono text-ui text-ink tabular-nums">{span}</span>
-      <span className="text-meta text-muted">{where}</span>
+    <ThingHead
+      mark={<Mark size={panel ? 40 : 56} />}
+      smallMark={<Mark size={24} />}
+      state={when}
+      name={name}
+      main={join ? { label: 'Join', short: 'Join', icon: JoinIcon, href: join } : undefined}
+      menu={
+        <MeetingMore
+          meeting={m}
+          onGone={(scope, last) => {
+            // One cancelled: its own address says so, with the way to take it back.
+            if (scope === 'one') navigate(occurrenceTo(m), { replace: true })
+            else navigate(last ? occurrenceTo(last) : `/${MEETINGS_ID}`, { replace: true })
+          }}
+        />
+      }
+    >
+      {when}
+      {m.rrule && (
+        <span className={`${TAG} bg-hover text-muted`}>
+          <RepeatIcon size={12} aria-hidden="true" className="shrink-0" />
+          {everyWords(m.rrule)}
+        </span>
+      )}
+      {project && (
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-ui text-muted">
+          <ProjectSquare project={project} />
+          <ThingName
+            type="project"
+            id={project.id}
+            title={project.name}
+            className="truncate hover:text-ink hover:underline max-lg:tap"
+          >
+            {project.name}
+          </ThingName>
+        </span>
+      )}
+      <ReminderChip thing={{ type: 'meeting', id: m.meetingId, title: m.title }} />
+    </ThingHead>
+  )
+}
+
+function Mark({ size }: { size: 24 | 40 | 56 }) {
+  const box = {
+    56: 'size-14 rounded-container',
+    40: 'size-10 rounded-container',
+    24: 'size-6 rounded-control',
+  }[size]
+  return (
+    <span
+      aria-hidden="true"
+      className={`inline-grid shrink-0 place-items-center bg-meeting-bg text-meeting-t ${box}`}
+    >
+      <KIND_ICON.meeting size={size === 56 ? 24 : size === 40 ? 20 : 14} />
     </span>
   )
 }
 
-function Section({
-  title,
-  icon: Icon,
-  children,
-}: {
-  title: string
-  icon: IconComponent
-  children: ReactNode
-}) {
+/** A task from this meeting, in one press: it stays here, among its connections. */
+function NewTask({ meeting: m }: { meeting: MeetingOccurrence }) {
+  const openNew = useOpenNew()
+  const creator = useRegistry().creates.find((c) => c.kind === 'task')
   return (
-    <section aria-label={title} className="flex flex-col gap-2.5">
-      <h2 className="flex items-center gap-2 text-ui font-medium text-ink">
-        <Icon size={16} aria-hidden="true" className="text-muted" />
-        {title}
-      </h2>
-      {children}
-    </section>
+    creator && (
+      <button
+        type="button"
+        onClick={() =>
+          openNew(creator, {
+            opens: false,
+            about: { type: 'meeting', id: m.meetingId, title: m.title, projectId: m.projectId },
+          })
+        }
+        className={`${BUTTON.small} max-lg:border-0 max-lg:text-prose`}
+      >
+        <NewIcon size={16} aria-hidden="true" />
+        Task
+      </button>
+    )
   )
 }

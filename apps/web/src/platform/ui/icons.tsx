@@ -272,7 +272,11 @@ export const MarkDoneIcon = CircleCheck
 
 /** A meeting or task that repeats: its rule's tag, and its earlier occurrences. */
 export const RepeatIcon = Repeat
-/** A repeating task made the last of its series. */
+/** One date of a series called off. */
+export const CancelIcon = CalendarOff
+/** What a meeting is about, in words. */
+export const DescriptionIcon = FileText
+/** A series ended, or a repeating task made its last. */
 export const StopRepeatIcon = CircleX
 
 /** A way to reach someone: the icon its row's kind button wears. */

@@ -1,48 +1,40 @@
 import type { MeetingOccurrence } from '@ctws/contracts'
-import { useEffect, useRef, useState } from 'react'
-import { shortDay, weekdayOf } from '../../../platform/time/dates'
+import { useQuery } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { shortDay, weekdayDay } from '../../../platform/time/dates'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
-import { BUTTON } from '../../../platform/ui/buttonStyles'
+import { Button } from '../../../platform/ui/Button'
+import { Modal } from '../../../platform/ui/Modal'
 import { usePhone } from '../../../platform/ui/phone'
-import { LAYER } from '../../../platform/ui/layers'
-import { giveBack, openerNow } from '../../../platform/ui/opener'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import type { EditScope } from '../api'
+import { earlierQuery, type EditScope } from '../api'
 import { dayOf } from '../logic/dayOf'
 
-/**
- * Asked when Edit is pressed on a repeating meeting, before anything is changed: this one, this
- * one and every one after, or the whole series.
- */
+const QUESTION = 'This meeting repeats. Change which?'
+
+/** Asked after a value of a repeating meeting is written, before anything is saved. */
 export function ScopeChoice({
   meeting: m,
-  firstDay,
+  canBeOne,
   onPick,
   onCancel,
 }: {
   meeting: MeetingOccurrence
-  /** The day the series began, for "Since Sep 11". */
-  firstDay: string | null
+  canBeOne: boolean
   onPick: (scope: EditScope) => void
   onCancel: () => void
 }) {
   const today = useAccountToday()
+  const zone = useTimeZone()
   const phone = usePhone()
-  const [scope, setScope] = useState<EditScope>('one')
-  const box = useRef<HTMLDivElement>(null)
-  // Asked before the choices take the focus, and given it back as they go: Esc, or Cancel.
-  const [opener] = useState(openerNow)
-  useEffect(() => {
-    box.current?.querySelector<HTMLInputElement>('input:checked')?.focus()
-    return () => giveBack(opener())
-  }, [opener])
-  const day = dayOf(m, useTimeZone())
+  const day = dayOf(m, zone)
+  const earlier = useQuery(earlierQuery(m.meetingId, day))
+  // "The whole series" changes this part of it: earlier parts stay as they were.
+  const first = earlier.data?.findLast((o) => o.meetingId === m.meetingId) ?? m
   const choices: { value: EditScope; label: string; note: string }[] = [
-    {
-      value: 'one',
-      label: 'Only this one',
-      note: `${weekdayOf(day, true)}, ${shortDay(day, today)}`,
-    },
+    ...(canBeOne
+      ? [{ value: 'one' as const, label: 'Only this one', note: weekdayDay(day, today) }]
+      : []),
     {
       value: 'following',
       label: 'This one and every one after',
@@ -51,78 +43,63 @@ export function ScopeChoice({
     {
       value: 'all',
       label: 'The whole series',
-      note: firstDay ? `Since ${shortDay(firstDay, today)}` : 'Every one of them',
+      note: earlier.isSuccess
+        ? `Since ${shortDay(dayOf(first, zone), today)}`
+        : 'Every one of them',
     },
   ]
-  const radios = (
-    <div role="radiogroup" aria-label="Change which" className="flex flex-col gap-1">
-      {choices.map((c) => (
-        <label
-          key={c.value}
-          className="flex cursor-pointer items-start gap-3 rounded-control px-3 py-2 has-[:checked]:bg-select hover:bg-hover max-lg:min-h-11"
-        >
-          <input
-            type="radio"
-            name="scope"
-            value={c.value}
-            checked={scope === c.value}
-            onChange={() => setScope(c.value)}
-            className="mt-1 size-4 accent-ink"
-          />
-          <span className="flex flex-col">
-            <span className="text-ui text-ink">{c.label}</span>
-            <span className="text-meta text-muted">{c.note}</span>
-          </span>
-        </label>
-      ))}
-    </div>
+  const [scope, setScope] = useState<EditScope>(canBeOne ? 'one' : 'following')
+  const chosen = useRef<HTMLInputElement>(null)
+  const form = (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        onPick(scope)
+      }}
+      className="flex flex-col gap-3 px-4 pt-1 pb-4"
+    >
+      <div role="radiogroup" aria-label="Change which" className="flex flex-col gap-1">
+        {choices.map((c) => (
+          <label
+            key={c.value}
+            className="flex cursor-pointer items-start gap-3 rounded-control px-3 py-2 has-[:checked]:bg-select hover:bg-hover max-lg:min-h-11"
+          >
+            <input
+              ref={scope === c.value ? chosen : undefined}
+              type="radio"
+              name="scope"
+              value={c.value}
+              checked={scope === c.value}
+              onChange={() => setScope(c.value)}
+              className="mt-1 size-4 accent-ink"
+            />
+            <span className="flex flex-col">
+              <span className="text-ui text-ink">{c.label}</span>
+              <span className="text-meta text-muted">{c.note}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {/* On a phone one over the other, the change first. */}
+      <div className="flex justify-end gap-2 max-lg:flex-col-reverse">
+        <Button look={phone ? 'secondary' : 'quiet'} onClick={onCancel} className="justify-center">
+          Cancel
+        </Button>
+        <Button look="primary" type="submit" className="justify-center">
+          Change
+        </Button>
+      </div>
+    </form>
   )
-  // On a phone, a sheet from the foot, its two buttons one over the other.
   if (phone)
     return (
-      <BottomSheet title="This meeting repeats. Change which?" onClose={onCancel} close={false}>
-        <div ref={box} className="flex flex-col gap-3 px-4 pt-1 pb-4">
-          {radios}
-          <button
-            type="button"
-            onClick={() => onPick(scope)}
-            className={`${BUTTON.primary} w-full justify-center`}
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className={`${BUTTON.secondary} w-full justify-center`}
-          >
-            Cancel
-          </button>
-        </div>
+      <BottomSheet title={QUESTION} onClose={onCancel} close={false} initialFocus={chosen}>
+        {form}
       </BottomSheet>
     )
   return (
-    <div
-      ref={box}
-      role="dialog"
-      aria-label="This meeting repeats. Change which?"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          onCancel()
-        }
-      }}
-      className={`absolute top-full right-0 ${LAYER.menu} mt-2 flex w-92 flex-col gap-2 rounded-container bg-float p-3.5 shadow-float`}
-    >
-      <p className="text-ui font-medium text-ink">This meeting repeats. Change which?</p>
-      {radios}
-      <div className="flex justify-end gap-2 pt-1">
-        <button type="button" onClick={onCancel} className={BUTTON.quiet}>
-          Cancel
-        </button>
-        <button type="button" onClick={() => onPick(scope)} className={BUTTON.primary}>
-          Edit
-        </button>
-      </div>
-    </div>
+    <Modal title={QUESTION} onClose={onCancel} dismissLabel={null} initialFocus={chosen} narrow>
+      {form}
+    </Modal>
   )
 }

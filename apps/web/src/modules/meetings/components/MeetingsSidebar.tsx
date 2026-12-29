@@ -22,8 +22,11 @@ import { noteKey, occurrenceKey, occurrenceTo } from './EarlierInSeries'
 /** The least width of a row's day. */
 const DAY_REM = 3.25
 
-const ROW =
-  'mx-1.5 grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2 py-1.5 hover:bg-hover'
+const PRESSED = 'mx-1.5 min-h-11 rounded-control px-2 py-1.5 hover:bg-hover'
+/** One date of a series, its day beside what was said. */
+const ROW = `${PRESSED} grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5`
+/** A meeting: when, and its name under it, which has the row's whole width. */
+const STACKED = `${PRESSED} flex flex-col justify-center gap-0.5`
 
 /**
  * The Meetings sidebar's list, as the page has it: each meeting once, a series at its next, or at
@@ -57,7 +60,6 @@ function Everything() {
     return day > today && day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
   }
   const pastDay = (m: At) => shortDay(dayOf(m, zone), today)
-  const dayWidth = dayColumn([...coming.map(comingDay), ...past.map(pastDay)], DAY_REM)
   // Each meeting is here once, whichever of its days is open.
   const isOpen = (m: At) => m.meetingId === id
   return (
@@ -79,27 +81,20 @@ function Everything() {
           <section aria-label="Coming">
             <h3 className="px-3.5 pt-1 pb-1 text-meta text-muted">Coming</h3>
             <ul className="flex flex-col gap-px">
-              {coming.map((m) => {
-                const start = new Date(m.startsAt)
-                return (
-                  <li key={m.meetingId} data-meeting-row={m.meetingId}>
-                    <Link
-                      to={occurrenceTo(m)}
-                      aria-current={isOpen(m) ? 'page' : undefined}
-                      className={`${ROW} ${isOpen(m) ? 'bg-select' : ''}`}
-                    >
-                      <span
-                        style={dayWidth}
-                        className="flex flex-col font-mono text-meta leading-4 whitespace-nowrap tabular-nums"
-                      >
-                        <span className="text-meeting-t">{comingDay(m)}</span>
-                        <span className="text-muted">{clockTime(start, zone)}</span>
-                      </span>
-                      <OneLine className="text-ui text-ink">{m.title}</OneLine>
-                    </Link>
-                  </li>
-                )
-              })}
+              {coming.map((m) => (
+                <li key={m.meetingId} data-meeting-row={m.meetingId}>
+                  <Link
+                    to={occurrenceTo(m)}
+                    aria-current={isOpen(m) ? 'page' : undefined}
+                    className={`${STACKED} ${isOpen(m) ? 'bg-select' : ''}`}
+                  >
+                    <span className="font-mono text-meta whitespace-nowrap text-meeting-t tabular-nums">
+                      {comingDay(m)} {clockTime(new Date(m.startsAt), zone)}
+                    </span>
+                    <OneLine className="text-ui text-ink">{m.title}</OneLine>
+                  </Link>
+                </li>
+              ))}
             </ul>
           </section>
         )}
@@ -112,15 +107,12 @@ function Everything() {
                   <Link
                     to={occurrenceTo(m)}
                     aria-current={isOpen(m) ? 'page' : undefined}
-                    className={`${ROW} ${isOpen(m) ? 'bg-select' : ''}`}
+                    className={`${STACKED} ${isOpen(m) ? 'bg-select' : ''}`}
                   >
-                    <span
-                      style={dayWidth}
-                      className="font-mono text-meta whitespace-nowrap text-muted tabular-nums"
-                    >
+                    <span className="font-mono text-meta whitespace-nowrap text-muted tabular-nums">
                       {pastDay(m)}
                     </span>
-                    <OneLine className="text-ui text-muted">{m.title}</OneLine>
+                    <OneLine className="text-ui text-ink">{m.title}</OneLine>
                   </Link>
                 </li>
               ))}

@@ -407,8 +407,12 @@ export function createMeeting(body: CreateMeetingBody): Promise<MeetingOccurrenc
 }
 
 /** Changes the whole series. */
-export function patchSeries(id: MeetingId, body: UpdateSeriesBody): Promise<MeetingSeries> {
-  return call(api.meetings.update, { params: { id }, body })
+export function patchSeries(
+  id: MeetingId,
+  body: UpdateSeriesBody,
+  options?: CallOptions,
+): Promise<MeetingSeries> {
+  return call(api.meetings.update, { params: { id }, body }, options)
 }
 
 /** Moves one occurrence or changes its length. */
@@ -428,6 +432,13 @@ export function continueSeries(
 ): Promise<MeetingOccurrence> {
   return call(api.meetings.continueAs, { params: { id }, body: { from, ...body } })
 }
+
+/** Takes back `continueSeries`, by the series it made: the occurrence, as it was before. */
+export const rejoinSeries = (id: MeetingId): Promise<MeetingOccurrence> =>
+  call(api.meetings.rejoin, { params: { id } })
+
+export const readSeries = (id: MeetingId): Promise<MeetingSeries> =>
+  call(api.meetings.series, { params: { id } })
 
 /** Cancels the series, one occurrence, or every occurrence from one on. */
 export function cancelMeeting(

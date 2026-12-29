@@ -67,6 +67,8 @@ export function ResourcesBlock({
   projectId,
   flat = false,
   note,
+  startAdding = false,
+  onEmpty,
 }: {
   owner: ResourceOwner
   /** What the owner is called, for "Back from" on a task's or a project's. */
@@ -75,6 +77,10 @@ export function ResourcesBlock({
   /** In the inspector: a part of the page like the others, not a card. */
   flat?: boolean
   note?: ReactNode
+  /** Asked for where there are none yet: its form is open as it comes. */
+  startAdding?: boolean
+  /** Its form was closed with nothing in the block. */
+  onEmpty?: () => void
 }) {
   const qc = useQueryClient()
   const key = resourceKeys.of(owner)
@@ -88,7 +94,7 @@ export function ResourcesBlock({
   const pins = owner.type === 'project'
   const say = useUndo()
   const takeBack = useTakeBack()
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(startAdding)
   // The row an address already sits in, tinted until the next thing typed.
   const [hit, setHit] = useState<Resource | null>(null)
   const [editing, setEditing] = useState<Resource['id'] | null>(null)
@@ -261,6 +267,7 @@ export function ResourcesBlock({
               setHit(null)
               add.reset()
               connects.reset()
+              if (all.isSuccess && rows.length === 0) onEmpty?.()
             }}
           />
         </div>
