@@ -12,6 +12,7 @@ import { dayColumn } from '../../../platform/ui/columns'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { earlierQuery, meetingsQuery, seriesNotesQuery, seriesQuery } from '../api'
+import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
 import { nextOfEach } from '../logic/nextOfEach'
 import { occurrenceTo } from './EarlierInSeries'
@@ -118,6 +119,7 @@ function Everything() {
 /** One series in full: its next one, then every one held, by month, each with its note. */
 function Series({ id }: { id: string }) {
   const today = useAccountToday()
+  const zone = useTimeZone()
   const series = idFrom(meetingId, id)
   const [params] = useSearchParams()
   const next = useQuery(seriesQuery(series, today))
@@ -125,12 +127,12 @@ function Series({ id }: { id: string }) {
   const notes = useQuery(seriesNotesQuery(series))
   const at = params.get('at')
   const rows = [
-    ...(next.data && next.data.startsLocal.slice(0, 10) >= today ? [next.data] : []),
+    ...(next.data && dayOf(next.data, zone) >= today ? [next.data] : []),
     ...(earlier.data ?? []),
   ]
   const months = new Map<string, MeetingOccurrence[]>()
   for (const o of rows) {
-    const key = o.startsLocal.slice(0, 7)
+    const key = dayOf(o, zone).slice(0, 7)
     months.set(key, [...(months.get(key) ?? []), o])
   }
   const first = (o: MeetingOccurrence) => {
@@ -169,15 +171,13 @@ function Series({ id }: { id: string }) {
                 >
                   <span
                     style={dayColumn([], DAY_REM)}
-                    className={`font-mono text-meta tabular-nums ${o === rows[0] && o.startsLocal.slice(0, 10) >= today ? 'text-meeting-t' : 'text-muted'}`}
+                    className={`font-mono text-meta tabular-nums ${o === rows[0] && dayOf(o, zone) >= today ? 'text-meeting-t' : 'text-muted'}`}
                   >
-                    {MONTHS[Number(o.startsLocal.slice(5, 7)) - 1]}{' '}
-                    {Number(o.startsLocal.slice(8, 10))}
+                    {MONTHS[Number(dayOf(o, zone).slice(5, 7)) - 1]}{' '}
+                    {Number(dayOf(o, zone).slice(8, 10))}
                   </span>
                   <span className="line-clamp-2 text-ui text-ink">
-                    {o === rows[0] && o.startsLocal.slice(0, 10) >= today
-                      ? 'Next'
-                      : first(o) || 'No notes'}
+                    {o === rows[0] && dayOf(o, zone) >= today ? 'Next' : first(o) || 'No notes'}
                   </span>
                 </NavLink>
               </li>

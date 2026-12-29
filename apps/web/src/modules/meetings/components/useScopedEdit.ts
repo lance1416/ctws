@@ -9,11 +9,15 @@ import {
   meetingKeys,
   patchOccurrence,
   patchSeries,
-  readOccurrence,
+  readMoved,
 } from '../api'
 
 const moves = (patch: UpdateSeriesBody) =>
   patch.startsLocal !== undefined || patch.durationMinutes !== undefined
+
+/** Whether one meeting of a series can have these of its own: when it is and how long. */
+const ownOfOne = (patch: UpdateSeriesBody) =>
+  Object.keys(patch).every((key) => key === 'startsLocal' || key === 'durationMinutes')
 
 /**
  * Saves a meeting's form: when and how long belong to the occurrence, the rest to the series.
@@ -61,6 +65,8 @@ export function useScopedEdit(
     /** A save whose reach was chosen before the form opened: no question at Save. */
     submitAs: (patch: UpdateSeriesBody, scope: EditScope) => void write(patch, scope),
     asking: asking !== null,
+    /** Whether "only this one" is among the answers. */
+    oneAllowed: asking === null || ownOfOne(asking),
     pick: (scope: EditScope) => {
       if (asking) void write(asking, scope)
       setAsking(null)
@@ -76,9 +82,9 @@ export function useScopedEdit(
 
 /**
  * `all` is one write, to the series, and so is `following`, to the series that takes over from
- * this occurrence with every change. For `one` the series' fields go to all of it, since an
- * occurrence has none of its own, then when and how long to the occurrence. Answers with the
- * occurrence that was moved, or null when nothing moved.
+ * this occurrence with every change, and `one`, which writes only when and how long, to the
+ * occurrence: nothing else of it can differ from its series. Answers with the occurrence that was
+ * moved, or null when nothing moved.
  */
 async function writeScoped(
   meeting: MeetingOccurrence,
@@ -86,17 +92,19 @@ async function writeScoped(
   scope: EditScope,
 ): Promise<MeetingOccurrence | null> {
   const id = meeting.meetingId
+  // Nothing was changed.
+  if (Object.keys(patch).length === 0) return null
   if (scope === 'all') {
-    const series = await patchSeries(id, patch)
-    // A moved series is followed to the occurrence it now starts with.
-    return moves(patch) ? readOccurrence(id, series.startsLocal) : null
+    const dated = moves(patch) || patch.rrule !== undefined
+    // `at` says whose new time this is: every meeting moves as that one does.
+    const series = await patchSeries(id, dated ? { ...patch, at: meeting.recurrenceId } : patch)
+    if (!dated) return null
+    return readMoved(id, patch.startsLocal ?? meeting.startsLocal, series.startsLocal)
   }
   if (scope === 'following') return continueSeries(id, meeting.recurrenceId, patch)
-  const { startsLocal, durationMinutes, ...series } = patch
-  const when = {
+  const { startsLocal, durationMinutes } = patch
+  return patchOccurrence(id, meeting.recurrenceId, {
     ...(startsLocal !== undefined ? { startsLocal } : {}),
     ...(durationMinutes !== undefined ? { durationMinutes } : {}),
-  }
-  if (Object.keys(series).length > 0) await patchSeries(id, series)
-  return patchOccurrence(id, meeting.recurrenceId, when)
+  })
 }

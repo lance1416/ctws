@@ -3,7 +3,7 @@ import { idFrom, meetingId, type MeetingOccurrence, type UpdateSeriesBody } from
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
 import { useUnsavedGuard } from '../../../platform/ui/unsavedGuard'
 import { problemText } from '../../../platform/http/api'
@@ -13,12 +13,15 @@ import { useAccountToday } from '../../../shell/auth'
 import { DeletedNotice } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
+import { useRegistry } from '../../../shell/registry'
 import {
   type EditScope,
   cancelledQuery,
+  existsQuery,
   meetingKeys,
   occurrenceQuery,
   restoreOccurrence,
+  seriesNotesQuery,
   seriesQuery,
 } from '../api'
 import { CancelMeeting } from '../components/CancelMeeting'
@@ -46,6 +49,7 @@ function useAddressed() {
   const gone = read.isSuccess && !read.data
   // Not there: cancelled from its More menu, it can be taken back, by its own address too.
   const cancelled = useQuery({ ...cancelledQuery(series, at ?? ''), enabled: gone && at !== null })
+  const there = useQuery({ ...existsQuery(series), enabled: gone && at !== null })
   return {
     id,
     isId,
@@ -53,8 +57,12 @@ function useAddressed() {
     meeting: read.data ?? null,
     gone,
     cancelled: cancelled.data === true,
+    exists: there.data === true,
     // Until it is known which, nothing is said.
-    settled: !gone || at === null || cancelled.isSuccess || cancelled.isError,
+    settled:
+      !gone ||
+      at === null ||
+      ((cancelled.isSuccess || cancelled.isError) && (there.isSuccess || there.isError)),
     reading: read.isPending,
     params,
   }
@@ -62,7 +70,8 @@ function useAddressed() {
 
 /** `/meetings/:id`: one occurrence's page, or what happened to it. */
 export function Meeting() {
-  const { id, isId, at, meeting: m, gone, cancelled, settled, reading, params } = useAddressed()
+  const addressed = useAddressed()
+  const { id, isId, at, meeting: m, gone, cancelled, settled, exists, reading, params } = addressed
   useForgetWhenGone('meeting', id, gone && at === null)
   useSubjectOf(m ? { type: 'meeting', id: m.meetingId, title: m.title } : null)
   useRecordRecent(
@@ -80,6 +89,8 @@ export function Meeting() {
   // Cancelled from its More menu, it can be taken back from here.
   if (!settled) return null
   if (cancelled && at) return <Cancelled id={id} at={at} />
+  // A date can leave a series that goes on: a new rule or time, or the series ended before it.
+  if (gone && at !== null && exists) return <NoMeeting id={id} at={at} />
   if (gone) return <DeletedNotice type="meeting" id={id} />
   if (!m) return reading ? <PageHeadWaiting /> : null
   return (
@@ -88,6 +99,35 @@ export function Meeting() {
       meeting={m}
       writing={params.get('write') === '1'}
     />
+  )
+}
+
+/** The note written on one date of a series, when there is one: the way to it from its page. */
+function NoteLink({ id, at }: { id: string; at: string }) {
+  const registry = useRegistry()
+  const notes = useQuery(seriesNotesQuery(idFrom(meetingId, id)))
+  const note = notes.data?.find((n) => n.anchor?.occurrenceId === at)
+  return (
+    note && (
+      <Link to={registry.relationFor('note').to(note.id)} className={BUTTON.secondary}>
+        Open its notes
+      </Link>
+    )
+  )
+}
+
+/** A date the series no longer has a meeting on. */
+function NoMeeting({ id, at }: { id: string; at: string }) {
+  return (
+    <div role="status" className="flex flex-col items-start gap-3 py-6">
+      <h1 className="text-subject text-ink">No meeting on this date</h1>
+      <div className="flex gap-2">
+        <NoteLink id={id} at={at} />
+        <Link to={`/${MEETINGS_ID}/${id}`} className={BUTTON.secondary}>
+          See the next one
+        </Link>
+      </div>
+    </div>
   )
 }
 
@@ -112,6 +152,7 @@ function Cancelled({ id, at }: { id: string; at: string }) {
         >
           Take it back
         </button>
+        <NoteLink id={id} at={at} />
         <button
           type="button"
           onClick={() => navigate(`/${MEETINGS_ID}/${id}`)}
@@ -202,6 +243,7 @@ function EditForm({
           onCancel={() => guard.leave(back)}
           onSave={(patch: UpdateSeriesBody) => edit.submitAs(patch, scope)}
           onUnsaved={setUnsaved}
+          oneOnly={scope === 'one'}
         />
       </div>
       <DangerZone>

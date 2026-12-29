@@ -266,7 +266,6 @@ test('backing out of "Change which?" or the edit page saves nothing', async ({ p
   await expect(title(page)).toHaveText('Weekly sync')
 
   await editFromPage(page, 'Only this one')
-  await page.getByLabel('Title', { exact: true }).fill('Renamed sync')
   await fillStart(page, day, '10:00')
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
   // What was typed is asked about first, then let go.
@@ -346,13 +345,11 @@ test('an occurrence that ends while it is being edited keeps the edit', async ({
   await page.clock.install()
   await page.goto(`/meetings/${made.meetingId}?at=${startsLocal}`)
   await editFromPage(page, 'Only this one')
-  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('half a thought')
+  await page.getByLabel('Start time').fill('23:45')
   // Past its end, the sidebar's row for the series becomes tomorrow's.
   await page.clock.fastForward('25:00')
   await expect(title(page)).toHaveText('Edit Standup')
-  await expect(page.getByRole('textbox', { name: 'Notes', exact: true })).toHaveValue(
-    'half a thought',
-  )
+  await expect(page.getByLabel('Start time')).toHaveValue('23:45')
 })
 
 test('a held Enter on Delete this meeting does not also delete a repeating one', async ({
@@ -837,4 +834,102 @@ test('notes that will not be saved by themselves say so where they are read', as
   await main.getByRole('button', { name: 'Retry' }).click()
   await expect.poll(kept).toEqual(['One'])
   await expect(main.getByRole('alert')).toHaveCount(0)
+})
+
+test('a one-off meeting keeps its notes when its time changes', async ({ page }) => {
+  await registerFreshUser(page)
+  const day = dayOffset(1)
+  const made = await meeting(page, { title: 'Design review', startsLocal: `${day}T10:00` })
+  await apiPost(page, '/notes', {
+    title: null,
+    body: 'words that stay',
+    anchor: { type: 'meeting', id: made.meetingId, occurrenceId: `${day}T10:00` },
+  })
+  await page.goto(`/meetings/${made.meetingId}/edit`)
+  await page.getByLabel('Start time').fill('10:30')
+  await page.locator('form[aria-label="Edit meeting"] button[type=submit]:visible').last().click()
+  await expect(title(page)).toHaveText('Design review')
+  await expect(page.getByRole('main')).toContainText('10:30')
+  await expect(page.getByRole('main')).toContainText('words that stay')
+})
+
+test('only this one offers only what one meeting can have of its own', async ({ page }) => {
+  await registerFreshUser(page)
+  const day = dayOffset(1)
+  const made = await meeting(page, {
+    title: 'Weekly sync',
+    startsLocal: `${day}T09:00`,
+    rrule: `FREQ=WEEKLY;BYDAY=${weekdayCode(day)}`,
+  })
+  await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
+  await editFromPage(page, 'Only this one')
+  const form = page.getByRole('form', { name: 'Edit meeting' })
+  await expect(form.getByLabel('Start time')).toBeVisible()
+  await expect(form.getByLabel('Title', { exact: true })).toHaveCount(0)
+  await expect(form.getByLabel('Location')).toHaveCount(0)
+  await expect(
+    page.getByText('One meeting can have its own day, time and length only.'),
+  ).toBeVisible()
+})
+
+test('notes that cannot be read say so and are not asked for without end', async ({ page }) => {
+  await registerFreshUser(page)
+  const made = await meeting(page, { title: 'Unread', startsLocal: `${dayOffset(1)}T09:00` })
+  let asked = 0
+  await page.route('**/api/v1/notes?*', (route) => {
+    asked++
+    return route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{}' })
+  })
+  await page.goto(`/meetings/${made.meetingId}`)
+  await expect(page.getByRole('button', { name: 'Try again' }).first()).toBeVisible({
+    timeout: 15_000,
+  })
+  const settled = asked
+  await page.waitForTimeout(3_000)
+  expect(asked).toBe(settled)
+})
+
+test('a meeting of another zone is on the day it is for the reader', async ({ page }) => {
+  await registerFreshUser(page)
+  const zone = await accountZone(page)
+  const day = dayOffset(3)
+  // Five in the morning in Kiritimati, the furthest east there is: the day before nearly anywhere.
+  const made = await meeting(page, {
+    title: 'Far call',
+    startsLocal: `${day}T05:00`,
+    timeZone: 'Pacific/Kiritimati',
+  })
+  const [year, month, date] = day.split('-').map(Number)
+  const there = new TZDate(year!, month! - 1, date!, 5, 0, 'Pacific/Kiritimati')
+  const here = new TZDate(there.getTime(), zone)
+  await page.goto(`/meetings/${made.meetingId}`)
+  await expect(page.getByRole('main')).toContainText(format(here, 'EEE, MMM d'))
+})
+
+test('a date the series no longer has says so, and its notes are still listed', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const day = dayOffset(1)
+  const second = addDaysYmd(day, 7)
+  const made = await meeting(page, {
+    title: 'Weekly sync',
+    startsLocal: `${day}T09:00`,
+    rrule: `FREQ=WEEKLY;BYDAY=${weekdayCode(day)}`,
+  })
+  await apiPost(page, '/notes', {
+    title: null,
+    body: 'words of the second week',
+    anchor: { type: 'meeting', id: made.meetingId, occurrenceId: `${second}T09:00` },
+  })
+  const changed = await page.request.patch(`/api/v1/meetings/${made.meetingId}`, {
+    headers: WEB,
+    data: { rrule: `FREQ=WEEKLY;INTERVAL=2;BYDAY=${weekdayCode(day)}` },
+  })
+  expect(changed.ok()).toBe(true)
+
+  await page.goto(`/meetings/${made.meetingId}?at=${second}T09:00`)
+  await expect(page.getByRole('heading', { name: 'No meeting on this date' })).toBeVisible()
+  await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
+  await expect(page.getByRole('link', { name: /words of the second week/ })).toBeVisible()
 })

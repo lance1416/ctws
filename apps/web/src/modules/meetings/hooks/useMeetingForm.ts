@@ -81,24 +81,38 @@ export function createBody(v: MeetingForm): CreateMeetingBody {
   }
 }
 
-/** What Save sends for `meeting`. */
+/** A form's fields as the server takes them, those that say what the meeting is. */
+const described = (v: MeetingForm) => ({
+  title: v.title.trim(),
+  timeZone: v.timeZone,
+  location: v.location.trim() || null,
+  projectId: v.projectId,
+  attendeeIds: v.attendeeIds,
+  note: v.note.trim() || null,
+})
+
+/** The same, whatever the order people were picked in. */
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(Array.isArray(a) ? [...a].sort() : a) ===
+  JSON.stringify(Array.isArray(b) ? [...b].sort() : b)
+
+/**
+ * What Save sends for `meeting`: what was changed, and no more. What is sent says which of the
+ * series' meetings it can be for, and a rule or time sent moves them.
+ */
 export function seriesPatch(v: MeetingForm, meeting: MeetingOccurrence): UpdateSeriesBody {
-  const patch: UpdateSeriesBody = {
-    title: v.title.trim(),
-    timeZone: v.timeZone,
-    location: v.location.trim() || null,
-    projectId: v.projectId,
-    attendeeIds: v.attendeeIds,
-    note: v.note.trim() || null,
-  }
-  // Only when really changed: a rule in the patch makes the server drop the weeks moved or
-  // cancelled on their own. Compared as the form reads it, not as stored: the server ends a split
-  // series a minute before the split, which `withUntil` would rewrite to the end of that day.
   const opened = meetingValues(meeting)
+  const before = described(opened)
+  const patch: UpdateSeriesBody = Object.fromEntries(
+    Object.entries(described(v)).filter(
+      ([key, value]) => !same(value, before[key as keyof typeof before]),
+    ),
+  )
+  // The rule is compared as the form reads it, not as stored: the server ends a split series a
+  // minute before the split, which `withUntil` would rewrite to the end of that day.
   if (v.rule !== opened.rule || v.until !== opened.until) {
     patch.rrule = v.rule === null ? null : withUntil(v.rule, v.until)
   }
-  // Only when really changed: either one in the patch makes a repeating meeting ask its scope.
   if (v.startsLocal !== meeting.startsLocal) patch.startsLocal = v.startsLocal
   if (v.durationMinutes !== meeting.durationMinutes) patch.durationMinutes = v.durationMinutes
   return patch

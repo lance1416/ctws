@@ -22,6 +22,7 @@ import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { Timeline } from '../../../shell/timeline'
 import { usePeople } from '../../people'
 import { earlierQuery, occurrenceQuery, seriesNotesQuery, seriesQuery } from '../api'
+import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
 import { lengthLabel } from './MeetingControls'
 import { ReminderChip } from '../../../shell/reminders'
@@ -46,7 +47,7 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
   const m = found.data
   const notes = useQuery({ ...seriesNotesQuery(idFrom(meetingId, id)), enabled: !!m })
   const earlier = useQuery({
-    ...earlierQuery(idFrom(meetingId, id), m?.startsLocal.slice(0, 10) ?? today),
+    ...earlierQuery(idFrom(meetingId, id), m ? dayOf(m, zone) : today),
     enabled: !!m?.rrule,
   })
   if (found.isSuccess && !m)
@@ -74,7 +75,7 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
             <span
               className={`inline-flex h-5.5 items-center rounded-small px-2 font-medium ${KIND_TINT.meeting} ${KIND_ON_TINT.meeting}`}
             >
-              {weekdayDay(m.startsLocal.slice(0, 10), today)}
+              {weekdayDay(dayOf(m, zone), today)}
             </span>
             {project && (
               <span className="flex items-center gap-1.5 text-muted">
@@ -184,7 +185,7 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
                         {o.title}
                       </InspectLink>
                       <span className="font-mono text-meta text-muted tabular-nums">
-                        {weekdayDay(o.startsLocal.slice(0, 10), today)}
+                        {weekdayDay(dayOf(o, zone), today)}
                       </span>
                     </li>
                   ))}

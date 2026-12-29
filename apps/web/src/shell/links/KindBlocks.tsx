@@ -174,7 +174,9 @@ export function useKindBlocks({
   const size = (b: KindBlockProps) => b.things.length + b.linked.length
   // Being read is neither full nor empty: which blocks are full, and so their order and the
   // columns they take, waits for every read, and the blocks come in at once.
-  const ready = blocks.every((b) => !b.pending) && !(resources && held.isPending)
+  // The resources are waited on until first read, well or not: read again after a failure they
+  // are pending once more, and their block, taken away and back, would read them without end.
+  const ready = blocks.every((b) => !b.pending) && !(resources && !held.isFetched)
   const full = blocks.filter((b) => size(b) > 0)
   const resourcesFull = (held.data?.length ?? 0) > 0
   const resourcesBlock = resources && (

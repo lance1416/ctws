@@ -48,14 +48,12 @@ describe('the meeting form', () => {
 
   it('leaves the rule and the time out of a patch that does not change them', () => {
     const patch = seriesPatch({ ...meetingValues(weekly), title: 'Daily' }, weekly)
-    expect(patch).toEqual({
-      title: 'Daily',
-      timeZone: 'Europe/London',
-      location: null,
-      projectId: null,
-      attendeeIds: [],
-      note: null,
-    })
+    expect(patch).toEqual({ title: 'Daily' })
+  })
+
+  it('sends nothing that was not changed', () => {
+    expect(seriesPatch(meetingValues(weekly), weekly)).toEqual({})
+    expect(seriesPatch({ ...meetingValues(weekly), title: ' Standup ' }, weekly)).toEqual({})
   })
 
   it('sends the rule with its ending, and the start, once either changes', () => {
