@@ -180,3 +180,74 @@ test('what was done is worded in a box that was there first', async ({ page }) =
     .toBe(true)
   expect(await page.evaluate(() => (window as unknown as { seen: boolean[] }).seen[0])).toBe(false)
 })
+
+test('each area’s list is a table, each cell under its head', async ({ page }) => {
+  await registerFreshUser(page)
+  const north = await apiPost(page, '/organisations', { name: 'Northwind', type: 'company' })
+  await apiPost(page, '/people', { name: 'Lena Fischer' })
+  await apiPost(page, '/notes', { title: 'Packing list', body: 'x' })
+  await apiPost(page, '/reading', { kind: 'book', title: 'The Long Way' })
+  await apiPost(page, '/meetings', {
+    title: 'Interview',
+    startsLocal: '2025-03-04T14:00',
+    durationMinutes: 30,
+    timeZone: 'Europe/London',
+  })
+  await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Quote for the tiles',
+    occurredAt: '2025-03-04T10:00:00.000Z',
+    parties: [{ type: 'organisation', id: north.id, role: 'to' }],
+  })
+  for (const [at, name, heads, first] of [
+    ['/people', 'People', ['Name', 'Organisation', 'Last in touch', 'Birthday'], 'Lena Fischer'],
+    [
+      '/organisations',
+      'Organisations',
+      ['Organisation', 'Project', 'Stage', 'Last contact', 'Next', 'People'],
+      'Northwind',
+    ],
+    ['/notes', 'Notes', ['Note', 'Where', 'Edited'], 'Packing list'],
+    [
+      '/reading',
+      'Reading',
+      ['Title', 'Author or site', 'Recommended by', 'Project', 'Finish by', 'Added'],
+      'The Long Way',
+    ],
+    ['/meetings', 'Past', ['Date', 'Time', 'Meeting', 'Place', 'With', 'Project'], 'Interview'],
+    [
+      '/meetings?notes=none',
+      'Past',
+      ['Date', 'Time', 'Meeting', 'Place', 'With', 'Project', 'Notes'],
+      'Interview',
+    ],
+    [
+      '/communication',
+      'Threads',
+      ['With', 'Thread', 'Channel', 'Last', 'Msgs', 'State'],
+      'Quote for the tiles',
+    ],
+  ] as const) {
+    await page.goto(at)
+    const table = page.getByRole('main').getByRole('table', { name, exact: true })
+    await expect(table.getByRole('columnheader'), at).toHaveText([...heads])
+    const row = table
+      .getByRole('row')
+      .filter({ has: page.getByRole('rowheader').getByRole('link', { name: first }) })
+    await expect(row, at).toHaveCount(1)
+    // One name, and a cell under each other head, at the head's own left edge.
+    await expect(row.getByRole('cell'), at).toHaveCount(heads.length - 1)
+    const left = (all: Element[]) => all.map((el) => Math.round(el.getBoundingClientRect().left))
+    expect(await row.locator('[role="cell"], [role="rowheader"]').evaluateAll(left), at).toEqual(
+      await table.getByRole('columnheader').evaluateAll(left),
+    )
+  }
+  // On a phone the rows are cards: a list, with no heads to be under.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/people')
+  await expect(
+    page.getByRole('main').getByRole('listitem').filter({ hasText: 'Lena Fischer' }),
+  ).toBeVisible()
+  await expect(page.getByRole('table')).toHaveCount(0)
+})

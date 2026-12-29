@@ -15,6 +15,9 @@ import { PHONE, undersized } from './targets'
  */
 const main = (page: Page) => page.getByRole('main')
 const region = (page: Page, name: string) => main(page).getByRole('region', { name, exact: true })
+/** One part of a list: a group of the table's rows, or on a phone a region of its own. */
+const part = (page: Page, name: string) =>
+  main(page).getByRole('rowgroup', { name, exact: true }).or(region(page, name))
 const total = (page: Page) => main(page).locator('[data-total]:visible')
 const status = (page: Page) => main(page).getByRole('status')
 const at = (page: Page) => new URL(page.url()).search
@@ -118,12 +121,12 @@ for (const viewport of WIDTHS) {
     await page.goto('/reading')
     const rows = main(page).locator('[data-reading]')
     await expect(total(page)).toHaveText('6')
-    await expect(region(page, 'To read').locator('[data-reading]')).toHaveText([
+    await expect(part(page, 'To read').locator('[data-reading]')).toHaveText([
       /now/,
       /Atlas/,
       /Zen/,
     ])
-    await expect(main(page).locator('section section').getByRole('heading')).toHaveText([
+    await expect(region(page, 'Reading').first().getByRole('heading')).toHaveText([
       'Reading1',
       'To read3',
       'Finished1',
@@ -155,7 +158,7 @@ for (const viewport of WIDTHS) {
     }
     await main(page).getByRole('button', { name: 'Sort Added' }).click()
     await page.getByRole('menuitemradio', { name: 'Title' }).click()
-    await expect(region(page, 'To read').locator('[data-reading]')).toHaveText([
+    await expect(part(page, 'To read').locator('[data-reading]')).toHaveText([
       /Atlas/,
       /now/,
       /Zen/,

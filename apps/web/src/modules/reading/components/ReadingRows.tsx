@@ -56,11 +56,12 @@ function ReadingLine({ item }: { item: ReadingItemResponse }) {
   const finish = useFinishBy(item)
   const project = useEveryProject().data?.find((p) => p.id === item.projectId)
   return (
-    <li
+    <div
+      role="row"
       data-reading={item.id}
       className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 last:border-b-0 hover:bg-hover ${READING_COLS}`}
     >
-      <span className="flex min-w-0 items-center gap-2.5">
+      <span role="rowheader" className="flex min-w-0 items-center gap-2.5">
         <KindMark kind={item.kind} />
         {/* The whole row opens the item; a person and a project, above it, themselves. */}
         <Link
@@ -70,15 +71,17 @@ function ReadingLine({ item }: { item: ReadingItemResponse }) {
           {nameBesideSite(item)}
         </Link>
       </span>
-      <OneLine className="text-ui text-muted">{byline(item) ?? ''}</OneLine>
-      <span className={`flex min-w-0 text-ui ${MIDDLE}`}>
+      <span role="cell" className="flex min-w-0">
+        <OneLine className="text-ui text-muted">{byline(item) ?? ''}</OneLine>
+      </span>
+      <span role="cell" className={`flex min-w-0 text-ui ${MIDDLE}`}>
         {item.recommendedBy && (
           <Link to={`/people/${item.recommendedBy.id}`} className={NAMED}>
             {item.recommendedBy.name}
           </Link>
         )}
       </span>
-      <span className={`flex min-w-0 items-center gap-2 text-ui ${WIDE}`}>
+      <span role="cell" className={`flex min-w-0 items-center gap-2 text-ui ${WIDE}`}>
         {project && (
           <>
             <ProjectSquare project={project} />
@@ -88,9 +91,13 @@ function ReadingLine({ item }: { item: ReadingItemResponse }) {
           </>
         )}
       </span>
-      <span className={`${DAY} ${finish.tone}`}>{finish.day}</span>
-      <span className={`${DAY} text-muted`}>{dayOf(item.createdAt)}</span>
-    </li>
+      <span role="cell" className={`${DAY} ${finish.tone}`}>
+        {finish.day}
+      </span>
+      <span role="cell" className={`${DAY} text-muted`}>
+        {dayOf(item.createdAt)}
+      </span>
+    </div>
   )
 }
 

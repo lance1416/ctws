@@ -5,6 +5,7 @@ import { shortDay, ymd } from '../../../platform/time/dates'
 import { CHANNEL_ICON } from '../../../platform/ui/icons'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
+import type { ListHead } from '../../../shell/lists'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { CHANNEL_NAME } from '../logic/filters'
 import { rowState, titleOf } from '../logic/threads'
@@ -40,10 +41,10 @@ export function useLastDay() {
 }
 
 /** The columns' names; without With when every row would name the same one. */
-export const threadHeads = (withCol: boolean): (readonly [string, string?])[] => [
+export const threadHeads = (withCol: boolean): ListHead[] => [
   ...(withCol ? [['With'] as const] : []),
   ['Thread'],
-  ['', WIDE],
+  ['Channel', WIDE, true],
   ['Last', MIDDLE],
   ['Msgs', `text-right ${WIDE}`],
   ['State', MIDDLE],
@@ -83,35 +84,47 @@ function ThreadLine({ row, withCol }: { row: ThreadRow; withCol: boolean }) {
     </span>
   )
   return (
-    <li data-thread={row.id} className="border-b border-line last:border-b-0">
-      <Link
-        to={`/communication/threads/${row.id}`}
-        state={{ title }}
-        className={`grid min-h-11.5 items-center gap-x-3 px-3 py-1.5 hover:bg-hover ${threadCols(withCol)}`}
-      >
-        {withCol && <WithCell other={row.otherParty} />}
-        <span className="flex min-w-0 flex-col gap-1">
-          <span className="flex min-w-0 items-center gap-2 text-ui text-ink">
-            {project && <ProjectSquare project={project} />}
-            <span title={title} className="truncate">
-              {title}
-            </span>
-          </span>
-          <UnderTitle state={state} className={NARROW}>
-            {lastAt}
-          </UnderTitle>
+    <div
+      role="row"
+      data-thread={row.id}
+      className={`relative grid min-h-11.5 items-center gap-x-3 border-b border-line px-3 py-1.5 last:border-b-0 hover:bg-hover ${threadCols(withCol)}`}
+    >
+      {withCol && (
+        <span role="cell" className="flex min-w-0">
+          <WithCell other={row.otherParty} />
         </span>
-        <span className={`text-muted ${WIDE}`} title={CHANNEL_NAME[row.channel]}>
-          <Channel size={14} aria-hidden="true" />
-          <span className="sr-only">{CHANNEL_NAME[row.channel]}</span>
+      )}
+      <span role="rowheader" className="flex min-w-0 flex-col gap-1">
+        <span className="flex min-w-0 items-center gap-2 text-ui text-ink">
+          {project && <ProjectSquare project={project} />}
+          {/* The whole row opens the thread. */}
+          <Link
+            to={`/communication/threads/${row.id}`}
+            state={{ title }}
+            title={title}
+            className="min-w-0 truncate after:absolute after:inset-0 after:content-['']"
+          >
+            {title}
+          </Link>
         </span>
-        <span className={`flex ${MIDDLE}`}>{lastAt}</span>
-        <span className={`text-right text-ui text-ink tabular-nums ${WIDE}`}>
-          {row.messageCount}
-        </span>
-        <span className={`flex min-w-0 ${MIDDLE}`}>{state && <StateChip state={state} />}</span>
-      </Link>
-    </li>
+        <UnderTitle state={state} className={NARROW}>
+          {lastAt}
+        </UnderTitle>
+      </span>
+      <span role="cell" className={`text-muted ${WIDE}`}>
+        <Channel size={14} aria-hidden="true" />
+        <span className="sr-only">{CHANNEL_NAME[row.channel]}</span>
+      </span>
+      <span role="cell" className={`flex ${MIDDLE}`}>
+        {lastAt}
+      </span>
+      <span role="cell" className={`text-right text-ui text-ink tabular-nums ${WIDE}`}>
+        {row.messageCount}
+      </span>
+      <span role="cell" className={`flex min-w-0 ${MIDDLE}`}>
+        {state && <StateChip state={state} />}
+      </span>
+    </div>
   )
 }
 
