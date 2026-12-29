@@ -19,8 +19,11 @@ import { bury } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
 import { BadRuleError, OnceOnlyError } from './errors'
-import type { LocalTime } from '../../platform/zone'
-import { endedBefore, ruleProblem, type Series, seriesBounds } from './occurrences'
+import { instantOf, type LocalTime } from '../../platform/zone'
+import { rowsOf } from '../../platform/db/raw'
+import { z } from 'zod'
+import { endedBefore, keysMade, ruleProblem, type Series, seriesBounds } from './occurrences'
+import { type Edited, type Plan, plan, rekey } from './rekey'
 import {
   assertOccurs,
   getOccurrence,
@@ -33,7 +36,9 @@ import { meetingAttendees, meetingExceptions, meetings } from './tables'
 
 const subject = (id: MeetingId) => ({ type: 'meeting' as const, id })
 
-type Fields = Omit<UpdateSeriesBody, 'attendeeIds' | 'projectId'>
+const heldNote = z.object({ id: z.string(), occurrenceId: z.string() })
+
+type Fields = Omit<UpdateSeriesBody, 'attendeeIds' | 'projectId' | 'at'>
 
 /** Which occurrences an edit or a cancel reaches. */
 type Scope = 'one' | 'following' | 'all'
@@ -45,6 +50,8 @@ type Edit = {
   series: SeriesRow
   fields: Fields
   recurrenceId: LocalTime | undefined
+  /** The meeting that was on the screen: the time sent is its own, not the series' start. */
+  at?: LocalTime | undefined
   attendeeIds: PersonId[] | undefined
   projectId: ProjectId | null | undefined
 }
@@ -97,20 +104,104 @@ function assertRule(rule: string | null | undefined, startsLocal: LocalTime): vo
   if (wrong) throw new BadRuleError(wrong)
 }
 
+/** A rule or a date that changed must fit; a time alone moves no date, whatever the rule. */
+function assertFits(series: SeriesRow, next: Series, sent: string | null | undefined): void {
+  if (sent !== undefined || next.startsLocal.slice(0, 10) !== series.startsLocal.slice(0, 10)) {
+    assertRule(next.rrule, next.startsLocal)
+  }
+}
+
+/** The name the edited meeting has now, or the series' first where its date is gone. */
+const nowNamed = (next: Series, key: LocalTime | null): LocalTime =>
+  key && keysMade(next, [key]).has(key) ? key : next.startsLocal
+
+/** The meeting that was edited, when a new time was typed for it. */
+function editedOf(series: SeriesRow, at: LocalTime, to: LocalTime | undefined): Edited | null {
+  if (to === undefined) return null
+  const own = series.exceptions.find((e) => e.recurrenceId === at)?.startsLocal
+  return { at, shown: own ?? at, to }
+}
+
+type Change = {
+  tx: Tx
+  series: SeriesRow
+  /** The series as it will be, and its id: `series`' own, or that of the one taking over. */
+  next: Series
+  nextId: MeetingId
+  moved: Plan['moved']
+  /** Which dates the change reaches: every one from here, or all of them. */
+  from: LocalTime | null
+  /** The meeting on the screen, and what was typed for it. */
+  typed?: { at: LocalTime; fields: Pick<Fields, 'startsLocal' | 'durationMinutes'> } | undefined
+}
+
 /**
- * A changed start or rule is checked as the series will be after the edit; a single occurrence
- * has no rule of its own.
+ * Takes the moves, cancellations and notes of a series' dates to the names those dates have now.
+ * The meeting on the screen is left with what was typed for it.
  */
-function assertRuleFits(
-  series: SeriesRow,
-  scope: Exclude<Scope, 'one'>,
-  patch: UpdateSeriesBody,
-  from?: LocalTime,
-): void {
-  if (patch.startsLocal === undefined && patch.rrule === undefined) return
-  const rule = patch.rrule !== undefined ? patch.rrule : series.rrule
-  const startsLocal = patch.startsLocal ?? (scope === 'following' ? from! : series.startsLocal)
-  assertRule(rule, startsLocal)
+async function carryOver({ tx, series, next, nextId, moved, from, typed }: Change): Promise<void> {
+  const reached = (key: LocalTime) => from === null || key >= from
+  const exceptions = series.exceptions
+    .filter((e) => reached(e.recurrenceId))
+    .map((e) => {
+      if (e.recurrenceId !== typed?.at || e.cancelled) return e
+      const { startsLocal, durationMinutes } = typed.fields
+      return {
+        ...e,
+        ...(startsLocal !== undefined && { startsLocal: null }),
+        ...(durationMinutes !== undefined && { durationMinutes: null }),
+      }
+    })
+  const held = await tx.execute(sql`
+    select id, occurrence_id as "occurrenceId" from notes
+    where anchor_type = 'meeting' and anchor_id = ${series.id} and occurrence_id is not null
+    ${from === null ? sql`` : sql`and occurrence_id >= ${from}`}
+  `)
+  const kept = rekey(series, next, moved, exceptions, rowsOf(held, heldNote))
+
+  // A meeting moved on its own before it was edited keeps the date typed, not the rule's.
+  const to = typed?.fields.startsLocal
+  const key = typed && moved(typed.at)
+  if (to && key && key !== to && keysMade(next, [key]).has(key)) {
+    const own = kept.exceptions.find((e) => e.recurrenceId === key)
+    if (own) own.startsLocal = to
+    else {
+      kept.exceptions.push({
+        recurrenceId: key,
+        cancelled: false,
+        startsLocal: to,
+        durationMinutes: null,
+      })
+    }
+  }
+
+  // All out, then all in: a move of a week would meet the next week's name on the way.
+  await tx.execute(sql`
+    delete from meeting_exceptions where meeting_id = ${series.id}
+    ${from === null ? sql`` : sql`and recurrence_id >= ${from}`}
+  `)
+  const rows = kept.exceptions.filter(
+    (e) => e.cancelled || e.startsLocal !== null || e.durationMinutes !== null,
+  )
+  if (rows.length > 0) {
+    await tx.insert(meetingExceptions).values(rows.map((e) => ({ ...e, meetingId: nextId })))
+  }
+
+  // Not `updated_at`: an open editor compares it, and the words did not change.
+  const dated = keysMade(
+    next,
+    kept.notes.flatMap((n) => n.occurrenceId ?? []),
+  )
+  for (const n of kept.notes) {
+    const day =
+      n.occurrenceId && dated.has(n.occurrenceId)
+        ? sql`, held_at = ${instantOf(n.occurrenceId, next.timeZone).toISOString()}::timestamptz`
+        : sql``
+    await tx.execute(sql`
+      update notes set anchor_id = ${nextId}, occurrence_id = ${n.occurrenceId}${day}
+      where id = ${n.id}
+    `)
+  }
 }
 
 /**
@@ -151,19 +242,22 @@ async function editFollowing(e: Edit) {
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
 
   const nextId = newId(meetingId)
-  const startsLocal = fields.startsLocal ?? recurrenceId
-  const rrule = 'rrule' in fields ? (fields.rrule ?? null) : series.rrule
+  const edited = editedOf(series, recurrenceId, fields.startsLocal)
+  const sent = 'rrule' in fields ? (fields.rrule ?? null) : undefined
+  const { startsLocal, rrule, moved } = plan(series, sent, edited, recurrenceId)
+  const next: Series = {
+    startsLocal,
+    rrule,
+    timeZone: fields.timeZone ?? series.timeZone,
+    durationMinutes: fields.durationMinutes ?? series.durationMinutes,
+  }
+  assertFits({ ...series, startsLocal: recurrenceId }, next, sent)
   const carried = projectId !== undefined ? projectId : series.projectId
   await tx.insert(meetings).values({
     id: nextId,
     workspaceId,
     title: fields.title ?? series.title,
-    ...newSeries({
-      startsLocal,
-      timeZone: fields.timeZone ?? series.timeZone,
-      durationMinutes: fields.durationMinutes ?? series.durationMinutes,
-      rrule,
-    }),
+    ...newSeries(next),
     location: 'location' in fields ? (fields.location ?? null) : series.location,
     joinUrl: 'joinUrl' in fields ? (fields.joinUrl ?? null) : series.joinUrl,
     note: 'note' in fields ? (fields.note ?? null) : series.note,
@@ -178,32 +272,46 @@ async function editFollowing(e: Edit) {
   await eventLog(tx, { workspaceId, now }).append(subject(nextId), 'created', {
     to: { title: fields.title ?? series.title, continuedFrom: series.id, from: recurrenceId },
   })
-  // Notes on occurrences from the split on hang on the new series.
-  await tx.execute(sql`
-    update notes set anchor_id = ${nextId}
-    where anchor_type = 'meeting' and anchor_id = ${series.id}
-      and occurrence_id is not null and occurrence_id >= ${recurrenceId}
-  `)
-  // Overrides from the split on are keyed by the old series' local times. The new series makes
-  // the same ones only when it starts where the split is and keeps the rule; otherwise they would
-  // name occurrences it never makes, so they go, as in `editAll`.
-  const same = startsLocal === recurrenceId && rrule === series.rrule
-  await tx.execute(
-    same
-      ? sql`
-          update meeting_exceptions set meeting_id = ${nextId}
-          where meeting_id = ${series.id} and recurrence_id >= ${recurrenceId}
-        `
-      : sql`
-          delete from meeting_exceptions
-          where meeting_id = ${series.id} and recurrence_id >= ${recurrenceId}
-        `,
-  )
+  // What is kept under the dates from the split on goes to the new series.
+  await carryOver({
+    tx,
+    series,
+    next,
+    nextId,
+    moved,
+    from: recurrenceId,
+    typed: { at: recurrenceId, fields },
+  })
   await recomputeBounds(tx, nextId)
-  return getOccurrence(tx, workspaceId, nextId, startsLocal)
+  return getOccurrence(tx, workspaceId, nextId, nowNamed(next, moved(recurrenceId)))
 }
 
-async function editAll({ tx, workspaceId, now, series, fields, attendeeIds, projectId }: Edit) {
+async function editAll(e: Edit) {
+  const { tx, workspaceId, now, series, at, attendeeIds, projectId } = e
+  const when = at ?? series.startsLocal
+  const to = e.fields.startsLocal
+  const edited = at
+    ? editedOf(series, at, to)
+    : to === undefined
+      ? null
+      : { at: when, shown: when, to }
+  // Without `at` the time sent is the series' own start and the rule stays as it is.
+  const sent = at || e.fields.rrule !== undefined ? e.fields.rrule : series.rrule
+  const planned = plan(series, sent, edited, series.startsLocal)
+  const startsLocal = at ? planned.startsLocal : (e.fields.startsLocal ?? series.startsLocal)
+  const next: Series = {
+    startsLocal,
+    rrule: planned.rrule,
+    timeZone: e.fields.timeZone ?? series.timeZone,
+    durationMinutes: e.fields.durationMinutes ?? series.durationMinutes,
+  }
+  assertFits(series, next, e.fields.rrule)
+  const fields: Fields = {
+    ...e.fields,
+    ...(startsLocal !== series.startsLocal && { startsLocal }),
+    ...(planned.rrule !== series.rrule && { rrule: planned.rrule }),
+  }
+  if (e.fields.startsLocal !== undefined) fields.startsLocal = startsLocal
   const log = eventLog(tx, { workspaceId, now })
   for (const field of [
     'title',
@@ -243,30 +351,40 @@ async function editAll({ tx, workspaceId, now, series, fields, attendeeIds, proj
       to: attendeeIds,
     })
   }
-  // Overrides are keyed by the old local times, which a new start or rule no longer produces.
-  if (fields.startsLocal !== undefined || fields.rrule !== undefined) {
-    await tx.delete(meetingExceptions).where(eq(meetingExceptions.meetingId, series.id))
+  // A new time, rule or zone renames the dates, or changes the instants they fall at.
+  const renames = ['startsLocal', 'rrule', 'timeZone', 'durationMinutes'] as const
+  if (renames.some((name) => e.fields[name] !== undefined)) {
+    await carryOver({
+      tx,
+      series,
+      next,
+      nextId: series.id,
+      moved: planned.moved,
+      from: null,
+      typed: at ? { at, fields: e.fields } : undefined,
+    })
   }
+  return nowNamed(next, planned.moved(when))
 }
 
 /** One occurrence, as an `EXDATE`. */
 async function cancelOne({ tx, workspaceId, now, series, recurrenceId }: Cancel) {
   assertOccurs(series, recurrenceId!)
-  const cancelled = { cancelled: true, startsLocal: null, durationMinutes: null }
+  // A move of its own is kept under the cancellation, for taking it back.
   await tx
     .insert(meetingExceptions)
-    .values({ meetingId: series.id, recurrenceId: recurrenceId!, ...cancelled })
+    .values({ meetingId: series.id, recurrenceId: recurrenceId!, cancelled: true })
     .onConflictDoUpdate({
       target: [meetingExceptions.meetingId, meetingExceptions.recurrenceId],
-      set: cancelled,
+      set: { cancelled: true },
     })
   await touch(tx, { workspaceId, now }, series.id)
   await recomputeBounds(tx, series.id)
 }
 
 /**
- * Undoes cancelling one occurrence: its cancelled exception goes, and the rule produces it
- * again. One moved, not cancelled, is left as it is.
+ * Undoes cancelling one occurrence: it is back where it was, moved or not. One not cancelled is
+ * left as it is.
  */
 export async function restoreOccurrence(
   db: Db,
@@ -277,10 +395,13 @@ export async function restoreOccurrence(
   await db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
     assertOccurs(series, recurrenceId)
+    const one = sql`meeting_id = ${series.id} and recurrence_id = ${recurrenceId}`
+    // One with nothing of its own left to say goes, or it would read as edited.
     await tx.execute(sql`
       delete from meeting_exceptions
-      where meeting_id = ${series.id} and recurrence_id = ${recurrenceId} and cancelled
+      where ${one} and cancelled and starts_local is null and duration_minutes is null
     `)
+    await tx.execute(sql`update meeting_exceptions set cancelled = false where ${one}`)
     await touch(tx, { workspaceId, now }, series.id)
     await recomputeBounds(tx, series.id)
   })
@@ -372,9 +493,9 @@ export async function updateSeries(
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
     await assertVisible(tx, workspaceId, patch)
-    assertRuleFits(series, 'all', patch)
-    const { attendeeIds, projectId, ...fields } = patch
-    const edit = { tx, workspaceId, now, series, fields, attendeeIds, projectId }
+    const { attendeeIds, projectId, at, ...fields } = patch
+    if (at !== undefined) assertOccurs(series, at)
+    const edit = { tx, workspaceId, now, series, fields, at, attendeeIds, projectId }
     await editAll({ ...edit, recurrenceId: undefined })
     await recomputeBounds(tx, id)
     return getMeeting(tx, workspaceId, id)
@@ -401,8 +522,7 @@ export async function updateOccurrence(
       return moved
     }
     assertOccurs(series, recurrenceId)
-    assertRuleFits(series, 'all', fields)
-    await editAll({ ...edit, attendeeIds: undefined, projectId: undefined })
+    await editAll({ ...edit, at: recurrenceId, attendeeIds: undefined, projectId: undefined })
     await recomputeBounds(tx, id)
     const after = await getMeeting(tx, workspaceId, id)
     return getOccurrence(tx, workspaceId, id, after.startsLocal)
@@ -423,7 +543,6 @@ export async function continueSeries(
     const series = await lockMeeting(tx, workspaceId, id)
     if (!series.rrule) throw new OnceOnlyError()
     await assertVisible(tx, workspaceId, patch)
-    assertRuleFits(series, 'following', patch, from)
     const { attendeeIds, projectId, ...fields } = patch
     const edit = {
       tx,
@@ -443,9 +562,9 @@ export async function continueSeries(
       return next
     }
     assertOccurs(series, from)
-    await editAll(edit)
+    const named = await editAll({ ...edit, at: from })
     await recomputeBounds(tx, id)
-    return getOccurrence(tx, workspaceId, id, fields.startsLocal ?? from)
+    return getOccurrence(tx, workspaceId, id, named)
   })
 }
 

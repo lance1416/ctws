@@ -10,6 +10,7 @@ import { FormBar, saveOnChord } from '../../../shell/detail'
 import { ProjectPicker } from '../../../shell/projects'
 import { useTimeZone } from '../../../shell/auth'
 import { meetingValues, seriesPatch, useMeetingForm } from '../hooks/useMeetingForm'
+import { ONE_HAS_ITS_OWN } from './ScopeAsk'
 import {
   AttendeesPicker,
   EndsPicker,
@@ -27,6 +28,7 @@ export function MeetingForm({
   onSave,
   onUnsaved,
   draft,
+  oneOnly = false,
 }: {
   meeting: MeetingOccurrence
   busy: boolean
@@ -36,6 +38,8 @@ export function MeetingForm({
   onUnsaved?: (unsaved: boolean) => void
   /** Where what Esc closed it on is kept, in a pane; its owner forgets it. */
   draft?: string
+  /** For only this meeting of a series: the form holds what one can have of its own. */
+  oneOnly?: boolean
 }) {
   const today = ymd(useNow(), useTimeZone())
   const { form, values, ready } = useMeetingForm(meetingValues(meeting))
@@ -69,17 +73,21 @@ export function MeetingForm({
       onKeyDown={saveOnChord}
       className="flex flex-col gap-4"
     >
-      <div>
-        <label htmlFor="m-title" className={label}>
-          Title
-        </label>
-        <input
-          id="m-title"
-          autoFocus
-          {...form.register('title')}
-          className={`${field} mt-1.5 text-subject`}
-        />
-      </div>
+      {oneOnly ? (
+        <p className="text-ui text-muted">{ONE_HAS_ITS_OWN}</p>
+      ) : (
+        <div>
+          <label htmlFor="m-title" className={label}>
+            Title
+          </label>
+          <input
+            id="m-title"
+            autoFocus
+            {...form.register('title')}
+            className={`${field} mt-1.5 text-subject`}
+          />
+        </div>
+      )}
 
       <div className="@container">
         <div className="grid items-start gap-x-6 gap-y-4 @xl:grid-cols-2 @2xl:grid-cols-3">
@@ -102,12 +110,14 @@ export function MeetingForm({
                   onChange={(e) => setStart(startDay, e.target.value)}
                   className={`${boxed} h-8 w-28 py-0 text-ui tabular-nums`}
                 />
-                <Boxed>
-                  <ZonePicker
-                    value={values.timeZone}
-                    onPick={(zone) => form.setValue('timeZone', zone, dirty)}
-                  />
-                </Boxed>
+                {!oneOnly && (
+                  <Boxed>
+                    <ZonePicker
+                      value={values.timeZone}
+                      onPick={(zone) => form.setValue('timeZone', zone, dirty)}
+                    />
+                  </Boxed>
+                )}
               </div>
             </Field>
           </div>
@@ -119,74 +129,82 @@ export function MeetingForm({
               />
             </Boxed>
           </Field>
-          <Field label="Repeats">
-            <Boxed>
-              <RepeatPicker
-                startsLocal={values.startsLocal}
-                today={today}
-                value={values.rule}
-                stored
-                onPick={(rule) => form.setValue('rule', rule, dirty)}
-              />
-            </Boxed>
-          </Field>
-          {values.rule !== null && (
-            <Field label="Ends">
-              <span className="flex items-center gap-2">
-                <EndsPicker
-                  label="Ends"
-                  until={values.until}
-                  min={meeting.startsLocal.slice(0, 10)}
-                  onChange={(day) => form.setValue('until', day, dirty)}
-                  className={`${boxed} text-ui`}
-                />
-              </span>
-            </Field>
+          {!oneOnly && (
+            <>
+              <Field label="Repeats">
+                <Boxed>
+                  <RepeatPicker
+                    startsLocal={values.startsLocal}
+                    today={today}
+                    value={values.rule}
+                    stored
+                    onPick={(rule) => form.setValue('rule', rule, dirty)}
+                  />
+                </Boxed>
+              </Field>
+              {values.rule !== null && (
+                <Field label="Ends">
+                  <span className="flex items-center gap-2">
+                    <EndsPicker
+                      label="Ends"
+                      until={values.until}
+                      min={meeting.startsLocal.slice(0, 10)}
+                      onChange={(day) => form.setValue('until', day, dirty)}
+                      className={`${boxed} text-ui`}
+                    />
+                  </span>
+                </Field>
+              )}
+              <Field label="Projects">
+                <Boxed>
+                  <ProjectPicker
+                    value={values.projectId}
+                    onPick={(id) => form.setValue('projectId', id, dirty)}
+                    none="No project"
+                  />
+                </Boxed>
+              </Field>
+            </>
           )}
-          <Field label="Projects">
-            <Boxed>
-              <ProjectPicker
-                value={values.projectId}
-                onPick={(id) => form.setValue('projectId', id, dirty)}
-                none="No project"
+        </div>
+      </div>
+
+      {!oneOnly && (
+        <>
+          <div>
+            <label htmlFor="m-place" className={label}>
+              Location
+            </label>
+            <input
+              id="m-place"
+              {...form.register('location')}
+              placeholder="A room, an address, or a link"
+              className={`${field} mt-1.5 text-ui`}
+            />
+          </div>
+
+          <Field label="Attendees">
+            <div data-attendees>
+              <AttendeesPicker
+                value={values.attendeeIds}
+                onChange={(ids) => form.setValue('attendeeIds', ids, dirty)}
               />
-            </Boxed>
+            </div>
           </Field>
-        </div>
-      </div>
 
-      <div>
-        <label htmlFor="m-place" className={label}>
-          Location
-        </label>
-        <input
-          id="m-place"
-          {...form.register('location')}
-          placeholder="A room, an address, or a link"
-          className={`${field} mt-1.5 text-ui`}
-        />
-      </div>
-
-      <Field label="Attendees">
-        <div data-attendees>
-          <AttendeesPicker
-            value={values.attendeeIds}
-            onChange={(ids) => form.setValue('attendeeIds', ids, dirty)}
-          />
-        </div>
-      </Field>
-
-      <div>
-        <label htmlFor="m-note" className={label}>
-          Notes
-        </label>
-        <textarea
-          id="m-note"
-          {...form.register('note')}
-          rows={4}
-          className={`${area} mt-1.5 max-w-reading`}
-        />
-      </div>
+          <div>
+            <label htmlFor="m-note" className={label}>
+              Notes
+            </label>
+            <textarea
+              id="m-note"
+              {...form.register('note')}
+              rows={4}
+              className={`${area} mt-1.5 max-w-reading`}
+            />
+          </div>
+        </>
+      )}
 
       <FormBar busy={busy} disabled={!ready} onCancel={onCancel} title="Edit meeting" />
     </form>

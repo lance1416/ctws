@@ -121,8 +121,18 @@ export const createMeetingBody = z
   .strict()
 export type CreateMeetingBody = z.infer<typeof createMeetingBody>
 
-/** The whole series: what a change to it changes for every occurrence. */
-export const updateSeriesBody = patchOf(meetingFields)
+/**
+ * The whole series: what a change to it changes for every occurrence. With `at`, the meeting that
+ * was on the screen, `startsLocal` is that meeting's new time and every meeting moves as it does;
+ * without it, `startsLocal` is the series' own start.
+ */
+export const updateSeriesBody = z
+  .object({ ...meetingFields, at: localTime })
+  .partial()
+  .strict()
+  .refine((b) => Object.keys(b).some((k) => k !== 'at'), {
+    message: 'expected at least one field',
+  })
 export type UpdateSeriesBody = z.infer<typeof updateSeriesBody>
 
 /** One occurrence may differ from its series only in when it is and how long it lasts. */

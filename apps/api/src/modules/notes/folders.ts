@@ -9,6 +9,7 @@ import { depthOf, FOLDER_DEPTH, freeName, mayGoInto } from '@ctws/core'
 import { and, asc, eq, isNull, ne } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import { lockFor } from '../../platform/db/locks'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { DomainError, NotFound } from '../../platform/errors'
 import { type NoteFolder, noteFolders, notes } from './tables'
@@ -50,6 +51,9 @@ export async function folderOf(
   return row
 }
 
+/** What is checked of the tree holds until it is written: two moves at once could make a loop. */
+const FOLDER_LOCK = 7_301_008
+
 const inParent = (parentId: NoteFolderId | null) =>
   parentId === null ? isNull(noteFolders.parentId) : eq(noteFolders.parentId, parentId)
 
@@ -78,6 +82,7 @@ async function refuseTaken(
 
 export function createFolder(db: Db, ctx: Actor, body: NoteFolderBody): Promise<NoteFolder> {
   return db.transaction(async (tx) => {
+    await lockFor(tx, FOLDER_LOCK, ctx.workspaceId)
     const parentId = body.parentId ?? null
     if (parentId !== null) {
       await folderOf(tx, ctx.workspaceId, parentId)
@@ -111,6 +116,7 @@ export function updateFolder(
   patch: NoteFolderPatch,
 ): Promise<NoteFolder> {
   return db.transaction(async (tx) => {
+    await lockFor(tx, FOLDER_LOCK, ctx.workspaceId)
     const was = await folderOf(tx, ctx.workspaceId, id)
     const parentId = patch.parentId === undefined ? was.parentId : patch.parentId
     const name = patch.name ?? was.name
@@ -141,6 +147,7 @@ export function updateFolder(
  */
 export async function deleteFolder(db: Db, ctx: Actor, id: NoteFolderId): Promise<void> {
   await db.transaction(async (tx) => {
+    await lockFor(tx, FOLDER_LOCK, ctx.workspaceId)
     const gone = await folderOf(tx, ctx.workspaceId, id)
     const all = await listFolders(tx, ctx.workspaceId)
     const taken = new Set(

@@ -3,6 +3,7 @@ import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 import { isCheckViolation } from '../db/sql'
 import { DomainError, type ErrorKind } from '../errors'
+import { logFailure } from './log'
 import { plainProblem, sendProblem } from './problem'
 
 const STATUS: Record<ErrorKind, number> = {
@@ -24,8 +25,12 @@ export function problemOf(error: DomainError): Problem {
     : { ...shown.members, type: shown.type, title: shown.title, status }
 }
 
-export function handleError(error: FastifyError, _req: FastifyRequest, reply: FastifyReply): void {
-  if (error instanceof DomainError) return sendProblem(reply, problemOf(error))
+export function handleError(error: FastifyError, req: FastifyRequest, reply: FastifyReply): void {
+  if (error instanceof DomainError) {
+    const problem = problemOf(error)
+    if (problem.status >= 500) logFailure(req, problem.status, error)
+    return sendProblem(reply, problem)
+  }
   if (hasZodFastifySchemaValidationErrors(error)) {
     return sendProblem(reply, plainProblem(400, error.message))
   }
@@ -35,6 +40,7 @@ export function handleError(error: FastifyError, _req: FastifyRequest, reply: Fa
     return sendProblem(reply, plainProblem(422, 'That value is not allowed here'))
   }
   const status = error.statusCode ?? 500
+  if (status >= 500) logFailure(req, status, error)
   // A server error never shows its message; Fastify's own refusals (a body too large, a rate
   // limit) say theirs as the detail.
   sendProblem(reply, status >= 500 ? plainProblem(status) : plainProblem(status, error.message))

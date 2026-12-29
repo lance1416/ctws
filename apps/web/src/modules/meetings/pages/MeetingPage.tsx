@@ -31,6 +31,7 @@ import { EarlierInSeries, occurrenceTo } from '../components/EarlierInSeries'
 import { OccurrenceNotes } from '../components/OccurrenceNotes'
 import { ScopeChoice } from '../components/ScopeChoice'
 import { joinLink, meetingLink } from '../logic/meetingPlace'
+import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
 import { ReminderChip, RemindItem } from '../../../shell/reminders'
 
@@ -73,9 +74,12 @@ export function MeetingPage({
   })
   // The notes, the earlier ones and the linked tasks decide the column's shape: it waits for all
   // of them, one bar. Read here, so the blocks find them in when they are drawn.
+  const zone = useTimeZone()
   const notes = useQuery(seriesNotesQuery(m.meetingId))
-  const earlier = useQuery(earlierQuery(m.meetingId, m.startsLocal.slice(0, 10)))
-  const allIn = ready && !notes.isPending && !earlier.isPending
+  const earlier = useQuery(earlierQuery(m.meetingId, dayOf(m, zone)))
+  // Read once, well or not: a failed one read again is pending once more, and waiting on that
+  // would take its block away, whose return reads it again, without end.
+  const allIn = ready && notes.isFetched && earlier.isFetched
   return (
     <div className="flex flex-col gap-4">
       <MeetingHead meeting={m} />
@@ -104,14 +108,12 @@ function MeetingHead({ meeting: m }: { meeting: MeetingOccurrence }) {
   const today = useAccountToday()
   const navigate = useNavigate()
   const project = useEveryProject().data?.find((p) => p.id === m.projectId)
-  const earlier = useQuery({
-    ...earlierQuery(m.meetingId, m.startsLocal.slice(0, 10)),
-    enabled: m.rrule !== null,
-  })
+  const zone = useTimeZone()
+  const day = dayOf(m, zone)
+  const earlier = useQuery({ ...earlierQuery(m.meetingId, day), enabled: m.rrule !== null })
   const [asking, setAsking] = useState(false)
-  const day = m.startsLocal.slice(0, 10)
   const join = joinLink(m.joinUrl, m.location)
-  const firstDay = (earlier.data?.at(-1) ?? m).startsLocal.slice(0, 10)
+  const firstDay = dayOf(earlier.data?.at(-1) ?? m, zone)
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <span

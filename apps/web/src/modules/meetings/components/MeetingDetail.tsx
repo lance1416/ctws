@@ -55,6 +55,7 @@ export function MeetingDetail({
       {edit.asking && (
         <ScopeAsk
           what="This meeting repeats. Which occurrences does this change?"
+          one={edit.oneAllowed}
           onPick={edit.pick}
           onCancel={edit.back}
           // The form under it has a Cancel of its own, which this must not be confused with.

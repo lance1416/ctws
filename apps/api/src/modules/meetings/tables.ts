@@ -113,9 +113,5 @@ export const meetingExceptions = pgTable(
       'meeting_exceptions_duration_positive',
       sql`${t.durationMinutes} is null or ${t.durationMinutes} > 0`,
     ),
-    check(
-      'meeting_exceptions_cancelled_is_bare',
-      sql`not ${t.cancelled} or (${t.startsLocal} is null and ${t.durationMinutes} is null)`,
-    ),
   ],
 )

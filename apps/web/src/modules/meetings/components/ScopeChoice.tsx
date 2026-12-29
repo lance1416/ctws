@@ -5,8 +5,9 @@ import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { usePhone } from '../../../platform/ui/phone'
 import { LAYER } from '../../../platform/ui/layers'
-import { useAccountToday } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { EditScope } from '../api'
+import { dayOf } from '../logic/dayOf'
 
 /**
  * Asked when Edit is pressed on a repeating meeting, before anything is changed: this one, this
@@ -29,7 +30,7 @@ export function ScopeChoice({
   const [scope, setScope] = useState<EditScope>('one')
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => box.current?.querySelector<HTMLInputElement>('input:checked')?.focus(), [])
-  const day = m.startsLocal.slice(0, 10)
+  const day = dayOf(m, useTimeZone())
   const choices: { value: EditScope; label: string; note: string }[] = [
     {
       value: 'one',

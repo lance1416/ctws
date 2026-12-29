@@ -445,22 +445,19 @@ describe('editing from one occurrence on', () => {
     ])
   })
 
-  it('refuses to move the rest onto a day the rule does not fall on', async () => {
-    // Wednesdays from here on, with the rule still saying Tuesday. The rule has to move with the
-    // start, as it does above.
+  it('moves the weekday of the rule with a new day, where no rule is sent', async () => {
     const ctx = await setup()
     const series = await arrange(ctx)
     const res = await split(ctx, series.meetingId, '2026-11-03T09:00', {
       startsLocal: '2026-11-04T09:00',
     })
-    expect(res.statusCode, res.body).toBe(422)
-    expect(res.json().detail).toContain('2026-11-10T09:00')
-    // Nothing was split.
-    expect(days(await listed(ctx, '?from=2026-10-20&to=2026-11-10'))).toEqual([
+    expect(res.statusCode, res.body).toBe(201)
+    expect(res.json().rrule).toBe('FREQ=WEEKLY;BYDAY=WE')
+    expect(days(await listed(ctx, '?from=2026-10-20&to=2026-11-12'))).toEqual([
       '2026-10-20',
       '2026-10-27',
-      '2026-11-03',
-      '2026-11-10',
+      '2026-11-04',
+      '2026-11-11',
     ])
   })
 
@@ -524,9 +521,7 @@ describe('editing from one occurrence on', () => {
     ])
   })
 
-  it('drops the far overrides when the new series starts at another time', async () => {
-    // The new series' occurrences have new recurrence ids; an override keyed by an old one would
-    // show as an extra meeting beside the one the rule now makes.
+  it('takes a far override to the new series of another time, its own time kept', async () => {
     const ctx = await setup()
     const series = await arrange(ctx)
     await editOne(ctx, series.meetingId, '2026-11-10T09:00', {
@@ -541,7 +536,7 @@ describe('editing from one occurrence on', () => {
       '2026-10-20T09:00',
       '2026-10-27T09:00',
       '2026-11-03T10:00',
-      '2026-11-10T10:00',
+      '2026-11-10T17:00',
       '2026-11-17T10:00',
     ])
   })
@@ -601,9 +596,7 @@ describe('editing the whole series', () => {
     expect(new Set(got.map((o) => o.title))).toEqual(new Set(['改了名的周会']))
   })
 
-  it('drops the overrides when the series itself moves', async () => {
-    // An override is keyed by the OLD local time, so after a move it names nothing. Keeping it
-    // would leave a ghost in a schedule nobody can see it in.
+  it('keeps a moved week at its own time when the series moves', async () => {
     const ctx = await setup()
     const series = await arrange(ctx)
     await editOne(ctx, series.meetingId, '2026-10-27T09:00', {
@@ -612,8 +605,12 @@ describe('editing the whole series', () => {
     expect(
       (await editAll(ctx, series.meetingId, { startsLocal: '2026-10-20T11:00' })).statusCode,
     ).toBe(200)
-    const got = await listed(ctx, '?from=2026-10-20&to=2026-11-10')
-    expect(new Set(got.map((o) => o.startsLocal.slice(11)))).toEqual(new Set(['11:00']))
+    const got = await listed(ctx, '?from=2026-10-20&to=2026-11-04')
+    expect(got.map((o) => [o.recurrenceId, o.startsLocal])).toEqual([
+      ['2026-10-20T11:00', '2026-10-20T11:00'],
+      ['2026-10-27T11:00', '2026-10-27T14:00'],
+      ['2026-11-03T11:00', '2026-11-03T11:00'],
+    ])
   })
 
   it('refuses to move the start onto a day the rule does not fall on', async () => {

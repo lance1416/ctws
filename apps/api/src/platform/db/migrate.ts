@@ -61,6 +61,12 @@ function stopped(error: unknown): string {
 
 export async function runMigrations(connectionString: string): Promise<void> {
   const db = createDb(connectionString)
+  // What a migration that repairs data says of it: a count, and nothing a person typed.
+  db.$client.on('connect', (client) => {
+    client.on('notice', ({ message }) => {
+      if (message?.startsWith('repair:')) console.log(message)
+    })
+  })
   try {
     await migrate(db, { migrationsFolder: resolveMigrationsFolder() })
   } finally {

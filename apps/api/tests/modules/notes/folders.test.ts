@@ -1,7 +1,8 @@
 import type { NoteFolderResponse, NoteResponse } from '@ctws/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
+import { lockFor } from '../../../src/platform/db/locks'
 import { createPerson } from '../../helpers/builders'
-import { appWithUser, type Harness } from '../../helpers/harness'
+import { appWithUser, expectBlockedWhile, type Harness } from '../../helpers/harness'
 
 /**
  * Folders and pins: a note on its own may sit in one folder and be pinned; a note hung on a thing
@@ -48,6 +49,29 @@ async function folder(
 }
 
 describe('folders', () => {
+  it('are moved one at a time, so that two moves cannot make a loop', async () => {
+    const ctx = await setup()
+    const alpha = await folder(ctx, 'Alpha')
+    const beta = await folder(ctx, 'Beta')
+    const { workspaceId } = (await call(ctx, 'GET', '/auth/me')).json() as { workspaceId: string }
+
+    const res = await expectBlockedWhile(
+      ctx,
+      (tx) => lockFor(tx, 7_301_008, workspaceId),
+      async () => call(ctx, 'PATCH', `/notes/folders/${alpha.id}`, { parentId: beta.id }),
+    )
+    expect(res.statusCode, res.body).toBe(200)
+
+    // The two at once: one is refused.
+    const gamma = await folder(ctx, 'Gamma')
+    const delta = await folder(ctx, 'Delta')
+    const both = await Promise.all([
+      call(ctx, 'PATCH', `/notes/folders/${gamma.id}`, { parentId: delta.id }),
+      call(ctx, 'PATCH', `/notes/folders/${delta.id}`, { parentId: gamma.id }),
+    ])
+    expect(both.map((r) => r.statusCode).sort()).toEqual([200, 409])
+  })
+
   it('are listed by name, and a name is a folder’s own', async () => {
     const ctx = await setup()
     await folder(ctx, 'Reading notes')

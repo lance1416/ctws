@@ -6,17 +6,19 @@ import { savingWords } from '../../../platform/notes/noteDrafts'
 import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { shortDay, weekdayOf } from '../../../platform/time/dates'
-import { Block } from '../../../platform/ui/Block'
+import { Block, BlockFailed } from '../../../platform/ui/Block'
+import { Waiting } from '../../../platform/ui/Waiting'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { BUTTON, ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { standIn } from '../../../platform/ui/formStyles'
 import { CollapseIcon, ExpandIcon, MoreIcon, OpenFullIcon } from '../../../platform/ui/icons'
-import { useAccountToday } from '../../../shell/auth'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { MarkdownField } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts, useUnsavedNote } from '../../../shell/notes'
 import { seriesNotesQuery, writeOccurrenceNote } from '../api'
+import { dayOf } from '../logic/dayOf'
 import { headingsOf } from '../logic/headings'
 
 /** Where this occurrence's notes are found before they are made: one note, however often opened. */
@@ -40,7 +42,7 @@ export function OccurrenceNotes({
   const notes = useQuery(seriesNotesQuery(m.meetingId))
   const note = notes.data?.find((n) => n.anchor?.occurrenceId === m.recurrenceId) ?? null
   const [writing, setWriting] = useState(asked)
-  const day = m.startsLocal.slice(0, 10)
+  const day = dayOf(m, useTimeZone())
   // What was written and is still being saved reads as written, not as it was before.
   const unsaved = useUnsavedNote(note?.id ?? null, draftKey(m))
   const text = unsaved?.state.text.body ?? note?.body ?? ''
@@ -51,6 +53,15 @@ export function OccurrenceNotes({
     [...(body.current?.querySelectorAll('h1, h2, h3') ?? [])]
       .find((el) => el.textContent.replace(/\s+/g, ' ').trim() === h)
       ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  // Without the notes it is not known whether there is one, and a second must not be written.
+  if (!notes.data)
+    return notes.isError ? (
+      <Block kind="note" title="Notes">
+        <BlockFailed what="notes" onRetry={() => void notes.refetch()} />
+      </Block>
+    ) : (
+      <Waiting />
+    )
   return (
     // Its own width decides how its head's contents show, not the window's.
     <div className="@container min-w-0">

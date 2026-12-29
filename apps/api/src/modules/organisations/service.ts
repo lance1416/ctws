@@ -15,7 +15,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { bury } from '../../shell/tombstones'
+import { bury, fold } from '../../shell/tombstones'
 import { MergeIntoItself } from './errors'
 import {
   assertOrganisationsVisible,
@@ -108,8 +108,8 @@ export async function deleteOrganisation(db: Db, ctx: Actor, id: OrganisationId)
 }
 
 /**
- * Folds one organisation into another: its roles, relations, resources and the exchanges it was
- * party to move across, and it is deleted. A role that would then repeat one at the target is
+ * Folds one organisation into another: its roles, the exchanges it was party to and all that was
+ * kept on it move across, and it is deleted. A role that would then repeat one at the target is
  * kept too: two roles at the same company are two roles.
  */
 export async function mergeOrganisation(
@@ -127,15 +127,7 @@ export async function mergeOrganisation(
       .update(personRoles)
       .set({ organisationId: kept.id })
       .where(eq(personRoles.organisationId, gone.id))
-    await tx.execute(sql`
-      update relations set from_id = ${kept.id}
-      where from_type = 'organisation' and from_id = ${gone.id}`)
-    await tx.execute(sql`
-      update relations set to_id = ${kept.id}
-      where to_type = 'organisation' and to_id = ${gone.id}`)
-    await tx.execute(sql`
-      update resources set owner_id = ${kept.id}
-      where owner_type = 'organisation' and owner_id = ${gone.id}`)
+    await fold(tx, ctx, 'organisation', gone.id, kept.id)
     // The exchanges it was party to are the kept one's now; one that already named both keeps
     // the one row, with the stronger of the two roles so that no email loses its From.
     const strength = (role: SQL) =>

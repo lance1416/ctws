@@ -5,7 +5,7 @@ import {
   type RelationResponse,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { mentionsIn } from '@ctws/core'
+import { mentionAddress, mentionsIn } from '@ctws/core'
 import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
@@ -238,6 +238,82 @@ export async function moveLaterLinks(
           select 1 from relations x where x.origin = 'manual'
             and ((x.from_id = ${to.id} and x.to_id = r.${otherId})
               or (x.to_id = ${to.id} and x.from_id = r.${otherId})))`)
+  }
+}
+
+/**
+ * Moves what relates `gone` onto `kept`, the thing it is folded into, mentions reading as the
+ * rewritten text will. A relation that would then join a thing to itself, or repeat one already
+ * there, goes; its line of why goes to the one that stays, if that has none.
+ */
+export async function foldRelations(
+  tx: Tx,
+  ctx: Actor,
+  gone: Endpoint,
+  kept: Endpoint,
+): Promise<void> {
+  const [was, now] = [gone, kept].map((e) => mentionAddress(e.type, e.id)) as [string, string]
+  const at = (type: ObjectType, id: string, e: Endpoint) => type === e.type && id === e.id
+  const rows = await tx
+    .select()
+    .from(relations)
+    .where(
+      within(
+        scoped(relations, ctx.workspaceId),
+        or(
+          ...[gone, kept].flatMap((e) => [
+            and(eq(relations.fromType, e.type), eq(relations.fromId, e.id)),
+            and(eq(relations.toType, e.type), eq(relations.toId, e.id)),
+          ]),
+          sql`strpos(${relations.excerpt}, ${was}) > 0`,
+        ),
+      ),
+    )
+  const folded = rows.map((row) => {
+    const next = {
+      ...row,
+      fromId: at(row.fromType, row.fromId, gone) ? kept.id : row.fromId,
+      toId: at(row.toType, row.toId, gone) ? kept.id : row.toId,
+      excerpt: row.excerpt?.replaceAll(was, now) ?? null,
+    }
+    const moved =
+      next.fromId !== row.fromId || next.toId !== row.toId || next.excerpt !== row.excerpt
+    return { next, moved }
+  })
+  // One made by hand has no direction; a mention's is from the text that makes it.
+  const keyOf = ({ fromType, fromId, toType, toId, origin, excerpt }: Relation) => {
+    const ends = [`${fromType}:${fromId}`, `${toType}:${toId}`]
+    if (origin === 'manual') ends.sort()
+    return JSON.stringify([origin, ...ends, excerpt])
+  }
+  const stays = new Map<string, Relation>()
+  const drop: Relation[] = []
+  const change: Relation[] = []
+  // Those that are already as they will be come first: what moves gives way to them.
+  for (const { next, moved } of folded.sort((a, b) => Number(a.moved) - Number(b.moved))) {
+    const self = next.fromType === next.toType && next.fromId === next.toId
+    const there = stays.get(keyOf(next))
+    if (self || there) {
+      drop.push(next)
+      if (there && next.note !== null && there.note === null) {
+        there.note = next.note
+        if (!change.includes(there)) change.push(there)
+      }
+      continue
+    }
+    stays.set(keyOf(next), next)
+    if (moved) change.push(next)
+  }
+  if (drop.length > 0) {
+    await tx.delete(relations).where(
+      inArray(
+        relations.id,
+        drop.map((r) => r.id),
+      ),
+    )
+  }
+  for (const { id, fromId, toId, excerpt, note } of change) {
+    await tx.update(relations).set({ fromId, toId, excerpt, note }).where(eq(relations.id, id))
   }
 }
 

@@ -177,6 +177,42 @@ export const cancelledQuery = (meetingId: MeetingId | null, recurrenceId: string
           },
   })
 
+/**
+ * The meeting of a series that a change left at `startsLocal`: its name may be another now. Where
+ * none is there, the one named `fallback`.
+ */
+export async function readMoved(
+  id: MeetingId,
+  startsLocal: string,
+  fallback: string,
+): Promise<MeetingOccurrence | null> {
+  const day = startsLocal.slice(0, 10)
+  // The window is of the reader's days, the meeting's clock may be in another zone.
+  const { occurrences } = await call(api.meetings.occurrences, {
+    params: { id },
+    query: { from: addDays(day, -2), to: addDays(day, 2) },
+  })
+  return occurrences.find((o) => o.startsLocal === startsLocal) ?? readOccurrence(id, fallback)
+}
+
+/** Whether a series is still there, whatever became of one of its dates. */
+export const existsQuery = (meetingId: MeetingId | null) =>
+  queryOptions({
+    queryKey: [...meetingKeys.all, 'exists', meetingId] as const,
+    queryFn:
+      meetingId === null
+        ? skipToken
+        : async ({ signal }) => {
+            try {
+              await call(api.meetings.series, { params: { id: meetingId } }, { signal })
+              return true
+            } catch (e) {
+              if (e instanceof ApiError && e.status === 404) return false
+              throw e
+            }
+          },
+  })
+
 /** One occurrence, or null when it is cancelled or gone. */
 export async function readOccurrence(
   id: MeetingId,

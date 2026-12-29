@@ -1,13 +1,16 @@
-import type { MeetingOccurrence } from '@ctws/contracts'
+import type { MeetingOccurrence, NoteResponse } from '@ctws/contracts'
 import { linkWords } from '@ctws/core'
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { monthDay } from '../../../platform/time/dates'
+import { monthDay, ymd } from '../../../platform/time/dates'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { boxed } from '../../../platform/ui/formStyles'
 import { ForwardIcon, KIND_ICON, RepeatIcon } from '../../../platform/ui/icons'
-import { earlierQuery, seriesNotesQuery } from '../api'
+import { useTimeZone } from '../../../shell/auth'
+import { useRegistry } from '../../../shell/registry'
+import { earlierQuery, occurrenceQuery, seriesNotesQuery } from '../api'
+import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
 
 /** The block shows this many before "All N earlier meetings". */
@@ -18,29 +21,68 @@ export const occurrenceTo = (m: Pick<MeetingOccurrence, 'meetingId' | 'recurrenc
   `/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId })}`
 
 /**
+ * The series' notes that no meeting shows: the date they were written on is no longer one of the
+ * series, or is cancelled. Nothing else leads to them from here.
+ */
+function useOtherNotes(
+  m: MeetingOccurrence,
+  listed: readonly MeetingOccurrence[],
+  notes: readonly NoteResponse[],
+): NoteResponse[] {
+  const shown = new Set([m, ...listed].map((o) => o.recurrenceId))
+  // One note to a date shows on its meeting.
+  const taken = new Set<string>()
+  const rest = notes.filter((n) => {
+    const at = n.anchor?.occurrenceId
+    if (!at || !shown.has(at) || taken.has(at)) return true
+    taken.add(at)
+    return false
+  })
+  // A date not listed here, a later one or one that is gone: each is asked about.
+  const asked = [
+    ...new Set(rest.flatMap((n) => n.anchor?.occurrenceId ?? []).filter((at) => !shown.has(at))),
+  ]
+  const found = useQueries({ queries: asked.map((at) => occurrenceQuery(m.meetingId, at)) })
+  const gone = new Set(asked.filter((_, i) => found[i]!.data === null))
+  return rest.filter((n) => {
+    const at = n.anchor?.occurrenceId
+    return !at || shown.has(at) || gone.has(at)
+  })
+}
+
+/**
  * The occurrences before this one, latest first, each with two lines of its notes. Only the latest
- * few show; the rest are the sidebar's. Its search looks through every note of the series.
+ * few show; the rest are the sidebar's. Then the notes no meeting shows, all of them. Its search
+ * looks through every note of the series.
  */
 export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) {
-  const earlier = useQuery(earlierQuery(m.meetingId, m.startsLocal.slice(0, 10)))
+  const zone = useTimeZone()
+  const registry = useRegistry()
+  const earlier = useQuery(earlierQuery(m.meetingId, dayOf(m, zone)))
   const notes = useQuery(seriesNotesQuery(m.meetingId))
   const [asked, setAsked] = useState('')
   const rows = earlier.data ?? []
-  if (!m.rrule || (earlier.isSuccess && rows.length === 0)) return null
+  // Until the earlier meetings are read, their notes would pass for ones with no meeting.
+  const others = useOtherNotes(m, rows, earlier.isSuccess ? (notes.data ?? []) : [])
+  if (others.length === 0 && (!m.rrule || (earlier.isSuccess && rows.length === 0))) return null
   const noteOf = (o: MeetingOccurrence) =>
     notes.data?.find((n) => n.anchor?.occurrenceId === o.recurrenceId) ?? null
   const words = asked.trim().toLocaleLowerCase()
-  const found = words
-    ? rows.filter((o) => (noteOf(o)?.body ?? '').toLocaleLowerCase().includes(words))
-    : rows.slice(0, SHOWN)
+  const says = (note: NoteResponse | null) => (note?.body ?? '').toLocaleLowerCase().includes(words)
+  const found = words ? rows.filter((o) => says(noteOf(o))) : rows.slice(0, SHOWN)
+  const foundOthers = words ? others.filter(says) : others
   const first = rows.at(-1)
+  const dayOfNote = (n: NoteResponse) =>
+    n.heldAt
+      ? ymd(new Date(n.heldAt), zone)
+      : (n.anchor?.occurrenceId?.slice(0, 10) ?? ymd(new Date(n.createdAt), zone))
   return (
     <Block
       badge={{ icon: RepeatIcon, tint: 'bg-hover text-muted' }}
-      title="Earlier in this series"
-      count={rows.length}
+      title={m.rrule ? 'Earlier in this series' : 'Other notes'}
+      count={rows.length + others.length}
       actions={
-        rows.length > SHOWN && (
+        rows.length + others.length > SHOWN && (
           <input
             type="search"
             aria-label="Search these notes"
@@ -60,43 +102,24 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
           {found.map((o) => {
             const note = noteOf(o)
             return (
-              <li key={o.recurrenceId} className="relative">
-                {/* The thread from one to the next; the last has none. */}
-                <span
-                  aria-hidden="true"
-                  className="thread absolute top-9 -bottom-2 left-[calc(1rem+52px+0.625rem+11.5px)] w-px bg-line"
-                />
-                <Link
-                  to={occurrenceTo(o)}
-                  data-earlier={o.recurrenceId}
-                  className="relative grid grid-cols-[52px_24px_minmax(0,1fr)] items-start gap-x-2.5 px-4 py-2 text-ui hover:bg-hover max-lg:min-h-11 max-lg:items-center"
-                >
-                  <time className="pt-0.5 font-mono text-meta text-muted tabular-nums">
-                    {monthDay(o.startsLocal.slice(0, 10))}
-                  </time>
-                  <span
-                    aria-hidden="true"
-                    className={`inline-grid size-6 place-items-center rounded-control ${
-                      note ? 'bg-note-bg text-note' : 'bg-hover text-muted'
-                    }`}
-                  >
-                    <KIND_ICON.note size={14} />
-                  </span>
-                  <span className="line-clamp-2 min-w-0 text-ink">
-                    {note
-                      ? linkWords(
-                          // What was said, not its headings: a heading's line goes.
-                          note.body.replace(/^#+\s.*$/gm, '').replace(/^\s*[-*>]\s+/gm, ''),
-                        )
-                      : o === first
-                        ? 'First meeting, no notes'
-                        : 'No notes'}
-                  </span>
-                </Link>
-              </li>
+              <Row
+                key={o.recurrenceId}
+                to={occurrenceTo(o)}
+                earlier={o.recurrenceId}
+                day={dayOf(o, zone)}
+                noted={note !== null}
+              >
+                {note ? said(note) : o === first ? 'First meeting, no notes' : 'No notes'}
+              </Row>
             )
           })}
-          {words && found.length === 0 && (
+          {foundOthers.map((n) => (
+            <Row key={n.id} to={registry.relationFor('note').to(n.id)} day={dayOfNote(n)} noted>
+              <span className="block text-meta text-muted">No meeting on this date</span>
+              {said(n)}
+            </Row>
+          ))}
+          {words && found.length + foundOthers.length === 0 && (
             <li className="px-4 py-2 text-ui text-muted">No notes in this series say that.</li>
           )}
         </ol>
@@ -112,5 +135,51 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
         </Link>
       )}
     </Block>
+  )
+}
+
+/** What was said, not its headings: a heading's line goes, and a list's marks. */
+const said = (note: NoteResponse) =>
+  linkWords(note.body.replace(/^#+\s.*$/gm, '').replace(/^\s*[-*>]\s+/gm, ''))
+
+/** One line of the list: its day, whether it has notes, and two lines of them. */
+function Row({
+  to,
+  earlier,
+  day,
+  noted,
+  children,
+}: {
+  to: string
+  /** The meeting it is, where it is one. */
+  earlier?: string
+  day: string
+  noted: boolean
+  children: ReactNode
+}) {
+  return (
+    <li className="relative">
+      {/* The thread from one to the next; the last has none. */}
+      <span
+        aria-hidden="true"
+        className="thread absolute top-9 -bottom-2 left-[calc(1rem+52px+0.625rem+11.5px)] w-px bg-line"
+      />
+      <Link
+        to={to}
+        data-earlier={earlier}
+        className="relative grid grid-cols-[52px_24px_minmax(0,1fr)] items-start gap-x-2.5 px-4 py-2 text-ui hover:bg-hover max-lg:min-h-11 max-lg:items-center"
+      >
+        <time className="pt-0.5 font-mono text-meta text-muted tabular-nums">{monthDay(day)}</time>
+        <span
+          aria-hidden="true"
+          className={`inline-grid size-6 place-items-center rounded-control ${
+            noted ? 'bg-note-bg text-note' : 'bg-hover text-muted'
+          }`}
+        >
+          <KIND_ICON.note size={14} />
+        </span>
+        <span className="line-clamp-2 min-w-0 text-ink">{children}</span>
+      </Link>
+    </li>
   )
 }
