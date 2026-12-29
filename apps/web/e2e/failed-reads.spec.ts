@@ -140,3 +140,110 @@ for (const [kind, make] of Object.entries(THINGS))
       await expect(inspector).toContainText(`This ${kind} is not here any more.`, { timeout: 1000 })
     }).toPass()
   })
+
+const PHONE = { width: 390, height: 844 }
+/** Each part of a page, what it asks for, and what it says when that cannot be read. */
+const PARTS: Record<
+  string,
+  { at: string; read: RegExp; phone?: boolean; in?: string; says: string; not?: string }
+> = {
+  'birthdays on People': {
+    at: '/people',
+    read: /\/people\?view=birthdays/,
+    in: 'Birthdays in the next 30 days',
+    says: 'Couldn’t load the birthdays.',
+    not: 'None',
+  },
+  'who you were in touch with': {
+    at: '/people',
+    read: /\/people\?view=touch/,
+    in: 'Recently in touch',
+    says: 'Couldn’t load the people.',
+    not: 'None',
+  },
+  'who you were not in touch with': {
+    at: '/people',
+    read: /\/people\?view=touch/,
+    in: 'Not in touch for a while',
+    says: 'Couldn’t load the people.',
+    not: 'None',
+  },
+  circles: {
+    at: '/people',
+    read: /\/circles/,
+    in: 'Circles',
+    says: 'Couldn’t load the circles.',
+    not: 'None yet',
+  },
+  'reminders on a phone': {
+    at: '/today',
+    read: /\/reminders\?view=due/,
+    phone: true,
+    says: 'Couldn’t load the reminders.',
+  },
+  'the calendar on a phone': {
+    at: '/calendar',
+    read: /\/(tasks|people|meetings|communication|reading|reminders)\?.*view=calendar/,
+    phone: true,
+    says: 'Some entries failed to load',
+    not: 'Nothing on this day.',
+  },
+  'the review': { at: '/review', read: /view=review&/, says: 'Couldn’t load the review.' },
+  'the weeks of the review': {
+    at: '/review',
+    read: /view=review-weeks/,
+    says: 'Couldn’t load the weeks.',
+  },
+}
+
+for (const [name, part] of Object.entries(PARTS))
+  test(`${name}: a failed read is said, with a way to try again`, async ({ page }) => {
+    if (part.phone) await page.setViewportSize(PHONE)
+    await registerFreshUser(page)
+    await apiPost(page, '/people', { givenName: 'Ana' })
+    let failed = 0
+    await page.route(part.read, (r) => {
+      failed++
+      return r.fulfill({ status: 500, body: '' })
+    })
+    await page.goto(part.at)
+    const where = part.in ? page.getByRole('region', { name: part.in, exact: true }) : page
+    const said = where.getByRole('alert').filter({ hasText: part.says })
+    await expect(said).toBeVisible({ timeout: 15_000 })
+    expect(failed).toBeGreaterThan(0)
+    if (part.not) await expect(where.getByText(part.not, { exact: true })).toHaveCount(0)
+    await page.unroute(part.read)
+    await where.getByRole('button', { name: 'Try again' }).first().click()
+    await expect(said).toHaveCount(0)
+    if (part.not) await expect(where.getByText(part.not, { exact: true })).toBeVisible()
+  })
+
+test('a project’s page says that the project could not be read', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Harbour')
+  const read = /\/api\/v1\/projects(\?|$)/
+  await page.route(read, (r) => r.fulfill({ status: 500, body: '' }))
+  await page.goto(`/projects/${pid}`)
+  const main = page.getByRole('main')
+  await expect(main.getByText('Couldn’t load the project.')).toBeVisible({ timeout: 15_000 })
+  await page.unroute(read)
+  await main.getByRole('button', { name: 'Try again' }).first().click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbour' })).toBeVisible()
+})
+
+test('a week’s lines that could not be read are not offered to be written over', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await makeProject(page, 'Harbour')
+  const read = /\/projects\/lines/
+  await page.route(read, (r) => r.fulfill({ status: 500, body: '' }))
+  await page.goto('/review')
+  await expect(page.getByText('Couldn’t load the lines on your projects.')).toBeVisible({
+    timeout: 15_000,
+  })
+  await expect(page.getByRole('button', { name: 'Add a line on Harbour' })).toHaveCount(0)
+  await page.unroute(read)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByRole('button', { name: 'Add a line on Harbour' })).toHaveCount(1)
+})

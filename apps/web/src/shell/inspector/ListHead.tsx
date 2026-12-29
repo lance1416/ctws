@@ -16,7 +16,8 @@ export function ListHead({
 }: {
   badge: { icon: ComponentType<{ size?: number; className?: string }>; tint: string }
   title: string
-  count: number
+  /** Left out while it is not known. */
+  count?: number | undefined
   action?: ReactNode
 }) {
   useNarrowName(title)
@@ -36,7 +37,7 @@ export function ListHead({
       >
         {title}
       </h2>
-      <span className="text-meta text-muted tabular-nums">{count}</span>
+      {count !== undefined && <span className="text-meta text-muted tabular-nums">{count}</span>}
       <span aria-hidden="true" className="flex-1" />
       {action}
       <button

@@ -37,6 +37,7 @@ export function ProjectHead({
   const projects = useEveryProject()
   const project = projects.data?.find((p) => p.id === id)
   if (!project) {
+    if (projects.unread) return <BlockFailed what="project" onRetry={projects.retry} />
     return projects.isSuccess ? (
       <p className="text-ui text-muted">This project is not here any more.</p>
     ) : (
@@ -123,8 +124,8 @@ export function MoreMenu({
   more?: readonly { label: string; onSelect: () => void }[]
 }) {
   const navigate = useNavigate()
-  const toggle = useMutation({
   const [params] = useSearchParams()
+  const toggle = useMutation({
     mutationFn: () => updateProject(id, { archived: !archived }),
     meta: { changes: ['project'], awaits: [projectKeys.all], ownsError: true },
   })

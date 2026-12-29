@@ -1,6 +1,8 @@
 import type { ReadyTaskResponse, TodayTaskResponse } from '@ctws/contracts'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useEffect, type ComponentType, type ReactNode } from 'react'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { FlagIcon, InProgressIcon, PLACE_ICON, ToDoIcon } from '../../../platform/ui/icons'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import type { InspectorList } from '../../../shell/contract'
@@ -40,7 +42,7 @@ function TaskList({
   title,
   badge,
   tasks,
-  settled,
+  read,
   headAction,
   marker,
   action,
@@ -48,7 +50,8 @@ function TaskList({
   title: string
   badge: { icon: ComponentType<{ size?: number; className?: string }>; tint: string }
   tasks: readonly Listed[]
-  settled: boolean
+  /** The lists it is made of: it says so when they could not be read. */
+  read: readonly Pick<UseQueryResult, 'data' | 'error' | 'refetch'>[]
   headAction?: ReactNode
   marker: (t: Listed) => ReactNode
   /** A row's action; `done`, when it is pressed on the row's own page, goes back to the list. */
@@ -57,14 +60,23 @@ function TaskList({
   const close = useCloseInspector()
   const go = useInspectorGo()
   const projects = useEveryProject()
-  const empty = settled && tasks.length === 0
+  const failed = read.filter(isUnread)
+  const empty = read.every((r) => r.data !== undefined) && tasks.length === 0
   useEffect(() => {
     if (empty) close()
   }, [empty, close])
   const among = tasks.map((t) => ({ type: 'task' as const, id: t.id }))
   return (
     <>
-      <ListHead badge={badge} title={title} count={tasks.length} action={headAction} />
+      <ListHead
+        badge={badge}
+        title={title}
+        count={failed.length > 0 ? undefined : tasks.length}
+        action={headAction}
+      />
+      {failed.length > 0 && (
+        <BlockFailed what="tasks" onRetry={() => failed.forEach((r) => void r.refetch())} />
+      )}
       <ul className="flex flex-col p-1.5">
         {tasks.map((t) => {
           const project = projects.data?.find((p) => p.id === t.projectId)
@@ -117,7 +129,7 @@ function InProgressList() {
       title="In progress"
       badge={{ icon: InProgressIcon, tint: 'bg-go-bg text-go' }}
       tasks={todaySegments(today.data ?? []).inProgress}
-      settled={today.isSuccess}
+      read={[today]}
       marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} />}
       action={(t, done) => (t.children ? <span /> : <DoneAct task={t} done={done} />)}
     />
@@ -135,7 +147,7 @@ function OverdueList() {
       title="Overdue"
       badge={{ icon: FlagIcon, tint: 'bg-stop-bg text-stop' }}
       tasks={overdue}
-      settled={today.isSuccess}
+      read={[today]}
       headAction={
         <MoveAllMenu
           overdue={overdue}
@@ -159,7 +171,7 @@ function ReadyList() {
       title="Ready to start"
       badge={{ icon: ToDoIcon, tint: 'bg-task-bg text-task' }}
       tasks={offeredReady(ready.data ?? [], listed)}
-      settled={ready.isSuccess}
+      read={[ready]}
       marker={() => <span />}
       action={(t, done) => <StartAct task={t} done={done} />}
     />
