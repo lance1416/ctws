@@ -181,6 +181,7 @@ function DeskCalendar() {
           <span
             key={name}
             data-lunar-month-name
+            lang="zh-Hans"
             className="inline-flex h-5.5 items-center rounded-small bg-hover px-2 text-meta text-muted"
           >
             {name}
@@ -370,6 +371,7 @@ function Square({
         {lunar && (
           <span
             data-lunar-day
+            lang="zh-Hans"
             className={`text-meta ${
               !inMonth
                 ? 'text-muted'

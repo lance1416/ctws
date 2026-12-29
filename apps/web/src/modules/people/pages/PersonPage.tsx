@@ -434,7 +434,9 @@ function Birthday({ birthday: b }: { birthday: NonNullable<PersonResponse['birth
             <span className="sr-only">, {fullDay(day)}</span>
           </span>
           {b.calendar === 'lunar' && b.lunarDate && (
-            <span className="text-muted">Lunar {b.lunarDate.replace(/^农历/, '')}</span>
+            <span className="text-muted">
+              Lunar <span lang="zh-Hans">{b.lunarDate.replace(/^农历/, '')}</span>
+            </span>
           )}
           <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted">
             <span>{b.next.turns === null ? 'Year not known' : `Turns ${b.next.turns}`}</span>

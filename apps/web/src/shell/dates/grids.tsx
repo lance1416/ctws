@@ -32,6 +32,7 @@ function Cell({
   today,
   out = false,
   gone = false,
+  chinese = null,
   accent,
   id,
   label,
@@ -44,6 +45,8 @@ function Cell({
   out?: boolean
   /** Outside the days that can be picked: faded, and not pickable. */
   gone?: boolean
+  /** Which of its words is a lunar name; the whole of its own name is one where the big is. */
+  chinese?: 'big' | 'small' | null
   accent: string
   /** Which one it is, for the grid to find it again. */
   id: string
@@ -55,6 +58,7 @@ function Cell({
     <button
       type="button"
       onClick={onPick}
+      lang={chinese === 'big' ? 'zh-Hans' : undefined}
       disabled={gone}
       aria-label={label.startsWith(big) ? label : `${small ? `${big} ${small}` : big}, ${label}`}
       aria-pressed={selected}
@@ -68,7 +72,10 @@ function Cell({
       } ${gone ? 'opacity-40' : ''} disabled:hover:bg-transparent`}
     >
       <span className="text-prose">{big}</span>
-      <span className={`text-meta tabular-nums ${selected ? 'text-on-project' : 'text-muted'}`}>
+      <span
+        lang={chinese === 'small' ? 'zh-Hans' : undefined}
+        className={`text-meta tabular-nums ${selected ? 'text-on-project' : 'text-muted'}`}
+      >
         {small ?? ' '}
       </span>
     </button>
@@ -253,6 +260,7 @@ export function DayGrid({
             key={day}
             big={String(Number(day.slice(8)))}
             // As the calendar names them: a month's first day by the month, a festival by its name.
+            chinese="small"
             small={lunarSquareName(lunar.data?.days[day], lunar.data?.festivals[day])?.text}
             selected={day === value}
             today={day === today}
@@ -447,6 +455,7 @@ export function LunarGrid({
           return (
             <Cell
               key={d.solar}
+              chinese="big"
               big={d.name}
               small={small}
               selected={

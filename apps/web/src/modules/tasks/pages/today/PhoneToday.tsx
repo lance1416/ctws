@@ -99,7 +99,7 @@ export function PhoneToday() {
         <p className="flex items-center gap-2 text-prose text-muted">
           {longDay(day)}
           {lunar && (
-            <span data-lunar-day className="text-ui">
+            <span data-lunar-day lang="zh-Hans" className="text-ui">
               {lunar}
             </span>
           )}
