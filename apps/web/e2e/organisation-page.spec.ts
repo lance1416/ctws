@@ -162,6 +162,22 @@ for (const width of [1440, 1100, 390]) {
       }
     })
 
+    test('a note is written on it from its page', async ({ page }) => {
+      const id = await monzo(page)
+      const connections = main(page).getByRole('region', { name: 'Connections' })
+      await connections.getByRole('link', { name: 'New note' }).click()
+      await expect(main(page).getByRole('link', { name: 'Monzo' }).last()).toBeVisible()
+      await page.getByRole('textbox', { name: 'Title' }).fill('What they asked')
+      await expect(page).toHaveURL(/\/notes\/[0-9a-f-]{36}$/)
+      await page.goBack()
+      await expect(page).toHaveURL(`/organisations/${id}`)
+      await expect(
+        connections.getByRole('group', { name: 'Notes' }).getByRole('link', {
+          name: 'What they asked',
+        }),
+      ).toBeVisible()
+    })
+
     test('its menu ends with Delete, which asks and says what goes', async ({ page }) => {
       await monzo(page)
       await main(page).getByRole('button', { name: 'More', exact: true }).click()

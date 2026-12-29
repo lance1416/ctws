@@ -1,6 +1,13 @@
-import { idFrom, type NoteFolderId, type NoteId, noteId, type NoteResponse } from '@ctws/contracts'
+import {
+  idFrom,
+  type NoteFolderId,
+  type NoteId,
+  noteId,
+  type NoteResponse,
+  type ObjectType,
+} from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Link,
   Navigate,
@@ -25,6 +32,7 @@ import { useRegistry } from '../../../shell/registry'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { deleteNote, noteKeys, notesQuery } from '../api'
 import { NoteEditor } from '../components/NoteEditor'
+import { hungIn } from '../logic/hung'
 import { NOTES_ID } from '../logic/id'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 
@@ -39,7 +47,8 @@ export function Note() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const notes = useQuery(notesQuery())
-  const { wrapUp } = useRegistry()
+  const registry = useRegistry()
+  const { wrapUp } = registry
   const fresh = id === 'new'
   // The editor of a new note, and the note it made: the same editor stays as the address turns
   // into the note's own. Coming to `new` again is another editor, even from `new`, while the
@@ -62,14 +71,16 @@ export function Note() {
   const note = found ?? (unsaved && lastFound.current?.id === id ? lastFound.current : undefined)
   const [search] = useSearchParams()
   const from = fresh ? notes.data?.find((n) => n.id === search.get('from')) : undefined
+  const on = useMemo(() => (fresh ? hungIn(search.get('on')) : null), [fresh, search])
   const folderId = (search.get('folder') ?? from?.folderId ?? null) as NoteFolderId | null
   // Said as the folder it is made in, so the sidebar can show it there.
   useEffect(() => {
     if (from?.folderId && !search.get('folder'))
       navigate(`/${NOTES_ID}/new?folder=${from.folderId}`, { replace: true, state: OWN_TURN })
   }, [from, search, navigate])
-  // The name typed for it in search, carried in the history entry.
-  const named = fresh ? (location.state as { name?: unknown } | null)?.name : undefined
+  // The name typed for it in search, and that of the thing it is on, carried in the history entry.
+  const carried = fresh ? (location.state as { name?: unknown; on?: unknown } | null) : null
+  const named = carried?.name
   const gone = !fresh && notes.isSuccess && !note
   useForgetWhenGone('note', fresh ? null : id, gone)
   useSubjectOf(note ? { type: 'note', id: note.id, title: titleOf(note) } : null)
@@ -100,6 +111,7 @@ export function Note() {
         key={note && note.id !== seat.made ? note.id : `new:${seat.n}`}
         note={note ?? null}
         folderId={folderId}
+        on={on}
         name={typeof named === 'string' ? named : null}
         onMade={(made) => {
           // Made after the address went elsewhere, or after another New note: it is not called
@@ -111,6 +123,12 @@ export function Note() {
         above={
           note ? (
             <HungOn note={note} />
+          ) : on ? (
+            <OnThing to={registry.relationFor(on.type).to(on.id)} type={on.type}>
+              {typeof carried?.on === 'string'
+                ? carried.on
+                : `the ${registry.relationFor(on.type).kind.toLocaleLowerCase()}`}
+            </OnThing>
           ) : (
             <p className="text-meta text-muted max-lg:hidden">On its own</p>
           )
@@ -139,23 +157,45 @@ function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
   const zone = useTimeZone()
   const a = note.anchor
   if (!a) return <p className="text-meta text-muted max-lg:hidden">On its own</p>
-  const Icon = KIND_ICON[a.type]
   const to =
     a.type === 'meeting' && a.occurrenceId
       ? `${registry.relationFor('meeting').to(a.id)}?${new URLSearchParams({ at: a.occurrenceId })}`
       : registry.relationFor(a.type).to(a.id)
   return (
-    // Running text, so the comma sits against the name.
+    <OnThing
+      to={to}
+      type={a.type}
+      after={note.heldAt && `, ${shortDay(ymd(new Date(note.heldAt), zone), today)}`}
+    >
+      {a.title ?? 'something gone'}
+    </OnThing>
+  )
+}
+
+function OnThing({
+  to,
+  type,
+  after,
+  children,
+}: {
+  to: string
+  type: ObjectType
+  after?: ReactNode
+  children: ReactNode
+}) {
+  const Icon = KIND_ICON[type]
+  return (
+    // Running text, so what follows sits against the name.
     <p className="text-meta text-muted">
       On{' '}
       <Link
         to={to}
         className="inline-flex items-center gap-1 align-bottom text-ink hover:underline max-lg:tap"
       >
-        <Icon size={12} aria-hidden="true" className={KIND_TEXT[a.type]} />
-        {a.title ?? 'something gone'}
+        <Icon size={12} aria-hidden="true" className={KIND_TEXT[type]} />
+        {children}
       </Link>
-      {note.heldAt && `, ${shortDay(ymd(new Date(note.heldAt), zone), today)}`}
+      {after}
     </p>
   )
 }

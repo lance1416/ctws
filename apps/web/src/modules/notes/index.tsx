@@ -6,6 +6,7 @@ import { KIND_ICON } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
 import { dayNotesQuery, noteKeys, quickNote } from './api'
 import { NotesCount, NotesSidebar } from './components/NotesSidebar'
+import { newNoteOn } from './logic/hung'
 import { NOTES_ID } from './logic/id'
 import { DayNote } from './components/DayNote'
 import { useDayNoteEntries } from './hooks/dayNoteEntries'
@@ -43,6 +44,7 @@ export const notesModule: WorkspaceModule = {
       label: 'Note',
       // From a note, the new one goes where that one is: the page reads its folder.
       to: (about) => `/${NOTES_ID}/new${about?.type === 'note' ? `?from=${about.id}` : ''}`,
+      on: newNoteOn,
       quick: quickNote,
     },
   ],
