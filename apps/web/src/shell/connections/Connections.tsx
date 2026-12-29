@@ -1,6 +1,6 @@
 import type { Connection, ConnectionsResponse, ObjectType } from '@ctws/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { AllHere } from '../../platform/ui/AllHere'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -31,7 +31,14 @@ const ALL = 'connections'
  * Everything connected to a thing, by kind, each with its true total: the first few of a kind, and
  * all of them on a press, here.
  */
-export function Connections({ of }: { of: Subject }) {
+export function Connections({
+  of,
+  also,
+}: {
+  of: Subject
+  /** Another way to connect, left of the button: a meeting's "Task". */
+  also?: ReactNode
+}) {
   const all = useQuery(connectionsQuery({ type: of.type, id: of.id }))
   const connect = useConnect()
   const today = useAccountToday()
@@ -60,6 +67,7 @@ export function Connections({ of }: { of: Subject }) {
           </span>
         )}
         <span aria-hidden="true" className="flex-1" />
+        {also}
         <button
           type="button"
           onClick={() => connect(of)}
