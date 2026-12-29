@@ -1,6 +1,7 @@
 import type { Channel, Turn } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import { nearDay, shortDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
+import { CHANNEL_ICON, ReplyIcon } from '../../../platform/ui/icons'
 
 /** A follow-up day's chip, in its tone: red when late, amber when near, grey after. */
 export const TONE = {
@@ -56,6 +57,12 @@ export const STEP_VERB: Record<Step, string> = {
   answer: 'Answer',
   'get-back': 'Get back',
 }
+
+/** The button that writes what comes next: a call owed is one to log, anything else a reply. */
+export const replyAs = (step: Step | undefined) =>
+  step === 'call-back'
+    ? { label: 'Log a call', Icon: CHANNEL_ICON.call }
+    : { label: 'Reply', Icon: ReplyIcon }
 
 /** "Answer by Thu", "Call back Jan 5", "Answer was due Dec 27"; a follow-up as `followUpLine`. */
 export function stepLine(step: Step, on: string, today: string): string {

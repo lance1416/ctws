@@ -304,3 +304,44 @@ test('a call says who calls next, one of the two at a time', async ({ page }) =>
   await page.goto('/')
   await expect(page.getByRole('region', { name: 'Awaiting reply' })).not.toContainText('Wise')
 })
+
+for (const width of [1440, 390])
+  test(`at ${width} a call to give back is logged as a call, not a reply`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const femi = await apiPost(page, '/people', { givenName: 'Femi', familyName: 'Doyle' })
+    const got = await send(page, {
+      direction: 'received',
+      channel: 'call',
+      parties: [{ type: 'person', id: femi.id }],
+      occurredAt: '2026-10-19T15:00:00.000Z',
+      turn: 'me',
+      followUpOn: '2026-10-22',
+    })
+    await page.goto('/today')
+    const row = page.locator(`[data-follow-up="${got.id as string}"]`).filter({ visible: true })
+    const log = row.getByRole('button', { name: 'Log a call about Call with Femi' })
+    await expect(log).toHaveText('Log a call')
+    // The two ways on share a line.
+    const [a, b] = [
+      (await log.boundingBox())!,
+      (await row
+        .getByRole('button', { name: 'Call back about Call with Femi Monday' })
+        .boundingBox())!,
+    ]
+    expect(b.y).toBe(a.y)
+    await log.click()
+    const form = page.getByRole('dialog', { name: 'Log a message' })
+    await expect(form.getByRole('radio', { name: 'Call', exact: true })).toBeChecked()
+    await expect(form.getByRole('radio', { name: 'Sent' })).toBeChecked()
+    await expect(form).toContainText('Femi Doyle')
+    await page.keyboard.press('Escape')
+    await expect(form).toHaveCount(0)
+
+    await page.goto(`/communication/${got.id as string}`)
+    const foot = page.locator('[data-reply-bar]')
+    await expect(foot.getByRole('button', { name: /^Log a call/ })).toBeVisible()
+    await expect(foot.getByRole('button', { name: /^Reply/ })).toHaveCount(0)
+    await page.keyboard.press('r')
+    await expect(form.getByRole('radio', { name: 'Call', exact: true })).toBeChecked()
+  })

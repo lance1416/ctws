@@ -60,7 +60,7 @@ import {
 } from '../components/ThreadMessage'
 import { useMoves } from '../hooks/useMoves'
 import { CHANNEL_NAME } from '../logic/filters'
-import { nextMonday, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
+import { nextMonday, replyAs, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
 import { foldMessages, rowState, titleOf } from '../logic/threads'
 import { ThingName } from '../../../shell/inspector'
@@ -655,13 +655,14 @@ function TurnDaySheet({
 
 /**
  * The bar at the foot: how long it has waited on them or on me, Later and Follow up Mon, and
- * Reply. On a phone, Reply alone, the width of the screen, over the safe area.
+ * Reply, or Log a call. On a phone, that one alone, the width of the screen, over the safe area.
  */
 function ReplyBar({ turn, onReply }: { turn: ReturnType<typeof useTurnDay>; onReply: () => void }) {
   const today = useAccountToday()
   const day = useDay()
   const phone = usePhone()
   const save = useSaveGate()
+  const { label, Icon } = replyAs(turn?.step)
   const Turned = turn?.step === 'follow-up' ? AwaitingIcon : ReplyIcon
   if (phone)
     return (
@@ -674,8 +675,8 @@ function ReplyBar({ turn, onReply }: { turn: ReturnType<typeof useTurnDay>; onRe
           onClick={onReply}
           className={`${BUTTON.primary} w-full justify-center`}
         >
-          <ReplyIcon size={16} aria-hidden="true" />
-          Reply
+          <Icon size={16} aria-hidden="true" />
+          {label}
         </button>
       </div>
     )
@@ -718,8 +719,8 @@ function ReplyBar({ turn, onReply }: { turn: ReturnType<typeof useTurnDay>; onRe
         </>
       )}
       <button type="button" onClick={onReply} className={BUTTON.primary}>
-        <ReplyIcon size={16} aria-hidden="true" />
-        Reply
+        <Icon size={16} aria-hidden="true" />
+        {label}
         <kbd className={`${KEY_ON_INK} max-lg:hidden`}>{keyLabel('R')}</kbd>
       </button>
     </div>
