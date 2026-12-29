@@ -3,6 +3,9 @@ import { Button } from '../../platform/ui/Button'
 import { textbox } from '../../platform/ui/formStyles'
 import { AlertIcon } from '../../platform/ui/icons'
 
+/** Said of words that are no address, wherever one is typed. */
+export const NOT_AN_ADDRESS = 'Use a web address, like github.com/acme.'
+
 /**
  * What was typed as the address to follow, as the server will keep it: one without a scheme is
  * https ("github.com/acme" is meant as a web address); another scheme than http(s) is none.
@@ -65,7 +68,7 @@ export function ResourceForm({
     if (!followed) return setRefused(true)
     onSave({ url: followed, name: name.trim() || null })
   }
-  const said = refused ? 'Use a web address, like github.com/acme.' : failed
+  const said = refused ? NOT_AN_ADDRESS : failed
   return (
     <form
       aria-label={label}

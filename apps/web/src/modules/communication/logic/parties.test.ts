@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isFullAddress, reRole, relatedOrgs, type FormParty } from './parties'
+import { isFullAddress, reRole, reRow, relatedOrgs, settleTyped, type FormParty } from './parties'
 
 const lena: FormParty = {
   type: 'person',
@@ -72,5 +72,32 @@ describe('isFullAddress', () => {
     expect(isFullAddress('j.okoro@acme.com')).toBe(true)
     expect(isFullAddress('j.okoro@')).toBe(false)
     expect(isFullAddress('James')).toBe(false)
+  })
+})
+
+describe('words left in a box', () => {
+  const org = 'o1' as never
+  const known = { people: [], organisations: [{ id: org, name: 'Acme' }] }
+  it('are taken when they say who, and named when they do not', () => {
+    expect(settleTyped({ cc: ' a@b.co ' }, [lena], known)).toEqual({
+      parties: [lena, { type: 'address', address: 'a@b.co', role: 'cc' }],
+      unknown: null,
+    })
+    expect(settleTyped({ with: 'acme' }, [], known).parties).toEqual([
+      { type: 'organisation', id: org, name: 'Acme', role: null },
+    ])
+    // A call has no addresses, and two of one name are no one in particular.
+    expect(settleTyped({ with: 'a@b.co' }, [], known).unknown).toEqual({
+      row: 'with',
+      words: 'a@b.co',
+    })
+    const two = { ...known, organisations: [...known.organisations, ...known.organisations] }
+    expect(settleTyped({ to: 'Acme' }, [], two).unknown?.row).toBe('to')
+  })
+
+  it('follow a change of channel to a row there is', () => {
+    expect(reRow({ to: 'a', bcc: 'b' }, 'received', 'email')).toEqual({ from: 'b', to: 'a' })
+    expect(reRow({ cc: 'c' }, 'sent', 'call')).toEqual({ with: 'c' })
+    expect(reRow({ cc: 'c' }, 'received', 'email')).toEqual({ cc: 'c' })
   })
 })

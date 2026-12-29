@@ -41,7 +41,9 @@ import {
   isFullAddress,
   isRelated,
   sameParty,
+  withParty,
   type FormParty,
+  type PartyRow,
 } from '../logic/parties'
 
 /** How many matches the list offers while a name is typed. */
@@ -60,19 +62,27 @@ export function PartyRows({
   channel,
   parties,
   onChange,
+  typed,
+  onType,
   meAs,
   onMeAs,
   problem,
+  problemAt = null,
   grouped = false,
 }: {
   direction: Direction
   channel: Channel
   parties: readonly FormParty[]
   onChange: (next: FormParty[]) => void
+  /** Each row's words that are nobody's yet: the form's, so sending it reads them too. */
+  typed: Partial<Record<PartyRow, string>>
+  onType: (row: PartyRow, words: string) => void
   meAs: MeAs
   onMeAs: (meAs: MeAs) => void
   /** What is wrong with them, said under the rows. */
   problem: string | null
+  /** The row it is about; the first when it is about them all. */
+  problemAt?: PartyRow | null
   /** A phone's: the rows in one card, parted by lines, each name on its row's left. */
   grouped?: boolean
 }) {
@@ -81,7 +91,7 @@ export function PartyRows({
   const email = channel === 'email'
   const people = usePeople().data ?? []
   const has = (role: PartyRole) => parties.some((p) => p.role === role)
-  const shows = (role: PartyRole) => has(role) || asked.has(role)
+  const shows = (role: PartyRole) => has(role) || asked.has(role) || !!typed[role]
   const rows: { role: PartyRole | null; label: string }[] = !email
     ? [{ role: null, label: 'With' }]
     : direction === 'sent'
@@ -103,19 +113,7 @@ export function PartyRows({
   const related = parties.filter((p) => isRelated(p, parties))
   // On an email recorded before there were roles.
   const unplaced = email ? parties.filter((p) => p.role === null && !isRelated(p, parties)) : []
-  const add = (p: FormParty) => {
-    let next = [...parties.filter((o) => !sameParty(o, p)), p]
-    if (p.type === 'person') {
-      const person = people.find((o) => o.id === p.id)
-      for (const r of person?.roles.filter((r) => r.to === null) ?? [])
-        if (!next.some((o) => o.type === 'organisation' && o.id === r.organisationId))
-          next = [
-            ...next,
-            { type: 'organisation', id: r.organisationId, name: r.organisationName, role: null },
-          ]
-    }
-    onChange(next)
-  }
+  const add = (p: FormParty) => onChange(withParty(parties, p, people))
   const replace = (was: FormParty, by: FormParty) =>
     onChange(parties.map((p) => (sameParty(p, was) ? by : p)))
   /** One From only: whoever had it is listed without a role again. */
@@ -143,9 +141,10 @@ export function PartyRows({
               bare={grouped}
               label={label}
               role={role}
-              single={role === 'from'}
               all={parties}
-              invalid={problem !== null && i === 0}
+              typed={typed[role ?? 'with'] ?? ''}
+              onType={(words) => onType(role ?? 'with', words)}
+              invalid={problem !== null && (problemAt ? problemAt === (role ?? 'with') : i === 0)}
               onAdd={add}
               onReplace={replace}
               onRemove={remove}
@@ -311,8 +310,9 @@ function throughWhom(o: FormParty, all: readonly FormParty[], people: readonly P
 function PartyBox({
   label,
   role,
-  single,
   all,
+  typed,
+  onType,
   invalid,
   onAdd,
   onReplace,
@@ -326,8 +326,9 @@ function PartyBox({
   bare?: boolean
   /** I stood on this row of a received email: a "You" chip leads it. */
   you: boolean
-  single: boolean
   all: readonly FormParty[]
+  typed: string
+  onType: (words: string) => void
   invalid: boolean
   onAdd: (p: FormParty) => void
   onReplace: (was: FormParty, by: FormParty) => void
@@ -336,8 +337,9 @@ function PartyBox({
   const people = usePeople().data ?? []
   const organisations = useOrganisations().data ?? []
   const composing = useComposing()
-  const [typed, setTyped] = useState('')
   const [at, setAt] = useState(0)
+  // The list is the box's while it is typed in: left open, it would cover the field under it.
+  const [focused, setFocused] = useState(false)
   const box = useRef<HTMLInputElement>(null)
   const listId = useId()
   const here = all.filter((p) => p.role === role && !(role === null && isRelated(p, all)))
@@ -383,9 +385,8 @@ function PartyBox({
   const count = offers.length + (asAddress ? 1 : 0)
   const active = Math.min(at, Math.max(count - 1, 0))
   const choose = (p: FormParty) => {
-    if (single) for (const h of here) onRemove(h)
     onAdd(p)
-    setTyped('')
+    onType('')
     setAt(0)
     box.current?.focus()
   }
@@ -394,7 +395,8 @@ function PartyBox({
       ? choose(offers[i]!.party)
       : choose({ type: 'address', address: typed.trim(), role })
   const row = useRef<HTMLDivElement>(null)
-  const list = useUnder<HTMLUListElement>(row, count > 0, { side: 'left', match: true })
+  const listed = focused && count > 0
+  const list = useUnder<HTMLUListElement>(row, listed, { side: 'left', match: true })
   return (
     <div className="min-w-0 flex-1">
       <div
@@ -424,14 +426,17 @@ function PartyBox({
           ref={box}
           role="combobox"
           aria-label={label}
-          aria-expanded={count > 0}
+          aria-expanded={listed}
           aria-controls={listId}
-          aria-activedescendant={count > 0 ? `${listId}-${active}` : undefined}
+          aria-invalid={invalid || undefined}
+          aria-activedescendant={listed ? `${listId}-${active}` : undefined}
           value={typed}
           onChange={(e) => {
-            setTyped(e.target.value)
+            onType(e.target.value)
             setAt(0)
           }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           {...composing.bind}
           onKeyDown={(e) => {
             if (composing.composingNow(e)) return
@@ -448,7 +453,7 @@ function PartyBox({
               onRemove(here.at(-1)!)
             } else if (e.key === 'Escape' && typed !== '') {
               e.preventDefault()
-              setTyped('')
+              onType('')
             }
           }}
           placeholder={here.length === 0 ? 'Add people' : ''}
@@ -457,7 +462,7 @@ function PartyBox({
           className={`${here.length > 0 && typed === '' ? 'min-w-6' : 'min-w-24'} flex-1 bg-transparent text-ui text-ink placeholder:text-muted`}
         />
       </div>
-      {count > 0 && (
+      {listed && (
         <ul
           ref={list}
           id={listId}
