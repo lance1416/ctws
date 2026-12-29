@@ -294,6 +294,28 @@ test('on: j and k move one line at a time past a code block, a table and a formu
   }
 })
 
+test('on: j, k and the arrows stop at the empty line of a quote', async ({ page }) => {
+  await registerFreshUser(page)
+  await vimOn(page)
+  await openNote(page, '> one\n>\n> two\n\nlast line')
+  await page.locator('[data-markdown-editor] .cm-line').filter({ hasText: 'one' }).click()
+  await expect(mode(page)).toContainText('NORMAL')
+  const active = page.locator('[data-markdown-editor] .cm-md-active')
+  for (const [down, up] of [
+    ['j', 'k'],
+    ['ArrowDown', 'ArrowUp'],
+  ] as const)
+    for (const [key, words] of [
+      [down, '>'],
+      [down, '> two'],
+      [up, '>'],
+      [up, '> one'],
+    ] as const) {
+      await page.keyboard.press(key)
+      await expect(active, key).toHaveText(words)
+    }
+})
+
 /** Each way to have half a command typed. */
 const HALF_TYPED = [
   ...['d', 'c', 'y', 'g', 'z', 'f', '"', 'r', 'm', 'q', '@', '>'],

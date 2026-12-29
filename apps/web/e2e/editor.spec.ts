@@ -342,6 +342,71 @@ for (const [where, widths, short, long] of [
     }
   })
 
+for (const [where, width] of [
+  ['a desk', 1280],
+  ['a phone', 390],
+] as const)
+  test(`a line or a row with nothing to see on it keeps its height, on ${where}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 3000 })
+    await registerFreshUser(page)
+    const link = '[ab](https://example.com/x)'
+    // Its last line, and the rows that takes.
+    const all: [string, number][] = [
+      ['>', 1],
+      ['> ', 1],
+      ['>>', 1],
+      ['<br>', 1],
+      ['<br/>', 1],
+      ['<br><br>', 2],
+      ['#', 1],
+      ['# ', 1],
+      ['##', 1],
+      ['###', 1],
+      ['> # ', 1],
+      ['Title\n===', 1],
+      ['Title\n---', 1],
+      [`> ${link}`, 1],
+      [`# ${link}`, 1],
+      [`${link}<br>`, 1],
+      [`${link}<br><br>`, 2],
+      [`> **${link}**<br><br>`, 2],
+      [`${link}<br><br>x`, 3],
+      [`<br><br>${link}`, 3],
+    ]
+    const body = ['start', ...all.map(([words]) => words), 'end'].join('\n\n')
+    await openNote(page, body)
+    await lineOf(page, 'start').click()
+    await expect(lineOf(page, 'start')).toHaveClass(/cm-md-active/)
+    const lines = page.locator('[data-markdown-editor] .cm-line')
+    await expect(lines).toHaveCount(body.split('\n').length)
+    let at = 0
+    for (const [words, rows] of all) {
+      at += 1 + words.split('\n').length
+      const height = (await lines.nth(at).boundingBox())!.height
+      // A row is 24 high, and a heading's no more than 30.
+      expect(height, words).toBeGreaterThanOrEqual(rows * 24)
+      expect(height, words).toBeLessThanOrEqual(rows * 30)
+    }
+  })
+
+test('the arrows stop at the empty line of a quote, both ways', async ({ page }) => {
+  await registerFreshUser(page)
+  await openNote(page, '> one\n>\n> two\n\nend')
+  await lineOf(page, 'one').click()
+  const active = page.locator('[data-markdown-editor] .cm-md-active')
+  for (const [key, words] of [
+    ['ArrowDown', '>'],
+    ['ArrowDown', '> two'],
+    ['ArrowUp', '>'],
+    ['ArrowUp', '> one'],
+  ] as const) {
+    await page.keyboard.press(key)
+    await expect(active, key).toHaveText(words)
+  }
+})
+
 test('a link of one long word keeps its arrow with it, and on the page, at 320', async ({
   page,
 }) => {

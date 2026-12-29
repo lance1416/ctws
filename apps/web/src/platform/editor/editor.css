@@ -187,11 +187,12 @@
 
 /* CodeMirror puts an empty image on either side of the arrow and of what is hidden, and a row may
    end at one whatever is beside it: out of the row, they let the arrow's own joiner hold it to the
-   link, and a comma to it, past the hidden address. */
+   link, and a comma to it, past the hidden address. Only on a line with an arrow, and not those
+   beside a `<br>`: where all there is is hidden, they are what gives a line or a row its height. */
 .cm-widgetBuffer:has(+ .cm-md-open),
 .cm-md-open + .cm-widgetBuffer,
-.cm-widgetBuffer:has(+ [contenteditable='false']:empty),
-[contenteditable='false']:empty + .cm-widgetBuffer {
+.cm-line:has(.cm-md-open) .cm-widgetBuffer:has(+ span[contenteditable='false']:empty),
+.cm-line:has(.cm-md-open) span[contenteditable='false']:empty + .cm-widgetBuffer {
   position: absolute;
 }
 
