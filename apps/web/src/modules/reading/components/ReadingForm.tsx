@@ -20,6 +20,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm, type UseFormReturn } from 'react-hook-form'
 import { readingBody, readingDefaults, readingForm, type ReadingForm } from '../logic/readingForm'
 import { FormBar, saveOnChord, useDestroy } from '../../../shell/detail'
+import { useLinksLost } from '../../../shell/links'
 import { Field } from '../../../platform/ui/Field'
 import { boxed, field, label } from '../../../platform/ui/formStyles'
 import { Avatar } from '../../../platform/ui/Avatar'
@@ -324,13 +325,19 @@ export function DeleteReading({
     awaits: [readingKeys.all],
     onDone: onDeleted,
   })
+  const links = useLinksLost('reading')
   return (
     <>
       <DangerAction
         label={`Delete ${readingLabel(item)}`}
         confirmLabel="Confirm deleting this item"
         // What goes, then what stays.
-        message={`Delete ${readingLabel(item)}? It goes from your reading. Notes about it, and the people, tasks and projects it is linked to, stay.`}
+        message={
+          links.lost === null
+            ? null
+            : `Delete ${readingLabel(item)}? It goes from your reading.${links.lost} Notes about it, and the people, tasks and projects it is linked to, stay.`
+        }
+        onAsk={() => links.ask(item.id)}
         busy={drop.isPending}
         onConfirm={() => drop.mutate()}
       />

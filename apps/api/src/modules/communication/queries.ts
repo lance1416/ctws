@@ -261,6 +261,24 @@ export async function getCommunication(
   return (await hydrate(q, workspaceId, [row]))[0]!
 }
 
+/** These messages, in any order. */
+export async function communicationsOf(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  ids: readonly string[],
+): Promise<CommunicationRow[]> {
+  const rows = await q
+    .select()
+    .from(communications)
+    .where(
+      within(
+        scoped(communications, workspaceId),
+        inArray(communications.id, [...ids] as CommunicationId[]),
+      ),
+    )
+  return hydrate(q, workspaceId, rows)
+}
+
 export async function lockCommunication(
   tx: Tx,
   workspaceId: WorkspaceId,
@@ -424,12 +442,13 @@ export async function organisationsInTouch(
 }
 
 /** When the role `r` begins and ends on the account's calendar: its months count whole. */
-const since = (timezone: string): SQL => sql`r.from_month::timestamp at time zone ${timezone}`
-const until = (timezone: string): SQL =>
+export const since = (timezone: string): SQL =>
+  sql`r.from_month::timestamp at time zone ${timezone}`
+export const until = (timezone: string): SQL =>
   sql`(r.to_month + interval '1 month') at time zone ${timezone}`
 
 /** `at` falls in a role that lasts from `from` to `to`; no month, no bound. */
-const heldIn = (at: SQLWrapper, from: SQL, to: SQL): SQL =>
+export const heldIn = (at: SQLWrapper, from: SQL, to: SQL): SQL =>
   sql`(${from} is null or ${at} >= ${from}) and (${to} is null or ${at} < ${to})`
 
 const lastContactRow = z.object({

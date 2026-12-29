@@ -84,6 +84,8 @@ export function OrganisationNarrow({ id }: { id: string }) {
           {
             key: 'projects',
             title: 'In projects',
+            count: o.inProjects.length,
+            all: o.inProjects.length > 5 ? { label: `All ${o.inProjects.length}`, to: page } : null,
             empty: o.inProjects.length === 0 ? 'In no project' : null,
             body: (
               <ul className="flex flex-col">

@@ -14,10 +14,10 @@ import { dayColumn } from '../../../platform/ui/columns'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
-import { earlierQuery, meetingPagesQuery, seriesNotesQuery, seriesQuery } from '../api'
+import { earlierQuery, meetingPagesQuery, seriesQuery, wholeNotesQuery } from '../api'
 import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
-import { occurrenceTo } from './EarlierInSeries'
+import { noteKey, occurrenceKey, occurrenceTo } from './EarlierInSeries'
 
 /** The least width of a row's day. */
 const DAY_REM = 3.25
@@ -26,8 +26,8 @@ const ROW =
   'mx-1.5 grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2 py-1.5 hover:bg-hover'
 
 /**
- * The Meetings sidebar's list: what is coming, each series at its next, and what was held, each at
- * its latest. What it has not read yet is behind "All N meetings", on the page. On a meeting's page, `?list=series` turns it into that series, every
+ * The Meetings sidebar's list, as the page has it: each meeting once, a series at its next, or at
+ * its last when it is over. What it has not read yet is behind "All N meetings", on the page. On a meeting's page, `?list=series` turns it into that series, every
  * occurrence by month.
  */
 export function MeetingsSidebar() {
@@ -51,13 +51,11 @@ function Everything() {
   const first = meetings.data?.pages[0]
   const rows = meetings.data?.pages.flatMap((p) => p.meetings) ?? []
   const coming: At[] = rows.filter((m) => m.part === 'coming')
-  // One that repeats is here twice: at its next day, and at the last it was held.
-  const past = rows
-    .flatMap((m): At[] => (m.part === 'past' ? [m] : m.lastHeld ? [{ ...m, ...m.lastHeld }] : []))
-    .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
+  const past: At[] = rows.filter((m) => m.part === 'past')
   const comingDay = (m: At) => {
     const day = dayOf(m, zone)
-    return day >= today && day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
+    if (day === today) return 'Today'
+    return day > today && day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
   }
   const pastDay = (m: At) => shortDay(dayOf(m, zone), today)
   const dayWidth = dayColumn([...coming.map(comingDay), ...past.map(pastDay)], DAY_REM)
@@ -148,7 +146,7 @@ function Series({ id }: { id: string }) {
   const [params] = useSearchParams()
   const next = useQuery(seriesQuery(series, today))
   const earlier = useQuery(earlierQuery(series, today))
-  const notes = useQuery(seriesNotesQuery(series))
+  const notes = useQuery(wholeNotesQuery(series))
   const at = params.get('at')
   const rows = [
     ...(next.data && dayOf(next.data, zone) >= today ? [next.data] : []),
@@ -160,7 +158,8 @@ function Series({ id }: { id: string }) {
     months.set(key, [...(months.get(key) ?? []), o])
   }
   const first = (o: MeetingOccurrence) => {
-    const body = notes.data?.find((n) => n.anchor?.occurrenceId === o.recurrenceId)?.body
+    const key = occurrenceKey(o.meetingId, o.recurrenceId)
+    const body = notes.data?.find((n) => noteKey(n) === key)?.body
     return body ? (linkWords(body.replace(/^#+\s+/gm, '')).split(/(?<=[.!?。])\s/)[0] ?? '') : ''
   }
   const title = next.data?.title ?? earlier.data?.[0]?.title ?? ''
@@ -188,7 +187,7 @@ function Series({ id }: { id: string }) {
           </h3>
           <ul className="flex flex-col gap-px">
             {list.map((o) => (
-              <li key={o.recurrenceId}>
+              <li key={occurrenceKey(o.meetingId, o.recurrenceId)}>
                 <NavLink
                   to={`${occurrenceTo(o)}&list=series`}
                   className={() => `${ROW} ${at === o.recurrenceId ? 'bg-select' : ''}`}

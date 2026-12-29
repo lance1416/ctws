@@ -24,6 +24,7 @@ import { storedRange } from '../../platform/notes/mention'
 import { isFocusFree } from '../../platform/ui/focusFree'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
+import { moreOffersWords } from '../../platform/ui/MoreOffers'
 import { useMe } from '../auth/useMe'
 import { useRegistry } from '../registry'
 import { everythingQuery } from '../search/api'
@@ -180,7 +181,7 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
   const editor: EditorMentions = {
     search: async (words) => {
       const hits = await qc.fetchQuery(everythingQuery(words, recent))
-      return KIND_ORDER.flatMap((type) =>
+      const options = KIND_ORDER.flatMap((type) =>
         (hits.groups.find((g) => g.type === type)?.items.slice(0, PER_KIND) ?? []).map(
           (t): MentionOption => {
             found.set(`${t.type}:${t.id}`, t)
@@ -188,6 +189,8 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
           },
         ),
       )
+      const more = hits.groups.reduce((n, g) => n + g.total, 0) - options.length
+      return { options, lastLine: more > 0 ? moreOffersWords(more) : null }
     },
     mark: (option) => {
       // Each kind's own mark, as search draws it: a person's initials, a project's square.

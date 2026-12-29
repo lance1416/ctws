@@ -84,7 +84,6 @@ export function MeetingsOverview() {
         filtered || text.text !== ''
           ? {
               shown,
-              // Each day a repeating one was held is a row of its own here, so not "of" the total.
               ...(listed.noNotes && shown !== undefined
                 ? { says: `${countWords(shown, 'meeting', 'meetings')} held without notes` }
                 : {}),

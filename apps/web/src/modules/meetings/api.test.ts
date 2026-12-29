@@ -1,6 +1,6 @@
 import { ruleEndDay } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { followStart, repeatChoices, repeatLabel, withUntil } from './api'
+import { everyWords, followStart, repeatChoices, repeatLabel, withUntil } from './api'
 
 /** A Tuesday, so the weekly choices are named after it. */
 const TUESDAY = '2026-10-20T09:00'
@@ -31,6 +31,16 @@ describe('repeatLabel', () => {
     expect(repeatLabel('FREQ=YEARLY', TUESDAY, TODAY)).toBe('Every year')
     // A frequency this interface has no word for is still not shown as an RFC string.
     expect(repeatLabel('FREQ=HOURLY', TUESDAY, TODAY)).toBe('Custom')
+  })
+})
+
+describe('everyWords', () => {
+  it('says how often, with no day of its own and no end', () => {
+    expect(everyWords('FREQ=WEEKLY;BYDAY=TU')).toBe('Every week')
+    expect(everyWords('FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;UNTIL=20270101T235959Z')).toBe(
+      'Every 2 weeks',
+    )
+    expect(everyWords('FREQ=WEEKLY;BYDAY=TU,TH')).toBe('Weekly on Tue, Thu')
   })
 })
 

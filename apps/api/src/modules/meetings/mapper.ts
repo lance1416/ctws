@@ -1,4 +1,4 @@
-import type { MeetingOccurrence, MeetingSeries } from '@ctws/contracts'
+import type { MeetingId, MeetingOccurrence, MeetingSeries } from '@ctws/contracts'
 import type { OccurrenceRow, SeriesRow } from './queries'
 
 export function toOccurrenceResponse(o: OccurrenceRow): MeetingOccurrence {
@@ -22,7 +22,7 @@ export function toOccurrenceResponse(o: OccurrenceRow): MeetingOccurrence {
   }
 }
 
-export function toSeriesResponse(s: SeriesRow): MeetingSeries {
+export function toSeriesResponse(s: SeriesRow, parts: MeetingId[]): MeetingSeries {
   return {
     id: s.id,
     title: s.title,
@@ -36,5 +36,6 @@ export function toSeriesResponse(s: SeriesRow): MeetingSeries {
     projectId: s.projectId,
     projectName: s.projectName,
     attendees: s.attendees,
+    parts,
   }
 }

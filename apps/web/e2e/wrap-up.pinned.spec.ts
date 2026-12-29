@@ -590,10 +590,15 @@ test('a day note of another year is called with its year', async ({ page }) => {
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/notes')
-  const rows = page.getByRole('main').getByRole('region', { name: 'Days' }).getByRole('link')
+  const rows = page.getByRole('main').locator('[data-note]')
   await expect(rows).toHaveCount(2)
-  await page.getByRole('main').getByRole('searchbox').fill('2025')
-  await expect(rows).toHaveText([LAST_YEAR])
+  await expect(rows.filter({ hasText: LAST_YEAR })).toHaveCount(1)
+  // By what it is called, which its text does not say.
+  for (const asked of ['October 22, 2025', 'Oct 22, 2025']) {
+    await page.getByRole('main').getByRole('searchbox').fill(asked)
+    await expect(rows, asked).toHaveCount(1)
+    await expect(rows, asked).toContainText(LAST_YEAR)
+  }
 })
 
 const HOUR = 3_600_000

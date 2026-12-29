@@ -1,6 +1,6 @@
 import { desc, sql } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
-import { countWhere, matching, wanted, type Linkable } from '../../shell/links'
+import { countWhere, matching, wanted, withAlso, type Linkable } from '../../shell/links'
 import { readingItems } from './tables'
 
 /** What a text is looked for in. */
@@ -13,8 +13,15 @@ const TEXT = [
 
 export const readingLinkable: Linkable = {
   type: 'reading',
-  count: (q, workspaceId, text) =>
-    countWhere(q, readingItems, within(scoped(readingItems, workspaceId), matching(TEXT, text))),
+  count: (q, workspaceId, text, also) =>
+    countWhere(
+      q,
+      readingItems,
+      within(
+        scoped(readingItems, workspaceId),
+        withAlso(matching(TEXT, text), readingItems.id, also),
+      ),
+    ),
   rows: async (q, workspaceId, want) => {
     const { where, orderBy, limit, offset } = wanted(
       want,

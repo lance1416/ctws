@@ -396,9 +396,9 @@ describe('seriesBounds', () => {
 })
 
 describe('endedBefore', () => {
-  it('stops the old series just before the occurrence the split starts at', () => {
-    const rule = endedBefore('FREQ=WEEKLY;BYDAY=TU', '2026-11-03T09:00')
-    expect(rule).toBe('FREQ=WEEKLY;BYDAY=TU;UNTIL=20261103T085900Z')
+  it('stops the old series at its last date before the split', () => {
+    const rule = endedBefore(weekly({ rrule: 'FREQ=WEEKLY;BYDAY=TU' }), '2026-11-03T09:00')
+    expect(rule).toBe('FREQ=WEEKLY;BYDAY=TU;UNTIL=20261027T090000Z')
     const got = occurrencesIn(
       weekly({ rrule: rule }),
       none,
@@ -408,12 +408,14 @@ describe('endedBefore', () => {
   })
 
   it('replaces an existing UNTIL or COUNT rather than adding a second one', () => {
-    expect(endedBefore('FREQ=WEEKLY;COUNT=10;BYDAY=TU', '2026-11-03T09:00')).toBe(
-      'FREQ=WEEKLY;BYDAY=TU;UNTIL=20261103T085900Z',
-    )
-    expect(endedBefore('FREQ=WEEKLY;UNTIL=20270101T000000Z', '2026-11-03T09:00')).toBe(
-      'FREQ=WEEKLY;UNTIL=20261103T085900Z',
-    )
+    for (const rrule of [
+      'FREQ=WEEKLY;COUNT=10;BYDAY=TU',
+      'FREQ=WEEKLY;BYDAY=TU;UNTIL=20270101T000000Z',
+    ]) {
+      expect(endedBefore(weekly({ rrule }), '2026-11-03T09:00')).toBe(
+        'FREQ=WEEKLY;BYDAY=TU;UNTIL=20261027T090000Z',
+      )
+    }
   })
 })
 

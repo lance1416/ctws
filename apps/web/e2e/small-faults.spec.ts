@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { apiPost, captureBox, registerFreshUser } from './helpers'
+import { apiPost, captureBox, openCapture, registerFreshUser } from './helpers'
 
 const LONG_NAME = 'Featherstonehaugh, Cholmondeley and Marjoribanks Partnership International'
 const LONG_TITLE = 'Senior Associate, Regulatory Affairs and Public Policy'
@@ -252,3 +252,76 @@ for (const width of [390, 320])
       await expect(page.getByRole('heading', { name: 'Log a message' })).toBeVisible()
     })
   })
+
+test('deleting a thing says how many links go, and how many say why', async ({ page }) => {
+  await registerFreshUser(page)
+  const acme = await apiPost(page, '/organisations', { name: 'Acme' })
+  const project = await apiPost(page, '/projects', { name: 'Job hunt' })
+  const task = await apiPost(page, '/tasks', { projectId: project.id, title: 'Send the CV' })
+  const relate = (to: { type: string; id: string }, note?: string) =>
+    apiPost(page, '/relations', {
+      from: { type: 'organisation', id: acme.id },
+      to,
+      ...(note ? { note } : {}),
+    })
+  await relate({ type: 'project', id: project.id }, 'They have an opening')
+  await relate({ type: 'task', id: task.id })
+  const asks = async (path: string, words: string) => {
+    await page.goto(path)
+    await page.getByRole('button', { name: /^Delete / }).click()
+    const ask = page.getByRole('alertdialog')
+    await expect(ask).toContainText(words)
+    await page.keyboard.press('Escape')
+  }
+  await asks(
+    `/organisations/${acme.id}/edit`,
+    'Delete Acme? Its 2 links go, 1 with a line of why. Messages with it',
+  )
+  await asks(`/projects/${project.id}/edit`, 'Its 1 link goes, with its line of why. Its meetings')
+})
+
+test('Add on a project’s Reading adds to the project, and keeps a line begun before', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const project = await apiPost(page, '/projects', { name: 'Job hunt' })
+  await page.goto(`/projects/${project.id}`)
+  await (await openCapture(page)).fill('om')
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: 'New reading', exact: true }).click()
+  const box = captureBox(page)
+  await expect(box).toHaveValue('')
+  await box.fill('https://example.com/interviews')
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('region', { name: 'Reading' }).locator('[data-linked]')).toHaveCount(
+    1,
+  )
+
+  await expect(await openCapture(page)).toHaveValue('om')
+})
+
+test('a timeline filter with nothing under it says so', async ({ page }) => {
+  await registerFreshUser(page)
+  const acme = await apiPost(page, '/organisations', { name: 'Acme' })
+  await page.goto(`/organisations/${acme.id}`)
+  await page.getByRole('tab', { name: 'Meetings' }).click()
+  await expect(page.getByRole('tabpanel')).toHaveText('No meetings held yet.')
+  await page.getByRole('tab', { name: 'Messages' }).click()
+  await expect(page.getByRole('tabpanel')).toHaveText('No messages yet.')
+})
+
+test('an empty note says how to make a heading and a check box, until the first letter', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const note = await apiPost<{ id: string }>(page, '/notes', { title: 'Plans', body: '' })
+  await page.goto(`/notes/${note.id}`)
+  const hint = page.getByText('# makes a heading, - [ ] a check box, @ names a person.')
+  await expect(hint).toBeVisible()
+  await page.locator('[data-markdown-editor] .cm-content').click()
+  await page.keyboard.type('a')
+  await expect(hint).toHaveCount(0)
+})
