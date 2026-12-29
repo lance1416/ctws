@@ -15,8 +15,13 @@ export function stillRepeats(
 /** Before what still repeats ends: which ones go, and that the earlier ones stay. */
 export function endQuestion(repeating: readonly [Repeating, ...Repeating[]], today: string) {
   const [one] = repeating
-  if (repeating.length > 1)
-    return `End ${repeating.length} series? Their dates to come go. The ones already held stay.`
+  if (repeating.length > 1) {
+    const titles = repeating.map((r) => r.title)
+    const shown = titles.length > 3 ? [...titles.slice(0, 2), `${titles.length - 2} more`] : titles
+    const names = `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)!}`
+    const kept = repeating.some((r) => r.earlier > 0) ? ' The earlier ones stay.' : ''
+    return `End ${repeating.length} series? All later dates of ${names} go.${kept}`
+  }
   const stay =
     one.earlier === 0
       ? ''

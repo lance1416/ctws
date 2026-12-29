@@ -19,10 +19,6 @@ import { TaskPanel } from './TaskPanel'
 // Drawn here as a string, which a store being watched cannot be; how the notes are written is not
 // what these tests are of.
 vi.mock('./TaskNotes', () => ({ TaskNotes: () => null }))
-vi.mock('../../../shell/reminders', async (real) => ({
-  ...(await real<object>()),
-  useRemind: () => () => {},
-}))
 vi.mock('./useTaskTitle', () => ({ useTaskTitle: () => ({ held: null, hold: () => {} }) }))
 
 const project = (id: string, name: string, archivedAt: string | null): ProjectResponse => ({

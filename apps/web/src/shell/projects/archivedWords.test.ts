@@ -34,7 +34,20 @@ describe('endQuestion', () => {
     )
     expect(endQuestion([{ ...sync, earlier: 1 }], on)).toMatch(/go\. The earlier one stays\.$/)
     expect(endQuestion([{ ...sync, earlier: 0 }], on)).toMatch(/all later ones go\.$/)
-    expect(endQuestion([sync, sync], on)).toMatch(/^End 2 series\?/)
+  })
+
+  it('names several, the first two of four or more', () => {
+    const on = '2026-11-10'
+    const of = (title: string, earlier = 0) => ({ ...sync, title, earlier })
+    expect(endQuestion([sync, of('Weekly review')], on)).toBe(
+      'End 2 series? All later dates of Recipe app sync and Weekly review go. The earlier ones stay.',
+    )
+    expect(endQuestion([of('A'), of('B'), of('C')], on)).toBe(
+      'End 3 series? All later dates of A, B and C go.',
+    )
+    expect(endQuestion([of('A'), of('B'), of('C'), of('D')], on)).toBe(
+      'End 4 series? All later dates of A, B and 2 more go.',
+    )
   })
 })
 

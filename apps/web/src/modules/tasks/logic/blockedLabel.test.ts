@@ -22,9 +22,18 @@ describe('blockedLabel', () => {
 })
 
 describe('waitingOn', () => {
-  it('names what a card waits on, one by name and more by their count', () => {
+  it('names the first, counts the rest, and has every name', () => {
     expect(waitingOn(undefined)).toBeNull()
-    expect(waitingOn([b('Batch 3')])).toBe('Waiting on Batch 3')
-    expect(waitingOn([b('Batch 3'), b('Batch 4')])).toBe('Waiting on 2 tasks')
+    expect(waitingOn([b('Batch 3')])).toMatchObject({
+      first: 'Waiting on Batch 3',
+      more: null,
+      whole: 'Waiting on Batch 3',
+    })
+    expect(waitingOn([b('Batch 3'), b('Batch 4'), b('Batch 5')])).toEqual({
+      first: 'Waiting on Batch 3',
+      more: 'and 2 more',
+      rest: 'Batch 4, Batch 5',
+      whole: 'Waiting on Batch 3, Batch 4, Batch 5',
+    })
   })
 })

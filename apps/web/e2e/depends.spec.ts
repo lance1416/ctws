@@ -69,6 +69,34 @@ test('a blocked row names what is in the way, and finishing that frees it', asyn
   await expect(row(page, '发 v0.8.0').locator('[data-waiting-badge]')).toHaveCount(0)
 })
 
+test('a row waiting on several names the first, and all of them to the keyboard', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, '改版')
+  const ship = await makeTask(page, pid, 'Ship it')
+  for (const title of ['Run the checks', 'Write the notes', 'Ask Sam']) {
+    const id = await makeTask(page, pid, title)
+    await page.request.put(`/api/v1/tasks/${ship}/dependencies/${id}`, { headers: WEB })
+  }
+  await openTree(page, pid)
+
+  const line = row(page, 'Ship it').locator('[data-row-waiting]')
+  await expect(line).toContainText(/^Waiting on .+and 2 more/)
+  for (const title of ['Run the checks', 'Write the notes', 'Ask Sam'])
+    await expect(line).toHaveAttribute('title', new RegExp(title))
+  const names = line.locator('[data-waiting-names]')
+  await expect(names).toBeHidden()
+  await page.getByRole('button', { name: 'Task: Run the checks' }).focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByRole('button', { name: 'Task: Ship it' })).toBeFocused()
+  await expect(names).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Board' }).click()
+  const card = page.locator('[data-board-card]').filter({ hasText: 'Ship it' })
+  await expect(card.locator('[data-row-waiting]')).toContainText(/^Waiting on .+and 2 more/)
+})
+
 test('a dependency is added by searching, and it reaches into another project', async ({
   page,
 }) => {

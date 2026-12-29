@@ -1,12 +1,13 @@
 import type { TaskId } from '@ctws/contracts'
 import { useDraggable } from '@dnd-kit/core'
 import { nearDay, shortDay } from '../../../../platform/time/dates'
-import { FlagIcon, LockIcon, PLACE_ICON } from '../../../../platform/ui/icons'
+import { FlagIcon, PLACE_ICON } from '../../../../platform/ui/icons'
 import { waitingOn } from '../../logic/blockedLabel'
 import type { BoardCard as Card } from '../../logic/board/boardColumns'
 import { isFinished } from '../../logic/status'
 import { treeDue } from '../../logic/tree/treeDue'
 import { StatusMark } from '../../../../platform/ui/StatusMark'
+import { WaitingOn } from '../DueLabel'
 import { WaitingBadge } from '../TaskRowParts'
 
 /** A date on a card: the deadline, the plan, a follow-up. */
@@ -72,7 +73,7 @@ export function BoardCard({
         aria-current={open ? 'true' : undefined}
         onClick={onOpen}
         onFocus={onFocus}
-        className={`flex w-full flex-col gap-1 rounded-container border px-2.5 py-2 text-left outline-none ${
+        className={`group flex w-full flex-col gap-1 rounded-container border px-2.5 py-2 text-left outline-none ${
           landing
             ? 'border-dashed border-line-strong bg-transparent *:invisible'
             : 'border-line bg-panel hover:border-line-strong focus-visible:border-transparent focus-visible:shadow-[0_0_0_2px_var(--color-task)] aria-[current]:border-transparent aria-[current]:shadow-[0_0_0_2px_var(--color-task)]'
@@ -132,12 +133,8 @@ export function CardFace({
         </span>
       )}
       {waiting && (
-        <span
-          data-board-waiting
-          className="flex min-w-0 items-center gap-1 pl-6 text-meta text-warn-t"
-        >
-          <LockIcon size={12} aria-hidden="true" className="shrink-0" />
-          <span className="truncate">{waiting}</span>
+        <span className="flex min-w-0 pl-6">
+          <WaitingOn on={waiting} />
         </span>
       )}
     </>

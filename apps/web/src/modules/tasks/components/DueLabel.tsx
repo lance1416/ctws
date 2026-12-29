@@ -1,4 +1,5 @@
 import { FlagIcon, LockIcon } from '../../../platform/ui/icons'
+import type { Waiting } from '../logic/blockedLabel'
 import type { TreeDue } from '../logic/tree/treeDue'
 
 const DUE_TONE = {
@@ -26,16 +27,35 @@ export function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean
   )
 }
 
-/** What an unfinished task waits on, behind a lock: a line of its own under its name. */
-export function WaitingOn({ children }: { children: string }) {
+/**
+ * What an unfinished task waits on, behind a lock, on a line of its own under its name. A long name
+ * is cut and the count after it is not. Every name shows on hover, and under the line while the
+ * keyboard is on its row or card.
+ */
+export function WaitingOn({ on }: { on: Waiting }) {
   return (
     <span
       data-row-waiting
-      title={children}
-      className="flex min-w-0 items-center gap-1 text-meta text-warn-t"
+      title={on.whole}
+      className="relative flex min-w-0 items-center gap-1 text-meta text-warn-t"
     >
       <LockIcon size={12} aria-hidden="true" className="shrink-0" />
-      <span className="truncate">{children}</span>
+      <span className="truncate">{on.first}</span>
+      {on.more && (
+        <>
+          <span aria-hidden="true" className="shrink-0">
+            {on.more}
+          </span>
+          <span className="sr-only">, {on.rest}</span>
+          <span
+            aria-hidden="true"
+            data-waiting-names
+            className="absolute top-full left-0 z-20 hidden w-max max-w-full rounded-control bg-float px-2 py-1 wrap-anywhere whitespace-normal text-ink shadow-float group-focus-visible:block group-has-[[data-handle-id]:focus-visible]:block"
+          >
+            {on.whole}
+          </span>
+        </>
+      )}
     </span>
   )
 }

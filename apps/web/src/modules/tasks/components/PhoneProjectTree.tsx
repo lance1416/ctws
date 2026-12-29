@@ -13,7 +13,7 @@ import { useEveryProject, useProjects } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
-import { waitingOn } from '../logic/blockedLabel'
+import { type Waiting, waitingOn } from '../logic/blockedLabel'
 import { isFinished, toggleDoneTarget } from '../logic/status'
 import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
@@ -38,7 +38,6 @@ const DEEPEST = 4
 const DUE_TONE: Record<string, string> = {
   late: 'bg-stop-bg text-stop-t',
   quiet: 'bg-hover text-muted',
-  waiting: 'bg-hover text-muted',
 }
 
 /**
@@ -242,7 +241,7 @@ export function PhoneTaskRow({
   stage: { name: string; quiet: boolean } | undefined
   under?: ReactNode
   /** What it waits on. */
-  waiting: string | null
+  waiting: Waiting | null
   today: string
   onDone: () => void
   onOpen: () => void
@@ -292,7 +291,7 @@ export function PhoneTaskRow({
           {t.title}
         </span>
         {under}
-        {waiting && <WaitingOn>{waiting}</WaitingOn>}
+        {waiting && <WaitingOn on={waiting} />}
         {(stage || planned || due || counts) && (
           <span className="flex flex-wrap items-center gap-1.5">
             {stage && <StageLabel name={stage.name} quiet={stage.quiet} />}

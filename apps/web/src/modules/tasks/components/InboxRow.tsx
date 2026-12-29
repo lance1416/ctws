@@ -1,3 +1,4 @@
+import type { Waiting } from '../logic/blockedLabel'
 import type { ChildCounts, TaskResponse } from '@ctws/contracts'
 import { useState, type ReactNode } from 'react'
 import { nearDay, shortDay, ymd } from '../../../platform/time/dates'
@@ -185,7 +186,7 @@ export function InboxPhoneRow({
 }: Decisions & {
   indent: number
   /** What it waits on. */
-  waiting: string | null
+  waiting: Waiting | null
   onDone: () => void
   onOpen: () => void
   menu: (at: {
@@ -237,7 +238,7 @@ export function InboxPhoneRow({
         </button>
         {waiting && (
           <span className="-mt-2 mb-2 flex min-w-0">
-            <WaitingOn>{waiting}</WaitingOn>
+            <WaitingOn on={waiting} />
           </span>
         )}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3">

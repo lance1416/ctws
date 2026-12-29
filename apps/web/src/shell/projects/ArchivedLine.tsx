@@ -97,7 +97,7 @@ function EndSeries({ project, repeats }: Part) {
           message={endQuestion([one, ...repeating.slice(1)], today)}
           busy={false}
           confirm={label}
-          back="Keep it"
+          back={several ? 'Keep them' : 'Keep it'}
           onConfirm={() => {
             setAsking(false)
             end.mutate(repeating)

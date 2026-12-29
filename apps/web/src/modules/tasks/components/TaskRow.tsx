@@ -261,7 +261,7 @@ export function TaskRow({
             )}
           </span>
           {under}
-          {waiting && <WaitingOn>{waiting}</WaitingOn>}
+          {waiting && <WaitingOn on={waiting} />}
           {!inbox && (planned || due) && (
             <span className={`${TREE_COL.under} ${planned ? '' : TREE_COL.dueUnder}`}>
               {planned && (
