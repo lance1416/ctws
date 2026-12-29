@@ -1,4 +1,5 @@
 import type { CommunicationResponse, Turn } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { problemText } from '../../../platform/http/api'
@@ -51,14 +52,14 @@ export function AwaitingActions({
   const save = useSaveGate()
   const verb = STEP_VERB[stepOf(message.turn, message.channel)]
   // "Follow up on Onsite dates later", "Answer Onsite dates later".
-  const about = `${ABOUT[stepOf(message.turn, message.channel)]} ${message.subject ?? 'the message'}`
+  const about = `${ABOUT[stepOf(message.turn, message.channel)]} ${messageName(message)}`
   return (
     <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
       <button
         type="button"
         onClick={save.gate(() => setReplying(true))}
         {...save.props}
-        aria-label={`Reply to ${message.subject ?? 'the message'}`}
+        aria-label={`Reply to ${messageName(message)}`}
         className={SMALL}
       >
         <ReplyIcon size={12} aria-hidden="true" className="text-communication" />
@@ -93,7 +94,7 @@ export function AwaitingActions({
           what={{
             kind: 'reply',
             to: message,
-            threadTitle: threadTitle ?? message.subject ?? 'No subject',
+            threadTitle: threadTitle ?? messageName(message),
           }}
           onClose={() => setReplying(false)}
           onDone={() => setReplying(false)}

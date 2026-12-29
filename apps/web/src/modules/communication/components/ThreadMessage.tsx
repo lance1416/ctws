@@ -1,4 +1,5 @@
 import type { CommunicationResponse, NamedParty } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useRef, type ReactNode } from 'react'
 import { NoteBody } from '../../../platform/notes/NoteBody'
@@ -349,7 +350,7 @@ export function MessageSheet({
     { label: 'Delete', Icon: RemoveIcon, run: actions.remove },
   ]
   return (
-    <BottomSheet title="Message" about={m.subject ?? 'No subject'} onClose={onClose}>
+    <BottomSheet title="Message" about={messageName(m)} onClose={onClose}>
       <ul className="px-2 pb-4">
         {rows.map(({ label, Icon, run }) => (
           <li key={label}>

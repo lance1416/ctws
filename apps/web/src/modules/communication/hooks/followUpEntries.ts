@@ -1,3 +1,4 @@
+import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import type { DatedEntry } from '../../../shell/contract'
 import { followUpsQuery } from '../api'
@@ -25,8 +26,7 @@ export function useFollowUpEntries(range: { from: string; to: string }) {
               m.parties
                 .filter((p) => p.role !== 'cc' && p.role !== 'bcc')
                 .map((p) => p.name)
-                .join(', ') ||
-              (m.subject ?? ''),
+                .join(', ') || messageName(m),
             startsAt: null,
             endsAt: null,
             timeZone: null,

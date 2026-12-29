@@ -86,7 +86,7 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
   const last = useLastDay()
   const open = useMatch(`/communication/threads/${row.id}`)
   const party = row.otherParty.party
-  const title = titleOf(row, party && partyName(party))
+  const title = titleOf(row, party)
   const on = row.awaiting?.followUpOn ?? null
   const state = rowState(row, today)
   const says = waits && on ? followUpLine(on, today) : waits ? null : state?.words

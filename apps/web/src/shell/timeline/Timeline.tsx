@@ -1,5 +1,11 @@
-import { api, type ObjectType, type TimelineEntry, type TimelineKind } from '@ctws/contracts'
-import { fromLinkWords, linkWords } from '@ctws/core'
+import {
+  api,
+  type Channel,
+  type ObjectType,
+  type TimelineEntry,
+  type TimelineKind,
+} from '@ctws/contracts'
+import { fromLinkWords, linkWords, messageName } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Fragment, useContext, useId, useState, type ReactNode } from 'react'
@@ -302,7 +308,7 @@ const isFile = (url: string) => {
 const linkable = (url: string) => /^https?:\/\//i.test(url)
 
 /** How a message went, by its channel: "Email", "Call". */
-const CHANNEL_WORDS: Record<string, string> = {
+const CHANNEL_WORDS: Record<Channel, string> = {
   email: 'Email',
   call: 'Call',
   message: 'Message',
@@ -359,7 +365,7 @@ function lineOf(
     case 'message': {
       const m = entry.message
       const Icon = m.direction === 'sent' ? SentIcon : ReceivedIcon
-      const what = (m.subject ?? linkWords(m.excerpt ?? '')) || 'No subject'
+      const what = messageName(m)
       const stood = messageParties(m.channel, m.parties)
       return {
         mark: <Icon size={14} />,
@@ -383,14 +389,12 @@ function lineOf(
         more: (
           <>
             <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted *:min-w-0">
-              <span>{CHANNEL_WORDS[m.channel] ?? m.channel}</span>
+              <span>{CHANNEL_WORDS[m.channel]}</span>
               {stood.map((line) => (
                 <Names key={line.word} word={line.word} list={line.people} of={of} />
               ))}
             </span>
-            {m.subject && m.excerpt && (
-              <span className="line-clamp-3 text-muted">{linkWords(m.excerpt)}</span>
-            )}
+            {m.excerpt && <span className="line-clamp-3 text-muted">{linkWords(m.excerpt)}</span>}
             {m.attachments.length > 0 && (
               <span className="flex flex-wrap gap-1.5">
                 {m.attachments.map((url) =>

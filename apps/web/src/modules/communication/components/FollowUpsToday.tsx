@@ -5,6 +5,7 @@ import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
 import { FollowUpIcon } from '../../../platform/ui/icons'
 import type { AwaitingRow } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { InspectorList } from '../../../shell/contract'
 import { AllInInspector, ListHead } from '../../../shell/inspector'
@@ -67,7 +68,7 @@ function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: strin
         <span className="flex min-w-0 flex-1 flex-col max-lg:basis-[calc(100%-2rem)]">
           {/* On a phone, a row's two steps, the name on up to two lines. */}
           <span className="text-ui text-ink max-lg:line-clamp-2 max-lg:text-row lg:truncate">
-            {m.subject ?? 'No subject'}
+            {messageName(m)}
           </span>
           <span className="flex flex-wrap gap-x-2.5 text-meta text-muted max-lg:text-row-sub">
             {who && <span>{partyName(who)}</span>}

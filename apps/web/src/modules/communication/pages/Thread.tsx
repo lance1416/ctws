@@ -71,7 +71,7 @@ export function Thread() {
     enabled: parsed.success,
   })
   const t = thread.data
-  const title = t ? titleOf(t.thread, partyName(t.thread.otherParty.party)) : opened
+  const title = t ? titleOf(t.thread, t.thread.otherParty.party) : opened
   const latest = t?.messages.at(-1)
   useSubjectOf(latest && title ? { type: 'communication', id: latest.id, title } : null)
   if (!parsed.success || isGone(thread.error)) return <DeletedNotice type="communication" id={id} />

@@ -1,3 +1,4 @@
+import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
@@ -64,7 +65,7 @@ export function AwaitingReply() {
                     {who ? <PartyMark party={who} /> : <OrganisationMark name="?" />}
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-ui font-medium text-ink">
-                        {m.subject ?? 'No subject'}
+                        {messageName(m)}
                       </span>
                       {who && (
                         <span className="truncate text-meta text-muted">{partyName(who)}</span>
