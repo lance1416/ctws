@@ -20,12 +20,14 @@ import { moveResources } from '../../shell/resources'
 import { bury } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
+import { recomputeBounds } from './bounds'
 import { BadRuleError, OnceOnlyError } from './errors'
 import { instantOf, type LocalTime } from '../../platform/zone'
 import { rowsOf } from '../../platform/db/raw'
 import { z } from 'zod'
 import { endedBefore, keysMade, ruleProblem, type Series, seriesBounds } from './occurrences'
 import { closeGap, partsOf } from './parts'
+import { asItWas } from './rejoin'
 import { type Edited, type Plan, plan, rekey } from './rekey'
 import {
   assertOccurs,
@@ -84,19 +86,6 @@ const touch = (q: Queryable, { workspaceId, now }: Actor, id: MeetingId) =>
     .update(meetings)
     .set({ updatedAt: now })
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, id)))
-
-/**
- * Stores the span a series' occurrences lie in, as it is after a write to the series or its
- * exceptions; every write ends with it, so a read of a window can trust the span to skip by.
- */
-async function recomputeBounds(tx: Tx, id: MeetingId): Promise<void> {
-  const [series] = await tx.select().from(meetings).where(eq(meetings.id, id))
-  const exceptions = await tx
-    .select()
-    .from(meetingExceptions)
-    .where(eq(meetingExceptions.meetingId, id))
-  await tx.update(meetings).set(seriesBounds(series!, exceptions)).where(eq(meetings.id, id))
-}
 
 /** A new series' own columns, its span with them: it has no exceptions yet. */
 const newSeries = <S extends Series>(series: S) => ({ ...series, ...seriesBounds(series, []) })
@@ -239,6 +228,7 @@ async function editFollowing(e: Edit) {
   const { tx, workspaceId, now, series, fields, attendeeIds, projectId } = e
   const recurrenceId = e.recurrenceId!
   assertOccurs(series, recurrenceId)
+  const before = await asItWas(tx, series, recurrenceId)
   await tx
     .update(meetings)
     .set({ rrule: endedBefore(series, recurrenceId), updatedAt: now })
@@ -274,6 +264,7 @@ async function editFollowing(e: Edit) {
   })
   await eventLog(tx, { workspaceId, now }).append(subject(nextId), 'created', {
     to: { title: fields.title ?? series.title, continuedFrom: series.id, from: recurrenceId },
+    before,
   })
   // What is kept under the dates from the split on goes to the new series.
   await carryOver({

@@ -148,6 +148,14 @@ async function joinedTo(r: Reader, q: Queryable, own: Whole): Promise<Joined[]> 
   return [...joined.values()].map((j) => ({ ...j, reasons: said(j.reasons) }))
 }
 
+/** What a field or a link connects to a thing: connecting those again would say nothing new. */
+export async function connectedTo(r: Reader, q: Queryable, of: Endpoint): Promise<Endpoint[]> {
+  const own: Whole = { type: of.type, ids: await idsOf(r.registry, q, r.workspaceId, of) }
+  return (await joinedTo(r, q, own)).filter(({ reasons }) =>
+    reasons.some((x) => x.how === 'field' || x.how === 'linked'),
+  )
+}
+
 /** Whether a page that shows its own fields has to list this one too. */
 const besidesFields = ({ reasons }: Joined) =>
   !reasons.some((r) => r.how === 'field' && r.ownField) ||

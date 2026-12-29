@@ -14,6 +14,7 @@ import {
   seriesOccurrences,
 } from './queries'
 import { partsOf } from './parts'
+import { rejoinSeries } from './rejoin'
 import {
   cancelMeeting,
   restoreOccurrence,
@@ -113,6 +114,10 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
 
     on(api.meetings.continueAs, async (req) =>
       toOccurrenceResponse(await continueSeries(app.db, actorOf(req), req.params.id, req.body)),
+    ),
+
+    on(api.meetings.rejoin, async (req) =>
+      toOccurrenceResponse(await rejoinSeries(app.db, actorOf(req), req.params.id)),
     ),
 
     on(api.meetings.cancel, async (req) => {

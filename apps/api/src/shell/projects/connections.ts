@@ -28,8 +28,8 @@ export const projectConnections: ConnectionSource = {
     return things.flatMap((t) => {
       const p = found.find((f) => f.id === t.id)
       if (!p) return []
-      const { color, initials, archivedAt } = p
-      return [{ ...t, color, initials, archived: archivedAt !== null, stage: null }]
+      const { color, initials, archivedAt, isInbox } = p
+      return [{ ...t, color, initials, archived: archivedAt !== null, isInbox, stage: null }]
     })
   },
 }
