@@ -18,7 +18,7 @@ const stop = (e: SyntheticEvent) => e.stopPropagation()
 
 /**
  * A small panel under the button that opens it, or under the row the button is in, their right
- * edges in line: drawn over the page, so the block, list or pane it opens from does not cut it off.
+ * edges in line unless `side` says left: drawn over the page, so the block, list or pane it opens from does not cut it off.
  * Esc, a press outside and a second press of the button close it, and the focus goes back to the
  * button; from a press outside, only on a phone.
  */
@@ -27,6 +27,7 @@ export function Popover({
   titled = false,
   trigger,
   under,
+  side = 'right',
   open,
   setOpen,
   first,
@@ -41,6 +42,8 @@ export function Popover({
   trigger: ReactElement
   /** What it opens under, when that is more than the button. */
   under?: RefObject<HTMLElement | null>
+  /** Which edges are in line. */
+  side?: 'left' | 'right'
   open: boolean
   setOpen: (open: boolean) => void
   /** A selector for what takes the focus, when that is not the first thing in it. */
@@ -69,6 +72,7 @@ export function Popover({
         {open && <PhoneCover onPress={() => setOpen(false)} />}
         <Panel
           at={under ?? button}
+          side={side}
           button={button}
           first={first}
           openAgain={() => openNow.current}
@@ -87,6 +91,7 @@ export function Popover({
 
 function Panel({
   at,
+  side,
   button,
   first,
   openAgain,
@@ -95,6 +100,7 @@ function Panel({
   children,
 }: {
   at: RefObject<HTMLElement | null>
+  side: 'left' | 'right'
   button: RefObject<HTMLButtonElement | null>
   first: string | undefined
   openAgain: () => boolean
@@ -104,7 +110,7 @@ function Panel({
 }) {
   const phone = usePhone()
   const outside = useRef(false)
-  const box = useUnder<HTMLDivElement>(at, true, { side: 'right' })
+  const box = useUnder<HTMLDivElement>(at, true, { side })
   return (
     <Dialog.Content
       ref={box}

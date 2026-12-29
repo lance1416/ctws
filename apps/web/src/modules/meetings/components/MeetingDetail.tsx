@@ -42,11 +42,7 @@ export function MeetingDetail({
         to: `/meetings/${meeting.meetingId}`,
         kind: 'Meeting',
       }}
-      // People are left out: attendees are written on the meeting itself.
-      linked={{
-        of: { type: 'meeting', id: meeting.meetingId },
-        types: ['task', 'reading', 'meeting', 'project'],
-      }}
+      linked={{ type: 'meeting', id: meeting.meetingId }}
       danger={<CancelMeeting meeting={meeting} onCancelled={onClose} />}
     >
       {pane.editing ? (

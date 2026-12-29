@@ -26,7 +26,15 @@ import { drawSelection, EditorView, keymap, placeholder as placeholderText } fro
 import { tags } from '@lezer/highlight'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { undo } from '@codemirror/commands'
-import { editorKeys, history, insertLink, leaveList, pasteLink, toggleLineMark } from './commands'
+import {
+  editorKeys,
+  history,
+  insertLink,
+  leaveList,
+  pasteLink,
+  readToCursor,
+  toggleLineMark,
+} from './commands'
 import { clearOfRow } from './clear'
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
@@ -353,8 +361,14 @@ export default function MarkdownEditor({
         ...editorKeys,
       ]),
       findInNote,
-      // Before the language's own Enter.
-      Prec.high(keymap.of([{ key: 'Enter', run: leaveList }])),
+      // Before the language's own Enter and Backspace.
+      Prec.high(
+        keymap.of([
+          { key: 'Enter', run: readToCursor },
+          { key: 'Enter', run: leaveList },
+          { key: 'Backspace', run: readToCursor },
+        ]),
+      ),
       // Its own paste of an address is off: `pasteLink` does it, whatever is picked.
       markdown({ base: markdownLanguage, codeLanguages: languages, pasteURLAsLink: false }),
       syntaxHighlighting(codeColours),

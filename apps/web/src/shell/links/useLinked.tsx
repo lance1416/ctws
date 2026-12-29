@@ -8,19 +8,14 @@ import { PanelEmpty } from '../../platform/ui/Panel'
 import { LinkDialog, type Makes } from './LinkDialog'
 import { deleteLink, linkKeys, linksQuery, type Endpoint } from './api'
 
-export type Linked = {
-  of: Endpoint
-  /** The kinds of thing listed: a page leaves out what it already shows. Every kind when left out. */
-  types?: readonly ObjectType[] | undefined
-}
-
 /**
  * Everything one thing is related to, grouped by kind, and the way to relate more. The relations
  * are the shell's; where another module's thing lives comes from the registry's `relations`.
  */
 export function useLinked(
   of: Endpoint,
-  types: readonly ObjectType[] | undefined,
+  /** The kinds a page of blocks shows; every kind when left out. */
+  types?: readonly ObjectType[],
   /** How a block's + makes a new one of its kind, where it can. */
   makesFor: (kind: ObjectType) => Makes | undefined = () => undefined,
 ) {

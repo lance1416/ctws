@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { dayOffset, MONTHS } from './days'
+import { dayOffset, shortDay } from './days'
 import {
   apiPost,
   makeProject,
@@ -35,7 +35,6 @@ const row = (page: Page, title: string) =>
   reminders(page).locator('[data-reminder]').filter({ hasText: title })
 const foot = (page: Page) => page.locator('[data-toast]')
 /** "Nov 9", as the app prints a day of this year. */
-const monthDay = (day: string) => `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8))}`
 
 test('R on an inspected task opens the dialog; the task is reminded of and keeps its status', async ({
   page,
@@ -86,7 +85,7 @@ test('a reminder come due is in Today; Later moves it, Dismiss takes it and Undo
   await page.goto('/today')
 
   await expect(row(page, 'Lena Fischer')).toContainText('Her birthday plans')
-  await expect(row(page, 'Lena Fischer')).toContainText(`Set for ${monthDay(dayOffset(0))}`)
+  await expect(row(page, 'Lena Fischer')).toContainText(`Set for ${shortDay(dayOffset(0))}`)
 
   // Later, to a day in the grid: gone from Today, kept with its line.
   await row(page, 'Lena Fischer')
@@ -183,7 +182,7 @@ test("a person's head shows its reminder, which is changed and removed from ther
   await dialog.getByRole('button', { name: 'Remind me' }).click()
 
   const chip = page.locator('[data-reminder-chip]')
-  await expect(chip).toHaveText(`Reminder on ${monthDay(dayOffset(3))}`)
+  await expect(chip).toHaveText(`Reminder on ${shortDay(dayOffset(3))}`)
   await chip.click()
   await page.getByRole('menuitem', { name: 'Remove reminder' }).click()
   await expect(chip).toHaveCount(0)

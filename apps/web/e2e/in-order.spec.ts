@@ -1,6 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { dayOffset, MONTHS } from './days'
-import { apiPost, gate, makeProject, registerFreshUser, WEB } from './helpers'
+import { apiPost, editCircles, gate, makeProject, registerFreshUser, WEB } from './helpers'
 
 /**
  * Two quick changes to one thing: the second waits for the first, so both are kept, or the last
@@ -43,7 +43,7 @@ test('two quick changes to the circles are both kept, a move and two names', asy
     data: { circles: [{ name: 'Family' }, { name: 'Climbing' }, { name: 'Work' }] },
   })
   await page.reload()
-  await page.getByRole('region', { name: 'Circles' }).getByRole('button', { name: 'Edit' }).click()
+  await editCircles(page)
   const pane = page
     .getByRole('complementary', { name: 'Circles' })
     .or(page.getByRole('dialog', { name: 'Circles' }))

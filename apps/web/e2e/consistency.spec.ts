@@ -48,7 +48,7 @@ test('in every pane, Linked lines up on the left with the other labels (a person
   const w = await panes(page)
   // The task's inspector has its own Linked, chips under a head with its +; checked below.
   const open: [string, () => Promise<unknown>, string][] = [
-    ['Meetings', () => page.goto(overCalendar(w.meeting)), 'Notes'],
+    ['Meetings', () => page.goto(overCalendar(w.meeting)), 'Description'],
   ]
   for (const [name, go, other] of open) {
     await go()
