@@ -1,0 +1,78 @@
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import { useEffect, useState } from 'react'
+import { FORMAT_ICON, GripIcon, KIND_ICON, RemoveIcon } from '../ui/icons'
+import { MenuContent } from '../ui/MenuContent'
+import { MENU_ITEM, MENU_SURFACE } from '../ui/menuSurface'
+import { TASK_KEYS } from './lineToTask'
+
+/**
+ * The grip to the left of the line being written in, and what can be done with that line. Not on a
+ * phone, whose row over the keyboard has the line's marks.
+ */
+export function LineGrip({
+  at,
+  canMake,
+  onMake,
+  onHeading,
+  onList,
+  onDelete,
+  onClosed,
+}: {
+  /** The line's place in the editor's box; null while nothing is being written. */
+  at: { top: number; height: number } | null
+  canMake: () => boolean
+  onMake: () => void
+  onHeading: () => void
+  onList: () => void
+  onDelete: () => void
+  /** The menu is gone: the cursor goes back to the text. */
+  onClosed: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  // Its menu takes the focus from the text: the grip stays where it was while it is open.
+  const [last, setLast] = useState(at)
+  useEffect(() => {
+    if (at) setLast(at)
+  }, [at])
+  const place = at ?? (open ? last : null)
+  if (!place) return null
+  const makes = open && canMake()
+  const row = (label: string, Icon: typeof RemoveIcon, run: () => void, keys?: string) => (
+    <DropdownMenu.Item onSelect={run} className={MENU_ITEM}>
+      <Icon size={14} aria-hidden="true" className="shrink-0 text-muted" />
+      <span className="flex-1">{label}</span>
+      {keys && <kbd className="ml-4 text-meta text-muted">{keys}</kbd>}
+    </DropdownMenu.Item>
+  )
+  return (
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger
+        aria-label="This line"
+        title="This line"
+        // The line's key and search do the same: Tab goes from the text on past it.
+        tabIndex={-1}
+        onMouseDown={(e) => e.preventDefault()}
+        style={{ top: place.top, height: place.height }}
+        className="absolute -left-6 grid w-4 place-items-center rounded-small text-muted hover:bg-hover hover:text-ink aria-expanded:bg-hover max-lg:hidden"
+      >
+        <GripIcon size={12} aria-hidden="true" />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <MenuContent
+          align="start"
+          sideOffset={4}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            onClosed()
+          }}
+          className={MENU_SURFACE}
+        >
+          {makes && row('Make a task', KIND_ICON.task, onMake, TASK_KEYS)}
+          {row('Turn into heading', FORMAT_ICON.heading, onHeading)}
+          {row('Turn into list', FORMAT_ICON.list, onList)}
+          {row('Delete line', RemoveIcon, onDelete)}
+        </MenuContent>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}

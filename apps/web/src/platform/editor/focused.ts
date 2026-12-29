@@ -11,6 +11,8 @@ export type FocusedEditor = {
   act: (action: EditorAction) => void
   /** The caret's line is kept above the phone's row while that shows, and no longer. */
   clearOfRow: (shows: boolean) => void
+  /** What makes the cursor's line a task, as the line is now; null where nothing can. */
+  lineTask: () => (() => void) | null
 }
 
 /**
