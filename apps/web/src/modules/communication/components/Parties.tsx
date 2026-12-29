@@ -63,12 +63,16 @@ export function WithCell({ other }: { other: ThreadRow['otherParty'] }) {
       <PartyMark party={p} />
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-baseline gap-1">
-          <span className="truncate text-ui font-medium text-ink">
-            {p.type === 'address' ? p.address : p.name}
+          <span title={partyName(p)} className="truncate text-ui font-medium text-ink">
+            {partyName(p)}
           </span>
           <MoreParties more={other.more} moreCc={other.moreCc} />
         </span>
-        {line && <span className="truncate text-meta text-muted">{line}</span>}
+        {line && (
+          <span title={line} className="truncate text-meta text-muted">
+            {line}
+          </span>
+        )}
       </span>
     </span>
   )
