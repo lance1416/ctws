@@ -1,5 +1,5 @@
 import { parseDay, parseMonth, whyNotADay } from '@ctws/core'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useId, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { boxed } from '../../platform/ui/formStyles'
@@ -69,6 +69,7 @@ export function DayField({
   onRefusal?: (reason: string | null) => void
 }) {
   const composing = useComposing()
+  const why = useId()
   const say = (v: string | null) =>
     v === null ? '' : mode === 'month' ? sayMonth(v) : sayDay(v, today)
   const [text, setText] = useState(() => say(value))
@@ -175,6 +176,7 @@ export function DayField({
           aria-label={label}
           data-reads={label.replace(/, day$/, '')}
           aria-invalid={refused || undefined}
+          aria-describedby={refused ? why : undefined}
           placeholder={
             placeholder ?? (mode === 'month' ? 'Month' : open ? TYPE_A_DAY : 'Add a day')
           }
@@ -202,8 +204,14 @@ export function DayField({
           </button>
         )}
       </div>
+      {/* Said where the row says it; the box is described by it all the same. */}
+      {refused && onRefusal && (
+        <span id={why} hidden>
+          {reason}
+        </span>
+      )}
       {refused && !onRefusal && (
-        <p role="alert" className="mt-1 flex items-start gap-1 text-meta text-stop-t">
+        <p id={why} role="alert" className="mt-1 flex items-start gap-1 text-meta text-stop-t">
           <AlertIcon size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
           {reason}
         </p>

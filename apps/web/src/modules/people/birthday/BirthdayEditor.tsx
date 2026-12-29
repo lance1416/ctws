@@ -114,7 +114,11 @@ function PreviewLine({ facts, today }: { facts: BirthdayPreviewResponse; today: 
           <span className="text-meta text-muted">Born</span>
           <span className="text-ink tabular-nums">
             {fullDay(facts.bornSolar)}
-            {facts.bornLunar ? `, ${facts.bornLunar}` : ''}
+            {facts.bornLunar && (
+              <>
+                , <span lang="zh-Hans">{facts.bornLunar}</span>
+              </>
+            )}
           </span>
         </>
       )}

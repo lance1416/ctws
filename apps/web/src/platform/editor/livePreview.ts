@@ -13,6 +13,7 @@ import type { SyntaxNode } from '@lezer/common'
 import { fromLinkWords } from '@ctws/core'
 import { mentionOf } from '../notes/mention'
 import { LEAD, ListIndent, pastSpace } from './listIndent'
+import { headingWords } from './headingWords'
 import { headingStep } from './outline'
 import { isFollowed, linkOf, linkParts } from './links'
 import {
@@ -150,7 +151,13 @@ export function previewDecorations(
         case 'ATXHeading4':
         case 'ATXHeading5':
         case 'ATXHeading6':
-          out.push(line(`cm-md-h${headingStep(n.name)}`).range(doc.lineAt(n.from).from))
+          // One line of a text box to a reader, but for its role and level.
+          out.push(
+            Decoration.line({
+              class: `cm-md-h${headingStep(n.name)}`,
+              attributes: { role: 'heading', 'aria-level': n.name.slice(-1) },
+            }).range(doc.lineAt(n.from).from),
+          )
           return
         case 'HeaderMark': {
           // The space after `##` goes with it, so the heading starts at the margin.
@@ -202,7 +209,12 @@ export function previewDecorations(
             // `- [ ]`: the mark and the box are the box.
             if (!isActive(n.from))
               out.push(
-                Decoration.replace({ widget: new CheckboxWidget(done) }).range(n.from, marker.to),
+                Decoration.replace({
+                  widget: new CheckboxWidget(
+                    done,
+                    headingWords(doc.sliceString(marker.to, doc.lineAt(marker.to).to)),
+                  ),
+                }).range(n.from, marker.to),
               )
             return
           }

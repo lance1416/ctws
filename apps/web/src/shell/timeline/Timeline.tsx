@@ -167,7 +167,7 @@ export function Timeline({
                 aria-controls={shown}
                 tabIndex={filter.id === f.id ? 0 : -1}
                 onClick={() => setFilter(f)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-meta font-medium text-muted max-lg:tap hover:bg-hover hover:text-ink aria-selected:bg-select aria-selected:text-ink"
+                className="inline-flex h-7 items-center gap-1.5 rounded-control px-2.5 text-meta font-medium text-muted max-lg:tap hover:bg-hover hover:text-ink aria-selected:chosen aria-selected:bg-select aria-selected:text-ink"
               >
                 {f.id !== 'all' && f.id !== 'change' && <FilterIcon kind={f.id} />}
                 {f.label}
@@ -209,7 +209,8 @@ export function Timeline({
                       <li
                         key={`${entry.at}-${i}`}
                         data-timeline-entry={entry.kind}
-                        className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui"
+                        // On a phone the whole of it is one press.
+                        className="relative grid grid-cols-[auto_24px_minmax(0,1fr)] items-start gap-x-2.5 text-ui max-lg:min-h-11"
                       >
                         <time
                           dateTime={entry.at}

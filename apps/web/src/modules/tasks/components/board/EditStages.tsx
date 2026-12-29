@@ -2,7 +2,7 @@ import type { ProjectResponse, StageId, StageResponse } from '@ctws/contracts'
 import { DndContext, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useComposing } from '../../../../platform/keyboard/composition'
 import { problemText } from '../../../../platform/http/api'
 import { Button } from '../../../../platform/ui/Button'
@@ -13,7 +13,8 @@ import { EditIcon, FoldStageIcon, NewIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, putStages } from '../../../../shell/projects'
 import { projectTasksQuery } from '../../api'
 import { tasksWord } from '../../logic/tasksWord'
-import { Grip } from '../../../../platform/ui/Grip'
+import { GripMenu, upAndDown } from '../../../../platform/ui/GripMenu'
+import { dragAnnouncements, movedWords, STEP_INSTRUCTIONS } from '../../../../platform/ui/dragWords'
 
 type Entry = { id?: StageId; name: string; collapsed?: boolean; mergeInto?: StageId }
 /**
@@ -62,6 +63,17 @@ export function EditStages({
   const [merging, setMerging] = useState<{ from: StageResponse; into: StageResponse } | null>(null)
   const [adding, setAdding] = useState(first)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  // Said to a reader after a move by key or menu: a drag says its own.
+  const [said, setSaid] = useState('')
+  const placeOf = (id: string) => {
+    const i = stages.findIndex((x) => x.id === id)
+    return i < 0 ? null : { in: null, at: i + 1, of: stages.length }
+  }
+  const announcements = dragAnnouncements({
+    name: (id) => stages.find((x) => x.id === id)?.name ?? '',
+    from: placeOf,
+    placeOf: (_, over) => placeOf(over),
+  })
 
   const write = (edit: Edit) => {
     setFailed(null)
@@ -98,6 +110,7 @@ export function EditStages({
         <DndContext
           sensors={sensors}
           collisionDetection={closestCenter}
+          accessibility={{ announcements, screenReaderInstructions: STEP_INSTRUCTIONS }}
           onDragEnd={({ active, over }) => {
             if (over && over.id !== active.id) write((now) => moveTo(now, active.id, over.id))
           }}
@@ -107,14 +120,19 @@ export function EditStages({
               {stages.map((stage, i) => (
                 <StageRow
                   key={stage.id}
+                  ends={{ first: i === 0, last: i === stages.length - 1 }}
                   stage={stage}
                   busy={save.isPending}
                   onRename={(name) => rename(stage, name)}
                   onFold={() => change(stage.id, { collapsed: !stage.collapsed })}
                   onRemove={() => write((now) => now.filter((e) => e.id !== stage.id))}
                   onStep={(step) => {
-                    if (stages[i + step] || save.isPending)
-                      write((now) => moveBy(now, stage.id, step))
+                    if (!stages[i + step] && !save.isPending) return
+                    write((now) => moveBy(now, stage.id, step))
+                    if (stages[i + step])
+                      setSaid(
+                        movedWords(stage.name, { in: null, at: i + step + 1, of: stages.length }),
+                      )
                   }}
                   merge={
                     merging?.from.id === stage.id
@@ -133,6 +151,9 @@ export function EditStages({
             </ul>
           </SortableContext>
         </DndContext>
+        <p aria-live="polite" className="sr-only">
+          {said}
+        </p>
         {adding ? (
           <NewStage
             taken={(name) => stages.some((s) => same(s.name, name))}
@@ -160,6 +181,7 @@ export function EditStages({
 /** One stage: its grip, dot, name, how many tasks are at it, and whether the board folds it. */
 function StageRow({
   stage,
+  ends,
   busy,
   onRename,
   onFold,
@@ -168,6 +190,8 @@ function StageRow({
   merge,
 }: {
   stage: StageResponse
+  /** Whether it is the first of the list, or the last: it cannot move past them. */
+  ends: { first: boolean; last: boolean }
   busy: boolean
   onRename: (name: string) => void
   onFold: () => void
@@ -199,21 +223,19 @@ function StageRow({
       className={`group flex flex-col rounded-control ${isDragging ? 'bg-float shadow-float' : ''}`}
     >
       <div className="flex min-h-10 items-center gap-2.5 px-1">
-        <button
-          type="button"
-          {...attributes}
-          {...listeners}
+        <GripMenu
+          attributes={attributes}
+          listeners={listeners}
           aria-label={`Move ${stage.name}`}
           // Alt and an arrow moves it a place, as a tree row moves.
-          onKeyDown={(e) => {
+          onKeys={(e) => {
             if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
             e.preventDefault()
             onStep(e.key === 'ArrowUp' ? -1 : 1)
           }}
-          className="flex h-8 w-3 cursor-grab touch-none items-center justify-center text-muted"
-        >
-          <Grip />
-        </button>
+          acts={() => [upAndDown(onStep, ends)]}
+          className="flex h-8 w-3 cursor-grab touch-none max-lg:tap items-center justify-center text-muted"
+        />
         <i
           aria-hidden="true"
           className={`size-2 shrink-0 rounded-full ${stage.collapsed ? 'border-[1.5px] border-muted' : 'bg-muted'}`}
@@ -318,6 +340,7 @@ function NewStage({
   const [name, setName] = useState('')
   // Left by its blur alone, as a stage's name is: Enter blurs it, Esc says first it is not kept.
   const undo = useRef(false)
+  const why = useId()
   const typed = name.trim()
   const clash = typed !== '' && taken(typed)
   return (
@@ -339,11 +362,12 @@ function NewStage({
         }}
         aria-label="New stage"
         aria-invalid={clash || undefined}
+        aria-describedby={clash ? why : undefined}
         placeholder="New stage"
         className={`ml-8 w-auto ${boxed}`}
       />
       {clash && (
-        <p role="alert" className="mt-1 ml-8 text-meta text-stop-t">
+        <p id={why} role="alert" className="mt-1 ml-8 text-meta text-stop-t">
           There is a stage called {typed} already.
         </p>
       )}

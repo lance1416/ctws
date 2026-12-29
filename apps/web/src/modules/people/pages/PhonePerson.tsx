@@ -210,7 +210,9 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
               {Number(b.next.day.slice(8, 10))}
             </span>
             {b.lunarDate && (
-              <span className="text-ui text-muted">{b.lunarDate.replace(/^农历/, '')}</span>
+              <span lang="zh-Hans" className="text-ui text-muted">
+                {b.lunarDate.replace(/^农历/, '')}
+              </span>
             )}
           </Line>
         )}

@@ -7,6 +7,18 @@ import { addDays } from '@ctws/core/day'
 
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 
+/** The arrow keys' steps through the grid, in days. */
+export const STEPS: Record<string, number> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -7,
+  ArrowDown: 7,
+}
+
+/** The grid's squares by the week. */
+export const weeksOf = <T>(squares: readonly T[]): T[][] =>
+  Array.from({ length: Math.ceil(squares.length / 7) }, (_, i) => squares.slice(i * 7, i * 7 + 7))
+
 const parse = (day: string): [number, number, number] =>
   day.split('-').map(Number) as [number, number, number]
 

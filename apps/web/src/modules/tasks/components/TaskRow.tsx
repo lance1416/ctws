@@ -19,6 +19,7 @@ import {
   opensOnClick,
 } from './TaskRowParts'
 import { Grip } from '../../../platform/ui/Grip'
+import { GripMenu, type GripAct } from '../../../platform/ui/GripMenu'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { ProgressSquare } from './ProgressSquare'
 import { RepeatMark } from './RepeatEditor'
@@ -66,11 +67,16 @@ type RowActions = {
   keyDown: (e: KeyboardEvent<HTMLButtonElement>) => void
   open: () => void
   toggleSelected: () => void
+  /** The moves its grip's menu has, asked as it opens; none on a list that is not in its tree. */
+  moves?: () => readonly GripAct[]
   /** None where a new row would have no place. */
   addChild?: (() => void) | undefined
   /** The inbox's rows: picks a project to move it to. */
   moveTo?: (() => void) | undefined
 }
+
+const HANDLE =
+  'absolute inset-y-0 left-0 flex w-3 touch-none items-center justify-center text-muted opacity-0 focus-visible:opacity-100'
 
 /**
  * One row of the tree: the name, behind its fold and its status (a leaf) or its progress square (a
@@ -122,6 +128,7 @@ export function TaskRow({
     <li
       ref={setNodeRef}
       role="listitem"
+      aria-level={row.depth}
       data-depth={row.depth}
       aria-current={open || undefined}
       // With Shift a press picks the row: it selects none of the page's words.
@@ -167,26 +174,36 @@ export function TaskRow({
     >
       {/* The focus carrier and drag handle, in the row's left gutter. Only the pointer sensor is
           registered, so `listeners` is just onPointerDown and our own onKeyDown owns the keys. */}
-      <button
-        type="button"
-        ref={handleRef}
-        aria-label={`Task: ${title}`}
-        data-handle-id={row.id}
-        {...(under === undefined && attributes)}
-        {...listeners}
-        // After the spread: dnd-kit's sortable attributes include a tabIndex of their own, and
-        // letting it win would put every row back in the tab order.
-        tabIndex={tabStop ? 0 : -1}
-        onFocus={on.focus}
-        onKeyDown={on.keyDown}
-        className={`absolute inset-y-0 left-0 flex w-3 touch-none items-center justify-center text-muted opacity-0 focus-visible:opacity-100 ${
-          under === undefined
-            ? 'cursor-grab group-hover:opacity-100 [@media(hover:none)]:opacity-100'
-            : ''
-        }`}
-      >
-        <Grip />
-      </button>
+      {on.moves ? (
+        <GripMenu
+          ref={handleRef}
+          aria-label={`Task: ${title}`}
+          data-handle-id={row.id}
+          attributes={attributes}
+          listeners={listeners}
+          tabIndex={tabStop ? 0 : -1}
+          onFocus={on.focus}
+          onKeys={on.keyDown}
+          acts={() => [
+            on.moves?.() ?? [],
+            [{ label: selected ? 'Deselect' : 'Select', keys: 'V', run: on.toggleSelected }],
+          ]}
+          className={`${HANDLE} cursor-grab group-hover:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100`}
+        />
+      ) : (
+        <button
+          ref={handleRef}
+          type="button"
+          aria-label={`Task: ${title}`}
+          data-handle-id={row.id}
+          tabIndex={tabStop ? 0 : -1}
+          onFocus={on.focus}
+          onKeyDown={on.keyDown}
+          className={HANDLE}
+        >
+          <Grip />
+        </button>
+      )}
 
       <span
         data-row-cell
@@ -325,7 +342,12 @@ export function TaskRow({
       </span>
 
       <span data-row-stage className={`min-w-0 ${TREE_COL.stage}`}>
-        {stage && <StageLabel name={stage.name} quiet={stage.quiet} />}
+        {stage && (
+          <>
+            <span className="sr-only">Stage </span>
+            <StageLabel name={stage.name} quiet={stage.quiet} />
+          </>
+        )}
       </span>
 
       <span data-row-progress className={`h-5 min-w-0 items-center gap-2 ${TREE_COL.progress}`}>

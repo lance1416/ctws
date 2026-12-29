@@ -7,6 +7,7 @@ import { keyDone } from './focused'
 /** How the help and the switches' hovers write the keys. */
 export const OUTLINE_KEYS = '] or Ctrl+Alt+B'
 export const SOURCE_KEYS = 'Ctrl+Shift+V'
+export const OPEN_KEYS = 'Alt+Enter'
 
 /** The outline's: Ctrl Alt B, as VS Code folds its second side bar; a page can take it in Safari. */
 const isOutlineKey = (e: KeyboardEvent) =>
@@ -14,6 +15,10 @@ const isOutlineKey = (e: KeyboardEvent) =>
 
 const isSourceKey = (e: KeyboardEvent) =>
   (e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.code === 'KeyV'
+
+/** Opens the link or mention the cursor is on, as in Google Docs. */
+export const isOpenKey = (e: KeyboardEvent) =>
+  e.key === 'Enter' && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
 
 /** Whether a press is one of the page's own, which the editor and its vim pass on untouched. */
 export const isNoteKey = (e: KeyboardEvent): boolean => isOutlineKey(e) || isSourceKey(e)

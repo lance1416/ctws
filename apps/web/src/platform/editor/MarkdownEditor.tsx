@@ -32,6 +32,7 @@ import {
   history,
   insertLink,
   leaveList,
+  openAtCursor,
   pasteLink,
   readToCursor,
   toggleLineMark,
@@ -43,7 +44,7 @@ import { follow, lineGone } from './follow'
 import { lateKey } from './lateKey'
 import { followLinks } from './links'
 import { livePreview, stepIntoBlock } from './livePreview'
-import { isNoteKey } from './noteKeys'
+import { isNoteKey, isOpenKey } from './noteKeys'
 import { ownText } from './ownText'
 import { scrollerOf, sightOf } from './sight'
 import { sourceView } from './sourceView'
@@ -556,6 +557,7 @@ export default function MarkdownEditor({
                   passOn(e)
                   return true
                 }
+                if (isOpenKey(e)) return openAtCursor(editor)
                 if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
                   passOn(e)
                   return true

@@ -78,54 +78,69 @@ export function NoteMenu({
 }
 
 /**
- * The folders a note on its own can go in, the one it is in ticked, then none, then a new one
- * made in the sidebar's own row with this note put in it: the note page's "…"
- * lists them under its label, the sidebar's under "Move to a folder…".
+ * The folders a note on its own can go in, then a new one made in the sidebar's own row with this
+ * note put in it: the note page's "…" lists them under its label, the sidebar's under "Move to a
+ * folder…".
  */
 export function MoveToFolder({ note }: { note: NoteResponse }) {
-  const folders = useQuery(foldersQuery()).data ?? []
   const shelve = useShelveNote()
   return (
     <>
-      <DropdownMenu.RadioGroup
-        className="flex min-h-0 flex-col"
-        value={note.folderId ?? NONE}
-        onValueChange={(v) =>
-          shelve.mutate({ id: note.id, folderId: v === NONE ? null : (v as NoteFolderId) })
-        }
-      >
-        {/* None first, then the tree, then a new one. */}
-        <DropdownMenu.RadioItem value={NONE} className={MENU_ITEM}>
-          <span className="flex-1">No folder</span>
-          <DropdownMenu.ItemIndicator className="text-meta text-muted">
-            ✓
-          </DropdownMenu.ItemIndicator>
-        </DropdownMenu.RadioItem>
-        <DropdownMenu.Separator className="my-1 h-px bg-line" />
-        {/* Only the folders scroll: none and a new one stay in sight however many there are. */}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {foldersInTree(folders).map(({ folder: f, depth }) => (
-            <DropdownMenu.RadioItem
-              key={f.id}
-              value={f.id}
-              // Each level 16 further in; the one it is in already muted.
-              style={{ paddingLeft: `${0.5 + (depth - 1)}rem` }}
-              className={`${MENU_ITEM} ${f.id === note.folderId ? 'text-muted' : ''}`}
-            >
-              <span className="flex-1 truncate">{f.name}</span>
-              <DropdownMenu.ItemIndicator className="text-meta text-muted">
-                ✓
-              </DropdownMenu.ItemIndicator>
-            </DropdownMenu.RadioItem>
-          ))}
-        </div>
-      </DropdownMenu.RadioGroup>
+      <FolderChoices
+        at={note.folderId}
+        onPick={(folderId) => shelve.mutate({ id: note.id, folderId })}
+      />
       <DropdownMenu.Separator className="my-1 h-px bg-line" />
       {/* Made in the sidebar's own row, and this note put in it. */}
       <DropdownMenu.Item onSelect={() => askNewFolder(note.id)} className={MENU_ITEM}>
         New folder…
       </DropdownMenu.Item>
     </>
+  )
+}
+
+/** A menu's list of the folders a note or a folder can go in, the one it is in ticked, or none. */
+export function FolderChoices({
+  at,
+  refuses = () => false,
+  onPick,
+}: {
+  at: NoteFolderId | null
+  /** Greyed: a folder does not go into itself, or below the third level. */
+  refuses?: (into: NoteFolderId) => boolean
+  onPick: (into: NoteFolderId | null) => void
+}) {
+  const folders = useQuery(foldersQuery()).data ?? []
+  return (
+    <DropdownMenu.RadioGroup
+      className="flex min-h-0 flex-col"
+      value={at ?? NONE}
+      onValueChange={(v) => onPick(v === NONE ? null : (v as NoteFolderId))}
+    >
+      <DropdownMenu.RadioItem value={NONE} className={MENU_ITEM}>
+        <span className="flex-1">No folder</span>
+        <DropdownMenu.ItemIndicator className="text-meta text-muted">✓</DropdownMenu.ItemIndicator>
+      </DropdownMenu.RadioItem>
+      <DropdownMenu.Separator className="my-1 h-px bg-line" />
+      {/* Only the folders scroll: none and a new one stay in sight however many there are. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {foldersInTree(folders).map(({ folder: f, depth }) => (
+          <DropdownMenu.RadioItem
+            key={f.id}
+            value={f.id}
+            disabled={refuses(f.id)}
+            // Each level 16 further in; the one it is in already muted.
+            style={{ paddingLeft: `${0.5 + (depth - 1)}rem` }}
+            className={`${MENU_ITEM} data-[disabled]:opacity-50 ${f.id === at ? 'text-muted' : ''}`}
+          >
+            <span className="flex-1 truncate">{f.name}</span>
+            <DropdownMenu.ItemIndicator className="text-meta text-muted">
+              ✓
+            </DropdownMenu.ItemIndicator>
+          </DropdownMenu.RadioItem>
+        ))}
+      </div>
+    </DropdownMenu.RadioGroup>
   )
 }
 
