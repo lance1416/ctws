@@ -1,6 +1,7 @@
 import { addDays } from '@ctws/core/day'
 import { parseDay, whyNotADay } from '@ctws/core'
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { useComposing } from '../../platform/keyboard/composition'
 import { nextMonday, shortDay } from '../../platform/time/dates'
 import { boxed, decision } from '../../platform/ui/formStyles'
@@ -26,6 +27,9 @@ export function DayMenu({
   value,
   time,
   today,
+  inRow = false,
+  framed = false,
+  startOpen = false,
   onChange,
   children,
 }: {
@@ -35,11 +39,20 @@ export function DayMenu({
   /** The time it is set for, null for none of its own; left out where the field has no time. */
   time?: string | null
   today: string
+  /**
+   * In a list's row: its panel is drawn over the page and not in the row, and on a desk, where the
+   * rows are one tab stop each, Tab passes it by.
+   */
+  inRow?: boolean
+  /** Drawn as a button, beside others. */
+  framed?: boolean
+  /** Asked for from elsewhere (a row's "…"): open as it comes. */
+  startOpen?: boolean
   onChange: (next: DayAndTime | null) => void
   /** The day as it reads, or what stands in for one. */
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const phone = usePhone()
@@ -49,6 +62,7 @@ export function DayMenu({
     if (!open) return
     const onDown = (e: MouseEvent) => {
       if (box.current?.contains(e.target as Node)) return
+      if ((e.target as Element).closest('[data-day-menu]')) return
       if (!leave.current()) return
       setOpen(false)
       // The press takes the focus off the page once it is told.
@@ -61,10 +75,34 @@ export function DayMenu({
     setOpen(false)
     trigger.current?.focus()
   }
+  const panel = (
+    <>
+      <PhoneCover
+        onPress={() => {
+          leave.current()
+          setOpen(false)
+          // Once the panel has gone, and the focus with it.
+          setTimeout(() => giveBack(trigger.current))
+        }}
+      />
+      <Menu
+        name={name}
+        value={value}
+        time={time}
+        today={today}
+        leave={leave}
+        at={trigger}
+        onDone={(next) => {
+          if (next !== undefined) onChange(next)
+          close()
+        }}
+      />
+    </>
+  )
   return (
     <div
       ref={box}
-      className="relative -mx-1.5 min-w-0"
+      className={`relative min-w-0 ${framed ? '' : '-mx-1.5'}`}
       data-calendar-open={open || undefined}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
@@ -79,45 +117,25 @@ export function DayMenu({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
+        {...(inRow && !phone && { tabIndex: -1 })}
         onClick={() => setOpen(!open)}
-        className={`group/day flex min-h-8 max-w-full items-center gap-2 rounded-control px-1.5 text-left text-ui text-ink hover:bg-hover max-lg:tap ${open ? 'bg-hover' : ''}`}
+        className={`group/day flex min-h-8 max-w-full items-center gap-2 rounded-control ${framed ? 'border border-line px-2.5' : 'px-1.5'} text-left text-ui text-ink hover:bg-hover max-lg:tap ${open ? 'bg-hover' : ''}`}
       >
         <span className="sr-only">{name}: </span>
         {children}
-        <ExpandIcon
-          size={12}
-          aria-hidden="true"
-          className={`shrink-0 text-muted ${
-            open
-              ? ''
-              : 'opacity-0 group-hover/day:opacity-100 group-focus-visible/day:opacity-100 [@media(hover:none)]:opacity-100'
-          }`}
-        />
+        {!framed && (
+          <ExpandIcon
+            size={12}
+            aria-hidden="true"
+            className={`shrink-0 text-muted ${
+              open
+                ? ''
+                : 'opacity-0 group-hover/day:opacity-100 group-focus-visible/day:opacity-100 [@media(hover:none)]:opacity-100'
+            }`}
+          />
+        )}
       </button>
-      {open && (
-        <PhoneCover
-          onPress={() => {
-            leave.current()
-            setOpen(false)
-            // Once the panel has gone, and the focus with it.
-            setTimeout(() => giveBack(trigger.current))
-          }}
-        />
-      )}
-      {open && (
-        <Menu
-          name={name}
-          value={value}
-          time={time}
-          today={today}
-          leave={leave}
-          at={trigger}
-          onDone={(next) => {
-            if (next !== undefined) onChange(next)
-            close()
-          }}
-        />
-      )}
+      {open && (inRow ? createPortal(panel, document.body) : panel)}
     </div>
   )
 }
@@ -180,6 +198,7 @@ function Menu({
       ref={popover}
       role="dialog"
       aria-label={name}
+      data-day-menu
       className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--room) overflow-y-auto w-72 rounded-container bg-float p-2.5 shadow-float max-lg:w-[21.5rem]`}
     >
       <input
@@ -229,7 +248,7 @@ function Menu({
         {value && (
           <button
             type="button"
-            aria-label={`Clear ${name.toLocaleLowerCase()}`}
+            aria-label={`Clear ${name.charAt(0).toLowerCase()}${name.slice(1)}`}
             onClick={() => onDone(null)}
             className={`${decision} ml-auto border-transparent text-muted hover:border-transparent`}
           >

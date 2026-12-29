@@ -365,7 +365,7 @@ test('a project whose every task is finished shows them folded, not an empty pro
 
 // --------------------------------------------------------------------- how old is this
 
-test('an inbox row says how long it has been sitting there, and only when it must', async ({
+test('an inbox row says when it was captured, and still does once it has a day', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -373,15 +373,11 @@ test('an inbox row says how long it has been sitting there, and only when it mus
   await navLink(page, 'Projects').click()
   await openProject(page, 'Inbox')
 
-  await expect(row(page, '查一下 Cloudflare Tunnel').locator('[data-row-age]')).toHaveText(
-    'Captured today',
-  )
-
-  // A date is a decision someone made about this task; an age is the absence of one. Once there
-  // is a plan the line has something better to say, and the age gets out of its way.
+  const captured = row(page, '查一下 Cloudflare Tunnel').locator('[data-row-captured]')
+  await expect(captured).toHaveText('Today')
   await openRow(page, '查一下 Cloudflare Tunnel')
   await pickDay(page, 'Planned', 'today')
-  await expect(row(page, '查一下 Cloudflare Tunnel').locator('[data-row-age]')).toHaveCount(0)
+  await expect(captured).toHaveText('Today')
 })
 
 test('an ordinary project does not date its rows', async ({ page }) => {

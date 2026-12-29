@@ -9,7 +9,7 @@ import { StatusMark } from '../../../platform/ui/StatusMark'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
 import { useShowInInspector } from '../../../shell/inspector'
-import { useEveryProject } from '../../../shell/projects'
+import { useEveryProject, useProjects } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
@@ -19,10 +19,14 @@ import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { treeDue } from '../logic/tree/treeDue'
 import { EditStages } from './board/EditStages'
+import { DeleteFromRow } from './DeleteTaskQuestion'
+import { InboxPhoneRow } from './InboxRow'
+import { InboxEmpty } from './TaskTree'
 import { MoveTask } from './MoveTask'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
-import { RULE, WaitingLabel } from './TaskRow'
+import { WaitingLabel } from './DueLabel'
+import { RULE } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
 import { useLinkedTaskInSheet, useTaskParam } from './tree/useTreeParams'
 import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
@@ -57,6 +61,8 @@ export function PhoneProjectTree({
   const inspect = useShowInInspector()
   const today = useAccountToday()
   const [moving, setMoving] = useState<TaskResponse | null>(null)
+  const [deleting, setDeleting] = useState<TaskResponse | null>(null)
+  const decides = useProjects().data?.find((p) => p.id === projectId)?.isInbox === true && !among
   const openNew = useContext(NewContext)
   const creator = useRegistry().creates.find((c) => c.kind === 'task')
   if (isUnread(tasks)) return <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
@@ -117,36 +123,67 @@ export function PhoneProjectTree({
         data-task-tree
         className={among ? undefined : 'overflow-hidden rounded-phone border border-line bg-panel'}
       >
+        {decides && rows.length === 0 && (
+          <li>
+            <InboxEmpty />
+          </li>
+        )}
         {rows.length === 0 && doneRows(0)}
         {rows.map((row, i) => {
           const t = byId.get(row.id)!
+          const onDone = () => {
+            // Finished here, it stays where it was to be undone, as on a desk; undone, it is
+            // what it was before.
+            if (!isFinished(t.status)) shown.keep([t.id])
+            actions.setStatus(t.id, toggleDoneTarget(t.status))
+          }
+          const onOpen = () => inspect({ type: 'task', id: t.id })
           return [
-            <PhoneTaskRow
-              key={row.id}
-              task={t}
-              depth={row.depth}
-              counts={counts.get(row.id)}
-              first={i === 0}
-              stage={stageOf(t)}
-              waiting={blockedLabel(tasks.data?.blockers[t.id]) !== null}
-              today={today}
-              onDone={() => {
-                // Finished here, it stays where it was to be undone, as on a desk; undone, it is
-                // what it was before.
-                if (!isFinished(t.status)) shown.keep([t.id])
-                actions.setStatus(t.id, toggleDoneTarget(t.status))
-              }}
-              onOpen={() => inspect({ type: 'task', id: t.id })}
-              more={
-                among && (
+            decides ? (
+              <InboxPhoneRow
+                key={row.id}
+                task={t}
+                counts={counts.get(row.id)}
+                indent={(Math.min(row.depth, DEEPEST) - 1) * LEVEL_PX}
+                today={today}
+                onDone={onDone}
+                onOpen={onOpen}
+                onMove={() => setMoving(t)}
+                onDelete={() => setDeleting(t)}
+                menu={({ onDue, ...held }) => (
                   <TaskRowMore
                     task={t}
-                    onOpen={() => inspect({ type: 'task', id: t.id })}
+                    onOpen={onOpen}
+                    onStatus={
+                      row.hasChildren
+                        ? undefined
+                        : (to) => {
+                            if (isFinished(to)) shown.keep([t.id])
+                            actions.setStatus(t.id, to)
+                          }
+                    }
+                    onDue={onDue}
                     onMove={() => setMoving(t)}
+                    onDelete={() => setDeleting(t)}
+                    held={{ ...held, quiet: true }}
                   />
-                )
-              }
-            />,
+                )}
+              />
+            ) : (
+              <PhoneTaskRow
+                key={row.id}
+                task={t}
+                depth={row.depth}
+                counts={counts.get(row.id)}
+                first={i === 0}
+                stage={stageOf(t)}
+                waiting={blockedLabel(tasks.data?.blockers[t.id]) !== null}
+                today={today}
+                onDone={onDone}
+                onOpen={onOpen}
+                more={among && <TaskRowMore task={t} onOpen={onOpen} onMove={() => setMoving(t)} />}
+              />
+            ),
             ...doneRows(i + 1),
           ]
         })}
@@ -164,6 +201,7 @@ export function PhoneProjectTree({
           </li>
         )}
       </ul>
+      {deleting && <DeleteFromRow task={deleting} onClose={() => setDeleting(null)} />}
       {moving && (
         <MoveTask
           task={moving}

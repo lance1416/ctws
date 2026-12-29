@@ -15,13 +15,23 @@ import { ResourceIcon } from '../resources/ResourceIcon'
 
 /**
  * The pinned resources under a project's head: each a chip with its service
- * and the digit that opens it, then a "+" to pin another. With none pinned, only the "+".
+ * and the digit that opens it, then a "+" to pin another. With none pinned, only the "+", or
+ * nothing where `offer` is off.
  */
-export function PinnedResources({ projectId, name }: { projectId: ProjectId; name: string }) {
+export function PinnedResources({
+  projectId,
+  name,
+  offer = true,
+}: {
+  projectId: ProjectId
+  name: string
+  offer?: boolean
+}) {
   const owner = { type: 'project', id: projectId } as const
   const all = useQuery(resourcesQuery(owner))
   const goOut = useGoOut()
   const pinned = pinnedOf(all.data ?? [])
+  if (!offer && pinned.length === 0) return null
   return (
     // A line's height while the pins are read, so nothing moves when they come.
     <div data-pinned-resources className="flex min-h-7 flex-wrap items-center gap-2">

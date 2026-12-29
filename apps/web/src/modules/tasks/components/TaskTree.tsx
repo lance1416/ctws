@@ -29,6 +29,8 @@ import { leafCounts } from '../logic/tree/leafCounts'
 import { applyMove } from '../logic/tree/applyMove'
 import { planDrop } from '../logic/tree/drop'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
+import { DeleteFromRow } from './DeleteTaskQuestion'
+import { InboxHead } from './InboxRow'
 import { NewTaskInput } from './NewTaskInput'
 import { SelectionBar } from './SelectionBar'
 import { MoveTask } from './MoveTask'
@@ -99,8 +101,11 @@ export function TaskTree({
 
   // Said above the tree: a refused move or a depth limit has no single row to sit beside.
   const [error, setError] = useState<string | null>(null)
-  // The row being moved to a project.
+  // The row being moved to a project, or asked about before it is deleted.
   const [moving, setMoving] = useState<TaskResponse | null>(null)
+  const [deleting, setDeleting] = useState<TaskResponse | null>(null)
+  // The inbox's row whose "…" is open.
+  const [menuOf, setMenuOf] = useState<TaskId | null>(null)
   const folds = useCollapsed(projectId)
   const shown = useTreeVisibility(projectId, all)
   const rows = useMemo(
@@ -138,6 +143,28 @@ export function TaskTree({
     heading: pageHeading,
   })
   const openTask = pane.openTask
+  const decides = inInbox && !among
+  /**
+   * Asks where a row goes, or whether it does. Gone from the inbox, it leaves the focus to the next
+   * line; the last one, to the one before.
+   */
+  const after = useRef<readonly TaskId[]>([])
+  const askAbout = (id: TaskId, ask: (task: TaskResponse | null) => void) => {
+    const at = rows.findIndex((r) => r.id === id)
+    // What is under it goes with it.
+    after.current = [...rows.slice(at + blockLength(rows, at)), ...rows.slice(0, at).reverse()].map(
+      (r) => r.id,
+    )
+    ask(byId.get(id) ?? null)
+  }
+  const goOn = () => {
+    if (!decides) return
+    // Once the question has closed, and handed back a focus that is no longer there.
+    setTimeout(() => {
+      const next = after.current.map(handles.get).find((el) => el !== null) ?? pageHeading()
+      next?.focus()
+    })
+  }
 
   const actions = useTaskActions()
   /** Every status change the tree makes: a row finished here stays on screen, however it was. */
@@ -224,7 +251,7 @@ export function TaskTree({
     focusRow: (row) => {
       if (row) handles.get(row.id)?.focus()
     },
-    moveTo: inInbox ? (id) => setMoving(byId.get(id) ?? null) : undefined,
+    moveTo: inInbox ? (id) => askAbout(id, setMoving) : undefined,
     remind: (id) => {
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.title })
@@ -232,7 +259,9 @@ export function TaskTree({
     selected: () => {
       const id = handles.focused()
       const t = id && byId.get(id)
-      return t ? { id, title: t.title, moveTo: () => setMoving(t), grows: !t.repeat } : null
+      return t
+        ? { id, title: t.title, moveTo: () => askAbout(id, setMoving), grows: !t.repeat }
+        : null
     },
   })
 
@@ -309,6 +338,7 @@ export function TaskTree({
       task={moving}
       height={rows.find((r) => r.id === moving.id)?.subtreeHeight ?? 1}
       onClose={() => setMoving(null)}
+      onMoved={goOn}
     />
   )
 
@@ -356,7 +386,8 @@ export function TaskTree({
           onDragEnd={onDragEnd}
         >
           <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-            {!among && <TreeHead name="Name" />}
+            {decides && (rows.length > 0 ? <InboxHead /> : <InboxEmpty />)}
+            {!among && !decides && <TreeHead name="Name" />}
             <ul data-task-tree className="flex flex-col">
               {/* One flat list with the input keyed beside the rows, not inside the one it follows:
                 when a created row lands the input moves after it instead of being rebuilt, and an
@@ -386,8 +417,30 @@ export function TaskTree({
                     open: () => setOpenId(row.id),
                     toggleSelected: () => picked.toggle(row.id),
                     addChild: () => adder.addChild(row),
-                    moveTo: inInbox ? () => setMoving(byId.get(row.id) ?? null) : undefined,
+                    moveTo: inInbox ? () => askAbout(row.id, setMoving) : undefined,
                   }}
+                  {...(decides &&
+                    byId.has(row.id) && {
+                      inbox: {
+                        onMove: () => askAbout(row.id, setMoving),
+                        onDelete: () => askAbout(row.id, setDeleting),
+                        onMenu: () => setMenuOf(row.id),
+                      },
+                      more: (
+                        <TaskRowMore
+                          task={byId.get(row.id)!}
+                          onOpen={() => setOpenId(row.id)}
+                          onStatus={row.hasChildren ? undefined : (to) => setStatus(row.id, to)}
+                          onAddChild={() => adder.addChild(row)}
+                          onMove={() => askAbout(row.id, setMoving)}
+                          onDelete={() => askAbout(row.id, setDeleting)}
+                          held={{
+                            open: menuOf === row.id,
+                            onOpenChange: (open) => setMenuOf(open ? row.id : null),
+                          }}
+                        />
+                      ),
+                    })}
                   {...(among &&
                     byId.has(row.id) && {
                       more: (
@@ -411,9 +464,17 @@ export function TaskTree({
         {last}
       </div>
       {mover}
+      {deleting && (
+        <DeleteFromRow task={deleting} onClose={() => setDeleting(null)} onDeleted={goOn} />
+      )}
       {openTask && <TaskDetail key={openTask.id} task={openTask} onClose={pane.close} />}
     </>
   )
+}
+
+/** The inbox with nothing to decide: the line above "New task". */
+export function InboxEmpty() {
+  return <p className="px-4 py-3 text-ui text-muted">Nothing in the Inbox.</p>
 }
 
 /** The tree's block in grey rows under its column names, after the first 300 ms. */

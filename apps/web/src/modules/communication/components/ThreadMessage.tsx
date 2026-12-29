@@ -1,6 +1,6 @@
 import type { CommunicationResponse, NamedParty, PartyRole } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useRef, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
@@ -19,7 +19,6 @@ import {
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
-import { isOwnPress } from '../../../platform/ui/ownPress'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { CHANNEL_NAME } from '../logic/filters'
 import { BccdTag, PartyMark, PartyTag, WayMark } from './Parties'
@@ -380,31 +379,4 @@ export function MessageSheet({
       </ul>
     </BottomSheet>
   )
-}
-
-/**
- * Held half a second, on a phone: what `onPress` opens (a message's menu). A move cancels it, as a
- * scroll does. One timer for the page: one finger holds one thing at a time.
- */
-export function useLongPress() {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const stop = () => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = null
-  }
-  return (onPress: () => void) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      if (e.pointerType === 'mouse' || !isOwnPress(e)) return
-      stop()
-      timer.current = setTimeout(() => {
-        timer.current = null
-        onPress()
-      }, 500)
-    },
-    onPointerUp: stop,
-    onPointerMove: stop,
-    onPointerCancel: stop,
-    // The browser's own menu for a held finger stands down.
-    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-  })
 }
