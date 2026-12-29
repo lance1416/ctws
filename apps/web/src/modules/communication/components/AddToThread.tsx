@@ -6,7 +6,7 @@ import { CHANNEL_ICON, KIND_ICON } from '../../../platform/ui/icons'
 import { KEY } from '../../../platform/ui/buttonStyles'
 import { Modal } from '../../../platform/ui/Modal'
 import { moreOffersWords } from '../../../platform/ui/MoreOffers'
-import { choicesQuery } from '../api'
+import { choicesQuery, threadTotalsQuery } from '../api'
 import { partyName } from './Parties'
 import { titleOf } from '../logic/threads'
 import { useLastDay } from './ThreadTable'
@@ -44,6 +44,10 @@ export function AddToThread({
   const active = Math.min(at, Math.max(flat.length - 1, 0))
   const pick = (thread: ThreadRow) =>
     onPick(thread, titleOf(thread, partyName(thread.otherParty.party)))
+  // Unsearched, how many more there are is all the threads less these and the message's own.
+  const uncounted = choices?.more === null
+  const total = useQuery({ ...threadTotalsQuery(), enabled: uncounted }).data?.total
+  const more = uncounted ? total && Math.max(total - 1 - flat.length, 0) : choices?.more
   let index = -1
   return (
     <Modal title="Add to another thread" onClose={onClose} initialFocus={box} picker>
@@ -124,11 +128,9 @@ export function AddToThread({
               })}
           </div>
         ))}
-        {choices && choices.more !== 0 && (
+        {!!more && (
           <p data-more-offers className="px-3.5 pt-1 pb-2.5 text-meta text-muted">
-            {choices.more === null
-              ? 'There are more threads. Type to find one.'
-              : moreOffersWords(choices.more)}
+            {moreOffersWords(more)}
           </p>
         )}
         {choices && flat.length === 0 && (
