@@ -70,7 +70,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
       )
 
       await page.goto('/organisations')
-      await onlyTheChosen(page.locator('[data-organisation-types] button'))
+      await onlyTheChosen(
+        page
+          .getByRole('navigation', { name: 'Organisations' })
+          .getByRole('group', { name: 'Type' })
+          .getByRole('link'),
+      )
 
       await page.keyboard.press('ControlOrMeta+k')
       await page.getByRole('combobox', { name: 'Search' }).fill('Harbour')

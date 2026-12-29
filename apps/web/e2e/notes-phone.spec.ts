@@ -158,6 +158,7 @@ test('a folder goes into another, and out again, from the "…" of its list', as
   type Kept = { id: string; parentId: string | null }
   const talks = await apiPost<Kept>(page, '/notes/folders', { name: 'Talks' })
   const work = await apiPost<Kept>(page, '/notes/folders', { name: 'Work' })
+  await apiPost(page, '/notes', { title: 'Slides', body: 'x', folderId: talks.id })
   const parentOf = async () => {
     const res = await page.request.get('/api/v1/notes/folders')
     const { folders } = (await res.json()) as { folders: Kept[] }

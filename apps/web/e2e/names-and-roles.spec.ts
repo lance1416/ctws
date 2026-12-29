@@ -87,6 +87,8 @@ test('after a form is saved, the focus is on the new page’s name', async ({ pa
 
 test('a control’s name has the words it shows', async ({ page }) => {
   await registerFreshUser(page)
+  const bar = page.getByRole('navigation', { name: 'Modules' })
+  await bar.getByRole('button', { name: 'Show names' }).click()
   const collapse = page.getByRole('button', { name: 'Collapse', exact: true })
   await expect(collapse).toBeVisible()
   await expect(collapse).toContainText('Collapse')
@@ -117,4 +119,58 @@ test('an icon’s tip stays under the pointer, and Esc puts it away', async ({ p
   await page.keyboard.press('Escape')
   await expect(tip).toBeHidden()
   await expect(people).toBeFocused()
+})
+
+test('the first Tab stop goes past the bars to the page’s name', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/people')
+  const name = page.getByRole('main').getByRole('heading', { level: 1 }).filter({ visible: true })
+  await expect(name).toBeVisible()
+  const skip = page.getByRole('link', { name: 'Skip to content' })
+  // Off the page until the focus comes to it.
+  expect((await skip.boundingBox())!.width).toBeLessThanOrEqual(1)
+  await page.keyboard.press('Tab')
+  await expect(skip).toBeFocused()
+  expect((await skip.boundingBox())!.width).toBeGreaterThan(80)
+  await page.keyboard.press('Enter')
+  await expect(name).toBeFocused()
+  await expect(page).toHaveURL(/\/people$/)
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => !!document.activeElement?.closest('main'))).toBe(true)
+})
+
+test('a note’s boxes are named by their tasks', async ({ page }) => {
+  await registerFreshUser(page)
+  const note = await apiPost(page, '/notes', {
+    title: 'Van',
+    body: 'Before\n\n- [ ] Call **the** van\n- [x] Buy [boxes](https://example.com)',
+  })
+  await page.goto(`/notes/${note.id}`)
+  await expect(page.getByRole('checkbox', { name: 'Call the van', exact: true })).not.toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Buy boxes', exact: true })).toBeChecked()
+})
+
+test('what was done is worded in a box that was there first', async ({ page }) => {
+  // Each change to the foot's line, in order: the box alone, then its words.
+  await page.addInitScript(() => {
+    const seen: boolean[] = []
+    ;(window as unknown as { seen: boolean[] }).seen = seen
+    new MutationObserver(() => {
+      const box = document.querySelector<HTMLElement>('[data-toast][role="status"]')
+      if (box) seen.push(getComputedStyle(box.querySelector('span')!).visibility === 'visible')
+    }).observe(document, { childList: true, subtree: true, attributes: true })
+  })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Moving flat')
+  await makeTask(page, pid, 'Book the van')
+  await page.reload()
+  await page
+    .getByRole('region', { name: 'Ready to start' })
+    .getByRole('button', { name: 'Plan “Book the van” for today' })
+    .click()
+  await expect(page.getByRole('status').filter({ hasText: 'Plan changed' })).toBeVisible()
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { seen: boolean[] }).seen.at(-1)))
+    .toBe(true)
+  expect(await page.evaluate(() => (window as unknown as { seen: boolean[] }).seen[0])).toBe(false)
 })

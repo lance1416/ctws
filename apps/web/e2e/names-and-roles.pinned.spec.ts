@@ -60,6 +60,40 @@ test('a phone’s calendar is one Tab stop, and the arrows choose the day', asyn
   await expect(page.getByRole('grid', { name: 'November' })).toBeVisible()
 })
 
+test('a phone’s day says each kind it holds, and each kind has its own shape', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Atlas')
+  await makeTask(page, pid, 'Send the plan', { dueAt: '2026-10-27T12:00:00Z' })
+  await makeTask(page, pid, 'Sign the lease', { dueAt: '2026-10-27T12:00:00Z' })
+  await apiPost(page, '/meetings', {
+    title: 'Weekly',
+    startsLocal: '2026-10-27T14:00',
+    durationMinutes: 30,
+    timeZone: 'Europe/London',
+  })
+  const { id } = await apiPost(page, '/people', { name: 'Lena Fischer' })
+  await page.request.put(`/api/v1/reminders/person/${id}`, {
+    headers: WEB,
+    data: { onDay: '2026-10-27', why: null },
+  })
+  await page.goto('/calendar')
+  const day = page.locator('[data-day="2026-10-27"]')
+  await expect(day).toHaveAccessibleName('Tuesday, October 27, 1 meeting, 2 deadlines, 1 reminder')
+  const shapes = await day
+    .locator('svg path')
+    .evaluateAll((all) => all.map((p) => p.getAttribute('d')))
+  expect(shapes).toHaveLength(3)
+  expect(new Set(shapes).size).toBe(3)
+  // Room for them under the lunar name.
+  const [cell, dot] = [
+    (await day.boundingBox())!,
+    (await day.locator('svg').first().boundingBox())!,
+  ]
+  expect(dot.y + dot.height).toBeLessThanOrEqual(cell.y + cell.height)
+  await expect(page.locator('[data-day] [lang="zh-Hans"]')).not.toHaveCount(0)
+})
+
 for (const colorScheme of ['light', 'dark'] as const)
   test(`in ${colorScheme}, a blocked task and a day beside the month read clearly`, async ({
     page,
