@@ -11,7 +11,7 @@ import { newId } from '../../platform/db/ids'
 import type { Actor } from '../../platform/db/scope'
 import { avatarFrom, type Crop } from '../../platform/images'
 import type { ObjectStore } from '../../platform/storage'
-import { BadCropError, UndoExpiredError, UnsupportedImageError } from './errors'
+import { BadCropError, ImageTooBigError, UndoExpiredError, UnsupportedImageError } from './errors'
 import { fileDeletes, files } from './tables'
 
 /**
@@ -58,7 +58,10 @@ export async function keepPhoto(
   crop: Crop,
 ): Promise<FileId> {
   const made = await avatarFrom(bytes, crop)
-  if (!made.ok) throw made.why === 'bad-crop' ? new BadCropError() : new UnsupportedImageError()
+  if (!made.ok) {
+    if (made.why === 'bad-crop') throw new BadCropError()
+    throw made.why === 'too-big' ? new ImageTooBigError() : new UnsupportedImageError()
+  }
   const id = newId(fileIdSchema)
   const key = `avatars/${ctx.workspaceId}/${id}.webp`
   await store.put(key, made.webp, 'image/webp')

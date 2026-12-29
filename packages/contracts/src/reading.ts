@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { fileId, personId, projectId, readingId } from './id'
-import { calendarDate, instant, nameText, patchOf, titleText, viewQuery } from './common'
+import { askedDay, calendarDate, instant, nameText, patchOf, titleText, viewQuery } from './common'
 import { LIST_PAGE, pageInfo, pageQuery } from './page'
 
 /**
@@ -93,7 +93,7 @@ export const readingItemsResponse = z.object({
 })
 
 /** What was marked finished on one day of the account's, the latest first. */
-export const finishedReadingQuery = viewQuery('finished', { day: calendarDate })
+export const finishedReadingQuery = viewQuery('finished', { day: askedDay })
 export const finishedReadingResponse = z.object({ reading: z.array(readingItemResponse) })
 
 /** Reading as a search finds it: what each item is called, without the summary of its page. */

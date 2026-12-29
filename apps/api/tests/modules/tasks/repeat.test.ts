@@ -387,6 +387,33 @@ describe('the rules Product settled', () => {
 })
 
 describe('opened again', () => {
+  it.each([
+    [
+      'was given a reminder',
+      'PUT',
+      (id: string) => `/api/v1/reminders/task/${id}`,
+      { onDay: '2026-11-20' },
+    ],
+    [
+      'repeats another way now',
+      'PATCH',
+      (id: string) => `/api/v1/tasks/${id}`,
+      { repeat: { kind: 'rule', rule: 'FREQ=WEEKLY;BYDAY=TU' } },
+    ],
+  ] as const)('keeps a next one that %s', async (_, method, url, payload) => {
+    const ctx = await setup('2026-11-01T02:00:00Z')
+    const p = await createProject(ctx)
+    const rent = await createTask(ctx, p, 'Pay rent', undefined, {
+      scheduledOn: '2026-11-01',
+      repeat: MONTHLY_1ST,
+    })
+    const { nextId } = (await patch(ctx, rent, { status: 'done' })).json()
+    const changed = await ctx.app.inject({ method, url: url(nextId), headers: ctx.authed, payload })
+    expect(changed.statusCode, changed.body).toBeLessThan(300)
+    expect((await patch(ctx, rent, { status: 'todo' })).json()).toMatchObject({ nextId })
+    expect(await tasksOf(ctx, p)).toHaveLength(2)
+  })
+
   it('takes back an untouched next one whose notes mention somebody', async () => {
     const ctx = await setup('2026-11-01T02:00:00Z')
     const p = await createProject(ctx)

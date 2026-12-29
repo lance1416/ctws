@@ -24,15 +24,18 @@ export type Crop = { x: number; y: number; size: number }
 /** Every photo is stored at one size, enough for the largest place one is shown at 2x. */
 export const AVATAR_PX = 512
 
-// A decompression bomb is a small file that decodes to an enormous picture. 24 megapixels is
-// more than any phone's camera, and bounds the memory one decode can take.
-const MAX_PIXELS = 24_000_000
+// A decompression bomb is a small file that decodes to an enormous picture: these bound the
+// memory one decode can take. A person's own photo gets room for a phone's largest, 48
+// megapixels; a picture fetched from a site, which shows small, gets less.
+export const MAX_PHOTO_PIXELS = 50_000_000
+const MAX_FETCHED_PIXELS = 24_000_000
 
-const decode = (bytes: Buffer) =>
+const decode = (bytes: Buffer, limitInputPixels = MAX_FETCHED_PIXELS) =>
   // `pages: 1`: an animated GIF or WebP gives its first frame only.
-  sharp(bytes, { pages: 1, limitInputPixels: MAX_PIXELS, failOn: 'error' })
+  sharp(bytes, { pages: 1, limitInputPixels, failOn: 'error' })
 
-type Result = { ok: true; webp: Buffer } | { ok: false; why: 'unsupported' | 'bad-crop' }
+type Result =
+  { ok: true; webp: Buffer } | { ok: false; why: 'unsupported' | 'too-big' | 'bad-crop' }
 
 /**
  * A photo as it is kept: turned upright by its EXIF orientation, the square the person chose cut
@@ -46,18 +49,20 @@ export async function avatarFrom(bytes: Buffer, crop: Crop): Promise<Result> {
   let width: number
   let height: number
   try {
-    const meta = await decode(bytes).metadata()
+    // The header only, which is read whatever the size, so that too big is told from unreadable.
+    const meta = await sharp(bytes, { pages: 1, limitInputPixels: false }).metadata()
     ;({ width, height } = meta.autoOrient)
   } catch {
     return { ok: false, why: 'unsupported' }
   }
+  if (width * height > MAX_PHOTO_PIXELS) return { ok: false, why: 'too-big' }
   const { x, y, size } = crop
   const whole = [x, y, size].every(Number.isInteger)
   if (!whole || x < 0 || y < 0 || size <= 0 || x + size > width || y + size > height) {
     return { ok: false, why: 'bad-crop' }
   }
   try {
-    const webp = await decode(bytes)
+    const webp = await decode(bytes, MAX_PHOTO_PIXELS)
       .autoOrient()
       .extract({ left: x, top: y, width: size, height: size })
       .resize(AVATAR_PX, AVATAR_PX)

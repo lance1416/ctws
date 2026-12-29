@@ -10,12 +10,15 @@ import { eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
+import { lockFor } from '../../platform/db/locks'
 import { DomainError, NotFound } from '../../platform/errors'
 import { rowsOf } from '../../platform/db/raw'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { groupBy } from '../../platform/values'
 import { eventLog } from '../events'
 import { projectStages } from './tables'
+
+const STAGES_LOCK = 7_301_010
 
 /** A stage still in use cannot go: the tasks at it have to be moved first. */
 class StageInUse extends DomainError {
@@ -107,6 +110,8 @@ export async function putStages(
   projectId: ProjectId,
   body: PutStagesBody,
 ): Promise<StageResponse[]> {
+  // Saves of one project's list take turns: each replaces what the one before it left.
+  await lockFor(tx, STAGES_LOCK, projectId)
   const current = (await stagesOf(tx, ctx.workspaceId, [projectId])).get(projectId) ?? []
   const byId = new Map(current.map((s) => [s.id, s]))
   for (const entry of body.stages) {

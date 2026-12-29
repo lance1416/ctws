@@ -11,6 +11,7 @@ import {
 } from './id'
 import { WINDOW_REFUSED, windowIsBounded } from './calendar'
 import {
+  askedDay,
   calendarDate,
   documentText,
   instant,
@@ -294,7 +295,7 @@ export const reviewQuery = viewQuery('review', {
 }).refine(windowIsBounded, { message: WINDOW_REFUSED, path: ['to'] })
 
 /** One day's tasks, for the wrap-up of a day. */
-export const dayQuery = viewQuery('day', { day: calendarDate })
+export const dayQuery = viewQuery('day', { day: askedDay })
 
 const dayTask = { id: taskId, title: z.string(), projectId, projectName: z.string(), at: instant }
 
@@ -350,7 +351,7 @@ export const pushedResponse = z.object({
  * Wrapping up a day: what was open and planned for it when it ended, and had nothing done to it
  * that day. Each task is answered as it is now.
  */
-export const untouchedPlanQuery = viewQuery('untouched-plan', { day: calendarDate })
+export const untouchedPlanQuery = viewQuery('untouched-plan', { day: askedDay })
 export const untouchedPlanResponse = z.object({ tasks: z.array(taskResponse) })
 
 /** The review's "Untouched": backlog leaves nothing has happened to in eight weeks. */

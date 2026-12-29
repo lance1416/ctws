@@ -27,6 +27,7 @@ import { editedAt } from '../../platform/db/time'
 import { isoOrNull } from '../../platform/values'
 import { assertProjectsVisible, getStage, stagesOf } from '../../shell/projects'
 import { moveLaterLinks, syncMentions } from '../../shell/relations'
+import { reminderOf } from '../../shell/reminders'
 import {
   BothNeighboursError,
   DependencyCycleError,
@@ -38,7 +39,7 @@ import {
   RepeatOnParentError,
   RepeatTakesNoChildrenError,
 } from './errors'
-import { type Calendar, comeRound } from './repeat'
+import { type Calendar, comeRound, repeatsAsMade } from './repeat'
 import { taskLog } from './log'
 import { takenBack } from './takenBack'
 import { getTask, lockTask, visibleTasks } from './queries'
@@ -366,7 +367,7 @@ async function editTask(
       if (next) updated = { ...updated!, nextId: next }
     } else if (row.status === 'done' || row.status === 'cancelled') {
       // Opened again: the next one it made goes, if nobody has touched it since.
-      if (await takeBackNext(tx, ctx, updated!)) updated = { ...updated!, nextId: null }
+      if (await takeBackNext(tx, ctx, updated!, cal)) updated = { ...updated!, nextId: null }
     }
     await settleAncestors(tx, ctx, row.parentId)
   }
@@ -824,11 +825,12 @@ export async function keepTask(db: Db, ctx: Actor, id: TaskId): Promise<void> {
 
 /**
  * A repeating task opened again takes back the next one it made when done or cancelled, as long
- * as that one is untouched: still to do, with nothing in its log but its making. One somebody has
- * worked on stays, and the task stays linked to it, so being done again makes no second.
- * Answers whether the next one went.
+ * as that one is untouched: still to do, with nothing in its log but its making, no reminder, and
+ * the repeat it was made with (neither of those two is logged). One somebody has worked on stays,
+ * and the task stays linked to it, so being done again makes no second. Answers whether the next
+ * one went.
  */
-async function takeBackNext(tx: Tx, ctx: Actor, row: Task): Promise<boolean> {
+async function takeBackNext(tx: Tx, ctx: Actor, row: Task, cal: Calendar): Promise<boolean> {
   if (row.nextId === null) return false
   const [next] = await tx.select().from(tasks).where(eq(tasks.id, row.nextId)).for('update')
   if (!next || next.status !== 'todo' || next.deletedAt !== null) return false
@@ -842,6 +844,8 @@ async function takeBackNext(tx: Tx, ctx: Actor, row: Task): Promise<boolean> {
     z.object({ n: z.number() }),
   ) as [{ n: number }]
   if (n !== 0 || (await childStatuses(tx, next.id)).length > 0) return false
+  if (await reminderOf(tx, ctx.workspaceId, { type: 'task', id: next.id })) return false
+  if (!repeatsAsMade(row, next, cal)) return false
   // Another series' later one may link to it in place of this task: that link comes back.
   await moveLaterLinks(tx, ctx, next, { type: 'task', id: row.id })
   const graves = await subtreeGraves(tx, ctx.workspaceId, [next.id])
