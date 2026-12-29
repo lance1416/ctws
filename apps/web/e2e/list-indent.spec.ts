@@ -169,7 +169,10 @@ const PLACES = [
   ['a note on a phone', { width: 393, height: 4000 }, openNote],
 ] as const
 
-/** A space as it is, and at the whole pixels it is on one machine or another. */
+/**
+ * A space of the words as it is, and at the whole pixels it is on one machine or another. The marks'
+ * mono has spaces of its own, as wide as its letters.
+ */
 const SPACES = [
   ['', null],
   [', a space 5 pixels wide', 5],
@@ -186,7 +189,8 @@ async function spaced(page: Page, wide: number | null) {
     return width / 10
   })
   await page.addStyleTag({
-    content: `[data-markdown-editor] .cm-scroller { word-spacing: ${wide - is}px !important }`,
+    content: `[data-markdown-editor] .cm-scroller { word-spacing: ${wide - is}px !important }
+      [data-markdown-editor] .cm-md-mark { word-spacing: 0 !important }`,
   })
 }
 
