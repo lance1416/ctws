@@ -93,7 +93,7 @@ test('an address removed in the form is really gone', async ({ page }) => {
     ],
   })
   await edit(page, made.id)
-  await page.getByRole('button', { name: 'Remove item 1' }).click()
+  await page.getByRole('button', { name: 'Remove email old@acme.test' }).click()
   await save(page).click()
   await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
   await expect(contact(page)).toContainText('keep@acme.test')

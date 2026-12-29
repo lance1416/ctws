@@ -11,9 +11,11 @@ import { GATED, ICON_BUTTON, LINK } from '../../platform/ui/buttonStyles'
 import { Button } from '../../platform/ui/Button'
 import { draftsAre } from '../../platform/ui/drafts'
 import { textbox } from '../../platform/ui/formStyles'
-import { HideIcon, ShowIcon } from '../../platform/ui/icons'
+import { AlertIcon, HideIcon, ShowIcon } from '../../platform/ui/icons'
 
 /** Something, an @, something, a dot, something: enough to catch a slip, as the server's is the rule. */
+const WRONG = 'mt-1.5 flex items-center gap-1 text-meta text-stop-t'
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** What the frame hands over when it sends someone here to sign in. */
@@ -158,7 +160,8 @@ export function Login({ how }: { how: 'login' | 'register' }) {
                 onChange={(e) => setEmail(e.target.value)}
               />
               {wrong.email && (
-                <p id={id('email-wrong')} role="alert" className="mt-1.5 text-ui text-stop-t">
+                <p id={id('email-wrong')} role="alert" className={WRONG}>
+                  <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
                   {wrong.email}
                 </p>
               )}
@@ -202,7 +205,8 @@ export function Login({ how }: { how: 'login' | 'register' }) {
                 </p>
               )}
               {wrong.password && (
-                <p id={id('password-wrong')} role="alert" className="mt-1.5 text-ui text-stop-t">
+                <p id={id('password-wrong')} role="alert" className={WRONG}>
+                  <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
                   {wrong.password}
                 </p>
               )}

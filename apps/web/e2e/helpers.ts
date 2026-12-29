@@ -63,6 +63,7 @@ export async function signUpThroughForm(page: Page): Promise<string> {
 
 /** Fills the sign-up page and sends it. */
 export async function fillSignUp(page: Page, email: string): Promise<void> {
+  await page.getByRole('heading', { name: 'Create an account' }).waitFor()
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Create account' }).click()

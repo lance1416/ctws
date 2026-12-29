@@ -246,7 +246,7 @@ export function PersonEditor({
     ...channels.problems.flatMap((why, i) =>
       why ? [{ label: VALUE_LABEL[channels.rows[i]!.kind], at: channelBox(`${ids}-way`, i) }] : [],
     ),
-    ...(badYear || badDay ? [{ label: 'Birthday', at: `${ids}-birthday` }] : []),
+    ...(badYear || badDay ? [{ label: 'Birthday', at: badYear ?? `${ids}-birthday` }] : []),
   ])
   const unnamed = asked && !named
 
