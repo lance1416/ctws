@@ -8,7 +8,7 @@ import { CHIP } from '../../../platform/ui/formStyles'
 import { ProjectChip } from '../../../shell/projects'
 import { useTimeZone } from '../../../shell/auth'
 import { repeatLabel, withUntil } from '../api'
-import { meetingLink } from '../logic/meetingPlace'
+import { joinLink, meetingLink } from '../logic/meetingPlace'
 import { cityAndZone } from '../logic/timeZones'
 import { lengthLabel } from './MeetingControls'
 
@@ -22,7 +22,10 @@ export function MeetingRead({
   /** The account's own zone: what the clock beside the meeting's own is in. */
   const accountZone = useTimeZone()
   const elsewhere = meeting.timeZone !== accountZone
-  const place = meetingLink(meeting.location)
+  // Where Join goes, and the words of the location when they say something else.
+  const link = joinLink(meeting.joinUrl, meeting.location)
+  const place =
+    meeting.location && (!link || meetingLink(meeting.location) !== link) ? meeting.location : null
   const bare = meeting.rrule ? withUntil(meeting.rrule, null) : null
   const until = ruleEndDay(meeting.rrule)
   // The meeting's own wall clock in the app's date wording (`Oct 19, 18:00`), not the wire format.
@@ -97,23 +100,14 @@ export function MeetingRead({
       </div>
 
       <Field label="Location">
-        <span className="flex min-w-0 items-center gap-1.5">
-          {meeting.location ? (
-            place ? (
-              <a
-                href={place}
-                target="_blank"
-                rel="noreferrer"
-                className={`min-w-0 flex-1 truncate text-ui ${LINK}`}
-              >
-                {meeting.location}
-              </a>
-            ) : (
-              <span className="min-w-0 flex-1 truncate text-ui text-ink">{meeting.location}</span>
-            )
-          ) : (
-            <span className="text-ui text-muted">Not set</span>
+        <span className="flex min-w-0 flex-col gap-1">
+          {place && <span className="truncate text-ui text-ink">{place}</span>}
+          {link && (
+            <a href={link} target="_blank" rel="noreferrer" className={`truncate text-ui ${LINK}`}>
+              {link.replace(/^https?:\/\//i, '')}
+            </a>
           )}
+          {!place && !link && <span className="text-ui text-muted">Not set</span>}
         </span>
       </Field>
 

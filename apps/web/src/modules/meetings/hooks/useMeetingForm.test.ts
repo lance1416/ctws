@@ -65,4 +65,36 @@ describe('the meeting form', () => {
     expect(patch.startsLocal).toBe('2026-10-20T10:00')
     expect(patch.durationMinutes).toBeUndefined()
   })
+
+  it('shows the link Join opens, and a change of it changes what Join opens', () => {
+    const linked = { ...weekly, joinUrl: 'https://meet.example/old' }
+    expect(meetingValues(linked)).toMatchObject({
+      location: 'https://meet.example/old',
+      joinUrl: null,
+    })
+    expect(seriesPatch(meetingValues(linked), linked)).toEqual({})
+    const moved = { ...meetingValues(linked), location: 'https://meet.example/new' }
+    expect(seriesPatch(moved, linked)).toEqual({
+      location: 'https://meet.example/new',
+      joinUrl: null,
+    })
+    expect(seriesPatch({ ...meetingValues(linked), location: '' }, linked)).toEqual({
+      location: null,
+      joinUrl: null,
+    })
+  })
+
+  it('keeps a place and a link to join apart', () => {
+    const both = { ...weekly, location: 'Room 3', joinUrl: 'https://meet.example/old' }
+    expect(meetingValues(both)).toMatchObject({
+      location: 'Room 3',
+      joinUrl: 'https://meet.example/old',
+    })
+    const link = { ...meetingValues(both), joinUrl: 'meet.example/new' }
+    expect(seriesPatch(link, both)).toEqual({ joinUrl: 'https://meet.example/new' })
+    expect(seriesPatch({ ...meetingValues(both), location: 'Room 4' }, both)).toEqual({
+      location: 'Room 4',
+    })
+    expect(seriesPatch({ ...meetingValues(both), joinUrl: '' }, both)).toEqual({ joinUrl: null })
+  })
 })

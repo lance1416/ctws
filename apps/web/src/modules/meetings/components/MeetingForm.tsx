@@ -3,11 +3,13 @@ import { ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Field } from '../../../platform/ui/Field'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
+import { AlertIcon } from '../../../platform/ui/icons'
 import { useReportUnsaved } from '../../../platform/ui/unsavedGuard'
 import { keepDraft, keptDraft } from '../../../platform/ui/drafts'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { FormBar, saveOnChord } from '../../../shell/detail'
 import { ProjectPicker } from '../../../shell/projects'
+import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
 import { useTimeZone } from '../../../shell/auth'
 import { meetingValues, seriesPatch, useMeetingForm } from '../hooks/useMeetingForm'
 import { ONE_HAS_ITS_OWN } from './ScopeAsk'
@@ -49,6 +51,8 @@ export function MeetingForm({
   const setStart = (nextDay: string, nextClock: string) =>
     form.setValue('startsLocal', `${nextDay}T${nextClock}`, dirty)
   useReportUnsaved(form.formState.isDirty && !busy, onUnsaved)
+  // An emptied field takes the link away; other words have to be an address.
+  const badLink = !!values.joinUrl?.trim() && !typedUrl(values.joinUrl)
   // Back over what it opened on, as changes, so they still read as unsaved.
   const restored = useRef(false)
   useEffect(() => {
@@ -68,7 +72,7 @@ export function MeetingForm({
     <form
       aria-label="Edit meeting"
       onSubmit={form.handleSubmit((v) => {
-        if (!busy) onSave(seriesPatch(v, meeting))
+        if (!busy && !badLink) onSave(seriesPatch(v, meeting))
       })}
       onKeyDown={saveOnChord}
       className="flex flex-col gap-4"
@@ -90,7 +94,7 @@ export function MeetingForm({
       )}
 
       <div className="@container">
-        <div className="grid items-start gap-x-6 gap-y-4 @xl:grid-cols-2 @2xl:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-x-6 gap-y-4 @xl:grid-cols-2 @2xl:grid-cols-3">
           <div className="col-span-full">
             <Field label="Start">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -101,7 +105,7 @@ export function MeetingForm({
                   today={today}
                   clearable={false}
                   onChange={(next) => next && setStart(next, startClock)}
-                  className="w-36"
+                  className="w-40"
                 />
                 <input
                   type="time"
@@ -183,6 +187,32 @@ export function MeetingForm({
             />
           </div>
 
+          {values.joinUrl !== null && (
+            <div>
+              <label htmlFor="m-join" className={label}>
+                Join link
+              </label>
+              <input
+                id="m-join"
+                {...form.register('joinUrl')}
+                inputMode="url"
+                aria-invalid={badLink || undefined}
+                aria-describedby={badLink ? 'm-join-why' : undefined}
+                className={`${field} mt-1.5 text-ui`}
+              />
+              {badLink && (
+                <p
+                  id="m-join-why"
+                  role="alert"
+                  className="mt-1.5 flex items-start gap-1.5 text-meta text-stop-t"
+                >
+                  <AlertIcon size={12} aria-hidden="true" className="mt-[0.2em] shrink-0" />
+                  <span>{NOT_AN_ADDRESS}</span>
+                </p>
+              )}
+            </div>
+          )}
+
           <Field label="Attendees">
             <div data-attendees>
               <AttendeesPicker
@@ -206,7 +236,7 @@ export function MeetingForm({
         </>
       )}
 
-      <FormBar busy={busy} disabled={!ready} onCancel={onCancel} title="Edit meeting" />
+      <FormBar busy={busy} disabled={!ready || badLink} onCancel={onCancel} title="Edit meeting" />
     </form>
   )
 }

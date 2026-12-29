@@ -85,7 +85,7 @@ export function MeetingPage({
       <MeetingHead meeting={m} />
       {/* The tasks go under the notes, one block after another however tall the left column
           is. */}
-      <div className="grid items-start gap-4 lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[16.5rem_minmax(0,1fr)]">
         <Profile meeting={m} />
         <div className="flex min-w-0 flex-col gap-4">
           {!allIn ? (
@@ -261,8 +261,8 @@ function Profile({ meeting: m }: { meeting: MeetingOccurrence }) {
       {(m.location || link) && (
         <Section title="Where" icon={PlacesIcon}>
           <div className="flex flex-col gap-1 pl-6 text-ui">
-            {m.location && !meetingLink(m.location) && (
-              <span className="text-ink">{m.location}</span>
+            {m.location && (!link || meetingLink(m.location) !== link) && (
+              <span className="break-words text-ink">{m.location}</span>
             )}
             {link && (
               <a
