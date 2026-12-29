@@ -4,11 +4,23 @@ import { validatorWords } from './validatorWords'
 it.each([
   [
     'body/title Too big: expected string to have <=500 characters',
-    'Too long: 500 characters at most.',
+    'Too long: the title can have 500 characters at most.',
   ],
   [
     'body/body Too big: expected string to have <=200000 characters',
-    'Too long: 200,000 characters at most.',
+    'Too long: the text can have 200,000 characters at most.',
+  ],
+  [
+    'body/givenName Too big: expected string to have <=200 characters',
+    'Too long: the given name can have 200 characters at most.',
+  ],
+  [
+    'body/aliases/0/name Too big: expected string to have <=200 characters',
+    'Too long: the name can have 200 characters at most.',
+  ],
+  [
+    'body/constructor Too big: expected string to have <=9 characters',
+    'Too long: 9 characters at most.',
   ],
   ['body/attachments Too big: expected array to have <=20 items', 'Too many: 20 at most.'],
   ['body/attachments/0 Invalid URL', 'Use a web address, like github.com/acme.'],
