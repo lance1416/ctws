@@ -1,6 +1,7 @@
 import type { Problem } from '@ctws/contracts'
 import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify'
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
+import { isDatabaseAway } from '../db/away'
 import { isCheckViolation } from '../db/sql'
 import { DomainError, type ErrorKind } from '../errors'
 import { logFailure } from './log'
@@ -33,6 +34,10 @@ export function handleError(error: FastifyError, req: FastifyRequest, reply: Fas
   }
   if (hasZodFastifySchemaValidationErrors(error)) {
     return sendProblem(reply, plainProblem(400, error.message))
+  }
+  if (isDatabaseAway(error)) {
+    logFailure(req, 503, error)
+    return sendProblem(reply, plainProblem(503, 'Can’t reach the server. Try again.'))
   }
   // A value the contract let through but a CHECK refuses: the request's fault, not the server's.
   // The constraint's own message names tables and columns, so it is not sent.

@@ -1,6 +1,6 @@
 import { buildApp } from './app'
 import { apiModules } from './modules'
-import { createDb } from './platform/db/client'
+import { closeDb, createDb, REQUEST_LIMITS } from './platform/db/client'
 import { parseEnv } from './platform/config'
 import { s3Store, storageConfig } from './platform/storage'
 import { readingConfig } from './modules/reading/config'
@@ -8,7 +8,7 @@ import { outsidePreviewer } from './shell/resources'
 import { parseFailAt, runRedesignMigration } from './shell/migration'
 
 const env = parseEnv(process.env)
-const db = createDb(env.databaseUrl)
+const db = createDb(env.databaseUrl, REQUEST_LIMITS)
 // Only read here, never connected to: a store that is down must not keep the api from starting.
 const storage = storageConfig(process.env)
 // Each module reads its own settings, so a bad one stops the server here too.
@@ -24,10 +24,12 @@ const app = await buildApp({
 // The move to the new layout runs once per workspace, after the schema migrations (the image's
 // command) and before anyone is served: a workspace still in the old layout is never served, and
 // without a backup to go back to it is not moved either, so the server stops here.
-await runRedesignMigration(db, {
+const unhurried = createDb(env.databaseUrl)
+await runRedesignMigration(unhurried, {
   backupsDir: env.backupsDir,
   failAt: parseFailAt(env.migrationFailAt),
   now: app.clock(),
 })
+await closeDb(unhurried)
 
 await app.listen({ port: env.port, host: '0.0.0.0' })
