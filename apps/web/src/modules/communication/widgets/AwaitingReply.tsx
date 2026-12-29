@@ -31,7 +31,7 @@ export function AwaitingReply() {
       kind="communication"
       title="Awaiting reply"
       count={rows.length > 0 ? rows.length : undefined}
-      empty={awaiting.isSuccess && rows.length === 0 ? 'Nobody to follow up with.' : null}
+      empty={awaiting.isSuccess && rows.length === 0 ? 'Nobody owes you a reply.' : null}
       actions={
         rows.length > fits && (
           <AllOfThem to={`/${COMMUNICATION_ID}?awaiting=1`} count={rows.length} />

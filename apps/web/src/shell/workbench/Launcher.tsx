@@ -2,11 +2,13 @@ import { resourceLook } from '@ctws/core'
 import { PinLink } from '../resources/PinLink'
 import type { ResourceResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
+import { AllHere } from '../../platform/ui/AllHere'
 import { Block, BlockFailed } from '../../platform/ui/Block'
 import { Waiting } from '../../platform/ui/Waiting'
-import { KEY } from '../../platform/ui/buttonStyles'
+import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { LauncherIcon, NewIcon } from '../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../projects'
 import { digitHandlers, LAUNCHER_LINKS, WORKBENCH_KEYS } from '../projects/keys'
@@ -28,7 +30,19 @@ export function Launcher({ tall }: { tall: boolean }) {
   const pinned = useQuery(pinnedEverywhereQuery())
   const projects = useEveryProject()
   const goOut = useGoOut()
-  const shown = (pinned.data ?? []).slice(0, LAUNCHER_LINKS)
+  const all = pinned.data ?? []
+  // As many as have a digit; "All N" shows the rest here.
+  const [whole, setWhole] = useState(false)
+  const more = all.length > LAUNCHER_LINKS
+  const shown = whole ? all : all.slice(0, LAUNCHER_LINKS)
+  const place = useRef<HTMLDivElement>(null)
+  // Either press takes its own button away: the focus goes to the block's name.
+  const showAll = (next: boolean) => {
+    flushSync(() => setWhole(next))
+    const name = place.current?.querySelector('h2')
+    name?.setAttribute('tabindex', '-1')
+    name?.focus()
+  }
   const open = (r: ResourceResponse) => {
     const project = projects.data?.find((p) => p.id === r.owner.id)
     goOut({
@@ -39,7 +53,7 @@ export function Launcher({ tall }: { tall: boolean }) {
   }
   useDocumentKeys(WORKBENCH_KEYS, {
     ...digitHandlers((digit) => {
-      const r = shown[digit - 1]
+      const r = digit <= LAUNCHER_LINKS ? shown[digit - 1] : undefined
       const url = followable(r?.url ?? '')
       if (!r || !url) return
       open(r)
@@ -48,74 +62,101 @@ export function Launcher({ tall }: { tall: boolean }) {
   })
   const badge = { icon: LauncherIcon, tint: 'bg-hover text-muted' }
   return (
-    <Block
-      badge={badge}
-      title="Pinned links"
-      count={<span className="text-muted">Pinned on active projects</span>}
-    >
-      {pinned.isError ? (
-        <BlockFailed what="pinned links" onRetry={() => void pinned.refetch()} />
-      ) : !pinned.isSuccess ? (
-        // How many cards, and so their shape, waits on the pins: one bar till they come.
-        <div className="p-3">
-          <Waiting />
-        </div>
-      ) : (
-        <ul className="grid min-h-0 flex-1 auto-rows-fr grid-cols-4 gap-2 p-3 max-sm:grid-cols-2">
-          {shown.map((r, i) => {
-            const project = projects.data?.find((p) => p.id === r.owner.id)
-            const digit = (
-              <span aria-hidden="true" className={KEY}>
-                {i + 1}
-              </span>
-            )
-            const where = (
-              <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
-                {project && <ProjectSquare project={project} />}
-                <span className="truncate">{sourceOf(r)}</span>
-              </span>
-            )
-            return (
-              <li key={r.id} className="flex min-h-0 min-w-0">
-                <a
-                  href={followable(r.url)}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  data-launcher={i + 1}
-                  onClick={() => open(r)}
-                  className={`flex min-w-0 flex-1 rounded-container border border-line text-ui text-ink hover:border-line-strong hover:bg-hover ${
-                    tall ? 'flex-col gap-2 p-3' : 'items-center gap-2.5 px-2.5 py-2'
-                  }`}
-                >
-                  {tall ? (
-                    <>
-                      <span className="flex items-center justify-between">
-                        <ResourceIcon url={r.url} size={16} />
-                        {digit}
-                      </span>
-                      <span className="truncate font-medium">{resourceName(r)}</span>
-                      {where}
-                    </>
-                  ) : (
-                    <>
-                      <ResourceIcon url={r.url} size={16} />
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div ref={place} className="flex flex-col *:min-h-0 *:flex-1">
+      <Block
+        badge={badge}
+        title="Pinned links"
+        count={
+          <>
+            {more && <span className="mr-2 tabular-nums">{all.length}</span>}
+            <span className="text-muted">Pinned on active projects</span>
+          </>
+        }
+        actions={
+          whole &&
+          more && (
+            <button type="button" onClick={() => showAll(false)} className={BUTTON.inline}>
+              Show fewer
+            </button>
+          )
+        }
+      >
+        {pinned.isError ? (
+          <BlockFailed what="pinned links" onRetry={() => void pinned.refetch()} />
+        ) : !pinned.isSuccess ? (
+          // How many cards, and so their shape, waits on the pins: one bar till they come.
+          <div className="p-3">
+            <Waiting />
+          </div>
+        ) : all.length === 0 ? (
+          <div className="flex flex-col items-start gap-2.5 px-4 py-3">
+            <p className="text-ui text-muted">No links pinned.</p>
+            <PinALink className={`${BUTTON.small} self-start`} />
+          </div>
+        ) : (
+          <ul
+            className={`grid min-h-0 flex-1 grid-cols-4 gap-2 p-3 max-sm:grid-cols-2 ${
+              whole && more ? 'auto-rows-[minmax(56px,auto)] overflow-y-auto' : 'auto-rows-fr'
+            }`}
+          >
+            {shown.map((r, i) => {
+              const project = projects.data?.find((p) => p.id === r.owner.id)
+              const digit = i < LAUNCHER_LINKS && (
+                <span aria-hidden="true" className={KEY}>
+                  {i + 1}
+                </span>
+              )
+              const where = (
+                <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
+                  {project && <ProjectSquare project={project} />}
+                  <span className="truncate">{sourceOf(r)}</span>
+                </span>
+              )
+              return (
+                <li key={r.id} className="flex min-h-0 min-w-0">
+                  <a
+                    href={followable(r.url)}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    data-launcher={i + 1}
+                    onClick={() => open(r)}
+                    className={`flex min-w-0 flex-1 rounded-container border border-line text-ui text-ink hover:border-line-strong hover:bg-hover ${
+                      tall ? 'flex-col gap-2 p-3' : 'items-center gap-2.5 px-2.5 py-2'
+                    }`}
+                  >
+                    {tall ? (
+                      <>
+                        <span className="flex items-center justify-between">
+                          <ResourceIcon url={r.url} size={16} />
+                          {digit}
+                        </span>
                         <span className="truncate font-medium">{resourceName(r)}</span>
                         {where}
-                      </span>
-                      {digit}
-                    </>
-                  )}
-                </a>
-              </li>
-            )
-          })}
-          <li className="flex min-h-0 min-w-0">
-            <PinALink />
-          </li>
-        </ul>
-      )}
-    </Block>
+                      </>
+                    ) : (
+                      <>
+                        <ResourceIcon url={r.url} size={16} />
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="truncate font-medium">{resourceName(r)}</span>
+                          {where}
+                        </span>
+                        {digit}
+                      </>
+                    )}
+                  </a>
+                </li>
+              )
+            })}
+            <li className="flex min-h-0 min-w-0">
+              <PinALink className="flex flex-1 items-center justify-center gap-1.5 rounded-container border border-dashed border-line text-meta text-muted hover:border-line-strong hover:text-ink max-lg:tap" />
+            </li>
+          </ul>
+        )}
+        {more && !whole && (
+          <AllHere count={all.length} words="pinned links" onPress={() => showAll(true)} />
+        )}
+      </Block>
+    </div>
   )
 }
 
@@ -123,15 +164,11 @@ export function Launcher({ tall }: { tall: boolean }) {
  * The launcher's last cell: pin a link in a project's head, at the first digit free there. It asks
  * in a small dialog: the address, a name if wanted, and the project to pin it on.
  */
-function PinALink() {
+function PinALink({ className }: { className: string }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex flex-1 items-center justify-center gap-1.5 rounded-container border border-dashed border-line text-meta text-muted hover:border-line-strong hover:text-ink max-lg:tap"
-      >
+      <button type="button" onClick={() => setOpen(true)} className={className}>
         <NewIcon size={14} aria-hidden="true" />
         Pin a link
       </button>

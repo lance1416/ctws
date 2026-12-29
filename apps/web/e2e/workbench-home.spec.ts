@@ -60,3 +60,56 @@ test('each block holds whole rows, says how many there are, and gives them up wi
   await meetings.getByRole('link', { name: 'All 12' }).click()
   await expect(page).toHaveURL(/\/meetings$/)
 })
+
+test('more pinned links than there are digits are said in the head, and all open here', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  // A project pins at most nine: two projects.
+  for (const [n, name] of ['Atlas', 'Borealis'].entries()) {
+    const id = (await apiPost(page, '/projects', { name })).id
+    for (let rank = 1; rank <= 6; rank++) {
+      const i = n * 6 + rank
+      const made = await apiPost(page, '/resources', {
+        owner: { type: 'project', id },
+        url: `https://example.com/${i}`,
+        name: `Link ${i}`,
+      })
+      const pinned = await page.request.patch(`/api/v1/resources/${made.id}`, {
+        headers: { 'x-ctws-client': 'web' },
+        data: { pinnedRank: rank },
+      })
+      expect(pinned.ok(), await pinned.text()).toBe(true)
+    }
+  }
+  await page.goto('/')
+  const block = card(page, 'Pinned links')
+  await expect(block.getByRole('link', { name: /Link / })).toHaveCount(7)
+  await expect(block.getByText('12', { exact: true })).toBeVisible()
+  await block.getByRole('button', { name: /^All 12/ }).click()
+  await expect(block.getByRole('link', { name: /Link / })).toHaveCount(12)
+  await expect(block.getByRole('heading', { name: 'Pinned links' })).toBeFocused()
+  await block.getByRole('button', { name: 'Show fewer' }).click()
+  await expect(block.getByRole('link', { name: /Link / })).toHaveCount(7)
+})
+
+test('a new account is shown where to start, and an empty block what to add', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/')
+  const start = card(page, 'Start here')
+  await expect(start.getByRole('listitem')).toHaveCount(3)
+  await expect(
+    card(page, 'Next meetings').getByRole('button', { name: 'New meeting' }),
+  ).toBeVisible()
+  await expect(card(page, 'Pinned links')).toContainText('No links pinned.')
+  await start.getByRole('button', { name: /New person/ }).click()
+  await expect(page.getByRole('heading', { name: 'New person', level: 1 })).toBeVisible()
+  // One of each made: its row goes, and the block, once closed, stays gone.
+  await apiPost(page, '/people', { givenName: 'Mira' })
+  await page.goto('/')
+  await expect(start.getByRole('listitem')).toHaveCount(2)
+  await start.getByRole('button', { name: 'Close “Start here”' }).click()
+  await page.reload()
+  await expect(card(page, 'Now')).toBeVisible()
+  await expect(start).toHaveCount(0)
+})

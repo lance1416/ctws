@@ -25,7 +25,11 @@ export function UpcomingBirthdays() {
     <Block
       badge={{ icon: CakeIcon, tint: 'bg-person-bg text-person' }}
       title="Birthdays"
-      empty={view.isSuccess && rows.length === 0 ? 'No birthdays in the next 30 days.' : null}
+      empty={
+        view.isSuccess && rows.length === 0
+          ? 'No birthdays yet. They come from the pages of people.'
+          : null
+      }
       actions={
         rows.length > fits && <AllOfThem to={`/${PEOPLE_ID}?sort=birthday`} count={rows.length} />
       }

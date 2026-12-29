@@ -51,6 +51,8 @@ export type WorkspaceModule = {
   calendar?: CalendarContribution
   /** What it shows on the workbench, each in its place there. */
   widgets?: readonly Widget[]
+  /** Its row in a new account's "Start here", until one of its things is made. */
+  firstStep?: FirstStep
   /**
    * Blocks in Today's right column: what to answer, start or remember today. Ordered
    * across modules by `order`: Follow up, Ready to start, This week, Birthdays.
@@ -399,6 +401,16 @@ export type CalendarContribution = {
  * the launcher, the next seven days and the widgets not built yet.
  */
 export type WorkbenchPlace = 'now' | 'meetings' | 'awaiting' | 'birthdays' | 'reading'
+
+export type FirstStep = {
+  /** The kind its creator makes, and the badge of the row. */
+  kind: 'task' | 'person'
+  title: string
+  words: string
+  order: number
+  /** Whether the account has one; undefined while that is not known. */
+  useAny: () => boolean | undefined
+}
 
 export type Widget = {
   /** At most one module fills each place. */

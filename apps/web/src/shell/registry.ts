@@ -14,6 +14,7 @@ import type {
   CaptureContribution,
   Chord,
   Creator,
+  FirstStep,
   InspectorList,
   KindEntry,
   ModulePage,
@@ -193,6 +194,8 @@ export type Registry = {
   calendar: CalendarProvider[]
   /** What fills each of the workbench's places, by the module that fills it. */
   widgets: Partial<Record<WorkbenchPlace, RegisteredWidget>>
+  /** The rows of "Start here" that the modules give, in order. */
+  firstSteps: FirstStep[]
   /** Today's right column, every module's, in order. */
   todayBlocks: (TodayBlock & { moduleId: string })[]
   /** The sidebars of pages across kinds, by the page's address. */
@@ -308,6 +311,7 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
       }),
     ],
     widgets: placed(modules),
+    firstSteps: modules.flatMap((m) => m.firstStep ?? []).sort((a, b) => a.order - b.order),
     todayBlocks: [
       ...modules.flatMap((m) => (m.today ?? []).map((b) => ({ ...b, moduleId: m.id }))),
       { ...REMINDERS_TODAY, moduleId: 'shell' },

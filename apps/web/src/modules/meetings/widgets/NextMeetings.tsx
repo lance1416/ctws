@@ -12,7 +12,7 @@ import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { dayColumn } from '../../../platform/ui/columns'
 import { JoinIcon, KIND_ICON, PlacesIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { useRowsThatFit } from '../../../shell/workbench'
+import { Offer, useRowsThatFit } from '../../../shell/workbench'
 import { meetingsQuery } from '../api'
 import { OpensBeside } from '../../../shell/inspector'
 import { occurrenceTo } from '../components/EarlierInSeries'
@@ -60,6 +60,7 @@ export function NextMeetings() {
       kind="meeting"
       title="Next meetings"
       empty={meetings.isSuccess && !next ? 'No meetings in the next 14 days.' : null}
+      offer={<Offer kind="meeting" label="New meeting" />}
       actions={after.length > fits && <AllOfThem to="/meetings" count={coming.length} />}
       keepsSize
     >

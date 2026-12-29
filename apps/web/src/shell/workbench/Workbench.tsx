@@ -10,6 +10,7 @@ import { arrangement, type Place } from './arrangement'
 import { FixedPlaces } from './fit'
 import { Launcher } from './Launcher'
 import { NextSevenDays } from './NextSevenDays'
+import { StartHere } from './StartHere'
 
 /**
  * Where the day starts: a fixed arrangement of widgets, each doing one thing. The arrangement
@@ -38,6 +39,7 @@ export function Workbench() {
         <span className="font-mono text-ui text-muted tabular-nums">{clockTime(now, zone)}</span>
       </div>
       <MovedPrompt />
+      <StartHere />
       <FixedPlaces.Provider value={columns > 1}>
         <div data-workbench-columns={columns} className="grid flex-1 gap-3" style={grid}>
           {places.map(({ place, style }) => {
