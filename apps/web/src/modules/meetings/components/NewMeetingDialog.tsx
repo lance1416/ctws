@@ -32,7 +32,7 @@ import {
   RepeatPicker,
   ZonePicker,
 } from './MeetingControls'
-import { DayField } from '../../../shell/dates'
+import { DayField, TimeField } from '../../../shell/dates'
 
 /**
  * A new meeting in one act: it needs a time, a zone and usually people, so unlike the rest of the
@@ -58,7 +58,8 @@ export function NewMeetingDialog({
   onMade: (made: MeetingOccurrence) => void
 }) {
   const accountZone = useTimeZone()
-  const today = ymd(useNow(), accountZone)
+  const now = useNow()
+  const today = ymd(now, accountZone)
   const titleField = useRef<HTMLInputElement>(null)
   const composing = useComposing()
 
@@ -66,7 +67,7 @@ export function NewMeetingDialog({
   // What was typed before Esc closed it, opened from the same place.
   const kept = useOpenedForm<MeetingFormValues>(
     `meeting:new:${projectId ?? ''}:${heldOn ?? ''}:${attendeeIds.join(',')}${name ? `:${name}` : ''}`,
-    { ...newMeeting(heldOn ?? today, accountZone, projectId), attendeeIds },
+    { ...newMeeting(heldOn, accountZone, now, projectId), attendeeIds },
     { spec, typed: name ? { title: name } : null },
   )
   const { form, values, ready } = useMeetingForm(kept.values)
@@ -167,11 +168,10 @@ export function NewMeetingDialog({
               onChange={(next) => next && setStart(next, clock)}
               className="min-w-[9rem] flex-1"
             />
-            <input
-              aria-label="Start time"
-              type="time"
+            <TimeField
+              label="Start time"
               value={clock}
-              onChange={(e) => setStart(day, e.target.value)}
+              onChange={(time) => setStart(day, time)}
               className={`${boxed} min-w-[7rem] flex-1`}
             />
           </div>

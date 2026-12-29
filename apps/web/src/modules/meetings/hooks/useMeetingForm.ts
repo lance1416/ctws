@@ -7,9 +7,11 @@ import {
   type ProjectId,
   type UpdateSeriesBody,
 } from '@ctws/contracts'
+import { addDays } from '@ctws/core/day'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
+import { toDayTimeInput } from '../../../platform/time/dates'
 import { typedUrl } from '../../../shell/resources'
 import { DEFAULT_HOUR, DEFAULT_MINUTES, withUntil } from '../api'
 
@@ -34,17 +36,29 @@ export const meetingForm = z.object({
 })
 export type MeetingForm = z.infer<typeof meetingForm>
 
+/** Where a new meeting starts, `now` being the account's wall clock. */
+function startOn(day: string | null, now: string): string {
+  const today = now.slice(0, 10)
+  const hour = Number(now.slice(11, 13))
+  const at = (on: string, h: number) => `${on}T${String(h).padStart(2, '0')}:00`
+  // On the hour exactly, that hour has not passed.
+  const next = now.endsWith(':00') ? hour : hour + 1
+  if ((day ?? today) !== today || next <= DEFAULT_HOUR) return at(day ?? today, DEFAULT_HOUR)
+  return next < 24 ? at(today, next) : at(addDays(today, 1), 0)
+}
+
 /**
- * A new meeting's form: on `day` at the default hour, in the account's zone; in a project when made
- * from one.
+ * A new meeting's form, in the account's zone: on `day`, else today, at the default hour, or at the
+ * next full hour when that has passed today. In a project when made from one.
  */
 export const newMeeting = (
-  day: string,
+  day: string | null,
   accountZone: string,
+  now: Date,
   projectId: ProjectId | null = null,
 ): MeetingForm => ({
   title: '',
-  startsLocal: `${day}T${String(DEFAULT_HOUR).padStart(2, '0')}:00`,
+  startsLocal: startOn(day, toDayTimeInput(now.toISOString(), accountZone)),
   timeZone: accountZone,
   durationMinutes: DEFAULT_MINUTES,
   rule: null,
