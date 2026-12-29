@@ -314,3 +314,18 @@ test('a card with a GitHub pull request says its number', async ({ page }) => {
   )
   await expect(card(page, 'Nothing to review').locator('[data-board-pr]')).toHaveCount(0)
 })
+
+test('the view a project is on stays through a reload, and goes to its edit page', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Weeks')
+  await makeTask(page, pid, 'One')
+  await page.goto(`/projects/${pid}?view=board`)
+  await page.getByRole('tab', { name: 'All' }).click()
+  await page.reload()
+  await expect(page.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).first().click()
+  await page.getByRole('menuitem', { name: 'Edit project' }).click()
+  await expect(page).toHaveURL(`/projects/${pid}/edit?view=board&done=all`)
+})
