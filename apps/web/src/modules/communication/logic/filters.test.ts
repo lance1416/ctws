@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  activeCount,
   filterChip,
   filtersOf,
   filtersQuery,
+  givenSort,
+  isFiltered,
   noneSentence,
+  pickedSort,
   withFilter,
   type Filters,
 } from './filters'
@@ -31,12 +33,12 @@ describe('the filters in the address', () => {
     expect(decodeURIComponent(withFilter(new URLSearchParams('x=1'), f).toString())).toBe(
       `x=1&${search}`,
     )
-    expect(activeCount(f)).toBe(6)
+    expect(isFiltered(f)).toBe(true)
   })
 
   it('leave out what is not one of them, and a role with nobody', () => {
     expect(read('channel=fax&direction=up&date=12&as=cc&awaiting=yes')).toEqual({})
-    expect(activeCount({})).toBe(0)
+    expect(isFiltered({})).toBe(false)
   })
 
   it('ask the server for the days as dates, both ends on the account’s calendar', () => {
@@ -48,6 +50,15 @@ describe('the filters in the address', () => {
       awaiting: 'true',
     })
     expect(filtersQuery({}, TODAY)).toEqual({})
+  })
+})
+
+describe('the order', () => {
+  it('is the one picked, else what the filters give', () => {
+    expect(pickedSort(new URLSearchParams('sort=oldest'))).toBe('oldest')
+    expect(pickedSort(new URLSearchParams('sort=size'))).toBeNull()
+    expect(givenSort({})).toBe('newest')
+    expect(givenSort({ awaiting: true })).toBe('followup')
   })
 })
 

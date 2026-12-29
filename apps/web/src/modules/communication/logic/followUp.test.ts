@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { followUpChip, followUpLine, followUpTone, nextMonday, nextWords } from './followUp'
+import { followUpChip, followUpLine, followUpTone, nextMonday } from './followUp'
 
 // Thursday 22 October 2026.
 const TODAY = '2026-10-22'
@@ -25,23 +25,5 @@ describe('a follow-up day', () => {
     expect(nextMonday(TODAY)).toBe('2026-10-26')
     expect(nextMonday('2026-10-26')).toBe('2026-11-02')
     expect(nextMonday('2026-10-25')).toBe('2026-10-26')
-  })
-})
-
-describe('what is next with an organisation', () => {
-  it('reads as the Next column has it', () => {
-    expect(nextWords({ kind: 'follow-up', on: '2026-10-26', late: false }, TODAY)).toEqual({
-      text: 'Follow up Oct 26',
-      tone: 'later',
-    })
-    expect(nextWords({ kind: 'follow-up', on: '2026-10-20', late: true }, TODAY)).toEqual({
-      text: 'Follow up late',
-      tone: 'late',
-    })
-    expect(nextWords({ kind: 'no-reply', days: 9 }, TODAY)).toEqual({
-      text: 'No reply, 9 days',
-      tone: 'soon',
-    })
-    expect(nextWords({ kind: 'nothing' }, TODAY)).toEqual({ text: 'Nothing', tone: 'later' })
   })
 })
