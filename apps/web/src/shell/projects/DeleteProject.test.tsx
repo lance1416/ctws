@@ -21,6 +21,8 @@ const project = (id: string, over: Partial<ProjectResponse> = {}): ProjectRespon
   columns: {},
   stages: [],
   latestLine: null,
+  purpose: null,
+  endDate: null,
   ...over,
 })
 

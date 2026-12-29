@@ -77,7 +77,7 @@ export const organisationModule: WorkspaceModule = {
   reads: [
     {
       queryKey: organisationKeys.all,
-      of: ['organisation', 'person', 'communication', 'task', 'project'],
+      of: ['organisation', 'person', 'communication', 'meeting', 'task', 'project'],
     },
   ],
 }
