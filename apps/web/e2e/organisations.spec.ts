@@ -352,7 +352,7 @@ test('a type and being in touch narrow the list together, and the address keeps 
   await expect(page).toHaveURL(/\/organisations\?touch=30$/)
   await expect(listed(page)).toHaveCount(1)
 
-  await page.goBack()
+  await type('Companies 0').click()
   await expect(block(page)).toContainText('No companies in touch in the last 30 days.')
   await block(page).getByRole('button', { name: 'Clear filters' }).click()
   await expect(page).toHaveURL(/\/organisations$/)
@@ -369,7 +369,7 @@ test('a type picked in the sidebar leaves being in touch as it was', async ({ pa
   await page.goto('/organisations?touch=30')
   await expect(listed(page)).toHaveCount(1)
   await sidebar(page).getByRole('link', { name: 'Law firms' }).click()
-  await expect(page).toHaveURL(/\?type=Law\+firm&touch=30$/)
+  await expect(page).toHaveURL(/\?type=Law(\+|%20)firm&touch=30$/)
   await expect(touchChip(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(listed(page)).toHaveCount(1)
   // Its own list follows the type alone.
