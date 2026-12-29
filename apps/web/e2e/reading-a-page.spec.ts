@@ -1,6 +1,6 @@
+import { addDays } from '@ctws/core/day'
 import { expect, test, type Page } from '@playwright/test'
-import { addDays, dayInZone } from './days'
-import { accountZone, apiPost, makeProject, registerFreshUser, WEB } from './helpers'
+import { accountZone, apiPost, dayInZone, makeProject, registerFreshUser, WEB } from './helpers'
 
 const main = (page: Page) => page.getByRole('main')
 const connections = (page: Page) => main(page).getByRole('region', { name: 'Connections' })
