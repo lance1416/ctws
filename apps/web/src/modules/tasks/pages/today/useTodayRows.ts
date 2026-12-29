@@ -1,6 +1,7 @@
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import { isFinished, REOPEN, type StatusMove } from '../../logic/status'
 import { useState, type KeyboardEvent } from 'react'
+import { focusAfter } from '../../../../platform/ui/focusAfter'
 import { useKeyTable } from '../../../../platform/keyboard/keyTable'
 import { useRegistry } from '../../../../shell/registry'
 import { useRowPane, useRowRefs } from '../../components/useRowPane'
@@ -112,15 +113,21 @@ export function useTodayRows({
     focus.expect(id)
     actions.patch(id, body, () => focus.drop(id))
   }
+  /** To another day, off the list it is on: the focus goes to the row that takes its place. */
+  const replan = (id: TaskId, to: string) => {
+    const next = focusAfter(titles.get(id)?.closest('li') ?? null, '[data-today-row]')
+    actions.patch(id, { scheduledOn: to }, next)
+  }
   const planAll = (ids: readonly TaskId[], to: string) => {
     for (const id of ids) focus.expect(id)
-    actions.planAll(ids, to, day, () => ids.forEach((id) => focus.drop(id)))
+    void actions.planAll(ids, to, day, () => ids.forEach((id) => focus.drop(id)))
   }
   return {
     titles,
     pane,
     setStatus,
     patch,
+    replan,
     planAll,
     /** The rows to draw: the list's, and those finished here a moment ago, where they stood. */
     shown: (list: readonly TodayTaskResponse[]): TodayTaskResponse[] => {

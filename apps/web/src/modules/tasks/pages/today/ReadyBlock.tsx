@@ -4,24 +4,22 @@ import { ToDoIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
 import { readyQuery, todayQuery } from '../../api'
 import { offeredReady } from '../../logic/today'
-import { useTaskActions } from '../../hooks/useTaskActions'
 import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
 import { AllInInspector } from '../../../../shell/inspector'
-import { RowAction } from '../../components/RowAction'
+import { ReadyActions } from './planParts'
 
 /** How many leaves the block offers; the rest are its "All N", beside it. */
 const SHOWN = 5
 
 /**
- * Ready to start: leaves waiting for nothing and not already on Today's lists, each with Start. Two
- * lines a row, its own columns: what it is, and where it sits.
+ * Ready to start: leaves waiting for nothing and not already on Today's lists, each with Plan and
+ * Start. Two lines a row, its own columns: what it is, and where it sits.
  */
 export function ReadyBlock({ today }: { today: string }) {
   const ready = useQuery(readyQuery(today))
   // What the left column already lists is not offered again here.
   const listed = useQuery(todayQuery(today)).data ?? []
   const projects = useEveryProject()
-  const actions = useTaskActions()
   const offered = offeredReady(ready.data ?? [], listed)
   const rows = offered.slice(0, SHOWN)
   const badge = { icon: ToDoIcon, tint: 'bg-task-bg text-task' }
@@ -57,12 +55,7 @@ export function ReadyBlock({ today }: { today: string }) {
                   <span className="truncate">{where}</span>
                 </span>
               </span>
-              <RowAction
-                label={`Start “${t.title}”`}
-                onPress={() => actions.setStatus(t.id, 'in_progress')}
-              >
-                Start
-              </RowAction>
+              <ReadyActions task={t} day={today} />
             </li>
           )
         })}

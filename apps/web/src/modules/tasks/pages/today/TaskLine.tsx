@@ -113,7 +113,7 @@ export function TaskLine({
   const blocked = blockedLabel(t.blockedBy)
   return (
     // Blocked rows dim but stay: a list that loses tasks cannot be trusted.
-    <li className={`${LINE} ${blocked ? 'opacity-60' : ''}`}>
+    <li className={`group/line ${LINE} ${blocked ? 'opacity-60' : ''}`}>
       {t.children ? (
         <ProgressSquare status={t.status} children={t.children} />
       ) : (

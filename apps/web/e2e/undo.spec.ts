@@ -80,7 +80,10 @@ test('Ctrl Z takes back a planned day, and does nothing a second time', async ({
   await makeTask(page, pid, '排到今天')
   await page.reload()
   const moved = taskPatched(page)
-  await page.getByRole('button', { name: 'Plan “排到今天” for today' }).click()
+  const plan = page
+    .getByRole('region', { name: 'Ready to start' })
+    .getByRole('button', { name: 'Plan “排到今天” for today' })
+  await plan.click()
   await moved
   await expect(foot(page)).toContainText('Plan changed')
   expect((await serverTask(page, pid, '排到今天')).scheduledOn).toBe(dayOffset(0))
@@ -96,7 +99,7 @@ test('Ctrl Z takes back a planned day, and does nothing a second time', async ({
     if (r.method() === 'PATCH') sent = true
   })
   await page.locator('body').press('ControlOrMeta+z')
-  await expect(page.getByRole('button', { name: 'Plan “排到今天” for today' })).toBeVisible()
+  await expect(plan).toBeVisible()
   expect(sent).toBe(false)
 })
 

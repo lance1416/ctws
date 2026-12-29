@@ -13,9 +13,8 @@ import { readyQuery, todayQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, DueChip } from '../pages/today/TaskLine'
-import { MoveAllMenu, PlanButtons } from '../pages/today/planParts'
+import { MoveAllMenu, PlanButtons, ReadyActions } from '../pages/today/planParts'
 import { ProgressSquare } from './ProgressSquare'
-import { RowAction } from './RowAction'
 
 /** A Today block's "All N", a row at its foot. */
 export const ALL_ROW =
@@ -152,7 +151,7 @@ function OverdueList() {
         <MoveAllMenu
           overdue={overdue}
           day={day}
-          onMoveAll={(ids, to) => actions.planAll(ids, to, day)}
+          onMoveAll={(ids, to) => void actions.planAll(ids, to, day)}
         />
       }
       marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} />}
@@ -173,7 +172,7 @@ function ReadyList() {
       tasks={offeredReady(ready.data ?? [], listed)}
       read={[ready]}
       marker={() => <span />}
-      action={(t, done) => <StartAct task={t} done={done} />}
+      action={(t, done) => <ReadyActions task={t} day={day} done={done} />}
     />
   )
 }
@@ -210,20 +209,6 @@ function PlanAct({
         day={day}
         onMove={(id, to) => actions.patch(id, { scheduledOn: to }, done)}
       />
-    </>
-  )
-}
-
-function StartAct({ task, done }: { task: Listed; done?: (() => void) | undefined }) {
-  const actions = useTaskActions()
-  return (
-    <>
-      <RowAction
-        label={`Start “${task.title}”`}
-        onPress={() => actions.setStatus(task.id, 'in_progress', done)}
-      >
-        Start
-      </RowAction>
     </>
   )
 }

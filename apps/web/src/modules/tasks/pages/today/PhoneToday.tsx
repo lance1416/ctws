@@ -35,8 +35,8 @@ import { carriedFrom, dueMark } from '../../logic/todayMarks'
 import { todaySegments } from '../../logic/today'
 import { WrapUpLine } from '../wrapUp/WrapUpEntry'
 
-/** How far a row slides left to show its two buttons, each 84 wide. */
-const OPEN_PX = 168
+/** How far a row slides left to show its buttons: two of 84, or a late one's three of 72. */
+const openPx = (late: boolean) => (late ? 216 : 168)
 /** How far a row is swiped right before letting go finishes it. */
 const DONE_PX = 96
 
@@ -46,7 +46,7 @@ const SHOWN = 5
 /**
  * Today on a phone: the date and its lunar day, then a card for each of in progress, planned for
  * today and late, then what the modules add. No timeline, no Ready to start, no This week. The
- * circle finishes a row; swiped left it offers Tomorrow and Pick a date, swiped right it is done;
+ * circle finishes a row; swiped left it offers Tomorrow and Pick a date, a late one Today too, swiped right it is done;
  * its name opens it.
  */
 export function PhoneToday() {
@@ -74,6 +74,7 @@ export function PhoneToday() {
       open={opened === t.id}
       setOpen={(open) => setOpened(open ? t.id : null)}
       onDone={() => actions.setStatus(t.id, 'done')}
+      onToday={() => actions.patch(t.id, { scheduledOn: day })}
       onTomorrow={() => actions.patch(t.id, { scheduledOn: addDays(day, 1) })}
       onPick={() => setPicking(t)}
       onOpen={() => inspect({ type: 'task', id: t.id })}
@@ -241,6 +242,7 @@ function PhoneTaskRow({
   open,
   setOpen,
   onDone,
+  onToday,
   onTomorrow,
   onPick,
   onOpen,
@@ -251,6 +253,7 @@ function PhoneTaskRow({
   open: boolean
   setOpen: (open: boolean) => void
   onDone: () => void
+  onToday: () => void
   onTomorrow: () => void
   onPick: () => void
   onOpen: () => void
@@ -260,7 +263,8 @@ function PhoneTaskRow({
   const mark = dueMark(t.dueAt, day, timeZone)
   const carried = t.scheduledOn !== null && t.scheduledOn < day && t.segment === 'today'
   const leaf = t.children === null
-  const swipe = useSwipe({ open, setOpen, onDone: leaf ? onDone : null })
+  const late = t.segment === 'overdue'
+  const swipe = useSwipe({ width: openPx(late), open, setOpen, onDone: leaf ? onDone : null })
   return (
     <li data-phone-row={t.id} className="relative overflow-hidden">
       {leaf && (
@@ -332,11 +336,23 @@ function PhoneTaskRow({
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false)
           }}
         >
+          {late && (
+            <button
+              type="button"
+              onClick={onToday}
+              aria-label={`Move “${t.title}” to today`}
+              className={`${SWIPE.later} max-w-18`}
+            >
+              <PLACE_ICON.calendar size={16} aria-hidden="true" />
+              Today
+            </button>
+          )}
           <button
             type="button"
             onClick={onTomorrow}
             aria-label={`Move “${t.title}” to tomorrow`}
-            className={SWIPE.later}
+            // One colour with Today beside it, so a line between them.
+            className={`${SWIPE.later} ${late ? 'max-w-18 border-l border-on-ink/35' : ''}`}
           >
             <PLACE_ICON.calendar size={16} aria-hidden="true" />
             Tomorrow
@@ -345,7 +361,7 @@ function PhoneTaskRow({
             type="button"
             onClick={onPick}
             aria-label={`Pick a date for “${t.title}”`}
-            className={SWIPE.pick}
+            className={`${SWIPE.pick} ${late ? 'max-w-18' : ''}`}
           >
             <PLACE_ICON.calendar size={16} aria-hidden="true" />
             Pick a date
@@ -361,17 +377,20 @@ function PhoneTaskRow({
  * DONE_PX and it is done. A move more up than sideways is the page's scroll, not a swipe.
  */
 function useSwipe({
+  width,
   open,
   setOpen,
   onDone,
 }: {
+  /** How wide its buttons are. */
+  width: number
   open: boolean
   setOpen: (open: boolean) => void
   onDone: (() => void) | null
 }) {
   const start = useRef<{ x: number; y: number; sideways: boolean | null } | null>(null)
   const [dx, setDx] = useState<number | null>(null)
-  const rest = open ? -OPEN_PX : 0
+  const rest = open ? -width : 0
   const x = dx ?? rest
   return {
     style: { transform: `translateX(${x}px)`, transitionDuration: dx === null ? '150ms' : '0ms' },
@@ -391,7 +410,7 @@ function useSwipe({
         }
         if (!s.sideways) return
         const max = onDone ? DONE_PX + 24 : 0
-        setDx(Math.max(-OPEN_PX - 24, Math.min(max, rest + mx)))
+        setDx(Math.max(-width - 24, Math.min(max, rest + mx)))
       },
       onPointerUp: () => {
         const s = start.current
@@ -401,7 +420,7 @@ function useSwipe({
           return
         }
         if (onDone && dx > DONE_PX) onDone()
-        else setOpen(dx < -OPEN_PX / 3)
+        else setOpen(dx < -width / 3)
         setDx(null)
       },
       onPointerCancel: () => {
