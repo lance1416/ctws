@@ -107,7 +107,7 @@ export function Login({ how }: { how: 'login' | 'register' }) {
     act.mutate()
   }
 
-  useLayoutEffect(() => setPageTitle('Sign in'), [])
+  useLayoutEffect(() => setPageTitle(how === 'register' ? 'Create an account' : 'Sign in'), [how])
 
   if (me.isLoading) return null
   if (me.data) return <Navigate to={from} replace />
