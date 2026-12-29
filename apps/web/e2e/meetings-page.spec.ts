@@ -684,7 +684,9 @@ test('the @ list opens under its word in the box shown while the editor loads', 
   await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
   await page.getByRole('button', { name: 'Edit the notes' }).click()
   const stand = page.getByRole('region', { name: 'Notes', exact: true }).locator('textarea')
-  await stand.press('ControlOrMeta+End')
+  await stand.evaluate((el: HTMLTextAreaElement) =>
+    el.setSelectionRange(el.value.length, el.value.length),
+  )
   await stand.pressSequentially(' @Mira')
   const list = page.getByRole('listbox', { name: 'Mention' })
   await expect(list.getByRole('option', { name: /Mira Chen/ })).toBeVisible()
