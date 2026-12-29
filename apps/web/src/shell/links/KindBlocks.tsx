@@ -185,10 +185,10 @@ export function useKindBlocks({
         ...(why
           ? {
               sub: (
-                <>
+                <span className="flex min-w-0 flex-col">
                   {t.sub && <span className="block truncate">{t.sub}</span>}
                   <span className="block truncate">{why}</span>
-                </>
+                </span>
               ),
             }
           : {}),
