@@ -8,7 +8,9 @@ import {
 } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
 import { problemText } from '../../../platform/http/api'
+import { makeOnce } from '../../../platform/http/makeOnce'
 import { DangerZone } from '../../../platform/ui/DangerZone'
 import { DeletedNotice } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
@@ -59,12 +61,20 @@ export function Person() {
  */
 function useWritePerson(person: PersonResponse | null, back: string | null = null) {
   const navigate = useNavigate()
+  const [make] = useState(() =>
+    makeOnce(
+      (body: PersonWrite['body']) => createPerson(body as CreatePersonBody),
+      (made, body) => patchPerson(made.id, body),
+    ),
+  )
   return useMutation({
     mutationFn: async (write: PersonWrite) => {
-      const saved = person
-        ? await patchPerson(person.id, write.body)
-        : await createPerson(write.body as CreatePersonBody)
-      if (write.rolesChanged) await putRoles(saved.id, await write.roles())
+      const rest = async (saved: PersonResponse) => {
+        if (write.rolesChanged) await putRoles(saved.id, await write.roles())
+      }
+      if (!person) return make(write.body, rest)
+      const saved = await patchPerson(person.id, write.body)
+      await rest(saved)
       return saved
     },
     meta: { changes: ['person', 'organisation'], awaits: [peopleKeys.all], ownsError: true },

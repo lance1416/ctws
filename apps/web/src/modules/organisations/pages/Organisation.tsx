@@ -9,7 +9,9 @@ import {
 } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
 import { call } from '../../../platform/http/api'
+import { makeOnce } from '../../../platform/http/makeOnce'
 import { problemText } from '../../../platform/http/api'
 import { DangerZone } from '../../../platform/ui/DangerZone'
 import { DeletedNotice } from '../../../shell/detail'
@@ -66,18 +68,21 @@ function useWriteOrganisation(
 ) {
   const navigate = useNavigate()
   const narrowing = useNarrowed()
+  const [make] = useState(() =>
+    makeOnce(createOrganisation, (made, body) => patchOrganisation(made.id, body)),
+  )
   return useMutation({
     mutationFn: async (body: CreateOrganisationBody & UpdateOrganisationBody) => {
       if (organisation) return patchOrganisation(organisation.id, body)
-      const made = await createOrganisation(body)
-      if (project)
-        await call(api.relations.create, {
-          body: {
-            from: { type: 'project', id: project },
-            to: { type: 'organisation', id: made.id },
-          },
-        })
-      return made
+      return make(body, async (made) => {
+        if (project)
+          await call(api.relations.create, {
+            body: {
+              from: { type: 'project', id: project },
+              to: { type: 'organisation', id: made.id },
+            },
+          })
+      })
     },
     meta: { changes: OBJECT_TYPES, awaits: [organisationKeys.all], ownsError: true },
     onSuccess: (saved) =>

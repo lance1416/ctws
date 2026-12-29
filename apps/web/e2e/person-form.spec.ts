@@ -70,6 +70,33 @@ test('a person is written down in one page, and filed where the preview said', a
   )
 })
 
+test('a role that ends before it starts, or has no organisation, is said so before anything is sent', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await page.goto('/people/new')
+  const writes: string[] = []
+  page.on('request', (r) => r.method() !== 'GET' && writes.push(r.url()))
+  await box(page, 'Given name').fill('Mira')
+  await page.getByRole('button', { name: 'Another role' }).click()
+  const work = page.getByRole('region', { name: 'Work' })
+  await box(page, 'Role 1').fill('Partner')
+  const create = page.getByRole('button', { name: 'Create person' })
+  await create.click()
+  await expect(work.getByRole('alert')).toHaveText('Name the organisation of role 1.')
+
+  await page.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Harbour Ltd')
+  await expect(work.getByRole('alert')).toHaveCount(0)
+  await work.getByRole('textbox', { name: 'Role 1 from' }).fill('May 2026')
+  await work.getByRole('textbox', { name: 'Role 1 from' }).press('Tab')
+  await work.getByRole('button', { name: 'Role 1 to: now. Set an end' }).click()
+  await work.getByRole('textbox', { name: 'Role 1 to' }).fill('Jan 2025')
+  await work.getByRole('textbox', { name: 'Role 1 to' }).press('Tab')
+  await create.click()
+  await expect(work.getByRole('alert')).toHaveText('Role 1 ends before it starts.')
+  expect(writes).toEqual([])
+})
+
 test('the zone follows Lives in, until it is set by hand', async ({ page }) => {
   await registerFreshUser(page)
   const made = await apiPost<{ id: string }>(page, '/people', { name: '王磊' })

@@ -7,13 +7,14 @@ import {
 } from '@ctws/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { DayField } from '../../../shell/dates'
 import { ProjectChip, useEveryProject } from '../../../shell/projects'
-import { createTask, projectTasksQuery, relateTask } from '../api'
+import { createTask, patchTask, projectTasksQuery, relateTask } from '../api'
 import { dayEndIso, dayPhrase, ymd } from '../../../platform/time/dates'
 import { useTimeZone } from '../../../shell/auth'
+import { makeOnce } from '../../../platform/http/makeOnce'
 import { flatten } from '../logic/tree/flatten'
 import { area, label } from '../../../platform/ui/formStyles'
 import { PickOne } from '../../../platform/ui/inline'
@@ -99,12 +100,16 @@ export function CreateTaskDialog({
     return task ? [{ id: row.id, depth: row.depth, title: task.title }] : []
   })
 
+  const [make] = useState(() =>
+    makeOnce(createTask, (made, { repeat: _, parentId = null, ...body }: CreateTaskValues) =>
+      patchTask(made.id, { ...body, parentId }),
+    ),
+  )
   const create = useMutation({
-    mutationFn: async (body: CreateTaskValues) => {
-      const made = await createTask(body)
-      if (relatedTo) await relateTask(made.id, relatedTo)
-      return made
-    },
+    mutationFn: (body: CreateTaskValues) =>
+      make(body, async (made) => {
+        if (relatedTo) await relateTask(made.id, relatedTo)
+      }),
     meta: {
       changes: relatedTo ? ['task', relatedTo.type] : ['task'],
       awaits: [projectTasksQuery(project).queryKey],

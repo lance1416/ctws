@@ -136,6 +136,17 @@ function namedParts(name: string): Pick<Draft, 'givenName' | 'middleName' | 'fam
   }
 }
 
+/** What is wrong with a role, for the words under them; null when it can be sent. */
+function roleProblem(r: Role, at: number): string | null {
+  if (r.from && r.to && r.from > r.to) return `Role ${at} ends before it starts.`
+  const given = r.title.trim() !== '' || r.from !== null || r.to !== null
+  if (given && !r.organisationId && r.organisationName.trim() === '')
+    return `Name the organisation of role ${at}.`
+  return null
+}
+
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
+
 const text = (v: string) => (v.trim() === '' ? null : v.trim())
 
 /** Who is written down, as Create or Save sends it; roles go after, as their own list. */
@@ -199,6 +210,11 @@ export function PersonEditor({
   // Bumped to start the birthday controls afresh, after a day picked on New person is cleared.
   const [dayKey, setDayKey] = useState(0)
   const [unnamed, setUnnamed] = useState(false)
+  // Asked for once Create was pressed; the words go as the role is put right.
+  const [rolesAsked, setRolesAsked] = useState(false)
+  // Organisations this form has added, by name: sent again after a failure, or named in two
+  // roles, one is not added twice.
+  const newOnes = useRef(new Map<string, OrganisationId>())
   // The row Another name or Another role just added: its first box takes the typing.
   const [added, setAdded] = useState<number | null>(null)
 
@@ -246,6 +262,7 @@ export function PersonEditor({
   const guard = useUnsavedGuard(dirty && !busy)
 
   const zone = d.manualZone ?? d.cityZone
+  const badRole = d.roles.map((r, i) => roleProblem(r, i + 1)).find((p) => p !== null) ?? null
 
   const send = () => {
     if (!named) {
@@ -257,6 +274,10 @@ export function PersonEditor({
       return
     }
     if (channels.bad || badDay) return
+    if (badRole) {
+      setRolesAsked(true)
+      return
+    }
     const roles = d.roles.filter((r) => r.organisationId || r.organisationName.trim())
     onSubmit({
       body: {
@@ -282,8 +303,10 @@ export function PersonEditor({
       roles: async () => {
         const out: PersonRoleInput[] = []
         for (const r of roles) {
+          const name = r.organisationName.trim()
           const organisationId =
-            r.organisationId ?? (await createOrganisation(r.organisationName.trim()))
+            r.organisationId ?? newOnes.current.get(name) ?? (await createOrganisation(name))
+          if (!r.organisationId) newOnes.current.set(name, organisationId)
           out.push({ organisationId, title: text(r.title), from: r.from, to: r.to })
         }
         // New organisations are in the list now.
@@ -465,6 +488,11 @@ export function PersonEditor({
                   )
                 })}
               </div>
+            )}
+            {rolesAsked && badRole && (
+              <p role="alert" ref={bringIntoView} className="text-meta text-stop-t">
+                {badRole}
+              </p>
             )}
             <Another
               onAdd={() => {
