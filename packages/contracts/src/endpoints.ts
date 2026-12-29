@@ -97,6 +97,7 @@ import {
   meetingsResponse,
   occurrenceParams,
   occurrencesFromQuery,
+  cancelSeriesQuery,
   seriesOccurrencesQuery,
   seriesOccurrencesResponse,
   successorBody,
@@ -1101,8 +1102,9 @@ export const api = {
     cancel: endpoint({
       method: 'DELETE',
       path: '/meetings/:id',
-      summary: 'Cancel the whole series.',
+      summary: 'Cancel a series: with parts=all, every part of one changed from a date on.',
       params: meetingParams,
+      query: cancelSeriesQuery,
       ok: 204,
       refusals: [404],
     }),
