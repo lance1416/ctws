@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react'
+import type { MouseEvent } from 'react'
 import { shortDay } from '../../../platform/time/dates'
 import { KIND_ICON, LockIcon, RemindIcon } from '../../../platform/ui/icons'
 import { ThingName } from '../../../shell/inspector'
@@ -68,49 +68,6 @@ export const markStart = (depth: number) => (depth - 1) * INDENT_PX + 16 + 6
 
 /** Where a row's title starts, past its mark: the inline new-task boxes start there too. */
 export const titleStart = (depth: number) => markStart(depth) + 16 + 6 + 4
-
-/** The date marks share one canvas, stroke and size, so only their silhouettes differ. */
-function Glyph({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      viewBox="0 0 12 12"
-      width="14"
-      height="14"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="shrink-0"
-    >
-      {children}
-    </svg>
-  )
-}
-
-/**
- * A deadline's glyph: an upright flag, filled once the line has been crossed. A deadline and a plan
- * differ by word, by colour family and by this silhouette, never by hue alone.
- */
-export function DeadlineMark({ filled }: { filled: boolean }) {
-  return (
-    <Glyph>
-      <path d="M3.25 1.5V11" />
-      <path d="M3.25 2.6L9.75 4.4 3.25 6.2z" fill={filled ? 'currentColor' : 'none'} />
-    </Glyph>
-  )
-}
-
-/** A plan's glyph: a tick on a timeline, horizontal so it differs from the flag by silhouette. */
-export function PlanMark() {
-  return (
-    <Glyph>
-      <path d="M1 8.75h10" />
-      <path d="M6 4.25v4.5" />
-    </Glyph>
-  )
-}
 
 /**
  * A lock on the status mark's corner, for a leaf something unfinished holds up. Inside the 28px

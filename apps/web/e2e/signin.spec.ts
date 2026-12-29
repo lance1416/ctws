@@ -18,8 +18,8 @@ test('Enter from either field signs in, without reloading the page', async ({ pa
   await page.evaluate(() => ((window as unknown as { __kept?: boolean }).__kept = true))
 
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill('correct horse battery')
-  await page.getByLabel('Password').press('Enter')
+  await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
+  await page.getByLabel('Password', { exact: true }).press('Enter')
 
   await expect(page.getByTestId('current-user')).toHaveAccessibleName(`Account: ${email}`)
   expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true)
@@ -33,12 +33,14 @@ test('a rejected sign-in says so and keeps what was typed', async ({ page }) => 
   await expect(page.getByLabel('Email')).toBeVisible()
 
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill('the wrong one entirely')
-  await page.getByLabel('Password').press('Enter')
+  await page.getByLabel('Password', { exact: true }).fill('the wrong one entirely')
+  await page.getByLabel('Password', { exact: true }).press('Enter')
 
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByLabel('Email')).toHaveValue(email)
-  await expect(page.getByLabel('Password')).toHaveValue('the wrong one entirely')
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('the wrong one entirely')
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
   await expect(page.getByTestId('current-user')).toHaveCount(0)
 })
 
@@ -50,9 +52,9 @@ test('creating an account is a deliberate second press, not what Enter does', as
   // the quiet secondary action must not be what the primary key does.
   const email = `signin-${Date.now()}@example.com`
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill('correct horse battery')
+  await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
   const attempt = page.waitForResponse((r) => /\/auth\/(login|register)$/.test(r.url()))
-  await page.getByLabel('Password').press('Enter')
+  await page.getByLabel('Password', { exact: true }).press('Enter')
   const res = await attempt
   expect(new URL(res.url()).pathname).toBe('/api/v1/auth/login')
   await expect(page.getByRole('alert')).toBeVisible()
@@ -94,8 +96,8 @@ test('after a session ends, signing in again goes back to the page, and shows no
 
   const release = await holdFirstRead(page, '**/api/v1/projects')
   await page.getByLabel('Email').fill(other)
-  await page.getByLabel('Password').fill('correct horse battery')
-  await page.getByLabel('Password').press('Enter')
+  await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
+  await page.getByLabel('Password', { exact: true }).press('Enter')
   await expect(page.getByTestId('current-user')).toHaveAccessibleName(`Account: ${other}`)
   await expect(page).toHaveURL(`/projects/${mine}`)
   await expect(page.getByText('Only mine')).toHaveCount(0)
@@ -118,12 +120,13 @@ test('an empty field or a short new password is said plainly, and nothing is sen
   await expect(page.getByRole('alert')).toHaveText('Enter your password.')
 
   await page.getByLabel('Email').fill('')
-  await page.getByLabel('Password').fill('short')
-  await page.getByLabel('Password').press('Enter')
+  await page.getByLabel('Password', { exact: true }).fill('short')
+  await page.getByLabel('Password', { exact: true }).press('Enter')
   await expect(page.getByRole('alert')).toHaveText('Enter your email.')
 
   await page.getByLabel('Email').fill('someone@example.com')
   await page.getByRole('link', { name: 'Create an account' }).click()
+  await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
   const secret = page.getByLabel('Password', { exact: true })
   await secret.fill('short')
   await page.getByRole('button', { name: 'Create account' }).click()

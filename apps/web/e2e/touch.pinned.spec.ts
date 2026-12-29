@@ -183,9 +183,10 @@ test('logging a message from the row takes them off it; the page does not move f
   await page.keyboard.type('Catching up')
   await form.getByRole('button', { name: /^Log message/ }).click()
   await expect(form).toHaveCount(0)
-  // Gone with the panel, not a read later; nothing is said at the foot.
+  // Gone with the panel, not a read later; the foot says so, with the way to the message.
   expect(await row(page, 'Tom Okafor').count()).toBe(0)
-  await expect(foot(page)).toHaveCount(0)
+  await expect(foot(page)).toContainText('Message logged')
+  await expect(foot(page).getByRole('button', { name: 'Open' })).toBeVisible()
 })
 
 test('a person is in touch as their circles say, until they have a rhythm of their own', async ({

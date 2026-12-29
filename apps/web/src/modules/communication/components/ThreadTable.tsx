@@ -66,7 +66,7 @@ function useThread(row: ThreadRow) {
   const party = row.otherParty.party
   return {
     party,
-    title: titleOf(row, party && partyName(party)),
+    title: titleOf(row, party),
     state: rowState(row, useAccountToday()),
     last: useLastDay()(row.lastAt),
   }

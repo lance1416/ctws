@@ -213,7 +213,7 @@ export function BirthdayPicker({
         </div>
       )}
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 max-lg:min-h-11">
         {hourOpen ? (
           <PickOne
             label="时辰"

@@ -1,31 +1,13 @@
-import type { Channel, ThreadRow, Turn } from '@ctws/contracts'
+import type { Channel, NamedParty, ThreadRow, Turn } from '@ctws/contracts'
+import { untitledThread } from '@ctws/core'
 import { shortDay } from '../../../platform/time/dates'
 import { stepLine, stepOf } from './followUp'
 
-/** A name's first word; a Chinese name is said whole. */
-const firstName = (name: string) =>
-  /\p{Script=Han}/u.test(name) ? name.trim() : (name.trim().split(/\s+/)[0] ?? name)
-
-const UNTITLED: Record<Channel, (name: string) => string> = {
-  email: (n) => `Email with ${n}`,
-  call: (n) => `Call with ${n}`,
-  message: (n) => `Messages with ${n}`,
-  in_person: (n) => `Met ${n}`,
-  other: (n) => `With ${n}`,
-}
-
 /** A thread's title: its own, else what it was and who with, "Call with Lena". */
-export function titleOf(
+export const titleOf = (
   thread: Pick<ThreadRow, 'title' | 'titleChannel'>,
-  withName: string | null,
-): string {
-  if (thread.title) return thread.title
-  return withName ? UNTITLED[thread.titleChannel](firstName(withName)) : 'No subject'
-}
-
-/** The default title for a message with no subject: what the subject field shows greyed. */
-export const untitled = (channel: Channel, withName: string | null) =>
-  withName && channel !== 'email' ? UNTITLED[channel](firstName(withName)) : ''
+  party: NamedParty | null,
+): string => thread.title ?? untitledThread(thread.titleChannel, party)
 
 export type RowState = {
   kind: 'late' | 'awaiting' | 'yourTurn' | 'callBack'

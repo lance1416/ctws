@@ -434,6 +434,19 @@ kbd {
   }
 }
 
+/* Round targets nearer to each other than their squares are big: a square lies under everything that
+   shows in the group, so a press on what shows is always its own. A row that goes on to a second
+   line is one by itself. */
+@utility taps {
+  isolation: isolate;
+  & > .max-lg\:tap::before {
+    z-index: -1;
+  }
+}
+:is(.flex-wrap, .max-lg\:flex-wrap):has(> .max-lg\:tap) {
+  @apply taps;
+}
+
 /* A form on a phone is a page of its own: while its bar is up the tab bar stands down, so a
    half-done edit is not tapped away, and the page's own head does too, its name being in the bar. */
 @media (width < 64rem) {

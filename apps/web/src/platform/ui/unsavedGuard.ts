@@ -86,17 +86,3 @@ export function useUnsavedGuard(dirty: boolean): UnsavedGuard {
     },
   }
 }
-
-/**
- * Tells the pane holding a form whether it has unsaved changes, for its leave guard. A save in
- * flight loses nothing, so the form passes false then; closing it reports false too.
- */
-export function useReportUnsaved(
-  unsaved: boolean,
-  report: ((unsaved: boolean) => void) | undefined,
-): void {
-  const latest = useRef(report)
-  latest.current = report
-  useEffect(() => latest.current?.(unsaved), [unsaved])
-  useEffect(() => () => latest.current?.(false), [])
-}
