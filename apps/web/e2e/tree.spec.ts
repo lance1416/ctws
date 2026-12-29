@@ -16,6 +16,7 @@ import {
   submitCreate,
   taskMoved,
   navLink,
+  WEB,
 } from './helpers'
 import { dayOffset } from './days'
 
@@ -217,6 +218,51 @@ test('a pointer drag up reorders the tree', async ({ page }) => {
   // Persisted, not just optimistic: the order must survive a reload.
   await page.goto(url)
   await expect(page.getByRole('listitem')).toHaveText([/three/, /one/, /two/])
+})
+
+test('a drag at the name moves the row and selects no text; the foot says what it changed', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const url = await startProject(page)
+  const ids = await seedTasks(page, url, [
+    ['Pack the books', null],
+    ['Find boxes', null],
+  ])
+  const books = ids.get('Pack the books')!
+  await page.request.patch(`/api/v1/tasks/${books}`, {
+    headers: WEB,
+    data: { status: 'in_progress' },
+  })
+  await page.reload()
+  const name = (title: string) => page.locator('[data-row-title]').filter({ hasText: title })
+  const from = (await name('Find boxes').boundingBox())!
+  await page.mouse.move(from.x + 10, from.y + from.height / 2)
+  await page.mouse.down()
+  // Sideways alone: one level in, under the row above.
+  await page.mouse.move(from.x + 40, from.y + from.height / 2, { steps: 8 })
+  const persisted = movePersisted(page)
+  await page.mouse.up()
+  await persisted
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('')
+  // It moved, and did not open.
+  await expect(page.getByRole('complementary', { name: 'Task details' })).toHaveCount(0)
+  await expect(depthOf(page, 'Find boxes')).toHaveAttribute('data-depth', '2')
+  await expect(foot(page)).toContainText('Moved. “Pack the books” is no longer in progress')
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(depthOf(page, 'Find boxes')).toHaveAttribute('data-depth', '1')
+  const status = page.getByRole('button', { name: 'Status of “Pack the books”: In progress' })
+  await expect(status).toBeVisible()
+
+  // A first subtask written under it takes the same, and says so.
+  await depthOf(page, 'Pack the books').hover()
+  await page.getByRole('button', { name: 'Add a subtask to “Pack the books”' }).click()
+  await page.keyboard.type('Buy tape')
+  await page.keyboard.press('Enter')
+  await expect(foot(page)).toContainText('Added. “Pack the books” is no longer in progress')
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(status).toBeVisible()
+  await expect(name('Buy tape')).toHaveCount(0)
 })
 
 // Dragging down must land after the target's whole visible block. With a childless target the

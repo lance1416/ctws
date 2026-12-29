@@ -40,11 +40,12 @@ export function CancelMeeting({
       onCancelled()
     },
   })
+  const remove = meeting.rrule ? 'Delete the whole series' : 'Delete this meeting'
   return (
     <>
       <DangerAction
-        label={whole ? 'Delete this meeting' : 'Cancel meeting'}
-        confirmLabel={whole ? 'Confirm deleting this meeting' : 'Confirm cancelling this meeting'}
+        label={whole ? remove : 'Cancel meeting'}
+        confirmLabel={whole ? `Confirm: ${remove}` : 'Confirm cancelling this meeting'}
         message={
           whole
             ? deleteQuestion({
@@ -56,7 +57,7 @@ export function CancelMeeting({
             : `Cancel “${meeting.title}”? This cannot be undone.`
         }
         // A way out called "Cancel" would say the opposite of what it does here.
-        confirm={whole ? 'Delete this meeting' : 'Cancel meeting'}
+        confirm={whole ? remove : 'Cancel meeting'}
         back="Keep it"
         busy={drop.isPending}
         onConfirm={() => drop.mutate('all')}

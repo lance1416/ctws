@@ -3,12 +3,14 @@ import {
   UNLINKED_LISTED,
   type LinkCandidate,
   type ObjectType,
+  type UnlinkedPlaceBody,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { linkUnlinked, unlinkedIn, type Unlinked } from '@ctws/core'
+import { linkUnlinked, unlinkedIn, unlinkMention, type Unlinked } from '@ctws/core'
 import { and, eq } from 'drizzle-orm'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
+import type { Actor } from '../../platform/db/scope'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../auth/authenticated'
@@ -108,31 +110,41 @@ export const unlinkedRoutes: FastifyPluginAsyncZod<{
 }> = async (app, { registry, sources }) => {
   const sourceOf = (type: ObjectType) => sources.find((s) => s.type === type)
 
+  /** The text of the place written anew by `change`, when it still reads as the place says. */
+  const rewritePlace = async (
+    ctx: Actor,
+    target: Target,
+    { source, ...place }: UnlinkedPlaceBody,
+    change: typeof linkUnlinked,
+  ) => {
+    const text = sourceOf(source.type)
+    if (!text || !(await namesOf(registry, app.db, ctx.workspaceId, target))) {
+      throw new NotFound('Object')
+    }
+    await app.db.transaction(async (tx) => {
+      const was = await text.read(tx, ctx.workspaceId, source.id)
+      if (was === null) throw new NotFound('Object')
+      const next = change(was, place, target)
+      if (next === null || !(await text.rewrite(tx, ctx, source.id, was, next))) {
+        throw new PlaceMovedError()
+      }
+    })
+  }
+
   serve(app, [
     on(api.unlinked.of, async (req) => {
       const { workspaceId } = currentUser(req)
       const found = await findUnlinked(registry, sources, app.db, workspaceId, req.params)
       if (!found) throw new NotFound('Object')
       const items = await named(registry, app.db, workspaceId, found)
-      return { items: items.slice(0, UNLINKED_LISTED), total: items.length }
+      const listed = req.query.all ? items : items.slice(0, UNLINKED_LISTED)
+      return { items: listed, total: items.length }
     }),
 
-    on(api.unlinked.link, async (req) => {
-      const ctx = actorOf(req)
-      const { source, ...place } = req.body
-      const text = sourceOf(source.type)
-      if (!text || !(await namesOf(registry, app.db, ctx.workspaceId, req.params))) {
-        throw new NotFound('Object')
-      }
-      await app.db.transaction(async (tx) => {
-        const was = await text.read(tx, ctx.workspaceId, source.id)
-        if (was === null) throw new NotFound('Object')
-        const next = linkUnlinked(was, place, req.params)
-        if (next === null || !(await text.rewrite(tx, ctx, source.id, was, next))) {
-          throw new PlaceMovedError()
-        }
-      })
-    }),
+    on(api.unlinked.link, (req) => rewritePlace(actorOf(req), req.params, req.body, linkUnlinked)),
+    on(api.unlinked.unlink, (req) =>
+      rewritePlace(actorOf(req), req.params, req.body, unlinkMention),
+    ),
 
     on(api.unlinked.dismiss, async (req) => {
       const ctx = actorOf(req)

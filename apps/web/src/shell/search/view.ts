@@ -3,8 +3,8 @@ import type { ObjectType } from '@ctws/contracts'
 /** What a search view needs to know of a hit: which kind it is. */
 export type Typed = { type: ObjectType }
 
-/** The tab open in the results: every kind, or one of them. */
-export type Tab = 'all' | ObjectType
+/** The tab open in the results: every kind, the actions, or one kind. */
+export type Tab = 'all' | 'action' | ObjectType
 
 /**
  * The kinds in search's one order: the tabs, All's groups, the `/` list and
@@ -66,6 +66,10 @@ export const KIND_WORDS: Record<ObjectType, { one: string; many: string }> = {
   communication: { one: 'Communication', many: 'Communication' },
   note: { one: 'Note', many: 'Notes' },
 }
+
+/** A tab by name. */
+export const tabWords = (tab: Tab): string =>
+  tab === 'all' ? 'All' : tab === 'action' ? 'Actions' : KIND_WORDS[tab].many
 
 /** The kinds a `/` offers, narrowed by what is typed after it. */
 export function scopesMatching(typed: string): ObjectType[] {

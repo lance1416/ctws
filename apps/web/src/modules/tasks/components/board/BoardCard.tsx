@@ -154,8 +154,8 @@ export function DateChip({
   today: string
   timeZone: string
 }) {
-  const due = treeDue({ ...task, waiting: false }, today, timeZone)
-  if (due && due.tone !== 'waiting')
+  const due = treeDue({ ...task }, today, timeZone)
+  if (due)
     return (
       <span data-board-due={due.tone} className={`${CHIP} ${DUE_TONE[due.tone]}`}>
         <span className="sr-only">Due </span>

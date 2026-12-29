@@ -7,7 +7,7 @@ import {
 } from '@ctws/contracts'
 import { newId } from '../../platform/db/ids'
 import { eq } from 'drizzle-orm'
-import type { Db } from '../../platform/db/client'
+import type { Db, Queryable } from '../../platform/db/client'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
@@ -59,7 +59,7 @@ export async function createReadingItem(
 
 export async function updateReadingItem(
   registry: LinkRegistry,
-  db: Db,
+  db: Queryable,
   { workspaceId, now }: Actor,
   id: ReadingId,
   patch: UpdateReadingItemBody,

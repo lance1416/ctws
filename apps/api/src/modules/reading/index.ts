@@ -1,5 +1,6 @@
 import type { ModuleDefinition } from '../../shell/module'
 import { readingConfig } from './config'
+import { readingConnections } from './connections'
 import { readingLinkable } from './linkable'
 import { readingRoutes } from './routes'
 import { unfurl, type Unfurl } from './unfurl/unfurl'
@@ -14,6 +15,7 @@ export const readingModule: ModuleDefinition<{ unfurl: Unfurl }> = {
       enabled: readingConfig(env).unfurl,
     }),
     linkable: readingLinkable,
+    connections: readingConnections,
     weekCounts: readingWeekCounts,
   }),
 }

@@ -162,6 +162,29 @@ test('R on a thread replies to its latest, and elsewhere still sets a reminder',
   await expect(page.getByRole('dialog', { name: /^Remind me/ })).toBeVisible()
 })
 
+test('E on a thread edits its latest, and only that message’s menu shows the keys', async ({
+  page,
+}) => {
+  const { onsite } = await world(page)
+  await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
+  const messages = page.getByRole('list', { name: 'Messages' })
+  await expect(messages).toBeVisible()
+  await page.keyboard.press('e')
+  const edit = page.getByRole('dialog', { name: 'Edit message' })
+  await expect(edit).toContainText('Could we move to Wednesday?')
+  await page.keyboard.press('Escape')
+  await expect(edit).toHaveCount(0)
+
+  const keys = page.getByRole('menuitem', { name: /^Reply/ }).locator('kbd')
+  await messages.getByRole('button', { name: 'More for Re: Onsite dates' }).last().click()
+  await expect(keys).toHaveText('R')
+  await page.keyboard.press('Escape')
+  await messages.getByText('When could I come in?').click()
+  await messages.getByRole('button', { name: 'More for Onsite dates' }).click()
+  await expect(page.getByRole('menuitem', { name: /^Reply/ })).toBeVisible()
+  await expect(keys).toHaveCount(0)
+})
+
 test('a follow-up in the sidebar is whole, and the party gives way to it', async ({ page }) => {
   await world(page)
   const address = 'a.very.long.address.that.does.not.fit@recruiting.example'

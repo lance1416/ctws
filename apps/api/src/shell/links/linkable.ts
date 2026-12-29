@@ -23,6 +23,11 @@ export type Linkable = {
   /** Which kind of object this names; exactly one module answers for each. */
   type: ObjectType
   /**
+   * For a kind where one thing to a person can be several rows (a series changed from a date on):
+   * the ids of the rows of the one `id` is of. What is related to any of them is its.
+   */
+  same?: (q: Queryable, workspaceId: WorkspaceId, id: string) => Promise<string[]>
+  /**
    * The module's objects by id or by text, in one batch, named with the facts their kind shows.
    * What the workspace cannot see is left out, and the shell drops the edges that pointed at it.
    * A search of what is written too (`notes`) answers an excerpt where the name does not match.
@@ -220,6 +225,14 @@ export const matchingOr = (
   words === '' || also.length === 0
     ? matching(text, words)
     : or(textMatches(text, words), inArray(id, [...also]))
+
+/** `where`, or one of these ids: what was found by something the thing carries. */
+export const withAlso = (
+  where: SQL | undefined,
+  id: AnyPgColumn,
+  also: readonly string[] = [],
+): SQL | undefined =>
+  where === undefined || also.length === 0 ? where : or(where, inArray(id, [...also]))
 
 /** `matching`, and what is written too where a search asks: `count`'s side of `wanted`. */
 export const matchingWith = (

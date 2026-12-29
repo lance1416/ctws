@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { deleteProject, projectKeys, useEveryProject } from './api'
 import { DangerAction } from '../../platform/ui/DangerZone'
 import { problemText } from '../../platform/http/api'
+import { linksLost } from '../links'
 import { useRegistry } from '../registry'
 import { useForgetRecent } from '../search/recent'
 
@@ -24,8 +25,10 @@ export function DeleteProject({ id }: { id: ProjectId }) {
    * `uncounted` when one could not say, which still leaves the question to ask.
    */
   const [contents, setContents] = useState<string[] | 'uncounted' | null>(null)
+  const [links, setLinks] = useState('')
   const ask = async () => {
     setContents(null)
+    setLinks(await linksLost(qc, { type: 'project', id }))
     try {
       const parts = await Promise.all(projectContents.map((c) => c(qc, id)))
       setContents(parts.filter((p): p is string => p !== null))
@@ -59,7 +62,7 @@ export function DeleteProject({ id }: { id: ProjectId }) {
                   : contents.length === 0
                     ? ''
                     : ` Its ${contents.join(' and ')} ${contents.length === 1 && contents[0]!.startsWith('1 ') ? 'goes' : 'go'}.`
-              } Its meetings, notes, people and reading stay, outside any project.`
+              }${links} Its meetings, notes, people and reading stay, outside any project.`
         }
         confirm={`Delete ${project.name}`}
         busy={remove.isPending}

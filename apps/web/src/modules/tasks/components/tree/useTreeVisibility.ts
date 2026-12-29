@@ -7,10 +7,21 @@ import { loadShownDone, saveShownDone } from '../../logic/tree/collapse'
 export type DoneGroup = TaskId | 'top'
 const groupOf = (t: Pick<TaskResponse, 'parentId'>): DoneGroup => t.parentId ?? 'top'
 
+type Closed = {
+  all: number
+  allCancelled: number
+  hidden: number
+  cancelled: number
+  held: number
+}
+
 type Shown = {
   visible: readonly TaskResponse[]
-  /** Per group, its closed rows, how many are folded away, and how many were finished here. */
-  closed: Map<DoneGroup, { all: number; hidden: number; held: number }>
+  /**
+   * Per group, its closed rows and how many are folded away, of each how many were cancelled, and
+   * how many were finished here.
+   */
+  closed: Map<DoneGroup, Closed>
   /** The rows no group folds away: unfinished, or with something unfinished below. */
   live: ReadonlySet<string>
   /** The rows finished right here, and every row above one. */
@@ -64,14 +75,36 @@ function visibleTasks(
     // Only where it would show: under a parent that is itself on screen.
     if (parent && !shows(parent)) continue
     const group = groupOf(t)
-    const counts = closed.get(group) ?? { all: 0, hidden: 0, held: 0 }
+    const counts = closed.get(group) ?? {
+      all: 0,
+      allCancelled: 0,
+      hidden: 0,
+      cancelled: 0,
+      held: 0,
+    }
     counts.all++
-    if (!shows(t)) counts.hidden++
+    if (t.status === 'cancelled') counts.allCancelled++
+    if (!shows(t)) {
+      counts.hidden++
+      if (t.status === 'cancelled') counts.cancelled++
+    }
     if (held.has(t.id)) counts.held++
     closed.set(group, counts)
   }
   return { visible, closed, live, held }
 }
+
+/** What a group folds away: "2 done, 1 cancelled". */
+export function foldedWords({ hidden, cancelled }: { hidden: number; cancelled: number }): string {
+  const done = hidden - cancelled
+  return [done > 0 && `${done} done`, cancelled > 0 && `${cancelled} cancelled`]
+    .filter(Boolean)
+    .join(', ')
+}
+
+/** What folds an open group away again: its rows are done, unless every one was cancelled. */
+export const hideWords = ({ all, allCancelled }: { all: number; allCancelled: number }) =>
+  all === allCancelled ? 'Hide cancelled' : 'Hide done'
 
 /**
  * A finished row folds away under its parent, which says "12 done" and opens them on a press,

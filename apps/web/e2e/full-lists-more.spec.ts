@@ -56,14 +56,15 @@ for (const viewport of WIDTHS) {
     await expect(rows.filter({ hasText: 'Course' })).toContainText('May 6, 2020')
     await expect(region(page, 'Past').getByRole('heading')).toHaveText(['May 20201', 'March 20191'])
 
-    // Held without notes: each day of the course is one of them.
+    // Held without notes: the course once, however many of its days have none.
     await main(page)
       .getByRole('button', { name: /^No notes yet/ })
       .click()
-    await expect(rows).toHaveCount(4)
-    await expect(status(page)).toContainText('4 meetings held without notes')
+    await expect(rows).toHaveText([/Course/, /Long ago/])
+    await expect(status(page)).toContainText('2 meetings held without notes')
+    await expect(rows.first()).toContainText('3 without notes')
     await expect(main(page).getByRole('link', { name: /^Write the notes for Course/ })).toHaveCount(
-      3,
+      1,
     )
     await main(page).getByRole('button', { name: 'Clear filters' }).click()
 

@@ -4,5 +4,5 @@
  */
 export function narrowingOf(params: URLSearchParams): string {
   const circle = params.get('circle')
-  return circle ? `?circle=${encodeURIComponent(circle)}` : ''
+  return circle ? `?${new URLSearchParams({ circle })}` : ''
 }

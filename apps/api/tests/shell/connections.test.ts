@@ -1,0 +1,522 @@
+import { type ConnectionReason, OBJECT_TYPES, type ObjectType } from '@ctws/contracts'
+import { sql } from 'drizzle-orm'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  createMeeting,
+  createOrganisation,
+  createPerson,
+  createProject,
+  createReading,
+  createTask,
+} from '../helpers/builders'
+import { connect, connections, type End, made, rowOf } from '../helpers/connections'
+import { type Harness, secondUser, setupWith } from '../helpers/harness'
+
+const cleanups: (() => Promise<void>)[] = []
+afterEach(async () => {
+  for (const stop of cleanups.splice(0)) await stop()
+})
+
+const NOW = new Date('2026-06-10T12:00:00Z')
+const setup = () => setupWith(cleanups, undefined, { clock: () => NOW })
+
+const message = (ctx: Harness, fields: object = {}) =>
+  made(ctx, '/api/v1/communication', {
+    direction: 'received',
+    channel: 'message',
+    occurredAt: '2026-06-09T09:00:00Z',
+    parties: [{ type: 'address', address: 'nobody@example.com' }],
+    ...fields,
+  })
+const note = (ctx: Harness, fields: object = {}) =>
+  made(ctx, '/api/v1/notes', { body: 'words', ...fields })
+
+async function patch(
+  ctx: Harness,
+  url: string,
+  payload: object,
+  method: 'PATCH' | 'PUT' = 'PATCH',
+) {
+  const res = await ctx.app.inject({ method, url, headers: ctx.authed, payload })
+  expect(res.statusCode, res.body).toBeLessThan(300)
+}
+
+/** One new thing of a kind, with nothing it is connected to but a task's project. */
+async function thing(ctx: Harness, type: ObjectType, home: End, name: string): Promise<End> {
+  const make: Record<ObjectType, () => Promise<string>> = {
+    task: () => createTask(ctx, home.id as never, name),
+    project: () => createProject(ctx, name),
+    person: async () => (await createPerson(ctx, { name })).id,
+    organisation: async () => (await createOrganisation(ctx, { name })).id,
+    meeting: async () => (await createMeeting(ctx, { title: name })).meetingId,
+    communication: () => message(ctx, { subject: name }),
+    reading: async () => (await createReading(ctx, { kind: 'book', title: name })).id,
+    note: () => note(ctx, { title: name }),
+  }
+  return { type, id: await make[type]() }
+}
+
+const how = (reasons: readonly ConnectionReason[] | undefined) =>
+  reasons?.map((r) => (r.how === 'field' ? r.field : r.how)) ?? []
+
+const PAIRS = OBJECT_TYPES.flatMap((a, i) => OBJECT_TYPES.slice(i).map((b) => [a, b] as const))
+
+describe('every pair of kinds', () => {
+  it('is linked, and shows from both sides with why', async () => {
+    expect(PAIRS).toHaveLength(36)
+    const ctx = await setup()
+    const home: End = { type: 'project', id: await createProject(ctx, 'Home') }
+    const [one, two] = await Promise.all(
+      ['One', 'Two'].map(async (name) => {
+        const all = new Map<ObjectType, End>()
+        for (const type of OBJECT_TYPES) all.set(type, await thing(ctx, type, home, name))
+        return all
+      }),
+    )
+    for (const [a, b] of PAIRS) {
+      const [from, to] = [one!.get(a)!, two!.get(b)!]
+      const why = `${a} and ${b}`
+      const made = await connect(ctx, { from, to, as: 'link', why })
+      expect(made.already, why).toBe(false)
+      for (const [of, far] of [
+        [from, to],
+        [to, from],
+      ] as const) {
+        const row = await rowOf(ctx, of, far)
+        expect(row, `${of.type} shows ${far.type}`).toMatchObject({
+          title: of === from ? 'Two' : 'One',
+          canDisconnect: true,
+          reasons: [{ how: 'linked', note: why }],
+        })
+      }
+    }
+    // The first task has one of every kind, and the project it is in.
+    const { total, groups } = await connections(ctx, one!.get('task')!)
+    expect(total).toBe(9)
+    expect(groups.map((g) => g.type)).toEqual([
+      'project',
+      'person',
+      'organisation',
+      'task',
+      'meeting',
+      'communication',
+      'reading',
+      'note',
+    ])
+    const project = await connections(ctx, two!.get('project')!)
+    expect(project.groups.map((g) => g.type)).toEqual([
+      'meeting',
+      'project',
+      'person',
+      'task',
+      'reading',
+    ])
+  })
+})
+
+describe('the fields', () => {
+  it('each show from both sides, by name', async () => {
+    const ctx = await setup()
+    const project: End = { type: 'project', id: await createProject(ctx, 'Move') }
+    const org: End = {
+      type: 'organisation',
+      id: (await createOrganisation(ctx, { name: 'Wise' })).id,
+    }
+    const mira: End = {
+      type: 'person',
+      id: (await createPerson(ctx, { name: 'Mira', projectIds: [project.id as never] })).id,
+    }
+    await patch(
+      ctx,
+      `/api/v1/people/${mira.id}/roles`,
+      { roles: [{ organisationId: org.id, title: 'Engineer', from: '2025-01' }] },
+      'PUT',
+    )
+    const parent: End = { type: 'task', id: await createTask(ctx, project.id as never, 'Pack') }
+    const child: End = {
+      type: 'task',
+      id: await createTask(ctx, project.id as never, 'Books', parent.id as never),
+    }
+    const other: End = { type: 'task', id: await createTask(ctx, project.id as never, 'Van') }
+    await patch(ctx, `/api/v1/tasks/${other.id}/dependencies/${child.id}`, {}, 'PUT')
+    const meeting: End = {
+      type: 'meeting',
+      id: (
+        await createMeeting(ctx, {
+          title: 'Viewing',
+          projectId: project.id as never,
+          attendeeIds: [mira.id as never],
+        })
+      ).meetingId,
+    }
+    const reading: End = { type: 'reading', id: (await createReading(ctx)).id }
+    await patch(ctx, `/api/v1/reading/${reading.id}`, {
+      projectId: project.id,
+      recommendedById: mira.id,
+    })
+    const first: End = {
+      type: 'communication',
+      id: await message(ctx, {
+        subject: 'Lease',
+        projectId: project.id,
+        parties: [
+          { type: 'person', id: mira.id },
+          { type: 'organisation', id: org.id },
+        ],
+      }),
+    }
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/communication/${first.id}/reply`,
+      headers: ctx.authed,
+      payload: {},
+    })
+    expect(res.statusCode, res.body).toBe(201)
+    const reply: End = { type: 'communication', id: (res.json() as { id: string }).id }
+    const hung: End = { type: 'note', id: await note(ctx, { anchor: mira }) }
+
+    const seen: [End, End, string, string][] = [
+      [parent, project, 'project', 'project'],
+      [meeting, project, 'project', 'project'],
+      [reading, project, 'project', 'project'],
+      [first, project, 'project', 'project'],
+      [mira, project, 'member', 'member'],
+      [child, parent, 'parent', 'subtask'],
+      [other, child, 'waiting-on', 'waited-on-by'],
+      [meeting, mira, 'attending', 'attending'],
+      [reading, mira, 'recommended', 'recommended'],
+      [first, mira, 'party', 'party'],
+      [first, org, 'party', 'party'],
+      [mira, org, 'works-at', 'works-at'],
+      [reply, first, 'thread', 'thread'],
+      [hung, mira, 'note-on', 'note-on'],
+    ]
+    for (const [of, far, there, back] of seen) {
+      expect(how((await rowOf(ctx, of, far))?.reasons)[0], `${of.type} to ${far.type}`).toBe(there)
+      expect(how((await rowOf(ctx, far, of))?.reasons)[0], `${far.type} to ${of.type}`).toBe(back)
+    }
+
+    // The facts a row shows.
+    expect(await rowOf(ctx, project, meeting)).toMatchObject({
+      at: '2026-03-02T09:00:00.000Z',
+      upcoming: false,
+      durationMinutes: 30,
+      projectName: 'Move',
+      attendees: [{ id: mira.id, name: 'Mira' }],
+    })
+    expect(await rowOf(ctx, project, mira)).toMatchObject({ jobTitle: 'Engineer', org: 'Wise' })
+    expect(await rowOf(ctx, project, parent)).toMatchObject({ progress: { done: 0, total: 1 } })
+    expect(await rowOf(ctx, project, child)).toMatchObject({ progress: null, parentTitle: 'Pack' })
+    expect(await rowOf(ctx, org, mira)).toMatchObject({
+      reasons: [
+        { field: 'works-at', jobTitle: 'Engineer', from: '2025-01', to: null, past: false },
+      ],
+    })
+    expect(await rowOf(ctx, mira, first)).toMatchObject({
+      party: { name: 'Mira' },
+      yourTurn: false,
+      projectName: 'Move',
+    })
+
+    // What a page shows as a value of its own is left out, and the totals follow.
+    const without = { own: 'without' }
+    expect(await rowOf(ctx, meeting, project, without)).toBeUndefined()
+    expect(await rowOf(ctx, project, meeting, without)).toBeDefined()
+    expect(await rowOf(ctx, project, parent, without)).toBeUndefined()
+    expect(await rowOf(ctx, mira, org, without)).toBeUndefined()
+    expect(await rowOf(ctx, org, mira, without)).toBeDefined()
+    const all = (await connections(ctx, meeting)).total
+    const left = (await connections(ctx, meeting, without)).total
+    expect(all).toBe(3)
+    expect(left).toBe(1)
+    await connect(ctx, { from: meeting, to: project, as: 'link', why: 'the flat' })
+    expect(await rowOf(ctx, meeting, project, without)).toBeDefined()
+  })
+
+  it('makes one row of all its reasons, the strongest first', async () => {
+    const ctx = await setup()
+    const mira = await createPerson(ctx, { name: 'Mira' })
+    const person: End = { type: 'person', id: mira.id }
+    const project: End = { type: 'project', id: await createProject(ctx, 'Move') }
+    const task: End = {
+      type: 'task',
+      id: await createTask(ctx, project.id as never, 'Ask', undefined, {
+        notes: `Ask [@Mira](ctws://person/${mira.id}) first.`,
+      }),
+    }
+    await connect(ctx, { from: person, to: task, why: 'she knows' })
+    expect((await rowOf(ctx, person, task))?.reasons).toMatchObject([
+      { how: 'linked', note: 'she knows' },
+      { how: 'mentioned', outgoing: false },
+    ])
+    expect((await rowOf(ctx, task, person))?.reasons).toMatchObject([
+      { how: 'linked' },
+      { how: 'mentioned', outgoing: true },
+    ])
+    expect((await connections(ctx, person)).total).toBe(1)
+  })
+})
+
+describe('totals', () => {
+  it('are true past five and past a page, and a kind pages and searches', async () => {
+    const ctx = await setup()
+    const org = await createOrganisation(ctx, { name: 'Wise' })
+    const of: End = { type: 'organisation', id: org.id }
+    const project = await createProject(ctx, 'P')
+    const first = await createTask(ctx, project, 'Task 1')
+    // The rest as copies of it: hundreds through the API would take minutes.
+    await ctx.db.execute(sql`
+      insert into tasks select (jsonb_populate_record(t, jsonb_build_object(
+        'id', gen_random_uuid(), 'title', 'Task ' || n))).*
+      from tasks t, generate_series(2, 450) n where t.id = ${first}`)
+    await ctx.db.execute(sql`
+      insert into relations (id, workspace_id, from_type, from_id, to_type, to_id, origin, note)
+      select gen_random_uuid(), p.workspace_id, 'task', t.id, 'organisation', ${org.id}, 'manual',
+        case when t.title = 'Task 7' then 'the visa' end
+      from tasks t join projects p on p.id = t.project_id`)
+    const home = await connections(ctx, of)
+    const tasks = home.groups.find((g) => g.type === 'task')!
+    expect(tasks).toMatchObject({ total: 450, all: 450 })
+    expect(tasks.items).toHaveLength(5)
+    expect(home.page).toBeNull()
+    // The project too, through them.
+    expect(home.total).toBe(451)
+
+    const ids = new Set<string>()
+    let cursor: string | null = null
+    do {
+      const { groups, page, total } = await connections(ctx, of, {
+        kind: 'task',
+        ...(cursor ? { cursor } : {}),
+      })
+      expect(total).toBe(451)
+      expect(groups[0]!.total).toBe(450)
+      for (const i of groups[0]!.items) ids.add(i.id)
+      cursor = page!.nextCursor
+    } while (cursor)
+    expect(ids.size).toBe(450)
+
+    const named = await connections(ctx, of, { kind: 'task', q: 'Task 44' })
+    expect(named.groups[0]).toMatchObject({ total: 11, all: 450 })
+    const byWhy = await connections(ctx, of, { kind: 'task', q: 'VISA' })
+    expect(byWhy.groups[0]).toMatchObject({ total: 1, items: [{ title: 'Task 7' }] })
+    const none = await connections(ctx, of, { kind: 'task', q: 'zebra' })
+    expect(none.groups).toMatchObject([{ total: 0, all: 450, items: [] }])
+  })
+})
+
+describe('a repeating meeting', () => {
+  it('is one row, at its next date', async () => {
+    const ctx = await setup()
+    const mira = await createPerson(ctx, { name: 'Mira' })
+    const of: End = { type: 'person', id: mira.id }
+    const with_ = { attendeeIds: [mira.id] }
+    await createMeeting(ctx, {
+      ...with_,
+      title: 'Weekly',
+      startsLocal: '2026-01-05T09:00',
+      rrule: 'FREQ=WEEKLY;BYDAY=MO',
+    })
+    await createMeeting(ctx, {
+      ...with_,
+      title: 'Over',
+      startsLocal: '2026-01-06T09:00',
+      rrule: 'FREQ=WEEKLY;BYDAY=TU;UNTIL=20260301T000000',
+    })
+    await createMeeting(ctx, { ...with_, title: 'Tomorrow', startsLocal: '2026-06-11T09:00' })
+    await createMeeting(ctx, { ...with_, title: 'April', startsLocal: '2026-04-01T09:00' })
+    const { groups } = await connections(ctx, of)
+    expect(groups[0]!.total).toBe(4)
+    expect(
+      groups[0]!.items.map((i) => i.type === 'meeting' && [i.title, i.at, i.upcoming]),
+    ).toEqual([
+      ['Tomorrow', '2026-06-11T09:00:00.000Z', true],
+      ['Weekly', '2026-06-15T09:00:00.000Z', true],
+      ['April', '2026-04-01T09:00:00.000Z', false],
+      ['Over', '2026-02-24T09:00:00.000Z', false],
+    ])
+  })
+
+  it('is one row after it was changed from a date on, from every side', async () => {
+    const ctx = await setup()
+    const mira = await createPerson(ctx, { name: 'Mira' })
+    const person: End = { type: 'person', id: mira.id }
+    const weekly = await createMeeting(ctx, {
+      title: 'Weekly',
+      startsLocal: '2026-01-05T09:00',
+      rrule: 'FREQ=WEEKLY;BYDAY=MO',
+      attendeeIds: [mira.id],
+    })
+    const early: End = { type: 'meeting', id: weekly.meetingId }
+    const task: End = {
+      type: 'task',
+      id: await createTask(ctx, await createProject(ctx), 'Agenda'),
+    }
+    await connect(ctx, { from: early, to: task, why: 'made in it' })
+    const res = await tryFollowing(ctx, weekly.meetingId, '2026-05-04T09:00', { title: 'Weekly 2' })
+    const late: End = { type: 'meeting', id: res }
+
+    const { groups } = await connections(ctx, person)
+    expect(groups).toMatchObject([
+      { type: 'meeting', total: 1, items: [{ id: late.id, title: 'Weekly 2' }] },
+    ])
+    for (const part of [early, late]) {
+      expect(await rowOf(ctx, part, task)).toMatchObject({ reasons: [{ note: 'made in it' }] })
+      expect((await connections(ctx, part)).total).toBe(2)
+    }
+    expect((await connections(ctx, task)).groups.find((g) => g.type === 'meeting')).toMatchObject({
+      total: 1,
+      items: [{ id: late.id }],
+    })
+  })
+})
+
+async function tryFollowing(ctx: Harness, id: string, from: string, fields: object) {
+  const res = await ctx.app.inject({
+    method: 'POST',
+    url: `/api/v1/meetings/${id}/successors`,
+    headers: ctx.authed,
+    payload: { from, ...fields },
+  })
+  expect(res.statusCode, res.body).toBe(201)
+  return (res.json() as { meetingId: string }).meetingId
+}
+
+describe('through a third thing', () => {
+  it('joins an organisation and a project by a task, with its stage', async () => {
+    const ctx = await setup()
+    const org: End = {
+      type: 'organisation',
+      id: (await createOrganisation(ctx, { name: 'Wise' })).id,
+    }
+    const project: End = { type: 'project', id: await createProject(ctx, 'Job hunt') }
+    const task: End = { type: 'task', id: await createTask(ctx, project.id as never, 'Engineer') }
+    await connect(ctx, { from: task, to: org })
+    for (const [of, far] of [
+      [org, project],
+      [project, org],
+    ] as const) {
+      expect(await rowOf(ctx, of, far)).toMatchObject({
+        canDisconnect: false,
+        stage: null,
+        reasons: [{ how: 'through', via: { type: 'task', id: task.id, title: 'Engineer' } }],
+      })
+    }
+  })
+
+  it('joins an organisation and what its people were in, only while they were there', async () => {
+    const ctx = await setup()
+    const org: End = {
+      type: 'organisation',
+      id: (await createOrganisation(ctx, { name: 'Wise' })).id,
+    }
+    const person = async (name: string, from: string | null, to: string | null) => {
+      const { id } = await createPerson(ctx, { name })
+      await patch(
+        ctx,
+        `/api/v1/people/${id}/roles`,
+        { roles: [{ organisationId: org.id, from, to }] },
+        'PUT',
+      )
+      return id
+    }
+    const now = await person('Now', '2026-01', null)
+    const left = await person('Left', null, '2026-03')
+    const later = await person('Later', '2026-05', null)
+    const cases = [
+      [now, false],
+      [left, true],
+      [later, null],
+    ] as const
+    for (const [who, past] of cases) {
+      const meeting: End = {
+        type: 'meeting',
+        id: (await createMeeting(ctx, { attendeeIds: [who] })).meetingId,
+      }
+      const said: End = {
+        type: 'communication',
+        id: await message(ctx, {
+          occurredAt: '2026-03-05T09:00:00Z',
+          parties: [{ type: 'person', id: who }],
+        }),
+      }
+      for (const far of [meeting, said]) {
+        for (const [a, b] of [
+          [org, far],
+          [far, org],
+        ] as const) {
+          const row = await rowOf(ctx, a, b)
+          if (past === null) expect(row).toBeUndefined()
+          else {
+            expect(row).toMatchObject({
+              canDisconnect: false,
+              reasons: [{ how: 'through', via: { type: 'person', id: who }, past }],
+            })
+          }
+        }
+      }
+    }
+  })
+})
+
+describe('mentions in the notes of a person and an organisation', () => {
+  it('are connections, and go with the text', async () => {
+    const ctx = await setup()
+    const mira: End = { type: 'person', id: (await createPerson(ctx, { name: 'Mira' })).id }
+    const at = (e: End) => `Met [@her](ctws://${e.type}/${e.id}) there.`
+    const chloe: End = {
+      type: 'person',
+      id: (await createPerson(ctx, { name: 'Chloe', note: at(mira) })).id,
+    }
+    const org: End = {
+      type: 'organisation',
+      id: await made(ctx, '/api/v1/organisations', { name: 'Wise', note: at(mira) }),
+    }
+    for (const from of [chloe, org]) {
+      expect(await rowOf(ctx, mira, from)).toMatchObject({
+        canDisconnect: false,
+        reasons: [{ how: 'mentioned', outgoing: false }],
+      })
+      expect(how((await rowOf(ctx, from, mira))?.reasons)).toEqual(['mentioned'])
+    }
+    await patch(ctx, `/api/v1/people/${chloe.id}`, { note: 'Nobody.' })
+    await patch(ctx, `/api/v1/organisations/${org.id}`, { note: `${at(mira)} ${at(chloe)}` })
+    expect(await rowOf(ctx, mira, chloe)).toBeUndefined()
+    expect(how((await rowOf(ctx, org, chloe))?.reasons)).toEqual(['mentioned'])
+
+    // Folded into another, its note goes with it, and a text that names it names the other.
+    const kept: End = {
+      type: 'organisation',
+      id: (await createOrganisation(ctx, { name: 'W' })).id,
+    }
+    await patch(ctx, `/api/v1/people/${chloe.id}`, { note: at(org) })
+    await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/organisations/${org.id}/merge`,
+      headers: ctx.authed,
+      payload: { into: kept.id },
+    })
+    expect(how((await rowOf(ctx, chloe, kept))?.reasons)).toEqual(['mentioned'])
+    expect(await rowOf(ctx, kept, mira)).toBeUndefined()
+    const { rows } = await ctx.db.execute(sql`select note from people where id = ${chloe.id}`)
+    expect(rows[0]).toEqual({ note: at(kept) })
+  })
+})
+
+it('is not found for another account, and never holds what another has', async () => {
+  const ctx = await setup()
+  const other = await secondUser(ctx)
+  const mine: End = { type: 'project', id: await createProject(ctx, 'Mine') }
+  const res = await other.app.inject({
+    method: 'GET',
+    url: `/api/v1/connections?type=project&id=${mine.id}`,
+    headers: other.authed,
+  })
+  expect(res.statusCode).toBe(404)
+  const refused = await other.app.inject({
+    method: 'GET',
+    url: `/api/v1/connections?type=project&id=${await createProject(other)}&cursor=5`,
+    headers: other.authed,
+  })
+  expect(refused.statusCode).toBe(400)
+})

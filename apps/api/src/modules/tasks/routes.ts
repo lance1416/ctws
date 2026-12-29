@@ -7,6 +7,7 @@ import { LONG_SAVE, on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, todayOf } from '../../shell/auth'
 import { nextAbout, type LinkRegistry } from '../../shell/links'
 import { relatedAmong } from '../../shell/relations'
+import { reminderDays } from '../../shell/reminders'
 import { pullRequestsOf } from '../../shell/resources'
 import {
   addDependency,
@@ -39,6 +40,8 @@ import {
   listUntouched,
   listUntouchedPlan,
   listDay,
+  BOARD_TX,
+  listAllTasks,
 } from './queries'
 
 /** The account's day and zone, which a repeat counts from. */
@@ -52,6 +55,31 @@ export const taskRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
   { registry },
 ) => {
   serve(app, [
+    on(api.tasks.all, async (req) => {
+      const { workspaceId } = currentUser(req)
+      // One snapshot, or a task finished meanwhile would be listed open beside counts without it.
+      return app.db.transaction(async (tx) => {
+        const all = await listAllTasks(tx, workspaceId)
+        const ids = all.tasks.map((t) => t.id)
+        const stages = await stagesOf(
+          tx,
+          workspaceId,
+          all.projects.map((p) => p.projectId),
+        )
+        return {
+          projects: all.projects.map((p) => ({ ...p, stages: stages.get(p.projectId) ?? [] })),
+          tasks: all.tasks.map(toTaskResponse),
+          children: Object.fromEntries(all.children),
+          blockers: Object.fromEntries(await blockersFor(tx, workspaceId, ids)),
+          organisations: Object.fromEntries(
+            await relatedAmong(registry, tx, workspaceId, { type: 'task', ids }, 'organisation'),
+          ),
+          total: all.total,
+          reminders: Object.fromEntries(await reminderDays(tx, workspaceId, 'task', ids)),
+        }
+      }, BOARD_TX)
+    }),
+
     on(api.tasks.calendar, async (req) => {
       const user = currentUser(req)
       const rows = await listTaskCalendar(

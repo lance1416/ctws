@@ -36,14 +36,16 @@ const MONTHS_AT_ONCE = 3
 
 /** What the timeline's tabs narrow it to: every kind, or one. */
 const FILTERS = [
-  { id: 'all', label: 'All', kinds: undefined },
-  { id: 'message', label: 'Messages', kinds: ['message'] },
-  { id: 'meeting', label: 'Meetings', kinds: ['meeting'] },
-  { id: 'change', label: 'Changes', kinds: ['change'] },
+  { id: 'all', label: 'All', kinds: undefined, none: 'Nothing here yet.' },
+  { id: 'message', label: 'Messages', kinds: ['message'], none: 'No messages yet.' },
+  { id: 'meeting', label: 'Meetings', kinds: ['meeting'], none: 'No meetings held yet.' },
+  { id: 'change', label: 'Changes', kinds: ['change'], none: 'No changes yet.' },
 ] as const satisfies readonly {
   id: string
   label: string
   kinds: readonly TimelineKind[] | undefined
+  /** Said where there is none. */
+  none: string
 }[]
 type Filter = (typeof FILTERS)[number]
 
@@ -187,6 +189,9 @@ export function Timeline({
           <BlockFailed what="timeline" onRetry={() => void entries.refetch()} />
         ) : (
           <>
+            {entries.isSuccess && all.length === 0 && (
+              <p className="text-ui text-muted">{filter.none}</p>
+            )}
             {sections.map((section) => (
               <section
                 key={section.month}

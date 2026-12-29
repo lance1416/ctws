@@ -43,6 +43,18 @@ describe('the live preview', () => {
     expect(previewDecorations(state).some((r) => r.value.spec.class === 'cm-md-active')).toBe(false)
   })
 
+  it('draws code with a mark after it as two parts of one box, and any other code whole', () => {
+    const boxes = (text: string) =>
+      drawn(`${text}\n\n‸`).filter(([, what]) => what.startsWith('cm-md-code'))
+    for (const after of ['.', ', then', '**.', ') and'])
+      expect(boxes(`${after === '**.' ? '**' : ''}\`code\`${after}`)).toEqual([
+        ['`cod', 'cm-md-code cm-md-code-head'],
+        ['e`', 'cm-md-code cm-md-code-end'],
+      ])
+    for (const text of ['`code`', '`code` then.', 'a `code` b'])
+      expect(boxes(text)).toEqual([['`code`', 'cm-md-code']])
+  })
+
   it('hides a heading’s marks off the cursor’s line, and shows them on it', () => {
     expect(drawn('## Plan\n\nso‸on')).toContainEqual(['## ', 'hidden'])
     expect(drawn('## Pl‸an\n\nsoon')).toContainEqual(['##', 'cm-md-mark'])

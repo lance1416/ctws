@@ -55,6 +55,10 @@ const line = (cls: string) => Decoration.line({ class: cls })
 const TAIL = Decoration.mark({ class: 'cm-md-tail' })
 /** What is never first on a row. */
 const CLOSES = /^[*_~`]*[.,:;!?…%)\]}»”’"'。，、；：！？）】》」』〉]+/
+/** Inline code, in a box; the two parts of one that a tail starts in, which make one box. */
+const CODE = style('cm-md-code')
+const CODE_HEAD = style('cm-md-code cm-md-code-head')
+const CODE_END = style('cm-md-code cm-md-code-end')
 const LINK_END = Decoration.mark({ class: 'cm-md-link-end', inclusiveEnd: true })
 
 /**
@@ -156,7 +160,7 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
           out.push(style('cm-md-del').range(n.from, n.to))
           return
         case 'InlineCode':
-          out.push(style('cm-md-code').range(n.from, n.to))
+          out.push(CODE.range(n.from, n.to))
           return
         case 'EmphasisMark':
         case 'StrikethroughMark':
@@ -256,7 +260,17 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
       )
     }
   }
-  return out
+  return inOneBox(out)
+}
+
+/** Code that a tail starts in is drawn in two parts, on either side of the tail's own element. */
+function inOneBox(all: Range<Decoration>[]): Range<Decoration>[] {
+  const tails = all.filter((r) => r.value === TAIL)
+  return all.flatMap((r) => {
+    const tail = r.value === CODE && tails.find((t) => t.from > r.from && t.from < r.to)
+    if (!tail) return [r]
+    return [CODE_HEAD.range(r.from, tail.from), CODE_END.range(tail.from, r.to)]
+  })
 }
 
 /** Every line's start from `from` to `to`, for a line decoration on each. */

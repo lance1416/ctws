@@ -3,6 +3,9 @@ import type { StatusMove } from '../../logic/status'
 import type { KeyboardEvent } from 'react'
 import { useKeyTable } from '../../../../platform/keyboard/keyTable'
 import { statusActions, TREE_KEYS } from '../../logic/keys'
+import { moveOf, remindOf, statusToDo } from '../../logic/toDo'
+import { NewIcon } from '../../../../platform/ui/icons'
+import { useActions } from '../../../../shell/actions'
 import { blockLength, type FlatRow } from '../../logic/tree/flatten'
 
 /** Drops `id` at `slot` (an index into `rows`) at `depth`, as a drag would. */
@@ -49,6 +52,7 @@ export function useTreeKeys({
   focusRow,
   moveTo,
   remind,
+  selected,
 }: {
   rows: () => readonly FlatRow[]
   statusOf: (id: TaskId) => TaskStatus
@@ -66,8 +70,46 @@ export function useTreeKeys({
   moveTo?: ((id: TaskId) => void) | undefined
   /** Opens Remind me for this row. */
   remind: (id: TaskId) => void
+  /**
+   * The row with the focus, for search: its name, its Move to…, and whether a new row can go
+   * beside and under it.
+   */
+  selected: () => { id: TaskId; title: string; moveTo: () => void; grows: boolean } | null
 }) {
   const keys = useKeyTable(TREE_KEYS)
+  useActions(() => {
+    const it = selected()
+    const row = it && rowsNow().find((r) => r.id === it.id)
+    if (!it || !row) return null
+    return {
+      at: 'selected',
+      title: it.title,
+      actions: [
+        // A parent's status is its children's.
+        ...(row.hasChildren ? [] : statusToDo(statusOf(row.id), (next) => setStatus(row, next))),
+        remindOf(() => remind(row.id)),
+        moveOf(it.moveTo, moveTo ? 'M' : undefined),
+        ...(it.grows
+          ? [
+              {
+                id: 'task.addChild',
+                label: 'Add a subtask',
+                icon: NewIcon,
+                keys: 'Alt+Enter',
+                run: () => addChild(row),
+              },
+              {
+                id: 'task.addSibling',
+                label: 'Add a sibling',
+                icon: NewIcon,
+                keys: 'Shift+Enter',
+                run: () => addSibling(row),
+              },
+            ]
+          : []),
+      ],
+    }
+  })
 
   return (e: KeyboardEvent<HTMLButtonElement>, id: TaskId) => {
     const rows = rowsNow()

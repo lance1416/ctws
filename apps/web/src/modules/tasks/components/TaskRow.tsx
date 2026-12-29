@@ -2,7 +2,7 @@ import { isFinished, type StatusMove, toggleDoneTarget, toggleStartTarget } from
 import { CollapseIcon, ExpandIcon, FlagIcon, LockIcon, NewIcon } from '../../../platform/ui/icons'
 import { useSortable } from '@dnd-kit/sortable'
 import type { ChildCounts, TaskId, TaskResponse } from '@ctws/contracts'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import type { FlatRow } from '../logic/tree/flatten'
 import { blockedLabel } from '../logic/blockedLabel'
 import { ymd } from '../../../platform/time/dates'
@@ -11,12 +11,14 @@ import { treeDue, type TreeDue } from '../logic/tree/treeDue'
 import { useTimeZone } from '../../../shell/auth'
 import {
   INDENT_PX,
+  MORE_ROOM,
   OrganisationMark,
   TREE_COL,
   TREE_ROW,
   WaitingBadge,
   opensOnClick,
 } from './TaskRowParts'
+import { Grip } from '../../../platform/ui/Grip'
 import { GripMenu, type GripAct } from '../../../platform/ui/GripMenu'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { ProgressSquare } from './ProgressSquare'
@@ -39,7 +41,7 @@ type Props = {
   opensGroup: boolean
   /** The stage it has reached, and whether that stage is one folded away by default. */
   stage: { name: string; quiet: boolean } | null
-  /** What is still in the way: the Due column says Waiting while there is any. */
+  /** What is still in the way: the Due column says Waiting too while there is any. */
   blockedBy: readonly { id: TaskId; title: string }[] | undefined
   /** The organisations it is linked to: a mark after its name says which. */
   organisations: readonly { id: string; title: string }[] | undefined
@@ -51,6 +53,10 @@ type Props = {
   /** The handle's ref: the row's focus carrier, which the tree moves focus to. */
   handleRef: (el: HTMLElement | null) => () => void
   on: RowActions
+  /** On a list of its own rather than in its tree: what it is part of, under its name. */
+  under?: ReactNode
+  /** Its "…", where the list has them: at the right end. */
+  more?: ReactNode
 }
 
 /** What a row's parts ask the tree to do. Shift+click toggles the selection; a click opens. */
@@ -61,12 +67,16 @@ type RowActions = {
   keyDown: (e: KeyboardEvent<HTMLButtonElement>) => void
   open: () => void
   toggleSelected: () => void
-  /** The moves its grip's menu has, asked as it opens. */
-  moves: () => readonly GripAct[]
-  addChild: () => void
+  /** The moves its grip's menu has, asked as it opens; none on a list that is not in its tree. */
+  moves?: () => readonly GripAct[]
+  /** None where a new row would have no place. */
+  addChild?: (() => void) | undefined
   /** The inbox's rows: picks a project to move it to. */
   moveTo?: (() => void) | undefined
 }
+
+const HANDLE =
+  'absolute inset-y-0 left-0 flex w-3 touch-none items-center justify-center text-muted opacity-0 focus-visible:opacity-100'
 
 /**
  * One row of the tree: the name, behind its fold and its status (a leaf) or its progress square (a
@@ -85,12 +95,16 @@ export function TaskRow({
   state: { open, selected, tabStop },
   handleRef,
   on,
+  under,
+  more,
 }: Props) {
   const title = task?.title ?? ''
   const status = task?.status ?? 'todo'
   const dueAt = task?.dueAt ?? null
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: row.id,
+    // Out of its tree there is no place to move it to.
+    disabled: under !== undefined,
   })
   const settled = isFinished(status)
   // The next one of a repeating task just finished, tinted for a moment where it appears.
@@ -100,7 +114,8 @@ export function TaskRow({
   const timeZone = useTimeZone()
   const now = useNow()
   const today = ymd(now, timeZone)
-  const due = treeDue({ dueAt, status, waiting: blocked !== null }, today, timeZone)
+  const due = treeDue({ dueAt, status }, today, timeZone)
+  const waiting = blocked !== null && !settled
   // A parent's plan is its children's, and a finished task has nothing planned.
   const planned = !counts && !settled ? (task?.scheduledOn ?? null) : null
   // The inbox's rows say their age while no date says more.
@@ -120,8 +135,14 @@ export function TaskRow({
       onMouseDown={(e) => {
         if (e.shiftKey) e.preventDefault()
       }}
+      // A mouse takes the row anywhere, as it does a card on the board; a finger scrolls the list
+      // there, and takes it by the handle.
+      onPointerDown={(e) => {
+        if (e.pointerType === 'mouse' && !e.shiftKey && opensOnClick(e))
+          listeners?.onPointerDown?.(e)
+      }}
       // A click on the row opens the detail; the fold, the handle and the controls are buttons
-      // with their own jobs. A drag starts on the handle, so it never reaches here as a click.
+      // with their own jobs. A drag's end is not a click: the sensor stops it.
       onClick={(e) => {
         // Shift picks rows instead of opening one: on the status too, which is the row's middle.
         const onStatus = e.target instanceof Element && e.target.closest('[data-row-status]')
@@ -139,7 +160,7 @@ export function TaskRow({
       }}
       // A parent sits on the band with its line under it; a leaf under a faint one. Between top
       // parents only, a gap and a line: the band is the group's head.
-      className={`group relative cursor-pointer py-2 ${TREE_ROW} hover:bg-hover ${
+      className={`group relative cursor-pointer py-2 select-none ${TREE_ROW} ${more ? MORE_ROOM : ''} hover:bg-hover ${
         counts ? `${opensGroup ? RULE.both : RULE.under} bg-band` : RULE.faint
       } ${opensGroup ? 'mt-2' : ''} ${isDragging ? 'bg-float opacity-70' : ''} ${
         // A selected row wears the select layer plus an ink edge: a layer alone would be hard to
@@ -153,21 +174,36 @@ export function TaskRow({
     >
       {/* The focus carrier and drag handle, in the row's left gutter. Only the pointer sensor is
           registered, so `listeners` is just onPointerDown and our own onKeyDown owns the keys. */}
-      <GripMenu
-        ref={handleRef}
-        aria-label={`Task: ${title}`}
-        data-handle-id={row.id}
-        attributes={attributes}
-        listeners={listeners}
-        tabIndex={tabStop ? 0 : -1}
-        onFocus={on.focus}
-        onKeys={on.keyDown}
-        acts={() => [
-          on.moves(),
-          [{ label: selected ? 'Deselect' : 'Select', keys: 'V', run: on.toggleSelected }],
-        ]}
-        className="absolute inset-y-0 left-0 flex w-3 cursor-grab touch-none items-center justify-center text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
-      />
+      {on.moves ? (
+        <GripMenu
+          ref={handleRef}
+          aria-label={`Task: ${title}`}
+          data-handle-id={row.id}
+          attributes={attributes}
+          listeners={listeners}
+          tabIndex={tabStop ? 0 : -1}
+          onFocus={on.focus}
+          onKeys={on.keyDown}
+          acts={() => [
+            on.moves?.() ?? [],
+            [{ label: selected ? 'Deselect' : 'Select', keys: 'V', run: on.toggleSelected }],
+          ]}
+          className={`${HANDLE} cursor-grab group-hover:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100`}
+        />
+      ) : (
+        <button
+          ref={handleRef}
+          type="button"
+          aria-label={`Task: ${title}`}
+          data-handle-id={row.id}
+          tabIndex={tabStop ? 0 : -1}
+          onFocus={on.focus}
+          onKeyDown={on.keyDown}
+          className={HANDLE}
+        >
+          <Grip />
+        </button>
+      )}
 
       <span
         data-row-cell
@@ -201,7 +237,7 @@ export function TaskRow({
               size={16}
               onClick={() => on.setStatus(toggleDoneTarget(status))}
             />
-            {blocked && !settled && <WaitingBadge />}
+            {waiting && <WaitingBadge />}
           </span>
         )}
         <span className="ml-1 flex min-w-0 flex-col gap-0.5">
@@ -220,7 +256,8 @@ export function TaskRow({
               </span>
             )}
           </span>
-          {(planned || due) && (
+          {under}
+          {(planned || due || waiting) && (
             <span className={`${TREE_COL.under} ${planned ? '' : TREE_COL.dueUnder}`}>
               {planned && (
                 <span className={TREE_COL.plannedUnder}>
@@ -230,6 +267,11 @@ export function TaskRow({
               {due && (
                 <span className={TREE_COL.dueUnder}>
                   <DueLabel due={due} under />
+                </span>
+              )}
+              {waiting && (
+                <span className={TREE_COL.dueUnder}>
+                  <WaitingLabel under />
                 </span>
               )}
             </span>
@@ -273,7 +315,7 @@ export function TaskRow({
           )}
           {/* The pointer's way to add a subtask; the keyboard has Alt+Enter. A repeating task holds
               none. */}
-          {!task?.repeat && (
+          {on.addChild && !task?.repeat && (
             <button
               type="button"
               tabIndex={-1}
@@ -334,17 +376,16 @@ export function TaskRow({
         {planned && <PlannedDay day={planned} today={today} />}
       </span>
 
-      <span data-row-due-cell className={`min-w-0 ${TREE_COL.due}`}>
-        {due ? (
-          <DueLabel due={due} />
-        ) : (
-          age && (
-            <span data-row-age className="truncate text-meta text-muted">
-              {age}
-            </span>
-          )
+      <span data-row-due-cell className={`min-w-0 flex-col items-start gap-0.5 ${TREE_COL.due}`}>
+        {due && <DueLabel due={due} />}
+        {waiting && <WaitingLabel />}
+        {!due && !waiting && age && (
+          <span data-row-age className="truncate text-meta leading-5 text-muted">
+            {age}
+          </span>
         )}
       </span>
+      {more && <span className="absolute top-0.5 right-1.5 flex h-8 items-center">{more}</span>}
     </li>
   )
 }
@@ -359,13 +400,11 @@ export const RULE = {
 const DUE_TONE = {
   soon: 'h-5 rounded-control bg-warn-bg px-2 font-medium text-warn-t',
   late: 'h-5 rounded-control bg-stop-bg px-2 font-medium text-stop-t',
-  quiet: 'text-muted',
-  waiting: 'font-medium text-warn-t',
+  quiet: 'h-5 text-muted',
 } as const
 
 /**
- * The Due column: within the week a flag on amber, missed one on red, further off grey words;
- * Waiting, behind a lock, for a leaf something unfinished holds up.
+ * The Due column: within the week a flag on amber, missed one on red, further off grey words.
  */
 function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean }) {
   return (
@@ -374,12 +413,24 @@ function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean }) {
       {...{ [under ? 'data-row-due-under' : 'data-row-due']: due.tone }}
       className={`inline-flex min-w-0 items-center gap-1 text-meta whitespace-nowrap tabular-nums ${DUE_TONE[due.tone]}`}
     >
-      <span className="sr-only">{due.tone === 'waiting' ? '' : 'Due '}</span>
+      <span className="sr-only">Due </span>
       {(due.tone === 'soon' || due.tone === 'late') && (
         <FlagIcon size={12} aria-hidden="true" className="shrink-0" />
       )}
-      {due.tone === 'waiting' && <LockIcon size={12} aria-hidden="true" className="shrink-0" />}
       {due.text}
+    </span>
+  )
+}
+
+/** Waiting, behind a lock, for a leaf something unfinished holds up: beside its deadline, if any. */
+export function WaitingLabel({ under = false }: { under?: boolean }) {
+  return (
+    <span
+      {...{ [under ? 'data-row-waiting-under' : 'data-row-waiting']: true }}
+      className="inline-flex h-5 items-center gap-1 text-meta font-medium whitespace-nowrap text-warn-t"
+    >
+      <LockIcon size={12} aria-hidden="true" className="shrink-0" />
+      Waiting
     </span>
   )
 }
