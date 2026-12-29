@@ -5,18 +5,20 @@ import {
   type ReadingStatus,
   type UpdateReadingItemBody,
 } from '@ctws/contracts'
+import { changesOf, type FormSpec } from '../../../platform/forms/kept'
+import { orGone } from '../../../platform/forms/saves'
+import { type FormSaving, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { problemText } from '../../../platform/http/api'
-import { deleteReadingItem, readingKeys } from '../api'
+import { deleteReadingItem, patchReadingItem, readingKeys, readReadingItem } from '../api'
 import { READING_STATUS_LABEL, readingLabel } from '../logic/item'
-import { ProjectPicker } from '../../../shell/projects'
-import { ymd } from '../../../platform/time/dates'
+import { ProjectPicker, useEveryProject } from '../../../shell/projects'
+import { dayPhrase, ymd } from '../../../platform/time/dates'
 import { planChoices, type PlanDay } from '../logic/plans'
 import { useTimeZone } from '../../../shell/auth'
 import { DangerAction } from '../../../platform/ui/DangerZone'
-import { useReportUnsaved } from '../../../platform/ui/unsavedGuard'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
-import { readingDefaults, readingForm, type ReadingForm } from '../logic/readingForm'
+import { useForm, type UseFormReturn } from 'react-hook-form'
+import { readingBody, readingDefaults, readingForm, type ReadingForm } from '../logic/readingForm'
 import { FormBar, saveOnChord, useDestroy } from '../../../shell/detail'
 import { Field } from '../../../platform/ui/Field'
 import { boxed, field, label } from '../../../platform/ui/formStyles'
@@ -40,51 +42,109 @@ const PLAN_LABELS: Record<PlanDay, string> = {
   nextWeek: 'Next week',
 }
 
-/** The edit form. The kind is not editable: a link never becomes a book. */
-export function ReadingForm({
-  item,
-  busy,
-  error,
-  onCancel,
-  onSave,
-  onUnsaved,
-}: {
-  item: ReadingItemResponse
-  busy: boolean
-  /** Why the server refused the last Save; the form stays open with what was typed. */
-  error: string | null
-  onCancel: () => void
-  onSave: (patch: UpdateReadingItemBody) => void
-  /** Whether anything differs from what the form opened on, for the page's leave guard. */
-  onUnsaved: (unsaved: boolean) => void
-}) {
+const FIELD_ID = {
+  title: 'r-title',
+  url: 'r-url',
+  author: 'r-author',
+  status: 'r-status',
+  planOn: 'r-plan',
+  project: 'r-project',
+  recommendedBy: 'r-recommended-by',
+}
+
+/** An item's edit: the form, opened on what was typed before or the item, and its save. */
+export function useReadingEdit(
+  item: ReadingItemResponse,
+  onSaved: () => void,
+): { form: UseFormReturn<ReadingForm, unknown, UpdateReadingItemBody>; saving: FormSaving } {
+  const today = ymd(useNow(), useTimeZone())
+  const projects = useEveryProject().data
+  const spec: FormSpec<ReadingForm> = {
+    fields: [
+      { label: 'Title', keys: ['title'], says: (v) => v.title, at: FIELD_ID.title },
+      { label: 'Link', keys: ['url'], says: (v) => v.url, at: FIELD_ID.url },
+      { label: 'Author', keys: ['author'], says: (v) => v.author, at: FIELD_ID.author },
+      {
+        label: 'Status',
+        keys: ['status'],
+        says: (v) => READING_STATUS_LABEL[v.status],
+        at: FIELD_ID.status,
+      },
+      {
+        label: 'Finish by',
+        keys: ['planOn'],
+        says: (v) => (v.planOn ? dayPhrase(v.planOn, today) : 'Not set'),
+        at: FIELD_ID.planOn,
+      },
+      {
+        label: 'Projects',
+        keys: ['projectId'],
+        says: (v) => projects?.find((p) => p.id === v.projectId)?.name ?? 'Not on any project',
+        at: FIELD_ID.project,
+      },
+      {
+        label: 'Recommended by',
+        keys: ['recommendedBy'],
+        says: (v) => v.recommendedBy?.name ?? 'Nobody',
+        at: FIELD_ID.recommendedBy,
+      },
+    ],
+    same: { recommendedBy: (a, b) => a?.id === b?.id },
+  }
+  const opened = useOpenedForm(`reading:edit:${item.id}`, readingDefaults(item), { spec })
   const form = useForm<ReadingForm, unknown, UpdateReadingItemBody>({
     resolver: zodResolver(readingForm),
-    defaultValues: readingDefaults(item),
+    defaultValues: opened.values,
     // A book with no title is simply not saved, as before; focus stays where it is.
     shouldFocusError: false,
   })
+  const saving = useFormSave(opened, {
+    values: form.watch(),
+    set: (part) => form.reset({ ...form.getValues(), ...part }),
+    spec,
+    name: readingLabel(item),
+    read: async () => {
+      const now = await orGone(readReadingItem(item.id))
+      return now && readingDefaults(now)
+    },
+    write: async ({ values, opened: was }) => {
+      const changes = changesOf(readingBody(values), readingBody(was))
+      if (changes) await patchReadingItem(item.id, changes)
+    },
+    meta: { changes: ['reading'], awaits: [readingKeys.all] },
+    saved: onSaved,
+  })
+  return { form, saving }
+}
+
+/** The edit form. The kind is not editable: a link never becomes a book. */
+export function ReadingForm({
+  item,
+  edit: { form, saving },
+  onCancel,
+}: {
+  item: ReadingItemResponse
+  edit: ReturnType<typeof useReadingEdit>
+  onCancel: () => void
+}) {
   const { status, planOn, projectId, recommendedBy } = form.watch()
   const dirty = { shouldDirty: true }
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
-  useReportUnsaved(form.formState.isDirty && !busy, onUnsaved)
 
   return (
     <form
       aria-label="Edit reading item"
-      onSubmit={form.handleSubmit((patch) => {
-        if (!busy) onSave(patch)
-      })}
+      onSubmit={form.handleSubmit(saving.send)}
       onKeyDown={saveOnChord}
       className="flex flex-col gap-4"
     >
       <div>
-        <label htmlFor="r-title" className={label}>
+        <label htmlFor={FIELD_ID.title} className={label}>
           Title
         </label>
         <input
-          id="r-title"
+          id={FIELD_ID.title}
           autoFocus
           {...form.register('title')}
           placeholder={item.kind === 'link' ? readingLabel({ title: null, url: item.url }) : ''}
@@ -94,23 +154,31 @@ export function ReadingForm({
 
       {item.kind === 'link' ? (
         <div>
-          <label htmlFor="r-url" className={label}>
+          <label htmlFor={FIELD_ID.url} className={label}>
             Link
           </label>
-          <input id="r-url" {...form.register('url')} className={`${field} mt-1.5 text-ui`} />
+          <input
+            id={FIELD_ID.url}
+            {...form.register('url')}
+            className={`${field} mt-1.5 text-ui`}
+          />
         </div>
       ) : (
         <div>
-          <label htmlFor="r-author" className={label}>
+          <label htmlFor={FIELD_ID.author} className={label}>
             Author
           </label>
-          <input id="r-author" {...form.register('author')} className={`${field} mt-1.5 text-ui`} />
+          <input
+            id={FIELD_ID.author}
+            {...form.register('author')}
+            className={`${field} mt-1.5 text-ui`}
+          />
         </div>
       )}
 
       <div className="@container">
         <div className="grid items-start gap-x-6 gap-y-4 @xl:grid-cols-2 @2xl:grid-cols-3">
-          <Field label="Status">
+          <Field id={FIELD_ID.status} label="Status">
             {/* Framed as a field, so it reads as one to open. */}
             <Boxed>
               <PickOne
@@ -121,7 +189,7 @@ export function ReadingForm({
               />
             </Boxed>
           </Field>
-          <Field label="Finish by">
+          <Field id={FIELD_ID.planOn} label="Finish by">
             <Boxed>
               <PickOne
                 label="Finish by"
@@ -134,7 +202,7 @@ export function ReadingForm({
               />
             </Boxed>
           </Field>
-          <Field label="Projects">
+          <Field id={FIELD_ID.project} label="Projects">
             <Boxed>
               <ProjectPicker
                 value={projectId}
@@ -143,7 +211,7 @@ export function ReadingForm({
               />
             </Boxed>
           </Field>
-          <Field label="Recommended by">
+          <Field id={FIELD_ID.recommendedBy} label="Recommended by">
             <RecommendedBy
               item={item}
               value={recommendedBy}
@@ -153,7 +221,7 @@ export function ReadingForm({
         </div>
       </div>
 
-      <FormBar busy={busy} failed={error} onCancel={onCancel} title="Edit reading" />
+      <FormBar busy={saving.busy} failed={saving.error} onCancel={onCancel} title="Edit reading" />
     </form>
   )
 }

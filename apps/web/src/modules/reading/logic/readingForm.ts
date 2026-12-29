@@ -10,11 +10,11 @@ import {
 import { z } from 'zod'
 
 /**
- * The edit form's fields as typed, and the patch they make. The kind is not editable: a link
- * never becomes a book. A link's title can be cleared, and it goes back to showing its address;
+ * The edit form's fields as typed. The kind is not editable: a link never
+ * becomes a book. A link's title can be cleared, and it goes back to showing its address;
  * a book without a title is not a book.
  */
-export const readingForm = z
+const fields = z
   .object({
     kind: z.enum(READING_KINDS),
     title: z.string(),
@@ -28,7 +28,11 @@ export const readingForm = z
       .nullable(),
   })
   .refine((v) => v.kind === 'link' || v.title.trim() !== '', { path: ['title'] })
-  .transform((v): UpdateReadingItemBody => ({
+export type ReadingForm = z.infer<typeof fields>
+
+/** The patch the form's fields make. */
+export function readingBody(v: ReadingForm): UpdateReadingItemBody {
+  return {
     title: v.title.trim() || null,
     ...(v.kind === 'link' && v.url.trim() !== '' ? { url: v.url.trim() } : {}),
     ...(v.kind === 'book' ? { author: v.author.trim() || null } : {}),
@@ -36,8 +40,11 @@ export const readingForm = z
     planOn: v.planOn,
     projectId: v.projectId,
     recommendedById: v.recommendedBy?.id ?? null,
-  }))
-export type ReadingForm = z.input<typeof readingForm>
+  }
+}
+
+/** The form's rule, and the patch it makes. */
+export const readingForm = fields.transform(readingBody)
 
 /** The form opened on `item`. */
 export const readingDefaults = (item: ReadingItemResponse): ReadingForm => ({

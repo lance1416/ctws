@@ -51,6 +51,9 @@ export const readingCalendarQuery = (range: { from: string; to: string }) =>
         .entries,
   })
 
+export const readReadingItem = (id: ReadingId): Promise<ReadingItemResponse> =>
+  call(api.reading.get, { params: { id } })
+
 export function createReadingItem(body: CreateReadingItemBody): Promise<ReadingItemResponse> {
   return call(api.reading.create, { body })
 }

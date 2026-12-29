@@ -1,15 +1,10 @@
 import { PageHeadWaiting } from '../../../platform/ui/PageHeadWaiting'
-import {
-  idFrom,
-  readingId,
-  type ReadingItemResponse,
-  type ReadingStatus,
-  type UpdateReadingItemBody,
-} from '@ctws/contracts'
+import { idFrom, readingId, type ReadingItemResponse, type ReadingStatus } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
+import { type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ChangedElsewhere } from '../../../platform/forms/ChangedElsewhere'
+import { useFormGuard } from '../../../platform/forms/useKeptForm'
 import { problemText } from '../../../platform/http/api'
 import { dayPhrase, shortDay, ymd } from '../../../platform/time/dates'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
@@ -24,7 +19,6 @@ import {
 import { Avatar } from '../../../platform/ui/Avatar'
 import { PickOne } from '../../../platform/ui/inline'
 import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
-import { useUnsavedGuard } from '../../../platform/ui/unsavedGuard'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DeletedNotice } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
@@ -35,7 +29,12 @@ import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { Timeline } from '../../../shell/timeline'
 import { patchReadingItem, readingKeys, readingQuery } from '../api'
 import { byline } from '../components/ReadingCard'
-import { DeleteReading, ReadingForm, STATUS_CHOICES } from '../components/ReadingForm'
+import {
+  DeleteReading,
+  ReadingForm,
+  STATUS_CHOICES,
+  useReadingEdit,
+} from '../components/ReadingForm'
 import { readingLabel, recentEntry } from '../logic/item'
 import { ReminderChip, RemindMore } from '../../../shell/reminders'
 
@@ -277,34 +276,18 @@ export function ReadingEdit() {
 
 function EditPage({ item }: { item: ReadingItemResponse }) {
   const navigate = useNavigate()
-  const [unsaved, setUnsaved] = useState(false)
-  const [done, setDone] = useState(false)
-  const guard = useUnsavedGuard(unsaved && !done)
   const back = () => navigate(`/reading/${item.id}`)
-  const save = useMutation({
-    mutationFn: (patch: UpdateReadingItemBody) => patchReadingItem(item.id, patch),
-    meta: { changes: ['reading'], awaits: [readingKeys.all], ownsError: true },
-    onSuccess: () => {
-      // Drawn with nothing left to lose first, so the guard lets the page go.
-      flushSync(() => setDone(true))
-      back()
-    },
-  })
+  const edit = useReadingEdit(item, back)
+  const guard = useFormGuard(edit.saving)
   return (
     <div className="flex min-h-full max-w-3xl shrink-0 flex-col gap-4">
       <h1 data-form-head tabIndex={-1} className="text-title wrap-anywhere focus:outline-none">
         Edit {readingLabel(item)}
       </h1>
       <UnsavedAsk guard={guard} />
+      <ChangedElsewhere form={edit.saving} />
       <div className="rounded-container border border-line bg-panel p-4">
-        <ReadingForm
-          item={item}
-          busy={save.isPending}
-          error={problemText(save.error)}
-          onCancel={() => guard.leave(back)}
-          onSave={(patch) => save.mutate(patch)}
-          onUnsaved={setUnsaved}
-        />
+        <ReadingForm item={item} edit={edit} onCancel={() => guard.leave(back)} />
       </div>
       <DangerZone>
         <DeleteReading item={item} onDeleted={() => navigate('/reading')} />
