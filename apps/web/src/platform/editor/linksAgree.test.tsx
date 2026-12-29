@@ -119,6 +119,20 @@ describe('a link is the same link in the editor, a table, the source and where i
     expect(read(link).opens).toEqual([])
   })
 
+  it.each([
+    ['snake_case_name', 'snake_case_name'],
+    ['2 * 3 * 4', '2 * 3 * 4'],
+    ['`a_b_c`', 'a_b_c'],
+    ['**bold** _and_ ~~gone~~', 'bold and gone'],
+    [String.raw`\*kept\* a \| b`, '*kept* a | b'],
+    ['`a \\| b`', 'a | b'],
+    ['one<br> two', 'one\ntwo'],
+    ['![alt](https://ok.com/a.png)', 'alt'],
+    [String.raw`[@Mira \[ext\]](${MIRA})`, '@Mira [ext]'],
+  ])('a table says %s as it reads', (cell, words) => {
+    expect(inTable(cell).words).toBe(`a ${words} b`)
+  })
+
   it.each(['@Read https://ok.com/a', '@Ask www.ok.com', '@Mail mira@ok.com'])(
     'a mention called “%s” is a mention',
     (words) => {

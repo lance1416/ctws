@@ -1,40 +1,158 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { asLinkWords } from '@ctws/core'
 import { insertNewlineContinueMarkupCommand } from '@codemirror/lang-markdown'
-import { syntaxTree } from '@codemirror/language'
-import { type ChangeSpec, EditorSelection, type StateCommand } from '@codemirror/state'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
+import {
+  type ChangeSpec,
+  EditorSelection,
+  type EditorState,
+  type StateCommand,
+} from '@codemirror/state'
 import { EditorView, type KeyBinding } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
+import { inCode } from './links'
+
+/** What starts a line and is no part of its words: a quote's marks, then the line's own. */
+const LINE_START = /^\s*(?:>[ \t]?)*(?:#{1,6} |(?:[-*+]|\d{1,9}[.)]) +(?:\[[ xX]\] )?)?/
+const MARKS = '*_~'
+
+/** Bold's and italic's names in the tree, and the marks each is written with. */
+type Emphasis = { node: 'StrongEmphasis' | 'Emphasis'; marker: '**' | '*' }
 
 /**
- * Wraps each selection in `marker`, or takes it off where it is already there: Ctrl B is `**`,
- * Ctrl I `*`. An empty selection gets the pair with the cursor between.
+ * What a selection is made of a line at a time, since marks do not reach from one paragraph into
+ * another: its words, without the line's own mark, the spaces at their ends, or marks picked with
+ * them. Code has none: a mark in it is only text.
+ */
+function wordsOf(state: EditorState, from: number, to: number): { from: number; to: number }[] {
+  const out: { from: number; to: number }[] = []
+  for (let pos = from; pos <= to;) {
+    const line = state.doc.lineAt(pos)
+    pos = line.to + 1
+    let start = Math.max(from, line.from + LINE_START.exec(line.text)![0].length)
+    let end = Math.min(to, line.to)
+    const inSelection = (at: number) => line.text[at - line.from] ?? ''
+    while (start < end && /\s/.test(inSelection(start))) start++
+    while (end > start && /\s/.test(inSelection(end - 1))) end--
+    while (start < end && MARKS.includes(inSelection(start))) start++
+    while (end > start && MARKS.includes(inSelection(end - 1))) end--
+    if (start < end && !inCode(state, start)) out.push({ from: start, to: end })
+  }
+  return out
+}
+
+/** Whether nothing but spaces and marks is between two places. */
+const bare = (state: EditorState, from: number, to: number) =>
+  /^[\s*_~]*$/.test(state.sliceDoc(from, to))
+
+/** The changes that make `words` bold or italic; its bold or italic, `around`, goes off them. */
+function unwrap(
+  state: EditorState,
+  words: { from: number; to: number },
+  around: SyntaxNode,
+  marker: string,
+): ChangeSpec[] {
+  const [open, close] = [around.firstChild!, around.lastChild!]
+  const changes: ChangeSpec[] = []
+  // Only some of the words are picked: the rest keep it, their marks set against a letter.
+  if (bare(state, open.to, words.from)) changes.push({ from: open.from, to: open.to })
+  else {
+    const rest = state.sliceDoc(open.to, words.from)
+    changes.push({ from: open.to + rest.trimEnd().length, insert: marker })
+  }
+  if (bare(state, words.to, close.from)) changes.push({ from: close.from, to: close.to })
+  else {
+    const rest = state.sliceDoc(words.to, close.from)
+    changes.push({ from: close.from - rest.trimStart().length, insert: marker })
+  }
+  return changes
+}
+
+/**
+ * Makes each selection bold or italic, or takes that off where all of it is so already: Ctrl B is
+ * `**`, Ctrl I `*`. An empty selection gets the pair with the cursor between.
  */
 const toggleWrap =
-  (marker: string): StateCommand =>
+  ({ node: name, marker }: Emphasis): StateCommand =>
   ({ state, dispatch }) => {
     const n = marker.length
+    const tree = ensureSyntaxTree(state, state.selection.main.to, 100) ?? syntaxTree(state)
     const tr = state.changeByRange((range) => {
-      const before = state.sliceDoc(range.from - n, range.from)
-      const after = state.sliceDoc(range.to, range.to + n)
-      if (before === marker && after === marker)
+      if (range.empty) {
+        const run = (text: string) => /^\**/.exec(text)![0].length
+        const line = state.doc.lineAt(range.from)
+        const at = range.from - line.from
+        const before = run([...line.text.slice(0, at)].reverse().join(''))
+        const around = Math.min(before, run(line.text.slice(at)))
+        // One star is italic, two bold, three both.
+        if (around === n || around === 3)
+          return {
+            changes: [
+              { from: range.from - n, to: range.from },
+              { from: range.to, to: range.to + n },
+            ],
+            range: EditorSelection.cursor(range.from - n),
+          }
         return {
-          changes: [
-            { from: range.from - n, to: range.from },
-            { from: range.to, to: range.to + n },
-          ],
-          range: EditorSelection.range(range.from - n, range.to - n),
+          changes: { from: range.from, insert: marker + marker },
+          range: EditorSelection.cursor(range.from + n),
         }
+      }
+      const partOf = (words: { from: number; to: number }) => {
+        const touching: SyntaxNode[] = []
+        tree.iterate({
+          from: words.from,
+          to: words.to,
+          enter: (at) => {
+            if (at.name === name && at.to > words.from && at.from < words.to) touching.push(at.node)
+          },
+        })
+        const around = touching.find(
+          (at) => at.firstChild!.to <= words.from && at.lastChild!.from >= words.to,
+        )
+        return { words, touching, around }
+      }
+      const lines: ReturnType<typeof partOf>[] = []
+      for (const words of wordsOf(state, range.from, range.to)) {
+        const part = partOf(words)
+        const over = lines.at(-1)
+        // Marks that go on from the line above: the two are one.
+        if (over?.touching.some((at) => at.to > words.from))
+          lines.splice(-1, 1, partOf({ from: over.words.from, to: words.to }))
+        else lines.push(part)
+      }
+      if (lines.length === 0) return { range }
+      const off = lines.every((l) => l.around)
+      const changes = state.changes(
+        lines.flatMap(({ words, touching, around }): ChangeSpec[] => {
+          if (off) return unwrap(state, words, around!, marker)
+          if (around) return []
+          // What is so in part becomes so as one, under one pair of marks.
+          const from = Math.min(words.from, ...touching.map((at) => at.from))
+          const to = Math.max(words.to, ...touching.map((at) => at.to))
+          return [
+            { from, insert: marker },
+            ...touching.flatMap((at) =>
+              [at.firstChild!, at.lastChild!].map((mark) => ({ from: mark.from, to: mark.to })),
+            ),
+            { from: to, insert: marker },
+          ]
+        }),
+      )
+      const [first, last] = [lines[0]!.words.from, lines.at(-1)!.words.to]
       return {
-        changes: [
-          { from: range.from, insert: marker },
-          { from: range.to, insert: marker },
-        ],
-        range: EditorSelection.range(range.from + n, range.to + n),
+        changes,
+        range: EditorSelection.range(changes.mapPos(first, 1), changes.mapPos(last, -1)),
       }
     })
+    if (tr.changes.empty) return true
     dispatch(state.update(tr, { userEvent: 'input.format' }))
     return true
   }
+
+/** For Mod-b and Mod-i. */
+export const toggleBold = toggleWrap({ node: 'StrongEmphasis', marker: '**' })
+export const toggleItalic = toggleWrap({ node: 'Emphasis', marker: '*' })
 
 /**
  * Ctrl Shift K: the selection becomes a link's words, the cursor where the
@@ -154,12 +272,18 @@ export const leaveList: StateCommand = ({ state, dispatch }) => {
   return true
 }
 
+/** Where a cell starts or ends from `at` on, or -1: a `\|` is a bar in its words. */
+const nextBar = (text: string, at: number) => {
+  const bar = text.slice(at).search(/(?<!\\)\|/)
+  return bar === -1 ? -1 : at + bar
+}
+
 /** On a table's row, Tab goes to the start of the next cell, and from the last to the next row. */
-const nextCell: StateCommand = ({ state, dispatch }) => {
+export const nextCell: StateCommand = ({ state, dispatch }) => {
   const head = state.selection.main.head
   const line = state.doc.lineAt(head)
   if (!/^\s*\|.*\|\s*$/.test(line.text)) return false
-  const bar = line.text.indexOf('|', head - line.from)
+  const bar = nextBar(line.text, head - line.from)
   let target: number | null = null
   // The next `|` that opens a cell on this line, else the next row's first cell.
   if (bar !== -1 && bar < line.text.trimEnd().length - 1) target = line.from + bar + 1
@@ -178,32 +302,71 @@ const nextCell: StateCommand = ({ state, dispatch }) => {
   return true
 }
 
-/** A web address pasted over selected words makes them its link. */
+/** Whether each bracket of `text` that opens is closed, and none closes that was not opened. */
+function paired(text: string, open: string, close: string): boolean {
+  let depth = 0
+  for (const c of text.replace(/\\./g, ''))
+    if (c === open) depth++
+    else if (c === close && --depth < 0) return false
+  return depth === 0
+}
+
+/** `words` as a link to `address`, whatever brackets are in either. */
+function linkText(words: string, address: string): string {
+  const whole = !/[<>]/.test(address) && paired(address, '(', ')')
+  const at = whole ? address : `<${address.replace(/</g, '%3C').replace(/>/g, '%3E')}>`
+  return `[${paired(words, '[', ']') ? words : asLinkWords(words)}](${at})`
+}
+
+/** Whether any of the text from `from` to `to` is a link's, a picture's, or an address. */
+function hasLink(state: EditorState, from: number, to: number): boolean {
+  let found = false
+  syntaxTree(state).iterate({
+    from,
+    to,
+    enter: (at) => {
+      if (at.from < to && at.to > from && /^(?:Link|Image|Autolink|URL)$/.test(at.name))
+        found = true
+    },
+  })
+  return found
+}
+
+/**
+ * A web address pasted over selected words makes them its link. Over an address, a link or code it
+ * takes their place, as any text does.
+ */
 export const pasteLink = EditorView.domEventHandlers({
   paste(event, view) {
+    const { state } = view
     const text = event.clipboardData?.getData('text/plain').trim() ?? ''
-    const { main: range, ranges } = view.state.selection
-    if (ranges.length > 1 || range.empty || !/^https?:\/\/\S+$/.test(text)) return false
-    const words = view.state.sliceDoc(range.from, range.to)
-    if (words.includes('\n')) return false
+    const { main: range, ranges } = state.selection
+    if (ranges.length > 1 || range.empty || !WEB.test(text)) return false
+    const picked = state.sliceDoc(range.from, range.to)
+    const words = picked.trim()
+    if (!words || words.includes('\n') || WEB.test(words)) return false
+    if (inCode(state, range.from) || hasLink(state, range.from, range.to)) return false
     event.preventDefault()
-    const insert = `[${words}](${text})`
+    // A space picked with the words stays outside.
+    const from = range.from + picked.indexOf(words)
+    const insert = linkText(words, text.replace(/^www\./i, 'https://$&'))
     view.dispatch({
-      changes: { from: range.from, to: range.to, insert },
-      selection: EditorSelection.cursor(range.from + insert.length),
+      changes: { from, to: from + words.length, insert },
+      selection: EditorSelection.cursor(from + insert.length),
       userEvent: 'input.paste',
     })
     return true
   },
 })
+const WEB = /^(?:https?:\/\/|www\.|mailto:)\S+$/i
 
 /**
  * The editor's keys. CodeMirror's own, less Shift-Mod-k (delete the line), which is the link key
  * here; Ctrl K is never bound, so it stays the app's search.
  */
 export const editorKeys: readonly KeyBinding[] = [
-  { key: 'Mod-b', run: toggleWrap('**') },
-  { key: 'Mod-i', run: toggleWrap('*') },
+  { key: 'Mod-b', run: toggleBold },
+  { key: 'Mod-i', run: toggleItalic },
   { key: 'Shift-Mod-k', run: insertLink },
   { key: 'Tab', run: nextCell },
   ...defaultKeymap.filter((b) => b.key !== 'Shift-Mod-k'),

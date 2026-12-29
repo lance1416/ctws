@@ -4,19 +4,21 @@ import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 /** Where the words are found, and which of them is the one the bar is on. */
 export type Found = { count: number; index: number }
 
-type Finding = { query: string; at: readonly number[]; index: number }
+type Place = { from: number; to: number }
+type Finding = { query: string; at: readonly Place[]; index: number }
 
 const NONE: Finding = { query: '', at: [], index: -1 }
 const setFinding = StateEffect.define<Finding>()
 
 /** Every place `query` is in the text, case aside. */
-function placesOf(state: EditorState, query: string): number[] {
+function placesOf(state: EditorState, query: string): Place[] {
   if (!query) return []
-  const text = state.doc.toString().toLowerCase()
-  const q = query.toLowerCase()
-  const at: number[] = []
-  for (let i = text.indexOf(q); i !== -1; i = text.indexOf(q, i + q.length)) at.push(i)
-  return at
+  // Matched in the text itself: in lower case some letters are longer, and places after them move.
+  const literal = new RegExp(query.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'), 'giu')
+  return [...state.doc.toString().matchAll(literal)].map((m) => ({
+    from: m.index,
+    to: m.index + m[0].length,
+  }))
 }
 
 /**
@@ -34,12 +36,11 @@ export const findInNote = StateField.define<Finding>({
   },
   provide: (field) =>
     EditorView.decorations.from(field, (f): DecorationSet => {
-      const length = f.query.length
       return Decoration.set(
-        f.at.map((from, i) =>
+        f.at.map(({ from, to }, i) =>
           Decoration.mark({ class: i === f.index ? 'cm-md-found-here' : 'cm-md-found' }).range(
             from,
-            from + length,
+            to,
           ),
         ),
       )
@@ -53,7 +54,7 @@ function stepTo(f: Finding, step: number): number {
 }
 
 function show(view: EditorView, f: Finding): Found {
-  const from = f.at[f.index]
+  const from = f.at[f.index]?.from
   view.dispatch({
     effects: [
       setFinding.of(f),
@@ -67,7 +68,7 @@ function show(view: EditorView, f: Finding): Found {
 export function find(view: EditorView, query: string): Found {
   const at = placesOf(view.state, query)
   const head = view.state.selection.main.from
-  const first = at.findIndex((p) => p >= head)
+  const first = at.findIndex((p) => p.from >= head)
   return show(view, { query, at, index: at.length === 0 ? -1 : first === -1 ? 0 : first })
 }
 
@@ -80,10 +81,10 @@ export function findStep(view: EditorView, step: 1 | -1): Found {
 /** Done finding: the marks go, the cursor on the place the bar was on. */
 export function findDone(view: EditorView): void {
   const f = view.state.field(findInNote)
-  const from = f.at[f.index]
+  const at = f.at[f.index]
   view.dispatch({
     effects: setFinding.of(NONE),
-    ...(from === undefined ? {} : { selection: { anchor: from, head: from + f.query.length } }),
+    ...(at ? { selection: { anchor: at.from, head: at.to } } : {}),
   })
   view.focus()
 }
