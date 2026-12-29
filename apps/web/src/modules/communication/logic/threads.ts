@@ -1,6 +1,6 @@
-import type { Channel, ThreadRow } from '@ctws/contracts'
+import type { Channel, ThreadRow, Turn } from '@ctws/contracts'
 import { shortDay } from '../../../platform/time/dates'
-import { followUpLine } from './followUp'
+import { stepLine, stepOf } from './followUp'
 
 /** A name's first word; a Chinese name is said whole. */
 const firstName = (name: string) =>
@@ -28,7 +28,7 @@ export const untitled = (channel: Channel, withName: string | null) =>
   withName && channel !== 'email' ? UNTITLED[channel](firstName(withName)) : ''
 
 export type RowState = {
-  kind: 'late' | 'awaiting' | 'yourTurn'
+  kind: 'late' | 'awaiting' | 'yourTurn' | 'callBack'
   words: string
   /** The day its words end with. */
   day?: string
@@ -36,16 +36,22 @@ export type RowState = {
 
 /** How a thread stands, said in its State column; null when there is nothing to say. */
 export function rowState(
-  thread: { awaiting: { followUpOn: string | null } | null; yourTurn: boolean },
+  thread: {
+    channel: Channel
+    awaiting: { turn: Exclude<Turn, 'nobody'>; followUpOn: string | null } | null
+    yourTurn: boolean
+  },
   today: string,
 ): RowState | null {
   const { awaiting } = thread
-  if (awaiting) {
-    const on = awaiting.followUpOn
-    return on !== null && on < today
-      ? { kind: 'late', words: followUpLine(on, today), day: shortDay(on, today) }
-      : { kind: 'awaiting', words: 'Awaiting reply' }
+  const on = awaiting?.followUpOn ?? null
+  if (awaiting && on !== null) {
+    const step = stepOf(awaiting.turn, thread.channel)
+    const words = stepLine(step, on, today)
+    if (on < today) return { kind: 'late', words, day: shortDay(on, today) }
+    if (step !== 'follow-up') return { kind: step === 'answer' ? 'yourTurn' : 'callBack', words }
   }
+  if (awaiting?.turn === 'them') return { kind: 'awaiting', words: 'Awaiting reply' }
   return thread.yourTurn ? { kind: 'yourTurn', words: 'Your turn' } : null
 }
 

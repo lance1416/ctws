@@ -49,7 +49,7 @@ import {
 } from '../components/ThreadMessage'
 import { useMoves } from '../hooks/useMoves'
 import { CHANNEL_NAME } from '../logic/filters'
-import { nextMonday } from '../logic/followUp'
+import { nextMonday, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
 import { foldMessages, rowState, titleOf } from '../logic/threads'
 
@@ -475,7 +475,7 @@ function ThreadSide({ data }: { data: ThreadResponse }) {
             <span className="font-mono text-meta tabular-nums">{day(startedAt)}</span>
           </Fact>
           {thread.awaiting?.followUpOn && (
-            <Fact label="Follow up">
+            <Fact label={STEP_NAME[stepOf(thread.awaiting.turn, thread.channel)]}>
               <span
                 className={`font-mono text-meta tabular-nums ${thread.awaiting.followUpOn < today ? 'text-stop-t' : ''}`}
               >
@@ -499,7 +499,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 /**
- * The bar at the foot: how long it has waited, Later and Follow up Mon, and Reply. On a phone,
+ * The bar at the foot: how long it has waited on them or on me, Later and Follow up Mon, and Reply. On a phone,
  * Reply alone, the width of the screen, over the safe area.
  */
 function ReplyBar({ data, onReply }: { data: ThreadResponse; onReply: () => void }) {
@@ -508,12 +508,14 @@ function ReplyBar({ data, onReply }: { data: ThreadResponse; onReply: () => void
   const phone = usePhone()
   const save = useSaveGate()
   const waits = data.thread.awaiting
+  const step = waits && stepOf(waits.turn, data.thread.channel)
   const waiting = waits ? data.messages.find((m) => m.id === waits.messageId) : undefined
   const move = useMutation({
     mutationFn: (followUpOn: string) => patchMessage(waiting!.id, { followUpOn }),
     scope: { id: `follow-up:${waiting?.id}` },
     meta: { changes: ['communication'], awaits: [communicationKeys.all], ownsError: true },
   })
+  const Turned = step === 'follow-up' ? AwaitingIcon : ReplyIcon
   if (phone)
     return (
       <div
@@ -534,8 +536,8 @@ function ReplyBar({ data, onReply }: { data: ThreadResponse; onReply: () => void
     <div className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex min-h-14 items-center gap-2 border-t border-line bg-chrome px-5 py-2.5">
       {waits && waiting ? (
         <span className="flex flex-1 items-center gap-2 text-ui text-muted">
-          <AwaitingIcon size={14} aria-hidden="true" />
-          Waiting since {day(waiting.occurredAt)},{' '}
+          <Turned size={14} aria-hidden="true" />
+          {step === 'follow-up' ? 'Waiting' : 'Your turn'} since {day(waiting.occurredAt)},{' '}
           {waits.waitingDays === 1 ? '1 day' : `${waits.waitingDays} days`}
           {move.isError && (
             <span role="alert" className="text-stop-t">
@@ -549,7 +551,7 @@ function ReplyBar({ data, onReply }: { data: ThreadResponse; onReply: () => void
       {waits && waiting && (
         <>
           <DayPickButton
-            label="Follow up later"
+            label={`${STEP_VERB[step!]} later`}
             text="Later"
             today={today}
             onPick={(d) => move.mutate(d)}
@@ -561,7 +563,7 @@ function ReplyBar({ data, onReply }: { data: ThreadResponse; onReply: () => void
             {...save.props}
             className={`${BUTTON.small} ${GATED}`}
           >
-            Follow up Mon
+            {STEP_VERB[step!]} Mon
           </button>
         </>
       )}

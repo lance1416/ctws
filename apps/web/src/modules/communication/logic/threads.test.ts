@@ -16,8 +16,13 @@ describe('a thread’s title', () => {
 })
 
 describe('how a thread stands', () => {
-  const waits = (followUpOn: string | null) => ({
-    awaiting: { messageId: 'm', followUpOn, waitingDays: 2, daysToFollowUp: null },
+  const waits = (
+    followUpOn: string | null,
+    turn: 'them' | 'me' = 'them',
+    channel: 'email' | 'call' = 'email',
+  ) => ({
+    channel,
+    awaiting: { turn, messageId: 'm', followUpOn, waitingDays: 2, daysToFollowUp: null },
     yourTurn: false,
   })
 
@@ -32,11 +37,27 @@ describe('how a thread stands', () => {
       words: 'Awaiting reply',
     })
     expect(rowState(waits(null), TODAY)).toEqual({ kind: 'awaiting', words: 'Awaiting reply' })
-    expect(rowState({ awaiting: null, yourTurn: true }, TODAY)).toEqual({
+    expect(rowState({ channel: 'email', awaiting: null, yourTurn: true }, TODAY)).toEqual({
       kind: 'yourTurn',
       words: 'Your turn',
     })
-    expect(rowState({ awaiting: null, yourTurn: false }, TODAY)).toBeNull()
+    expect(rowState({ channel: 'email', awaiting: null, yourTurn: false }, TODAY)).toBeNull()
+  })
+
+  it('says the day of an answer or a call back of mine, late once it has passed', () => {
+    expect(rowState(waits('2026-10-24', 'me'), TODAY)).toEqual({
+      kind: 'yourTurn',
+      words: 'Answer by Sat',
+    })
+    expect(rowState(waits('2026-10-29', 'me', 'call'), TODAY)).toEqual({
+      kind: 'callBack',
+      words: 'Call back Oct 29',
+    })
+    expect(rowState(waits('2026-10-20', 'me'), TODAY)).toEqual({
+      kind: 'late',
+      words: 'Answer was due Oct 20',
+      day: 'Oct 20',
+    })
   })
 })
 

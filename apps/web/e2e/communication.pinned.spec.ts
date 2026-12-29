@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser } from './helpers'
+import { apiPost, registerFreshUser, WEB } from './helpers'
 
 // On the server pinned at Thursday, October 22, 2026, 00:30 UTC: every day below comes from
 // that instant.
@@ -175,4 +175,79 @@ test('a person’s timeline shows its last three months, the rest a press away',
   await timeline.getByRole('button', { name: 'Earlier months (2)' }).click()
   await expect(timeline.getByText('Jun 5', { exact: true })).toBeVisible()
   await expect(timeline.getByRole('button', { name: /Earlier months/ })).toHaveCount(0)
+})
+
+for (const width of [1440, 390])
+  test(`an answer I owe is on its thread, on Today and off once I reply, ${width} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const priya = await apiPost(page, '/people', { givenName: 'Priya', familyName: 'Nair' })
+    const got = await apiPost(page, '/communication', {
+      direction: 'received',
+      channel: 'email',
+      parties: [{ type: 'person', id: priya.id, role: 'from' }],
+      subject: 'Onsite schedule',
+      occurredAt: '2026-10-21T09:00:00.000Z',
+    })
+    await page.goto(`/communication/${got.id as string}?edit=1`)
+    const form = page.getByRole('dialog', { name: 'Edit message' })
+    const mine = form.getByRole('switch', { name: 'I must answer' })
+    await expect(mine).not.toBeChecked()
+    await mine.check()
+    // Two days on from Thursday the 22nd.
+    await expect(form).toContainText('Answer by Sat, Oct 24')
+    await form.getByRole('button', { name: 'Save' }).filter({ visible: true }).click()
+    await expect(form).toHaveCount(0)
+
+    await page.goto('/communication')
+    const row = page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Onsite' })
+    await expect(row.getByText('Answer by Sat').filter({ visible: true })).toBeVisible()
+
+    // Its day has come: Today has it, and the reply is mine to send.
+    await page.request.patch(`/api/v1/communication/${got.id as string}`, {
+      headers: WEB,
+      data: { followUpOn: '2026-10-21' },
+    })
+    await page.goto('/today')
+    const due = page.locator(`[data-follow-up="${got.id as string}"]`).filter({ visible: true })
+    await expect(due).toContainText('Answer was due Oct 21')
+    await due.getByRole('button', { name: 'Reply to Onsite schedule' }).click()
+    const reply = page.getByRole('dialog', { name: 'Log a message' })
+    await reply.getByRole('textbox', { name: 'What was said' }).fill('Friday at 10 is fine.')
+    await reply.getByRole('button', { name: /^Log/ }).filter({ visible: true }).click()
+    await expect(reply).toHaveCount(0)
+    await expect(due).toHaveCount(0)
+  })
+
+test('a call says who calls next, one of the two at a time', async ({ page }) => {
+  await registerFreshUser(page)
+  const femi = await apiPost(page, '/people', { givenName: 'Femi', familyName: 'Doyle' })
+  await page.goto(`/people/${femi.id as string}`)
+  await page.getByRole('heading', { level: 1, name: 'Femi Doyle' }).waitFor()
+  await page.keyboard.press('n')
+  await page.keyboard.press('x')
+  const form = page.getByRole('dialog', { name: 'Log a message' })
+  await form.getByRole('radio', { name: 'Call', exact: true }).click()
+  await form.getByRole('textbox', { name: 'Subject' }).fill('Wise platform team')
+  const mine = form.getByRole('switch', { name: 'I must call back' })
+  const theirs = form.getByRole('switch', { name: 'Waiting for them to call' })
+  await theirs.check()
+  await expect(form).toContainText('Follow up on Tue, Oct 27')
+  await mine.check()
+  await expect(theirs).not.toBeChecked()
+  await expect(form).toContainText('Call back on Thu, Oct 29')
+  await form.getByRole('button', { name: /^Log message/ }).click()
+  await expect(form).toHaveCount(0)
+
+  await page.goto('/communication')
+  const row = page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Wise' })
+  await expect(row).toContainText('Call back Oct 29')
+  await row.click()
+  await expect(page.getByRole('region', { name: 'About' })).toContainText('Call backThu, Oct 29')
+  await expect(page.getByText(/^Your turn since Oct 22/)).toBeVisible()
+  // It waits on me, not on them.
+  await page.goto('/')
+  await expect(page.getByRole('region', { name: 'Awaiting reply' })).not.toContainText('Wise')
 })

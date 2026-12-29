@@ -1,18 +1,19 @@
 import {
   CHANNELS,
   communicationId,
-  FOLLOW_UP_DAYS,
   idFrom,
   partyKey,
   partyProblem,
   replyParties,
+  spoken,
   type Channel,
   type CommunicationResponse,
   type Direction,
   type MeAs,
   type ProjectId,
+  type Turn,
 } from '@ctws/contracts'
-import { addDays } from '@ctws/core/day'
+import { turnDay } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { FormNotices } from '../../../platform/forms/FormNotices'
@@ -63,7 +64,14 @@ import {
   readMessage,
   suggestionQuery,
 } from '../api'
-import { changedFields, changesRoles, sentMeAs, toFields, type Draft } from '../logic/draft'
+import {
+  changedFields,
+  changesRoles,
+  sentMeAs,
+  sentTurn,
+  toFields,
+  type Draft,
+} from '../logic/draft'
 import { CHANNEL_NAME, ROLE_NAME } from '../logic/filters'
 import {
   formPartyName,
@@ -92,6 +100,27 @@ export type LogWhat =
   | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
   | { kind: 'edit'; message: CommunicationResponse }
 
+type Owed = Exclude<Turn, 'nobody'>
+const owes = (turn: Turn | null): turn is Owed => turn === 'them' || turn === 'me'
+
+/** A turn's switch, and the words before its day. */
+function turnWords(turn: Owed, channel: Channel): { name: string; day: string } {
+  if (turn === 'them')
+    return {
+      name:
+        channel === 'call'
+          ? 'Waiting for them to call'
+          : channel === 'in_person'
+            ? 'Waiting to hear from them'
+            : 'Waiting for a reply',
+      day: 'Follow up on',
+    }
+  if (channel === 'call') return { name: 'I must call back', day: 'Call back on' }
+  if (channel === 'in_person')
+    return { name: 'I must get back to them', day: 'Get back to them on' }
+  return { name: 'I must answer', day: 'Answer by' }
+}
+
 const flip = (d: Direction): Direction => (d === 'sent' ? 'received' : 'sent')
 
 function draftOf(what: LogWhat, now: string, zone: string): Draft {
@@ -103,7 +132,7 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
     typed: {},
     attachments: [],
     link: null,
-    awaiting: false,
+    turn: null,
     followUpOn: null,
     thread: null,
     notNow: null,
@@ -120,7 +149,9 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
       }
     case 'reply': {
       const m = what.to
-      const direction = flip(m.direction)
+      // What I owe is mine to send, a call of my own included.
+      const direction =
+        m.turn === 'me' ? 'sent' : m.turn === 'them' ? 'received' : flip(m.direction)
       return {
         ...blank,
         direction,
@@ -146,7 +177,7 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
         body: m.body ?? '',
         attachments: m.attachments,
         projectId: m.projectId,
-        awaiting: m.awaitingReply,
+        turn: m.turn,
         followUpOn: m.followUpOn,
       }
     }
@@ -172,7 +203,8 @@ export function LogMessage({
   const ids = useId()
   const zone = useTimeZone()
   const today = useAccountToday()
-  const now = toDayTimeInput(useNow().toISOString(), zone)
+  const at = useNow()
+  const now = toDayTimeInput(at.toISOString(), zone)
   const composing = useComposing()
   const spec = messageSpec(ids, today, useEveryProject().data ?? [])
   const form = useOpenedForm(keptKey(what), draftOf(what, now, zone), { spec })
@@ -241,7 +273,7 @@ export function LogMessage({
         },
         (there) => {
           const { followUpOn, ...rest } = body
-          const waits = rest.awaitingReply ? { followUpOn } : {}
+          const waits = followUpOn ? { followUpOn } : {}
           return patchMessage(there.id, { ...rest, ...waits, ...into })
         },
       )
@@ -314,16 +346,35 @@ export function LogMessage({
   const suggestion = useSuggestion(
     what.kind === 'new' && !d.thread && d.notNow !== d.subject.trim() ? d : null,
   )
+  const dayOf = (turn: Owed, channel: Channel) => turnDay(turn, channel, at, zone)
   const setWay = (patch: { direction?: Direction; channel?: Channel }) => {
     const direction = patch.direction ?? d.direction
     const channel = patch.channel ?? d.channel
+    // A day nobody chose goes with the channel: a call back is later than an answer.
+    const { turn } = d
+    const given = owes(turn) && d.followUpOn === dayOf(turn, d.channel)
     set({
       ...patch,
+      ...(given && { followUpOn: dayOf(turn, channel) }),
       parties: reRole(d.parties, direction, channel),
       typed: reRow(d.typed, direction, channel),
     })
   }
-  const waits = d.direction === 'sent' && d.awaiting
+  const turn = sentTurn(d)
+  const turns: Owed[] = spoken(d.channel)
+    ? ['me', 'them']
+    : [d.direction === 'sent' ? 'them' : 'me']
+  /** One at a time: to say it is mine takes back that it is theirs. */
+  const setTurn = (next: Owed, on: boolean) => {
+    const was = saving.opened
+    if (on)
+      return set({
+        turn: next,
+        followUpOn: next === was.turn ? was.followUpOn : dayOf(next, d.channel),
+      })
+    // One received is mine to answer unless it is said that it is not.
+    set({ turn: owes(was.turn) && d.direction === 'received' ? 'nobody' : null, followUpOn: null })
+  }
 
   const subject = (look: string) => (
     <input
@@ -467,34 +518,33 @@ export function LogMessage({
       )}
     </div>
   )
-  const waitSwitch = (
+  const turnSwitch = (which: Owed) => (
     <input
-      id={`${ids}-wait`}
+      id={which === turns[0] ? `${ids}-wait` : undefined}
       type="checkbox"
       role="switch"
-      aria-label="Waiting for a reply"
-      checked={d.awaiting}
-      onChange={(e) =>
-        set({
-          awaiting: e.target.checked,
-          followUpOn: d.followUpOn ?? addDays(today, FOLLOW_UP_DAYS),
-        })
-      }
+      aria-label={turnWords(which, d.channel).name}
+      checked={turn === which}
+      onChange={(e) => setTurn(which, e.target.checked)}
       className="relative mt-0.5 h-4.5 w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-line-strong transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-3.5 before:rounded-full before:bg-panel before:transition-transform checked:bg-ink checked:before:translate-x-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-communication"
     />
   )
-  const followUp = (
-    <>
-      Follow up on {weekdayDay(d.followUpOn ?? today, today)}
-      <DayPickButton
-        label="Follow up on"
-        text="Change"
-        today={today}
-        from={today}
-        onPick={(followUpOn) => set({ followUpOn })}
-      />
-    </>
-  )
+  const turnOn = (which: Owed) => {
+    if (turn !== which || !d.followUpOn) return null
+    const { day } = turnWords(which, d.channel)
+    return (
+      <>
+        {day} {weekdayDay(d.followUpOn, today)}
+        <DayPickButton
+          label={day}
+          text="Change"
+          today={today}
+          from={today}
+          onPick={(followUpOn) => set({ followUpOn })}
+        />
+      </>
+    )
+  }
 
   return (
     <Frame phone={phone} label={title} onClose={close}>
@@ -632,18 +682,20 @@ export function LogMessage({
                 <span className={GROUPED.label}>When</span>
                 {when(BARE)}
               </div>
-              {d.direction === 'sent' && (
-                <div className={`${GROUPED.row} flex-wrap`}>
-                  <span className={GROUPED.label}>Wait</span>
-                  <span className="min-w-0 flex-1 text-ui text-ink">Waiting for a reply</span>
-                  {waitSwitch}
-                  {waits && d.followUpOn && (
+              {turns.map((which, i) => (
+                <div key={which} className={`${GROUPED.row} flex-wrap`}>
+                  <span className={GROUPED.label}>{i === 0 && 'Next'}</span>
+                  <span className="min-w-0 flex-1 text-ui text-ink">
+                    {turnWords(which, d.channel).name}
+                  </span>
+                  {turnSwitch(which)}
+                  {turnOn(which) && (
                     <span className="flex basis-full items-center gap-2 pb-1 pl-19 text-meta text-muted">
-                      {followUp}
+                      {turnOn(which)}
                     </span>
                   )}
                 </div>
-              )}
+              ))}
             </div>
           </>
         ) : (
@@ -672,23 +724,27 @@ export function LogMessage({
               {said(`${area} max-h-[calc(12*1.5rem+0.75rem)] overflow-y-auto`)}
             </div>
             <Field label="Attached">{attached}</Field>
-            {d.direction === 'sent' && (
-              <div className="flex items-start gap-3 rounded-container bg-communication-bg px-3.5 py-3">
-                {waitSwitch}
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="text-ui font-medium text-communication-t">
-                    Waiting for a reply
-                  </span>
-                  {waits && d.followUpOn ? (
-                    <span className="flex items-center gap-2 text-meta text-muted">{followUp}</span>
-                  ) : (
-                    <span className="text-meta text-muted">
-                      Shows up in Today on the follow-up day if nothing comes back
+            <div className="flex flex-col rounded-container bg-communication-bg px-3.5">
+              {turns.map((which) => (
+                <div
+                  key={which}
+                  className="flex items-start gap-3 border-t border-line py-3 first:border-t-0"
+                >
+                  {turnSwitch(which)}
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="text-ui font-medium text-communication-t">
+                      {turnWords(which, d.channel).name}
                     </span>
-                  )}
-                </span>
-              </div>
-            )}
+                    <span className="flex items-center gap-2 text-meta text-muted">
+                      {turnOn(which) ??
+                        (which === 'them'
+                          ? 'You see it in Today if nothing comes back'
+                          : 'You see it in Today on the day')}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
           </>
         )}
 
@@ -813,10 +869,12 @@ const messageSpec = (
       at: `${ids}-project`,
     },
     {
-      label: 'Waiting for a reply',
-      keys: ['awaiting', 'followUpOn'],
+      label: 'Next',
+      keys: ['turn', 'followUpOn'],
       says: (d) =>
-        d.awaiting && d.followUpOn ? `Follow up on ${weekdayDay(d.followUpOn, today)}` : 'No',
+        owes(d.turn) && d.followUpOn
+          ? `${turnWords(d.turn, d.channel).day} ${weekdayDay(d.followUpOn, today)}`
+          : 'Nothing',
       at: `${ids}-wait`,
     },
     { label: 'Thread', keys: ['thread', 'notNow'], says: () => '', at: `${ids}-subject` },
