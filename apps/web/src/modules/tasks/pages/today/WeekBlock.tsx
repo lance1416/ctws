@@ -41,7 +41,7 @@ export function WeekBlock({ today }: { today: string }) {
       count={<span className="font-normal">Closed per project</span>}
     >
       {/* The square in a cell as wide as the block's badge, under it; the name under the block's. */}
-      <ul className="grid grid-cols-[24px_96px_minmax(0,1fr)_28px] items-center gap-x-2 gap-y-2.5 px-3 py-2.5">
+      <ul className="grid grid-cols-[24px_96px_minmax(0,1fr)_28px] items-center gap-x-2 gap-y-2.5 px-3 py-2.5 max-lg:gap-y-0 max-lg:py-1">
         {lines.map(({ m, project }) => (
           <li key={m.projectId} data-week-row={m.projectId} className="contents">
             <span className="justify-self-center">
@@ -51,9 +51,9 @@ export function WeekBlock({ today }: { today: string }) {
               type="project"
               id={project.id}
               title={project.name}
-              className={`truncate text-ui ${LINK}`}
+              className={`text-ui ${LINK} max-lg:flex max-lg:min-h-11 max-lg:items-center`}
             >
-              {project.name}
+              <span className="block truncate">{project.name}</span>
             </ThingName>
             {isQuiet(m) ? (
               <span

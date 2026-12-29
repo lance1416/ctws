@@ -3,6 +3,7 @@ import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { useSaveGate } from '../../../../platform/http/online'
 import { GATED, ICON_BUTTON } from '../../../../platform/ui/buttonStyles'
+import { usePhone } from '../../../../platform/ui/phone'
 import { DoneIcon, FlagIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
 import { ProgressSquare } from '../../components/ProgressSquare'
@@ -44,6 +45,8 @@ export function TaskPath({
   const where = task.parentTitle ?? task.projectName
   const projects = useEveryProject()
   const project = projects.data?.find((p) => p.id === task.projectId)
+  // On a phone the row is one press; the task's own page leads on from there.
+  const phone = usePhone()
   return (
     <span
       data-row-path
@@ -54,13 +57,13 @@ export function TaskPath({
           <ProjectSquare project={project} />
         </span>
       )}
-      {opens ? (
+      {opens && !phone ? (
         <ThingName
           {...(task.parentId && task.parentTitle !== null
             ? { type: 'task', id: task.parentId }
             : { type: 'project', id: task.projectId })}
           title={where}
-          className={`truncate ${UNDERLINE} max-lg:-my-1 max-lg:py-1`}
+          className={`truncate ${UNDERLINE}`}
         >
           {where}
         </ThingName>
