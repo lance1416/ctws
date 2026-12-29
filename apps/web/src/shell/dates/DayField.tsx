@@ -10,6 +10,9 @@ import { MONTHS } from '../../platform/time/dates'
 import { DayGrid, MonthGrid, monthOf } from './grids'
 import { useUnder } from '../../platform/ui/useUnder'
 
+/** In an empty box with its calendar open: never a day, which would look set. */
+export const TYPE_A_DAY = 'Type a day, or choose one'
+
 /** How a chosen day reads once the field is left: "Oct 29", with the year when it is not this one. */
 function sayDay(day: string, today: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number]
@@ -170,8 +173,11 @@ export function DayField({
           }}
           onClick={bare ? () => setOpen(true) : undefined}
           aria-label={label}
+          data-reads={label.replace(/, day$/, '')}
           aria-invalid={refused || undefined}
-          placeholder={placeholder ?? (mode === 'month' ? 'Mar 2023' : 'Oct 29')}
+          placeholder={
+            placeholder ?? (mode === 'month' ? 'Month' : open ? TYPE_A_DAY : 'Add a day')
+          }
           className="min-w-0 flex-1 self-stretch bg-transparent placeholder:text-muted max-lg:-my-px"
         />
         {!bare && clearable && value !== null && (

@@ -123,7 +123,7 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
               <span className="ml-auto shrink-0 text-meta font-medium whitespace-nowrap text-ink">
                 Your turn
               </span>
-            ) : row.awaiting ? (
+            ) : row.awaiting?.turn === 'them' ? (
               <span className="ml-auto shrink-0 text-meta whitespace-nowrap text-muted">
                 Awaiting
               </span>

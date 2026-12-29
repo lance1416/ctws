@@ -70,9 +70,7 @@ export function draftOf(person: PersonResponse | null): PersonDraft {
     circleIds: person?.circleIds ?? [],
     gender: person?.gender ?? null,
     note: person?.note ?? '',
-    channels: person
-      ? byKind(person.channels).map((c) => ({ ...c, saved: true, raw: true }))
-      : [{ kind: 'email', value: '', label: null, raw: true }],
+    channels: person ? byKind(person.channels) : [{ kind: 'email', value: '', label: null }],
     birthday: person?.birthday
       ? {
           calendar: person.birthday.calendar,
@@ -99,12 +97,12 @@ export function namedParts(
   }
 }
 
-/** What is wrong with a role, for the words under them; null when it can be sent. */
-export function roleProblem(r: Role, at: number): string | null {
-  if (r.from && r.to && r.from > r.to) return `Role ${at} ends before it starts.`
+/** What is wrong with a role, for the words under it, and with which box; null when it can be sent. */
+export function roleProblem(r: Role): { box: 'Organisation' | 'To'; why: string } | null {
   const given = r.title.trim() !== '' || r.from !== null || r.to !== null
   if (given && !r.organisationId && r.organisationName.trim() === '')
-    return `Name the organisation of role ${at}.`
+    return { box: 'Organisation', why: 'Name the organisation.' }
+  if (r.from && r.to && r.from > r.to) return { box: 'To', why: 'This role ends before it starts.' }
   return null
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byKind, channelHref, channelLabel, channelPlaceholder } from './channels'
+import { byKind, channelHref, channelLabel } from './channels'
 
 describe('byKind', () => {
   const ch = (kind: 'email' | 'phone' | 'url', value: string) => ({ kind, value, label: null })
@@ -31,14 +31,6 @@ describe('channelLabel', () => {
   it('writes an email or a phone as it is', () => {
     expect(channelLabel('email', 'ying@acme.test')).toBe('ying@acme.test')
     expect(channelLabel('phone', '+86 139 0000 1234')).toBe('+86 139 0000 1234')
-  })
-})
-
-describe('channelPlaceholder', () => {
-  it('shows what each kind looks like rather than a fill-in note', () => {
-    expect(channelPlaceholder('email')).toContain('@')
-    expect(channelPlaceholder('phone')).toMatch(/\d/)
-    expect(channelPlaceholder('url')).toContain('.')
   })
 })
 

@@ -161,4 +161,5 @@ const STATE_WORDS = {
   late: 'text-stop-t',
   awaiting: 'text-communication-t',
   yourTurn: 'font-medium text-ink',
+  callBack: 'font-medium text-ink',
 } as const
