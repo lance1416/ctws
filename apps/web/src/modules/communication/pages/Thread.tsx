@@ -712,6 +712,7 @@ function ReplyBar({
           <DayPickButton
             label={`${STEP_VERB[turn.step]} later`}
             text="Later"
+            inBar
             today={today}
             onPick={(d) => turn.move.mutate(d)}
           />

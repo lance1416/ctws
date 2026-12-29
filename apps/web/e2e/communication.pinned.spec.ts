@@ -345,6 +345,11 @@ for (const width of [1440, 390])
     const foot = page.locator('[data-reply-bar]')
     await expect(foot.getByRole('button', { name: /^Log a call/ })).toBeVisible()
     await expect(foot.getByRole('button', { name: /^Reply/ })).toHaveCount(0)
+    const heights = await foot
+      .getByRole('button')
+      .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))
+    expect(heights).toHaveLength(width === 390 ? 1 : 3)
+    expect(new Set(heights).size).toBe(1)
     // The same name in the latest message's "…" and in the list of actions.
     await page.getByRole('button', { name: 'More for the latest message' }).click()
     const item =
