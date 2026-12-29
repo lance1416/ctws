@@ -1,3 +1,4 @@
+import { UNDERLINE } from '../../../../platform/ui/buttonStyles'
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { useSaveGate } from '../../../../platform/http/online'
@@ -11,6 +12,7 @@ import { blockedLabel } from '../../logic/blockedLabel'
 import { isFinished, type StatusMove, toggleDoneTarget } from '../../logic/status'
 import { RepeatMark } from '../../components/RepeatEditor'
 import { dueMark } from '../../logic/todayMarks'
+import { ThingName } from '../../../../shell/inspector'
 
 /**
  * The columns every list on Today shares: status; the title, with where it sits on a second line
@@ -33,9 +35,13 @@ export function TitleOver({ title, under }: { title: ReactNode; under: ReactNode
 /** The second line: the project's square and the task it sits under, else the project's name. */
 export function TaskPath({
   task,
+  opens = true,
 }: {
-  task: Pick<TodayTaskResponse, 'projectId' | 'projectName' | 'parentTitle'>
+  task: Pick<TodayTaskResponse, 'projectId' | 'projectName' | 'parentId' | 'parentTitle'>
+  /** It opens what it names: not in a row that is one press. */
+  opens?: boolean
 }) {
+  const where = task.parentTitle ?? task.projectName
   const projects = useEveryProject()
   const project = projects.data?.find((p) => p.id === task.projectId)
   return (
@@ -48,7 +54,19 @@ export function TaskPath({
           <ProjectSquare project={project} />
         </span>
       )}
-      <span className="truncate">{task.parentTitle ?? task.projectName}</span>
+      {opens ? (
+        <ThingName
+          {...(task.parentId && task.parentTitle !== null
+            ? { type: 'task', id: task.parentId }
+            : { type: 'project', id: task.projectId })}
+          title={where}
+          className={`truncate ${UNDERLINE} max-lg:-my-1 max-lg:py-1`}
+        >
+          {where}
+        </ThingName>
+      ) : (
+        <span className="truncate">{where}</span>
+      )}
     </span>
   )
 }

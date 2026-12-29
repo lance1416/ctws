@@ -39,6 +39,16 @@ export function keepDraft(key: string, values: unknown) {
 
 export const forgetDraft = (key: string) => keepDraft(key, null)
 
+/** The keys of what is kept of `whose`: its own, and those that go on from it with a colon. */
+export function draftKeys(whose: string): string[] {
+  return Object.keys(store() ?? {}).flatMap((k) => {
+    const key = k.startsWith(PREFIX) ? k.slice(PREFIX.length) : null
+    return key !== null && isOf(whose)(key) ? [key] : []
+  })
+}
+
+export const isOf = (whose: string) => (key: string) => key === whose || key.startsWith(`${whose}:`)
+
 /** What else of an account's is held in memory over every page, and lets go of it when told to. */
 const holders = new Set<() => void>()
 

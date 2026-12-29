@@ -552,14 +552,36 @@ export async function pendingWith(
   return rowsOf(result, pendingRow)
 }
 
+type Party = { type: 'person' | 'organisation' | 'project'; id: string }
+
 /**
- * The communications naming a person or organisation, newest first, for a timeline. An
- * organisation's are those naming it, and those naming someone who held a role there that month.
+ * The ids of the communications on a timeline. An organisation's are those naming it, and those
+ * naming someone who held a role there that month.
  */
+export function communicationIdsWith(workspaceId: WorkspaceId, party: Party, timezone: string) {
+  if (party.type === 'project') {
+    return sql`
+      select c.id from communications c
+      where c.workspace_id = ${workspaceId} and c.project_id = ${party.id}`
+  }
+  const ofParty = sql`
+    select cp.communication_id from communication_parties cp
+    where cp.party_type = ${party.type} and cp.party_id = ${party.id}`
+  if (party.type === 'person') return ofParty
+  return sql`${ofParty}
+    union all
+    select cp.communication_id from person_roles r
+    join communication_parties cp on cp.party_type = 'person' and cp.party_id = r.person_id
+    join communications m on m.id = cp.communication_id
+    where r.organisation_id = ${party.id}
+      and ${heldIn(sql`m.occurred_at`, since(timezone), until(timezone))}`
+}
+
+/** The communications on a timeline, newest first. */
 export async function communicationsWith(
   q: Queryable,
   workspaceId: WorkspaceId,
-  party: { type: 'person' | 'organisation' | 'project'; id: string },
+  party: Party,
   span: TimelineSpan,
 ): Promise<CommunicationRow[]> {
   const upTo = afterCursor(span, 'message', {
@@ -568,21 +590,10 @@ export async function communicationsWith(
   })
   // Found from the party's side, and found first (`array`): asked message by message, one that
   // is in none reads them all, and one with many asks the same of each.
-  const ofParty = sql`
-    select cp.communication_id from communication_parties cp
-    where cp.party_type = ${party.type} and cp.party_id = ${party.id}`
   const named =
     party.type === 'project'
       ? eq(communications.projectId, idFrom(projectId, party.id))
-      : party.type === 'person'
-        ? sql`${communications.id} = any(array(${ofParty}))`
-        : sql`${communications.id} = any(array(${ofParty}
-            union all
-            select cp.communication_id from person_roles r
-            join communication_parties cp on cp.party_type = 'person' and cp.party_id = r.person_id
-            join communications m on m.id = cp.communication_id
-            where r.organisation_id = ${party.id}
-              and ${heldIn(sql`m.occurred_at`, since(span.timezone), until(span.timezone))}))`
+      : sql`${communications.id} = any(array(${communicationIdsWith(workspaceId, party, span.timezone)}))`
   const rows = await q
     .select()
     .from(communications)

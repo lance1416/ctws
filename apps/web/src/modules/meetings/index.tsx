@@ -46,7 +46,9 @@ export const meetingModule: WorkspaceModule = {
     { path: ':id', element: <Meeting />, handle: THING },
     { path: ':id/edit', element: <MeetingEdit />, handle: { ...PAGE, title: 'Edit meeting' } },
   ],
-  creates: [{ kind: 'meeting', key: 'm', label: 'Meeting', Dialog: NewMeeting }],
+  creates: [
+    { kind: 'meeting', key: 'm', label: 'Meeting', Dialog: NewMeeting, joins: ['organisation'] },
+  ],
   chords: [
     {
       id: 'meetings',
@@ -106,5 +108,8 @@ export const meetingModule: WorkspaceModule = {
     },
   ],
   // An occurrence names its attendees and its project.
-  reads: [{ queryKey: meetingKeys.all, of: ['meeting', 'person', 'project'] }],
+  reads: [
+    { queryKey: meetingKeys.all, of: ['meeting', 'person', 'project'] },
+    { queryKey: meetingKeys.contacts, of: ['meeting', 'communication', 'person'] },
+  ],
 }

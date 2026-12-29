@@ -248,6 +248,7 @@ describe('what a write leaves stale', () => {
   it("is every module's queries that read the kind of thing it changed", () => {
     expect(staleFor(['reading'])).toEqual([
       ['links'],
+      ['connections'],
       ['reminders'],
       ['timeline'],
       ['unlinked'],
@@ -259,6 +260,7 @@ describe('what a write leaves stale', () => {
   it("takes in the project list when a module counts that kind into a project's columns", () => {
     expect(staleFor(['task'])).toEqual([
       ['links'],
+      ['connections'],
       ['reminders'],
       ['timeline'],
       ['unlinked'],
@@ -271,6 +273,7 @@ describe('what a write leaves stale', () => {
   it('reaches whatever names a project, and what it pins, when a project changes', () => {
     expect(staleFor(['project'])).toEqual([
       ['links'],
+      ['connections'],
       ['resources', 'pinned'],
       ['reminders'],
       ['timeline'],
@@ -286,6 +289,7 @@ describe('what a write leaves stale', () => {
     // thing may carry a reminder, which shows its name; the review counts every kind's things.
     expect(staleFor(['person'])).toEqual([
       ['links'],
+      ['connections'],
       ['reminders'],
       ['timeline'],
       ['unlinked'],

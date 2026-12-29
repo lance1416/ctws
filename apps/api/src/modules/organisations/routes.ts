@@ -8,6 +8,7 @@ import { filing } from '@ctws/core'
 import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
+import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../../shell/auth'
 import { standingOf, type LinkRegistry } from '../../shell/links'
@@ -124,9 +125,10 @@ export const organisationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry 
       say(req, await createOrganisation(app.db, actorOf(req), req.body)),
     ),
 
-    on(api.organisations.update, async (req) =>
-      say(req, await updateOrganisation(app.db, actorOf(req), req.params.id, req.body)),
-    ),
+    on(api.organisations.update, async (req) => {
+      const save = saveOf(req.headers[SAVE_HEADER])
+      return say(req, await updateOrganisation(app.db, actorOf(req), req.params.id, req.body, save))
+    }),
 
     on(api.organisations.merge, async (req) =>
       say(req, await mergeOrganisation(app.db, actorOf(req), req.params.id, req.body.into)),

@@ -163,6 +163,12 @@ const besidesFields = ({ reasons }: Joined) =>
     (r) => r.how === 'linked' || r.how === 'mentioned' || (r.how === 'field' && !r.ownField),
   )
 
+/** Whether all that joins them by a field is over. */
+function isPast(reasons: readonly ConnectionReason[]): boolean {
+  const fields = reasons.filter((r) => r.how === 'field')
+  return fields.length > 0 && fields.every((r) => r.past)
+}
+
 /** Whether what a row says of why it is there has the text: a line, a sentence, a job, a role. */
 function whyHas(reasons: readonly ConnectionReason[], text: string): boolean {
   const wanted = text.toLowerCase()
@@ -193,8 +199,11 @@ export async function connectionsOf(
   const kinds = await Promise.all(
     order.map(async (far) => {
       const mine = new Map(joined.filter((j) => j.type === far).map((j) => [j.id, j]))
-      const ids =
+      const inOrder =
         mine.size === 0 ? [] : await sources.get(far)!.order(q, workspaceId, [...mine.keys()], at)
+      // Who worked there before comes after who does now.
+      const isOver = (x: string) => isPast(mine.get(x)!.reasons)
+      const ids = [...inOrder.filter((x) => !isOver(x)), ...inOrder.filter(isOver)]
       return { type: far, mine, ids }
     }),
   )
@@ -213,7 +222,7 @@ export async function connectionsOf(
         }
         const page = kind
           ? found.slice(span.offset, span.offset + asked.limit)
-          : found.slice(0, CONNECTIONS_SHOWN)
+          : found.slice(0, found.length > CONNECTIONS_SHOWN + 1 ? CONNECTIONS_SHOWN : undefined)
         const rows = new Map(
           (page.length === 0
             ? []

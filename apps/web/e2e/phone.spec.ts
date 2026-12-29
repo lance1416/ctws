@@ -245,9 +245,9 @@ test('the phone calendar: lunar names, a dot a kind, the chosen day listed', asy
   ])
   await day.getByRole('link', { name: /Stripe: first screen/ }).click()
   await expect(page.getByRole('link', { name: /Join/ }).first()).toBeVisible()
-  // A thing's page has its way back to its kind's list.
-  await page.getByRole('main').getByRole('link', { name: 'Meetings', exact: true }).click()
-  await expect(page).toHaveURL(/\/meetings$/)
+  // A thing's page has its way back to where it was opened from.
+  await page.getByRole('main').getByRole('link', { name: 'Calendar', exact: true }).click()
+  await expect(page).toHaveURL(/\/calendar/)
 
   // Nothing is offered that does nothing.
   await page.goto('/calendar')

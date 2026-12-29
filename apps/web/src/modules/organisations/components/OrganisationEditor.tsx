@@ -1,11 +1,4 @@
-import {
-  api,
-  idFrom,
-  OBJECT_TYPES,
-  organisationId,
-  type OrganisationId,
-  type OrganisationResponse,
-} from '@ctws/contracts'
+import { api, idFrom, OBJECT_TYPES, organisationId, type OrganisationId } from '@ctws/contracts'
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
@@ -13,23 +6,16 @@ import { Link } from 'react-router-dom'
 import { FormNotices } from '../../../platform/forms/FormNotices'
 import { useWrongFields } from '../../../platform/forms/useWrongFields'
 import { WrongFields } from '../../../platform/forms/WrongFields'
-import { changesOf, type FormSpec } from '../../../platform/forms/kept'
-import { orGone } from '../../../platform/forms/saves'
+import type { FormSpec } from '../../../platform/forms/kept'
 import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { call } from '../../../platform/http/api'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
-import { OneLine } from '../../../platform/ui/OneLine'
 import { area, field, label } from '../../../platform/ui/formStyles'
 import { DoneIcon, KIND_ICON, PlacesIcon, type IconComponent } from '../../../platform/ui/icons'
 import { PickCity } from '../../../shell/cities'
-import {
-  createOrganisation,
-  organisationKeys,
-  overviewQuery,
-  patchOrganisation,
-  readOrganisation,
-} from '../api'
+import { createOrganisation, organisationKeys, overviewQuery, patchOrganisation } from '../api'
+import { siteTyped } from '../logic/website'
 import { OrganisationMark } from './OrganisationMark'
 
 type Draft = {
@@ -41,28 +27,15 @@ type Draft = {
   note: string
 }
 
-const draftOf = (o: OrganisationResponse | null): Draft => ({
-  name: o?.name ?? '',
-  type: o?.type ?? '',
-  website: o?.website ?? '',
-  city: o?.city ?? '',
-  cityKey: o?.cityKey ?? null,
-  note: o?.note ?? '',
-})
+const EMPTY: Draft = { name: '', type: '', website: '', city: '', cityKey: null, note: '' }
 
 const text = (v: string) => (v.trim() === '' ? null : v.trim())
 
-/** A website typed without its scheme is read as https, as a browser's address bar does. */
-const site = (v: string) => {
-  const t = text(v)
-  return t === null || /^https?:\/\//i.test(t) ? t : `https://${t}`
-}
-
-/** What the form says, as Create or Save sends it. */
+/** What the form says, as Create sends it. */
 const bodyOf = (d: Draft) => ({
   name: d.name.trim(),
   type: text(d.type),
-  website: site(d.website),
+  website: siteTyped(d.website),
   city: text(d.city),
   cityKey: d.cityKey,
   note: text(d.note),
@@ -88,32 +61,25 @@ const SPEC: FormSpec<Draft> = {
 /**
  * Writing an organisation down: the name, its type
  * from the ones used so far or a new one, its website and city, and notes. Only the name is
- * needed; Ctrl Enter saves from any field. The same form edits one, filled.
+ * needed; Ctrl Enter saves from any field.
  */
 export function OrganisationEditor({
-  organisation,
   typedName = null,
   projectId = null,
   cancelTo,
   onSaved,
-  children,
 }: {
-  /** Null on New organisation. */
-  organisation: OrganisationResponse | null
   /** The words New organisation was asked for under (a project's picker). */
   typedName?: string | null
   /** The project New organisation was asked for from, linked to it. */
   projectId?: string | null
   cancelTo: string
   onSaved: (saved: OrganisationId) => void
-  /** Under the form: an edit's delete. */
-  children?: ReactNode
 }) {
-  const form = useOpenedForm<Draft>(
-    organisation ? `organisation:edit:${organisation.id}` : `organisation:new:${projectId ?? ''}`,
-    draftOf(organisation),
-    { spec: SPEC, typed: typedName ? { name: typedName } : null },
-  )
+  const form = useOpenedForm<Draft>(`organisation:new:${projectId ?? ''}`, EMPTY, {
+    spec: SPEC,
+    typed: typedName ? { name: typedName } : null,
+  })
   const [d, setDraft] = useState(form.values)
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
   const types = useQuery(overviewQuery()).data?.types.map((t) => t.type) ?? []
@@ -121,20 +87,9 @@ export function OrganisationEditor({
     values: d,
     set,
     spec: SPEC,
-    name: organisation?.name ?? 'the new organisation',
-    ...(organisation && {
-      read: async () => {
-        const now = await orGone(readOrganisation(organisation.id))
-        return now && draftOf(now)
-      },
-    }),
-    write: async ({ values, opened, make }) => {
+    name: 'the new organisation',
+    write: async ({ values, make }) => {
       const body = bodyOf(values)
-      if (organisation) {
-        const changes = changesOf(body, bodyOf(opened), [['city', 'cityKey']])
-        if (changes) await patchOrganisation(organisation.id, changes)
-        return organisation.id
-      }
       const made = await make(
         'organisation',
         (id) => createOrganisation({ id: idFrom(organisationId, id), ...body }),
@@ -170,7 +125,7 @@ export function OrganisationEditor({
     <form
       ref={formBox}
       noValidate
-      aria-label={organisation ? `Edit ${organisation.name}` : 'New organisation'}
+      aria-label="New organisation"
       onSubmit={(e) => {
         e.preventDefault()
         if (!busy) send()
@@ -187,13 +142,13 @@ export function OrganisationEditor({
       <div data-form-head className="col-start-1 row-start-1 flex min-w-0 items-center gap-3">
         <OrganisationMark name={d.name} size={56} />
         <h1 tabIndex={-1} className="flex min-w-0 text-title focus:outline-none">
-          <OneLine>{organisation ? `Edit ${organisation.name}` : 'New organisation'}</OneLine>
+          New organisation
         </h1>
       </div>
 
       <div className="col-span-2 row-start-2 flex flex-col gap-3">
         <FormNotices form={saving} guard={guard} />
-        <WrongFields fields={said} not={organisation ? 'saved' : 'created'} />
+        <WrongFields fields={said} not="created" />
       </div>
 
       <div className="col-span-2 row-start-3 grid items-start gap-3 xl:grid-cols-2">
@@ -285,11 +240,9 @@ export function OrganisationEditor({
         </div>
       </div>
 
-      {children && <div className="col-span-2 row-start-4">{children}</div>}
-
       <PhoneFormBar
-        title={organisation ? `Edit ${organisation.name}` : 'New organisation'}
-        submit={organisation ? 'Save' : 'Create organisation'}
+        title="New organisation"
+        submit="Create organisation"
         disabled={busy}
         cancelTo={cancelTo}
       />
@@ -299,7 +252,7 @@ export function OrganisationEditor({
         </Link>
         <button type="submit" disabled={busy} className={BUTTON.primary}>
           <DoneIcon size={16} aria-hidden="true" />
-          {organisation ? 'Save' : 'Create organisation'}
+          Create organisation
           <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
         </button>
       </div>

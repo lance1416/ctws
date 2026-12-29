@@ -135,7 +135,7 @@ export function Shortcuts({
           ...(about.type === 'communication' ? {} : { keys: 'R' }),
           run: () => onRemind(about),
         },
-        { id: 'link', label: 'Link to something…', icon: LinkIcon, on, keys: 'L', run: onLink },
+        { id: 'link', label: 'Connect…', icon: LinkIcon, on, keys: 'L', run: onLink },
       ],
     }
   })

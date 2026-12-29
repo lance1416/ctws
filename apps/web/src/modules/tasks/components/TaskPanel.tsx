@@ -1,4 +1,4 @@
-import { useContext, useState, type ReactNode } from 'react'
+import { Fragment, useContext, useState, type ReactNode } from 'react'
 import type { TaskResponse } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
@@ -44,6 +44,7 @@ import { TaskNotes } from './TaskNotes'
 import { TaskTitle } from './TaskTitle'
 import { useIsDeleted } from './useRowPane'
 import { useTaskPlace } from './useTaskPlace'
+import { ThingName } from '../../../shell/inspector'
 
 const DUE_CHIP = {
   soon: 'rounded-control bg-warn-bg px-2 py-0.5 text-warn-t',
@@ -74,7 +75,7 @@ export function TaskPanel({
   const timeZone = useTimeZone()
   const now = useNow()
   const today = ymd(now, timeZone)
-  const { project, path, counts, stages, height } = useTaskPlace(task)
+  const { project, steps, counts, stages, height } = useTaskPlace(task)
   const { pathname } = useLocation()
 
   // As a row's changes: shown at once, with Undo, or Retry when the save fails.
@@ -138,10 +139,17 @@ export function TaskPanel({
               {project && <ProjectSquare project={project} />}
               <span
                 data-detail-path
-                title={path.join(' / ')}
+                title={steps.map((step) => step.title).join(' / ')}
                 className="truncate text-ui text-muted"
               >
-                {path.join(' / ')}
+                {steps.map(({ type, id, title }, i) => (
+                  <Fragment key={id}>
+                    {i > 0 && ' / '}
+                    <ThingName type={type} id={id}>
+                      {title}
+                    </ThingName>
+                  </Fragment>
+                ))}
               </span>
             </>
           }

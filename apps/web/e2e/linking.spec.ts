@@ -4,6 +4,15 @@ import { dayOffset } from './days'
 
 const picker = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Link to' })
 
+/** What L opens: finds a thing and connects it to the one shown. */
+const connect = (page: Page, to: string) => page.getByRole('dialog', { name: `Connect to ${to}` })
+async function choose(page: Page, to: string, find: string, name: string) {
+  await connect(page, to).getByRole('searchbox').fill(find)
+  await connect(page, to)
+    .getByRole('button', { name: new RegExp(`^${name}`) })
+    .click()
+}
+
 async function world(page: Page) {
   await registerFreshUser(page)
   const person = await apiPost(page, '/people', { name: 'Ying Chen', org: 'Acme recruiting' })
@@ -25,23 +34,22 @@ test('a book can be linked to the person who recommended it, with a line of why'
   // L links anything to the thing whose page this is.
   await page.getByRole('heading', { level: 1, name: 'Ying Chen' }).click()
   await page.keyboard.press('l')
-  await picker(page).getByRole('combobox', { name: 'Search' }).fill('Everyday')
-  await picker(page)
-    .getByRole('option', { name: /The Design of Everyday Things/ })
-    .click()
+  await choose(page, 'Ying Chen', 'Everyday', 'The Design of Everyday Things')
 
   // The one optional line; Enter sends it, and would send without it too.
-  const why = page.getByRole('textbox', { name: 'Why' })
+  const why = page.getByRole('textbox', { name: /^Why/ })
   await expect(why).toBeFocused()
   const made = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && /\/api\/v1\/relations$/.test(r.url()),
+    (r) => r.request().method() === 'POST' && /\/api\/v1\/connections$/.test(r.url()),
   )
   await why.fill('she recommended it')
   await why.press('Enter')
   expect((await made).request().postDataJSON()).toEqual({
     from: { type: 'person', id: person.id },
     to: { type: 'reading', id: book.id },
-    note: 'she recommended it',
+    // Reading has a field for it on a person: who recommended it.
+    as: 'field',
+    why: 'she recommended it',
   })
 
   await expect(recommended).toContainText('The Design of Everyday Things')
@@ -141,13 +149,21 @@ test('the picker offers every kind of thing, and never the object itself', async
   await page.goto(`/people/${person.id}`)
   await page.getByRole('heading', { level: 1, name: 'Ying Chen' }).click()
   await page.keyboard.press('l')
-  const list = picker(page).getByRole('option')
-  // Each says which kind it is, since two titles can read the same.
-  await expect(list.filter({ hasText: 'Second interview' })).toContainText('Meeting')
-  await expect(list.filter({ hasText: 'Job hunt' })).toContainText('Project')
-  await expect(list.filter({ hasText: 'The Design of Everyday Things' })).toContainText('Reading')
+  const window = connect(page, 'Ying Chen')
+  const under = async (kind: string) => {
+    await window.getByRole('tab', { name: kind }).click()
+    return window.getByRole('region', { name: kind })
+  }
+  for (const [kind, name] of [
+    ['Meetings', 'Second interview'],
+    ['Projects', 'Job hunt'],
+    ['Reading', 'The Design of Everyday Things'],
+  ] as const)
+    await expect((await under(kind)).getByRole('button', { name: new RegExp(name) })).toBeVisible()
   // Not themselves: a thing is not related to itself, whatever the kind.
-  await expect(list.filter({ hasText: 'Ying Chen' })).toHaveCount(0)
+  await window.getByRole('tab', { name: 'People' }).click()
+  await expect(window.getByRole('button', { name: 'New person' })).toBeVisible()
+  await expect(window.getByRole('button', { name: /Ying Chen/ })).toHaveCount(0)
 })
 
 test('a task can be linked to a person, and both ends show the link', async ({ page }) => {
@@ -188,13 +204,9 @@ test('L with a task open beside the project links the task, not the project', as
   await expect(pane.getByRole('region', { name: 'Linked' })).toContainText('None yet')
 
   await page.keyboard.press('l')
-  // The picker says what it links: the task, by name.
-  await expect(picker(page).getByRole('heading', { name: 'Link to 准备一面' })).toBeVisible()
-  await picker(page).getByRole('combobox', { name: 'Search' }).fill('Ying')
-  await picker(page)
-    .getByRole('option', { name: /Ying Chen/ })
-    .click()
-  await page.getByRole('textbox', { name: 'Why' }).press('Enter')
+  // The window says what it connects: the task, by name.
+  await choose(page, '准备一面', 'Ying', 'Ying Chen')
+  await page.getByRole('textbox', { name: /^Why/ }).press('Enter')
   await expect(pane.getByRole('region', { name: 'Linked' }).getByRole('link')).toHaveText(
     'Ying Chen',
   )
@@ -446,11 +458,10 @@ test('linking the same two again with a new why writes it', async ({ page }) => 
   const recommended = page.getByRole('region', { name: 'Recommended reading' })
   await expect(recommended).toContainText('recommends')
   await page.keyboard.press('l')
-  await picker(page).getByRole('combobox', { name: 'Search' }).fill('Everyday')
-  await picker(page)
-    .getByRole('option', { name: /Everyday Things/ })
-    .click()
-  await page.getByRole('textbox', { name: 'Why' }).fill('for the interview')
-  await picker(page).getByRole('button', { name: 'Link', exact: true }).click()
+  await choose(page, 'Ying Chen', 'Everyday', 'The Design of Everyday Things')
+  const why = page.getByRole('textbox', { name: /^Why/ })
+  await expect(why).toHaveValue('recommends')
+  await why.fill('for the interview')
+  await why.press('Enter')
   await expect(recommended).toContainText('for the interview')
 })

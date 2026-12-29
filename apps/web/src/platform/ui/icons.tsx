@@ -38,6 +38,7 @@ import {
   Clock,
   CloudCheck,
   CloudOff,
+  Copy,
   CornerDownRight,
   CornerUpLeft,
   Database,
@@ -78,7 +79,7 @@ import {
   Moon,
   MoonStar,
   PanelLeftOpen,
-  PanelRight,
+  Maximize2,
   Paperclip,
   Pencil,
   Phone,
@@ -98,8 +99,10 @@ import {
   StickyNote,
   Sun,
   Tag,
+  Target,
   Trash,
   Undo2,
+  Unlink,
   Upload,
   UserRound,
   UsersRound,
@@ -173,7 +176,10 @@ export const RESOURCE_ICON = {
 export const CloseIcon = X
 /** Editing what is being read, in place. */
 export const EditIcon = Pencil
-export const OpenFullIcon = PanelRight
+export const OpenFullIcon = Maximize2
+/** Along a list, from a panel over it. */
+export const PreviousIcon = ChevronUp
+export const NextIcon = ChevronDown
 export const ExpandIcon = ChevronDown
 export const FullScreenIcon = Expand
 export const CollapseIcon = ChevronRight
@@ -196,6 +202,12 @@ export const UnpinIcon = PinOff
 /** A folder of notes; a closed one is a project's. */
 export const NoteFolderIcon = FolderOpen
 /** Following an outside address, in a new tab. */
+/** A thing's own page, out of a row. */
+export const OpenPageIcon = ArrowUpRight
+/** Its address, to the clipboard. */
+export const CopyLinkIcon = Copy
+/** A connection taken away; both things stay. */
+export const DisconnectIcon = Unlink
 export const OpenLinkIcon = ExternalLink
 /** Find's places: the one before, the next. */
 export const FindPreviousIcon = ChevronUp
@@ -243,6 +255,8 @@ export const PlacesIcon = MapPin
 export const TypeIcon = Tag
 /** A file attached to a message or a meeting's notes; a page is a link. */
 export const FileIcon = FileText
+/** What a project is for. */
+export const PurposeIcon = Target
 
 /**
  * The workbench: the launcher's badge, going on to a page, coming back from a resource and

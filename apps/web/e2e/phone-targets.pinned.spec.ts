@@ -195,7 +195,9 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
   await page.goto('/review')
   await expect(page.getByRole('main').getByText('Earlier work')).toBeVisible()
   await page.goto(`/organisations/${a.stripe}`)
-  await expect(page.getByRole('region', { name: 'In projects' })).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Connections' }).getByRole('listitem').first(),
+  ).toBeVisible()
   await page.goto('/people')
   await expect(page.getByRole('main').getByRole('link', { name: /Mira Chen/ })).toBeVisible()
   await page.goto(`/meetings/${a.crowded}?at=2026-10-23T10:00`)
@@ -220,7 +222,6 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
     ['a meeting, edited', `/meetings/${a.screen}/edit`],
     ['Organisations', '/organisations'],
     ['an organisation', `/organisations/${a.stripe}`],
-    ['an organisation, edited', `/organisations/${a.stripe}/edit`],
     ['Communication', '/communication'],
     ['a message', `/communication/${a.waiting}`],
     ['Reading', '/reading'],

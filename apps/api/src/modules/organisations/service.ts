@@ -8,15 +8,19 @@ import {
   roleId,
   type UpdateOrganisationBody,
 } from '@ctws/contracts'
+import { carryFrom } from '@ctws/core'
 import { eq, inArray, sql, type SQL } from 'drizzle-orm'
 import type { Db, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { lockMessages } from '../../platform/db/locks'
 import { idsToKeep, replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
+import { editedAt } from '../../platform/db/time'
+import type { Save } from '../../platform/http/saveOrder'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
 import { syncMentions } from '../../shell/relations'
+import { markOf } from '../../shell/saves'
 import { bury, fold } from '../../shell/tombstones'
 import { MergeIntoItself } from './errors'
 import {
@@ -63,34 +67,51 @@ export async function createOrganisation(
   })
 }
 
-/** Patches the fields, one `field_changed` per field that changed; nothing changed logs nothing. */
+/** Notes save as they are written: one sitting is one line of the timeline. */
+const SITTING_MIN = 30
+
+/**
+ * Patches the fields, one `field_changed` per field that changed; nothing changed logs nothing. A
+ * `save` that this editor has since replaced, or sent already, writes nothing.
+ */
 export async function updateOrganisation(
   db: Db,
   ctx: Actor,
   id: OrganisationId,
-  patch: UpdateOrganisationBody,
+  { from: writtenFrom, ...patch }: UpdateOrganisationBody,
+  save: Save | null = null,
 ): Promise<Organisation> {
   return db.transaction(async (tx) => {
+    const mark = await markOf(tx, ctx.workspaceId, save)
+    if (mark.isLate) return getOrganisation(tx, ctx.workspaceId, id)
     const row = await lockOrganisation(tx, ctx.workspaceId, id)
+    if (patch.note !== undefined && writtenFrom) {
+      const joined = carryFrom(row.note ?? '', patch.note ?? '', writtenFrom, mark.of(id).last)
+      patch.note = joined.trim() === '' ? null : joined
+    }
     const log = eventLog(tx, ctx)
-    const changed: Partial<Pick<Organisation, keyof UpdateOrganisationBody>> = {}
+    const changed: Partial<Pick<Organisation, keyof typeof patch>> = {}
     for (const field of ['name', 'type', 'website', 'city', 'cityKey', 'note'] as const) {
       const next = patch[field]
       if (next !== undefined && next !== row[field]) {
         // Each field's own type is the row's; the loop cannot say so field by field.
         ;(changed as Record<string, unknown>)[field] = next
-        await log.append(subject(id), 'field_changed', { field, from: row[field], to: next })
+        if (field === 'note') {
+          const change = { from: row.note, to: next }
+          await log.carryOn(subject(id), 'field_changed', change, SITTING_MIN, { field })
+        } else {
+          await log.append(subject(id), 'field_changed', { field, from: row[field], to: next })
+        }
       }
     }
+    await mark.written(id)
     if (Object.keys(changed).length === 0) return row
     const [updated] = await tx
       .update(organisations)
-      .set({ ...changed, updatedAt: ctx.now })
+      .set({ ...changed, updatedAt: editedAt(ctx.now, organisations.updatedAt) })
       .where(eq(organisations.id, id))
       .returning()
-    if (changed.note !== undefined) {
-      await syncMentions(tx, ctx, subject(id), 'note', changed.note)
-    }
+    if (changed.note !== undefined) await syncMentions(tx, ctx, subject(id), 'note', updated!.note)
     return updated!
   })
 }

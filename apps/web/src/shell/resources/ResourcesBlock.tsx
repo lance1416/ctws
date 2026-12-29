@@ -1,4 +1,4 @@
-import type { ResourceResponse } from '@ctws/contracts'
+import { OBJECT_TYPES, type ResourceResponse } from '@ctws/contracts'
 import {
   DndContext,
   DragOverlay,
@@ -15,6 +15,7 @@ import {
 } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ApiError } from '../../platform/http/api'
 import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -24,6 +25,9 @@ import { isFocusFree } from '../../platform/ui/focusFree'
 import { useUndo } from '../../platform/ui/undo'
 import { DRAG_INSTRUCTIONS, dragAnnouncements, movedWords } from '../../platform/ui/dragWords'
 import { LinkIcon, NewIcon } from '../../platform/ui/icons'
+import { connect, JOINED } from '../connections/api'
+import { useTakeBack } from '../connections/useDisconnect'
+import { wordOf } from '../connections/words'
 import {
   addResource,
   followable,
@@ -40,11 +44,14 @@ import {
 } from './api'
 import { useGoOut } from './away'
 import { useLinkCards, useWaitingCards } from './card'
+import { thingHere } from './here'
 import { moveRow } from './order'
 import { ResourceForm } from './ResourceForm'
 import { LiftedResource, ResourceRow } from './ResourceRow'
 
 type Resource = ResourceResponse
+type Pasted = { url: string; name: string | null }
+type Thing = NonNullable<ReturnType<typeof thingHere>>
 type MoveTo = Parameters<typeof moveResource>[1]
 const NONE: Resource[] = []
 const BADGE = { icon: LinkIcon, tint: 'bg-project-bg text-project-t' }
@@ -58,12 +65,15 @@ export function ResourcesBlock({
   owner,
   title,
   projectId,
+  flat = false,
   note,
 }: {
   owner: ResourceOwner
   /** What the owner is called, for "Back from" on a task's or a project's. */
   title: string
   projectId: string | null
+  /** In the inspector: a part of the page like the others, not a card. */
+  flat?: boolean
   note?: ReactNode
 }) {
   const qc = useQueryClient()
@@ -76,6 +86,8 @@ export function ResourcesBlock({
   const rows = cards ? held : held.map((r) => ({ ...r, preview: null }))
   useWaitingCards(owner, cards ? rows : NONE)
   const pins = owner.type === 'project'
+  const say = useUndo()
+  const takeBack = useTakeBack()
   const [adding, setAdding] = useState(false)
   // The row an address already sits in, tinted until the next thing typed.
   const [hit, setHit] = useState<Resource | null>(null)
@@ -94,7 +106,7 @@ export function ResourcesBlock({
   const [said, setSaid] = useState('')
 
   const add = useMutation({
-    mutationFn: (r: { url: string; name: string | null }) => addResource(owner, r),
+    mutationFn: (r: Pasted) => addResource(owner, r),
     // A resource is its owner's: what reads the owner (its timeline) reads it too.
     meta: { changes: [owner.type], awaits: [key], ownsError: true },
     onSuccess: ({ data, existing }) => {
@@ -102,6 +114,23 @@ export function ResourcesBlock({
       setAdding(false)
     },
   })
+  // The page of a thing in this app is that thing, connected; one that is not here is an address.
+  const connects = useMutation({
+    mutationFn: ({ thing, name }: Pasted & { thing: Thing }) =>
+      connect({ from: owner, to: thing, as: 'link', ...(name ? { why: name } : {}) }),
+    meta: { changes: OBJECT_TYPES, awaits: JOINED, ownsError: true },
+    onSuccess: ({ already, undo }, { thing }) => {
+      setAdding(false)
+      const kind = wordOf(thing.type)
+      if (already && undo.length === 0) return say.note(`That ${kind} is connected already`)
+      say.offer({ said: `Connected to that ${kind}`, undo: () => takeBack(undo) })
+    },
+    onError: (error, { thing: _, ...r }) => {
+      if (error instanceof ApiError && error.status === 404) add.mutate(r)
+    },
+  })
+  const isUnknown = connects.error instanceof ApiError && connects.error.status === 404
+  const addError = add.error ?? (isUnknown ? null : connects.error)
   const edit = useMutation({
     mutationFn: ({ id, ...body }: { id: Resource['id']; url: string; name: string | null }) =>
       updateResource(id, body),
@@ -132,7 +161,6 @@ export function ResourcesBlock({
     mutationFn: (id: Resource['id']) => refreshPreview(id),
     meta: { changes: [], awaits: [key], ownsError: true },
   })
-  const say = useUndo()
   const last = useRef<{ turn: number; id?: Resource['id'] }>({ turn: 0 })
   const move = useMutation({
     mutationFn: ({
@@ -219,15 +247,20 @@ export function ResourcesBlock({
           <ResourceForm
             label="Add a resource"
             verb="Add"
-            busy={add.isPending}
-            failed={add.isError ? failure(add.error, 'add') : null}
+            busy={add.isPending || connects.isPending}
+            failed={addError ? failure(addError, 'add') : null}
             notice={hit ? `Already in Resources as "${hit.name ?? hostPath(hit.url)}".` : undefined}
             onTyped={() => setHit(null)}
-            onSave={(r) => add.mutate(r)}
+            onSave={(r) => {
+              const thing = thingHere(r.url, window.location.origin)
+              if (thing) connects.mutate({ ...r, thing })
+              else add.mutate(r)
+            }}
             onCancel={() => {
               setAdding(false)
               setHit(null)
               add.reset()
+              connects.reset()
             }}
           />
         </div>
@@ -313,30 +346,52 @@ export function ResourcesBlock({
     </>
   )
 
+  const newButton = (
+    <button
+      type="button"
+      onClick={() => {
+        setAdding(true)
+        setHit(null)
+      }}
+      aria-label="Add a resource"
+      title="Add a resource"
+      className={ICON_BUTTON}
+    >
+      <NewIcon size={16} aria-hidden="true" />
+    </button>
+  )
+
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Block
-        badge={BADGE}
-        title="Resources"
-        count={all.isSuccess ? rows.length : undefined}
-        empty={all.isSuccess && rows.length === 0 && !adding ? 'None yet' : null}
-        actions={
-          <button
-            type="button"
-            onClick={() => {
-              setAdding(true)
-              setHit(null)
-            }}
-            aria-label="Add a resource"
-            title="Add a resource"
-            className={ICON_BUTTON}
-          >
-            <NewIcon size={16} aria-hidden="true" />
-          </button>
-        }
-      >
-        {shown}
-      </Block>
+      {flat ? (
+        <section aria-label="Resources" className="flex min-w-0 flex-col">
+          <div className="flex min-h-11 items-center gap-2 pr-1.5 pl-4">
+            <h2 tabIndex={-1} className="text-head text-ink focus:outline-none">
+              Resources
+            </h2>
+            {all.isSuccess && (
+              <span data-count className="text-meta text-muted tabular-nums">
+                {rows.length}
+              </span>
+            )}
+            <span aria-hidden="true" className="flex-1" />
+            {newButton}
+          </div>
+          {!(all.isSuccess && rows.length === 0 && !adding) && (
+            <div className="border-t border-line">{shown}</div>
+          )}
+        </section>
+      ) : (
+        <Block
+          badge={BADGE}
+          title="Resources"
+          count={all.isSuccess ? rows.length : undefined}
+          empty={all.isSuccess && rows.length === 0 && !adding ? 'None yet' : null}
+          actions={newButton}
+        >
+          {shown}
+        </Block>
+      )}
       {note}
       {deleting && (
         <DeleteConfirm

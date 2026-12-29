@@ -19,7 +19,13 @@ import { useDelayed } from '../../../platform/time/useDelayed'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
-import { BUTTON, GATED, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
+import {
+  BUTTON,
+  GATED,
+  ICON_BUTTON,
+  KEY_ON_INK,
+  UNDERLINE,
+} from '../../../platform/ui/buttonStyles'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import {
   AddToThreadIcon,
@@ -57,6 +63,7 @@ import { CHANNEL_NAME } from '../logic/filters'
 import { nextMonday, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
 import { foldMessages, rowState, titleOf } from '../logic/threads'
+import { ThingName } from '../../../shell/inspector'
 
 /**
  * `/communication/threads/:id`: a thread read whole, oldest first. Its title shows at once, from
@@ -237,7 +244,6 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           {phone ? (
             <PhoneHead
               title={title}
-              back={{ to: '/communication', label: 'Communication' }}
               actions={
                 <button
                   type="button"
@@ -538,7 +544,13 @@ function ThreadSide({ data }: { data: ThreadResponse }) {
                   <span
                     className={`min-w-0 flex-1 truncate text-ui text-ink ${p.type === 'address' ? 'font-mono' : ''}`}
                   >
-                    {partyName(p)}
+                    {p.type === 'address' ? (
+                      partyName(p)
+                    ) : (
+                      <ThingName type={p.type} id={p.id}>
+                        {partyName(p)}
+                      </ThingName>
+                    )}
                   </span>
                   {p.role && <RoleTag role={p.role} />}
                 </dd>
@@ -559,10 +571,10 @@ function ThreadSide({ data }: { data: ThreadResponse }) {
             {project ? (
               <Link
                 to={`/projects/${project.id}`}
-                className="inline-flex min-w-0 items-center gap-2 hover:underline"
+                className="inline-flex min-w-0 items-center gap-2"
               >
                 <ProjectSquare project={project} />
-                <span className="truncate">{project.name}</span>
+                <span className={`truncate ${UNDERLINE}`}>{project.name}</span>
               </Link>
             ) : (
               <span className="text-muted">None</span>

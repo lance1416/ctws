@@ -1,16 +1,19 @@
 import { eventLog } from '../../shell/events'
 import { textSourceOf } from '../../shell/unlinked'
 import type { TimelineEntry } from '@ctws/contracts'
-import type { TimelineSource } from '../../shell/events'
+import type { Subject, TimelineSource } from '../../shell/events'
 import type { LinkRegistry } from '../../shell/links'
 import { fixedModule } from '../../shell/module'
 import { communicationConnections } from './connections'
 import { communicationLinkable } from './linkable'
 import { partyNamer } from './names'
-import { communicationsWith } from './queries'
+import { communicationIdsWith, communicationsWith } from './queries'
 import { communicationRoutes } from './routes'
 import { communications } from './tables'
 import { communicationWeekCounts } from './weekCounts'
+
+const partyOf = ({ type, id }: Subject) =>
+  type === 'person' || type === 'organisation' || type === 'project' ? { type, id } : null
 
 /**
  * A message on another thing's timeline: what was said with it, or about its
@@ -18,15 +21,15 @@ import { communicationWeekCounts } from './weekCounts'
  */
 const messages = (registry: LinkRegistry): TimelineSource => ({
   kind: 'message',
+  things: (workspaceId, subject, timezone) => {
+    const party = partyOf(subject)
+    return (
+      party && { type: 'communication', ids: communicationIdsWith(workspaceId, party, timezone) }
+    )
+  },
   read: async (q, workspaceId, subject, span) => {
-    if (
-      subject.type !== 'person' &&
-      subject.type !== 'organisation' &&
-      subject.type !== 'project'
-    ) {
-      return []
-    }
-    const party = { type: subject.type, id: subject.id }
+    const party = partyOf(subject)
+    if (!party) return []
     const rows = await communicationsWith(q, workspaceId, party, span)
     const name = await partyNamer(registry, q, workspaceId, rows)
     return rows.map((r): TimelineEntry => ({

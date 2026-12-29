@@ -8,7 +8,9 @@ import { area } from '../../../platform/ui/formStyles'
 import { usePhone } from '../../../platform/ui/phone'
 import { MarkdownField } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts } from '../../../shell/notes'
+import { connect } from '../../../shell/connections'
 import { createNote, noteKeys, notesQuery } from '../api'
+import { anchorOf, type Hung } from '../logic/hung'
 import { FindBar } from '../../../platform/editor/FindBar'
 import { follow } from '../../../platform/editor/follow'
 import {
@@ -40,6 +42,7 @@ export function NoteEditor({
   note,
   onMade,
   folderId = null,
+  on = null,
   name = null,
   above,
   below,
@@ -48,6 +51,8 @@ export function NoteEditor({
   onMade?: (made: NoteId) => void
   /** The folder a note not yet made is made in. */
   folderId?: NoteFolderId | null
+  /** The thing a note not yet made is on. */
+  on?: Hung | null
   /** The title of a note not yet made, typed already. */
   name?: string | null
   above?: ReactNode
@@ -57,7 +62,14 @@ export function NoteEditor({
   const qc = useQueryClient()
   const drafts = useNoteDrafts()
   const [draft, state] = useNoteDraft(note, NEW_NOTE, {
-    create: (first, how) => createNote({ ...first, ...(folderId ? { folderId } : {}) }, how),
+    create: async (first, how) => {
+      const anchor = on && anchorOf(on)
+      const place = anchor ? { anchor } : folderId ? { folderId } : {}
+      const made = await createNote({ ...first, ...place }, how)
+      // Not on it, linked to it. Sent again, both writes find what they did before.
+      if (on && !anchor) await connect({ from: on, to: { type: 'note', id: made.id } })
+      return made
+    },
     saved: (saved) => {
       qc.setQueryData(notesQuery().queryKey, (was: NoteResponse[] = []) => [
         saved,
