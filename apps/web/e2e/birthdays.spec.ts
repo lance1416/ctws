@@ -364,7 +364,7 @@ test("a person's notes are Markdown, through the same pipeline as task notes", a
   await expect(notes.locator('code')).toHaveText('pg_trgm')
 })
 
-test('the overview lists the next 30 days of birthdays, and All N the rest in the sidebar', async ({
+test('birthdays in the next 30 days are a filter, and the whole list goes by birthday too', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -374,22 +374,23 @@ test('the overview lists the next 30 days of birthdays, and All N the rest in th
   await person(page, '没生日的')
   await page.goto('/people')
 
-  const block = page.getByRole('region', { name: 'Birthdays in the next 30 days' })
-  await expect(block.getByRole('listitem')).toHaveText([/三天后.*3 d/, /二十天后.*20 d/])
-  await block.getByRole('link', { name: 'All 3' }).click()
-  await expect(page).toHaveURL(/\/people\?list=birthdays$/)
-  const list = page.getByRole('navigation', { name: 'Birthdays' })
-  await expect(list.locator('[data-birthday-row]')).toHaveText([/三天后/, /二十天后/, /两个月后/])
-  await list.getByRole('link', { name: 'Show everyone' }).click()
-  await expect(
-    page.getByRole('navigation', { name: 'People' }).locator('[data-person-row]'),
-  ).toHaveCount(4)
+  const rows = page.getByRole('main').locator('[data-person]')
+  await expect(rows).toHaveCount(4)
+  const soon = page.getByRole('main').getByRole('button', { name: /^Birthday in 30 days/ })
+  await expect(soon).toHaveText('Birthday in 30 days2')
+  await soon.click()
+  await expect(rows).toHaveText([/三天后/, /二十天后/])
+  await page.getByRole('main').getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Sort Name' }).click()
+  await page.getByRole('menuitemradio', { name: 'Birthday' }).click()
+  await expect(rows).toHaveText([/三天后/, /二十天后/, /两个月后/, /没生日的/])
 
   await page.goto('/people/birthdays')
-  await expect(page).toHaveURL(/\/people\?list=birthdays$/)
+  await expect(page).toHaveURL(/\/people\?birthday=soon$/)
+  await expect(rows).toHaveCount(2)
 })
 
-test('a circle on the overview narrows the sidebar to its people', async ({ page }) => {
+test('a circle is a filter over the people, and the sidebar goes on with it', async ({ page }) => {
   await registerFreshUser(page)
   const res = await page.request.put('/api/v1/people/circles', {
     headers: WEB,
@@ -402,9 +403,11 @@ test('a circle on the overview narrows the sidebar to its people', async ({ page
   await apiPost(page, '/people', { name: '同事老张' })
   await page.goto('/people')
 
-  const block = page.getByRole('region', { name: 'Circles' })
-  await expect(block.getByRole('link')).toHaveText([/Family\s*1/, /Work\s*0/])
-  await block.getByRole('link', { name: /Family/ }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Circle', exact: true }).click()
+  const choices = page.getByRole('option')
+  await expect(choices).toHaveText([/Family\s*1/, /Work\s*0/])
+  await choices.filter({ hasText: 'Family' }).click()
+  await expect(page.getByRole('main').locator('[data-person]')).toHaveText([/妈妈/])
   const sidebar = page.getByRole('navigation', { name: 'People' })
   await expect(sidebar).toContainText('In Family')
   await expect(sidebar.locator('[data-person-row]')).toHaveText([/妈妈/])

@@ -11,7 +11,7 @@ describe('the workbench arrangement', () => {
     expect(six.week).toEqual({ gridColumn: '1 / span 2', gridRow: '3 / span 1' })
     expect(six.launcher).toEqual({ gridColumn: '3 / span 2', gridRow: '1 / span 1' })
     expect(six.quickNote).toEqual({ gridColumn: '3 / span 2', gridRow: '2 / span 2' })
-    expect([six.meetings, six.awaiting, six.birthdays].map((s) => s?.gridColumn)).toEqual([
+    expect([six.meetings, six.followUps, six.birthdays].map((s) => s?.gridColumn)).toEqual([
       '5 / span 1',
       '5 / span 1',
       '5 / span 1',
@@ -28,7 +28,7 @@ describe('the workbench arrangement', () => {
     expect(three.places.map((p) => p.place)).toEqual([
       'now',
       'meetings',
-      'awaiting',
+      'followUps',
       'launcher',
       'birthdays',
       'week',
@@ -44,7 +44,7 @@ describe('the workbench arrangement', () => {
     expect(arrangement(1).places.map((p) => p.place)).toEqual([
       'now',
       'meetings',
-      'awaiting',
+      'followUps',
       'launcher',
       'birthdays',
       'week',

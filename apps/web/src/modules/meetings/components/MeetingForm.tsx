@@ -199,7 +199,7 @@ export function MeetingForm({
 
           <div>
             <label htmlFor={FIELD_ID.note} className={label}>
-              Notes
+              Description
             </label>
             <textarea
               id={FIELD_ID.note}

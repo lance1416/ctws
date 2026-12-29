@@ -54,14 +54,15 @@ for (const [where, viewport, drawn, source] of [
     test('each level of heading is its own step, drawn and in the source', async ({ page }) => {
       await open(page, `${HEADINGS}\n\nend`)
       const steps = () => Promise.all(LEVELS.map((n) => type(line(page, `Level ${n}`))))
-      expect(await steps()).toEqual(drawn)
+      // Drawn as the note is read, which on a slow computer goes on after the first of it is shown.
+      await expect.poll(steps).toEqual(drawn)
       if (viewport.width > 1000) await page.keyboard.press('ControlOrMeta+Shift+V')
       else {
         await page.getByRole('button', { name: 'More' }).click()
         await page.getByRole('dialog').getByRole('button', { name: 'Show source' }).click()
       }
       await expect(page.locator('.cm-src')).toBeVisible()
-      expect(await steps()).toEqual(source)
+      await expect.poll(steps).toEqual(source)
       await expect(arrows(page)).toHaveCount(0)
     })
 

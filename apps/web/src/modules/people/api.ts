@@ -4,6 +4,7 @@ import {
   type CircleId,
   type CreatePersonBody,
   type OrganisationId,
+  type PeopleRowsQuery,
   type PersonResponse,
   type PersonRoleInput,
   type PutCirclesBody,
@@ -16,6 +17,7 @@ import {
 import { queryOptions } from '@tanstack/react-query'
 import type { z } from 'zod'
 import { call, everyPage } from '../../platform/http/api'
+import { listPages } from '../../shell/lists'
 
 /** A birthday as the form holds it, before the server works out what it means. */
 export type BirthdayDraft = {
@@ -63,6 +65,7 @@ export const peopleKeys = {
   list: ['people', 'list'] as const,
   birthdays: ['people', 'birthdays'] as const,
   touch: ['people', 'touch'] as const,
+  rows: ['people', 'rows'] as const,
   circles: ['people', 'circles'] as const,
   calendar: (range: { from: string; to: string }) =>
     ['people', 'calendar', range.from, range.to] as const,
@@ -90,12 +93,11 @@ export const birthdaysQuery = () =>
       call(api.people.birthdays, { query: { view: 'birthdays' } }, { signal }),
   })
 
-/** Who you were in touch with lately, and with whom it has been a while. */
-export const touchQuery = () =>
-  queryOptions({
-    queryKey: peopleKeys.touch,
-    queryFn: ({ signal }) => call(api.people.touch, { query: { view: 'touch' } }, { signal }),
-  })
+/** Everyone the search and the filters leave, a page at a time, in the order asked for. */
+export const peopleRowsQuery = (query: Omit<PeopleRowsQuery, 'view'>) =>
+  listPages([...peopleKeys.rows, query], (page, signal) =>
+    call(api.people.rows, { query: { view: 'list', ...query, ...page } }, { signal }),
+  )
 
 /** Whether someone is due a word, and the last time you were in touch with them. */
 export const personTouchQuery = (id: PersonId) =>

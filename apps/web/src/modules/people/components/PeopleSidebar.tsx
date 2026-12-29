@@ -9,7 +9,8 @@ import { BlockFailed } from '../../../platform/ui/Block'
 import { CloseIcon } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
-import { birthdaysQuery, circlesQuery, peopleQuery } from '../api'
+import { circlesQuery, peopleQuery } from '../api'
+import { narrowingOf } from '../logic/narrowing'
 import { useNewPersonDraft } from '../logic/newPersonDraft'
 import { sortByFiled } from '../logic/peopleOrder'
 
@@ -18,28 +19,18 @@ const ROW = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-select font-medium text-ink' : 'text-ink'
   }`
 
-/**
- * The People sidebar's list: everyone, grouped A to Z by the letter they are filed under. The
- * overview narrows it: a circle (`?circle=`) to its people, and "All N" of the birthdays
- * (`?list=birthdays`) to everyone with one, the nearest first.
- */
-export function PeopleSidebar() {
-  const [params] = useSearchParams()
-  const circle = params.get('circle')
-  if (params.get('list') === 'birthdays') return <BirthdayList />
-  return <Everyone circle={circle} />
-}
-
 /** Past this many, A to Z down the sidebar's edge. */
 const RAIL_FROM = 40
 
-/** Keeps the narrowing when a person is opened from the list. */
-const toPerson = (id: string, search: string) => `/people/${id}${search ? `?${search}` : ''}`
-
-function Everyone({ circle }: { circle: string | null }) {
+/**
+ * The People sidebar's list: everyone, grouped A to Z by the letter they are filed under. The
+ * overview's circle (`?circle=`) narrows it to its people.
+ */
+export function PeopleSidebar() {
   const people = useQuery(peopleQuery())
   const circles = useQuery(circlesQuery())
   const [params] = useSearchParams()
+  const circle = params.get('circle')
   const picked = circle ? circles.data?.find((c) => c.id === circle) : undefined
   // A box at the top narrows them by name or another name.
   const [typed, setTyped] = useState('')
@@ -88,7 +79,7 @@ function Everyone({ circle }: { circle: string | null }) {
               <ul className="flex flex-col gap-px">
                 {sortByFiled(groups.get(letter)!).map((p) => (
                   <li key={p.id} data-person-row={p.id}>
-                    <NavLink to={toPerson(p.id, params.toString())} className={ROW}>
+                    <NavLink to={`/people/${p.id}${narrowingOf(params)}`} className={ROW}>
                       <Avatar initials={avatarInitials(p)} photo={p.avatarId} />
                       <span title={p.name} className="flex-1 truncate">
                         {p.name}
@@ -131,39 +122,6 @@ function Everyone({ circle }: { circle: string | null }) {
         )}
       </div>
     </>
-  )
-}
-
-/** Everyone with a birthday, the nearest first, each with the day and how far off. */
-function BirthdayList() {
-  const birthdays = useQuery(birthdaysQuery())
-  const [params] = useSearchParams()
-  const rows = [...(birthdays.data?.coming ?? []), ...(birthdays.data?.later ?? [])]
-  return (
-    <nav
-      aria-label="Birthdays"
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
-    >
-      <Narrowed label="Birthdays" count={birthdays.data && rows.length} />
-      {isUnread(birthdays) && (
-        <BlockFailed what="birthdays" onRetry={() => void birthdays.refetch()} />
-      )}
-      <ul className="flex flex-col gap-px">
-        {rows.map((r) => (
-          <li key={r.personId} data-birthday-row={r.personId}>
-            <NavLink to={toPerson(r.personId, params.toString())} className={ROW}>
-              <Avatar initials={r.initials} photo={r.avatarId} />
-              <span title={r.name} className="flex-1 truncate">
-                {r.name}
-              </span>
-              <span className="shrink-0 text-meta text-muted tabular-nums">
-                {r.inDays === 0 ? 'Today' : `${r.inDays} d`}
-              </span>
-            </NavLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
   )
 }
 

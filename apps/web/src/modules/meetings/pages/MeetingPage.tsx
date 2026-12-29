@@ -17,6 +17,7 @@ import {
   RepeatIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
+import { Block } from '../../../platform/ui/Block'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
@@ -92,6 +93,14 @@ export function MeetingPage({
             <Waiting />
           ) : (
             <>
+              {m.note && (
+                // What the meeting is about, the same on every date; the notes are of this one.
+                <Block kind="meeting" title="Description">
+                  <p className="max-w-reading px-4 py-3 text-ui break-words whitespace-pre-wrap text-ink">
+                    {m.note}
+                  </p>
+                </Block>
+              )}
               <OccurrenceNotes key={m.recurrenceId} meeting={m} writing={writing} />
               <EarlierInSeries meeting={m} />
               {blocks}

@@ -511,6 +511,8 @@ test('each item of a folder’s menu does what it says', async ({ page }) => {
   await page.keyboard.press('Escape')
   await pick('New note')
   await expect(page).toHaveURL(/\/notes\/new\?folder=/)
+  // Once it is there it takes the focus, and a menu open by then closes.
+  await expect(page.getByRole('textbox', { name: 'Title' })).toBeFocused()
   await pick('Delete…')
   await expect(rows.folder).toHaveCount(0)
 })

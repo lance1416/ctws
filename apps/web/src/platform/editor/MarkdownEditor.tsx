@@ -33,6 +33,7 @@ import {
   leaveList,
   openAtCursor,
   pasteLink,
+  readToCursor,
   toggleLineMark,
 } from './commands'
 import { clearOfRow } from './clear'
@@ -361,8 +362,14 @@ export default function MarkdownEditor({
         ...editorKeys,
       ]),
       findInNote,
-      // Before the language's own Enter.
-      Prec.high(keymap.of([{ key: 'Enter', run: leaveList }])),
+      // Before the language's own Enter and Backspace.
+      Prec.high(
+        keymap.of([
+          { key: 'Enter', run: readToCursor },
+          { key: 'Enter', run: leaveList },
+          { key: 'Backspace', run: readToCursor },
+        ]),
+      ),
       // Its own paste of an address is off: `pasteLink` does it, whatever is picked.
       markdown({ base: markdownLanguage, codeLanguages: languages, pasteURLAsLink: false }),
       syntaxHighlighting(codeColours),

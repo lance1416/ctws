@@ -370,7 +370,7 @@ export type CalendarContribution = {
  * The places on the workbench a module fills. The shell owns the arrangement,
  * the launcher, the next seven days and the widgets not built yet.
  */
-export type WorkbenchPlace = 'now' | 'meetings' | 'awaiting' | 'birthdays' | 'reading'
+export type WorkbenchPlace = 'now' | 'meetings' | 'followUps' | 'birthdays' | 'reading'
 
 export type Widget = {
   /** At most one module fills each place. */

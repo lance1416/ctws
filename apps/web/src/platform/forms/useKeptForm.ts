@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { problemText } from '../http/api'
+import { ApiError, OutdatedPageError, problemText } from '../http/api'
 import { NoAnswerError } from '../http/online'
 import { refusalText } from '../http/retry'
 import { draftsTurn, keptDraft } from '../ui/drafts'
@@ -68,13 +68,18 @@ export type FormSaving<V extends object = object> = {
   elsewhere: { fields: { label: string; says: string; at: string; take: () => void }[] } | null
 }
 
-/** Why a form's save failed: what the server said of it, or that trying again may do. */
-function formError(error: unknown): string | null {
+/**
+ * Why a form's save failed: that the server cannot be reached, or what it said of it. A fault it
+ * says nothing of, or one of this page's own, is only that trying again may do.
+ */
+export function formError(error: unknown): string | null {
   if (error === null) return null
   if (isSignedOut(error)) return 'Your session ended. Sign in to continue.'
-  const refusal = refusalText(error)
-  if (refusal !== null) return refusal
-  return (error instanceof NoAnswerError && problemText(error)) || 'Couldn’t save. Try again.'
+  const said =
+    error instanceof ApiError
+      ? error.status !== 500 || error.detail !== undefined
+      : error instanceof NoAnswerError || error instanceof OutdatedPageError
+  return (said && problemText(error)) || 'Couldn’t save. Try again.'
 }
 
 /**

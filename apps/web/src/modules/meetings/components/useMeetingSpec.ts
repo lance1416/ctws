@@ -75,7 +75,7 @@ export function useMeetingSpec(): FormSpec<MeetingForm> {
           v.attendeeIds.flatMap((id) => people?.find((p) => p.id === id)?.name ?? []).join('\n'),
         at: FIELD_ID.attendees,
       },
-      { label: 'Notes', keys: ['note'], says: (v) => v.note, at: FIELD_ID.note },
+      { label: 'Description', keys: ['note'], says: (v) => v.note, at: FIELD_ID.note },
     ],
   }
 }

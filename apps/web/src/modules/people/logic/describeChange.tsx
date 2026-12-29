@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react'
 import { MONTHS } from '../../../platform/time/dates'
 import { EditIcon, KIND_ICON, NewIcon } from '../../../platform/ui/icons'
 import type { ChangeLine } from '../../../shell/contract'
+import { ThingNamed } from '../../../shell/timeline'
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
 /** One field of a logged payload, whatever shape the payload has. */
@@ -29,9 +31,20 @@ export function describePersonChange(event: { type: string; payload: unknown }):
   const now = field(event.payload, 'to')
   const Work = KIND_ICON.organisation
   // A role is its title at its organisation, as far as the log knows them.
-  const org = text(field(event.payload, 'organisationName'))
+  const name = text(field(event.payload, 'organisationName'))
+  const org = name && (
+    <ThingNamed type="organisation" id={text(field(event.payload, 'organisationId'))}>
+      {name}
+    </ThingNamed>
+  )
   const role = (title: string | null) =>
-    title && org ? `${title} at ${org}` : (title ?? (org ? `a role at ${org}` : null))
+    org ? (
+      <>
+        {title ?? 'a role'} at {org}
+      </>
+    ) : (
+      title
+    )
   switch (event.type) {
     case 'created':
       return { mark: <NewIcon size={14} />, text: 'Added' }
@@ -52,18 +65,32 @@ export function describePersonChange(event: { type: string; payload: unknown }):
       return {
         mark: <Work size={14} />,
         kind: 'organisation',
-        text: said ? `Took a role: ${said}` : 'Took a role',
+        text: said ? <>Took a role: {said}</> : 'Took a role',
       }
     }
     case 'role_changed': {
       const [a, b] = [text(field(was, 'title')), text(field(now, 'title'))]
       const which = role(b ?? a)
       const ended = month(field(now, 'to'))
-      let said: string | null
-      if (a !== b) said = `Role changed: ${role(a) ?? 'no title'} → ${role(b) ?? 'no title'}`
+      let said: ReactNode
+      if (a !== b)
+        said = (
+          <>
+            Role changed: {role(a) ?? 'no title'} → {role(b) ?? 'no title'}
+          </>
+        )
       else if (ended && !field(was, 'to') && field(was, 'from') === field(now, 'from'))
-        said = which && `${which}: ended ${ended}`
-      else said = which && `${which}: ${span(was)} → ${span(now)}`
+        said = which && (
+          <>
+            {which}: ended {ended}
+          </>
+        )
+      else
+        said = which && (
+          <>
+            {which}: {span(was)} → {span(now)}
+          </>
+        )
       return { mark: <Work size={14} />, kind: 'organisation', text: said ?? 'A role changed' }
     }
     case 'role_removed': {
@@ -71,7 +98,7 @@ export function describePersonChange(event: { type: string; payload: unknown }):
       return {
         mark: <Work size={14} />,
         kind: 'organisation',
-        text: said ? `Role removed: ${said}` : 'A role removed',
+        text: said ? <>Role removed: {said}</> : 'A role removed',
       }
     }
     default:
