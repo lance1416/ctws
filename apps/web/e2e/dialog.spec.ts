@@ -63,7 +63,7 @@ test('Create writes the title, project, parent, status, plan, deadline and notes
   await titleField(page).fill('带细节的任务')
   await pickOne(dialog(page), 'Put it under', '放在我下面')
   await dialog(page).getByRole('radio', { name: 'In progress', exact: true }).check()
-  await dialog(page).getByRole('button', { name: 'Plan for tomorrow' }).click()
+  await dialog(page).getByRole('button', { name: 'Planned tomorrow' }).click()
   await dialog(page).getByRole('button', { name: 'Due tomorrow' }).click()
   await dialog(page).getByLabel('Notes').fill('记一句')
 
@@ -101,7 +101,7 @@ test('⌘↵ creates and stays open, with the title cleared and focused', async 
   const { pid } = await seed(page)
   await openNewTask(page)
   await dialog(page).getByRole('radio', { name: 'To do', exact: true }).check()
-  await dialog(page).getByRole('button', { name: 'Plan for today' }).click()
+  await dialog(page).getByRole('button', { name: 'Planned today' }).click()
 
   await titleField(page).fill('第一条')
   let posted = nextCreate(page)

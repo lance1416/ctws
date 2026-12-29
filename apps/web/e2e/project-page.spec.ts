@@ -349,7 +349,9 @@ test('a node linked to an organisation carries its mark after the name', async (
 
   // The building after the name, saying which, and on no other row.
   const row = page.locator('[data-task-tree] li').filter({ hasText: 'Stripe' })
-  await expect(row.locator('[data-row-organisation]')).toHaveAttribute('title', 'Stripe')
+  await expect(
+    row.locator('[data-row-organisation]').getByRole('link', { name: 'Stripe' }),
+  ).toHaveAttribute('title', /Stripe/)
   await expect(page.locator('[data-row-organisation]')).toHaveCount(1)
 })
 

@@ -1,7 +1,8 @@
 import type { ProjectStanding } from '@ctws/contracts'
 import { Link } from 'react-router-dom'
+import { LINK } from '../../../platform/ui/buttonStyles'
 import { StageLabel } from '../../../platform/ui/StageLabel'
-import { OpensBeside } from '../../../shell/inspector'
+import { ThingName } from '../../../shell/inspector'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 
 /** A project, by its square and name, linking to its page. */
@@ -25,16 +26,17 @@ export function ProjectById({ id, name }: { id: string | null; name: string }) {
   const project = useEveryProject().data?.find((p) => p.id === id)
   if (!project) return <span>{name}</span>
   return (
-    <OpensBeside
-      thing={{ type: 'project', id: project.id }}
-      to={`/projects/${project.id}`}
-      className="inline-flex min-w-0 items-center gap-1.5 text-ink hover:underline max-lg:tap"
-    >
+    <span className="inline-flex min-w-0 items-center gap-1.5">
       <ProjectSquare project={project} />
-      <span title={name} className="truncate">
+      <ThingName
+        type="project"
+        id={project.id}
+        title={name}
+        className={`truncate ${LINK} max-lg:tap`}
+      >
         {name}
-      </span>
-    </OpensBeside>
+      </ThingName>
+    </span>
   )
 }
 

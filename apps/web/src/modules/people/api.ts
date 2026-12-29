@@ -1,5 +1,6 @@
 import {
   api,
+  idFrom,
   type BirthdayPreviewResponse,
   type CircleId,
   type CreatePersonBody,
@@ -12,10 +13,12 @@ import {
   type TouchEvery,
   type getInTouchResponse,
   type UpdatePersonBody,
+  personId,
   type PersonId,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import type { z } from 'zod'
+import type { MakeOnce } from '../../platform/forms/saves'
 import { call, everyPage } from '../../platform/http/api'
 import { listPages } from '../../shell/lists'
 
@@ -143,6 +146,16 @@ export const readPerson = (id: PersonId): Promise<PersonResponse> =>
 
 export function createPerson(body: CreatePersonBody): Promise<PersonResponse> {
   return call(api.people.create, { body })
+}
+
+/** One with no more than their name. */
+export async function quickPerson(name: string, make: MakeOnce) {
+  const made = await make(
+    'person',
+    (id) => createPerson({ id: idFrom(personId, id), name }),
+    (there) => patchPerson(there.id, { name }),
+  )
+  return { id: made.id, title: made.name }
 }
 
 export function patchPerson(id: PersonId, body: UpdatePersonBody): Promise<PersonResponse> {

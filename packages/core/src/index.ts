@@ -1,6 +1,7 @@
 export * from './birthday/calendar'
 export * from './birthday/names'
 export * from './clock'
+export * from './communication/names'
 export * from './day'
 export * from './rank'
 export * from './mentions'

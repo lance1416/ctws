@@ -9,7 +9,7 @@ import type { WorkspaceModule } from '../../shell/contract'
 import { openCapture, openCaptureIn } from '../../shell/capture'
 import { useRecommendedBy } from './hooks/personThings'
 import { useProjectReading } from './hooks/projectThings'
-import { readingCalendarQuery, readingKeys, readingQuery } from './api'
+import { quickReading, readingCalendarQuery, readingKeys, readingQuery } from './api'
 import { UnfiledLine } from './components/ReadingKind'
 import { ReadingNow } from './widgets/ReadingNow'
 import { useReadingCapture, useReadingEntries } from './hooks/contributions'
@@ -64,6 +64,7 @@ export const readingModule: WorkspaceModule = {
           ? `/${READING_ID}?${new URLSearchParams({ recommendedBy: about.id, by: about.title })}`
           : `/${READING_ID}`,
       startWith: (name) => openCapture('reading', name),
+      quick: quickReading,
     },
   ],
   chords: [

@@ -77,3 +77,49 @@ export async function undersized(page: Page): Promise<string[]> {
     { targets: TARGETS, inline: INLINE },
   )
 }
+
+/**
+ * Every control that shows where a press on it goes to another one: a point well inside its box is
+ * taken by a control whose own box is elsewhere, so by the unseen area put round that one.
+ */
+export async function covered(page: Page): Promise<string[]> {
+  return page.evaluate(
+    ({ targets, inline }) => {
+      const out = new Set<string>()
+      const say = (el: Element) =>
+        `${el.tagName.toLowerCase()} "${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40)}"`
+      const within = (r: DOMRect, x: number, y: number) =>
+        x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+      const scrolled: [Element, number, number][] = []
+      for (const el of document.querySelectorAll<HTMLElement>(targets)) {
+        if (inline.some((s) => el.matches(s)) || el.closest('[aria-hidden="true"], .sr-only'))
+          continue
+        if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue
+        for (let up = el.parentElement; up; up = up.parentElement)
+          if (up.scrollHeight > up.clientHeight || up.scrollWidth > up.clientWidth)
+            scrolled.push([up, up.scrollLeft, up.scrollTop])
+        el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
+        const r = el.getBoundingClientRect()
+        if (r.width < 8 || r.height < 8) continue
+        // In from the edges, where two boxes that touch meet.
+        const xs = [r.left + 3, r.left + r.width / 2, r.right - 3]
+        const ys = [r.top + 3, r.top + r.height / 2, r.bottom - 3]
+        for (const x of xs)
+          for (const y of ys) {
+            const stack = document.elementsFromPoint(x, y)
+            const taker = stack[0]?.closest(targets)
+            if (!taker || el.contains(taker) || taker.contains(el)) continue
+            if (within(taker.getBoundingClientRect(), x, y)) continue
+            // What shows there, the unseen areas left out: this one, not a sheet drawn over it.
+            const shows = stack.find((s) => within(s.getBoundingClientRect(), x, y))
+            if (!shows || !el.contains(shows)) continue
+            out.add(`${say(el)} under ${say(taker)}`)
+          }
+      }
+      for (const [el, left, top] of scrolled.reverse())
+        el.scrollTo({ left, top, behavior: 'instant' })
+      return [...out]
+    },
+    { targets: TARGETS, inline: INLINE },
+  )
+}

@@ -185,7 +185,8 @@ test('an overdue task’s other day, in Today’s block and in its whole list', 
 test('in a low window it opens beside its button: a double press plans nothing', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1440, height: 600 })
+  // So low that with the row in the middle the month fits neither above it nor below.
+  await page.setViewportSize({ width: 1440, height: 440 })
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Atlas')
   await makeTask(page, pid, 'Late 1', { dueAt: dueAgo(20) })
@@ -194,6 +195,7 @@ test('in a low window it opens beside its button: a double press plans nothing',
   await page.request.patch('/api/v1/auth/me', { headers: WEB, data: { wrapUpAt: null } })
   await page.goto('/today')
   const other = page.getByRole('button', { name: 'Plan “Late 1” for another day' })
+  await other.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const at = (await other.boundingBox())!
   await press(page, other)
   await whole(page)

@@ -1,3 +1,4 @@
+import { LINK } from '../../../../platform/ui/buttonStyles'
 import { useQuery } from '@tanstack/react-query'
 import { isUnread } from '../../../../platform/http/gone'
 import { Block, BlockFailed } from '../../../../platform/ui/Block'
@@ -6,6 +7,7 @@ import { ProjectSquare, useProjects } from '../../../../shell/projects'
 import { useSaysEmpty } from '../../../../shell/rows'
 import { movementQuery } from '../../api'
 import { hasMovement, isQuiet } from '../../logic/movement'
+import { ThingName } from '../../../../shell/inspector'
 
 /**
  * This week, per project: what each project finished this week, as a bar against the busiest and a
@@ -45,7 +47,14 @@ export function WeekBlock({ today }: { today: string }) {
             <span className="justify-self-center">
               <ProjectSquare project={project} />
             </span>
-            <span className="truncate text-ui text-ink">{project.name}</span>
+            <ThingName
+              type="project"
+              id={project.id}
+              title={project.name}
+              className={`truncate text-ui ${LINK}`}
+            >
+              {project.name}
+            </ThingName>
             {isQuiet(m) ? (
               <span
                 data-stagnant={m.projectId}

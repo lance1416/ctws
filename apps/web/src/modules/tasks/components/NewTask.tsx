@@ -1,4 +1,4 @@
-import type { ObjectType, ProjectId } from '@ctws/contracts'
+import { idFrom, projectId as projectIdOf, type ObjectType, type ProjectId } from '@ctws/contracts'
 import { inboxOf, useProjects } from '../../../shell/projects'
 import { CreateTaskDialog } from './CreateTaskDialog'
 
@@ -11,20 +11,27 @@ export function NewTask({
   about,
   onClose,
   day,
+  name,
+  onMade,
 }: {
   projectId: ProjectId | null
   about: { type: ObjectType; id: string } | null
   onClose: () => void
   day: string | null
+  name: string | null
+  onMade: (id: string) => void
 }) {
   const projects = useProjects()
-  const into = projectId ?? (projects.data ? inboxOf(projects.data)?.id : undefined)
+  const of = about?.type === 'project' ? idFrom(projectIdOf, about.id) : null
+  const into = of ?? projectId ?? (projects.data ? inboxOf(projects.data)?.id : undefined)
   if (!into) return null
   return (
     <CreateTaskDialog
       projectId={into}
       relatedTo={about && about.type !== 'project' ? { type: about.type, id: about.id } : null}
       scheduledOn={day}
+      name={name}
+      onMade={onMade}
       onClose={onClose}
     />
   )

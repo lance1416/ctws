@@ -38,7 +38,7 @@ import {
   Clock,
   CloudCheck,
   CloudOff,
-  CloudSun,
+  Copy,
   CornerDownRight,
   CornerUpLeft,
   Database,
@@ -78,9 +78,8 @@ import {
   MessagesSquare,
   Moon,
   MoonStar,
-  Music,
   PanelLeftOpen,
-  PanelRight,
+  Maximize2,
   Paperclip,
   Pencil,
   Phone,
@@ -90,11 +89,9 @@ import {
   Repeat,
   RotateCcwClock,
   RotateCw,
-  ScanBarcode,
   Search,
   Send,
   Server,
-  Share,
   SlidersHorizontal,
   Split,
   SquareCheckBig,
@@ -104,6 +101,7 @@ import {
   Tag,
   Trash,
   Undo2,
+  Unlink,
   Upload,
   UserRound,
   UsersRound,
@@ -177,7 +175,10 @@ export const RESOURCE_ICON = {
 export const CloseIcon = X
 /** Editing what is being read, in place. */
 export const EditIcon = Pencil
-export const OpenFullIcon = PanelRight
+export const OpenFullIcon = Maximize2
+/** Along a list, from a panel over it. */
+export const PreviousIcon = ChevronUp
+export const NextIcon = ChevronDown
 export const ExpandIcon = ChevronDown
 export const FullScreenIcon = Expand
 export const CollapseIcon = ChevronRight
@@ -200,6 +201,12 @@ export const UnpinIcon = PinOff
 /** A folder of notes; a closed one is a project's. */
 export const NoteFolderIcon = FolderOpen
 /** Following an outside address, in a new tab. */
+/** A thing's own page, out of a row. */
+export const OpenPageIcon = ArrowUpRight
+/** Its address, to the clipboard. */
+export const CopyLinkIcon = Copy
+/** A connection taken away; both things stay. */
+export const DisconnectIcon = Unlink
 export const OpenLinkIcon = ExternalLink
 /** Find's places: the one before, the next. */
 export const FindPreviousIcon = ChevronUp
@@ -259,8 +266,6 @@ export const MoveUpIcon = ArrowUp
 export const MoveDownIcon = ArrowDown
 export const ReturnedIcon = CornerUpLeft
 export const MarkDoneIcon = CircleCheck
-export const WeatherIcon = CloudSun
-export const MusicIcon = Music
 
 /** A meeting or task that repeats: its rule's tag, and its earlier occurrences. */
 export const RepeatIcon = Repeat
@@ -319,8 +324,6 @@ export const CarriedIcon = CornerDownRight
 /** A task to do, not yet started. */
 export const ToDoIcon = Circle
 /** Reading's imports to come: a barcode to scan, and a link shared in from another app. */
-export const ScanIcon = ScanBarcode
-export const ShareInIcon = Share
 
 /** In progress: a ring with its right half filled, at an icon's size (not in Lucide). */
 export function InProgressIcon({

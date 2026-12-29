@@ -37,12 +37,14 @@ export function eventLog(q: Tx, ctx: Actor) {
      * One change made a little at a time, as writing saved as it goes: within `minutes` of the
      * thing's last event, if that was the same type, that one is carried on to `to` instead of
      * another being added. One carried back to what it started from changed nothing, and goes.
+     * `which` tells apart events of one type: the field they are of.
      */
     async carryOn(
       subject: Subject,
       type: string,
       change: { from: unknown; to: unknown },
       minutes: number,
+      which: { field?: string } = {},
     ): Promise<void> {
       const [last] = await q
         .select({
@@ -62,11 +64,12 @@ export function eventLog(q: Tx, ctx: Actor) {
         .orderBy(desc(events.occurredAt), desc(events.id))
         .limit(1)
       const since = last ? ctx.now.getTime() - last.occurredAt.getTime() : Infinity
-      if (!last || last.type !== type || since > minutes * 60_000) {
-        await q.insert(events).values(row({ subject, type, payload: change }))
+      const { from, field } = (last?.payload ?? {}) as { from?: unknown; field?: unknown }
+      const isSame = last?.type === type && field === which.field
+      if (!last || !isSame || since > minutes * 60_000) {
+        await q.insert(events).values(row({ subject, type, payload: { ...which, ...change } }))
         return
       }
-      const { from } = last.payload as { from?: unknown }
       if (isDeepStrictEqual(from, change.to)) {
         await q.delete(events).where(eq(events.id, last.id))
         return

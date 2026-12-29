@@ -80,6 +80,9 @@ const faults = (page: Page) =>
     }
     // A chip is one line high: its words on two are past it.
     for (const t of texts(main)) {
+      // Cut after its second line, and whole on hover.
+      const clamped = getComputedStyle(t.parentElement!).webkitLineClamp !== 'none'
+      if (clamped && t.parentElement!.closest('[title]')) continue
       const range = document.createRange()
       range.selectNodeContents(t)
       const at = t.parentElement!.getBoundingClientRect()
@@ -219,6 +222,12 @@ test('what a narrow and a wide page look like', async ({ page }) => {
     expect((await box(chip)).right).toBeLessThanOrEqual((await box(thread)).right - 12)
   }
 
+  // An organisation's actions are at the right of its name.
+  await open(page, at.organisation, 1440)
+  const log = main.getByRole('button', { name: /^Log a message N/ })
+  expect((await box(log)).x).toBeGreaterThanOrEqual(
+    (await box(main.getByRole('heading', { level: 1 }))).right,
+  )
   // A project's blocks go by the same widths.
   await open(page, at.project, 1440)
   const awaiting = main.getByRole('region', { name: 'Awaiting reply' })
@@ -236,7 +245,11 @@ test('a name that is cut has the actions under it and is whole in its title', as
     organisation: LONG.organisation,
     project: LONG.project,
   }
-  for (const which of ['person', 'organisation', 'project'] as const) {
+  // An organisation's name is never cut: it takes the lines it needs.
+  await open(page, at.organisation, 1600)
+  await expect(name).toHaveText(whole.organisation)
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  for (const which of ['person', 'project'] as const) {
     await open(page, at[which], 1600)
     await expect(name).toHaveAttribute('title', whole[which])
     const action = main.getByRole('button', { name: 'More', exact: true })
@@ -264,7 +277,7 @@ test('a name that is cut has the actions under it and is whole in its title', as
   await expect(main.getByRole('link').getByTitle(LONG.subject)).toBeVisible()
   await expect(main.getByTitle(LONG.organisation)).toBeVisible()
   await page.goto(at.organisation)
-  await expect(main.getByTitle(whole.person)).toBeVisible()
+  await expect(main.getByTitle(whole.person).first()).toBeVisible()
 
   // And in Log a message's To, with room left beside it to type: one line.
   await open(page, at.organisation, 1280)

@@ -1,4 +1,5 @@
 import type { CommunicationResponse, NamedParty } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { type ReactNode } from 'react'
 import { NoteBody } from '../../../platform/notes/NoteBody'
@@ -14,6 +15,7 @@ import {
   FoldedIcon,
   MoreIcon,
   MoveOutIcon,
+  PLACE_ICON,
   RemoveIcon,
   ReplyIcon,
 } from '../../../platform/ui/icons'
@@ -327,15 +329,19 @@ export function MoreMessages({
 export function MessageSheet({
   m,
   actions,
+  onDay,
   onClose,
 }: {
   m: CommunicationResponse
   actions: MessageActions
+  /** Its thread waits for a day: opens the days to move it to. */
+  onDay: (() => void) | undefined
   onClose: () => void
 }) {
   const rows = [
     { label: 'Reply', Icon: ReplyIcon, run: actions.reply },
     { label: 'Edit', Icon: EditIcon, run: actions.edit },
+    ...(onDay ? [{ label: 'Change the day…', Icon: PLACE_ICON.calendar, run: onDay }] : []),
     { label: 'Add to another thread…', Icon: AddToThreadIcon, run: actions.addTo },
     ...(actions.moveOut
       ? [{ label: 'Move out of this thread', Icon: MoveOutIcon, run: actions.moveOut }]
@@ -343,7 +349,7 @@ export function MessageSheet({
     { label: 'Delete', Icon: RemoveIcon, run: actions.remove },
   ]
   return (
-    <BottomSheet title="Message" about={m.subject ?? 'No subject'} onClose={onClose}>
+    <BottomSheet title="Message" about={messageName(m)} onClose={onClose}>
       <ul className="px-2 pb-4">
         {rows.map(({ label, Icon, run }) => (
           <li key={label}>

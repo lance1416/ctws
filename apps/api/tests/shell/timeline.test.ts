@@ -230,6 +230,35 @@ describe('the kinds of entry', () => {
     expect(onProject.json().entries[0].meeting.meetingId).toBe(meeting.meetingId)
   })
 
+  it('has a message once where it is with a thing and mentions it too', async () => {
+    const ctx = await appWithUser()
+    cleanups.push(ctx.stop)
+    const { id: monzo } = await createOrganisation(ctx, { name: 'Monzo' })
+    const { id: wise } = await createOrganisation(ctx, { name: 'Wise' })
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/communication',
+      headers: ctx.authed,
+      payload: {
+        direction: 'received',
+        channel: 'email',
+        subject: 'Your application',
+        body: `[@Monzo](ctws://organisation/${monzo}) is not [@Wise](ctws://organisation/${wise}).`,
+        parties: [{ type: 'organisation', id: monzo, role: 'from' }],
+      },
+    })
+    expect(res.statusCode, res.body).toBe(201)
+    const kinds = async (id: string, extra = '') =>
+      (await timeline(ctx, 'organisation', id, extra)).body.entries
+        .map((e) => e.kind)
+        .filter((kind) => kind !== 'change')
+    expect(await kinds(monzo)).toEqual(['message'])
+    // It is with Monzo alone: on Wise the mention is all there is.
+    expect(await kinds(wise)).toEqual(['mention'])
+    // Asked for the mentions only, it is one.
+    expect(await kinds(monzo, '&kinds=mention')).toEqual(['mention'])
+  })
+
   it("gives an organisation the meetings its people attended while there, and related nodes' stage changes", async () => {
     const ctx = await appWithUser()
     cleanups.push(ctx.stop)

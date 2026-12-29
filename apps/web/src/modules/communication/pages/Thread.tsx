@@ -18,7 +18,14 @@ import { weekdayDay } from '../../../platform/time/dates'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
-import { BUTTON, GATED, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
+import { BottomSheet } from '../../../platform/ui/BottomSheet'
+import {
+  BUTTON,
+  GATED,
+  ICON_BUTTON,
+  KEY_ON_INK,
+  UNDERLINE,
+} from '../../../platform/ui/buttonStyles'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import {
   AddToThreadIcon,
@@ -33,7 +40,7 @@ import {
 import { usePhone } from '../../../platform/ui/phone'
 import { useActions } from '../../../shell/actions'
 import { useAccountToday } from '../../../shell/auth'
-import { DayPickButton } from '../../../shell/dates'
+import { DayGrid, DayPickButton, monthOf } from '../../../shell/dates'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
 import { useLinksLost } from '../../../shell/links'
 import { PhoneHead, useSubjectOf } from '../../../shell/layout'
@@ -56,6 +63,7 @@ import { CHANNEL_NAME } from '../logic/filters'
 import { nextMonday, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
 import { foldMessages, rowState, titleOf } from '../logic/threads'
+import { ThingName } from '../../../shell/inspector'
 
 /**
  * `/communication/threads/:id`: a thread read whole, oldest first. Its title shows at once, from
@@ -70,7 +78,7 @@ export function Thread() {
     enabled: parsed.success,
   })
   const t = thread.data
-  const title = t ? titleOf(t.thread, partyName(t.thread.otherParty.party)) : opened
+  const title = t ? titleOf(t.thread, t.thread.otherParty.party) : opened
   const latest = t?.messages.at(-1)
   useSubjectOf(latest && title ? { type: 'communication', id: latest.id, title } : null)
   if (!parsed.success || isGone(thread.error)) return <DeletedNotice type="communication" id={id} />
@@ -141,6 +149,9 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const [adding, setAdding] = useState<CommunicationResponse | null>(null)
   const [removing, setRemoving] = useState<CommunicationResponse | null>(null)
   const [sheet, setSheet] = useState<CommunicationResponse | null>(null)
+  const [moving, setMoving] = useState(false)
+  const turn = useTurnDay(data)
+  const save = useSaveGate()
   const links = useLinksLost('communication')
   const latest = messages.at(-1)!
   const actions: MessageActions = {
@@ -233,7 +244,6 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           {phone ? (
             <PhoneHead
               title={title}
-              back={{ to: '/communication', label: 'Communication' }}
               actions={
                 <button
                   type="button"
@@ -255,7 +265,20 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
                 and {thread.otherParty.more + thread.otherParty.moreCc} more
               </span>
             )}
-            {state && <StateChip state={state} />}
+            {state &&
+              (phone && turn ? (
+                <button
+                  type="button"
+                  aria-label={`${state.words}, change the day`}
+                  onClick={save.gate(() => setMoving(true))}
+                  {...save.props}
+                  className={`tap rounded-control ${GATED}`}
+                >
+                  <StateChip state={state} />
+                </button>
+              ) : (
+                <StateChip state={state} />
+              ))}
             {!phone && (
               <span className="inline-flex h-6 items-center gap-1 rounded-control bg-hover px-2 text-meta font-medium text-ink">
                 <Channel size={12} aria-hidden="true" />
@@ -268,6 +291,11 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
               </span>
             )}
           </div>
+          {phone && turn?.move.isError && (
+            <p role="alert" className="text-ui text-stop-t">
+              {problemText(turn.move.error)}
+            </p>
+          )}
           <ol aria-label="Messages" className="flex flex-col gap-2">
             {folds.map((f) => {
               if ('open' in f)
@@ -297,7 +325,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         {!phone && <ThreadSide data={data} />}
       </div>
       <span className="flex-1" />
-      <ReplyBar data={data} onReply={() => actions.reply(latest)} />
+      <ReplyBar turn={turn} onReply={() => actions.reply(latest)} />
       {writing && (
         <LogMessage
           what={writing}
@@ -305,7 +333,27 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           onDone={() => setWriting(null)}
         />
       )}
-      {sheet && <MessageSheet m={sheet} actions={actions} onClose={() => setSheet(null)} />}
+      {sheet && (
+        <MessageSheet
+          m={sheet}
+          actions={actions}
+          onDay={turn && sheet.id === latest.id ? save.gate(() => setMoving(true)) : undefined}
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {moving && turn && (
+        <TurnDaySheet
+          title={STEP_NAME[turn.step]}
+          about={title}
+          value={turn.on}
+          today={today}
+          onPick={(day) => {
+            setMoving(false)
+            turn.move.mutate(day)
+          }}
+          onClose={() => setMoving(false)}
+        />
+      )}
       {adding && (
         <AddToThread
           message={adding}
@@ -496,7 +544,13 @@ function ThreadSide({ data }: { data: ThreadResponse }) {
                   <span
                     className={`min-w-0 flex-1 truncate text-ui text-ink ${p.type === 'address' ? 'font-mono' : ''}`}
                   >
-                    {partyName(p)}
+                    {p.type === 'address' ? (
+                      partyName(p)
+                    ) : (
+                      <ThingName type={p.type} id={p.id}>
+                        {partyName(p)}
+                      </ThingName>
+                    )}
                   </span>
                   {p.role && <RoleTag role={p.role} />}
                 </dd>
@@ -517,10 +571,10 @@ function ThreadSide({ data }: { data: ThreadResponse }) {
             {project ? (
               <Link
                 to={`/projects/${project.id}`}
-                className="inline-flex min-w-0 items-center gap-2 hover:underline"
+                className="inline-flex min-w-0 items-center gap-2"
               >
                 <ProjectSquare project={project} />
-                <span className="truncate">{project.name}</span>
+                <span className={`truncate ${UNDERLINE}`}>{project.name}</span>
               </Link>
             ) : (
               <span className="text-muted">None</span>
@@ -554,24 +608,61 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   )
 }
 
-/**
- * The bar at the foot: how long it has waited on them or on me, Later and Follow up Mon, and Reply. On a phone,
- * Reply alone, the width of the screen, over the safe area.
- */
-function ReplyBar({ data, onReply }: { data: ThreadResponse; onReply: () => void }) {
-  const today = useAccountToday()
-  const day = useDay()
-  const phone = usePhone()
-  const save = useSaveGate()
+/** Whose turn it is, since which message, and what moves its day; null while it waits on nobody. */
+function useTurnDay(data: ThreadResponse) {
   const waits = data.thread.awaiting
-  const step = waits && stepOf(waits.turn, data.thread.channel)
   const waiting = waits ? data.messages.find((m) => m.id === waits.messageId) : undefined
   const move = useMutation({
     mutationFn: (followUpOn: string) => patchMessage(waiting!.id, { followUpOn }),
     scope: { id: `follow-up:${waiting?.id}` },
     meta: { changes: ['communication'], awaits: [communicationKeys.all], ownsError: true },
   })
-  const Turned = step === 'follow-up' ? AwaitingIcon : ReplyIcon
+  if (!waits || !waiting) return null
+  return {
+    step: stepOf(waits.turn, data.thread.channel),
+    on: waits.followUpOn,
+    since: waiting.occurredAt,
+    days: waits.waitingDays,
+    move,
+  }
+}
+
+/** The days to answer or follow up on, from the foot of a phone. */
+function TurnDaySheet({
+  title,
+  about,
+  value,
+  today,
+  onPick,
+  onClose,
+}: {
+  title: string
+  about: string
+  value: string | null
+  today: string
+  onPick: (day: string) => void
+  onClose: () => void
+}) {
+  const [month, setMonth] = useState(monthOf(value ?? today))
+  return (
+    <BottomSheet title={title} about={about} onClose={onClose}>
+      <div className="px-3 pb-4">
+        <DayGrid month={month} setMonth={setMonth} value={value} today={today} onPick={onPick} />
+      </div>
+    </BottomSheet>
+  )
+}
+
+/**
+ * The bar at the foot: how long it has waited on them or on me, Later and Follow up Mon, and
+ * Reply. On a phone, Reply alone, the width of the screen, over the safe area.
+ */
+function ReplyBar({ turn, onReply }: { turn: ReturnType<typeof useTurnDay>; onReply: () => void }) {
+  const today = useAccountToday()
+  const day = useDay()
+  const phone = usePhone()
+  const save = useSaveGate()
+  const Turned = turn?.step === 'follow-up' ? AwaitingIcon : ReplyIcon
   if (phone)
     return (
       <div
@@ -593,36 +684,36 @@ function ReplyBar({ data, onReply }: { data: ThreadResponse; onReply: () => void
       data-reply-bar
       className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex min-h-14 items-center gap-2 border-t border-line bg-chrome px-5 py-2.5"
     >
-      {waits && waiting ? (
+      {turn ? (
         <span className="flex flex-1 items-center gap-2 text-ui text-muted">
           <Turned size={14} aria-hidden="true" />
-          {step === 'follow-up' ? 'Waiting' : 'Your turn'} since {day(waiting.occurredAt)},{' '}
-          {waits.waitingDays === 1 ? '1 day' : `${waits.waitingDays} days`}
-          {move.isError && (
+          {turn.step === 'follow-up' ? 'Waiting' : 'Your turn'} since {day(turn.since)},{' '}
+          {turn.days === 1 ? '1 day' : `${turn.days} days`}
+          {turn.move.isError && (
             <span role="alert" className="text-stop-t">
-              {problemText(move.error)}
+              {problemText(turn.move.error)}
             </span>
           )}
         </span>
       ) : (
         <span className="flex-1" />
       )}
-      {waits && waiting && (
+      {turn && (
         <>
           <DayPickButton
-            label={`${STEP_VERB[step!]} later`}
+            label={`${STEP_VERB[turn.step]} later`}
             text="Later"
             today={today}
-            onPick={(d) => move.mutate(d)}
+            onPick={(d) => turn.move.mutate(d)}
           />
           <button
             type="button"
-            disabled={move.isPending}
-            onClick={save.gate(() => move.mutate(nextMonday(today)))}
+            disabled={turn.move.isPending}
+            onClick={save.gate(() => turn.move.mutate(nextMonday(today)))}
             {...save.props}
             className={`${BUTTON.small} ${GATED}`}
           >
-            {STEP_VERB[step!]} Mon
+            {STEP_VERB[turn.step]} Mon
           </button>
         </>
       )}

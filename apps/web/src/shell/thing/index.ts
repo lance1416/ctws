@@ -1,0 +1,8 @@
+/** The parts every thing's page is built from: its head, its "…", its values. */
+export { ThingHead } from './ThingHead'
+export { ThingMenu } from './ThingMenu'
+export { Values } from './Values'
+export { NotesInPlace } from './NotesInPlace'
+export { type HeldNotes, useHeldNotes } from './useHeldNotes'
+export { useThingValue, textOrNone, inWords, saidOf } from './useThingValue'
+export { CityBox, type InCity } from './CityBox'

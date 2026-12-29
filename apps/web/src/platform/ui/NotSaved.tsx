@@ -27,38 +27,40 @@ export function NotSaved({
   onClose: () => void
 }) {
   const said = `${offline ? 'Not saved, you’re offline' : 'Not saved'}: ${words}`
+  // What was written is said whole: where it does not fit, the presses go under it, their words
+  // on the same edge.
   return (
-    <div className="flex min-w-0 items-center gap-1 text-ui font-normal">
-      <div id={id} role="alert" className="min-w-0 text-stop-t">
-        <p className="flex min-w-0 items-center gap-1">
-          <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
-          <span className="truncate" title={said}>
-            {said}
-          </span>
+    <div className="flex min-w-0 flex-wrap items-center pl-4 text-ui font-normal">
+      <div id={id} role="alert" className="mr-3 min-w-0 text-stop-t">
+        <p className="relative min-w-0 wrap-anywhere">
+          <AlertIcon size={12} aria-hidden="true" className="absolute top-1 -left-4" />
+          {said}
         </p>
         {why && <p className="wrap-anywhere">{why}</p>}
       </div>
-      {onRetry && (
+      <span className="-ml-2 flex shrink-0 items-center gap-1">
+        {onRetry && (
+          <button
+            type="button"
+            aria-label={`Retry saving ${label}`}
+            {...(offline ? { 'aria-disabled': true, title: OFFLINE_WHY } : {})}
+            onClick={() => {
+              if (!offline) onRetry()
+            }}
+            className={`${BUTTON.inline} ${GATED} shrink-0`}
+          >
+            Retry
+          </button>
+        )}
         <button
           type="button"
-          aria-label={`Retry saving ${label}`}
-          {...(offline ? { 'aria-disabled': true, title: OFFLINE_WHY } : {})}
-          onClick={() => {
-            if (!offline) onRetry()
-          }}
-          className={`${BUTTON.inline} ${GATED} shrink-0`}
+          aria-label={`Discard the unsaved ${label}`}
+          onClick={onClose}
+          className={ICON_BUTTON}
         >
-          Retry
+          <CloseIcon size={14} aria-hidden="true" />
         </button>
-      )}
-      <button
-        type="button"
-        aria-label={`Discard the unsaved ${label}`}
-        onClick={onClose}
-        className={ICON_BUTTON}
-      >
-        <CloseIcon size={14} aria-hidden="true" />
-      </button>
+      </span>
     </div>
   )
 }

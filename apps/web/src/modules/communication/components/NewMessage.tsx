@@ -23,12 +23,14 @@ export function NewMessage({
   onClose,
   opens,
   name,
+  onMade,
 }: {
   projectId: ProjectId | null
   about: { type: ObjectType; id: string; title: string } | null
   onClose: () => void
   opens: boolean
   name: string | null
+  onMade: (id: string) => void
 }) {
   const navigate = useNavigate()
   const people = usePeople()
@@ -60,6 +62,7 @@ export function NewMessage({
     <LogMessage
       what={{ kind: 'new', parties, projectId: filed, subject: name ?? '' }}
       onClose={onClose}
+      onMade={onMade}
       onDone={(saved) => {
         onClose()
         if (opens) navigate(`/${COMMUNICATION_ID}/threads/${saved.threadId}`)

@@ -35,6 +35,7 @@ import { carriedFrom, dueMark } from '../../logic/todayMarks'
 import { todaySegments } from '../../logic/today'
 import { keyOf, NothingIn, Telling, useEmpties } from './emptyBlocks'
 import { WrapUpLine } from '../wrapUp/WrapUpEntry'
+import { TopLine } from './TopLine'
 
 /** How far a row slides left to show its buttons: two of 84, or a late one's three of 72. */
 const openPx = (late: boolean) => (late ? 216 : 168)
@@ -108,6 +109,7 @@ export function PhoneToday() {
           )}
         </p>
       </PhoneHead>
+      <TopLine late={overdue.length} now={now} zone={timeZone} />
       <WrapUpLine now={clockTime(now, timeZone)} />
 
       {isUnread(today) ? (

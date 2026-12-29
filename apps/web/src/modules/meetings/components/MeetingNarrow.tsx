@@ -18,6 +18,7 @@ import {
   NarrowRow,
   PropRow,
   PropRows,
+  ThingName,
 } from '../../../shell/inspector'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { Timeline } from '../../../shell/timeline'
@@ -83,7 +84,9 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
             {project && (
               <span className="flex items-center gap-1.5 text-muted">
                 <ProjectSquare project={project} />
-                {project.name}
+                <ThingName type="project" id={project.id}>
+                  {project.name}
+                </ThingName>
               </span>
             )}
             <ReminderChip thing={{ type: 'meeting', id, title: m.title }} />

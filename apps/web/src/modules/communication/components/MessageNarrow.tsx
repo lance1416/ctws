@@ -1,4 +1,5 @@
 import { communicationId, idFrom } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isGone } from '../../../platform/http/gone'
@@ -50,7 +51,7 @@ export function MessageNarrow({ id }: { id: string }) {
     <>
       <NarrowHead
         mark={<Way size={20} aria-hidden="true" className={KIND_TEXT.communication} />}
-        title={m.subject ?? 'No subject'}
+        title={messageName(m)}
         tags={
           <>
             <span className="text-muted">
@@ -69,7 +70,7 @@ export function MessageNarrow({ id }: { id: string }) {
                   : stepLine(step!, waiting.followUpOn, today)}
               </span>
             )}
-            <ReminderChip thing={{ type: 'communication', id, title: m.subject ?? 'No subject' }} />
+            <ReminderChip thing={{ type: 'communication', id, title: messageName(m) }} />
           </>
         }
       />

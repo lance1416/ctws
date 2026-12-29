@@ -11,6 +11,7 @@ import {
   getInTouchQuery,
   peopleKeys,
   peopleQuery,
+  quickPerson,
 } from './api'
 import { UpcomingBirthdays } from './widgets/UpcomingBirthdays'
 import { NextBirthdayLine, PeopleCount } from './components/PeopleKind'
@@ -26,6 +27,7 @@ import { PeopleSidebar } from './components/PeopleSidebar'
 import { Person, PersonEdit, PersonNew } from './pages/Person'
 import { personProjectsList } from './components/PersonProjects'
 import { prefetchPerson } from './pages/PersonPage'
+import { useAnyPerson } from './hooks/useAnyPerson'
 const People = lazyPage(() => import('./pages/People').then((m) => m.People))
 
 // For other modules: a meeting picks its attendees from this list.
@@ -74,7 +76,14 @@ export const peopleModule: WorkspaceModule = {
   },
   widgets: [{ place: 'birthdays', Component: UpcomingBirthdays }],
   weekCounts: [{ key: 'peopleAdded', label: 'People added', icon: KIND_ICON.person, order: 60 }],
-  creates: [{ kind: 'person', key: 'p', label: 'Person', Dialog: NewPerson }],
+  creates: [{ kind: 'person', key: 'p', label: 'Person', Dialog: NewPerson, quick: quickPerson }],
+  firstStep: {
+    kind: 'person',
+    title: 'New person',
+    words: 'Someone you want to keep in touch with',
+    order: 20,
+    useAny: useAnyPerson,
+  },
   chords: [
     {
       id: 'people',

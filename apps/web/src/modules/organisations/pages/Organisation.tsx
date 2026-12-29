@@ -4,12 +4,10 @@ import type { ReactElement } from 'react'
 import { idFrom, organisationId, type OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { DangerZone } from '../../../platform/ui/DangerZone'
 import { DeletedNotice } from '../../../shell/detail'
-import { useSubjectOf } from '../../../shell/layout'
+import { PhoneBar, useSubjectOf } from '../../../shell/layout'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { organisationsQuery } from '../api'
-import { DeleteOrganisation } from '../components/DeleteOrganisation'
 import { Merged } from '../components/Merged'
 import { OrganisationEditor } from '../components/OrganisationEditor'
 import { useNarrowed } from '../hooks/useNarrowed'
@@ -42,7 +40,15 @@ function useAddressed(): {
 function Gone({ id }: { id: string }) {
   const { pathname, search } = useLocation()
   return (
-    <Merged id={id} otherwise={<DeletedNotice type="organisation" id={id} />}>
+    <Merged
+      id={id}
+      otherwise={
+        <>
+          <PhoneBar />
+          <DeletedNotice type="organisation" id={id} />
+        </>
+      }
+    >
       {(kept) => <Navigate to={{ pathname: pathname.replace(id, kept.id), search }} replace />}
     </Merged>
   )
@@ -65,7 +71,13 @@ export function Organisation() {
       : null,
   )
   if (gone && id) return <Gone id={id} />
-  if (!o) return unread
+  if (!o)
+    return (
+      <>
+        <PhoneBar />
+        {unread}
+      </>
+    )
   return <OrganisationPage key={o.id} organisation={o} />
 }
 
@@ -82,7 +94,6 @@ export function OrganisationNew() {
   const named = (useLocation().state as { name?: unknown } | null)?.name
   return (
     <OrganisationEditor
-      organisation={null}
       typedName={typeof named === 'string' ? named : null}
       projectId={project}
       cancelTo={project ? `/projects/${project}` : '/organisations'}
@@ -93,19 +104,8 @@ export function OrganisationNew() {
   )
 }
 
-/** `/organisations/:id/edit`: the same form, filled, and delete at its foot. */
+/** `/organisations/:id/edit`, where there was a form once: it is changed on its page. */
 export function OrganisationEdit() {
-  const { organisation: o, id, gone, unread } = useAddressed()
-  const navigate = useNavigate()
-  const narrowing = useNarrowed()
-  if (gone && id) return <Gone id={id} />
-  if (!o) return unread
-  const page = `/organisations/${o.id}${narrowing}`
-  return (
-    <OrganisationEditor key={o.id} organisation={o} cancelTo={page} onSaved={() => navigate(page)}>
-      <DangerZone>
-        <DeleteOrganisation organisation={o} onDeleted={() => navigate('/organisations')} />
-      </DangerZone>
-    </OrganisationEditor>
-  )
+  const { id } = useParams()
+  return <Navigate to={`/organisations/${id}${useNarrowed()}`} replace />
 }

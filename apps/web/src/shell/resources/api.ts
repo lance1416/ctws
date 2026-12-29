@@ -7,6 +7,7 @@ import { call, create } from '../../platform/http/api'
 export type ResourceOwner = ResourceResponse['owner']
 
 export const resourceKeys = {
+  all: ['resources'] as const,
   of: (owner: ResourceOwner) => ['resources', owner.type, owner.id] as const,
   pinned: ['resources', 'pinned'] as const,
 }

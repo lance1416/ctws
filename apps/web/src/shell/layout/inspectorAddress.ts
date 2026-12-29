@@ -31,18 +31,30 @@ export const formatInspect = ({ type, id, at }: Inspected): string =>
 /** The element that opened the inspector, so closing can hand focus back to it. */
 let opener: HTMLElement | null = null
 /**
- * The action of the list or block a thing was opened from, from a page (Remove from Job hunt):
- * the opened page offers it too, as one opened from a list in the inspector does.
+ * What the list or block a thing was opened from, on a page, gives it: its rows, for previous and
+ * next, and its action (Remove from Job hunt), which the opened page offers too, as one opened
+ * from a list in the inspector does.
  */
-let openedWith: { key: string; act: ListAct } | null = null
+type From = { act?: ListAct | undefined; among?: readonly Inspected[] | undefined }
+let openedWith: (From & { key: string }) | null = null
+
+const isFrom = (thing: Inspected) =>
+  openedWith !== null &&
+  (openedWith.key === formatInspect(thing) || openedAmong(thing) !== undefined)
+
+/** The rows of the list on the page that the thing shown is one of, if it was opened from it. */
+export const openedAmong = (thing: Inspected): readonly Inspected[] | undefined =>
+  openedWith?.among?.some((t) => formatInspect(t) === formatInspect(thing))
+    ? openedWith.among
+    : undefined
 
 /** What the page it was opened from offers to do with the thing shown, if anything. */
 export const openedAct = (thing: Inspected): ListAct | null =>
-  openedWith?.key === formatInspect(thing) ? openedWith.act : null
+  (isFrom(thing) && openedWith?.act) || null
 
 export function useInspector(): {
   open: Inspected | null
-  show: (thing: Inspected, act?: ListAct) => void
+  show: (thing: Inspected, from?: From) => void
   /** What it shows, changed from inside it: the address keeps only the one shown. */
   swap: (thing: Inspected) => void
   close: () => void
@@ -58,10 +70,10 @@ export function useInspector(): {
   }
   return {
     open,
-    show: (thing, act) => {
-      const from = openerNow()()
-      opener = from instanceof HTMLElement ? from : null
-      openedWith = act ? { key: formatInspect(thing), act } : null
+    show: (thing, from) => {
+      const pressed = openerNow()()
+      opener = pressed instanceof HTMLElement ? pressed : null
+      openedWith = from ? { key: formatInspect(thing), ...from } : null
       withParams((next) => next.set(INSPECT, formatInspect(thing)))
     },
     swap: (thing) => withParams((next) => next.set(INSPECT, formatInspect(thing)), true),

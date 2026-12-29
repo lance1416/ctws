@@ -7,6 +7,7 @@ export function useMeetingEntries(range: { from: string; to: string }) {
   return {
     entries: result.data ?? [],
     isError: result.isError,
+    isPending: result.isPending,
     retry: () => void result.refetch(),
   }
 }

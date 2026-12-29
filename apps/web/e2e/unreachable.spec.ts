@@ -17,7 +17,7 @@ import { addDays } from '@ctws/core/day'
  */
 const UNREACHABLE = 'Can’t reach the server. Try again.'
 
-type Made = { project: string; person: string; org: string; book: string; meeting: string }
+type Made = { project: string; person: string; book: string; meeting: string }
 type Form = {
   at: (made: Made) => string
   field: (page: Page) => Locator
@@ -56,11 +56,6 @@ const FORMS: Record<string, Form> = {
     field: (page) => page.getByRole('textbox', { name: /^Name/ }).first(),
     submit: press(/^(Create|Add|Save)/),
   },
-  'an organisation’s edit': {
-    at: (m) => `/organisations/${m.org}/edit`,
-    field: (page) => page.getByRole('textbox', { name: /^Name/ }).first(),
-    submit: press(/^Save/),
-  },
   'a reading item’s edit': {
     at: (m) => `/reading/${m.book}/edit`,
     field: (page) => page.getByRole('textbox', { name: /^Title/ }).first(),
@@ -81,7 +76,6 @@ for (const why of ['nothing answers', 'only the proxy answers'] as const)
       const made: Made = {
         project: await makeProject(page, 'Atlas'),
         person: (await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })).id,
-        org: (await apiPost(page, '/organisations', { name: 'Stripe' })).id,
         book: await makeReading(page, { kind: 'book', title: 'Dune' }),
         meeting: (
           await apiPost<{ meetingId: string }>(page, '/meetings', {
@@ -124,10 +118,10 @@ test('signing in', async ({ page }) => {
   await page.goto('/login')
   await noAnswer(page)
   await page.getByLabel('Email').fill('mira@example.com')
-  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(said(page)).toBeVisible()
-  await expect(page.getByLabel('Password')).toHaveValue(PASSWORD)
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue(PASSWORD)
 })
 
 test('a delete', async ({ page }) => {

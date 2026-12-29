@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { instant, nameText, noteText, patchOf } from './common'
+import { instant, nameText, noteText, patchOf, writtenFrom } from './common'
 import { fileId, organisationId, personId, projectId } from './id'
 import { LIST_PAGE, pageInfo, pageQuery } from './page'
 
@@ -41,7 +41,11 @@ export const createOrganisationBody = z
   .partial()
   .required({ name: true })
   .strict()
-export const updateOrganisationBody = patchOf(organisationFields)
+export const updateOrganisationBody = patchOf({
+  ...organisationFields,
+  /** As a task's: with it, only what `note` changed is changed, and what others wrote since stays. */
+  from: writtenFrom,
+})
 
 /** Someone who holds, or held, a role here, as the organisation's page lists them. */
 const roleHolder = z.object({

@@ -24,10 +24,25 @@ export const InspectorContext = createContext<{
   /** Back to what was shown before: a list, once its action has taken the row off it. */
   back: () => void
   name: (title: string) => void
+  /** On a phone, the place in its bar for the page's main button. */
+  main: HTMLElement | null
 } | null>(null)
 
 /** A list's action for one of its rows, given the row; back when it has acted. */
 export type ListAct = (thing: Inspectable, back: () => void) => ReactNode
+
+/** Whether this is drawn in the inspector, where a page is one column with no cards. */
+export const useIsInPanel = () => useContext(InspectorContext) !== null
+
+/** Where a phone's bar has the main button of the page shown. */
+export const usePanelMain = () => useContext(InspectorContext)?.main ?? null
+
+/** Around the "…" of a phone's bar, whose first item is the thing's full page. */
+export const OpenFullContext = createContext<(() => void) | null>(null)
+export const useOpenFull = () => useContext(OpenFullContext)
+
+/** Around a list whose rows open beside: they are what previous and next go along. */
+export const AmongContext = createContext<readonly Inspectable[] | undefined>(undefined)
 
 /** Opening a thing in the inspector's place, from inside it; null outside the inspector. */
 export const useInspectorGo = () => useContext(InspectorContext)?.go ?? null
@@ -61,11 +76,12 @@ export function InspectLink({
   children: ReactNode
 }) {
   const inspector = useContext(InspectorContext)
+  const among = useContext(AmongContext)
   return inspector ? (
     <button
       type="button"
       title={title}
-      onClick={() => inspector.go(thing)}
+      onClick={() => inspector.go(thing, among)}
       className={`text-left ${className ?? ''}`}
     >
       {children}
@@ -259,12 +275,13 @@ export function OpensBeside({
   thing: Inspectable
   to: string
   className?: string
-  title?: string
+  title?: string | undefined
   /** What the page offers to do with it, which its page in the inspector offers too. */
   act?: ListAct | undefined
   children: ReactNode
 } & Record<`data-${string}`, string>) {
   const inside = useContext(InspectorContext)
+  const among = useContext(AmongContext)
   const narrow = useNarrowFor(thing)
   const { show } = useInspector()
   if (inside)
@@ -282,7 +299,7 @@ export function OpensBeside({
         e.preventDefault()
         // Not every browser focuses a link it is pressed on; closing gives the focus back to it.
         e.currentTarget.focus({ preventScroll: true })
-        show(thing, act)
+        show(thing, { act, among })
       }}
       {...rest}
     >

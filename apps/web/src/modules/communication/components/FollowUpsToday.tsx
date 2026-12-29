@@ -5,6 +5,7 @@ import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
 import { FollowUpIcon } from '../../../platform/ui/icons'
 import type { AwaitingRow } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { InspectorList } from '../../../shell/contract'
 import { AllInInspector, ListHead } from '../../../shell/inspector'
@@ -60,13 +61,13 @@ function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: strin
     >
       <Link
         to={`/communication/${m.id}`}
-        className="flex min-w-0 items-center gap-2 max-lg:min-h-11"
+        className="flex min-w-0 items-center gap-x-2 gap-y-1 max-lg:min-h-11 max-lg:flex-wrap"
       >
         {who ? <PartyMark party={who} /> : <OrganisationMark name="?" />}
-        <span className="flex min-w-0 flex-1 flex-col">
-          {/* On a phone, a row's two steps. */}
-          <span className="truncate text-ui text-ink max-lg:text-row">
-            {m.subject ?? 'No subject'}
+        <span className="flex min-w-0 flex-1 flex-col max-lg:basis-[calc(100%-2rem)]">
+          {/* On a phone, a row's two steps, the name on up to two lines. */}
+          <span className="text-ui text-ink max-lg:line-clamp-2 max-lg:text-row lg:truncate">
+            {messageName(m)}
           </span>
           <span className="flex flex-wrap gap-x-2.5 text-meta text-muted max-lg:text-row-sub">
             {who && <span>{partyName(who)}</span>}
@@ -75,10 +76,10 @@ function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: strin
             </span>
           </span>
         </span>
-        {/* When it fell due, as its own tag on the right. */}
+        {/* When it fell due, as its own tag: on the right, on a phone under the words. */}
         {m.followUpOn && (
           <span
-            className={`inline-flex h-5.5 shrink-0 items-center rounded-control px-2 text-meta font-medium ${
+            className={`inline-flex h-5.5 shrink-0 items-center rounded-control px-2 text-meta font-medium max-lg:ml-8 ${
               step === 'follow-up' ? TONE.soon : TONE[followUpTone(m.followUpOn, today)]
             }`}
           >

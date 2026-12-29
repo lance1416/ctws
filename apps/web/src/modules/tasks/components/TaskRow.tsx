@@ -12,7 +12,7 @@ import { useTimeZone } from '../../../shell/auth'
 import {
   INDENT_PX,
   MORE_ROOM,
-  OrganisationMark,
+  OrganisationLink,
   REMIND_ROW,
   RemindDay,
   TREE_COL,
@@ -296,7 +296,9 @@ export function TaskRow({
         </span>
         {organisations && organisations.length > 0 && (
           <span className="ml-1.5 flex">
-            <OrganisationMark names={organisations.map((o) => o.title)} />
+            {organisations.map((o) => (
+              <OrganisationLink key={o.id} {...o} />
+            ))}
           </span>
         )}
         {/* The select layer is drawn; this says it. A list item cannot carry aria-selected. */}
