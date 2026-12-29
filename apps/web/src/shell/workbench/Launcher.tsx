@@ -5,11 +5,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
-import { AllHere } from '../../platform/ui/AllHere'
 import { Block, BlockFailed } from '../../platform/ui/Block'
 import { Waiting } from '../../platform/ui/Waiting'
 import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
-import { LauncherIcon, NewIcon } from '../../platform/ui/icons'
+import { ExpandIcon, LauncherIcon, NewIcon } from '../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../projects'
 import { digitHandlers, LAUNCHER_LINKS, WORKBENCH_KEYS } from '../projects/keys'
 import { followable, pinnedEverywhereQuery, resourceName } from '../resources/api'
@@ -34,8 +33,6 @@ export function Launcher({ tall }: { tall: boolean }) {
   // As many as have a digit; "All N" shows the rest here.
   const [whole, setWhole] = useState(false)
   const more = all.length > LAUNCHER_LINKS
-  // The line under them leaves no height for the tall cards, whose names would go.
-  const roomy = tall && !more
   const shown = whole ? all : all.slice(0, LAUNCHER_LINKS)
   const place = useRef<HTMLDivElement>(null)
   // Either press takes its own button away: the focus goes to the block's name.
@@ -74,11 +71,20 @@ export function Launcher({ tall }: { tall: boolean }) {
             <span className="text-muted">Pinned on active projects</span>
           </>
         }
+        // In the head, as the other widgets' "All N" is; this one opens the rest in place.
         actions={
-          whole &&
           more && (
-            <button type="button" onClick={() => showAll(false)} className={BUTTON.inline}>
-              Show fewer
+            <button
+              type="button"
+              onClick={() => showAll(!whole)}
+              className={
+                whole
+                  ? BUTTON.inline
+                  : 'mr-1.5 inline-flex items-center gap-1 text-meta text-muted hover:text-ink max-lg:tap'
+              }
+            >
+              {whole ? 'Show fewer' : `All ${all.length}`}
+              {!whole && <ExpandIcon size={12} aria-hidden="true" />}
             </button>
           )
         }
@@ -123,10 +129,10 @@ export function Launcher({ tall }: { tall: boolean }) {
                     data-launcher={i + 1}
                     onClick={() => open(r)}
                     className={`flex min-w-0 flex-1 rounded-container border border-line text-ui text-ink hover:border-line-strong hover:bg-hover ${
-                      roomy ? 'flex-col gap-2 p-3' : 'items-center gap-2.5 px-2.5 py-2'
+                      tall ? 'flex-col gap-2 p-3' : 'items-center gap-2.5 px-2.5 py-2'
                     }`}
                   >
-                    {roomy ? (
+                    {tall ? (
                       <>
                         <span className="flex items-center justify-between">
                           <ResourceIcon url={r.url} size={16} />
@@ -153,9 +159,6 @@ export function Launcher({ tall }: { tall: boolean }) {
               <PinALink className="flex flex-1 items-center justify-center gap-1.5 rounded-container border border-dashed border-line text-meta text-muted hover:border-line-strong hover:text-ink max-lg:tap" />
             </li>
           </ul>
-        )}
-        {more && !whole && (
-          <AllHere count={all.length} words="pinned links" onPress={() => showAll(true)} />
         )}
       </Block>
     </div>

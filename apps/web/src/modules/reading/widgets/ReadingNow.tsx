@@ -56,27 +56,28 @@ export function ReadingNow() {
       ) : (
         <div ref={measured} className="flex min-h-0 flex-1 flex-col overflow-hidden p-1.5">
           <ul>
-            {shown.map((item) => (
-              <li key={item.id}>
-                <Link
-                  to={`/${READING_ID}/${item.id}`}
-                  data-reading-now={item.id}
-                  className="grid h-13 grid-cols-[16px_minmax(0,1fr)] items-start gap-x-2.5 rounded-control px-3 py-2 hover:bg-hover"
-                >
-                  <span className="mt-0.5 text-reading">
-                    <KindGlyph kind={item.kind} />
-                  </span>
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate text-ui font-medium text-ink">
-                      {readingLabel(item)}
+            {shown.map((item) => {
+              const under = item.kind === 'book' ? (item.author ?? '') : shortAddress(item.url)
+              return (
+                <li key={item.id}>
+                  <Link
+                    to={`/${READING_ID}/${item.id}`}
+                    data-reading-now={item.id}
+                    className={`grid h-13 grid-cols-[16px_minmax(0,1fr)] gap-x-2.5 rounded-control px-3 py-2 hover:bg-hover ${under ? 'items-start' : 'items-center'}`}
+                  >
+                    <span className={`text-reading ${under ? 'mt-0.5' : ''}`}>
+                      <KindGlyph kind={item.kind} />
                     </span>
-                    <span className="truncate text-meta text-muted">
-                      {item.kind === 'book' ? (item.author ?? '') : shortAddress(item.url)}
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-ui font-medium text-ink">
+                        {readingLabel(item)}
+                      </span>
+                      {under && <span className="truncate text-meta text-muted">{under}</span>}
                     </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
+                  </Link>
+                </li>
+              )
+            })}
           </ul>
           {next.length > 0 && (
             <section aria-label="To read">

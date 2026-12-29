@@ -86,7 +86,7 @@ test('more pinned links than there are digits are said in the head, and all open
   const block = card(page, 'Pinned links')
   await expect(block.getByRole('link', { name: /Link / })).toHaveCount(7)
   await expect(block.getByText('12', { exact: true })).toBeVisible()
-  await block.getByRole('button', { name: /^All 12/ }).click()
+  await block.getByRole('button', { name: 'All 12' }).click()
   await expect(block.getByRole('link', { name: /Link / })).toHaveCount(12)
   await expect(block.getByRole('heading', { name: 'Pinned links' })).toBeFocused()
   await block.getByRole('button', { name: 'Show fewer' }).click()
