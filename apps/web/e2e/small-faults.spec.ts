@@ -1,0 +1,178 @@
+import { expect, type Locator, type Page, test } from '@playwright/test'
+import { apiPost, captureBox, registerFreshUser } from './helpers'
+
+const LONG_NAME = 'Featherstonehaugh, Cholmondeley and Marjoribanks Partnership International'
+const LONG_TITLE = 'Senior Associate, Regulatory Affairs and Public Policy'
+
+const top = async (el: Locator) => (await el.boundingBox())!.y
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 320, height: 800 }, hasTouch: true, isMobile: true })
+
+  const worker = async (page: Page) => {
+    const org = await apiPost(page, '/organisations', { name: LONG_NAME })
+    const person = await apiPost(page, '/people', { givenName: 'Ann' })
+    await page.request.put(`/api/v1/people/${person.id}/roles`, {
+      headers: { 'x-ctws-client': 'web' },
+      data: { roles: [{ organisationId: org.id, title: LONG_TITLE }] },
+    })
+    return { org: org.id, person: person.id }
+  }
+
+  test('a long title and company keep their icon, the company under the title', async ({
+    page,
+  }) => {
+    await registerFreshUser(page, '/')
+    const { person } = await worker(page)
+    await page.goto(`/people/${person}`)
+
+    const title = page.getByRole('main').getByText(LONG_TITLE, { exact: true })
+    const company = page.getByRole('main').getByRole('link', { name: LONG_NAME })
+    await expect(company).toBeVisible()
+    const icon = title.locator('xpath=ancestor::*[*[local-name()="svg"]][1]/*[local-name()="svg"]')
+    expect((await icon.boundingBox())!.width).toBeCloseTo(16, 0)
+    expect((await company.boundingBox())!.x).toBeCloseTo((await title.boundingBox())!.x, 0)
+  })
+
+  test('an organisation’s "…" stays on the row of its buttons', async ({ page }) => {
+    await registerFreshUser(page, '/')
+    const { org } = await worker(page)
+    await page.goto(`/organisations/${org}`)
+
+    const main = page.getByRole('main')
+    const edit = main.getByRole('link', { name: 'Edit', exact: true })
+    const more = main.getByRole('button', { name: /^More/ }).first()
+    await expect(more).toBeVisible()
+    expect(Math.abs((await top(more)) - (await top(edit)))).toBeLessThan(12)
+  })
+
+  test('a form’s bar says its whole name', async ({ page }) => {
+    await registerFreshUser(page, '/')
+    await page.goto('/organisations/new')
+
+    const name = page.getByRole('heading', { name: 'New organisation' })
+    await expect(name).toBeVisible()
+    const cut = await name.evaluate(
+      (el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
+    )
+    expect(cut).toBe(false)
+  })
+
+  test('an empty list page says its name, and shows no keys', async ({ page }) => {
+    await registerFreshUser(page, '/')
+    for (const [path, name] of [
+      ['/people', 'People'],
+      ['/organisations', 'Organisations'],
+      ['/meetings', 'Meetings'],
+      ['/reading', 'Reading'],
+      ['/notes', 'Notes'],
+    ]) {
+      await page.goto(path!)
+      const main = page.getByRole('main')
+      await expect(main.getByRole('heading', { name: /^No .* yet$/ })).toBeVisible()
+      const head = main.getByRole('heading', { name: name!, exact: true })
+      // Read by a screen reader alone, it is a pixel.
+      expect((await head.boundingBox())!.width, path).toBeGreaterThan(20)
+      await expect(main.locator('kbd:visible'), path).toHaveCount(0)
+    }
+  })
+})
+
+test('"N R" and New › Reading open the capture box with the caret in it', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.keyboard.press('n')
+  await page.keyboard.press('r')
+  await expect(captureBox(page)).toBeFocused()
+  await expect(page.getByRole('radio', { name: 'Reading' })).toBeChecked()
+  await page.keyboard.press('Escape')
+
+  const project = await apiPost(page, '/projects', { name: 'Garden' })
+  await page.goto(`/projects/${project.id}`)
+  await page.getByRole('main').getByRole('button', { name: 'New N' }).click()
+  await page.getByRole('textbox', { name: 'What to make' }).fill('reading')
+  await page.keyboard.press('Enter')
+  await expect(captureBox(page)).toBeFocused()
+  await expect(page.getByRole('radio', { name: 'Reading' })).toBeChecked()
+})
+
+test('"N R" on a person’s page puts the caret in the line for what they recommended', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const person = await apiPost(page, '/people', { givenName: 'Ann' })
+  await page.goto(`/people/${person.id}`)
+  await expect(page.getByRole('heading', { name: 'Ann' })).toBeVisible()
+  await page.keyboard.press('n')
+  await page.keyboard.press('r')
+  await expect(page.getByRole('textbox', { name: 'Add to the reading list' })).toBeFocused()
+})
+
+test('Esc on the capture box gives the focus back to its button', async ({ page }) => {
+  await registerFreshUser(page)
+  const button = page.getByRole('button', { name: /^Capture/ })
+  await button.click()
+  await expect(captureBox(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(button).toBeFocused()
+})
+
+test('Esc on a repeating meeting’s question gives the focus back to Edit', async ({ page }) => {
+  await registerFreshUser(page)
+  const made = await apiPost<{ meetingId: string }>(page, '/meetings', {
+    title: 'Weekly',
+    startsLocal: '2030-01-07T10:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 30,
+    rrule: 'FREQ=WEEKLY',
+  })
+  await page.goto(`/meetings/${made.meetingId}`)
+  const edit = page.getByRole('main').getByRole('button', { name: 'Edit', exact: true })
+  await edit.click()
+  await expect(page.getByRole('radio', { name: /Only this one/ })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(edit).toBeFocused()
+})
+
+test('Esc on a resource being edited gives the focus back to its "…"', async ({ page }) => {
+  await registerFreshUser(page)
+  const org = await apiPost(page, '/organisations', { name: 'Acme' })
+  await page.goto(`/organisations/${org.id}`)
+  await page.getByRole('button', { name: 'Add a resource' }).click()
+  await page.getByRole('textbox', { name: 'Address' }).fill('example.com/one')
+  await page.keyboard.press('Enter')
+  const more = page.getByRole('button', { name: /^More for/ })
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
+  await expect(page.getByRole('textbox', { name: 'Address' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+})
+
+test('Esc on a new folder asked from a note gives the focus back to its "…"', async ({ page }) => {
+  await registerFreshUser(page)
+  const note = await apiPost(page, '/notes', { body: 'hello' })
+  await page.goto(`/notes/${note.id}`)
+  const more = page.getByRole('main').getByRole('button', { name: 'More', exact: true })
+  await more.click()
+  await page.getByRole('menuitem', { name: 'New folder…' }).click()
+  await expect(page.getByRole('textbox', { name: 'New folder' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(more).toBeFocused()
+})
+
+test('a cut name in Communication’s With column is told on hover', async ({ page }) => {
+  await registerFreshUser(page)
+  const org = await apiPost(page, '/organisations', { name: LONG_NAME })
+  await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Hello',
+    parties: [{ type: 'organisation', id: org.id, role: 'to' }],
+  })
+  await page.goto('/communication')
+  const main = page.getByRole('main')
+  await expect(main.getByText(LONG_NAME, { exact: true }).first()).toHaveAttribute(
+    'title',
+    LONG_NAME,
+  )
+})
