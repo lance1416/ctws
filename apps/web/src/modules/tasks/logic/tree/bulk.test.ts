@@ -1,6 +1,6 @@
 import { idFrom, taskId, type TaskStatus } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { finishPlan } from './bulk'
+import { finishPlan, topmost } from './bulk'
 
 const id = (n: string) => idFrom(taskId, `00000000-0000-0000-0000-${n.padStart(12, '0')}`)
 const node = (n: string, parent: string | null, status: TaskStatus = 'todo') => ({
@@ -40,5 +40,12 @@ describe('Done on the picked rows', () => {
   it('holds one that has a subtask left open, and one that is cancelled all through', () => {
     expect(plan(tree(), '3', '1', '4')).toEqual(of(['4'], ['3'], ['1']))
     expect(plan(tree('cancelled', 'cancelled'), '1')).toEqual(of([], [], ['1']))
+  })
+})
+
+describe('the picked rows that move', () => {
+  it('leaves out what is under another picked one, however deep', () => {
+    expect(topmost(tree(), ['4', '1', '5'].map(id))).toEqual(['1', '5'].map(id))
+    expect(topmost(tree(), ['4', '2'].map(id))).toEqual(['4', '2'].map(id))
   })
 })

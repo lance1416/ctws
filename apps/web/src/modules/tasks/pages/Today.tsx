@@ -58,7 +58,7 @@ function DeskToday() {
   const { openId, setOpenId } = useTaskParam()
   const rows = today.data ?? []
 
-  const { titles, pane, setStatus, patch, onRowKeyDown, shown } = useTodayRows({
+  const { titles, pane, setStatus, patch, planAll, onRowKeyDown, shown } = useTodayRows({
     rows,
     settled: today.isSuccess,
     openId,
@@ -210,6 +210,7 @@ function DeskToday() {
                   line={line}
                   // A plan, not a new deadline: the deadline stays, and so does how late it is.
                   onMove={(id, to) => patch(id, { scheduledOn: to })}
+                  onMoveAll={planAll}
                 />
               )}
             </>
@@ -332,11 +333,13 @@ function OverdueBlock({
   day,
   line,
   onMove,
+  onMoveAll,
 }: {
   overdue: TodayTaskResponse[]
   day: string
   line: Line
   onMove: (id: TaskId, to: string) => void
+  onMoveAll: (ids: TaskId[], to: string) => void
 }) {
   const shown = overdue.slice(0, SHOWN)
   return (
@@ -345,7 +348,7 @@ function OverdueBlock({
       title="Overdue"
       count={overdue.length}
       actions={
-        overdue.length > SHOWN && <MoveAllMenu overdue={overdue} day={day} onMove={onMove} />
+        overdue.length > SHOWN && <MoveAllMenu overdue={overdue} day={day} onMoveAll={onMoveAll} />
       }
     >
       <ul className="p-1.5">

@@ -1,4 +1,4 @@
-import type { ReadyTaskResponse, TaskId, TodayTaskResponse } from '@ctws/contracts'
+import type { ReadyTaskResponse, TodayTaskResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, type ComponentType, type ReactNode } from 'react'
 import { FlagIcon, InProgressIcon, PLACE_ICON, ToDoIcon } from '../../../platform/ui/icons'
@@ -130,14 +130,13 @@ function OverdueList() {
   const today = useQuery(todayQuery(day))
   const actions = useTaskActions()
   const overdue = todaySegments(today.data ?? []).overdue
-  const onMove = (id: TaskId, to: string) => actions.patch(id, { scheduledOn: to })
   return (
     <TaskList
       title="Overdue"
       badge={{ icon: FlagIcon, tint: 'bg-stop-bg text-stop' }}
       tasks={overdue}
       settled={today.isSuccess}
-      headAction={<MoveAllMenu overdue={overdue} day={day} onMove={onMove} />}
+      headAction={<MoveAllMenu overdue={overdue} day={day} onMoveAll={actions.planAll} />}
       marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} />}
       action={(t, done) => (t.children ? <span /> : <PlanAct task={t} day={day} done={done} />)}
     />

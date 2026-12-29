@@ -1,6 +1,6 @@
 import { idFrom, projectId, taskId, type TaskResponse } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { applyMove, ownBefore, placeOf } from './applyMove'
+import { applyMove, ownBefore, placeOf, stagesUnder } from './applyMove'
 
 const P = idFrom(projectId, 'project')
 const id = (s: string) => idFrom(taskId, s)
@@ -100,5 +100,31 @@ describe('ownBefore', () => {
   it('is nothing for a parent already, or for the top', () => {
     expect(ownBefore(tasks, id('a'))).toBeNull()
     expect(ownBefore(tasks, null)).toBeNull()
+  })
+})
+
+describe('undoing a move of several', () => {
+  it('puts them back in order, though each stood beside another that moved', () => {
+    const all = [t('a', null, '1'), t('b', null, '2'), t('c', null, '3'), t('d', null, '4')]
+    const moved = [id('b'), id('c'), id('d')]
+    let now = all.filter((x) => !moved.includes(x.id))
+    for (const m of [...moved].reverse()) {
+      const task = all.find((x) => x.id === m)!
+      now = applyMove([...now, task], m, placeOf(all, m, P, new Set(moved))!)
+    }
+    expect(shape(now)).toEqual(['top: a b c d'])
+  })
+
+  it('gives every stage under it back, its own too', () => {
+    const staged = [
+      { ...t('a', null, '1'), stageId: 's' },
+      { ...t('b', 'a', '1'), stageId: null },
+      { ...t('c', 'b', '1'), stageId: 'r' },
+      { ...t('d', null, '2'), stageId: 's' },
+    ] as TaskResponse[]
+    expect(stagesUnder(staged, id('a'))).toEqual([
+      { id: 'a', body: { stageId: 's' } },
+      { id: 'c', body: { stageId: 'r' } },
+    ])
   })
 })

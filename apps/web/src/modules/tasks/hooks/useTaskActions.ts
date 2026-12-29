@@ -36,6 +36,14 @@ type Held = {
   stageId?: TaskResponse['stageId']
 }
 
+/** One change to one task, as it is sent. */
+export type Edit = { id: TaskId; body: UpdateTaskBody }
+/**
+ * Changes made as one action, taken from the front as each is saved, and what the action offered:
+ * offered again when a Retry goes through.
+ */
+type Edits = { edits: Edit[]; undo?: Undoable | undefined }
+
 type Heard = 'onShown' | 'onFailed' | 'onSettled'
 type Hears = (id: TaskId, body: UpdateTaskBody) => void
 
@@ -53,65 +61,79 @@ export function useTaskActions({
   const qc = useQueryClient()
   const say = useUndo()
 
+  /** The change as the lists show it at once; the rollups wait for the refetch. */
+  const show = ({ id, body }: Edit) => {
+    onShown?.(id, body)
+    const status = body.status
+    const shown: Shown = {}
+    if (body.scheduledOn !== undefined) shown.scheduledOn = body.scheduledOn
+    if (body.dueAt !== undefined) shown.dueAt = body.dueAt
+    if (body.stageId !== undefined) shown.stageId = body.stageId
+    if (body.title !== undefined) shown.title = body.title
+    if (Object.keys(shown).length > 0) {
+      qc.setQueriesData<ProjectTasks>({ queryKey: taskKeys.lists }, (old) =>
+        old ? { ...old, tasks: old.tasks.map((t) => (t.id === id ? { ...t, ...shown } : t)) } : old,
+      )
+      // Today's rows carry no stage; the title and dates they do.
+      const { stageId: _stage, ...onToday } = shown
+      qc.setQueriesData<TodayTasks>({ queryKey: taskKeys.todays }, (old) =>
+        old?.map((t) => (t.id === id ? { ...t, ...onToday } : t)),
+      )
+    }
+    // The task's own page, the inspector's, answers at once too.
+    qc.setQueryData<TaskResponse>(taskKeys.one(id), (old) =>
+      old ? { ...old, ...shown, ...(status ? { status } : {}) } : old,
+    )
+    if (status) {
+      // The row answers at once; the rollups wait for the refetch.
+      qc.setQueriesData<ProjectTasks>({ queryKey: taskKeys.lists }, (old) =>
+        old ? { ...old, tasks: old.tasks.map((t) => (t.id === id ? { ...t, status } : t)) } : old,
+      )
+      qc.setQueriesData<TodayTasks>({ queryKey: taskKeys.todays }, (old) =>
+        old
+          ?.map((t) => (t.id === id ? { ...t, status } : t))
+          // The list never holds finished work, so a finished row leaves at once.
+          .filter((t) => !isFinished(t.status)),
+      )
+      // Ready to start is work not begun, less what Today lists: one started or finished leaves
+      // it at once, or it would show there the moment Today lets it go.
+      if (status !== 'todo')
+        qc.setQueriesData<(Held & { id: TaskId })[]>({ queryKey: READY }, (old) =>
+          old?.filter((t) => t.id !== id),
+        )
+    }
+  }
+
   const run = useMutation({
-    // `undo` is what the change offered, offered again when a Retry goes through.
-    mutationFn: ({ id, body }: { id: TaskId; body: UpdateTaskBody; undo?: Undoable | undefined }) =>
-      patchTask(id, body),
-    onMutate: async ({ id, body }) => {
+    mutationFn: async ({ edits }: Edits) => {
+      // One after another; a Retry goes on from the one that failed.
+      while (edits.length > 0) {
+        const { id, body } = edits[0]!
+        const task = await patchTask(id, body)
+        edits.shift()
+        // A repeating task finished made its next one: it is tinted where it appears.
+        if (body.status && isFinished(body.status) && task.nextId) markFresh(task.nextId)
+      }
+    },
+    onMutate: async ({ edits }) => {
       await qc.cancelQueries({ queryKey: taskKeys.lists })
       await qc.cancelQueries({ queryKey: taskKeys.todays })
-      await qc.cancelQueries({ queryKey: taskKeys.one(id) })
+      for (const { id } of edits) await qc.cancelQueries({ queryKey: taskKeys.one(id) })
       await qc.cancelQueries({ queryKey: READY })
       const tasks = qc.getQueriesData<ProjectTasks>({ queryKey: taskKeys.lists })
       const today = qc.getQueriesData<TodayTasks>({ queryKey: taskKeys.todays })
-      const one = qc.getQueriesData<TaskResponse>({ queryKey: taskKeys.one(id) })
-      const ready = qc.getQueriesData<(Held & { id: TaskId })[]>({ queryKey: READY })
-      onShown?.(id, body)
-      const status = body.status
-      const shown: Shown = {}
-      if (body.scheduledOn !== undefined) shown.scheduledOn = body.scheduledOn
-      if (body.dueAt !== undefined) shown.dueAt = body.dueAt
-      if (body.stageId !== undefined) shown.stageId = body.stageId
-      if (body.title !== undefined) shown.title = body.title
-      if (Object.keys(shown).length > 0) {
-        qc.setQueriesData<ProjectTasks>({ queryKey: taskKeys.lists }, (old) =>
-          old
-            ? { ...old, tasks: old.tasks.map((t) => (t.id === id ? { ...t, ...shown } : t)) }
-            : old,
-        )
-        // Today's rows carry no stage; the title and dates they do.
-        const { stageId: _stage, ...onToday } = shown
-        qc.setQueriesData<TodayTasks>({ queryKey: taskKeys.todays }, (old) =>
-          old?.map((t) => (t.id === id ? { ...t, ...onToday } : t)),
-        )
-      }
-      // The task's own page, the inspector's, answers at once too.
-      qc.setQueryData<TaskResponse>(taskKeys.one(id), (old) =>
-        old ? { ...old, ...shown, ...(status ? { status } : {}) } : old,
+      const one = edits.flatMap(({ id }) =>
+        qc.getQueriesData<TaskResponse>({ queryKey: taskKeys.one(id) }),
       )
-      if (status) {
-        // The row answers at once; the rollups wait for the refetch.
-        qc.setQueriesData<ProjectTasks>({ queryKey: taskKeys.lists }, (old) =>
-          old ? { ...old, tasks: old.tasks.map((t) => (t.id === id ? { ...t, status } : t)) } : old,
-        )
-        qc.setQueriesData<TodayTasks>({ queryKey: taskKeys.todays }, (old) =>
-          old
-            ?.map((t) => (t.id === id ? { ...t, status } : t))
-            // The list never holds finished work, so a finished row leaves at once.
-            .filter((t) => !isFinished(t.status)),
-        )
-        // Ready to start is work not begun, less what Today lists: one started or finished leaves
-        // it at once, or it would show there the moment Today lets it go.
-        if (status !== 'todo')
-          qc.setQueriesData<(Held & { id: TaskId })[]>({ queryKey: READY }, (old) =>
-            old?.filter((t) => t.id !== id),
-          )
-      }
-      return { tasks, today, one, ready }
+      const ready = qc.getQueriesData<(Held & { id: TaskId })[]>({ queryKey: READY })
+      for (const e of edits) show(e)
+      return { asked: [...edits], tasks, today, one, ready }
     },
-    onSettled: (_data, _error, { id, body }) => onSettled?.(id, body),
+    onSettled: (_data, _error, _vars, ctx) => {
+      for (const { id, body } of ctx?.asked ?? []) onSettled?.(id, body)
+    },
     onError: (e, vars, ctx) => {
-      onFailed?.(vars.id, vars.body)
+      for (const { id, body } of ctx?.asked ?? vars.edits) onFailed?.(id, body)
       for (const [key, data] of [
         ...(ctx?.tasks ?? []),
         ...(ctx?.today ?? []),
@@ -128,10 +150,6 @@ export function useTaskActions({
         )
       }, refusalText(e))
     },
-    // A repeating task finished made its next one: it is tinted where it appears.
-    onSuccess: (task, { body }) => {
-      if (body.status && isFinished(body.status) && task.nextId) markFresh(task.nextId)
-    },
     scope: ROW_WRITES,
     meta: { changes: ['task'], awaits: [taskKeys.all], ownsError: true },
   })
@@ -143,8 +161,8 @@ export function useTaskActions({
     say.failed(() => {}, OFFLINE_WHY)
     return true
   }
-  const send = (vars: { id: TaskId; body: UpdateTaskBody }) =>
-    isOffline() ? Promise.reject(offlineRefusal()) : run.mutateAsync(vars)
+  const send = (...edits: Edit[]) =>
+    isOffline() ? Promise.reject(offlineRefusal()) : run.mutateAsync({ edits })
 
   /** The task as whichever list holds it has it now. */
   const held = (id: TaskId): Held | undefined => {
@@ -158,6 +176,18 @@ export function useTaskActions({
         if (hit) return hit
       }
     return qc.getQueryData<TaskResponse>(taskKeys.one(id))
+  }
+  /** What the change takes away of what is known of the task: what an Undo gives back. */
+  const backOf = (id: TaskId, body: UpdateTaskBody): Shown => {
+    const was = held(id)
+    const back: Shown = {}
+    if (!was) return back
+    if (body.scheduledOn !== undefined) back.scheduledOn = was.scheduledOn
+    if (body.dueAt !== undefined) back.dueAt = was.dueAt
+    if (body.stageId !== undefined && was.stageId !== undefined && was.stageId !== body.stageId)
+      back.stageId = was.stageId
+    if (body.title !== undefined && was.title !== body.title) back.title = was.title
+    return back
   }
   const statusOf = (id: TaskId): TaskStatus | undefined => held(id)?.status
 
@@ -176,7 +206,7 @@ export function useTaskActions({
             },
           }
         : undefined
-    run.mutate({ id, body: { status }, undo }, { onSettled: () => after?.() })
+    run.mutate({ edits: [{ id, body: { status } }], undo }, { onSettled: () => after?.() })
     if (undo) say.offer(undo)
   }
 
@@ -197,15 +227,7 @@ export function useTaskActions({
         after?.()
         return false
       }
-      const was = held(id)
-      const back: Shown = {}
-      if (was) {
-        if (body.scheduledOn !== undefined) back.scheduledOn = was.scheduledOn
-        if (body.dueAt !== undefined) back.dueAt = was.dueAt
-        if (body.stageId !== undefined && was.stageId !== undefined && was.stageId !== body.stageId)
-          back.stageId = was.stageId
-        if (body.title !== undefined && was.title !== body.title) back.title = was.title
-      }
+      const back = backOf(id, body)
       const undo: Undoable | undefined =
         Object.keys(back).length > 0
           ? {
@@ -220,9 +242,22 @@ export function useTaskActions({
               undo: () => send({ id, body: back }),
             }
           : undefined
-      run.mutate({ id, body, undo }, { onSettled: () => after?.() })
+      run.mutate({ edits: [{ id, body }], undo }, { onSettled: () => after?.() })
       if (undo) say.offer(undo)
       return true
+    },
+    /** One plan for several tasks: one action, with one Undo for all of it. */
+    planAll: (ids: readonly TaskId[], scheduledOn: string, after?: () => void) => {
+      const [first] = ids
+      if (!first || refusedOffline(first, { scheduledOn })) return after?.()
+      const edits = ids.map((id) => ({ id, body: { scheduledOn } }))
+      const back = ids.map((id) => ({ id, body: backOf(id, { scheduledOn }) }))
+      const undo: Undoable = {
+        said: ids.length === 1 ? 'Plan changed' : `${ids.length} plans changed`,
+        undo: () => send(...back.filter((e) => Object.keys(e.body).length > 0)),
+      }
+      run.mutate({ edits, undo }, { onSettled: () => after?.() })
+      say.offer(undo)
     },
   }
 }

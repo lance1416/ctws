@@ -60,11 +60,11 @@ export function PlanButtons({
 export function MoveAllMenu({
   overdue,
   day,
-  onMove,
+  onMoveAll,
 }: {
   overdue: readonly Pick<TodayTaskResponse, 'id' | 'children'>[]
   day: string
-  onMove: (id: TaskId, to: string) => void
+  onMoveAll: (ids: TaskId[], to: string) => void
 }) {
   const save = useSaveGate()
   return (
@@ -83,7 +83,12 @@ export function MoveAllMenu({
             <DropdownMenu.Item
               key={d.label}
               // A parent's plan is its children's.
-              onSelect={() => overdue.filter((t) => !t.children).forEach((t) => onMove(t.id, d.to))}
+              onSelect={() =>
+                onMoveAll(
+                  overdue.filter((t) => !t.children).map((t) => t.id),
+                  d.to,
+                )
+              }
               className={MENU_ITEM}
             >
               {d.label === 'Mon' ? 'Next Monday' : d.label}

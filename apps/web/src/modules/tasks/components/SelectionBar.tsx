@@ -1,4 +1,4 @@
-import { type ProjectResponse, type ProjectId } from '@ctws/contracts'
+import { type ProjectResponse } from '@ctws/contracts'
 import { PickOne } from '../../../platform/ui/inline'
 
 /** What to do with the picked rows; shown only while something is selected. */
@@ -15,7 +15,7 @@ export function SelectionBar({
   projects: ProjectResponse[]
   currentProjectId: string
   onFinish: () => void
-  onMove: (projectId: ProjectId) => void
+  onMove: (project: ProjectResponse) => void
   onClear: () => void
   busy: boolean
 }) {
@@ -48,7 +48,10 @@ export function SelectionBar({
           choices={projects
             .filter((p) => p.id !== currentProjectId)
             .map((p) => ({ value: p.id, label: p.name }))}
-          onPick={onMove}
+          onPick={(id) => {
+            const to = projects.find((p) => p.id === id)
+            if (to) onMove(to)
+          }}
         />
       </span>
       <button

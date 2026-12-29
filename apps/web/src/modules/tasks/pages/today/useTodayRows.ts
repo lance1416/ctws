@@ -109,11 +109,16 @@ export function useTodayRows({
     focus.expect(id)
     actions.patch(id, body, () => focus.drop(id))
   }
+  const planAll = (ids: readonly TaskId[], to: string) => {
+    for (const id of ids) focus.expect(id)
+    actions.planAll(ids, to, () => ids.forEach((id) => focus.drop(id)))
+  }
   return {
     titles,
     pane,
     setStatus,
     patch,
+    planAll,
     /** The rows to draw: the list's, and those finished here a moment ago, where they stood. */
     shown: (list: readonly TodayTaskResponse[]): TodayTaskResponse[] => {
       const out = list.filter((r) => !staying.has(r.id))
