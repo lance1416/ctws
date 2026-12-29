@@ -58,12 +58,15 @@ export function ResourcesBlock({
   owner,
   title,
   projectId,
+  flat = false,
   note,
 }: {
   owner: ResourceOwner
   /** What the owner is called, for "Back from" on a task's or a project's. */
   title: string
   projectId: string | null
+  /** In the inspector: a part of the page like the others, not a card. */
+  flat?: boolean
   note?: ReactNode
 }) {
   const qc = useQueryClient()
@@ -311,30 +314,52 @@ export function ResourcesBlock({
     </>
   )
 
+  const newButton = (
+    <button
+      type="button"
+      onClick={() => {
+        setAdding(true)
+        setHit(null)
+      }}
+      aria-label="Add a resource"
+      title="Add a resource"
+      className={ICON_BUTTON}
+    >
+      <NewIcon size={16} aria-hidden="true" />
+    </button>
+  )
+
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <Block
-        badge={BADGE}
-        title="Resources"
-        count={all.isSuccess ? rows.length : undefined}
-        empty={all.isSuccess && rows.length === 0 && !adding ? 'None yet' : null}
-        actions={
-          <button
-            type="button"
-            onClick={() => {
-              setAdding(true)
-              setHit(null)
-            }}
-            aria-label="Add a resource"
-            title="Add a resource"
-            className={ICON_BUTTON}
-          >
-            <NewIcon size={16} aria-hidden="true" />
-          </button>
-        }
-      >
-        {shown}
-      </Block>
+      {flat ? (
+        <section aria-label="Resources" className="flex min-w-0 flex-col">
+          <div className="flex min-h-11 items-center gap-2 pr-1.5 pl-4">
+            <h2 tabIndex={-1} className="text-head text-ink focus:outline-none">
+              Resources
+            </h2>
+            {all.isSuccess && (
+              <span data-count className="text-meta text-muted tabular-nums">
+                {rows.length}
+              </span>
+            )}
+            <span aria-hidden="true" className="flex-1" />
+            {newButton}
+          </div>
+          {!(all.isSuccess && rows.length === 0 && !adding) && (
+            <div className="border-t border-line">{shown}</div>
+          )}
+        </section>
+      ) : (
+        <Block
+          badge={BADGE}
+          title="Resources"
+          count={all.isSuccess ? rows.length : undefined}
+          empty={all.isSuccess && rows.length === 0 && !adding ? 'None yet' : null}
+          actions={newButton}
+        >
+          {shown}
+        </Block>
+      )}
       {note}
       {deleting && (
         <DeleteConfirm

@@ -1,12 +1,12 @@
-import { useIsInPanel } from '../inspector'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { ICON_BUTTON, LINK } from '../../platform/ui/buttonStyles'
-import { EditIcon, ForwardIcon, NewIcon } from '../../platform/ui/icons'
+import { EditIcon, ForwardIcon, NewIcon, type IconComponent } from '../../platform/ui/icons'
 import { NotSaved } from '../../platform/ui/NotSaved'
 import { usePhone } from '../../platform/ui/phone'
+import { useIsInPanel } from '../inspector'
 
 type InWords = Omit<NonNullable<ValueInPlace<unknown>['notSaved']>, 'words'> & { words: string }
 
@@ -15,6 +15,8 @@ export type ValueField = {
   id: string
   /** "Website": its row's name, and what is added when it has none. */
   label: string
+  /** Beside its name in a phone's list of what can be added. */
+  icon: IconComponent
   /** As it reads; null when there is none. */
   says: string | null
   /** A value that is an address opens on a press; the pencil at the row's end changes it. */
@@ -29,6 +31,7 @@ export type ValueField = {
 export type ValueSection = {
   id: string
   label: string
+  icon: IconComponent
   /** It has something to show; until then it is offered with the empty values. */
   isFilled: boolean
   /** `opened`: just asked for, the cursor goes in it. */
@@ -40,9 +43,12 @@ export type ValueSection = {
  * yet offered under them. On a phone those are one row, which opens the list of them.
  */
 export function Values({
+  of,
   fields,
   section,
 }: {
+  /** The thing's name. */
+  of: string
   fields: readonly ValueField[]
   section?: ValueSection
 }) {
@@ -67,7 +73,7 @@ export function Values({
   const empty = [
     ...fields.filter((f) => !hasRow(f)),
     ...(section && !showsSection ? [section] : []),
-  ].map((f) => ({ id: f.id, label: f.label }))
+  ].map((f) => ({ id: f.id, label: f.label, icon: f.icon }))
   return (
     <section
       ref={card}
@@ -137,12 +143,14 @@ export function Values({
       {choosing && (
         <BottomSheet
           title="Add a detail"
+          about={of}
+          aboutBeside
           onClose={() => setChoosing(false)}
           // A value was chosen: its box takes the focus, which the notes' editor does as it arrives.
           onClosed={() => chosen.current}
         >
           <ul className="pb-2">
-            {empty.map((f) => (
+            {empty.map(({ icon: Icon, ...f }) => (
               <li key={f.id}>
                 <button
                   type="button"
@@ -153,7 +161,7 @@ export function Values({
                   }}
                   className="flex min-h-11 w-full items-center gap-3 px-4 text-left text-prose text-ink active:bg-hover"
                 >
-                  <NewIcon size={18} aria-hidden="true" className="text-muted" />
+                  <Icon size={18} aria-hidden="true" className="shrink-0 text-muted" />
                   {f.label}
                 </button>
               </li>
@@ -232,7 +240,7 @@ function ValueRow({
           aria-describedby={describedBy}
           title={change}
           onClick={onEdit}
-          className="mr-1.5 flex min-h-8 min-w-0 cursor-text items-center gap-2 rounded-control border border-transparent px-2.5 py-1 text-left text-ui text-ink hover:border-line-strong max-lg:min-h-11"
+          className="mr-1.5 flex min-h-8 min-w-0 cursor-text items-center gap-2 rounded-control border border-transparent px-2.5 py-1 text-left text-ui text-ink hover:not-focus-visible:border-line-strong max-lg:min-h-11"
         >
           {says === null ? (
             <span className="text-muted">None</span>
@@ -243,7 +251,7 @@ function ValueRow({
         </button>
       )}
       {notSaved && (
-        <div className="col-start-2 min-w-0 pl-2.5">
+        <div className="col-start-2 mt-1 min-w-0 pl-2.5">
           <NotSaved id={why} label={label} {...notSaved} />
         </div>
       )}

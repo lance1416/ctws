@@ -52,6 +52,7 @@ const elements = (app) =>
  * The list is acyclic, so no two modules depend on each other, even through others.
  */
 const MODULE_EDGES = [
+  ['tasks', 'people'],
   ['meetings', 'people'],
   ['meetings', 'organisations'],
   ['people', 'organisations'],

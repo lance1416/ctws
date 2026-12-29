@@ -144,3 +144,22 @@ test('L opens Connect, and a new person made in it is connected', async ({ page 
     .click()
   await expect(kind(page, 'People').getByRole('link', { name: 'Chloe Byrne' })).toBeVisible()
 })
+
+test('beside the page, previous and next go along its connections', async ({ page }) => {
+  await monzo(page)
+  await kind(page, 'People').getByRole('link', { name: 'Priya Nair' }).click()
+  const panel = page.getByRole('complementary', { name: 'Inspector' })
+  const [previous, next] = ['Previous', 'Next'].map((name) => panel.getByRole('button', { name }))
+  await expect(panel.getByRole('heading', { name: 'Priya Nair' })).toBeVisible()
+  await expect(previous!).toHaveAttribute('aria-disabled', 'true')
+  await next!.click()
+  await expect(panel).toContainText('Staff Engineer')
+  await expect(kind(page, 'Reading').locator('[data-open]')).toHaveCount(1)
+  await expect(next!).toHaveAttribute('aria-disabled', 'true')
+  await previous!.click()
+  await expect(panel.getByRole('heading', { name: 'Priya Nair' })).toBeVisible()
+  // By its address alone it is in no list.
+  await page.reload()
+  await expect(panel.getByRole('heading', { name: 'Priya Nair' })).toBeVisible()
+  await expect(next!).toHaveCount(0)
+})

@@ -10,6 +10,8 @@ import {
   PARTY_ROLES,
   type PartyRole,
   type ProjectId,
+  type Turn,
+  TURNS,
   type WorkspaceId,
 } from '@ctws/contracts'
 import { sql, type SQL } from 'drizzle-orm'
@@ -84,6 +86,9 @@ export const communications = pgTable(
     /** A sent one may ask to wait by a day; its thread waits while it is the last message. */
     awaitingReply: boolean('awaiting_reply').notNull().default(false),
     followUpOn: date('follow_up_on'),
+    /** Any other turn than a sent one waiting, and its day; null when nothing was said. */
+    turn: text('turn').$type<Turn>(),
+    turnOn: date('turn_on'),
     /** Where I stood on a received email; null reads as To. */
     meAs: text('me_as').$type<MeAs>(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -97,6 +102,14 @@ export const communications = pgTable(
     index('communications_awaiting_idx')
       .on(t.workspaceId, t.followUpOn)
       .where(sql`${t.awaitingReply}`),
+    index('communications_turn_idx')
+      .on(t.workspaceId, t.turnOn)
+      .where(sql`${t.turn} is not null`),
+    check('communications_turn_check', inList(t.turn, TURNS)),
+    check(
+      'communications_turn_on_check',
+      sql`${t.turnOn} is null or (${t.turn} is not null and ${t.turn} in ('them', 'me'))`,
+    ),
     check('communications_direction_check', inList(t.direction, DIRECTIONS)),
     check('communications_channel_check', inList(t.channel, CHANNELS)),
     check('communications_me_as_check', inList(t.meAs, ME_AS)),

@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { createPortal } from 'react-dom'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import { ValueBox } from '../../platform/forms/ValueBox'
 import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
@@ -15,7 +16,7 @@ import { LAYER } from '../../platform/ui/layers'
 import { NotSaved } from '../../platform/ui/NotSaved'
 import { usePhone } from '../../platform/ui/phone'
 import { useScrolledPast } from '../../platform/ui/useScrolledPast'
-import { useIsInPanel, useNarrowName } from '../inspector'
+import { useIsInPanel, useNarrowName, usePanelMain } from '../inspector'
 import { PhoneBar } from '../layout/PhoneBack'
 import { Saving } from './Values'
 
@@ -36,7 +37,7 @@ const LINE = 56
  * The head every thing's page has: its mark, its name, which a press renames, and its facts; at the
  * right one main button, then the "…". Scrolled past, one line of it stays, the two buttons where
  * they were. On a phone those are in the bar with the way back, which stays too. In the inspector,
- * whose own bar has the "…", the button is under its facts.
+ * whose own bar has the "…", the button is under its facts, on a phone in that bar.
  */
 export function ThingHead({
   mark,
@@ -65,7 +66,19 @@ export function ThingHead({
   const actions = useRef<HTMLDivElement>(null)
   const room = useWidth(actions)
   const panel = useIsInPanel()
+  const panelMain = usePanelMain()
   useNarrowName(name.shown)
+  const short = main && Icon && (
+    <button
+      type="button"
+      onClick={main.run}
+      aria-label={main.label}
+      className="flex min-h-11 items-center gap-2 rounded-control px-2 text-prose font-medium text-ink active:bg-hover"
+    >
+      <Icon size={18} aria-hidden="true" />
+      {main.short}
+    </button>
+  )
   if (panel)
     return (
       <header className="flex items-start gap-3 px-4 pt-4 pb-3">
@@ -75,7 +88,8 @@ export function ThingHead({
           <div className="flex max-w-full flex-wrap items-center gap-1.5 empty:hidden">
             {children}
           </div>
-          {main && Icon && (
+          {phone && panelMain && createPortal(short, panelMain)}
+          {!phone && main && Icon && (
             <button type="button" onClick={main.run} className={`${BUTTON.primary} mt-1`}>
               <Icon size={16} aria-hidden="true" />
               {main.label}
@@ -88,17 +102,7 @@ export function ThingHead({
     <>
       {phone ? (
         <PhoneBar>
-          {main && Icon && (
-            <button
-              type="button"
-              onClick={main.run}
-              aria-label={main.label}
-              className="flex min-h-11 items-center gap-2 rounded-control px-2 text-prose font-medium text-ink active:bg-hover"
-            >
-              <Icon size={18} aria-hidden="true" />
-              {main.short}
-            </button>
-          )}
+          {short}
           {menu}
         </PhoneBar>
       ) : (
@@ -200,7 +204,7 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
             onClick={() => setEditing(true)}
             title="Rename"
             aria-describedby={describedBy}
-            className={`${place} cursor-text border-transparent text-left wrap-anywhere text-ink hover:border-line-strong focus-visible:border-line-strong`}
+            className={`${place} cursor-text border-transparent text-left wrap-anywhere text-ink hover:not-focus-visible:border-line-strong`}
           >
             {name.shown}
           </button>

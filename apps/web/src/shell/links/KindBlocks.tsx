@@ -175,7 +175,25 @@ export function useKindBlocks({
   const blocks: KindBlockProps[] = kinds.map((kind) => {
     const where = registry.relationFor(kind)
     const mine = owned.find((o) => o.kind === kind)
-    const things: Row[] = (mine?.things ?? []).map((t) => ({ ...t, to: t.to ?? where.to(t.id) }))
+    // Why it is connected, where that was said of a thing the subject has of its own.
+    const whyOf = (id: string) => linkedOf.get(kind)?.find((i) => i.id === id)?.note
+    const things: Row[] = (mine?.things ?? []).map((t) => {
+      const why = whyOf(t.id)
+      return {
+        ...t,
+        to: t.to ?? where.to(t.id),
+        ...(why
+          ? {
+              sub: (
+                <>
+                  {t.sub && <span className="block truncate">{t.sub}</span>}
+                  <span className="block truncate">{why}</span>
+                </>
+              ),
+            }
+          : {}),
+      }
+    })
     const linked = (linkedOf.get(kind) ?? []).filter(
       (item) => !things.some((t) => t.id === item.id),
     )

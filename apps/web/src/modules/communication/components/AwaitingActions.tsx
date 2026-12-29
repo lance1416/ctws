@@ -1,4 +1,4 @@
-import type { CommunicationResponse } from '@ctws/contracts'
+import type { CommunicationResponse, Turn } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { problemText } from '../../../platform/http/api'
@@ -8,12 +8,19 @@ import { ReplyIcon } from '../../../platform/ui/icons'
 import { useAccountToday } from '../../../shell/auth'
 import { DayPickButton } from '../../../shell/dates'
 import { communicationKeys, patchMessage } from '../api'
-import { nextMonday } from '../logic/followUp'
+import { nextMonday, STEP_VERB, stepOf, type Step } from '../logic/followUp'
 import { LogMessage } from './LogMessage'
 
 const SMALL = `inline-flex h-7 max-lg:tap items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover ${GATED}`
 
-/** Moves a waiting message's follow-up day: "Later", "Follow up Mon". */
+const ABOUT: Record<Step, string> = {
+  'follow-up': 'Follow up on',
+  answer: 'Answer',
+  'call-back': 'Call back about',
+  'get-back': 'Get back about',
+}
+
+/** Moves the day of its turn: "Later", "Follow up Mon", "Answer Mon". */
 function useFollowUpOn(message: CommunicationResponse) {
   return useMutation({
     mutationFn: (followUpOn: string) => patchMessage(message.id, { followUpOn }),
@@ -23,15 +30,15 @@ function useFollowUpOn(message: CommunicationResponse) {
 }
 
 /**
- * What can be done with a message still waiting: reply, which
- * closes it, or move its follow-up day, to a day picked (Later) or to next Monday.
+ * What can be done with a message still waiting, on them or on me: reply, which
+ * closes it, or move its day, to a day picked (Later) or to next Monday.
  */
 export function AwaitingActions({
   message,
   later,
   threadTitle,
 }: {
-  message: CommunicationResponse
+  message: CommunicationResponse & { turn: Exclude<Turn, 'nobody'> }
   /** The thread's name for the reply's tag; its subject when not known. */
   threadTitle?: string | undefined
   /** "Later" picks a day; "monday" moves it to next Monday in one press, as Today does. */
@@ -42,14 +49,16 @@ export function AwaitingActions({
   const move = useFollowUpOn(message)
   // Both save: offline they are greyed and say why.
   const save = useSaveGate()
-  const about = message.subject ?? 'the message'
+  const verb = STEP_VERB[stepOf(message.turn, message.channel)]
+  // "Follow up on Onsite dates later", "Answer Onsite dates later".
+  const about = `${ABOUT[stepOf(message.turn, message.channel)]} ${message.subject ?? 'the message'}`
   return (
     <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
       <button
         type="button"
         onClick={save.gate(() => setReplying(true))}
         {...save.props}
-        aria-label={`Reply to ${about}`}
+        aria-label={`Reply to ${message.subject ?? 'the message'}`}
         className={SMALL}
       >
         <ReplyIcon size={12} aria-hidden="true" className="text-communication" />
@@ -57,7 +66,7 @@ export function AwaitingActions({
       </button>
       {later === 'pick' ? (
         <DayPickButton
-          label={`Follow up on ${about} later`}
+          label={`${about} later`}
           text="Later"
           today={today}
           onPick={(day) => move.mutate(day)}
@@ -68,10 +77,10 @@ export function AwaitingActions({
           disabled={move.isPending}
           onClick={save.gate(() => move.mutate(nextMonday(today)))}
           {...save.props}
-          aria-label={`Follow up on ${about} Monday`}
+          aria-label={`${about} Monday`}
           className={SMALL}
         >
-          Follow up Mon
+          {verb} Mon
         </button>
       )}
       {move.isError && (

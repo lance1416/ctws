@@ -1,4 +1,4 @@
-import type { ConnectionsResponse, ObjectType } from '@ctws/contracts'
+import type { Connection, ConnectionsResponse, ObjectType } from '@ctws/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
@@ -9,15 +9,20 @@ import { boxed } from '../../platform/ui/formStyles'
 import { LinkIcon } from '../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../auth'
 import { useIsInPanel } from '../inspector'
+import { AmongContext, type Inspectable } from '../inspector/narrow'
 import type { Subject } from '../layout/subject'
 import { moreOf, MoreRows, useAddress } from '../lists'
 import { useRegistry } from '../registry'
 import { connectionsQuery, kindOfConnectionsQuery } from './api'
-import { ConnectionRow } from './ConnectionRow'
+import { ConnectionRow, thingOf } from './ConnectionRow'
 import { useConnect } from './ConnectProvider'
 import type { Clock } from './facts'
 
 type Group = ConnectionsResponse['groups'][number]
+
+/** Those that open beside the page, as they are listed. A project opens its own page. */
+const openable = (rows: readonly Connection[]): Inspectable[] =>
+  rows.filter((r) => r.type !== 'project').map(thingOf)
 
 /** The kind shown whole, kept in the address so Back and a reload keep it. */
 const ALL = 'connections'
@@ -38,13 +43,14 @@ export function Connections({ of }: { of: Subject }) {
   const whole = panel ? inPanel : params.get(ALL)
   const show = (kind: string | null) => (panel ? setInPanel(kind) : change({ [ALL]: kind }))
   const clock = { today, timeZone }
+  const among = openable(all.data?.groups.flatMap((g) => g.items) ?? [])
   const total = all.data?.total
   return (
     <section
       aria-label="Connections"
-      className={`@container/connections flex min-w-0 flex-col ${panel ? 'border-t border-line' : 'overflow-hidden rounded-container border border-line bg-panel'}`}
+      className={`@container/connections flex min-w-0 flex-col ${panel ? 'border-t border-line [--edge:1rem]' : 'overflow-hidden rounded-container border border-line bg-panel [--edge:0.75rem]'}`}
     >
-      <div className="flex min-h-11 items-center gap-2 pr-1.5 pl-3">
+      <div className="flex min-h-11 items-center gap-2 pr-1.5 pl-(--edge)">
         <h2 tabIndex={-1} className="text-head text-ink focus:outline-none">
           Connections
         </h2>
@@ -67,20 +73,22 @@ export function Connections({ of }: { of: Subject }) {
       {all.isPending && <SkeletonRows />}
       {all.isLoadingError && <BlockFailed what="connections" onRetry={() => void all.refetch()} />}
       {total === 0 && (
-        <p className="border-t border-line px-3 py-3 text-ui text-muted">
+        <p className="border-t border-line py-3 pr-3 pl-(--edge) text-ui text-muted">
           Nothing is connected yet. Connect a project, a person, a meeting or anything else.
         </p>
       )}
-      {all.data?.groups.map((group) => (
-        <KindGroup
-          key={group.type}
-          group={group}
-          of={of}
-          clock={clock}
-          isWhole={whole === group.type}
-          onWhole={(isWhole) => show(isWhole ? group.type : null)}
-        />
-      ))}
+      <AmongContext.Provider value={among}>
+        {all.data?.groups.map((group) => (
+          <KindGroup
+            key={group.type}
+            group={group}
+            of={of}
+            clock={clock}
+            isWhole={whole === group.type}
+            onWhole={(isWhole) => show(isWhole ? group.type : null)}
+          />
+        ))}
+      </AmongContext.Provider>
     </section>
   )
 }
@@ -114,7 +122,7 @@ function KindGroup({
   }
   return (
     <div role="group" aria-labelledby={head} data-kind-group={group.type}>
-      <div className="flex min-h-7.5 items-center gap-2 border-t border-line bg-band px-3">
+      <div className="flex min-h-7.5 items-center gap-2 border-t border-line bg-band pr-3 pl-(--edge)">
         <h3
           ref={name}
           id={head}
@@ -178,7 +186,7 @@ function WholeKind({
   const words = plural.toLocaleLowerCase()
   return (
     <>
-      <div className="border-t border-line p-2">
+      <div className="border-t border-line p-2 pl-[calc(var(--edge)-0.25rem)]">
         <input
           type="search"
           value={typed}
@@ -191,15 +199,17 @@ function WholeKind({
       {list.isPending && <SkeletonRows />}
       {list.isLoadingError && <BlockFailed what={words} onRetry={() => void list.refetch()} />}
       {list.isSuccess && rows.length === 0 && (
-        <p className="border-t border-line px-3 py-3 text-ui text-muted">
+        <p className="border-t border-line py-3 pr-3 pl-(--edge) text-ui text-muted">
           {q ? `Nothing matches “${q}”.` : `No ${words}.`}
         </p>
       )}
-      <ul>
-        {rows.map((row) => (
-          <ConnectionRow key={row.id} row={row} of={of} clock={clock} />
-        ))}
-      </ul>
+      <AmongContext.Provider value={openable(rows)}>
+        <ul>
+          {rows.map((row) => (
+            <ConnectionRow key={row.id} row={row} of={of} clock={clock} />
+          ))}
+        </ul>
+      </AmongContext.Provider>
       <MoreRows {...moreOf(list, rows.length)} />
     </>
   )

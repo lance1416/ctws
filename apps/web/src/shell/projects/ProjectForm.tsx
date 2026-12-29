@@ -7,9 +7,11 @@ import {
 } from '@ctws/contracts'
 import { PhoneFormBar } from '../../platform/ui/PhoneFormBar'
 import { initialsOf, leastUsedColor } from '@ctws/core'
-import { useId, useState, type ReactNode } from 'react'
+import { useRef, useId, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormNotices } from '../../platform/forms/FormNotices'
+import { useWrongFields } from '../../platform/forms/useWrongFields'
+import { WrongFields } from '../../platform/forms/WrongFields'
 import { changesOf, type FormSpec } from '../../platform/forms/kept'
 import { orGone } from '../../platform/forms/saves'
 import {
@@ -207,20 +209,26 @@ function ProjectForm({
   cancelTo: string
   children?: ReactNode
 }) {
-  const [unnamed, setUnnamed] = useState(false)
   const guard = useFormGuard(saving)
   const { busy } = saving
   const ids = useId()
   const initials = shownInitials(draft)
   const color = draft.color ?? chosen
 
+  const formBox = useRef<HTMLFormElement>(null)
+  const nameless = draft.name.trim() === ''
+  const { asked, said, refuse } = useWrongFields(
+    formBox,
+    nameless ? [{ label: 'Name', at: FIELD_ID.name }] : [],
+  )
+  const unnamed = asked && nameless
   const send = () => {
-    if (draft.name.trim() === '') setUnnamed(true)
-    else saving.send()
+    if (!refuse()) saving.send()
   }
 
   return (
     <form
+      ref={formBox}
       noValidate
       onSubmit={(e) => {
         e.preventDefault()
@@ -257,6 +265,7 @@ function ProjectForm({
         </button>
       </div>
       <FormNotices form={saving} guard={guard} />
+      <WrongFields fields={said} not={submit === 'Save' ? 'saved' : 'created'} />
 
       <section
         aria-labelledby={`${ids}-head`}
@@ -278,10 +287,7 @@ function ProjectForm({
               id={FIELD_ID.name}
               autoFocus
               value={draft.name}
-              onChange={(e) => {
-                setUnnamed(false)
-                setDraft({ ...draft, name: e.target.value })
-              }}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               aria-invalid={unnamed || undefined}
               aria-describedby={unnamed ? `${ids}-unnamed` : undefined}
               className={field}

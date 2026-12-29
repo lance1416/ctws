@@ -141,6 +141,7 @@ export function DayPanel({
               f,
               late(f) ? <span className="text-meta text-stop-t">Late</span> : null,
               KIND_ICON.communication,
+              f.step !== 'Follow up' && <span className="text-meta text-muted">{f.step}</span>,
             ),
           )}
         </Section>

@@ -1,9 +1,11 @@
 import { api, idFrom, OBJECT_TYPES, organisationId, type OrganisationId } from '@ctws/contracts'
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FormNotices } from '../../../platform/forms/FormNotices'
+import { useWrongFields } from '../../../platform/forms/useWrongFields'
+import { WrongFields } from '../../../platform/forms/WrongFields'
 import type { FormSpec } from '../../../platform/forms/kept'
 import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { call } from '../../../platform/http/api'
@@ -80,7 +82,6 @@ export function OrganisationEditor({
   })
   const [d, setDraft] = useState(form.values)
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
-  const [unnamed, setUnnamed] = useState(false)
   const types = useQuery(overviewQuery()).data?.types.map((t) => t.type) ?? []
   const saving = useFormSave(form, {
     values: d,
@@ -109,17 +110,20 @@ export function OrganisationEditor({
   const { busy } = saving
   const guard = useFormGuard(saving)
 
+  const formBox = useRef<HTMLFormElement>(null)
+  const nameless = text(d.name) === null
+  const { asked, said, refuse } = useWrongFields(
+    formBox,
+    nameless ? [{ label: 'Name', at: FIELD_ID.name }] : [],
+  )
+  const unnamed = asked && nameless
   const send = () => {
-    if (text(d.name) === null) {
-      setUnnamed(true)
-      document.getElementById(FIELD_ID.name)?.focus()
-      return
-    }
-    saving.send()
+    if (!refuse()) saving.send()
   }
 
   return (
     <form
+      ref={formBox}
       noValidate
       aria-label="New organisation"
       onSubmit={(e) => {
@@ -144,6 +148,7 @@ export function OrganisationEditor({
 
       <div className="col-span-2 row-start-2 flex flex-col gap-3">
         <FormNotices form={saving} guard={guard} />
+        <WrongFields fields={said} not="created" />
       </div>
 
       <div className="col-span-2 row-start-3 grid items-start gap-3 xl:grid-cols-2">
@@ -158,14 +163,12 @@ export function OrganisationEditor({
                 value={d.name}
                 autoFocus
                 aria-invalid={unnamed || undefined}
-                onChange={(e) => {
-                  setUnnamed(false)
-                  set({ name: e.target.value })
-                }}
+                aria-describedby={unnamed ? `${FIELD_ID.name}-why` : undefined}
+                onChange={(e) => set({ name: e.target.value })}
                 className={field}
               />
               {unnamed && (
-                <p role="alert" className="text-meta text-stop-t">
+                <p id={`${FIELD_ID.name}-why`} role="alert" className="text-meta text-stop-t">
                   An organisation needs a name.
                 </p>
               )}

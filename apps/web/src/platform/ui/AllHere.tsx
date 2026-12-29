@@ -15,7 +15,7 @@ export function AllHere({
     <button
       type="button"
       onClick={onPress}
-      className="flex h-9 w-full items-center gap-1 border-t border-line px-3 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11"
+      className="flex h-9 w-full items-center gap-1 border-t border-line pr-3 pl-(--edge,0.75rem) text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11"
     >
       All {count}
       <span className="sr-only"> {words}</span>

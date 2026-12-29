@@ -6,7 +6,7 @@ import { type Action, ActionMenu } from '../../platform/ui/ActionMenu'
 import { focusAfter } from '../../platform/ui/focusAfter'
 import { DisconnectIcon, EditIcon, OpenPageIcon } from '../../platform/ui/icons'
 import { usePhone } from '../../platform/ui/phone'
-import { useIsOpen, OpensBeside } from '../inspector/narrow'
+import { type Inspectable, OpensBeside, useIsOpen } from '../inspector/narrow'
 import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
 import { useConnect } from './ConnectProvider'
@@ -20,13 +20,19 @@ import { viasOf, whyLines } from './why'
  */
 const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_fact_more'_'mark_why_chip_more'_'mark_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_8rem_auto]`
 
+/** What a row opens: a meeting, on its day. */
+export const thingOf = (row: Connection): Inspectable =>
+  row.type === 'meeting' && row.recurrenceId
+    ? { type: row.type, id: row.id, at: row.recurrenceId }
+    : { type: row.type, id: row.id }
+
 /** One thing connected to `of`: its name, which opens it, why it is there, its facts, its "…". */
 export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject; clock: Clock }) {
   const li = useRef<HTMLLIElement>(null)
   const relation = useRegistry().relationFor(row.type)
   const at = row.type === 'meeting' ? row.recurrenceId : undefined
   const to = relation.to(row.id) + (at ? `?${new URLSearchParams({ at })}` : '')
-  const thing = { type: row.type, id: row.id, ...(at ? { at } : {}) }
+  const thing = thingOf(row)
   const isOpen = useIsOpen(thing)
   const why = whyLines(row, of)
   const under = underLine(row, of.type === 'project' ? of.id : null)
@@ -40,7 +46,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       ref={li}
       data-connection={row.id}
       data-open={isOpen || undefined}
-      className={`relative ${GRID} min-h-10 border-t border-line py-1.5 pr-1.5 pl-3 hover:bg-hover has-[a:focus-visible]:bg-hover data-open:bg-hover max-lg:min-h-14`}
+      className={`relative ${GRID} min-h-10 border-t border-line py-1.5 pr-1.5 pl-(--edge) hover:bg-hover has-[a:focus-visible]:bg-hover data-open:bg-hover data-open:shadow-[inset_2px_0_0_var(--color-task)] max-lg:min-h-14`}
     >
       <span className="flex justify-center [grid-area:mark]">
         <ConnectionMark thing={row} />

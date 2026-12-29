@@ -4,6 +4,7 @@ import { type ComponentProps, useEffect, useId, useRef, useState } from 'react'
 import { useValueInPlace, type ValueInPlace } from '../../../platform/forms/useValueInPlace'
 import { type InBox, ValueBox } from '../../../platform/forms/ValueBox'
 import { useLeaving } from '../../../platform/http/leaving'
+import { PlaceIcon, PlacesIcon, TypeIcon } from '../../../platform/ui/icons'
 import { useUndo } from '../../../platform/ui/undo'
 import { PickCity } from '../../../shell/cities'
 import type { Values } from '../../../shell/thing'
@@ -48,6 +49,7 @@ export function useOrganisationValues(o: OrganisationResponse): {
       {
         id: 'type',
         label: 'Type',
+        icon: TypeIcon,
         says: type.shown,
         saving: type.saving,
         notSaved: inWords(type, (v) => v ?? 'no type'),
@@ -64,6 +66,7 @@ export function useOrganisationValues(o: OrganisationResponse): {
       {
         id: 'website',
         label: 'Website',
+        icon: PlaceIcon,
         says: website.shown && siteWords(website.shown),
         href: website.shown && safeHref(website.shown),
         saving: website.saving,
@@ -81,6 +84,7 @@ export function useOrganisationValues(o: OrganisationResponse): {
       {
         id: 'city',
         label: 'City',
+        icon: PlacesIcon,
         says: place.shown.city,
         saving: place.saving,
         notSaved: inWords(place, (v) => v.city ?? 'no city'),

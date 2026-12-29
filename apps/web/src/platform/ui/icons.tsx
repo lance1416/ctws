@@ -45,6 +45,8 @@ import {
   ExternalLink,
   FileCode,
   Expand,
+  Eye,
+  EyeOff,
   FileText,
   Flag,
   Folder,
@@ -77,7 +79,7 @@ import {
   MoonStar,
   Music,
   PanelLeftOpen,
-  PanelRight,
+  Maximize2,
   Paperclip,
   Pencil,
   Phone,
@@ -175,7 +177,10 @@ export const RESOURCE_ICON = {
 export const CloseIcon = X
 /** Editing what is being read, in place. */
 export const EditIcon = Pencil
-export const OpenFullIcon = PanelRight
+export const OpenFullIcon = Maximize2
+/** Along a list, from a panel over it. */
+export const PreviousIcon = ChevronUp
+export const NextIcon = ChevronDown
 export const ExpandIcon = ChevronDown
 export const FullScreenIcon = Expand
 export const CollapseIcon = ChevronRight
@@ -223,6 +228,8 @@ export const LightIcon = Sun
 export const DarkIcon = Moon
 /** The account page's rows. */
 export const SignOutIcon = LogOut
+export const ShowIcon = Eye
+export const HideIcon = EyeOff
 export const EmailIcon = Mail
 export const TimeZoneIcon = Clock
 /** The move to the new layout, and its report. */

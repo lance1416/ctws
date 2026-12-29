@@ -332,7 +332,7 @@ test('a deadline’s named days write the day, and keep the time it had', async 
 
   // Cleared, it is null, not an empty string the contract would reject; Undo brings it back.
   expect(await clearDay(page, 'Due')).toEqual({ dueAt: null })
-  await expect(paneOf(page).getByRole('button', { name: /^Due:/ })).toContainText('Set a day')
+  await expect(paneOf(page).getByRole('button', { name: /^Due:/ })).toContainText('Add a day')
   await foot(page).getByRole('button', { name: 'Undo' }).click()
   await expect.poll(async () => (await serverTask(page, pid, id)).dueAt).toBe(moved.toISOString())
 })

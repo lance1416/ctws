@@ -252,3 +252,19 @@ for (const width of [1440, 1100, 390]) {
     expect(await onOrganisation(page, id)).toBeUndefined()
   })
 }
+
+test('a phone’s sheet has Log in its bar, and the full page first in its menu', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const id = await monzo(page)
+  await page.goto(`/today?inspect=organisation:${id}`)
+  const panel = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(panel.getByRole('button', { name: 'Log a message' })).toHaveCount(1)
+  await panel.getByRole('button', { name: 'More', exact: true }).click()
+  const first = page.getByRole('dialog').getByRole('button').first()
+  await expect(first).toHaveText('Open full page')
+  await first.click()
+  await expect(page).toHaveURL(`/organisations/${id}`)
+  await expect(panel).toHaveCount(0)
+})

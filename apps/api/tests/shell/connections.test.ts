@@ -520,3 +520,37 @@ it('is not found for another account, and never holds what another has', async (
   })
   expect(refused.statusCode).toBe(400)
 })
+
+describe('a project', () => {
+  it('shows meetings that are over and messages that are answered, all of them counted', async () => {
+    const ctx = await setup()
+    const project: End = { type: 'project', id: await createProject(ctx, 'Atlas') }
+    for (let i = 1; i <= 7; i++) {
+      await made(ctx, '/api/v1/meetings', {
+        title: `Past ${i}`,
+        startsLocal: `2025-03-0${i}T09:00`,
+        timeZone: 'UTC',
+        durationMinutes: 30,
+        projectId: project.id,
+      })
+    }
+    const asked = await message(ctx, {
+      direction: 'sent',
+      occurredAt: '2026-06-01T09:00:00Z',
+      projectId: project.id,
+      awaitingReply: true,
+    })
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/communication/${asked}/reply`,
+      headers: ctx.authed,
+      payload: { occurredAt: '2026-06-02T09:00:00Z' },
+    })
+    expect(res.statusCode, res.body).toBeLessThan(300)
+    const { groups } = await connections(ctx, project)
+    const of = (type: ObjectType) => groups.find((g) => g.type === type)
+    expect(of('meeting')).toMatchObject({ total: 7 })
+    expect(of('meeting')!.items).toHaveLength(5)
+    expect(of('communication')).toMatchObject({ total: 2 })
+  })
+})

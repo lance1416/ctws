@@ -40,13 +40,18 @@ export const awaitingQuery = () =>
         .awaiting,
   })
 
-/** Those due to be followed up today or before, for Today. */
-export const followUpsQuery = () =>
+/** Those to follow up, answer or call back by today, for Today; by `to`, for a calendar. */
+export const followUpsQuery = (to?: string) =>
   queryOptions({
-    queryKey: communicationKeys.followUps,
+    queryKey: [...communicationKeys.followUps, to ?? 'today'] as const,
     queryFn: async ({ signal }) =>
-      (await call(api.communication.followUps, { query: { view: 'followups' } }, { signal }))
-        .awaiting,
+      (
+        await call(
+          api.communication.followUps,
+          { query: { view: 'followups', ...(to ? { to } : {}) } },
+          { signal },
+        )
+      ).awaiting,
   })
 
 /**

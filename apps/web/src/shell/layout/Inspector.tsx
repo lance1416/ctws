@@ -8,13 +8,15 @@ import {
 } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { keyDone } from '../../platform/editor/focused'
-import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
+import { BUTTON, GATED, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import {
   BackIcon,
   CloseIcon,
   EditIcon,
   KIND_ICON,
   OpenFullIcon,
+  NextIcon,
+  PreviousIcon,
   type IconComponent,
 } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
@@ -22,10 +24,16 @@ import { InSheet, usePhone } from '../../platform/ui/phone'
 import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
 import { useEscFromPage } from '../../platform/ui/escFromPage'
 import { usePullToClose } from '../../platform/ui/BottomSheet'
-import { InspectorContext, type ListAct } from '../inspector/narrow'
+import { InspectorContext, type ListAct, OpenFullContext } from '../inspector/narrow'
 import { LINKED_LIST, LinkedList } from '../inspector/LinkedList'
 import { useRegistry, type RegisteredRelation, type Registry } from '../registry'
-import { formatInspect, openedAct, useInspector, type Inspected } from './inspectorAddress'
+import {
+  formatInspect,
+  openedAct,
+  openedAmong,
+  useInspector,
+  type Inspected,
+} from './inspectorAddress'
 import { RemindMore } from '../reminders/RemindMenu'
 import { useInspectedOf } from './subject'
 
@@ -71,6 +79,7 @@ export function Inspector() {
   const head = useRef<HTMLDivElement>(null)
   const [behind, setBehind] = useState<Behind[]>([])
   const [title, setTitle] = useState('')
+  const [main, setMain] = useState<HTMLElement | null>(null)
   // On a phone it is a sheet over the whole screen, its bar pulled down to close.
   const phone = usePhone()
   const sheet = useRef<HTMLElement>(null)
@@ -117,6 +126,7 @@ export function Inspector() {
       head.current?.focus()
     },
     name: setTitle,
+    main,
     back,
     // Opened from a list: its action for this row, offered on the page too.
     act: !open
@@ -139,9 +149,10 @@ export function Inspector() {
   const view = viewOf(registry, open)
   const { relation, Narrow, Icon } = view
   // Opened from a list: where it is in it, and the ones either side.
-  const place = last?.among ? last.among.findIndex((t) => formatInspect(t) === shown) : -1
+  const among = last ? last.among : openedAmong(open)
+  const place = among ? among.findIndex((t) => formatInspect(t) === shown) : -1
   const along = (step: number) => {
-    const next = last?.among?.[place + step]
+    const next = among?.[place + step]
     if (place < 0 || !next) return
     ours.current = formatInspect(next)
     swap(next)
@@ -150,9 +161,9 @@ export function Inspector() {
     body.current?.scrollTo({ top: 0 })
   }
   const where =
-    last?.among && place >= 0 ? (
+    among && place >= 0 ? (
       <span className="shrink-0 text-muted tabular-nums">
-        {place + 1} of {last.among.length}
+        {place + 1} of {among.length}
       </span>
     ) : null
   const openFull = () => {
@@ -214,7 +225,6 @@ export function Inspector() {
         onKeyDown={onKeyDown}
         className="fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-40 flex flex-col rounded-t-phone-sheet bg-float shadow-float"
       >
-        {/* No "Open full page": on a phone the sheet is the thing's page. */}
         <div
           ref={head}
           tabIndex={-1}
@@ -239,7 +249,7 @@ export function Inspector() {
               <BackIcon size={20} aria-hidden="true" />
             </button>
           )}
-          <span className="flex min-w-0 flex-1 items-center justify-center gap-1.5 text-ui font-medium text-ink">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-prose font-medium text-ink">
             {Icon && (
               <Icon
                 size={16}
@@ -250,13 +260,16 @@ export function Inspector() {
             <span className="truncate">{relation?.kind ?? view.label}</span>
             {where}
           </span>
-          {named &&
-            (relation?.More ? (
-              <relation.More key={shown} id={open.id} at={open.at} className="size-11" />
-            ) : (
-              <RemindMore thing={named} className="size-11" />
-            ))}
-          {edit ? (
+          <span ref={setMain} className="contents" />
+          <OpenFullContext.Provider value={openFull}>
+            {named &&
+              (relation?.More ? (
+                <relation.More key={shown} id={open.id} at={open.at} className="size-11" />
+              ) : (
+                <RemindMore thing={named} className="size-11" />
+              ))}
+          </OpenFullContext.Provider>
+          {edit && (
             <button
               type="button"
               onClick={() => {
@@ -267,8 +280,6 @@ export function Inspector() {
             >
               Edit
             </button>
-          ) : (
-            <span aria-hidden="true" className="w-11" />
           )}
         </div>
         <div
@@ -335,8 +346,24 @@ export function Inspector() {
                   className={KIND_TEXT[open.type as keyof typeof KIND_TEXT] ?? ''}
                 />
               )}
-              <span className="truncate">{view.label}</span>
+              <span className="truncate">{relation?.kind ?? view.label}</span>
             </span>
+          )}
+          {among && place >= 0 && (
+            <>
+              <Step
+                label="Previous"
+                keys="↑"
+                icon={PreviousIcon}
+                go={place > 0 ? () => along(-1) : null}
+              />
+              <Step
+                label="Next"
+                keys="↓"
+                icon={NextIcon}
+                go={place < among.length - 1 ? () => along(1) : null}
+              />
+            </>
           )}
           {/* A list is the rest of a block on the page under it: there is no page of its own. */}
           {relation && (
@@ -385,6 +412,33 @@ export function Inspector() {
         {content}
       </div>
     </aside>
+  )
+}
+
+/** To the row before or after, in the list the thing was opened from. */
+function Step({
+  label,
+  keys,
+  icon: Icon,
+  go,
+}: {
+  label: string
+  keys: string
+  icon: IconComponent
+  /** Null at the list's end: it stays, so the ones beside it do not move. */
+  go: (() => void) | null
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={`${label}  ${keys}`}
+      aria-disabled={go === null || undefined}
+      onClick={() => go?.()}
+      className={`${ICON_BUTTON} ${GATED}`}
+    >
+      <Icon size={16} aria-hidden="true" />
+    </button>
   )
 }
 

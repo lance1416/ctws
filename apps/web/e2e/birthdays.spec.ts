@@ -78,11 +78,13 @@ test('a day that year does not have makes the preview say which part fails', asy
   await expect(page.getByTestId('birthday-preview')).toContainText(
     '十二月 has 29 days in 1993, so there is no 三十.',
   )
-  // The server would refuse it, so Save is disabled; the year it happened in brings it back.
-  const save = page.getByRole('button', { name: /^Save/ })
-  await expect(save).toBeDisabled()
+  // The server would refuse it, so Save says so; the year it happened in brings it back.
+  await page.getByRole('button', { name: /^Save/ }).click()
+  const wrong = page.locator('[data-wrong-fields]')
+  await expect(wrong).toHaveText('Not saved yet:Birthday')
+  await expect(page).toHaveURL(/\/edit$/)
   await page.getByRole('textbox', { name: 'Year' }).fill('1944')
-  await expect(save).toBeEnabled()
+  await expect(wrong).toHaveCount(0)
 })
 
 // Pressed key by key: `fill` puts all four digits in at once, which no one's fingers do.

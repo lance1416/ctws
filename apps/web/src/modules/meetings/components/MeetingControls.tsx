@@ -3,7 +3,10 @@ import { useEffect } from 'react'
 import { usePeople } from '../../people'
 import { Button } from '../../../platform/ui/Button'
 import { PickMany, PickOne } from '../../../platform/ui/inline'
+import { shortDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
+import { useAccountToday } from '../../../shell/auth'
+import { DayField } from '../../../shell/dates'
 import { followStart, repeatChoices, repeatLabel } from '../api'
 import { cityAndZone, ZONES } from '../logic/timeZones'
 
@@ -85,40 +88,48 @@ export function RepeatPicker({
 }
 
 /** The day a repeat stops on, or Never. The input is named by the caller: an id or a label. */
+/** Whether a repeat's last day comes before the day it starts on. */
+export const endsEarly = (until: string | null, start: string) => until !== null && until < start
+
 export function EndsPicker({
   until,
-  min,
+  start,
   onChange,
   id,
-  label,
-  className,
 }: {
   until: string | null
-  min: string
+  /** The day it repeats from: it cannot end before. */
+  start: string
   onChange: (day: string | null) => void
-  id?: string
-  label?: string
-  className: string
+  id: string
 }) {
+  const today = useAccountToday()
   return (
-    <>
-      <input
-        id={id}
-        type="date"
-        aria-label={label}
-        value={until ?? ''}
-        min={min}
-        onChange={(e) => onChange(e.target.value || null)}
-        className={className}
-      />
-      {until ? (
-        <Button look="inline" onClick={() => onChange(null)}>
-          Never
-        </Button>
-      ) : (
-        <span className="text-ui text-muted">Never</span>
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <DayField
+          id={id}
+          label="Ends"
+          value={until}
+          today={today}
+          clearable={false}
+          onChange={onChange}
+          className="w-44"
+        />
+        {until ? (
+          <Button look="inline" onClick={() => onChange(null)}>
+            Never
+          </Button>
+        ) : (
+          <span className="text-ui text-muted">Never</span>
+        )}
+      </div>
+      {endsEarly(until, start) && (
+        <p role="alert" className="text-meta text-stop-t">
+          It ends before it starts, on {shortDay(start, today)}.
+        </p>
       )}
-    </>
+    </div>
   )
 }
 

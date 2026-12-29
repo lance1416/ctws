@@ -21,6 +21,7 @@ export function BottomSheet({
   head = true,
   close = true,
   about,
+  aboutBeside = false,
   onClosed,
   children,
 }: {
@@ -34,6 +35,8 @@ export function BottomSheet({
   close?: boolean
   /** A line under the title, muted and cut to fit: what the sheet is about ("Move to" what). */
   about?: string
+  /** It is a name, short, and stands after the title on its line. */
+  aboutBeside?: boolean
   /**
    * Puts the focus where it goes once the sheet has closed; else it goes to what opened it, but
    * for `true`: what takes it is still to come.
@@ -92,8 +95,14 @@ export function BottomSheet({
               {...grab}
               className="flex min-h-11 shrink-0 touch-none items-center gap-2 px-4 py-2"
             >
-              <span className="flex min-w-0 flex-1 flex-col">
-                <Dialog.Title className="line-clamp-2 text-subject text-ink">{title}</Dialog.Title>
+              <span
+                className={`flex min-w-0 flex-1 ${aboutBeside ? 'items-baseline gap-2' : 'flex-col'}`}
+              >
+                <Dialog.Title
+                  className={`line-clamp-2 text-subject text-ink ${aboutBeside ? 'shrink-0' : ''}`}
+                >
+                  {title}
+                </Dialog.Title>
                 {about && <span className="truncate text-ui text-muted">{about}</span>}
               </span>
               {close && (

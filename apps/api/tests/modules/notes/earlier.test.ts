@@ -60,6 +60,7 @@ describe('From earlier', () => {
       groups: [
         {
           noteId: oct5,
+          meetingId,
           recurrenceId: '2026-10-05T10:00',
           heldAt: '2026-10-05T10:00:00.000Z',
           items: [
@@ -69,12 +70,30 @@ describe('From earlier', () => {
         },
         {
           noteId: sep28,
+          meetingId,
           recurrenceId: '2026-09-28T10:00',
           heldAt: '2026-09-28T10:00:00.000Z',
           items: [{ line: 0, text: 'Chase the invoice' }],
         },
       ],
     })
+  })
+
+  it('carries over a change of the series from one date on, to a changed part of it', async () => {
+    const { ctx, meetingId } = await setup()
+    const oct5 = await noteOn(ctx, meetingId, '2026-10-05T10:00', '- [ ] Book the room')
+    const split = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/meetings/${meetingId}/successors`,
+      headers: ctx.authed,
+      payload: { from: '2026-10-12T10:00', startsLocal: '2026-10-12T11:00' },
+    })
+    expect(split.statusCode, split.body).toBe(201)
+    const later = split.json().meetingId as string
+    expect(later).not.toBe(meetingId)
+    expect((await earlier(ctx, later, '2026-10-12T11:00')).groups).toMatchObject([
+      { noteId: oct5, meetingId, items: [{ text: 'Book the room' }] },
+    ])
   })
 
   it('looks back 90 days and no further', async () => {

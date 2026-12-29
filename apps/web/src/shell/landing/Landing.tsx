@@ -322,7 +322,7 @@ function WayIn({ open, id, centred }: { open: boolean; id: string; centred?: boo
           Sign in
         </Link>
         {open ? (
-          <Link to="/login" className={`${BUTTON.secondary} justify-center max-lg:flex-1`}>
+          <Link to="/signup" className={`${BUTTON.secondary} justify-center max-lg:flex-1`}>
             Create an account
           </Link>
         ) : (

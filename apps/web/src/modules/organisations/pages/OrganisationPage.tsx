@@ -37,10 +37,12 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
   const notes = useOrganisationNotes(o)
   const values = (
     <Values
+      of={name.shown}
       fields={fields}
       section={{
         id: 'notes',
         label: 'Notes',
+        icon: KIND_ICON.note,
         isFilled: notes.text.trim() !== '',
         body: (opened) => <NotesInPlace title={o.name} notes={notes} autoFocus={opened} />,
       }}
@@ -48,7 +50,12 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
   )
   const connections = <Connections of={thing} />
   const resources = (
-    <ResourcesBlock owner={{ type: 'organisation', id: o.id }} title={o.name} projectId={null} />
+    <ResourcesBlock
+      owner={{ type: 'organisation', id: o.id }}
+      title={o.name}
+      projectId={null}
+      flat={panel}
+    />
   )
   const timeline = <Timeline of={thing} filters />
   if (panel)
@@ -56,8 +63,8 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
       <div className="flex flex-col">
         <OrganisationHead organisation={o} name={name} />
         {values}
-        <div className="border-t border-line p-4">{resources}</div>
         {connections}
+        <div className="border-t border-line">{resources}</div>
         <div className="border-t border-line p-4">{timeline}</div>
       </div>
     )

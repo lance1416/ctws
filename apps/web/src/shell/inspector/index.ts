@@ -13,6 +13,8 @@ export {
   useIsOpen,
   useListAct,
   useNarrowName,
+  useOpenFull,
+  usePanelMain,
   useShowInInspector,
 } from './narrow'
 export { ThingName } from './ThingName'

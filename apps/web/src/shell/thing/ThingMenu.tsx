@@ -5,8 +5,9 @@ import { refusalText } from '../../platform/http/retry'
 import { ActionMenu, type Action } from '../../platform/ui/ActionMenu'
 import { copyText } from '../../platform/ui/copyText'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
-import { CopyLinkIcon, RemindIcon, RemoveIcon } from '../../platform/ui/icons'
+import { CopyLinkIcon, OpenFullIcon, RemindIcon, RemoveIcon } from '../../platform/ui/icons'
 import { useUndo } from '../../platform/ui/undo'
+import { useOpenFull } from '../inspector'
 import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
 import { useRemind } from '../reminders'
@@ -33,6 +34,7 @@ export function ThingMenu({
   }
 }) {
   const remind = useRemind()
+  const openFull = useOpenFull()
   const say = useUndo()
   const forget = useForgetRecent()
   const to = useRegistry().relationFor(thing.type).to(thing.id)
@@ -64,6 +66,7 @@ export function ThingMenu({
         about={{ title: thing.title }}
         groups={[
           [
+            ...(openFull ? [{ label: 'Open full page', icon: OpenFullIcon, run: openFull }] : []),
             { label: 'Remind me…', icon: RemindIcon, keys: 'R', run: () => remind(thing) },
             { label: 'Copy link', icon: CopyLinkIcon, run: () => void copy() },
             ...own,
