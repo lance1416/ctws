@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   apiPost,
+  editCircles,
   lunarYear,
   makeProject,
   patchAnswered,
@@ -692,7 +693,7 @@ test('circles are edited beside the people: renamed, added, and deleted with a q
     circleIds: [circles.find((c) => c.name === 'Climbing')!.id],
   })
   await page.reload()
-  await page.getByRole('region', { name: 'Circles' }).getByRole('button', { name: 'Edit' }).click()
+  await editCircles(page)
   const pane = page
     .getByRole('complementary', { name: 'Circles' })
     .or(page.getByRole('dialog', { name: 'Circles' }))
@@ -797,7 +798,7 @@ test('a circle’s name that is taken is said, in a new one and in a rename', as
   })
   await apiPost(page, '/people', { givenName: 'Ann' })
   await page.reload()
-  await page.getByRole('region', { name: 'Circles' }).getByRole('button', { name: 'Edit' }).click()
+  await editCircles(page)
   const pane = page.getByRole('dialog', { name: 'Circles' })
   const said = pane.getByRole('alert')
   await pane.getByRole('button', { name: 'New circle' }).click()

@@ -95,8 +95,7 @@ for (const width of [320, 375]) {
       ['/reading', 'Designing Data-Intensive Applications'],
       ['/reading', 'Cracking the Coding Interview'],
       ['/notes', 'Questions to ask the interviewer'],
-      // The overview: its blocks are what must fit.
-      ['/people', 'Recently in touch'],
+      ['/people', '陈颖'],
     ] as const) {
       await page.goto(path)
       await expect(page.getByRole('main').getByText(shown).first()).toBeVisible()

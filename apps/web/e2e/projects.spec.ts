@@ -53,16 +53,15 @@ test('a project’s card says when it moved, how far it is, and what is under wa
   await expect(card.locator('[data-project-fact="Late"] dd')).toHaveText('1')
   await expect(card.locator('[data-project-fact="Next due"] dd')).toHaveText('May 28, 2030')
 
-  // The archived one is not a card: it is counted under them, and listed in the sidebar on asking.
+  // The archived one is not a card: it is counted by its filter, which lists it.
   await expect(page.locator(`[data-project-card="${old}"]`)).toHaveCount(0)
   const rail = page.getByRole('navigation', { name: 'Projects' })
   await expect(rail.getByRole('link', { name: 'Old thing' })).toHaveCount(0)
-  await page.getByRole('button', { name: '1 archived project' }).click()
-  await expect(rail.getByRole('button', { name: 'Archived' })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  )
-  await expect(rail.getByRole('link', { name: 'Old thing' })).toBeVisible()
+  const archive = page.getByRole('main').getByRole('button', { name: /^Archived/ })
+  await expect(archive).toHaveText('Archived1')
+  await archive.click()
+  await expect(page.locator(`[data-project-card="${old}"]`)).toBeVisible()
+  await archive.click()
 
   // The whole card is the way in, not only the name: a click on its middle opens the project.
   await card.click()

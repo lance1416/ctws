@@ -8,6 +8,7 @@ import {
   Archive,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUpDown,
   ArrowUpRight,
   AtSign,
   Bell,
@@ -277,6 +278,8 @@ export const DroppedIcon = CircleMinus
 /** Communication's filters and threads. */
 export const FilterIcon = ListFilter
 export const DirectionIcon = ArrowLeftRight
+/** The order a list is in. */
+export const SortIcon = ArrowUpDown
 export const AwaitingIcon = Hourglass
 /** A thread's next message; and "Your turn", when it is mine to write. */
 export const ReplyIcon = CornerUpLeft

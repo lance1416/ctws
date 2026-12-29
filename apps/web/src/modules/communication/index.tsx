@@ -7,7 +7,7 @@ import type { WorkspaceModule } from '../../shell/contract'
 import { ReceivedThatDay, SentThatDay } from './components/DayMessages'
 import { THREAD_KEYS } from './logic/keys'
 import { awaitingQuery, communicationKeys, followUpsQuery } from './api'
-import { AwaitingCount, AwaitingMoreCount } from './components/CommunicationFacts'
+import { ThreadCount, ThreadMoreCount } from './components/CommunicationFacts'
 import { CommunicationSidebar } from './components/CommunicationSidebar'
 import { FollowUpsPhone, FollowUpsToday } from './components/FollowUpsToday'
 import { MessageFact, MessageMark } from './components/MessageFacts'
@@ -16,7 +16,7 @@ import { PersonThreads } from './components/PersonThreads'
 import { useFollowUpEntries } from './hooks/followUpEntries'
 import { useProjectAwaiting } from './hooks/projectThings'
 import { COMMUNICATION_ID } from './logic/id'
-import { AwaitingReply } from './widgets/AwaitingReply'
+import { FollowUps } from './widgets/FollowUps'
 import { followUpLists } from './components/FollowUpsToday'
 const MessageAt = lazyPage(() => import('./pages/MessageAt').then((m) => m.MessageAt))
 const Thread = lazyPage(() => import('./pages/Thread').then((m) => m.Thread))
@@ -29,8 +29,8 @@ const PAGE = topPage('Communication')
 const THING = thingPage('Communication', '/communication')
 
 /**
- * Communication: logging an exchange from any page, the overview of who
- * has not replied and where each organisation stands, each exchange's page, and Today's Follow up.
+ * Communication: logging an exchange from any page, the list of every thread
+ * and who has not replied, each exchange's page, and Today's Follow up.
  */
 export const communicationModule: WorkspaceModule = {
   id: COMMUNICATION_ID,
@@ -38,8 +38,8 @@ export const communicationModule: WorkspaceModule = {
   kind: {
     label: 'Communication',
     to: `/${COMMUNICATION_ID}`,
-    Count: AwaitingCount,
-    MoreCount: AwaitingMoreCount,
+    Count: ThreadCount,
+    MoreCount: ThreadMoreCount,
     List: CommunicationSidebar,
     chord: 'communication',
     // After Meetings, before Reading, as on the bar.
@@ -88,7 +88,7 @@ export const communicationModule: WorkspaceModule = {
       key: () => followUpsQuery().queryKey,
     },
   ],
-  widgets: [{ place: 'awaiting', Component: AwaitingReply }],
+  widgets: [{ place: 'followUps', Component: FollowUps }],
   // The day each is to be chased; the workbench's week shows them too.
   calendar: {
     label: 'Follow-ups',

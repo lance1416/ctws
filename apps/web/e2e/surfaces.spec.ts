@@ -117,10 +117,5 @@ for (const scheme of ['light', 'dark'] as const) {
     const row = page.locator(`[data-person-row="${id}"] a`)
     await expect(row).toHaveAttribute('aria-current', 'page')
     expect(await textContrast(row.getByText('陈颖')), 'name').toBeGreaterThanOrEqual(4.5)
-
-    // The birthdays in the sidebar, and how far off each is.
-    await page.goto('/people?list=birthdays')
-    const day = page.locator(`[data-birthday-row="${id}"]`).getByText(/\d+ d$/)
-    expect(await textContrast(day), 'days').toBeGreaterThanOrEqual(4.5)
   })
 }
