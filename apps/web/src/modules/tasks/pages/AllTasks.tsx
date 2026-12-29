@@ -5,12 +5,12 @@ import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import {
-  AwaitingIcon,
   ByStatusIcon,
   CollapseIcon,
   ExpandIcon,
   FlagIcon,
   KIND_ICON,
+  LockIcon,
   NoDateIcon,
   PLACE_ICON,
   RemindIcon,
@@ -51,7 +51,7 @@ import {
   OPEN_STATUSES,
   openTasksIn,
   sortOf,
-  TASK_SORTS,
+  sortsOf,
   type Listed,
   type OpenTask,
 } from '../logic/allTasks'
@@ -121,7 +121,7 @@ export function AllTasks() {
       sort={
         <SortMenu
           current={sort}
-          choices={TASK_SORTS}
+          choices={sortsOf(listed)}
           onPick={(id) =>
             change({ sort: id === sortOf({ ...listed, picked: null }, text.text) ? null : id })
           }
@@ -146,7 +146,7 @@ export function AllTasks() {
           <NoneFound onClear={clear}>{noneWords('task', text.text, filtered)}</NoneFound>
         ) : (
           <div className={TREE_BOX}>
-            {!phone && <TreeHead name="Task" room={MORE_ROOM} />}
+            {!phone && <TreeHead name="Task" room={MORE_ROOM} reminded={listed.reminder} />}
             {trees ? (
               <Trees projects={shown} open={open} phone={phone} />
             ) : sort === 'project' ? (
@@ -218,7 +218,7 @@ function Filters({
         No date
       </FilterChip>
       <FilterChip
-        icon={AwaitingIcon}
+        icon={LockIcon}
         count={counts?.waiting}
         on={listed.waiting}
         onToggle={() => change({ waiting: listed.waiting ? null : '1' })}

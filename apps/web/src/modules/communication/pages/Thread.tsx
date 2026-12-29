@@ -1,3 +1,4 @@
+import { useLongPress } from '../../../platform/ui/useLongPress'
 import {
   communicationThreadId,
   idFrom,
@@ -45,7 +46,6 @@ import {
   FoldedMessage,
   MessageMenu,
   MessageSheet,
-  useLongPress,
   MoreMessages,
   OpenMessage,
   useDay,

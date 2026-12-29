@@ -8,6 +8,7 @@ import type { AwaitingRow } from '@ctws/contracts'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { InspectorList } from '../../../shell/contract'
 import { AllInInspector, ListHead } from '../../../shell/inspector'
+import { useSaysEmpty } from '../../../shell/rows'
 import { OrganisationMark } from '../../organisations'
 import { followUpsQuery } from '../api'
 import { followUpTone, stepLine, stepOf, TONE } from '../logic/followUp'
@@ -21,19 +22,17 @@ import { PartyMark, partyName } from './Parties'
 export function FollowUpsToday({ today }: { today: string }) {
   const followUps = useQuery(followUpsQuery())
   const rows = followUps.data ?? []
+  const none = followUps.isSuccess && rows.length === 0
+  useSaysEmpty(none)
   if (followUps.isError)
     return (
       <Block badge={FOLLOW_UP_BADGE} title="Follow up">
         <BlockFailed what="follow-ups" onRetry={() => void followUps.refetch()} />
       </Block>
     )
+  if (none) return null
   return (
-    <Block
-      badge={FOLLOW_UP_BADGE}
-      title="Follow up"
-      count={rows.length}
-      empty={followUps.isSuccess && rows.length === 0 ? 'Nothing to chase today' : null}
-    >
+    <Block badge={FOLLOW_UP_BADGE} title="Follow up" count={rows.length}>
       <ul className="flex flex-col p-1.5">
         {rows.slice(0, SHOWN).map((m) => (
           <FollowUpRow key={m.id} message={m} today={today} />
@@ -137,6 +136,7 @@ const ALL_ROW =
 export function FollowUpsPhone({ today }: { today: string }) {
   const followUps = useQuery(followUpsQuery())
   const rows = followUps.data ?? []
+  useSaysEmpty(followUps.isSuccess && rows.length === 0)
   if (rows.length === 0) return null
   return (
     <PhoneSection

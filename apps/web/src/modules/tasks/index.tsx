@@ -174,6 +174,7 @@ export const taskModule: WorkspaceModule = {
   today: [
     {
       id: 'ready',
+      title: 'Ready to start',
       order: 20,
       Block: ReadyBlock,
       prefetch: (qc, today) => void qc.prefetchQuery(readyQuery(today)),
@@ -181,6 +182,7 @@ export const taskModule: WorkspaceModule = {
     },
     {
       id: 'week',
+      title: 'This week',
       order: 30,
       Block: WeekBlock,
       prefetch: (qc, today) => void qc.prefetchQuery(movementQuery(today)),

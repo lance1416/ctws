@@ -177,14 +177,12 @@ const PARTS: Record<
     read: /\/tasks\?view=movement/,
     in: 'This week',
     says: 'Couldn’t load this week.',
-    not: 'No projects yet',
   },
   'this week’s projects on Today': {
     at: '/today',
     read: /\/api\/v1\/projects(\?|$)/,
     in: 'This week',
     says: 'Couldn’t load this week.',
-    not: 'No projects yet',
   },
   'the review': { at: '/review', read: /view=review&/, says: 'Couldn’t load the review.' },
   'the weeks of the review': {

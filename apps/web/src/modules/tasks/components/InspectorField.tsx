@@ -18,14 +18,14 @@ export function Field({
   top?: boolean
   children: ReactNode
 }) {
-  const align = top ? 'self-start pt-2' : ''
+  const align = top ? 'self-start pt-2 max-lg:pt-3.5' : ''
   return (
     <>
       <span aria-hidden="true" className={`flex text-muted ${align}`}>
         {icon}
       </span>
-      <dt className={`text-ui text-muted ${top ? 'self-start pt-1.5' : ''}`}>{name}</dt>
-      <dd className="flex min-h-8 min-w-0 items-center">{children}</dd>
+      <dt className={`text-ui text-muted ${top ? 'self-start pt-1.5 max-lg:pt-3' : ''}`}>{name}</dt>
+      <dd className="flex min-h-8 min-w-0 items-center max-lg:min-h-11">{children}</dd>
     </>
   )
 }

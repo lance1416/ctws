@@ -128,9 +128,8 @@ function OpenProject({ id }: { id: ProjectId }) {
   // A wide view (the board) is the whole main area, the blocks left to the tree: under a board
   // the page would scroll and its columns too, two scrolls at once.
   const wide = views.find((v) => v.id === view)?.wide === true
-  const { main: mainColumns, side } = wide
-    ? { main: columns, side: columns }
-    : splitColumns(columns)
+  const { main: mainColumns, side } =
+    wide || inbox ? { main: columns, side: columns } : splitColumns(columns)
 
   return (
     <div ref={page} className="flex min-w-0 flex-1 flex-col">

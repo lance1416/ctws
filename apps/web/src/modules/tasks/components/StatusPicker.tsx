@@ -61,24 +61,35 @@ export function StatusPicker({
           // Drawn elsewhere, its clicks still reach the row it belongs to, which would open.
           onClick={(e) => e.stopPropagation()}
         >
-          {TASK_STATUSES.map((s) => (
-            <DropdownMenu.Item
-              key={s}
-              onSelect={() => {
-                // Picking the current status writes nothing.
-                if (s !== status) onPick(s)
-              }}
-              className={MENU_ITEM}
-            >
-              <span aria-hidden="true" className="flex">
-                <StatusMark status={s} />
-              </span>
-              {STATUS_LABEL[s]}
-              {s === status && <MenuTick />}
-            </DropdownMenu.Item>
-          ))}
+          <StatusItems status={status} onPick={onPick} />
         </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   )
+}
+
+/** The statuses as a menu's items, the one it has ticked. */
+export function StatusItems({
+  status,
+  onPick,
+}: {
+  status: TaskStatus
+  onPick: (next: TaskStatus) => void
+}) {
+  return TASK_STATUSES.map((s) => (
+    <DropdownMenu.Item
+      key={s}
+      onSelect={() => {
+        // Picking the current status writes nothing.
+        if (s !== status) onPick(s)
+      }}
+      className={MENU_ITEM}
+    >
+      <span aria-hidden="true" className="flex">
+        <StatusMark status={s} />
+      </span>
+      {STATUS_LABEL[s]}
+      {s === status && <MenuTick />}
+    </DropdownMenu.Item>
+  ))
 }

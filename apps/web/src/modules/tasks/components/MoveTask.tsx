@@ -14,11 +14,13 @@ export function MoveTask({
   task,
   height,
   onClose,
+  onMoved,
 }: {
   task: TaskResponse
   /** How many levels it takes with what is under it. */
   height: number
   onClose: () => void
+  onMoved?: () => void
 }) {
   const qc = useQueryClient()
   const projects = useProjects().data ?? []
@@ -40,6 +42,7 @@ export function MoveTask({
     },
     onSuccess: (_, { said }, back) => {
       onClose()
+      onMoved?.()
       if (back.length > 0) say.offer({ said, undo: takeBack(back) })
     },
   })

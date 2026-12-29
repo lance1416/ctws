@@ -11,6 +11,7 @@ import { organisationsQuery } from '../api'
 import { useNarrowed } from '../hooks/useNarrowed'
 import { ORGANISATIONS_ID } from '../logic/id'
 import { Website } from '../pages/OrganisationPage'
+import { Merged } from './Merged'
 import { OrganisationMark } from './OrganisationMark'
 import { StageOf } from './Standing'
 import { ReminderChip } from '../../../shell/reminders'
@@ -24,7 +25,16 @@ export function OrganisationNarrow({ id }: { id: string }) {
   const narrowing = useNarrowed()
   const o = organisations.data?.find((x) => x.id === id)
   if (organisations.isSuccess && !o)
-    return <p className="p-4 text-ui text-muted">This organisation is not here any more.</p>
+    return (
+      <Merged
+        id={id}
+        otherwise={
+          <p className="p-4 text-ui text-muted">This organisation is not here any more.</p>
+        }
+      >
+        {(kept) => <OrganisationNarrow id={kept.id} />}
+      </Merged>
+    )
   if (!o)
     return isUnread(organisations) ? (
       <BlockFailed what="organisation" onRetry={() => void organisations.refetch()} />

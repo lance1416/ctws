@@ -4,12 +4,10 @@ import { isUnread } from '../../../platform/http/gone'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { monthTitle, ymd } from '../../../platform/time/dates'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
-import { BUTTON } from '../../../platform/ui/buttonStyles'
-import { NewIcon } from '../../../platform/ui/icons'
 import { usePhone } from '../../../platform/ui/phone'
 import { useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
-import { MORE_PATH } from '../../../shell/layout'
+import { MORE_PATH, ModuleEmpty } from '../../../shell/layout'
 import {
   AreaPage,
   inGroups,
@@ -40,6 +38,8 @@ export function CommunicationOverview() {
   const log = () => creator && openNew(creator, { opens: true })
 
   const first = threads.data?.pages[0]
+  if (first?.all === 0) return <ModuleEmpty kind="communication" onNew={log} says="Log a message" />
+
   const rows = threads.data?.pages.flatMap((p) => p.threads) ?? []
   const months = new Map(first?.months.map((m) => [m.month, m.count]))
   const groups =
@@ -70,14 +70,6 @@ export function CommunicationOverview() {
           <BlockFailed what="threads" onRetry={() => void threads.refetch()} />
         ) : !first ? (
           <SkeletonRows />
-        ) : first.all === 0 ? (
-          <div className="flex flex-col items-start gap-3 px-4 py-4">
-            <p className="text-ui text-ink">Nothing logged yet.</p>
-            <button type="button" onClick={log} className={BUTTON.secondary}>
-              <NewIcon size={16} aria-hidden="true" />
-              Log a message
-            </button>
-          </div>
         ) : rows.length === 0 ? (
           <NoneFound onClear={clear}>
             {text.text
