@@ -19,7 +19,7 @@ export function OrganisationNarrow({ id }: { id: string }) {
           <p className="p-4 text-ui text-muted">This organisation is not here any more.</p>
         }
       >
-        {(kept) => <OrganisationPage organisation={kept} />}
+        {(kept) => <OrganisationNarrow id={kept.id} />}
       </Merged>
     )
   return o ? <OrganisationPage organisation={o} /> : null
