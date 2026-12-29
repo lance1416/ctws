@@ -10,6 +10,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
+import { fromLinkWords } from '@ctws/core'
 import { mentionOf } from '../notes/mention'
 import { LEAD, ListIndent, pastSpace } from './listIndent'
 import { headingStep } from './outline'
@@ -278,10 +279,9 @@ function link(
   if (mention) {
     if (!active) {
       out.push(
-        Decoration.replace({ widget: new MentionWidget(mention.type, mention.id, words) }).range(
-          node.from,
-          node.to,
-        ),
+        Decoration.replace({
+          widget: new MentionWidget(mention.type, mention.id, fromLinkWords(words)),
+        }).range(node.from, node.to),
       )
       return true
     }

@@ -1,6 +1,6 @@
 import type { ObjectType } from '@ctws/contracts'
 import { CJK } from './people/names'
-import { mentionsIn, sentencesOf } from './mentions'
+import { mentionLink, mentionsIn, sentencesOf } from './mentions'
 
 /** One place a thing is named without being mentioned: the sentence, and where in it. */
 export type Unlinked = {
@@ -34,7 +34,7 @@ function patternOf(name: string): RegExp {
 }
 
 /** Markdown links in a sentence, a mention included: a name inside one is already a link. */
-const LINK = /\[[^\]\n]*\]\([^)\s]*\)/g
+const LINK = /\[(?:\\.|[^\]\\\n])*\]\([^)\s]*\)/g
 
 /**
  * The sentences of `text` that name `target` by one of `names` without mentioning it: one an
@@ -85,8 +85,8 @@ export function linkUnlinked(
   const sentenceAt = text.indexOf(at.excerpt)
   if (sentenceAt < 0 || text.indexOf(at.excerpt, sentenceAt + 1) >= 0) return null
   const words = at.excerpt.slice(at.start, at.end)
-  if (words.length === 0 || /[\]\n]/.test(words)) return null
+  if (words.length === 0 || words.includes('\n')) return null
   const from = sentenceAt + at.start
   const to = sentenceAt + at.end
-  return `${text.slice(0, from)}[@${words}](ctws://${target.type}/${target.id})${text.slice(to)}`
+  return `${text.slice(0, from)}${mentionLink(target.type, target.id, words)}${text.slice(to)}`
 }
