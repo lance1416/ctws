@@ -39,7 +39,12 @@ export function PersonTaskRow({ thing }: { thing: LinkCandidate }) {
             {thing.title}
           </span>
         }
-        under={<TaskPath task={{ ...thing, projectId: idFrom(projectId, thing.projectId) }} />}
+        under={
+          <TaskPath
+            task={{ ...thing, projectId: idFrom(projectId, thing.projectId), parentId: null }}
+            opens={false}
+          />
+        }
       />
       {due && due.tone !== 'waiting' ? (
         due.tone === 'quiet' ? (

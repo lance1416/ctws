@@ -12,6 +12,7 @@ import { CloseIcon, LockIcon } from '../../../platform/ui/icons'
 import { PickThing } from '../../../shell/search'
 import { addDependency, dependenciesQuery, removeDependency } from '../api'
 import { Field } from './InspectorField'
+import { ThingName } from '../../../shell/inspector'
 
 // Both directions, finished blockers too, the only place to remove such an edge. Adding goes
 // through search: a dependency can reach any task in any project.
@@ -29,12 +30,24 @@ function Row({
 }) {
   return (
     <li className="flex min-h-8 min-w-0 items-center gap-2 text-ui">
-      <span className={`truncate ${task.done ? 'text-muted line-through' : 'text-ink'}`}>
+      <ThingName
+        type="task"
+        id={task.id}
+        title={task.title}
+        className={`truncate hover:underline max-lg:tap ${task.done ? 'text-muted line-through' : 'text-ink'}`}
+      >
         {task.title}
-      </span>
+      </ThingName>
       {/* The project only when it is not the open task's. */}
       {task.projectId !== here && (
-        <span className="truncate text-meta text-muted">{task.projectName}</span>
+        <ThingName
+          type="project"
+          id={task.projectId}
+          title={task.projectName}
+          className="truncate text-meta text-muted hover:underline max-lg:tap"
+        >
+          {task.projectName}
+        </ThingName>
       )}
       {onRemove && (
         <button

@@ -14,6 +14,7 @@ export {
   useNarrowName,
   useShowInInspector,
 } from './narrow'
+export { ThingName } from './ThingName'
 export { useCloseIfOpen, useCloseInspector } from './close'
 export { useInspectFromLink } from './fromLink'
 export { ListHead } from './ListHead'

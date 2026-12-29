@@ -42,6 +42,7 @@ import { narrowingOf } from '../logic/narrowing'
 import { cityAndCountry } from '../logic/places'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { ReminderChip, RemindMore } from '../../../shell/reminders'
+import { ThingName } from '../../../shell/inspector'
 
 /** A birthday this near shows on the head, as the overview's block counts near. */
 const SOON_DAYS = 30
@@ -383,7 +384,12 @@ function Section({
 function Role({ role, when }: { role: PersonResponse['roles'][number]; when: string | null }) {
   return (
     <span className="flex flex-col">
-      <span>{role.title ? `${role.title}, ${role.organisationName}` : role.organisationName}</span>
+      <span>
+        {role.title && `${role.title}, `}
+        <ThingName type="organisation" id={role.organisationId}>
+          {role.organisationName}
+        </ThingName>
+      </span>
       {when && <span className="text-meta text-muted">{when}</span>}
     </span>
   )

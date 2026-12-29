@@ -259,7 +259,7 @@ export function OpensBeside({
   thing: Inspectable
   to: string
   className?: string
-  title?: string
+  title?: string | undefined
   /** What the page offers to do with it, which its page in the inspector offers too. */
   act?: ListAct | undefined
   children: ReactNode

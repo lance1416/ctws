@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { KIND_ICON, LockIcon } from '../../../platform/ui/icons'
+import { ThingName } from '../../../shell/inspector'
 
 /** The row parts only the task lists use; the shared anatomy is `shell/rows/RowParts`. */
 
@@ -109,21 +110,40 @@ export function WaitingBadge({ bare = false }: { bare?: boolean }) {
   )
 }
 
+const ORGANISATION =
+  'inline-grid size-5 shrink-0 place-items-center rounded-control bg-organisation-bg text-organisation'
+
 /**
- * The organisation a node is linked to: the kind's building on its tint, so a company's row is told
- * from a role's at a glance. Its names, on hover and said.
+ * The organisations a node is linked to: the kind's building on its tint, so a company's card is
+ * told from a role's at a glance. Their names, on hover and said.
  */
 export function OrganisationMark({ names }: { names: readonly string[] }) {
   const Building = KIND_ICON.organisation
   const said = names.join(', ')
   return (
-    <span
-      data-row-organisation
-      title={said}
-      className="inline-grid size-5 shrink-0 place-items-center rounded-control bg-organisation-bg text-organisation"
-    >
+    <span data-row-organisation title={said} className={ORGANISATION}>
       <Building size={12} aria-hidden="true" />
       <span className="sr-only">, {said}</span>
+    </span>
+  )
+}
+
+/** The same mark on a row, for one of them, opening it. */
+export function OrganisationLink({ id, title }: { id: string; title: string }) {
+  const Building = KIND_ICON.organisation
+  return (
+    <span data-row-organisation className="flex shrink-0">
+      <ThingName
+        type="organisation"
+        id={id}
+        title={title}
+        className="grid size-6 place-items-center"
+      >
+        <span className={ORGANISATION}>
+          <Building size={12} aria-hidden="true" />
+        </span>
+        <span className="sr-only">{title}</span>
+      </ThingName>
     </span>
   )
 }

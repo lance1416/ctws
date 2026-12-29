@@ -51,6 +51,7 @@ import { CHANNEL_NAME } from '../logic/filters'
 import { nextMonday } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
 import { foldMessages, rowState, titleOf } from '../logic/threads'
+import { ThingName } from '../../../shell/inspector'
 
 /**
  * `/communication/threads/:id`: a thread read whole, oldest first. Its title shows at once, from
@@ -430,7 +431,13 @@ function ThreadSide({ data }: { data: ThreadResponse }) {
                   <span
                     className={`min-w-0 flex-1 truncate text-ui text-ink ${p.type === 'address' ? 'font-mono' : ''}`}
                   >
-                    {partyName(p)}
+                    {p.type === 'address' ? (
+                      partyName(p)
+                    ) : (
+                      <ThingName type={p.type} id={p.id}>
+                        {partyName(p)}
+                      </ThingName>
+                    )}
                   </span>
                   {p.role && <RoleTag role={p.role} />}
                 </dd>
