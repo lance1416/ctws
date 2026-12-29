@@ -394,6 +394,10 @@ test('near the end of the page too, a row pressed stays where it is, and the pag
   await still()
   const nina = row(page, 'Nina Roth').getByRole('link')
   const at = (await nina.boundingBox())!
+  // Her row is under the panel: it is closed first, which moves nothing either.
+  await page.keyboard.press('Escape')
+  await expect(beside).toHaveCount(0)
+  await still()
   await nina.click()
   await expect(beside.getByText('Last in touch Sep 10')).toBeVisible()
   await expect
