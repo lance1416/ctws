@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
-import { KIND_ICON, LockIcon } from '../../../platform/ui/icons'
+import { shortDay } from '../../../platform/time/dates'
+import { KIND_ICON, LockIcon, RemindIcon } from '../../../platform/ui/icons'
 import { ThingName } from '../../../shell/inspector'
 
 /** The row parts only the task lists use; the shared anatomy is `shell/rows/RowParts`. */
@@ -19,6 +20,10 @@ export const opensOnClick = (e: MouseEvent) => !(e.target as HTMLElement).closes
 export const TREE_ROW =
   'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_112px] @[800px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_96px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_132px_104px_112px]'
 
+/** The same, on the list of what has a reminder: its day before the due one, where all fit. */
+export const REMIND_ROW =
+  'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_112px] @[800px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_96px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_104px_104px_112px]'
+
 /** Room at a row's right end for its "…", which its column heads leave too. */
 export const MORE_ROOM = 'pr-11'
 
@@ -33,11 +38,27 @@ export const TREE_COL = {
   bar: 'hidden @[1060px]/tree:block',
   planned: 'hidden @[800px]/tree:flex',
   due: 'hidden @[520px]/tree:flex',
+  remind: 'hidden @[1060px]/tree:flex',
+  remindUnder: '@[1060px]/tree:hidden',
   /** The days under the title, where the tree is too narrow for their columns. */
   under: 'flex flex-wrap items-center gap-x-3 gap-y-0.5 @[800px]/tree:hidden',
   plannedUnder: 'flex @[800px]/tree:hidden',
   dueUnder: 'flex @[520px]/tree:hidden',
 } as const
+
+/** The day of a task's reminder, in a list. */
+export function RemindDay({ day, today }: { day: string; today: string }) {
+  return (
+    <span
+      data-remind-on
+      className="inline-flex shrink-0 items-center gap-1 text-meta whitespace-nowrap text-muted tabular-nums"
+    >
+      <RemindIcon size={12} aria-hidden="true" />
+      <span className="sr-only">Reminder on </span>
+      {shortDay(day, today)}
+    </span>
+  )
+}
 
 /** One level deeper in the tree; a drag sideways by this much moves a row a level. */
 export const INDENT_PX = 24

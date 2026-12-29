@@ -1,7 +1,7 @@
 /**
  * For a row that is about to leave its list: puts the focus on the row that takes its place, on the
- * last when it was the last, or on the head of the list's block when none is left. `on` is what of
- * a row has the focus.
+ * last when it was the last, or on the head of the list's block when none is left; on Today's line of
+ * what has nothing, where the block has gone too. `on` is what of a row has the focus.
  */
 export function focusAfter(row: HTMLElement | null, on = 'a[href], button'): () => void {
   const list = row?.parentElement
@@ -14,9 +14,34 @@ export function focusAfter(row: HTMLElement | null, on = 'a[href], button'): () 
     // Nothing, once the page itself was left.
     const to =
       (left[at] ?? left.at(-1))?.querySelector<HTMLElement>(on) ??
-      [head, title].find((h) => h?.isConnected)
+      (head?.isConnected ? head : null) ??
+      nothingLine() ??
+      (title?.isConnected ? title : null)
     to?.focus()
+    if (head && to === head) whenGone(head)
   }
+}
+
+const nothingLine = () => document.querySelector<HTMLElement>('main [data-nothing-today]')
+
+/**
+ * A block emptied by its last row may leave a moment after the row does, and its head, with the
+ * focus, too: the focus goes on to Today's line, unless something else is pressed or focused first.
+ */
+function whenGone(head: HTMLElement): void {
+  const main = head.closest('main')
+  if (!main) return
+  const over = new AbortController()
+  const seen = new MutationObserver(() => {
+    const line = nothingLine()
+    if (head.isConnected || !line) return
+    over.abort()
+    line.focus()
+  })
+  over.signal.addEventListener('abort', () => seen.disconnect())
+  for (const type of ['focusin', 'pointerdown', 'keydown'])
+    document.addEventListener(type, () => over.abort(), { signal: over.signal, capture: true })
+  seen.observe(main, { childList: true, subtree: true })
 }
 
 /**

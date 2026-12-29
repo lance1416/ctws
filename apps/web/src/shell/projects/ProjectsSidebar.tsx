@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { isUnread } from '../../platform/http/gone'
 import { BlockFailed } from '../../platform/ui/Block'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link, NavLink, useMatch } from 'react-router-dom'
 import { OneLine } from '../../platform/ui/OneLine'
 import { archivedProjectsQuery, useProjects } from './api'
@@ -24,6 +24,12 @@ export function ProjectsSidebar() {
   const registry = useRegistry()
   const Outline = registry.projectOutline
   const open = useMatch('/projects/:id')?.params.id
+
+  // The one open is in the list: the archived ones are shown for it.
+  const openArchived = archived.data?.some((p) => p.id === open) === true
+  useEffect(() => {
+    if (openArchived) showArchived(true)
+  }, [open, openArchived])
 
   const [typed, setTyped] = useState('')
   const live = projects.data ?? []

@@ -9,20 +9,24 @@ import { StatusMark } from '../../../platform/ui/StatusMark'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { NewContext } from '../../../shell/creates'
 import { useShowInInspector } from '../../../shell/inspector'
-import { useEveryProject } from '../../../shell/projects'
+import { useEveryProject, useProjects } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
-import { blockedLabel } from '../logic/blockedLabel'
+import { type Waiting, waitingOn } from '../logic/blockedLabel'
 import { isFinished, toggleDoneTarget } from '../logic/status'
 import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { treeDue } from '../logic/tree/treeDue'
 import { EditStages } from './board/EditStages'
+import { DeleteFromRow } from './DeleteTaskQuestion'
+import { InboxPhoneRow } from './InboxRow'
+import { InboxEmpty } from './TaskTree'
 import { MoveTask } from './MoveTask'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
-import { RULE, WaitingLabel } from './TaskRow'
+import { WaitingOn } from './DueLabel'
+import { RULE } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
 import { useLinkedTaskInSheet, useTaskParam } from './tree/useTreeParams'
 import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
@@ -34,7 +38,6 @@ const DEEPEST = 4
 const DUE_TONE: Record<string, string> = {
   late: 'bg-stop-bg text-stop-t',
   quiet: 'bg-hover text-muted',
-  waiting: 'bg-hover text-muted',
 }
 
 /**
@@ -57,6 +60,8 @@ export function PhoneProjectTree({
   const inspect = useShowInInspector()
   const today = useAccountToday()
   const [moving, setMoving] = useState<TaskResponse | null>(null)
+  const [deleting, setDeleting] = useState<TaskResponse | null>(null)
+  const decides = useProjects().data?.find((p) => p.id === projectId)?.isInbox === true && !among
   const openNew = useContext(NewContext)
   const creator = useRegistry().creates.find((c) => c.kind === 'task')
   if (isUnread(tasks)) return <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
@@ -66,6 +71,8 @@ export function PhoneProjectTree({
     const stage = t.stageId ? stages.get(t.stageId) : undefined
     return stage && { name: stage.name, quiet: stage.collapsed }
   }
+  const waitingFor = (t: TaskResponse) =>
+    isFinished(t.status) ? null : waitingOn(tasks.data?.blockers[t.id])
   const counts = leafCounts(all)
   const stages = new Map((tasks.data?.stages ?? []).map((s) => [s.id, s]))
   const rows = flatten(shown.visible, new Set<TaskId>(), all)
@@ -117,36 +124,68 @@ export function PhoneProjectTree({
         data-task-tree
         className={among ? undefined : 'overflow-hidden rounded-phone border border-line bg-panel'}
       >
+        {decides && rows.length === 0 && (
+          <li>
+            <InboxEmpty />
+          </li>
+        )}
         {rows.length === 0 && doneRows(0)}
         {rows.map((row, i) => {
           const t = byId.get(row.id)!
+          const onDone = () => {
+            // Finished here, it stays where it was to be undone, as on a desk; undone, it is
+            // what it was before.
+            if (!isFinished(t.status)) shown.keep([t.id])
+            actions.setStatus(t.id, toggleDoneTarget(t.status))
+          }
+          const onOpen = () => inspect({ type: 'task', id: t.id })
           return [
-            <PhoneTaskRow
-              key={row.id}
-              task={t}
-              depth={row.depth}
-              counts={counts.get(row.id)}
-              first={i === 0}
-              stage={stageOf(t)}
-              waiting={blockedLabel(tasks.data?.blockers[t.id]) !== null}
-              today={today}
-              onDone={() => {
-                // Finished here, it stays where it was to be undone, as on a desk; undone, it is
-                // what it was before.
-                if (!isFinished(t.status)) shown.keep([t.id])
-                actions.setStatus(t.id, toggleDoneTarget(t.status))
-              }}
-              onOpen={() => inspect({ type: 'task', id: t.id })}
-              more={
-                among && (
+            decides ? (
+              <InboxPhoneRow
+                key={row.id}
+                task={t}
+                counts={counts.get(row.id)}
+                waiting={waitingFor(t)}
+                indent={(Math.min(row.depth, DEEPEST) - 1) * LEVEL_PX}
+                today={today}
+                onDone={onDone}
+                onOpen={onOpen}
+                onMove={() => setMoving(t)}
+                onDelete={() => setDeleting(t)}
+                menu={({ onDue, ...held }) => (
                   <TaskRowMore
                     task={t}
-                    onOpen={() => inspect({ type: 'task', id: t.id })}
+                    onOpen={onOpen}
+                    onStatus={
+                      row.hasChildren
+                        ? undefined
+                        : (to) => {
+                            if (isFinished(to)) shown.keep([t.id])
+                            actions.setStatus(t.id, to)
+                          }
+                    }
+                    onDue={onDue}
                     onMove={() => setMoving(t)}
+                    onDelete={() => setDeleting(t)}
+                    held={held}
                   />
-                )
-              }
-            />,
+                )}
+              />
+            ) : (
+              <PhoneTaskRow
+                key={row.id}
+                task={t}
+                depth={row.depth}
+                counts={counts.get(row.id)}
+                first={i === 0}
+                stage={stageOf(t)}
+                waiting={waitingFor(t)}
+                today={today}
+                onDone={onDone}
+                onOpen={onOpen}
+                more={among && <TaskRowMore task={t} onOpen={onOpen} onMove={() => setMoving(t)} />}
+              />
+            ),
             ...doneRows(i + 1),
           ]
         })}
@@ -164,6 +203,7 @@ export function PhoneProjectTree({
           </li>
         )}
       </ul>
+      {deleting && <DeleteFromRow task={deleting} onClose={() => setDeleting(null)} />}
       {moving && (
         <MoveTask
           task={moving}
@@ -186,7 +226,7 @@ export function PhoneTaskRow({
   first,
   stage,
   under,
-  waiting = false,
+  waiting,
   today,
   onDone,
   onOpen,
@@ -200,8 +240,8 @@ export function PhoneTaskRow({
   first: boolean
   stage: { name: string; quiet: boolean } | undefined
   under?: ReactNode
-  /** Something unfinished holds it up. */
-  waiting?: boolean
+  /** What it waits on. */
+  waiting: Waiting | null
   today: string
   onDone: () => void
   onOpen: () => void
@@ -210,14 +250,16 @@ export function PhoneTaskRow({
   const due = treeDue({ dueAt: t.dueAt, status: t.status }, today, useTimeZone())
   const done = isFinished(t.status)
   const planned = !counts && !done ? t.scheduledOn : null
-  const waits = waiting && !done
   return (
     <li
       data-phone-tree-row={t.id}
       style={{ paddingLeft: 4 + (Math.min(depth, DEEPEST) - 1) * LEVEL_PX }}
       // A parent heads its group, on the band between two lines.
       className={`flex min-h-14 items-center gap-1 ${more ? 'pr-1' : 'pr-3.5'} ${
-        counts ? `bg-band ${first ? RULE.under : RULE.both}` : ''
+        counts ? 'bg-band' : ''
+      } ${
+        // Among other projects' tasks a line parts every two; else only a parent has its two.
+        more ? (first ? '' : RULE.over) : counts ? (first ? RULE.under : RULE.both) : ''
       }`}
     >
       {counts ? (
@@ -249,7 +291,8 @@ export function PhoneTaskRow({
           {t.title}
         </span>
         {under}
-        {(stage || planned || due || waits || counts) && (
+        {waiting && <WaitingOn on={waiting} />}
+        {(stage || planned || due || counts) && (
           <span className="flex flex-wrap items-center gap-1.5">
             {stage && <StageLabel name={stage.name} quiet={stage.quiet} />}
             {planned && <PlannedDay day={planned} today={today} />}
@@ -264,7 +307,6 @@ export function PhoneTaskRow({
                 {due.text}
               </span>
             )}
-            {waits && <WaitingLabel />}
             {counts && (
               <span className="text-meta text-muted tabular-nums">
                 {counts.done}/{counts.counted}

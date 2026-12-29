@@ -88,6 +88,7 @@ export const peopleModule: WorkspaceModule = {
   today: [
     {
       id: 'get-in-touch',
+      title: 'Get in touch',
       // After Reminders, the shell's.
       order: 16,
       Block: GetInTouchToday,
@@ -97,6 +98,7 @@ export const peopleModule: WorkspaceModule = {
     },
     {
       id: 'birthdays',
+      title: 'Birthdays',
       order: 40,
       Block: BirthdaysToday,
       Phone: BirthdaysPhone,

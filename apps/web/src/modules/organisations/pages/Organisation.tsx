@@ -8,6 +8,7 @@ import { DeletedNotice } from '../../../shell/detail'
 import { PhoneBar, useSubjectOf } from '../../../shell/layout'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { organisationsQuery } from '../api'
+import { Merged } from '../components/Merged'
 import { OrganisationEditor } from '../components/OrganisationEditor'
 import { useNarrowed } from '../hooks/useNarrowed'
 import { OrganisationPage } from './OrganisationPage'
@@ -35,6 +36,16 @@ function useAddressed(): {
   }
 }
 
+/** Nothing at this address: it leads to the one this was merged into, or says it was deleted. */
+function Gone({ id }: { id: string }) {
+  const { pathname, search } = useLocation()
+  return (
+    <Merged id={id} otherwise={<DeletedNotice type="organisation" id={id} />}>
+      {(kept) => <Navigate to={{ pathname: pathname.replace(id, kept.id), search }} replace />}
+    </Merged>
+  )
+}
+
 /** `/organisations/:id`: its page, or what happened to it. */
 export function Organisation() {
   const { organisation: o, id, gone, unread } = useAddressed()
@@ -55,7 +66,7 @@ export function Organisation() {
     return (
       <>
         <PhoneBar />
-        <DeletedNotice type="organisation" id={id} />
+        <Gone id={id} />
       </>
     )
   if (!o)

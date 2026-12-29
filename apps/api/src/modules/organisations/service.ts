@@ -180,10 +180,16 @@ export async function mergeOrganisation(
       update communication_parties set party_id = ${kept.id}
       where party_type = 'organisation' and party_id = ${gone.id}`)
     await tx.delete(organisations).where(eq(organisations.id, gone.id))
+    // What was merged into it before is in the one that stays now, so their addresses lead there.
+    await tx.execute(sql`
+      update events set object_id = ${kept.id}
+      where object_type = 'organisation' and object_id = ${gone.id} and type = 'merged'`)
     await tx.execute(
       sql`delete from events where object_type = 'organisation' and object_id = ${gone.id}`,
     )
-    await eventLog(tx, ctx).append(subject(kept.id), 'merged', { from: { name: gone.name } })
+    await eventLog(tx, ctx).append(subject(kept.id), 'merged', {
+      from: { id: gone.id, name: gone.name },
+    })
     return getOrganisation(tx, ctx.workspaceId, kept.id)
   })
 }

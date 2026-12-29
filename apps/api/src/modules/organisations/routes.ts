@@ -13,7 +13,7 @@ import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../../shell/auth'
 import { standingOf, type LinkRegistry } from '../../shell/links'
 import {
-  getOrganisation,
+  organisationAt,
   listOrganisations,
   monthOf,
   countOrganisations,
@@ -118,7 +118,7 @@ export const organisationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry 
     }),
 
     on(api.organisations.get, async (req) =>
-      say(req, await getOrganisation(app.db, currentUser(req).workspaceId, req.params.id)),
+      say(req, await organisationAt(app.db, currentUser(req).workspaceId, req.params.id)),
     ),
 
     on(api.organisations.create, async (req) =>

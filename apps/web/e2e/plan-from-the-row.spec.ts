@@ -57,14 +57,16 @@ test('Ready to start has Plan beside Start on every row, also with a plan for to
   await expect(count(planned)).toHaveText('1')
   expect((await serverTask(page, pid, 'One')).scheduledOn).toBeNull()
 
-  // The last one gone, it is the block's name that has it.
+  // The last one gone, the block goes too, and the line that names it has the focus.
   for (const title of ['Three', long, 'One']) {
     await ready.getByRole('button', { name: `Plan “${title}” for today` }).focus()
     await page.keyboard.press('Enter')
     await expect(planned).toContainText(title)
   }
-  await expect(ready).toContainText('Nothing waiting')
-  await expect(ready.getByRole('heading', { name: 'Ready to start' })).toBeFocused()
+  await expect(ready).toHaveCount(0)
+  const nothing = page.locator('[data-nothing-today]')
+  await expect(nothing).toContainText('Ready to start')
+  await expect(nothing).toBeFocused()
 })
 
 test('Plan leaves both lists right before the save is through', async ({ page }) => {
@@ -85,7 +87,7 @@ test('Plan leaves both lists right before the save is through', async ({ page })
     .getByRole('button', { name: /^Plan “One”/ })
     .click()
   await expect(count(planned)).toHaveText('2')
-  await expect(block(page, 'Ready to start')).toContainText('Nothing waiting')
+  await expect(block(page, 'Ready to start')).toHaveCount(0)
   release()
 })
 
@@ -240,4 +242,23 @@ test.describe('on a phone', () => {
     await expect(block(page, 'Planned for today')).toContainText('Measure the window')
     expect((await serverTask(page, pid, 'Measure the window')).scheduledOn).toBe(dayOffset(0))
   })
+})
+
+test('a task offered for a day with no plan opens beside the page, and Plan stays', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'House')
+  await makeTask(page, pid, 'Measure the door')
+  await page.reload()
+  const row = block(page, 'Planned for today').locator('[data-plan-row]')
+  const name = row.getByRole('link', { name: 'Measure the door' })
+  await name.click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText(
+    'Measure the door',
+  )
+  await expect(page).toHaveURL(/\/today/)
+  await page.keyboard.press('Escape')
+  await expect(name).toBeFocused()
+  await expect(row.getByRole('button', { name: /^Plan “Measure the door”/ })).toBeVisible()
 })
