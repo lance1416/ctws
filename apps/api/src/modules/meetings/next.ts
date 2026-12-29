@@ -5,7 +5,7 @@ import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
 import type { NextAt } from '../../shell/links'
-import { occurrencesIn } from './occurrences'
+import { type Occurrence, occurrencesIn } from './occurrences'
 import { meetingExceptions, meetings } from './tables'
 import { heldOn, type Tenure } from './tenure'
 
@@ -122,8 +122,11 @@ export async function nextMeetingAbout(
   return out
 }
 
-/** How far back a series' rule is walked for the last occurrence with someone. */
-const BACK_MS = 3 * 366 * DAY_MS
+/**
+ * How far back a series' rule is walked for the last occurrence with someone: a short way first,
+ * which holds one for any series still running, then the whole way for one that does not.
+ */
+const BACK_MS = [62 * DAY_MS, 3 * 366 * DAY_MS]
 
 /**
  * The last meeting with each of these people: the latest occurrence started by `now` of a
@@ -166,13 +169,13 @@ export async function lastMeetingWith(
     q.select().from(meetingExceptions).where(inArray(meetingExceptions.meetingId, ids)),
   ])
   for (const s of series) {
-    const from = new Date(Math.max(s.firstStartsAt.getTime(), now.getTime() - BACK_MS))
-    const held = occurrencesIn(
-      s,
-      exceptions.filter((e) => e.meetingId === s.id),
-      { from, to: now },
-    ).filter((o) => o.startsAt <= now)
-    const last = held.at(-1)
+    const own = exceptions.filter((e) => e.meetingId === s.id)
+    let last: Occurrence | undefined
+    for (const back of BACK_MS) {
+      const from = new Date(Math.max(s.firstStartsAt.getTime(), now.getTime() - back))
+      last = occurrencesIn(s, own, { from, to: now }).findLast((o) => o.startsAt <= now)
+      if (last) break
+    }
     if (!last) continue
     const at = last.startsAt.toISOString()
     for (const p of pairs.filter((p) => p.meetingId === s.id)) {
