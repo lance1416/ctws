@@ -611,7 +611,8 @@ test('a thread that fails to load is not said to be deleted, and its open form s
       ? (failed++, route.fulfill({ status: 503, body: '' }))
       : route.continue(),
   )
-  await page.getByRole('button', { name: 'Rename the thread' }).click()
+  // By the keyboard: the open form lies over the button.
+  await page.getByRole('button', { name: 'Rename the thread' }).press('Enter')
   await page.getByRole('textbox', { name: 'Thread title' }).fill('Onsite, October')
   await page.getByRole('textbox', { name: 'Thread title' }).press('Enter')
   await expect.poll(() => failed).toBeGreaterThan(1)

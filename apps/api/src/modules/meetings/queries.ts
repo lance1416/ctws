@@ -13,6 +13,7 @@ import type { Queryable, Tx } from '../../platform/db/client'
 import { type LocalTime, localOf } from '../../platform/zone'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
+import { anyOf } from '../../platform/db/sql'
 import { groupBy } from '../../platform/values'
 import { projectNameSql } from '../../shell/projects'
 import { type Exception, type Occurrence, occurrencesIn } from './occurrences'
@@ -163,6 +164,20 @@ export async function allSeries(q: Queryable, workspaceId: WorkspaceId): Promise
     .select({ meeting: meetings, projectName: projectNameSql(meetings.projectId) })
     .from(meetings)
     .where(scoped(meetings, workspaceId))
+  return hydrate(q, rows)
+}
+
+/** These series, in any order, with what each needs to be expanded. */
+export async function seriesOf(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  ids: readonly string[],
+): Promise<SeriesRow[]> {
+  if (ids.length === 0) return []
+  const rows = await q
+    .select({ meeting: meetings, projectName: projectNameSql(meetings.projectId) })
+    .from(meetings)
+    .where(within(scoped(meetings, workspaceId), sql`${meetings.id} = ${anyOf(ids)}`))
   return hydrate(q, rows)
 }
 

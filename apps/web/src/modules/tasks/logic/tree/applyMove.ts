@@ -2,6 +2,7 @@ import {
   type TaskId,
   type TaskPosition,
   type TaskResponse,
+  type TaskStatus,
   type UpdateTaskBody,
 } from '@ctws/contracts'
 import { byRank } from '@ctws/core/rank'
@@ -79,8 +80,32 @@ export function stagesUnder(
 export function ownBefore(
   tasks: readonly TaskResponse[],
   parentId: TaskId | null,
-): { id: TaskId; body: UpdateTaskBody } | null {
+): { id: TaskId; body: Pick<TaskResponse, 'status' | 'scheduledOn'> } | null {
   const parent = tasks.find((t) => t.id === parentId)
   if (!parent || tasks.some((t) => t.parentId === parent.id)) return null
   return { id: parent.id, body: { status: parent.status, scheduledOn: parent.scheduledOn } }
+}
+
+const WAS: Partial<Record<TaskStatus, string>> = {
+  in_progress: 'in progress',
+  backlog: 'in the backlog',
+  done: 'done',
+  cancelled: 'cancelled',
+}
+
+/**
+ * What its first subtask, of status `child`, takes from a task, so that it does not go unsaid:
+ * "“Pack the books” is no longer in progress". Null when it takes nothing.
+ */
+export function lostWords(
+  tasks: readonly TaskResponse[],
+  parentId: TaskId | null,
+  child: TaskStatus,
+): string | null {
+  const lost = ownBefore(tasks, parentId)
+  if (!lost) return null
+  const { status, scheduledOn } = lost.body
+  const was = [status !== child && WAS[status], scheduledOn !== null && 'planned'].filter(Boolean)
+  if (was.length === 0) return null
+  return `“${tasks.find((t) => t.id === lost.id)!.title}” is no longer ${was.join(' or ')}`
 }

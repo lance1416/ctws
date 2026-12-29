@@ -6,7 +6,7 @@ export function UnderPane() {
   return (
     <span
       aria-hidden="true"
-      className="relative -ml-3 w-0 shrink-0 before:absolute before:h-px before:w-inspector max-xl:hidden"
+      className="relative -ml-3 w-0 shrink-0 before:absolute before:h-px before:w-inspector max-lg:hidden"
     />
   )
 }

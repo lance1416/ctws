@@ -67,6 +67,15 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
     awaitingReply: true,
     followUpOn: '2026-10-26',
   })
+  // The workbench has every one that waits, those due first, and counts them as Communication does.
+  await page.goto('/')
+  const waiting = page.getByRole('region', { name: 'Awaiting reply' })
+  await expect(waiting.locator('[data-awaiting]')).toHaveText([
+    /Onsite dates.*6 days/,
+    /Referral form.*5 days/,
+    /Not yet.*2 days/,
+  ])
+  await expect(waiting.locator('[data-count]').first()).toHaveText('3')
   await page.goto('/today')
   const block = page.getByRole('region', { name: 'Follow up', exact: true })
   const onsite = block.locator('[data-follow-up]').filter({ hasText: 'Onsite dates' })

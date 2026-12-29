@@ -19,6 +19,8 @@ import {
 } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { InSheet, usePhone } from '../../platform/ui/phone'
+import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
+import { useEscFromPage } from '../../platform/ui/escFromPage'
 import { usePullToClose } from '../../platform/ui/BottomSheet'
 import { InspectorContext, type ListAct } from '../inspector/narrow'
 import { LINKED_LIST, LinkedList } from '../inspector/LinkedList'
@@ -53,10 +55,9 @@ const ownArrows = (at: HTMLElement, inspector: Element): boolean =>
   at.closest(CHOICES) !== null
 
 /**
- * A narrow look at something linked from the page you are on, beside the main area from 1280 up
- * and over it below that, never pushing the sidebar. It has its own address (`?inspect=`), so a
- * reload brings it back. Not modal: focus
- * moves to it when it opens, Esc closes it, and focus goes back to what opened it.
+ * A narrow look at something linked from the page you are on, over the page's right side: the page
+ * under it does not move. It has its own address (`?inspect=`), so a reload brings it back. Not
+ * modal: focus moves to it when it opens, Esc closes it, and focus goes back to what opened it.
  *
  * It shows the thing's narrow page, its module's. A thing clicked in it takes its place, and
  * "‹" or Alt ← goes back; the address keeps only the one shown, so a reload keeps no way back.
@@ -73,6 +74,7 @@ export function Inspector() {
   // On a phone it is a sheet over the whole screen, its bar pulled down to close.
   const phone = usePhone()
   const sheet = useRef<HTMLElement>(null)
+  const beside = useRef<HTMLElement>(null)
   const pull = usePullToClose(sheet, close)
   // The thing shown, as the address says; a change not made here starts afresh.
   const shown = open ? formatInspect(open) : null
@@ -125,6 +127,10 @@ export function Inspector() {
           openedAct(open)?.(open, close),
   }
 
+  // On a phone too: Tab past the sheet's last control leaves the focus on <body>.
+  useEscFromPage(open ? close : null)
+  useCloseWhenCovered(beside, open && !phone ? close : null)
+  useInertBehind(sheet, open !== null && phone)
   useInspectedOf(
     open && open.type !== 'list' && title ? { type: open.type, id: open.id, title } : null,
   )
@@ -244,7 +250,12 @@ export function Inspector() {
             <span className="truncate">{relation?.kind ?? view.label}</span>
             {where}
           </span>
-          {named && <RemindMore thing={named} className="size-11" />}
+          {named &&
+            (relation?.More ? (
+              <relation.More key={shown} id={open.id} at={open.at} className="size-11" />
+            ) : (
+              <RemindMore thing={named} className="size-11" />
+            ))}
           {edit ? (
             <button
               type="button"
@@ -271,10 +282,12 @@ export function Inspector() {
 
   return (
     <aside
+      ref={beside}
       aria-label="Inspector"
       onKeyDownCapture={onArrows}
       onKeyDown={onKeyDown}
-      className="flex w-inspector shrink-0 flex-col bg-float shadow-float max-xl:absolute max-xl:inset-y-0 max-xl:right-0 max-lg:inset-x-0 max-lg:w-auto"
+      // Under a `DetailPane`: a form open over the page is above it.
+      className="absolute inset-y-0 right-0 z-15 flex w-inspector flex-col bg-float shadow-float"
     >
       {view.ownHead ? (
         // A narrow page with a head of its own keeps only the way back here.
@@ -351,7 +364,12 @@ export function Inspector() {
               <EditIcon size={16} aria-hidden="true" />
             </button>
           )}
-          {named && <RemindMore thing={named} />}
+          {named &&
+            (relation?.More ? (
+              <relation.More key={shown} id={open.id} at={open.at} />
+            ) : (
+              <RemindMore thing={named} />
+            ))}
           <button
             type="button"
             onClick={close}

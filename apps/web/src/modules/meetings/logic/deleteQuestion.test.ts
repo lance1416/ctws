@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deleteQuestion } from './deleteQuestion'
+import { cancelOneQuestion, deleteQuestion, endHereQuestion } from './deleteQuestion'
 
 describe('deleteQuestion', () => {
   it('counts what a series has already held', () => {
@@ -24,5 +24,22 @@ describe('deleteQuestion', () => {
     expect(
       deleteQuestion({ title: 'Design review', repeats: false, held: 0, hasNotes: false }),
     ).toBe('Delete Design review? The meeting goes.')
+  })
+})
+
+describe('ending some of a series', () => {
+  it('asks before one is cancelled', () => {
+    expect(cancelOneQuestion('Weekly review', 'Tue, Jan 5')).toBe(
+      'Cancel Weekly review on Tue, Jan 5? The others stay.',
+    )
+  })
+
+  it('says how many stay when the series ends at a date', () => {
+    expect(endHereQuestion('Weekly review', 'Tue, Jan 5', 5)).toBe(
+      'End Weekly review? Tue, Jan 5 and all later ones go. The 5 earlier ones stay, with their notes.',
+    )
+    expect(endHereQuestion('Weekly review', 'Tue, Jan 5', 1)).toBe(
+      'End Weekly review? Tue, Jan 5 and all later ones go. The earlier one stays, with its notes.',
+    )
   })
 })

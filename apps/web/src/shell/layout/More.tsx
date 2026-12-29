@@ -19,6 +19,7 @@ import { SearchDialog } from '../search/SearchDialog'
 import { SETTINGS_PATH, settingsPath } from '../settings/paths'
 import { PhoneHead } from './PhoneHead'
 import { BuildVersion } from './StatusBar'
+import { PLACES } from './places'
 
 /**
  * Everything a phone has no tab for; last, which release this is, as a phone has no status bar.
@@ -32,8 +33,11 @@ export function More() {
   const waiting = inbox ? (registry.projectCount?.(inbox) ?? 0) : 0
   const me = useMe().data
   const review = registry.pinned.find((p) => p.to === '/review')
-  // Today and People have tabs of their own; tasks live on Today.
-  const kinds = registry.kinds.filter((k) => !['/today', '/people'].includes(k.to))
+  // In the icon bar's order; People have a tab of their own.
+  const at = (to: string) => PLACES.findIndex((p) => p.to === to)
+  const kinds = registry.kinds
+    .filter((k) => k.to !== '/people')
+    .toSorted((a, b) => at(a.to) - at(b.to))
   const iconOf = (label: string) => {
     const relation = registry.relations.find((r) => r.plural === label)
     return relation

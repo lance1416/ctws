@@ -1,31 +1,26 @@
 import type { MeetingOccurrence } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { problemText } from '../../../platform/http/api'
 import { shortDay, weekdayOf } from '../../../platform/time/dates'
-import { BUTTON, ICON_BUTTON } from '../../../platform/ui/buttonStyles'
+import { BUTTON } from '../../../platform/ui/buttonStyles'
 import {
   DurationIcon,
   EditIcon,
   JoinIcon,
   KIND_ICON,
-  MoreIcon,
   PlacesIcon,
   RepeatIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
 import { Block } from '../../../platform/ui/Block'
-import { MenuContent } from '../../../platform/ui/MenuContent'
-import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useKindBlocks } from '../../../shell/links'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { usePeople } from '../../people'
-import { cancelMeeting, earlierQuery, meetingKeys, repeatLabel, seriesNotesQuery } from '../api'
+import { earlierQuery, repeatLabel, seriesNotesQuery } from '../api'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { Attending } from '../components/Attending'
 import { EarlierInSeries, occurrenceTo } from '../components/EarlierInSeries'
@@ -34,7 +29,8 @@ import { ScopeChoice } from '../components/ScopeChoice'
 import { joinLink, meetingLink } from '../logic/meetingPlace'
 import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
-import { ReminderChip, RemindItem } from '../../../shell/reminders'
+import { MeetingMore } from '../components/MeetingMore'
+import { ReminderChip } from '../../../shell/reminders'
 
 const TAG = 'inline-flex h-5.5 items-center gap-1 rounded-control px-2 text-meta font-medium'
 
@@ -122,7 +118,8 @@ function MeetingHead({ meeting: m }: { meeting: MeetingOccurrence }) {
   const earlier = useQuery({ ...earlierQuery(m.meetingId, day), enabled: m.rrule !== null })
   const [asking, setAsking] = useState(false)
   const join = joinLink(m.joinUrl, m.location)
-  const firstDay = dayOf(earlier.data?.at(-1) ?? m, zone)
+  // "The whole series" changes this part of it: earlier parts stay as they were.
+  const firstDay = dayOf(earlier.data?.findLast((o) => o.meetingId === m.meetingId) ?? m, zone)
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <span
@@ -193,45 +190,15 @@ function MeetingHead({ meeting: m }: { meeting: MeetingOccurrence }) {
           />
         )}
       </div>
-      <More meeting={m} />
+      <MeetingMore
+        meeting={m}
+        onGone={(scope, last) => {
+          // One cancelled: its own address says so, with the way to take it back.
+          if (scope === 'one') navigate(occurrenceTo(m), { replace: true })
+          else navigate(last ? occurrenceTo(last) : `/${MEETINGS_ID}`, { replace: true })
+        }}
+      />
     </div>
-  )
-}
-
-/**
- * What else can be done: a reminder, and for one of a series, cancelling it. That can be taken
- * back: the page it leaves says so, with the way to. Deleting the whole series is on its edit page.
- */
-function More({ meeting: m }: { meeting: MeetingOccurrence }) {
-  const navigate = useNavigate()
-  const cancel = useMutation({
-    mutationFn: () => cancelMeeting(m.meetingId, 'one', m.recurrenceId),
-    meta: { changes: ['meeting'], awaits: [meetingKeys.all], ownsError: true },
-    onSuccess: () => navigate(occurrenceTo(m), { replace: true }),
-  })
-  return (
-    <>
-      <DropdownMenu.Root modal={false}>
-        <DropdownMenu.Trigger aria-label="More" title="More" className={ICON_BUTTON}>
-          <MoreIcon size={16} aria-hidden="true" />
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
-            <RemindItem thing={{ type: 'meeting', id: m.meetingId, title: m.title }} />
-            {m.rrule && (
-              <DropdownMenu.Item onSelect={() => cancel.mutate()} className={MENU_ITEM}>
-                Cancel this one
-              </DropdownMenu.Item>
-            )}
-          </MenuContent>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-      {cancel.isError && (
-        <p role="alert" className="w-full text-ui text-stop-t">
-          {problemText(cancel.error)}
-        </p>
-      )}
-    </>
   )
 }
 

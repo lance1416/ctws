@@ -293,6 +293,8 @@ export type RelationContribution = {
    * `params` is the search of the page under the inspector, for a filter to go on with.
    */
   edit?: (id: string, at: string | undefined, params: URLSearchParams) => string
+  /** The inspector's "…" for one of this kind, where a reminder is not all it offers. */
+  More?: ComponentType<{ id: string; at?: string | undefined; className?: string | undefined }>
   /** Its narrow page has a head of its own (a task's pane); the inspector's goes. */
   ownHead?: boolean
 }
@@ -370,7 +372,7 @@ export type CalendarContribution = {
  * The places on the workbench a module fills. The shell owns the arrangement,
  * the launcher, the next seven days and the widgets not built yet.
  */
-export type WorkbenchPlace = 'now' | 'meetings' | 'followUps' | 'birthdays' | 'reading'
+export type WorkbenchPlace = 'now' | 'meetings' | 'awaiting' | 'birthdays' | 'reading'
 
 export type Widget = {
   /** At most one module fills each place. */

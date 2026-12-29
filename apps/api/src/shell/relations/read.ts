@@ -1,4 +1,10 @@
-import type { ObjectType, RelatedObject, RelationsResponse, WorkspaceId } from '@ctws/contracts'
+import type {
+  ConnectionReason,
+  ObjectType,
+  RelatedObject,
+  RelationsResponse,
+  WorkspaceId,
+} from '@ctws/contracts'
 import { and, eq, inArray, or } from 'drizzle-orm'
 import type { Queryable } from '../../platform/db/client'
 import { scoped, within } from '../../platform/db/scope'
@@ -148,4 +154,39 @@ export async function relatedAmong(
     out.set(own, list)
   }
   return out
+}
+
+/** Every relation of one thing, by all its rows, read from its side: what joins it, and why. */
+export async function relationsAmong(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  own: { type: ObjectType; ids: readonly string[] },
+): Promise<Joining[]> {
+  const rows = await q
+    .select()
+    .from(relations)
+    .where(
+      within(
+        scoped(relations, workspaceId),
+        or(
+          and(eq(relations.fromType, own.type), inArray(relations.fromId, [...own.ids])),
+          and(eq(relations.toType, own.type), inArray(relations.toId, [...own.ids])),
+        ),
+      ),
+    )
+    .orderBy(relations.createdAt, relations.id)
+  return rows.map((r) => {
+    const outgoing = r.fromType === own.type && own.ids.includes(r.fromId)
+    return {
+      ...(outgoing ? { type: r.toType, id: r.toId } : { type: r.fromType, id: r.fromId }),
+      reason:
+        r.origin === 'manual'
+          ? { how: 'linked', relationId: r.id, note: r.note }
+          : { how: 'mentioned', relationId: r.id, outgoing, excerpt: r.excerpt ?? '' },
+    }
+  })
+}
+
+type Joining = Endpoint & {
+  reason: Extract<ConnectionReason, { how: 'linked' | 'mentioned' }>
 }

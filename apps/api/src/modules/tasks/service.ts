@@ -753,7 +753,7 @@ async function wouldCycle(
  * twice is not an error and logs once.
  */
 export async function addDependency(
-  db: Db,
+  db: Queryable,
   ctx: Actor,
   { blockedId, blockerId }: Edge,
 ): Promise<void> {
@@ -786,7 +786,7 @@ export async function addDependency(
  * already gone, but a task that is not there has no edges to ask about.
  */
 export async function removeDependency(
-  db: Db,
+  db: Queryable,
   ctx: Actor,
   { blockedId, blockerId }: Edge,
 ): Promise<void> {
