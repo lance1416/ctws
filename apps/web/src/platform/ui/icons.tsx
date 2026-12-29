@@ -38,6 +38,7 @@ import {
   Clock,
   CloudCheck,
   CloudOff,
+  Coffee,
   Copy,
   CornerDownRight,
   CornerUpLeft,
@@ -286,9 +287,17 @@ export const CHANNEL_ICON = {
   email: Mail,
   call: Phone,
   message: MessageSquare,
-  in_person: UsersRound,
+  in_person: Coffee,
   other: Ellipsis,
 } as const satisfies Record<string, IconComponent>
+
+/** A message in a list: a call and a coffee by what they were, the rest by which way they went. */
+export const messageIcon = (channel: keyof typeof CHANNEL_ICON, way: 'sent' | 'received') =>
+  channel === 'call' || channel === 'in_person'
+    ? CHANNEL_ICON[channel]
+    : way === 'sent'
+      ? SentIcon
+      : ReceivedIcon
 
 /** When a reminder comes: "3 days before". */
 /** Wrapping up a day, and that day's note. */

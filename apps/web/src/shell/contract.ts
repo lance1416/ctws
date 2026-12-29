@@ -278,6 +278,8 @@ export type RelationContribution = {
   plural: string
   /** Its page; `params` as for `edit`, from the inspector alone. */
   to: (id: string, params?: URLSearchParams) => string
+  /** Where the dates before one of a series are listed, for a kind that comes round again. */
+  earlierTo?: (id: string, at: string) => string
   /** Where search takes one, when not to `to`: a task to its row in its project's tree. */
   found?: (thing: LinkCandidate) => string
   /**

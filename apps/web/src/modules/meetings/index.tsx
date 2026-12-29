@@ -7,7 +7,7 @@ import { prefetchProjectMeetings, useProjectMeetings } from './hooks/projectThin
 import { endSeries, meetingCalendarQuery, meetingKeys, repeatingQuery } from './api'
 import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
-import { MEETINGS_ID, occurrencePath } from './logic/id'
+import { earlierPath, MEETINGS_ID, occurrencePath } from './logic/id'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { MeetingsHeld } from './components/MeetingsHeld'
 import { MeetingNarrow } from './components/MeetingNarrow'
@@ -100,6 +100,7 @@ export const meetingModule: WorkspaceModule = {
       kind: 'Meeting',
       plural: 'Meetings',
       to: (id) => `/${MEETINGS_ID}/${id}`,
+      earlierTo: (id, at) => earlierPath(id, at),
       Fact: MeetingFact,
       Narrow: MeetingNarrow,
       More: MeetingPanelMore,

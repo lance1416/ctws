@@ -9,7 +9,7 @@ import { fromLinkWords, linkWords, messageName } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Fragment, useContext, useId, useState, type ReactNode } from 'react'
-import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
+import { ICON_BUTTON, UNDERLINE } from '../../platform/ui/buttonStyles'
 import { NewContext } from '../creates'
 import { call } from '../../platform/http/api'
 import { monthDay, monthTitle, shortDay, ymd } from '../../platform/time/dates'
@@ -24,8 +24,7 @@ import {
   KIND_ICON,
   LinkIcon,
   NewIcon,
-  ReceivedIcon,
-  SentIcon,
+  messageIcon,
 } from '../../platform/ui/icons'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../auth'
@@ -257,11 +256,13 @@ export function Timeline({
       {everything && (
         <Link
           to={everything.to}
-          className="grid grid-cols-[auto_24px_minmax(0,1fr)] gap-x-2.5 text-meta text-muted hover:text-ink max-lg:tap"
+          className="grid grid-cols-[auto_24px_minmax(0,1fr)] items-center gap-x-2.5 text-ui font-medium text-ink max-lg:min-h-11"
         >
           {/* In line with the words above it. */}
           <span aria-hidden="true" style={dayWidth} className="font-mono" />
-          <span className="col-start-3">{everything.label}</span>
+          <span className="col-start-3">
+            <span className={UNDERLINE}>{everything.label}</span>
+          </span>
         </Link>
       )}
     </section>
@@ -363,7 +364,7 @@ function lineOf(
       return describeChange?.(entry.event, timeZone, today) ?? null
     case 'message': {
       const m = entry.message
-      const Icon = m.direction === 'sent' ? SentIcon : ReceivedIcon
+      const Icon = messageIcon(m.channel, m.direction)
       const what = messageName(m)
       const stood = messageParties(m.channel, m.parties)
       return {

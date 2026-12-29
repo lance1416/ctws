@@ -12,7 +12,7 @@ import { useRegistry } from '../../../shell/registry'
 import { earlierQuery, occurrenceQuery, wholeNotesQuery } from '../api'
 import { said } from '../logic/said'
 import { dayOf } from '../logic/dayOf'
-import { MEETINGS_ID } from '../logic/id'
+import { EARLIER, MEETINGS_ID } from '../logic/id'
 
 /** The block shows this many before "All N earlier meetings". */
 const SHOWN = 3
@@ -28,12 +28,6 @@ export const noteKey = (n: NoteResponse) =>
 /** Where one occurrence opens. */
 export const occurrenceTo = (m: Pick<MeetingOccurrence, 'meetingId' | 'recurrenceId'>) =>
   `/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId })}`
-
-const EARLIER = '#earlier'
-
-/** One occurrence with the rest of its series: in the sidebar, or on its page where that is away. */
-export const earlierTo = (m: Pick<MeetingOccurrence, 'meetingId' | 'recurrenceId'>) =>
-  `${occurrenceTo(m)}&list=series${EARLIER}`
 
 /**
  * The series' notes that no meeting shows: the date they were written on is no longer one of the
