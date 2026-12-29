@@ -6,7 +6,7 @@ import {
   type UpdateResourceBody,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { rankBetween, resourceLook } from '@ctws/core'
+import { rankBetween, resourceLook, thingAddress } from '@ctws/core'
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { DomainError, NotFound } from '../../platform/errors'
@@ -159,6 +159,40 @@ export async function pinnedOnActiveProjects(
     )
     .orderBy(asc(projects.rank), asc(projects.id), asc(resources.pinnedRank))
   return rows.map((r) => r.resource)
+}
+
+/**
+ * Forgets the addresses two things hold of each other, once they are no longer connected: the
+ * connection stood in their place. A pinned one is a shortcut of its own and stays.
+ */
+export async function forgetAddresses(
+  tx: Tx,
+  ctx: Actor,
+  a: { type: ObjectType; ids: readonly string[] },
+  b: { type: ObjectType; ids: readonly string[] },
+): Promise<void> {
+  for (const [own, far] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    const held = await resourcesOf(tx, ctx.workspaceId, { type: own.type, id: '' }, [...own.ids])
+    const gone = held.filter((r) => {
+      const of = r.pinnedRank === null ? thingAddress(r.url) : null
+      return of?.type === far.type && far.ids.includes(of.id)
+    })
+    if (gone.length === 0) continue
+    await letGo(
+      tx,
+      ctx.now,
+      gone.flatMap((r) => [r.iconId, r.imageId]),
+    )
+    await tx.delete(resources).where(
+      inArray(
+        resources.id,
+        gone.map((r) => r.id),
+      ),
+    )
+  }
 }
 
 async function getResource(
