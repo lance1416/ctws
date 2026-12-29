@@ -170,6 +170,14 @@ describe('a database that stops answering', () => {
     expect(await health()).toMatchObject({ status: 'ok', database: 'ok' })
   })
 
+  it('gives each statement of a transaction its own time, asked for at once or not', async () => {
+    const { db } = await setup()
+    const nap = sql`select pg_sleep(0.25)`
+    await expect(
+      db.transaction((tx) => Promise.all([tx.execute(nap), tx.execute(nap), tx.execute(nap)])),
+    ).resolves.toHaveLength(3)
+  })
+
   it('gives up on a statement that runs too long, and keeps the connection', async () => {
     const { db } = await setup()
     await expect(db.execute(sql`select pg_sleep(1)`)).rejects.toThrow()

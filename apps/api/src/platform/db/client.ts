@@ -49,7 +49,11 @@ const lost = (error: Error & { code?: string }) =>
   console.error(`database connection lost: ${error.code ?? error.message}`)
 
 /**
- * Two things neither the driver nor drizzle does. A statement past `query_timeout` is still on
+ * A connection takes one statement at a time. Several asked for at once inside a transaction are
+ * sent in turn here: the driver's own queue counts the wait against each one's time limit, and
+ * its next major version drops it.
+ *
+ * And two things neither the driver nor drizzle does. A statement past `query_timeout` is still on
  * its connection, and every later one would wait behind it: the connection is closed. And a
  * transaction whose `begin` fails is never given back by drizzle, so it is given back here.
  */
@@ -60,6 +64,7 @@ function watch(client: PoolClient): void {
     const text = typeof sent === 'string' ? sent : (sent as { text?: string }).text
     if (text?.startsWith('begin')) client.release(error)
   }
+  let before: Promise<unknown> = Promise.resolve()
   client.query = ((...args: unknown[]) => {
     const done = args.at(-1)
     if (typeof done === 'function') {
@@ -70,7 +75,9 @@ function watch(client: PoolClient): void {
       }
       return query(...args)
     }
-    return (query(...args) as Promise<unknown>).catch((error: Error) => {
+    const run = before.then(() => query(...args))
+    before = run.catch(() => undefined)
+    return run.catch((error: Error) => {
       failed(args[0], error)
       throw error
     })
