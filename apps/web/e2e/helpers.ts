@@ -1201,3 +1201,9 @@ export async function serverSaysNow(page: Page, now: string): Promise<void> {
     }
   })
 }
+
+/** Opens the panel that edits the circles, from People's Circle filter. */
+export async function editCircles(page: Page): Promise<void> {
+  await page.getByRole('main').getByRole('button', { name: 'Circle', exact: true }).click()
+  await page.getByRole('button', { name: 'Edit circles' }).click()
+}

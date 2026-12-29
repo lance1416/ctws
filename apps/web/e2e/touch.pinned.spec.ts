@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, fillStart, registerFreshUser, WEB } from './helpers'
+import { apiPost, editCircles, fillStart, registerFreshUser, WEB } from './helpers'
 
 /**
  * Get in touch, on the server pinned at Thursday, October 22, 2026 (pinned.ts): how often to be in
@@ -210,10 +210,7 @@ test('a person is in touch as their circles say, until they have a rhythm of the
 
   // The circles' rhythms, from their panel.
   await page.goto('/people')
-  await page
-    .getByRole('region', { name: 'Circles', exact: true })
-    .getByRole('button', { name: 'Edit' })
-    .click()
+  await editCircles(page)
   const panel = page.getByRole('dialog', { name: 'Circles' })
   for (const [circle, every] of [
     ['Family', 'Every week'],

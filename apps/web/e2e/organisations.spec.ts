@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiPost, makeProject, makeTask, registerFreshUser } from './helpers'
+import { undersized } from './targets'
 
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Organisations' })
 
@@ -63,7 +64,7 @@ test('the overview lists every organisation, A to Z as the sidebar has them', as
   for (const name of ['腾讯', 'acorn', '3M', '阿里巴巴', 'Zed'])
     await apiPost(page, '/organisations', { name })
   await page.goto('/organisations')
-  await expect(block(page).locator('[data-count]')).toHaveText('9')
+  await expect(page.getByRole('main').locator('[data-total]:visible')).toHaveText('9')
   await expect(listed(page)).toHaveCount(9)
   const named = listed(page).locator('a[href^="/organisations/"] span[title]')
   // Chinese names by their pinyin among the rest: Ālǐ, Téngxùn.
@@ -304,7 +305,7 @@ test('a type and being in touch narrow the list together, and the address keeps 
   await harbour(page)
   await page.goto('/organisations')
   const types = page.getByRole('main').getByRole('group', { name: 'Type' })
-  const type = (name: string) => types.getByRole('link', { name, exact: true })
+  const type = (name: string) => types.getByRole('button', { name, exact: true })
   await expect(type('All 4')).toBeVisible()
   await expect(type('Companies 1')).toBeVisible()
   await expect(type('Other 1')).toBeVisible()
@@ -321,14 +322,14 @@ test('a type and being in touch narrow the list together, and the address keeps 
   await chip.click()
   await expect(page).toHaveURL(/\?type=Law%20firm&touch=30$/)
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
-  await expect(block(page).locator('[data-count]')).toHaveText('1')
+  await expect(page.getByRole('main').getByRole('status')).toContainText('1 of 4 organisations')
   await expect(listed(page)).toHaveCount(1)
   await expect(listed(page)).toContainText('Harbour & Lane LLP')
   // The sidebar follows the type alone.
   await expect(sidebar(page).getByRole('link', { name: 'Morrow Legal' })).toBeVisible()
   // Each type counts what pressing it would show now, one with nothing too.
   await expect(type('All 1')).toBeVisible()
-  await expect(type('Law firms 1')).toHaveAttribute('aria-current', 'true')
+  await expect(type('Law firms 1')).toHaveAttribute('aria-pressed', 'true')
   await expect(type('Other 0')).toBeVisible()
   await page.reload()
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
@@ -336,7 +337,6 @@ test('a type and being in touch narrow the list together, and the address keeps 
 
   await type('Companies 0').click()
   await expect(page).toHaveURL(/\?type=Company&touch=30$/)
-  await expect(chip).toHaveText(/30 days\s*0$/)
   await expect(block(page)).toContainText('No companies in touch in the last 30 days.')
   await type('All 1').click()
   await expect(page).toHaveURL(/\/organisations\?touch=30$/)
@@ -395,11 +395,12 @@ test('on a phone a card is as tall as what it says, and no chip’s touch area m
   const height = async (name: string) =>
     (await listed(page).filter({ hasText: name }).boundingBox())!.height
   await expect(listed(page).filter({ hasText: 'Harbour & Lane LLP' })).toContainText('Today')
+  // Each with its line under it, but the last.
   expect(await height('Stripe')).toBe(44)
-  expect(await height('Morrow Legal')).toBe(80)
-  expect(await height('Harbour & Lane LLP')).toBe(110)
-  expect(await height('Quiet Partners')).toBe(80)
-  expect(await height('Ruiz Chambers')).toBe(110)
+  expect(await height('Morrow Legal')).toBe(81)
+  expect(await height('Harbour & Lane LLP')).toBe(111)
+  expect(await height('Quiet Partners')).toBe(81)
+  expect(await height('Ruiz Chambers')).toBe(111)
   // The count keeps its place at the right, whatever is missing beside it.
   const right = async (name: string, words: string) => {
     const box = (await listed(page)
@@ -423,20 +424,11 @@ test('on a phone a card is as tall as what it says, and no chip’s touch area m
   )
   expect(uncovered).toBe(true)
 
-  const chips = await page
-    .getByRole('main')
-    .getByRole('group', { name: 'Type' })
-    .getByRole('link')
-    .all()
-  const rows = new Set<number>()
-  for (const chip of [...chips, touchChip(page)]) {
-    const box = (await chip.boundingBox())!
-    expect(box.height).toBe(28)
-    rows.add(box.y)
-  }
-  const tops = [...rows].sort((a, b) => a - b)
-  expect(tops.length).toBeGreaterThan(1)
-  tops.slice(1).forEach((y, i) => expect(y - tops[i]!).toBeGreaterThanOrEqual(44))
+  // The filters are one line that moves sideways, each a finger high.
+  const chips = page.getByRole('main').getByRole('group', { name: 'Filters' }).getByRole('button')
+  const rows = await chips.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().y))
+  expect(new Set(rows).size).toBe(1)
+  expect(await undersized(page)).toEqual([])
 })
 
 test('a last contact in another year keeps to its line and its column', async ({ page }) => {
@@ -481,7 +473,7 @@ test('on the narrowest phone the day keeps to one line beside a long stage', asy
   const mark = row.getByText('Received').locator('..')
   expect((await mark.boundingBox())!.width).toBe(24)
   expect(day.x + day.width).toBeLessThan((await row.getByText('1 person').boundingBox())!.x)
-  expect((await row.boundingBox())!.height).toBe(110)
+  expect((await row.boundingBox())!.height).toBe(111)
 })
 
 test('beside an open panel the columns stand clear of each other', async ({ page }) => {
@@ -521,7 +513,7 @@ test('without the last contacts the list still shows, and says what it lacks', a
   fails = false
   await block(page).getByRole('button', { name: 'Try again' }).click()
   await expect(listed(page)).toHaveCount(1)
-  await expect(touchChip(page)).toHaveText(/30 days\s*1$/)
+  await expect(page.getByRole('main').getByRole('status')).toContainText('1 of 4 organisations')
 })
 
 test('an organisation’s page says what it is, who is there and where it stands', async ({

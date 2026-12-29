@@ -147,33 +147,17 @@ const PARTS: Record<
   string,
   { at: string; read: RegExp; phone?: boolean; in?: string; says: string; not?: string }
 > = {
-  'birthdays on People': {
+  'the people': {
     at: '/people',
-    read: /\/people\?view=birthdays/,
-    in: 'Birthdays in the next 30 days',
-    says: 'Couldn’t load the birthdays.',
-    not: 'None',
-  },
-  'who you were in touch with': {
-    at: '/people',
-    read: /\/people\?view=touch/,
-    in: 'Recently in touch',
+    read: /\/people\?view=list/,
+    in: 'People',
     says: 'Couldn’t load the people.',
-    not: 'None',
   },
-  'who you were not in touch with': {
-    at: '/people',
-    read: /\/people\?view=touch/,
-    in: 'Not in touch for a while',
-    says: 'Couldn’t load the people.',
-    not: 'None',
-  },
-  circles: {
-    at: '/people',
-    read: /\/circles/,
-    in: 'Circles',
-    says: 'Couldn’t load the circles.',
-    not: 'None yet',
+  'every thread': {
+    at: '/communication',
+    read: /\/communication\/threads\?/,
+    in: 'Threads',
+    says: 'Couldn’t load the threads.',
   },
   'reminders on a phone': {
     at: '/today',

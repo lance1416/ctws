@@ -75,9 +75,7 @@ test('N X on an organisation logs a message to it, and it is on every timeline i
     'Signed engagement letter',
   )
   await page.goto('/communication')
-  const recent = page
-    .getByRole('navigation', { name: 'Communication' })
-    .getByRole('region', { name: 'Recent' })
+  const recent = page.getByRole('navigation', { name: 'Communication' })
   await recent.getByRole('link', { name: /Signed engagement letter/ }).click()
   await expect(
     page.getByRole('heading', { level: 1, name: 'Signed engagement letter' }),
@@ -153,7 +151,7 @@ test('beside an open form the tables drop a column, and every name still reads',
     await page.keyboard.press('n')
     await page.keyboard.press('x')
     await expect(pane(page)).toBeVisible()
-    for (const row of [waiting, page.locator('[data-in-touch]').first()]) {
+    for (const row of [waiting]) {
       const seen = await row.evaluate((li) => {
         const cells = [...li.children].filter((c) => c.getClientRects().length > 0)
         const name = li.querySelector('a:not(.hidden) .truncate')!
