@@ -86,8 +86,8 @@ const REMINDERS_TODAY: TodayBlock = {
   order: 15,
   Block: RemindersToday,
   Phone: RemindersPhone,
-  prefetch: (qc) => void qc.prefetchQuery(dueRemindersQuery()),
-  key: () => dueRemindersQuery().queryKey,
+  prefetch: (qc, today) => void qc.prefetchQuery(dueRemindersQuery(today)),
+  key: (today) => dueRemindersQuery(today).queryKey,
 }
 
 const SHELL_RELATIONS: RelationContribution[] = [

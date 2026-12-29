@@ -146,6 +146,22 @@ test('an open calendar moves today past midnight', async ({ page }) => {
   await expect(mark(today)).toHaveCount(0)
 })
 
+test('Today asks for the reminders of the new day past midnight', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const zone = await accountZone(page)
+  const [y, m, d] = dayInZone(zone).split('-').map(Number) as [number, number, number]
+  await page.clock.install({ time: new TZDate(y, m - 1, d, 23, 59, 58, 0, zone) })
+  let asked = 0
+  page.on('request', (r) => {
+    if (r.url().includes('/reminders?view=due')) asked++
+  })
+  await page.goto('/today')
+  await expect(page.getByText('Nothing to be reminded of')).toBeVisible()
+  const before = asked
+  await page.clock.runFor(5_000)
+  await expect.poll(() => asked).toBeGreaterThan(before)
+})
+
 test('clicking a deadline on the grid opens its task beside the grid', async ({ page }) => {
   await registerFreshUser(page, '/')
   const pid = await makeProject(page, 'CTWS')

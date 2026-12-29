@@ -11,16 +11,17 @@ export type Reminded = { type: ObjectType; id: string }
 
 export const reminderKeys = {
   all: ['reminders'] as const,
-  due: ['reminders', 'due'] as const,
+  /** Asked for by the day, so that a page open past midnight asks again. */
+  due: (today: string) => ['reminders', 'due', today] as const,
   of: (thing: Reminded) => ['reminders', 'of', thing.type, thing.id] as const,
   calendar: (range: { from: string; to: string }) =>
     ['reminders', 'calendar', range.from, range.to] as const,
 }
 
 /** Every reminder whose day has come, oldest day first. */
-export const dueRemindersQuery = () =>
+export const dueRemindersQuery = (today: string) =>
   queryOptions({
-    queryKey: reminderKeys.due,
+    queryKey: reminderKeys.due(today),
     queryFn: async ({ signal }) =>
       (await call(api.reminders.due, { query: { view: 'due' } }, { signal })).reminders,
   })
