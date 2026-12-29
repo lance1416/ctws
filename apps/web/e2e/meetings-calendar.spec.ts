@@ -238,3 +238,31 @@ test('a meeting clicked on the grid opens that occurrence in the inspector, and 
   await page.reload()
   await expect(inspector).toContainText('Tue, Oct 27')
 })
+
+test('each meeting of a series keeps its own draft', async ({ page }) => {
+  await inLondon(page)
+  const m = await arrange(page, { ...WEEKLY_IN_TORONTO, title: 'Sync' })
+  await openPane(page, m, '2026-10-20T09:00')
+  const title = pane(page).getByRole('textbox', { name: 'Title' })
+  await pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
+  await title.fill('Sync, moved')
+  await page.keyboard.press('Escape')
+  await expect(pane(page)).toHaveCount(0)
+  // To another of the series with the page still up, as a click on the grid goes.
+  const to = async (at: string) => {
+    await page.evaluate(
+      (url) => {
+        history.pushState({}, '', url)
+        dispatchEvent(new PopStateEvent('popstate'))
+      },
+      `/calendar?${new URLSearchParams({ meeting: m.meetingId, at })}`,
+    )
+    await pane(page).getByRole('button', { name: 'Edit', exact: true }).click()
+  }
+  await to('2026-11-03T09:00')
+  await expect(title).toHaveValue('Sync')
+  await page.keyboard.press('Escape')
+  await expect(pane(page)).toHaveCount(0)
+  await to('2026-10-20T09:00')
+  await expect(title).toHaveValue('Sync, moved')
+})

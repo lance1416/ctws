@@ -193,8 +193,9 @@ export function MeetingForm({
   )
 }
 
-/** What a meeting's form in a pane keeps when Esc closes it. */
-export const meetingDraft = (meeting: MeetingOccurrence) => `meeting:edit:${meeting.meetingId}`
+/** What a meeting's form in a pane keeps when Esc closes it: that one's of a series, its day in it. */
+export const meetingDraft = (meeting: MeetingOccurrence) =>
+  `meeting:edit:${meeting.meetingId}@${meeting.recurrenceId}`
 
 /** A dropdown framed as a field, as the reading form's are. */
 const Boxed = ({ children }: { children: ReactNode }) => (
