@@ -42,7 +42,12 @@ for (const viewport of WIDTHS) {
       })
     await meet('Far ahead', '2098-03-14T10:00', { projectId })
     await meet('Further ahead', '2099-03-14T10:00')
-    await meet('Long ago', '2019-03-14T10:00', { attendeeIds: [lena.id] })
+    const place = 'The long room on the second floor of the old customs house by the harbour'
+    await meet('Long ago', '2019-03-14T10:00', {
+      attendeeIds: [lena.id],
+      durationMinutes: 90,
+      location: place,
+    })
     // Three days in one spring: over, so one row, at the last of them.
     await meet('Course', '2020-05-04T10:00', { rrule: 'FREQ=DAILY;UNTIL=20200506T235959Z' })
     await page.goto('/meetings')
@@ -55,6 +60,12 @@ for (const viewport of WIDTHS) {
     await expect(region(page, 'Past').locator('[data-meeting]')).toHaveText([/Course/, /Long ago/])
     await expect(rows.filter({ hasText: 'Course' })).toContainText('May 6, 2020')
     await expect(region(page, 'Past').getByRole('heading')).toHaveText(['May 20201', 'March 20191'])
+    const longAgo = rows.filter({ hasText: 'Long ago' })
+    await expect(longAgo.getByText('1 h 30 min')).toBeVisible()
+    await expect(longAgo.getByText(place).and(page.locator(':visible'))).toHaveCount(1)
+    // The place is cut, not the title.
+    const title = longAgo.getByRole('link', { name: 'Long ago' })
+    expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 
     // Held without notes: the course once, however many of its days have none.
     await main(page)
@@ -66,6 +77,12 @@ for (const viewport of WIDTHS) {
     await expect(main(page).getByRole('link', { name: /^Write the notes for Course/ })).toHaveCount(
       1,
     )
+    // At the end of its row, after everything else.
+    const write = longAgo.getByRole('link', { name: /^Write/ })
+    const [row, button] = [(await longAgo.boundingBox())!, (await write.boundingBox())!]
+    expect(row.x + row.width - (button.x + button.width)).toBeLessThan(16)
+    expect(await sidewaysScroll(page)).toEqual({ doc: 0, body: 0 })
+    if (viewport === PHONE) expect(await undersized(page)).toEqual([])
     await main(page).getByRole('button', { name: 'Clear filters' }).click()
 
     await pick(page, 'With', /Lena Fischer/)
@@ -92,10 +109,10 @@ for (const viewport of WIDTHS) {
     const lena = await apiPost(page, '/people', { name: 'Lena Fischer' })
     const projectId = await makeProject(page, 'Job hunt')
     const book = (title: string, more = {}) => makeReading(page, { kind: 'book', title }, more)
-    await book('Zen')
+    await book('Zen', { planOn: '2020-03-01' })
     await book('Atlas')
     await book('Being read', { status: 'reading', recommendedById: lena.id, projectId })
-    await book('Read', { status: 'done' })
+    await book('Read', { status: 'done', planOn: '2020-03-01' })
     const dropped = await book('Given up', { status: 'dropped' })
     await makeReading(page, { kind: 'link', url: 'https://linear.invalid/now' })
     await page.goto('/reading')
@@ -112,6 +129,19 @@ for (const viewport of WIDTHS) {
       'Finished1',
       'Dropped1',
     ])
+    const by = (title: string) =>
+      rows
+        .filter({ hasText: title })
+        .getByText(viewport === PHONE ? 'Finish by Mar 1, 2020' : 'Mar 1, 2020')
+    // Late while it is still to read, and not once it is read.
+    const tone = (title: string) => by(title).evaluate((el) => getComputedStyle(el).color)
+    expect(await tone('Zen')).not.toBe(await tone('Read'))
+    if (viewport.width === 1440)
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Reading' })
+          .getByRole('link', { name: 'now', exact: true }),
+      ).toBeVisible()
     if (viewport.width === 1440) {
       const row = rows.filter({ hasText: 'Being read' })
       await expect(row.getByRole('link', { name: 'Lena Fischer' })).toHaveAttribute(

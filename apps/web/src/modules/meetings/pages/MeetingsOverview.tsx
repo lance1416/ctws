@@ -25,7 +25,12 @@ import {
 import { ProjectFilter } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { meetingPagesQuery } from '../api'
-import { MEETING_COLS, MEETING_HEADS, MeetingRows } from '../components/MeetingRows'
+import {
+  MEETING_COLS,
+  MEETING_COLS_TO_WRITE,
+  MEETING_HEADS,
+  MeetingRows,
+} from '../components/MeetingRows'
 import { WithFilter } from '../components/WithFilter'
 import { dayOf } from '../logic/dayOf'
 import { isFiltered, listedOf, listQuery } from '../logic/listed'
@@ -114,7 +119,11 @@ export function MeetingsOverview() {
                   {first?.[part].toLocaleString('en-US')}
                 </span>
               </h2>
-              <ListTable label={title} cols={MEETING_COLS} heads={MEETING_HEADS}>
+              <ListTable
+                label={title}
+                cols={listed.noNotes ? MEETING_COLS_TO_WRITE : MEETING_COLS}
+                heads={MEETING_HEADS}
+              >
                 {inGroups(of, (m) => dayOf(m, zone).slice(0, 7)).map((g) => (
                   <ListGroup key={g.head} head={monthTitle(g.head)} count={countOf(part, g.head)}>
                     <MeetingRows rows={g.rows} toWrite={listed.noNotes} />
