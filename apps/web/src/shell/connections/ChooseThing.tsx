@@ -213,7 +213,7 @@ export function ChooseThing({
   )
 }
 
-/** So that what makes a new one is in sight under them. */
+/** With what was opened last, so that what makes a new one is in sight under them. */
 const SUGGESTED = 5
 
 /** What Enter opens from the box, marked while the box has the focus. */
@@ -254,7 +254,7 @@ function Lately({
   const known = new Map(likely.data?.map((t) => [t.id as string, t]))
   const rest = (likely.data ?? [])
     .filter((t) => !opened.some((r) => r.id === t.id) && fits(t.id))
-    .slice(0, SUGGESTED)
+    .slice(0, kind ? SUGGESTED : Math.max(0, SUGGESTED - opened.length))
   if (isPending) return null
   if (likely.isLoadingError && opened.length === 0)
     return <BlockFailed what="list" onRetry={() => void likely.refetch()} />
@@ -280,7 +280,7 @@ function Lately({
           })}
         </Rows>
       )}
-      {(kind !== null || opened.length === 0) && rest.length > 0 && (
+      {rest.length > 0 && (
         <Rows head={kind ? plural(kind) : 'Suggestions'}>
           {rest.map((t) => (
             <ThingChoice

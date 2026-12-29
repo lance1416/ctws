@@ -37,27 +37,29 @@ export function NotSaved({
         </p>
         {why && <p className="wrap-anywhere">{why}</p>}
       </div>
-      {onRetry && (
+      <span className="flex shrink-0 items-center gap-1">
+        {onRetry && (
+          <button
+            type="button"
+            aria-label={`Retry saving ${label}`}
+            {...(offline ? { 'aria-disabled': true, title: OFFLINE_WHY } : {})}
+            onClick={() => {
+              if (!offline) onRetry()
+            }}
+            className={`${BUTTON.inline} ${GATED} shrink-0`}
+          >
+            Retry
+          </button>
+        )}
         <button
           type="button"
-          aria-label={`Retry saving ${label}`}
-          {...(offline ? { 'aria-disabled': true, title: OFFLINE_WHY } : {})}
-          onClick={() => {
-            if (!offline) onRetry()
-          }}
-          className={`${BUTTON.inline} ${GATED} shrink-0`}
+          aria-label={`Discard the unsaved ${label}`}
+          onClick={onClose}
+          className={ICON_BUTTON}
         >
-          Retry
+          <CloseIcon size={14} aria-hidden="true" />
         </button>
-      )}
-      <button
-        type="button"
-        aria-label={`Discard the unsaved ${label}`}
-        onClick={onClose}
-        className={ICON_BUTTON}
-      >
-        <CloseIcon size={14} aria-hidden="true" />
-      </button>
+      </span>
     </div>
   )
 }
