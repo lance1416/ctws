@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useOnline } from '../http/online'
 import { BUTTON, GATED } from './buttonStyles'
 
 /**
@@ -47,6 +48,7 @@ export function PhoneFormBar({
   onCancel?: () => void
 }) {
   const top = useVisibleTop()
+  const online = useOnline()
   const cancel = '-ml-2 flex min-h-11 items-center px-2 text-prose text-muted'
   let back: ReactNode = null
   if (cancelTo)
@@ -69,12 +71,17 @@ export function PhoneFormBar({
     >
       {back}
       {/* The page's name on a phone, where its own head stands down (styles.css). */}
-      <h1
-        className="line-clamp-2 min-w-0 flex-1 text-center text-ui leading-tight font-medium text-ink"
-        title={title}
-      >
-        {title}
-      </h1>
+      <div className="flex min-w-0 flex-1 flex-col items-center text-center leading-tight">
+        <h1 className="line-clamp-2 text-ui leading-tight font-medium text-ink" title={title}>
+          {title}
+        </h1>
+        {/* The bar lies over the frame's own line. */}
+        {!online && (
+          <span role="status" className="text-meta leading-tight font-medium text-warn-t">
+            Offline
+          </span>
+        )}
+      </div>
       <button
         type="submit"
         disabled={disabled && !why}

@@ -139,9 +139,7 @@ export function ToastLine({
         </>
       ) : (
         <>
-          <span className={stands ? 'line-clamp-2 min-w-0 wrap-anywhere' : 'truncate'}>
-            {children}
-          </span>
+          <span className="line-clamp-2 min-w-0 wrap-anywhere">{children}</span>
           {action && (
             <button
               type="button"

@@ -7,11 +7,8 @@ import { LAYER } from '../../platform/ui/layers'
 import { clockTime } from '@ctws/core'
 import { useTimeZone } from '../auth/useMe'
 
-/**
- * Offline: an amber pill beside the account while the connection is gone; the page stays
- * readable as it was last loaded. Nothing is queued behind your back.
- */
-export function OfflinePill() {
+/** Since when there is no connection, `18:05`, what is shown having been loaded by then; or null. */
+function useOfflineSince(): string | null {
   const online = useOnline()
   const zone = useTimeZone()
   const now = useNow()
@@ -19,8 +16,16 @@ export function OfflinePill() {
   const since = useRef<Date | null>(null)
   if (!online && since.current === null) since.current = now
   if (online) since.current = null
-  if (online) return null
-  const at = since.current ? clockTime(since.current, zone) : ''
+  return since.current && clockTime(since.current, zone)
+}
+
+/**
+ * Offline: an amber pill beside the account while the connection is gone; the page stays
+ * readable as it was last loaded.
+ */
+export function OfflinePill() {
+  const at = useOfflineSince()
+  if (at === null) return null
   return (
     <span
       role="status"
@@ -30,6 +35,22 @@ export function OfflinePill() {
       <OfflineIcon size={14} aria-hidden="true" />
       Offline
     </span>
+  )
+}
+
+/** The same on a phone, over every page: a line at the top, which has no hover to say the rest. */
+export function OfflineLine() {
+  const at = useOfflineSince()
+  if (at === null) return null
+  return (
+    <p
+      role="status"
+      data-offline-line
+      className="flex min-h-7 shrink-0 items-center justify-center gap-1.5 bg-warn-bg px-4 py-1 text-meta font-medium text-warn-t lg:hidden"
+    >
+      <OfflineIcon size={14} aria-hidden="true" className="shrink-0" />
+      Offline. Showing what was loaded at {at}.
+    </p>
   )
 }
 
