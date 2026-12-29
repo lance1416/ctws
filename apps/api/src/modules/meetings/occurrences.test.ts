@@ -438,6 +438,15 @@ describe('wall clocks and instants', () => {
     expect(instantOf(local, zone).toISOString()).toBe(instant)
   })
 
+  // Nuuk changes late in the evening, a day after the one its own offset rules name.
+  it.each([
+    ['2011-03-26T23:00', '2011-03-27T01:00:00.000Z'],
+    ['2011-10-29T23:00', '2011-10-30T02:00:00.000Z'],
+  ])('gives %s in America/Godthab the instant that reads so', (local, instant) => {
+    expect(instantOf(local, 'America/Godthab').toISOString()).toBe(instant)
+    expect(localOf(new Date(instant), 'America/Godthab')).toBe(local)
+  })
+
   it('resolves a clock the spring-forward skips rather than failing', () => {
     // 2026-03-08 02:30 does not exist in Toronto. A meeting booked into the gap lands after the
     // jump, which is what every calendar does with one.
