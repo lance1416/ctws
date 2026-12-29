@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { UnsavedAsk } from '../ui/UnsavedAsk'
 import type { UnsavedGuard } from '../ui/unsavedGuard'
 import { ChangedElsewhere } from './ChangedElsewhere'
@@ -11,14 +12,25 @@ export function FormNotices({
   form: Pick<FormSaving, 'elsewhere' | 'error'>
   guard?: UnsavedGuard
 }) {
+  const head = useRef<HTMLDivElement>(null)
+  const { elsewhere, error } = form
+  const said = elsewhere !== null || error !== null
+  // Save stays in reach at the end of a long form, and the head of it may be far above.
+  useEffect(() => {
+    if (said) head.current?.scrollIntoView({ block: 'nearest' })
+  }, [said])
   return (
     <>
       {guard?.asking && <UnsavedAsk guard={guard} />}
-      <ChangedElsewhere form={form} />
-      {form.error && (
-        <p role="alert" className="text-ui text-stop-t">
-          {form.error}
-        </p>
+      {said && (
+        <div ref={head} className="flex scroll-mt-20 flex-col gap-3">
+          <ChangedElsewhere form={form} />
+          {error && (
+            <p role="alert" className="text-ui text-stop-t">
+              {error}
+            </p>
+          )}
+        </div>
       )}
     </>
   )

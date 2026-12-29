@@ -636,3 +636,32 @@ test('a message kept by the page before v0.34.7 is taken up', async ({ page }) =
   await logAMessage(page)
   await expect(box(page, 'Subject')).toHaveValue('Lease')
 })
+
+test('at the end of a long form on a phone, Save shows why it was not saved', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.setViewportSize({ width: 320, height: 640 })
+  const { id } = await apiPost(page, '/people', { givenName: 'Ying', note: 'Spring' })
+  await page.goto(`/people/${id}/edit`)
+  await box(page, 'Notes').fill('Autumn')
+  await change(page, `/people/${id}`, { note: 'Summer' })
+  const save = page.getByRole('button', { name: /^Save/ })
+  await save.click()
+  const both = page.locator('[data-changed-elsewhere]')
+  await expect(both).toBeInViewport({ ratio: 1 })
+  // Beside its name, with their words below both.
+  const use = (await both.getByRole('button', { name: 'Use this for Notes' }).boundingBox())!
+  const theirs = (await both.getByText('Summer').boundingBox())!
+  expect(use.x).toBeGreaterThan(theirs.x)
+  expect(use.height).toBe(44)
+  // Clear of the bar that stays at the top.
+  await expect(async () => {
+    const [bar, block] = [(await save.boundingBox())!, (await both.boundingBox())!]
+    expect(block.y).toBeGreaterThanOrEqual(bar.y + bar.height)
+  }).toPass()
+  await page.route(`**/api/v1/people/${id}`, (r) =>
+    r.request().method() === 'PATCH' ? r.fulfill({ status: 500, body: '' }) : r.fallback(),
+  )
+  await box(page, 'Notes').fill('Winter')
+  await save.click()
+  await expect(page.getByText('Couldn’t save. Try again.')).toBeInViewport({ ratio: 1 })
+})

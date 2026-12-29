@@ -35,7 +35,7 @@ export function ChangedElsewhere({ form }: { form: Pick<FormSaving, 'elsewhere'>
           >
             <span className="text-muted">{f.label}</span>
             <span
-              className={`line-clamp-3 min-w-0 wrap-anywhere whitespace-pre-line max-@md:row-start-2 ${
+              className={`line-clamp-3 min-w-0 wrap-anywhere whitespace-pre-line @max-md:row-start-2 ${
                 f.says === '' ? 'text-muted' : 'text-ink'
               }`}
             >
@@ -44,7 +44,7 @@ export function ChangedElsewhere({ form }: { form: Pick<FormSaving, 'elsewhere'>
             <Button
               look="secondary"
               aria-label={`Use this for ${f.label}`}
-              className="max-@md:col-start-2 max-@md:row-span-2 max-@md:row-start-1"
+              className="@max-md:col-start-2 @max-md:row-span-2 @max-md:row-start-1"
               onClick={() => {
                 f.take()
                 if (fields.length === 1) requestAnimationFrame(() => focusField(f.at))
