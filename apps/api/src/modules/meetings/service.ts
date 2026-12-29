@@ -505,7 +505,7 @@ async function assertVisible(tx: Tx, workspaceId: WorkspaceId, patch: UpdateSeri
 
 /** Changes the whole series. */
 export async function updateSeries(
-  db: Db,
+  db: Queryable,
   { workspaceId, now }: Actor,
   id: MeetingId,
   patch: UpdateSeriesBody,

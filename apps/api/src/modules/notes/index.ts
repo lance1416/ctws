@@ -4,6 +4,7 @@ import { notes } from './tables'
 import type { TimelineEntry } from '@ctws/contracts'
 import type { TimelineSource } from '../../shell/events'
 import { fixedModule } from '../../shell/module'
+import { noteConnections } from './connections'
 import { noteLinkable } from './linkable'
 import { notesOn, wordCount } from './queries'
 import { noteRoutes } from './routes'
@@ -33,6 +34,7 @@ export const notesModule = fixedModule({
   id: 'notes',
   routes: noteRoutes,
   linkable: noteLinkable,
+  connections: noteConnections,
   timelineSources: () => [hung],
   weekCounts: noteWeekCounts,
   texts: textSourceOf({

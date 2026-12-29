@@ -260,7 +260,7 @@ export async function createNote(
  */
 export async function updateNote(
   registry: LinkRegistry,
-  db: Db,
+  db: Queryable,
   ctx: Actor,
   id: NoteId,
   patch: UpdateNoteBody,

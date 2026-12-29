@@ -17,7 +17,7 @@ import { relationNote } from './relation'
  */
 
 /** The fields that connect two things, named by what the row's thing is to the one asked about. */
-export const CONNECTION_FIELDS = [
+const CONNECTION_FIELDS = [
   /** A project and a task, a meeting, a reading or a message in it. */
   'project',
   /** The task above, a task below. */
@@ -181,6 +181,8 @@ export const connectionsQuery = z
     message: 'a search or a next page is of one kind',
     path: ['kind'],
   })
+
+export type ConnectionsQuery = z.infer<typeof connectionsQuery>
 
 export const connectionsResponse = z.object({
   /** Every thing connected, whatever the kind asked for or the search. */

@@ -16,6 +16,7 @@ import {
   sessionRoutes,
   warmDummyHash,
 } from './shell/auth'
+import { connectionRoutes } from './shell/connections'
 import { calendarDayRoutes } from './shell/calendar'
 import { reviewCountRoutes } from './shell/review'
 import { linkRoutes, linkRegistry } from './shell/links'
@@ -27,7 +28,12 @@ import { previewPending, refetchFor, resourceRoutes, type Previewer } from './sh
 import { migrationRoutes } from './shell/migration'
 import { tombstoneRoutes } from './shell/tombstones'
 import { acceptFileBodies, photoRoutes, sweepFiles } from './shell/files'
-import { type ProjectGraves, projectLinkable, projectRoutes } from './shell/projects'
+import {
+  type ProjectGraves,
+  projectConnections,
+  projectLinkable,
+  projectRoutes,
+} from './shell/projects'
 import { cityRoutes } from './shell/cities'
 import { databaseProbe, type Db } from './platform/db/client'
 import type { ApiModule } from './shell/module'
@@ -136,6 +142,10 @@ export async function buildApp(opts: {
 
   const { modules } = opts
   const registry = linkRegistry([...modules.map((m) => m.linkable), projectLinkable], app.clock)
+  const connections = new Map([
+    ...modules.map((m) => [m.linkable.type, m.connections] as const),
+    [projectLinkable.type, projectConnections] as const,
+  ])
   const columns = Object.assign({}, ...modules.map((m) => m.projectColumns ?? {}))
   const sources = [
     ...modules.flatMap((m) => m.timelineSources?.(registry) ?? []),
@@ -162,6 +172,7 @@ export async function buildApp(opts: {
         await authed.register(linkRoutes, { registry })
         await authed.register(timelineRoutes, { registry, sources })
         await authed.register(relationRoutes, { registry })
+        await authed.register(connectionRoutes, { registry, sources: connections })
         await authed.register(resourceRoutes, { registry })
         await authed.register(reminderRoutes, { registry })
         await authed.register(unlinkedRoutes, {
