@@ -45,6 +45,16 @@ describe('the link a character is in', () => {
     expect(opened('[a‸b](https://example.com/a_(b) "Its title")')).toBe('https://example.com/a_(b)')
   })
 
+  it('is where `[words][name]` says in the text, the first of that name, or nowhere', () => {
+    const page = 'https://example.com/page'
+    const all = `\n\n[the  Plan]: <${page}>\n[the plan]: https://example.com/other`
+    expect(opened(`a [wo‸rds][The plan] b${all}`)).toBe(page)
+    expect(opened(`a [The ‸plan][] b${all}`)).toBe(page)
+    expect(opened(`a [words][the ‸plan] b${all}`)).toBe(page)
+    expect(opened(`a [wo‸rds][another] b${all}`)).toBeNull()
+    expect(opened('a [wo‸rds][x] b\n\n[x]: javascript:alert(1)')).toBeNull()
+  })
+
   it('is none in code', () => {
     expect(opened('`https://exa‸mple.com`')).toBeNull()
     expect(opened('`[a‸](https://example.com)`')).toBeNull()

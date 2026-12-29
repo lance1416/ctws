@@ -264,8 +264,8 @@ function insideCode(state: EditorState, pos: number): boolean {
 
 /**
  * `[words](address)`: a mention a chip, its words, or the words with their marks; any other link
- * underlined words, its address shown on the cursor's line, cut short. False for brackets that are
- * no link.
+ * underlined words, its address shown on the cursor's line, cut short; `[words][name]` with no such
+ * name in the text stays as typed. False for brackets that are no link.
  */
 function link(
   state: EditorState,
@@ -277,7 +277,14 @@ function link(
   const parts = linkParts(node)
   if (!parts) return false
   const { open, close, url } = parts
-  if (!url) return true
+  if (!url) {
+    if (!linkOf(state, node)) return true
+    if (open.to < close.from) out.push(style('cm-md-link').range(open.to, close.from))
+    opener(state, node, { from: open.to, to: close.from }, active, out)
+    const marks = active ? mark : hide
+    out.push(marks.range(node.from, open.to), marks.range(close.from, node.to))
+    return true
+  }
   const address = doc.sliceString(url.from, url.to)
   const mention = mentionOf(address)
   const words = doc.sliceString(open.to, close.from)

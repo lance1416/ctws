@@ -104,6 +104,26 @@ describe('a link is the same link in the editor, a table, the source and where i
     expect(read(link).opens).toEqual([address])
   })
 
+  it('an address given by name is the same as one of its own', () => {
+    const link = '[see it][real]'
+    const named = '\n\n[real]: https://real.com/x\n\n'
+    const state = stateOf(`a ${link} b${named}| A |\n| - |\n| a ${link} b |\n\nend`)
+    const marks = previewDecorations(state)
+    const widgets = marks.map((r) => (r.value.spec as { widget?: unknown }).widget)
+    const open = widgets.filter((w) => w instanceof OpenLinkWidget).map((w) => w.address)
+    expect(open).toEqual(['https://real.com/x'])
+    const cell = widgets.find((w) => w instanceof TableWidget)!.rows[1]![0]!
+    expect(cell.parts).toEqual([
+      { words: 'a ' },
+      { words: 'see it', address: 'https://real.com/x' },
+      { words: ' b' },
+    ])
+    expect(read(`${link} b${named}`).opens).toEqual(['https://real.com/x'])
+    // With no such name it is as typed.
+    expect(drawn(link)).toEqual({ opens: [], mentions: [], linked: false })
+    expect(read(link).opens).toEqual([])
+  })
+
   it.each([
     ['[https://ok.com](javascript:alert(1))', 'https://ok.com'],
     ['[www.ok.com](data:text/html,x)', 'www.ok.com'],
