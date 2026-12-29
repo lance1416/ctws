@@ -1,19 +1,14 @@
-import type { NoteFolderId, NoteResponse } from '@ctws/contracts'
-import { useQuery } from '@tanstack/react-query'
+import type { NoteResponse } from '@ctws/contracts'
 import { type RefObject, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import type { Heading } from '../../../platform/editor/outline'
-import { problemText } from '../../../platform/http/api'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { BackIcon, MoreIcon, TreeIcon } from '../../../platform/ui/icons'
-import { foldersQuery } from '../api'
-import { useFolderActions } from '../hooks/useFolderActions'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { NOTES_ID } from '../logic/id'
-import { RowNameField } from './RowNameField'
-import { foldersInTree } from '../logic/shelves'
+import { FolderSheet } from './FolderSheet'
 import { downloadNote } from './NoteMenu'
 import { sourceWords } from '../../../platform/editor/SourceButton'
 import { useRemind } from '../../../shell/reminders'
@@ -167,70 +162,14 @@ export function PhoneNoteBar({
           </ul>
         </BottomSheet>
       )}
-      {sheet === 'folders' && own && <FolderSheet note={note} onClose={() => setSheet(null)} />}
+      {sheet === 'folders' && own && (
+        <FolderSheet
+          at={note.folderId}
+          onPick={(folderId) => shelve.mutate({ id: note.id, folderId })}
+          forNote={note.id}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </div>
-  )
-}
-
-/** Move to a folder…, on a phone: each folder, the one it is in ticked; none; a new one. */
-function FolderSheet({ note, onClose }: { note: NoteResponse; onClose: () => void }) {
-  const folders = useQuery(foldersQuery()).data ?? []
-  const shelve = useShelveNote()
-  const actions = useFolderActions()
-  const [making, setMaking] = useState(false)
-  const put = (folderId: NoteFolderId | null) => {
-    shelve.mutate({ id: note.id, folderId })
-    onClose()
-  }
-  return (
-    <BottomSheet title="Move to a folder" onClose={onClose}>
-      <ul className="py-1 pb-2">
-        {foldersInTree(folders).map(({ folder: f, depth }) => (
-          <li key={f.id}>
-            <button
-              type="button"
-              aria-pressed={note.folderId === f.id}
-              onClick={() => put(f.id)}
-              // Each level 16 further in.
-              style={{ paddingLeft: `${1 + (depth - 1)}rem` }}
-              className={ROW}
-            >
-              <span className="flex-1 truncate">{f.name}</span>
-              {note.folderId === f.id && <span className="text-muted">✓</span>}
-            </button>
-          </li>
-        ))}
-        <li>
-          <button
-            type="button"
-            aria-pressed={note.folderId === null}
-            onClick={() => put(null)}
-            className={ROW}
-          >
-            <span className="flex-1">No folder</span>
-            {note.folderId === null && <span className="text-muted">✓</span>}
-          </button>
-        </li>
-        <li className="px-2.5 pt-1">
-          {making ? (
-            <RowNameField
-              label="New folder"
-              error={actions.create.isError ? problemText(actions.create.error) : null}
-              onCommit={(name) =>
-                actions.create.mutate({ name, forNote: note.id }, { onSuccess: onClose })
-              }
-              onCancel={() => {
-                actions.create.reset()
-                setMaking(false)
-              }}
-            />
-          ) : (
-            <button type="button" onClick={() => setMaking(true)} className={`${ROW} -mx-2.5`}>
-              New folder…
-            </button>
-          )}
-        </li>
-      </ul>
-    </BottomSheet>
   )
 }

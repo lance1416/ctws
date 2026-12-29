@@ -1,4 +1,4 @@
-import type { NoteFolderResponse } from '@ctws/contracts'
+import type { NoteFolderId, NoteFolderResponse } from '@ctws/contracts'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { type ReactNode, useRef, useState } from 'react'
@@ -6,10 +6,11 @@ import { problemText } from '../../../platform/http/api'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { CollapseIcon, MoreIcon, NewIcon } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
-import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
 import { isOwnPress } from '../../../platform/ui/ownPress'
 import { useFolderActions } from '../hooks/useFolderActions'
 import { MARKDOWN_ACCEPT } from '../hooks/useImportNotes'
+import { FolderChoices } from './NoteMenu'
 import { RowNameField } from './RowNameField'
 
 /** What a note or a folder dragged in the sidebar is dropped on: a folder, or none. */
@@ -31,6 +32,8 @@ export function FolderRow({
   onNewNote,
   onNewFolder,
   onImport,
+  onMove,
+  mayGoIn,
   filesOver,
   asked,
   refuses,
@@ -45,6 +48,9 @@ export function FolderRow({
   onNewFolder: (() => void) | null
   /** .md files, picked from its menu or dropped on it, made notes in it. */
   onImport: (files: File[]) => void
+  /** It goes into another folder, or out to the top. */
+  onMove: (into: NoteFolderId | null) => void
+  mayGoIn: (into: NoteFolderId) => boolean
   /** Files from the desktop are held over it, and would go in it. */
   filesOver: boolean
   /** The question before it goes; null when it is empty, and goes unasked. */
@@ -145,6 +151,20 @@ export function FolderRow({
                 <DropdownMenu.Item onSelect={() => setRenaming(true)} className={MENU_ITEM}>
                   Rename
                 </DropdownMenu.Item>
+                <DropdownMenu.Sub>
+                  <DropdownMenu.SubTrigger className={`${MENU_ITEM} data-[state=open]:bg-hover`}>
+                    Move to a folder…
+                  </DropdownMenu.SubTrigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.SubContent sideOffset={4} className={MENU_SURFACE_HELD}>
+                      <FolderChoices
+                        at={folder.parentId}
+                        refuses={(into) => !mayGoIn(into)}
+                        onPick={onMove}
+                      />
+                    </DropdownMenu.SubContent>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Sub>
                 <DropdownMenu.Item
                   onSelect={() => (asked === null ? remove() : setAsking(true))}
                   className={`${MENU_ITEM} text-stop-t`}

@@ -191,6 +191,8 @@ test('Refresh preview keeps the card until the new one is there', async ({ page 
     /^Open/,
     /^Pin to the header/,
     'Edit',
+    /^Move up/,
+    /^Move down/,
     'Refresh preview',
     'Delete…',
   ])
@@ -222,6 +224,8 @@ test('where the server fetches no cards every link is plain, and there is nothin
     /^Open/,
     /^Pin to the header/,
     'Edit',
+    /^Move up/,
+    /^Move down/,
     'Delete…',
   ])
 })

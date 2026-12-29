@@ -81,7 +81,7 @@ function TypeTab({ to, on, children }: { to: string; on: boolean; children: stri
       to={to}
       aria-current={on ? 'true' : undefined}
       className={`inline-flex h-7 max-w-full items-center rounded-control px-2.5 text-meta font-medium ${
-        on ? 'bg-select text-ink' : 'text-muted hover:bg-hover hover:text-ink'
+        on ? 'chosen bg-select text-ink' : 'text-muted hover:bg-hover hover:text-ink'
       }`}
     >
       <OneLine>{children}</OneLine>

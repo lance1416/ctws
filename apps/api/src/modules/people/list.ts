@@ -10,13 +10,12 @@ import type { Queryable } from '../../platform/db/client'
 import { pageOf, type PageAsked, spanOf } from '../../platform/db/page'
 import { scoped, within } from '../../platform/db/scope'
 import { groupBy } from '../../platform/values'
-import { lastAbout, type LinkRegistry } from '../../shell/links'
+import { lastAbout, touchSides, type LinkRegistry } from '../../shell/links'
 import { monthOf, rolesOf } from '../organisations'
 import { listBirthdays } from './birthdays'
 import { listCircles } from './circles'
 import { foundBy } from './queries'
 import { circles, people, personCircles } from './tables'
-import { touchSides } from './touch'
 
 type Asked = Omit<PeopleRowsQuery, 'view' | 'limit' | 'cursor'> & PageAsked
 

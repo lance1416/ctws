@@ -1092,28 +1092,37 @@ for (const width of [1440, 390])
     }
   })
 
-test('who to answer is who wrote, not who was copied', async ({ page }) => {
+test('who to chase or answer is who it was to or from, not who was copied', async ({ page }) => {
   await registerFreshUser(page)
   const femi = await apiPost(page, '/people', { givenName: 'Femi', familyName: 'Doyle' })
-  await log(page, {
-    direction: 'received',
+  const said = {
     channel: 'email',
+    occurredAt: '2026-10-05T10:00:00Z',
+    followUpOn: '2026-10-08',
+  }
+  const copied = { type: 'person', id: femi.id, role: 'cc' }
+  await log(page, {
+    ...said,
+    direction: 'sent',
+    subject: 'A reference',
+    turn: 'them',
+    parties: [copied, { type: 'address', address: 'hr@monzo.example', role: 'to' }],
+  })
+  await log(page, {
+    ...said,
+    direction: 'received',
     subject: 'Onsite schedule',
     turn: 'me',
-    followUpOn: new Date().toISOString().slice(0, 10),
-    parties: [
-      { type: 'person', id: femi.id, role: 'cc' },
-      { type: 'address', address: 'recruiting@monzo.example', role: 'from' },
-    ],
+    parties: [copied, { type: 'address', address: 'recruiting@monzo.example', role: 'from' }],
   })
   await page.goto('/')
-  const row = page.locator('[data-awaiting]')
-  await expect(row).toContainText('recruiting@monzo.example')
-  await expect(row).not.toContainText('Femi')
+  const waits = page.locator('[data-awaiting]').filter({ hasText: 'A reference' })
+  await expect(waits).toContainText('hr@monzo.example')
   await page.goto('/today')
   const due = page.locator('[data-follow-up]')
-  await expect(due).toContainText('recruiting@monzo.example')
-  await expect(due).not.toContainText('Femi')
+  await expect(due.filter({ hasText: 'A reference' })).toContainText('hr@monzo.example')
+  await expect(due.filter({ hasText: 'Onsite schedule' })).toContainText('recruiting@monzo.example')
+  await expect(due.filter({ hasText: 'Femi' })).toHaveCount(0)
 })
 
 test('on a phone, a message come to by its own address leaves the way back in sight', async ({

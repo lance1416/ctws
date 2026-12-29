@@ -6,6 +6,7 @@ import { DangerAction } from '../../../platform/ui/DangerZone'
 import { useForgetRecent } from '../../../shell/search'
 import { useNow } from '../../../platform/time/useNow'
 import { useAccountToday } from '../../../shell/auth'
+import { useLinksLost } from '../../../shell/links'
 import { cancelMeeting, earlierQuery, meetingKeys, seriesNotesQuery } from '../api'
 import { deleteQuestion } from '../logic/deleteQuestion'
 
@@ -27,6 +28,7 @@ export function DeleteMeeting({
   })
   const notes = useQuery(seriesNotesQuery(meeting.meetingId))
   const held = (upToToday.data ?? []).filter((o) => new Date(o.startsAt) <= now).length
+  const links = useLinksLost('meeting')
   const drop = useMutation({
     mutationFn: () => cancelMeeting(meeting.meetingId, 'all', meeting.recurrenceId),
     meta: { changes: ['meeting'], awaits: [meetingKeys.all], ownsError: true },
@@ -41,12 +43,18 @@ export function DeleteMeeting({
       <DangerAction
         label={remove}
         confirmLabel={`Confirm: ${remove}`}
-        message={deleteQuestion({
-          title: meeting.title,
-          repeats: meeting.rrule !== null,
-          held,
-          hasNotes: (notes.data ?? []).length > 0,
-        })}
+        message={
+          links.lost === null
+            ? null
+            : deleteQuestion({
+                title: meeting.title,
+                repeats: meeting.rrule !== null,
+                held,
+                hasNotes: (notes.data ?? []).length > 0,
+                links: links.lost,
+              })
+        }
+        onAsk={() => links.ask(meeting.meetingId)}
         // A way out called "Cancel" would say the opposite of what it does here.
         confirm={remove}
         back="Keep it"

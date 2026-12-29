@@ -6,7 +6,7 @@ import { OpensBeside } from '../inspector'
 import { useRegistry } from '../registry'
 
 /** Takes its own press above an entry's title, whose link is the whole entry on a phone. */
-export const ABOVE_ENTRY = `relative ${LAYER.raised}`
+export const ABOVE_ENTRY = `relative ${LAYER.raised} max-lg:tap`
 
 /** A thing named within a timeline's words, opening it; its name alone when its id was not kept. */
 export function ThingNamed({

@@ -329,6 +329,83 @@ test('a block stays on its letters as text from elsewhere comes in above it', as
   await text(page).toBe('new\nnewer\nabcd\neh\nil\nmnop')
 })
 
+test('a line put in the middle of a held block from elsewhere is lit, and goes with it', async ({
+  page,
+}) => {
+  const id = await open(page, MAC, GRID)
+  await page.keyboard.type('l')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('jjl')
+  await expect(mode(page)).toContainText('3 lines')
+  const body = 'abcd\nwxyz\nefgh\nijkl\nmnop'
+  await page.request.patch(`/api/v1/notes/${id}`, { headers: WEB, data: { body } })
+  await comeBackAndRead(page, /\/api\/v1\/notes(\?limit=\d+)?$/)
+  await text(page).toBe(body)
+  await expect(page.locator('.cm-selectionBackground')).toHaveCount(4)
+  await expect(mode(page)).toContainText('4 lines')
+  await page.keyboard.press('d')
+  await text(page).toBe('ad\nwz\neh\nil\nmnop')
+})
+
+test('typed down a block, a line deleted elsewhere takes its cursor with it', async ({ page }) => {
+  const id = await open(page, MAC, GRID)
+  await page.keyboard.type('l')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('jjI')
+  await expect(mode(page)).toContainText('INSERT')
+  await page.request.patch(`/api/v1/notes/${id}`, {
+    headers: WEB,
+    data: { body: 'abcd\nijkl\nmnop' },
+  })
+  await comeBackAndRead(page, /\/api\/v1\/notes(\?limit=\d+)?$/)
+  await text(page).toBe('abcd\nijkl\nmnop')
+  await page.keyboard.type('X')
+  await text(page).toBe('aXbcd\niXjkl\nmnop')
+})
+
+test('a block takes an emoji whole, or leaves it whole', async ({ page }) => {
+  await open(page, LINUX, 'abc\nx😀d\nabc')
+  const block = async (keys: string, read: string) => {
+    await page.keyboard.type('gg0l')
+    await page.keyboard.press('Control+v')
+    await page.keyboard.type(keys)
+    await page.keyboard.press('Escape')
+    await text(page).toBe(read)
+    await page.keyboard.type('uu')
+    await text(page).toBe('abc\nx😀d\nabc')
+  }
+  await block('jjd', 'ac\nxd\nac')
+  await block('jjy2lp', 'abcb\nx😀😀d\nabcb')
+  await page.keyboard.type('gg0ll')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('jjIX')
+  await page.keyboard.press('Escape')
+  await text(page).toBe('abXc\nxX😀d\nabXc')
+})
+
+test('a block a thousand lines long is put at once, not a line at a time', async ({ page }) => {
+  const rows = Array.from({ length: 1000 }, (_, i) => `row ${i} of it`)
+  await open(page, LINUX, rows.join('\n'))
+  /** The longest the page stood still for what these keys did. */
+  const held = async (keys: string) => {
+    const at = await page.evaluate(() => performance.now())
+    await page.keyboard.type(keys)
+    return (await page.evaluate(() => performance.now())) - at
+  }
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('Glly')
+  const put = await held('p')
+  await expect(note(page)).toContainText('rrowow 0 of it')
+  await page.keyboard.press('u')
+  await expect(note(page)).toContainText('row 0 of it')
+  await page.keyboard.type('gg0')
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('Gll')
+  const cut = await held('d')
+  // One change each, so they take about as long; a change a line was seventy times it.
+  expect(put).toBeLessThan(cut * 15)
+})
+
 test('the block cursor on an italic letter shows that letter, not an upright one over it', async ({
   page,
 }) => {
@@ -703,6 +780,26 @@ test('a block copied to the clipboard is put over a block and over lines', async
   await text(page).toBe(GRID)
   await page.keyboard.type('ggjV"+p')
   await text(page).toBe('abcd\na\ne\nijkl\nmnop')
+})
+
+test('what another program copied since is put as it is, not as the block it took the place of', async ({
+  page,
+}) => {
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await open(page, LINUX, GRID)
+  const other = (said: string) => page.evaluate((t) => navigator.clipboard.writeText(t), said)
+  await page.keyboard.press('Control+v')
+  await page.keyboard.type('j"+y')
+  await other('one\ntwo')
+  await page.keyboard.type('gg0"+p')
+  await text(page).toBe('aone\ntwobcd\nefgh\nijkl\nmnop')
+  await page.keyboard.press('u')
+  await text(page).toBe(GRID)
+  // After a whole line was copied here, words are words: none of their letters is lost.
+  await page.keyboard.type('gg0"+yy')
+  await other('one')
+  await page.keyboard.type('"+p')
+  await text(page).toBe('aonebcd\nefgh\nijkl\nmnop')
 })
 
 test('a copied block is put in NORMAL as many times as asked, each line kept to its column', async ({

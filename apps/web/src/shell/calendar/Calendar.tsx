@@ -44,7 +44,9 @@ import {
   monthSquares,
   monthTitle,
   shiftMonth,
+  STEPS,
   WEEKDAYS,
+  weeksOf,
 } from './monthGrid'
 
 /** Lines a square shows before it says "+N more". */
@@ -54,9 +56,6 @@ const PER_SQUARE = 3
  * its names. Under it, a chosen day opens over the grid.
  */
 const RESIDENT_QUERY = '(min-width: 1920px)'
-
-/** The arrow keys' steps through the grid, in days. */
-const STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }
 
 const subscribe = (change: () => void) => {
   const query = window.matchMedia(RESIDENT_QUERY)
@@ -91,12 +90,13 @@ export function Calendar() {
   return phone ? <PhoneCalendar /> : <DeskCalendar />
 }
 
-/** A bookmark's `?meeting=<id>&at=<occurrence>` as the inspector's address. */
+/** A bookmark's `?meeting=<id>&at=<occurrence>` as the inspector's address, over its month. */
 function inspecting(params: URLSearchParams, id: string): string {
   const next = new URLSearchParams(params)
   const at = next.get('at')
-  next.delete('meeting')
-  next.delete('at')
+  const month = (at ?? next.get('day'))?.slice(0, 7)
+  for (const old of ['meeting', 'at', 'day']) next.delete(old)
+  if (month) next.set('month', month)
   if (id) next.set(INSPECT, formatInspect({ type: 'meeting', id, ...(at ? { at } : {}) }))
   return `?${next}`
 }
@@ -187,6 +187,7 @@ function DeskCalendar() {
           <span
             key={name}
             data-lunar-month-name
+            lang="zh-Hans"
             className="inline-flex h-5.5 items-center rounded-small bg-hover px-2 text-meta text-muted"
           >
             {name}
@@ -236,6 +237,7 @@ function DeskCalendar() {
         className={`grid min-h-0 flex-1 gap-3 ${resident ? 'grid-cols-[minmax(0,1fr)_var(--width-inspector)]' : ''}`}
       >
         <div
+          role="grid"
           aria-label={monthTitle(cursor)}
           onKeyDown={onGridKey}
           className="grid min-w-0 grid-cols-7 overflow-hidden rounded-container border border-line bg-panel"
@@ -243,32 +245,39 @@ function DeskCalendar() {
             gridTemplateRows: `2rem repeat(${squares.length / 7}, minmax(7.5rem, 1fr))`,
           }}
         >
-          {WEEKDAYS.map((w, i) => (
-            <span
-              key={w}
-              className={`flex items-center px-3 ${TABLE_HEAD} ${i < 6 ? 'border-r' : ''}`}
-            >
-              {w}
-            </span>
-          ))}
-          {squares.map(({ day, inMonth }, i) => (
-            <Square
-              key={day}
-              day={day}
-              inMonth={inMonth}
-              isToday={day === today}
-              chosen={day === chosen}
-              focusable={day === stop}
-              last={{ column: i % 7 === 6, row: i >= squares.length - 7 }}
-              lunar={lunarSquareName(lunar.data?.days[day], lunar.data?.festivals[day])}
-              entries={byDay.get(day) ?? []}
-              today={today}
-              onPick={() => {
-                setFocused(day)
-                go({ day })
-              }}
-              opener={opener}
-            />
+          <div role="row" className="contents">
+            {WEEKDAYS.map((w, i) => (
+              <span
+                key={w}
+                role="columnheader"
+                className={`flex items-center px-3 ${TABLE_HEAD} ${i < 6 ? 'border-r' : ''}`}
+              >
+                {w}
+              </span>
+            ))}
+          </div>
+          {weeksOf(squares).map((week, w, weeks) => (
+            <div key={week[0]!.day} role="row" className="contents">
+              {week.map(({ day, inMonth }, i) => (
+                <Square
+                  key={day}
+                  day={day}
+                  inMonth={inMonth}
+                  isToday={day === today}
+                  chosen={day === chosen}
+                  focusable={day === stop}
+                  last={{ column: i === 6, row: w === weeks.length - 1 }}
+                  lunar={lunarSquareName(lunar.data?.days[day], lunar.data?.festivals[day])}
+                  entries={byDay.get(day) ?? []}
+                  today={today}
+                  onPick={() => {
+                    setFocused(day)
+                    go({ day })
+                  }}
+                  opener={opener}
+                />
+              ))}
+            </div>
           ))}
         </div>
         {resident && panel && (
@@ -318,11 +327,15 @@ function Square({
 }) {
   const parts = dayParts(entries)
   const lines = squareLines(parts)
+  // The first day of the month beside says its month.
+  const named = !inMonth && day.endsWith('-01')
   const noted = entries.some((e) => e.kind === 'day-note')
   // Clicking anywhere on a square chooses its day, except on a line, which opens its thing; the
   // day's number is the button that does it from the keyboard.
   return (
     <div
+      role="gridcell"
+      aria-selected={chosen}
       data-day={day}
       onClick={onPick}
       className={`flex min-h-0 min-w-0 cursor-pointer flex-col gap-1 overflow-hidden px-2.5 py-2 hover:bg-hover ${
@@ -336,7 +349,7 @@ function Square({
           type="button"
           data-day-number
           tabIndex={focusable ? 0 : -1}
-          aria-label={longDay(day)}
+          aria-label={named ? `${monthDay(day)}, ${longDay(day)}` : longDay(day)}
           aria-pressed={chosen}
           aria-current={isToday ? 'date' : undefined}
           // A day of the month beside is quieter, and still reads.
@@ -347,7 +360,7 @@ function Square({
               isToday ? `inline-grid h-6.5 min-w-6.5 place-items-center rounded-full ${CHOSEN}` : ''
             }
           >
-            {!inMonth && day.endsWith('-01') ? monthDay(day) : Number(day.slice(8))}
+            {named ? monthDay(day) : Number(day.slice(8))}
           </span>
         </button>
         {noted && (
@@ -363,6 +376,7 @@ function Square({
         {lunar && (
           <span
             data-lunar-day
+            lang="zh-Hans"
             className={`text-meta ${
               !inMonth
                 ? 'text-muted'

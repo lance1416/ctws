@@ -27,6 +27,7 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useKindBlocks } from '../../../shell/links'
 import { useRegistry } from '../../../shell/registry'
 import { Timeline } from '../../../shell/timeline'
+import { MentionedWithoutAt } from '../../../shell/unlinked'
 import { circlesQuery, personTouchQuery } from '../api'
 import { DeletePerson } from '../components/DeletePerson'
 import { usePhone as usePhoneNumbers } from '../hooks/usePhone'
@@ -209,7 +210,9 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
               {Number(b.next.day.slice(8, 10))}
             </span>
             {b.lunarDate && (
-              <span className="text-ui text-muted">{b.lunarDate.replace(/^农历/, '')}</span>
+              <span lang="zh-Hans" className="text-ui text-muted">
+                {b.lunarDate.replace(/^农历/, '')}
+              </span>
             )}
           </Line>
         )}
@@ -246,6 +249,7 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
       </ul>
 
       <Timeline of={{ type: 'person', id: person.id }} filters logs />
+      <MentionedWithoutAt of={{ type: 'person', id: person.id }} />
 
       {moreAbout && (
         <section aria-label={`More about ${called}`} className="flex flex-col gap-1.5">

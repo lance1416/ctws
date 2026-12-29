@@ -336,15 +336,14 @@ for (const size of [{ width: 1440, height: 900 }, PHONE])
       await expect(page).toHaveURL(
         (url) =>
           url.searchParams.get('inspect') === `meeting:${m.meetingId}@${day}T10:00` &&
-          url.searchParams.get('day') === day &&
-          !url.searchParams.has('meeting') &&
-          !url.searchParams.has('at'),
+          url.searchParams.get('month') === '2026-10' &&
+          ['day', 'meeting', 'at'].every((old) => !url.searchParams.has(old)),
       )
       const pane = page.getByRole('complementary', { name: 'Inspector' })
       await pane.getByRole('button', { name: 'More' }).click()
       // Nothing here ends the series from a meeting already held.
       await expect(page.getByRole('menuitem')).toHaveText([
-        'Remind me…',
+        /^Remind me…/,
         'Cancel this one…',
         'Delete the whole series…',
       ])

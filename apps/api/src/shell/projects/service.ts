@@ -95,6 +95,8 @@ export async function updateProject(
     if (patch.name !== undefined) set.name = patch.name
     if (patch.color !== undefined) set.color = patch.color
     if (patch.initials !== undefined) set.initials = patch.initials
+    if (patch.purpose !== undefined) set.purpose = patch.purpose
+    if (patch.endDate !== undefined) set.endDate = patch.endDate
     // Re-archiving keeps the original timestamp.
     if (patch.archived === true)
       set.archivedAt = sql`coalesce(${projects.archivedAt}, ${instant(now)})`
@@ -103,7 +105,7 @@ export async function updateProject(
 
     const [row] = await tx.update(projects).set(set).where(eq(projects.id, id)).returning()
     const log = eventLog(tx, { workspaceId, now })
-    for (const field of ['name', 'color', 'initials'] as const) {
+    for (const field of ['name', 'color', 'initials', 'purpose', 'endDate'] as const) {
       if (patch[field] !== undefined && patch[field] !== existing[field]) {
         await log.append({ type: 'project', id }, 'field_changed', {
           field,
