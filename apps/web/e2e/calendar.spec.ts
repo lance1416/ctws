@@ -177,6 +177,10 @@ test('clicking a deadline on the grid opens its task beside the grid', async ({ 
 
 test('the month gone to stays through a reload, on a phone too', async ({ page }) => {
   await registerFreshUser(page, '/')
+  const [y, m] = dayInZone(await accountZone(page))
+    .split('-')
+    .map(Number) as [number, number]
+  const ahead = new Date(Date.UTC(y, m - 1 + 3, 1)).toISOString().slice(0, 7)
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/calendar')
@@ -189,8 +193,9 @@ test('the month gone to stays through a reload, on a phone too', async ({ page }
         await expect(month).not.toHaveText(was)
       }
     }
-    await step('Next month')
-    await expect(page).toHaveURL(/month=\d{4}-\d{2}$/)
+    // Each press is a month, before the one before it is waited for.
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next month' }).click()
+    await expect(page).toHaveURL(new RegExp(`month=${ahead}$`))
     const then = await month.innerText()
     await page.reload()
     await expect(month).toHaveText(then)
