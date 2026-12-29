@@ -2,7 +2,7 @@ import { isFinished, type StatusMove, toggleDoneTarget, toggleStartTarget } from
 import { CollapseIcon, ExpandIcon, FlagIcon, LockIcon, NewIcon } from '../../../platform/ui/icons'
 import { useSortable } from '@dnd-kit/sortable'
 import type { ChildCounts, TaskId, TaskResponse } from '@ctws/contracts'
-import type { KeyboardEvent } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import type { FlatRow } from '../logic/tree/flatten'
 import { blockedLabel } from '../logic/blockedLabel'
 import { ymd } from '../../../platform/time/dates'
@@ -11,6 +11,7 @@ import { treeDue, type TreeDue } from '../logic/tree/treeDue'
 import { useTimeZone } from '../../../shell/auth'
 import {
   INDENT_PX,
+  MORE_ROOM,
   OrganisationMark,
   TREE_COL,
   TREE_ROW,
@@ -51,6 +52,10 @@ type Props = {
   /** The handle's ref: the row's focus carrier, which the tree moves focus to. */
   handleRef: (el: HTMLElement | null) => () => void
   on: RowActions
+  /** On a list of its own rather than in its tree: what it is part of, under its name. */
+  under?: ReactNode
+  /** Its "…", where the list has them: at the right end. */
+  more?: ReactNode
 }
 
 /** What a row's parts ask the tree to do. Shift+click toggles the selection; a click opens. */
@@ -61,7 +66,8 @@ type RowActions = {
   keyDown: (e: KeyboardEvent<HTMLButtonElement>) => void
   open: () => void
   toggleSelected: () => void
-  addChild: () => void
+  /** None where a new row would have no place. */
+  addChild?: (() => void) | undefined
   /** The inbox's rows: picks a project to move it to. */
   moveTo?: (() => void) | undefined
 }
@@ -83,12 +89,16 @@ export function TaskRow({
   state: { open, selected, tabStop },
   handleRef,
   on,
+  under,
+  more,
 }: Props) {
   const title = task?.title ?? ''
   const status = task?.status ?? 'todo'
   const dueAt = task?.dueAt ?? null
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: row.id,
+    // Out of its tree there is no place to move it to.
+    disabled: under !== undefined,
   })
   const settled = isFinished(status)
   // The next one of a repeating task just finished, tinted for a moment where it appears.
@@ -117,8 +127,14 @@ export function TaskRow({
       onMouseDown={(e) => {
         if (e.shiftKey) e.preventDefault()
       }}
+      // A mouse takes the row anywhere, as it does a card on the board; a finger scrolls the list
+      // there, and takes it by the handle.
+      onPointerDown={(e) => {
+        if (e.pointerType === 'mouse' && !e.shiftKey && opensOnClick(e))
+          listeners?.onPointerDown?.(e)
+      }}
       // A click on the row opens the detail; the fold, the handle and the controls are buttons
-      // with their own jobs. A drag starts on the handle, so it never reaches here as a click.
+      // with their own jobs. A drag's end is not a click: the sensor stops it.
       onClick={(e) => {
         // Shift picks rows instead of opening one: on the status too, which is the row's middle.
         const onStatus = e.target instanceof Element && e.target.closest('[data-row-status]')
@@ -136,7 +152,7 @@ export function TaskRow({
       }}
       // A parent sits on the band with its line under it; a leaf under a faint one. Between top
       // parents only, a gap and a line: the band is the group's head.
-      className={`group relative cursor-pointer py-2 ${TREE_ROW} hover:bg-hover ${
+      className={`group relative cursor-pointer py-2 select-none ${TREE_ROW} ${more ? MORE_ROOM : ''} hover:bg-hover ${
         counts ? `${opensGroup ? RULE.both : RULE.under} bg-band` : RULE.faint
       } ${opensGroup ? 'mt-2' : ''} ${isDragging ? 'bg-float opacity-70' : ''} ${
         // A selected row wears the select layer plus an ink edge: a layer alone would be hard to
@@ -155,14 +171,18 @@ export function TaskRow({
         ref={handleRef}
         aria-label={`Task: ${title}`}
         data-handle-id={row.id}
-        {...attributes}
+        {...(under === undefined && attributes)}
         {...listeners}
         // After the spread: dnd-kit's sortable attributes include a tabIndex of their own, and
         // letting it win would put every row back in the tab order.
         tabIndex={tabStop ? 0 : -1}
         onFocus={on.focus}
         onKeyDown={on.keyDown}
-        className="absolute inset-y-0 left-0 flex w-3 cursor-grab touch-none items-center justify-center text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+        className={`absolute inset-y-0 left-0 flex w-3 touch-none items-center justify-center text-muted opacity-0 focus-visible:opacity-100 ${
+          under === undefined
+            ? 'cursor-grab group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+            : ''
+        }`}
       >
         <Grip />
       </button>
@@ -218,6 +238,7 @@ export function TaskRow({
               </span>
             )}
           </span>
+          {under}
           {(planned || due) && (
             <span className={`${TREE_COL.under} ${planned ? '' : TREE_COL.dueUnder}`}>
               {planned && (
@@ -271,7 +292,7 @@ export function TaskRow({
           )}
           {/* The pointer's way to add a subtask; the keyboard has Alt+Enter. A repeating task holds
               none. */}
-          {!task?.repeat && (
+          {on.addChild && !task?.repeat && (
             <button
               type="button"
               tabIndex={-1}
@@ -338,6 +359,7 @@ export function TaskRow({
           )
         )}
       </span>
+      {more && <span className="absolute top-0.5 right-1.5 flex h-8 items-center">{more}</span>}
     </li>
   )
 }

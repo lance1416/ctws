@@ -32,8 +32,8 @@ export function More() {
   const waiting = inbox ? (registry.projectCount?.(inbox) ?? 0) : 0
   const me = useMe().data
   const review = registry.pinned.find((p) => p.to === '/review')
-  // Today and People have tabs of their own; tasks live on Today.
-  const kinds = registry.kinds.filter((k) => !['/today', '/people'].includes(k.to))
+  // People have a tab of their own.
+  const kinds = registry.kinds.filter((k) => k.to !== '/people')
   const iconOf = (label: string) => {
     const relation = registry.relations.find((r) => r.plural === label)
     return relation
