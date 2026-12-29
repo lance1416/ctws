@@ -213,3 +213,42 @@ test('Shift+click picks rows and selects no text', async ({ page }) => {
   await expect(page.getByText('2 selected')).toBeVisible()
   expect(await page.evaluate(() => getSelection()!.toString())).toBe('')
 })
+
+for (const width of [390, 320])
+  test.describe(`on a phone ${width} wide`, () => {
+    test.use({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true })
+
+    test('More has the Inbox first, with what is open in it', async ({ page }) => {
+      await registerFreshUser(page)
+      await page.goto('/more')
+      const projects = page.getByRole('region', { name: 'Projects' })
+      const inbox = projects.getByRole('link', { name: 'Inbox', exact: true })
+      await expect(inbox).toBeVisible()
+      await expect(inbox).toHaveText('Inbox')
+
+      const list = await (
+        await page.request.get('/api/v1/projects', { headers: { 'x-ctws-client': 'web' } })
+      ).json()
+      const id = (list as { projects: { id: string; isInbox: boolean }[] }).projects.find(
+        (p) => p.isInbox,
+      )!.id
+      for (const title of ['One', 'Two']) await apiPost(page, '/tasks', { title, projectId: id })
+      await apiPost(page, '/projects', { name: 'Garden' })
+      await page.reload()
+      await expect(projects.getByRole('link').first()).toHaveAccessibleName('Inbox, 2 open')
+      await projects.getByRole('link').first().click()
+      await expect(page).toHaveURL(new RegExp(`/projects/${id}$`))
+    })
+
+    test('Communication has a "+" that logs a message', async ({ page }) => {
+      await registerFreshUser(page)
+      await page.goto('/communication')
+      const head = page.getByRole('main').locator('header')
+      const add = head.getByRole('button', { name: 'Log a message' })
+      const box = (await add.boundingBox())!
+      expect([box.width, box.height]).toEqual([44, 44])
+      expect(box.x + box.width).toBeGreaterThan(width - 24)
+      await add.click()
+      await expect(page.getByRole('heading', { name: 'Log a message' })).toBeVisible()
+    })
+  })

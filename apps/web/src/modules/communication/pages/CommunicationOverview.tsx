@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { usePhone } from '../../../platform/ui/phone'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
-import { BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
+import { BUTTON, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import {
   AwaitingIcon,
   ForwardIcon,
@@ -63,7 +63,11 @@ export function CommunicationOverview() {
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-col gap-2.5">
-        <PhoneHead title="Communication" back={{ to: MORE_PATH, label: 'More' }} />
+        <PhoneHead
+          title="Communication"
+          back={{ to: MORE_PATH, label: 'More' }}
+          actions={<PhoneLogButton />}
+        />
         <div className="flex items-center gap-3 max-lg:hidden">
           <div className="flex-1">
             <PageHead>Communication</PageHead>
@@ -170,6 +174,23 @@ function LogButton({ quiet = false }: { quiet?: boolean }) {
       <NewIcon size={16} aria-hidden="true" />
       Log a message
       {!quiet && <kbd className={`${KEY_ON_INK} max-lg:hidden`}>{keyLabel('N X')}</kbd>}
+    </button>
+  )
+}
+
+/** The "+" of a phone's title bar: always there, as New note is on Notes. */
+function PhoneLogButton() {
+  const openNew = useContext(NewContext)
+  const creator = useRegistry().creates.find((c) => c.kind === 'communication')
+  if (!creator) return null
+  return (
+    <button
+      type="button"
+      aria-label="Log a message"
+      onClick={() => openNew(creator, { opens: true })}
+      className={`${ICON_BUTTON} size-11`}
+    >
+      <NewIcon size={20} aria-hidden="true" />
     </button>
   )
 }
