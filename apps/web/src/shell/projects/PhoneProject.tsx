@@ -8,6 +8,7 @@ import { MoreMenu } from './ProjectHead'
 import { NewMenu } from '../creates'
 import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
+import { MentionedWithoutAt } from '../unlinked'
 import { ProjectLinked } from './ProjectLinked'
 import { ProjectSquare } from './ProjectSquare'
 import { ReminderChip } from '../reminders'
@@ -64,6 +65,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
         </section>
       )}
       <ProjectLinked projectId={id} columns={1} beside={false} />
+      <MentionedWithoutAt of={{ type: 'project', id }} />
     </div>
   )
 }

@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { registerFreshUser, seedTasks, startProject, WEB, apiPost, openCapture } from './helpers'
+import {
+  registerFreshUser,
+  seedTasks,
+  startProject,
+  makeProject,
+  WEB,
+  apiPost,
+  openCapture,
+} from './helpers'
 
 /** The row's focus carrier in the tree; its accessible name is the task title. */
 const handle = (page: Page, title: string) =>
@@ -445,6 +453,34 @@ test('results landing do not pull the highlight back to the first row', async ({
   await landed
   await expect(result(page, 'Peopleware')).toBeVisible()
   await expect(box).toHaveAttribute('aria-activedescendant', second!)
+})
+
+test('search says that it works while an answer is slow, over the last words’ results', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await makeProject(page, 'Garden')
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog')
+  const box = dialog.getByRole('combobox', { name: 'Search' })
+  const sign = dialog.getByText('Searching…').and(dialog.locator('[aria-hidden]'))
+  await box.fill('gard')
+  await expect(dialog.getByRole('option', { name: /Garden/ })).toBeVisible()
+  await expect(sign).toHaveCount(0)
+
+  let answer = () => {}
+  const held = new Promise<void>((done) => (answer = done))
+  await page.route(/\/api\/v1\/search\?.*q=garden/, async (r) => {
+    await held
+    await r.continue()
+  })
+  await box.fill('garden')
+  await expect(sign).toBeVisible()
+  await expect(dialog.locator('[aria-live]')).toHaveText('Searching…')
+  await expect(dialog.getByRole('option', { name: /Garden/ })).toBeVisible()
+  answer()
+  await expect(sign).toHaveCount(0)
+  await expect(dialog.locator('[aria-live]')).toHaveText('1 result')
 })
 
 test('search finds every kind, the ones no module searches included', async ({ page }) => {

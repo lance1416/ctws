@@ -11,6 +11,9 @@ const FADE_MS = 300
 /** Gone, its place takes no press for a moment: one meant for it opens nothing under it. */
 const GUARD_MS = 400
 
+/** How long its box is there before its words: a reader only says what changes in a box it knows. */
+const BOX_FIRST_MS = 100
+
 /** The gap a line keeps above whatever ends the window under it. */
 const CLEAR_PX = 12
 
@@ -127,6 +130,11 @@ export function ToastLine({
   const [fading, setFading] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const ms = presses ? ACTION_MS : SHOWN_MS
+  const [worded, setWorded] = useState(quiet)
+  useEffect(() => {
+    const timer = setTimeout(() => setWorded(true), BOX_FIRST_MS)
+    return () => clearTimeout(timer)
+  }, [])
   useEffect(() => {
     setFading(false)
     if (stays || stands || held) return
@@ -156,7 +164,7 @@ export function ToastLine({
     >
       {stays ? (
         <>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className={`flex min-w-0 flex-1 flex-col gap-1 ${worded ? '' : 'invisible'}`}>
             <span>{children}</span>
             <ul className="flex flex-col gap-0.5 text-muted">
               {lines.map((line, i) => (
@@ -175,7 +183,9 @@ export function ToastLine({
         </>
       ) : (
         <>
-          <span className="line-clamp-2 min-w-0 wrap-anywhere">{children}</span>
+          <span className={`line-clamp-2 min-w-0 wrap-anywhere ${worded ? '' : 'invisible'}`}>
+            {children}
+          </span>
           {action && (
             <button
               type="button"

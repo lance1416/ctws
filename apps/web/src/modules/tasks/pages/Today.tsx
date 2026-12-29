@@ -129,6 +129,7 @@ function DeskToday() {
         {lunar && (
           <span
             data-lunar-day
+            lang="zh-Hans"
             className="inline-flex h-5.5 items-center rounded-control bg-hover px-2 text-meta text-muted"
           >
             {lunar}

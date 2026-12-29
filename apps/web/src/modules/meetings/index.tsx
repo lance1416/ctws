@@ -45,7 +45,7 @@ export const meetingModule: WorkspaceModule = {
     { index: true, element: <MeetingsOverview />, handle: PAGE },
     // One occurrence's page, `?at=` naming which; the series' next one without it.
     { path: ':id', element: <Meeting />, handle: THING },
-    { path: ':id/edit', element: <MeetingEdit />, handle: PAGE },
+    { path: ':id/edit', element: <MeetingEdit />, handle: { ...PAGE, title: 'Edit meeting' } },
   ],
   creates: [
     { kind: 'meeting', key: 'm', label: 'Meeting', Dialog: NewMeeting, joins: ['organisation'] },

@@ -251,6 +251,7 @@ describe('what a write leaves stale', () => {
       ['connections'],
       ['reminders'],
       ['timeline'],
+      ['unlinked'],
       ['review', 'counts'],
       ['notes'],
     ])
@@ -262,6 +263,7 @@ describe('what a write leaves stale', () => {
       ['connections'],
       ['reminders'],
       ['timeline'],
+      ['unlinked'],
       ['review', 'counts'],
       ['projects'],
       ['files'],
@@ -275,6 +277,7 @@ describe('what a write leaves stale', () => {
       ['resources', 'pinned'],
       ['reminders'],
       ['timeline'],
+      ['unlinked'],
       ['review', 'counts'],
       ['projects'],
       ['notes'],
@@ -289,6 +292,7 @@ describe('what a write leaves stale', () => {
       ['connections'],
       ['reminders'],
       ['timeline'],
+      ['unlinked'],
       ['review', 'counts'],
     ])
   })

@@ -16,6 +16,7 @@ import { ResourcesBlock } from '../../../shell/resources'
 import { NotesInPlace, ThingHead, Values } from '../../../shell/thing'
 import { Timeline } from '../../../shell/timeline'
 import { lastContactsQuery } from '../api'
+import { MentionedWithoutAt } from '../../../shell/unlinked'
 import { OrganisationMark } from '../components/OrganisationMark'
 import { OrganisationMore } from '../components/OrganisationMore'
 import { useNarrowed } from '../hooks/useNarrowed'
@@ -58,6 +59,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
     />
   )
   const timeline = <Timeline of={thing} filters />
+  const unlinked = <MentionedWithoutAt of={thing} />
   if (panel)
     return (
       <div className="flex flex-col">
@@ -66,6 +68,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
         {connections}
         <div className="border-t border-line">{resources}</div>
         <div className="border-t border-line p-4">{timeline}</div>
+        {unlinked}
       </div>
     )
   return (
@@ -77,6 +80,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
           {connections}
           {resources}
           {timeline}
+          {unlinked}
         </>
       ) : (
         // By the page's own width: a form open beside it leaves room for one column.
@@ -88,6 +92,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
           <div className="flex min-w-0 flex-col gap-5">
             {connections}
             {timeline}
+            {unlinked}
           </div>
         </div>
       )}

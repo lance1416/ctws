@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useSaveGate } from '../../platform/http/online'
 import { type Action, ActionMenu } from '../../platform/ui/ActionMenu'
 import { focusAfter } from '../../platform/ui/focusAfter'
+import { isFocusFree } from '../../platform/ui/focusFree'
 import { DisconnectIcon, EditIcon, OpenPageIcon } from '../../platform/ui/icons'
 import { usePhone } from '../../platform/ui/phone'
 import { type Inspectable, OpensBeside, useIsOpen } from '../inspector/narrow'
@@ -159,10 +160,11 @@ function RowMenu({
                 label: 'Disconnect',
                 icon: DisconnectIcon,
                 run: gate(() => {
-                  const next = focusAfter(li.current)
+                  const at = li.current
+                  const next = focusAfter(at)
                   disconnect(row, () => {
                     // Not from what the user went on to by then.
-                    if (isFocusLost(li.current)) next()
+                    if (isFocusFree(null) || at?.contains(document.activeElement)) next()
                   })
                 }),
               },
@@ -171,12 +173,6 @@ function RowMenu({
       ]}
     />
   )
-}
-
-/** Whether the focus went with the row, or is about to. */
-function isFocusLost(row: HTMLElement | null) {
-  const on = document.activeElement
-  return !on || on === document.body || !!row?.contains(on)
 }
 
 /** The page's own notes, where the mention is written. */

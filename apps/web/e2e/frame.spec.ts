@@ -131,7 +131,7 @@ test('the icon bar expands to names and keys, and stays expanded after a reload'
   await expect(bar.getByText('Organisations', { exact: true })).toBeVisible()
   await page.reload()
   await expect(bar.getByText('Organisations', { exact: true })).toBeVisible()
-  await bar.getByRole('button', { name: 'Show icons only' }).click()
+  await bar.getByRole('button', { name: 'Collapse' }).click()
   await expect(bar.getByText('Organisations', { exact: true })).toHaveCount(0)
 })
 

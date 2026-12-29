@@ -21,6 +21,12 @@ describe('the keys of a one-line field', () => {
     expect(onCommit).toHaveBeenCalledTimes(1)
   })
 
+  it('marks that Enter spent, so it does not press the button the focus goes back to', () => {
+    const e = key('Enter')
+    inlineEditProps(composing(false), { onCommit: () => {} }).onKeyDown(e as never)
+    expect(e.defaultPrevented).toBe(true)
+  })
+
   it('does not commit on the Enter that belongs to an IME', () => {
     const onCommit = vi.fn()
     inlineEditProps(composing(true), { onCommit }).onKeyDown(key('Enter') as never)

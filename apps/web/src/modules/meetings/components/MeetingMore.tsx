@@ -12,6 +12,7 @@ import { MoreIcon } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
+import { useLinksLost } from '../../../shell/links'
 import { RemindItem } from '../../../shell/reminders'
 import { useForgetRecent } from '../../../shell/search'
 import { cancelMeeting, earlierQuery, type EditScope, meetingKeys } from '../api'
@@ -48,6 +49,7 @@ export function MeetingMore({
     ...earlierQuery(m.meetingId, addDays(today, 1)),
     enabled: repeats && asking === 'all',
   })
+  const links = useLinksLost('meeting')
   const end = useMutation({
     mutationFn: (scope: EditScope) => cancelMeeting(m.meetingId, scope, m.recurrenceId),
     meta: { changes: ['meeting'], awaits: [meetingKeys.all], ownsError: true },
@@ -69,19 +71,26 @@ export function MeetingMore({
     all: {
       confirm: 'Delete the series',
       message: () =>
-        upToToday.data
+        upToToday.data && links.lost !== null
           ? deleteQuestion({
               title: m.title,
               repeats: true,
               held: upToToday.data.filter((o) => new Date(o.startsAt) <= now).length,
               hasNotes: false,
+              links: links.lost,
             })
           : null,
     },
   }
   const ask = asking && QUESTIONS[asking]
   const item = (scope: EditScope, label: string, tone = '') => (
-    <DropdownMenu.Item onSelect={() => setAsking(scope)} className={`${MENU_ITEM} ${tone}`}>
+    <DropdownMenu.Item
+      onSelect={() => {
+        setAsking(scope)
+        if (scope === 'all') links.ask(m.meetingId)
+      }}
+      className={`${MENU_ITEM} ${tone}`}
+    >
       {label}
     </DropdownMenu.Item>
   )

@@ -1,9 +1,10 @@
-import type { ReadingItemResponse } from '@ctws/contracts'
+import { readingIsFinished, type ReadingItemResponse } from '@ctws/contracts'
 import { Link } from 'react-router-dom'
 import { KIND_ICON, LinkIcon } from '../../../platform/ui/icons'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { usePhone } from '../../../platform/ui/phone'
-import { useDayOf } from '../../../shell/auth'
+import { shortDay } from '../../../platform/time/dates'
+import { useAccountToday, useDayOf } from '../../../shell/auth'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { byline, nameBesideSite } from '../logic/item'
 
@@ -12,16 +13,17 @@ const WIDE = '@max-[840px]/table:hidden'
 const MIDDLE = '@max-[660px]/table:hidden'
 
 export const READING_COLS =
-  'grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_6rem] @min-[660px]/table:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_6rem] @min-[840px]/table:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)_6rem]'
+  'grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_6rem_6rem] @min-[660px]/table:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_6rem_6rem] @min-[840px]/table:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.7fr)_6rem_6rem]'
 export const READING_HEADS = [
   ['Title'],
   ['Author or site'],
   ['Recommended by', MIDDLE],
   ['Project', WIDE],
+  ['Finish by'],
   ['Added'],
 ] as const
 
-const DAY = 'font-mono text-meta whitespace-nowrap text-muted tabular-nums'
+const DAY = 'font-mono text-meta whitespace-nowrap tabular-nums'
 /** A name inside a row, above the row's own link. */
 const NAMED = 'relative min-w-0 truncate text-ink hover:underline'
 
@@ -30,6 +32,13 @@ export function ReadingRows({ rows }: { rows: readonly ReadingItemResponse[] }) 
   const phone = usePhone()
   const Row = phone ? ReadingCard : ReadingLine
   return rows.map((item) => <Row key={item.id} item={item} />)
+}
+
+/** The day it is to be finished by, late once that has gone with it still to read. */
+function useFinishBy({ planOn, status }: ReadingItemResponse) {
+  const today = useAccountToday()
+  const late = planOn !== null && planOn < today && !readingIsFinished(status)
+  return { day: planOn && shortDay(planOn, today), tone: late ? 'text-stop-t' : 'text-muted' }
 }
 
 function KindMark({ kind }: Pick<ReadingItemResponse, 'kind'>) {
@@ -44,6 +53,7 @@ function KindMark({ kind }: Pick<ReadingItemResponse, 'kind'>) {
 
 function ReadingLine({ item }: { item: ReadingItemResponse }) {
   const dayOf = useDayOf()
+  const finish = useFinishBy(item)
   const project = useEveryProject().data?.find((p) => p.id === item.projectId)
   return (
     <li
@@ -78,14 +88,16 @@ function ReadingLine({ item }: { item: ReadingItemResponse }) {
           </>
         )}
       </span>
-      <span className={DAY}>{dayOf(item.createdAt)}</span>
+      <span className={`${DAY} ${finish.tone}`}>{finish.day}</span>
+      <span className={`${DAY} text-muted`}>{dayOf(item.createdAt)}</span>
     </li>
   )
 }
 
-/** A phone's card: what it is, who wrote it or where it lives under it, and when it was added. */
+/** A phone's card: what it is, who wrote it or where it lives under it, and the day to finish it, else when it was added. */
 function ReadingCard({ item }: { item: ReadingItemResponse }) {
   const dayOf = useDayOf()
+  const finish = useFinishBy(item)
   const by = byline(item)
   return (
     <li data-reading={item.id} className="border-b border-line last:border-b-0">
@@ -95,7 +107,11 @@ function ReadingCard({ item }: { item: ReadingItemResponse }) {
           <OneLine className="text-row-head text-ink">{nameBesideSite(item)}</OneLine>
           {by && <OneLine className="text-meta text-muted">{by}</OneLine>}
         </span>
-        <span className={DAY}>{dayOf(item.createdAt)}</span>
+        {finish.day ? (
+          <span className={`${DAY} ${finish.tone}`}>Finish by {finish.day}</span>
+        ) : (
+          <span className={`${DAY} text-muted`}>{dayOf(item.createdAt)}</span>
+        )}
       </Link>
     </li>
   )

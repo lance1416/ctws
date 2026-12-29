@@ -12,8 +12,11 @@ export function inlineEditProps(composing: Composing, { onCommit, onCancel }: Ha
   return {
     ...composing.bind,
     onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (e.key === 'Enter' && !composing.composingNow(e)) onCommit()
-      else if (e.key === 'Escape' && onCancel) {
+      if (e.key === 'Enter' && !composing.composingNow(e)) {
+        // Where committing hands the focus to a button, the same Enter would press it.
+        e.preventDefault()
+        onCommit()
+      } else if (e.key === 'Escape' && onCancel) {
         e.preventDefault()
         onCancel()
       }

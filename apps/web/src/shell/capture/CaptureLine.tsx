@@ -1,5 +1,6 @@
 import type { ProjectResponse } from '@ctws/contracts'
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -12,6 +13,7 @@ import {
 import { useComposing } from '../../platform/keyboard/composition'
 import { KEY } from '../../platform/ui/buttonStyles'
 import { caretPoint } from '../../platform/ui/caretPoint'
+import { useEscHides } from '../../platform/ui/useEscHides'
 import { LAYER } from '../../platform/ui/layers'
 import { useUnder } from '../../platform/ui/useUnder'
 import { ProjectSquare } from '../projects/ProjectSquare'
@@ -76,6 +78,15 @@ export function CaptureLine({
   const [pointed, setPointed] = useState(0)
   const [point, setPoint] = useState({ left: 0, top: 0, height: 0 })
   const [hovered, setHovered] = useState<{ left: number; top: number } | null>(null)
+  // The pointer may go from the part to its tip: it goes a moment after neither has it.
+  const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const hold = () => clearTimeout(leaving.current)
+  const leave = () => {
+    hold()
+    leaving.current = setTimeout(() => setHovered(null), 100)
+  }
+  useEffect(() => hold, [])
+  useEscHides(hovered !== null, () => setHovered(null), { alone: true })
   const caretAfter = useRef<number | null>(null)
 
   const typed = asked?.words.toLowerCase() ?? ''
@@ -138,10 +149,11 @@ export function CaptureLine({
         key={p.key}
         data-read={p.kind}
         onMouseEnter={(e) => {
+          hold()
           const m = e.currentTarget
           setHovered({ left: m.offsetLeft, top: m.offsetTop - (copy.current?.scrollTop ?? 0) })
         }}
-        onMouseLeave={() => setHovered(null)}
+        onMouseLeave={leave}
         onMouseDown={(e) => {
           // The box keeps its focus and its caret.
           e.preventDefault()
@@ -214,8 +226,12 @@ export function CaptureLine({
       {hovered && (
         <span
           role="tooltip"
+          onMouseEnter={hold}
+          onMouseLeave={leave}
+          // The box keeps its focus and its caret.
+          onMouseDown={(e) => e.preventDefault()}
           style={{ left: hovered.left, top: hovered.top }}
-          className={`pointer-events-none absolute ${LAYER.menu} -translate-y-full rounded-small bg-ink px-1.5 py-0.5 text-meta whitespace-nowrap text-panel`}
+          className={`absolute ${LAYER.menu} -translate-y-full rounded-small bg-ink px-1.5 py-0.5 text-meta whitespace-nowrap text-panel`}
         >
           Keep as text
         </span>

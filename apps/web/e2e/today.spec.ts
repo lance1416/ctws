@@ -158,11 +158,11 @@ test('an overdue row becomes a plan with one press: Today, Tomorrow, Mon or a da
   const later = addDaysYmd(dayOffset(0), 9)
   await overdue.getByRole('button', { name: 'Plan “另选一天” for another day' }).click()
   for (let i = 0; i < 2; i++) {
-    const cell = page.getByRole('button', { name: later, exact: true })
+    const cell = page.locator(`[data-cell="${later}"]`)
     if (await cell.isVisible()) break
     await page.getByRole('button', { name: 'Next month' }).click()
   }
-  await page.getByRole('button', { name: later, exact: true }).click()
+  await page.locator(`[data-cell="${later}"]`).click()
   await expect(overdue).toHaveCount(0)
   expect((await serverTask(page, pid, '另选一天')).scheduledOn).toBe(later)
 })

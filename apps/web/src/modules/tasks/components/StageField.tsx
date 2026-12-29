@@ -1,7 +1,7 @@
 import type { ProjectId, StageId, StageResponse } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { boxed } from '../../../platform/ui/formStyles'
 import { ExpandIcon, NewIcon } from '../../../platform/ui/icons'
@@ -57,7 +57,7 @@ export function StagePicker({
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         ref={trigger}
-        aria-label={`Stage: ${stage?.name ?? 'none'}`}
+        aria-label={stage && `Stage: ${stage.name}`}
         className="group/stage -mx-1.5 flex h-8 min-w-0 items-center gap-2 rounded-control px-1.5 text-ui hover:bg-hover data-[state=open]:bg-hover max-lg:tap"
       >
         {stage ? (
@@ -125,6 +125,7 @@ function NewStage({
 }) {
   const composing = useComposing()
   const [text, setText] = useState('')
+  const why = useId()
   const add = useMutation({
     mutationFn: (name: string) =>
       putStages(projectId, {
@@ -180,11 +181,12 @@ function NewStage({
         }}
         aria-label="New stage"
         aria-invalid={add.isError || undefined}
+        aria-describedby={add.isError ? why : undefined}
         placeholder="Stage name"
         className={`max-w-60 ${boxed}`}
       />
       {add.isError && (
-        <span role="alert" className="text-meta text-stop-t">
+        <span id={why} role="alert" className="text-meta text-stop-t">
           Couldn’t add that stage
         </span>
       )}

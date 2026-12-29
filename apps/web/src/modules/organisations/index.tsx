@@ -45,9 +45,13 @@ export const organisationModule: WorkspaceModule = {
   routes: [
     { index: true, element: <OrganisationsOverview />, handle: PAGE },
     // Before `:id`, which would take `new` for an id.
-    { path: 'new', element: <OrganisationNew />, handle: PAGE },
+    { path: 'new', element: <OrganisationNew />, handle: { ...PAGE, title: 'New organisation' } },
     { path: ':id', element: <Organisation />, handle: THING },
-    { path: ':id/edit', element: <OrganisationEdit />, handle: PAGE },
+    {
+      path: ':id/edit',
+      element: <OrganisationEdit />,
+      handle: { ...PAGE, title: 'Edit organisation' },
+    },
   ],
   creates: [
     {

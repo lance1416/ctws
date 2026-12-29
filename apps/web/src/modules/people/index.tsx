@@ -62,9 +62,9 @@ export const peopleModule: WorkspaceModule = {
     // Birthdays is a filter of the list now, not a page: an old address lands there.
     { path: 'birthdays', element: <Navigate to="/people?birthday=soon" replace /> },
     // Before `:id`, which would take `new` for an id.
-    { path: 'new', element: <PersonNew />, handle: PAGE },
+    { path: 'new', element: <PersonNew />, handle: { ...PAGE, title: 'New person' } },
     { path: ':id', element: <Person />, handle: { ...THING, prefetch: prefetchPerson } },
-    { path: ':id/edit', element: <PersonEdit />, handle: PAGE },
+    { path: ':id/edit', element: <PersonEdit />, handle: { ...PAGE, title: 'Edit person' } },
   ],
   calendar: {
     label: 'Birthdays',
