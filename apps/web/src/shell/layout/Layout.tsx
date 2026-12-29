@@ -12,7 +12,7 @@ import { meKey, useAdoptBrowserTheme, useMe } from '../auth/useMe'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
 import { FailedForms } from '../../platform/forms/FailedForms'
-import { LinkDialog } from '../links/LinkDialog'
+import { ConnectHere, ConnectProvider, useConnect } from '../connections/ConnectProvider'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { WhyGreyed } from '../../platform/ui/WhyGreyed'
 import { lazyPage } from '../../platform/ui/lazyPage'
@@ -37,6 +37,7 @@ import { SETTINGS_PATH, SettingsSidebar } from '../settings'
 import { RemindProvider, useRemind } from '../reminders/remind'
 import { SubjectProvider, useLinkSubject, useSubject } from './subject'
 import { TopBar } from './TopBar'
+import { TrailKeeper } from './useTrail'
 
 // Loaded only for a visitor who is not signed in: everyone else never draws it.
 const Landing = lazyPage(() => import('../landing').then((m) => m.Landing))
@@ -115,14 +116,16 @@ export function Layout() {
     // Another account, signed in from another tab: every page starts again as its own.
     <SubjectProvider key={me.data.id}>
       <RemindProvider>
-        <Frame
-          leaveGuard={leaveGuard}
-          onLogout={() => {
-            const out = () => void signOut()
-            // An open form with unsaved edits asks first, and runs this if let go.
-            if (!leaveGuard.current?.(out)) out()
-          }}
-        />
+        <ConnectProvider>
+          <Frame
+            leaveGuard={leaveGuard}
+            onLogout={() => {
+              const out = () => void signOut()
+              // An open form with unsaved edits asks first, and runs this if let go.
+              if (!leaveGuard.current?.(out)) out()
+            }}
+          />
+        </ConnectProvider>
         {askSignOut && (
           <DeleteConfirm
             label="Sign out"
@@ -147,7 +150,6 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const navigate = useNavigate()
   const [searching, setSearching] = useState(false)
   const [help, setHelp] = useState(false)
-  const [linking, setLinking] = useState(false)
   const [pinning, setPinning] = useState(false)
   const [creating, setCreating] = useState<({ creator: Creator } & NewHow) | null>(null)
   const [barExpanded, setBarExpanded] = useRemembered('ctws:iconbar', () => false)
@@ -166,6 +168,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const subject = useSubject()
   const linkFrom = useLinkSubject()
   const remind = useRemind()
+  const connect = useConnect()
   // What a New makes on a project page belongs to the project.
   const onProject = useMatch('/projects/:id')
   const projectId = onProject?.params.id ? idFrom(projectIdSchema, onProject.params.id) : null
@@ -183,6 +186,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
 
   return (
     <SignOutContext.Provider value={onLogout}>
+      <TrailKeeper />
       <NewContext.Provider value={openNew}>
         {/* Every note in the app draws its mentions as chips that open the thing. */}
         <MentionContext.Provider value={drawMention}>
@@ -209,7 +213,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                 and the width is taken already. A task's floats over the page (`over`): the list it
                 was opened from does not move. `relative`: what is placed absolutely in here (a screen
                 reader's words) scrolls with it, and never stretches the document. */}
-                <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6 not-[:has(+aside)]:has-[[data-detail-mode=pane]:not([data-detail-over])]:pr-[calc(var(--width-inspector)+1.25rem)]">
+                <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 has-[[data-thing-bar]]:scroll-pt-16 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6 not-[:has(+aside)]:has-[[data-detail-mode=pane]:not([data-detail-over])]:pr-[calc(var(--width-inspector)+1.25rem)]">
                   <LeaveGuardContext.Provider value={leaveGuard}>
                     <PhoneBack />
                     <Outlet />
@@ -244,7 +248,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
               setHelp={setHelp}
               onSidebar={() => setSidebarOpen(!sidebarOpen)}
               onLink={() => {
-                if (linkFrom) setLinking(true)
+                if (linkFrom) connect(linkFrom)
               }}
               onRemind={() => {
                 if (linkFrom) remind(linkFrom)
@@ -252,8 +256,8 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
               onNew={openNew}
               onPinLink={() => setPinning(true)}
             />
+            <ConnectHere />
             {pinning && <PinLink onClose={() => setPinning(false)} />}
-            {linking && linkFrom && <LinkDialog of={linkFrom} onClose={() => setLinking(false)} />}
             <StatusBar />
             <BottomBar />
             <KeyboardRow />

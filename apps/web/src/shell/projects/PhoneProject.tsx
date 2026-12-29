@@ -1,7 +1,6 @@
 import type { ProjectId } from '@ctws/contracts'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { BackIcon } from '../../platform/ui/icons'
+import { BarBack } from '../layout'
 import { useRegistry } from '../registry'
 import { useEveryProject } from './api'
 import { MoreMenu } from './ProjectHead'
@@ -27,13 +26,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex min-h-11 items-center gap-1">
-        <Link
-          to="/projects"
-          className="-ml-1 flex min-h-11 flex-1 items-center gap-1 text-prose text-task-t"
-        >
-          <BackIcon size={20} aria-hidden="true" />
-          Projects
-        </Link>
+        <BarBack />
         {/* What can belong to it, made in it. */}
         <NewMenu projectName={project.name} className="shrink-0" compact />
         <MoreMenu

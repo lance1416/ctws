@@ -1,21 +1,20 @@
 import type { NoteFolderId, NoteResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { type RefObject, useState } from 'react'
-import { Link } from 'react-router-dom'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import type { Heading } from '../../../platform/editor/outline'
 import { problemText } from '../../../platform/http/api'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { BackIcon, MoreIcon, TreeIcon } from '../../../platform/ui/icons'
+import { MoreIcon, TreeIcon } from '../../../platform/ui/icons'
 import { foldersQuery } from '../api'
 import { useFolderActions } from '../hooks/useFolderActions'
 import { useShelveNote } from '../hooks/useShelveNote'
-import { NOTES_ID } from '../logic/id'
 import { RowNameField } from './RowNameField'
 import { foldersInTree } from '../logic/shelves'
 import { downloadNote } from './NoteMenu'
 import { sourceWords } from '../../../platform/editor/SourceButton'
+import { BarBack } from '../../../shell/layout'
 import { useRemind } from '../../../shell/reminders'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 
@@ -54,13 +53,7 @@ export function PhoneNoteBar({
   const own = note !== null && note.anchor === null
   return (
     <div className="-mt-1 flex min-h-11 items-center gap-1 lg:hidden">
-      <Link
-        to={`/${NOTES_ID}`}
-        className="-ml-1 flex min-h-11 flex-1 items-center gap-1 text-prose text-task-t"
-      >
-        <BackIcon size={20} aria-hidden="true" />
-        Notes
-      </Link>
+      <BarBack />
       {headings.length > 0 && (
         <button
           type="button"

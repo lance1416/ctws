@@ -168,7 +168,6 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           {phone ? (
             <PhoneHead
               title={title}
-              back={{ to: '/communication', label: 'Communication' }}
               actions={
                 <button
                   type="button"
