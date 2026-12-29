@@ -16,10 +16,9 @@ import {
 import { useRegistry } from '../../../shell/registry'
 import { Timeline } from '../../../shell/timeline'
 import { readingQuery } from '../api'
-import { READING_STATUS_LABEL, readingLabel } from '../logic/item'
+import { byline, READING_STATUS_LABEL, readingLabel } from '../logic/item'
 import { READING_ID } from '../logic/id'
 import { SINCE_WORDS } from '../pages/ReadingItem'
-import { byline } from './ReadingCard'
 import { ReminderChip } from '../../../shell/reminders'
 
 /** A reading item in the inspector. */

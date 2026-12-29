@@ -3,13 +3,14 @@ import { apiPost, editorText, registerFreshUser, WEB } from './helpers'
 import { dayOffset } from './days'
 
 /**
- * The overview's Recent, a note's page and what it hangs on. What a note's day says is in
+ * The overview's list, a note's page and what it hangs on. What a note's day says is in
  * notes.pinned.spec.ts; what its Markdown renders is in notes.spec.ts.
  */
 
-const recent = (page: Page) => page.getByRole('main').getByRole('region', { name: 'Recent' })
-const rows = (page: Page) => recent(page).locator('[data-note-row]')
-const row = (page: Page, id: string) => recent(page).locator(`[data-note-row="${id}"]`)
+const list = (page: Page) =>
+  page.getByRole('main').getByRole('region', { name: 'Notes', exact: true })
+const rows = (page: Page) => list(page).locator('[data-note]')
+const row = (page: Page, id: string) => list(page).locator(`[data-note="${id}"]`)
 
 test('a note hung on a meeting says it is on the meeting, and is that meeting’s notes', async ({
   page,
@@ -31,7 +32,7 @@ test('a note hung on a meeting says it is on the meeting, and is that meeting’
   const hung = row(page, note.id)
   await expect(hung).toContainText(/Weekly sync, [A-Z][a-z]{2} \d+/)
   await expect(hung).toContainText('Weekly sync')
-  await hung.click()
+  await hung.getByRole('link', { name: /^Weekly sync, / }).click()
   await expect(page).toHaveURL(new RegExp(`/notes/${note.id}$`))
   const main = page.getByRole('main')
   await expect(main).toContainText(/On\s*Weekly sync/)
@@ -46,7 +47,7 @@ test('a note hung on a meeting says it is on the meeting, and is that meeting’
   await expect(main.locator('[data-note-body]')).toContainText('Ship the importer by Friday.')
 })
 
-test('a note deleted from its page is gone from Recent, and the rest stay', async ({ page }) => {
+test('a note deleted from its page is gone from the list, and the rest stay', async ({ page }) => {
   await registerFreshUser(page)
   await apiPost(page, '/notes', { title: 'Keep me', body: 'Still here.' })
   const doomed = await apiPost(page, '/notes', { title: 'Delete me', body: 'Not for long.' })
@@ -62,8 +63,8 @@ test('a note deleted from its page is gone from Recent, and the rest stay', asyn
 
   await expect(page).toHaveURL(/\/notes$/)
   await expect(rows(page)).toHaveCount(1)
-  await expect(recent(page)).toContainText('Keep me')
-  await expect(recent(page)).not.toContainText('Delete me')
+  await expect(list(page)).toContainText('Keep me')
+  await expect(list(page)).not.toContainText('Delete me')
 })
 
 test('the last words typed are kept when the note is left before they rest', async ({ page }) => {

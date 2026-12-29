@@ -192,6 +192,8 @@ export const FORMAT_ICON = {
 export const PinIcon = Pin
 /** Taking a resource out of its project's head. */
 export const UnpinIcon = PinOff
+/** A folder of notes; a closed one is a project's. */
+export const NoteFolderIcon = FolderOpen
 /** Following an outside address, in a new tab. */
 export const OpenLinkIcon = ExternalLink
 /** Find's places: the one before, the next. */

@@ -36,6 +36,12 @@ export function dayOffset(n: number): string {
   return ymd(d)
 }
 
+/** `Oct 2`, or `Jan 2, 2027` for a day outside this year: a day as the app writes it. */
+export function shortDay(day: string): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number]
+  return `${MONTHS[m - 1]} ${d}${y === new Date().getFullYear() ? '' : `, ${y}`}`
+}
+
 /** The Monday the app's "Plan for next week" means: the next one, never today. */
 export function nextMondayYmd(): string {
   const d = new Date()

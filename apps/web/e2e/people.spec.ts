@@ -166,6 +166,42 @@ test('a project’s People + puts someone on it, and Remove takes them off', asy
   await expect(page.getByRole('main').locator(`a[href="/projects/${pid}"]`)).toHaveCount(0)
 })
 
+test('Remove takes off someone on a project and linked to it too, and Undo brings both back', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Job hunt')
+  const priya = await add(page, { name: 'Priya Nair' })
+  const id = priya.id as string
+  await page.request.patch(`/api/v1/people/${id}`, { headers: WEB, data: { projectIds: [pid] } })
+  await apiPost(page, '/relations', {
+    from: { type: 'project', id: pid },
+    to: { type: 'person', id },
+    note: 'my recruiter',
+  })
+  /** What the server holds: on the project, and each line of why of a link to it. */
+  const held = async () => {
+    const person = await (await page.request.get(`/api/v1/people/${id}`)).json()
+    const links = await (await page.request.get(`/api/v1/relations?type=person&id=${id}`)).json()
+    return {
+      on: (person as { projects: { id: string }[] }).projects.map((p) => p.id),
+      why: (links as { groups: { items: { note: string | null }[] }[] }).groups.flatMap((g) =>
+        g.items.map((i) => i.note),
+      ),
+    }
+  }
+
+  await page.goto(`/projects/${pid}`)
+  const people = page.getByRole('region', { name: 'People' })
+  await people.getByRole('button', { name: 'Remove Priya Nair from project' }).click()
+  await expect.poll(held).toEqual({ on: [], why: [] })
+  await expect(people).not.toContainText('Priya Nair')
+
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(held).toEqual({ on: [pid], why: ['my recruiter'] })
+  await expect(people.getByText('Priya Nair')).toHaveCount(1)
+})
+
 test('the picker’s last row writes someone new down, on the project', async ({ page }) => {
   await registerFreshUser(page, '/')
   const pid = await makeProject(page, '找工作')
@@ -626,16 +662,15 @@ test('an old stored number gains its country code when the form opens', async ({
   await expect(save(page)).toBeEnabled()
 })
 
-test('opening the birthday and saving it untouched writes no birthday', async ({ page }) => {
+test('a birthday left untouched is not written with what else was changed', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, { name: '没生日' })
   await edit(page, made.id)
   await expect(page.getByRole('radiogroup', { name: 'Which calendar' })).toBeVisible()
-  // Only what changed is sent, so something has to.
-  await page.getByRole('textbox', { name: 'Family name' }).fill('陈')
+  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('Met in spring')
   const saved = patchAnswered(page, `people/${made.id}`)
   await save(page).click()
-  expect((await saved).request().postDataJSON()).not.toHaveProperty('birthday')
+  expect((await saved).request().postDataJSON()).toEqual({ note: 'Met in spring' })
   const { people } = (await (await page.request.get('/api/v1/people')).json()) as {
     people: { id: string; birthday: unknown }[]
   }

@@ -42,7 +42,7 @@ import { useCollapsed } from './tree/useCollapsed'
 import { useInlineAdd } from './tree/useInlineAdd'
 import { useTreeKeys } from './tree/useTreeKeys'
 import { dragSlot, REFUSED, useTreeMove } from './tree/useTreeMove'
-import { useOwnTask, useTreeParams } from './tree/useTreeParams'
+import { isTaskInAddress, useOwnTask, useTreeParams } from './tree/useTreeParams'
 import { foldedWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 import { useRemind } from '../../../shell/reminders'
 
@@ -160,13 +160,13 @@ export function TaskTree({
     onError: setError,
   })
 
-  const closeInspector = useCloseIfOpen()
+  const closedInspector = useCloseIfOpen()
   useDocumentKeys(SELECTION_KEYS, {
     clear: (e) => {
       if (picked.selected.size === 0 || isTypingTarget(e.target)) return false
       // What is open beside the list closes first.
-      if (closeInspector) closeInspector()
-      else if (openId) pane.close()
+      if (closedInspector()) return
+      if (isTaskInAddress()) pane.close()
       else picked.clear()
     },
   })

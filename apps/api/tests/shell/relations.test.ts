@@ -81,7 +81,7 @@ describe('relations made by hand', () => {
     expect((await eventsOf(ctx, task)).map((e) => e.type)).toContain('relation_added')
   })
 
-  it('asks no kind: relating twice answers with the one already there', async () => {
+  it('relating twice answers with the one already there, a new why written on it', async () => {
     const { ctx, task, mira } = await setup()
     const first = await relate(ctx, { type: 'task', id: task }, { type: 'person', id: mira.id })
     const again = await relate(
@@ -92,7 +92,18 @@ describe('relations made by hand', () => {
     )
     expect(again.statusCode).toBe(200)
     expect(again.json().id).toBe(first.json().id)
-    expect(again.json().note).toBeNull()
+    expect(again.json().note).toBe('later')
+    // From the other end too; and without a why, the one it has stays.
+    const back = await relate(
+      ctx,
+      { type: 'person', id: mira.id },
+      { type: 'task', id: task },
+      'Can review the CV',
+    )
+    expect(back.json().note).toBe('Can review the CV')
+    await relate(ctx, { type: 'task', id: task }, { type: 'person', id: mira.id })
+    const items = itemsOf(await related(ctx, 'person', mira.id), 'task')
+    expect(items.map((t) => t.note)).toEqual(['Can review the CV'])
   })
 
   it('can have its note changed and be removed', async () => {

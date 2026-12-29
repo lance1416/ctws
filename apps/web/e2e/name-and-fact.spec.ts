@@ -90,11 +90,14 @@ const rowsOf = (page: Page, scope: string, names: string[]) =>
       const root = [...document.querySelectorAll(scope)].filter(shown).at(-1)!
       const faults: string[] = []
       const seen = new Set<Element>()
+      /** Kept for a screen reader and not drawn, at this width or at all (`sr-only`). */
+      const onlyHeard = (el: Element | null): boolean =>
+        !!el && (getComputedStyle(el).clipPath === 'inset(50%)' || onlyHeard(el.parentElement))
       const textIn = (el: Element) => {
         const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
         const all: Text[] = []
         while (walk.nextNode()) all.push(walk.currentNode as Text)
-        return all.filter((t) => shown(t.parentElement!) && !t.parentElement!.closest('.sr-only'))
+        return all.filter((t) => shown(t.parentElement!) && !onlyHeard(t.parentElement!))
       }
       for (const text of textIn(root)) {
         const name = text.parentElement!

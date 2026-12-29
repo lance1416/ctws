@@ -8,12 +8,16 @@ import { CloseIcon, KIND_ICON, NewIcon } from '../../platform/ui/icons'
 import { KIND_ON_TINT, KIND_TINT } from '../../platform/ui/kinds'
 import { OpensBeside } from '../inspector/narrow'
 import { useRegistry } from '../registry'
-import { type Item, type Linked, useLinked } from './useLinked'
+import { type Endpoint } from './api'
+import { type Item, useLinked } from './useLinked'
+
+/** What was linked to `of`: every kind, since its + links any. */
+type Linked = { of: Endpoint }
 
 /** The related things as one list, a small heading per kind: a detail pane's. */
-export function LinkList({ of, types }: Linked) {
+export function LinkList({ of }: Linked) {
   const registry = useRegistry()
-  const { groups, unlink, add, unshown } = useLinked(of, types)
+  const { groups, unlink, add, unshown } = useLinked(of)
   if (unshown !== undefined) return unshown
   return (
     <div className="flex flex-col gap-4">
@@ -57,12 +61,12 @@ export function LinkList({ of, types }: Linked) {
  * Related things as a section of a detail pane. `-mx-2` gives the rows' hover padding back to the
  * margin, so their words line up with the pane's other labels.
  */
-export function LinkedSection({ of, types, className = '' }: Linked & { className?: string }) {
+export function LinkedSection({ of, className = '' }: Linked & { className?: string }) {
   return (
     <section aria-label="Linked" className={`border-t border-line pt-3 ${className}`}>
       <div className="-mx-2">
         <span className="block px-2 pb-1 text-meta text-muted">Linked</span>
-        <LinkList of={of} types={types} />
+        <LinkList of={of} />
       </div>
     </section>
   )
@@ -73,8 +77,8 @@ export function LinkedSection({ of, types, className = '' }: Linked & { classNam
  * name on its kind's tint, opening where it lives; one linked by hand has an × to undo it. Who is
  * linked is the point here, so the sentence that mentioned them stays in the timeline.
  */
-export function LinkedChips({ of, types }: Linked) {
-  const { links, groups, unlink, setAdding, picker } = useLinked(of, types)
+export function LinkedChips({ of }: Linked) {
+  const { links, groups, unlink, setAdding, picker } = useLinked(of)
   const items = groups.flatMap((group) => group.items)
   return (
     <section aria-labelledby="linked-head" className="flex flex-col gap-2">

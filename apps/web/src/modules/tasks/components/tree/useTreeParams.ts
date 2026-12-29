@@ -82,6 +82,9 @@ export function useLinkedTaskInSheet() {
   useInspectFromLink(id ? { type: 'task', id } : null, LINK_PARAMS)
 }
 
+/** Whether a task is open now, though the page may not be drawn again since the last press. */
+export const isTaskInAddress = () => new URLSearchParams(window.location.search).has('task')
+
 /** The open task, `?task=<id>`, on a project page: the tree's and the board's alike. */
 export function useTaskParam() {
   const [params, setParams] = useSearchParams()

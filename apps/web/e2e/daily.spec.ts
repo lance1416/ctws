@@ -11,7 +11,7 @@ import {
   openRow,
   taskNotes,
 } from './helpers'
-import { DAY, dayOffset, dueAgo, MONTHS, ymd } from './days'
+import { DAY, dayOffset, dueAgo, shortDay, ymd } from './days'
 
 // Every assertion that a status or date changed reads the server (a fresh GET), not the screen:
 // an optimistic update that never reached the API would pass any check that only looks at the UI.
@@ -441,12 +441,8 @@ test('a plan carried over from days ago says where from; a plan for today does n
   // Within the week the weekday, before it the date.
   const weekday = (ymd: string) =>
     ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(`${ymd}T12:00:00Z`).getUTCDay()]
-  const date = (ymd: string) => {
-    const [, m, d] = ymd.split('-').map(Number)
-    return `${MONTHS[m! - 1]} ${d}`
-  }
   await expect(rowOf(page, '搁置的计划').locator('[data-date-hint="carried"]')).toHaveText(
-    `Carried from ${date(old)}`,
+    `Carried from ${shortDay(old)}`,
   )
   await expect(rowOf(page, '昨天的计划').locator('[data-date-hint="carried"]')).toHaveText(
     `Carried from ${weekday(dayOffset(-1))}`,

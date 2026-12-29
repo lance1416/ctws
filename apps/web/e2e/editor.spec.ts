@@ -423,14 +423,17 @@ for (const [where, width] of [
     await expect(lineOf(page, 'start')).toHaveClass(/cm-md-active/)
     const lines = page.locator('[data-markdown-editor] .cm-line')
     await expect(lines).toHaveCount(body.split('\n').length)
-    let at = 0
-    for (const [words, rows] of all) {
-      at += 1 + words.split('\n').length
-      const height = (await lines.nth(at).boundingBox())!.height
-      // A row is 24 high, and a heading's no more than 30.
-      expect(height, words).toBeGreaterThanOrEqual(rows * 24)
-      expect(height, words).toBeLessThanOrEqual(rows * 30)
-    }
+    // Drawn as the note is read, which on a slow computer goes on after the first of it is shown.
+    await expect(async () => {
+      let at = 0
+      for (const [words, rows] of all) {
+        at += 1 + words.split('\n').length
+        const height = (await lines.nth(at).boundingBox())!.height
+        // A row is 24 high, and a heading's no more than 30.
+        expect(height, words).toBeGreaterThanOrEqual(rows * 24)
+        expect(height, words).toBeLessThanOrEqual(rows * 30)
+      }
+    }).toPass({ timeout: 5000 })
   })
 
 test('the arrows stop at the empty line of a quote, both ways', async ({ page }) => {

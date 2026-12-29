@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, openRow } from './helpers'
+import { apiPost, makeProject, makeTask, registerFreshUser, openRow } from './helpers'
 import { dayOffset } from './days'
 
 const picker = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Link to' })
@@ -399,4 +399,58 @@ test('choosing an organisation in the block puts it on the project, with no why'
   await expect(picker(page)).toHaveCount(0)
   await expect(page.getByRole('textbox', { name: 'Why' })).toHaveCount(0)
   await expect(block).toContainText('Morrow Legal')
+})
+
+for (const width of [1440, 390]) {
+  test(`at ${width}, a task shows each kind it is linked to, and says what was linked`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const project = await makeProject(page, 'Job hunt')
+    await makeProject(page, 'Find a lawyer')
+    const task = await makeTask(page, project, 'Prepare the interview')
+    await apiPost(page, '/notes', { title: 'Interview prep', body: 'Two questions.' })
+    await apiPost(page, '/communication', {
+      direction: 'received',
+      channel: 'email',
+      subject: 'Onsite schedule',
+      parties: [{ type: 'address', address: 'desk@acme.example', role: 'from' }],
+    })
+    await page.goto(`/projects/${project}?task=${task}`)
+    const linked = page.getByRole('region', { name: 'Linked' })
+    for (const title of ['Interview prep', 'Onsite schedule', 'Find a lawyer']) {
+      await linked.getByRole('button', { name: 'Link something' }).click()
+      await picker(page).getByRole('combobox', { name: 'Search' }).fill(title)
+      await picker(page)
+        .getByRole('option', { name: new RegExp(title) })
+        .click()
+      // By mouse and by finger, not by Enter alone.
+      await picker(page).getByRole('button', { name: 'Link', exact: true }).click()
+      await expect(picker(page)).toHaveCount(0)
+      await expect(page.locator('[data-toast]')).toHaveText(`Linked to “${title}”`)
+      await expect(linked.locator('[data-linked]').filter({ hasText: title })).toBeVisible()
+    }
+    await expect(linked).not.toContainText('None yet')
+  })
+}
+
+test('linking the same two again with a new why writes it', async ({ page }) => {
+  const { person, book } = await world(page)
+  await apiPost(page, '/relations', {
+    from: { type: 'person', id: person.id },
+    to: { type: 'reading', id: book.id },
+    note: 'recommends',
+  })
+  await page.goto(`/people/${person.id}`)
+  const recommended = page.getByRole('region', { name: 'Recommended reading' })
+  await expect(recommended).toContainText('recommends')
+  await page.keyboard.press('l')
+  await picker(page).getByRole('combobox', { name: 'Search' }).fill('Everyday')
+  await picker(page)
+    .getByRole('option', { name: /Everyday Things/ })
+    .click()
+  await page.getByRole('textbox', { name: 'Why' }).fill('for the interview')
+  await picker(page).getByRole('button', { name: 'Link', exact: true }).click()
+  await expect(recommended).toContainText('for the interview')
 })

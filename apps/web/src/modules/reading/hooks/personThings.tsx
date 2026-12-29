@@ -2,9 +2,8 @@ import type { PersonId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import type { OwnThings } from '../../../shell/contract'
 import { readingQuery } from '../api'
-import { READING_STATUS_LABEL, readingLabel } from '../logic/item'
+import { byline, READING_STATUS_LABEL, readingLabel } from '../logic/item'
 import { KIND_ICON, LinkIcon } from '../../../platform/ui/icons'
-import { byline } from '../components/ReadingCard'
 
 /** What a person recommended, each with where it stands: "Reading", "To read". */
 export function useRecommendedBy(personId: PersonId): OwnThings {

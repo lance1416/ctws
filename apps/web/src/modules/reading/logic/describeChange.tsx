@@ -2,6 +2,7 @@ import type { ReadingStatus } from '@ctws/contracts'
 import { shortDay, unbroken } from '../../../platform/time/dates'
 import { DoneIcon, EditIcon, KIND_ICON, NewIcon } from '../../../platform/ui/icons'
 import type { ChangeLine } from '../../../shell/contract'
+import { ThingNamed } from '../../../shell/timeline'
 
 const text = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
 const field = (payload: unknown, key: string): unknown =>
@@ -45,8 +46,15 @@ export function describeReadingChange(
         const to = text(field(event.payload, 'toName'))
         const from = text(field(event.payload, 'fromName'))
         const Mark = KIND_ICON.person
-        if (to) return { mark: <Mark size={14} />, text: `Recommended by ${to}` }
-        return from ? { mark: <Mark size={14} />, text: `No longer recommended by ${from}` } : null
+        const who = (id: unknown, name: string) => (
+          <ThingNamed type="person" id={text(id)}>
+            {name}
+          </ThingNamed>
+        )
+        if (to) return { mark: <Mark size={14} />, text: <>Recommended by {who(now, to)}</> }
+        return from
+          ? { mark: <Mark size={14} />, text: <>No longer recommended by {who(was, from)}</> }
+          : null
       }
       if (which === 'planOn') {
         const day = text(now)

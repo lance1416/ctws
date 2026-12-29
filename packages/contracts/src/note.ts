@@ -127,6 +127,7 @@ export const noteListQuery = z
     ...pageQuery(LIST_PAGE),
   })
   .strict()
+export type NoteListQuery = z.input<typeof noteListQuery>
 
 const count = z.number().int().nonnegative()
 
