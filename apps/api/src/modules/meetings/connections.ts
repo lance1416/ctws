@@ -288,10 +288,13 @@ export const meetingConnections: ConnectionSource = {
       seriesOf(q, workspaceId, ids),
     ])
     const byId = new Map(read.map((s) => [String(s.id), s]))
+    const dates = new Map(read.map((s) => [String(s.id), dateOf(s, now)]))
+    const earlier = await earlierOf(q, workspaceId, dates, now)
     return things.flatMap((t) => {
       const s = byId.get(t.id)
-      if (!s) return []
-      const { startsAt, recurrenceId, durationMinutes, upcoming } = dateOf(s, now)
+      const date = dates.get(t.id)
+      if (!s || !date) return []
+      const { startsAt, recurrenceId, durationMinutes, upcoming } = date
       return [
         {
           ...t,
@@ -300,6 +303,7 @@ export const meetingConnections: ConnectionSource = {
           at: startsAt.toISOString(),
           recurrenceId,
           upcoming,
+          earlier: earlier.get(t.id) ?? 0,
           durationMinutes,
           location: s.location,
           rrule: s.rrule,
@@ -309,6 +313,35 @@ export const meetingConnections: ConnectionSource = {
     })
   },
   fields: [inProject, attending],
+}
+
+/** How many dates of each series, and of what it was before a change, were held before the one shown. */
+async function earlierOf(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  shown: ReadonlyMap<string, Dated>,
+  now: Date,
+): Promise<ReadonlyMap<string, number>> {
+  const [wholeOf, all] = await Promise.all([
+    wholes(q, workspaceId),
+    q.select({ id: meetings.id }).from(meetings).where(scoped(meetings, workspaceId)),
+  ])
+  const asked = new Map([...shown].map(([id, at]) => [wholeOf(id as MeetingId), { id, at }]))
+  const parts = await timesOf(
+    q,
+    workspaceId,
+    all.flatMap((m) => (asked.has(wholeOf(m.id)) ? [m.id] : [])),
+  )
+  const earlier = new Map<string, number>()
+  for (const part of parts) {
+    const { id, at } = asked.get(wholeOf(part.id))!
+    const window = { from: part.firstStartsAt, to: at.startsAt }
+    const held = occurrencesIn(part, part.exceptions, window).filter(
+      (o) => o.startsAt < at.startsAt && o.endsAt <= now,
+    )
+    earlier.set(id, (earlier.get(id) ?? 0) + held.length)
+  }
+  return earlier
 }
 
 type Dated = ReturnType<typeof dateOf>
