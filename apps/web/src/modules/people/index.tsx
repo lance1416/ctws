@@ -21,6 +21,7 @@ import { PersonFact, PersonMark, PersonMentionMark } from './components/PersonFa
 import { useBirthdayEntries } from './hooks/contributions'
 import { describePersonChange } from './logic/describeChange'
 import { PEOPLE_ID } from './logic/id'
+import { narrowingOf } from './logic/narrowing'
 import { PeopleSidebar } from './components/PeopleSidebar'
 import { Person, PersonEdit, PersonNew } from './pages/Person'
 import { peopleLists } from './components/TouchLists'
@@ -123,7 +124,7 @@ export const peopleModule: WorkspaceModule = {
       Fact: PersonFact,
       describeChange: describePersonChange,
       Narrow: PersonNarrow,
-      edit: (id) => `/${PEOPLE_ID}/${id}/edit`,
+      edit: (id, _at, params) => `/${PEOPLE_ID}/${id}/edit${narrowingOf(params)}`,
     },
   ],
   // A person names the projects they are on.
