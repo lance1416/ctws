@@ -111,7 +111,7 @@ function OrganisationHead({ organisation: o }: { organisation: OrganisationRespo
             <ReminderChip thing={{ type: 'organisation', id: o.id, title: o.name }} />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 max-sm:gap-x-2">
           {log && (
             <button type="button" onClick={() => openNew(log)} className={BUTTON.secondary}>
               <KIND_ICON.communication size={16} aria-hidden="true" />
