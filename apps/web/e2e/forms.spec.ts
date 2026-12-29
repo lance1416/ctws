@@ -609,3 +609,31 @@ test('a task typed in a project’s own box is made once when its answer was los
   await expect(line).toHaveValue('')
   await expect.poll(() => found(page, 'Call Ying')).toBe(1)
 })
+
+test('a message kept by the page before v0.34.7 is taken up', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/communication')
+  await logAMessage(page)
+  await page.evaluate(() => {
+    const opened = {
+      meAs: 'to',
+      when: '2026-12-01T10:00',
+      body: '',
+      attachments: [],
+      awaiting: false,
+      followUpOn: null,
+      thread: null,
+      notNow: null,
+      direction: 'sent',
+      channel: 'email',
+      parties: [],
+      subject: '',
+      projectId: null,
+    }
+    const kept = { draft: { ...opened, subject: 'Lease' }, opened }
+    sessionStorage.setItem('ctws.draft.message:new::', JSON.stringify(kept))
+  })
+  await page.reload()
+  await logAMessage(page)
+  await expect(box(page, 'Subject')).toHaveValue('Lease')
+})

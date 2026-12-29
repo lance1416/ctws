@@ -815,7 +815,7 @@ const messageSpec = (
 /** Which form it is, for what Esc kept: a new one by where it was opened, else its message's. */
 const keptKey = (what: LogWhat) =>
   what.kind === 'new'
-    ? `message:new:${what.projectId ?? ''}:${what.parties.map((p) => partyKey(p)).join(',')}:${what.subject}`
+    ? `message:new:${what.projectId ?? ''}:${what.parties.map((p) => partyKey(p)).join(',')}${what.subject && `:${what.subject}`}`
     : `message:${what.kind}:${what.kind === 'reply' ? what.to.id : what.message.id}`
 
 /**
