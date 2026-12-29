@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useAddress } from './useAddress'
 
 const KEY = 'q'
 
@@ -20,7 +20,7 @@ export type ListText = {
  * typed.
  */
 export function useListText(): ListText {
-  const [params, setParams] = useSearchParams()
+  const [params, change] = useAddress()
   const said = params.get(KEY) ?? ''
   const [ahead, setAhead] = useState<string | null>(null)
   if (ahead === said) setAhead(null)
@@ -29,15 +29,7 @@ export function useListText(): ListText {
     text: said.trim(),
     type: (next) => {
       setAhead(next)
-      setParams(
-        (was) => {
-          const to = new URLSearchParams(was)
-          if (next === '') to.delete(KEY)
-          else to.set(KEY, next)
-          return to
-        },
-        { replace: true },
-      )
+      change({ [KEY]: next === '' ? null : next })
     },
     settle: () => setAhead(null),
   }

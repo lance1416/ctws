@@ -15,3 +15,9 @@ export function loadingWords(shown: number, total: number, page: number): string
 /** The last row when it did not come. */
 export const failedWords = (shown: number, total: number): string =>
   `Couldn’t load the rest. ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} shown`
+
+/** Nothing left, by the words searched for or by the filters: "No person matches “xyz”." */
+export const noneWords = (one: string, text: string, filtered: boolean): string =>
+  text === ''
+    ? `No ${one} matches these filters.`
+    : `No ${one} matches “${text}”${filtered ? ' with these filters' : ''}.`

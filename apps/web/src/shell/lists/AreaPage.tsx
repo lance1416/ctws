@@ -50,8 +50,11 @@ export function AreaPage({
   search: ListText & { label: string }
   filters?: ReactNode
   sort?: ReactNode
-  /** Set while a search or a filter is on: how many it leaves, once known. */
-  narrowed: { shown: number | undefined; onClear: () => void } | null
+  /**
+   * Set while a search or a filter is on: how many it leaves, once known; `says` where that is not
+   * "20 of 115 people".
+   */
+  narrowed: { shown: number | undefined; says?: string; onClear: () => void } | null
   children: ReactNode
 }) {
   const page = useRef<HTMLDivElement>(null)
@@ -103,7 +106,7 @@ export function AreaPage({
           {narrowed && (
             <p className="flex min-h-5 items-center gap-3 text-ui font-medium text-ink">
               {narrowed.shown !== undefined && total !== undefined && (
-                <span>{resultWords(narrowed.shown, total, ...words)}</span>
+                <span>{narrowed.says ?? resultWords(narrowed.shown, total, ...words)}</span>
               )}
               <button
                 type="button"
