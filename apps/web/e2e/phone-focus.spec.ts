@@ -373,3 +373,101 @@ test('Pick a date under a row gives the focus back; a day picked, the row after 
   await expect(rows).toHaveCount(1)
   await expect(rows.first().getByRole('button').first()).toBeFocused()
 })
+
+test('a tap beside an open small panel closes it, and presses nothing that is behind it', async ({
+  page,
+}) => {
+  test.slow()
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Moving flat')
+  await makeTask(page, project, 'Book the van')
+  const main = page.getByRole('main')
+  const calendar = page.locator('[data-calendar-open]')
+  /** A tap in the middle of `behind`, with a panel open over the page. */
+  const tapOn = async (behind: Locator, finger: 'quick' | 'slow') => {
+    const { x, y, width, height } = (await behind.boundingBox())!
+    const [at, down] = [x + width / 2, y + height / 2]
+    if (finger === 'quick') await page.touchscreen.tap(at, down)
+    else await touch(page, at, down)
+    await page.waitForTimeout(300)
+  }
+
+  // A day's calendar in a task's sheet, the sheet's own × behind it.
+  for (const finger of ['quick', 'slow'] as const) {
+    await page.goto(`/projects/${project}`)
+    await named(main, 'Book the van').tap()
+    const sheet = page.getByRole('complementary', { name: 'Inspector' })
+    const planned = named(sheet, /^Planned:/)
+    await planned.tap()
+    await expect(calendar).toHaveCount(1)
+    await tapOn(named(sheet, /^Close/), finger)
+    await expect(calendar, finger).toHaveCount(0)
+    await expect(sheet, finger).toBeVisible()
+    await expect(planned, finger).toBeFocused()
+  }
+
+  // A swipe down from the sheet's × closes the calendar alone; the sheet's pull is its own again.
+  const sheet = page.getByRole('complementary', { name: 'Inspector' })
+  const planned = named(sheet, /^Planned:/)
+  const close = (await named(sheet, /^Close/).boundingBox())!
+  const [x, y] = [close.x + close.width / 2, close.y + close.height / 2]
+  const cdp = await page.context().newCDPSession(page)
+  const swipe = async (from: [number, number], by: number) => {
+    const at = (down: number) => [{ x: from[0], y: from[1] + down }]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+    for (let step = 1; step <= 5; step++)
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: at((by * step) / 5),
+      })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await drawn(page)
+  }
+  await planned.tap()
+  await expect(calendar).toHaveCount(1)
+  await swipe([x, y], 200)
+  await expect(calendar).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await swipe([150, (await sheet.boundingBox())!.y + 26], 500)
+  await expect(sheet).toHaveCount(0)
+
+  // A form's calendars, a channel behind them.
+  await page.goto('/communication')
+  await main.getByRole('button', { name: 'Log a message' }).tap()
+  const channel = page.getByRole('radio', { name: 'Call', exact: true })
+  await page.getByRole('switch', { name: 'Waiting for a reply' }).tap()
+  const change = named(page, 'Follow up on')
+  await change.tap()
+  const month = page.getByRole('dialog', { name: 'Follow up on' })
+  await isReady(page)
+  await tapOn(channel, 'quick')
+  await expect(month).toHaveCount(0)
+  await expect(channel).not.toBeChecked()
+  await expect(change).toBeFocused()
+
+  // What is typed in a day's box counts, as by any press beside it.
+  const day = page.getByRole('textbox', { name: 'When, day' })
+  await named(page, 'Open the calendar').tap()
+  await day.fill('2030-03-05')
+  await tapOn(channel, 'quick')
+  await expect(calendar).toHaveCount(0)
+  await expect(channel).not.toBeChecked()
+  await expect(day).toHaveValue('Mar 5, 2030')
+
+  // The form that pins a resource, a button of the page behind it.
+  await page.goto(`/projects/${project}`)
+  await named(main, 'Pin a resource').tap()
+  const pin = page.getByRole('textbox', { name: 'Address' })
+  await expect(pin).toBeFocused()
+  await tapOn(named(main, 'New communication'), 'quick')
+  await expect(pin).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  // The "+" of a project's page on a phone.
+  await named(main, 'New').tap()
+  await expect(page.getByRole('menu')).toHaveCount(1)
+  const url = page.url()
+  await tapOn(page.getByRole('link', { name: 'Today' }).last(), 'quick')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  expect(page.url()).toBe(url)
+})

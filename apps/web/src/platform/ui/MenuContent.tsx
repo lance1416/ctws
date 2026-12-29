@@ -1,12 +1,8 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useRef, type ComponentProps } from 'react'
 import { buttonOf, giveBack } from './opener'
-import { LAYER } from './layers'
 import { usePhone } from './phone'
-
-/** Its touch ends in no click, on the page behind either, where the cover is gone by then. */
-const takesTouch = (el: HTMLElement | null) =>
-  el?.addEventListener('touchend', (e) => e.cancelable && e.preventDefault(), { passive: false })
+import { PhoneCover } from './PhoneCover'
 
 /**
  * What a menu's button opens. The focus goes back to the button a moment after the menu closes, but
@@ -37,14 +33,9 @@ export function MenuContent({
       }}
     />
   )
-  if (!phone) return menu
   return (
     <>
-      <div
-        ref={takesTouch}
-        aria-hidden="true"
-        className={`pointer-events-auto fixed inset-0 ${LAYER.menu}`}
-      />
+      <PhoneCover />
       {menu}
     </>
   )

@@ -5,6 +5,7 @@ import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { giveBack } from '../../platform/ui/opener'
 import { usePhone } from '../../platform/ui/phone'
+import { PhoneCover } from '../../platform/ui/PhoneCover'
 import type { Creator } from '../contract'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import type { Subject } from '../layout/subject'
@@ -112,6 +113,15 @@ export function NewMenu({
           </>
         )}
       </button>
+      {open && (
+        <PhoneCover
+          onPress={() => {
+            setOpen(false)
+            // Once the panel has gone, and the focus with it.
+            setTimeout(() => giveBack(trigger.current))
+          }}
+        />
+      )}
       {open && (
         <div
           role="menu"

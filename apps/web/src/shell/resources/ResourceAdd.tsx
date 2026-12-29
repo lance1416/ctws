@@ -6,6 +6,7 @@ import { textbox } from '../../platform/ui/formStyles'
 import { NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { resourceKeys, type ResourceOwner } from './api'
+import { PhoneCover } from '../../platform/ui/PhoneCover'
 import { ResourceIcon } from './ResourceIcon'
 import { typedUrl } from './ResourceForm'
 
@@ -97,6 +98,7 @@ export function ResourceAdd({
       >
         <NewIcon size={16} aria-hidden="true" />
       </button>
+      {open && <PhoneCover onPress={() => setOpen(false)} />}
       {open && (
         <form
           onSubmit={submit}

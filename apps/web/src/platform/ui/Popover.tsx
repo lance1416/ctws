@@ -10,6 +10,7 @@ import {
 import { LAYER } from './layers'
 import { giveBack } from './opener'
 import { usePhone } from './phone'
+import { PhoneCover } from './PhoneCover'
 import { useUnder } from './useUnder'
 
 /** What is pressed in it is not pressed in the row it opened from, a swiped one's included. */
@@ -64,6 +65,8 @@ export function Popover({
         {trigger}
       </Dialog.Trigger>
       <Dialog.Portal>
+        {/* Closed from here: a dialog waits for a press's click, which a touch on the cover lacks. */}
+        {open && <PhoneCover onPress={() => setOpen(false)} />}
         <Panel
           at={under ?? button}
           button={button}
