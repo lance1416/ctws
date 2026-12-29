@@ -14,10 +14,10 @@ import { dayColumn } from '../../../platform/ui/columns'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
-import { earlierQuery, meetingPagesQuery, seriesNotesQuery, seriesQuery } from '../api'
+import { earlierQuery, meetingPagesQuery, seriesQuery, wholeNotesQuery } from '../api'
 import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
-import { occurrenceTo } from './EarlierInSeries'
+import { noteKey, occurrenceKey, occurrenceTo } from './EarlierInSeries'
 
 /** The least width of a row's day. */
 const DAY_REM = 3.25
@@ -145,7 +145,7 @@ function Series({ id }: { id: string }) {
   const [params] = useSearchParams()
   const next = useQuery(seriesQuery(series, today))
   const earlier = useQuery(earlierQuery(series, today))
-  const notes = useQuery(seriesNotesQuery(series))
+  const notes = useQuery(wholeNotesQuery(series))
   const at = params.get('at')
   const rows = [
     ...(next.data && dayOf(next.data, zone) >= today ? [next.data] : []),
@@ -157,7 +157,8 @@ function Series({ id }: { id: string }) {
     months.set(key, [...(months.get(key) ?? []), o])
   }
   const first = (o: MeetingOccurrence) => {
-    const body = notes.data?.find((n) => n.anchor?.occurrenceId === o.recurrenceId)?.body
+    const key = occurrenceKey(o.meetingId, o.recurrenceId)
+    const body = notes.data?.find((n) => noteKey(n) === key)?.body
     return body ? (linkWords(body.replace(/^#+\s+/gm, '')).split(/(?<=[.!?。])\s/)[0] ?? '') : ''
   }
   const title = next.data?.title ?? earlier.data?.[0]?.title ?? ''
@@ -185,7 +186,7 @@ function Series({ id }: { id: string }) {
           </h3>
           <ul className="flex flex-col gap-px">
             {list.map((o) => (
-              <li key={o.recurrenceId}>
+              <li key={occurrenceKey(o.meetingId, o.recurrenceId)}>
                 <NavLink
                   to={`${occurrenceTo(o)}&list=series`}
                   className={() => `${ROW} ${at === o.recurrenceId ? 'bg-select' : ''}`}

@@ -45,9 +45,11 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
   const me = useMe().data
   const projects = useEveryProject()
   const m = found.data
-  const notes = useQuery({ ...seriesNotesQuery(idFrom(meetingId, id)), enabled: !!m })
+  // The meeting found may be of a later part of the series than the one named.
+  const part = m?.meetingId ?? idFrom(meetingId, id)
+  const notes = useQuery({ ...seriesNotesQuery(part), enabled: !!m })
   const earlier = useQuery({
-    ...earlierQuery(idFrom(meetingId, id), m ? dayOf(m, zone) : today),
+    ...earlierQuery(part, m ? dayOf(m, zone) : today),
     enabled: !!m?.rrule,
   })
   if (found.isSuccess && !m)
@@ -178,7 +180,7 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
                 <ul className="flex flex-col">
                   {before.slice(0, SHOWN).map((o) => (
                     <li
-                      key={o.recurrenceId}
+                      key={`${o.meetingId}@${o.recurrenceId}`}
                       className="grid min-h-8 grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-2.5"
                     >
                       <KIND_ICON.note size={14} aria-hidden="true" className={KIND_TEXT.note} />
