@@ -125,11 +125,12 @@ test('a project lists who is waiting for a reply in it', async ({ page }) => {
   })
   await page.goto(`/projects/${jobs.id as string}`)
   // A follow-up day gone by is said as a nudge.
-  const block = page.getByRole('region', { name: 'Awaiting reply' })
-  await expect(block).toContainText('Onsite dates')
-  await expect(block).toContainText('PN')
-  await expect(block).toContainText('Yesterday')
-  await expect(block).not.toContainText('Elsewhere')
+  const messages = page
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('group', { name: 'Messages' })
+  await expect(messages.getByRole('listitem')).toHaveCount(1)
+  await expect(messages).toContainText('Onsite dates')
+  await expect(messages).toContainText('Follow up was Oct 21')
 })
 
 test('an organisation’s row says what is next', async ({ page }) => {
