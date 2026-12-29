@@ -199,7 +199,7 @@ test('a meeting’s page says when on your clock and theirs, and what was said b
     rrule: 'FREQ=WEEKLY;BYDAY=TH',
     attendeeIds: [wen.id, here.id],
   })
-  await note(page, m.meetingId, '2026-10-08T10:00', 'Agreed the roadmap.')
+  await note(page, m.meetingId, '2026-10-08T10:00', '- [ ] Agreed the **roadmap**.')
   await page.goto(`/meetings/${m.meetingId}?at=2026-10-22T10:00`)
   await expect(title(page)).toHaveText('Weekly sync')
 
