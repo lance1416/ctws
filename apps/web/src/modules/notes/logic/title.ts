@@ -1,6 +1,10 @@
 import type { NoteResponse } from '@ctws/contracts'
 import { dayNoteTitle } from '@ctws/core'
+import { headingWords } from '../../../platform/editor/headingWords'
 import { monthDay } from '../../../platform/time/dates'
+
+/** What a line starts with that is not its words: a quote's, a heading's, an item's, a box. */
+const LINE_MARKS = /^\s*(?:>\s*)*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])(?:\s+|$)(?:\[[ xX]\](?:\s+|$))?)?/
 
 /**
  * What a note is called in a list: a day's, that day; its title; on one meeting, the meeting and that day ("Atlas
@@ -18,7 +22,7 @@ export function noteTitle(
     return `${a.title}, ${monthDay(a.occurrenceId.slice(0, 10))}`
   const first = note.body
     .split('\n')
-    .map((l) => l.replace(/^#+\s*|^[-*>]\s*|[*_`]/g, '').trim())
+    .map((l) => headingWords(l.replace(LINE_MARKS, '')))
     .find((l) => l !== '')
   if (first) return first.length > 80 ? `${first.slice(0, 79)}…` : first
   return a?.title ? `Notes on ${a.title}` : 'Empty note'
