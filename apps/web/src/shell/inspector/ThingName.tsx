@@ -1,3 +1,4 @@
+import { UNDERLINE } from '../../platform/ui/buttonStyles'
 import type { ObjectType } from '@ctws/contracts'
 import type { ReactNode } from 'react'
 import { useRegistry } from '../registry'
@@ -12,7 +13,7 @@ export function ThingName({
   id,
   at,
   title,
-  className = 'hover:underline max-lg:tap',
+  className = `${UNDERLINE} max-lg:tap`,
   children,
 }: {
   type: ObjectType

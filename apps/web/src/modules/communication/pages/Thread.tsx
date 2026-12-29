@@ -17,7 +17,13 @@ import { weekdayDay } from '../../../platform/time/dates'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
-import { BUTTON, GATED, ICON_BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
+import {
+  BUTTON,
+  GATED,
+  ICON_BUTTON,
+  KEY_ON_INK,
+  UNDERLINE,
+} from '../../../platform/ui/buttonStyles'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import {
   AwaitingIcon,
@@ -458,10 +464,10 @@ function ThreadSide({ data }: { data: ThreadResponse }) {
             {project ? (
               <Link
                 to={`/projects/${project.id}`}
-                className="inline-flex min-w-0 items-center gap-2 hover:underline"
+                className="inline-flex min-w-0 items-center gap-2"
               >
                 <ProjectSquare project={project} />
-                <span className="truncate">{project.name}</span>
+                <span className={`truncate ${UNDERLINE}`}>{project.name}</span>
               </Link>
             ) : (
               <span className="text-muted">None</span>

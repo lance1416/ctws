@@ -1,3 +1,4 @@
+import { LINK } from '../../../../platform/ui/buttonStyles'
 import { useQuery } from '@tanstack/react-query'
 import { isUnread } from '../../../../platform/http/gone'
 import { Block, BlockFailed } from '../../../../platform/ui/Block'
@@ -49,7 +50,7 @@ export function WeekBlock({ today }: { today: string }) {
               type="project"
               id={project.id}
               title={project.name}
-              className="truncate text-ui text-ink hover:underline"
+              className={`truncate text-ui ${LINK}`}
             >
               {project.name}
             </ThingName>

@@ -1,6 +1,7 @@
 /** A link in running text, told apart by its underline, never by a hue. */
-export const LINK =
-  'text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink'
+export const UNDERLINE =
+  'underline decoration-line-strong underline-offset-[3px] hover:decoration-current'
+export const LINK = `text-ink ${UNDERLINE}`
 
 /** What every standalone button shares; on a phone at least 44, what a finger needs. */
 const BASE =

@@ -1,3 +1,4 @@
+import { UNDERLINE } from '../../../platform/ui/buttonStyles'
 import {
   idFrom,
   taskId as taskIdSchema,
@@ -34,7 +35,7 @@ function Row({
         type="task"
         id={task.id}
         title={task.title}
-        className={`truncate hover:underline max-lg:tap ${task.done ? 'text-muted line-through' : 'text-ink'}`}
+        className={`truncate ${UNDERLINE} max-lg:tap ${task.done ? 'text-muted line-through' : 'text-ink'}`}
       >
         {task.title}
       </ThingName>
@@ -44,7 +45,7 @@ function Row({
           type="project"
           id={task.projectId}
           title={task.projectName}
-          className="truncate text-meta text-muted hover:underline max-lg:tap"
+          className={`truncate text-meta text-muted ${UNDERLINE} max-lg:tap`}
         >
           {task.projectName}
         </ThingName>

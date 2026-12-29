@@ -1,3 +1,4 @@
+import { UNDERLINE } from '../../../platform/ui/buttonStyles'
 import type { ProjectId, ProjectResponse, ReviewResponse, TaskStatus } from '@ctws/contracts'
 import { isUnread } from '../../../platform/http/gone'
 import { longDay } from '../../../platform/time/dates'
@@ -246,7 +247,7 @@ function PhoneLane({ project: p, week, line }: LaneProps) {
             type="project"
             id={p.projectId}
             title={p.projectName}
-            className="truncate hover:underline max-lg:tap"
+            className={`truncate ${UNDERLINE} max-lg:tap`}
           >
             {p.projectName}
           </ThingName>
@@ -325,7 +326,7 @@ function Lane({ project: p, week, line }: LaneProps) {
             type="project"
             id={p.projectId}
             title={p.projectName}
-            className="truncate hover:underline max-lg:tap"
+            className={`truncate ${UNDERLINE} max-lg:tap`}
           >
             {p.projectName}
           </ThingName>

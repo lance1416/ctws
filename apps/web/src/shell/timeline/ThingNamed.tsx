@@ -1,6 +1,6 @@
 import type { ObjectType } from '@ctws/contracts'
 import type { ReactNode } from 'react'
-import { LINK } from '../../platform/ui/buttonStyles'
+import { LINK, UNDERLINE } from '../../platform/ui/buttonStyles'
 import { LAYER } from '../../platform/ui/layers'
 import { ThingName } from '../inspector'
 
@@ -43,7 +43,7 @@ export function EntryTitle({
       type={type}
       id={id}
       at={at}
-      className="font-medium hover:underline max-lg:after:absolute max-lg:after:inset-0"
+      className={`font-medium ${UNDERLINE} max-lg:after:absolute max-lg:after:inset-0`}
     >
       {children}
     </ThingName>

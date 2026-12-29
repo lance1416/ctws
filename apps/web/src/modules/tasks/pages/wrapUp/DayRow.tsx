@@ -1,3 +1,4 @@
+import { UNDERLINE } from '../../../../platform/ui/buttonStyles'
 import type { TaskId, TaskStatus } from '@ctws/contracts'
 import type { ReactNode } from 'react'
 import { StatusMark } from '../../../../platform/ui/StatusMark'
@@ -107,7 +108,7 @@ export function ProjectOf({
             type="project"
             id={id}
             title={project.name}
-            className="truncate hover:underline"
+            className={`truncate ${UNDERLINE}`}
           >
             {project.name}
           </ThingName>

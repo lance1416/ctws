@@ -1,3 +1,4 @@
+import { UNDERLINE } from '../../../../platform/ui/buttonStyles'
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { useSaveGate } from '../../../../platform/http/online'
@@ -59,7 +60,7 @@ export function TaskPath({
             ? { type: 'task', id: task.parentId }
             : { type: 'project', id: task.projectId })}
           title={where}
-          className="truncate hover:underline max-lg:-my-1 max-lg:py-1"
+          className={`truncate ${UNDERLINE} max-lg:-my-1 max-lg:py-1`}
         >
           {where}
         </ThingName>
