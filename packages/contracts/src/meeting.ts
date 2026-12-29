@@ -1,5 +1,13 @@
 import { z } from 'zod'
-import { fileId, idFrom, meetingId, personId, projectId } from './id'
+import {
+  communicationId,
+  communicationThreadId,
+  fileId,
+  idFrom,
+  meetingId,
+  personId,
+  projectId,
+} from './id'
 import {
   calendarDate,
   EVENT_YEARS,
@@ -156,6 +164,25 @@ export const occurrenceParams = z.object({ id: meetingId, recurrenceId: localTim
 
 /** Every occurrence from one on: cancelling them ends the series there. */
 export const occurrencesFromQuery = z.object({ from: localTime }).strict()
+
+/** The last message or meeting with someone before one occurrence. */
+const contactBefore = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('communication'),
+    id: communicationId,
+    threadId: communicationThreadId,
+    at: instant,
+    /** How its thread stands today: mine to answer, theirs, or neither. */
+    turn: z.enum(['them', 'me']).nullable(),
+  }),
+  z.object({ type: z.literal('meeting'), id: meetingId, recurrenceId: localTime, at: instant }),
+])
+export type ContactBefore = z.infer<typeof contactBefore>
+
+/** Who attends and was in touch before; someone never in touch is left out. */
+export const contactsBeforeResponse = z.object({
+  contacts: z.array(z.object({ personId, last: contactBefore })),
+})
 
 /** A series as it is stored: the rule and what every occurrence shares. */
 export const meetingSeries = z.object({

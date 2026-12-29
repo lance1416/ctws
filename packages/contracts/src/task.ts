@@ -215,7 +215,9 @@ export const projectTasksQuery = z.object({ projectId: projectId }).strict()
  */
 const nextAbout = z.object({
   meeting: z.object({ id: meetingId, title: z.string(), startsAt: instant }).optional(),
-  followUp: z.object({ id: communicationId, on: calendarDate }).optional(),
+  followUp: z
+    .object({ id: communicationId, on: calendarDate, turn: z.enum(['them', 'me']) })
+    .optional(),
 })
 export type NextAbout = z.infer<typeof nextAbout>
 
