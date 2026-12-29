@@ -123,7 +123,7 @@ export function DependencyRows({
               setError(null)
               onAdding(true)
             }}
-            className="-mx-1.5 h-8 self-start rounded-control px-1.5 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11"
+            className="-mx-1.5 h-8 self-start rounded-control px-1.5 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11 max-lg:min-w-11 max-lg:text-left"
           >
             {blockedBy.length > 0 ? 'Add' : 'Choose a task'}
           </button>
