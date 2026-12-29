@@ -7,7 +7,7 @@ import {
   type ThreadRow,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { desc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
+import { count, desc, eq, inArray, notInArray, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db, Queryable } from '../../platform/db/client'
 import { lockMessages } from '../../platform/db/locks'
@@ -210,6 +210,30 @@ const sharedBy = (message: CommunicationRow): PartyRef[] => {
     )
 }
 
+/**
+ * How many threads fit and are not among these. Counted only for a search, which reads them all
+ * anyway; unsearched, null says there are some.
+ */
+async function unlisted(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  listed: readonly CommunicationThreadId[],
+  found: SQL | undefined,
+): Promise<number | null> {
+  const others = within(
+    scoped(communications, workspaceId),
+    notInArray(communications.threadId, [...listed]),
+    found && isLast('communications'),
+    found,
+  )
+  if (found) {
+    const [row] = await q.select({ n: count() }).from(communications).where(others)
+    return row?.n ?? 0
+  }
+  const some = await q.select({ id: communications.id }).from(communications).where(others).limit(1)
+  return some.length > 0 ? null : 0
+}
+
 /** Where one message could be added: threads with its parties first, then the rest. */
 export async function threadChoices(
   registry: LinkRegistry,
@@ -217,7 +241,7 @@ export async function threadChoices(
   workspaceId: WorkspaceId,
   asked: { messageId: CommunicationId; q?: string | undefined },
   say: Say,
-): Promise<{ sameParty: Choice[]; others: Choice[] }> {
+): Promise<{ sameParty: Choice[]; others: Choice[]; more: number | null }> {
   const message = await getCommunication(q, workspaceId, asked.messageId)
   const same = new Set(await withSubject(q, workspaceId, message.subject ?? ''))
   const mine = (await withParties(q, workspaceId, sharedBy(message))).filter(
@@ -251,7 +275,12 @@ export async function threadChoices(
       thread,
       sameSubject: same.has(thread.id),
     }))
-  return { sameParty: await choose([...first, ...then]), others: await choose(rest) }
+  const listed = [...first, ...then, ...rest]
+  return {
+    sameParty: await choose([...first, ...then]),
+    others: await choose(rest),
+    more: await unlisted(q, workspaceId, [message.threadId, ...listed], found),
+  }
 }
 
 type Choice = { thread: ThreadRow; sameSubject: boolean }

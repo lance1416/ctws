@@ -316,6 +316,7 @@ describe('what is suggested', () => {
       ['Deposit', false],
     ])
     expect(found.others.map((c) => c.thread.title)).toEqual(['Unrelated'])
+    expect(found.more).toBe(0)
     const searched = await choices('&q=okoro')
     expect([searched.sameParty, searched.others.map((c) => c.thread.title)]).toEqual([
       [],

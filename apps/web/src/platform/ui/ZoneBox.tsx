@@ -2,10 +2,14 @@ import { useId, useRef } from 'react'
 import { useComposing } from '../keyboard/composition'
 import { boxed } from './formStyles'
 import { LAYER } from './layers'
+import { MoreOffers } from './MoreOffers'
 import { useUnder } from './useUnder'
 
 /** Every zone the browser knows, for one typed by hand. */
 const ZONES = Intl.supportedValuesOf('timeZone')
+
+/** The most offered at once. */
+const OFFERED = 12
 
 /** The zones whose names hold the words typed, a space read as `_`. */
 const zonesMatching = (words: string) => {
@@ -44,7 +48,8 @@ export function ZoneBox({
 }) {
   const composing = useComposing()
   const listId = useId()
-  const found = zonesMatching(typed).slice(0, 12)
+  const fitting = zonesMatching(typed)
+  const found = fitting.slice(0, OFFERED)
   const input = useRef<HTMLInputElement>(null)
   const list = useUnder<HTMLUListElement>(input, found.length > 0, { side: 'left', match: true })
   return (
@@ -95,6 +100,7 @@ export function ZoneBox({
               </button>
             </li>
           ))}
+          <MoreOffers more={fitting.length - found.length} />
         </ul>
       )}
     </div>
