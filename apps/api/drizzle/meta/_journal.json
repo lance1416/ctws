@@ -463,6 +463,13 @@
       "when": 1798555423662,
       "tag": "0065_keep_moves_and_reattach_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798556755638,
+      "tag": "0066_break_folder_loops",
+      "breakpoints": true
     }
   ]
 }
