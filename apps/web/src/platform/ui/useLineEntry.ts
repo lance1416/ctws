@@ -1,4 +1,5 @@
-import { useState, type ChangeEvent } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
+import { makeOnce, type MakeOnce } from '../forms/saves'
 import { useComposing } from '../keyboard/composition'
 import { inlineEditProps } from './useInlineEdit'
 
@@ -10,10 +11,19 @@ import { inlineEditProps } from './useInlineEdit'
  */
 export function useLineEntry() {
   const composing = useComposing()
-  const [value, setValue] = useState('')
+  const [value, write] = useState('')
+  /** What this line has asked to be made: sent again after a failure, it is not made twice. */
+  const asked = useRef({ ids: {} })
+  const setValue = (next: string) => {
+    if (next.trim() === '') asked.current = { ids: {} }
+    write(next)
+  }
 
   /** The server has `line`: the box is ready for the next. */
-  const sent = (line: string) => setValue((now) => (now.trim() === line ? '' : now))
+  const sent = (line: string) => {
+    asked.current = { ids: {} }
+    write((now) => (now.trim() === line ? '' : now))
+  }
 
   return {
     value,
@@ -24,9 +34,9 @@ export function useLineEntry() {
      * `useMutation`: inside its options the result's type would not reach `onSuccess`.
      */
     sends:
-      <T>(write: (line: string) => Promise<T>) =>
+      <T>(write: (line: string, make: MakeOnce) => Promise<T>) =>
       async (line: string): Promise<T> => {
-        const made = await write(line)
+        const made = await write(line, makeOnce(asked.current))
         sent(line)
         return made
       },

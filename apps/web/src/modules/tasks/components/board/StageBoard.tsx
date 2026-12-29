@@ -37,7 +37,7 @@ import { useLineEntry } from '../../../../platform/ui/useLineEntry'
 import { Button } from '../../../../platform/ui/Button'
 import { useTimeZone } from '../../../../shell/auth'
 import { useEveryProject } from '../../../../shell/projects'
-import { createTask, projectTasksQuery, type ProjectTasks } from '../../api'
+import { createTask, patchTask, projectTasksQuery, type ProjectTasks } from '../../api'
 import { useTaskActions } from '../../hooks/useTaskActions'
 import { cardBeside } from '../../logic/board/boardKeys'
 import { followUpWords } from '../../logic/board/followUp'
@@ -383,8 +383,19 @@ function NewAtStage({
   onDone: () => void
 }) {
   const title = useLineEntry()
-  const send = title.sends((text) =>
-    createTask({ projectId, title: text, parentId: null, stageId: stage.id }),
+  const send = title.sends((text, make) =>
+    make(
+      'task',
+      (id) =>
+        createTask({
+          id: idFrom(taskId, id),
+          projectId,
+          title: text,
+          parentId: null,
+          stageId: stage.id,
+        }),
+      (there) => patchTask(there.id, { title: text }),
+    ),
   )
   const create = useMutation({
     mutationFn: send,

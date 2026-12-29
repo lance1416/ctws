@@ -1,6 +1,6 @@
 import { problemText } from '../../../platform/http/api'
 import { useMutation } from '@tanstack/react-query'
-import type { PersonId } from '@ctws/contracts'
+import { idFrom, readingId, type PersonId } from '@ctws/contracts'
 import { createReadingItem, patchReadingItem, readingKeys } from '../api'
 import { isReadingUrl } from '../logic/readingUrl'
 import { useLineEntry } from '../../../platform/ui/useLineEntry'
@@ -20,9 +20,15 @@ export function AddReading({
   const trimmed = line.value.trim()
   const isLink = isReadingUrl(trimmed)
 
-  const send = line.sends(async (text) => {
-    const made = await createReadingItem(
-      isReadingUrl(text) ? { kind: 'link', url: text } : { kind: 'book', title: text },
+  const send = line.sends(async (text, make) => {
+    const said = isReadingUrl(text)
+      ? ({ kind: 'link', url: text } as const)
+      : ({ kind: 'book', title: text } as const)
+    const { kind, ...words } = said
+    const made = await make(
+      kind,
+      (id) => createReadingItem({ id: idFrom(readingId, id), ...said }),
+      (there) => patchReadingItem(there.id, words),
     )
     return recommendedBy ? patchReadingItem(made.id, { recommendedById: recommendedBy.id }) : made
   })

@@ -1,10 +1,10 @@
 import { LINK } from '../../../platform/ui/buttonStyles'
-import type { ProjectId } from '@ctws/contracts'
+import { idFrom, taskId, type ProjectId } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { useId, useRef } from 'react'
 import { BoardIcon, NewIcon, TreeIcon } from '../../../platform/ui/icons'
 import { useLineEntry } from '../../../platform/ui/useLineEntry'
-import { createTask, projectTasksQuery } from '../api'
+import { createTask, patchTask, projectTasksQuery } from '../api'
 import { TaskBoard } from './board/TaskBoard'
 import { markStart, TREE_ROW } from './TaskRowParts'
 import { TaskTree } from './TaskTree'
@@ -21,7 +21,13 @@ export function ProjectTasks({ projectId, view }: { projectId: ProjectId; view: 
   const title = useLineEntry()
   const box = useRef<HTMLInputElement>(null)
   const failureId = useId()
-  const send = title.sends((text) => createTask({ projectId, title: text, parentId: null }))
+  const send = title.sends((text, make) =>
+    make(
+      'task',
+      (id) => createTask({ id: idFrom(taskId, id), projectId, title: text, parentId: null }),
+      (there) => patchTask(there.id, { title: text }),
+    ),
+  )
   const create = useMutation({
     mutationFn: send,
     meta: { changes: ['task'], awaits: [projectTasksQuery(projectId).queryKey], ownsError: true },
