@@ -8,11 +8,14 @@ import { BackIcon } from '../../platform/ui/icons'
  */
 export function PhoneHead({
   title,
+  total,
   back,
   actions,
   children,
 }: {
   title: ReactNode
+  /** How many there are of what the page lists, beside its name. */
+  total?: ReactNode
   back?: { to: string; label: string }
   actions?: ReactNode
   children?: ReactNode
@@ -29,12 +32,12 @@ export function PhoneHead({
         </Link>
       )}
       <div className="flex min-h-11 items-center gap-1">
-        <h1
-          tabIndex={-1}
-          className="min-w-0 flex-1 truncate text-title text-ink focus:outline-none"
-        >
-          {title}
-        </h1>
+        <div className="flex min-w-0 flex-1 items-baseline gap-2.5">
+          <h1 tabIndex={-1} className="min-w-0 truncate text-title text-ink focus:outline-none">
+            {title}
+          </h1>
+          {total}
+        </div>
         {actions}
       </div>
       {children}
