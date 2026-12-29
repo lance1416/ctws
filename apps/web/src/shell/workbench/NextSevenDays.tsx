@@ -105,7 +105,7 @@ export function NextSevenDays() {
               <li
                 key={day}
                 data-week-day={day}
-                className={`flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-container px-2 py-2.5 ${isToday ? 'bg-select' : ''}`}
+                className={`taps flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-container px-2 py-2.5 ${isToday ? 'bg-select' : ''}`}
               >
                 <span
                   className={`font-mono text-meta ${isToday ? 'font-medium text-ink' : 'text-muted'}`}
