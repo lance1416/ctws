@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeTask, registerFreshUser } from './helpers'
+import { apiPost, makeProject, makeTask, openDetail, registerFreshUser } from './helpers'
 
 /** A side panel lies over the page: what is on the page stays where it was. */
 
@@ -79,6 +79,8 @@ for (const [width, height] of [
     ]) {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      // Every block has what it reads, before a block is measured.
+      await page.waitForLoadState('networkidle')
       const before = await settled(page)
       await openBeside(page, `person:${ids.person}`)
       const panel = page.getByRole('complementary', { name: 'Inspector' })
@@ -108,4 +110,102 @@ test('the Workbench is laid out the same after the window has been narrow', asyn
   await page.reload()
   await expect(page.locator('[data-next-meeting-card]')).toBeVisible()
   expect(await settled(page)).toBe(before)
+})
+
+test('Tab to a control the panel covers closes it, and the control has the focus', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const ids = await world(page)
+  await page.goto(`/projects/${ids.project}`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await openBeside(page, `person:${ids.person}`)
+  const panel = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(panel).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: 'Task: Task 1', exact: true }).focus()
+  /** Whether the focused control's middle is under the panel. */
+  const covered = () =>
+    page.evaluate(() => {
+      const panel = document.querySelector('aside[aria-label="Inspector"]')
+      const at = document.activeElement!
+      if (!panel || panel.contains(at)) return false
+      const [a, p] = [at.getBoundingClientRect(), panel.getBoundingClientRect()]
+      return a.x + a.width / 2 > p.x && at.closest('main') !== null
+    })
+  for (let i = 0; i < 40 && (await panel.count()); i++) {
+    await page.keyboard.press('Tab')
+    await expect.poll(covered).toBe(false)
+  }
+  await expect(panel).toHaveCount(0)
+  await expect(page.getByRole('main').locator(':focus')).toHaveCount(1)
+})
+
+test('on a phone the page behind a sheet is inert, and takes the focus back after it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const ids = await world(page)
+  await page.goto(`/people/${ids.person}`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await openBeside(page, `organisation:${ids.organisation}`)
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible()
+  await expect(page.locator('main')).toHaveAttribute('inert', '')
+  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.locator('[inert]')).toHaveCount(0)
+})
+
+test('a project’s task panel closes as Tab reaches what it covers', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const ids = await world(page)
+  await page.goto(`/projects/${ids.project}`)
+  await openDetail(page, 'Task 1')
+  const panel = page.locator('[data-detail-mode]')
+  await expect(panel).toBeVisible()
+  const covered = () =>
+    page.evaluate(() => {
+      const over = document.querySelector('[data-detail-mode]')
+      const at = document.activeElement!
+      if (!over || over.contains(at)) return false
+      const a = at.getBoundingClientRect()
+      return over.contains(document.elementFromPoint(a.x + a.width / 2, a.y + a.height / 2))
+    })
+  await page.getByRole('heading', { level: 1 }).click()
+  for (let i = 0; i < 80 && (await panel.count()); i++) {
+    await page.keyboard.press('Tab')
+    await expect.poll(covered).toBe(false)
+  }
+})
+
+test('on a phone Tab stays out of the covered page, and Esc closes the sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const ids = await world(page)
+  await page.goto(`/people/${ids.person}`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await openBeside(page, `organisation:${ids.organisation}`)
+  const sheet = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(sheet).toBeVisible()
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('main').locator(':focus')).toHaveCount(0)
+  }
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+})
+
+test('on a phone the tab bar hides nothing that has the focus', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await world(page)
+  await page.goto('/')
+  await expect(page.locator('[data-next-meeting-card]')).toBeVisible()
+  const under = () =>
+    page.evaluate(() => {
+      const at = document.activeElement!
+      if (!at.closest('main')) return null
+      const bar = document.querySelector('[data-bottom-bar]')!.getBoundingClientRect()
+      return at.getBoundingClientRect().bottom > bar.top + 1 ? at.textContent : null
+    })
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press('Tab')
+    expect(await under()).toBeNull()
+  }
 })

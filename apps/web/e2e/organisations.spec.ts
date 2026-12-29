@@ -476,17 +476,12 @@ test('on the narrowest phone the day keeps to one line beside a long stage', asy
   expect((await row.boundingBox())!.height).toBe(111)
 })
 
-test('beside an open panel the columns stand clear of each other', async ({ page }) => {
+test('a panel over the list takes none of its columns', async ({ page }) => {
   const { sarah } = await harbour(page)
   await page.setViewportSize({ width: 1300, height: 800 })
   await page.goto(`/organisations?inspect=person:${sarah.id as string}`)
   const firm = listed(page).filter({ hasText: 'Harbour & Lane LLP' })
   await expect(firm.getByText('Today')).toBeVisible()
-  await expect(firm.getByText('Shortlisted')).toBeHidden()
-  const project = (await firm.getByRole('link', { name: 'Find a lawyer' }).boundingBox())!
-  const day = (await firm.getByText('Today').boundingBox())!
-  expect(project.x + project.width).toBeLessThan(day.x)
-  await page.setViewportSize({ width: 1600, height: 800 })
   await expect(firm.getByText('Shortlisted')).toBeVisible()
   const stage = (await firm.getByText('Shortlisted').boundingBox())!
   const wide = (await firm.getByRole('link', { name: 'Find a lawyer' }).boundingBox())!

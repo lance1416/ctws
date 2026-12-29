@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { tabbable } from 'tabbable'
 import { keyDone } from '../editor/focused'
+import { useCloseWhenCovered, useInertBehind } from './behindPanel'
 import { useEscFromPage } from './escFromPage'
 import { CloseIcon } from './icons'
 import { LAYER } from './layers'
@@ -33,6 +34,9 @@ export function DetailPane({
   const panel = useRef<HTMLDivElement>(null)
   const phone = usePhone()
   useEscFromPage(phone ? null : onClose)
+  useCloseWhenCovered(panel, phone ? null : onClose)
+  // Before the focus goes back: nothing inert takes it.
+  useInertBehind(panel, phone, 'nav')
 
   // What opened it has the focus back once it is gone, unless its page has put it somewhere.
   const [opener] = useState(() => openerNow())

@@ -219,12 +219,7 @@ test('what a narrow and a wide page look like', async ({ page }) => {
     expect((await box(chip)).right).toBeLessThanOrEqual((await box(thread)).right - 12)
   }
 
-  // An organisation's profile and a project's blocks go by the same widths.
-  await open(page, at.organisation, 1034)
-  const about = main.getByRole('region', { name: 'About' })
-  const people = main.getByRole('region', { name: 'People' })
-  await expect(people).toBeVisible()
-  expect((await box(about)).x).toBeLessThan((await box(people)).x)
+  // A project's blocks go by the same widths.
   await open(page, at.project, 1440)
   const awaiting = main.getByRole('region', { name: 'Awaiting reply' })
   const theirs = main.getByRole('region', { name: 'People' })

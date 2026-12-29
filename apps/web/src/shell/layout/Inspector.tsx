@@ -19,6 +19,7 @@ import {
 } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { InSheet, usePhone } from '../../platform/ui/phone'
+import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
 import { useEscFromPage } from '../../platform/ui/escFromPage'
 import { usePullToClose } from '../../platform/ui/BottomSheet'
 import { InspectorContext, type ListAct } from '../inspector/narrow'
@@ -73,6 +74,7 @@ export function Inspector() {
   // On a phone it is a sheet over the whole screen, its bar pulled down to close.
   const phone = usePhone()
   const sheet = useRef<HTMLElement>(null)
+  const beside = useRef<HTMLElement>(null)
   const pull = usePullToClose(sheet, close)
   // The thing shown, as the address says; a change not made here starts afresh.
   const shown = open ? formatInspect(open) : null
@@ -125,7 +127,10 @@ export function Inspector() {
           openedAct(open)?.(open, close),
   }
 
-  useEscFromPage(open && !phone ? close : null)
+  // On a phone too: Tab past the sheet's last control leaves the focus on <body>.
+  useEscFromPage(open ? close : null)
+  useCloseWhenCovered(beside, open && !phone ? close : null)
+  useInertBehind(sheet, open !== null && phone)
   useInspectedOf(
     open && open.type !== 'list' && title ? { type: open.type, id: open.id, title } : null,
   )
@@ -272,6 +277,7 @@ export function Inspector() {
 
   return (
     <aside
+      ref={beside}
       aria-label="Inspector"
       onKeyDownCapture={onArrows}
       onKeyDown={onKeyDown}

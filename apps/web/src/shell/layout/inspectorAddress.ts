@@ -1,5 +1,6 @@
 import { OBJECT_TYPES, type ObjectType } from '@ctws/contracts'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { wake } from '../../platform/ui/behindPanel'
 import { openerNow } from '../../platform/ui/opener'
 import type { ListAct } from '../inspector/narrow'
 
@@ -66,6 +67,7 @@ export function useInspector(): {
     swap: (thing) => withParams((next) => next.set(INSPECT, formatInspect(thing)), true),
     close: () => {
       withParams((next) => next.delete(INSPECT))
+      wake()
       // The page stays where it was scrolled to.
       opener?.focus({ preventScroll: true })
       opener = null
