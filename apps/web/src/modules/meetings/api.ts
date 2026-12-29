@@ -55,8 +55,20 @@ export const meetingKeys = {
   before: (meetingId: MeetingId, day: string) => ['meetings', 'before', meetingId, day] as const,
   end: (meetingId: MeetingId) => ['meetings', 'end', meetingId] as const,
   notes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId] as const,
+  /** Apart from `all`: a message changes these too, and nothing else of meetings. */
+  contacts: ['meeting-contacts'] as const,
   wholeNotes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId, 'whole'] as const,
 }
+
+/** The last message or meeting with each who attends, before this occurrence. */
+export const contactsBeforeQuery = (m: Pick<MeetingOccurrence, 'meetingId' | 'recurrenceId'>) =>
+  queryOptions({
+    queryKey: [...meetingKeys.contacts, m.meetingId, m.recurrenceId],
+    queryFn: async ({ signal }) => {
+      const params = { id: m.meetingId, recurrenceId: m.recurrenceId }
+      return (await call(api.meetings.contactsBefore, { params }, { signal })).contacts
+    },
+  })
 
 /**
  * A series' occurrences before a day, the latest first, however far back the series goes: those

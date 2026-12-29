@@ -99,6 +99,7 @@ import {
   StickyNote,
   Sun,
   Tag,
+  Target,
   Trash,
   Undo2,
   Unlink,
@@ -254,6 +255,8 @@ export const PlacesIcon = MapPin
 export const TypeIcon = Tag
 /** A file attached to a message or a meeting's notes; a page is a link. */
 export const FileIcon = FileText
+/** What a project is for. */
+export const PurposeIcon = Target
 
 /**
  * The workbench: the launcher's badge, going on to a page, coming back from a resource and

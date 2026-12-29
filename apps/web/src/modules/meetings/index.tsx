@@ -108,5 +108,8 @@ export const meetingModule: WorkspaceModule = {
     },
   ],
   // An occurrence names its attendees and its project.
-  reads: [{ queryKey: meetingKeys.all, of: ['meeting', 'person', 'project'] }],
+  reads: [
+    { queryKey: meetingKeys.all, of: ['meeting', 'person', 'project'] },
+    { queryKey: meetingKeys.contacts, of: ['meeting', 'communication', 'person'] },
+  ],
 }

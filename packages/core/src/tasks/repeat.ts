@@ -1,9 +1,7 @@
 import { readTaskRule, type Repeat, type TaskRule } from '@ctws/contracts'
-import { addDays, addMonths } from '../day'
+import { addDays, addMonths, daysBetween } from '../day'
 
-const DAY_MS = 86_400_000
 const ms = (day: string) => Date.parse(`${day}T00:00:00Z`)
-const daysBetween = (a: string, b: string) => Math.round((ms(b) - ms(a)) / DAY_MS)
 const weekdayOf = (day: string) => new Date(ms(day)).getUTCDay()
 const ymd = (day: string) => day.split('-').map(Number) as [number, number, number]
 const lastDayOf = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate()

@@ -21,8 +21,11 @@ import { useEveryProject } from './api'
 import { ArchivedLine } from './ArchivedLine'
 import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
+import { ProjectEnd } from './ProjectEnd'
+import { ProjectPurpose } from './ProjectPurpose'
 import { ProjectSquare } from './ProjectSquare'
 import { useArchive } from './useArchive'
+import { useProjectValues } from './useProjectValues'
 import { viewOf } from './viewOf'
 import { ReminderChip, RemindItem } from '../reminders'
 
@@ -62,6 +65,22 @@ export function ProjectHead({
       </div>
     )
   }
+  return <OpenHead project={project} views={views} view={view} onView={onView} />
+}
+
+function OpenHead({
+  project,
+  views,
+  view,
+  onView,
+}: {
+  project: ProjectResponse
+  views: readonly View[]
+  view: string
+  onView: (id: string) => void
+}) {
+  const id = project.id
+  const { purpose, endDate } = useProjectValues(project)
   return (
     <div className="flex min-w-0 flex-col gap-3.5">
       <div className="flex min-w-0 items-start gap-3">
@@ -119,8 +138,16 @@ export function ProjectHead({
       </div>
       {project.isInbox && <InboxLine />}
       <ArchivedLine project={project} />
+      {!project.isInbox && (
+        <div className="-mt-2.5 pl-11.5">
+          <ProjectPurpose value={purpose} />
+        </div>
+      )}
       <LatestLine latest={project.latestLine} />
-      <PinnedResources projectId={id} name={project.name} offer={!project.isInbox} />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+        {!project.isInbox && <ProjectEnd value={endDate} archived={project.archivedAt !== null} />}
+        <PinnedResources projectId={id} name={project.name} offer={!project.isInbox} />
+      </div>
     </div>
   )
 }

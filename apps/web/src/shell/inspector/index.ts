@@ -10,6 +10,7 @@ export {
   PropRows,
   useInspectorGo,
   useIsInPanel,
+  useIsInspecting,
   useIsOpen,
   useListAct,
   useNarrowName,

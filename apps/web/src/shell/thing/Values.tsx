@@ -3,7 +3,7 @@ import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
 import { isStillIn } from '../../platform/forms/useSaveOnce'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
-import { ICON_BUTTON, LINK } from '../../platform/ui/buttonStyles'
+import { ICON_BUTTON, LINK, OFFER } from '../../platform/ui/buttonStyles'
 import { EditIcon, ForwardIcon, NewIcon, type IconComponent } from '../../platform/ui/icons'
 import { NotSaved } from '../../platform/ui/NotSaved'
 import { usePhone } from '../../platform/ui/phone'
@@ -155,7 +155,7 @@ export function Values({
                 data-add={f.id}
                 aria-label={`Add ${f.label.toLocaleLowerCase()}`}
                 onClick={() => setEditing(f.id)}
-                className="inline-flex h-7 items-center gap-1.5 rounded-control border border-dashed border-line-strong px-2 text-meta font-medium text-muted hover:bg-hover hover:text-ink"
+                className={OFFER}
               >
                 <NewIcon size={12} aria-hidden="true" />
                 {f.label}
