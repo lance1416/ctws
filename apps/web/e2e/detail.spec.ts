@@ -106,8 +106,11 @@ test('a refused save says why', async ({ page }) => {
   await title.fill('写方案 v2')
   await title.press('Enter')
   // The server's sentence for the person, not its status title.
-  await expect(page.locator('[data-toast]')).toContainText('That name is too long')
-  await expect(page.getByRole('dialog')).toBeVisible()
+  const said = page.getByRole('dialog').getByRole('alert')
+  await expect(said).toContainText('Not saved: 写方案 v2')
+  await expect(said).toContainText('That name is too long')
+  // The same again would be refused again.
+  await expect(page.getByRole('button', { name: 'Retry saving Title' })).toHaveCount(0)
 })
 
 test('dragging a row does not open the detail', async ({ page }) => {
@@ -125,14 +128,16 @@ test('dragging a row does not open the detail', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('clicking the drag handle focuses it and does not open the detail', async ({ page }) => {
+test('clicking the drag handle opens its menu, not the detail', async ({ page }) => {
   await registerFreshUser(page)
   await seedOneTask(page)
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Task: 写方案', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: /^Move up/ })).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   // Enter on the focused handle is the keyboard way in.
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()

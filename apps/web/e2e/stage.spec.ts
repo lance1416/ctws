@@ -57,7 +57,7 @@ test('a stage is set in the inspector, offered again, and logged', async ({ page
 
   await openRow(page, 'Stripe')
   const pane = page.getByRole('dialog', { name: 'Task details' })
-  await pane.getByRole('button', { name: 'Stage: none' }).click()
+  await pane.getByRole('button', { name: 'Choose a stage' }).click()
   await page.getByRole('menuitem', { name: 'New stage…' }).click()
   const box = pane.getByRole('textbox', { name: 'New stage' })
   await box.fill('Phone screen')
@@ -83,7 +83,7 @@ test('a stage is set in the inspector, offered again, and logged', async ({ page
 
   // Offered again, for another company; typed as new, whatever its case, it is the same stage.
   await openRow(page, 'Monzo')
-  await pane.getByRole('button', { name: 'Stage: none' }).click()
+  await pane.getByRole('button', { name: 'Choose a stage' }).click()
   await expect(page.getByRole('menuitem', { name: 'Phone screen' })).toBeVisible()
   await page.getByRole('menuitem', { name: 'New stage…' }).click()
   await pane.getByRole('textbox', { name: 'New stage' }).fill('phone SCREEN')
@@ -93,7 +93,7 @@ test('a stage is set in the inspector, offered again, and logged', async ({ page
   // And taken off, with the way back.
   await pane.getByRole('button', { name: 'Stage: Phone screen' }).click()
   await page.getByRole('menuitem', { name: 'No stage' }).click()
-  await expect(pane.getByRole('button', { name: 'Stage: none' })).toBeVisible()
+  await expect(pane.getByRole('button', { name: 'Choose a stage' })).toBeVisible()
   await page.locator('[data-toast]').getByRole('button', { name: 'Undo' }).click()
   await expect(pane.getByRole('button', { name: 'Stage: Phone screen' })).toBeVisible()
 })
@@ -329,7 +329,7 @@ test('Edit stages renames, merges, folds, removes, adds and reorders, as the who
     .getByRole('button', { name: 'Remove' })
     .click()
   await expect(sheet.locator(`[data-stage-row="${offer!.id}"]`)).toHaveCount(0)
-  await sheet.getByRole('button', { name: 'New stage' }).click()
+  await sheet.getByRole('button', { name: 'Add a stage' }).click()
   await sheet.getByRole('textbox', { name: 'New stage' }).fill('Withdrawn')
   await sheet.getByRole('textbox', { name: 'New stage' }).press('Enter')
   await expect(rows.last()).toContainText('Withdrawn')
@@ -354,7 +354,7 @@ test('a new stage with a name that is taken says so', async ({ page }) => {
   await page.goto(`/projects/${pid}?view=board&columns=stage`)
   await page.getByRole('button', { name: 'Edit stages' }).click()
   const sheet = page.getByRole('dialog', { name: 'Stages in Search' })
-  await sheet.getByRole('button', { name: 'New stage' }).click()
+  await sheet.getByRole('button', { name: 'Add a stage' }).click()
   const box = sheet.getByRole('textbox', { name: 'New stage' })
   await box.fill('applied')
   await box.press('Enter')

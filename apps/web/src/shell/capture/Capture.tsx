@@ -35,7 +35,6 @@ import { CaptureLine } from './CaptureLine'
 import { datesOf, ofKind, readLine, titleOf, type Part } from './readLine'
 import type { DayAndTime } from '../dates'
 import { DayChips } from './DayChips'
-import { ReadingImports } from './ReadingImports'
 
 type Kind = 'task' | 'reading'
 
@@ -497,22 +496,11 @@ export function Capture() {
             >
               Reading
             </Segment>
-            <Segment on={false} disabled icon={KIND_ICON.meeting}>
-              Event
-              <span className="inline-flex h-5 items-center rounded-small bg-warn-bg px-1.5 text-meta font-medium text-warn-t">
-                Later
-              </span>
-            </Segment>
           </div>
           <p className="mx-3 mt-1.5 flex items-center gap-1.5 text-meta text-muted">
             <WhyIcon size={12} aria-hidden="true" />
             {why}
           </p>
-          {kind === 'reading' && (
-            <div className="mx-3 mt-2.5">
-              <ReadingImports />
-            </div>
-          )}
           {days && <div className="mx-3 mt-2.5 flex flex-wrap gap-2">{days}</div>}
           <div className="mt-2.5 flex items-start gap-2 border-t border-line px-3 py-2.5">
             <span className="text-meta leading-7.5 whitespace-nowrap text-muted">Lands in</span>

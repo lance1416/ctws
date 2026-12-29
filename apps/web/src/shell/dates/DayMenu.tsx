@@ -1,6 +1,7 @@
 import { addDays } from '@ctws/core/day'
 import { parseDay, whyNotADay } from '@ctws/core'
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { useComposing } from '../../platform/keyboard/composition'
 import { nextMonday, shortDay } from '../../platform/time/dates'
 import { boxed, decision } from '../../platform/ui/formStyles'
@@ -28,6 +29,8 @@ export function DayMenu({
   value,
   time,
   today,
+  inRow = false,
+  startOpen = false,
   onChange,
   means,
   chip,
@@ -43,11 +46,18 @@ export function DayMenu({
   /** The time it is set for, null for none of its own; left out where the field has no time. */
   time?: string | null
   today: string
+  /**
+   * In a list's row: its panel is drawn over the page and not in the row, and on a desk, where the
+   * rows are one tab stop each, Tab passes it by.
+   */
+  inRow?: boolean
+  /** Asked for from elsewhere (a row's "…"): open as it comes. */
+  startOpen?: boolean
   onChange: (next: DayAndTime | null) => void
   /** The day as it reads, or what stands in for one. */
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(startOpen)
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const phone = usePhone()
@@ -57,6 +67,7 @@ export function DayMenu({
     if (!open) return
     const onDown = (e: MouseEvent) => {
       if (box.current?.contains(e.target as Node)) return
+      if ((e.target as Element).closest('[data-day-menu]')) return
       if (!leave.current()) return
       setOpen(false)
       // The press takes the focus off the page once it is told.
@@ -69,6 +80,31 @@ export function DayMenu({
     setOpen(false)
     trigger.current?.focus()
   }
+  const panel = (
+    <>
+      <PhoneCover
+        onPress={() => {
+          leave.current()
+          setOpen(false)
+          // Once the panel has gone, and the focus with it.
+          setTimeout(() => giveBack(trigger.current))
+        }}
+      />
+      <Menu
+        name={name}
+        means={means}
+        value={value}
+        time={time}
+        today={today}
+        leave={leave}
+        at={trigger}
+        onDone={(next) => {
+          if (next !== undefined) onChange(next)
+          close()
+        }}
+      />
+    </>
+  )
   return (
     <div
       ref={box}
@@ -87,6 +123,7 @@ export function DayMenu({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
+        {...(inRow && !phone && { tabIndex: -1 })}
         onClick={() => setOpen(!open)}
         className={
           chip ??
@@ -107,31 +144,7 @@ export function DayMenu({
           />
         )}
       </button>
-      {open && (
-        <PhoneCover
-          onPress={() => {
-            leave.current()
-            setOpen(false)
-            // Once the panel has gone, and the focus with it.
-            setTimeout(() => giveBack(trigger.current))
-          }}
-        />
-      )}
-      {open && (
-        <Menu
-          name={name}
-          means={means}
-          value={value}
-          time={time}
-          today={today}
-          leave={leave}
-          at={trigger}
-          onDone={(next) => {
-            if (next !== undefined) onChange(next)
-            close()
-          }}
-        />
-      )}
+      {open && (inRow ? createPortal(panel, document.body) : panel)}
     </div>
   )
 }
@@ -205,6 +218,7 @@ function Menu({
       ref={popover}
       role="dialog"
       aria-label={name}
+      data-day-menu
       className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--room) overflow-y-auto w-72 rounded-container bg-float p-2.5 shadow-float max-lg:w-[21.5rem]`}
     >
       {means && (
@@ -239,7 +253,7 @@ function Menu({
           {whyNotADay(text.trim(), today)}
         </p>
       )}
-      <div className="my-2 flex gap-1">
+      <div className="my-2 flex gap-1 max-lg:mb-4">
         {(
           [
             ['Today', 'today', today],
@@ -260,7 +274,7 @@ function Menu({
         {value && (
           <button
             type="button"
-            aria-label={`Clear ${name.toLocaleLowerCase()}`}
+            aria-label={`Clear ${name.charAt(0).toLowerCase()}${name.slice(1)}`}
             onClick={() => onDone(null)}
             className={`${decision} ml-auto border-transparent text-muted hover:border-transparent`}
           >

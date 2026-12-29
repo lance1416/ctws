@@ -152,3 +152,27 @@ test('a button pressed while an IME composes waits for the words, then acts', as
   await cdp.send('Input.insertText', { text: '链接' })
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('链接[]()')
 })
+
+test('a folder goes into another, and out again, from the "…" of its list', async ({ page }) => {
+  await registerFreshUser(page)
+  type Kept = { id: string; parentId: string | null }
+  const talks = await apiPost<Kept>(page, '/notes/folders', { name: 'Talks' })
+  const work = await apiPost<Kept>(page, '/notes/folders', { name: 'Work' })
+  await apiPost(page, '/notes', { title: 'Slides', body: 'x', folderId: talks.id })
+  const parentOf = async () => {
+    const res = await page.request.get('/api/v1/notes/folders')
+    const { folders } = (await res.json()) as { folders: Kept[] }
+    return folders.find((f) => f.id === talks.id)?.parentId
+  }
+  const moveTo = async (name: string) => {
+    await page.getByRole('button', { name: 'More for Talks' }).tap()
+    await page.getByRole('button', { name: 'Move to a folder…' }).tap()
+    await expect(page.getByRole('button', { name: 'Talks', exact: true })).toBeDisabled()
+    await page.getByRole('dialog').getByRole('button', { name }).tap()
+  }
+  await page.goto(`/notes?folder=${talks.id}`)
+  await moveTo('Work')
+  await expect.poll(parentOf).toBe(work.id)
+  await moveTo('No folder')
+  await expect.poll(parentOf).toBeNull()
+})

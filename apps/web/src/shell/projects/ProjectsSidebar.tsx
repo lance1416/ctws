@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { Fragment, useState } from 'react'
+import { isUnread } from '../../platform/http/gone'
+import { BlockFailed } from '../../platform/ui/Block'
+import { Fragment, useEffect, useState } from 'react'
 import { Link, NavLink, useMatch } from 'react-router-dom'
 import { OneLine } from '../../platform/ui/OneLine'
 import { archivedProjectsQuery, useProjects } from './api'
@@ -22,6 +24,12 @@ export function ProjectsSidebar() {
   const registry = useRegistry()
   const Outline = registry.projectOutline
   const open = useMatch('/projects/:id')?.params.id
+
+  // The one open is in the list: the archived ones are shown for it.
+  const openArchived = archived.data?.some((p) => p.id === open) === true
+  useEffect(() => {
+    if (openArchived) showArchived(true)
+  }, [open, openArchived])
 
   const [typed, setTyped] = useState('')
   const live = projects.data ?? []
@@ -62,6 +70,9 @@ export function ProjectsSidebar() {
         aria-label="Projects"
         className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto pb-2 *:shrink-0"
       >
+        {isUnread(projects) && (
+          <BlockFailed what="projects" onRetry={() => void projects.refetch()} />
+        )}
         {inbox && (
           <NavLink to={`/projects/${inbox.id}`} className={row}>
             <ProjectSquare project={inbox} />
@@ -81,6 +92,9 @@ export function ProjectsSidebar() {
         ))}
         {filtering && !inbox && others.length === 0 && (
           <FilteredEmpty typed={typed} onClear={() => setTyped('')} />
+        )}
+        {isUnread(archived) && (
+          <BlockFailed what="archived projects" onRetry={() => void archived.refetch()} />
         )}
         {!filtering && archived.data && archived.data.length > 0 && (
           <>

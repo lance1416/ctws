@@ -44,7 +44,7 @@ test('deleting a parent states how many descendants go, cancel deletes nothing, 
   await taskMore(page, 'Delete…')
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
   // Two children and one grandchild: three, not two (direct children only) and not four.
-  await expect(ask).toContainText('Delete “大块” and its 3 subtasks. This cannot be undone.')
+  await expect(ask).toContainText('Delete “大块” and its 3 subtasks? This cannot be undone.')
   expect(deletes).toHaveLength(0) // the first click only asks
 
   // Cancel: nothing was deleted, on the server or on the screen, and the panel is still there.
@@ -90,7 +90,7 @@ test('deleting a leaf does not claim descendants, and works from the Today panel
   await page.locator('[data-today-row]').filter({ hasText: '在做的' }).click()
   await taskMore(page, 'Delete…')
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
-  await expect(ask).toContainText('Delete “在做的”. This cannot be undone.')
+  await expect(ask).toContainText('Delete “在做的”? This cannot be undone.')
   await expect(ask).not.toContainText('subtask')
   await ask.getByRole('button', { name: 'Delete' }).click()
 

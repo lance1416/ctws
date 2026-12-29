@@ -26,6 +26,7 @@ import { PeopleSidebar } from './components/PeopleSidebar'
 import { Person, PersonEdit, PersonNew } from './pages/Person'
 import { personProjectsList } from './components/PersonProjects'
 import { prefetchPerson } from './pages/PersonPage'
+import { useAnyPerson } from './hooks/useAnyPerson'
 const People = lazyPage(() => import('./pages/People').then((m) => m.People))
 
 // For other modules: a meeting picks its attendees from this list.
@@ -61,9 +62,9 @@ export const peopleModule: WorkspaceModule = {
     // Birthdays is a filter of the list now, not a page: an old address lands there.
     { path: 'birthdays', element: <Navigate to="/people?birthday=soon" replace /> },
     // Before `:id`, which would take `new` for an id.
-    { path: 'new', element: <PersonNew />, handle: PAGE },
+    { path: 'new', element: <PersonNew />, handle: { ...PAGE, title: 'New person' } },
     { path: ':id', element: <Person />, handle: { ...THING, prefetch: prefetchPerson } },
-    { path: ':id/edit', element: <PersonEdit />, handle: PAGE },
+    { path: ':id/edit', element: <PersonEdit />, handle: { ...PAGE, title: 'Edit person' } },
   ],
   calendar: {
     label: 'Birthdays',
@@ -75,6 +76,13 @@ export const peopleModule: WorkspaceModule = {
   widgets: [{ place: 'birthdays', Component: UpcomingBirthdays }],
   weekCounts: [{ key: 'peopleAdded', label: 'People added', icon: KIND_ICON.person, order: 60 }],
   creates: [{ kind: 'person', key: 'p', label: 'Person', Dialog: NewPerson }],
+  firstStep: {
+    kind: 'person',
+    title: 'New person',
+    words: 'Someone you want to keep in touch with',
+    order: 20,
+    useAny: useAnyPerson,
+  },
   chords: [
     {
       id: 'people',
@@ -87,6 +95,7 @@ export const peopleModule: WorkspaceModule = {
   today: [
     {
       id: 'get-in-touch',
+      title: 'Get in touch',
       // After Reminders, the shell's.
       order: 16,
       Block: GetInTouchToday,
@@ -96,6 +105,7 @@ export const peopleModule: WorkspaceModule = {
     },
     {
       id: 'birthdays',
+      title: 'Birthdays',
       order: 40,
       Block: BirthdaysToday,
       Phone: BirthdaysPhone,

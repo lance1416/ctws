@@ -188,15 +188,14 @@ describe('roles', () => {
       'Mira Chen',
       'Tom Okafor',
     ])
-    expect(
-      (
-        await ctx.app.inject({
-          method: 'GET',
-          url: `/api/v1/organisations/${b.id}`,
-          headers: ctx.authed,
-        })
-      ).statusCode,
-    ).toBe(404)
+    // Its old address leads to the one that stays, until that is deleted too.
+    const old = () =>
+      ctx.app.inject({
+        method: 'GET',
+        url: `/api/v1/organisations/${b.id}`,
+        headers: ctx.authed,
+      })
+    expect(((await old()).json() as OrganisationResponse).id).toBe(a.id)
 
     const gone = await ctx.app.inject({
       method: 'DELETE',
@@ -204,6 +203,7 @@ describe('roles', () => {
       headers: ctx.authed,
     })
     expect(gone.statusCode).toBe(204)
+    expect((await old()).statusCode).toBe(404)
     const person = await ctx.app.inject({
       method: 'GET',
       url: `/api/v1/people/${p.id}`,

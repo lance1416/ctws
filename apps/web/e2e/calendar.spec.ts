@@ -156,7 +156,7 @@ test('Today asks for the reminders of the new day past midnight', async ({ page 
     if (r.url().includes('/reminders?view=due')) asked++
   })
   await page.goto('/today')
-  await expect(page.getByText('Nothing to be reminded of')).toBeVisible()
+  await expect(page.locator('[data-nothing-today]').getByText('Reminders')).toBeVisible()
   const before = asked
   await page.clock.runFor(5_000)
   await expect.poll(() => asked).toBeGreaterThan(before)
@@ -216,9 +216,9 @@ test('a click anywhere in a square opens its day, and in another one goes on to 
     await square(page, day).click({ position: { x: box.width / 2, y: box.height - 12 } })
   }
   await foot('2027-06-08')
-  await expect(page.getByRole('dialog', { name: 'Tuesday, June 8, 2027' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: /^Tuesday, June 8(, 2027)?$/ })).toBeVisible()
   await foot('2027-06-16')
-  await expect(page.getByRole('dialog', { name: 'Wednesday, June 16, 2027' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: /^Wednesday, June 16(, 2027)?$/ })).toBeVisible()
   await expect(page).toHaveURL(/day=2027-06-16/)
   // It says so under the pointer.
   await expect(square(page, '2027-06-16')).toHaveCSS('cursor', 'pointer')

@@ -132,8 +132,6 @@ export function PersonEditor({
     person?.id,
   )
   const [badDay, setBadDay] = useState(false)
-  // The box of a year no birth can have.
-  const [badYear, setBadYear] = useState<HTMLInputElement | null>(null)
   // Bumped to start the birthday controls afresh, after its day is cleared or taken from elsewhere.
   const [dayKey, setDayKey] = useState(0)
   // The row Another name or Another role just added: its first box takes the typing.
@@ -246,7 +244,7 @@ export function PersonEditor({
     ...channels.problems.flatMap((why, i) =>
       why ? [{ label: VALUE_LABEL[channels.rows[i]!.kind], at: channelBox(`${ids}-way`, i) }] : [],
     ),
-    ...(badYear || badDay ? [{ label: 'Birthday', at: badYear ?? `${ids}-birthday` }] : []),
+    ...(badDay ? [{ label: 'Birthday', at: `${ids}-birthday` }] : []),
   ])
   const unnamed = asked && !named
 
@@ -324,6 +322,7 @@ export function PersonEditor({
                 value={d.givenName}
                 autoFocus
                 invalid={unnamed}
+                why={`${ids}-unnamed`}
                 onChange={(givenName) => {
                   set({ givenName })
                 }}
@@ -340,13 +339,14 @@ export function PersonEditor({
                 label="Family name"
                 value={d.familyName}
                 invalid={unnamed}
+                why={`${ids}-unnamed`}
                 onChange={(familyName) => {
                   set({ familyName })
                 }}
               />
             </div>
             {unnamed && (
-              <p role="alert" className="text-meta text-stop-t">
+              <p id={`${ids}-unnamed`} role="alert" className="text-meta text-stop-t">
                 Give them a name.
               </p>
             )}
@@ -415,7 +415,7 @@ export function PersonEditor({
             }
           >
             {d.roles.length > 0 && (
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_6rem_6rem_auto] items-start gap-2 max-lg:grid-cols-1 max-lg:gap-5">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_6rem_6rem_auto] items-start gap-2 max-lg:grid-cols-1 max-lg:gap-6">
                 {['Organisation', 'Role', 'From', 'To'].map((h) => (
                   <span key={h} aria-hidden="true" className={`${label} max-lg:hidden`}>
                     {h}
@@ -550,7 +550,6 @@ export function PersonEditor({
                     set({ birthday })
                     setBadDay(refused)
                   }}
-                  onYearRefused={setBadYear}
                 />
                 {person?.birthday ? (
                   <button
@@ -741,6 +740,7 @@ function Text({
   placeholder,
   autoFocus = false,
   invalid = false,
+  why,
 }: {
   id: string
   label: string
@@ -749,6 +749,8 @@ function Text({
   placeholder?: string
   autoFocus?: boolean
   invalid?: boolean
+  /** The id of what says why it is invalid. */
+  why?: string
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -761,6 +763,7 @@ function Text({
         placeholder={placeholder}
         autoFocus={autoFocus}
         aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? why : undefined}
         onChange={(e) => onChange(e.target.value)}
         className={field}
       />
@@ -892,7 +895,7 @@ function RoleRow({
         )}
         {why('To')}
       </RoleBox>
-      <span className="flex h-7.5 items-center max-lg:absolute max-lg:-top-2 max-lg:right-0">
+      <span className="flex h-7.5 items-center max-lg:absolute max-lg:-top-4 max-lg:right-0">
         <Remove what={`role ${at}`} onRemove={onRemove} />
       </span>
     </div>

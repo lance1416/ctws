@@ -1,7 +1,7 @@
 import { BIRTH_YEARS } from '@ctws/contracts'
 import { HOUR_BRANCHES, LUNAR_DAYS, LUNAR_MONTHS } from '@ctws/core'
 import { radioKeys } from '../../platform/ui/choiceKeys'
-import { useCallback, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
 import { PickOne } from '../../platform/ui/inline'
 import { MONTHS } from '../../platform/time/dates'
@@ -39,7 +39,6 @@ export function BirthdayPicker({
   today,
   facts,
   picked = true,
-  onYearRefused,
 }: {
   value: BirthdayPick
   /** `day` is true when a day was pointed at, not the calendar or the year changed. */
@@ -49,8 +48,6 @@ export function BirthdayPicker({
   facts?: ReactNode
   /** False before any day is picked: nothing on the grid is chosen, and nothing is said of it. */
   picked?: boolean
-  /** The year's box while it holds a year no birth can have, null once it does not. */
-  onYearRefused: (box: HTMLInputElement | null) => void
 }) {
   const yearKnown = value.year !== null
   const thisYear = Number(today.slice(0, 4))
@@ -73,13 +70,6 @@ export function BirthdayPicker({
   )
   const [yearRefused, setYearRefused] = useState(false)
   const whyId = useId()
-  const refuseYear = useCallback(
-    (box: HTMLInputElement | null) => {
-      setYearRefused(box !== null)
-      onYearRefused(box)
-    },
-    [onYearRefused],
-  )
   const [hourOpen, setHourOpen] = useState(value.hourBranch !== null)
   const year = Number(month.slice(0, 4))
   const monthShown = Number(month.slice(5, 7))
@@ -114,7 +104,7 @@ export function BirthdayPicker({
         thisYear={thisYear}
         onYear={toYear}
         saysWhy={whyId}
-        onRefused={refuseYear}
+        onRefused={setYearRefused}
       />
     )
   const yearNote = yearRefused && (
@@ -223,7 +213,7 @@ export function BirthdayPicker({
         </div>
       )}
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 max-lg:min-h-11">
         {hourOpen ? (
           <PickOne
             label="时辰"

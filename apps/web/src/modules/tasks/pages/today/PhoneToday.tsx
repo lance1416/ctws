@@ -33,7 +33,9 @@ import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
 import { useTaskActions } from '../../hooks/useTaskActions'
 import { carriedFrom, dueMark } from '../../logic/todayMarks'
 import { todaySegments } from '../../logic/today'
+import { keyOf, NothingIn, Telling, useEmpties } from './emptyBlocks'
 import { WrapUpLine } from '../wrapUp/WrapUpEntry'
+import { TopLine } from './TopLine'
 
 /** How far a row slides left to show its buttons: two of 84, or a late one's three of 72. */
 const openPx = (late: boolean) => (late ? 216 : 168)
@@ -45,7 +47,7 @@ const SHOWN = 5
 
 /**
  * Today on a phone: the date and its lunar day, then a card for each of in progress, planned for
- * today and late, then what the modules add. No timeline, no Ready to start, no This week. The
+ * today and late, then what the modules add, those with nothing in one line at the end. No timeline, no Ready to start, no This week. The
  * circle finishes a row; swiped left it offers Tomorrow and Pick a date, a late one Today too, swiped right it is done;
  * its name opens it.
  */
@@ -56,6 +58,8 @@ export function PhoneToday() {
   const today = useQuery(todayQuery(day))
   const lunar = useLunarName(day)
   const registry = useRegistry()
+  const blocks = registry.todayBlocks.filter((b) => b.Phone)
+  const { empties, says } = useEmpties()
   const actions = useTaskActions()
   const [searching, setSearching] = useState(false)
   const [opened, setOpened] = useState<TaskId | null>(null)
@@ -99,12 +103,13 @@ export function PhoneToday() {
         <p className="flex items-center gap-2 text-prose text-muted">
           {longDay(day)}
           {lunar && (
-            <span data-lunar-day className="text-ui">
+            <span data-lunar-day lang="zh-Hans" className="text-ui">
               {lunar}
             </span>
           )}
         </p>
       </PhoneHead>
+      <TopLine late={overdue.length} now={now} zone={timeZone} />
       <WrapUpLine now={clockTime(now, timeZone)} />
 
       {isUnread(today) ? (
@@ -164,9 +169,12 @@ export function PhoneToday() {
           )}
         </>
       )}
-      {registry.todayBlocks.map(({ moduleId, id, Phone }) =>
-        Phone ? <Phone key={`${moduleId}:${id}`} today={day} /> : null,
-      )}
+      {blocks.map(({ Phone, ...b }) => (
+        <Telling key={keyOf(b)} of={keyOf(b)} says={says}>
+          {Phone && <Phone today={day} />}
+        </Telling>
+      ))}
+      <NothingIn blocks={blocks.filter((b) => empties.has(keyOf(b)))} />
 
       {picking && (
         <PickADay

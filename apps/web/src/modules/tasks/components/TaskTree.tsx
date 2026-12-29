@@ -17,6 +17,7 @@ import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { dragAnnouncements, type DragPlace } from '../../../platform/ui/dragWords'
+import type { GripAct } from '../../../platform/ui/GripMenu'
 import { CollapseIcon } from '../../../platform/ui/icons'
 import { useCloseIfOpen } from '../../../shell/inspector'
 import { useProjects } from '../../../shell/projects'
@@ -24,23 +25,25 @@ import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { SELECTION_KEYS } from '../logic/keys'
 import { isFinished, REOPEN, type StatusMove } from '../logic/status'
-import { blockLength, flatten } from '../logic/tree/flatten'
+import { blockLength, flatten, type FlatRow } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { applyMove } from '../logic/tree/applyMove'
 import { planDrop } from '../logic/tree/drop'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
+import { DeleteFromRow } from './DeleteTaskQuestion'
+import { InboxHead } from './InboxRow'
 import { NewTaskInput } from './NewTaskInput'
 import { SelectionBar } from './SelectionBar'
 import { MoveTask } from './MoveTask'
 import { TaskDetail } from './TaskDetail'
 import { TaskRow } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
-import { titleStart, TREE_BOX, TREE_COL, TREE_ROW } from './TaskRowParts'
+import { titleStart, TREE_BOX, TREE_COL, REMIND_ROW, TREE_ROW } from './TaskRowParts'
 import { useRowPane, useRowRefs } from './useRowPane'
 import { DERIVED_STATUS, useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
 import { useInlineAdd } from './tree/useInlineAdd'
-import { useTreeKeys } from './tree/useTreeKeys'
+import { treeMoves, useTreeKeys } from './tree/useTreeKeys'
 import { dragSlot, REFUSED, useTreeMove } from './tree/useTreeMove'
 import { isTaskInAddress, useOwnTask, useTreeParams } from './tree/useTreeParams'
 import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
@@ -51,7 +54,7 @@ const NONE: readonly TaskResponse[] = []
 /** What a tree handle says it does: the tree is moved by its own keys, not picked up. */
 const TREE_INSTRUCTIONS = {
   draggable:
-    'Alt and the up or down arrow move it. Alt and the left or right arrow move it out a level or in a level.',
+    'Alt and the up or down arrow move it. Alt and the left or right arrow move it out a level or in a level. Space opens a menu that moves or selects it.',
 }
 
 /** Where a task stands among its siblings, under its parent by name; at the top, by place alone. */
@@ -99,8 +102,11 @@ export function TaskTree({
 
   // Said above the tree: a refused move or a depth limit has no single row to sit beside.
   const [error, setError] = useState<string | null>(null)
-  // The row being moved to a project.
+  // The row being moved to a project, or asked about before it is deleted.
   const [moving, setMoving] = useState<TaskResponse | null>(null)
+  const [deleting, setDeleting] = useState<TaskResponse | null>(null)
+  // The inbox's row whose "…" is open.
+  const [menuOf, setMenuOf] = useState<TaskId | null>(null)
   const folds = useCollapsed(projectId)
   const shown = useTreeVisibility(projectId, all)
   const rows = useMemo(
@@ -138,6 +144,28 @@ export function TaskTree({
     heading: pageHeading,
   })
   const openTask = pane.openTask
+  const decides = inInbox && !among
+  /**
+   * Asks where a row goes, or whether it does. Gone from the inbox, it leaves the focus to the next
+   * line; the last one, to the one before.
+   */
+  const after = useRef<readonly TaskId[]>([])
+  const askAbout = (id: TaskId, ask: (task: TaskResponse | null) => void) => {
+    const at = rows.findIndex((r) => r.id === id)
+    // What is under it goes with it.
+    after.current = [...rows.slice(at + blockLength(rows, at)), ...rows.slice(0, at).reverse()].map(
+      (r) => r.id,
+    )
+    ask(byId.get(id) ?? null)
+  }
+  const goOn = () => {
+    if (!decides) return
+    // Once the question has closed, and handed back a focus that is no longer there.
+    setTimeout(() => {
+      const next = after.current.map(handles.get).find((el) => el !== null) ?? pageHeading()
+      next?.focus()
+    })
+  }
 
   const actions = useTaskActions()
   /** Every status change the tree makes: a row finished here stays on screen, however it was. */
@@ -220,11 +248,12 @@ export function TaskTree({
         : adder.addChild(row),
     addSibling: (row) => adder.start(row.parentId, row.id),
     move: run,
+    select: picked.toggle,
     toggle: folds.toggle,
     focusRow: (row) => {
       if (row) handles.get(row.id)?.focus()
     },
-    moveTo: inInbox ? (id) => setMoving(byId.get(id) ?? null) : undefined,
+    moveTo: inInbox ? (id) => askAbout(id, setMoving) : undefined,
     remind: (id) => {
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.title })
@@ -232,9 +261,25 @@ export function TaskTree({
     selected: () => {
       const id = handles.focused()
       const t = id && byId.get(id)
-      return t ? { id, title: t.title, moveTo: () => setMoving(t), grows: !t.repeat } : null
+      return t
+        ? { id, title: t.title, moveTo: () => askAbout(id, setMoving), grows: !t.repeat }
+        : null
     },
   })
+
+  /** What the grip's menu moves a row by: a drag's moves, for a press. */
+  const gripMoves = (row: FlatRow): GripAct[] => {
+    const moves = treeMoves(rowsNow(), row.id, run)
+    // The rows its level is measured by: the first of a group has none to go under.
+    const at = rows.findIndex((r) => r.id === row.id)
+    const under = (rows[at - 1]?.depth ?? 0) >= row.depth
+    return [
+      { label: 'Move up', keys: 'Alt+↑', run: moves?.up ?? null },
+      { label: 'Move down', keys: 'Alt+↓', run: moves?.down ?? null },
+      { label: 'Indent', keys: 'Alt+→', run: (under && moves?.indent) || null },
+      { label: 'Outdent', keys: 'Alt+←', run: (row.depth > 1 && moves?.outdent) || null },
+    ]
+  }
 
   const stageOf = (id: StageId | null) => {
     const stage = id === null ? undefined : stages.get(id)
@@ -309,6 +354,7 @@ export function TaskTree({
       task={moving}
       height={rows.find((r) => r.id === moving.id)?.subtreeHeight ?? 1}
       onClose={() => setMoving(null)}
+      onMoved={goOn}
     />
   )
 
@@ -356,7 +402,8 @@ export function TaskTree({
           onDragEnd={onDragEnd}
         >
           <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-            {!among && <TreeHead name="Name" />}
+            {decides && (rows.length > 0 ? <InboxHead /> : <InboxEmpty />)}
+            {!among && !decides && <TreeHead name="Name" />}
             <ul data-task-tree className="flex flex-col">
               {/* One flat list with the input keyed beside the rows, not inside the one it follows:
                 when a created row lands the input moves after it instead of being rebuilt, and an
@@ -385,9 +432,32 @@ export function TaskTree({
                     keyDown: (e) => onKeyDown(e, row.id),
                     open: () => setOpenId(row.id),
                     toggleSelected: () => picked.toggle(row.id),
+                    moves: () => gripMoves(row),
                     addChild: () => adder.addChild(row),
-                    moveTo: inInbox ? () => setMoving(byId.get(row.id) ?? null) : undefined,
+                    moveTo: inInbox ? () => askAbout(row.id, setMoving) : undefined,
                   }}
+                  {...(decides &&
+                    byId.has(row.id) && {
+                      inbox: {
+                        onMove: () => askAbout(row.id, setMoving),
+                        onDelete: () => askAbout(row.id, setDeleting),
+                        onMenu: () => setMenuOf(row.id),
+                      },
+                      more: (
+                        <TaskRowMore
+                          task={byId.get(row.id)!}
+                          onOpen={() => setOpenId(row.id)}
+                          onStatus={row.hasChildren ? undefined : (to) => setStatus(row.id, to)}
+                          onAddChild={() => adder.addChild(row)}
+                          onMove={() => askAbout(row.id, setMoving)}
+                          onDelete={() => askAbout(row.id, setDeleting)}
+                          held={{
+                            open: menuOf === row.id,
+                            onOpenChange: (open) => setMenuOf(open ? row.id : null),
+                          }}
+                        />
+                      ),
+                    })}
                   {...(among &&
                     byId.has(row.id) && {
                       more: (
@@ -411,9 +481,17 @@ export function TaskTree({
         {last}
       </div>
       {mover}
+      {deleting && (
+        <DeleteFromRow task={deleting} onClose={() => setDeleting(null)} onDeleted={goOn} />
+      )}
       {openTask && <TaskDetail key={openTask.id} task={openTask} onClose={pane.close} />}
     </>
   )
+}
+
+/** The inbox with nothing to decide: the line above "New task". */
+export function InboxEmpty() {
+  return <p className="px-4 py-3 text-ui text-muted">Nothing in the Inbox.</p>
 }
 
 /** The tree's block in grey rows under its column names, after the first 300 ms. */
@@ -450,20 +528,30 @@ export const pageHeading = () =>
   [...document.querySelectorAll('h1')].find((h) => h.checkVisibility()) ?? null
 
 /** The column names, each where its column shows; `room` as the rows leave it for their "…". */
-export function TreeHead({ name, room = '' }: { name: string; room?: string }) {
+export function TreeHead({
+  name,
+  room = '',
+  reminded = false,
+}: {
+  name: string
+  room?: string
+  /** With the column of a reminder's day. */
+  reminded?: boolean
+}) {
   const cell = 'h-8 items-center'
   return (
     <div
       role="presentation"
       aria-hidden="true"
       data-tree-head
-      className={`${TREE_ROW} ${TABLE_HEAD} ${room}`}
+      className={`${reminded ? REMIND_ROW : TREE_ROW} ${TABLE_HEAD} ${room}`}
     >
       <span className={`flex ${cell}`}>{name}</span>
       <span className={`${cell} ${TREE_COL.status}`}>Status</span>
       <span className={`${cell} ${TREE_COL.stage}`}>Stage</span>
       <span className={`${cell} ${TREE_COL.progress}`}>Progress</span>
       <span className={`${cell} ${TREE_COL.planned}`}>Planned</span>
+      {reminded && <span className={`${cell} ${TREE_COL.remind}`}>Reminder</span>}
       <span className={`${cell} ${TREE_COL.due}`}>Due</span>
     </div>
   )

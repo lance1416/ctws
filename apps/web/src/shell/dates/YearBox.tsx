@@ -1,6 +1,6 @@
 import { BIRTH_YEARS } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { boxed } from '../../platform/ui/formStyles'
 import { ExpandIcon } from '../../platform/ui/icons'
 import { MenuTick } from '../../platform/ui/MenuTick'
@@ -41,18 +41,16 @@ export function YearBox({
   onYear: (year: number) => void
   /** The id of the picker's line for a year refused. */
   saysWhy: string
-  /** The box while its year is refused, for the form to go to; null once it is not. */
-  onRefused: (box: HTMLInputElement | null) => void
+  onRefused: (refused: boolean) => void
 }) {
-  const box = useRef<HTMLInputElement>(null)
   const [text, setText] = useState(String(year))
   const [left, setLeft] = useState(false)
   useEffect(() => setText(String(year)), [year])
   const wrong = text.length === 4 && yearTyped(text) === null
   const refused = left && yearTyped(text) === null
   useEffect(() => {
-    onRefused(refused ? box.current : null)
-    return () => onRefused(null)
+    onRefused(refused)
+    return () => onRefused(false)
   }, [refused, onRefused])
 
   return (
@@ -61,7 +59,6 @@ export function YearBox({
       className={`inline-flex items-center gap-0.5 pr-0.5 has-aria-invalid:border-stop ${boxed}`}
     >
       <input
-        ref={box}
         value={text}
         onChange={(e) => {
           const typed = e.target.value.replace(/\D/g, '').slice(0, 4)
@@ -86,6 +83,7 @@ export function YearBox({
         }}
         inputMode="numeric"
         aria-label="Year"
+        data-reads="Birthday"
         aria-invalid={wrong || refused || undefined}
         aria-describedby={refused ? saysWhy : undefined}
         className="w-9 self-stretch bg-transparent tabular-nums max-lg:w-11"

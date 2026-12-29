@@ -1,15 +1,21 @@
-import type { ProjectId } from '@ctws/contracts'
+import type { ProjectId, ProjectResponse } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BlockFailed } from '../../platform/ui/Block'
-import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
-import { ArchiveIcon, EditIcon, MoreIcon, type IconComponent } from '../../platform/ui/icons'
+import { BUTTON, ICON_BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
+import {
+  ArchiveIcon,
+  EditIcon,
+  MoreIcon,
+  NewIcon,
+  type IconComponent,
+} from '../../platform/ui/icons'
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { Segmented } from '../../platform/ui/Segmented'
 import { useActions } from '../actions'
-import { NewMenu } from '../creates'
+import { NewMenu, useOpenNew } from '../creates'
 import { useRegistry } from '../registry'
 import { useEveryProject } from './api'
 import { ArchivedLine } from './ArchivedLine'
@@ -63,14 +69,17 @@ export function ProjectHead({
         <ProjectSquare project={project} size={34} />
         {/* With no room for them beside the whole name, the controls go under it together. */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
-          <h1
-            id="project-heading"
-            tabIndex={-1}
-            title={project.name}
-            className="min-w-72 flex-auto truncate text-title text-ink focus:outline-none"
-          >
-            {project.name}
-          </h1>
+          <div className="flex min-w-72 flex-auto items-baseline gap-2.5">
+            <h1
+              id="project-heading"
+              tabIndex={-1}
+              title={project.name}
+              className="min-w-0 truncate text-title text-ink focus:outline-none"
+            >
+              {project.name}
+            </h1>
+            {project.isInbox && <InboxCount project={project} />}
+          </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {project.archivedAt && (
               <span
@@ -94,7 +103,11 @@ export function ProjectHead({
                 controls={PROJECT_MAIN}
               />
             )}
-            <NewMenu projectName={project.name} className="shrink-0" />
+            {project.isInbox ? (
+              <NewTask />
+            ) : (
+              <NewMenu projectName={project.name} className="shrink-0" />
+            )}
             {/* The inbox is edited too (its name), but never archived: capture lands there. */}
             <MoreMenu
               id={id}
@@ -104,11 +117,44 @@ export function ProjectHead({
           </div>
         </div>
       </div>
+      {project.isInbox && <InboxLine />}
       <ArchivedLine project={project} />
       <LatestLine latest={project.latestLine} />
-      <PinnedResources projectId={id} name={project.name} />
+      <PinnedResources projectId={id} name={project.name} offer={!project.isInbox} />
     </div>
   )
+}
+
+/** How many lines the inbox holds, beside its name. */
+export function InboxCount({ project }: { project: ProjectResponse }) {
+  const count = useRegistry().projectCount
+  return (
+    count && (
+      <span data-total className="text-subject font-normal text-muted tabular-nums">
+        {count(project).toLocaleString('en-US')}
+      </span>
+    )
+  )
+}
+
+export const InboxLine = () => <p className="-mt-2 text-ui text-muted">Tasks without a project.</p>
+
+/** What the inbox makes: a line. */
+export function NewTask({ phone = false }: { phone?: boolean }) {
+  const openNew = useOpenNew()
+  const creator = useRegistry().creates.find((c) => c.kind === 'task')
+  return creator ? (
+    <button
+      type="button"
+      onClick={() => openNew(creator)}
+      {...(phone && { 'aria-label': 'New task' })}
+      className={phone ? `${ICON_BUTTON} size-11 shrink-0` : `${BUTTON.primary} shrink-0`}
+    >
+      <NewIcon size={phone ? 22 : 16} aria-hidden="true" />
+      {!phone && 'New task'}
+      {!phone && creator.key && <kbd className={KEY_ON_INK}>N {creator.key.toUpperCase()}</kbd>}
+    </button>
+  ) : null
 }
 
 /**

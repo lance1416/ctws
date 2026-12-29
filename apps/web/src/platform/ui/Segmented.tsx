@@ -38,7 +38,7 @@ export function Segmented({
       role={picks ? 'radiogroup' : 'tablist'}
       aria-label={label}
       onKeyDown={picks ? radioKeys : tabKeys}
-      className="inline-flex rounded-container bg-hover p-0.5"
+      className="taps inline-flex rounded-container bg-hover p-0.5"
     >
       {segments.map(({ id, label: name, icon: Icon, unavailable }) => (
         <button
@@ -60,7 +60,7 @@ export function Segmented({
           }}
           className={`inline-flex h-6.5 items-center max-lg:tap gap-1.5 rounded-control px-2.25 text-meta font-medium ${
             id === current
-              ? 'bg-panel text-ink ring-1 ring-line'
+              ? 'chosen bg-panel text-ink ring-1 ring-line'
               : unavailable
                 ? 'cursor-default text-muted opacity-55'
                 : 'text-muted hover:text-ink'

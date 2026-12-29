@@ -232,6 +232,34 @@ describe('projects', () => {
     expect(stone.json()).toMatchObject({ title: 'gone' })
   })
 
+  it('takes a purpose and an end date, each alone, and takes them away', async () => {
+    const ctx = await setup()
+    const id = await createProject(ctx, 'P')
+    const patch = (payload: object) =>
+      ctx.app.inject({
+        method: 'PATCH',
+        url: `/api/v1/projects/${id}`,
+        headers: ctx.authed,
+        payload,
+      })
+
+    expect((await patch({ purpose: ' Ship it ' })).json()).toMatchObject({
+      purpose: 'Ship it',
+      endDate: null,
+    })
+    expect((await patch({ endDate: '2027-01-31' })).json()).toMatchObject({
+      purpose: 'Ship it',
+      endDate: '2027-01-31',
+    })
+    expect((await patch({ purpose: null, endDate: null })).json()).toMatchObject({
+      purpose: null,
+      endDate: null,
+    })
+    expect((await patch({ purpose: 'x'.repeat(501) })).statusCode).toBe(400)
+    expect((await patch({ purpose: '  ' })).statusCode).toBe(400)
+    expect((await patch({ endDate: '2027-02-30' })).statusCode).toBe(400)
+  })
+
   it('refuses an empty patch, as every update does', async () => {
     const ctx = await setup()
     const id = await createProject(ctx, 'P')

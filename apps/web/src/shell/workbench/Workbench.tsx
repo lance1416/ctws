@@ -2,9 +2,7 @@ import { clockTime } from '@ctws/core/clock'
 import { useRef, type ReactNode } from 'react'
 import { longDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
-import { Block } from '../../platform/ui/Block'
 import { useColumns } from '../../platform/ui/columns'
-import { KIND_ICON, MusicIcon, WeatherIcon } from '../../platform/ui/icons'
 import { useTimeZone } from '../auth'
 import { MovedPrompt } from '../account'
 import { useRegistry } from '../registry'
@@ -12,10 +10,12 @@ import { arrangement, type Place } from './arrangement'
 import { FixedPlaces } from './fit'
 import { Launcher } from './Launcher'
 import { NextSevenDays } from './NextSevenDays'
+import { StartHere } from './StartHere'
 
 /**
  * Where the day starts: a fixed arrangement of widgets, each doing one thing. The arrangement
- * cannot be edited, and no widget scrolls.
+ * cannot be edited, and no widget scrolls. A place takes its size from the grid alone, never from
+ * what it holds: a widget counts the rows that fit, and would keep a height it had once grown to.
  */
 export function Workbench() {
   const zone = useTimeZone()
@@ -27,9 +27,6 @@ export function Workbench() {
   const own: Record<Exclude<Place, keyof typeof widgets>, ReactNode> = {
     launcher: <Launcher tall={columns >= 6} />,
     week: <NextSevenDays />,
-    quickNote: <Later title="Quick note" kind="note" />,
-    weather: <Later title="Weather" icon={WeatherIcon} />,
-    music: <Later title="Music" icon={MusicIcon} />,
   }
 
   return (
@@ -42,6 +39,7 @@ export function Workbench() {
         <span className="font-mono text-ui text-muted tabular-nums">{clockTime(now, zone)}</span>
       </div>
       <MovedPrompt />
+      <StartHere />
       <FixedPlaces.Provider value={columns > 1}>
         <div data-workbench-columns={columns} className="grid flex-1 gap-3" style={grid}>
           {places.map(({ place, style }) => {
@@ -53,7 +51,7 @@ export function Workbench() {
                 key={place}
                 data-place={place}
                 style={style}
-                className="flex min-h-0 min-w-0 flex-col *:min-h-0 *:flex-1"
+                className={`flex min-h-0 min-w-0 flex-col *:min-h-0 *:flex-1 ${columns > 1 ? '[contain:size]' : ''}`}
               >
                 {body}
               </div>
@@ -62,18 +60,5 @@ export function Workbench() {
         </div>
       </FixedPlaces.Provider>
     </div>
-  )
-}
-
-/** Not built yet: its head and what it will be, nothing to press. */
-function Later({ title, kind, icon }: { title: string; kind?: 'note'; icon?: typeof WeatherIcon }) {
-  return (
-    <Block
-      title={title}
-      {...(kind
-        ? { kind }
-        : { badge: { icon: icon ?? KIND_ICON.note, tint: 'bg-hover text-muted' } })}
-      empty="Coming later"
-    />
   )
 }

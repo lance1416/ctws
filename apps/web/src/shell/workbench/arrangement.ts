@@ -2,23 +2,9 @@ import type { CSSProperties } from 'react'
 import type { WorkbenchPlace } from '../contract'
 
 /** Every place on the workbench: the modules' and the shell's own. */
-export type Place = WorkbenchPlace | 'launcher' | 'week' | 'quickNote' | 'weather' | 'music'
+export type Place = WorkbenchPlace | 'launcher' | 'week'
 
-/** How many columns and rows each place takes: Now 2×2, the wide ones 2×1, the rest one cell. */
-const SIZE: Record<Place, { across: 1 | 2; down: 1 | 2 }> = {
-  now: { across: 2, down: 2 },
-  launcher: { across: 2, down: 1 },
-  week: { across: 2, down: 1 },
-  quickNote: { across: 2, down: 2 },
-  meetings: { across: 1, down: 1 },
-  awaiting: { across: 1, down: 1 },
-  birthdays: { across: 1, down: 1 },
-  reading: { across: 1, down: 1 },
-  weather: { across: 1, down: 1 },
-  music: { across: 1, down: 1 },
-}
-
-/** The 1440 screen's order: any other width but six columns fills in it. */
+/** The 1440 screen's order: two, three and four columns fill in it. */
 const ORDER: readonly Place[] = [
   'now',
   'meetings',
@@ -27,39 +13,54 @@ const ORDER: readonly Place[] = [
   'birthdays',
   'week',
   'reading',
-  'quickNote',
-  'weather',
-  'music',
 ]
 
-/** Six columns: column and row of each place's first cell. */
-const AT_SIX: Record<Place, [number, number]> = {
-  now: [1, 1],
-  week: [1, 3],
-  launcher: [3, 1],
-  quickNote: [3, 2],
-  meetings: [5, 1],
-  awaiting: [5, 2],
-  birthdays: [5, 3],
-  weather: [6, 1],
-  music: [6, 2],
-  reading: [6, 3],
+/** How many columns and rows each place takes where they fill in by themselves. */
+const SIZE: Record<Place, { across: 1 | 2; down: 1 | 2 }> = {
+  now: { across: 2, down: 2 },
+  launcher: { across: 2, down: 1 },
+  week: { across: 2, down: 1 },
+  meetings: { across: 1, down: 1 },
+  awaiting: { across: 1, down: 1 },
+  birthdays: { across: 1, down: 1 },
+  reading: { across: 1, down: 1 },
 }
 
-/** Not built yet: not on a phone. */
-const LATER: readonly Place[] = ['quickNote', 'weather', 'music']
+/** Five and six columns have each place's cells said: [column, row]. */
+const AT: Partial<Record<number, Record<Place, [string, string]>>> = {
+  5: {
+    now: ['1 / span 2', '1 / span 2'],
+    meetings: ['3', '1'],
+    awaiting: ['4', '1'],
+    birthdays: ['5', '1'],
+    launcher: ['3 / span 2', '2'],
+    week: ['1 / span 4', '3'],
+    reading: ['5', '2 / span 2'],
+  },
+  6: {
+    now: ['1 / span 2', '1 / span 3'],
+    launcher: ['3 / span 2', '1'],
+    week: ['3 / span 2', '2 / span 2'],
+    meetings: ['5', '1 / span 2'],
+    awaiting: ['6', '1 / span 2'],
+    birthdays: ['5', '3'],
+    reading: ['6', '3'],
+  },
+}
 
 /** Below this a row would not hold a widget's head and its first rows. */
-const ROW_PX = 236
-/** The six-column screen's last row, for the short ones. */
-const LAST_ROW_PX = 212
+const ROW_PX = 242
+/** The launcher's row: it has nothing more to put in a higher one. */
+const LAUNCHER_PX = 276
 const GAP_PX = 12
+/** The row the launcher is in. */
+const LAUNCHER_ROW: Record<number, number> = { 2: 4, 3: 3, 4: 2, 5: 2 }
+const ROWS: Record<number, number> = { 2: 6, 3: 4, 4: 3, 5: 3 }
 
 /**
- * The places in order, each with where it goes, and the grid they go in. Six columns: three rows
- * sharing the screen, the first two at least a row's height. From two to five, the places fill in
- * the 1440 screen's order and the page scrolls. One column is a phone's: each as tall as what it
- * holds, and only what is built.
+ * The places in order, each with where it goes, and the grid they go in. The rows share what the
+ * window has left, none lower than a widget needs, and past that the page scrolls. One column is a
+ * phone's: each place as tall as what it holds.
  */
 export function arrangement(columns: number): {
   grid: CSSProperties
@@ -68,33 +69,40 @@ export function arrangement(columns: number): {
   if (columns <= 1)
     return {
       grid: { gridTemplateColumns: 'minmax(0, 1fr)' },
-      places: ORDER.filter((p) => !LATER.includes(p)).map((place) => ({ place, style: {} })),
+      places: ORDER.map((place) => ({ place, style: {} })),
     }
-  if (columns >= 6)
+  const across = Math.min(columns, 6)
+  const cells = AT[across]
+  const places = ORDER.map((place) => {
+    if (cells) {
+      const [gridColumn, gridRow] = cells[place]
+      return { place, style: { gridColumn, gridRow } }
+    }
+    const size = SIZE[place]
     return {
-      grid: {
-        gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
-        gridTemplateRows: `minmax(${ROW_PX}px, 1fr) minmax(${ROW_PX}px, 1fr) ${LAST_ROW_PX}px`,
-        minHeight: ROW_PX * 2 + LAST_ROW_PX + GAP_PX * 2,
-      },
-      places: ORDER.map((place) => {
-        const [column, row] = AT_SIX[place]
-        const { across, down } = SIZE[place]
-        return {
-          place,
-          style: { gridColumn: `${column} / span ${across}`, gridRow: `${row} / span ${down}` },
-        }
-      }),
+      place,
+      style: { gridColumn: `span ${size.across}`, gridRow: `span ${size.down}` },
     }
+  })
+  const row = `minmax(${ROW_PX}px, 1fr)`
+  // Six columns: the launcher at its height, and the two on the right half the page each.
+  const rows =
+    across === 6
+      ? [`${LAUNCHER_PX}px`, `calc(50% - ${LAUNCHER_PX + GAP_PX / 2}px)`, 'minmax(0, 1fr)']
+      : Array.from({ length: ROWS[across]! }, (_, i) =>
+          i + 1 === LAUNCHER_ROW[across] ? `${LAUNCHER_PX}px` : row,
+        )
   return {
     grid: {
-      gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-      gridAutoRows: `${ROW_PX}px`,
+      gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))`,
+      gridTemplateRows: rows.join(' '),
       gridAutoFlow: 'row dense',
+      minHeight:
+        across === 6
+          ? // Room for two halves, and for the week under the launcher.
+            LAUNCHER_PX * 2 + GAP_PX
+          : (ROWS[across]! - 1) * (ROW_PX + GAP_PX) + LAUNCHER_PX,
     },
-    places: ORDER.map((place) => {
-      const { across, down } = SIZE[place]
-      return { place, style: { gridColumn: `span ${across}`, gridRow: `span ${down}` } }
-    }),
+    places,
   }
 }

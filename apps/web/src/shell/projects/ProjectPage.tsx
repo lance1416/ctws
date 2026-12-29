@@ -17,6 +17,7 @@ import { useForgetWhenGone, useRecordRecent } from '../search/recent'
 import { useEveryProject } from './api'
 import { digitHandlers, PROJECT_KEYS } from './keys'
 import { PROJECT_MAIN, ProjectHead } from './ProjectHead'
+import { MentionedWithoutAt } from '../unlinked'
 import { ProjectLinked } from './ProjectLinked'
 import { PhoneProject } from './PhoneProject'
 import { usePhone } from '../../platform/ui/phone'
@@ -127,9 +128,8 @@ function OpenProject({ id }: { id: ProjectId }) {
   // A wide view (the board) is the whole main area, the blocks left to the tree: under a board
   // the page would scroll and its columns too, two scrolls at once.
   const wide = views.find((v) => v.id === view)?.wide === true
-  const { main: mainColumns, side } = wide
-    ? { main: columns, side: columns }
-    : splitColumns(columns)
+  const { main: mainColumns, side } =
+    wide || inbox ? { main: columns, side: columns } : splitColumns(columns)
 
   return (
     <div ref={page} className="flex min-w-0 flex-1 flex-col">
@@ -158,6 +158,11 @@ function OpenProject({ id }: { id: ProjectId }) {
         )}
         {!wide && <ProjectLinked projectId={id} columns={side} beside={mainColumns < columns} />}
       </div>
+      {!wide && (
+        <div className="mt-3 empty:hidden">
+          <MentionedWithoutAt of={{ type: 'project', id }} />
+        </div>
+      )}
     </div>
   )
 }

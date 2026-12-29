@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { GoOnIcon, InProgressIcon, ToDoIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { BackFromCard } from '../../../shell/resources'
-import { useRowsThatFit } from '../../../shell/workbench'
+import { Offer, useRowsThatFit } from '../../../shell/workbench'
 import { readyQuery, todayQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { nowRows } from '../logic/nowRows'
@@ -54,9 +55,14 @@ export function NowWidget() {
   const working = inProgress.slice(0, share.inProgress)
   const next = startable.slice(0, share.ready)
   const failed = listed.isError || ready.isError
+  const total = inProgress.length + startable.length
 
   return (
-    <Block badge={{ icon: InProgressIcon, tint: 'bg-go-bg text-go' }} title="Now">
+    <Block
+      badge={{ icon: InProgressIcon, tint: 'bg-go-bg text-go' }}
+      title="Now"
+      actions={working.length + next.length < total && <AllOfThem to="/today" count={total} />}
+    >
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
         <BackFromCard />
         {failed ? (
@@ -72,7 +78,10 @@ export function NowWidget() {
         ) : (
           <div ref={measured} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
             {lists === 0 && (
-              <p className="px-3 text-ui text-muted">Nothing in progress or ready to start.</p>
+              <div className="flex flex-col items-start gap-2.5 px-3">
+                <p className="text-ui text-muted">Nothing in progress or ready to start.</p>
+                <Offer kind="task" label="New task" />
+              </div>
             )}
             {inProgress.length > 0 && (
               <section aria-label="In progress" className="flex flex-col">

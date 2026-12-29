@@ -6,6 +6,8 @@ import {
   type TaskId,
 } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { isGone, isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { useState } from 'react'
 import { ApiError } from '../../../platform/http/api'
 import { CloseIcon, LockIcon } from '../../../platform/ui/icons'
@@ -28,7 +30,7 @@ function Row({
   onRemove?: (() => void) | undefined
 }) {
   return (
-    <li className="flex min-h-8 min-w-0 items-center gap-2 text-ui">
+    <li className="flex min-h-8 min-w-0 items-center gap-2 text-ui max-lg:min-h-11">
       <span className={`truncate ${task.done ? 'text-muted line-through' : 'text-ink'}`}>
         {task.title}
       </span>
@@ -41,7 +43,7 @@ function Row({
           type="button"
           onClick={onRemove}
           aria-label={`Remove dependency “${task.title}”`}
-          className="ml-auto grid size-7 shrink-0 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink"
+          className="ml-auto grid size-7 shrink-0 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink max-lg:size-11"
         >
           <CloseIcon size={14} aria-hidden="true" />
         </button>
@@ -100,6 +102,9 @@ export function DependencyRows({
   const blocks = lists.data?.blocks ?? []
   const lock = <LockIcon size={16} aria-hidden="true" />
 
+  // Of a task that is gone the panel says so itself.
+  if (isUnread(lists) && !isGone(lists.error) && !adding)
+    return <BlockFailed phrase="what this task waits on" onRetry={() => void lists.refetch()} />
   return (
     <>
       <Field icon={lock} name="Waiting on" top>
@@ -118,7 +123,7 @@ export function DependencyRows({
               setError(null)
               onAdding(true)
             }}
-            className="-mx-1.5 h-8 self-start rounded-control px-1.5 text-ui text-muted hover:bg-hover hover:text-ink max-lg:tap"
+            className="-mx-1.5 h-8 self-start rounded-control px-1.5 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11 max-lg:min-w-11 max-lg:text-left"
           >
             {blockedBy.length > 0 ? 'Add' : 'Choose a task'}
           </button>

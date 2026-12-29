@@ -7,7 +7,6 @@ import { BUTTON } from '../../platform/ui/buttonStyles'
 import { InboxIcon, KIND_ICON } from '../../platform/ui/icons'
 import { MoveToProject } from '../projects/MoveToProject'
 import { ProjectSquare } from '../projects/ProjectSquare'
-import { ReadingImports } from './ReadingImports'
 
 type Kind = 'task' | 'reading'
 
@@ -52,7 +51,6 @@ export function CaptureSheet({
   status: ReactNode
 }) {
   const [where, setWhere] = useState(false)
-  const [soon, setSoon] = useState(false)
   const project = landing.projectId ? projects.find((p) => p.id === landing.projectId) : undefined
   const chip =
     'inline-flex h-11 min-w-0 items-center gap-1.5 rounded-control px-2.5 text-ui font-medium'
@@ -69,7 +67,7 @@ export function CaptureSheet({
           role="radiogroup"
           onKeyDown={radioKeys}
           aria-label="Kind"
-          className="grid grid-cols-3 rounded-container bg-hover p-0.5"
+          className="grid grid-cols-2 rounded-container bg-hover p-0.5"
         >
           <Segment on={kind === 'task'} onClick={() => setKind('task')} icon={KIND_ICON.task}>
             Task
@@ -81,17 +79,7 @@ export function CaptureSheet({
           >
             Reading
           </Segment>
-          {/* A placeholder: it can be pressed, and says so. */}
-          <Segment on={false} soon onClick={() => setSoon(true)} icon={KIND_ICON.meeting}>
-            Event
-          </Segment>
         </div>
-        {soon && (
-          <p role="status" className="text-ui text-muted">
-            Coming later
-          </p>
-        )}
-        {kind === 'reading' && <ReadingImports />}
         {days && <div className="flex flex-wrap gap-2">{days}</div>}
         <div className="flex min-w-0 items-center gap-2">
           <span className="text-ui whitespace-nowrap text-muted">Lands in</span>
@@ -154,13 +142,11 @@ export function CaptureSheet({
 
 function Segment({
   on,
-  soon = false,
   onClick,
   icon: Icon,
   children,
 }: {
   on: boolean
-  soon?: boolean
   onClick: () => void
   icon: (typeof KIND_ICON)[keyof typeof KIND_ICON]
   children: ReactNode
@@ -173,7 +159,7 @@ function Segment({
       tabIndex={on ? 0 : -1}
       onClick={onClick}
       className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-control text-ui font-medium ${
-        on ? 'bg-panel text-ink ring-1 ring-line' : soon ? 'text-muted opacity-60' : 'text-muted'
+        on ? 'bg-panel text-ink ring-1 ring-line' : 'text-muted'
       }`}
     >
       <Icon size={16} aria-hidden="true" />

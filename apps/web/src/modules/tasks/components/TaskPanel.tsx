@@ -2,13 +2,7 @@ import { useContext, useState, type ReactNode } from 'react'
 import type { TaskResponse } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
-import {
-  dayEndIso,
-  dayPhrase,
-  fromDayTimeInput,
-  toDayTimeInput,
-  ymd,
-} from '../../../platform/time/dates'
+import { dayPhrase, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { DetailHead } from '../../../platform/ui/DetailPane'
@@ -25,7 +19,7 @@ import { InSheet } from '../../../platform/ui/phone'
 import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
 import { useActions } from '../../../shell/actions'
 import { useTimeZone } from '../../../shell/auth'
-import { DayMenu, type DayAndTime } from '../../../shell/dates'
+import { DayMenu } from '../../../shell/dates'
 import { LinkedChips } from '../../../shell/links'
 import { ProjectSquare } from '../../../shell/projects'
 import { ReminderChip, useRemind } from '../../../shell/reminders'
@@ -34,7 +28,7 @@ import { Timeline } from '../../../shell/timeline'
 import { patchTask, WRITE_AWAITS } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { openHref } from '../logic/crumb'
-import { instantPhrase, lateNote } from '../logic/dueDates'
+import { dueFrom, dueParts, instantPhrase, lateNote } from '../logic/dueDates'
 import { isFinished } from '../logic/status'
 import { moveOf, remindOf, statusToDo } from '../logic/toDo'
 import { treeDue } from '../logic/tree/treeDue'
@@ -93,19 +87,6 @@ export function TaskPanel({
     mutationFn: () => patchTask(task.id, { repeat: null }),
     meta: { changes: ['task'], awaits: WRITE_AWAITS },
   })
-
-  /** The deadline as set in the menu, on the account's clock: with no time, the end of its day. */
-  const setDue = (next: DayAndTime | null) =>
-    actions.patch(task.id, {
-      dueAt: !next
-        ? null
-        : next.time
-          ? fromDayTimeInput(`${next.day}T${next.time}`, timeZone)
-          : dayEndIso(next.day, timeZone),
-    })
-  const [dueDay, dueTime] = task.dueAt
-    ? (toDayTimeInput(task.dueAt, timeZone).split('T') as [string, string])
-    : [null, null]
 
   // A deadline whose day has gone says how late, in the row's words; a finished task is never
   // late, as on its row. Within the week, or missed, it wears the row's chip.
@@ -190,21 +171,21 @@ export function TaskPanel({
           }
           onClose={onClose}
         />
-        <h2 className="mt-1.5 flex items-start gap-2 text-subject text-ink">
-          {/* The status is said in its field below; here it is the row's mark, for the eye. */}
-          <span aria-hidden="true" className="mt-[0.2em] flex shrink-0">
-            {counts ? (
-              <ProgressSquare status={task.status} children={counts} size={20} />
-            ) : (
-              <StatusMark status={task.status} />
-            )}
-          </span>
-          <TaskTitle
-            task={task}
-            settled={isFinished(task.status)}
-            onRename={(title) => actions.patch(task.id, { title })}
-          />
-        </h2>
+        <TaskTitle
+          mark={
+            // The status is said in its field below; here it is the row's mark, for the eye.
+            <span aria-hidden="true" className="mt-[0.2em] flex shrink-0">
+              {counts ? (
+                <ProgressSquare status={task.status} children={counts} size={20} />
+              ) : (
+                <StatusMark status={task.status} />
+              )}
+            </span>
+          }
+          task={task}
+          settled={isFinished(task.status)}
+          onRename={(title) => actions.rename(task.id, title)}
+        />
         <ReminderChip thing={{ type: 'task', id: task.id, title: task.title }} className="mt-2" />
       </div>
 
@@ -239,10 +220,9 @@ export function TaskPanel({
         <Field icon={<FlagIcon size={16} aria-hidden="true" />} name="Due">
           <DayMenu
             name="Due"
-            value={dueDay}
-            time={dueTime === '23:59' ? null : dueTime}
+            {...dueParts(task.dueAt, timeZone)}
             today={today}
-            onChange={setDue}
+            onChange={(next) => actions.patch(task.id, { dueAt: dueFrom(next, timeZone) })}
           >
             {dueReading ? (
               <span

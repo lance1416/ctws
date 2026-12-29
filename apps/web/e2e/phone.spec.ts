@@ -59,9 +59,8 @@ test('the capture sheet: a link turns it to Reading, Add keeps it open and empty
     'aria-checked',
     'true',
   )
-  // Event is a placeholder: pressed, it only says so.
-  await sheet.getByRole('radio', { name: 'Event' }).click()
-  await expect(sheet.getByRole('status').filter({ hasText: 'Coming later' })).toBeVisible()
+  // Nothing is offered that does nothing.
+  await expect(sheet.getByRole('radio')).toHaveCount(2)
 
   await box.fill('Call the letting agent')
   await expect(sheet.getByRole('radio', { name: 'Task' })).toHaveAttribute('aria-checked', 'true')
@@ -93,7 +92,7 @@ test('Lands in is Move to…, Inbox first, and a project’s parents a step in',
   await sheet.getByRole('button', { name: 'Planned', exact: true }).click()
   const day = page.getByRole('dialog', { name: 'Planned' })
   const today = dayInZone(await accountZone(page))
-  await day.getByRole('button', { name: today, exact: true }).click()
+  await day.locator(`[data-cell="${today}"]`).click()
   await expect(sheet.getByRole('button', { name: /^Planned ./ })).toBeVisible()
 
   await sheet.getByRole('button', { name: 'Add', exact: true }).click()
@@ -160,7 +159,7 @@ test('Today on a phone: sections, the circle finishes, the swipes move and finis
   const sheet = page.getByRole('dialog', { name: 'Move to' })
   await expect(sheet).toContainText('Pack the books')
   await sheet.getByRole('button', { name: 'Next month' }).click()
-  await sheet.getByRole('button', { name: /-15$/ }).first().click()
+  await sheet.locator('[data-cell$="-15"]').first().click()
   await expect(planned.getByText('Pack the books')).toHaveCount(0)
 
   // Swiped right: done.
@@ -233,8 +232,10 @@ test('the phone calendar: lunar names, a dot a kind, the chosen day listed', asy
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^October/)
   await expect(page.locator('[data-day="2026-10-18"]')).toContainText('重阳')
-  await expect(page.locator('[data-day="2026-10-22"] .bg-meeting')).toHaveCount(1)
-  await expect(page.locator('[data-day="2026-10-22"] .bg-warn')).toHaveCount(1)
+  await expect(page.locator('[data-day="2026-10-22"] svg')).toHaveCount(2)
+  await expect(page.getByRole('gridcell', { name: /October 22/ })).toHaveAccessibleName(
+    /, 1 meeting, 1 deadline$/,
+  )
 
   await page.locator('[data-day="2026-10-22"]').click()
   const day = page.getByRole('region', { name: 'Thursday, October 22' })
@@ -248,11 +249,10 @@ test('the phone calendar: lunar names, a dot a kind, the chosen day listed', asy
   await page.getByRole('main').getByRole('link', { name: 'Meetings', exact: true }).click()
   await expect(page).toHaveURL(/\/meetings$/)
 
-  // New event is a placeholder: it says so and opens nothing.
+  // Nothing is offered that does nothing.
   await page.goto('/calendar')
-  await page.getByRole('button', { name: 'New event' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Coming later' })).toBeVisible()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Next month' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New event' })).toHaveCount(0)
 })
 
 test.describe('with your clock in London', () => {

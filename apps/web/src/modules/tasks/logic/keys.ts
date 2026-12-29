@@ -40,6 +40,7 @@ export type TreeAction =
   | 'moveDown'
   | 'outdent'
   | 'indent'
+  | 'select'
   | 'moveTo'
 
 /** Alt, with or without any other modifier: the tree's Alt presses answer to them all. */
@@ -69,7 +70,7 @@ export const TREE_KEYS: KeyTable<TreeAction> = {
     },
     {
       keys: 'Shift+Enter',
-      does: 'Add a sibling',
+      does: 'Add a task below',
       presses: pressesWith('Enter', 'addSibling', { held: ['Shift'], either: ['Ctrl', 'Meta'] }),
     },
     {
@@ -94,6 +95,7 @@ export const TREE_KEYS: KeyTable<TreeAction> = {
       },
     },
     ...STATUS_ROWS,
+    { keys: 'V', does: 'Select or deselect the row', presses: { v: 'select' } },
     // The inbox's rows only: the picker its rows' Move to… opens.
     { keys: 'M', does: 'Move to a project, in the inbox', presses: { m: 'moveTo' } },
     // Answered from anywhere on the page: SELECTION_KEYS.

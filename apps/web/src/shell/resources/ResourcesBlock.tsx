@@ -273,6 +273,8 @@ export function ResourcesBlock({
                     resource={r}
                     hit={hit?.id === r.id}
                     lifted={dragged === r.id}
+                    first={i === 0}
+                    last={i === rows.length - 1}
                     pins={pins}
                     pinFull={full}
                     onFollow={() => away(r)}

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { registerFreshUser, sidewaysScroll } from './helpers'
-import { PHONE, undersized } from './targets'
+import { apiPost, makeProject, makeTask, registerFreshUser, sidewaysScroll, WEB } from './helpers'
+import { covered, PHONE, undersized } from './targets'
 
 /**
  * Every target on a phone is at least 44: the migration report, which no account the sweep makes
@@ -53,4 +53,96 @@ test('a menu’s rows are 44 on a phone', async ({ page }) => {
   const row = page.getByRole('menuitemradio').first()
   await expect(row).toBeVisible()
   expect(await row.evaluate((el) => (el as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44)
+})
+
+test('a timeline’s rows, and the names in them, are 44 on a phone', async ({ page }) => {
+  await registerFreshUser(page)
+  const stripe = await apiPost(page, '/organisations', { name: 'Stripe' })
+  const mira = await apiPost(page, '/people', {
+    givenName: 'Mira',
+    familyName: 'Chen',
+  })
+  const roles = await page.request.put(`/api/v1/people/${mira.id}/roles`, {
+    headers: WEB,
+    data: { roles: [{ organisationId: stripe.id, title: 'Recruiter' }] },
+  })
+  expect(roles.ok(), await roles.text()).toBe(true)
+  await apiPost(page, '/notes', {
+    title: 'Ideas',
+    body: `Ask [@Mira Chen](ctws://person/${mira.id}) first`,
+  })
+  await apiPost(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Dates',
+    parties: [
+      { type: 'person', id: mira.id, role: 'to' },
+      { type: 'organisation', id: stripe.id, role: 'cc' },
+    ],
+    occurredAt: '2026-10-20T09:00:00Z',
+  })
+  for (const to of [`/people/${mira.id}`, `/organisations/${stripe.id}`]) {
+    await page.goto(to)
+    const timeline = page.getByRole('region', { name: 'Timeline' })
+    await expect(timeline.locator('[data-timeline-entry="message"]')).toBeVisible()
+    if (to.startsWith('/people'))
+      await expect(timeline.locator('[data-timeline-entry="mention"]')).toBeVisible()
+    expect(await undersized(page), to).toEqual([])
+    expect(await covered(page), to).toEqual([])
+  }
+})
+
+test('a press on a chip is never taken by the chip on the line under it', async ({ page }) => {
+  await registerFreshUser(page)
+  const org = await apiPost(page, '/organisations', {
+    name: 'Wise',
+    type: 'Publishing house',
+    city: 'Newcastle upon Tyne',
+  })
+  const set = await page.request.put(`/api/v1/reminders/organisation/${org.id}`, {
+    headers: WEB,
+    data: { onDay: '2030-01-10', why: null },
+  })
+  expect(set.ok(), await set.text()).toBe(true)
+  await page.goto(`/organisations/${org.id}`)
+  const reminder = page.getByRole('button', { name: /^Reminder on/ })
+  await expect(reminder).toBeVisible()
+  const city = (await page
+    .getByRole('main')
+    .locator('span:has(> [title="Newcastle upon Tyne"])')
+    .boundingBox())!
+  const under = (await reminder.boundingBox())!
+  // The reminder is on the line under it, near enough for its area to reach it.
+  expect(under.y).toBeGreaterThan(city.y + city.height)
+  expect(under.y - (city.y + city.height)).toBeLessThan(11)
+  await page.mouse.click(city.x + city.width / 2, city.y + city.height - 2)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  // Between the two it is still the reminder's: the area is there, only under what shows.
+  await page.mouse.click(under.x + under.width / 2, under.y - 2)
+  await expect(page.getByRole('menu')).toBeVisible()
+})
+
+test('what a task waits on, and what waits for it, are 44 to press on a phone', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Job hunt')
+  const id = await makeTask(page, pid, 'Write the letter')
+  const after = await makeTask(page, pid, 'Send the application')
+  const before = await makeTask(page, pid, 'Read the advert')
+  for (const [waits, on] of [
+    [after, id],
+    [id, before],
+  ]) {
+    const put = await page.request.put(`/api/v1/tasks/${waits}/dependencies/${on}`, {
+      headers: WEB,
+    })
+    expect(put.ok(), await put.text()).toBe(true)
+  }
+  await page.goto(`/projects/${pid}?inspect=task:${id}`)
+  await expect(
+    page.getByRole('button', { name: 'Remove dependency “Read the advert”' }),
+  ).toBeVisible()
+  expect(await undersized(page)).toEqual([])
+  expect(await covered(page)).toEqual([])
 })

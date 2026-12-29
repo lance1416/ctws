@@ -81,6 +81,7 @@ export const communicationModule: WorkspaceModule = {
   today: [
     {
       id: 'follow-up',
+      title: 'Follow up',
       order: 10,
       Block: FollowUpsToday,
       Phone: FollowUpsPhone,

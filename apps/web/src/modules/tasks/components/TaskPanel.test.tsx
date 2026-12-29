@@ -16,10 +16,10 @@ import { RemindProvider } from '../../../shell/reminders'
 import { archivedProjectsQuery, projectsQuery } from '../../../shell/projects'
 import { TaskPanel } from './TaskPanel'
 
-// Drawn here as a string, which a store being watched cannot be; how the notes are written is not
-// what these tests are of.
+// Drawn here as a string, which a store being watched cannot be; how the title and the notes are
+// written is not what these tests are of.
 vi.mock('./TaskNotes', () => ({ TaskNotes: () => null }))
-vi.mock('./useTaskTitle', () => ({ useTaskTitle: () => ({ held: null, hold: () => {} }) }))
+vi.mock('./TaskTitle', () => ({ TaskTitle: () => null }))
 
 const project = (id: string, name: string, archivedAt: string | null): ProjectResponse => ({
   id: idFrom(projectId, id),
@@ -34,6 +34,8 @@ const project = (id: string, name: string, archivedAt: string | null): ProjectRe
   columns: {},
   stages: [],
   latestLine: null,
+  purpose: null,
+  endDate: null,
 })
 
 const task: TaskResponse = {

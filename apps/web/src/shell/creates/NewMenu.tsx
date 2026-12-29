@@ -24,7 +24,7 @@ export type NewHow = { opens: boolean; day?: string; about?: Subject; name?: str
  * stays on the page it was made from, unless `opens`: its module's own sidebar or page.
  */
 export const NewContext = createContext<(creator: Creator, how?: NewHow) => void>(() => {})
-const useOpenNew = () => useContext(NewContext)
+export const useOpenNew = () => useContext(NewContext)
 
 /**
  * On a project's page, the kinds that can belong to it; the few used lately shown, the rest found

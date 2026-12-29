@@ -3,6 +3,7 @@ import { isUnread } from '../../../../platform/http/gone'
 import { Block, BlockFailed } from '../../../../platform/ui/Block'
 import { KIND_ICON } from '../../../../platform/ui/icons'
 import { ProjectSquare, useProjects } from '../../../../shell/projects'
+import { useSaysEmpty } from '../../../../shell/rows'
 import { movementQuery } from '../../api'
 import { hasMovement, isQuiet } from '../../logic/movement'
 
@@ -16,26 +17,26 @@ export function WeekBlock({ today }: { today: string }) {
   const projects = useProjects()
   const badge = { icon: KIND_ICON.project, tint: 'bg-project-bg text-project' }
   const failed = [movement, projects].filter(isUnread)
+  const lines = (movement.data ?? []).flatMap((m) => {
+    const project = projects.data?.find((p) => p.id === m.projectId)
+    // A project with nothing open and nothing closed has nothing to say this week.
+    return project && !project.isInbox && hasMovement(m) ? [{ m, project }] : []
+  })
+  const none = failed.length === 0 && movement.isSuccess && projects.isSuccess && lines.length === 0
+  useSaysEmpty(none)
   if (failed.length > 0)
     return (
       <Block badge={badge} title="This week">
         <BlockFailed phrase="this week" onRetry={() => failed.forEach((r) => void r.refetch())} />
       </Block>
     )
-  const lines = (movement.data ?? []).flatMap((m) => {
-    const project = projects.data?.find((p) => p.id === m.projectId)
-    // A project with nothing open and nothing closed has nothing to say this week.
-    return project && !project.isInbox && hasMovement(m) ? [{ m, project }] : []
-  })
+  if (none) return null
   const most = Math.max(1, ...lines.map((l) => l.m.doneThisWeek))
   return (
     <Block
       badge={badge}
       title="This week"
       count={<span className="font-normal">Closed per project</span>}
-      empty={
-        movement.isSuccess && projects.isSuccess && lines.length === 0 ? 'No projects yet' : null
-      }
     >
       {/* The square in a cell as wide as the block's badge, under it; the name under the block's. */}
       <ul className="grid grid-cols-[24px_96px_minmax(0,1fr)_28px] items-center gap-x-2 gap-y-2.5 px-3 py-2.5">

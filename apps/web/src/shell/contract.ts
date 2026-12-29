@@ -51,6 +51,8 @@ export type WorkspaceModule = {
   calendar?: CalendarContribution
   /** What it shows on the workbench, each in its place there. */
   widgets?: readonly Widget[]
+  /** Its row in a new account's "Start here", until one of its things is made. */
+  firstStep?: FirstStep
   /**
    * Blocks in Today's right column: what to answer, start or remember today. Ordered
    * across modules by `order`: Follow up, Ready to start, This week, Birthdays.
@@ -154,8 +156,17 @@ export type ProjectContribution = {
   }
 }
 
-/** Something that comes round again in a project, and how often in words ("every 2 weeks"). */
-export type Repeating = { id: string; title: string; every: string | null }
+/**
+ * Something that comes round again in a project: how often in words ("every 2 weeks"), the day of
+ * the next one, and how many came before it.
+ */
+export type Repeating = {
+  id: string
+  title: string
+  every: string | null
+  next: string
+  earlier: number
+}
 
 /** What Move to…'s second step is given, and answers with. */
 type ParentStepProps = {
@@ -345,7 +356,10 @@ export type ShownEntry = SaidEntry & {
 /** One block in Today's right column, given the account's today. */
 export type TodayBlock = {
   id: string
+  /** Its name, for the line that says which have nothing. */
+  title: string
   order: number
+  /** Draws nothing when it has nothing, and says so with `useSaysEmpty`. */
   Block: ComponentType<{ today: string }>
   /** What it is on a phone's Today, after Overdue; without one it is not on a phone. */
   Phone?: ComponentType<{ today: string }>
@@ -363,6 +377,8 @@ export type CalendarContribution = {
   useEntries: (range: { from: string; to: string }) => {
     entries: DatedEntry[]
     isError: boolean
+    /** Nothing read yet: empty is not the answer. Said by a source Today's top line reads. */
+    isPending?: boolean
     /** Reads them again, after a failure. */
     retry: () => void
   }
@@ -388,6 +404,16 @@ export type CalendarContribution = {
  * the launcher, the next seven days and the widgets not built yet.
  */
 export type WorkbenchPlace = 'now' | 'meetings' | 'awaiting' | 'birthdays' | 'reading'
+
+export type FirstStep = {
+  /** The kind its creator makes, and the badge of the row. */
+  kind: 'task' | 'person'
+  title: string
+  words: string
+  order: number
+  /** Whether the account has one; undefined while that is not known. */
+  useAny: () => boolean | undefined
+}
 
 export type Widget = {
   /** At most one module fills each place. */

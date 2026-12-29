@@ -1,4 +1,6 @@
 import { avatarInitials, workplaceOf } from '@ctws/core'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { calledBy } from '../logic/calledBy'
 import { useNow } from '../../../platform/time/useNow'
@@ -59,7 +61,10 @@ export function PersonNarrow({ id }: { id: string }) {
   const act = useListAct()
   if (people.isSuccess && !person)
     return <p className="p-4 text-ui text-muted">This person is not here any more.</p>
-  if (!person) return null
+  if (!person)
+    return isUnread(people) ? (
+      <BlockFailed what="person" onRetry={() => void people.refetch()} />
+    ) : null
   const work = person.roles.filter((r) => r.to === null)
   // Written on them before there were roles: a name, with no page of its own.
   const typed = person.roles.length === 0 ? workplaceOf(person) : null

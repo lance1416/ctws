@@ -67,11 +67,13 @@ test('Today: while one side block is still read, the side is one bar, no block s
   await page.goto('/today')
   const waiting = page.locator('[data-today-side-waiting]')
   await expect(waiting.locator('[aria-busy="true"]')).toHaveCount(1)
+  // Neither a block nor the line of those with nothing, till all is read.
+  const nothing = page.locator('[data-nothing-today]')
   for (const name of ['Follow up', 'Ready to start', 'Birthdays'])
     await expect(page.getByRole('region', { name, exact: true })).toBeHidden()
+  await expect(nothing).toBeHidden()
   release()
-  for (const name of ['Follow up', 'Ready to start', 'Birthdays'])
-    await expect(page.getByRole('region', { name, exact: true })).toBeVisible()
+  await expect(nothing).toContainText('Follow up')
   await expect(waiting).toHaveCount(0)
 })
 
