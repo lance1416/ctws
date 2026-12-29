@@ -17,7 +17,7 @@ const endpoint = z.object({ type: objectType, id: objectId }).strict()
 
 /** The one line of why, when there is one. */
 // Room for the lines that a merge joins, so that they can be edited and put back.
-const relationNote = z.string().trim().min(1).max(1000)
+export const relationNote = z.string().trim().min(1).max(1000)
 
 export const createRelationBody = z
   .object({ from: endpoint, to: endpoint, note: relationNote.nullish() })
