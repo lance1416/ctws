@@ -273,12 +273,33 @@ export class CodeHeadWidget extends WidgetType {
   }
 }
 
-/** A cell's words as they read: the marks around them gone, a mention its words. */
-const cellWords = (source: string) =>
-  source
-    .replace(/\[(@?[^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
-    .replace(/(\*\*|__|\*|_|~~|`)/g, '')
-    .replace(/\s*<br\s*\/?>\s*/gi, '\n')
+/** Marks that are not words: bold's, italic's, code's, struck out's. */
+const MARK = /^(?:EmphasisMark|CodeMark|StrikethroughMark)$/
+
+/** A cell's words from `from` to `to` as they read: the marks around them gone, `<br>` a line. */
+function cellWords(state: EditorState, cell: SyntaxNode, from: number, to: number): string {
+  let words = ''
+  let done = from
+  const take = (at: { from: number; to: number }, instead: string) => {
+    words += state.sliceDoc(done, at.from).replace(/\\\|/g, '|') + instead
+    done = at.to
+  }
+  cell.cursor().iterate((n) => {
+    if (n.from < done || n.to > to) return
+    if (MARK.test(n.name)) take(n, '')
+    // The character a `\` keeps from being a mark.
+    else if (n.name === 'Escape') take(n, state.sliceDoc(n.from + 1, n.to))
+    else if (n.name === 'HTMLTag' && /^<br\s*\/?>$/i.test(state.sliceDoc(n.from, n.to)))
+      take(n, '\n')
+    else if (n.name === 'Image' || n.name === 'Link') {
+      // Its words, with or without an address; words in brackets and no more are left as they are.
+      const [open, close, round] = n.node.getChildren('LinkMark')
+      if (open && close && round) take(n, cellWords(state, n.node, open.to, close.from))
+    }
+  })
+  take({ from: to, to }, '')
+  return words.replace(/[ \t]*\n[ \t]*/g, '\n')
+}
 
 /** Part of a cell's words: plain, or a link's with the address it opens. */
 type CellPart = { words: string; address?: string }
@@ -286,23 +307,11 @@ type CellPart = { words: string; address?: string }
 /** A cell: its words as they read, and where its text starts, counted from the table's start. */
 type Cell = { parts: readonly CellPart[]; at: number }
 
-/** A link's words as they read, an address in them letter for letter. */
-function linkWords(state: EditorState, node: SyntaxNode, from: number, to: number): string {
-  let words = ''
-  let done = from
-  node.cursor().iterate((n) => {
-    if (n.name !== 'URL' || n.from < done || n.to > to) return
-    words += cellWords(state.sliceDoc(done, n.from)) + state.sliceDoc(n.from, n.to)
-    done = n.to
-  })
-  return words + cellWords(state.sliceDoc(done, to))
-}
-
 function cellParts(state: EditorState, cell: SyntaxNode): CellPart[] {
   const parts: CellPart[] = []
   let done = cell.from
   const plain = (to: number) => {
-    const words = cellWords(state.sliceDoc(done, to))
+    const words = cellWords(state, cell, done, to)
     if (words) parts.push({ words })
   }
   cell.cursor().iterate((n) => {
@@ -313,7 +322,7 @@ function cellParts(state: EditorState, cell: SyntaxNode): CellPart[] {
     if (own?.url) {
       // Its words, whether or not its address opens anything.
       plain(n.from)
-      const words = linkWords(state, n.node, own.open.to, own.close.from)
+      const words = cellWords(state, n.node, own.open.to, own.close.from)
       parts.push(link ? { words, address: link.address } : { words })
       done = n.to
     } else if (link) {

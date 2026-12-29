@@ -5,7 +5,7 @@ import { EditorSelection, EditorState, type Transaction } from '@codemirror/stat
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import NoteMarkdown from '../notes/NoteMarkdown'
-import { leaveList, toggleLineMark } from './commands'
+import { leaveList, nextCell, toggleBold, toggleItalic, toggleLineMark } from './commands'
 
 /** The text after a command, the cursor at `‸`. */
 function run(text: string, mark: string): string {
@@ -15,20 +15,46 @@ function run(text: string, mark: string): string {
     selection: EditorSelection.cursor(at),
   })
   toggleLineMark(mark)({ state, dispatch: (tr: Transaction) => (state = tr.state) })
-  return state.doc.toString()
+  const { head } = state.selection.main
+  return `${state.sliceDoc(0, head)}‸${state.sliceDoc(head)}`
 }
 
 describe('the phone’s line buttons', () => {
   it('make the line a heading, a list item or a task, and take the mark off again', () => {
-    expect(run('Plan‸', '## ')).toBe('## Plan')
-    expect(run('## Pl‸an', '## ')).toBe('Plan')
-    expect(run('Call‸', '- [ ] ')).toBe('- [ ] Call')
+    expect(run('Plan‸', '## ')).toBe('## Plan‸')
+    expect(run('## Pl‸an', '## ')).toBe('Pl‸an')
+    expect(run('Call‸', '- [ ] ')).toBe('- [ ] Call‸')
+    expect(run('- [x] Call‸', '- [ ] ')).toBe('Call‸')
+  })
+
+  it('leave the cursor after the mark on an empty line, and before the words', () => {
+    expect(run('Shopping\n‸', '- ')).toBe('Shopping\n- ‸')
+    expect(run('‸', '- [ ] ')).toBe('- [ ] ‸')
+    expect(run('‸Plan', '## ')).toBe('## ‸Plan')
   })
 
   it('replace the mark a line had', () => {
-    expect(run('- Ca‸ll', '- [ ] ')).toBe('- [ ] Call')
-    expect(run('- [x] Ca‸ll', '- ')).toBe('- Call')
-    expect(run('### Ca‸ll', '- ')).toBe('- Call')
+    expect(run('- Ca‸ll', '- [ ] ')).toBe('- [ ] Ca‸ll')
+    expect(run('- [x] Ca‸ll', '- ')).toBe('- Ca‸ll')
+    expect(run('### Ca‸ll', '- ')).toBe('- Ca‸ll')
+    expect(run('1. Ca‸ll', '- ')).toBe('- Ca‸ll')
+    expect(run('2) [ ] Ca‸ll', '- ')).toBe('- Ca‸ll')
+  })
+
+  it('keep an indented item in its list; a heading has no indent', () => {
+    expect(run('- a\n  - Ca‸ll', '- ')).toBe('- a\n  Ca‸ll')
+    expect(run('- a\n  - Ca‸ll', '- [ ] ')).toBe('- a\n  - [ ] Ca‸ll')
+    expect(run('- a\n  - Ca‸ll', '## ')).toBe('- a\n## Ca‸ll')
+  })
+
+  it('mark every line picked alike, and leave the empty ones between them', () => {
+    const marked = (doc: string, mark: string) => {
+      let state = EditorState.create({ doc, selection: { anchor: 0, head: doc.length } })
+      toggleLineMark(mark)({ state, dispatch: (tr: Transaction) => (state = tr.state) })
+      return state.doc.toString()
+    }
+    expect(marked('a\n\n- b', '- ')).toBe('- a\n\n- b')
+    expect(marked('- a\n\n- b', '- ')).toBe('a\n\nb')
   })
 })
 
@@ -108,5 +134,57 @@ describe('Enter on an empty item', () => {
       )
       expect(html.replace(/<([uo])l[^]*?<\/\1l>/g, ''), text).toContain('A sentence')
     }
+  })
+})
+
+/** The text after a command, what is selected between `‹` and `›`. */
+function press(command: typeof toggleBold, text: string): string {
+  const [from, to] = [text.indexOf('‹'), text.indexOf('›') - 1]
+  let state = EditorState.create({
+    doc: text.replace(/[‹›]/g, ''),
+    selection: EditorSelection.range(from, to),
+    extensions: [markdown({ base: markdownLanguage })],
+  })
+  command({ state, dispatch: (tr: Transaction) => (state = tr.state) })
+  const { main } = state.selection
+  return `${state.sliceDoc(0, main.from)}‹${state.sliceDoc(main.from, main.to)}›${state.sliceDoc(main.to)}`
+}
+
+describe('bold and italic', () => {
+  it.each([
+    ['a ‹word› b', 'a **‹word›** b'],
+    ['a **‹word›** b', 'a ‹word› b'],
+    ['a ‹**word**› b', 'a ‹word› b'],
+    ['a ‹word › b', 'a **‹word›**  b'],
+    ['*‹word›*', '***‹word›***'],
+    ['***‹word›***', '*‹word›*'],
+    ['a‹›b', 'a**‹›**b'],
+    ['**‹›**', '‹›'],
+    ['*‹›*', '***‹›***'],
+    ['**one ‹two› three**', '**one** ‹two› **three**'],
+    ['‹**one** and **two**›', '**‹one and two›**'],
+    ['**one ‹two** three›', '**one ‹two three›**'],
+    ['‹one\n\ntwo›', '**‹one**\n\n**two›**'],
+    ['‹**one**\n\n**two**›', '‹one\n\ntwo›'],
+    ['‹**one\ntwo**›', '‹one\ntwo›'],
+    ['‹- one\n- [ ] two\n# three›', '- **‹one**\n- [ ] **two**\n# **three›**'],
+    ['`a ‹b› c`', '`a ‹b› c`'],
+  ])('bold: %j', (before, after) => expect(press(toggleBold, before)).toBe(after))
+
+  it.each([
+    ['a ‹word› b', 'a *‹word›* b'],
+    ['**‹word›**', '***‹word›***'],
+    ['‹**word**›', '***‹word›***'],
+    ['***‹word›***', '**‹word›**'],
+    ['a _‹word›_ b', 'a ‹word› b'],
+    ['a ‹_word_› b', 'a ‹word› b'],
+    ['**‹›**', '***‹›***'],
+  ])('italic: %j', (before, after) => expect(press(toggleItalic, before)).toBe(after))
+})
+
+describe('Tab in a table', () => {
+  it('goes to the next cell, past a bar in the words', () => {
+    expect(press(nextCell, '| a‹› \\| b | c |')).toBe('| a \\| b | ‹›c |')
+    expect(press(nextCell, '| a‹› | b |')).toBe('| a | ‹›b |')
   })
 })

@@ -7,6 +7,7 @@ import {
   type Party,
   type PartyRole,
   type PersonId,
+  type PersonResponse,
 } from '@ctws/contracts'
 
 /** One the form holds: named for its chip, with where it stood. */
@@ -14,6 +15,9 @@ export type FormParty =
   | { type: 'person'; id: PersonId; name: string; role: PartyRole | null; address: string | null }
   | { type: 'organisation'; id: OrganisationId; name: string; role: PartyRole | null }
   | { type: 'address'; address: string; role: PartyRole | null }
+
+/** A row of the form: a place on an email, or With on anything else. */
+export type PartyRow = PartyRole | 'with'
 
 /** An organisation that came along with a person: no role, a person beside it. */
 export const isRelated = (p: FormParty, all: readonly FormParty[]) =>
@@ -80,6 +84,91 @@ export function relatedOrgs(
         role: null,
       })
   return next
+}
+
+type Known = {
+  people: readonly PersonResponse[]
+  organisations: readonly { id: OrganisationId; name: string }[]
+}
+
+/** One more on the message, once, with where they work now; an email has one From. */
+export function withParty(
+  parties: readonly FormParty[],
+  p: FormParty,
+  people: readonly PersonResponse[],
+): FormParty[] {
+  const kept = parties.filter((o) => !sameParty(o, p) && !(p.role === 'from' && o.role === 'from'))
+  const roles = p.type === 'person' ? people.find((o) => o.id === p.id)?.roles : undefined
+  return relatedOrgs([...kept, p], roles ?? [])
+}
+
+/** Who typed words are, when they leave no doubt: a whole address, or the full name of just one. */
+function partyTyped(
+  words: string,
+  role: PartyRole | null,
+  { people, organisations }: Known,
+): FormParty | null {
+  const said = words.trim().toLowerCase()
+  const emails = (p: PersonResponse) =>
+    p.channels.filter((c) => c.kind === 'email').map((c) => c.value)
+  const person = (p: PersonResponse, address: string | null): FormParty => ({
+    type: 'person',
+    id: p.id,
+    name: p.name,
+    role,
+    address: role ? address : null,
+  })
+  const has = (e: string) => e.toLowerCase() === said
+  const holder = people.find((p) => emails(p).some(has))
+  if (holder) return person(holder, emails(holder).find(has) ?? null)
+  if (role && isFullAddress(words)) return { type: 'address', address: words.trim(), role }
+  const named = [
+    ...people
+      .filter((p) => p.name.toLowerCase() === said)
+      .map((p) => person(p, emails(p)[0] ?? null)),
+    ...organisations
+      .filter((o) => o.name.toLowerCase() === said)
+      .map((o): FormParty => ({ type: 'organisation', id: o.id, name: o.name, role })),
+  ]
+  return named.length === 1 ? named[0]! : null
+}
+
+/** The rows a message of this direction and channel has. */
+const partyRows = (direction: Direction, channel: Channel): readonly PartyRow[] =>
+  channel !== 'email' ? ['with'] : direction === 'sent' ? ['to', 'cc', 'bcc'] : ['from', 'to', 'cc']
+
+/** The words typed in rows a new direction or channel does not have go to its first row. */
+export function reRow(
+  typed: Partial<Record<PartyRow, string>>,
+  direction: Direction,
+  channel: Channel,
+): Partial<Record<PartyRow, string>> {
+  const rows = partyRows(direction, channel)
+  const said = (at: readonly string[]) => at.filter((w) => w.trim() !== '')
+  const homeless = Object.entries(typed)
+    .filter(([row]) => !rows.includes(row as PartyRow))
+    .map(([, words]) => words)
+  if (homeless.length === 0) return typed
+  const first = said([typed[rows[0]!] ?? '', ...homeless]).join(', ')
+  return Object.fromEntries(
+    rows.map((row, i) => [row, i === 0 ? first : (typed[row] ?? '')]).filter(([, w]) => w !== ''),
+  )
+}
+
+/** Every row's typed words taken as who they are, or the first row whose words are no one's. */
+export function settleTyped(
+  typed: Partial<Record<PartyRow, string>>,
+  parties: readonly FormParty[],
+  known: Known,
+): { parties: FormParty[]; unknown: { row: PartyRow; words: string } | null } {
+  let next = [...parties]
+  for (const [row, words] of Object.entries(typed) as [PartyRow, string][]) {
+    if (words.trim() === '') continue
+    const p = partyTyped(words, row === 'with' ? null : row, known)
+    if (!p) return { parties: [...parties], unknown: { row, words: words.trim() } }
+    next = withParty(next, p, known.people)
+  }
+  return { parties: next, unknown: null }
 }
 
 /** A whole address, as the box offers "Use as an address" for. */

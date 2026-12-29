@@ -418,6 +418,36 @@ test('a long note folds to its first screen, and Read all unfolds it', async ({ 
   expect((await body.boundingBox())!.height).toBeGreaterThan(301)
 })
 
+test('each heading over the notes goes to its own, whatever is written in it', async ({ page }) => {
+  await registerFreshUser(page)
+  const m = await meet(page, { title: 'Sync', startsLocal: '2026-10-20T10:00' })
+  const heads = [
+    '# Math $a_1$',
+    '## Footnote[^1]',
+    '## A &amp; B',
+    '# ![pic](x.png) after',
+    '# Twice',
+    '# Twice',
+  ]
+  await note(
+    page,
+    m.meetingId,
+    '2026-10-20T10:00',
+    `${heads.map((h) => `${h}\n\n${'Words.\n\n'.repeat(12)}`).join('')}[^1]: Said there.`,
+  )
+  await page.setViewportSize({ width: 1440, height: 500 })
+  await page.goto(`/meetings/${m.meetingId}?at=2026-10-20T10:00`)
+  const notes = page.getByRole('region', { name: 'Notes', exact: true })
+  await notes.getByRole('button', { name: 'Read all' }).click()
+  const chips = ['Math a_1', 'Footnote', 'A & B', 'pic after', 'Twice', 'Twice']
+  const buttons = notes.getByRole('button', { name: /^(Math|Footnote|A &|pic|Twice)/ })
+  await expect(buttons).toHaveText(chips)
+  for (let i = chips.length - 1; i >= 0; i--) {
+    await buttons.nth(i).click()
+    await expect(notes.locator('h1, h2').nth(i + 1)).toBeInViewport()
+  }
+})
+
 test('a long series shows its three latest, and the rest in the sidebar by month', async ({
   page,
 }) => {

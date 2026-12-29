@@ -10,6 +10,8 @@ import {
   useSearchParams,
 } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { NEW_NOTE } from '../../../platform/notes/noteDrafts'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { DangerAction, DangerZone } from '../../../platform/ui/DangerZone'
@@ -66,6 +68,8 @@ export function Note() {
     if (from?.folderId && !search.get('folder'))
       navigate(`/${NOTES_ID}/new?folder=${from.folderId}`, { replace: true, state: OWN_TURN })
   }, [from, search, navigate])
+  // The name typed for it in search, carried in the history entry.
+  const named = fresh ? (location.state as { name?: unknown } | null)?.name : undefined
   const gone = !fresh && notes.isSuccess && !note
   useForgetWhenGone('note', fresh ? null : id, gone)
   useSubjectOf(note ? { type: 'note', id: note.id, title: titleOf(note) } : null)
@@ -83,7 +87,8 @@ export function Note() {
   // A day's is written where the day is wrapped up.
   if (note?.day && wrapUp) return <Navigate to={wrapUp.to(note.day)} replace />
   if (gone) return <DeletedNotice type="note" id={id} />
-  if (!fresh && !note) return null
+  if (!fresh && !note)
+    return isUnread(notes) ? <BlockFailed what="note" onRetry={() => void notes.refetch()} /> : null
   return (
     // On a phone the note is written on the panel's white (the page under it takes
     // it, `data-paper`), and its foot leaves room for the row over the keyboard, which sits on the
@@ -95,6 +100,7 @@ export function Note() {
         key={note && note.id !== seat.made ? note.id : `new:${seat.n}`}
         note={note ?? null}
         folderId={folderId}
+        name={typeof named === 'string' ? named : null}
         onMade={(made) => {
           // Made after the address went elsewhere, or after another New note: it is not called
           // back.

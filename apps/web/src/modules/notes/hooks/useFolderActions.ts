@@ -1,5 +1,6 @@
 import type { NoteFolderId, NoteFolderResponse, NoteId } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import { createFolder, deleteFolder, foldersQuery, noteKeys, patchFolder, patchNote } from '../api'
 
 /**
@@ -10,24 +11,40 @@ import { createFolder, deleteFolder, foldersQuery, noteKeys, patchFolder, patchN
 export function useFolderActions() {
   const qc = useQueryClient()
   const settle = () => qc.invalidateQueries({ queryKey: noteKeys.all })
+  // Made for a note that did not get into it: asked again, it is this folder, not a second one.
+  const made = useRef<NoteFolderResponse | null>(null)
+  const create = useMutation({
+    mutationFn: async ({
+      name,
+      parentId = null,
+      forNote,
+    }: {
+      name: string
+      parentId?: NoteFolderId | null
+      forNote: NoteId | null
+    }) => {
+      const was = made.current
+      made.current = !was
+        ? await createFolder(name, parentId)
+        : was.name === name
+          ? was
+          : await patchFolder(was.id, { name })
+      if (forNote) await patchNote(forNote, { folderId: made.current.id })
+      return made.current
+    },
+    meta: { changes: ['note'], ownsError: true },
+    onSuccess: () => {
+      made.current = null
+    },
+    onSettled: settle,
+  })
+  // Given up on, the next one is new.
+  const { isIdle } = create
+  useEffect(() => {
+    if (isIdle) made.current = null
+  }, [isIdle])
   return {
-    create: useMutation({
-      mutationFn: async ({
-        name,
-        parentId = null,
-        forNote,
-      }: {
-        name: string
-        parentId?: NoteFolderId | null
-        forNote: NoteId | null
-      }) => {
-        const made = await createFolder(name, parentId)
-        if (forNote) await patchNote(forNote, { folderId: made.id })
-        return made
-      },
-      meta: { changes: ['note'], ownsError: true },
-      onSettled: settle,
-    }),
+    create,
     rename: useMutation({
       mutationFn: ({ id, name }: { id: NoteFolderId; name: string }) => patchFolder(id, { name }),
       meta: { changes: ['note'], ownsError: true },

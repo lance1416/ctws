@@ -427,3 +427,69 @@ test('an address in a link’s words is only words: the link’s own opens, or n
     { press: () => page.keyboard.type('gg2jfhgx'), address: real },
   )
 })
+
+const pasted = (page: Page, text: string) =>
+  note(page).evaluate((el, words) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', words)
+    el.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }),
+    )
+  }, text)
+
+test('an address pasted over words links them; over an address or a link it takes its place', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const over = async (body: string, picked: string, address: string) => {
+    const { id } = await apiPost(page, '/notes', { title: 'T', body })
+    await page.goto(`/notes/${id}`)
+    await expect(note(page).and(page.locator('.cm-content'))).toBeVisible()
+    // Every character of an address is there to be picked.
+    const source = page
+      .getByRole('main')
+      .getByRole('button', { name: /^Source/ })
+      .first()
+    if ((await source.getAttribute('aria-pressed')) !== 'true') await source.click()
+    await note(page).click()
+    await page.keyboard.press('ControlOrMeta+Home')
+    const from = body.indexOf(picked)
+    for (let i = 0; i < from; i++) await page.keyboard.press('ArrowRight')
+    for (let i = 0; i < picked.length; i++) await page.keyboard.press('Shift+ArrowRight')
+    await pasted(page, address)
+    return () => editorText(note(page))
+  }
+  const NEW = 'https://new.com/b'
+  await expect.poll(await over('see plan now', 'plan', NEW)).toBe(`see [plan](${NEW}) now`)
+  await expect
+    .poll(await over('see plan now', 'plan ', `${NEW}_(x`))
+    .toBe(`see [plan](<${NEW}_(x>) now`)
+  await expect
+    .poll(await over('at https://old.com now', 'https://old.com', NEW))
+    .toBe(`at ${NEW} now`)
+  await expect
+    .poll(await over('[x](https://old.com) y', 'https://old.com', NEW))
+    .toBe(`[x](${NEW}) y`)
+  await expect.poll(await over('run `npm i x` now', 'npm', NEW)).toBe(`run \`${NEW} i x\` now`)
+})
+
+test('a thing with brackets in its name is mentioned, and drawn by its name', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id: person } = await apiPost(page, '/people', { name: 'Mira [ext] Chen' })
+  const { id } = await apiPost(page, '/notes', { title: 'T', body: 'x' })
+  await page.goto(`/notes/${id}`)
+  await note(page).click()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.type(' @Mira')
+  await page.getByRole('option', { name: /Mira \[ext\] Chen/ }).click()
+  await page.keyboard.press('Enter')
+  await expect(note(page).locator(`[data-mention="person:${person}"]`)).toHaveText(
+    /Mira \[ext\] Chen/,
+  )
+  await expect
+    .poll(async () => {
+      const res = await page.request.get(`/api/v1/notes/${id}`)
+      return ((await res.json()) as { body: string }).body
+    })
+    .toContain(`[@Mira \\[ext\\] Chen](ctws://person/${person})`)
+})

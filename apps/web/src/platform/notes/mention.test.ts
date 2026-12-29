@@ -4,32 +4,57 @@ import { mentionsAsLinks, mentionsAsWords, storedRange } from './mention'
 const MIRA = 'ctws://person/0199f0d6-0000-7000-8000-000000000001'
 const MIRA_CO = 'ctws://organisation/0199f0d6-0000-7000-8000-000000000002'
 
+const words = (stored: string) => mentionsAsWords(stored).text
+/** What is stored once `stored`, as words, is made into `next` by one change. */
+const typed = (stored: string, next: string, links: Record<string, string> = {}) =>
+  mentionsAsLinks(stored, next, new Map(Object.entries(links)))
+
 describe('mentions while notes are typed', () => {
   it('shows a mention as its words, and gives it back its link when saved', () => {
     const stored = `Ask [@Mira Chen](${MIRA}) which questions came up.`
-    const { text, links } = mentionsAsWords(stored)
-    expect(text).toBe('Ask @Mira Chen which questions came up.')
-    expect(mentionsAsLinks(text, links)).toBe(stored)
+    expect(words(stored)).toBe('Ask @Mira Chen which questions came up.')
+    expect(typed(stored, words(stored))).toBe(stored)
+    expect(typed(stored, `${words(stored)} Then go.`)).toBe(`${stored} Then go.`)
+    expect(typed(stored, `Now ${words(stored)}`)).toBe(`Now ${stored}`)
   })
 
-  it('keeps what was typed around it, and a mention written twice is linked twice', () => {
-    const { text, links } = mentionsAsWords(`[@Mira Chen](${MIRA}) and again`)
-    expect(mentionsAsLinks(`Before. ${text}, @Mira Chen.`, links)).toBe(
-      `Before. [@Mira Chen](${MIRA}) and again, [@Mira Chen](${MIRA}).`,
-    )
+  it('links words chosen from the list, the longer first', () => {
+    const links = { '@Mira': MIRA_CO, '@Mira Chen': MIRA }
+    expect(typed('Ask @mi', 'Ask @Mira Chen ', links)).toBe(`Ask [@Mira Chen](${MIRA}) `)
+    expect(typed('Ask @mi', 'Ask @Mira ', links)).toBe(`Ask [@Mira](${MIRA_CO}) `)
   })
 
-  it('links the longer words first, so a shorter mention inside them is left alone', () => {
-    const { text, links } = mentionsAsWords(`[@Mira](${MIRA_CO}) [@Mira Chen](${MIRA})`)
-    expect(text).toBe('@Mira @Mira Chen')
-    expect(mentionsAsLinks(text, links)).toBe(`[@Mira](${MIRA_CO}) [@Mira Chen](${MIRA})`)
+  it('keeps two things of one name apart', () => {
+    const two = `[@Alex Kim](${MIRA}) and [@Alex Kim](${MIRA_CO})`
+    expect(typed(two, '@Alex Kim and @Alex Kim, both')).toBe(`${two}, both`)
+    expect(typed(two, '@Alex Kim or @Alex Kim')).toBe(two.replace('and', 'or'))
+    expect(typed(two, 'So @Alex Kim and @Alex Kim')).toBe(`So ${two}`)
+    expect(typed(two, ' and @Alex Kim')).toBe(` and [@Alex Kim](${MIRA_CO})`)
+  })
+
+  it('a mention typed into is words, and itself again once they are put back', () => {
+    const two = `[@Alex Kim](${MIRA}) and [@Alex Kim](${MIRA_CO})`
+    const links = new Map([['@Alex Kim', MIRA]])
+    const cut = mentionsAsLinks(two, '@Alex Kim and @Alex Ki', links)
+    expect(cut).toBe(`[@Alex Kim](${MIRA}) and @Alex Ki`)
+    expect(mentionsAsLinks(cut, '@Alex Kim and @Alex Kim', links)).toBe(two)
   })
 
   it('leaves other links and plain text as they are', () => {
     const plain = 'See [the doc](https://example.com) and @nobody.'
-    const { text, links } = mentionsAsWords(plain)
-    expect(text).toBe(plain)
-    expect(mentionsAsLinks(text, links)).toBe(plain)
+    expect(words(plain)).toBe(plain)
+    expect(typed(plain, `${plain} Yes`)).toBe(`${plain} Yes`)
+  })
+
+  it('has the brackets of a name in its words, and stores them so the link holds', () => {
+    const stored = String.raw`Ask [@Mira \[ext\] Chen](${MIRA}) now`
+    expect(words(stored)).toBe('Ask @Mira [ext] Chen now')
+    expect(typed(stored, 'Ask @Mira [ext] Chen now.')).toBe(`${stored}.`)
+    expect(typed('@mi', '@Mira [ext] Chen ', { '@Mira [ext] Chen': MIRA })).toBe(
+      String.raw`[@Mira \[ext\] Chen](${MIRA}) `,
+    )
+    const at = words(stored).indexOf('Chen')
+    expect(stored.slice(...storedRange(stored, at, at + 4))).toBe('Chen')
   })
 })
 

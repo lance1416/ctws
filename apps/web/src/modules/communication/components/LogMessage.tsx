@@ -43,13 +43,23 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DayField, DayPickButton } from '../../../shell/dates'
 import { ProjectPicker } from '../../../shell/projects'
 import { MarkdownField } from '../../../shell/links'
-import { touchKey } from '../../people'
+import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
+import { useOrganisations } from '../../organisations'
+import { touchKey, usePeople } from '../../people'
 import { LAYER } from '../../../platform/ui/layers'
 import { usePhone } from '../../../platform/ui/phone'
 import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery } from '../api'
 import { changedFields, changesRoles, rebase, sentMeAs, toFields, type Draft } from '../logic/draft'
 import { CHANNEL_NAME } from '../logic/filters'
-import { formPartyName, fromNamed, reRole, type FormParty } from '../logic/parties'
+import {
+  formPartyName,
+  fromNamed,
+  reRole,
+  reRow,
+  settleTyped,
+  type FormParty,
+  type PartyRow,
+} from '../logic/parties'
 import { titleOf, untitled } from '../logic/threads'
 import { GROUPED, PartyRows } from './PartyRows'
 
@@ -64,7 +74,7 @@ export const CHANNEL_WORDS: Record<Channel, string> = {
 
 /** What the form writes: a new message, a reply in a thread, or an edit of one. */
 export type LogWhat =
-  | { kind: 'new'; parties: FormParty[]; projectId: ProjectId | null }
+  | { kind: 'new'; parties: FormParty[]; projectId: ProjectId | null; subject: string }
   | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
   | { kind: 'edit'; message: CommunicationResponse }
 
@@ -87,7 +97,9 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
     meAs,
     when: now,
     body: '',
+    typed: {},
     attachments: [],
+    link: null,
     awaiting: false,
     followUpOn: null,
     thread: null,
@@ -100,7 +112,7 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
         direction: 'sent',
         channel: 'email',
         parties: reRole(what.parties, 'sent', 'email'),
-        subject: '',
+        subject: what.subject,
         projectId: what.projectId,
       }
     case 'reply': {
@@ -141,9 +153,6 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
 /** The contract's words for what is wrong with the parties, as a sentence. */
 const sentence = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}.`
 
-/** A link typed without its scheme is read as https, as a browser's address bar does. */
-const asLink = (v: string) => (/^https?:\/\//i.test(v) ? v : `https://${v}`)
-
 /**
  * Log a message, beside the page it is logged from. Ctrl Enter logs it from any field. The same
  * form logs the reply to a waiting one, with whom fixed, and edits one.
@@ -174,8 +183,32 @@ export function LogMessage({
     return what.kind === 'edit' ? rebase(was.draft, was.opened, opened) : was.draft
   })
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
-  const [link, setLink] = useState<string | null>(null)
+  const people = usePeople().data
+  const organisations = useOrganisations().data
+  const known = { people: people ?? [], organisations: organisations ?? [] }
+  const [badLink, setBadLink] = useState(false)
+  // Asked to go as it was: what is wrong with who it was with is said from then on.
   const [nobody, setNobody] = useState(false)
+  /** The draft with the link being typed added to it, or null when it is no address. */
+  const withLink = (d: Draft): Draft | null => {
+    if (!d.link?.trim()) return { ...d, link: null }
+    const url = typedUrl(d.link)
+    if (!url) return null
+    return {
+      ...d,
+      link: null,
+      attachments: d.attachments.includes(url) ? d.attachments : [...d.attachments, url],
+    }
+  }
+  const keepLink = () => {
+    const next = withLink(d)
+    setBadLink(!next)
+    if (next) setDraft(next)
+  }
+  const dropLink = () => {
+    setBadLink(false)
+    set({ link: null })
+  }
   // Offline it can still be written; only its last press is greyed, and says why.
   const gate = useSaveGate()
 
@@ -211,7 +244,8 @@ export function LogMessage({
   })
   const unanswered = maybeLogged || save.isPending || (save.isError && !isRefused(save.error))
 
-  const dirty = JSON.stringify(d) !== JSON.stringify(opened)
+  // A link's box just opened is nothing typed.
+  const dirty = JSON.stringify({ ...d, link: d.link || null }) !== JSON.stringify(opened)
   const guard = useUnsavedGuard(dirty && !save.isPending)
   useEffect(() => {
     if (save.isSuccess) return
@@ -229,7 +263,7 @@ export function LogMessage({
 
   // An edit that leaves who it was with alone is not asked for roles: one recorded before there
   // were any has none.
-  const problem =
+  const problemOf = (d: Draft) =>
     what.kind === 'edit' && !changesRoles(d, opened)
       ? null
       : d.parties.length === 0
@@ -242,13 +276,23 @@ export function LogMessage({
             const p = partyProblem({ ...d, meAs: sentMeAs(d) })
             return p ? sentence(p.message) : null
           })()
+  const { parties: settled, unknown } = settleTyped(d.typed, d.parties, known)
+  const problem = unknown
+    ? `Pick “${unknown.words}” from the list${
+        unknown.row === 'with' ? '' : ', type a whole address'
+      }, or clear it.`
+    : problemOf({ ...d, parties: settled })
+  // Words still in a box when it is sent are read as Enter there would: who and what was meant is
+  // on the message, or the form says which words it could not read and sends nothing.
   const send = () => {
     if (save.isPending || !gate.online) return
-    if (problem) {
-      setNobody(true)
-      return
-    }
-    save.mutate(d)
+    const whole = withLink(d)
+    setBadLink(!whole)
+    setNobody(problem !== null)
+    if (!whole || problem) return
+    const next = { ...whole, parties: settled, typed: {} }
+    setDraft(next)
+    save.mutate(next)
   }
 
   const title = what.kind === 'edit' ? 'Edit message' : 'Log a message'
@@ -261,7 +305,11 @@ export function LogMessage({
   const setWay = (patch: { direction?: Direction; channel?: Channel }) => {
     const direction = patch.direction ?? d.direction
     const channel = patch.channel ?? d.channel
-    set({ ...patch, parties: reRole(d.parties, direction, channel) })
+    set({
+      ...patch,
+      parties: reRole(d.parties, direction, channel),
+      typed: reRow(d.typed, direction, channel),
+    })
   }
   const waits = d.direction === 'sent' && d.awaiting
 
@@ -366,8 +414,8 @@ export function LogMessage({
           </button>
         </span>
       ))}
-      {link === null ? (
-        <button type="button" onClick={() => setLink('')} className={BUTTON.inline}>
+      {d.link === null ? (
+        <button type="button" onClick={() => set({ link: '' })} className={BUTTON.inline}>
           <span className="inline-flex items-center gap-1.5">
             <NewIcon size={14} aria-hidden="true" />
             Add a link
@@ -376,27 +424,34 @@ export function LogMessage({
       ) : (
         <input
           aria-label="Link"
-          autoFocus
-          value={link}
+          autoFocus={d.link === ''}
+          value={d.link}
           inputMode="url"
+          aria-invalid={badLink || undefined}
+          aria-describedby={badLink ? `${ids}-link-why` : undefined}
           placeholder="Paste a link, then Enter"
-          onChange={(e) => setLink(e.target.value)}
+          onChange={(e) => {
+            setBadLink(false)
+            set({ link: e.target.value })
+          }}
           onKeyDown={(e) => {
             if (composing.composingNow(e)) return
             if (e.key === 'Enter' && !(e.ctrlKey || e.metaKey)) {
               e.preventDefault()
-              const v = link.trim()
-              if (v && !d.attachments.includes(asLink(v)))
-                set({ attachments: [...d.attachments, asLink(v)] })
-              setLink(null)
+              keepLink()
             } else if (e.key === 'Escape') {
               e.preventDefault()
-              setLink(null)
+              dropLink()
             }
           }}
-          onBlur={() => setLink(null)}
+          onBlur={keepLink}
           className={`${boxed} min-w-48 flex-1`}
         />
+      )}
+      {badLink && (
+        <p id={`${ids}-link-why`} role="alert" className="basis-full text-meta text-stop-t">
+          {NOT_AN_ADDRESS}
+        </p>
       )}
     </div>
   )
@@ -515,9 +570,15 @@ export function LogMessage({
             setNobody(false)
             set({ parties })
           }}
+          typed={d.typed}
+          onType={(row: PartyRow, words) => {
+            setNobody(false)
+            setDraft((was) => ({ ...was, typed: retyped(was.typed, row, words) }))
+          }}
           meAs={d.meAs}
           onMeAs={(meAs) => set({ meAs })}
           problem={nobody ? problem : null}
+          problemAt={unknown?.row ?? null}
           grouped={phone}
         />
 
@@ -613,7 +674,8 @@ export function LogMessage({
           </>
         )}
 
-        {maybeLogged && !save.isError && (
+        {/* Not answered, a new message may be there; an edit is saved again as it is. */}
+        {what.kind !== 'edit' && unanswered && !save.isPending && (
           <p role="status" className="text-ui text-ink">
             This may be logged already. Check the threads before you log it again.
           </p>
@@ -647,6 +709,12 @@ export function LogMessage({
       </form>
     </Frame>
   )
+}
+
+/** A row's words, and no row at all once they are gone, so an emptied box is nothing typed. */
+const retyped = (typed: Draft['typed'], row: PartyRow, words: string): Draft['typed'] => {
+  const { [row]: _, ...rest } = typed
+  return words === '' ? rest : { ...rest, [row]: words }
 }
 
 /** A field with no frame of its own: its row in a card is the box. */
@@ -697,7 +765,7 @@ function Field({ label: name, children }: { label: string; children: ReactNode }
 /** Which form it is, for what Esc kept: a new one by where it was opened, else its message's. */
 const keptKey = (what: LogWhat) =>
   what.kind === 'new'
-    ? `message:new:${what.projectId ?? ''}:${what.parties.map((p) => partyKey(p)).join(',')}`
+    ? `message:new:${what.projectId ?? ''}:${what.parties.map((p) => partyKey(p)).join(',')}:${what.subject}`
     : `message:${what.kind}:${what.kind === 'reply' ? what.to.id : what.message.id}`
 
 /**

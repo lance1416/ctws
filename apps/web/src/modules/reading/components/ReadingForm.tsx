@@ -95,8 +95,6 @@ export function useReadingEdit(
   const form = useForm<ReadingForm, unknown, UpdateReadingItemBody>({
     resolver: zodResolver(readingForm),
     defaultValues: opened.values,
-    // A book with no title is simply not saved, as before; focus stays where it is.
-    shouldFocusError: false,
   })
   const saving = useFormSave(opened, {
     values: form.watch(),
@@ -128,6 +126,7 @@ export function ReadingForm({
   onCancel: () => void
 }) {
   const { status, planOn, projectId, recommendedBy } = form.watch()
+  const { title: badTitle, url: badUrl } = form.formState.errors
   const dirty = { shouldDirty: true }
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
@@ -135,7 +134,7 @@ export function ReadingForm({
   return (
     <form
       aria-label="Edit reading item"
-      onSubmit={form.handleSubmit(saving.send)}
+      onSubmit={form.handleSubmit(() => saving.send())}
       onKeyDown={saveOnChord}
       className="flex flex-col gap-4"
     >
@@ -147,9 +146,12 @@ export function ReadingForm({
           id={FIELD_ID.title}
           autoFocus
           {...form.register('title')}
+          aria-invalid={badTitle ? true : undefined}
+          aria-describedby={badTitle ? 'r-title-why' : undefined}
           placeholder={item.kind === 'link' ? readingLabel({ title: null, url: item.url }) : ''}
           className={`${field} mt-1.5 text-subject`}
         />
+        <Why id="r-title-why">{badTitle?.message}</Why>
       </div>
 
       {item.kind === 'link' ? (
@@ -160,8 +162,11 @@ export function ReadingForm({
           <input
             id={FIELD_ID.url}
             {...form.register('url')}
+            aria-invalid={badUrl ? true : undefined}
+            aria-describedby={badUrl ? 'r-url-why' : undefined}
             className={`${field} mt-1.5 text-ui`}
           />
+          <Why id="r-url-why">{badUrl?.message}</Why>
         </div>
       ) : (
         <div>
@@ -225,6 +230,14 @@ export function ReadingForm({
     </form>
   )
 }
+
+/** What is wrong with a field, under it. */
+const Why = ({ id, children }: { id: string; children: string | undefined }) =>
+  children ? (
+    <p id={id} role="alert" className="mt-1 text-meta text-stop-t">
+      {children}
+    </p>
+  ) : null
 
 /** A picker drawn as a field. */
 const Boxed = ({ children }: { children: ReactNode }) => (

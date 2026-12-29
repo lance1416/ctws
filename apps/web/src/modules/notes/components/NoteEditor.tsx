@@ -37,6 +37,7 @@ export function NoteEditor({
   note,
   onMade,
   folderId = null,
+  name = null,
   above,
   below,
 }: {
@@ -44,6 +45,8 @@ export function NoteEditor({
   onMade?: (made: NoteId) => void
   /** The folder a note not yet made is made in. */
   folderId?: NoteFolderId | null
+  /** The title of a note not yet made, typed already. */
+  name?: string | null
   above?: ReactNode
   below?: ReactNode
 }) {
@@ -61,6 +64,10 @@ export function NoteEditor({
   const { title, body } = state.text
   const setTitle = (next: string) => drafts.write(draft, { title: next })
   const setBody = (next: string) => drafts.write(draft, { body: next })
+  useEffect(() => {
+    if (name && note === null) drafts.write(draft, { title: name })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens.
+  }, [])
   // Untitled, it is called as lists call it (a meeting's and its day, else its first line); the
   // box says so.
   const named =

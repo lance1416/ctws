@@ -532,9 +532,14 @@ export type Creator = {
     opens: boolean
     /** The day it is for, made from a day on the calendar: a task planned, a meeting held. */
     day: string | null
+    /** What it is to be called, typed already (in search): in the form's own box for it. */
+    name: string | null
   }>
   /** Where to go instead, when the kind is made on its own page; given the page it is made from. */
   to?: string | ((about: { type: ObjectType; id: string; title: string } | null) => string)
+  /** Made from words typed already, where `to` has nowhere to put them; else they go as `name`
+   * in the history entry `to` is opened with. */
+  startWith?: (name: string) => void
 }
 
 /** A key in the shell's key table, read after the `g` prefix. */

@@ -262,11 +262,11 @@ function MentionRow({
  */
 export function useMentionText(stored: string, onStored: (next: string) => void) {
   const links = useRef(new Map<string, string>())
-  const { text, links: found } = mentionsAsWords(stored)
-  for (const [w, href] of found) if (!links.current.has(w)) links.current.set(w, href)
+  const { text, mentions } = mentionsAsWords(stored)
+  for (const m of mentions) if (!links.current.has(m.words)) links.current.set(m.words, m.href)
   return {
     value: text,
-    onText: (next: string) => onStored(mentionsAsLinks(next, links.current)),
+    onText: (next: string) => onStored(mentionsAsLinks(stored, next, links.current)),
     onMention: (words: string, address: string) => links.current.set(words, address),
   }
 }

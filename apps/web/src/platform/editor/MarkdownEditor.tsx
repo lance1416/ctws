@@ -1,5 +1,5 @@
 import type { ObjectType } from '@ctws/contracts'
-import { mentionAddress } from '@ctws/core'
+import { mentionLink } from '@ctws/core'
 import {
   autocompletion,
   closeCompletion,
@@ -178,7 +178,7 @@ async function offered(
         type: o.type,
         // Stored as notes store a mention, a space after it as the text box gave one; drawn as
         // its chip once the cursor leaves the line.
-        apply: `[@${o.title}](${mentionAddress(o.type, o.id)}) `,
+        apply: `${mentionLink(o.type, o.id, o.title)} `,
       }
       optionOf.set(completion, o)
       return completion
@@ -339,7 +339,8 @@ export default function MarkdownEditor({
       findInNote,
       // Before the language's own Enter.
       Prec.high(keymap.of([{ key: 'Enter', run: leaveList }])),
-      markdown({ base: markdownLanguage, codeLanguages: languages }),
+      // Its own paste of an address is off: `pasteLink` does it, whatever is picked.
+      markdown({ base: markdownLanguage, codeLanguages: languages, pasteURLAsLink: false }),
       syntaxHighlighting(codeColours),
       lookSlot.of(sourceAt.current ? sourceView : livePreview),
       pasteLink,

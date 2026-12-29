@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { linkWords, mentionAddress, mentionsIn } from './mentions'
+import {
+  asLinkWords,
+  fromLinkWords,
+  mentionLink,
+  linkWords,
+  mentionAddress,
+  mentionsIn,
+} from './mentions'
 
 const mira = '0199f1a2-0000-7000-8000-000000000001'
 const amazon = '0199f1a2-0000-7000-8000-000000000002'
@@ -63,6 +70,16 @@ describe('mentionsIn', () => {
     expect(linkWords('See [the doc](https://example.com).')).toBe('See the doc.')
     expect(linkWords(`Ask [@Mira Chen](ctws://person/${mira.slice(0, 8)}`)).toBe('Ask @Mira Chen')
     expect(linkWords('No links [here] (or there).')).toBe('No links [here] (or there).')
+  })
+
+  it('holds a name with brackets in its words, and says it as it reads', () => {
+    const at = mentionLink('person', mira, 'Mira [ext] Chen')
+    expect(at).toBe(String.raw`[@Mira \[ext\] Chen](ctws://person/${mira})`)
+    expect(mentionsIn(`Ask ${at} now.`)).toEqual([
+      { type: 'person', id: mira, excerpt: `Ask ${at} now.` },
+    ])
+    expect(linkWords(`Ask ${at} now.`)).toBe('Ask @Mira [ext] Chen now.')
+    expect(fromLinkWords(asLinkWords(String.raw`a\[b]\\c`))).toBe(String.raw`a\[b]\\c`)
   })
 
   it('writes the address the editor inserts', () => {

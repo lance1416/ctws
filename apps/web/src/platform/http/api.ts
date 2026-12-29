@@ -9,6 +9,7 @@ import {
 } from '@ctws/contracts'
 import { z } from 'zod'
 import { isOffline, NoAnswerError, OFFLINE_WHY } from './online'
+import { validatorWords } from './validatorWords'
 
 /** A failed request. `status` says which refusal it was; `message` is the server's title. */
 export class ApiError extends Error {
@@ -49,6 +50,15 @@ export const UNREACHABLE = 'Can’t reach the server. Try again.'
 
 /** A proxy's own answer for a server that is down or does not answer it. */
 const GATEWAY = [502, 503, 504]
+
+/** A refusal that came with no words of its own, from a proxy in front of the server. */
+function wordless(status: number): string {
+  if (GATEWAY.includes(status)) return UNREACHABLE
+  if (status === 413) return 'Too long to send.'
+  return status >= 500
+    ? 'Something went wrong on the server. Try again.'
+    : 'The server refused that.'
+}
 
 /**
  * What to tell a person about a failure: that there is no connection or no server, the server's
@@ -175,8 +185,8 @@ async function send<E extends Endpoint>(
     const refusal = parseProblem(text)
     throw new ApiError(
       res.status,
-      refusal?.title ?? (GATEWAY.includes(res.status) ? UNREACHABLE : `HTTP ${res.status}`),
-      refusal?.detail,
+      refusal?.title ?? wordless(res.status),
+      refusal?.detail && validatorWords(refusal.detail),
       refusal?.type,
     )
   }

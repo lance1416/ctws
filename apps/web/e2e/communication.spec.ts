@@ -190,3 +190,24 @@ test('a message’s follow-up day reads on its strip', async ({ page }) => {
   const chip = page.getByRole('main').getByText(/^Follow up was Jan 2/)
   expect(await textContrast(chip)).toBeGreaterThanOrEqual(4.5)
 })
+
+test('a message whose answer was lost says at once that it may be logged', async ({ page }) => {
+  await registerFreshUser(page)
+  await apiPost(page, '/people', { givenName: 'Lena', familyName: 'Fischer' })
+  await page.goto('/communication')
+  await page.getByRole('main').getByRole('button', { name: 'Log a message' }).first().click()
+  const pane = page.getByRole('dialog', { name: 'Log a message' })
+  await pane.getByRole('combobox', { name: 'To' }).fill('lena')
+  await pane.getByRole('option', { name: 'Lena Fischer' }).click()
+  await pane.getByRole('textbox', { name: 'Subject' }).fill('Lease')
+  await page.route('**/api/v1/communication', async (r) => {
+    if (r.request().method() !== 'POST') return r.continue()
+    await r.fetch()
+    await r.abort()
+  })
+  await page.keyboard.press('Control+Enter')
+  await expect(pane.getByRole('alert')).toBeVisible()
+  await expect(pane.getByRole('status')).toHaveText(
+    'This may be logged already. Check the threads before you log it again.',
+  )
+})

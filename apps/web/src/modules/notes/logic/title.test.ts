@@ -9,6 +9,14 @@ describe('noteTitle', () => {
     expect(named({ title: 'Onsite prep' })).toBe('Onsite prep')
     expect(named({ body: '\n## Updates\n- one' })).toBe('Updates')
     expect(named({ body: '- **Ask** about the SDK' })).toBe('Ask about the SDK')
+    expect(named({ body: '- [ ] Call the bank' })).toBe('Call the bank')
+    expect(named({ body: '2. Second thing' })).toBe('Second thing')
+    expect(named({ body: '> 1) [x] Ship `snake_case_name`' })).toBe('Ship snake_case_name')
+    expect(named({ body: '- [ ]\nWords' })).toBe('Words')
+    const mention = '[@Mira](ctws://person/0199f0d6-0000-7000-8000-000000000001)'
+    expect(named({ body: `Met ${mention} at [the café](https://x.com/a_b)` })).toBe(
+      'Met @Mira at the café',
+    )
     expect(
       named({ anchor: { type: 'meeting', id: 'x', occurrenceId: null, title: 'Intro call' } }),
     ).toBe('Notes on Intro call')

@@ -305,3 +305,29 @@ test('a row added takes the typing, by key or by click', async ({ page }) => {
   await page.getByRole('button', { name: 'Another way' }).click()
   await expect(box(page, 'Item 2')).toBeFocused()
 })
+
+test('a new person takes the circle being named and the zone being typed', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/people/new')
+  const pane = page.getByRole('form', { name: 'New person' })
+  await pane.getByLabel('Given name').fill('Mira')
+  await pane.getByRole('button', { name: 'Change' }).click()
+  const zone = pane.getByRole('combobox', { name: 'Time zone' })
+  await zone.fill('nowhere')
+  await zone.press('Control+Enter')
+  await expect(pane.getByRole('alert')).toHaveText('No time zone by that name.')
+  await expect(zone).toHaveValue('nowhere')
+  await zone.fill('Asia/Tokyo')
+  await pane.getByRole('button', { name: 'New circle' }).click()
+  await pane.getByRole('textbox', { name: 'New circle' }).fill('Climbing')
+  const made = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/people'),
+  )
+  await pane.getByRole('button', { name: /^Create person/ }).click()
+  const person = (await (await made).json()) as { timeZone: string; circleIds: string[] }
+  expect(person.timeZone).toBe('Asia/Tokyo')
+  const { circles } = (await (
+    await page.request.get('/api/v1/people/circles', { headers: WEB })
+  ).json()) as { circles: { id: string; name: string }[] }
+  expect(person.circleIds).toEqual([circles.find((c) => c.name === 'Climbing')!.id])
+})

@@ -60,6 +60,13 @@ export function linkOf(state: EditorState, node: SyntaxNode): TextLink | null {
 
 const CODE = new Set(['InlineCode', 'FencedCode', 'CodeBlock'])
 
+/** Whether the character at `pos` is in code. */
+export function inCode(state: EditorState, pos: number): boolean {
+  for (let n: SyntaxNode | null = syntaxTree(state).resolveInner(pos, 1); n; n = n.parent)
+    if (CODE.has(n.name)) return true
+  return false
+}
+
 /** The link the character at `pos` is in; none in code, where an address is only text. */
 export function linkAt(state: EditorState, pos: number): TextLink | null {
   let found: TextLink | null = null

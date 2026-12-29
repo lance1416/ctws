@@ -247,3 +247,54 @@ test('a week’s lines that could not be read are not offered to be written over
   await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('button', { name: 'Add a line on Harbour' })).toHaveCount(1)
 })
+
+/** Every read of `path` fails until it is unrouted. */
+const breaks = (page: Page, path: string | RegExp) =>
+  page.route(path, (r) =>
+    r.request().method() === 'GET' ? r.fulfill({ status: 500, body: '' }) : r.continue(),
+  )
+
+test('a note’s page says its note could not be read, and reads it again', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/notes', { title: 'Prep', body: 'Words' })
+  const list = /\/api\/v1\/notes(\?|$)/
+  await breaks(page, list)
+  await page.goto(`/notes/${id}`)
+  const main = page.getByRole('main')
+  await expect(main.getByText('Couldn’t load the note.')).toBeVisible({ timeout: 15_000 })
+  await page.unroute(list)
+  await main.getByRole('button', { name: 'Try again' }).last().click()
+  await expect(page.getByRole('textbox', { name: 'Title' })).toHaveValue('Prep')
+})
+
+test('links that cannot be read are not said to be none, on a page and beside one', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/people', { givenName: 'Ana' })
+  const links = /\/api\/v1\/(links|relations)/
+  await breaks(page, links)
+  await page.goto(`/people?inspect=person:${id}`)
+  const beside = page.getByRole('complementary').filter({ hasText: 'Ana' })
+  await expect(beside.getByText(/^Couldn’t load the /).first()).toBeVisible({ timeout: 15_000 })
+  await expect(beside.getByText('None yet')).toHaveCount(0)
+})
+
+test('notes to write says when it cannot know', async ({ page }) => {
+  await registerFreshUser(page)
+  const zone = await accountZone(page)
+  const at = new Date(Date.now() - 2 * 86_400_000).toLocaleDateString('en-CA', { timeZone: zone })
+  await apiPost(page, '/meetings', {
+    title: 'Sync',
+    startsLocal: `${at}T09:00`,
+    timeZone: zone,
+    durationMinutes: 30,
+  })
+  await breaks(page, /\/api\/v1\/notes\?/)
+  await page.goto('/meetings')
+  const block = page.getByRole('region', { name: 'Notes to write' })
+  await expect(block.getByRole('alert')).toBeVisible({ timeout: 15_000 })
+  await page.unroute(/\/api\/v1\/notes\?/)
+  await block.getByRole('button', { name: 'Try again' }).click()
+  await expect(block.getByRole('link', { name: /^Write the notes for Sync/ })).toBeVisible()
+})

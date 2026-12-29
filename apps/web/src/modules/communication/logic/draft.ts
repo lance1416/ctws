@@ -6,19 +6,23 @@ import type {
   ProjectId,
   UpdateCommunicationBody,
 } from '@ctws/contracts'
-import { toBody, type FormParty } from './parties'
+import { toBody, type FormParty, type PartyRow } from './parties'
 
 /** What the form holds while a message is written or edited. */
 export type Draft = {
   direction: Direction
   channel: Channel
   parties: FormParty[]
+  /** Words in a row's box that are nobody's yet. */
+  typed: Partial<Record<PartyRow, string>>
   meAs: MeAs
   subject: string
   /** To the minute, as the day and time boxes hold it. */
   when: string
   body: string
   attachments: string[]
+  /** The words in the box of a link being added; null while it is closed. */
+  link: string | null
   projectId: ProjectId | null
   awaiting: boolean
   followUpOn: string | null

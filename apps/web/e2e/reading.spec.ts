@@ -555,3 +555,31 @@ for (const [where, viewport] of [
     // A placeholder asks nothing of any book service, or of the app's own.
     expect(asked).toEqual([])
   })
+
+test('a link keeps an address, and a book a title: what is missing is said at its box', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/reading', { kind: 'link', url: 'https://example.com/a' })
+  await page.goto(`/reading/${id}/edit`)
+  const link = page.getByRole('textbox', { name: 'Link' })
+  await link.fill('not an address')
+  await link.press('Enter')
+  await expect(page.getByRole('alert')).toHaveText('Use a web address, like github.com/acme.')
+  await link.fill('')
+  await link.press('Enter')
+  await expect(link).toHaveAttribute('aria-invalid', 'true')
+  await link.fill('example.com/b')
+  await link.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/reading/${id}$`))
+  const now = (await (await page.request.get(`/api/v1/reading/${id}`)).json()) as { url: string }
+  expect(now.url).toBe('https://example.com/b')
+
+  const book = await apiPost(page, '/reading', { kind: 'book', title: 'Emma' })
+  await page.goto(`/reading/${book.id}/edit`)
+  const title = page.getByRole('textbox', { name: 'Title' })
+  await title.fill('')
+  await title.press('Enter')
+  await expect(page.getByRole('alert')).toHaveText('A book needs a title.')
+  await expect(title).toBeFocused()
+})

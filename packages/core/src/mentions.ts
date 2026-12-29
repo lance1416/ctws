@@ -17,7 +17,9 @@ export type Mention = {
 const EXCERPT_MAX = 200
 
 const TYPES = OBJECT_TYPES.join('|')
-const MENTION = new RegExp(String.raw`\[@[^\]\n]+\]\(ctws://(${TYPES})/([0-9a-fA-F-]{36})\)`, 'g')
+/** The words of a link: no bracket that would end them, unless a `\` is before it. */
+const WORDS = String.raw`(?:\\.|[^\]\\\n])+`
+const MENTION = new RegExp(String.raw`\[@${WORDS}\]\(ctws://(${TYPES})/([0-9a-fA-F-]{36})\)`, 'g')
 
 /**
  * Where one sentence ends and the next begins: a full stop in either script, or a line. A Latin
@@ -28,17 +30,28 @@ const SENTENCE_END =
   /(?<=[。．!?！？\n])|(?<=\.(?<!\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|No)\.)(?<!\b[A-Za-z]\.))(?=\s|$)/
 
 /** A Markdown link, a mention included, and one an excerpt's cut has left without its end. */
-const LINK = /\[([^\]\n]+)\]\([^)\s]+\)/g
-const CUT_LINK = /\[([^\]\n]+)\]\([^)\s]*$/
+const LINK = new RegExp(String.raw`\[(${WORDS})\]\([^)\s]+\)`, 'g')
+const CUT_LINK = new RegExp(String.raw`\[(${WORDS})\]\([^)\s]*$`)
+
+/** A name as a link's words, a `\` before each bracket in it; and those words as the name reads. */
+export const asLinkWords = (name: string): string => name.replace(/[\\[\]]/g, '\\$&')
+export const fromLinkWords = (words: string): string => words.replace(/\\([\\[\]])/g, '$1')
 
 /**
  * Text with Markdown links in it as it reads: each link, a mention included, as its words. An
  * excerpt then says "Ask @Mira Chen which questions came up", never an address.
  */
-export const linkWords = (text: string): string => text.replace(LINK, '$1').replace(CUT_LINK, '$1')
+export const linkWords = (text: string): string => {
+  const read = (_: string, words: string) => fromLinkWords(words)
+  return text.replace(LINK, read).replace(CUT_LINK, read)
+}
 
 /** The address of a mention of `thing`, for the editor to insert. */
 export const mentionAddress = (type: ObjectType, id: string): string => `ctws://${type}/${id}`
+
+/** A mention of `thing` by `name`, as text stores it. */
+export const mentionLink = (type: ObjectType, id: string, name: string): string =>
+  `[@${asLinkWords(name)}](${mentionAddress(type, id)})`
 
 /** The sentences of `text`, as mentions are excerpted: a full stop in either script, or a line. */
 export const sentencesOf = (text: string): string[] => text.split(SENTENCE_END)

@@ -275,36 +275,38 @@ for (const [where, width] of [
     expect(off).toEqual([])
   })
 
-/** The ends of the lines where a mark after a link is not on the row of the link's last letter. */
-const marksAlone = (page: Page) =>
-  page.locator('.cm-line:has(a.cm-md-open)').evaluateAll((all) =>
-    all
-      .filter((line) => {
-        const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
-        const rows: number[] = []
-        let after = false
-        while (walk.nextNode()) {
-          const text = walk.currentNode as Text
-          const inLink = text.parentElement!.closest('.cm-md-link') !== null
-          if (!inLink && !after) continue
-          const range = document.createRange()
-          const row = (at: number) => {
-            range.setStart(text, at)
-            range.setEnd(text, at + 1)
-            return [...range.getClientRects()].at(-1)!.bottom
+/** The ends of the lines where a mark after `what`, a link, is not on the row of its last letter. */
+const marksAlone = (page: Page, what = '.cm-md-link') =>
+  page.locator('.cm-line', { has: page.locator(what) }).evaluateAll(
+    (all, what) =>
+      all
+        .filter((line) => {
+          const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+          const rows: number[] = []
+          let after = false
+          while (walk.nextNode()) {
+            const text = walk.currentNode as Text
+            const inLink = text.parentElement!.closest(what) !== null
+            if (!inLink && !after) continue
+            const range = document.createRange()
+            const row = (at: number) => {
+              range.setStart(text, at)
+              range.setEnd(text, at + 1)
+              return [...range.getClientRects()].at(-1)!.bottom
+            }
+            if (inLink) {
+              after = true
+              rows.splice(0, rows.length, row(text.data.length - 1))
+              continue
+            }
+            const marks = /^[。，,.)）]+/.exec(text.data)?.[0].length ?? 0
+            for (let i = 0; i < marks; i++) rows.push(row(i))
+            if (marks < text.data.length) break
           }
-          if (inLink) {
-            after = true
-            rows.splice(0, rows.length, row(text.data.length - 1))
-            continue
-          }
-          const marks = /^[。，,.)）]+/.exec(text.data)?.[0].length ?? 0
-          for (let i = 0; i < marks; i++) rows.push(row(i))
-          if (marks < text.data.length) break
-        }
-        return rows.some((r) => Math.abs(r - rows[0]!) > 8)
-      })
-      .map((line) => line.textContent!.slice(-24)),
+          return rows.some((r) => Math.abs(r - rows[0]!) > 8)
+        })
+        .map((line) => line.textContent!.slice(-24)),
+    what,
   )
 
 for (const [where, widths, short, long] of [
@@ -342,6 +344,44 @@ for (const [where, widths, short, long] of [
     }
   })
 
+for (const [where, widths, short, long] of [
+  ['a desk', [1280, 900], 26, 64],
+  ['a phone', [390, 320], 8, 30],
+] as const)
+  test(`a mark after bold, italic or code, or a long address, stays on its row, on ${where}`, async ({
+    page,
+  }) => {
+    test.slow()
+    await registerFreshUser(page)
+    const cases: [string, string, (i: number) => string][] = [
+      ['**计划书**', '.cm-md-strong', () => '**计划书**'],
+      ['*计划书*', '.cm-md-em', () => '*计划书*'],
+      ['`code`', '.cm-md-code', () => '`code`'],
+      ['~~计划书~~', '.cm-md-del', () => '~~计划书~~'],
+      ['***计划书***', '.cm-md-em', () => '***计划书***'],
+      ['a long link', '.cm-md-link', (i) => `[${'长'.repeat(40 + i)}](https://example.com/x)`],
+      ['a long address', '.cm-md-link', (i) => `<https://example.com/${'x'.repeat(60 + i)}>`],
+    ]
+    for (const [name, what, words] of cases) {
+      const lines = ['。', ', ', '）。'].flatMap((mark) =>
+        Array.from(
+          { length: long - short },
+          (_, i) => `${'字'.repeat(short + i)}${words(i)}${mark}后面`,
+        ),
+      )
+      await page.setViewportSize({ width: widths[0], height: 16_000 })
+      await openNote(page, ['start', ...lines, 'end'].join('\n\n'))
+      await lineOf(page, 'start').click()
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 16_000 })
+        await expect(page.locator('.cm-line', { has: page.locator(what) })).toHaveCount(
+          lines.length,
+        )
+        expect(await marksAlone(page, what), `${name}, ${width} wide`).toEqual([])
+      }
+    }
+  })
+
 for (const [where, width] of [
   ['a desk', 1280],
   ['a phone', 390],
@@ -367,6 +407,8 @@ for (const [where, width] of [
       ['> # ', 1],
       ['Title\n===', 1],
       ['Title\n---', 1],
+      ['**[](https://example.com/x)**.', 1],
+      ['**a**.', 1],
       [`> ${link}`, 1],
       [`# ${link}`, 1],
       [`${link}<br>`, 1],

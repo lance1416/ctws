@@ -1,6 +1,6 @@
 import { messageParties } from './messageParties'
 import { api, type ObjectType, type TimelineEntry, type TimelineKind } from '@ctws/contracts'
-import { linkWords } from '@ctws/core'
+import { fromLinkWords, linkWords } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { useContext, useId, useState, type ReactNode } from 'react'
@@ -303,7 +303,7 @@ const CHANNEL_WORDS: Record<string, string> = {
 }
 
 /** A mention as notes store it, `[@Mira Chen](ctws://person/…)`: its name is what is shown. */
-const MENTION = /\[@([^\]\n]+)\]\(ctws:\/\/[^)\s]*\)/g
+const MENTION = /\[@((?:\\.|[^\]\\\n])+)\]\(ctws:\/\/[^)\s]*\)/g
 
 /** A note's first line as words: no heading or list marks, links by their words. */
 const firstLine = (markdown: string) =>
@@ -424,7 +424,9 @@ function lineOf(
     case 'mention': {
       // Where it was written, by that kind's icon; the name said plainly, not as typed.
       const Icon = KIND_ICON[entry.from.type]
-      const said = linkWords(entry.excerpt.replace(MENTION, '$1'))
+      const said = linkWords(
+        entry.excerpt.replace(MENTION, (_, name: string) => fromLinkWords(name)),
+      )
       return {
         mark: <Icon size={14} />,
         kind: entry.from.type,

@@ -38,6 +38,10 @@ describe('a note’s outline', () => {
       ['三点**开会**了', '三点开会了'],
       ['A picture ![of it](https://example.com/a.png)', 'A picture of it'],
       ['Cost [draft] (maybe)', 'Cost [draft] (maybe)'],
+      ['Math $a_1 + b_2$ and \\$5', 'Math a_1 + b_2 and $5'],
+      ['From $5 to $6', 'From $5 to $6'],
+      ['Footnote[^1]', 'Footnote'],
+      ['A &amp; B &#8594; &#x43; &lt;*b*&gt; &nope;', 'A & B → C <b> &nope;'],
     ] as const)
       expect(words(heading), heading).toBe(read)
   })

@@ -8,6 +8,7 @@ import {
   type UpdateReadingItemBody,
 } from '@ctws/contracts'
 import { z } from 'zod'
+import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
 
 /**
  * The edit form's fields as typed. The kind is not editable: a link never
@@ -27,14 +28,21 @@ const fields = z
       .object({ id: personId, name: z.string(), initials: z.string(), avatarId: fileId.nullable() })
       .nullable(),
   })
-  .refine((v) => v.kind === 'link' || v.title.trim() !== '', { path: ['title'] })
+  .refine((v) => v.kind === 'link' || v.title.trim() !== '', {
+    path: ['title'],
+    message: 'A book needs a title.',
+  })
+  .refine((v) => v.kind === 'book' || typedUrl(v.url) !== null, {
+    path: ['url'],
+    message: NOT_AN_ADDRESS,
+  })
 export type ReadingForm = z.infer<typeof fields>
 
 /** The patch the form's fields make. */
 export function readingBody(v: ReadingForm): UpdateReadingItemBody {
   return {
     title: v.title.trim() || null,
-    ...(v.kind === 'link' && v.url.trim() !== '' ? { url: v.url.trim() } : {}),
+    ...(v.kind === 'link' ? { url: typedUrl(v.url)! } : {}),
     ...(v.kind === 'book' ? { author: v.author.trim() || null } : {}),
     status: v.status,
     planOn: v.planOn,

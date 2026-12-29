@@ -2,7 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { useLocation } from 'react-router-dom'
-import { ApiError, problemText } from '../http/api'
+import { problemText } from '../http/api'
+import { NoAnswerError } from '../http/online'
+import { refusalText } from '../http/retry'
 import { keptDraft } from '../ui/drafts'
 import { useUnsavedGuard, type UnsavedGuard } from '../ui/unsavedGuard'
 import { differing, type FormSpec, partOf, rebase } from './kept'
@@ -43,13 +45,14 @@ export function useOpenedForm<V extends object>(
   return form
 }
 
-export type FormSaving = {
+export type FormSaving<V extends object = object> = {
   busy: boolean
   /** Why the last save failed, in words; null when it did not. */
   error: string | null
   /** Written on, and not on its way: what leaving would lose. */
   unsaved: boolean
-  send: () => void
+  /** `also`: what was settled as it was sent, not yet in the form's values. */
+  send(also?: Partial<V>): void
   /** Lets the words go. */
   forget: () => void
   /** Saved, the form stays for the next one. */
@@ -58,13 +61,13 @@ export type FormSaving = {
   elsewhere: { fields: { label: string; says: string; at: string; take: () => void }[] } | null
 }
 
-/** Why a form's save failed. */
+/** Why a form's save failed: what the server said of it, or that trying again may do. */
 function formError(error: unknown): string | null {
   if (error === null) return null
   if (isSignedOut(error)) return 'Your session ended. Sign in to continue.'
-  if (error instanceof ApiError && error.status >= 500 && !error.detail)
-    return 'Couldn’t save. Try again.'
-  return problemText(error) ?? 'Couldn’t save. Try again.'
+  const refusal = refusalText(error)
+  if (refusal !== null) return refusal
+  return (error instanceof NoAnswerError && problemText(error)) || 'Couldn’t save. Try again.'
 }
 
 /**
@@ -85,7 +88,7 @@ export function useFormSave<V extends object, S>(
     back?: WayBack
     spec?: FormSpec<V> | null
   } & Pick<FormSave<V, S>, 'name' | 'read' | 'write' | 'meta'>,
-): FormSaving {
+): FormSaving<V> {
   const { key } = form
   const { values, spec = null } = how
   const qc = useQueryClient()
@@ -118,14 +121,14 @@ export function useFormSave<V extends object, S>(
     busy: state.busy,
     error: formError(state.error),
     unsaved: dirty && !state.busy && !state.done,
-    send: () => {
+    send: (also) => {
       if (state.busy) return
       void saveForm(qc, {
         key,
         name: how.name,
         back: how.back ?? { to: `${pathname}${search}`, state: carried },
         spec,
-        values,
+        values: { ...values, ...also },
         opened,
         read: how.read,
         write: how.write,

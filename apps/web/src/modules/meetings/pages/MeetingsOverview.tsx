@@ -4,6 +4,7 @@ import { addDays } from '@ctws/core/day'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
@@ -144,7 +145,8 @@ function NotesToWrite() {
     const of = notes[series.indexOf(m.meetingId)]
     return of?.data?.some((n) => n.anchor?.occurrenceId === m.recurrenceId) ?? true
   }
-  const ready = held.isSuccess && notes.every((n) => n.isSuccess)
+  const unread = [held, ...notes].filter(isUnread)
+  const ready = held.data !== undefined && notes.every((n) => n.data !== undefined)
   const rows = ready
     ? over.filter((m) => !written(m)).sort((a, b) => b.startsAt.localeCompare(a.startsAt))
     : []
@@ -158,6 +160,12 @@ function NotesToWrite() {
       count={rows.length}
       empty={ready && rows.length === 0 ? 'None' : null}
     >
+      {unread.length > 0 && (
+        <BlockFailed
+          phrase="which notes there are"
+          onRetry={() => unread.forEach((read) => void read.refetch())}
+        />
+      )}
       <ul className="flex flex-col py-1.5">
         {shown.map((m) => (
           <li

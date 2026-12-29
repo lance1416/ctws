@@ -292,3 +292,47 @@ test('the capture box is empty for the next line once the server has the last', 
   await box.pressSequentially('second', { delay: 20 })
   await expect(box).toHaveValue('second')
 })
+
+test('a place picked for one line does not hold the next to it', async ({ page }) => {
+  await registerFreshUser(page)
+  await makeProject(page, 'Atlas')
+  const beta = await makeProject(page, 'Beta')
+  await page.reload()
+  const box = await openCapture(page)
+  await box.fill('One')
+  await page.getByRole('button', { name: 'Lands in' }).click()
+  await page
+    .getByRole('menuitemradio', { name: 'Atlas' })
+    .or(page.getByRole('menuitem', { name: 'Atlas' }))
+    .first()
+    .click()
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  await box.fill('Two #Beta')
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  expect((await serverTasks(page, beta)).map((t) => t.title)).toEqual(['Two'])
+})
+
+test('a line that is too long says so, and offers no second try that cannot work', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const box = await openCapture(page)
+  await box.fill('x'.repeat(501))
+  await box.press('Enter')
+  const said = page.getByRole('dialog', { name: 'Capture' }).getByRole('alert')
+  await expect(said).toContainText('Too long: 500 characters at most.')
+  await expect(said.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+  await expect(box).toHaveValue('x'.repeat(501))
+})
+
+test('two links pasted are one line in the inbox, whole', async ({ page }) => {
+  await registerFreshUser(page)
+  const made = page.waitForResponse((r) => r.request().method() === 'POST' && r.ok())
+  const box = await openCapture(page)
+  await box.fill('https://a.com/2026-12-30/one\nhttps://b.com/two')
+  await box.press('Enter')
+  const task = (await (await made).json()) as { title: string }
+  expect(task.title).toBe('https://a.com/2026-12-30/one https://b.com/two')
+})

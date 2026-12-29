@@ -1,5 +1,35 @@
 /** A run of code, its backticks matched; a character kept from being a mark. */
 const CODE = /(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g
+/** A formula in the line, `$…$`: what it is written with, less its marks. */
+const MATH = /(?<![$\\])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\$)/g
+/** Where a footnote is called: a figure above the line, and no word. */
+const FOOTNOTE = /\[\^[^\]\s]+\]/g
+const ENTITY = /&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi
+const NAMED_ENTITY: Partial<Record<string, string>> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  copy: '©',
+  reg: '®',
+  trade: '™',
+  deg: '°',
+  euro: '€',
+  hellip: '…',
+  mdash: '—',
+  ndash: '–',
+  middot: '·',
+  times: '×',
+  larr: '←',
+  rarr: '→',
+}
+const entity = (as: string, decimal?: string, hex?: string, name?: string) => {
+  if (name) return NAMED_ENTITY[name] ?? as
+  const code = decimal ? Number(decimal) : parseInt(hex!, 16)
+  return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : as
+}
 const ESCAPED = /\\([!-/:-@[-`{-~])/g
 
 /** `[words](address "title")`, a picture's too; its address may hold one pair of brackets. */
@@ -31,7 +61,10 @@ export function headingWords(source: string): string {
   let text = source
     // Code first: nothing in it is a mark.
     .replace(CODE, (_, _ticks, code: string) => hold(code.trim()))
+    .replace(MATH, (_, formula: string) => hold(formula))
     .replace(ESCAPED, (_, character: string) => hold(character))
+    .replace(FOOTNOTE, '')
+    .replace(ENTITY, (as: string, ...is: string[]) => hold(entity(as, is[0], is[1], is[2])))
     .replace(ADDRESS, (_, address: string) => hold(address))
     .replace(LINK, '$1')
     .replace(NAMED, '$1')

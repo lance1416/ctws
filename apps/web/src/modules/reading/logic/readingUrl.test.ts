@@ -12,6 +12,8 @@ describe('isReadingUrl', () => {
     // "read this https://…" is a note about a link, which is a task.
     expect(isReadingUrl('看看这篇 https://example.com')).toBe(false)
     expect(isReadingUrl('https://example.com 读完写个总结')).toBe(false)
+    expect(isReadingUrl('https://example.com/a read this')).toBe(false)
+    expect(isReadingUrl('https://a.com/one\nhttps://b.com/two')).toBe(false)
   })
 
   it('refuses a scheme that is not http(s)', () => {
