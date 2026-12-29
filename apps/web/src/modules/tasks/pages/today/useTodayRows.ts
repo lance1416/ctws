@@ -119,8 +119,17 @@ export function useTodayRows({
     actions.patch(id, { scheduledOn: to }, next)
   }
   const planAll = (ids: readonly TaskId[], to: string) => {
-    for (const id of ids) focus.expect(id)
-    void actions.planAll(ids, to, day, () => ids.forEach((id) => focus.drop(id)))
+    // The name of their block has the focus then, or of the one above once theirs is gone: any
+    // row would look picked, though the action was not on it.
+    const block = rows
+      .filter((r) => r.segment === 'overdue')
+      .map((r) => titles.get(r.id)?.closest('section'))
+      .find(Boolean)
+    const above = block?.previousElementSibling
+    // A tick later, once the lists read again are drawn.
+    const onHead = () =>
+      setTimeout(() => (block?.isConnected ? block : above)?.querySelector('h2')?.focus(), 0)
+    void actions.planAll(ids, to, day, onHead)
   }
   return {
     titles,

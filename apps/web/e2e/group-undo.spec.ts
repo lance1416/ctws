@@ -118,6 +118,8 @@ test('Move all to… on Today is undone at once', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
   await expect.poll(plans).toEqual(titles.map(() => dayOffset(1)))
   await expect(foot(page)).toContainText('7 tasks planned for tomorrow')
+  // Not on a row, which would look picked: Overdue is gone, so the block above has it.
+  await expect(page.getByRole('heading', { name: 'Planned for today' })).toBeFocused()
   await undo(page)
   await expect.poll(plans).toEqual(titles.map((_, i) => dayOffset(-1 - i)))
   await expect(overdue).toBeVisible()
@@ -143,6 +145,7 @@ test('Move all to… that fails part way goes on from there with Retry', async (
   await expect(foot(page)).toContainText('4 of 6 tasks couldn’t be saved')
   // What was saved stays, and what was not is late as before.
   await expect(overdue.locator('[data-today-row]')).toHaveCount(4)
+  await expect(overdue.getByRole('heading', { name: 'Overdue' })).toBeFocused()
   expect((await plans()).filter((d) => d === dayOffset(1))).toHaveLength(2)
   await page.unroute('**/api/v1/tasks/*')
   await foot(page).getByRole('button', { name: 'Retry' }).click()

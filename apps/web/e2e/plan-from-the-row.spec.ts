@@ -175,6 +175,29 @@ test('a planned row has its other days under the pointer and with the keyboard',
   expect((await serverTask(page, pid, last)).scheduledOn).toBe(nextMondayYmd())
 })
 
+test('a task with subtasks has no other days on its row, nor has a finished one', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Kitchen')
+  const today = dayInZone(await accountZone(page))
+  const big = await makeTask(page, pid, 'Order the tiles', { dueAt: `${today}T23:59:00.000Z` })
+  await makeTask(page, pid, 'Measure', {}, big)
+  await makeTask(page, pid, 'Call the bank', { scheduledOn: dayOffset(-2) })
+  await page.goto('/today')
+  const planned = block(page, 'Planned for today')
+  const row = (title: string) => planned.getByRole('listitem').filter({ hasText: title })
+  await row('Order the tiles').hover()
+  await expect(row('Call the bank').getByRole('button', { name: /^Move / })).toHaveCount(3)
+  await expect(row('Order the tiles').getByRole('button', { name: /^Move / })).toHaveCount(0)
+
+  // Finished, it says what it said while it stays.
+  await row('Call the bank').locator('[data-today-row]').focus()
+  await page.keyboard.press('x')
+  await expect(row('Call the bank').getByRole('button', { name: /^Move / })).toHaveCount(0)
+  await expect(row('Call the bank').locator('[data-date-hint]')).toHaveCSS('opacity', '1')
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 

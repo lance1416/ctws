@@ -113,7 +113,7 @@ export function TaskRow({
       role="listitem"
       data-depth={row.depth}
       aria-current={open || undefined}
-      // Shift with a press picks rows, and not the words between them.
+      // With Shift a press picks the row: it selects none of the page's words.
       onMouseDown={(e) => {
         if (e.shiftKey) e.preventDefault()
       }}

@@ -312,27 +312,28 @@ function PlannedBlock({
   return (
     <Block badge={badge} title="Planned for today" count={planned.length}>
       <ul className="p-1.5">
-        {planned.map((t) =>
-          line(
+        {planned.map((t) => {
+          const moves = !isFinished(t.status)
+          return line(
             t,
             <span className="grid items-center justify-items-end *:col-start-1 *:row-start-1">
               {t.scheduledOn !== null && t.scheduledOn < day && (
                 <span
                   data-date-hint="carried"
-                  className={`inline-flex items-center gap-1 text-meta whitespace-nowrap text-muted italic ${UNDER_DAYS}`}
+                  className={`inline-flex items-center gap-1 text-meta whitespace-nowrap text-muted italic ${moves ? UNDER_DAYS : ''}`}
                 >
                   <CarriedIcon size={12} aria-hidden="true" />
                   {carriedFrom(t.scheduledOn, day)}
                 </span>
               )}
-              {!isFinished(t.status) && (
+              {moves && (
                 <span className={DAYS}>
                   <PlanButtons task={t} day={day} onMove={onMove} late={false} verb="Move" />
                 </span>
               )}
             </span>,
-          ),
-        )}
+          )
+        })}
       </ul>
     </Block>
   )
