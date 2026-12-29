@@ -22,7 +22,8 @@ export function useCalendarAddress(today: string) {
         else next.set('month', month)
         return next
       },
-      { replace: true },
+      // Drawn before the next press, which steps from the month shown.
+      { replace: true, flushSync: true },
     )
   return { day, cursor, go }
 }
