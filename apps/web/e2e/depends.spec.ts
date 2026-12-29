@@ -47,9 +47,11 @@ test('a blocked row names what is in the way, and finishing that frees it', asyn
     'title',
     '发 v0.8.0\nBlocked by “跑通 CI”',
   )
-  // Still listed, and its Due column says it is waiting: a list that drops tasks cannot be trusted.
+  // Still listed, and it says what it waits on: a list that drops tasks cannot be trusted.
   await expect(row(page, '发 v0.8.0')).toBeVisible()
-  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveText('Waiting')
+  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveText(
+    'Waiting on 跑通 CI',
+  )
   // Its deadline is no less close for that.
   await expect(row(page, '发 v0.8.0').locator('[data-row-due="late"]')).toBeVisible()
   await expect(row(page, '发 v0.8.0').locator('[data-waiting-badge]')).toBeVisible()
@@ -104,7 +106,9 @@ test('a dependency is added by searching, and it reaches into another project', 
   )
 })
 
-test('on a phone a waiting task says so, in its project and among all tasks', async ({ page }) => {
+test('on a phone a waiting task says on what, in its project and among all tasks', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Moving')
@@ -113,7 +117,9 @@ test('on a phone a waiting task says so, in its project and among all tasks', as
   await page.request.put(`/api/v1/tasks/${van}/dependencies/${lease}`, { headers: WEB })
   for (const at of [`/projects/${pid}`, '/tasks', '/tasks?waiting=1']) {
     await page.goto(at)
-    const waiting = page.locator('[data-phone-tree-row]').filter({ hasText: 'Waiting' })
+    const waiting = page
+      .locator('[data-phone-tree-row]')
+      .filter({ hasText: 'Waiting on Sign the lease' })
     await expect(waiting).toHaveCount(1)
     await expect(waiting).toContainText('Book a van')
   }

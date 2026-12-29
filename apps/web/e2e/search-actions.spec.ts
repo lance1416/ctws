@@ -98,7 +98,7 @@ test('with a task’s row in focus its own actions come first, under its name', 
     /^Remind me…/,
     /^Move to…/,
     /^Add a subtask/,
-    /^Add a sibling/,
+    /^Add a task below/,
   ])
   await expect(options(page).first()).toHaveAttribute('aria-selected', 'true')
   await expect(options(page).first()).toContainText('Complete')

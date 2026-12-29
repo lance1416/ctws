@@ -4,7 +4,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import type { ChildCounts, TaskId, TaskResponse } from '@ctws/contracts'
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import type { FlatRow } from '../logic/tree/flatten'
-import { blockedLabel } from '../logic/blockedLabel'
+import { blockedLabel, waitingOn } from '../logic/blockedLabel'
 import { ymd } from '../../../platform/time/dates'
 import { capturedLabel } from '../logic/dueDates'
 import { treeDue } from '../logic/tree/treeDue'
@@ -13,6 +13,8 @@ import {
   INDENT_PX,
   MORE_ROOM,
   OrganisationMark,
+  REMIND_ROW,
+  RemindDay,
   TREE_COL,
   TREE_ROW,
   WaitingBadge,
@@ -20,7 +22,7 @@ import {
 } from './TaskRowParts'
 import { Grip } from '../../../platform/ui/Grip'
 import { StageLabel } from '../../../platform/ui/StageLabel'
-import { DueLabel, WaitingLabel } from './DueLabel'
+import { DueLabel, WaitingOn } from './DueLabel'
 import { InboxCells, INBOX_ROW } from './InboxRow'
 import { ProgressSquare } from './ProgressSquare'
 import { RepeatMark } from './RepeatEditor'
@@ -42,7 +44,7 @@ type Props = {
   opensGroup: boolean
   /** The stage it has reached, and whether that stage is one folded away by default. */
   stage: { name: string; quiet: boolean } | null
-  /** What is still in the way: the Due column says Waiting too while there is any. */
+  /** What is still in the way, said under the name while there is any. */
   blockedBy: readonly { id: TaskId; title: string }[] | undefined
   /** The organisations it is linked to: a mark after its name says which. */
   organisations: readonly { id: string; title: string }[] | undefined
@@ -58,6 +60,8 @@ type Props = {
   under?: ReactNode
   /** Its "…", where the list has them: at the right end. */
   more?: ReactNode
+  /** The day of its reminder, on a list that has a column for it. */
+  remindOn?: string | undefined
   /** In the inbox: its columns are what is decided about the line. */
   inbox?: { onMove: () => void; onDelete: () => void; onMenu: () => void } | undefined
 }
@@ -95,6 +99,7 @@ export function TaskRow({
   on,
   under,
   more,
+  remindOn,
   inbox,
 }: Props) {
   const title = task?.title ?? ''
@@ -114,7 +119,7 @@ export function TaskRow({
   const now = useNow()
   const today = ymd(now, timeZone)
   const due = treeDue({ dueAt, status }, today, timeZone)
-  const waiting = blocked !== null && !settled
+  const waiting = settled ? null : waitingOn(blockedBy)
   // A parent's plan is its children's, and a finished task has nothing planned.
   const planned = !counts && !settled ? (task?.scheduledOn ?? null) : null
   // The inbox's rows say their age while no date says more.
@@ -164,7 +169,7 @@ export function TaskRow({
       }}
       // A parent sits on the band with its line under it; a leaf under a faint one. Between top
       // parents only, a gap and a line: the band is the group's head.
-      className={`group relative cursor-pointer py-2 select-none ${inbox ? INBOX_ROW : `${TREE_ROW} ${more ? MORE_ROOM : ''}`} hover:bg-hover ${
+      className={`group relative cursor-pointer py-2 select-none ${inbox ? INBOX_ROW : `${remindOn ? REMIND_ROW : TREE_ROW} ${more ? MORE_ROOM : ''}`} hover:bg-hover ${
         counts ? `${opensGroup ? RULE.both : RULE.under} bg-band` : RULE.faint
       } ${opensGroup ? 'mt-2' : ''} ${isDragging ? 'bg-float opacity-70' : ''} ${
         // A selected row wears the select layer plus an ink edge: a layer alone would be hard to
@@ -244,6 +249,11 @@ export function TaskRow({
             } ${status === 'cancelled' ? 'line-through' : ''}`}
           >
             {title}
+            {age && (
+              <span data-row-age className="ml-2 text-meta font-normal text-muted">
+                {age}
+              </span>
+            )}
             {task?.repeat && (
               <span className="ml-1.5 inline-flex align-[-1px]">
                 <RepeatMark repeat={task.repeat} today={today} />
@@ -251,7 +261,8 @@ export function TaskRow({
             )}
           </span>
           {under}
-          {!inbox && (planned || due || waiting) && (
+          {waiting && <WaitingOn>{waiting}</WaitingOn>}
+          {!inbox && (planned || due) && (
             <span className={`${TREE_COL.under} ${planned ? '' : TREE_COL.dueUnder}`}>
               {planned && (
                 <span className={TREE_COL.plannedUnder}>
@@ -261,11 +272,6 @@ export function TaskRow({
               {due && (
                 <span className={TREE_COL.dueUnder}>
                   <DueLabel due={due} under />
-                </span>
-              )}
-              {waiting && (
-                <span className={TREE_COL.dueUnder}>
-                  <WaitingLabel under />
                 </span>
               )}
             </span>
@@ -278,7 +284,6 @@ export function TaskRow({
         )}
         {/* The select layer is drawn; this says it. A list item cannot carry aria-selected. */}
         {selected && <span className="sr-only">Selected</span>}
-        {blocked && <span className="sr-only">, {blocked}</span>}
         {/* The row's own small actions, at the end of its name: over the days they took the clicks
             meant for one. Out of the flow, so a row is as tall and a title as wide without them;
             their ground covers what they lie on. Where nothing hovers they are always there, and the
@@ -324,14 +329,7 @@ export function TaskRow({
       </span>
 
       {inbox && task ? (
-        <InboxCells
-          task={task}
-          counts={counts}
-          waiting={waiting}
-          today={today}
-          {...inbox}
-          more={more}
-        />
+        <InboxCells task={task} counts={counts} today={today} {...inbox} more={more} />
       ) : (
         <>
           <span data-row-status className={`min-w-0 ${TREE_COL.status}`}>
@@ -376,17 +374,17 @@ export function TaskRow({
             {planned && <PlannedDay day={planned} today={today} />}
           </span>
 
+          {remindOn && (
+            <span className={`h-5 min-w-0 items-center ${TREE_COL.remind}`}>
+              <RemindDay day={remindOn} today={today} />
+            </span>
+          )}
+
           <span
             data-row-due-cell
             className={`min-w-0 flex-col items-start gap-0.5 ${TREE_COL.due}`}
           >
             {due && <DueLabel due={due} />}
-            {waiting && <WaitingLabel />}
-            {!due && !waiting && age && (
-              <span data-row-age className="truncate text-meta leading-5 text-muted">
-                {age}
-              </span>
-            )}
           </span>
           {more && <span className="absolute top-0.5 right-1.5 flex h-8 items-center">{more}</span>}
         </>
@@ -398,6 +396,7 @@ export function TaskRow({
 // Lines drawn inside the row, so a row is its 36 whatever rules it carries.
 export const RULE = {
   under: 'shadow-[inset_0_-1px_0_var(--color-line)]',
+  over: 'shadow-[inset_0_1px_0_var(--color-line)]',
   both: 'shadow-[inset_0_1px_0_var(--color-line),inset_0_-1px_0_var(--color-line)]',
   faint: 'shadow-[inset_0_-1px_0_color-mix(in_oklab,var(--color-line)_55%,transparent)]',
 } as const

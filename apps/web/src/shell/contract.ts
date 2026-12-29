@@ -154,8 +154,17 @@ export type ProjectContribution = {
   }
 }
 
-/** Something that comes round again in a project, and how often in words ("every 2 weeks"). */
-export type Repeating = { id: string; title: string; every: string | null }
+/**
+ * Something that comes round again in a project: how often in words ("every 2 weeks"), the day of
+ * the next one, and how many came before it.
+ */
+export type Repeating = {
+  id: string
+  title: string
+  every: string | null
+  next: string
+  earlier: number
+}
 
 /** What Move to…'s second step is given, and answers with. */
 type ParentStepProps = {

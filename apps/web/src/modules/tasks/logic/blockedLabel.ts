@@ -10,13 +10,12 @@ export function blockedLabel(
     : `Blocked by “${first!.title}” and ${blockers.length - 1} more`
 }
 
-/** "Waiting on <task>" and "and 2 more": the line under a board card something holds up. */
+/** "Waiting on <task>", or on how many: the line under a row or a card something holds up. */
 export function waitingOn(
   blockers: readonly { id: TaskId; title: string }[] | undefined,
 ): string | null {
   if (!blockers || blockers.length === 0) return null
-  const [first, ...rest] = blockers
-  return rest.length === 0
-    ? `Waiting on ${first!.title}`
-    : `Waiting on ${first!.title} and ${rest.length} more`
+  return blockers.length === 1
+    ? `Waiting on ${blockers[0]!.title}`
+    : `Waiting on ${blockers.length} tasks`
 }

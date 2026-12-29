@@ -14,11 +14,15 @@ import { flatten } from './tree/flatten'
 export const OPEN_STATUSES = ['in_progress', 'todo', 'backlog'] as const
 type OpenStatus = (typeof OPEN_STATUSES)[number]
 
-export const TASK_SORTS = [
+const TASK_SORTS = [
   { id: 'project', label: 'Project' },
   { id: 'due', label: 'Due' },
+  { id: 'reminder', label: 'Reminder' },
 ] as const
 type TaskSort = (typeof TASK_SORTS)[number]['id']
+
+/** The orders to choose from: by reminder only among what has one. */
+export const sortsOf = (l: Listed) => TASK_SORTS.filter((s) => s.id !== 'reminder' || l.reminder)
 
 /** "Due in 14 days": today, and as many after it. */
 const SOON_DAYS = 14
@@ -53,9 +57,13 @@ const isByTask = (l: Listed, text: string) =>
 
 export const isFiltered = (l: Listed) => isByTask(l, '') || l.project !== null
 
-/** The order in force: the one picked, else by due day once the tasks are picked out of their trees. */
+/**
+ * The order in force: the one picked, else by the day of the reminder among what has one, by due day
+ * among other tasks picked out of their trees.
+ */
 export const sortOf = (l: Listed, text: string): TaskSort =>
-  l.picked ?? (isByTask(l, text) ? 'due' : 'project')
+  sortsOf(l).find((s) => s.id === l.picked)?.id ??
+  (l.reminder ? 'reminder' : isByTask(l, text) ? 'due' : 'project')
 
 /** Whether whole trees are shown, a project's after another's. */
 export const isTrees = (l: Listed, text: string) =>
@@ -148,7 +156,10 @@ export function narrowed(
       t.task.title.toLocaleLowerCase().includes(words) &&
       (isByTask(l, text) || !t.isParent || t.dueOn !== null),
   )
-  if (sortOf(l, text) === 'project') return left
-  // The sort keeps the projects' order among those due the same day, and among those with none.
-  return left.toSorted((a, b) => (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999'))
+  const sort = sortOf(l, text)
+  if (sort === 'project') return left
+  const dayOf = (t: OpenTask) =>
+    (sort === 'reminder' ? facts.reminders[t.task.id] : t.dueOn) ?? '9999'
+  // The sort keeps the projects' order among those of the same day, and among those with none.
+  return left.toSorted((a, b) => dayOf(a).localeCompare(dayOf(b)))
 }

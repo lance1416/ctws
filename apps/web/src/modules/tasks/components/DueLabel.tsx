@@ -26,15 +26,16 @@ export function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean
   )
 }
 
-/** Waiting, behind a lock, for a leaf something unfinished holds up: beside its deadline, if any. */
-export function WaitingLabel({ under = false }: { under?: boolean }) {
+/** What an unfinished task waits on, behind a lock: a line of its own under its name. */
+export function WaitingOn({ children }: { children: string }) {
   return (
     <span
-      {...{ [under ? 'data-row-waiting-under' : 'data-row-waiting']: true }}
-      className="inline-flex h-5 items-center gap-1 text-meta font-medium whitespace-nowrap text-warn-t"
+      data-row-waiting
+      title={children}
+      className="flex min-w-0 items-center gap-1 text-meta text-warn-t"
     >
       <LockIcon size={12} aria-hidden="true" className="shrink-0" />
-      Waiting
+      <span className="truncate">{children}</span>
     </span>
   )
 }

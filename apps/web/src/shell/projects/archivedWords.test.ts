@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { stillRepeats, tasksOutOfSight } from './archivedWords'
+import { endQuestion, stillRepeats, tasksOutOfSight } from './archivedWords'
 
-const sync = { id: '1', title: 'Recipe app sync', every: 'every 2 weeks' }
+const sync = {
+  id: '1',
+  title: 'Recipe app sync',
+  every: 'every 2 weeks',
+  next: '2026-11-16',
+  earlier: 5,
+}
 
 describe('stillRepeats', () => {
   it('names the one there is, and how often where that is asked', () => {
@@ -17,6 +23,18 @@ describe('stillRepeats', () => {
   it('counts several, and says nothing of none', () => {
     expect(stillRepeats([sync, sync, sync], { often: true })).toBe('3 meetings still repeat.')
     expect(stillRepeats([])).toBeNull()
+  })
+})
+
+describe('endQuestion', () => {
+  it('says from which day they go and how many stay', () => {
+    const on = '2026-11-10'
+    expect(endQuestion([sync], on)).toBe(
+      'End Recipe app sync? Mon, Nov 16 and all later ones go. The 5 earlier ones stay.',
+    )
+    expect(endQuestion([{ ...sync, earlier: 1 }], on)).toMatch(/go\. The earlier one stays\.$/)
+    expect(endQuestion([{ ...sync, earlier: 0 }], on)).toMatch(/all later ones go\.$/)
+    expect(endQuestion([sync, sync], on)).toMatch(/^End 2 series\?/)
   })
 })
 

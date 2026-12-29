@@ -13,7 +13,7 @@ import { useEveryProject, useProjects } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
-import { blockedLabel } from '../logic/blockedLabel'
+import { waitingOn } from '../logic/blockedLabel'
 import { isFinished, toggleDoneTarget } from '../logic/status'
 import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
@@ -25,7 +25,7 @@ import { InboxEmpty } from './TaskTree'
 import { MoveTask } from './MoveTask'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
-import { WaitingLabel } from './DueLabel'
+import { WaitingOn } from './DueLabel'
 import { RULE } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
 import { useLinkedTaskInSheet, useTaskParam } from './tree/useTreeParams'
@@ -72,6 +72,8 @@ export function PhoneProjectTree({
     const stage = t.stageId ? stages.get(t.stageId) : undefined
     return stage && { name: stage.name, quiet: stage.collapsed }
   }
+  const waitingFor = (t: TaskResponse) =>
+    isFinished(t.status) ? null : waitingOn(tasks.data?.blockers[t.id])
   const counts = leafCounts(all)
   const stages = new Map((tasks.data?.stages ?? []).map((s) => [s.id, s]))
   const rows = flatten(shown.visible, new Set<TaskId>(), all)
@@ -144,6 +146,7 @@ export function PhoneProjectTree({
                 key={row.id}
                 task={t}
                 counts={counts.get(row.id)}
+                waiting={waitingFor(t)}
                 indent={(Math.min(row.depth, DEEPEST) - 1) * LEVEL_PX}
                 today={today}
                 onDone={onDone}
@@ -177,7 +180,7 @@ export function PhoneProjectTree({
                 counts={counts.get(row.id)}
                 first={i === 0}
                 stage={stageOf(t)}
-                waiting={blockedLabel(tasks.data?.blockers[t.id]) !== null}
+                waiting={waitingFor(t)}
                 today={today}
                 onDone={onDone}
                 onOpen={onOpen}
@@ -224,7 +227,7 @@ export function PhoneTaskRow({
   first,
   stage,
   under,
-  waiting = false,
+  waiting,
   today,
   onDone,
   onOpen,
@@ -238,8 +241,8 @@ export function PhoneTaskRow({
   first: boolean
   stage: { name: string; quiet: boolean } | undefined
   under?: ReactNode
-  /** Something unfinished holds it up. */
-  waiting?: boolean
+  /** What it waits on. */
+  waiting: string | null
   today: string
   onDone: () => void
   onOpen: () => void
@@ -248,14 +251,16 @@ export function PhoneTaskRow({
   const due = treeDue({ dueAt: t.dueAt, status: t.status }, today, useTimeZone())
   const done = isFinished(t.status)
   const planned = !counts && !done ? t.scheduledOn : null
-  const waits = waiting && !done
   return (
     <li
       data-phone-tree-row={t.id}
       style={{ paddingLeft: 4 + (Math.min(depth, DEEPEST) - 1) * LEVEL_PX }}
       // A parent heads its group, on the band between two lines.
       className={`flex min-h-14 items-center gap-1 ${more ? 'pr-1' : 'pr-3.5'} ${
-        counts ? `bg-band ${first ? RULE.under : RULE.both}` : ''
+        counts ? 'bg-band' : ''
+      } ${
+        // Among other projects' tasks a line parts every two; else only a parent has its two.
+        more ? (first ? '' : RULE.over) : counts ? (first ? RULE.under : RULE.both) : ''
       }`}
     >
       {counts ? (
@@ -287,7 +292,8 @@ export function PhoneTaskRow({
           {t.title}
         </span>
         {under}
-        {(stage || planned || due || waits || counts) && (
+        {waiting && <WaitingOn>{waiting}</WaitingOn>}
+        {(stage || planned || due || counts) && (
           <span className="flex flex-wrap items-center gap-1.5">
             {stage && <StageLabel name={stage.name} quiet={stage.quiet} />}
             {planned && <PlannedDay day={planned} today={today} />}
@@ -302,7 +308,6 @@ export function PhoneTaskRow({
                 {due.text}
               </span>
             )}
-            {waits && <WaitingLabel />}
             {counts && (
               <span className="text-meta text-muted tabular-nums">
                 {counts.done}/{counts.counted}

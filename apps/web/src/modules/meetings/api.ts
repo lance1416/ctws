@@ -152,6 +152,8 @@ export const repeatingQuery = (project: ProjectId) => ({
           id: m.meetingId,
           title: m.title,
           every: every === 'Custom' ? null : every.charAt(0).toLowerCase() + every.slice(1),
+          next: m.startsLocal.slice(0, 10),
+          earlier: m.earlier,
         }
       })
   },

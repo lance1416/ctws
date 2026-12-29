@@ -37,7 +37,7 @@ import { MoveTask } from './MoveTask'
 import { TaskDetail } from './TaskDetail'
 import { TaskRow } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
-import { titleStart, TREE_BOX, TREE_COL, TREE_ROW } from './TaskRowParts'
+import { titleStart, TREE_BOX, TREE_COL, REMIND_ROW, TREE_ROW } from './TaskRowParts'
 import { useRowPane, useRowRefs } from './useRowPane'
 import { DERIVED_STATUS, useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
@@ -511,20 +511,30 @@ export const pageHeading = () =>
   [...document.querySelectorAll('h1')].find((h) => h.checkVisibility()) ?? null
 
 /** The column names, each where its column shows; `room` as the rows leave it for their "…". */
-export function TreeHead({ name, room = '' }: { name: string; room?: string }) {
+export function TreeHead({
+  name,
+  room = '',
+  reminded = false,
+}: {
+  name: string
+  room?: string
+  /** With the column of a reminder's day. */
+  reminded?: boolean
+}) {
   const cell = 'h-8 items-center'
   return (
     <div
       role="presentation"
       aria-hidden="true"
       data-tree-head
-      className={`${TREE_ROW} ${TABLE_HEAD} ${room}`}
+      className={`${reminded ? REMIND_ROW : TREE_ROW} ${TABLE_HEAD} ${room}`}
     >
       <span className={`flex ${cell}`}>{name}</span>
       <span className={`${cell} ${TREE_COL.status}`}>Status</span>
       <span className={`${cell} ${TREE_COL.stage}`}>Stage</span>
       <span className={`${cell} ${TREE_COL.progress}`}>Progress</span>
       <span className={`${cell} ${TREE_COL.planned}`}>Planned</span>
+      {reminded && <span className={`${cell} ${TREE_COL.remind}`}>Reminder</span>}
       <span className={`${cell} ${TREE_COL.due}`}>Due</span>
     </div>
   )

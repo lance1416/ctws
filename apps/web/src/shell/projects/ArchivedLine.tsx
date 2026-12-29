@@ -11,7 +11,7 @@ import { useUndo } from '../../platform/ui/undo'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { ProjectContribution, Repeating } from '../contract'
 import { useRegistry } from '../registry'
-import { stillRepeats, tasksOutOfSight } from './archivedWords'
+import { endQuestion, stillRepeats, tasksOutOfSight } from './archivedWords'
 import { useArchive } from './useArchive'
 
 /** Under an archived project's head: when it was, what that hides and what goes on all the same. */
@@ -67,6 +67,7 @@ function EndSeries({ project, repeats }: Part) {
   const [asking, setAsking] = useState(false)
   const say = useUndo()
   const now = useNow()
+  const today = useAccountToday()
   const end = useMutation({
     mutationFn: (those: readonly Repeating[]) =>
       repeats.end(
@@ -93,13 +94,10 @@ function EndSeries({ project, repeats }: Part) {
       {asking && (
         <DeleteConfirm
           label={label}
-          message={
-            several
-              ? `End ${repeating.length} series? Their dates to come go. The ones already held stay, with their notes.`
-              : `End “${one.title}”? Its dates to come go. The ones already held stay, with their notes.`
-          }
+          message={endQuestion([one, ...repeating.slice(1)], today)}
           busy={false}
           confirm={label}
+          back="Keep it"
           onConfirm={() => {
             setAsking(false)
             end.mutate(repeating)

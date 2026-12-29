@@ -12,7 +12,7 @@ import { useTaskActions } from '../hooks/useTaskActions'
 import { dueFrom, dueParts } from '../logic/dueDates'
 import { isFinished } from '../logic/status'
 import { treeDue } from '../logic/tree/treeDue'
-import { DueLabel, WaitingLabel } from './DueLabel'
+import { DueLabel, WaitingOn } from './DueLabel'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
 
@@ -57,12 +57,11 @@ type Decisions = {
 export function InboxCells({
   task,
   counts,
-  waiting,
   today,
   onMove,
   onDelete,
   more,
-}: Decisions & { waiting: boolean; more: ReactNode }) {
+}: Decisions & { more: ReactNode }) {
   const captured = ymd(new Date(task.createdAt), useTimeZone())
   // As tall as the row's one line, whatever stands in it.
   const cell = '-my-1.5 flex min-h-8 min-w-0 items-center'
@@ -83,9 +82,8 @@ export function InboxCells({
       <OwnPresses className={cell}>
         {!counts && !isFinished(task.status) && <PlanMenu task={task} today={today} />}
       </OwnPresses>
-      <OwnPresses className={`${cell} flex-wrap`}>
+      <OwnPresses className={cell}>
         <DueMenu task={task} today={today} />
-        {waiting && <WaitingLabel />}
       </OwnPresses>
       <span data-row-captured className={`h-5 items-center text-meta text-muted ${CAPTURED}`}>
         {nearDay(captured, today) ?? shortDay(captured, today)}
@@ -177,6 +175,7 @@ export function InboxPhoneRow({
   task,
   counts,
   indent,
+  waiting,
   today,
   onDone,
   onOpen,
@@ -185,6 +184,8 @@ export function InboxPhoneRow({
   menu,
 }: Decisions & {
   indent: number
+  /** What it waits on. */
+  waiting: string | null
   onDone: () => void
   onOpen: () => void
   menu: (at: {
@@ -234,6 +235,11 @@ export function InboxPhoneRow({
             {task.title}
           </span>
         </button>
+        {waiting && (
+          <span className="-mt-2 mb-2 flex min-w-0">
+            <WaitingOn>{waiting}</WaitingOn>
+          </span>
+        )}
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3">
           <button
             type="button"

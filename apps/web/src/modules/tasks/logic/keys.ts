@@ -69,7 +69,7 @@ export const TREE_KEYS: KeyTable<TreeAction> = {
     },
     {
       keys: 'Shift+Enter',
-      does: 'Add a sibling',
+      does: 'Add a task below',
       presses: pressesWith('Enter', 'addSibling', { held: ['Shift'], either: ['Ctrl', 'Meta'] }),
     },
     {
