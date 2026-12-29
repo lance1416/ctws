@@ -11,6 +11,7 @@ import {
   openProject,
   registerFreshUser,
   openRow,
+  editCircles,
 } from './helpers'
 
 /**
@@ -231,15 +232,13 @@ test('on a desk the detail lies over a page still in use, and Tab leaves it', as
  */
 test('the overlay trap ignores a trailing control the keyboard cannot reach', async ({ page }) => {
   await registerFreshUser(page)
-  const pid = await makeProject(page, '隐藏控件')
-  await makeTask(page, pid, '开着的任务')
-
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`/projects/${pid}`)
-  await openDetail(page, '开着的任务')
-  const dialog = page.getByRole('dialog', { name: 'Task details' })
+  await apiPost(page, '/people', { givenName: 'Ann' })
+  await page.goto('/people')
+  await editCircles(page)
+  const dialog = page.getByRole('dialog', { name: 'Circles' })
   await expect(dialog).toHaveAttribute('data-detail-mode', 'overlay')
-  await expect(dialog).toBeFocused()
+  await expect.poll(() => dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true)
 
   // A button the selector matches and the keyboard can never land on, as the last child.
   const planted = await dialog.evaluate((panel) => {
