@@ -54,7 +54,7 @@ export function PhoneBar({ children }: { children?: ReactNode }) {
       <span ref={top} aria-hidden="true" className="-mb-4 h-px lg:hidden" />
       <div
         data-thing-bar
-        className={`sticky -top-3 ${LAYER.pane} -mx-4 -mt-3 flex min-h-14 items-center gap-1 border-b bg-ground px-4 pt-3 lg:hidden ${isScrolled ? 'border-line' : 'border-transparent'}`}
+        className={`sticky -top-3 ${LAYER.head} -mx-4 -mt-3 flex min-h-14 items-center gap-1 border-b bg-ground px-4 pt-3 lg:hidden ${isScrolled ? 'border-line' : 'border-transparent'}`}
       >
         <BarBack />
         {children}

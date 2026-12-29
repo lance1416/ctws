@@ -1,3 +1,5 @@
+import { INSPECT } from './inspectorAddress'
+
 /**
  * The pages this browser tab came by, one record for each place in its history, so that a phone's
  * way back can name the page it goes to. Kept for the tab, so a reload does not lose it.
@@ -78,7 +80,17 @@ export function arrived(
 /** A form has Cancel, and is not a page to go back to: it was left as it was saved. */
 export const isForm = (pathname: string) => /\/(new|edit)$/.test(pathname)
 
-/** The last page before this one that is another page, and how many steps back it is. */
+/** A page with this very thing open beside it, or over it on a phone. */
+const shows = (visit: Visit, pathname: string) =>
+  new URLSearchParams(visit.to.slice(visit.pathname.length))
+    .get(INSPECT)
+    ?.split(':')[1]
+    ?.split('@')[0] === pathname.split('/').at(-1)
+
+/**
+ * The last page before this one that is another page, and how many steps back it is. One that shows
+ * this thing in its inspector is gone over too: Back from the full page leaves the thing.
+ */
 export function cameFrom(trail: Trail, id: string): { visit: Visit; steps: number } | null {
   const here = trail[id]
   if (!here) return null
@@ -88,7 +100,7 @@ export function cameFrom(trail: Trail, id: string): { visit: Visit; steps: numbe
     seen.add(next)
     const visit = trail[next]
     if (!visit) return null
-    if (visit.pathname !== here.pathname && !isForm(visit.pathname))
+    if (visit.pathname !== here.pathname && !isForm(visit.pathname) && !shows(visit, here.pathname))
       return visit.idx < here.idx ? { visit, steps: here.idx - visit.idx } : null
     next = visit.from
   }

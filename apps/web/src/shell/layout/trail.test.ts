@@ -56,6 +56,26 @@ describe('where a page was opened from', () => {
     expect(cameFrom(trail, 'd')).toMatchObject({ visit: { pathname: '/calendar' }, steps: 3 })
   })
 
+  it('goes over a page that shows the same thing beside it, and not one that shows another', () => {
+    const steps = (inspected: string) =>
+      after(
+        ['a', '/organisations'],
+        ['b', '/organisations/1'],
+        ['c', `/organisations/1?inspect=${inspected}`],
+        ['d', '/people/2'],
+        ['e', '/people/2/edit'],
+        ['f', '/people/2'],
+      )
+    expect(cameFrom(steps('person:2'), 'f')).toMatchObject({
+      visit: { to: '/organisations/1' },
+      steps: 4,
+    })
+    expect(cameFrom(steps('person:3'), 'f')).toMatchObject({
+      visit: { to: '/organisations/1?inspect=person:3' },
+      steps: 3,
+    })
+  })
+
   it('holds through a filter that changes the address in place', () => {
     const trail = after(
       ['a', '/calendar'],
