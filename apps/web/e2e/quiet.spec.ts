@@ -46,7 +46,7 @@ test('the tree shows what is left to do, and the count is the way back to the re
   // Cancelled counts as finished: it is equally not work that is left.
   await expect(row(page, '补测试')).toHaveCount(0)
 
-  const toggle = page.getByRole('button', { name: '2 done' })
+  const toggle = page.getByRole('button', { name: '1 done, 1 cancelled' })
   await expect(toggle).toHaveAttribute('aria-pressed', 'false')
   await toggle.click()
   await expect(row(page, '写迁移')).toBeVisible()
@@ -100,7 +100,9 @@ test('each parent folds its own finished rows, and says how many', async ({ page
   // Under its parent, after the work still left: one line, at the children's depth.
   await expect(row(page, '公式换行')).toBeVisible()
   await expect(row(page, '装依赖')).toHaveCount(0)
-  const fold = page.locator(`[data-done-group]`).getByRole('button', { name: '2 done' })
+  const fold = page
+    .locator(`[data-done-group]`)
+    .getByRole('button', { name: '1 done, 1 cancelled' })
   await expect(fold).toHaveAttribute('aria-pressed', 'false')
   // Not a row of the list: the list is the tasks.
   await expect(page.locator('[data-task-tree]').getByRole('listitem')).toHaveCount(3)
@@ -137,13 +139,16 @@ for (const status of ['done', 'cancelled'] as const)
     await makeTask(page, pid, 'Wrap the glasses', { status }, parent)
     await makeTask(page, pid, 'Call the landlord')
     await openTree(page, pid)
-    await page.locator('[data-done-group="top"]').getByRole('button', { name: '1 done' }).click()
+    const top = page.locator('[data-done-group="top"]').getByRole('button')
+    await expect(top).toHaveText(`1 ${status}`)
+    await top.click()
+    await expect(top).toHaveText(`Hide ${status}`)
     await readsAsParent(page, 'Pack the kitchen', status === 'done' ? '1/1' : '0/0')
     await expect(row(page, 'Wrap the glasses')).toHaveCount(0)
 
     // Its own count is under it, and opens what it holds.
     const under = page.locator(`[data-done-group="${parent}"]`)
-    await under.getByRole('button', { name: '1 done' }).click()
+    await under.getByRole('button', { name: `1 ${status}` }).click()
     await expect(row(page, 'Wrap the glasses')).toHaveAttribute('data-depth', '2')
     await page.reload()
     await expect(row(page, 'Wrap the glasses')).toBeVisible()
@@ -172,7 +177,7 @@ test('finished parents open a level at a time, each saying how many it holds', a
   await readsAsParent(page, 'Leave the flat', '1/1')
   await open(house, '1 done')
   await readsAsParent(page, 'Pack the kitchen', '1/1')
-  await open(kitchen, '2 done')
+  await open(kitchen, '1 done, 1 cancelled')
   await expect(row(page, 'Wrap the glasses')).toHaveAttribute('data-depth', '3')
   await expect(row(page, 'Box the pans')).toHaveAttribute('data-depth', '3')
 })
