@@ -58,9 +58,12 @@ export const STEP_VERB: Record<Step, string> = {
   'get-back': 'Get back',
 }
 
-/** The button that writes what comes next: a call owed is one to log, anything else a reply. */
-export const replyAs = (step: Step | undefined) =>
-  step === 'call-back'
+/**
+ * What writing the next message is called, wherever it is offered: "Log a call" when I owe a call,
+ * else "Reply". `last` is the thread's last message; an earlier one owes nothing and is left out.
+ */
+export const replyAs = (last?: { turn: Turn | null; channel: Channel }) =>
+  last?.turn === 'me' && stepOf(last.turn, last.channel) === 'call-back'
     ? { label: 'Log a call', Icon: CHANNEL_ICON.call }
     : { label: 'Reply', Icon: ReplyIcon }
 

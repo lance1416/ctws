@@ -45,9 +45,15 @@ describe('a follow-up day', () => {
   })
 
   it('is met by a call to log when I owe a call, else by a reply', () => {
-    expect(replyAs('call-back').label).toBe('Log a call')
-    for (const step of ['answer', 'get-back', 'follow-up', undefined] as const)
-      expect(replyAs(step).label).toBe('Reply')
+    expect(replyAs({ turn: 'me', channel: 'call' }).label).toBe('Log a call')
+    for (const last of [
+      { turn: 'them', channel: 'call' },
+      { turn: null, channel: 'call' },
+      { turn: 'me', channel: 'email' },
+      { turn: 'me', channel: 'in_person' },
+      undefined,
+    ] as const)
+      expect(replyAs(last).label).toBe('Reply')
   })
 
   it('moves to the next Monday, a week on when today is one', () => {

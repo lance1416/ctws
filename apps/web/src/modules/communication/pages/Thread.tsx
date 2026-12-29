@@ -169,6 +169,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     reply: () => actions.reply(latest),
     edit: () => actions.edit(latest),
   })
+  const next = replyAs(latest)
   // The latest message's, as its "…" has them.
   useActions(() => ({
     at: 'page',
@@ -176,8 +177,8 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     actions: [
       {
         id: 'message.reply',
-        label: 'Reply',
-        icon: ReplyIcon,
+        label: next.label,
+        icon: next.Icon,
         keys: 'R',
         run: () => actions.reply(latest),
       },
@@ -325,7 +326,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         {!phone && <ThreadSide data={data} />}
       </div>
       <span className="flex-1" />
-      <ReplyBar turn={turn} onReply={() => actions.reply(latest)} />
+      <ReplyBar turn={turn} next={next} onReply={() => actions.reply(latest)} />
       {writing && (
         <LogMessage
           what={writing}
@@ -657,12 +658,19 @@ function TurnDaySheet({
  * The bar at the foot: how long it has waited on them or on me, Later and Follow up Mon, and
  * Reply, or Log a call. On a phone, that one alone, the width of the screen, over the safe area.
  */
-function ReplyBar({ turn, onReply }: { turn: ReturnType<typeof useTurnDay>; onReply: () => void }) {
+function ReplyBar({
+  turn,
+  next: { label, Icon },
+  onReply,
+}: {
+  turn: ReturnType<typeof useTurnDay>
+  next: ReturnType<typeof replyAs>
+  onReply: () => void
+}) {
   const today = useAccountToday()
   const day = useDay()
   const phone = usePhone()
   const save = useSaveGate()
-  const { label, Icon } = replyAs(turn?.step)
   const Turned = turn?.step === 'follow-up' ? AwaitingIcon : ReplyIcon
   if (phone)
     return (

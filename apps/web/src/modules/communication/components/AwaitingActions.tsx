@@ -51,7 +51,7 @@ export function AwaitingActions({
   const save = useSaveGate()
   const step = stepOf(message.turn, message.channel)
   const verb = STEP_VERB[step]
-  const { label, Icon } = replyAs(step)
+  const { label, Icon } = replyAs(message)
   // "Follow up on Onsite dates later", "Answer Onsite dates later".
   const about = `${ABOUT[step]} ${messageName(message)}`
   return (
