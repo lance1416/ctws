@@ -159,6 +159,17 @@ import {
   updateRelationBody,
 } from './relation'
 import {
+  connectBody,
+  connectionPairQuery,
+  connectionPairResponse,
+  connectionsQuery,
+  connectionsResponse,
+  connectResponse,
+  disconnectBody,
+  disconnectResponse,
+  undoConnectionBody,
+} from './connection'
+import {
   createResourceBody,
   resourceParams,
   resourceResponse,
@@ -477,6 +488,56 @@ export const api = {
       params: relationParams,
       ok: 204,
       refusals: [404, 409],
+    }),
+  },
+
+  connections: {
+    of: endpoint({
+      method: 'GET',
+      path: '/connections',
+      summary:
+        'Everything connected to one thing, by a field, a link, a mention or a third thing: each kind with its total and first few, or one kind a page at a time.',
+      query: connectionsQuery,
+      ok: 200,
+      response: connectionsResponse,
+      refusals: [404],
+    }),
+    pair: endpoint({
+      method: 'GET',
+      path: '/connections/pair',
+      summary: 'How two things are connected, and whether a field can connect them.',
+      query: connectionPairQuery,
+      ok: 200,
+      response: connectionPairResponse,
+      refusals: [404],
+    }),
+    connect: endpoint({
+      method: 'POST',
+      path: '/connections',
+      summary:
+        'Connect two things by the field they have for it, or by a link; 409 when the field holds another and `move` is not given.',
+      body: connectBody,
+      ok: 200,
+      response: connectResponse,
+      refusals: [404, 409, 422],
+    }),
+    disconnect: endpoint({
+      method: 'POST',
+      path: '/connections/disconnect',
+      summary:
+        'Take away the fields and the link that connect two things; 409 when only a text or a third thing does.',
+      body: disconnectBody,
+      ok: 200,
+      response: disconnectResponse,
+      refusals: [404, 409],
+    }),
+    undo: endpoint({
+      method: 'POST',
+      path: '/connections/undo',
+      summary: 'Take back a connect or a disconnect, with the steps it answered; all or nothing.',
+      body: undoConnectionBody,
+      ok: 204,
+      refusals: [404, 409, 422],
     }),
   },
 

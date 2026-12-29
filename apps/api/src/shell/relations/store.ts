@@ -9,7 +9,7 @@ import { mentionAddress, mentionsIn } from '@ctws/core'
 import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
-import { NotFound } from '../../platform/errors'
+import { DomainError, NotFound } from '../../platform/errors'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../events'
 import { type Relation, relations } from './tables'
@@ -128,16 +128,25 @@ async function writeNote(tx: Tx, id: RelationId, note: string | null): Promise<R
   return updated!
 }
 
-/** One relation in this workspace; another workspace's reads as not found. */
+/** One relation in this workspace, if it is there; another workspace's is not. */
+export async function findRelation(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  id: RelationId,
+): Promise<Relation | undefined> {
+  const [row] = await q
+    .select()
+    .from(relations)
+    .where(within(scoped(relations, workspaceId), eq(relations.id, id)))
+  return row
+}
+
 export async function getRelation(
   q: Queryable,
   workspaceId: WorkspaceId,
   id: RelationId,
 ): Promise<Relation> {
-  const [row] = await q
-    .select()
-    .from(relations)
-    .where(within(scoped(relations, workspaceId), eq(relations.id, id)))
+  const row = await findRelation(q, workspaceId, id)
   if (!row) throw new NotFound('Relation')
   return row
 }
@@ -441,6 +450,59 @@ export async function syncMentions(
       .returning()
     if (added) await logBoth(tx, ctx, 'relation_added', added)
   }
+}
+
+/**
+ * Puts back a relation made by hand that was removed, as it was. The two related again meanwhile
+ * keep the one they have.
+ */
+export async function restoreRelation(
+  tx: Tx,
+  ctx: Actor,
+  was: { id: RelationId; from: Endpoint; to: Endpoint; note: string | null; createdAt: Date },
+): Promise<void> {
+  const { from, to } = was
+  const either = await tx
+    .select({ id: relations.id })
+    .from(relations)
+    .where(
+      within(
+        scoped(relations, ctx.workspaceId),
+        eq(relations.origin, 'manual'),
+        or(
+          ...[
+            [from, to],
+            [to, from],
+          ].map(([a, b]) =>
+            and(
+              eq(relations.fromType, a!.type),
+              eq(relations.fromId, a!.id),
+              eq(relations.toType, b!.type),
+              eq(relations.toId, b!.id),
+            ),
+          ),
+        ),
+      ),
+    )
+  if (either.length > 0) return
+  const [added] = await tx
+    .insert(relations)
+    .values({
+      id: was.id,
+      workspaceId: ctx.workspaceId,
+      fromType: from.type,
+      fromId: from.id,
+      toType: to.type,
+      toId: to.id,
+      origin: 'manual',
+      note: was.note,
+      createdAt: was.createdAt > ctx.now ? ctx.now : was.createdAt,
+    })
+    .onConflictDoNothing()
+    .returning()
+  // Its id is another relation's: not one that was here.
+  if (!added) throw new DomainError('conflict', { detail: 'that link cannot be put back' })
+  await logBoth(tx, ctx, 'relation_added', added)
 }
 
 /** A relation a mention made is changed by editing the text, not here. */
