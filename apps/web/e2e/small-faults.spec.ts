@@ -200,3 +200,16 @@ test('a task made on a meeting’s page starts in the meeting’s project', asyn
     projectId: project.id,
   })
 })
+
+test('Shift+click picks rows and selects no text', async ({ page }) => {
+  await registerFreshUser(page)
+  const project = await apiPost(page, '/projects', { name: 'Garden' })
+  for (const title of ['Buy seeds', 'Mow the lawn'])
+    await apiPost(page, '/tasks', { title, projectId: project.id })
+  await page.goto(`/projects/${project.id}`)
+  const rows = page.getByRole('main').locator('li[data-depth]')
+  await rows.filter({ hasText: 'Buy seeds' }).click({ modifiers: ['Shift'] })
+  await rows.filter({ hasText: 'Mow the lawn' }).click({ modifiers: ['Shift'] })
+  await expect(page.getByText('2 selected')).toBeVisible()
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('')
+})

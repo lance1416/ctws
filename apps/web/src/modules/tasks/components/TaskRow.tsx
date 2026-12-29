@@ -113,6 +113,10 @@ export function TaskRow({
       role="listitem"
       data-depth={row.depth}
       aria-current={open || undefined}
+      // With Shift a press picks the row: it selects none of the page's words.
+      onMouseDown={(e) => {
+        if (e.shiftKey) e.preventDefault()
+      }}
       // A click on the row opens the detail; the fold, the handle and the controls are buttons
       // with their own jobs. A drag starts on the handle, so it never reaches here as a click.
       onClick={(e) => {
