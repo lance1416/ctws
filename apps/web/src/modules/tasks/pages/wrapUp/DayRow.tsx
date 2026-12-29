@@ -1,7 +1,9 @@
+import { UNDERLINE } from '../../../../platform/ui/buttonStyles'
 import type { TaskId, TaskStatus } from '@ctws/contracts'
 import type { ReactNode } from 'react'
 import { StatusMark } from '../../../../platform/ui/StatusMark'
 import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
+import { ThingName } from '../../../../shell/inspector'
 
 /** How a row here opens its task: over the page, or in a phone's sheet. */
 export type OpensTask = {
@@ -85,17 +87,36 @@ export function DayRow({
 }
 
 /** A task's project: its square, and its name beside it where there is room for a line. */
-export function ProjectOf({ id, named = false }: { id: string; named?: boolean }) {
+export function ProjectOf({
+  id,
+  named = false,
+  opens = false,
+}: {
+  id: string
+  named?: boolean
+  /** Its name opens it: not in a row that is one press. */
+  opens?: boolean
+}) {
   const project = useEveryProject().data?.find((p) => p.id === id)
   if (!project) return null
   return (
     <span className="flex min-w-0 items-center gap-1.5">
       <ProjectSquare project={project} />
-      {named && (
-        <span title={project.name} className="truncate">
-          {project.name}
-        </span>
-      )}
+      {named &&
+        (opens ? (
+          <ThingName
+            type="project"
+            id={id}
+            title={project.name}
+            className={`truncate ${UNDERLINE}`}
+          >
+            {project.name}
+          </ThingName>
+        ) : (
+          <span title={project.name} className="truncate">
+            {project.name}
+          </span>
+        ))}
     </span>
   )
 }

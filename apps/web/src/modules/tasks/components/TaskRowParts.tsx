@@ -1,6 +1,7 @@
-import type { MouseEvent, ReactNode } from 'react'
+import type { MouseEvent } from 'react'
 import { shortDay } from '../../../platform/time/dates'
 import { KIND_ICON, LockIcon, RemindIcon } from '../../../platform/ui/icons'
+import { ThingName } from '../../../shell/inspector'
 
 /** The row parts only the task lists use; the shared anatomy is `shell/rows/RowParts`. */
 
@@ -68,49 +69,6 @@ export const markStart = (depth: number) => (depth - 1) * INDENT_PX + 16 + 6
 /** Where a row's title starts, past its mark: the inline new-task boxes start there too. */
 export const titleStart = (depth: number) => markStart(depth) + 16 + 6 + 4
 
-/** The date marks share one canvas, stroke and size, so only their silhouettes differ. */
-function Glyph({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      viewBox="0 0 12 12"
-      width="14"
-      height="14"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className="shrink-0"
-    >
-      {children}
-    </svg>
-  )
-}
-
-/**
- * A deadline's glyph: an upright flag, filled once the line has been crossed. A deadline and a plan
- * differ by word, by colour family and by this silhouette, never by hue alone.
- */
-export function DeadlineMark({ filled }: { filled: boolean }) {
-  return (
-    <Glyph>
-      <path d="M3.25 1.5V11" />
-      <path d="M3.25 2.6L9.75 4.4 3.25 6.2z" fill={filled ? 'currentColor' : 'none'} />
-    </Glyph>
-  )
-}
-
-/** A plan's glyph: a tick on a timeline, horizontal so it differs from the flag by silhouette. */
-export function PlanMark() {
-  return (
-    <Glyph>
-      <path d="M1 8.75h10" />
-      <path d="M6 4.25v4.5" />
-    </Glyph>
-  )
-}
-
 /**
  * A lock on the status mark's corner, for a leaf something unfinished holds up. Inside the 28px
  * status button that sits at -6px, so it lands on the glyph's own corner; on a bare 16px mark (a
@@ -130,21 +88,40 @@ export function WaitingBadge({ bare = false }: { bare?: boolean }) {
   )
 }
 
+const ORGANISATION =
+  'inline-grid size-5 shrink-0 place-items-center rounded-control bg-organisation-bg text-organisation'
+
 /**
- * The organisation a node is linked to: the kind's building on its tint, so a company's row is told
- * from a role's at a glance. Its names, on hover and said.
+ * The organisations a node is linked to: the kind's building on its tint, so a company's card is
+ * told from a role's at a glance. Their names, on hover and said.
  */
 export function OrganisationMark({ names }: { names: readonly string[] }) {
   const Building = KIND_ICON.organisation
   const said = names.join(', ')
   return (
-    <span
-      data-row-organisation
-      title={said}
-      className="inline-grid size-5 shrink-0 place-items-center rounded-control bg-organisation-bg text-organisation"
-    >
+    <span data-row-organisation title={said} className={ORGANISATION}>
       <Building size={12} aria-hidden="true" />
       <span className="sr-only">, {said}</span>
+    </span>
+  )
+}
+
+/** The same mark on a row, for one of them, opening it. */
+export function OrganisationLink({ id, title }: { id: string; title: string }) {
+  const Building = KIND_ICON.organisation
+  return (
+    <span data-row-organisation className="flex shrink-0">
+      <ThingName
+        type="organisation"
+        id={id}
+        title={title}
+        className="grid size-6 place-items-center"
+      >
+        <span className={ORGANISATION}>
+          <Building size={12} aria-hidden="true" />
+        </span>
+        <span className="sr-only">{title}</span>
+      </ThingName>
     </span>
   )
 }

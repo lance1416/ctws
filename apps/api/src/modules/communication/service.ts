@@ -15,7 +15,7 @@ import {
   turnFits,
   type UpdateCommunicationBody,
 } from '@ctws/contracts'
-import { turnDay } from '@ctws/core'
+import { messageName, turnDay } from '@ctws/core'
 import { asc, eq } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
@@ -29,6 +29,7 @@ import { bury } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
+import { partyNamer } from './names'
 import { getCommunication, lockCommunication, stillSaid, type CommunicationRow } from './queries'
 import { type Said, saidBy, storing } from './last'
 import {
@@ -453,16 +454,23 @@ export async function renameThread(
 }
 
 /** Deletes a message outright, and its thread with the last one. */
-export async function deleteCommunication(db: Db, ctx: Actor, id: CommunicationId): Promise<void> {
+export async function deleteCommunication(
+  registry: LinkRegistry,
+  db: Db,
+  ctx: Actor,
+  id: CommunicationId,
+): Promise<void> {
   await db.transaction(async (tx) => {
     await lockMessages(tx, ctx.workspaceId)
     const row = await lockCommunication(tx, ctx.workspaceId, id)
     await lockThread(tx, ctx.workspaceId, row.threadId)
+    const message = await getCommunication(tx, ctx.workspaceId, id)
+    const name = await partyNamer(registry, tx, ctx.workspaceId, [message])
     await bury(tx, ctx, [
       {
         type: 'communication',
         id,
-        title: row.subject ?? (row.body ? row.body.slice(0, 80) : row.channel),
+        title: messageName({ ...message, parties: name(message.parties) }),
         place: { projectId: row.projectId },
       },
     ])

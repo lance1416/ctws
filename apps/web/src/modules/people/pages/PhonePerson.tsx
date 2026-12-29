@@ -10,9 +10,9 @@ import { NoteBody } from '../../../platform/notes/NoteBody'
 import { MONTHS, shortDay, weekdayOf } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
+import { BarBack } from '../../../shell/layout'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
-  BackIcon,
   CakeIcon,
   CHANNEL_ICON,
   CirclesIcon,
@@ -90,13 +90,7 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex min-h-11 items-center gap-1 lg:hidden">
-        <Link
-          to="/people"
-          className="-ml-1 flex min-h-11 flex-1 items-center gap-1 text-prose text-task-t"
-        >
-          <BackIcon size={20} aria-hidden="true" />
-          People
-        </Link>
+        <BarBack />
         <Link
           to={`/people/${person.id}/edit${narrowingOf(params)}`}
           aria-label="Edit"

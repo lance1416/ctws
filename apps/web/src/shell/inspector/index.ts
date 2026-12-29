@@ -9,11 +9,16 @@ export {
   PropRow,
   PropRows,
   useInspectorGo,
+  useIsInPanel,
+  useIsInspecting,
   useIsOpen,
   useListAct,
   useNarrowName,
+  useOpenFull,
+  usePanelMain,
   useShowInInspector,
 } from './narrow'
+export { ThingName } from './ThingName'
 export { useCloseIfOpen, useCloseInspector } from './close'
 export { useInspectFromLink } from './fromLink'
 export { ListHead } from './ListHead'

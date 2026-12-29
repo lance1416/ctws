@@ -10,7 +10,8 @@ import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { dayOf } from '../logic/dayOf'
 import { lengthWords } from '../logic/length'
 import { everyWords } from '../api'
-import { earlierTo, occurrenceTo } from './EarlierInSeries'
+import { earlierPath } from '../logic/id'
+import { occurrenceTo } from './EarlierInSeries'
 
 /** Where the table is narrow the place joins the title, then the project goes, then who is in it. */
 const WIDEST = 'max-xl:hidden @max-[840px]/table:hidden'
@@ -143,7 +144,7 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
         )}
         {rest && (
           <Link
-            to={earlierTo(m)}
+            to={earlierPath(m.meetingId, m.recurrenceId)}
             aria-label={`${rest}, ${m.title}`}
             className="relative inline-flex h-6 shrink-0 items-center rounded-control text-meta whitespace-nowrap text-task-t hover:underline focus-visible:underline"
           >

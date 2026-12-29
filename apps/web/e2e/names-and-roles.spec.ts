@@ -205,7 +205,7 @@ test('each area’s list is a table, each cell under its head', async ({ page })
     [
       '/organisations',
       'Organisations',
-      ['Organisation', 'Project', 'Stage', 'Last contact', 'Next', 'People'],
+      ['Organisation', 'Project', 'Stage', 'Last contact', 'Next', 'Work there'],
       'Northwind',
     ],
     ['/notes', 'Notes', ['Note', 'Where', 'Edited'], 'Packing list'],

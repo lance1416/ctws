@@ -4,6 +4,7 @@ import { useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { monthDay, weekdayOf } from '../../../platform/time/dates'
+import { LINK } from '../../../platform/ui/buttonStyles'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import {
@@ -273,7 +274,7 @@ function PersonLine({ person: p, to, touched }: RowProps) {
           (p.organisationId ? (
             <Link
               to={`/organisations/${p.organisationId}`}
-              className="relative min-w-0 truncate text-ink hover:underline"
+              className={`relative min-w-0 truncate ${LINK}`}
             >
               {p.organisationName}
             </Link>

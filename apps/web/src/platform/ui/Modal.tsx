@@ -34,6 +34,7 @@ export function Modal({
   wide = false,
   narrow = false,
   picker = false,
+  steps = false,
   children,
 }: {
   title: string
@@ -56,6 +57,8 @@ export function Modal({
   narrow?: boolean
   /** A palette at a picker's 380: no title row, one column of rows. */
   picker?: boolean
+  /** A window with a head and a foot of its own, which on a phone is the whole screen. */
+  steps?: boolean
   children: ReactNode
 }) {
   // These layers have no trigger element (`?` and `n` are keys), so the opener is captured during
@@ -71,7 +74,7 @@ export function Modal({
 
   const guard = useCloseGuard(unsaved, onClose)
   // On a phone a picker or search takes the whole screen, over a sheet it came from.
-  const full = usePhone() && (picker || (palette && !narrow))
+  const full = usePhone() && (picker || steps || (palette && !narrow))
 
   return (
     <Dialog.Root
@@ -156,10 +159,10 @@ export function Modal({
             className={
               full
                 ? 'flex min-h-0 w-full flex-col bg-float'
-                : `group/modal h-fit w-full rounded-container bg-float shadow-float max-lg:has-[[data-phone-form-bar]]:min-h-full max-lg:has-[[data-phone-form-bar]]:max-w-none max-lg:has-[[data-phone-form-bar]]:bg-ground max-lg:has-[[data-phone-form-bar]]:shadow-none ${wide ? 'max-w-[70rem]' : narrow ? 'max-w-lg' : picker ? 'max-w-[23.75rem]' : palette ? 'max-w-[58rem]' : 'max-w-reading'}`
+                : `group/modal h-fit w-full rounded-container bg-float shadow-float max-lg:has-[[data-phone-form-bar]]:min-h-full max-lg:has-[[data-phone-form-bar]]:max-w-none max-lg:has-[[data-phone-form-bar]]:bg-ground max-lg:has-[[data-phone-form-bar]]:shadow-none ${wide ? 'max-w-[70rem]' : narrow ? 'max-w-lg' : picker ? 'max-w-[23.75rem]' : steps ? 'max-w-xl' : palette ? 'max-w-[58rem]' : 'max-w-reading'}`
             }
           >
-            {palette || picker ? (
+            {palette || picker || steps ? (
               <Dialog.Title className="sr-only">{title}</Dialog.Title>
             ) : (
               // A form on a phone is a page: its bar says what it is.

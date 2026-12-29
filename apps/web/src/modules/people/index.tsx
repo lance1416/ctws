@@ -11,6 +11,7 @@ import {
   getInTouchQuery,
   peopleKeys,
   peopleQuery,
+  quickPerson,
 } from './api'
 import { UpcomingBirthdays } from './widgets/UpcomingBirthdays'
 import { NextBirthdayLine, PeopleCount } from './components/PeopleKind'
@@ -75,7 +76,7 @@ export const peopleModule: WorkspaceModule = {
   },
   widgets: [{ place: 'birthdays', Component: UpcomingBirthdays }],
   weekCounts: [{ key: 'peopleAdded', label: 'People added', icon: KIND_ICON.person, order: 60 }],
-  creates: [{ kind: 'person', key: 'p', label: 'Person', Dialog: NewPerson }],
+  creates: [{ kind: 'person', key: 'p', label: 'Person', Dialog: NewPerson, quick: quickPerson }],
   firstStep: {
     kind: 'person',
     title: 'New person',

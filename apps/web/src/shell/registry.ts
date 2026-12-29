@@ -33,6 +33,7 @@ import type {
 import type { KeyTable } from '../platform/keyboard/keyTable'
 import { useAccountToday, useTimeZone } from './auth/useMe'
 import { said } from './calendar/said'
+import { connectionKeys } from './connections/api'
 import { linkKeys } from './links/api'
 import { resourceKeys } from './resources/api'
 import { dueRemindersQuery, reminderEntriesQuery, reminderKeys } from './reminders/api'
@@ -130,7 +131,6 @@ type CalendarProvider = {
     isPending?: boolean
     retry: () => void
   }
-  opens?: CalendarContribution['opens']
   prefetch?: CalendarContribution['prefetch']
 }
 
@@ -158,7 +158,6 @@ function calendarProvider(moduleId: string, c: CalendarContribution): CalendarPr
   return {
     moduleId,
     label: c.label,
-    ...(c.opens ? { opens: c.opens } : {}),
     ...(c.prefetch ? { prefetch: c.prefetch } : {}),
     useEntries: function useShownEntries(range) {
       const accountZone = useTimeZone()
@@ -265,6 +264,7 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
   const reads: Reads[] = [
     // An edge's far end can be anything, and the list shows its name.
     { queryKey: linkKeys.all, of: OBJECT_TYPES },
+    { queryKey: connectionKeys.all, of: OBJECT_TYPES },
     // What the launcher shows is pinned on a project, or archived with it.
     { queryKey: resourceKeys.pinned, of: ['project'] },
     // A reminder names its thing, and goes with it.

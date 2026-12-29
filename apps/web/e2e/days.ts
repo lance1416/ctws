@@ -42,7 +42,7 @@ export function shortDay(day: string): string {
   return `${MONTHS[m - 1]} ${d}${y === new Date().getFullYear() ? '' : `, ${y}`}`
 }
 
-/** The Monday the app's "Plan for next week" means: the next one, never today. */
+/** The Monday the app's "Planned next week" means: the next one, never today. */
 export function nextMondayYmd(): string {
   const d = new Date()
   d.setDate(d.getDate() + (d.getDay() === 0 ? 1 : 8 - d.getDay()))

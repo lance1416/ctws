@@ -1,3 +1,4 @@
+import { UNDERLINE } from '../../../platform/ui/buttonStyles'
 import type { ProjectId, ProjectResponse, ReviewResponse, TaskStatus } from '@ctws/contracts'
 import { isUnread } from '../../../platform/http/gone'
 import { longDay } from '../../../platform/time/dates'
@@ -25,7 +26,7 @@ import {
   useProjects,
 } from '../../../shell/projects'
 import { useAccountToday } from '../../../shell/auth'
-import { OpensBeside } from '../../../shell/inspector'
+import { OpensBeside, ThingName } from '../../../shell/inspector'
 import { useAlsoThisWeek } from '../../../shell/review'
 import { reviewQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
@@ -251,9 +252,14 @@ function PhoneLane({ project: p, week, line }: LaneProps) {
       <div className="group flex flex-col">
         <h2 className="flex items-center gap-2 text-prose font-medium text-ink">
           {project && <ProjectSquare project={project} />}
-          <span title={p.projectName} className="min-w-0 truncate">
+          <ThingName
+            type="project"
+            id={p.projectId}
+            title={p.projectName}
+            className={`truncate ${UNDERLINE} max-lg:tap`}
+          >
             {p.projectName}
-          </span>
+          </ThingName>
         </h2>
         {line !== undefined && (
           <ProjectLine
@@ -301,7 +307,9 @@ function Still({
     >
       <span className="flex items-center gap-2">
         <ProjectSquare project={p} />
-        {p.name}
+        <ThingName type="project" id={p.id}>
+          {p.name}
+        </ThingName>
       </span>
       {line !== undefined && (
         <ProjectLine key={week} projectId={p.id} name={p.name} week={week} line={line} />
@@ -324,9 +332,14 @@ function Lane({ project: p, week, line }: LaneProps) {
       <div role="rowheader" className="flex min-w-0 flex-col gap-1.5 self-start">
         <span className="flex items-center gap-2 text-ui font-medium text-ink">
           {project && <ProjectSquare project={project} />}
-          <span title={p.projectName} className="min-w-0 truncate">
+          <ThingName
+            type="project"
+            id={p.projectId}
+            title={p.projectName}
+            className={`truncate ${UNDERLINE} max-lg:tap`}
+          >
             {p.projectName}
-          </span>
+          </ThingName>
         </span>
         {line !== undefined && (
           <ProjectLine

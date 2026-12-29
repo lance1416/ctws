@@ -1,11 +1,11 @@
 import {
   api,
   type CreateProjectBody,
-  type ProjectColor,
   type ProjectId,
   type ProjectResponse,
   type PutStagesBody,
   type StagesResponse,
+  type UpdateProjectBody,
 } from '@ctws/contracts'
 import { queryOptions, useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { isUnread } from '../../platform/http/gone'
@@ -105,12 +105,13 @@ export function inboxOf(projects: ProjectResponse[]): ProjectResponse | undefine
   return projects.find((p) => p.isInbox)
 }
 
-/** Renames, recolours, re-initials, archives or unarchives a project; not the inbox's archiving. */
+/** Changes what is given of a project, archiving it and back too; the inbox is never archived. */
 export function updateProject(
   id: ProjectId,
-  body: { name?: string; color?: ProjectColor; initials?: string; archived?: boolean },
+  body: UpdateProjectBody,
+  how: CallOptions = {},
 ): Promise<ProjectResponse> {
-  return call(api.projects.update, { params: { id }, body })
+  return call(api.projects.update, { params: { id }, body }, how)
 }
 
 /**

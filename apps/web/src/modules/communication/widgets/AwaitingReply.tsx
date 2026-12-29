@@ -1,3 +1,4 @@
+import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
@@ -7,7 +8,7 @@ import { useRowsThatFit } from '../../../shell/workbench'
 import { OrganisationMark } from '../../organisations'
 import { awaitingQuery } from '../api'
 import { COMMUNICATION_ID } from '../logic/id'
-import { PartyMark } from '../components/Parties'
+import { PartyMark, partyName } from '../components/Parties'
 
 /** A row: two lines and its gap. */
 const ROW_PX = 48
@@ -47,9 +48,7 @@ export function AwaitingReply() {
         <>
           <ul ref={list} className="flex min-h-0 flex-1 flex-col p-1.5">
             {rows.slice(0, fits).map((m) => {
-              const person = m.parties.find((p) => p.type === 'person')
-              const org = m.parties.find((p) => p.type === 'organisation')
-              const who = person ?? org
+              const who = m.otherParty.party
               return (
                 <li key={m.id}>
                   <Link
@@ -57,16 +56,14 @@ export function AwaitingReply() {
                     data-awaiting={m.id}
                     className="grid h-12 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-control px-3 hover:bg-hover"
                   >
-                    {person ? (
-                      <PartyMark party={person} />
-                    ) : (
-                      <OrganisationMark name={org?.name ?? '?'} />
-                    )}
+                    {who ? <PartyMark party={who} /> : <OrganisationMark name="?" />}
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-ui font-medium text-ink">
-                        {m.subject ?? 'No subject'}
+                        {messageName(m)}
                       </span>
-                      {who && <span className="truncate text-meta text-muted">{who.name}</span>}
+                      {who && (
+                        <span className="truncate text-meta text-muted">{partyName(who)}</span>
+                      )}
                     </span>
                     <span
                       className={`inline-flex h-5.5 items-center rounded-control px-2 text-meta font-medium whitespace-nowrap ${

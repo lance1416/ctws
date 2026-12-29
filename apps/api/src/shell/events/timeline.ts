@@ -1,4 +1,4 @@
-import type { TimelineEntry, TimelineKind, WorkspaceId } from '@ctws/contracts'
+import type { ObjectType, TimelineEntry, TimelineKind, WorkspaceId } from '@ctws/contracts'
 import { and, desc, eq, sql, type SQL } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { Queryable } from '../../platform/db/client'
@@ -22,6 +22,8 @@ export type TimelineSpan = {
   cursor: TimelineCursor | null
   now: Date
   timezone: string
+  /** The kinds of entry asked for; every kind when undefined. */
+  kinds: readonly TimelineKind[] | undefined
 }
 
 /**
@@ -38,6 +40,12 @@ export type TimelineSource = {
     subject: Subject,
     span: TimelineSpan,
   ) => Promise<TimelineEntry[]>
+  /** The things its entries are, all of them: one of these that mentions the subject is one entry. */
+  things?: (
+    workspaceId: WorkspaceId,
+    subject: Subject,
+    timezone: string,
+  ) => { type: ObjectType; ids: SQL } | null
 }
 
 /** What tells two entries at one instant apart, and where a page cuts: `kind:id`. */
@@ -162,6 +170,7 @@ export async function readTimeline(
     cursor: parseCursor(asked.cursor),
     now: asked.now,
     timezone: asked.timezone,
+    kinds,
   }
   const wanted = [CHANGES, ...sources].filter((s) => !kinds || kinds.includes(s.kind))
   const lists = await Promise.all(wanted.map((s) => s.read(q, workspaceId, subject, span)))

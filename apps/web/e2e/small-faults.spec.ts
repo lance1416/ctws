@@ -42,10 +42,10 @@ test.describe('on a phone', () => {
     await page.goto(`/organisations/${org}`)
 
     const main = page.getByRole('main')
-    const edit = main.getByRole('link', { name: 'Edit', exact: true })
+    const log = main.getByRole('button', { name: /^Log a message/ })
     const more = main.getByRole('button', { name: /^More/ }).first()
     await expect(more).toBeVisible()
-    expect(Math.abs((await top(more)) - (await top(edit)))).toBeLessThan(12)
+    expect(Math.abs((await top(more)) - (await top(log)))).toBeLessThan(12)
   })
 
   test('a form’s bar says its whole name', async ({ page }) => {
@@ -263,11 +263,10 @@ for (const width of [390, 320])
     })
   })
 
-test('deleting a thing says how many links go, and how many say why', async ({ page }) => {
+test('deleting a project says how many links go, and how many say why', async ({ page }) => {
   await registerFreshUser(page)
   const acme = await apiPost(page, '/organisations', { name: 'Acme' })
   const project = await apiPost(page, '/projects', { name: 'Job hunt' })
-  const task = await apiPost(page, '/tasks', { projectId: project.id, title: 'Send the CV' })
   const relate = (to: { type: string; id: string }, note?: string) =>
     apiPost(page, '/relations', {
       from: { type: 'organisation', id: acme.id },
@@ -275,7 +274,6 @@ test('deleting a thing says how many links go, and how many say why', async ({ p
       ...(note ? { note } : {}),
     })
   await relate({ type: 'project', id: project.id }, 'They have an opening')
-  await relate({ type: 'task', id: task.id })
   const asks = async (path: string, words: string) => {
     await page.goto(path)
     await page.getByRole('button', { name: /^Delete / }).click()
@@ -283,10 +281,6 @@ test('deleting a thing says how many links go, and how many say why', async ({ p
     await expect(ask).toContainText(words)
     await page.keyboard.press('Escape')
   }
-  await asks(
-    `/organisations/${acme.id}/edit`,
-    'Delete Acme? Its 2 links go, 1 with a line of why. Messages with it',
-  )
   await asks(`/projects/${project.id}/edit`, 'Its 1 link goes, with its line of why. Its meetings')
 })
 

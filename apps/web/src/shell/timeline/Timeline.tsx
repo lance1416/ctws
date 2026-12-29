@@ -1,12 +1,19 @@
-import { api, type ObjectType, type TimelineEntry, type TimelineKind } from '@ctws/contracts'
-import { fromLinkWords, linkWords } from '@ctws/core'
+import {
+  api,
+  type Channel,
+  type ObjectType,
+  type TimelineEntry,
+  type TimelineKind,
+} from '@ctws/contracts'
+import { fromLinkWords, linkWords, messageName } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Fragment, useContext, useId, useState, type ReactNode } from 'react'
-import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
+import { ICON_BUTTON, UNDERLINE } from '../../platform/ui/buttonStyles'
 import { NewContext } from '../creates'
 import { call } from '../../platform/http/api'
 import { monthDay, monthTitle, shortDay, ymd } from '../../platform/time/dates'
+import { lasted } from '../../platform/time/lengths'
 import { BlockFailed } from '../../platform/ui/Block'
 import { dayColumn } from '../../platform/ui/columns'
 import { tabKeys } from '../../platform/ui/choiceKeys'
@@ -17,8 +24,7 @@ import {
   KIND_ICON,
   LinkIcon,
   NewIcon,
-  ReceivedIcon,
-  SentIcon,
+  messageIcon,
 } from '../../platform/ui/icons'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../auth'
@@ -250,11 +256,13 @@ export function Timeline({
       {everything && (
         <Link
           to={everything.to}
-          className="grid grid-cols-[auto_24px_minmax(0,1fr)] gap-x-2.5 text-meta text-muted hover:text-ink max-lg:tap"
+          className="grid grid-cols-[auto_24px_minmax(0,1fr)] items-center gap-x-2.5 text-ui font-medium text-ink max-lg:min-h-11"
         >
           {/* In line with the words above it. */}
           <span aria-hidden="true" style={dayWidth} className="font-mono" />
-          <span className="col-start-3">{everything.label}</span>
+          <span className="col-start-3">
+            <span className={UNDERLINE}>{everything.label}</span>
+          </span>
         </Link>
       )}
     </section>
@@ -270,13 +278,6 @@ function FilterIcon({ kind }: { kind: 'message' | 'meeting' }) {
       className={KIND_TEXT[kind === 'message' ? 'communication' : 'meeting']}
     />
   )
-}
-
-/** "1h 30m", "45m": how long a meeting ran. */
-const lasted = (minutes: number) => {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return h === 0 ? `${m}m` : m === 0 ? `${h}h` : `${h}h ${m}m`
 }
 
 /** "harbour-lane.example/letter.pdf" from an attached link: its host and the last of its path. */
@@ -303,7 +304,7 @@ const isFile = (url: string) => {
 const linkable = (url: string) => /^https?:\/\//i.test(url)
 
 /** How a message went, by its channel: "Email", "Call". */
-const CHANNEL_WORDS: Record<string, string> = {
+const CHANNEL_WORDS: Record<Channel, string> = {
   email: 'Email',
   call: 'Call',
   message: 'Message',
@@ -363,8 +364,8 @@ function lineOf(
       return describeChange?.(entry.event, timeZone, today) ?? null
     case 'message': {
       const m = entry.message
-      const Icon = m.direction === 'sent' ? SentIcon : ReceivedIcon
-      const what = (m.subject ?? linkWords(m.excerpt ?? '')) || 'No subject'
+      const Icon = messageIcon(m.channel, m.direction)
+      const what = messageName(m)
       const stood = messageParties(m.channel, m.parties)
       return {
         mark: <Icon size={14} />,
@@ -388,14 +389,12 @@ function lineOf(
         more: (
           <>
             <span className="flex flex-wrap items-center gap-x-3 text-meta text-muted *:min-w-0">
-              <span>{CHANNEL_WORDS[m.channel] ?? m.channel}</span>
+              <span>{CHANNEL_WORDS[m.channel]}</span>
               {stood.map((line) => (
                 <Names key={line.word} word={line.word} list={line.people} of={of} />
               ))}
             </span>
-            {m.subject && m.excerpt && (
-              <span className="line-clamp-3 text-muted">{linkWords(m.excerpt)}</span>
-            )}
+            {m.excerpt && <span className="line-clamp-3 text-muted">{linkWords(m.excerpt)}</span>}
             {m.attachments.length > 0 && (
               <span className="flex flex-wrap gap-1.5">
                 {m.attachments.map((url) =>

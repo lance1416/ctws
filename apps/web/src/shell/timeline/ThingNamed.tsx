@@ -1,9 +1,8 @@
 import type { ObjectType } from '@ctws/contracts'
 import type { ReactNode } from 'react'
-import { LINK } from '../../platform/ui/buttonStyles'
+import { LINK, UNDERLINE } from '../../platform/ui/buttonStyles'
 import { LAYER } from '../../platform/ui/layers'
-import { OpensBeside } from '../inspector'
-import { useRegistry } from '../registry'
+import { ThingName } from '../inspector'
 
 /** Takes its own press above an entry's title, whose link is the whole entry on a phone. */
 export const ABOVE_ENTRY = `relative ${LAYER.raised} max-lg:tap`
@@ -20,9 +19,9 @@ export function ThingNamed({
 }) {
   if (!id) return <>{children}</>
   return (
-    <ThingLink type={type} id={id} className={`${LINK} ${ABOVE_ENTRY}`}>
+    <ThingName type={type} id={id} className={`${LINK} ${ABOVE_ENTRY}`}>
       {children}
-    </ThingLink>
+    </ThingName>
   )
 }
 
@@ -40,38 +39,13 @@ export function EntryTitle({
   children: ReactNode
 }) {
   return (
-    <ThingLink
+    <ThingName
       type={type}
       id={id}
       at={at}
-      className="font-medium hover:underline max-lg:after:absolute max-lg:after:inset-0"
+      className={`font-medium ${UNDERLINE} max-lg:after:absolute max-lg:after:inset-0`}
     >
       {children}
-    </ThingLink>
-  )
-}
-
-function ThingLink({
-  type,
-  id,
-  at,
-  className,
-  children,
-}: {
-  type: ObjectType
-  id: string
-  at?: string | undefined
-  className: string
-  children: ReactNode
-}) {
-  const to = useRegistry().relationFor(type).to(id)
-  return (
-    <OpensBeside
-      thing={at ? { type, id, at } : { type, id }}
-      to={at ? `${to}?${new URLSearchParams({ at })}` : to}
-      className={`max-w-full ${className}`}
-    >
-      {children}
-    </OpensBeside>
+    </ThingName>
   )
 }

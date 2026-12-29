@@ -5,6 +5,8 @@
 export const LAYER = {
   /** Above its own row's stretched link, so a control in the row takes its own clicks. */
   raised: 'z-10',
+  /** The head of a page that stays as it is scrolled: under the inspector, which is at 15. */
+  head: 'z-12',
   /** The detail pane and modal dialogs, with their scrims. */
   pane: 'z-20',
   /** The top bar and the phone's tab bar. */

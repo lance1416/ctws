@@ -5,10 +5,9 @@ import type { WorkspaceModule } from '../../shell/contract'
 import { prefetchMeetingsWith, useMeetingsWith } from './hooks/personThings'
 import { prefetchProjectMeetings, useProjectMeetings } from './hooks/projectThings'
 import { endSeries, meetingCalendarQuery, meetingKeys, repeatingQuery } from './api'
-import { CalendarOccurrence } from './components/OccurrencePane'
 import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
-import { MEETINGS_ID, occurrencePath } from './logic/id'
+import { earlierPath, MEETINGS_ID, occurrencePath } from './logic/id'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { MeetingsHeld } from './components/MeetingsHeld'
 import { MeetingNarrow } from './components/MeetingNarrow'
@@ -47,7 +46,9 @@ export const meetingModule: WorkspaceModule = {
     { path: ':id', element: <Meeting />, handle: THING },
     { path: ':id/edit', element: <MeetingEdit />, handle: { ...PAGE, title: 'Edit meeting' } },
   ],
-  creates: [{ kind: 'meeting', key: 'm', label: 'Meeting', Dialog: NewMeeting }],
+  creates: [
+    { kind: 'meeting', key: 'm', label: 'Meeting', Dialog: NewMeeting, joins: ['organisation'] },
+  ],
   chords: [
     {
       id: 'meetings',
@@ -67,11 +68,6 @@ export const meetingModule: WorkspaceModule = {
       to: occurrencePath(e.id, e.recurrenceId),
       label: e.zone ? `meeting · ${e.zone} ${e.zoneTime}` : 'Meetings',
     }),
-    // The pane over the grid, for an address that still names one; nothing in the app links it.
-    opens: {
-      params: (e) => ({ meeting: e.id, at: e.recurrenceId ?? '' }),
-      Pane: CalendarOccurrence,
-    },
   },
   weekCounts: [
     {
@@ -104,6 +100,7 @@ export const meetingModule: WorkspaceModule = {
       kind: 'Meeting',
       plural: 'Meetings',
       to: (id) => `/${MEETINGS_ID}/${id}`,
+      earlierTo: (id, at) => earlierPath(id, at),
       Fact: MeetingFact,
       Narrow: MeetingNarrow,
       More: MeetingPanelMore,
@@ -112,5 +109,8 @@ export const meetingModule: WorkspaceModule = {
     },
   ],
   // An occurrence names its attendees and its project.
-  reads: [{ queryKey: meetingKeys.all, of: ['meeting', 'person', 'project'] }],
+  reads: [
+    { queryKey: meetingKeys.all, of: ['meeting', 'person', 'project'] },
+    { queryKey: meetingKeys.contacts, of: ['meeting', 'communication', 'person'] },
+  ],
 }

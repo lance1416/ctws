@@ -35,12 +35,12 @@ export function MoreRows({
   useEffect(() => {
     const el = row.current
     if (!waits || !el || typeof IntersectionObserver === 'undefined') return
-    // The page scrolls inside `main`: the margin counts from there.
+    // The page scrolls inside `main`, a window inside its own list: the margin counts from there.
     const near = new IntersectionObserver(
       (seen) => {
         if (seen.some((s) => s.isIntersecting)) more.current()
       },
-      { root: el.closest('main'), rootMargin: `0px 0px ${AHEAD} 0px` },
+      { root: el.closest('[data-scrolls], main'), rootMargin: `0px 0px ${AHEAD} 0px` },
     )
     near.observe(el)
     return () => near.disconnect()

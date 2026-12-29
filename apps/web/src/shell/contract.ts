@@ -278,6 +278,8 @@ export type RelationContribution = {
   plural: string
   /** Its page; `params` as for `edit`, from the inspector alone. */
   to: (id: string, params?: URLSearchParams) => string
+  /** Where the dates before one of a series are listed, for a kind that comes round again. */
+  earlierTo?: (id: string, at: string) => string
   /** Where search takes one, when not to `to`: a task to its row in its project's tree. */
   found?: (thing: LinkCandidate) => string
   /**
@@ -389,14 +391,6 @@ export type CalendarContribution = {
    * server says only what and which it is.
    */
   show: (entry: SaidEntry, today: string) => { to: string; label: string; title?: string }
-  /**
-   * What opens over the grid when an entry is clicked: the address parameters that name it, and
-   * the pane that reads them back. Without it the entry links to its `to`.
-   */
-  opens?: {
-    params: (entry: CalendarEntry) => Record<string, string>
-    Pane: ComponentType
-  }
 }
 
 /**
@@ -579,7 +573,17 @@ export type Creator = {
     day: string | null
     /** What it is to be called, typed already (in search): in the form's own box for it. */
     name: string | null
+    /**
+     * Called as one is made, whatever became of the form by then: the frame connects it to the
+     * thing it was made for.
+     */
+    onMade: (id: string) => void
   }>
+  /**
+   * The kinds from whose page one made is connected to the thing of the page, where its form does
+   * not say so itself.
+   */
+  joins?: readonly ObjectType[]
   /**
    * Opens a place to make one without leaving the page, given the page it is made from; false
    * when it has none for that page, and `to` is followed.
@@ -590,6 +594,13 @@ export type Creator = {
   /** Made from words typed already, where `to` has nowhere to put them; else they go as `name`
    * in the history entry `to` is opened with. */
   startWith?: (name: string) => void
+  /**
+   * Where one is written about a thing, from that thing's page, whose name is `on` in the history
+   * entry.
+   */
+  on?: (thing: { type: ObjectType; id: string }) => string
+  /** Makes one with no more than its name, where that is enough, for a thing to be connected to. */
+  quick?: (name: string, make: MakeOnce) => Promise<{ id: string; title: string }>
 }
 
 /** A key in the shell's key table, read after the `g` prefix. */

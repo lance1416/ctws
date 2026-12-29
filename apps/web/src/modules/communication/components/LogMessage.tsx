@@ -2,6 +2,7 @@ import {
   CHANNELS,
   communicationId,
   idFrom,
+  otherPartyOf,
   partyKey,
   partyProblem,
   replyParties,
@@ -13,9 +14,10 @@ import {
   type ProjectId,
   type Turn,
 } from '@ctws/contracts'
-import { turnDay } from '@ctws/core'
+import { turnDay, messageName, untitledMessage } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { FormNotices } from '../../../platform/forms/FormNotices'
 import type { FormSpec } from '../../../platform/forms/kept'
 import { useWrongFields } from '../../../platform/forms/useWrongFields'
@@ -47,6 +49,7 @@ import {
 } from '../../../platform/ui/icons'
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { Segmented } from '../../../platform/ui/Segmented'
+import { useUndo } from '../../../platform/ui/undo'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DayField, DayPickButton, TimeField } from '../../../shell/dates'
 import { ProjectPicker, useEveryProject } from '../../../shell/projects'
@@ -73,6 +76,7 @@ import {
   type Draft,
 } from '../logic/draft'
 import { CHANNEL_NAME, ROLE_NAME } from '../logic/filters'
+import { COMMUNICATION_ID } from '../logic/id'
 import {
   formPartyName,
   fromNamed,
@@ -82,7 +86,7 @@ import {
   type FormParty,
   type PartyRow,
 } from '../logic/parties'
-import { titleOf, untitled } from '../logic/threads'
+import { titleOf } from '../logic/threads'
 import { GROUPED, PartyRows } from './PartyRows'
 
 /** Each channel's name, on its button's hover and to a screen reader. */
@@ -195,12 +199,17 @@ export function LogMessage({
   what,
   onClose,
   onDone,
+  onMade,
 }: {
   what: LogWhat
   onClose: () => void
+  /** As one is made, though the form is gone by then. */
+  onMade?: (id: string) => void
   onDone: (saved: CommunicationResponse) => void
 }) {
   const ids = useId()
+  const say = useUndo()
+  const navigate = useNavigate()
   const zone = useTimeZone()
   const today = useAccountToday()
   const at = useNow()
@@ -243,8 +252,12 @@ export function LogMessage({
     values: d,
     set,
     spec,
-    name: what.kind === 'edit' ? (what.message.subject ?? 'the message') : 'the new message',
-    back: { draw: (close) => <LogMessage what={what} onClose={close} onDone={close} /> },
+    name: what.kind === 'edit' ? messageName(what.message) : 'the new message',
+    back: {
+      draw: (close) => (
+        <LogMessage what={what} onClose={close} onDone={close} {...(onMade ? { onMade } : {})} />
+      ),
+    },
     ...(what.kind === 'edit' && {
       read: async () => {
         const message = await orGone(readMessage(what.message.id))
@@ -263,7 +276,7 @@ export function LogMessage({
       const at = values.when === opened.when ? null : occurredAt(values.when)
       const body = { ...toFields(values), ...(at ? { occurredAt: at } : {}) }
       const into = values.thread ? { threadId: values.thread.id } : {}
-      return make(
+      const logged = await make(
         'message',
         (made) => {
           const id = idFrom(communicationId, made)
@@ -277,13 +290,22 @@ export function LogMessage({
           return patchMessage(there.id, { ...rest, ...waits, ...into })
         },
       )
+      onMade?.(logged.id)
+      return logged
     },
     meta: {
       changes: ['communication', 'person', 'organisation', 'project'],
       // Who is due a word is read again with it: whoever it was with leaves Today's list as it closes.
       awaits: [communicationKeys.all, touchKey],
     },
-    saved: onDone,
+    saved: (saved) => {
+      if (what.kind !== 'edit')
+        say.tell('Message logged', {
+          label: 'Open',
+          onPress: () => navigate(`/${COMMUNICATION_ID}/${saved.id}`),
+        })
+      onDone(saved)
+    },
   })
   const guard = useFormGuard(saving)
   /** Esc and the ×: closed without asking, what was typed kept. */
@@ -341,8 +363,6 @@ export function LogMessage({
 
   const title = what.kind === 'edit' ? 'Edit message' : 'Log a message'
   const phone = usePhone()
-  const lead = d.parties.find((p) => p.type === 'person' && p.role !== 'bcc') ?? d.parties[0]
-  const firstName = lead ? formPartyName(lead).split(/\s+/)[0]! : null
   const suggestion = useSuggestion(
     what.kind === 'new' && !d.thread && d.notNow !== d.subject.trim() ? d : null,
   )
@@ -380,7 +400,11 @@ export function LogMessage({
     <input
       id={`${ids}-subject`}
       value={d.subject}
-      placeholder={d.channel === 'email' ? '' : untitled(d.channel, firstName)}
+      placeholder={
+        d.channel === 'email'
+          ? ''
+          : untitledMessage(d.channel, otherPartyOf(d.direction, d.parties).party)
+      }
       autoFocus={what.kind !== 'new' || d.parties.length > 0}
       onChange={(e) => set({ subject: e.target.value })}
       className={look}
@@ -662,9 +686,9 @@ export function LogMessage({
             </div>
             {offer}
             <div className={GROUPED.box}>
-              <div data-field className={`${GROUPED.row} items-start py-3`}>
-                <label htmlFor={`${ids}-body`} className={`${GROUPED.label} pt-px`}>
-                  Said
+              <div data-field className={`${GROUPED.row} flex-col items-stretch gap-1 py-3`}>
+                <label htmlFor={`${ids}-body`} className="text-ui text-muted">
+                  What was said
                 </label>
                 {said(`${BARE} min-h-24 max-h-[calc(12*1.5rem)] overflow-x-hidden overflow-y-auto`)}
               </div>
@@ -906,5 +930,5 @@ function useSuggestion(d: Draft | null) {
   if (!d || !found || settled !== subject) return null
   const party = found.otherParty.party
   const name = party ? (party.type === 'address' ? party.address : party.name) : null
-  return { id: found.id, title: titleOf(found, name), with: name ?? 'them' }
+  return { id: found.id, title: titleOf(found, party), with: name ?? 'them' }
 }

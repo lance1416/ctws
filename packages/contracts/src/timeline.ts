@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { namedParty } from './communication'
+import { CHANNELS, namedParty } from './communication'
 import { instant } from './common'
 import { communicationThreadId, objectId, relationId } from './id'
 import { objectType } from './object'
@@ -27,7 +27,7 @@ const messageEntry = z.object({
   message: z.object({
     id: objectId,
     direction: z.enum(['sent', 'received']),
-    channel: z.string(),
+    channel: z.enum(CHANNELS),
     subject: z.string().nullable(),
     /** The first of the body, for the row. */
     excerpt: z.string().nullable(),

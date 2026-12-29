@@ -13,7 +13,8 @@ import { ActionsProvider } from '../actions'
 import type { Creator } from '../contract'
 import { NewContext, rememberKind, type NewHow } from '../creates'
 import { FailedForms } from '../../platform/forms/FailedForms'
-import { LinkDialog } from '../links/LinkDialog'
+import { ConnectHere, ConnectProvider, useConnect } from '../connections/ConnectProvider'
+import { useJoin } from '../connections/useJoin'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { WhyGreyed } from '../../platform/ui/WhyGreyed'
 import { lazyPage } from '../../platform/ui/lazyPage'
@@ -38,6 +39,7 @@ import { SETTINGS_PATH, SettingsSidebar } from '../settings'
 import { RemindProvider, useRemind } from '../reminders/remind'
 import { SubjectProvider, useLinkSubject, useSubject } from './subject'
 import { TopBar } from './TopBar'
+import { TrailKeeper } from './useTrail'
 import { PageTitle } from './PageTitle'
 import { SkipLink } from './SkipLink'
 import { useFocusOnArrival } from './useFocusOnArrival'
@@ -120,14 +122,16 @@ export function Layout() {
     <SubjectProvider key={me.data.id}>
       <ActionsProvider>
         <RemindProvider>
-          <Frame
-            leaveGuard={leaveGuard}
-            onLogout={() => {
-              const out = () => void signOut()
-              // An open form with unsaved edits asks first, and runs this if let go.
-              if (!leaveGuard.current?.(out)) out()
-            }}
-          />
+          <ConnectProvider>
+            <Frame
+              leaveGuard={leaveGuard}
+              onLogout={() => {
+                const out = () => void signOut()
+                // An open form with unsaved edits asks first, and runs this if let go.
+                if (!leaveGuard.current?.(out)) out()
+              }}
+            />
+          </ConnectProvider>
           {askSignOut && (
             <DeleteConfirm
               label="Sign out"
@@ -153,7 +157,6 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const navigate = useNavigate()
   const [searching, setSearching] = useState(false)
   const [help, setHelp] = useState(false)
-  const [linking, setLinking] = useState(false)
   const [pinning, setPinning] = useState(false)
   const [creating, setCreating] = useState<({ creator: Creator } & NewHow) | null>(null)
   const [barExpanded, setBarExpanded] = useRemembered('ctws:iconbar', () => false)
@@ -173,12 +176,21 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const subject = useSubject()
   const linkFrom = useLinkSubject()
   const remind = useRemind()
+  const connect = useConnect()
+  const join = useJoin()
   // What a New makes on a project page belongs to the project.
   const onProject = useMatch('/projects/:id')
   const projectId = onProject?.params.id ? idFrom(projectIdSchema, onProject.params.id) : null
 
   const openNew = (creator: Creator, how: NewHow = { opens: false }) => {
     rememberKind(creator.kind)
+    // Written about the thing it was asked for from; on a project's page, about the project.
+    const about = how.about ?? (subject?.type === 'project' ? subject : null)
+    const written = about && creator.on?.(about)
+    if (written)
+      return navigate(written, {
+        state: { on: about.title, ...(how.name ? { name: how.name } : {}) },
+      })
     if (creator.Dialog) setCreating({ creator, ...how })
     else if (how.name && creator.startWith) creator.startWith(how.name)
     else if (creator.open?.(how.about ?? subject)) return
@@ -190,6 +202,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
 
   return (
     <SignOutContext.Provider value={onLogout}>
+      <TrailKeeper />
       <NewContext.Provider value={openNew}>
         {/* Every note in the app draws its mentions as chips that open the thing. */}
         <MentionContext.Provider value={drawMention}>
@@ -219,7 +232,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                 scrolls with it, and never stretches the document. */}
                 <main
                   id="content"
-                  className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:scroll-pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6"
+                  className="relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-ground p-5 has-[[data-thing-bar]]:scroll-pt-16 max-lg:px-4 max-lg:pt-3 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] max-lg:scroll-pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-lg:has-[[data-paper]]:bg-panel max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-6"
                 >
                   <LeaveGuardContext.Provider value={leaveGuard}>
                     <PhoneBack />
@@ -236,6 +249,12 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                         opens={creating.opens}
                         day={creating.day ?? null}
                         name={creating.name ?? null}
+                        onMade={(id) => {
+                          const { creator, connects } = creating
+                          const about = creating.about ?? subject
+                          if (about && (connects || creator.joins?.includes(about.type)))
+                            join(about, { type: creator.kind, id })
+                        }}
                         onClose={() => setCreating(null)}
                       />
                     )}
@@ -253,13 +272,15 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
               setHelp={setHelp}
               onSidebar={() => setSidebarOpen(!sidebarOpen)}
               about={linkFrom}
-              onLink={() => setLinking(true)}
+              onLink={() => {
+                if (linkFrom) connect(linkFrom)
+              }}
               onRemind={remind}
               onNew={openNew}
               onPinLink={() => setPinning(true)}
             />
+            <ConnectHere />
             {pinning && <PinLink onClose={() => setPinning(false)} />}
-            {linking && linkFrom && <LinkDialog of={linkFrom} onClose={() => setLinking(false)} />}
             <StatusBar />
             <BottomBar />
             <KeyboardRow />

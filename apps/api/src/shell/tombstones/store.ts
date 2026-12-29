@@ -65,7 +65,7 @@ export async function bury(tx: Tx, ctx: Actor, graves: readonly Grave[]): Promis
   await forgetMarks(
     tx,
     ctx.workspaceId,
-    graves.filter((g) => g.type === 'task').map((g) => g.id),
+    graves.filter((g) => g.type === 'task' || g.type === 'organisation').map((g) => g.id),
   )
   await tx.execute(sql`delete from reminders where (object_type, object_id) in (${ends})`)
   await tx.execute(sql`

@@ -51,6 +51,7 @@ export function NewMeetingDialog({
   name = null,
   onClose,
   onMade,
+  onSaved,
 }: {
   /** The project it is made in, when opened from one. */
   projectId?: ProjectId | null
@@ -61,7 +62,9 @@ export function NewMeetingDialog({
   /** Who is in it from the start. */
   attendeeIds?: PersonId[]
   onClose: () => void
-  onMade: (made: MeetingOccurrence) => void
+  /** As it is made, though the form is gone by then. */
+  onMade?: (id: string) => void
+  onSaved: (made: MeetingOccurrence) => void
 }) {
   const accountZone = useTimeZone()
   const now = useNow()
@@ -96,12 +99,13 @@ export function NewMeetingDialog({
           day={heldOn}
           name={name}
           onClose={close}
-          onMade={close}
+          {...(onMade ? { onMade } : {})}
+          onSaved={close}
         />
       ),
     },
-    write: ({ values, make }) =>
-      make(
+    write: async ({ values, make }) => {
+      const made = await make(
         'meeting',
         (id) => createMeeting({ ...createBody(values), id: idFrom(meetingId, id) }),
         async (there) => {
@@ -113,9 +117,12 @@ export function NewMeetingDialog({
           })
           return (await readMoved(there.meetingId, values.startsLocal, startsLocal)) ?? there
         },
-      ),
+      )
+      onMade?.(made.meetingId)
+      return made
+    },
     meta: { changes: ['meeting'], awaits: [meetingKeys.all] },
-    saved: onMade,
+    saved: onSaved,
   })
 
   const formBox = useRef<HTMLFormElement>(null)

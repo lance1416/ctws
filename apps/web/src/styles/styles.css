@@ -421,6 +421,27 @@ kbd {
 /* A target that looks smaller than it is pressed: it keeps its size, and an unseen square of at
    least 44 centred on it takes the finger. Used as `max-lg:tap`; `phone-targets.spec.ts` measures
    this square. */
+/* An icon button's name, its `title`, under it while the keyboard is on it: a pointer has the title. */
+@utility named-on-focus {
+  &:focus-visible {
+    position: relative;
+    &::after {
+      content: attr(title);
+      position: absolute;
+      z-index: 10;
+      top: calc(100% + 0.25rem);
+      right: 0;
+      padding: 0.25rem 0.5rem;
+      border-radius: var(--radius-control);
+      background: var(--color-ink);
+      color: var(--color-ground);
+      font-size: 0.75rem;
+      line-height: 1rem;
+      white-space: pre;
+    }
+  }
+}
+
 @utility tap {
   position: relative;
   &::before {
