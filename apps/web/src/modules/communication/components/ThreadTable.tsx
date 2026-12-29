@@ -105,7 +105,7 @@ function ThreadLine({ row, withCol }: { row: ThreadRow; withCol: boolean }) {
           <Channel size={14} aria-hidden="true" />
           <span className="sr-only">{CHANNEL_NAME[row.channel]}</span>
         </span>
-        <span className={MIDDLE}>{lastAt}</span>
+        <span className={`flex ${MIDDLE}`}>{lastAt}</span>
         <span className={`text-right text-ui text-ink tabular-nums ${WIDE}`}>
           {row.messageCount}
         </span>

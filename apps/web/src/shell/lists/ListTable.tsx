@@ -57,9 +57,10 @@ export function ListGroup({
   if (head === undefined) return rows
   return (
     <section aria-label={head} className="border-t border-line first-of-type:border-t-0">
-      {/* On a phone it stays under the page's small bar while its rows pass. */}
+      {/* On a phone it stays under the page's small bar while its rows pass: the bar's height less
+        main's own 12 above, which a sticky offset starts from. */}
       <h2
-        className={`flex h-7 items-center gap-2 border-b border-line bg-band px-3 text-head text-ink max-lg:sticky max-lg:top-(--list-bar) ${LAYER.raised}`}
+        className={`flex h-7 items-center gap-2 border-b border-line bg-band px-3 text-head text-ink max-lg:sticky max-lg:top-[calc(var(--list-bar)-0.75rem)] ${LAYER.raised}`}
       >
         {head}
         {count !== undefined && (

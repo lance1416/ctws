@@ -11,7 +11,6 @@ import { matches, ModuleEmpty, MORE_PATH } from '../../../shell/layout'
 import {
   AreaPage,
   FilterChip,
-  inGroups,
   ListGroup,
   ListTable,
   noneWords,
@@ -79,7 +78,6 @@ export function OrganisationsOverview() {
   if (sort === 'contact') rows.sort((a, b) => at(b).localeCompare(at(a)))
   // Being in touch, and the order by it, wait for when that was.
   const loaded = everyone !== undefined && ((!touched && sort === 'name') || contacts !== undefined)
-  const groups = sort === 'name' ? inGroups(rows, (o) => o.sortKey) : [{ head: undefined, rows }]
   return (
     <AreaPage
       title="Organisations"
@@ -159,18 +157,16 @@ export function OrganisationsOverview() {
                   : noneWords('organisation', text.text, filtered)}
               </NoneFound>
             ) : (
-              groups.map((g) => (
-                <ListGroup key={g.head ?? ''} head={g.head}>
-                  {g.rows.map((o) => (
-                    <Row
-                      key={o.id}
-                      organisation={o}
-                      contact={contacts?.get(o.id)}
-                      narrowing={narrowed(type, touched)}
-                    />
-                  ))}
-                </ListGroup>
-              ))
+              <ListGroup>
+                {rows.map((o) => (
+                  <Row
+                    key={o.id}
+                    organisation={o}
+                    contact={contacts?.get(o.id)}
+                    narrowing={narrowed(type, touched)}
+                  />
+                ))}
+              </ListGroup>
             )}
           </>
         )}
