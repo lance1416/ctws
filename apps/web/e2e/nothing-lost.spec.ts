@@ -90,7 +90,11 @@ test('Undo of a disconnect is offered though the page was left', async ({ page }
   await page.getByRole('menuitem', { name: 'Disconnect' }).click()
   await page.getByRole('link', { name: 'People', exact: true }).first().click()
   await expect(page).toHaveURL(/\/people$/)
-  const box = main(page).getByRole('searchbox').first()
+  await main(page)
+    .getByRole('button', { name: /^New person/ })
+    .first()
+    .click()
+  const box = page.getByRole('textbox', { name: /First name|Given name/ }).first()
   await box.click()
   letGo()
   await expect(page.getByText('Disconnected from Staff Engineer')).toBeVisible()
@@ -209,13 +213,22 @@ test('a reason and a choice stay when the window is looked at again', async ({ p
   await registerFreshUser(page)
   const flat = await apiPost(page, '/projects', { name: 'Moving flat' })
   const hunt = await apiPost(page, '/projects', { name: 'Job hunt' })
-  await apiPost(page, '/tasks', { projectId: flat.id, title: 'Call the bank' })
+  await apiPost(page, '/meetings', {
+    title: 'Call the bank',
+    startsLocal: '2026-10-22T14:00',
+    timeZone: 'UTC',
+    durationMinutes: 30,
+    projectId: flat.id,
+  })
   await page.goto(`/projects/${hunt.id as string}`)
   await expect(main(page).getByRole('heading', { name: 'Job hunt' }).first()).toBeVisible()
   await page.locator('body').press('l')
   const window = page.getByRole('dialog', { name: 'Connect to Job hunt' })
   await window.getByRole('searchbox').fill('Call the bank')
-  await window.getByRole('button', { name: /^Call the bank/ }).click()
+  await window
+    .getByRole('button', { name: /Call the bank/ })
+    .filter({ hasNotText: 'New ' })
+    .click()
   const move = window.getByRole('radio', { name: 'Move it to Job hunt' })
   await move.check()
   const why = window.getByRole('textbox', { name: /^Why/ })
