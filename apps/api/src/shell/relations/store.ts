@@ -49,8 +49,8 @@ async function logBoth(
 }
 
 /**
- * Relates two things by hand. One already there is the state asked for: it is answered with, its
- * note left as it was, and `created` says which. The caller has checked both ends are visible.
+ * Relates two things by hand. One already there is the state asked for: it is answered with, and
+ * `created` says which. A note given is written on it; without one its own stays. The caller has checked both ends are visible.
  */
 export async function addRelation(
   tx: Tx,
@@ -81,7 +81,7 @@ export async function addRelation(
         ),
       ),
     )
-  if (either) return { relation: either, created: false }
+  if (either) return { relation: await noted(tx, either, note), created: false }
   const [added] = await tx
     .insert(relations)
     .values({
@@ -113,7 +113,17 @@ export async function addRelation(
         eq(relations.origin, 'manual'),
       ),
     )
-  return there ? { relation: there, created: false } : addRelation(tx, ctx, { from, to, note })
+  return there
+    ? { relation: await noted(tx, there, note), created: false }
+    : addRelation(tx, ctx, { from, to, note })
+}
+
+const noted = async (tx: Tx, there: Relation, note: string | null | undefined) =>
+  note && note !== there.note ? writeNote(tx, there.id, note) : there
+
+async function writeNote(tx: Tx, id: RelationId, note: string | null): Promise<Relation> {
+  const [updated] = await tx.update(relations).set({ note }).where(eq(relations.id, id)).returning()
+  return updated!
 }
 
 /** One relation in this workspace; another workspace's reads as not found. */
@@ -139,8 +149,7 @@ export async function noteRelation(
 ): Promise<Relation> {
   const row = await getRelation(tx, ctx.workspaceId, id)
   if (row.origin !== 'manual') throw new MentionIsReadOnly()
-  const [updated] = await tx.update(relations).set({ note }).where(eq(relations.id, id)).returning()
-  return updated!
+  return writeNote(tx, id, note)
 }
 
 /** Removes a relation made by hand. One a mention made goes when the mention does. */
