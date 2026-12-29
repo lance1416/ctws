@@ -172,10 +172,10 @@ test('a long list comes 200 at a time before its end is reached, and Back return
   await row.getByRole('link').first().click()
   await expect(page).toHaveURL(/\/people\/[0-9a-f-]+$/)
   // The person's page starts at its own top.
-  expect(await scrolled(page)).toBe(0)
+  await expect.poll(() => scrolled(page)).toBe(0)
   await page.goBack()
   await expect(row).toBeInViewport()
-  expect(Math.abs((await scrolled(page)) - was)).toBeLessThan(2)
+  await expect.poll(async () => Math.abs((await scrolled(page)) - was)).toBeLessThan(2)
   // Come to afresh, the list starts at its top.
   await navLink(page, 'Today').click()
   await navLink(page, 'People').click()
