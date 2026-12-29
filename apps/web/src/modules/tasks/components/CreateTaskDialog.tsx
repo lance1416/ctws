@@ -9,17 +9,24 @@ import {
 } from '@ctws/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { FormNotices } from '../../../platform/forms/FormNotices'
 import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { DayField } from '../../../shell/dates'
 import { ProjectChip, useEveryProject } from '../../../shell/projects'
 import { createTask, patchTask, projectTasksQuery, relateTask } from '../api'
-import { dayEndIso, dayPhrase, ymd } from '../../../platform/time/dates'
+import {
+  dayEndIso,
+  dayPhrase,
+  fromDayTimeInput,
+  toDayTimeInput,
+  weekdayDay,
+  ymd,
+} from '../../../platform/time/dates'
 import { useTimeZone } from '../../../shell/auth'
 import { flatten } from '../logic/tree/flatten'
-import { area, label } from '../../../platform/ui/formStyles'
+import { area, boxed, label } from '../../../platform/ui/formStyles'
 import { PickOne } from '../../../platform/ui/inline'
 import { Modal } from '../../../platform/ui/Modal'
 import { DateDecisions, StatusRadios } from './TaskFields'
@@ -70,8 +77,7 @@ export function CreateTaskDialog({
     },
   )
 
-  // The deadline is picked as a named day and held as the end of that day, the instant the
-  // contract takes.
+  // The deadline is held as the instant the contract takes; with no time said, its day's end.
   const {
     register,
     handleSubmit,
@@ -91,8 +97,19 @@ export function CreateTaskDialog({
   const projects = useEveryProject()
   const tasks = useQuery(projectTasksQuery(project))
 
-  /** Which named day the held instant is, so the buttons can say which one is pressed. */
-  const dueDay = dueAt ? ymd(new Date(dueAt), timeZone) : ''
+  /** The held instant's day and clock; the day says which button is pressed. */
+  const [dueDay = '', dueClock = ''] = toDayTimeInput(dueAt ?? null, timeZone).split('T')
+  // A day's end is what no time means, so it is shown only when it was typed.
+  const [timeSaid, setTimeSaid] = useState(false)
+  const dueTime = dueClock === '23:59' && !timeSaid ? '' : dueClock
+  const dueOn = (day: string, time: string) =>
+    setValue(
+      'dueAt',
+      time ? fromDayTimeInput(`${day}T${time}`, timeZone) : dayEndIso(day, timeZone),
+    )
+  // Words in the date field that no day was read from go when a button decides.
+  const [decided, setDecided] = useState(0)
+  const decide = () => setDecided((n) => n + 1)
 
   /** The candidate parents in tree order, none collapsed and none already at the depth limit. */
   const parents = flatten(tasks.data?.tasks ?? [], new Set()).flatMap((row) => {
@@ -141,10 +158,17 @@ export function CreateTaskDialog({
     },
   })
 
+  const formBox = useRef<HTMLFormElement>(null)
+  /** The date field whose words no day was read from. */
+  const unreadDay = () =>
+    formBox.current?.querySelector<HTMLInputElement>('[data-field] input[aria-invalid]')
   /** `handleSubmit` refuses an invalid form on both routes. */
   const submit = (stay: boolean) =>
     handleSubmit(() => {
       if (saving.busy) return
+      // A day that was not read is not silently left out: the caret goes back to it.
+      const unread = unreadDay()
+      if (unread) return unread.focus()
       staying.current = stay
       saving.send()
     })
@@ -164,11 +188,17 @@ export function CreateTaskDialog({
       dismissLabel={null}
     >
       <form
+        ref={formBox}
         onSubmit={(e) => {
           e.preventDefault()
           void submit(false)()
         }}
         {...composing.bind}
+        // The refusal grows the form as the date field is left, so a press on Create can lose its
+        // click: the caret is sent back from the press.
+        onMouseDown={(e) => {
+          if ((e.target as Element).closest('[type=submit]')) setTimeout(() => unreadDay()?.focus())
+        }}
         onKeyDown={(e) => {
           // isComposing: Enter confirms an IME candidate, it must not submit half a word.
           if (e.key !== 'Enter' || composing.composingNow(e)) return
@@ -241,14 +271,51 @@ export function CreateTaskDialog({
           onPick={(s) => setValue('status', s)}
         />
 
-        {/* Named days only. Each button shows a pressed state, since nothing is sent yet. */}
+        {/* Each button shows a pressed state, since nothing is sent yet. */}
         <DateDecisions
           kind="due"
           today={todayYmd}
           pressed={(day) => dueDay === day}
-          onDay={(day) => setValue('dueAt', dayEndIso(day, timeZone))}
-          onClear={() => setValue('dueAt', null)}
-          echo={dueDay === '' ? null : `${dayPhrase(dueDay, todayYmd)} 23:59`}
+          onDay={(day) => {
+            decide()
+            dueOn(day, dueTime)
+          }}
+          onClear={() => {
+            decide()
+            setTimeSaid(false)
+            setValue('dueAt', null)
+          }}
+          exact={
+            <div className="mt-1.5 flex items-start gap-1.5">
+              <DayField
+                key={decided}
+                label="Due, day"
+                value={dueDay || null}
+                onChange={(day) => {
+                  if (day) return dueOn(day, dueTime)
+                  setTimeSaid(false)
+                  setValue('dueAt', null)
+                }}
+                today={todayYmd}
+                clearable={false}
+                className="max-w-60 min-w-0 flex-1"
+              />
+              <input
+                type="time"
+                aria-label="Due, time"
+                disabled={!dueDay}
+                value={dueTime}
+                onChange={(e) => {
+                  setTimeSaid(e.target.value !== '')
+                  dueOn(dueDay, e.target.value)
+                }}
+                className={`${boxed} w-22 shrink-0 disabled:text-muted disabled:opacity-60 max-lg:w-28`}
+              />
+            </div>
+          }
+          echo={
+            dueDay === '' ? null : `${weekdayDay(dueDay, todayYmd)}${dueTime ? ` ${dueTime}` : ''}`
+          }
         />
         <DateDecisions
           kind="plan"
