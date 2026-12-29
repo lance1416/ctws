@@ -10,7 +10,7 @@ import {
 } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { moveTask, patchTask, type ProjectTasks, projectTasksQuery, ROW_WRITES } from '../../api'
-import { applyMove, ownBefore, placeOf } from '../../logic/tree/applyMove'
+import { applyMove, lostWords, ownBefore, placeOf } from '../../logic/tree/applyMove'
 import { planDrop } from '../../logic/tree/drop'
 import { blockLength, type FlatRow } from '../../logic/tree/flatten'
 import { INDENT_PX } from '../TaskRowParts'
@@ -132,10 +132,12 @@ export function useTreeMove({
     const before = qc.getQueryData<ProjectTasks>(key)?.tasks ?? []
     const back = placeOf(before, draggedId, projectId)
     const lost = ownBefore(before, plan.parentId)
+    const moved = before.find((t) => t.id === draggedId)
+    const changed = moved ? lostWords(before, plan.parentId, moved.status) : null
     move.mutate({ id: draggedId, body, ...(unfolded ? { unfolded } : {}) })
     if (back)
       say.offer({
-        said: 'Moved',
+        said: changed ? `Moved. ${changed}` : 'Moved',
         undo: async () => {
           if (isOffline()) throw offlineRefusal()
           await move.mutateAsync({ id: draggedId, body: back })
