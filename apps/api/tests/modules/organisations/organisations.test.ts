@@ -378,3 +378,66 @@ describe('the overview', () => {
     })
   })
 })
+
+describe('merging keeps every line of why', () => {
+  it('joins the two when both were linked to one thing, and keeps one said twice once', async () => {
+    const ctx = await setup()
+    const inc = await createOrganisation(ctx, { name: 'Stripe Inc.' })
+    const stripe = await createOrganisation(ctx, { name: 'Stripe' })
+    const p = await createPerson(ctx, { name: 'Mira Chen' })
+    const q = await createPerson(ctx, { name: 'Tom Okafor' })
+    const link = async (from: string, to: string, note: string) => {
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: '/api/v1/relations',
+        headers: ctx.authed,
+        payload: {
+          from: { type: 'organisation', id: from },
+          to: { type: 'person', id: to },
+          note,
+        },
+      })
+      expect(res.statusCode, res.body).toBe(201)
+    }
+    await link(stripe.id, p.id, 'my recruiter there')
+    await link(inc.id, p.id, 'met at the fair')
+    await link(stripe.id, q.id, 'referral')
+    await link(inc.id, q.id, 'referral')
+
+    const merged = await ctx.app.inject({
+      method: 'POST',
+      url: `/api/v1/organisations/${inc.id}/merge`,
+      headers: ctx.authed,
+      payload: { into: stripe.id },
+    })
+    expect(merged.statusCode, merged.body).toBe(200)
+    const links = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/relations?type=organisation&id=${stripe.id}`,
+      headers: ctx.authed,
+    })
+    const { groups } = links.json() as { groups: { items: { title: string; note: string }[] }[] }
+    const items = groups.flatMap((g) => g.items.map((i) => [i.title, i.note]))
+    expect(items.sort()).toEqual([
+      ['Mira Chen', 'my recruiter there; met at the fair'],
+      ['Tom Okafor', 'referral'],
+    ])
+  })
+
+  it('takes back a joined why longer than one line, as Undo writes it', async () => {
+    const ctx = await setup()
+    const stripe = await createOrganisation(ctx, { name: 'Stripe' })
+    const p = await createPerson(ctx, { name: 'Mira Chen' })
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/relations',
+      headers: ctx.authed,
+      payload: {
+        from: { type: 'organisation', id: stripe.id },
+        to: { type: 'person', id: p.id },
+        note: `${'a'.repeat(200)}; ${'b'.repeat(200)}`,
+      },
+    })
+    expect(res.statusCode, res.body).toBe(201)
+  })
+})

@@ -1,11 +1,15 @@
 import type { ThreadRow } from '@ctws/contracts'
-import { useQuery } from '@tanstack/react-query'
-import { NavLink, useMatch } from 'react-router-dom'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link, NavLink, useMatch, useSearchParams } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { useDelayed } from '../../../platform/time/useDelayed'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { useAccountToday } from '../../../shell/auth'
-import { threadsQuery } from '../api'
+import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
+import { threadPagesQuery } from '../api'
 import { useFilters } from '../hooks/useFilters'
-import { activeCount } from '../logic/filters'
+import { isFiltered } from '../logic/filters'
 import { followUpLine } from '../logic/followUp'
 import { titleOf } from '../logic/threads'
 import { MoreParties, nameRoom, PartyMark, partyName, WayMark } from './Parties'
@@ -16,66 +20,62 @@ const ROW = ({ isActive }: { isActive: boolean }) =>
     isActive ? 'bg-select' : ''
   }`
 
-/** The Recent half lists this many. */
-const RECENT = 10
-
 /**
- * The Communication sidebar: the threads that wait for a reply, the soonest follow-up first, then
- * the newest threads; each says who it is with under its title. The overview's filters filter it
- * too.
+ * The Communication sidebar: the threads as the overview has them, its search and filters with
+ * them, each with who it is with under its title. With Awaiting reply on, each says its day to
+ * follow up. What it has not read yet is behind "All N threads", on the page.
  */
 export function CommunicationSidebar() {
-  const { filters, query } = useFilters()
-  const awaiting = useQuery(threadsQuery({ ...query, awaiting: 'true' }, true))
-  const recent = useQuery(threadsQuery(query, false, RECENT))
-  const waits = awaiting.data?.threads ?? []
-  const rows = recent.data?.threads ?? []
-  const none = recent.isSuccess && rows.length === 0
+  const { filters, text, query } = useFilters()
+  const [typed, setTyped] = useState('')
+  const own = typed.trim()
+  const threads = useInfiniteQuery(threadPagesQuery(own ? { ...query, q: own } : query))
+  const [params] = useSearchParams()
+  const first = threads.data?.pages[0]
+  const rows = threads.data?.pages.flatMap((p) => p.threads) ?? []
+  const all = new URLSearchParams(params)
+  if (own) all.set('q', own)
   return (
-    <nav
-      aria-label="Communication"
-      className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
-    >
-      {(awaiting.isPending || waits.length > 0) && (
-        <section aria-label="Awaiting reply">
-          <h3 className="flex items-center px-3.5 pt-1 pb-1 text-overline text-muted uppercase">
-            <span className="flex-1">Awaiting reply</span>
-            <span className="tabular-nums">{awaiting.isSuccess ? waits.length : ''}</span>
-          </h3>
-          {awaiting.isPending ? (
-            <Loading />
-          ) : (
-            <ul className="flex flex-col gap-px">
-              {waits.map((t) => (
-                <SideRow key={t.id} row={t} waits />
-              ))}
-            </ul>
-          )}
-        </section>
+    <>
+      {((first?.all ?? 0) > FILTER_FROM || typed) && (
+        <SidebarFilter what="threads" value={typed} onChange={setTyped} />
       )}
-      {none && activeCount(filters) > 0 && (
-        <p className="px-3.5 pt-1 text-meta text-muted">No threads match.</p>
-      )}
-      {rows.length > 0 && (
-        <section aria-label="Recent" className="mt-2">
-          <h3 className="px-3.5 pt-1 pb-1 text-overline text-muted uppercase">Recent</h3>
-          <ul className="flex flex-col gap-px">
-            {rows.map((t) => (
-              <SideRow key={t.id} row={t} />
-            ))}
-          </ul>
-        </section>
-      )}
-    </nav>
+      <nav
+        aria-label="Communication"
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
+      >
+        {isUnread(threads) && <BlockFailed what="threads" onRetry={() => void threads.refetch()} />}
+        {threads.isPending && <Loading />}
+        {first && rows.length === 0 && own !== '' && (
+          <FilteredEmpty typed={typed} onClear={() => setTyped('')} />
+        )}
+        {first && rows.length === 0 && own === '' && (isFiltered(filters) || text.text) && (
+          <p className="px-3.5 pt-1 text-meta text-muted">No threads match.</p>
+        )}
+        <ul className="flex flex-col gap-px">
+          {rows.map((t) => (
+            <SideRow key={t.id} row={t} waits={filters.awaiting === true} />
+          ))}
+        </ul>
+        {threads.hasNextPage && first && (
+          <Link
+            to={{ pathname: '/communication', search: all.toString() }}
+            className="mx-1.5 mt-1 flex h-8 items-center rounded-control px-2 text-ui text-muted hover:bg-hover hover:text-ink"
+          >
+            All {first.total.toLocaleString('en-US')} threads
+          </Link>
+        )}
+      </nav>
+    </>
   )
 }
 
 /**
- * A thread: who with, the title and the last day; then the party, and how its follow-up stands
- * or that it is your turn, or else which way the last message went. The party
- * gives way to them all.
+ * A thread: who with, the title and the last day; then the party, and how it stands: the
+ * day to follow up among those that wait, else that it waits or is your turn, or which way the last
+ * message went. The party gives way to them all.
  */
-function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
+function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
   const today = useAccountToday()
   const last = useLastDay()
   const open = useMatch(`/communication/threads/${row.id}`)
@@ -122,6 +122,10 @@ function SideRow({ row, waits = false }: { row: ThreadRow; waits?: boolean }) {
             ) : mine ? (
               <span className="ml-auto shrink-0 text-meta font-medium whitespace-nowrap text-ink">
                 Your turn
+              </span>
+            ) : row.awaiting ? (
+              <span className="ml-auto shrink-0 text-meta whitespace-nowrap text-muted">
+                Awaiting
               </span>
             ) : (
               <span className="ml-auto flex">

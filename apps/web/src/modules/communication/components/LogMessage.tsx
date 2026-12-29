@@ -15,7 +15,6 @@ import {
 import { addDays } from '@ctws/core/day'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { useMatch } from 'react-router-dom'
 import { FormNotices } from '../../../platform/forms/FormNotices'
 import type { FormSpec } from '../../../platform/forms/kept'
 import { orGone } from '../../../platform/forms/saves'
@@ -736,10 +735,9 @@ function Frame({
   onClose: () => void
   children: ReactNode
 }) {
-  const today = useMatch('/today')
   if (!phone)
     return (
-      <DetailPane label={name} onClose={onClose} over={today !== null}>
+      <DetailPane label={name} onClose={onClose}>
         {children}
       </DetailPane>
     )

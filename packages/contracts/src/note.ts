@@ -11,7 +11,7 @@ import {
 } from './common'
 import { meetingId, noteFolderId, noteId, objectId } from './id'
 import { localTime } from './meeting'
-import { LIST_PAGE, pageInfo, pageQuery } from './page'
+import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals, monthCounts } from './page'
 
 /**
  * A note: Markdown that stands alone or hangs on another thing. A meeting's notes are
@@ -115,11 +115,34 @@ export const noteListQuery = z
       .string()
       .regex(/^[a-z]+:[0-9a-fA-F-]{36}$/, 'expected <type>:<id>')
       .optional(),
+    /** In the title or the text. */
+    q: listSearch,
+    /** A folder's notes, those of the folders in it too. */
+    folderId: noteFolderId.optional(),
+    pinned: z.literal('true').optional(),
+    /** Only the notes on another thing. */
+    onThing: z.literal('true').optional(),
+    /** `edited` (the default) is the latest first; `title` is A to Z, a first line where no title. */
+    sort: z.enum(['edited', 'title']).optional(),
     ...pageQuery(LIST_PAGE),
   })
   .strict()
+export type NoteListQuery = z.input<typeof noteListQuery>
 
-export const notesResponse = z.object({ notes: z.array(noteResponse), page: pageInfo })
+const count = z.number().int().nonnegative()
+
+export const notesResponse = z.object({
+  notes: z.array(noteResponse),
+  ...listTotals,
+  /** Each filter's own number, the same whatever is asked. */
+  counts: z.object({
+    pinned: count,
+    onThing: count,
+    folders: z.array(z.object({ id: noteFolderId, count })),
+  }),
+  months: monthCounts,
+  page: pageInfo,
+})
 
 /**
  * A folder of notes: up to three deep, its name its own among the folders beside

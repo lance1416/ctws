@@ -15,6 +15,10 @@ export function readingLabel(
   return linkLabel(item.url)
 }
 
+/** "martinfowler.com" for a link, the author for a book: the line under a title. */
+export const byline = (item: Pick<ReadingItemResponse, 'kind' | 'author' | 'url'>) =>
+  item.kind === 'book' ? item.author : item.url ? linkLabel(item.url).split('/')[0]! : null
+
 /**
  * Its name in a row that says its site beside it: an untitled link by its path alone
  * ("blog/idempotency"), so the site is said once; a bare site by its host.

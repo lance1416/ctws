@@ -1,5 +1,6 @@
 import { type LinkCandidate, OBJECT_TYPES, type ObjectType } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
+import { useUndo } from '../../platform/ui/undo'
 import { useNameOf } from '../layout/subject'
 import { SearchDialog } from '../search/SearchDialog'
 import { createLink, linkKeys, type Endpoint } from './api'
@@ -35,6 +36,7 @@ export function LinkDialog({
   // A block's `+` knows only the endpoint; the page or the inspector knows its name.
   const named = useNameOf(of)
   const title = of.title ?? named
+  const { note } = useUndo()
   const make = useMutation({
     mutationFn: async ({ to, why }: { to: LinkCandidate; why: string | null }) =>
       createLink({
@@ -44,7 +46,10 @@ export function LinkDialog({
       }),
     // Both ends show the relation, and the far one can be any kind of thing.
     meta: { changes: OBJECT_TYPES, awaits: [linkKeys.all], ownsError: true },
-    onSuccess: onClose,
+    onSuccess: (_, { to }) => {
+      onClose()
+      note(`Linked to “${to.title}”`)
+    },
   })
   return (
     <SearchDialog

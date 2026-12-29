@@ -11,25 +11,17 @@ import {
 } from '@ctws/contracts'
 import { hashKey, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { call, everyPage } from '../../platform/http/api'
+import { listPages } from '../../shell/lists'
 
 /** This module's query keys. Every one starts with `'communication'`, so `all` reaches each. */
 export const communicationKeys = {
   all: ['communication'] as const,
-  overview: ['communication', 'overview'] as const,
   awaiting: ['communication', 'awaiting'] as const,
   followUps: ['communication', 'followups'] as const,
   threads: ['communication', 'threads'] as const,
   thread: (id: string) => ['communication', 'thread', id] as const,
   one: (id: string) => ['communication', 'one', id] as const,
 }
-
-/** The organisations in touch lately, for the overview's last block. */
-export const overviewQuery = () =>
-  queryOptions({
-    queryKey: communicationKeys.overview,
-    queryFn: ({ signal }) =>
-      call(api.communication.overview, { query: { view: 'overview' } }, { signal }),
-  })
 
 /** One day's messages, newest first, for its wrap-up. */
 export const dayMessagesQuery = (day: string) =>
@@ -81,6 +73,15 @@ export const threadsQuery = (query: ThreadListQuery, every = false, limit = 50) 
     placeholderData: (rows, was) =>
       was && hashKey([was.queryKey[2]]) === hashKey([query]) ? rows : undefined,
   })
+
+/** Every thread the search and the filters leave, a page at a time, in the order asked for. */
+export const threadPagesQuery = (query: ThreadListQuery) =>
+  listPages([...communicationKeys.threads, 'pages', query], (page, signal) =>
+    call(api.communication.threads, { query: { ...query, ...page, months: 'true' } }, { signal }),
+  )
+
+/** How many threads there are, and how many wait: any page says both. */
+export const threadTotalsQuery = () => threadsQuery({}, false, 1)
 
 export const threadQuery = (id: CommunicationThreadId) =>
   queryOptions({

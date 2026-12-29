@@ -202,7 +202,7 @@ test('More: search on top, the pages, every other kind, the projects, the accoun
     /^Projects/,
     /^Organisations/,
     /^Meetings/,
-    /^Communication\s*Awaiting\s*1/,
+    /^Communication\s*1 awaiting/,
     /^Reading/,
     /^Notes/,
   ])

@@ -91,6 +91,8 @@ import {
   meetingOccurrence,
   meetingParams,
   meetingSeries,
+  meetingListQuery,
+  meetingListResponse,
   meetingsQuery,
   meetingsResponse,
   occurrenceParams,
@@ -112,6 +114,8 @@ import {
   createPersonBody,
   peopleListQuery,
   peopleResponse,
+  peopleRowsQuery,
+  peopleRowsResponse,
   personParams,
   personResponse,
   personSearchResponse,
@@ -933,6 +937,14 @@ export const api = {
   },
 
   meetings: {
+    all: endpoint({
+      method: 'GET',
+      path: '/meetings',
+      summary: 'Every meeting, a series once: coming, then past (view=all).',
+      query: meetingListQuery,
+      ok: 200,
+      response: meetingListResponse,
+    }),
     list: endpoint({
       method: 'GET',
       path: '/meetings',
@@ -1071,6 +1083,14 @@ export const api = {
       query: peopleListQuery,
       ok: 200,
       response: peopleResponse,
+    }),
+    rows: endpoint({
+      method: 'GET',
+      path: '/people',
+      summary: 'The People list: search, filters, sort and totals (view=list).',
+      query: peopleRowsQuery,
+      ok: 200,
+      response: peopleRowsResponse,
     }),
     birthdays: endpoint({
       method: 'GET',

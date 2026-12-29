@@ -256,11 +256,8 @@ export function TaskPanel({
             projectId={task.projectId}
           />
 
-          {/* Who or what it is about, after its own fields; the project is already in the head. */}
-          <LinkedChips
-            of={{ type: 'task', id: task.id }}
-            types={['task', 'reading', 'person', 'meeting', 'organisation']}
-          />
+          {/* Who or what it is about, after its own fields. */}
+          <LinkedChips of={{ type: 'task', id: task.id }} />
 
           <Timeline of={{ type: 'task', id: task.id }} />
         </>

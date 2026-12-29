@@ -8,6 +8,7 @@ import {
   Archive,
   ArrowLeftRight,
   ArrowRight,
+  ArrowUpDown,
   ArrowUpRight,
   AtSign,
   Bell,
@@ -190,6 +191,8 @@ export const FORMAT_ICON = {
 export const PinIcon = Pin
 /** Taking a resource out of its project's head. */
 export const UnpinIcon = PinOff
+/** A folder of notes; a closed one is a project's. */
+export const NoteFolderIcon = FolderOpen
 /** Following an outside address, in a new tab. */
 export const OpenLinkIcon = ExternalLink
 /** Find's places: the one before, the next. */
@@ -277,6 +280,8 @@ export const DroppedIcon = CircleMinus
 /** Communication's filters and threads. */
 export const FilterIcon = ListFilter
 export const DirectionIcon = ArrowLeftRight
+/** The order a list is in. */
+export const SortIcon = ArrowUpDown
 export const AwaitingIcon = Hourglass
 /** A thread's next message; and "Your turn", when it is mine to write. */
 export const ReplyIcon = CornerUpLeft

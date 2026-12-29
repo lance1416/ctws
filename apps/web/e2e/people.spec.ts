@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
   apiPost,
+  editCircles,
   lunarYear,
   makeProject,
   patchAnswered,
@@ -163,6 +164,42 @@ test('a project’s People + puts someone on it, and Remove takes them off', asy
   await page.goto(`/people/${priya.id as string}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Priya Nair' })).toBeVisible()
   await expect(page.getByRole('main').locator(`a[href="/projects/${pid}"]`)).toHaveCount(0)
+})
+
+test('Remove takes off someone on a project and linked to it too, and Undo brings both back', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Job hunt')
+  const priya = await add(page, { name: 'Priya Nair' })
+  const id = priya.id as string
+  await page.request.patch(`/api/v1/people/${id}`, { headers: WEB, data: { projectIds: [pid] } })
+  await apiPost(page, '/relations', {
+    from: { type: 'project', id: pid },
+    to: { type: 'person', id },
+    note: 'my recruiter',
+  })
+  /** What the server holds: on the project, and each line of why of a link to it. */
+  const held = async () => {
+    const person = await (await page.request.get(`/api/v1/people/${id}`)).json()
+    const links = await (await page.request.get(`/api/v1/relations?type=person&id=${id}`)).json()
+    return {
+      on: (person as { projects: { id: string }[] }).projects.map((p) => p.id),
+      why: (links as { groups: { items: { note: string | null }[] }[] }).groups.flatMap((g) =>
+        g.items.map((i) => i.note),
+      ),
+    }
+  }
+
+  await page.goto(`/projects/${pid}`)
+  const people = page.getByRole('region', { name: 'People' })
+  await people.getByRole('button', { name: 'Remove Priya Nair from project' }).click()
+  await expect.poll(held).toEqual({ on: [], why: [] })
+  await expect(people).not.toContainText('Priya Nair')
+
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(held).toEqual({ on: [pid], why: ['my recruiter'] })
+  await expect(people.getByText('Priya Nair')).toHaveCount(1)
 })
 
 test('the picker’s last row writes someone new down, on the project', async ({ page }) => {
@@ -656,7 +693,7 @@ test('circles are edited beside the people: renamed, added, and deleted with a q
     circleIds: [circles.find((c) => c.name === 'Climbing')!.id],
   })
   await page.reload()
-  await page.getByRole('region', { name: 'Circles' }).getByRole('button', { name: 'Edit' }).click()
+  await editCircles(page)
   const pane = page
     .getByRole('complementary', { name: 'Circles' })
     .or(page.getByRole('dialog', { name: 'Circles' }))
@@ -761,7 +798,7 @@ test('a circle’s name that is taken is said, in a new one and in a rename', as
   })
   await apiPost(page, '/people', { givenName: 'Ann' })
   await page.reload()
-  await page.getByRole('region', { name: 'Circles' }).getByRole('button', { name: 'Edit' }).click()
+  await editCircles(page)
   const pane = page.getByRole('dialog', { name: 'Circles' })
   const said = pane.getByRole('alert')
   await pane.getByRole('button', { name: 'New circle' }).click()

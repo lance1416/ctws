@@ -1,24 +1,23 @@
-import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
+import { idFrom, meetingId, type MeetingListRow, type MeetingOccurrence } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
 import { addDays } from '@ctws/core/day'
 import { linkWords } from '@ctws/core'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom'
-import { MONTHS, shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
-import { useNow } from '../../../platform/time/useNow'
+import { isUnread } from '../../../platform/http/gone'
+import { MONTHS, shortDay, weekdayOf } from '../../../platform/time/dates'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { BackIcon } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { dayColumn } from '../../../platform/ui/columns'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { earlierQuery, meetingsQuery, seriesNotesQuery, seriesQuery } from '../api'
+import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
+import { earlierQuery, meetingPagesQuery, seriesNotesQuery, seriesQuery } from '../api'
 import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
-import { nextOfEach } from '../logic/nextOfEach'
 import { occurrenceTo } from './EarlierInSeries'
-
-/** How far either way the sidebar's two halves reach. */
-const WINDOW_DAYS = 31
 
 /** The least width of a row's day. */
 const DAY_REM = 3.25
@@ -27,8 +26,8 @@ const ROW =
   'mx-1.5 grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2 py-1.5 hover:bg-hover'
 
 /**
- * The Meetings sidebar's list: what is coming, each series at its next, and what was held lately,
- * each at its latest. On a meeting's page, `?list=series` turns it into that series, every
+ * The Meetings sidebar's list: what is coming, each series at its next, and what was held, each at
+ * its latest. What it has not read yet is behind "All N meetings", on the page. On a meeting's page, `?list=series` turns it into that series, every
  * occurrence by month.
  */
 export function MeetingsSidebar() {
@@ -38,81 +37,106 @@ export function MeetingsSidebar() {
   return <Everything />
 }
 
+/** A row: a meeting at one of its days. */
+type At = Pick<MeetingListRow, 'meetingId' | 'recurrenceId' | 'startsAt' | 'title'>
+
 function Everything() {
   const zone = useTimeZone()
-  const now = useNow()
-  const today = ymd(now, zone)
+  const today = useAccountToday()
   const [params] = useSearchParams()
+  const [typed, setTyped] = useState('')
+  const text = typed.trim()
   const at = params.get('at')
-  const ahead = useQuery(meetingsQuery({ from: today, to: addDays(today, WINDOW_DAYS) }))
-  const behind = useQuery(meetingsQuery({ from: addDays(today, -WINDOW_DAYS), to: today }))
-  const coming = nextOfEach(ahead.data ?? [], now).filter((m) => new Date(m.endsAt) > now)
-  const latest = new Map<string, MeetingOccurrence>()
-  for (const m of behind.data ?? [])
-    if (new Date(m.endsAt) <= now) {
-      const held = latest.get(m.meetingId)
-      if (!held || held.startsAt < m.startsAt) latest.set(m.meetingId, m)
-    }
-  const past = [...latest.values()].sort((a, b) => b.startsAt.localeCompare(a.startsAt))
-  const dayOf = (m: MeetingOccurrence) => {
-    const day = ymd(new Date(m.startsAt), zone)
+  const meetings = useInfiniteQuery(meetingPagesQuery(text ? { q: text } : {}))
+  const first = meetings.data?.pages[0]
+  const rows = meetings.data?.pages.flatMap((p) => p.meetings) ?? []
+  const coming: At[] = rows.filter((m) => m.part === 'coming')
+  // One that repeats is here twice: at its next day, and at the last it was held.
+  const past = rows
+    .flatMap((m): At[] => (m.part === 'past' ? [m] : m.lastHeld ? [{ ...m, ...m.lastHeld }] : []))
+    .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
+  const comingDay = (m: At) => {
+    const day = dayOf(m, zone)
     return day >= today && day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
   }
-  const pastDay = (m: MeetingOccurrence) => shortDay(ymd(new Date(m.startsAt), zone), today)
-  const dayWidth = dayColumn([...coming.map(dayOf), ...past.map(pastDay)], DAY_REM)
-  const active = (m: MeetingOccurrence) => at === m.recurrenceId
+  const pastDay = (m: At) => shortDay(dayOf(m, zone), today)
+  const dayWidth = dayColumn([...coming.map(comingDay), ...past.map(pastDay)], DAY_REM)
+  const active = (m: At) => at === m.recurrenceId
   return (
-    <nav
-      aria-label="Meetings"
-      className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
-    >
-      <section aria-label="Coming">
-        <h3 className="px-3.5 pt-1 pb-1 text-meta text-muted">Coming</h3>
-        <ul className="flex flex-col gap-px">
-          {coming.map((m) => {
-            const start = new Date(m.startsAt)
-            return (
-              <li key={m.meetingId} data-meeting-row={m.meetingId}>
-                <NavLink
-                  to={occurrenceTo(m)}
-                  className={() => `${ROW} ${active(m) ? 'bg-select' : ''}`}
-                >
-                  <span
-                    style={dayWidth}
-                    className="flex flex-col font-mono text-meta leading-4 whitespace-nowrap tabular-nums"
+    <>
+      {((first?.all ?? 0) > FILTER_FROM || typed) && (
+        <SidebarFilter what="meetings" value={typed} onChange={setTyped} />
+      )}
+      <nav
+        aria-label="Meetings"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
+      >
+        {isUnread(meetings) && (
+          <BlockFailed what="meetings" onRetry={() => void meetings.refetch()} />
+        )}
+        {first && rows.length === 0 && text !== '' && (
+          <FilteredEmpty typed={typed} onClear={() => setTyped('')} />
+        )}
+        {coming.length > 0 && (
+          <section aria-label="Coming">
+            <h3 className="px-3.5 pt-1 pb-1 text-meta text-muted">Coming</h3>
+            <ul className="flex flex-col gap-px">
+              {coming.map((m) => {
+                const start = new Date(m.startsAt)
+                return (
+                  <li key={m.meetingId} data-meeting-row={m.meetingId}>
+                    <NavLink
+                      to={occurrenceTo(m)}
+                      className={() => `${ROW} ${active(m) ? 'bg-select' : ''}`}
+                    >
+                      <span
+                        style={dayWidth}
+                        className="flex flex-col font-mono text-meta leading-4 whitespace-nowrap tabular-nums"
+                      >
+                        <span className="text-meeting-t">{comingDay(m)}</span>
+                        <span className="text-muted">{clockTime(start, zone)}</span>
+                      </span>
+                      <OneLine className="text-ui text-ink">{m.title}</OneLine>
+                    </NavLink>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
+        {past.length > 0 && (
+          <section aria-label="Past" className="mt-2">
+            <h3 className="px-3.5 pt-1 pb-1 text-meta text-muted">Past</h3>
+            <ul className="flex flex-col gap-px">
+              {past.map((m) => (
+                <li key={m.meetingId} data-meeting-row={m.meetingId}>
+                  <NavLink
+                    to={occurrenceTo(m)}
+                    className={() => `${ROW} ${active(m) ? 'bg-select' : ''}`}
                   >
-                    <span className="text-meeting-t">{dayOf(m)}</span>
-                    <span className="text-muted">{clockTime(start, zone)}</span>
-                  </span>
-                  <OneLine className="text-ui text-ink">{m.title}</OneLine>
-                </NavLink>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
-      <section aria-label="Past" className="mt-2">
-        <h3 className="px-3.5 pt-1 pb-1 text-meta text-muted">Past</h3>
-        <ul className="flex flex-col gap-px">
-          {past.map((m) => (
-            <li key={m.meetingId} data-meeting-row={m.meetingId}>
-              <NavLink
-                to={occurrenceTo(m)}
-                className={() => `${ROW} ${active(m) ? 'bg-select' : ''}`}
-              >
-                <span
-                  style={dayWidth}
-                  className="font-mono text-meta whitespace-nowrap text-muted tabular-nums"
-                >
-                  {pastDay(m)}
-                </span>
-                <OneLine className="text-ui text-muted">{m.title}</OneLine>
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </nav>
+                    <span
+                      style={dayWidth}
+                      className="font-mono text-meta whitespace-nowrap text-muted tabular-nums"
+                    >
+                      {pastDay(m)}
+                    </span>
+                    <OneLine className="text-ui text-muted">{m.title}</OneLine>
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {meetings.hasNextPage && first && (
+          <Link
+            to={`/${MEETINGS_ID}${text ? `?${new URLSearchParams({ q: text })}` : ''}`}
+            className="mx-1.5 mt-1 flex h-8 items-center rounded-control px-2 text-ui text-muted hover:bg-hover hover:text-ink"
+          >
+            All {first.total.toLocaleString('en-US')} meetings
+          </Link>
+        )}
+      </nav>
+    </>
   )
 }
 

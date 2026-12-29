@@ -125,11 +125,11 @@ export function MeetingRead({
         </div>
       </Field>
 
-      <Field label="Notes">
+      <Field label="Description">
         {meeting.note ? (
           <p className="max-w-reading text-ui whitespace-pre-wrap text-ink">{meeting.note}</p>
         ) : (
-          <p className="text-ui text-muted">No notes yet</p>
+          <p className="text-ui text-muted">None yet</p>
         )}
       </Field>
     </>

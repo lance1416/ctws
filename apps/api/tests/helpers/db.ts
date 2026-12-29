@@ -20,8 +20,7 @@ const CLONE_LOCK_KEY = 7_315_001
  * migrated once. The returned `connectionString` points at the clone, so `parseEnv` and friends see
  * an isolated database.
  *
- * `stop` closes the pool only: the container is torn down at the end of the run, and dropping the
- * clone could fail on a lingering connection for no benefit.
+ * `stop` drops the clone. Each is some 10 MB, and a run makes more than a thousand.
  */
 export async function withDatabase() {
   const connectionString = await createDatabase(inject('templateDatabase'))
@@ -31,6 +30,7 @@ export async function withDatabase() {
     db,
     stop: async () => {
       await closeDb(db)
+      await dropDatabase(connectionString)
     },
   }
 }
@@ -64,8 +64,21 @@ export async function migratedTo(tag: string) {
     migrateRest: () => migrate(db, { migrationsFolder: MIGRATIONS }),
     stop: async () => {
       await closeDb(db)
+      await dropDatabase(connectionString)
       rmSync(partial, { recursive: true, force: true })
     },
+  }
+}
+
+/** A connection a test left open does not keep its database. */
+async function dropDatabase(connectionString: string): Promise<void> {
+  const name = new URL(connectionString).pathname.slice(1)
+  const admin = new Client({ connectionString: inject('adminConnectionString') })
+  await admin.connect()
+  try {
+    await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
+  } finally {
+    await admin.end()
   }
 }
 

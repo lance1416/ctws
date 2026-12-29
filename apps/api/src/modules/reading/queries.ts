@@ -1,13 +1,17 @@
 import {
   FINISHED_READING_STATUSES,
+  READING_KINDS,
+  READING_STATUSES,
   calendarDate,
   projectId,
   readingId,
   type CalendarEntry,
+  type ProjectId,
   type ReadingId,
+  type ReadingStatus,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { desc, eq, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Queryable, Tx } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
@@ -55,29 +59,118 @@ const rowOf = (r: {
   statusSince: r.statusSince === null ? r.item.createdAt : new Date(r.statusSince),
 })
 
+/** What a text finds an item by: its titles, its author or its address. */
+const readingText = (text: string) =>
+  textMatches(
+    [
+      'reading_items.title',
+      'reading_items.fetched_title',
+      'reading_items.author',
+      'reading_items.url',
+    ],
+    text,
+  )
+
 /** Items filed under no project, or under one that is gone. */
 const unfiledNow = () =>
   sql`not exists (
     select 1 from projects p where p.id = ${readingItems.projectId} and p.deleted_at is null
   )`
 
-/** Newest first: what was just saved is what you are reaching for. */
+/** What the list is narrowed to, and the order asked for. */
+export type ReadingFilter = {
+  unfiled?: boolean
+  q?: string | undefined
+  status?: ReadingStatus | undefined
+  kind?: (typeof READING_KINDS)[number] | undefined
+  projectId?: ProjectId | undefined
+  sort?: 'added' | 'title' | undefined
+}
+
+/** The page's groups, in the order it heads them. */
+const GROUPS = ['reading', 'todo', 'done', 'dropped'] as const
+
+const inGroupOrder = sql`array_position(array[${sqlValues(GROUPS)}], ${readingItems.status})`
+
+/** What an item is filed under by title: the name the list shows for it. */
+const titled = sql`lower(coalesce(${readingItems.title}, ${readingItems.fetchedTitle}, ${readingItems.url}))`
+
+const tally = z.object({
+  status: z.enum(READING_STATUSES),
+  kind: z.enum(READING_KINDS),
+  n: z.number(),
+})
+
+/** How many of the items `where` leaves there are, by state and kind. */
+async function tallied(q: Queryable, where: SQL) {
+  const rows = rowsOf(
+    await q.execute(sql`
+      select status, kind, count(*)::int as n from reading_items
+      where ${where} group by status, kind`),
+    tally,
+  )
+  const sum = (is: (r: (typeof rows)[number]) => boolean) =>
+    rows.filter(is).reduce((n, r) => n + r.n, 0)
+  const byStatus = (status: ReadingStatus) => sum((r) => r.status === status)
+  return {
+    total: sum(() => true),
+    states: {
+      todo: byStatus('todo'),
+      reading: byStatus('reading'),
+      done: byStatus('done'),
+      dropped: byStatus('dropped'),
+    },
+    kinds: { link: sum((r) => r.kind === 'link'), book: sum((r) => r.kind === 'book') },
+  }
+}
+
+/** Newest first unless sorted: what was just saved is what you are reaching for. */
 export async function listReadingItems(
   q: Queryable,
   workspaceId: WorkspaceId,
-  unfiled: boolean,
+  filter: ReadingFilter,
   asked: PageAsked,
-): Promise<Page<ReadingItemRow>> {
+) {
   const span = spanOf(asked)
-  const rows = await q
-    .select(withProject)
-    .from(readingItems)
-    .where(within(scoped(readingItems, workspaceId), unfiled ? unfiledNow() : undefined))
-    .orderBy(desc(readingItems.createdAt), desc(readingItems.id))
-    .limit(span.limit)
-    .offset(span.offset)
+  const everything = scoped(readingItems, workspaceId)
+  const where = within(
+    everything,
+    filter.unfiled ? unfiledNow() : undefined,
+    filter.q ? readingText(filter.q) : undefined,
+    filter.status ? eq(readingItems.status, filter.status) : undefined,
+    filter.kind ? eq(readingItems.kind, filter.kind) : undefined,
+    // A project that is gone holds nothing: its items read as filed under none.
+    filter.projectId
+      ? and(eq(readingItems.projectId, filter.projectId), sql`not ${unfiledNow()}`)
+      : undefined,
+  )
+  const newest = [desc(readingItems.createdAt), desc(readingItems.id)]
+  const order =
+    filter.sort === 'title'
+      ? [sql`${inGroupOrder}`, sql`${titled} asc`, asc(readingItems.id)]
+      : filter.sort === 'added'
+        ? [sql`${inGroupOrder}`, ...newest]
+        : newest
+  const [rows, kept, whole] = await Promise.all([
+    q
+      .select(withProject)
+      .from(readingItems)
+      .where(where)
+      .orderBy(...order)
+      .limit(span.limit)
+      .offset(span.offset),
+    tallied(q, where),
+    tallied(q, everything),
+  ])
   const { rows: page, ...info } = pageOf(rows, asked)
-  return { rows: page.map(rowOf), ...info }
+  return {
+    rows: page.map(rowOf),
+    ...info,
+    total: kept.total,
+    all: whole.total,
+    groups: kept.states,
+    counts: { ...whole.states, ...whole.kinds },
+  }
 }
 
 /** What was marked done in a window, the latest first. */
@@ -138,20 +231,7 @@ export async function searchReadingItems(
   const rows = await q
     .select(withProject)
     .from(readingItems)
-    .where(
-      within(
-        scoped(readingItems, workspaceId),
-        textMatches(
-          [
-            'reading_items.title',
-            'reading_items.fetched_title',
-            'reading_items.author',
-            'reading_items.url',
-          ],
-          query,
-        ),
-      ),
-    )
+    .where(within(scoped(readingItems, workspaceId), readingText(query)))
     .orderBy(desc(readingItems.createdAt), desc(readingItems.id))
     .limit(span.limit)
     .offset(span.offset)

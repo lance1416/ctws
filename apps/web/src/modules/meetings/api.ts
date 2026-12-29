@@ -2,6 +2,7 @@ import {
   type PersonId,
   api,
   type CreateMeetingBody,
+  type MeetingListQuery,
   type MeetingOccurrence,
   type MeetingSeries,
   ruleEndDay,
@@ -16,6 +17,7 @@ import { addDays } from '@ctws/core/day'
 import { queryOptions, skipToken } from '@tanstack/react-query'
 import { ApiError, call, type CallOptions, everyPage } from '../../platform/http/api'
 import { shortDay } from '../../platform/time/dates'
+import { listPages } from '../../shell/lists'
 
 type DayRange = { from: string; to: string }
 
@@ -128,6 +130,22 @@ export const heldWithQuery = (personId: PersonId) =>
         ]
       })
     },
+  })
+
+type AllMeetings = Omit<MeetingListQuery, 'view' | 'cursor' | 'limit'>
+
+/** Every meeting the search and the filters leave, a page at a time: coming, then past. */
+export const meetingPagesQuery = (query: AllMeetings) =>
+  listPages([...meetingKeys.all, 'pages', query], (page, signal) =>
+    call(api.meetings.all, { query: { view: 'all', ...query, ...page } }, { signal }),
+  )
+
+/** How many meetings there are. */
+export const meetingTotalQuery = () =>
+  queryOptions({
+    queryKey: [...meetingKeys.all, 'total'] as const,
+    queryFn: async ({ signal }) =>
+      (await call(api.meetings.all, { query: { view: 'all', limit: 1 } }, { signal })).all,
   })
 
 /** The occurrences in a range of days, in time order. */

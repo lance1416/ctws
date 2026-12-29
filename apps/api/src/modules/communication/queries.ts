@@ -438,6 +438,10 @@ const lastContactRow = z.object({
   direction: z.enum(DIRECTIONS),
   at: z.coerce.date(),
   recent: z.boolean(),
+  /** The earliest day to follow up of a message with it that waits. */
+  followUpOn: z.string().nullable(),
+  /** Days since a send of the last 30 that nothing from it or in its thread came after. */
+  unansweredDays: z.number().nullable(),
 })
 
 /**
@@ -458,24 +462,51 @@ export async function lastContacts(
       from person_roles r where r.workspace_id = ${workspaceId}
     ),
     met as (
-      select cp.party_id as organisation_id, c.id, c.direction, c.occurred_at
+      select cp.party_id as organisation_id, c.id, c.thread_id, c.direction, c.occurred_at,
+             c.follow_up_on, ${waits('c')} as waits
       from communication_parties cp
       join communications c on c.id = cp.communication_id
       where cp.party_type = 'organisation' and cp.role is distinct from 'bcc'
         and ${scoped(communications, workspaceId, 'c')}
       union all
-      select r.organisation_id, c.id, c.direction, c.occurred_at
+      select r.organisation_id, c.id, c.thread_id, c.direction, c.occurred_at,
+             c.follow_up_on, ${waits('c')} as waits
       from held r
       join communication_parties cp on cp.party_type = 'person' and cp.party_id = r.person_id
       join communications c on c.id = cp.communication_id
       where cp.role is distinct from 'bcc'
         and ${scoped(communications, workspaceId, 'c')}
         and ${heldIn(sql`c.occurred_at`, sql`r.since`, sql`r.until`)}
+    ),
+    last as (
+      select distinct on (organisation_id) organisation_id, id, direction, occurred_at
+      from met order by organisation_id, occurred_at desc, id desc
+    ),
+    pending as (
+      select organisation_id, min(follow_up_on) filter (where waits)::text as follow_up_on,
+             max(occurred_at) filter (where direction = 'received') as heard
+      from met group by organisation_id
+    ),
+    unanswered as (
+      select t.organisation_id,
+             (${localDay(now, timezone)} - min((t.occurred_at at time zone ${timezone})::date))::int as days
+      from met t join pending p on p.organisation_id = t.organisation_id
+      where t.direction = 'sent' and not t.waits and t.occurred_at >= ${inTouchSince(now, timezone)}
+        and (p.heard is null or t.occurred_at >= p.heard)
+        and not exists (
+          select 1 from communications a
+          where a.thread_id = t.thread_id and a.direction = 'received'
+            and (a.occurred_at, a.id) > (t.occurred_at, t.id)
+        )
+      group by t.organisation_id
     )
-    select distinct on (organisation_id) organisation_id as "organisationId", id, direction,
-      occurred_at as at, occurred_at >= ${inTouchSince(now, timezone)} as recent
-    from met
-    order by organisation_id, occurred_at desc, id desc
+    select l.organisation_id as "organisationId", l.id, l.direction, l.occurred_at as at,
+      l.occurred_at >= ${inTouchSince(now, timezone)} as recent,
+      p.follow_up_on as "followUpOn", u.days as "unansweredDays"
+    from last l
+    join pending p on p.organisation_id = l.organisation_id
+    left join unanswered u on u.organisation_id = l.organisation_id
+    order by l.organisation_id
   `)
   return rowsOf(result, lastContactRow)
 }

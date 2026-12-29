@@ -40,12 +40,12 @@ test('a message’s day in another year keeps to one line, and what follows line
   }
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/communication')
-    const rows = page.locator('[data-in-touch]')
+    await page.goto('/organisations')
+    const rows = page.getByRole('main').locator('[data-organisation]')
     await onOneLine(rows.getByText('Oct 16, 2026'))
     await onOneLine(rows.getByText('Oct 5, 2026'))
     const [one, other] = await Promise.all(
-      ['From Morrow Legal', 'From Stripe'].map((s) => rows.getByText(s).boundingBox()),
+      ['Oct 16, 2026', 'Oct 5, 2026'].map((s) => rows.getByText(s).boundingBox()),
     )
     expect(one!.x).toBeCloseTo(other!.x, 0)
   }
@@ -70,7 +70,8 @@ test('the people overview’s days in another year keep to one line', async ({ p
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/people')
     await onOneLine(page.getByRole('main').getByText('Oct 16, 2026'))
-    // A birthday in the next 30 days says how far off it is, and no year.
+    // A birthday in the next 30 days says its weekday, and no year.
+    await page.goto('/people?birthday=soon')
     await onOneLine(page.getByRole('main').getByText('Wed, Nov 18', { exact: true }))
   }
 })
@@ -198,14 +199,14 @@ test('the Meetings sidebar says the year of a day in another one', async ({ page
   }
 })
 
-test('To read says the year a thing was added in, when it is another', async ({ page }) => {
+test('Reading says the year a thing was added in, when it is another', async ({ page }) => {
   await registerFreshUser(page)
   await apiPost(page, '/reading', { kind: 'book', title: 'Dune' })
   await inJanuary(page)
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/reading')
-    const day = page.locator('[data-to-read]').getByText('Oct 22, 2026')
+    const day = page.locator('[data-reading]').getByText('Oct 22, 2026')
     await onOneLine(day, day)
   }
 })
@@ -296,7 +297,7 @@ test('the days said in a word or two have their year when it is another', async 
     anchor: { type: 'meeting', id: meetingId!, occurrenceId: '2026-10-08T09:00' },
   })
   await page.goto('/notes')
-  const note = main.locator('[data-note-row]')
+  const note = main.locator('[data-note]')
   await expect(note).toContainText('Standing call, Oct 8, 2026')
   await onOneLine(note.locator('.font-mono'), note)
   // Earlier in a series, each on one line and every title from the same place.
