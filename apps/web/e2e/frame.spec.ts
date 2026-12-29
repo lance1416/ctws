@@ -83,7 +83,8 @@ test('an icon’s tip waits for a resting pointer, then follows it along the bar
   await expect(tipOf('Meetings')).toBeVisible()
 })
 
-test('the top bar is 48 high and the icon bar 52 wide', async ({ page }) => {
+test('the top bar is 48 high and the icon bar, closed, 52 wide', async ({ page }) => {
+  await page.setViewportSize({ width: 1279, height: 800 })
   await registerFreshUser(page)
   // The page's banner: a page may draw a <header> of its own inside main (Today's).
   const header = await page.getByRole('banner').boundingBox()
@@ -122,9 +123,22 @@ test('[ hides the sidebar, and the choice survives a reload', async ({ page }) =
   await expect(sidebar).toBeVisible()
 })
 
+test('the icon bar shows its names from 1280 wide, until closed by hand', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await registerFreshUser(page)
+  const bar = page.getByRole('navigation', { name: 'Modules' })
+  const name = bar.getByText('Organisations', { exact: true })
+  await expect(name).toBeVisible()
+  await bar.getByRole('button', { name: 'Show icons only' }).click()
+  await page.reload()
+  await expect(bar.getByRole('button', { name: 'Show names' })).toBeVisible()
+  await expect(name).toHaveCount(0)
+})
+
 test('the icon bar expands to names and keys, and stays expanded after a reload', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1200, height: 800 })
   await registerFreshUser(page)
   const bar = page.getByRole('navigation', { name: 'Modules' })
   await bar.getByRole('button', { name: 'Show names' }).click()
@@ -136,8 +150,8 @@ test('the icon bar expands to names and keys, and stays expanded after a reload'
 })
 
 test('expanding the icon bar leaves the sidebar, and the longest name fits', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 900 })
   await registerFreshUser(page, '/projects')
-  await page.setViewportSize({ width: 1440, height: 900 })
   const bar = page.getByRole('navigation', { name: 'Modules' })
   await bar.getByRole('button', { name: 'Show names' }).click()
   // Naming the icons is not hiding the sidebar: `[` is what does that.
