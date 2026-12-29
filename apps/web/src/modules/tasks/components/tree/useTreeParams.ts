@@ -1,6 +1,7 @@
 import { idFrom, taskId, type TaskResponse, type TaskId } from '@ctws/contracts'
 import { useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useInspectFromLink } from '../../../../shell/inspector'
 import { useForgetRecent } from '../../../../shell/search'
 import { isFinished } from '../../logic/status'
 import { ancestorsOf } from '../../logic/tree/ancestors'
@@ -67,6 +68,18 @@ export function useTreeParams({
   })
 
   return { openId, setOpenId }
+}
+
+const LINK_PARAMS = ['task', 'reveal'] as const
+
+/**
+ * A phone has no pane beside the tree: the task a link names, as either, opens in the sheet. It
+ * may be done or folded away, so the row is not waited for.
+ */
+export function useLinkedTaskInSheet() {
+  const [params] = useSearchParams()
+  const id = params.get('task') ?? params.get('reveal')
+  useInspectFromLink(id ? { type: 'task', id } : null, LINK_PARAMS)
 }
 
 /** The open task, `?task=<id>`, on a project page: the tree's and the board's alike. */

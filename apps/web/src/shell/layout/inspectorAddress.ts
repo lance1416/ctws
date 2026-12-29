@@ -9,7 +9,7 @@ import type { ListAct } from '../inspector/narrow'
  * (a meeting's); `list:<name>` for a block's full list. Any other search
  * parameter is left alone.
  */
-const INSPECT = 'inspect'
+export const INSPECT = 'inspect'
 
 export type Inspected = { type: ObjectType | 'list'; id: string; at?: string }
 

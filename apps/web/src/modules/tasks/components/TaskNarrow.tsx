@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { useCloseInspector, useListAct, useNarrowName } from '../../../shell/inspector'
+import { useForgetWhenGone } from '../../../shell/search'
 import { taskQuery } from '../api'
 import { TaskDetailBody } from './TaskDetail'
 import { useHasUnsavedNotes } from './useTaskNotes'
@@ -13,6 +14,7 @@ export function TaskNarrow({ id }: { id: string }) {
   const isUnsaved = useHasUnsavedNotes(idFrom(taskId, id))
   const close = useCloseInspector()
   const act = useListAct()
+  useForgetWhenGone('task', id, isGone(task.error))
   useNarrowName(task.data?.title)
   // Deleted, it hands focus to the row above it in the project's tree, desk or phone, as the row it
   // was opened from goes; the first row's goes to the tree's New task.
