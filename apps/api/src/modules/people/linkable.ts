@@ -3,7 +3,14 @@ import type { PersonId } from '@ctws/contracts'
 import { asc, eq, or, sql } from 'drizzle-orm'
 import { startsWith, writtenMatches } from '../../platform/db/sql'
 import { scoped, within } from '../../platform/db/scope'
-import { countWhere, deepText, excerptFor, wanted, type Linkable } from '../../shell/links'
+import {
+  countWhere,
+  deepText,
+  excerptFor,
+  wanted,
+  withAlso,
+  type Linkable,
+} from '../../shell/links'
 import { rolesOf } from '../organisations'
 import { foundBy } from './queries'
 import { addEmail } from './service'
@@ -41,8 +48,12 @@ export const personLinkable: Linkable = {
     return rows.map((r) => r.id)
   },
   addEmail: (tx, actor, id, address) => addEmail(tx, actor, id as PersonId, address),
-  count: (q, workspaceId, text, _also, notes) =>
-    countWhere(q, people, within(scoped(people, workspaceId), foundAs(text, notes))),
+  count: (q, workspaceId, text, also, notes) =>
+    countWhere(
+      q,
+      people,
+      within(scoped(people, workspaceId), withAlso(foundAs(text, notes), people.id, also)),
+    ),
   rows: async (q, workspaceId, want) => {
     const deep = deepText(want)
     const {
@@ -67,7 +78,8 @@ export const personLinkable: Linkable = {
       },
       [asc(people.name), asc(people.id)],
     )
-    const where = 'text' in want ? foundAs(want.text, want.notes) : byIds
+    const where =
+      'text' in want ? withAlso(foundAs(want.text, want.notes), people.id, want.also) : byIds
     const rows = await q
       .select({
         id: people.id,
