@@ -1,10 +1,11 @@
 import { LAYER } from '../../platform/ui/layers'
 import type { City } from '@ctws/contracts'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { citiesQuery } from './api'
 import { field } from '../../platform/ui/formStyles'
+import { isStillIn } from '../../platform/forms/useSaveOnce'
 import { useUnder } from '../../platform/ui/useUnder'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 
@@ -67,6 +68,10 @@ export function PickCity({
 
   const input = useRef<HTMLInputElement>(null)
   const list = useUnder<HTMLUListElement>(input, listed, { side: 'left', match: true })
+  // In sight as the arrows come to it.
+  useEffect(() => {
+    if (listed) list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [active, listed, list])
   return (
     <div className="min-w-0 flex-1">
       <label htmlFor={id} className={inPlace ? 'sr-only' : 'mb-1 block text-meta text-muted'}>
@@ -82,7 +87,7 @@ export function PickCity({
         autoComplete="off"
         role="combobox"
         aria-expanded={listed}
-        aria-controls={listId}
+        aria-controls={listed ? listId : undefined}
         aria-activedescendant={listed ? `${listId}-${active}` : undefined}
         onChange={(e) => {
           setTyping(true)
@@ -119,7 +124,8 @@ export function PickCity({
             setTyping(false)
           }
         }}
-        onBlur={() => {
+        onBlur={(e) => {
+          if (isStillIn(e.currentTarget)) return
           inPlace?.onLeave()
           // A click on the list lands after this blur, so the list closes a beat later.
           window.setTimeout(() => setTyping(false), 120)

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
+import { isStillIn } from '../../platform/forms/useSaveOnce'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { ICON_BUTTON, LINK } from '../../platform/ui/buttonStyles'
 import { EditIcon, ForwardIcon, NewIcon, type IconComponent } from '../../platform/ui/icons'
@@ -67,9 +68,21 @@ export function Values({
     const at = (what: string) => card.current?.querySelector<HTMLElement>(what)
     ;(at(`[data-change="${id}"]`) ?? at(`[data-add="${id}"]`) ?? at('[data-add]'))?.focus()
   })
+  // Notes emptied while they are written stay until they are left.
+  const [writing, setWriting] = useState(false)
+  const isIn = useRef(false)
+  const leaveSection = () => {
+    isIn.current = false
+    // A moment later: the focus may be on its way to another part of them, or to their full screen.
+    setTimeout(() => {
+      if (isIn.current) return
+      setWriting(false)
+      setEditing((now) => (now === section?.id ? null : now))
+    })
+  }
   const hasRow = (f: ValueField) => f.says !== null || f.notSaved !== null || editing === f.id
   const rows = fields.filter(hasRow)
-  const showsSection = section && (section.isFilled || editing === section.id)
+  const showsSection = section && (section.isFilled || writing || editing === section.id)
   const empty = [
     ...fields.filter((f) => !hasRow(f)),
     ...(section && !showsSection ? [section] : []),
@@ -98,7 +111,17 @@ export function Values({
         </div>
       )}
       {section && showsSection && (
-        <div data-thing-notes className="border-t border-line px-4 py-3 first:border-t-0">
+        <div
+          data-thing-notes
+          onFocus={() => {
+            isIn.current = true
+            setWriting(true)
+          }}
+          onBlur={(e) => {
+            if (!isStillIn(e.target)) leaveSection()
+          }}
+          className="border-t border-line px-4 py-3 first:border-t-0"
+        >
           {section.body(editing === section.id)}
         </div>
       )}

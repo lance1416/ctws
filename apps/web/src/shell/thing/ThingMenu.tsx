@@ -1,6 +1,7 @@
 import { OBJECT_TYPES } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
+import { forgetForms } from '../../platform/forms/saves'
 import { refusalText } from '../../platform/http/retry'
 import { ActionMenu, type Action } from '../../platform/ui/ActionMenu'
 import { copyText } from '../../platform/ui/copyText'
@@ -45,6 +46,9 @@ export function ThingMenu({
     meta: { changes: OBJECT_TYPES, ownsError: true },
     onSuccess: () => {
       forget(thing.type, thing.id)
+      // Not said to be unsaved once there is nothing to save it on.
+      forgetForms(`${thing.type}:${thing.id}`)
+      forgetForms(`connect:${thing.id}`)
       setAsking(false)
       remove.onDeleted()
       say.note(`Deleted ${thing.title}`)

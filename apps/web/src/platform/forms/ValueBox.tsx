@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { useLeaving } from '../http/leaving'
 import { useComposing } from '../keyboard/composition'
 import { boxed } from '../ui/formStyles'
 import { LAYER } from '../ui/layers'
 import { useUnder } from '../ui/useUnder'
+import { isStillIn, useSaveOnce } from './useSaveOnce'
 
 /** How a box a value is written in is drawn and left: `done(true)` gives the focus back to the value. */
 export type InBox = {
@@ -39,7 +39,9 @@ export function ValueBox({
   className?: string
 }) {
   const composing = useComposing()
-  const [text, setText] = useState(start)
+  // What it was opened on: the value may change under it.
+  const [opened] = useState(start)
+  const [text, setText] = useState(opened)
   const [at, setAt] = useState(-1)
   const [shut, setShut] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -47,22 +49,18 @@ export function ValueBox({
   const typed = text.trim().toLocaleLowerCase()
   // Before anything is typed, all of them: the value there is one of them, not a search.
   const listed =
-    text === start ? offers : offers.filter((o) => o.toLocaleLowerCase().includes(typed))
+    text === opened ? offers : offers.filter((o) => o.toLocaleLowerCase().includes(typed))
   const open = !shut && listed.length > 0 && !(listed.length === 1 && listed[0] === text)
   const list = useUnder<HTMLUListElement>(input, open, { side: 'left', match: true })
 
-  // Once: leaving the box after Enter, or its going from the page, is not a second save.
-  const left = useRef(false)
-  const save = (next: string, going = false) => {
-    if (left.current || next.trim() === start.trim()) return
-    left.current = true
-    onSave(next, going)
-  }
-  const leaving = useRef(() => {})
-  leaving.current = () => save(text)
-  useEffect(() => () => leaving.current(), [])
-  useLeaving((going) => {
-    if (going) save(text, true)
+  // In sight as the arrows come to it.
+  useEffect(() => {
+    if (at >= 0) list.current?.children[at]?.scrollIntoView({ block: 'nearest' })
+  }, [at, list])
+  const finish = useSaveOnce({
+    now: text,
+    isSame: (next, was) => next.trim() === was.trim(),
+    onSave,
   })
 
   return (
@@ -80,7 +78,7 @@ export function ValueBox({
           ? {
               role: 'combobox',
               'aria-expanded': open,
-              'aria-controls': listId,
+              'aria-controls': open ? listId : undefined,
               'aria-activedescendant': open && at >= 0 ? `${listId}-${at}` : undefined,
             }
           : {})}
@@ -90,8 +88,9 @@ export function ValueBox({
           setAt(-1)
           setShut(false)
         }}
-        onBlur={() => {
-          save(text)
+        onBlur={(e) => {
+          if (isStillIn(e.currentTarget)) return
+          finish(text)
           done(false)
         }}
         {...composing.bind}
@@ -99,13 +98,13 @@ export function ValueBox({
           if (composing.composingNow(e)) return
           if (e.key === 'Enter') {
             e.preventDefault()
-            save((open && listed[at]) || text)
+            finish((open && listed[at]) || text)
             done(true)
           } else if (e.key === 'Escape') {
             // The box's own: what it is in stays open.
             e.preventDefault()
             e.stopPropagation()
-            left.current = true
+            finish(null)
             done(true)
           } else if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
             e.preventDefault()
@@ -132,7 +131,7 @@ export function ValueBox({
               // On the press: a click comes after the box is left, when the list is gone.
               onMouseDown={(e) => {
                 e.preventDefault()
-                save(o)
+                finish(o)
                 done(true)
               }}
               onMouseMove={() => setAt(i)}
