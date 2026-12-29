@@ -90,12 +90,13 @@ export function Calendar() {
   return phone ? <PhoneCalendar /> : <DeskCalendar />
 }
 
-/** A bookmark's `?meeting=<id>&at=<occurrence>` as the inspector's address. */
+/** A bookmark's `?meeting=<id>&at=<occurrence>` as the inspector's address, over its month. */
 function inspecting(params: URLSearchParams, id: string): string {
   const next = new URLSearchParams(params)
   const at = next.get('at')
-  next.delete('meeting')
-  next.delete('at')
+  const month = (at ?? next.get('day'))?.slice(0, 7)
+  for (const old of ['meeting', 'at', 'day']) next.delete(old)
+  if (month) next.set('month', month)
   if (id) next.set(INSPECT, formatInspect({ type: 'meeting', id, ...(at ? { at } : {}) }))
   return `?${next}`
 }
