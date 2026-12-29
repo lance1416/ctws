@@ -8,6 +8,7 @@ import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { boxed } from '../../platform/ui/formStyles'
 import { LinkIcon } from '../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../auth'
+import { useIsInPanel } from '../inspector'
 import type { Subject } from '../layout/subject'
 import { moreOf, MoreRows, useAddress } from '../lists'
 import { useRegistry } from '../registry'
@@ -30,14 +31,18 @@ export function Connections({ of }: { of: Subject }) {
   const connect = useConnect()
   const today = useAccountToday()
   const timeZone = useTimeZone()
+  const panel = useIsInPanel()
   const [params, change] = useAddress()
-  const whole = params.get(ALL)
+  // The address is the page's, under the inspector.
+  const [inPanel, setInPanel] = useState<string | null>(null)
+  const whole = panel ? inPanel : params.get(ALL)
+  const show = (kind: string | null) => (panel ? setInPanel(kind) : change({ [ALL]: kind }))
   const clock = { today, timeZone }
   const total = all.data?.total
   return (
     <section
       aria-label="Connections"
-      className="@container/connections flex min-w-0 flex-col overflow-hidden rounded-container border border-line bg-panel"
+      className={`@container/connections flex min-w-0 flex-col ${panel ? 'border-t border-line' : 'overflow-hidden rounded-container border border-line bg-panel'}`}
     >
       <div className="flex min-h-11 items-center gap-2 pr-1.5 pl-3">
         <h2 tabIndex={-1} className="text-head text-ink focus:outline-none">
@@ -73,7 +78,7 @@ export function Connections({ of }: { of: Subject }) {
           of={of}
           clock={clock}
           isWhole={whole === group.type}
-          onWhole={(isWhole) => change({ [ALL]: isWhole ? group.type : null })}
+          onWhole={(isWhole) => show(isWhole ? group.type : null)}
         />
       ))}
     </section>

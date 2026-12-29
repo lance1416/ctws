@@ -151,13 +151,13 @@ test('a deadline in another year is whole in Now and on Today', async ({ page })
 
 test('a short timeline, with no months over it, says the year of its days', async ({ page }) => {
   await registerFreshUser(page)
-  const { id } = await apiPost(page, '/organisations', { name: 'Morrow Legal' })
+  const { id } = await apiPost(page, '/people', { name: 'Ying Chen' })
   await inJanuary(page)
-  await page.goto(`/organisations?inspect=organisation:${id as string}`)
+  await page.goto(`/people?inspect=person:${id as string}`)
   const day = page.getByRole('complementary', { name: 'Inspector' }).locator('time')
   await onOneLine(day.getByText('Oct 22, 2026').or(day.filter({ hasText: 'Oct 22, 2026' })), day)
   // Under a month's name, which has it, the day alone.
-  await page.goto(`/organisations/${id as string}`)
+  await page.goto(`/people/${id as string}`)
   await expect(page.getByRole('main').locator('time').first()).toHaveText('Oct 22')
 })
 

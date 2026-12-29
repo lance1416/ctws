@@ -1,3 +1,4 @@
+import { useIsInPanel } from '../inspector'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
@@ -46,6 +47,7 @@ export function Values({
   section?: ValueSection
 }) {
   const phone = usePhone()
+  const panel = useIsInPanel()
   const card = useRef<HTMLElement>(null)
   const [editing, setEditing] = useState<string | null>(null)
   const [choosing, setChoosing] = useState(false)
@@ -70,7 +72,7 @@ export function Values({
     <section
       ref={card}
       aria-label="Details"
-      className="flex min-w-0 flex-col rounded-container border border-line bg-panel"
+      className={`flex min-w-0 flex-col ${panel ? 'border-t border-line' : 'rounded-container border border-line bg-panel'}`}
     >
       {rows.length > 0 && (
         <div className="flex flex-col gap-0.5 py-2 pr-1.5 pl-4">

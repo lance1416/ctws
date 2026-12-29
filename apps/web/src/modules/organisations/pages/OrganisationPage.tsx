@@ -9,31 +9,21 @@ import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
 import { NewContext } from '../../../shell/creates'
-import { useNoteDrafts } from '../../../shell/notes'
+import { useIsInPanel } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
 import { ReminderChip } from '../../../shell/reminders'
 import { ResourcesBlock } from '../../../shell/resources'
-import { NotesInPlace, ThingHead, ThingMenu, Values } from '../../../shell/thing'
+import { NotesInPlace, ThingHead, Values } from '../../../shell/thing'
 import { Timeline } from '../../../shell/timeline'
-import { deleteOrganisation, lastContactsQuery } from '../api'
+import { lastContactsQuery } from '../api'
 import { OrganisationMark } from '../components/OrganisationMark'
+import { OrganisationMore } from '../components/OrganisationMore'
 import { useNarrowed } from '../hooks/useNarrowed'
-import { forgetNotes, useOrganisationNotes } from '../hooks/useOrganisationNotes'
+import { useOrganisationNotes } from '../hooks/useOrganisationNotes'
 import { useOrganisationValues } from '../hooks/useOrganisationValues'
 
 const TAG =
   'inline-flex h-5.5 max-w-full min-w-0 items-center gap-1 rounded-control bg-hover px-2 text-meta whitespace-nowrap text-muted'
-
-/** What goes with an organisation, and what stays. */
-function deleteQuestion(o: Pick<OrganisationResponse, 'name' | 'roleCount'>): string {
-  const roles =
-    o.roleCount === 0
-      ? ''
-      : o.roleCount === 1
-        ? ' 1 person loses a role there.'
-        : ` ${o.roleCount} people lose a role there.`
-  return `Delete ${o.name}? Its notes, resources and connections go, and the reasons written on them.${roles} The people, projects, tasks, meetings and messages themselves stay.`
-}
 
 /**
  * An organisation's page: what it is, each value changed where it is read; everything connected to
@@ -41,6 +31,7 @@ function deleteQuestion(o: Pick<OrganisationResponse, 'name' | 'roleCount'>): st
  */
 export function OrganisationPage({ organisation: o }: { organisation: OrganisationResponse }) {
   const phone = usePhone()
+  const panel = useIsInPanel()
   const thing = { type: 'organisation' as const, id: o.id, title: o.name }
   const { name, fields } = useOrganisationValues(o)
   const notes = useOrganisationNotes(o)
@@ -60,6 +51,16 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
     <ResourcesBlock owner={{ type: 'organisation', id: o.id }} title={o.name} projectId={null} />
   )
   const timeline = <Timeline of={thing} filters />
+  if (panel)
+    return (
+      <div className="flex flex-col">
+        <OrganisationHead organisation={o} name={name} />
+        {values}
+        <div className="border-t border-line p-4">{resources}</div>
+        {connections}
+        <div className="border-t border-line p-4">{timeline}</div>
+      </div>
+    )
   return (
     <div className="@container/organisation flex flex-col gap-4">
       <OrganisationHead organisation={o} name={name} />
@@ -96,7 +97,7 @@ function OrganisationHead({
 }) {
   const navigate = useNavigate()
   const narrowing = useNarrowed()
-  const drafts = useNoteDrafts()
+  const panel = useIsInPanel()
   const openNew = useContext(NewContext)
   const log = useRegistry().creates.find((c) => c.kind === 'communication')
   const timeZone = useTimeZone()
@@ -113,7 +114,7 @@ function OrganisationHead({
   )
   return (
     <ThingHead
-      mark={<OrganisationMark name={name.shown} size={56} />}
+      mark={<OrganisationMark name={name.shown} size={panel ? 40 : 56} />}
       smallMark={<OrganisationMark name={name.shown} />}
       state={type}
       name={name}
@@ -123,20 +124,13 @@ function OrganisationHead({
           short: 'Log',
           icon: KIND_ICON.communication,
           keys: keyLabel('N X'),
-          run: () => openNew(log),
+          run: () => openNew(log, { opens: false, about: thing }),
         }
       }
       menu={
-        <ThingMenu
-          thing={thing}
-          remove={{
-            question: deleteQuestion(o),
-            run: () => deleteOrganisation(o.id),
-            onDeleted: () => {
-              forgetNotes(drafts, o.id)
-              navigate(`/organisations${narrowing}`)
-            },
-          }}
+        <OrganisationMore
+          organisation={o}
+          onDeleted={() => navigate(`/organisations${narrowing}`)}
         />
       }
     >

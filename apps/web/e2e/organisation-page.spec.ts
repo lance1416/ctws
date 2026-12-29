@@ -202,3 +202,52 @@ test('the old address of its form opens its page', async ({ page }) => {
   await page.goto(`/organisations/${id}/edit?type=Company`)
   await expect(page).toHaveURL(`/organisations/${id}?type=Company`)
 })
+
+for (const width of [1440, 1100, 390]) {
+  test(`at ${width}, the panel of an organisation is changed where it is read, as its page is`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    const id = await monzo(page)
+    await apiPost(page, '/organisations', { name: 'Wise' })
+    await page.goto(`/today?inspect=organisation:${id}`)
+    const panel = page.getByRole('complementary', { name: 'Inspector' })
+    await expect(panel.getByRole('heading', { level: 2, name: 'Monzo' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0)
+
+    const type = panel.getByRole('button', { name: 'Type: Company' })
+    await type.click()
+    // Esc leaves the box, not the panel.
+    await page.keyboard.press('Escape')
+    await expect(type).toBeFocused()
+    await type.click()
+    await panel.getByRole('region', { name: 'Details' }).getByLabel('Type').last().fill('Bank')
+    await page.keyboard.press('Enter')
+    await expect(panel.getByRole('button', { name: 'Type: Bank' })).toBeFocused()
+    await expect.poll(async () => (await onOrganisation(page, id)).type).toBe('Bank')
+    await undo(page).click()
+    await expect(type).toBeVisible()
+
+    await panel.getByRole('button', { name: /^Connect/ }).click()
+    const window = page.getByRole('dialog', { name: 'Connect to Monzo' })
+    await window.getByRole('searchbox').fill('Wise')
+    await window.getByRole('button', { name: /^Wise/ }).click()
+    await window.getByRole('textbox', { name: /^Why/ }).press('Enter')
+    await expect(window).toHaveCount(0)
+    await expect(panel.getByRole('region', { name: 'Connections' })).toContainText('Wise')
+
+    await panel.getByRole('button', { name: 'More', exact: true }).click()
+    await (
+      width === 390
+        ? page.getByRole('dialog').getByRole('button', { name: 'Delete Monzo…' })
+        : page.getByRole('menuitem', { name: 'Delete Monzo…' })
+    ).click()
+    await page
+      .getByRole('alertdialog')
+      .or(page.getByRole('dialog', { name: 'Delete Monzo' }))
+      .getByRole('button', { name: 'Delete Monzo' })
+      .click()
+    await expect(panel).toHaveCount(0)
+    expect(await onOrganisation(page, id)).toBeUndefined()
+  })
+}

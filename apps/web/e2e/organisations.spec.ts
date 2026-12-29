@@ -598,7 +598,7 @@ test('deleting one says who loses a role there, and the people stay', async ({ p
   ).toBeVisible()
 })
 
-test('in the inspector, more than five projects have their number and a way to them all', async ({
+test('in the inspector, more than five projects have their number and are all shown there', async ({
   page,
 }) => {
   await registerFreshUser(page, '/organisations')
@@ -611,15 +611,14 @@ test('in the inspector, more than five projects have their number and a way to t
     })
   }
   await page.goto(`/today?inspect=organisation:${firm.id}`)
-  const projects = page.getByLabel('Inspector').getByRole('region', { name: 'In projects' })
-  await expect(projects.getByRole('heading')).toHaveText('In projects6')
+  const projects = page
+    .getByLabel('Inspector')
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('group', { name: 'Projects' })
   await expect(projects.getByRole('listitem')).toHaveCount(5)
-  await projects.getByRole('link', { name: 'All 6' }).click()
-  await expect(page).toHaveURL(new RegExp(`/organisations/${firm.id as string}$`))
-  await expect(
-    page
-      .getByRole('region', { name: 'Connections' })
-      .getByRole('group', { name: 'Projects' })
-      .getByRole('button', { name: /^All 6/ }),
-  ).toBeVisible()
+  await projects.getByRole('button', { name: /^All 6/ }).click()
+  await expect(projects.getByRole('listitem')).toHaveCount(6)
+  // The page under it stays as it was, its address too.
+  await expect(page).toHaveURL(/\/today\?inspect=organisation/)
+  await expect(page).not.toHaveURL(/connections=/)
 })

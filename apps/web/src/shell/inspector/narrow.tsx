@@ -29,6 +29,9 @@ export const InspectorContext = createContext<{
 /** A list's action for one of its rows, given the row; back when it has acted. */
 export type ListAct = (thing: Inspectable, back: () => void) => ReactNode
 
+/** Whether this is drawn in the inspector, where a page is one column with no cards. */
+export const useIsInPanel = () => useContext(InspectorContext) !== null
+
 /** Opening a thing in the inspector's place, from inside it; null outside the inspector. */
 export const useInspectorGo = () => useContext(InspectorContext)?.go ?? null
 

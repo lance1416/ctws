@@ -15,6 +15,7 @@ import { LAYER } from '../../platform/ui/layers'
 import { NotSaved } from '../../platform/ui/NotSaved'
 import { usePhone } from '../../platform/ui/phone'
 import { useScrolledPast } from '../../platform/ui/useScrolledPast'
+import { useIsInPanel, useNarrowName } from '../inspector'
 import { PhoneBar } from '../layout/PhoneBack'
 import { Saving } from './Values'
 
@@ -34,7 +35,8 @@ const LINE = 56
 /**
  * The head every thing's page has: its mark, its name, which a press renames, and its facts; at the
  * right one main button, then the "…". Scrolled past, one line of it stays, the two buttons where
- * they were. On a phone those are in the bar with the way back, which stays too.
+ * they were. On a phone those are in the bar with the way back, which stays too. In the inspector,
+ * whose own bar has the "…", the button is under its facts.
  */
 export function ThingHead({
   mark,
@@ -62,6 +64,26 @@ export function ThingHead({
   const isPast = useScrolledPast(head, LINE)
   const actions = useRef<HTMLDivElement>(null)
   const room = useWidth(actions)
+  const panel = useIsInPanel()
+  useNarrowName(name.shown)
+  if (panel)
+    return (
+      <header className="flex items-start gap-3 px-4 pt-4 pb-3">
+        <span className="shrink-0">{mark}</span>
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+          <Name name={name} small />
+          <div className="flex max-w-full flex-wrap items-center gap-1.5 empty:hidden">
+            {children}
+          </div>
+          {main && Icon && (
+            <button type="button" onClick={main.run} className={`${BUTTON.primary} mt-1`}>
+              <Icon size={16} aria-hidden="true" />
+              {main.label}
+            </button>
+          )}
+        </div>
+      </header>
+    )
   return (
     <>
       {phone ? (
@@ -139,7 +161,7 @@ function useWidth(of: RefObject<HTMLElement | null>): number {
   return width
 }
 
-function Name({ name }: { name: ValueInPlace<string> }) {
+function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boolean }) {
   const why = useId()
   const [editing, setEditing] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -150,10 +172,12 @@ function Name({ name }: { name: ValueInPlace<string> }) {
     button.current?.focus()
   }, [editing])
   const describedBy = name.notSaved ? why : undefined
-  const place = '-mx-1.5 -my-px min-w-0 rounded-control border px-1.25 text-title'
+  const size = small ? 'text-subject' : 'text-title'
+  const place = `-mx-1.5 -my-px min-w-0 rounded-control border px-1.25 ${size}`
+  const Heading = small ? 'h2' : 'h1'
   return (
     <>
-      <h1 tabIndex={-1} className="flex min-w-0 text-title focus:outline-none">
+      <Heading tabIndex={-1} className={`flex max-w-full min-w-0 ${size} focus:outline-none`}>
         {editing ? (
           <ValueBox
             label="Name"
@@ -181,7 +205,7 @@ function Name({ name }: { name: ValueInPlace<string> }) {
             {name.shown}
           </button>
         )}
-      </h1>
+      </Heading>
       <Saving shown={name.saving} />
       {name.notSaved && <NotSaved id={why} label="Name" {...name.notSaved} />}
     </>

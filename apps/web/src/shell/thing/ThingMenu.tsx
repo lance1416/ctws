@@ -19,10 +19,12 @@ import { useForgetRecent } from '../search'
 export function ThingMenu({
   thing,
   own = [],
+  className = '',
   remove,
 }: {
   thing: Subject
   own?: readonly Action[]
+  className?: string | undefined
   remove: {
     /** What goes and what stays: "Delete Monzo? …". */
     question: string
@@ -58,6 +60,7 @@ export function ThingMenu({
     <>
       <ActionMenu
         label="More"
+        className={className}
         about={{ title: thing.title }}
         groups={[
           [

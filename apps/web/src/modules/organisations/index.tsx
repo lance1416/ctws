@@ -1,5 +1,6 @@
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
+import { OrganisationPanelMore } from './components/OrganisationMore'
 import { OrganisationNarrow } from './components/OrganisationNarrow'
 import type { WorkspaceModule } from '../../shell/contract'
 import { organisationKeys, quickOrganisation } from './api'
@@ -76,6 +77,7 @@ export const organisationModule: WorkspaceModule = {
       Fact: OrganisationFact,
       describeChange: describeOrganisationChange,
       Narrow: OrganisationNarrow,
+      More: OrganisationPanelMore,
     },
   ],
   // Who works there, what was said with it, and where it stands in projects.
