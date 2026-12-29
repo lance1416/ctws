@@ -3,6 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useContext } from 'react'
 import { Link } from 'react-router-dom'
 import { shortDay, ymd } from '../../../platform/time/dates'
+import { UNDERLINE } from '../../../platform/ui/buttonStyles'
+import { LAYER } from '../../../platform/ui/layers'
+import { usePhone } from '../../../platform/ui/phone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { InTouchIcon, KIND_ICON, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
@@ -214,7 +217,7 @@ function Chip({
  */
 /** On a phone the project keeps 56 beside the 36 the lines stand in: its square and some letters. */
 const COLS =
-  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_8.5rem_4rem] max-lg:grid-cols-[minmax(5.75rem,1fr)_minmax(0,auto)] lg:@max-[820px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_8.5rem_4rem]'
+  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem] max-lg:grid-cols-[minmax(5.75rem,1fr)_minmax(0,auto)] lg:@max-[820px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem]'
 const STAGE = 'lg:@max-[820px]/table:hidden'
 const HEADS = [
   ['Organisation'],
@@ -222,7 +225,7 @@ const HEADS = [
   ['Stage', STAGE],
   ['Last contact'],
   ['Next'],
-  ['People'],
+  ['Work there'],
 ] as const
 
 /** A cell of one of a phone card's lines, which is there when the card has what it says. */
@@ -251,14 +254,14 @@ function Row({
   return (
     <li
       data-organisation={o.id}
-      className={`grid min-h-10 items-center gap-x-3 px-3 text-ui border-b border-line last:border-b-0 ${first || standing ? 'max-lg:pb-3' : ''} ${COLS}`}
+      className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 text-ui last:border-b-0 hover:bg-hover ${first || standing ? 'max-lg:pb-3' : ''} ${COLS}`}
     >
       {/* On a phone a card, every one the same: the name; when and how many; the project and its
           stage. What a line lacks is left empty, never filled by what comes after; a line with
           neither is not there. */}
       <Link
         to={`/organisations/${o.id}${narrowing}`}
-        className="flex min-w-0 items-center gap-3 font-medium text-ink hover:underline max-lg:col-span-2 max-lg:min-h-11"
+        className="flex min-w-0 items-center gap-3 font-medium text-ink after:absolute after:inset-0 after:content-[''] max-lg:col-span-2 max-lg:min-h-11"
       >
         <OrganisationMark name={o.name} />
         <span title={o.name} className="truncate">
@@ -289,7 +292,12 @@ function Row({
           ))}
       </span>
       <span className={`text-meta text-muted max-lg:justify-self-end ${cardLine(first)}`}>
-        {people === 0 ? '' : people === 1 ? '1 person' : `${people} people`}
+        {people > 0 && (
+          <>
+            {people}
+            <span className="lg:sr-only">{people === 1 ? ' works there' : ' work there'}</span>
+          </>
+        )}
       </span>
     </li>
   )
@@ -308,21 +316,14 @@ function NextChip({ next, className = '' }: { next: NextStep; className?: string
   )
 }
 
-/** The last exchange, by its day, opening it: a message either way, or a meeting. */
+/** The last exchange, by its day, opening it: a message either way, or a meeting. A phone's card is one press. */
 function ContactDay({ at }: { at: LastContact['lastContact'] }) {
   const today = useAccountToday()
   const day = ymd(new Date(at.occurredAt), useTimeZone())
   const met = at.kind === 'meeting'
   const Way = met ? KIND_ICON.meeting : at.kind === 'sent' ? SentIcon : ReceivedIcon
-  return (
-    <Link
-      to={
-        at.kind === 'meeting'
-          ? `/meetings/${at.meetingId}?at=${encodeURIComponent(at.recurrenceId)}`
-          : `/communication/${at.communicationId}`
-      }
-      className="inline-flex items-center gap-2 hover:text-ink hover:underline max-lg:tap"
-    >
+  const said = (
+    <>
       {/* On the tint of what it was, as the people overview marks them. */}
       <span
         className={`inline-grid size-6 shrink-0 place-items-center rounded-control ${met ? 'bg-meeting-bg text-meeting-t' : 'bg-communication-bg text-communication-t'}`}
@@ -333,6 +334,19 @@ function ContactDay({ at }: { at: LastContact['lastContact'] }) {
       <span className="font-mono whitespace-nowrap tabular-nums">
         {day === today ? 'Today' : shortDay(day, today)}
       </span>
+    </>
+  )
+  if (usePhone()) return <span className="inline-flex items-center gap-2">{said}</span>
+  return (
+    <Link
+      to={
+        at.kind === 'meeting'
+          ? `/meetings/${at.meetingId}?at=${encodeURIComponent(at.recurrenceId)}`
+          : `/communication/${at.communicationId}`
+      }
+      className={`relative ${LAYER.raised} inline-flex items-center gap-2 hover:text-ink ${UNDERLINE}`}
+    >
+      {said}
     </Link>
   )
 }

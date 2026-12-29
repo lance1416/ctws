@@ -18,7 +18,7 @@ describe('headingsOf', () => {
   it('knows where each starts, none in a code fence', () => {
     expect(headingsOf('a\r\n# One\n\n```\n# not\n```\n#### deep\n# One')).toEqual([
       { words: 'One', offset: 2 },
-      { words: 'One', offset: 34 },
+      { words: 'One', offset: 33 },
     ])
   })
 

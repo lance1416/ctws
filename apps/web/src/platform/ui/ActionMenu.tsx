@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Fragment, useState, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { BottomSheet } from './BottomSheet'
 import { ICON_BUTTON, KEY } from './buttonStyles'
@@ -17,6 +17,9 @@ export type Action = {
   /** Deletes: in red. */
   danger?: boolean
 } & ({ run: () => void } | { to: string })
+
+/** What a "…" inside this ends with, whatever else it has: a phone's sheet, its Close. */
+export const MenuEndContext = createContext<Action | null>(null)
 
 /**
  * The "…" of a thing or a row, always on show: a menu on a desk, a sheet from the foot on a phone.
@@ -37,7 +40,8 @@ export function ActionMenu({
 }) {
   const phone = usePhone()
   const [open, setOpen] = useState(false)
-  const shown = groups.filter((g) => g.length > 0)
+  const end = useContext(MenuEndContext)
+  const shown = [...groups, end ? [end] : []].filter((g) => g.length > 0)
   const button = `${ICON_BUTTON} ${className}`
   if (phone)
     return (

@@ -19,6 +19,7 @@ import {
   PreviousIcon,
   type IconComponent,
 } from '../../platform/ui/icons'
+import { MenuEndContext } from '../../platform/ui/ActionMenu'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { InSheet, usePhone } from '../../platform/ui/phone'
 import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
@@ -231,43 +232,55 @@ export function Inspector() {
           {...pull}
           className="flex h-13 shrink-0 touch-none items-center gap-0.5 border-b border-line px-1.5 focus:outline-none"
         >
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close"
-            className={`${ICON_BUTTON} size-11`}
-          >
-            <CloseIcon size={20} aria-hidden="true" />
-          </button>
-          {last && (
-            <button
-              type="button"
-              onClick={back}
-              aria-label={`Back to ${last.title || last.thing.type}`}
-              className={`${ICON_BUTTON} size-11`}
-            >
-              <BackIcon size={20} aria-hidden="true" />
-            </button>
+          {last ? (
+            // The way back takes the place of ×, which is the menu's last line while there is one.
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={back}
+                aria-label={`Back to ${last.title || last.thing.type}`}
+                className="flex min-h-11 max-w-[50vw] min-w-0 items-center gap-0.5 rounded-control pr-2 text-prose text-ink active:bg-hover"
+              >
+                <BackIcon size={20} aria-hidden="true" className="shrink-0" />
+                <span className="truncate">{last.title || last.thing.type}</span>
+              </button>
+              {where}
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={close}
+                aria-label="Close"
+                className={`${ICON_BUTTON} size-11`}
+              >
+                <CloseIcon size={20} aria-hidden="true" />
+              </button>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-prose font-medium text-ink">
+                {Icon && (
+                  <Icon
+                    size={16}
+                    aria-hidden="true"
+                    className={KIND_TEXT[open.type as keyof typeof KIND_TEXT] ?? 'text-muted'}
+                  />
+                )}
+                <span className="truncate">{relation?.kind ?? view.label}</span>
+                {where}
+              </span>
+            </>
           )}
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-prose font-medium text-ink">
-            {Icon && (
-              <Icon
-                size={16}
-                aria-hidden="true"
-                className={KIND_TEXT[open.type as keyof typeof KIND_TEXT] ?? 'text-muted'}
-              />
-            )}
-            <span className="truncate">{relation?.kind ?? view.label}</span>
-            {where}
-          </span>
           <span ref={setMain} className="contents" />
           <OpenFullContext.Provider value={openFull}>
-            {named &&
-              (relation?.More ? (
-                <relation.More key={shown} id={open.id} at={open.at} className="size-11" />
-              ) : (
-                <RemindMore thing={named} className="size-11" />
-              ))}
+            <MenuEndContext.Provider
+              value={last ? { label: 'Close', icon: CloseIcon, run: close } : null}
+            >
+              {named &&
+                (relation?.More ? (
+                  <relation.More key={shown} id={open.id} at={open.at} className="size-11" />
+                ) : (
+                  <RemindMore thing={named} className="size-11" />
+                ))}
+            </MenuEndContext.Provider>
           </OpenFullContext.Provider>
           {edit && (
             <button
@@ -324,7 +337,7 @@ export function Inspector() {
         <div
           ref={head}
           tabIndex={-1}
-          className="flex h-11 shrink-0 items-center gap-1 border-b border-line pr-2 pl-3 focus:outline-none"
+          className="flex h-11 shrink-0 items-center gap-1 border-b border-line pr-2 pl-3 *:named-on-focus focus:outline-none"
         >
           {last ? (
             <button
@@ -391,12 +404,14 @@ export function Inspector() {
               <EditIcon size={16} aria-hidden="true" />
             </button>
           )}
-          {named &&
-            (relation?.More ? (
-              <relation.More key={shown} id={open.id} at={open.at} />
-            ) : (
-              <RemindMore thing={named} />
-            ))}
+          <OpenFullContext.Provider value={openFull}>
+            {named &&
+              (relation?.More ? (
+                <relation.More key={shown} id={open.id} at={open.at} />
+              ) : (
+                <RemindMore thing={named} />
+              ))}
+          </OpenFullContext.Provider>
           <button
             type="button"
             onClick={close}

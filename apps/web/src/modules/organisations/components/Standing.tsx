@@ -1,22 +1,29 @@
 import type { ProjectStanding } from '@ctws/contracts'
 import { Link } from 'react-router-dom'
-import { LINK } from '../../../platform/ui/buttonStyles'
+import { LINK, UNDERLINE } from '../../../platform/ui/buttonStyles'
+import { LAYER } from '../../../platform/ui/layers'
+import { usePhone } from '../../../platform/ui/phone'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { ThingName } from '../../../shell/inspector'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 
-/** A project, by its square and name, linking to its page. */
+/** A project in a list's row, by its square and name, opening it; on a phone the row is one press. */
 export function ProjectNamed({ standing }: { standing: ProjectStanding }) {
   const project = useEveryProject().data?.find((p) => p.id === standing.projectId)
-  return (
-    <Link
-      to={`/projects/${standing.projectId}`}
-      className="inline-flex min-w-0 items-center gap-2 text-ui text-ink hover:underline max-lg:tap"
-    >
+  const phone = usePhone()
+  const said = (
+    <>
       {project && <ProjectSquare project={project} />}
-      <span title={standing.projectName} className="truncate">
+      <span title={standing.projectName} className={`truncate ${phone ? '' : UNDERLINE}`}>
         {standing.projectName}
       </span>
+    </>
+  )
+  const look = 'inline-flex min-w-0 items-center gap-2 text-ui text-ink'
+  if (phone) return <span className={look}>{said}</span>
+  return (
+    <Link to={`/projects/${standing.projectId}`} className={`relative ${LAYER.raised} ${look}`}>
+      {said}
     </Link>
   )
 }

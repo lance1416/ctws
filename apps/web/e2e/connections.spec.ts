@@ -129,6 +129,24 @@ test('Enter takes the first thing found, never a new one before the search has a
   await expect(window).toContainText('Wise')
 })
 
+test('Connect names the key L only while it would open the window', async ({ page }) => {
+  await monzo(page)
+  const connect = connections(page).getByRole('button', { name: /^Connect/ })
+  await expect(connect).toHaveText('ConnectL')
+  await main(page).getByRole('button', { name: 'Add notes' }).click()
+  await main(page).locator('[data-markdown-editor] .cm-content').waitFor()
+  const notes = main(page).getByRole('textbox', { name: 'Notes' })
+  await expect(notes).toBeFocused()
+  await expect(connect).toHaveText('Connect')
+  await page.keyboard.type('Call Lill')
+  await expect(notes).toHaveText('Call Lill')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await notes.blur()
+  await expect(connect).toHaveText('ConnectL')
+  await page.keyboard.press('l')
+  await expect(page.getByRole('dialog', { name: 'Connect to Monzo' })).toBeVisible()
+})
+
 test('L opens Connect, and a new person made in it is connected', async ({ page }) => {
   await monzo(page)
   await page.locator('body').press('l')

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { calendarDate, instant } from './common'
+import { CHANNELS } from './communication'
 import { fileId, objectId } from './id'
 import { objectType } from './object'
 import { TASK_STATUSES } from './task'
@@ -68,6 +69,7 @@ export const thingWith = <S extends z.ZodRawShape>(shape: S) =>
       id: objectId,
       title: z.string(),
       direction: z.enum(['sent', 'received']),
+      channel: z.enum(CHANNELS),
       occurredAt: instant,
     }),
     z.object({ ...shape, type: z.literal('note'), id: objectId, title: z.string() }),

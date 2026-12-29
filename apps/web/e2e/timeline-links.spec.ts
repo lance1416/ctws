@@ -104,7 +104,7 @@ for (const width of [1440, 1024, 390]) {
     // The file goes where it always did, not to the message.
     await expect(names.nth(2)).toHaveAttribute('href', 'https://harbour-lane.example/letter.pdf')
 
-    const role = entry(page, 'change').filter({ hasText: 'Took a role: Partner at' })
+    const role = entry(page, 'change').filter({ hasText: 'Job added: Partner at' })
     await role.getByRole('link', { name: 'Harbour & Lane LLP' }).click()
     await expect(page).toHaveURL(new RegExp(`inspect=organisation(%3A|:)${s.firm.id}`))
   })

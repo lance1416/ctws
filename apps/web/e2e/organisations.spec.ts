@@ -92,7 +92,7 @@ test('the overview lists every organisation, A to Z as the sidebar has them', as
   await expect(firm).toContainText('Find a lawyer')
   await expect(firm).toContainText('Shortlisted')
   await expect(firm).toContainText('Today')
-  await expect(firm).toContainText('2 people')
+  await expect(firm).toContainText('2 work there')
   // No contact and nobody there: nothing said of either.
   await expect(listed(page).filter({ hasText: 'Morrow Legal' })).not.toContainText(
     /Today|Sent|Received|person|people/,
@@ -193,7 +193,7 @@ test('who is there now is counted without any contact, each person once', async 
   await joins(page, quiet.id, 'Lena', ['Partner', 'Trustee'])
   await page.goto('/organisations')
   const row = listed(page).filter({ hasText: 'Quiet Partners' })
-  await expect(row).toContainText('1 person')
+  await expect(row).toContainText('1 works there')
   await expect(row).not.toContainText(/Sent|Received/)
 })
 
@@ -203,7 +203,7 @@ test('a message logged and a role ended show on the overview without a reload', 
   const { james } = await harbour(page)
   await page.goto('/organisations')
   const row = (name: string) => listed(page).filter({ hasText: name })
-  await expect(row('Harbour & Lane LLP')).toContainText('2 people')
+  await expect(row('Harbour & Lane LLP')).toContainText('2 work there')
   await expect(touchChip(page)).toHaveText(/30 days\s*1$/)
   await expect(row('Morrow Legal')).not.toContainText('Sent')
 
@@ -233,7 +233,7 @@ test('a message logged and a role ended show on the overview without a reload', 
     .getByRole('navigation', { name: 'Modules' })
     .getByRole('link', { name: 'Organisations' })
     .click()
-  await expect(row('Harbour & Lane LLP')).toContainText('1 person')
+  await expect(row('Harbour & Lane LLP')).toContainText('1 works there')
 })
 
 test('a project and its stage show without any contact', async ({ page }) => {
@@ -358,8 +358,8 @@ test('on a phone a card is as tall as what it says, and no chip’s touch area m
       .boundingBox())!
     return Math.round(box.x + box.width)
   }
-  expect(await right('Quiet Partners', '1 person')).toBe(
-    await right('Harbour & Lane LLP', '2 people'),
+  expect(await right('Quiet Partners', '1 works there')).toBe(
+    await right('Harbour & Lane LLP', '2 work there'),
   )
   // The project's touch area reaches up to the name, and stops short of its mark and its words.
   const card = listed(page).filter({ hasText: 'Morrow Legal' })
@@ -395,7 +395,7 @@ test('a last contact in another year keeps to its line and its column', async ({
   const day = firm.getByText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/)
   const box = (await day.boundingBox())!
   expect(box.height).toBeLessThan(24)
-  expect(box.x + box.width).toBeLessThan((await firm.getByText('2 people').boundingBox())!.x)
+  expect(box.x + box.width).toBeLessThan((await firm.getByText('2 work there').boundingBox())!.x)
 })
 
 test('on the narrowest phone the day keeps to one line beside a long stage', async ({ page }) => {
@@ -421,7 +421,7 @@ test('on the narrowest phone the day keeps to one line beside a long stage', asy
   // Nor does the mark before it give way.
   const mark = row.getByText('Received').locator('..')
   expect((await mark.boundingBox())!.width).toBe(24)
-  expect(day.x + day.width).toBeLessThan((await row.getByText('1 person').boundingBox())!.x)
+  expect(day.x + day.width).toBeLessThan((await row.getByText('1 works there').boundingBox())!.x)
   expect((await row.boundingBox())!.height).toBe(111)
 })
 
@@ -448,7 +448,7 @@ test('without the last contacts the list still shows, and says what it lacks', a
   await expect(block(page).getByRole('alert')).toContainText('Couldn’t load the last contacts.')
   await expect(touchChip(page)).toHaveText(/30 days$/)
   // Who is there does not hang on it.
-  await expect(listed(page).filter({ hasText: 'Harbour & Lane LLP' })).toContainText('2 people')
+  await expect(listed(page).filter({ hasText: 'Harbour & Lane LLP' })).toContainText('2 work there')
   // Pressed, it cannot say who was: not that nobody was.
   await touchChip(page).click()
   await expect(touchChip(page)).toHaveAttribute('aria-pressed', 'true')

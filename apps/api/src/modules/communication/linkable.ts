@@ -63,6 +63,7 @@ export const communicationLinkable: Linkable = {
         id: communications.id,
         subject: communications.subject,
         direction: communications.direction,
+        channel: communications.channel,
         occurredAt: communications.occurredAt,
       })
       .from(communications)
@@ -75,6 +76,7 @@ export const communicationLinkable: Linkable = {
       id: r.id,
       title: r.subject ?? '',
       direction: r.direction,
+      channel: r.channel,
       occurredAt: r.occurredAt.toISOString(),
     }))
   },
