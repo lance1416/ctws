@@ -104,14 +104,13 @@ function FollowUpsList() {
   )
 }
 
-/** Its badge, on Today and the workbench. */
-export const FOLLOW_UP_BADGE = {
+const FOLLOW_UP_BADGE = {
   icon: FollowUpIcon,
   tint: 'bg-communication-bg text-communication-t',
 }
 
-/** The full list goes by this name, from Today and the workbench. */
-export const FOLLOW_UPS = 'today-follow-ups'
+/** Today's Follow up names its full list by this. */
+const FOLLOW_UPS = 'today-follow-ups'
 
 export const followUpLists: InspectorList[] = [
   { name: FOLLOW_UPS, label: 'Today', icon: FollowUpIcon, Body: FollowUpsList },
@@ -121,7 +120,7 @@ export const followUpLists: InspectorList[] = [
 const SHOWN = 5
 
 /** A block's "All N", a row at its foot. */
-export const ALL_ROW =
+const ALL_ROW =
   'flex h-9 max-lg:h-11 w-full items-center border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink'
 
 /**

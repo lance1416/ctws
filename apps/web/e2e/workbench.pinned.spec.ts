@@ -92,7 +92,7 @@ test.describe('on a MacBook Air', () => {
       '3',
     )
 
-    for (const name of ['now', 'meetings', 'followUps', 'launcher', 'birthdays']) {
+    for (const name of ['now', 'meetings', 'awaiting', 'launcher', 'birthdays']) {
       const box = (await place(page, name).boundingBox())!
       expect(box.y + box.height, name).toBeLessThanOrEqual(900)
     }
@@ -115,8 +115,8 @@ test.describe('on a MacBook Air', () => {
     // What it shows, in its widgets.
     await expect(place(page, 'now')).toContainText('Prepare the system design round')
     await expect(place(page, 'now')).toContainText('Confirm the onsite date')
-    await expect(place(page, 'followUps')).toContainText('Onsite dates')
-    await expect(place(page, 'followUps')).toContainText('5 days')
+    await expect(place(page, 'awaiting')).toContainText('Onsite dates')
+    await expect(place(page, 'awaiting')).toContainText('5 days')
     await expect(place(page, 'birthdays')).toContainText('Mira Chen')
     await expect(place(page, 'meetings')).toContainText('Stripe: first screen')
     await expect(place(page, 'meetings').getByRole('link', { name: 'Join' })).toHaveAttribute(

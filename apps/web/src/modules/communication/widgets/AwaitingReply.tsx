@@ -1,40 +1,53 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
-import { AllInInspector } from '../../../shell/inspector'
+import { GoOnIcon } from '../../../platform/ui/icons'
+import { useAccountToday } from '../../../shell/auth'
 import { useRowsThatFit } from '../../../shell/workbench'
 import { OrganisationMark } from '../../organisations'
-import { followUpsQuery } from '../api'
+import { awaitingQuery } from '../api'
 import { COMMUNICATION_ID } from '../logic/id'
-import { ALL_ROW, FOLLOW_UP_BADGE, FOLLOW_UPS } from '../components/FollowUpsToday'
 import { PartyMark } from '../components/Parties'
 
-/** Waiting this many days or more, the wait is amber. */
-const LONG_WAIT = 4
 /** A row: two lines and its gap. */
 const ROW_PX = 48
 
 /**
- * Follow up on the workbench: the messages whose follow-up day has come, as on Today, the longest
- * wait first, each with who it is with, what it was about and how long it has waited; amber from
- * four days. As many as the place holds, and "All N" opens Today's whole list.
+ * Awaiting reply on the workbench: every thread that waits, as Communication counts them, those
+ * whose follow-up day has come first, in amber; each with who it is with, what it was about and how
+ * long it has waited. As many as the place holds, and "All N" is Communication with that filter.
  */
-export function FollowUps() {
-  const due = useQuery(followUpsQuery())
-  // The longest wait first: it is the one to chase.
-  const rows = [...(due.data ?? [])].sort((a, b) => b.waitingDays - a.waitingDays)
+export function AwaitingReply() {
+  const awaiting = useQuery(awaitingQuery())
+  const today = useAccountToday()
+  const isDue = (m: { followUpOn: string | null }) => m.followUpOn !== null && m.followUpOn <= today
+  // The longest wait first in each half: it is the one to chase.
+  const rows = [...(awaiting.data ?? [])].sort(
+    (a, b) => Number(isDue(b)) - Number(isDue(a)) || b.waitingDays - a.waitingDays,
+  )
   const [list, fits] = useRowsThatFit(ROW_PX, 5)
   return (
     <Block
-      badge={FOLLOW_UP_BADGE}
-      title="Follow up"
+      kind="communication"
+      title="Awaiting reply"
       count={rows.length > 0 ? rows.length : undefined}
-      empty={due.isSuccess && rows.length === 0 ? 'Nothing to chase today' : null}
+      empty={awaiting.isSuccess && rows.length === 0 ? 'Nobody to follow up with.' : null}
+      actions={
+        rows.length > fits && (
+          <Link
+            to={`/${COMMUNICATION_ID}?awaiting=1`}
+            className="mr-1.5 inline-flex items-center gap-1 text-meta text-muted hover:text-ink max-lg:tap"
+          >
+            All {rows.length}
+            <GoOnIcon size={12} aria-hidden="true" />
+          </Link>
+        )
+      }
       keepsSize
     >
-      {due.isError ? (
-        <BlockFailed what="follow-ups" onRetry={() => void due.refetch()} />
-      ) : !due.isSuccess ? (
+      {awaiting.isError ? (
+        <BlockFailed what="messages" onRetry={() => void awaiting.refetch()} />
+      ) : !awaiting.isSuccess ? (
         <SkeletonRows rows={2} />
       ) : (
         <>
@@ -47,7 +60,7 @@ export function FollowUps() {
                 <li key={m.id}>
                   <Link
                     to={`/${COMMUNICATION_ID}/${m.id}`}
-                    data-follow-up={m.id}
+                    data-awaiting={m.id}
                     className="grid h-12 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-control px-3 hover:bg-hover"
                   >
                     {person ? (
@@ -63,9 +76,7 @@ export function FollowUps() {
                     </span>
                     <span
                       className={`inline-flex h-5.5 items-center rounded-control px-2 text-meta font-medium whitespace-nowrap ${
-                        m.waitingDays >= LONG_WAIT
-                          ? 'bg-warn-bg text-warn-t'
-                          : 'bg-hover text-muted'
+                        isDue(m) ? 'bg-warn-bg text-warn-t' : 'bg-hover text-muted'
                       }`}
                     >
                       {m.waitingDays === 1 ? '1 day' : `${m.waitingDays} days`}
@@ -75,13 +86,6 @@ export function FollowUps() {
               )
             })}
           </ul>
-          {rows.length > fits && (
-            <AllInInspector
-              list={FOLLOW_UPS}
-              count={rows.length}
-              className={`${ALL_ROW} shrink-0`}
-            />
-          )}
         </>
       )}
     </Block>

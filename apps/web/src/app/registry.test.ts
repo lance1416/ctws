@@ -68,7 +68,7 @@ describe('the workbench widgets', () => {
     expect(owners).toEqual({
       now: 'tasks',
       meetings: 'meetings',
-      followUps: 'communication',
+      awaiting: 'communication',
       birthdays: 'people',
       reading: 'reading',
     })
