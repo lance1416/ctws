@@ -828,7 +828,7 @@ test('notes that will not be saved by themselves say so where they are read', as
   await expect(foot).toBeVisible()
   // Longer than a line of the moment stays.
   await page.waitForTimeout(6000)
-  await expect(foot).toContainText('Not taken today')
+  await expect(foot).toContainText('Couldn’t save your note')
   await foot.getByRole('button', { name: 'Close' }).click()
   await expect(foot).toHaveCount(0)
   await expect(main.getByRole('alert')).toBeVisible()

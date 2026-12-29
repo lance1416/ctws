@@ -1500,6 +1500,24 @@ test('a new note whose answer is lost goes again by itself from any page, and is
 const comeBack = (page: Page) =>
   page.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
 
+test('words written after the session ended are saved once the account is back', async ({
+  page,
+  context,
+}) => {
+  const email = await registerFreshUser(page)
+  await page.goto('/notes/new')
+  const content = page.locator('[data-markdown-editor] .cm-content')
+  await content.click()
+  await context.clearCookies()
+  await page.keyboard.type('Private')
+  await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in to continue.')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(content).toBeVisible()
+  await expect.poll(() => bodies(page.request)).toEqual(['Private'])
+})
+
 test('words one account left unsaved are not the next one’s', async ({ page, context }) => {
   await registerFreshUser(page)
   await page.goto('/notes/new')
@@ -1507,8 +1525,7 @@ test('words one account left unsaved are not the next one’s', async ({ page, c
   await content.click()
   await context.clearCookies()
   await page.keyboard.type('Private')
-  await expect(page.getByRole('main').getByRole('alert')).toBeVisible()
-  await comeBack(page)
+  await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in to continue.')
   await page.getByLabel('Email').fill(freshEmail())
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Create an account' }).click()

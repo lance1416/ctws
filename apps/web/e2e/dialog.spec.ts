@@ -73,7 +73,7 @@ test('Create writes the title, project, parent, status, plan, deadline and notes
 
   // One POST carries the whole task, so a half-made row never exists on the server.
   expect(Object.keys(body).sort()).toEqual(
-    ['dueAt', 'notes', 'parentId', 'projectId', 'scheduledOn', 'status', 'title'].sort(),
+    ['dueAt', 'id', 'notes', 'parentId', 'projectId', 'scheduledOn', 'status', 'title'].sort(),
   )
   expect(body.title).toBe('带细节的任务')
   expect(body.projectId).toBe(pid)
