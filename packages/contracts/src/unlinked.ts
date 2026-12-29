@@ -23,6 +23,9 @@ const place = z.object({
   end: z.number().int().positive(),
 })
 
+/** `all=true` gives every place, not the first ones alone. */
+export const unlinkedQuery = z.object({ all: z.enum(['true']).optional() }).strict()
+
 export const unlinkedResponse = z.object({
   items: z.array(place.extend({ source: linkCandidate })),
   total: z.number().int().nonnegative(),
@@ -30,3 +33,4 @@ export const unlinkedResponse = z.object({
 
 /** "Link" or "Not this one", for the place as it was read. */
 export const unlinkedPlaceBody = place.strict()
+export type UnlinkedPlaceBody = z.infer<typeof unlinkedPlaceBody>
