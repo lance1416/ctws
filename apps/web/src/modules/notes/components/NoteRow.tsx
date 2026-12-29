@@ -15,6 +15,7 @@ import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui
 import { isOwnPress } from '../../../platform/ui/ownPress'
 import { useAccountToday } from '../../../shell/auth'
 import { useDestroy } from '../../../shell/detail'
+import { useLinksLost } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
 import { deleteNote, noteKeys, notesQuery, patchNote } from '../api'
 import { useShelveNote } from '../hooks/useShelveNote'
@@ -60,6 +61,7 @@ export function NoteRow({
     awaits: [noteKeys.all],
     onDone: onDeleted,
   })
+  const links = useLinksLost('note')
   const [menu, setMenu] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -145,7 +147,10 @@ export function NoteRow({
               </DropdownMenu.Item>
               <DropdownMenu.Separator className="my-1 h-px bg-line" />
               <DropdownMenu.Item
-                onSelect={() => setAsking(true)}
+                onSelect={() => {
+                  links.ask(note.id)
+                  setAsking(true)
+                }}
                 className={`${MENU_ITEM} text-stop-t`}
               >
                 Delete…
@@ -157,9 +162,9 @@ export function NoteRow({
       {asking && (
         <DeleteConfirm
           label={`Delete ${title}`}
-          message={`Delete ${title}? The note goes, with everything written in it. The people and things it mentions stay.`}
+          message={`Delete ${title}? The note goes, with everything written in it.${links.lost ?? ''} The people and things it mentions stay.`}
           confirm={`Delete ${title}`}
-          busy={drop.isPending}
+          busy={links.lost === null || drop.isPending}
           onConfirm={() => drop.mutate(undefined, { onSettled: () => setAsking(false) })}
           onCancel={() => setAsking(false)}
         />
