@@ -1,16 +1,16 @@
 import { TASK_EVENT_TYPES } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
+import { wordsOf } from '../../../platform/ui/wordsOf'
 import { describeTaskChange } from './describeChange'
 
 const TZ = 'Europe/London'
 const TODAY = '2026-10-22'
-const text = (type: string, payload: unknown) =>
-  describeTaskChange({ type, payload }, TZ, TODAY)?.text
-/** With the spaces that do not break as plain ones. */
-const say = (type: string, payload: unknown) => {
-  const said = text(type, payload)
-  return typeof said === 'string' ? said.replaceAll('\u00a0', ' ') : said
+const text = (type: string, payload: unknown) => {
+  const line = describeTaskChange({ type, payload }, TZ, TODAY)
+  return line ? wordsOf(line.text) : undefined
 }
+/** With the spaces that do not break as plain ones. */
+const say = (type: string, payload: unknown) => text(type, payload)?.replaceAll('\u00a0', ' ')
 
 describe('describeTaskChange', () => {
   it('says what a status became, and nothing for a parent’s, which follows its children', () => {
