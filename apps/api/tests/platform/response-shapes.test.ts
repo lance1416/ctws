@@ -40,6 +40,8 @@ describe('a read answers with exactly the fields its contract names', () => {
       name: 'Garden',
       color: expect.stringMatching(/^[a-z]+$/),
       initials: 'GA',
+      purpose: null,
+      endDate: null,
       isInbox: false,
       rank: expect.any(String),
       archivedAt: null,

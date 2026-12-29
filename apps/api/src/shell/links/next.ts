@@ -1,6 +1,15 @@
-import type { NextAbout, ObjectType, ProjectStanding, WorkspaceId } from '@ctws/contracts'
+import {
+  IN_TOUCH_DAYS,
+  QUIET_AFTER_DAYS,
+  type NextAbout,
+  type ObjectType,
+  type ProjectStanding,
+  type WorkspaceId,
+} from '@ctws/contracts'
+import { addDays } from '@ctws/core'
 import type { Queryable } from '../../platform/db/client'
-import type { Exchange, NextAt } from './linkable'
+import { localOf } from '../../platform/zone'
+import type { Exchange, NextAt, Whom } from './linkable'
 import type { LinkRegistry } from './registry'
 
 /**
@@ -25,20 +34,22 @@ export async function nextAbout(
 }
 
 /**
- * The latest exchange with each of these people, by their id, across every module that keeps
- * exchanges: whichever of a message and a meeting together was last. None, not a key.
+ * The latest exchange with each of these people or organisations, by their id, across every module
+ * that keeps exchanges: whichever of a message and a meeting that took place was last. None, not a
+ * key.
  */
 export async function lastAbout(
   registry: LinkRegistry,
   q: Queryable,
   workspaceId: WorkspaceId,
-  people: readonly string[],
+  about: readonly string[],
   now: Date,
+  whom: Whom = { type: 'person' },
 ): Promise<Map<string, Exchange>> {
   const out = new Map<string, Exchange>()
-  if (people.length === 0) return out
+  if (about.length === 0) return out
   const parts = await Promise.all(
-    registry.all.map((l) => l.lastAbout?.(q, workspaceId, people, now)),
+    registry.all.map((l) => l.lastAbout?.(q, workspaceId, about, now, whom)),
   )
   for (const part of parts) {
     for (const [id, last] of part ?? []) {
@@ -47,6 +58,16 @@ export async function lastAbout(
     }
   }
   return out
+}
+
+/** Which side of "lately" and "a while" an exchange at `at` falls, by the account's days. */
+export function touchSides(now: Date, timezone: string) {
+  const today = localOf(now, timezone).slice(0, 10)
+  const dayOf = (at: string) => localOf(new Date(at), timezone).slice(0, 10)
+  return {
+    recent: (at: string) => dayOf(at) >= addDays(today, -IN_TOUCH_DAYS),
+    quiet: (at: string) => dayOf(at) <= addDays(today, -QUIET_AFTER_DAYS),
+  }
 }
 
 /**
