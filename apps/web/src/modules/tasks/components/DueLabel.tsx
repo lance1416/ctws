@@ -10,18 +10,28 @@ const DUE_TONE = {
 
 /**
  * The Due column: within the week a flag on amber, missed one on red, further off grey words.
+ * `named` writes "Due" too, with the flag on any day, where no column says it.
  */
-export function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean }) {
+export function DueLabel({
+  due,
+  under = false,
+  named = false,
+}: {
+  due: TreeDue
+  under?: boolean
+  named?: boolean
+}) {
   return (
     <span
       // The copy under the title, for a tree too narrow for the column, is the column's twin.
       {...{ [under ? 'data-row-due-under' : 'data-row-due']: due.tone }}
       className={`inline-flex min-w-0 items-center gap-1 text-meta whitespace-nowrap tabular-nums ${DUE_TONE[due.tone]}`}
     >
-      <span className="sr-only">Due </span>
-      {(due.tone === 'soon' || due.tone === 'late') && (
+      {!named && <span className="sr-only">Due </span>}
+      {(named || due.tone === 'soon' || due.tone === 'late') && (
         <FlagIcon size={12} aria-hidden="true" className="shrink-0" />
       )}
+      {named && 'Due '}
       {due.text}
     </span>
   )

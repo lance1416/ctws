@@ -6,9 +6,18 @@ const Calendar = PLACE_ICON.calendar
 
 /**
  * The day a task is planned for, in a list: grey beside the deadline's flag, today's in ink. A day
- * gone by is no alarm, as the plan carries over.
+ * gone by is no alarm, as the plan carries over. `named` writes "Planned" too, where no column
+ * says it.
  */
-export function PlannedDay({ day, today }: { day: string; today: string }) {
+export function PlannedDay({
+  day,
+  today,
+  named = false,
+}: {
+  day: string
+  today: string
+  named?: boolean
+}) {
   const soon = day > today && day <= addDays(today, 6)
   return (
     <span
@@ -17,8 +26,9 @@ export function PlannedDay({ day, today }: { day: string; today: string }) {
         day === today ? 'font-medium text-ink' : 'text-muted'
       }`}
     >
-      <span className="sr-only">Planned </span>
+      {!named && <span className="sr-only">Planned </span>}
       <Calendar size={12} aria-hidden="true" className="shrink-0" />
+      {named && 'Planned '}
       {nearDay(day, today) ?? (soon ? weekdayOf(day, true) : shortDay(day, today))}
     </span>
   )

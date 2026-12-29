@@ -224,7 +224,7 @@ function ReminderRow({ reminder: r, today }: { reminder: Reminder; today: string
             <DropdownMenu.Root modal={false}>
               <DropdownMenu.Trigger
                 aria-label={`More for the reminder about ${thing.title}`}
-                className={`${ICON_BUTTON} hidden shrink-0 max-lg:flex`}
+                className={`${ICON_BUTTON} -mr-3 lg:hidden`}
               >
                 <MoreIcon size={16} aria-hidden="true" />
               </DropdownMenu.Trigger>

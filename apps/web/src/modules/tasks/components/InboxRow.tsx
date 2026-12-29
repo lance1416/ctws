@@ -143,8 +143,9 @@ function PlanMenu({ task, today, framed = false }: Day) {
       {...(framed && { chip: FRAMED })}
       onChange={(next) => actions.patch(task.id, { scheduledOn: next?.day ?? null })}
     >
-      {framed && <span className="sr-only">Planned, “{task.title}”: </span>}
-      {task.scheduledOn ? <PlannedDay day={task.scheduledOn} today={today} /> : NONE}
+      {framed && !task.scheduledOn && <span className="sr-only">Planned, “{task.title}”: </span>}
+      {task.scheduledOn ? <PlannedDay day={task.scheduledOn} today={today} named={framed} /> : NONE}
+      {framed && task.scheduledOn && <span className="sr-only">, “{task.title}”</span>}
     </DayMenu>
   )
 }
@@ -168,8 +169,9 @@ function DueMenu({
       startOpen={startOpen}
       onChange={(next) => actions.patch(task.id, { dueAt: dueFrom(next, timeZone) })}
     >
-      {framed && <span className="sr-only">Due, “{task.title}”: </span>}
-      {due ? <DueLabel due={due} /> : NONE}
+      {framed && !due && <span className="sr-only">Due, “{task.title}”: </span>}
+      {due ? <DueLabel due={due} named={framed} /> : NONE}
+      {framed && due && <span className="sr-only">, “{task.title}”</span>}
     </DayMenu>
   )
 }
