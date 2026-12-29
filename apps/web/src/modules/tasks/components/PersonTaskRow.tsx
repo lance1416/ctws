@@ -19,7 +19,7 @@ export function PersonTaskRow({ thing }: { thing: LinkCandidate }) {
   const timeZone = useTimeZone()
   const today = ymd(useNow(), timeZone)
   if (thing.type !== 'task') return null
-  const due = treeDue({ dueAt: thing.dueAt, status: thing.status, waiting: false }, today, timeZone)
+  const due = treeDue({ dueAt: thing.dueAt, status: thing.status }, today, timeZone)
   const planned =
     !due && thing.scheduledOn && !isFinished(thing.status)
       ? thing.scheduledOn <= addDays(today, 6) && thing.scheduledOn >= today
@@ -41,7 +41,7 @@ export function PersonTaskRow({ thing }: { thing: LinkCandidate }) {
         }
         under={<TaskPath task={{ ...thing, projectId: idFrom(projectId, thing.projectId) }} />}
       />
-      {due && due.tone !== 'waiting' ? (
+      {due ? (
         due.tone === 'quiet' ? (
           <span className="text-meta text-muted">{due.text}</span>
         ) : (

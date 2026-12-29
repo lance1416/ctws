@@ -40,7 +40,7 @@ type Props = {
   opensGroup: boolean
   /** The stage it has reached, and whether that stage is one folded away by default. */
   stage: { name: string; quiet: boolean } | null
-  /** What is still in the way: the Due column says Waiting while there is any. */
+  /** What is still in the way: the Due column says Waiting too while there is any. */
   blockedBy: readonly { id: TaskId; title: string }[] | undefined
   /** The organisations it is linked to: a mark after its name says which. */
   organisations: readonly { id: string; title: string }[] | undefined
@@ -108,7 +108,8 @@ export function TaskRow({
   const timeZone = useTimeZone()
   const now = useNow()
   const today = ymd(now, timeZone)
-  const due = treeDue({ dueAt, status, waiting: blocked !== null }, today, timeZone)
+  const due = treeDue({ dueAt, status }, today, timeZone)
+  const waiting = blocked !== null && !settled
   // A parent's plan is its children's, and a finished task has nothing planned.
   const planned = !counts && !settled ? (task?.scheduledOn ?? null) : null
   // The inbox's rows say their age while no date says more.
@@ -219,7 +220,7 @@ export function TaskRow({
               size={16}
               onClick={() => on.setStatus(toggleDoneTarget(status))}
             />
-            {blocked && !settled && <WaitingBadge />}
+            {waiting && <WaitingBadge />}
           </span>
         )}
         <span className="ml-1 flex min-w-0 flex-col gap-0.5">
@@ -239,7 +240,7 @@ export function TaskRow({
             )}
           </span>
           {under}
-          {(planned || due) && (
+          {(planned || due || waiting) && (
             <span className={`${TREE_COL.under} ${planned ? '' : TREE_COL.dueUnder}`}>
               {planned && (
                 <span className={TREE_COL.plannedUnder}>
@@ -249,6 +250,11 @@ export function TaskRow({
               {due && (
                 <span className={TREE_COL.dueUnder}>
                   <DueLabel due={due} under />
+                </span>
+              )}
+              {waiting && (
+                <span className={TREE_COL.dueUnder}>
+                  <WaitingLabel />
                 </span>
               )}
             </span>
@@ -348,15 +354,13 @@ export function TaskRow({
         {planned && <PlannedDay day={planned} today={today} />}
       </span>
 
-      <span data-row-due-cell className={`min-w-0 ${TREE_COL.due}`}>
-        {due ? (
-          <DueLabel due={due} />
-        ) : (
-          age && (
-            <span data-row-age className="truncate text-meta text-muted">
-              {age}
-            </span>
-          )
+      <span data-row-due-cell className={`min-w-0 flex-col items-start gap-0.5 ${TREE_COL.due}`}>
+        {due && <DueLabel due={due} />}
+        {waiting && <WaitingLabel />}
+        {!due && !waiting && age && (
+          <span data-row-age className="truncate text-meta text-muted">
+            {age}
+          </span>
         )}
       </span>
       {more && <span className="absolute top-0.5 right-1.5 flex h-8 items-center">{more}</span>}
@@ -375,12 +379,10 @@ const DUE_TONE = {
   soon: 'h-5 rounded-control bg-warn-bg px-2 font-medium text-warn-t',
   late: 'h-5 rounded-control bg-stop-bg px-2 font-medium text-stop-t',
   quiet: 'text-muted',
-  waiting: 'font-medium text-warn-t',
 } as const
 
 /**
- * The Due column: within the week a flag on amber, missed one on red, further off grey words;
- * Waiting, behind a lock, for a leaf something unfinished holds up.
+ * The Due column: within the week a flag on amber, missed one on red, further off grey words.
  */
 function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean }) {
   return (
@@ -389,12 +391,24 @@ function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean }) {
       {...{ [under ? 'data-row-due-under' : 'data-row-due']: due.tone }}
       className={`inline-flex min-w-0 items-center gap-1 text-meta whitespace-nowrap tabular-nums ${DUE_TONE[due.tone]}`}
     >
-      <span className="sr-only">{due.tone === 'waiting' ? '' : 'Due '}</span>
+      <span className="sr-only">Due </span>
       {(due.tone === 'soon' || due.tone === 'late') && (
         <FlagIcon size={12} aria-hidden="true" className="shrink-0" />
       )}
-      {due.tone === 'waiting' && <LockIcon size={12} aria-hidden="true" className="shrink-0" />}
       {due.text}
+    </span>
+  )
+}
+
+/** Waiting, behind a lock, for a leaf something unfinished holds up: beside its deadline, if any. */
+function WaitingLabel() {
+  return (
+    <span
+      data-row-waiting
+      className="inline-flex items-center gap-1 text-meta font-medium whitespace-nowrap text-warn-t"
+    >
+      <LockIcon size={12} aria-hidden="true" className="shrink-0" />
+      Waiting
     </span>
   )
 }
