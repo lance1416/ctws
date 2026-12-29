@@ -625,3 +625,26 @@ test('deleting one says who loses a role there, and the people stay', async ({ p
     page.getByRole('navigation', { name: 'People' }).getByRole('link', { name: 'Sarah Whitfield' }),
   ).toBeVisible()
 })
+
+test('in the inspector, more than five projects have their number and a way to them all', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/organisations')
+  const firm = await apiPost(page, '/organisations', { name: 'Harbour & Lane LLP' })
+  for (let n = 1; n <= 6; n++) {
+    const task = await makeTask(page, await makeProject(page, `Project ${n}`), 'Ask the lawyer')
+    await apiPost(page, '/relations', {
+      from: { type: 'task', id: task },
+      to: { type: 'organisation', id: firm.id },
+    })
+  }
+  await page.goto(`/today?inspect=organisation:${firm.id}`)
+  const projects = page.getByLabel('Inspector').getByRole('region', { name: 'In projects' })
+  await expect(projects.getByRole('heading')).toHaveText('In projects6')
+  await expect(projects.getByRole('listitem')).toHaveCount(5)
+  await projects.getByRole('link', { name: 'All 6' }).click()
+  await expect(page).toHaveURL(new RegExp(`/organisations/${firm.id as string}$`))
+  await expect(
+    page.getByRole('region', { name: 'In projects' }).getByRole('link', { name: /^Project \d$/ }),
+  ).toHaveCount(6)
+})
