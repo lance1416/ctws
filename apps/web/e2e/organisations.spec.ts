@@ -314,7 +314,7 @@ test('a type and being in touch narrow the list together, and the address keeps 
   await expect(chip).toHaveText(/30 days\s*1$/)
 
   await type('Law firms 2').click()
-  await expect(page).toHaveURL(/\/organisations\?type=Law%20firm$/)
+  await expect(page).toHaveURL(/\/organisations\?type=Law\+firm$/)
   await expect(listed(page)).toHaveCount(2)
   await expect(sidebar(page).getByRole('link', { name: 'Morrow Legal' })).toBeVisible()
   await expect(sidebar(page).getByRole('link', { name: 'Stripe' })).toHaveCount(0)
