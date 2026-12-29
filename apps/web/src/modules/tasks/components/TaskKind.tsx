@@ -17,12 +17,12 @@ export function TodayCount() {
   )
 }
 
-/** Things' count for tasks: how many are open across every line of work, zero included. */
+/** How many tasks are open across every project, zero included. */
 export function OpenTaskCount() {
   const projects = useProjects()
   if (!projects.data) return null
   const open = projects.data.reduce((n, p) => n + openTasksOf(p), 0)
-  return <span data-count>{open} open</span>
+  return <span data-count>{open}</span>
 }
 
 /** What is pressing among them, from Today's own list: what is late and what is planned. */

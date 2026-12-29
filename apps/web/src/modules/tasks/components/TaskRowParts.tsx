@@ -18,6 +18,9 @@ export const opensOnClick = (e: MouseEvent) => !(e.target as HTMLElement).closes
 export const TREE_ROW =
   'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_112px] @[800px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_96px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_132px_104px_112px]'
 
+/** Room at a row's right end for its "…", which its column heads leave too. */
+export const MORE_ROOM = 'pr-11'
+
 /** The tree's block, which the columns measure. */
 export const TREE_BOX = '@container/tree'
 

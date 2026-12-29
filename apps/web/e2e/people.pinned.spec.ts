@@ -83,7 +83,7 @@ test('their Meetings block has what is coming, then what was held, however long 
   const rows = page.getByRole('region', { name: 'Meetings' }).locator('[data-linked]')
   await expect(rows).toHaveText([
     /Thu 14:00\s*Stripe phone screen/,
-    /Fri 10:30\s*rust-analyzer sync/,
+    // A series once, at its next, as the page of meetings has it.
     /Fri 10:30\s*rust-analyzer sync/,
     // Past the week, the day alone: the column keeps one width.
     /Mar 3, 2022\s*Payments platform review/,
@@ -101,11 +101,29 @@ test('their Meetings block has what is coming, then what was held, however long 
   const tasks = page.getByRole('region', { name: 'Tasks' })
   await expect(tasks).toContainText('Send the CV')
   // Both drawn before either is measured: a block still loading is shorter.
-  await expect(rows).toHaveCount(4)
+  await expect(rows).toHaveCount(3)
   const meetingsBox = await page.getByRole('region', { name: 'Meetings' }).boundingBox()
   const tasksBox = await tasks.boundingBox()
   expect(tasksBox!.y).toBe(meetingsBox!.y)
   expect(tasksBox!.height).toBe(meetingsBox!.height)
+})
+
+test('their Meetings block counts every one, as the page of meetings does', async ({ page }) => {
+  await registerFreshUser(page)
+  const mira = await apiPost(page, '/people', { name: 'Mira Chen' })
+  for (let n = 1; n <= 15; n++)
+    await apiPost(page, '/meetings', {
+      title: `Meeting ${n}`,
+      startsLocal: `2026-09-${String(n).padStart(2, '0')}T10:00`,
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+      attendeeIds: [mira.id],
+    })
+  await page.goto(`/people/${mira.id as string}`)
+  const block = page.getByRole('region', { name: 'Meetings' })
+  await expect(block.locator('[data-linked]').first()).toContainText('Meeting 15')
+  await block.getByRole('button', { name: 'All 15' }).click()
+  await expect(page.getByLabel('Inspector').getByText(/^Meeting \d+$/)).toHaveCount(15)
 })
 
 test('a birthday picked says this year’s day by its weekday, and when the reminder comes', async ({
