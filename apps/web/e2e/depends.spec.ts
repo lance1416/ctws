@@ -9,6 +9,7 @@ import {
   setDetailStatus,
   taskMore,
 } from './helpers'
+import { dayOffset } from './days'
 
 // The API suite covers the edges themselves (loops refused, tenants separated, both directions
 // readable); these cover what the list and the pane show of them.
@@ -36,7 +37,7 @@ test('a blocked row names what is in the way, and finishing that frees it', asyn
   await registerFreshUser(page)
   const pid = await makeProject(page, '改版')
   const ci = await makeTask(page, pid, '跑通 CI')
-  const ship = await makeTask(page, pid, '发 v0.8.0')
+  const ship = await makeTask(page, pid, '发 v0.8.0', { dueAt: `${dayOffset(-3)}T12:00:00Z` })
   const dep = await page.request.put(`/api/v1/tasks/${ship}/dependencies/${ci}`, { headers: WEB })
   expect(dep.status()).toBe(204)
   await openTree(page, pid)
@@ -48,14 +49,16 @@ test('a blocked row names what is in the way, and finishing that frees it', asyn
   )
   // Still listed, and its Due column says it is waiting: a list that drops tasks cannot be trusted.
   await expect(row(page, '发 v0.8.0')).toBeVisible()
-  await expect(row(page, '发 v0.8.0').locator('[data-row-due]')).toHaveText('Waiting')
+  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveText('Waiting')
+  // Its deadline is no less close for that.
+  await expect(row(page, '发 v0.8.0').locator('[data-row-due="late"]')).toBeVisible()
   await expect(row(page, '发 v0.8.0').locator('[data-waiting-badge]')).toBeVisible()
 
   // Finishing the blocker is the only write. Nothing touches the waiting task.
   await openPane(page, '跑通 CI')
   await setDetailStatus(page, 'Done')
 
-  await expect(row(page, '发 v0.8.0').locator('[data-row-due="waiting"]')).toHaveCount(0)
+  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveCount(0)
   // The whole title still, with nothing in the way after it.
   await expect(row(page, '发 v0.8.0').locator('[data-row-title]')).toHaveAttribute(
     'title',
@@ -134,7 +137,7 @@ test('a dependency is removed from the pane, and the row stops waiting', async (
   await expect(waitingFor(page).first()).not.toContainText('改版')
   await pane(page).getByRole('button', { name: 'Remove dependency “跑通 CI”' }).click()
   await expect(waitingFor(page)).toHaveCount(0)
-  await expect(row(page, '发 v0.8.0').locator('[data-row-due="waiting"]')).toHaveCount(0)
+  await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveCount(0)
   // The whole title still, with nothing in the way after it.
   await expect(row(page, '发 v0.8.0').locator('[data-row-title]')).toHaveAttribute(
     'title',

@@ -202,7 +202,7 @@ export function PhoneTaskRow({
   onOpen: () => void
   more?: ReactNode
 }) {
-  const due = treeDue({ dueAt: t.dueAt, status: t.status, waiting: false }, today, useTimeZone())
+  const due = treeDue({ dueAt: t.dueAt, status: t.status }, today, useTimeZone())
   const done = isFinished(t.status)
   const planned = !counts && !done ? t.scheduledOn : null
   return (
