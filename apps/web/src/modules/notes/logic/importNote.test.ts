@@ -27,6 +27,13 @@ describe('a .md file as a note', () => {
     })
   })
 
+  it('refuses a file that isn’t text, though its bytes read as it', () => {
+    expect(noteFromFile('Bad.md', bytes('a\0b'))).toEqual({
+      ok: false,
+      why: 'Bad.md isn’t text, so it can’t be a note.',
+    })
+  })
+
   it('refuses a body past the limit, and takes one exactly at it', () => {
     expect(noteFromFile('Long.md', bytes('a'.repeat(100_001)))).toEqual({
       ok: false,

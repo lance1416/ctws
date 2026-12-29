@@ -79,6 +79,7 @@ test('those that cannot come in are listed with why, and the rest come in anyway
       file('Fine.md', 'fine'),
       file('Latin.md', new Uint8Array([0x63, 0x61, 0x66, 0xe9])),
       file('Long.md', 'a'.repeat(100_001)),
+      file('Bad.md', 'a\0b'),
     ])
   const said = toast(page)
   await expect(said).toContainText('1 note imported into Not in a folder')
@@ -86,6 +87,7 @@ test('those that cannot come in are listed with why, and the rest come in anyway
     'Latin.md isn’t UTF-8 text. Save it as UTF-8 and import it again.',
   )
   await expect(said).toContainText('Long.md is longer than a note can hold (100,000 characters).')
+  await expect(said).toContainText('Bad.md isn’t text, so it can’t be a note.')
   // There is more to read than a few seconds allow: it stays until closed.
   await page.waitForTimeout(4500)
   await expect(said).toBeVisible()
