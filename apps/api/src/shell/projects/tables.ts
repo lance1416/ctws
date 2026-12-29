@@ -28,6 +28,10 @@ export const projects = pgTable(
     color: text('color').$type<ProjectColor>().notNull(),
     /** On the square; the move fills it from the name for projects from before. */
     initials: text('initials').notNull().default(''),
+    /** What the project is for, in a few lines. */
+    purpose: text('purpose'),
+    /** The day it should end by. Nothing happens by itself when it passes. */
+    endDate: date('end_date'),
     // One per workspace, by a partial unique index in the migration SQL.
     isInbox: boolean('is_inbox').notNull().default(false),
     // COLLATE "C" is added in the migration SQL so fractional ranks compare bytewise; not unique.

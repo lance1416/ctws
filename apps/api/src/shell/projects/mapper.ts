@@ -12,6 +12,8 @@ export function toProjectResponse(
     name: p.name,
     color: p.color,
     initials: p.initials,
+    purpose: p.purpose,
+    endDate: p.endDate,
     isInbox: p.isInbox,
     rank: p.rank,
     archivedAt: isoOrNull(p.archivedAt),
