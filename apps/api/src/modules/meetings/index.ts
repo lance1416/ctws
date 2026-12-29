@@ -11,3 +11,4 @@ export const meetingsModule = fixedModule({
   timelineSources: () => [meetingSource],
   weekCounts: meetingWeekCounts,
 })
+export { endSplitSeries } from './repair'

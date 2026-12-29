@@ -172,6 +172,11 @@ export const meetingSeries = z.object({
   projectId: projectId.nullable(),
   projectName: z.string().nullable(),
   attendees: z.array(z.object({ id: personId, name: z.string(), avatarId: fileId.nullable() })),
+  /**
+   * A series changed "from this one on" goes on as another: the ids of all of its parts, earliest
+   * first, this one among them. One never changed so is its only part.
+   */
+  parts: z.array(meetingId),
 })
 export type MeetingSeries = z.infer<typeof meetingSeries>
 
@@ -227,6 +232,10 @@ const meetingListRow = meetingOccurrence.extend({
   part: z.enum(['coming', 'past']),
   /** The last one held, of a series whose row is a coming one. */
   lastHeld: z.object({ recurrenceId: localTime, startsAt: instant }).nullable(),
+  /** How many dates of the meeting were held with no note. */
+  unwritten: z.number().int().nonnegative(),
+  /** How many dates of it were held before the one this row shows. */
+  earlier: z.number().int().nonnegative(),
 })
 export type MeetingListRow = z.infer<typeof meetingListRow>
 
@@ -294,6 +303,8 @@ export const seriesOccurrencesQuery = z
     from: calendarDate.optional(),
     to: calendarDate.optional(),
     order: z.enum(['asc', 'desc']).default('asc'),
+    /** The meetings of every part of the series, not of the one named alone. */
+    parts: z.literal('all').optional(),
     ...pageQuery(SERIES_OCCURRENCE_PAGE),
   })
   .strict()
@@ -302,6 +313,8 @@ export const seriesOccurrencesQuery = z
     path: ['from'],
   })
   .refine(windowIsBounded, { message: WINDOW_REFUSED, path: ['to'] })
+
+export const cancelSeriesQuery = z.object({ parts: z.literal('all').optional() }).strict()
 
 export const seriesOccurrencesResponse = z.object({
   occurrences: z.array(meetingOccurrence),
