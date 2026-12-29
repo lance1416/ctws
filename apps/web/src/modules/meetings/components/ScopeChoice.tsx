@@ -5,6 +5,7 @@ import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { usePhone } from '../../../platform/ui/phone'
 import { LAYER } from '../../../platform/ui/layers'
+import { giveBack, openerNow } from '../../../platform/ui/opener'
 import { useAccountToday } from '../../../shell/auth'
 import type { EditScope } from '../api'
 
@@ -28,7 +29,12 @@ export function ScopeChoice({
   const phone = usePhone()
   const [scope, setScope] = useState<EditScope>('one')
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => box.current?.querySelector<HTMLInputElement>('input:checked')?.focus(), [])
+  // Asked before the choices take the focus, and given it back as they go: Esc, or Cancel.
+  const [opener] = useState(openerNow)
+  useEffect(() => {
+    box.current?.querySelector<HTMLInputElement>('input:checked')?.focus()
+    return () => giveBack(opener())
+  }, [opener])
   const day = m.startsLocal.slice(0, 10)
   const choices: { value: EditScope; label: string; note: string }[] = [
     {

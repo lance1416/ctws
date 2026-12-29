@@ -14,12 +14,13 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
 import { Block, BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
+import { isFocusFree } from '../../platform/ui/focusFree'
 import { useUndo } from '../../platform/ui/undo'
 import { DRAG_INSTRUCTIONS, dragAnnouncements, movedWords } from '../../platform/ui/dragWords'
 import { LinkIcon, NewIcon } from '../../platform/ui/icons'
@@ -81,6 +82,14 @@ export function ResourcesBlock({
   const [editing, setEditing] = useState<Resource['id'] | null>(null)
   const [deleting, setDeleting] = useState<Resource | null>(null)
   const [dragged, setDragged] = useState<Resource['id'] | null>(null)
+  // A row's form gone, the focus goes back to the "…" it was opened from.
+  const edited = useRef<Resource['id'] | null>(null)
+  useEffect(() => {
+    const was = edited.current
+    edited.current = editing
+    if (was && !editing && isFocusFree(null))
+      document.querySelector<HTMLElement>(`[data-resource="${was}"] [aria-haspopup]`)?.focus()
+  }, [editing])
   // Said to a reader after a move by key: a drag says its own.
   const [said, setSaid] = useState('')
 
