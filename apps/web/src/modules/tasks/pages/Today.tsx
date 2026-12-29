@@ -22,6 +22,7 @@ import { isFinished } from '../logic/status'
 import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLine'
 import { Timeline } from './today/Timeline'
+import { TopLine } from './today/TopLine'
 import { MoveAllMenu, PlanButtons } from './today/planParts'
 import { minutesInto, minutesOf, type TimedItem } from './today/dayLine'
 import { useOthersToday, useTodayRows } from './today/useTodayRows'
@@ -140,6 +141,7 @@ function DeskToday() {
           {nowClock}
         </span>
       </header>
+      <TopLine late={overdue.length} now={now} zone={timeZone} />
       <WrapUpLine now={nowClock} />
 
       <Timeline

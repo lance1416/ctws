@@ -346,6 +346,8 @@ export type CalendarContribution = {
   useEntries: (range: { from: string; to: string }) => {
     entries: CalendarEntry[]
     isError: boolean
+    /** Nothing read yet: empty is not the answer. Said by a source Today's top line reads. */
+    isPending?: boolean
     /** Reads them again, after a failure. */
     retry: () => void
   }

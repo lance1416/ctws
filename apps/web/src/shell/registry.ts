@@ -124,6 +124,7 @@ type CalendarProvider = {
   useEntries: (range: { from: string; to: string }) => {
     entries: ShownEntry[]
     isError: boolean
+    isPending?: boolean
     retry: () => void
   }
   opens?: CalendarContribution['opens']
@@ -159,9 +160,10 @@ function calendarProvider(moduleId: string, c: CalendarContribution): CalendarPr
     useEntries: function useShownEntries(range) {
       const accountZone = useTimeZone()
       const today = useAccountToday()
-      const { entries, isError, retry } = c.useEntries(range)
+      const { entries, isError, isPending = false, retry } = c.useEntries(range)
       return {
         isError,
+        isPending,
         retry,
         entries: entries.map((e) => {
           const one = said(e, accountZone)
