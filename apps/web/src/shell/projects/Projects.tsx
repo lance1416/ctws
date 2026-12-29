@@ -1,12 +1,22 @@
 import type { ProjectResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { BUTTON } from '../../platform/ui/buttonStyles'
-import { ArchiveIcon, NewIcon } from '../../platform/ui/icons'
-import { PageHead } from '../../platform/ui/PageHead'
+import { ArchiveIcon } from '../../platform/ui/icons'
+import { MORE_PATH } from '../layout/BottomBar'
+import { matches } from '../layout/SidebarFilter'
+import {
+  AreaPage,
+  countWords,
+  FilterChip,
+  noneWords,
+  NoneFound,
+  resultWords,
+  SortMenu,
+  useAddress,
+  useListText,
+} from '../lists'
 import { useRegistry } from '../registry'
 import { archivedProjectsQuery, useProjects } from './api'
-import { showArchived } from './archivedShown'
 import { ProjectSquare } from './ProjectSquare'
 
 const CARD = 'flex min-w-0 flex-col gap-3 rounded-container border border-line bg-panel p-3.5'
@@ -14,58 +24,103 @@ const CARD = 'flex min-w-0 flex-col gap-3 rounded-container border border-line b
 /** Without a module to order them, the server's order. */
 const useServerOrder = () => () => 0
 
+const SORTS = [
+  { id: 'moved', label: 'Last moved' },
+  { id: 'name', label: 'Name' },
+] as const
+const byName = (a: ProjectResponse, b: ProjectResponse) => a.name.localeCompare(b.name, 'en')
+
+const WORDS = ['project', 'projects'] as const
+const ARCHIVED = ['archived project', 'archived projects'] as const
+
 /**
- * The projects overview: which projects moved and which went quiet, a card
- * each in the order the module that knows says, then the inbox, then the archived ones' count.
+ * The projects overview: which projects moved and which went quiet, a card each in the order the
+ * module that knows says, then the inbox. The archived ones are a filter with their number.
  */
 export function Projects() {
   const projects = useProjects()
-  const archived = useQuery(archivedProjectsQuery())
+  const shelf = useQuery(archivedProjectsQuery())
   const { projectCard: Card } = useRegistry()
   const order = (Card?.useOrder ?? useServerOrder)()
+  const [params, change] = useAddress()
+  const text = useListText()
+  const archived = params.get('archived') === '1'
+  const sort = SORTS.find((s) => s.id === params.get('sort'))?.id ?? 'moved'
 
   const live = projects.data ?? []
-  const inbox = live.find((p) => p.isInbox)
+  const inbox = archived
+    ? undefined
+    : live.find((p) => p.isInbox && (text.text === '' || matches('Inbox', text.text)))
+  const others = live.filter((p) => !p.isInbox)
+  const of = archived ? shelf : projects
+  const all = archived ? (shelf.data ?? []) : others
   // A stable sort: projects the order cannot tell apart keep the server's order.
-  const others = live.filter((p) => !p.isInbox).sort(order)
-  const set = archived.data?.length ?? 0
+  const shown = all.filter((p) => matches(p.name, text.text)).sort(sort === 'name' ? byName : order)
+  const clear = () => change({ q: null, archived: null })
 
   return (
-    <div className="flex flex-col gap-3.5">
-      <div className="flex items-center gap-3">
-        <div className="flex-1">
-          <PageHead>Projects</PageHead>
-        </div>
-        <Link to="/projects/new" className={BUTTON.secondary}>
-          <NewIcon size={16} aria-hidden="true" />
-          New project
-        </Link>
-      </div>
-      {projects.isError && (
+    <AreaPage
+      title="Projects"
+      total={projects.data && others.length}
+      words={WORDS}
+      back={{ to: MORE_PATH, label: 'More' }}
+      action={{ label: 'New project', to: '/projects/new' }}
+      search={{ label: 'Find a project', ...text }}
+      filters={
+        <FilterChip
+          icon={ArchiveIcon}
+          count={shelf.data?.length}
+          on={archived}
+          onToggle={() => change({ archived: archived ? null : '1' })}
+        >
+          Archived
+        </FilterChip>
+      }
+      sort={
+        <SortMenu
+          current={sort}
+          choices={SORTS}
+          onPick={(id) => change({ sort: id === 'moved' ? null : id })}
+        />
+      }
+      narrowed={
+        archived || text.text !== ''
+          ? {
+              shown: of.data && shown.length,
+              ...(archived && {
+                says:
+                  text.text === ''
+                    ? countWords(all.length, ...ARCHIVED)
+                    : resultWords(shown.length, all.length, ...ARCHIVED),
+              }),
+              onClear: clear,
+            }
+          : null
+      }
+    >
+      {of.isError && (
         <p role="alert" className="text-ui text-stop-t">
           Couldn’t load projects
         </p>
       )}
-      <ul
-        aria-label="Projects"
-        className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3"
-      >
-        {others.map((p) => (
-          <ProjectCard key={p.id} project={p} />
-        ))}
-        {inbox && <InboxCard inbox={inbox} />}
-      </ul>
-      {set > 0 && (
-        <button
-          type="button"
-          onClick={() => showArchived(true)}
-          className="inline-flex items-center gap-1.5 self-start rounded-control text-meta text-muted hover:text-ink max-lg:tap"
+      {of.data && shown.length === 0 && !inbox && (archived || text.text !== '') ? (
+        <NoneFound onClear={clear}>
+          {text.text === ''
+            ? 'No archived projects.'
+            : noneWords(archived ? ARCHIVED[0] : WORDS[0], text.text, false)}
+        </NoneFound>
+      ) : (
+        <ul
+          aria-label="Projects"
+          className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-3"
         >
-          <ArchiveIcon size={14} aria-hidden="true" />
-          {set} archived project{set === 1 ? '' : 's'}
-        </button>
+          {shown.map((p) => (
+            <ProjectCard key={p.id} project={p} />
+          ))}
+          {inbox && <InboxCard inbox={inbox} />}
+        </ul>
       )}
-    </div>
+    </AreaPage>
   )
 }
 

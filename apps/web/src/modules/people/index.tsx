@@ -24,7 +24,6 @@ import { PEOPLE_ID } from './logic/id'
 import { narrowingOf } from './logic/narrowing'
 import { PeopleSidebar } from './components/PeopleSidebar'
 import { Person, PersonEdit, PersonNew } from './pages/Person'
-import { peopleLists } from './components/TouchLists'
 import { personProjectsList } from './components/PersonProjects'
 import { prefetchPerson } from './pages/PersonPage'
 const People = lazyPage(() => import('./pages/People').then((m) => m.People))
@@ -59,8 +58,8 @@ export const peopleModule: WorkspaceModule = {
   },
   routes: [
     { index: true, element: <People />, handle: PAGE },
-    // Birthdays is the sidebar's list now, not a page: an old address lands there.
-    { path: 'birthdays', element: <Navigate to="/people?list=birthdays" replace /> },
+    // Birthdays is a filter of the list now, not a page: an old address lands there.
+    { path: 'birthdays', element: <Navigate to="/people?birthday=soon" replace /> },
     // Before `:id`, which would take `new` for an id.
     { path: 'new', element: <PersonNew />, handle: PAGE },
     { path: ':id', element: <Person />, handle: { ...THING, prefetch: prefetchPerson } },
@@ -112,7 +111,7 @@ export const peopleModule: WorkspaceModule = {
       prefetch: (qc) => void qc.prefetchQuery(peopleQuery()),
     },
   },
-  lists: [...peopleLists, getInTouchList, personProjectsList],
+  lists: [getInTouchList, personProjectsList],
   relations: [
     {
       type: 'person',
@@ -132,5 +131,6 @@ export const peopleModule: WorkspaceModule = {
     { queryKey: peopleKeys.all, of: ['person', 'project'] },
     // A meeting held, or a message, is being in touch.
     { queryKey: peopleKeys.touch, of: ['meeting', 'communication'] },
+    { queryKey: peopleKeys.rows, of: ['meeting', 'communication', 'organisation'] },
   ],
 }

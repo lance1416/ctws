@@ -11,7 +11,7 @@ import {
   viewQuery,
 } from './common'
 import { calendarEntriesResponse, WINDOW_REFUSED, windowIsBounded } from './calendar'
-import { pageInfo, pageQuery } from './page'
+import { pageInfo, pageQuery, LIST_PAGE, listSearch, listTotals } from './page'
 
 /**
  * A meeting, after iCalendar's `VEVENT` (RFC 5545): a wall clock plus a zone and a duration, so a
@@ -207,6 +207,47 @@ type OccurrenceName = Pick<MeetingOccurrence, 'meetingId' | 'recurrenceId'>
  * its key in a list. A series shows several times on one grid, so the series id alone is not one.
  */
 export const occurrenceKey = (o: OccurrenceName): string => `${o.meetingId}:${o.recurrenceId}`
+
+/**
+ * Every meeting (`view=all`): a series is one row, at its next occurrence not yet over, else at
+ * its last. Coming first, the nearest first, then past, the newest first. With `notes=none` the
+ * rows are instead every occurrence already held with no note, the newest first.
+ */
+export const meetingListQuery = viewQuery('all', {
+  /** In the title, the place or the name of someone in it. */
+  q: listSearch,
+  notes: z.literal('none').optional(),
+  projectId: projectId.optional(),
+  with: personId.optional(),
+  ...pageQuery(LIST_PAGE),
+})
+export type MeetingListQuery = z.input<typeof meetingListQuery>
+
+const meetingListRow = meetingOccurrence.extend({
+  part: z.enum(['coming', 'past']),
+  /** The last one held, of a series whose row is a coming one. */
+  lastHeld: z.object({ recurrenceId: localTime, startsAt: instant }).nullable(),
+})
+export type MeetingListRow = z.infer<typeof meetingListRow>
+
+export const meetingListResponse = z.object({
+  meetings: z.array(meetingListRow),
+  ...listTotals,
+  /** Of `total`, how many are coming and how many past: the two heads. */
+  coming: z.number().int().nonnegative(),
+  past: z.number().int().nonnegative(),
+  months: z.array(
+    z.object({
+      part: z.enum(['coming', 'past']),
+      month: z.string(),
+      count: z.number().int().nonnegative(),
+    }),
+  ),
+  /** The filter's own number, the same whatever is asked. */
+  counts: z.object({ noNotes: z.number().int().nonnegative() }),
+  page: pageInfo,
+})
+export type MeetingListResponse = z.infer<typeof meetingListResponse>
 
 /** The occurrence an `occurrenceKey` names. A uuid has no colon, so the first one splits it. */
 export function parseOccurrenceKey(key: string): OccurrenceName {

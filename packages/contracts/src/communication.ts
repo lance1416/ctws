@@ -19,7 +19,7 @@ import {
   projectId,
 } from './id'
 import { projectStanding } from './organisation'
-import { LIST_PAGE, pageInfo, pageQuery } from './page'
+import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals, monthCounts } from './page'
 
 /**
  * A communication: one message logged by hand, sent or received, by some channel, with one or
@@ -413,6 +413,14 @@ export const threadListQuery = z
     from: calendarDate.optional(),
     to: askedDay.optional(),
     awaiting: z.literal('true').optional(),
+    /** In a thread's name, a subject, or the name or address of someone on it. */
+    q: listSearch,
+    /**
+     * `newest` (the default) and `oldest` by the last message; `followup` by the day to follow
+     * up, the earliest first, those with none after. `awaiting` with no `sort` is by follow-up
+     * day, every one in one page.
+     */
+    sort: z.enum(['newest', 'oldest', 'followup']).optional(),
     ...pageQuery(LIST_PAGE),
   })
   .strict()
@@ -424,8 +432,10 @@ export type ThreadListQuery = z.input<typeof threadListQuery>
 
 export const threadsResponse = z.object({
   threads: z.array(threadRow),
-  /** How many meet the filters, over every page. */
-  total: z.number().int().nonnegative(),
+  ...listTotals,
+  /** Each filter's own number, the same whatever is asked. */
+  counts: z.object({ awaiting: z.number().int().nonnegative() }),
+  months: monthCounts,
   page: pageInfo,
 })
 export type ThreadsResponse = z.infer<typeof threadsResponse>
@@ -551,6 +561,8 @@ const lastContact = z.object({
   }),
   /** Whether it was in the last `IN_TOUCH_DAYS`, on your calendar. */
   recent: z.boolean(),
+  /** What comes next with it: the overview's "Next". */
+  next: nextStep,
 })
 export type LastContact = z.infer<typeof lastContact>
 

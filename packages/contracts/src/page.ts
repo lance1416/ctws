@@ -24,3 +24,20 @@ export type PageInfo = z.infer<typeof pageInfo>
 
 /** A full list is read a page at a time; this is the most one page of it holds. */
 export const LIST_PAGE = 200
+
+/** What a list's own search looks for. */
+export const listSearch = z.string().trim().max(200).optional()
+
+const count = z.number().int().nonnegative()
+
+/**
+ * What a full list says of its size, on every page: `total` meets the search and the filters,
+ * `all` is every item of the area, whatever is asked.
+ */
+export const listTotals = { total: count, all: count }
+
+/**
+ * How many rows each month has, of those that meet the search and the filters, for the head of a
+ * month; months are the account's. Empty when the order asked for has no months.
+ */
+export const monthCounts = z.array(z.object({ month: z.string(), count }))

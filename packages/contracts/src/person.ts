@@ -1,8 +1,16 @@
 import { z } from 'zod'
 import { circleId, fileId, organisationId, personId, projectId } from './id'
 import { birthdayInput, birthdayResponse } from './birthday'
-import { calendarDate, eventTimeZone, instant, nameText, noteText, patchOf } from './common'
-import { LIST_PAGE, pageInfo, pageQuery } from './page'
+import {
+  calendarDate,
+  eventTimeZone,
+  instant,
+  nameText,
+  noteText,
+  patchOf,
+  viewQuery,
+} from './common'
+import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals } from './page'
 
 /**
  * A person, after vCard 4.0 (RFC 6350): a formatted name, an organisation, notes, and a
@@ -347,6 +355,61 @@ export const peopleTouchResponse = z.object({
   /** QUIET_AFTER_DAYS or more ago, the shortest while first. */
   quiet: z.array(lastExchange.extend({ personId })),
 })
+
+/** Within this many days a birthday is a coming one, for the People list's filter. */
+export const BIRTHDAY_SOON_DAYS = 30
+
+/**
+ * Everyone as the People list shows them (`view=list`). The filters are all of them at once.
+ * With no `sort`: by last in touch under a `touch` filter, by the nearest birthday under
+ * `birthday`, else by name.
+ */
+export const peopleRowsQuery = viewQuery('list', {
+  /** In a name, another name, an organisation or an address, as Search finds people. */
+  q: listSearch,
+  /** `recent`: in touch in the last IN_TOUCH_DAYS. `quiet`: not for QUIET_AFTER_DAYS or more. */
+  touch: z.enum(['recent', 'quiet']).optional(),
+  birthday: z.literal('soon').optional(),
+  circle: circleId.optional(),
+  /** `touch` and `added` are the latest first; `birthday` is the nearest first. */
+  sort: z.enum(['name', 'touch', 'birthday', 'added']).optional(),
+  ...pageQuery(LIST_PAGE),
+})
+export type PeopleRowsQuery = z.input<typeof peopleRowsQuery>
+
+const count = z.number().int().nonnegative()
+
+const personRow = z.object({
+  id: personId,
+  name: z.string(),
+  initials: z.string(),
+  avatarId: fileId.nullable(),
+  sortKey: z.string(),
+  /** Where they are now, and what they are called there. */
+  organisationId: organisationId.nullable(),
+  organisationName: z.string().nullable(),
+  title: z.string().nullable(),
+  circleIds: z.array(circleId),
+  /** The last exchange, however long ago; null is never. */
+  lastTouch: lastExchange.nullable(),
+  /** The next one. */
+  birthday: z.object({ day: calendarDate, inDays: count }).nullable(),
+})
+export type PersonListRow = z.infer<typeof personRow>
+
+export const peopleRowsResponse = z.object({
+  people: z.array(personRow),
+  ...listTotals,
+  /** Each filter's own number, the same whatever is asked. */
+  counts: z.object({
+    recent: count,
+    quiet: count,
+    birthday: count,
+    circles: z.array(z.object({ id: circleId, count })),
+  }),
+  page: pageInfo,
+})
+export type PeopleRowsResponse = z.infer<typeof peopleRowsResponse>
 
 export const birthdaysResponse = z.object({
   today: calendarDate,

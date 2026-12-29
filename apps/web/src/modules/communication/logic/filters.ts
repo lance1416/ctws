@@ -34,13 +34,32 @@ export type FilterName = 'with' | 'channel' | 'direction' | 'project' | 'date' |
 
 /** In the bar's order. */
 export const FILTER_NAMES: readonly FilterName[] = [
+  'awaiting',
   'with',
   'channel',
   'direction',
   'project',
   'date',
-  'awaiting',
 ]
+
+/** Those with a value to choose; Awaiting reply is on or off. */
+export type ValueFilterName = Exclude<FilterName, 'awaiting'>
+export const VALUE_FILTERS = FILTER_NAMES.filter((n): n is ValueFilterName => n !== 'awaiting')
+
+/** The orders the threads can be in. */
+export const THREAD_SORTS = [
+  { id: 'newest', label: 'Newest' },
+  { id: 'oldest', label: 'Oldest' },
+  { id: 'followup', label: 'Follow-up day' },
+] as const
+export type ThreadSort = (typeof THREAD_SORTS)[number]['id']
+
+/** The order picked, as the address keeps it; null when none is. */
+export const pickedSort = (search: URLSearchParams): ThreadSort | null =>
+  THREAD_SORTS.find((s) => s.id === search.get('sort'))?.id ?? null
+
+/** The order the filters give: what waits by the day to follow up, the rest newest first. */
+export const givenSort = (f: Filters): ThreadSort => (f.awaiting ? 'followup' : 'newest')
 
 const PARAMS = ['with', 'as', 'channel', 'direction', 'project', 'date', 'awaiting'] as const
 
@@ -80,9 +99,9 @@ export function withFilter(search: URLSearchParams, f: Filters): URLSearchParams
   return next
 }
 
-/** How many filters are on, a role with its party counted once. */
-export const activeCount = (f: Filters): number =>
-  FILTER_NAMES.filter((name) => f[name] !== undefined).length
+/** Whether any filter is on. */
+export const isFiltered = (f: Filters): boolean =>
+  FILTER_NAMES.some((name) => f[name] !== undefined)
 
 /** The server's query for these filters, the days counted back from `today`. */
 export function filtersQuery(f: Filters, today: string): ThreadListQuery {
