@@ -427,6 +427,17 @@ describe('wall clocks and instants', () => {
     )
   })
 
+  it.each([
+    ['2027-10-31T01:30', 'Europe/London', '2027-10-31T00:30:00.000Z'],
+    ['2026-11-01T01:30', 'America/Toronto', '2026-11-01T05:30:00.000Z'],
+    // Half an hour back, and the hours either side of it.
+    ['2027-04-04T01:45', 'Australia/Lord_Howe', '2027-04-03T14:45:00.000Z'],
+    ['2027-10-31T00:30', 'Europe/London', '2027-10-30T23:30:00.000Z'],
+    ['2027-10-31T02:30', 'Europe/London', '2027-10-31T02:30:00.000Z'],
+  ])('takes the first of the two %s in %s', (local, zone, instant) => {
+    expect(instantOf(local, zone).toISOString()).toBe(instant)
+  })
+
   it('resolves a clock the spring-forward skips rather than failing', () => {
     // 2026-03-08 02:30 does not exist in Toronto. A meeting booked into the gap lands after the
     // jump, which is what every calendar does with one.

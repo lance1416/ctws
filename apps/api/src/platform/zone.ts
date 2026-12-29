@@ -1,3 +1,4 @@
+import { DAY_MS } from '@ctws/contracts'
 import { addDays } from '@ctws/core'
 import { TZDate } from '@date-fns/tz'
 
@@ -13,12 +14,21 @@ function split(local: LocalTime): [number, number, number, number, number] {
 }
 
 /**
- * The instant a wall clock names in a zone. A time skipped by spring-forward resolves to the
- * instant after the jump, as calendars do.
+ * The instant a wall clock names in a zone, as RFC 5545 reads it: a time skipped by
+ * spring-forward resolves to the instant after the jump, and one that autumn has twice to the
+ * first of the two.
  */
 export function instantOf(local: LocalTime, timeZone: string): Date {
   const [y, m, d, hh, mm] = split(local)
-  return new Date(new TZDate(y, m - 1, d, hh, mm, 0, 0, timeZone).getTime())
+  const at = new TZDate(y, m - 1, d, hh, mm, 0, 0, timeZone)
+  // Minutes west of Greenwich: more now than a day ago where the clocks have gone back since.
+  const back =
+    at.getTimezoneOffset() - new TZDate(at.getTime() - DAY_MS, timeZone).getTimezoneOffset()
+  if (back > 0) {
+    const first = new Date(at.getTime() - back * 60_000)
+    if (localOf(first, timeZone) === local) return first
+  }
+  return new Date(at.getTime())
 }
 
 /** The wall clock an instant shows in a zone; the inverse of `instantOf`. */
