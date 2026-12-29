@@ -139,6 +139,11 @@ export function Capture() {
     setOpen(true)
     box.current?.focus()
   }
+  /** Opened by hand, for a line of its own: one put aside is back. */
+  const reopen = () => {
+    setHeld(tookBack)
+    show()
+  }
   const projects = useProjects()
   const today = useAccountToday()
   const timeZone = useTimeZone()
@@ -179,10 +184,7 @@ export function Capture() {
   const trouble = fallback?.missing ?? fallback?.unavailable ?? null
 
   useDocumentKeys(registry.anywhere, {
-    capture: () => {
-      setHeld(tookBack)
-      show()
-    },
+    capture: reopen,
   })
   // And again once the box can take it: with nowhere to add to, it is disabled.
   const shut = trouble !== null
@@ -431,7 +433,7 @@ export function Capture() {
     <div className="relative w-60 shrink">
       <button
         type="button"
-        onClick={() => (open ? setOpen(false) : show())}
+        onClick={() => (open ? setOpen(false) : reopen())}
         aria-expanded={open}
         className={`flex h-7.5 w-full items-center gap-2 rounded-control border bg-panel px-2.5 text-ui hover:bg-hover ${
           open ? 'border-task text-ink' : 'border-line-strong text-muted'
