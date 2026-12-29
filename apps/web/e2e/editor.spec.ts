@@ -566,9 +566,9 @@ test('a task box ticks where it is, and the note keeps it', async ({ page }) => 
   await registerFreshUser(page)
   const id = await openNote(page, '- [ ] Call\n\nEnd')
   await lineOf(page, 'End').click()
-  await page.getByRole('checkbox', { name: 'Not done' }).click()
+  await page.getByRole('checkbox', { name: 'Call', exact: true }).click()
   await expect.poll(() => stored(page, id)).toBe('- [x] Call\n\nEnd')
-  await expect(page.getByRole('checkbox', { name: 'Done' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Call', exact: true })).toBeChecked()
 })
 
 test('@ finds someone, keeps the link and draws its chip off the line', async ({ page }) => {

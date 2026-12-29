@@ -28,18 +28,22 @@ const keepCursor = (el: HTMLElement) => el.addEventListener('mousedown', (e) => 
 
 /** `- [ ]` drawn as the box it is; a press ticks or unticks it where it is in the text. */
 export class CheckboxWidget extends WidgetType {
-  constructor(readonly done: boolean) {
+  constructor(
+    readonly done: boolean,
+    /** The line's words, which name it. */
+    readonly words: string,
+  ) {
     super()
   }
   override eq(other: CheckboxWidget) {
-    return other.done === this.done
+    return other.done === this.done && other.words === this.words
   }
   toDOM(view: EditorView) {
     const box = document.createElement('input')
     box.type = 'checkbox'
     box.checked = this.done
     box.className = 'cm-md-task'
-    box.setAttribute('aria-label', this.done ? 'Done' : 'Not done')
+    box.setAttribute('aria-label', this.words || 'Task')
     keepCursor(box)
     box.addEventListener('click', (e) => {
       e.preventDefault()

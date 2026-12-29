@@ -13,6 +13,7 @@ import type { SyntaxNode } from '@lezer/common'
 import { fromLinkWords } from '@ctws/core'
 import { mentionOf } from '../notes/mention'
 import { LEAD, ListIndent, pastSpace } from './listIndent'
+import { headingWords } from './headingWords'
 import { headingStep } from './outline'
 import { isFollowed, linkOf, linkParts } from './links'
 import {
@@ -189,7 +190,12 @@ export function previewDecorations(state: EditorState): Range<Decoration>[] {
             // `- [ ]`: the mark and the box are the box.
             if (!isActive(n.from))
               out.push(
-                Decoration.replace({ widget: new CheckboxWidget(done) }).range(n.from, marker.to),
+                Decoration.replace({
+                  widget: new CheckboxWidget(
+                    done,
+                    headingWords(doc.sliceString(marker.to, doc.lineAt(marker.to).to)),
+                  ),
+                }).range(n.from, marker.to),
               )
             return
           }
