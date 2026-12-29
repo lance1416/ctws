@@ -26,8 +26,10 @@ test.describe('on a phone', () => {
     const { person } = await worker(page)
     await page.goto(`/people/${person}`)
 
-    const title = page.getByRole('main').getByText(LONG_TITLE, { exact: true })
-    const company = page.getByRole('main').getByRole('link', { name: LONG_NAME })
+    // Under the person's name; Connections has the company a second time.
+    const head = page.getByRole('main').locator('header')
+    const title = head.getByText(LONG_TITLE, { exact: true })
+    const company = head.getByRole('link', { name: LONG_NAME })
     await expect(company).toBeVisible()
     const icon = title.locator('xpath=ancestor::*[*[local-name()="svg"]][1]/*[local-name()="svg"]')
     expect((await icon.boundingBox())!.width).toBeCloseTo(16, 0)
