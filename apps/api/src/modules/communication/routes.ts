@@ -18,12 +18,12 @@ import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { daysUpTo } from '../../platform/zone'
 import { actorOf, currentUser } from '../../shell/auth'
-import { standingOf, type LinkRegistry } from '../../shell/links'
+import { lastAbout, standingOf, touchSides, type LinkRegistry } from '../../shell/links'
 import { partyNamer, type Namer } from './names'
 import {
   type CommunicationRow,
   getCommunication,
-  lastContacts,
+  pendingWith,
   listAwaiting,
   listBetween,
   messagesOf,
@@ -291,18 +291,36 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     on(api.communication.lastContacts, async (req) => {
       const { workspaceId, timezone } = currentUser(req)
       const now = app.clock()
-      const rows = await lastContacts(app.db, workspaceId, timezone, now)
+      const every = await registry
+        .of('organisation')
+        .rows(app.db, workspaceId, { text: '', limit: MOST_NAMED })
+      const [last, pending] = await Promise.all([
+        lastAbout(
+          registry,
+          app.db,
+          workspaceId,
+          every.map((o) => o.id),
+          now,
+          { type: 'organisation', timezone },
+        ),
+        pendingWith(app.db, workspaceId, timezone, now),
+      ])
+      const waiting = new Map(pending.map((p) => [p.organisationId, p]))
       const today = dayIn(now, timezone)
+      const { recent } = touchSides(now, timezone)
       return {
-        contacts: rows.map((r) => ({
-          organisationId: r.organisationId as LastContact['organisationId'],
-          lastContact: {
-            communicationId: r.id as LastContact['lastContact']['communicationId'],
-            direction: r.direction,
-            occurredAt: r.at.toISOString(),
-          },
-          recent: r.recent,
-          next: nextWith(r, today),
+        contacts: [...last].map(([id, { kind, at, of }]) => ({
+          organisationId: id as LastContact['organisationId'],
+          lastContact: (of.type === 'communication'
+            ? { kind, occurredAt: at, communicationId: of.id }
+            : {
+                kind,
+                occurredAt: at,
+                meetingId: of.id,
+                recurrenceId: of.recurrenceId,
+              }) as LastContact['lastContact'],
+          recent: recent(at),
+          next: nextWith(waiting.get(id) ?? { followUpOn: null, unansweredDays: null }, today),
         })),
       }
     }),

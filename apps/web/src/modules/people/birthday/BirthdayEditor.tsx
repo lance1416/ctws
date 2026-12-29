@@ -27,14 +27,11 @@ const UNPICKED: BirthdayDraft = {
 export function BirthdayEditor({
   birthday,
   onChange,
-  onYearRefused,
 }: {
   /** What it opens on; the draft is its own from then. */
   birthday: BirthdayDraft | null
   /** Every change reports the draft, and whether the server has already refused it. */
   onChange: (draft: BirthdayDraft, refused: boolean) => void
-  /** The year's box while it holds a year no birth can have, null once it does not. */
-  onYearRefused: (box: HTMLInputElement | null) => void
 }) {
   const today = useAccountToday()
   const [draft, setDraft] = useState(birthday ?? UNPICKED)
@@ -75,7 +72,6 @@ export function BirthdayEditor({
           if (day) setPicked(true)
         }}
         today={today}
-        onYearRefused={onYearRefused}
         facts={
           <div data-testid="birthday-preview" className="contents">
             {preview.isSuccess && <PreviewLine facts={preview.data} today={today} />}

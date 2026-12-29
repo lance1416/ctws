@@ -1,28 +1,10 @@
-import {
-  IN_TOUCH_DAYS,
-  QUIET_AFTER_DAYS,
-  type LastExchange,
-  type PersonId,
-  type WorkspaceId,
-} from '@ctws/contracts'
-import { addDays } from '@ctws/core'
+import type { LastExchange, PersonId, WorkspaceId } from '@ctws/contracts'
 import type { Queryable } from '../../platform/db/client'
 import { scoped } from '../../platform/db/scope'
-import { localOf } from '../../platform/zone'
-import { lastAbout, type LinkRegistry } from '../../shell/links'
+import { lastAbout, touchSides, type LinkRegistry } from '../../shell/links'
 import { people } from './tables'
 
 type Touched = LastExchange & { personId: PersonId }
-
-/** Which side of "lately" and "a while" an exchange at `at` falls, by the account's days. */
-export function touchSides(now: Date, timezone: string) {
-  const today = localOf(now, timezone).slice(0, 10)
-  const dayOf = (at: string) => localOf(new Date(at), timezone).slice(0, 10)
-  return {
-    recent: (at: string) => dayOf(at) >= addDays(today, -IN_TOUCH_DAYS),
-    quiet: (at: string) => dayOf(at) <= addDays(today, -QUIET_AFTER_DAYS),
-  }
-}
 
 /**
  * Who you were in touch with lately and with whom it has been a while, by the latest
@@ -47,7 +29,7 @@ export async function peopleInTouch(
   const side = touchSides(now, timezone)
   const touched: Touched[] = everyone.flatMap((p) => {
     const l = last.get(p.id)
-    return l ? [{ personId: p.id, ...l }] : []
+    return l ? [{ personId: p.id, kind: l.kind, at: l.at }] : []
   })
   const latestFirst = (a: Touched, b: Touched) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)
   return {
