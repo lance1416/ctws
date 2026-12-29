@@ -8,6 +8,32 @@ import { NewIcon } from '../../../../platform/ui/icons'
 import { useActions } from '../../../../shell/actions'
 import { blockLength, type FlatRow } from '../../logic/tree/flatten'
 
+/** Drops `id` at `slot` (an index into `rows`) at `depth`, as a drag would. */
+type Move = (rows: readonly FlatRow[], id: TaskId, slot: number, depth: number) => void
+
+/** The moves of one row, by a key or its grip's menu; null where it cannot go that way. */
+export function treeMoves(rows: readonly FlatRow[], id: TaskId, move: Move) {
+  const index = rows.findIndex((r) => r.id === id)
+  const row = rows[index]
+  if (!row) return null
+  // Over the previous sibling's whole visible block: index - 1 would land inside an expanded
+  // subtree above and drag the row into it.
+  let above = index - 1
+  while (above > 0 && rows[above]!.depth > row.depth) above--
+  // After the next row's whole visible block, not between it and its first child.
+  const below = index + blockLength(rows, index)
+  return {
+    // The first under its parent has nowhere to go: ← and → change its level, not these.
+    up: rows[above]?.depth === row.depth ? () => move(rows, id, above, row.depth) : null,
+    down:
+      rows[below]?.depth === row.depth
+        ? () => move(rows, id, below + blockLength(rows, below), row.depth)
+        : null,
+    indent: () => move(rows, id, index, row.depth + 1),
+    outdent: () => move(rows, id, index, row.depth - 1),
+  }
+}
+
 /**
  * What the tree's keys do to a row, by the table in `TREE_KEYS`. They read the rows as they are
  * when the key is pressed: a second move pressed before the first one has rendered starts from
@@ -21,6 +47,7 @@ export function useTreeKeys({
   addChild,
   addSibling,
   move,
+  select,
   toggle,
   focusRow,
   moveTo,
@@ -33,8 +60,9 @@ export function useTreeKeys({
   open: (id: TaskId) => void
   addChild: (row: FlatRow) => void
   addSibling: (row: FlatRow) => void
-  /** Drops `id` at `slot` (an index into `rows`) at `depth`, as a drag would. */
-  move: (rows: readonly FlatRow[], id: TaskId, slot: number, depth: number) => void
+  move: Move
+  /** Picks this row for a change to many, or puts it back. */
+  select: (id: TaskId) => void
   toggle: (id: TaskId) => void
   /** Focuses this row, if there is one. */
   focusRow: (row: FlatRow | undefined) => void
@@ -87,30 +115,20 @@ export function useTreeKeys({
     const rows = rowsNow()
     const index = rows.findIndex((r) => r.id === id)
     const row = rows[index]
-    if (!row) return
+    const moves = treeMoves(rows, id, move)
+    if (!row || !moves) return
     keys(e, {
       ...statusActions(statusOf(row.id), (next) => setStatus(row, next)),
       open: () => open(row.id),
       remind: () => remind(row.id),
       addChild: () => addChild(row),
       addSibling: () => addSibling(row),
-      moveUp: () => {
-        // Over the previous sibling's whole visible block: index - 1 would land inside an expanded
-        // subtree above and drag the row into it.
-        let j = index - 1
-        while (j > 0 && rows[j]!.depth > row.depth) j--
-        // The first under its parent has nowhere to go: ← and → change its level, not these.
-        if (rows[j]?.depth === row.depth) move(rows, row.id, j, row.depth)
-      },
-      moveDown: () => {
-        // After the next row's whole visible block, not between it and its first child.
-        const next = index + blockLength(rows, index)
-        if (rows[next]?.depth === row.depth)
-          move(rows, row.id, next + blockLength(rows, next), row.depth)
-      },
+      moveUp: () => moves.up?.(),
+      moveDown: () => moves.down?.(),
+      indent: moves.indent,
+      outdent: moves.outdent,
+      select: () => select(row.id),
       ...(moveTo ? { moveTo: () => moveTo(row.id) } : {}),
-      indent: () => move(rows, row.id, index, row.depth + 1),
-      outdent: () => move(rows, row.id, index, row.depth - 1),
       // Clamped, not wrapping: a jump from bottom to top loses the person's place.
       next: () => focusRow(rows[index + 1]),
       previous: () => focusRow(rows[index - 1]),

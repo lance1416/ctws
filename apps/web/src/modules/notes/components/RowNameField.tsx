@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useId, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { inlineEditProps } from '../../../platform/ui/useInlineEdit'
 
@@ -29,6 +29,7 @@ export function RowNameField({
 }) {
   const composing = useComposing()
   const [name, setName] = useState(initial)
+  const why = useId()
   // The name last sent: Enter, then the blur that follows it, send it once.
   const sent = useRef<string | null>(null)
   // Not kept, it may be sent again as it is: what was in its way can pass.
@@ -54,6 +55,7 @@ export function RowNameField({
     <input
       aria-label={label}
       aria-invalid={error ? true : undefined}
+      aria-describedby={error ? why : undefined}
       value={name}
       autoFocus
       onFocus={(e) => e.currentTarget.select()}
@@ -80,7 +82,7 @@ export function RowNameField({
         input
       )}
       {error && (
-        <p role="alert" className="px-2 text-meta text-stop-t">
+        <p id={why} role="alert" className="px-2 text-meta text-stop-t">
           {error}
         </p>
       )}

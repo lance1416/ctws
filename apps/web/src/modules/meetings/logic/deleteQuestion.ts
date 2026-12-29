@@ -7,21 +7,24 @@ export function deleteQuestion({
   repeats,
   held,
   hasNotes,
+  links,
 }: {
   title: string
   repeats: boolean
   /** How many of a series' meetings have already been held: cancelled ones not counted. */
   held: number
   hasNotes: boolean
+  /** What it says of the links that go; '' for none. */
+  links: string
 }): string {
   const ask = `Delete ${title}?`
   if (!repeats)
     return hasNotes
-      ? `${ask} The meeting goes. Its notes stay, as notes on their own.`
-      : `${ask} The meeting goes.`
-  if (held === 0) return `${ask} The series goes.`
+      ? `${ask} The meeting goes.${links} Its notes stay, as notes on their own.`
+      : `${ask} The meeting goes.${links}`
+  if (held === 0) return `${ask} The series goes.${links}`
   const meetings = held === 1 ? '1 meeting' : `${held} meetings`
-  return `${ask} The series goes, with the ${meetings} already held. Their notes stay, as notes on their own.`
+  return `${ask} The series goes, with the ${meetings} already held.${links} Their notes stay, as notes on their own.`
 }
 
 /** Before one meeting of a series is cancelled. */

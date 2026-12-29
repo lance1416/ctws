@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { follow } from './follow'
+import { follow, lineGone } from './follow'
 
 /** Where the `|` in `was` is once the text is `now`, shown the same way. */
 const after = (was: string, now: string) => {
@@ -43,5 +43,22 @@ describe('a cursor in a text that changed elsewhere', () => {
     expect(after('One\nTwo|\nThree', 'One\nThree')).toBe('One\n|Three')
     expect(after('One\nTwo|', 'One')).toBe('One|')
     expect(after('One|', '')).toBe('|')
+  })
+})
+
+describe('a line that is gone', () => {
+  const gone = (was: string, now: string) => lineGone(was.replace('|', ''), now, was.indexOf('|'))
+
+  it('is one taken out, first, last or between', () => {
+    expect(gone('ab|cd\nefgh\nijkl', 'efgh\nijkl')).toBe(true)
+    expect(gone('abcd\nef|gh\nijkl', 'abcd\nijkl')).toBe(true)
+    expect(gone('abcd\nefgh\nijkl|', 'abcd\nefgh')).toBe(true)
+  })
+
+  it('is not one next to it, one changed, or one moved down', () => {
+    expect(gone('abcd\nefgh\n|ijkl', 'abcd\nijkl')).toBe(false)
+    expect(gone('ab|cd\nefgh\nijkl', 'abcd\nijkl')).toBe(false)
+    expect(gone('abcd\nef|gh\nijkl', 'abcd\nefXgh\nijkl')).toBe(false)
+    expect(gone('ab|cd\nefgh', 'new\nabcd\nefgh')).toBe(false)
   })
 })

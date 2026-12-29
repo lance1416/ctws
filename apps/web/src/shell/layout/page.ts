@@ -24,6 +24,11 @@ export type PageHandle = {
    */
   useCrumbs?: () => Crumbs
   /**
+   * What the page is, before its place in the browser's title, where its path has no word for it: a
+   * form ("New person"), a section of the settings.
+   */
+  title?: string | ((params: Params) => string | null)
+  /**
    * What the page will ask for, started as soon as the session is known, before anything is drawn:
    * the same queries its parts make, so they find them in flight. The router
    * gives each page that has one a loader (app/router.tsx).

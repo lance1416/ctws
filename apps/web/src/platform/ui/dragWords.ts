@@ -18,6 +18,11 @@ export const DRAG_INSTRUCTIONS: ScreenReaderInstructions = {
   draggable: 'Press Space to pick up. Arrow keys move it, Space drops it, Esc cancels.',
 }
 
+/** The same for a list moved by its own keys and its grip's menu. */
+export const STEP_INSTRUCTIONS: ScreenReaderInstructions = {
+  draggable: 'Alt and the up or down arrow move it. Space opens a menu that moves it too.',
+}
+
 /** "Repository, moved to 2 of 5.": a move made with Alt and an arrow, said as a drop is. */
 export const movedWords = (name: string, to: DragPlace) => `${name}, moved to ${said(to)}.`
 

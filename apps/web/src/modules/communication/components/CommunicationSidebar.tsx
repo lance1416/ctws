@@ -92,8 +92,8 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
   const says = waits && on ? followUpLine(on, today) : waits ? null : state?.words
   const tone =
     on !== null && on < today ? 'late' : waits || state?.kind === 'awaiting' ? 'theirs' : 'mine'
-  // Words with a day in them are long.
-  const dated = waits || (on !== null && state !== null && state.kind !== 'awaiting')
+  // Mine and late: its day alone, so the name beside it can be read.
+  const short = !waits && state?.kind === 'late' && row.awaiting?.turn === 'me'
   return (
     <li data-thread-row={row.id}>
       <NavLink
@@ -110,21 +110,31 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
             </span>
           </span>
           {/* The day goes under a name it leaves no room for: one of a year gone by is long. */}
-          <span className={`flex items-center gap-x-2 ${dated ? 'flex-wrap' : ''}`}>
+          <span className={`flex items-center gap-x-2 ${waits ? 'flex-wrap' : ''}`}>
             <span
-              className={`flex items-baseline ${says || dated ? 'gap-2' : 'gap-1'} ${dated ? 'min-w-min flex-1' : 'min-w-0'}`}
+              className={`flex items-baseline ${says || waits ? 'gap-2' : 'gap-1'} ${waits ? 'min-w-min flex-1' : 'min-w-0'}`}
             >
               <span
-                style={dated ? nameRoom(partyName(party)) : undefined}
-                className={`truncate text-meta text-muted ${dated ? 'w-0 max-w-max grow' : ''}`}
+                style={waits ? nameRoom(partyName(party)) : undefined}
+                className={`truncate text-meta text-muted ${waits ? 'w-0 max-w-max grow' : ''}`}
               >
                 {partyName(party)}
               </span>
               <MoreParties more={row.otherParty.more} moreCc={row.otherParty.moreCc} />
             </span>
             {says ? (
-              <span className={`ml-auto shrink-0 text-meta whitespace-nowrap ${SAYS[tone]}`}>
-                {says}
+              <span
+                title={short ? says : undefined}
+                className={`ml-auto shrink-0 text-meta whitespace-nowrap ${SAYS[tone]}`}
+              >
+                {short ? (
+                  <>
+                    <span aria-hidden="true">Was due {state.day}</span>
+                    <span className="sr-only">{says}</span>
+                  </>
+                ) : (
+                  says
+                )}
               </span>
             ) : waits ? null : (
               <span className="ml-auto flex">

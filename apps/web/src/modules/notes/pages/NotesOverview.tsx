@@ -25,6 +25,7 @@ import {
   useListText,
 } from '../../../shell/lists'
 import { foldersQuery, notePagesQuery } from '../api'
+import { FolderMore } from '../components/FolderMore'
 import { NOTE_COLS, NOTE_HEADS, NoteRows } from '../components/NoteRows'
 import { carriesFiles, MARKDOWN_ACCEPT, useImportNotes } from '../hooks/useImportNotes'
 import { NOTES_ID } from '../logic/id'
@@ -41,6 +42,8 @@ export function NotesOverview() {
   const listed = listedOf(params)
   const zone = useTimeZone()
   const phone = usePhone()
+  const folders = useQuery(foldersQuery())
+  const folder = folders.data?.find((f) => f.id === listed.folder)
   const notes = useInfiniteQuery(notePagesQuery(listQuery(listed, text.text)))
   const [filesOver, setFilesOver] = useState(false)
   const imports = useImportNotes()
@@ -109,7 +112,11 @@ export function NotesOverview() {
         words={['note', 'notes']}
         back={{ to: MORE_PATH, label: 'More' }}
         action={{ label: 'New note', to: `/${NOTES_ID}/new` }}
-        more={!phone && importButton}
+        more={
+          phone
+            ? folder && <FolderMore folder={folder} folders={folders.data ?? []} />
+            : importButton
+        }
         search={{ label: 'Find a note', ...text }}
         filters={
           <>

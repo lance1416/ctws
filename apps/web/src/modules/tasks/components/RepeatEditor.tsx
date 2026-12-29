@@ -83,6 +83,7 @@ export function RepeatEditor({
   }
 
   const panel = useId()
+  const countWhy = useId()
   const body = (
     <form onSubmit={submit} className="flex flex-col gap-3 px-4 pt-1 pb-4 lg:px-5 lg:pt-4">
       <Segmented
@@ -156,6 +157,7 @@ export function RepeatEditor({
                 max={365}
                 aria-label="How many"
                 aria-invalid={!countOk || undefined}
+                aria-describedby={countOk ? undefined : countWhy}
                 value={every}
                 onChange={(e) => setEvery(e.target.value)}
                 className={`${boxed} w-16 tabular-nums`}
@@ -170,9 +172,13 @@ export function RepeatEditor({
               <span className="text-ui text-ink">after done</span>
             </div>
             <Hint>
-              {countOk
-                ? `Finish it on ${shortDay(today, today)} and the next one is planned for ${shortDay(afterDoneFrom(today, count, unit), today)}.`
-                : 'A number from 1 to 365.'}
+              {countOk ? (
+                `Finish it on ${shortDay(today, today)} and the next one is planned for ${shortDay(afterDoneFrom(today, count, unit), today)}.`
+              ) : (
+                <span id={countWhy} role="alert">
+                  A number from 1 to 365.
+                </span>
+              )}
             </Hint>
           </>
         )}

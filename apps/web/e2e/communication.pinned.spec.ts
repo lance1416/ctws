@@ -228,8 +228,12 @@ for (const width of [1440, 390])
     })
     if (width === 1440) {
       await page.goto('/communication')
-      const late = awaitingAside(page).getByText('Answer was due Oct 21')
+      // Its day alone, so the name has room; whole in the hover and to a screen reader.
+      const late = awaitingAside(page).getByTitle('Answer was due Oct 21')
+      await expect(late.getByText('Was due Oct 21', { exact: true })).toBeVisible()
       await expect(late).toHaveClass(/text-stop-t/)
+      const name = awaitingAside(page).getByText('Priya Nair')
+      expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
     }
     await page.goto('/today')
     const due = page.locator(`[data-follow-up="${got.id as string}"]`).filter({ visible: true })

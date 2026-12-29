@@ -1,5 +1,5 @@
 import type { ProjectId, ProjectResponse } from '@ctws/contracts'
-import { useEffect, useRef } from 'react'
+import { useId, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useSaveGate } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
@@ -32,6 +32,7 @@ export function ProjectLine({
 }) {
   const [writer, { typed, sending, error }] = useLineWriter(projectId, week)
   const failed = error !== null
+  const why = useId()
   const box = useRef<HTMLTextAreaElement>(null)
   const shown = useRef<HTMLButtonElement>(null)
   // Closed with the focus in it: that goes to the line, once it is there again.
@@ -64,6 +65,7 @@ export function ProjectLine({
           maxLength={MOST}
           aria-label={`A line on ${name}`}
           aria-invalid={failed || undefined}
+          aria-describedby={failed ? why : undefined}
           value={typed}
           // One line, however it wraps: a pasted break is a space.
           onChange={(e) => writer.write(e.target.value.replace(/\s*\n\s*/g, ' '))}
@@ -84,7 +86,7 @@ export function ProjectLine({
         />
         {failed && (
           <span role="alert" className="flex items-center gap-1.5 text-meta text-stop-t">
-            {refusalText(error) ?? 'Couldn’t save.'}
+            <span id={why}>{refusalText(error) ?? 'Couldn’t save.'}</span>
             <button
               type="button"
               // This button goes as it is pressed: the field keeps the focus, or gets it back.

@@ -121,7 +121,7 @@ export function linkAt(state: EditorState, pos: number): TextLink | null {
 }
 
 /** As a link of the read view opens it: a page in a new tab, which knows nothing of this one. */
-function openAddress(address: string): void {
+export function openAddress(address: string): void {
   const a = document.createElement('a')
   a.href = address
   if (!isLetter(address)) a.target = '_blank'

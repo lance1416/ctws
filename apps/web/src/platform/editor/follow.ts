@@ -1,4 +1,4 @@
-import { ends } from '@ctws/core'
+import { ends, paired } from '@ctws/core'
 
 /** How alike two lines are, 1 for the same. */
 function likeness(a: string, b: string): number {
@@ -41,6 +41,26 @@ export function follow(was: string, now: string, at: number): number {
   if (column <= kept.front) return startOf(after, to) + column
   const fromEnd = Math.min(text.length - column, kept.back)
   return startOf(after, to) + line2.length - fromEnd
+}
+
+/** Whether the line a place is on is gone from the text, not only changed or moved. */
+export function lineGone(was: string, now: string, at: number): boolean {
+  const line = was.slice(0, at).split('\n').length - 1
+  const text = was.split('\n')[line]!
+  let n = -1
+  let mine = false
+  let come: string[] = []
+  for (const [own, theirs] of paired(was.split('\n'), now.split('\n'))) {
+    if (own !== undefined) n += 1
+    if (own !== undefined && theirs !== undefined) {
+      if (n === line) return false
+      // The stretch it changed in ends here.
+      if (mine) break
+      come = []
+    } else if (n === line && own !== undefined) mine = true
+    if (own === undefined) come.push(theirs!)
+  }
+  return !come.some((l) => likeness(text, l) > 0)
 }
 
 const startOf = (lines: string[], line: number) =>

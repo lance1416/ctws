@@ -1,6 +1,6 @@
 import { api } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { WORKBENCH_PATH } from '../registry'
 import { ApiError, call, problemText } from '../../platform/http/api'
@@ -9,6 +9,7 @@ import { meKey, useMe, useRegistrationOpen } from './useMe'
 import { SignUpsClosed } from './SignUpsClosed'
 import { GATED, ICON_BUTTON, LINK } from '../../platform/ui/buttonStyles'
 import { Button } from '../../platform/ui/Button'
+import { setPageTitle } from '../../platform/ui/pageTitle'
 import { draftsAre } from '../../platform/ui/drafts'
 import { textbox } from '../../platform/ui/formStyles'
 import { AlertIcon, HideIcon, ShowIcon } from '../../platform/ui/icons'
@@ -105,6 +106,8 @@ export function Login({ how }: { how: 'login' | 'register' }) {
     if (next.email || next.password) return
     act.mutate()
   }
+
+  useLayoutEffect(() => setPageTitle('Sign in'), [])
 
   if (me.isLoading) return null
   if (me.data) return <Navigate to={from} replace />

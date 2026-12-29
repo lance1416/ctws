@@ -282,6 +282,40 @@ test('deleting a thing says how many links go, and how many say why', async ({ p
   await asks(`/projects/${project.id}/edit`, 'Its 1 link goes, with its line of why. Its meetings')
 })
 
+test('deleting a meeting says how many links go, one alone and a series', async ({ page }) => {
+  await registerFreshUser(page)
+  const project = await apiPost(page, '/projects', { name: 'Job hunt' })
+  const meeting = async (title: string, more: object) => {
+    const m = await apiPost(page, '/meetings', {
+      title,
+      startsLocal: '2020-01-06T10:00',
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+      ...more,
+    })
+    await apiPost(page, '/relations', {
+      from: { type: 'meeting', id: m.meetingId },
+      to: { type: 'project', id: project.id },
+      note: 'Its kickoff',
+    })
+    return {
+      path: `/meetings/${m.meetingId as string}`,
+      at: `at=${encodeURIComponent(m.recurrenceId as string)}`,
+    }
+  }
+  const ask = page.getByRole('alertdialog')
+  const one = await meeting('Kickoff', {})
+  await page.goto(`${one.path}/edit?${one.at}&scope=all`)
+  await page.getByRole('button', { name: 'Delete this meeting' }).click()
+  await expect(ask).toContainText('The meeting goes. Its 1 link goes, with its line of why.')
+
+  const series = await meeting('Standup', { rrule: 'FREQ=WEEKLY;UNTIL=20200201T000000Z' })
+  await page.goto(`${series.path}?${series.at}`)
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete the whole series…' }).click()
+  await expect(ask).toContainText('Its 1 link goes, with its line of why.')
+})
+
 test('Add on a project’s Reading adds to the project, and keeps a line begun before', async ({
   page,
 }) => {

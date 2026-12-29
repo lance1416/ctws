@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import {
   createContext,
   useCallback,
@@ -53,7 +54,8 @@ const UndoContext = createContext<Say | null>(null)
 /**
  * The foot of the window for writes that answer before the server does: "Done. Undo" after one
  * that can be taken back, "Couldn't save. Try again" after one that failed. Only the last write
- * can be undone, by its Undo or by Ctrl Z while the line shows and nothing is being typed in.
+ * can be undone, by its Undo while the line shows, or by Ctrl Z, until the next write, where
+ * nothing is being typed in.
  */
 export function UndoProvider({ children }: { children: ReactNode }) {
   type Shown =
@@ -73,8 +75,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const [standing, setStanding] = useState<ReadonlyMap<string, Standing>>(new Map())
   // Read out as it comes, not each time it is back after a line of the moment.
   const [readOut, setReadOut] = useState<ReadonlySet<string>>(new Set())
+  const mutations = useQueryClient().getMutationCache()
   // Taken once: a second Undo, or Ctrl Z after it, finds nothing.
   const pending = useRef<Undoable | null>(null)
+  /** Its line has gone by itself: it can be taken back until something else is written. */
+  const faded = useRef(false)
   // Each line its own, so a second "Done" starts its own few seconds.
   const count = useRef(0)
   const say = useMemo<Say & { takeBack: () => void }>(() => {
@@ -86,7 +91,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       const last = pending.current
       if (!last) return
       pending.current = null
-      setShown(null)
+      // With its line gone, what Ctrl Z took back would otherwise go unsaid.
+      if (faded.current)
+        setShown({ kind: 'noted', said: `Taken back: ${last.said}`, n: ++count.current })
+      else setShown(null)
+      faded.current = false
       // Refused (too late to put a photo back), it says why and is final.
       void last.undo().catch((e: unknown) =>
         failed(() => {
@@ -97,6 +106,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     }
     const offer = (done: Undoable) => {
       pending.current = done
+      faded.current = false
       setShown({ kind: 'done', ...done, n: ++count.current })
     }
     const tell: Say['tell'] = (said, action) => {
@@ -139,6 +149,20 @@ export function UndoProvider({ children }: { children: ReactNode }) {
     pending.current = null
     setShown(null)
   }, [])
+  const fade = useCallback(() => {
+    faded.current = pending.current !== null
+    setShown(null)
+  }, [])
+  // The next write is what Ctrl Z would then be taken to mean.
+  useEffect(
+    () =>
+      mutations.subscribe((event) => {
+        if (event.type !== 'added' || !faded.current) return
+        faded.current = false
+        pending.current = null
+      }),
+    [mutations],
+  )
   // Undo and Retry are a write of whoever made the change, never the next account's.
   useEffect(() => heldForAccount(gone), [gone])
   return (
@@ -167,7 +191,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       {shown?.kind === 'done' && (
         <Toast
           key={shown.n}
-          onGone={gone}
+          onGone={fade}
           action={{ label: 'Undo', onPress: takeBack }}
           also={shown.also}
         >
