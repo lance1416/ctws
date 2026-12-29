@@ -17,6 +17,7 @@ export const organisationKeys = {
   list: ['organisations', 'list'] as const,
   overview: ['organisations', 'overview'] as const,
   lastContacts: ['organisations', 'last-contacts'] as const,
+  at: (id: OrganisationId) => ['organisations', 'at', id] as const,
 }
 
 async function listOrganisations(signal: AbortSignal): Promise<OrganisationResponse[]> {
@@ -50,6 +51,13 @@ export const lastContactsQuery = () =>
       const query = { view: 'last-contacts' } as const
       return (await call(api.communication.lastContacts, { query }, { signal })).contacts
     },
+  })
+
+/** The one an address leads to: for one merged into another, the one that stayed. */
+export const organisationAtQuery = (id: OrganisationId) =>
+  queryOptions({
+    queryKey: organisationKeys.at(id),
+    queryFn: ({ signal }) => call(api.organisations.get, { params: { id } }, { signal }),
   })
 
 export function createOrganisation(body: CreateOrganisationBody): Promise<OrganisationResponse> {

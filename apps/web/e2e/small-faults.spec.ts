@@ -244,6 +244,14 @@ for (const width of [390, 320])
 
     test('Communication has a "+" that logs a message', async ({ page }) => {
       await registerFreshUser(page)
+      const ann = await apiPost(page, '/people', { name: 'Ann' })
+      await apiPost(page, '/communication', {
+        direction: 'received',
+        channel: 'email',
+        subject: 'The offer',
+        occurredAt: '2026-10-20T09:00:00Z',
+        parties: [{ type: 'person', id: ann.id, role: 'from' }],
+      })
       await page.goto('/communication')
       const head = page.getByRole('main').locator('header')
       const add = head.getByRole('button', { name: 'Log a message' })

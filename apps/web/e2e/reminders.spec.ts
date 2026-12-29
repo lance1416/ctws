@@ -66,7 +66,7 @@ test('R on an inspected task opens the dialog; the task is reminded of and keeps
 
   // Not due yet, so not in Today; on its day in the calendar.
   await page.goto('/today')
-  await expect(reminders(page)).toContainText('Nothing to be reminded of')
+  await expect(page.locator('[data-nothing-today]')).toContainText('Reminders')
   await page.goto(`/calendar?day=${dayOffset(1)}`)
   await expect(
     page
@@ -141,7 +141,7 @@ test('a reminder that cannot be read is said so, and is not replaced by an empty
   expect(await kept(page, 'task', id)).toEqual({ onDay: dayOffset(4), why: 'Ask Lena first' })
 })
 
-test('Later and Dismiss put the focus on the next row, and at the end on the head', async ({
+test('Later and Dismiss put the focus on the next row, and at the end on the line', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -169,7 +169,7 @@ test('Later and Dismiss put the focus on the next row, and at the end on the hea
 
   await row(page, names[1]!).getByRole('button', { name: 'Dismiss', exact: true }).press('Enter')
   await expect(rows).toHaveCount(0)
-  await expect(reminders(page).getByRole('heading', { name: 'Reminders' })).toBeFocused()
+  await expect(page.locator('[data-nothing-today]')).toBeFocused()
 })
 
 test("a person's head shows its reminder, which is changed and removed from there", async ({

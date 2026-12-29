@@ -157,6 +157,10 @@ test('a project is archived from its own page, and brought back the same way', a
   await page.getByRole('menuitem', { name: 'Archive', exact: true }).click()
   expect((await archiving).ok()).toBe(true)
   await expect(page.locator('[data-project-archived]')).toHaveText('Archived')
+  // Open, it is in the list still, under Archived.
+  const shelf = rail.getByRole('button', { name: /^Archived/ })
+  await expect(shelf).toHaveAttribute('aria-expanded', 'true')
+  await shelf.click()
   await expect(rail.getByRole('link', { name: '旧项目' })).toHaveCount(0)
   // Still its page, with its tasks.
   await expect(page.getByText('留下的')).toBeVisible()
@@ -202,6 +206,13 @@ for (const width of [1440, 390])
     }
     await archive()
     const foot = page.getByRole('status').filter({ hasText: 'Archived Recipe app' })
+    // Beside it, the list opens at the project.
+    if (width === 1440)
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Projects' })
+          .getByRole('link', { name: 'Recipe app' }),
+      ).toHaveAttribute('aria-current', 'page')
     await expect(foot).toContainText('Archived Recipe app. “Recipe app sync” still repeats.')
     await expect(line).toContainText('Its 2 open tasks do not show in Today or on the Workbench.')
     await expect(line).toContainText('“Recipe app sync” still repeats, every 2 weeks.')
@@ -211,7 +222,9 @@ for (const width of [1440, 390])
     await archive()
     await line.getByRole('button', { name: 'End the series…' }).click()
     const ask = page.getByRole('alertdialog')
-    await expect(ask).toContainText('The ones already held stay')
+    await expect(ask).toContainText(
+      /End Recipe app sync\? .+ and all later ones go\. The \d+ earlier ones stay\./,
+    )
     await ask.getByRole('button', { name: 'End the series' }).click()
     await expect(line).not.toContainText('still repeats')
     await expect(line.getByRole('button', { name: /^End / })).toHaveCount(0)

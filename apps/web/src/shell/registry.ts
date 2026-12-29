@@ -85,6 +85,7 @@ const PROJECTS_KIND: KindEntry = {
 /** Today's Reminders, after Follow up: any kind of thing, so the shell's. */
 const REMINDERS_TODAY: TodayBlock = {
   id: 'reminders',
+  title: 'Reminders',
   order: 15,
   Block: RemindersToday,
   Phone: RemindersPhone,

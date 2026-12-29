@@ -2,7 +2,15 @@ import type { TaskStatus } from '@ctws/contracts'
 import { isFinished } from './status'
 import { TZDate } from '@date-fns/tz'
 import { differenceInCalendarDays, set } from 'date-fns'
-import { dayPhrase, daysAgoIn, toDayTimeInput, utcIso, ymd } from '../../../platform/time/dates'
+import {
+  dayEndIso,
+  dayPhrase,
+  daysAgoIn,
+  fromDayTimeInput,
+  toDayTimeInput,
+  utcIso,
+  ymd,
+} from '../../../platform/time/dates'
 
 /**
  * "N days late", in calendar days: a task due late yesterday is 1 day late, whatever the hour.
@@ -14,6 +22,24 @@ export function overdueLabel(dueIso: string, timeZone: string, now: Date): strin
     new TZDate(new Date(dueIso), timeZone),
   )
   return `${days} day${days === 1 ? '' : 's'} late`
+}
+
+/** A deadline as a day menu has it: its day, and its time unless it is the end of the day. */
+export function dueParts(dueAt: string | null, timeZone: string) {
+  if (!dueAt) return { value: null, time: null }
+  const [day, time] = toDayTimeInput(dueAt, timeZone).split('T') as [string, string]
+  return { value: day, time: time === '23:59' ? null : time }
+}
+
+/** The deadline a day menu gives, on the account's clock: with no time, the end of its day. */
+export function dueFrom(
+  next: { day: string; time: string | null } | null,
+  timeZone: string,
+): string | null {
+  if (!next) return null
+  return next.time
+    ? fromDayTimeInput(`${next.day}T${next.time}`, timeZone)
+    : dayEndIso(next.day, timeZone)
 }
 
 /** How long a task has sat in the inbox, counted in days. */

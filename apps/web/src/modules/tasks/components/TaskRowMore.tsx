@@ -1,10 +1,20 @@
-import type { TaskResponse } from '@ctws/contracts'
+import type { TaskResponse, TaskStatus } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { KIND_ICON, MoreIcon, NewIcon, OpenFullIcon } from '../../../platform/ui/icons'
+import {
+  CollapseIcon,
+  FlagIcon,
+  KIND_ICON,
+  MoreIcon,
+  NewIcon,
+  OpenFullIcon,
+  RemoveIcon,
+} from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { StatusMark } from '../../../platform/ui/StatusMark'
 import { RemindItem } from '../../../shell/reminders'
+import { StatusItems } from './StatusPicker'
 
 const ProjectIcon = KIND_ICON.project
 
@@ -14,14 +24,27 @@ export function TaskRowMore({
   onOpen,
   onAddChild,
   onMove,
+  onStatus,
+  onDue,
+  onDelete,
+  held,
 }: {
   task: TaskResponse
   onOpen: () => void
   onAddChild?: (() => void) | undefined
   onMove: () => void
+  /** What the row itself has no place for: its status, the day it is due, deleting it. */
+  onStatus?: ((to: TaskStatus) => void) | undefined
+  onDue?: (() => void) | undefined
+  onDelete?: (() => void) | undefined
+  /** Opened by a press held on the row or a right click too. */
+  held?: { open: boolean; onOpenChange: (open: boolean) => void } | undefined
 }) {
   return (
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root
+      modal={false}
+      {...(held && { open: held.open, onOpenChange: held.onOpenChange })}
+    >
       <DropdownMenu.Trigger
         aria-label={`More for “${task.title}”`}
         title="More"
@@ -41,6 +64,32 @@ export function TaskRowMore({
             <OpenFullIcon size={14} aria-hidden="true" className="text-muted" />
             Open
           </DropdownMenu.Item>
+          {onStatus && (
+            <DropdownMenu.Sub>
+              <DropdownMenu.SubTrigger className={`${MENU_ITEM} data-[state=open]:bg-hover`}>
+                <span aria-hidden="true" className="flex">
+                  <StatusMark status={task.status} />
+                </span>
+                Status
+                <CollapseIcon size={12} aria-hidden="true" className="ml-auto text-muted" />
+              </DropdownMenu.SubTrigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.SubContent
+                  sideOffset={4}
+                  className={MENU_SURFACE}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <StatusItems status={task.status} onPick={onStatus} />
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Sub>
+          )}
+          {onDue && (
+            <DropdownMenu.Item onSelect={onDue} className={MENU_ITEM}>
+              <FlagIcon size={14} aria-hidden="true" className="text-muted" />
+              Due…
+            </DropdownMenu.Item>
+          )}
           <RemindItem thing={{ type: 'task', id: task.id, title: task.title }} />
           {onAddChild && !task.repeat && (
             <DropdownMenu.Item onSelect={onAddChild} className={MENU_ITEM}>
@@ -52,6 +101,15 @@ export function TaskRowMore({
             <ProjectIcon size={14} aria-hidden="true" className="text-muted" />
             Move to…
           </DropdownMenu.Item>
+          {onDelete && (
+            <DropdownMenu.Item
+              onSelect={onDelete}
+              className={MENU_ITEM.replace('text-ink', 'text-stop-t')}
+            >
+              <RemoveIcon size={14} aria-hidden="true" />
+              Delete…
+            </DropdownMenu.Item>
+          )}
         </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

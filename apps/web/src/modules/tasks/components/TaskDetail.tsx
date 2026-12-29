@@ -3,12 +3,12 @@ import { useRef, useState, type ReactNode } from 'react'
 import { problemText } from '../../../platform/http/api'
 import { ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
-import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { DetailPane } from '../../../platform/ui/DetailPane'
 import { useTimeZone } from '../../../shell/auth'
 import { useInspectedOf } from '../../../shell/layout'
 import { useRecordRecent } from '../../../shell/search'
 import { revealHref } from '../logic/crumb'
+import { DeleteTaskQuestion } from './DeleteTaskQuestion'
 import { TaskPanel } from './TaskPanel'
 import { useDeleteTask } from './useDeleteTask'
 
@@ -63,25 +63,15 @@ export function TaskDetailBody({ task, onClose, act, onDeleted }: Props) {
         onClose={onClose}
       />
       {deleting && (
-        <DeleteConfirm
-          label="Confirm deleting this task"
-          message={doomed.message ?? 'Delete task…'}
-          busy={doomed.message === null || doomed.remove.isPending}
+        <DeleteTaskQuestion
+          task={task}
+          message={doomed.message}
+          busy={doomed.remove.isPending}
           onCancel={() => setDeleting(false)}
-          onConfirm={() => {
+          onAnswer={(series) => {
             setDeleting(false)
-            doomed.remove.mutate(task.repeat ? 'keep' : 'stop')
+            doomed.remove.mutate(series)
           }}
-          {...(task.repeat && {
-            confirm: 'Delete this one',
-            also: {
-              label: 'Delete and stop',
-              onConfirm: () => {
-                setDeleting(false)
-                doomed.remove.mutate('stop')
-              },
-            },
-          })}
         />
       )}
       {doomed.remove.isError && (
