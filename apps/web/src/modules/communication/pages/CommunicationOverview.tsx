@@ -169,7 +169,7 @@ function LogButton({ quiet = false }: { quiet?: boolean }) {
     >
       <NewIcon size={16} aria-hidden="true" />
       Log a message
-      {!quiet && <kbd className={KEY_ON_INK}>{keyLabel('N X')}</kbd>}
+      {!quiet && <kbd className={`${KEY_ON_INK} max-lg:hidden`}>{keyLabel('N X')}</kbd>}
     </button>
   )
 }

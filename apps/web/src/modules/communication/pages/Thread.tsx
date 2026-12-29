@@ -559,7 +559,7 @@ function ReplyBar({ data, onReply }: { data: ThreadResponse; onReply: () => void
       <button type="button" onClick={onReply} className={BUTTON.primary}>
         <ReplyIcon size={16} aria-hidden="true" />
         Reply
-        <kbd className={KEY_ON_INK}>{keyLabel('R')}</kbd>
+        <kbd className={`${KEY_ON_INK} max-lg:hidden`}>{keyLabel('R')}</kbd>
       </button>
     </div>
   )

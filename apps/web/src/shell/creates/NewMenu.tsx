@@ -153,7 +153,7 @@ export function NewMenu({
               >
                 <Icon size={16} aria-hidden="true" className={KIND_TEXT[creator.kind]} />
                 <span className="text-left">{creator.label}</span>
-                <kbd className={KEY}>N {creator.key.toUpperCase()}</kbd>
+                <kbd className={`${KEY} max-lg:hidden`}>N {creator.key.toUpperCase()}</kbd>
               </button>
             )
           })}
