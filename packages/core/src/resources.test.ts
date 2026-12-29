@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resourceLook } from './resources'
+import { resourceLook, thingAddress } from './resources'
 
 describe('resourceLook', () => {
   it.each([
@@ -28,5 +28,35 @@ describe('resourceLook', () => {
 
   it('treats something that is not an address as plain web with the text as its label', () => {
     expect(resourceLook('not a url')).toEqual({ service: 'web', label: 'not a url', source: '' })
+  })
+})
+
+describe('thingAddress', () => {
+  const id = '01a2c3a3-8743-7030-8bd1-df65092ce39a'
+  const task = '01a2c3a3-916b-7580-be27-0e4280dfecee'
+  it.each([
+    [`http://localhost:3302/projects/${id}`, 'project', id],
+    [`https://ctws.example.com/people/${id}/`, 'person', id],
+    [`https://ctws.example.com/communication/${id.toUpperCase()}`, 'communication', id],
+    [`https://ctws.example.com/projects/${id}?task=${task}`, 'task', task],
+    [`https://ctws.example.com/today?task=${task}`, 'task', task],
+    [`https://ctws.example.com?task=${task}`, 'task', task],
+  ])('%s', (url, type, of) => {
+    expect(thingAddress(url)).toEqual({ type, id: of })
+  })
+
+  it.each([
+    `https://ctws.example.com/meetings/${id}?at=2026-06-10T09:00`,
+    `https://ctws.example.com/projects/${id}?task=${task}&tab=board`,
+    `https://ctws.example.com/projects/${id}?inspect=person:${task}`,
+    `https://ctws.example.com/projects/${id}?task=1`,
+    `https://ctws.example.com/projects/${id}#stage`,
+    `https://ctws.example.com/projects/${id}/edit`,
+    `https://ctws.example.com/communication/threads/${id}`,
+    'https://ctws.example.com/projects/new',
+    'https://ctws.example.com/projects/01a2c3a3-8743-7030-8bd1',
+    `https://ctws.example.com/files/${id}`,
+  ])('is no one thing: %s', (url) => {
+    expect(thingAddress(url)).toBeNull()
   })
 })

@@ -11,6 +11,7 @@ export {
   type NextAt,
 } from './linkable'
 export { excerptFor } from './excerpt'
+export { idsOf } from './read'
 export { lastAbout, nextAbout, standingOf } from './next'
 
 // For the app, which builds the registry from every module's linkable.

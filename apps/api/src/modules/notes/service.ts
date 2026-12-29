@@ -1,6 +1,8 @@
 import {
   type CreateNoteBody,
   EARLIER_DAYS,
+  idFrom,
+  meetingId as meetingIdSchema,
   type PutDayNoteBody,
   type NoteAnchor,
   type NoteId,
@@ -9,7 +11,7 @@ import {
   type WrittenFrom,
   type WorkspaceId,
 } from '@ctws/contracts'
-import { asc, between, desc, eq, gte, lt } from 'drizzle-orm'
+import { asc, between, desc, eq, gte, inArray, lt } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { lockFor } from '../../platform/db/locks'
 import type { Save } from '../../platform/http/saveOrder'
@@ -31,7 +33,7 @@ import { type Actor, scoped, within } from '../../platform/db/scope'
 import { instantOf } from '../../platform/zone'
 import { eventLog } from '../../shell/events'
 import { bury, getTombstone } from '../../shell/tombstones'
-import type { LinkRegistry } from '../../shell/links'
+import { idsOf, type LinkRegistry } from '../../shell/links'
 import { syncMentions } from '../../shell/relations'
 import { forgetMarks, type Mark, markOf } from '../../shell/saves'
 import { folderOf } from './folders'
@@ -485,17 +487,19 @@ class ItemMovedError extends DomainError {
 }
 
 /**
- * What a meeting's earlier occurrences left unticked: the notes on the same series, on an
+ * What a meeting's earlier occurrences left unticked: the notes on every part of its series, on an
  * occurrence before this one and no more than 90 days before it, the latest first. An
  * occurrence id is its local start in the series' own zone, so they compare as text.
  */
 export async function earlierItems(
+  registry: LinkRegistry,
   q: Queryable,
   workspaceId: WorkspaceId,
   meetingId: string,
   recurrenceId: string,
 ) {
   const floor = addDays(recurrenceId.slice(0, 10), -EARLIER_DAYS)
+  const parts = await idsOf(registry, q, workspaceId, { type: 'meeting', id: meetingId })
   const rows = await q
     .select()
     .from(notes)
@@ -503,7 +507,7 @@ export async function earlierItems(
       within(
         scoped(notes, workspaceId),
         eq(notes.anchorType, 'meeting'),
-        eq(notes.anchorId, meetingId),
+        inArray(notes.anchorId, parts),
         lt(notes.occurrenceId, recurrenceId),
         gte(notes.occurrenceId, floor),
       ),
@@ -512,7 +516,15 @@ export async function earlierItems(
   return rows.flatMap((n) => {
     const items = openItems(n.body)
     return items.length > 0
-      ? [{ noteId: n.id, recurrenceId: n.occurrenceId!, heldAt: n.heldAt, items }]
+      ? [
+          {
+            noteId: n.id,
+            meetingId: idFrom(meetingIdSchema, n.anchorId!),
+            recurrenceId: n.occurrenceId!,
+            heldAt: n.heldAt,
+            items,
+          },
+        ]
       : []
   })
 }
