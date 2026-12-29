@@ -8,7 +8,7 @@ import { NotFound } from '../../platform/errors'
 import { getTombstone } from '../tombstones'
 
 /** Held by a create whose page named the thing, for that id. */
-const MADE_LOCK = 7_301_008
+const MADE_LOCK = 7_301_009
 
 type Made = PgTable & { id: AnyPgColumn; workspaceId: AnyPgColumn; deletedAt?: AnyPgColumn }
 
