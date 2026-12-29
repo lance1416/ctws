@@ -64,7 +64,7 @@ export function Projects() {
   if (projects.data && shelf.data?.length === 0 && others.length === 0)
     return (
       <div className="flex flex-col gap-3">
-        <ModuleEmpty kind="project" />
+        <ModuleEmpty kind="project" to="/projects/new" />
         {allInbox && (
           <ul aria-label="Projects" className="grid max-w-md">
             <InboxCard inbox={allInbox} />

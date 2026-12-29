@@ -22,7 +22,8 @@ for (const width of [1440, 390])
       await page.goto(at)
       await expect(main.getByRole('heading', { name, exact: true }), at).toBeVisible()
       await expect(main, at).toContainText(says)
-      await expect(main.getByRole('button', { name: new RegExp(`^${button}`) }), at).toBeVisible()
+      const role = at === '/projects' ? 'link' : 'button'
+      await expect(main.getByRole(role, { name: new RegExp(`^${button}`) }), at).toBeVisible()
       await expect(main.getByRole('searchbox'), at).toHaveCount(0)
       await expect(main.getByRole('columnheader'), at).toHaveCount(0)
     }

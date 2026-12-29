@@ -1,4 +1,5 @@
 import { useContext, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
 import { KIND_ICON, NewIcon, type Kind } from '../../platform/ui/icons'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
@@ -25,6 +26,7 @@ export function ModuleEmpty({
   kind,
   onNew,
   says,
+  to,
   also,
 }: {
   kind: Kind
@@ -32,6 +34,8 @@ export function ModuleEmpty({
   onNew?: () => void
   /** The button's words where the kind is added, not made: "Add reading". */
   says?: string
+  /** Where one is made, for a kind the frame's New does not make. */
+  to?: string
   /** Another way in beside it, such as bringing things in from files. */
   also?: ReactNode
 }) {
@@ -63,6 +67,12 @@ export function ModuleEmpty({
             {says ?? `New ${creator.label.toLocaleLowerCase()}`}
             <kbd className={`${KEY_ON_INK} max-lg:hidden`}>N {creator.key.toUpperCase()}</kbd>
           </button>
+        )}
+        {to && (
+          <Link to={to} className={`${BUTTON.primary} h-7 px-2.5 text-meta`}>
+            <NewIcon size={14} aria-hidden="true" />
+            New {KIND_WORDS[kind].one.toLocaleLowerCase()}
+          </Link>
         )}
         {also}
       </div>
