@@ -1,0 +1,101 @@
+import { expect, test, type Locator } from '@playwright/test'
+import { apiPost, makeProject, makeTask, registerFreshUser, textContrast, WEB } from './helpers'
+
+// On the server pinned at Thursday, October 22, 2026, 00:30 UTC.
+test.use({ timezoneId: 'Europe/London', viewport: { width: 1440, height: 900 } })
+
+/** Its text's contrast, with nothing over it faded. */
+async function reads(text: Locator) {
+  await expect(text).toBeVisible()
+  const faded = await text.evaluate((el) => {
+    for (let n: Element | null = el; n; n = n.parentElement)
+      if (getComputedStyle(n).opacity !== '1') return true
+    return false
+  })
+  expect(faded).toBe(false)
+  expect(await textContrast(text)).toBeGreaterThanOrEqual(4.5)
+}
+
+test('the review by project is a table, each cell under its head', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  const pid = await makeProject(page, 'Atlas')
+  await makeTask(page, pid, 'Write the brief', { status: 'done' })
+  await page.goto('/review?week=2026-10-19')
+  const table = page.getByRole('table', { name: 'By project' })
+  await expect(table.getByRole('columnheader')).toHaveText([
+    'Project',
+    'Finished',
+    'Started',
+    'Dropped',
+  ])
+  const row = table.getByRole('row').filter({ has: page.getByRole('rowheader', { name: /Atlas/ }) })
+  await expect(row.getByRole('cell')).toHaveCount(3)
+  await expect(row.getByRole('cell').first()).toContainText('Write the brief')
+})
+
+test('the calendar is a grid of weeks', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  await page.goto('/calendar')
+  const grid = page.getByRole('grid', { name: 'October 2026' })
+  await expect(grid.getByRole('columnheader')).toHaveCount(7)
+  const week = grid.getByRole('row').filter({ has: page.locator('[data-day="2026-10-22"]') })
+  await expect(week.getByRole('gridcell')).toHaveCount(7)
+})
+
+test('a phone’s calendar is one Tab stop, and the arrows choose the day', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page, '/')
+  await page.goto('/calendar')
+  const grid = page.getByRole('grid', { name: 'October' })
+  await expect(grid.locator('[data-day][tabindex="0"]')).toHaveCount(1)
+  const today = grid.locator('[data-day="2026-10-22"]')
+  await expect(today).toHaveAttribute('aria-current', 'date')
+  await today.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(grid.locator('[data-day="2026-10-23"]')).toBeFocused()
+  await expect(page.getByRole('region', { name: 'Friday, October 23' })).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.locator('[data-day="2026-11-06"]')).toBeFocused()
+  await expect(page.getByRole('grid', { name: 'November' })).toBeVisible()
+})
+
+for (const colorScheme of ['light', 'dark'] as const)
+  test(`in ${colorScheme}, a blocked task and a day beside the month read clearly`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme })
+    await registerFreshUser(page, '/')
+    const pid = await makeProject(page, 'Atlas')
+    const first = await makeTask(page, pid, 'Get the permit')
+    const second = await makeTask(page, pid, 'Start the work', { scheduledOn: '2026-10-22' })
+    await page.request.put(`/api/v1/tasks/${second}/dependencies/${first}`, { headers: WEB })
+    await page.goto('/today')
+    await reads(page.getByRole('main').getByText('Start the work', { exact: true }).first())
+
+    await page.goto(`/projects/${pid}?task=${second}`)
+    await page
+      .getByRole('dialog', { name: 'Task details' })
+      .getByRole('button', { name: /^Planned/ })
+      .click()
+    await reads(page.locator('[data-cell="2026-11-01"]').first())
+  })
+
+test('meetings at the same hour each have a name wide enough to press', async ({ page }) => {
+  await registerFreshUser(page, '/')
+  for (const title of ['One', 'Two', 'Three'])
+    await apiPost(page, '/meetings', {
+      title,
+      startsLocal: '2026-10-22T14:00',
+      durationMinutes: 15,
+      timeZone: 'Europe/London',
+      joinUrl: 'https://meet.example.com/x',
+    })
+  await page.goto('/today')
+  const links = page
+    .getByRole('region', { name: 'Timeline of the day' })
+    .locator('[data-timeline-meeting] a')
+  await expect(links.first()).toBeVisible()
+  for (const link of await links.all())
+    expect((await link.boundingBox())!.width).toBeGreaterThanOrEqual(24)
+})

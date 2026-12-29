@@ -58,7 +58,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       })
       await apiPost(page, '/people', { name: 'Harbour Lee' })
 
-      await page.goto('/settings/appearance')
+      await page.goto('/settings/preferences')
       for (const row of await switches(page)) await onlyTheChosen(row)
 
       await page.goto(`/organisations/${org.id}`)
