@@ -1,4 +1,5 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { inColumns } from '../../../../platform/ui/columns'
 import type { Registry } from '../../../../shell/registry'
 import { SaysEmpty } from '../../../../shell/rows'
 
@@ -18,6 +19,49 @@ export function useEmpties() {
     })
   }, [])
   return { empties, says }
+}
+
+/**
+ * Every block's column, those with nothing under the one before. Shared out as the
+ * side is first shown (`shown`) and when the width changes, not as a block empties: a block that
+ * changed column would start afresh, and read its list again before the change that emptied it is
+ * saved.
+ */
+export function useSideColumns(
+  blocks: readonly Beside[],
+  empties: ReadonlySet<string>,
+  side: number,
+  shown: boolean,
+): Beside[][] {
+  const [settled, setSettled] = useState(false)
+  useEffect(() => {
+    if (shown) setSettled(true)
+  }, [shown])
+  const [kept, keep] = useState<{ side: number; columns: Beside[][] } | null>(null)
+  if (kept?.side === side) return kept.columns
+  const columns = shareOut(blocks, (b) => empties.has(keyOf(b)), side)
+  if (settled) keep({ side, columns })
+  return columns
+}
+
+/** `blocks` in order across up to `side` columns, counting only those that have something. */
+export function shareOut<T>(
+  blocks: readonly T[],
+  isEmpty: (block: T) => boolean,
+  side: number,
+): T[][] {
+  const filled = inColumns(
+    blocks.filter((b) => !isEmpty(b)),
+    side,
+  )
+  if (filled.length < 2) return [[...blocks]]
+  const out: T[][] = filled.map(() => [])
+  let at = 0
+  for (const b of blocks) {
+    if (!isEmpty(b)) at = filled.findIndex((column) => column.includes(b))
+    out[at]!.push(b)
+  }
+  return out
 }
 
 /** Tells one block apart from the others when it says it has nothing. */

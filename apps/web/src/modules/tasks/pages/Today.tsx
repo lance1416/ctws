@@ -7,7 +7,7 @@ import { longDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { Waiting } from '../../../platform/ui/Waiting'
-import { inColumns, splitColumns, useColumns } from '../../../platform/ui/columns'
+import { splitColumns, useColumns } from '../../../platform/ui/columns'
 import { CarriedIcon, FlagIcon, InProgressIcon, PLACE_ICON } from '../../../platform/ui/icons'
 import { useTimeZone } from '../../../shell/auth'
 import { useLunarName } from '../../../shell/calendar'
@@ -25,7 +25,7 @@ import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLin
 import { Timeline } from './today/Timeline'
 import { MoveAllMenu, PlanButtons } from './today/planParts'
 import { minutesInto, minutesOf, type TimedItem } from './today/dayLine'
-import { keyOf, NothingIn, Telling, useEmpties } from './today/emptyBlocks'
+import { keyOf, NothingIn, Telling, useEmpties, useSideColumns } from './today/emptyBlocks'
 import { useOthersToday, useTodayRows } from './today/useTodayRows'
 import { ALL_ROW, TODAY_LISTS } from '../components/TodayLists'
 import { AllInInspector, OpensBeside } from '../../../shell/inspector'
@@ -75,12 +75,10 @@ function DeskToday() {
   const page = useRef<HTMLDivElement>(null)
   const columns = useColumns(page)
   const { main: taskColumns, side } = splitColumns(columns)
-  // Which blocks have said they have nothing. They stay mounted, out of the columns, so they come
-  // back by themselves.
+  // Which blocks have said they have nothing. They stay where they are, so they come back by
+  // themselves.
   const { empties, says } = useEmpties()
-  const filled = registry.todayBlocks.filter((b) => !empties.has(keyOf(b)))
   const nothingIn = registry.todayBlocks.filter((b) => empties.has(keyOf(b)))
-  const sideColumns = inColumns(filled, side)
   // How tall each block on the side is, and whether it is there, is its data's to say: the side
   // waits whole the first time, as the tasks do. Watched only: each block reads its own. Once
   // drawn it stays: a new day is read by the blocks in place.
@@ -90,6 +88,7 @@ function DeskToday() {
   })
   const [sideIn, setSideIn] = useState(allIn)
   if (allIn && !sideIn) setSideIn(true)
+  const sideColumns = useSideColumns(registry.todayBlocks, empties, side, sideIn)
 
   // The timed things: meetings from their module, and deadlines today at a time.
   const nowClock = clockTime(now, timeZone)
@@ -231,33 +230,16 @@ function DeskToday() {
           </div>
         )}
         {/* Drawn hidden till then, so each block reads what it shows. */}
-        {sideColumns.map((blocks) => (
-          <div
-            key={`${blocks[0]!.moduleId}:${blocks[0]!.id}`}
-            data-today-side
-            hidden={!sideIn}
-            className="flex min-w-0 flex-col gap-3"
-          >
+        {sideColumns.map((blocks, i) => (
+          <div key={i} data-today-side hidden={!sideIn} className="flex min-w-0 flex-col gap-3">
             {blocks.map((b) => (
               <Telling key={keyOf(b)} of={keyOf(b)} says={says}>
                 <b.Block today={day} />
               </Telling>
             ))}
-            {blocks.at(-1) === filled.at(-1) && <NothingIn blocks={nothingIn} />}
+            {i === sideColumns.length - 1 && <NothingIn blocks={nothingIn} />}
           </div>
         ))}
-        {sideIn && filled.length === 0 && (
-          <div className="min-w-0 lg:col-span-(--side)">
-            <NothingIn blocks={nothingIn} />
-          </div>
-        )}
-        <div hidden>
-          {nothingIn.map((b) => (
-            <Telling key={keyOf(b)} of={keyOf(b)} says={says}>
-              <b.Block today={day} />
-            </Telling>
-          ))}
-        </div>
       </div>
 
       {openTask && (
