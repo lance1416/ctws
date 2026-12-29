@@ -20,7 +20,7 @@ import { useKindBlocks } from '../../../shell/links'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { usePeople } from '../../people'
-import { earlierQuery, repeatLabel, seriesNotesQuery } from '../api'
+import { earlierQuery, repeatLabel, wholeNotesQuery } from '../api'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { Attending } from '../components/Attending'
 import { EarlierInSeries, occurrenceTo } from '../components/EarlierInSeries'
@@ -72,7 +72,7 @@ export function MeetingPage({
   // The notes, the earlier ones and the linked tasks decide the column's shape: it waits for all
   // of them, one bar. Read here, so the blocks find them in when they are drawn.
   const zone = useTimeZone()
-  const notes = useQuery(seriesNotesQuery(m.meetingId))
+  const notes = useQuery(wholeNotesQuery(m.meetingId))
   const earlier = useQuery(earlierQuery(m.meetingId, dayOf(m, zone)))
   // Read once, well or not: a failed one read again is pending once more, and waiting on that
   // would take its block away, whose return reads it again, without end.

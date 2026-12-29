@@ -109,6 +109,21 @@ export function unlinkedIn(
   return out
 }
 
+/** `text` with its one `was` made `next`; null when it is there no longer, or twice. */
+function replaceOnce(text: string, was: string, next: string): string | null {
+  const at = text.indexOf(was)
+  if (at < 0 || text.indexOf(was, at + 1) >= 0) return null
+  return `${text.slice(0, at)}${next}${text.slice(at + was.length)}`
+}
+
+/** The sentence `at` was found in, with its name made a mention; null when `at` names none. */
+function linkedExcerpt(at: Unlinked, target: { type: ObjectType; id: string }): string | null {
+  const words = at.excerpt.slice(at.start, at.end)
+  if (words.length === 0 || words.includes('\n')) return null
+  const mention = mentionLink(target.type, target.id, words)
+  return `${at.excerpt.slice(0, at.start)}${mention}${at.excerpt.slice(at.end)}`
+}
+
 /**
  * `text` with the one unlinked name `at` describes turned into a mention of `target`, its words
  * as they were written. Null when that sentence, or that name in it, is no longer there: the text
@@ -119,11 +134,19 @@ export function linkUnlinked(
   at: Unlinked,
   target: { type: ObjectType; id: string },
 ): string | null {
-  const sentenceAt = text.indexOf(at.excerpt)
-  if (sentenceAt < 0 || text.indexOf(at.excerpt, sentenceAt + 1) >= 0) return null
-  const words = at.excerpt.slice(at.start, at.end)
-  if (words.length === 0 || words.includes('\n')) return null
-  const from = sentenceAt + at.start
-  const to = sentenceAt + at.end
-  return `${text.slice(0, from)}${mentionLink(target.type, target.id, words)}${text.slice(to)}`
+  const linked = linkedExcerpt(at, target)
+  return linked === null ? null : replaceOnce(text, at.excerpt, linked)
+}
+
+/**
+ * The way back from `linkUnlinked`: the mention it made at `at` put back to the plain words.
+ * Null when that sentence with the mention in it is no longer there.
+ */
+export function unlinkMention(
+  text: string,
+  at: Unlinked,
+  target: { type: ObjectType; id: string },
+): string | null {
+  const linked = linkedExcerpt(at, target)
+  return linked === null ? null : replaceOnce(text, linked, at.excerpt)
 }

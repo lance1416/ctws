@@ -24,7 +24,13 @@ const STRETCH_MS = 1500 * DAY_MS
 
 /** Every occurrence of a series, from its first to its last or far enough ahead, in time order. */
 function wholeSeries(series: SeriesRow, now: Date): OccurrenceRow[] {
-  const end = Math.max(series.lastEndsAt?.getTime() ?? 0, now.getTime() + AHEAD_MS) + DAY_MS
+  // One with no end that starts further ahead still has its first occurrences.
+  const end =
+    Math.max(
+      series.lastEndsAt?.getTime() ?? 0,
+      now.getTime() + AHEAD_MS,
+      series.firstStartsAt.getTime() + STRETCH_MS,
+    ) + DAY_MS
   const found = new Map<string, OccurrenceRow>()
   for (let from = series.firstStartsAt.getTime() - DAY_MS; from < end; from += STRETCH_MS) {
     const window = { from: new Date(from), to: new Date(Math.min(from + STRETCH_MS, end)) }
