@@ -126,6 +126,7 @@ test('an empty field or a short new password is said plainly, and nothing is sen
 
   await page.getByLabel('Email').fill('someone@example.com')
   await page.getByRole('link', { name: 'Create an account' }).click()
+  await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible()
   const secret = page.getByLabel('Password', { exact: true })
   await secret.fill('short')
   await page.getByRole('button', { name: 'Create account' }).click()

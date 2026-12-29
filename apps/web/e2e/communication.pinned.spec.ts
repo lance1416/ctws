@@ -262,7 +262,10 @@ test('on a phone a follow-up’s name has the row to itself, its day under it', 
     el.scrollHeight - el.clientHeight,
   ])
   expect(Math.max(...cut)).toBeLessThanOrEqual(1)
-  const [n, tag] = [(await name.boundingBox())!, (await row.getByText('Due Oct 21').boundingBox())!]
+  const [n, tag] = [
+    (await name.boundingBox())!,
+    (await row.getByText('Due yesterday').boundingBox())!,
+  ]
   expect(tag.y).toBeGreaterThanOrEqual(n.y + n.height)
   expect(Math.abs(tag.x - n.x)).toBeLessThan(9)
 })
