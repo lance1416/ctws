@@ -840,7 +840,8 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
               />
             ))
             if (!label) return options
-            const heading = `${base}-${run.key}`
+            // By number: a name has spaces, which would end the id.
+            const heading = `${base}-heading-${run.start}`
             return (
               <li key={run.key} role="presentation">
                 <div id={heading} className="px-4 pt-2 pb-1 text-overline text-muted uppercase">

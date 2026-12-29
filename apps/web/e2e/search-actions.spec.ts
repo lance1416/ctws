@@ -66,7 +66,7 @@ test('> leaves the actions alone, this page’s before those that work anywhere'
   await expect(group(page, 'On this project')).toContainText('Edit project')
   await expect(group(page, 'Anywhere')).toContainText('New task')
   await page.keyboard.type('board')
-  await expect(options(page)).toHaveText([/^Switch to board/, /^Keyboard shortcuts/])
+  await expect(options(page)).toHaveText([/^Switch to board/])
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/view=board/)
 

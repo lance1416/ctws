@@ -83,11 +83,11 @@ export function arranged(groups: readonly ActionGroup[]): ActionGroup[] {
   })
 }
 
-/** Whether an action's name has every word typed. */
+/** Whether every word typed starts a word of the action's name: "source" is not in "resource". */
 export function named(action: Action, typed: string): boolean {
-  const label = action.label.toLocaleLowerCase()
+  const words = action.label.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u)
   return typed
     .toLocaleLowerCase()
     .split(/\s+/)
-    .every((word) => label.includes(word))
+    .every((word) => words.some((w) => w.startsWith(word)))
 }
