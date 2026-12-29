@@ -20,7 +20,11 @@ test('Today and the Workbench: the project and the parent under a task open', as
   const project = await makeProject(page, 'Move house')
   const parent = await makeTask(page, project, 'Pack')
   const today = dayInZone(await accountZone(page))
-  await makeTask(page, project, 'Pack the books', { parentId: parent, scheduledOn: today })
+  await makeTask(page, project, 'Pack the books', {
+    projectId: project,
+    parentId: parent,
+    scheduledOn: today,
+  })
   await makeTask(page, project, 'Call the movers', { scheduledOn: today })
   await page.goto('/today')
   const main = page.getByRole('main')
