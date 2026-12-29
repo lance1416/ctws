@@ -1,4 +1,5 @@
 import { DomainError } from '../../platform/errors'
+import { MAX_PHOTO_PIXELS } from '../../platform/images'
 
 /** What came is not one of the four kinds of picture, whatever it is called. */
 export class UnsupportedImageError extends DomainError {
@@ -6,6 +7,15 @@ export class UnsupportedImageError extends DomainError {
     super('invalid', {
       type: 'urn:ctws:problem:unsupported-image',
       title: 'That file isn’t a JPEG, PNG, WebP or GIF image.',
+    })
+  }
+}
+
+export class ImageTooBigError extends DomainError {
+  constructor() {
+    super('invalid', {
+      type: 'urn:ctws:problem:image-too-big',
+      title: `That picture is too large. Photos can be up to ${MAX_PHOTO_PIXELS / 1_000_000} megapixels.`,
     })
   }
 }

@@ -118,15 +118,24 @@ describe('avatarFrom', () => {
     })
   })
 
-  it('refuses a picture bigger than any camera makes', async () => {
-    const huge = await sharp({
-      create: { width: 6000, height: 4100, channels: 3, background: RED },
-    })
+  const plain = (width: number, height: number) =>
+    sharp({ create: { width, height, channels: 3, background: RED } })
       .jpeg()
       .toBuffer()
-    expect(await avatarFrom(huge, { x: 0, y: 0, size: 100 })).toEqual({
+
+  // The default size of a recent phone's camera, and twice it.
+  it.each([
+    [5712, 4284],
+    [8064, 6048],
+  ])('takes a phone photo of %i by %i', async (width, height) => {
+    const made = await avatarFrom(await plain(width, height), { x: 0, y: 0, size: 4000 })
+    expect(made.ok).toBe(true)
+  })
+
+  it('refuses a picture bigger than any phone makes, and says it is the size', async () => {
+    expect(await avatarFrom(await plain(8200, 6200), { x: 0, y: 0, size: 100 })).toEqual({
       ok: false,
-      why: 'unsupported',
+      why: 'too-big',
     })
   })
 
