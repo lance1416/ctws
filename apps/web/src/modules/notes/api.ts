@@ -5,17 +5,20 @@ import {
   type NoteFolderPatch,
   type NoteFolderResponse,
   type NoteId,
+  type NoteListQuery,
   type NoteResponse,
   type PutDayNoteBody,
   type UpdateNoteBody,
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import { call, type CallOptions, everyPage } from '../../platform/http/api'
+import { listPages } from '../../shell/lists'
 
 /** This module's query keys. Every one starts with `'notes'`, so `all` reaches each of them. */
 export const noteKeys = {
   all: ['notes'] as const,
   list: ['notes', 'list'] as const,
+  pages: ['notes', 'list', 'pages'] as const,
   folders: ['notes', 'folders'] as const,
 }
 
@@ -52,6 +55,12 @@ export const notesQuery = () =>
         await everyPage((cursor) => call(api.notes.list, { query: { cursor } }, { signal }), signal)
       ).flatMap((p) => p.notes),
   })
+
+/** The notes the search and the filters leave, a page at a time, in the order asked for. */
+export const notePagesQuery = (query: Omit<NoteListQuery, 'cursor' | 'limit' | 'anchor'>) =>
+  listPages([...noteKeys.pages, query], (page, signal) =>
+    call(api.notes.list, { query: { ...query, ...page } }, { signal }),
+  )
 
 export function createNote(body: CreateNoteBody, options?: CallOptions): Promise<NoteResponse> {
   return call(api.notes.create, { body }, options)

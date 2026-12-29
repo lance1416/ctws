@@ -8,7 +8,7 @@ import { area } from '../../../platform/ui/formStyles'
 import { usePhone } from '../../../platform/ui/phone'
 import { MarkdownField } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts } from '../../../shell/notes'
-import { createNote, notesQuery } from '../api'
+import { createNote, noteKeys, notesQuery } from '../api'
 import { FindBar } from '../../../platform/editor/FindBar'
 import { follow } from '../../../platform/editor/follow'
 import {
@@ -55,11 +55,14 @@ export function NoteEditor({
   const drafts = useNoteDrafts()
   const [draft, state] = useNoteDraft(note, NEW_NOTE, {
     create: (first, how) => createNote({ ...first, ...(folderId ? { folderId } : {}) }, how),
-    saved: (saved) =>
+    saved: (saved) => {
       qc.setQueryData(notesQuery().queryKey, (was: NoteResponse[] = []) => [
         saved,
         ...was.filter((n) => n.id !== saved.id),
-      ]),
+      ])
+      // Where it comes in a list now, and in how many, is the server's to say.
+      void qc.invalidateQueries({ queryKey: noteKeys.pages })
+    },
   })
   const { title, body } = state.text
   const setTitle = (next: string) => drafts.write(draft, { title: next })
