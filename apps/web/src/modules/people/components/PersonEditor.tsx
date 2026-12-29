@@ -11,7 +11,16 @@ import {
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { avatarInitials, clockTime, displayName, splitName } from '@ctws/core'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Link } from 'react-router-dom'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { keyLabel } from '../../../platform/keyboard/keys'
@@ -247,7 +256,22 @@ export function PersonEditor({
 
   const zone = d.manualZone ?? d.cityZone
 
-  const send = () => {
+  // A circle being named and a zone being typed are the person's too, though neither box is closed.
+  const circleTyped = useRef<TypedCircle>(null)
+  const zoneTyped = useRef<TypedZone>(null)
+  const settling = useRef(false)
+  const send = async () => {
+    if (settling.current) return
+    settling.current = true
+    try {
+      const manualZone = zoneTyped.current ? zoneTyped.current() : d.manualZone
+      const circleIds = circleTyped.current ? await circleTyped.current() : d.circleIds
+      if (manualZone !== undefined && circleIds) sendWith({ manualZone, circleIds })
+    } finally {
+      settling.current = false
+    }
+  }
+  const sendWith = ({ manualZone, circleIds }: Pick<Draft, 'manualZone' | 'circleIds'>) => {
     if (!named) {
       setUnnamed(true)
       return
@@ -266,12 +290,12 @@ export function PersonEditor({
         aliases: d.aliases
           .filter((a) => a.name.trim())
           .map((a) => ({ name: a.name.trim(), label: text(a.label) })),
-        circleIds: d.circleIds,
+        circleIds,
         city: text(d.city),
         cityKey: text(d.city) ? d.cityKey : null,
         hometown: text(d.hometown),
         hometownKey: text(d.hometown) ? d.hometownKey : null,
-        timeZone: d.manualZone,
+        timeZone: manualZone,
         gender: d.gender,
         note: text(d.note),
         channels: channels.toSave(),
@@ -302,7 +326,7 @@ export function PersonEditor({
       aria-label={person ? `Edit ${person.name}` : 'New person'}
       onSubmit={(e) => {
         e.preventDefault()
-        if (!busy) send()
+        if (!busy) void send()
       }}
       onKeyDown={(e) => {
         if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.nativeEvent.isComposing) return
@@ -513,11 +537,16 @@ export function PersonEditor({
               fromCity={d.manualZone === null && d.cityZone !== null}
               now={now}
               onZone={(manualZone) => set({ manualZone })}
+              typedRef={zoneTyped}
             />
           </Block>
 
           <Block title="Circles" icon={CirclesIcon} note="Pick any">
-            <Circles picked={d.circleIds} onPick={(circleIds) => set({ circleIds })} />
+            <Circles
+              picked={d.circleIds}
+              onPick={(circleIds) => set({ circleIds })}
+              typedRef={circleTyped}
+            />
             <fieldset className="flex flex-wrap items-center gap-3">
               {/* Centred on the 32 of the choices beside it by the box, not by a tall line. */}
               <legend className={`${label} float-left mr-3 flex h-8 items-center`}>Gender</legend>
@@ -927,27 +956,39 @@ function OrganisationBox({
   )
 }
 
+/** Takes what is typed in a box still open, for the form that is being sent. */
+type TypedZone = (() => string | null | undefined) | null
+type TypedCircle = (() => Promise<CircleId[] | null>) | null
+
 /** Where they keep time: their city's zone, said so, or one chosen by hand; and their clock now. */
 function ZoneLine({
   zone,
   fromCity,
   now,
   onZone,
+  typedRef,
 }: {
   zone: string | null
   fromCity: boolean
   now: Date
   onZone: (zone: string | null) => void
+  /** While the box is open: its zone, or undefined for words that name none, said at the box. */
+  typedRef: RefObject<TypedZone>
 }) {
   const [changing, setChanging] = useState(false)
   const [typed, setTyped] = useState('')
+  const [unknown, setUnknown] = useState(false)
   // Done, Enter and leaving the box all keep what was typed: a zone it names, or the
-  // first it matches; nothing typed means "from the city"; words matching no zone change nothing.
+  // first it matches; nothing typed means "from the city"; words matching no zone stay, and say so.
   const commit = (words: string) => {
     const next = zoneFrom(words)
-    if (next !== undefined) onZone(next)
+    setUnknown(next === undefined)
+    if (next === undefined) return next
+    onZone(next)
     setChanging(false)
+    return next
   }
+  useImperativeHandle<TypedZone, TypedZone>(typedRef, () => (changing ? () => commit(typed) : null))
   return (
     <div className="grid grid-cols-[6rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-control bg-hover px-3 py-2 text-ui">
       <span className="text-meta text-muted">Time zone</span>
@@ -956,12 +997,19 @@ function ZoneLine({
           zone={zone}
           placeholder="From Lives in"
           typed={typed}
-          onType={setTyped}
+          onType={(words) => {
+            setUnknown(false)
+            setTyped(words)
+          }}
+          onCancel={() => {
+            setUnknown(false)
+            setChanging(false)
+          }}
           onZone={(next) => {
             onZone(next)
             setChanging(false)
           }}
-          onLeave={() => commit(typed)}
+          onLeave={() => void commit(typed)}
         />
       ) : (
         <span className="flex min-w-0 items-center gap-2">
@@ -975,7 +1023,7 @@ function ZoneLine({
         // Done keeps the box's focus, so leaving it does not commit a second time.
         onMouseDown={(e) => changing && e.preventDefault()}
         onClick={() => {
-          if (changing) return commit(typed)
+          if (changing) return void commit(typed)
           setTyped(zone ?? '')
           setChanging(true)
         }}
@@ -983,6 +1031,11 @@ function ZoneLine({
       >
         {changing ? 'Done' : 'Change'}
       </button>
+      {unknown && (
+        <p role="alert" className="col-span-2 col-start-2 text-meta text-stop-t">
+          No time zone by that name.
+        </p>
+      )}
       <span className="text-meta text-muted">Their time</span>
       <span className="font-mono text-ink">{zone ? clockTime(now, zone) : '—'}</span>
     </div>
@@ -993,19 +1046,37 @@ function ZoneLine({
 function Circles({
   picked,
   onPick,
+  typedRef,
 }: {
   picked: readonly CircleId[]
   onPick: (next: CircleId[]) => void
+  /** While one is being named: adds it, and gives who is picked then, or null when it failed. */
+  typedRef: RefObject<TypedCircle>
 }) {
   const composing = useComposing()
   const circles = useQuery(circlesQuery())
   const qc = useQueryClient()
   const [naming, setNaming] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
-  const add = async () => {
+  // Leaving the box adds it, and so does sending the form that press was for: once, for both.
+  const adding = useRef<Promise<CircleId[] | null> | null>(null)
+  const add = () => (adding.current ??= put().finally(() => (adding.current = null)))
+  useImperativeHandle<TypedCircle, TypedCircle>(typedRef, () => (naming === null ? null : add))
+  const put = async (): Promise<CircleId[] | null> => {
     const name = naming?.trim()
-    if (!name || !circles.data) return setNaming(null)
+    if (!name) {
+      setNaming(null)
+      return [...picked]
+    }
+    const had = circles.data?.find((c) => c.name.toLowerCase() === name.toLowerCase())
+    if (had) {
+      const next = picked.includes(had.id) ? [...picked] : [...picked, had.id]
+      onPick(next)
+      setNaming(null)
+      return next
+    }
     try {
+      if (!circles.data) throw new Error('circles not read')
       const after = await putCircles([
         ...circles.data.map((c) => ({ id: c.id, name: c.name })),
         { name },
@@ -1013,11 +1084,14 @@ function Circles({
       qc.setQueryData(circlesQuery().queryKey, after)
       void qc.invalidateQueries({ queryKey: peopleKeys.all })
       const made = after.find((c) => c.name === name)
-      if (made) onPick([...picked, made.id])
+      const next = made ? [...picked, made.id] : [...picked]
+      onPick(next)
       setNaming(null)
       setFailed(false)
+      return next
     } catch {
       setFailed(true)
+      return null
     }
   }
   return (
