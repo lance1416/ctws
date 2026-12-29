@@ -4,7 +4,7 @@ import { CloseIcon } from './icons'
 
 /** How long a line of what was done stays, read and gone. */
 const SHOWN_MS = 4000
-/** Longer with something to press, and held while the pointer is on it. */
+/** Longer with something to press, and held while the pointer or the focus is on it. */
 const ACTION_MS = 5000
 
 /** The gap a line keeps above whatever ends the window under it. */
@@ -100,7 +100,9 @@ export function ToastLine({
   onGone: () => void
 }) {
   const stays = lines !== undefined && lines.length > 0
-  const [held, setHeld] = useState(false)
+  const [pointed, setPointed] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const held = action !== undefined && (pointed || focused)
   const ms = action ? ACTION_MS : SHOWN_MS
   useEffect(() => {
     if (stays || stands || held) return
@@ -111,8 +113,10 @@ export function ToastLine({
     <div
       {...(quiet ? {} : { role: 'status' })}
       data-toast
-      onPointerEnter={() => setHeld(action !== undefined)}
-      onPointerLeave={() => setHeld(false)}
+      onPointerEnter={() => setPointed(true)}
+      onPointerLeave={() => setPointed(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(e) => setFocused(e.currentTarget.contains(e.relatedTarget))}
       // 44 for a line, 48 on a phone.
       className={`pointer-events-auto flex max-w-full gap-3 rounded-container bg-float px-3.5 text-ui text-ink shadow-float ${
         stays ? 'w-md items-start py-2.5' : 'min-h-11 items-center py-1.5 max-lg:min-h-12'
