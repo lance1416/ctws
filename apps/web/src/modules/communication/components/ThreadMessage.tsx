@@ -105,12 +105,12 @@ export function MessageMenu({
           <DropdownMenu.Item onSelect={() => actions.reply(m)} className={MENU_ITEM}>
             <ReplyIcon size={14} aria-hidden="true" />
             <span className="flex-1">Reply</span>
-            <kbd className={KEY}>R</kbd>
+            <kbd className={`${KEY} max-lg:hidden`}>R</kbd>
           </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => actions.edit(m)} className={MENU_ITEM}>
             <EditIcon size={14} aria-hidden="true" />
             <span className="flex-1">Edit</span>
-            <kbd className={KEY}>E</kbd>
+            <kbd className={`${KEY} max-lg:hidden`}>E</kbd>
           </DropdownMenu.Item>
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
           <DropdownMenu.Item onSelect={() => actions.addTo(m)} className={MENU_ITEM}>

@@ -5,6 +5,7 @@ import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { giveBack } from '../../platform/ui/opener'
 import { usePhone } from '../../platform/ui/phone'
+import { PhoneCover } from '../../platform/ui/PhoneCover'
 import type { Creator } from '../contract'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import type { Subject } from '../layout/subject'
@@ -114,6 +115,15 @@ export function NewMenu({
         )}
       </button>
       {open && (
+        <PhoneCover
+          onPress={() => {
+            setOpen(false)
+            // Once the panel has gone, and the focus with it.
+            setTimeout(() => giveBack(trigger.current))
+          }}
+        />
+      )}
+      {open && (
         <div
           role="menu"
           aria-label={`New in ${projectName}`}
@@ -154,7 +164,7 @@ export function NewMenu({
               >
                 <Icon size={16} aria-hidden="true" className={KIND_TEXT[creator.kind]} />
                 <span className="text-left">{creator.label}</span>
-                <kbd className={KEY}>N {creator.key.toUpperCase()}</kbd>
+                <kbd className={`${KEY} max-lg:hidden`}>N {creator.key.toUpperCase()}</kbd>
               </button>
             )
           })}

@@ -22,6 +22,7 @@ import {
   RepeatIcon,
 } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
+import { giveBack, openerNow, type Opener } from '../../platform/ui/opener'
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { useUndo } from '../../platform/ui/undo'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
@@ -99,6 +100,13 @@ export function Capture() {
   const { pathname } = useLocation()
   const landed = said?.on === pathname ? said : null
   const box = useRef<HTMLTextAreaElement>(null)
+  // What had the focus as the box opened, to have it back on Esc.
+  const from = useRef<Opener>(() => null)
+  const show = () => {
+    if (!box.current) from.current = openerNow()
+    setOpen(true)
+    box.current?.focus()
+  }
   const projects = useProjects()
   const today = useAccountToday()
   const timeZone = useTimeZone()
@@ -139,10 +147,7 @@ export function Capture() {
   const trouble = fallback?.missing ?? fallback?.unavailable ?? null
 
   useDocumentKeys(registry.anywhere, {
-    capture: () => {
-      setOpen(true)
-      box.current?.focus()
-    },
+    capture: show,
   })
   // And again once the box can take it: with nowhere to add to, it is disabled.
   const shut = trouble !== null
@@ -157,8 +162,7 @@ export function Capture() {
         switched: asked.back ? was.switched : (asked.kind ?? null),
         text: was.text.trim() === '' ? (asked.text ?? was.text) : was.text,
       }))
-      setOpen(true)
-      box.current?.focus()
+      show()
     }
     window.addEventListener(OPEN, onOpen)
     return () => window.removeEventListener(OPEN, onOpen)
@@ -235,6 +239,8 @@ export function Capture() {
     if (e.key === 'Escape') {
       e.preventDefault()
       setOpen(false)
+      // Once the box has gone, and the focus with it.
+      setTimeout(() => giveBack(from.current()))
       return
     }
     // The Enter that commits IME text is not an add, in Safari's order too (`useComposing`).
@@ -385,7 +391,7 @@ export function Capture() {
     <div className="relative w-60 shrink">
       <button
         type="button"
-        onClick={() => setOpen(!open)}
+        onClick={() => (open ? setOpen(false) : show())}
         aria-expanded={open}
         className={`flex h-7.5 w-full items-center gap-2 rounded-control border bg-panel px-2.5 text-ui hover:bg-hover ${
           open ? 'border-task text-ink' : 'border-line-strong text-muted'

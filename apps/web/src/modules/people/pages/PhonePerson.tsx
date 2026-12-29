@@ -142,15 +142,22 @@ export function PhonePerson({ person }: { person: PersonResponse }) {
           </span>
         )}
         {working.map((r) => (
-          <span key={r.organisationId} className="flex items-center gap-1.5 text-prose text-muted">
-            <KIND_ICON.organisation size={16} aria-hidden="true" className="text-organisation" />
-            {r.title && <span>{r.title}</span>}
-            <Link
-              to={registry.relationFor('organisation').to(r.organisationId)}
-              className="font-medium text-organisation-t max-lg:tap"
-            >
-              {r.organisationName}
-            </Link>
+          <span key={r.organisationId} className="flex items-start gap-1.5 text-prose text-muted">
+            <KIND_ICON.organisation
+              size={16}
+              aria-hidden="true"
+              className="mt-0.5 shrink-0 text-organisation"
+            />
+            {/* Side by side where both fit; else the company goes under the title. */}
+            <span className="flex min-w-0 flex-wrap gap-x-1.5">
+              {r.title && <span>{r.title}</span>}
+              <Link
+                to={registry.relationFor('organisation').to(r.organisationId)}
+                className="font-medium text-organisation-t max-lg:tap"
+              >
+                {r.organisationName}
+              </Link>
+            </span>
           </span>
         ))}
         <ReminderChip

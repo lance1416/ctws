@@ -30,8 +30,8 @@ export function ModuleEmpty({
   const creator = registry.creates.find((c) => c.kind === kind)
   return (
     <div className="flex flex-col items-start gap-3 py-6">
-      {/* The page still names itself for a screen reader; on screen the line says it all. */}
-      <h1 className="sr-only">{KIND_WORDS[kind].many}</h1>
+      {/* A phone has no top bar to name the page; a desk has, so there only a reader hears it. */}
+      <h1 className="text-title text-ink lg:sr-only">{KIND_WORDS[kind].many}</h1>
       <span className={`inline-grid size-10 place-items-center rounded-control ${KIND_TINT[kind]}`}>
         <Icon size={20} aria-hidden="true" className={KIND_TEXT[kind]} />
       </span>
@@ -45,7 +45,7 @@ export function ModuleEmpty({
           >
             <NewIcon size={14} aria-hidden="true" />
             {says ?? `New ${creator.label.toLocaleLowerCase()}`}
-            <kbd className={KEY_ON_INK}>N {creator.key.toUpperCase()}</kbd>
+            <kbd className={`${KEY_ON_INK} max-lg:hidden`}>N {creator.key.toUpperCase()}</kbd>
           </button>
         )}
         {also}

@@ -5,6 +5,7 @@ import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { boxed } from '../../platform/ui/formStyles'
 import { AlertIcon, CloseIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
+import { PhoneCover } from '../../platform/ui/PhoneCover'
 import { MONTHS } from '../../platform/time/dates'
 import { DayGrid, MonthGrid, monthOf } from './grids'
 import { useUnder } from '../../platform/ui/useUnder'
@@ -200,6 +201,15 @@ export function DayField({
           <AlertIcon size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
           {reason}
         </p>
+      )}
+      {open && (
+        <PhoneCover
+          onPress={() => {
+            setOpen(false)
+            // What is typed is read as the box is left, as by any press elsewhere.
+            input.current?.blur()
+          }}
+        />
       )}
       {open && (
         <div

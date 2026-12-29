@@ -72,7 +72,9 @@ export function Meeting() {
   const addressed = useAddressed()
   const { id, isId, at, meeting: m, gone, cancelled, settled, exists, reading, params } = addressed
   useForgetWhenGone('meeting', id, gone && at === null)
-  useSubjectOf(m ? { type: 'meeting', id: m.meetingId, title: m.title } : null)
+  useSubjectOf(
+    m ? { type: 'meeting', id: m.meetingId, title: m.title, projectId: m.projectId } : null,
+  )
   useRecordRecent(
     m
       ? {

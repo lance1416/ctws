@@ -207,6 +207,7 @@ test('More: search on top, the pages, every other kind, the projects, the accoun
     /^Notes/,
   ])
   await expect(main.getByRole('region', { name: 'Projects' }).getByRole('link')).toHaveText([
+    /^Inbox/,
     /^MF\s*Moving flat\s*2/,
   ])
   await main.getByRole('button', { name: 'Search everything' }).click()

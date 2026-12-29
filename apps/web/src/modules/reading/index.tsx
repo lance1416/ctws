@@ -50,7 +50,13 @@ export const readingModule: WorkspaceModule = {
       kind: 'reading',
       key: 'r',
       label: 'Reading',
-      // Made from a person's page, it is what they recommended.
+      // The capture box, as "Add reading" opens it; but made from a person's page it is what they
+      // recommended, which the line on the reading page says.
+      open: (about) => {
+        if (about?.type === 'person') return false
+        openCapture('reading')
+        return true
+      },
       to: (about) =>
         about?.type === 'person'
           ? `/${READING_ID}?${new URLSearchParams({ recommendedBy: about.id, by: about.title })}`

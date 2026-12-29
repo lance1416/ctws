@@ -8,6 +8,7 @@ import { AlertIcon, ExpandIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { giveBack } from '../../platform/ui/opener'
 import { usePhone } from '../../platform/ui/phone'
+import { PhoneCover } from '../../platform/ui/PhoneCover'
 import { DayGrid, monthOf } from './grids'
 import { useUnder } from '../../platform/ui/useUnder'
 
@@ -93,6 +94,16 @@ export function DayMenu({
           }`}
         />
       </button>
+      {open && (
+        <PhoneCover
+          onPress={() => {
+            leave.current()
+            setOpen(false)
+            // Once the panel has gone, and the focus with it.
+            setTimeout(() => giveBack(trigger.current))
+          }}
+        />
+      )}
       {open && (
         <Menu
           name={name}

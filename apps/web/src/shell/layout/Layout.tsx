@@ -174,6 +174,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
     rememberKind(creator.kind)
     if (creator.Dialog) setCreating({ creator, ...how })
     else if (how.name && creator.startWith) creator.startWith(how.name)
+    else if (creator.open?.(how.about ?? subject)) return
     else if (creator.to)
       navigate(typeof creator.to === 'string' ? creator.to : creator.to(subject), {
         state: how.name ? { name: how.name } : null,
@@ -217,7 +218,11 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
                       itself as the page's own panes do. */}
                     {creating?.creator.Dialog && (
                       <creating.creator.Dialog
-                        projectId={projectId}
+                        // A task made from a thing's page starts in the thing's project.
+                        projectId={
+                          projectId ??
+                          (creating.creator.kind === 'task' ? (subject?.projectId ?? null) : null)
+                        }
                         about={creating.about ?? subject}
                         opens={creating.opens}
                         day={creating.day ?? null}

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { Avatar } from '../../platform/ui/Avatar'
 import {
   ForwardIcon,
+  InboxIcon,
   KIND_ICON,
   PLACE_ICON,
   SETTINGS_ICON,
@@ -25,7 +26,10 @@ import { BuildVersion } from './StatusBar'
 export function More() {
   const registry = useRegistry()
   const [searching, setSearching] = useState(false)
-  const projects = (useProjects().data ?? []).filter((p) => !p.isInbox)
+  const all = useProjects().data ?? []
+  const inbox = all.find((p) => p.isInbox)
+  const projects = all.filter((p) => !p.isInbox)
+  const waiting = inbox ? (registry.projectCount?.(inbox) ?? 0) : 0
   const me = useMe().data
   const review = registry.pinned.find((p) => p.to === '/review')
   // Today and People have tabs of their own; tasks live on Today.
@@ -99,24 +103,36 @@ export function More() {
         })}
       </Group>
 
-      {projects.length > 0 && (
-        <Group title="Projects">
-          {projects.map((p) => (
-            <li key={p.id}>
-              <Link to={`/projects/${p.id}`} className={ROW}>
-                <ProjectSquare project={p} />
-                <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                {registry.projectCount && (
-                  <span className="text-ui text-muted tabular-nums">
-                    {registry.projectCount(p)}
-                  </span>
-                )}
-                <ForwardIcon size={16} aria-hidden="true" className="text-muted" />
-              </Link>
-            </li>
-          ))}
-        </Group>
-      )}
+      <Group title="Projects">
+        <li>
+          {/* There before the projects are read; until then it leads to where the Inbox heads. */}
+          <Link
+            to={inbox ? `/projects/${inbox.id}` : '/projects'}
+            aria-label={waiting > 0 ? `Inbox, ${waiting} open` : undefined}
+            className={ROW}
+          >
+            {/* In a project square's place, so the names line up. */}
+            <span className="grid size-5 shrink-0 place-items-center">
+              <InboxIcon size={18} aria-hidden="true" className="text-muted" />
+            </span>
+            <span className="min-w-0 flex-1 truncate">Inbox</span>
+            {waiting > 0 && <span className="text-ui text-muted tabular-nums">{waiting}</span>}
+            <ForwardIcon size={16} aria-hidden="true" className="text-muted" />
+          </Link>
+        </li>
+        {projects.map((p) => (
+          <li key={p.id}>
+            <Link to={`/projects/${p.id}`} className={ROW}>
+              <ProjectSquare project={p} />
+              <span className="min-w-0 flex-1 truncate">{p.name}</span>
+              {registry.projectCount && (
+                <span className="text-ui text-muted tabular-nums">{registry.projectCount(p)}</span>
+              )}
+              <ForwardIcon size={16} aria-hidden="true" className="text-muted" />
+            </Link>
+          </li>
+        ))}
+      </Group>
 
       <Group label="Settings">
         <li>

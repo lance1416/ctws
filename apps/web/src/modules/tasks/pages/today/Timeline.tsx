@@ -236,7 +236,8 @@ function Cluster({ items, nowMinutes }: { items: TimedItem[]; nowMinutes: number
     return () => document.removeEventListener('mousedown', onDown)
   }, [pressed])
   const name = clusterName(items)
-  const [from, to] = [clock(items[0]!.start), clock(items.at(-1)!.start)]
+  const last = Math.max(...items.map((i) => i.end ?? i.start))
+  const [from, to] = [clock(items[0]!.start), clock(last)]
   const span = from === to ? from : `${from}–${to}`
   const tone = items.some((i) => i.kind === 'meeting') ? 'text-meeting-t' : 'text-warn-t'
   return (

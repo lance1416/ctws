@@ -65,12 +65,12 @@ export function PhoneFormBar({
     <div
       data-phone-form-bar
       style={top ? { transform: `translateY(${top}px)` } : undefined}
-      className="fixed inset-x-0 top-0 z-30 flex min-h-14 items-center gap-2 border-b border-line bg-chrome px-4 pt-[env(safe-area-inset-top)] lg:hidden"
+      className="fixed inset-x-0 top-0 z-30 flex min-h-14 items-center gap-2 border-b border-line bg-chrome px-4 pt-[env(safe-area-inset-top)] max-sm:gap-1 max-sm:px-3 lg:hidden"
     >
       {back}
       {/* The page's name on a phone, where its own head stands down (styles.css). */}
       <h1
-        className="min-w-0 flex-1 truncate text-center text-ui font-medium text-ink"
+        className="line-clamp-2 min-w-0 flex-1 text-center text-ui leading-tight font-medium text-ink"
         title={title}
       >
         {title}
@@ -82,7 +82,7 @@ export function PhoneFormBar({
         onClick={(e) => {
           if (why) e.preventDefault()
         }}
-        className={`${BUTTON.primary} ${GATED}`}
+        className={`${BUTTON.primary} ${GATED} max-sm:px-2.5`}
       >
         {submit}
       </button>

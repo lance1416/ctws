@@ -254,7 +254,7 @@ test('meetings too close to draw apart are one node that lists them, by key as w
     await meetingToday(page, title, at, zone)
   await page.reload()
 
-  const cluster = page.getByRole('button', { name: '3 meetings, 13:00–13:20' })
+  const cluster = page.getByRole('button', { name: '3 meetings, 13:00–13:50' })
   const list = page.getByRole('list', { name: '3 meetings' })
   await expect(list).toHaveCount(0)
   // Reached like any control, opened with Enter, and each meeting is a link of its own.

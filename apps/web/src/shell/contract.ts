@@ -537,6 +537,11 @@ export type Creator = {
     /** What it is to be called, typed already (in search): in the form's own box for it. */
     name: string | null
   }>
+  /**
+   * Opens a place to make one without leaving the page, given the page it is made from; false
+   * when it has none for that page, and `to` is followed.
+   */
+  open?: (about: { type: ObjectType; id: string; title: string } | null) => boolean
   /** Where to go instead, when the kind is made on its own page; given the page it is made from. */
   to?: string | ((about: { type: ObjectType; id: string; title: string } | null) => string)
   /** Made from words typed already, where `to` has nowhere to put them; else they go as `name`

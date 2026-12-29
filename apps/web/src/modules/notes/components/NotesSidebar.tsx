@@ -21,7 +21,7 @@ import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { useAccountToday } from '../../../shell/auth'
 import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
 import { foldersQuery, notesQuery } from '../api'
-import { answered, askNewFolder, useSidebarAsk } from '../hooks/sidebarAsk'
+import { answered, askNewFolder, dropNewFolder, useSidebarAsk } from '../hooks/sidebarAsk'
 import { useFolderActions } from '../hooks/useFolderActions'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { NOTES_ID } from '../logic/id'
@@ -349,7 +349,7 @@ export function NotesSidebar() {
                     }
                     onCancel={() => {
                       actions.create.reset()
-                      answered()
+                      dropNewFolder()
                     }}
                   />
                 </li>
