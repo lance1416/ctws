@@ -1,11 +1,15 @@
-import { Children, type ComponentProps, useEffect, useState, type ReactNode } from 'react'
+import { Children, type ComponentProps, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ICON_BUTTON } from './buttonStyles'
 import { CloseIcon } from './icons'
 
 /** How long a line of what was done stays, read and gone. */
 const SHOWN_MS = 4000
-/** Longer with something to press, and held while the pointer is on it. */
-const ACTION_MS = 5000
+/** Longer with something to press, and held while the pointer or the focus is on it. */
+const ACTION_MS = 10_000
+/** It fades, and can be pressed as it does. */
+const FADE_MS = 300
+/** Gone, its place takes no press for a moment: one meant for it opens nothing under it. */
+const GUARD_MS = 400
 
 /** The gap a line keeps above whatever ends the window under it. */
 const CLEAR_PX = 12
@@ -66,6 +70,22 @@ export function Foot({ children }: { children: ReactNode }) {
   )
 }
 
+/** Over where the line stood for a moment more, taking what is pressed there. */
+function guardPlaceOf(line: HTMLElement | null) {
+  if (!line) return
+  const { left, top, width, height } = line.getBoundingClientRect()
+  const guard = document.createElement('div')
+  guard.className = 'fixed z-50'
+  Object.assign(guard.style, {
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+  })
+  document.body.append(guard)
+  setTimeout(() => guard.remove(), GUARD_MS)
+}
+
 export function Toast(line: ComponentProps<typeof ToastLine>) {
   return (
     <Foot>
@@ -100,21 +120,37 @@ export function ToastLine({
   onGone: () => void
 }) {
   const stays = lines !== undefined && lines.length > 0
-  const [held, setHeld] = useState(false)
-  const ms = action ? ACTION_MS : SHOWN_MS
+  const [isOver, setIsOver] = useState(false)
+  const [isIn, setIsIn] = useState(false)
+  const presses = action !== undefined
+  const held = presses && (isOver || isIn)
+  const [fading, setFading] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const ms = presses ? ACTION_MS : SHOWN_MS
   useEffect(() => {
+    setFading(false)
     if (stays || stands || held) return
-    const timer = setTimeout(onGone, ms)
-    return () => clearTimeout(timer)
-  }, [onGone, stays, stands, held, ms])
+    const fade = setTimeout(() => setFading(true), ms)
+    const go = setTimeout(() => {
+      if (presses) guardPlaceOf(box.current)
+      onGone()
+    }, ms + FADE_MS)
+    return () => {
+      clearTimeout(fade)
+      clearTimeout(go)
+    }
+  }, [onGone, stays, stands, held, ms, presses])
   return (
     <div
       {...(quiet ? {} : { role: 'status' })}
       data-toast
-      onPointerEnter={() => setHeld(action !== undefined)}
-      onPointerLeave={() => setHeld(false)}
+      ref={box}
+      onPointerEnter={() => setIsOver(true)}
+      onPointerLeave={() => setIsOver(false)}
+      onFocus={() => setIsIn(true)}
+      onBlur={(e) => setIsIn(e.currentTarget.contains(e.relatedTarget))}
       // 44 for a line, 48 on a phone.
-      className={`pointer-events-auto flex max-w-full gap-3 rounded-container bg-float px-3.5 text-ui text-ink shadow-float ${
+      className={`pointer-events-auto flex max-w-full transition-opacity duration-300 ${fading ? 'opacity-0' : ''} gap-3 rounded-container bg-float px-3.5 text-ui text-ink shadow-float ${
         stays ? 'w-md items-start py-2.5' : 'min-h-11 items-center py-1.5 max-lg:min-h-12'
       }`}
     >
