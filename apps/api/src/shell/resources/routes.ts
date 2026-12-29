@@ -3,7 +3,7 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../auth/authenticated'
-import { exists } from '../links/read'
+import { exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import { previewOne } from './preview'
 import {
@@ -38,7 +38,8 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     on(api.resources.of, async (req) => {
       const { workspaceId } = currentUser(req)
       if (!(await exists(registry, app.db, workspaceId, req.query))) throw new NotFound('Object')
-      const rows = await resourcesOf(app.db, workspaceId, req.query)
+      const ids = await idsOf(registry, app.db, workspaceId, req.query)
+      const rows = await resourcesOf(app.db, workspaceId, req.query, ids)
       return { resources: rows.map(answer) }
     }),
 
@@ -53,7 +54,8 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
         if (!(await exists(registry, tx, ctx.workspaceId, req.body.owner))) {
           throw new NotFound('Object')
         }
-        return addResource(tx, ctx, req.body)
+        const ids = await idsOf(registry, tx, ctx.workspaceId, req.body.owner)
+        return addResource(tx, ctx, req.body, ids)
       })
       if (row.existing) reply.code(200)
       else fetchCard(row)
@@ -61,9 +63,12 @@ export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     }),
 
     on(api.resources.update, async (req) => {
-      const row = await app.db.transaction((tx) =>
-        updateResource(tx, actorOf(req), req.params.id, req.body),
-      )
+      const row = await app.db.transaction((tx) => {
+        const ctx = actorOf(req)
+        return updateResource(tx, ctx, req.params.id, req.body, (owner) =>
+          idsOf(registry, tx, ctx.workspaceId, owner),
+        )
+      })
       fetchCard(row)
       return answer(row)
     }),

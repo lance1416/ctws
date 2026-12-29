@@ -16,6 +16,7 @@ import { caretPoint } from '../../platform/ui/caretPoint'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { LAYER } from '../../platform/ui/layers'
+import { MoreOffers } from '../../platform/ui/MoreOffers'
 import { useUnder } from '../../platform/ui/useUnder'
 import { useRegistry } from '../registry'
 import { useMe } from '../auth/useMe'
@@ -84,6 +85,7 @@ export function MentionArea({
       })
     : []
   const rows: LinkCandidate[] = groups.flatMap((g) => g.items)
+  const fitting = hits.data?.groups.reduce((n, g) => n + g.total, 0) ?? 0
   const active = Math.min(pointed, Math.max(rows.length - 1, 0))
   const shown = open && rows.length > 0
 
@@ -209,6 +211,7 @@ export function MentionArea({
               </ul>
             </li>
           ))}
+          <MoreOffers more={fitting - rows.length} />
         </ul>
       )}
     </div>

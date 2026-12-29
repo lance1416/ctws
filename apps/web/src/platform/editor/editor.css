@@ -165,6 +165,20 @@
   padding: 0.0625rem 0.25rem;
 }
 
+.cm-md-code-head {
+  border-inline-end: 0;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  padding-inline-end: 0;
+}
+
+.cm-md-code-end {
+  border-inline-start: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  padding-inline-start: 0;
+}
+
 .cm-md-link {
   color: var(--color-task-t);
   text-decoration: underline;
@@ -509,6 +523,13 @@
 [data-markdown-editor] .cm-tooltip-autocomplete > ul > li[aria-selected] {
   background: var(--color-select);
   color: var(--color-ink);
+}
+
+[data-markdown-editor] .cm-tooltip-autocomplete > [data-more-offers] {
+  padding: 0.375rem 0.5rem 0.25rem;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
 }
 
 [data-markdown-editor] .cm-completionDetail {
