@@ -294,21 +294,31 @@ test('links that cannot be read are not said to be none, on a page and beside on
   await expect(beside.getByText('None yet')).toHaveCount(0)
 })
 
-test('notes to write says when it cannot know', async ({ page }) => {
-  await registerFreshUser(page)
-  const zone = await accountZone(page)
-  const at = new Date(Date.now() - 2 * 86_400_000).toLocaleDateString('en-CA', { timeZone: zone })
-  await apiPost(page, '/meetings', {
-    title: 'Sync',
-    startsLocal: `${at}T09:00`,
-    timeZone: zone,
-    durationMinutes: 30,
+for (const [area, what] of [
+  ['meetings', 'meetings'],
+  ['reading', 'reading'],
+  ['notes', 'notes'],
+] as const)
+  test(`the ${area} list says when it did not come, and comes when asked again`, async ({
+    page,
+  }) => {
+    await registerFreshUser(page)
+    await apiPost(page, '/notes', { title: 'Kept', body: 'x' })
+    await apiPost(page, '/reading', { kind: 'book', title: 'Kept' })
+    await apiPost(page, '/meetings', {
+      title: 'Kept',
+      startsLocal: '2026-10-20T10:00',
+      timeZone: 'UTC',
+      durationMinutes: 30,
+    })
+    const read = new RegExp(`/api/v1/${area}\\?`)
+    await breaks(page, read)
+    await page.goto(`/${area}`)
+    const main = page.getByRole('main')
+    await expect(main.getByRole('alert')).toContainText(`Couldn’t load the ${what}.`, {
+      timeout: 15_000,
+    })
+    await page.unroute(read)
+    await main.getByRole('button', { name: 'Try again' }).click()
+    await expect(main.getByRole('link', { name: 'Kept', exact: true })).toBeVisible()
   })
-  await breaks(page, /\/api\/v1\/notes\?/)
-  await page.goto('/meetings')
-  const block = page.getByRole('region', { name: 'Notes to write' })
-  await expect(block.getByRole('alert')).toBeVisible({ timeout: 15_000 })
-  await page.unroute(/\/api\/v1\/notes\?/)
-  await block.getByRole('button', { name: 'Try again' }).click()
-  await expect(block.getByRole('link', { name: /^Write the notes for Sync/ })).toBeVisible()
-})
