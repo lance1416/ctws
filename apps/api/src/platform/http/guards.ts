@@ -9,13 +9,16 @@ export function requiresCsrfHeader(method: string): boolean {
   return !SAFE_METHODS.has(method)
 }
 
-/** Whether any string in what was sent holds a NUL; walked without recursion, however deep. */
-function hasNul(sent: unknown): boolean {
+/** Half of a surrogate pair on its own: with `u`, a whole pair is one character and passes. */
+const LONE_SURROGATE = /\p{Surrogate}/u
+
+/** Whether any string in what was sent passes `test`; walked without recursion, however deep. */
+function holds(sent: unknown, test: (text: string) => boolean): boolean {
   const left = [sent]
   while (left.length > 0) {
     const value = left.pop()
     if (typeof value === 'string') {
-      if (value.includes('\0')) return true
+      if (test(value)) return true
     } else if (typeof value === 'object' && value !== null && !Buffer.isBuffer(value)) {
       for (const [key, inner] of Object.entries(value)) left.push(key, inner)
     }
@@ -34,10 +37,17 @@ export async function registerGuards(app: FastifyInstance): Promise<void> {
     hook: 'preValidation',
   })
 
-  // Postgres holds no NUL in text: it is refused here, not by the write that would fail on it.
+  // Postgres holds neither a NUL nor half a surrogate pair: they are refused here, not by the
+  // write that would fail on them.
   app.addHook('preValidation', async (req, reply) => {
-    if (![req.body, req.query, req.params].some(hasNul)) return
-    return sendProblem(reply, plainProblem(400, 'Text cannot contain the NUL character (U+0000).'))
+    const sent = [req.body, req.query, req.params]
+    const has = (test: (text: string) => boolean) => sent.some((part) => holds(part, test))
+    const detail = has((text) => text.includes('\0'))
+      ? 'Text cannot contain the NUL character (U+0000).'
+      : has((text) => LONE_SURROGATE.test(text))
+        ? 'Text cannot contain half of a character (a lone surrogate).'
+        : null
+    if (detail) return sendProblem(reply, plainProblem(400, detail))
   })
 
   // CSRF: a browser cannot send a custom header cross-origin without a preflight, and no origin

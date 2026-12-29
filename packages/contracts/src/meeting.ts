@@ -32,7 +32,8 @@ export const localTime = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'expected a local time like 2026-10-20T09:00')
   .refine((v) => {
-    const [date, clock] = v.split('T') as [string, string]
+    // Runs after a failed pattern too, so a value with no `T` must not throw.
+    const [date = '', clock = ''] = v.split('T')
     const [y, m, d] = date.split('-').map(Number) as [number, number, number]
     const [hh, mm] = clock.split(':').map(Number) as [number, number]
     const at = new Date(Date.UTC(y, m - 1, d, hh, mm))

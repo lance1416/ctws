@@ -43,8 +43,20 @@ export const calendarDate = z
     { message: 'not a real calendar date' },
   )
 
-/** An instant with an offset. */
-export const instant = z.iso.datetime({ offset: true })
+/**
+ * A day asked about. The answer is bounded by the day after it, and the last day of year 9999
+ * has none that can be written.
+ */
+export const askedDay = calendarDate.refine((v) => v < '9999-01-01', 'that day is too far off')
+
+/**
+ * An instant with an offset, in a year the database stores and a `Date` reads back as written:
+ * it has no year 0, and two digits of a year are read as 19xx or 20xx.
+ */
+export const instant = z.iso.datetime({ offset: true }).refine((v) => {
+  const year = new Date(v).getUTCFullYear()
+  return year >= 1000 && year <= 9999
+}, 'that year is out of range')
 
 /**
  * The zone an account is stored in: any IANA name the platform knows, stored as the one spelling

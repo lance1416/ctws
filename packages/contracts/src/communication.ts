@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import {
+  askedDay,
   calendarDate,
   documentText,
   instant,
@@ -320,7 +321,7 @@ export type AwaitingRow = z.infer<typeof awaitingRow>
 export const awaitingResponse = z.object({ awaiting: z.array(awaitingRow) })
 
 /** The messages of one day of the account's, for the wrap-up of a day. */
-export const dayMessagesQuery = viewQuery('day', { day: calendarDate })
+export const dayMessagesQuery = viewQuery('day', { day: askedDay })
 
 /** Each message of the day with its thread, newest first. */
 export const dayMessagesResponse = z.object({
@@ -405,7 +406,7 @@ export const threadListQuery = z
     projectId: projectId.optional(),
     /** Days on the account's calendar, both ends included. */
     from: calendarDate.optional(),
-    to: calendarDate.optional(),
+    to: askedDay.optional(),
     awaiting: z.literal('true').optional(),
     ...pageQuery(LIST_PAGE),
   })

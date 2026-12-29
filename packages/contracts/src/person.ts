@@ -86,7 +86,7 @@ const channels = z.array(personChannel).max(MAX_CHANNELS)
 export const personParams = z.object({ id: personId }).strict()
 
 /** A month, `YYYY-MM`: roles are known to the month. */
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'expected a month like 2026-03')
+const month = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/, 'expected a month like 2026-03')
 
 /** One role on the way in. No `to` means the role is current. */
 const personRoleInput = z
