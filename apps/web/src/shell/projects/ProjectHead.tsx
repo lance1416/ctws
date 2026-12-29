@@ -1,18 +1,22 @@
 import type { ProjectId } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
-import { MoreIcon, type IconComponent } from '../../platform/ui/icons'
+import { ArchiveIcon, EditIcon, MoreIcon, type IconComponent } from '../../platform/ui/icons'
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { Segmented } from '../../platform/ui/Segmented'
+import { useActions } from '../actions'
 import { NewMenu } from '../creates'
-import { projectKeys, updateProject, useEveryProject } from './api'
+import { useRegistry } from '../registry'
+import { useEveryProject } from './api'
+import { ArchivedLine } from './ArchivedLine'
 import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
 import { ProjectSquare } from './ProjectSquare'
+import { useArchive } from './useArchive'
 import { viewOf } from './viewOf'
 import { ReminderChip, RemindItem } from '../reminders'
 
@@ -100,6 +104,7 @@ export function ProjectHead({
           </div>
         </div>
       </div>
+      <ArchivedLine project={project} />
       <LatestLine latest={project.latestLine} />
       <PinnedResources projectId={id} name={project.name} />
     </div>
@@ -115,22 +120,46 @@ export function MoreMenu({
   id,
   name,
   archived,
-  more = [],
 }: {
   id: ProjectId
   name: string
   archived: boolean | null
-  /** What else a phone offers here, as the board offers it on the desk (Edit stages). */
-  more?: readonly { label: string; onSelect: () => void }[]
 }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
-  const toggle = useMutation({
-    mutationFn: () => updateProject(id, { archived: !archived }),
-    meta: { changes: ['project'], awaits: [projectKeys.all], ownsError: true },
-  })
+  const main = useRegistry().projectMain
+  const more = (archived !== null && main?.more) || []
+  const [sheet, setSheet] = useState<number | null>(null)
+  const Sheet = sheet === null ? null : (more[sheet]?.Sheet ?? null)
+  const archive = useArchive(id, name)
+  const edit = () => void navigate(`/projects/${id}/edit${viewOf(params)}`)
+  useActions(() => ({
+    at: 'page',
+    title: 'On this project',
+    actions: [
+      { id: 'project.edit', label: 'Edit project', icon: EditIcon, on: name, run: edit },
+      ...more.map((m, i) => ({
+        id: `project.more:${m.label}`,
+        label: m.label,
+        icon: m.icon,
+        on: name,
+        run: () => setSheet(i),
+      })),
+      ...(archived === null || archive.isPending
+        ? []
+        : [
+            {
+              id: 'project.archive',
+              label: archived ? 'Unarchive' : 'Archive',
+              icon: ArchiveIcon,
+              on: name,
+              run: () => archive.set(!archived),
+            },
+          ]),
+    ],
+  }))
   return (
-    <div className="relative flex shrink-0 flex-col items-end">
+    <div className="flex shrink-0">
       <DropdownMenu.Root modal={false}>
         <DropdownMenu.Trigger aria-label="More" className={ICON_BUTTON}>
           <MoreIcon size={16} aria-hidden="true" />
@@ -138,21 +167,18 @@ export function MoreMenu({
         <DropdownMenu.Portal>
           <MenuContent align="end" sideOffset={6} className={MENU_SURFACE}>
             <RemindItem thing={{ type: 'project', id, title: name }} />
-            <DropdownMenu.Item
-              onSelect={() => navigate(`/projects/${id}/edit${viewOf(params)}`)}
-              className={MENU_ITEM}
-            >
+            <DropdownMenu.Item onSelect={edit} className={MENU_ITEM}>
               Edit project
             </DropdownMenu.Item>
-            {more.map((m) => (
-              <DropdownMenu.Item key={m.label} onSelect={m.onSelect} className={MENU_ITEM}>
+            {more.map((m, i) => (
+              <DropdownMenu.Item key={m.label} onSelect={() => setSheet(i)} className={MENU_ITEM}>
                 {m.label}
               </DropdownMenu.Item>
             ))}
             {archived !== null && (
               <DropdownMenu.Item
-                onSelect={() => toggle.mutate()}
-                disabled={toggle.isPending}
+                onSelect={() => archive.set(!archived)}
+                disabled={archive.isPending}
                 className={MENU_ITEM}
               >
                 {archived ? 'Unarchive' : 'Archive'}
@@ -161,14 +187,7 @@ export function MoreMenu({
           </MenuContent>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
-      {toggle.isError && (
-        <p
-          role="alert"
-          className="absolute top-full right-0 mt-1 text-ui whitespace-nowrap text-stop-t"
-        >
-          {archived ? 'Couldn’t unarchive.' : 'Couldn’t archive.'} Try again.
-        </p>
-      )}
+      {Sheet && <Sheet projectId={id} onClose={() => setSheet(null)} />}
     </div>
   )
 }

@@ -229,6 +229,11 @@ export function TaskTree({
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.title })
     },
+    selected: () => {
+      const id = handles.focused()
+      const t = id && byId.get(id)
+      return t ? { id, title: t.title, moveTo: () => setMoving(t), grows: !t.repeat } : null
+    },
   })
 
   const stageOf = (id: StageId | null) => {

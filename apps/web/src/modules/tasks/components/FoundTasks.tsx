@@ -10,6 +10,7 @@ import { useRemind } from '../../../shell/reminders'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import type { OpenTask } from '../logic/allTasks'
+import { blockedLabel } from '../logic/blockedLabel'
 import { toggleDoneTarget } from '../logic/status'
 import { flatten, type FlatRow } from '../logic/tree/flatten'
 import { MoveTask } from './MoveTask'
@@ -101,6 +102,11 @@ function DeskRows({
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.task.title })
     },
+    selected: () => {
+      const id = handles.focused()
+      const t = id && byId.get(id)?.task
+      return t ? { id, title: t.title, moveTo: () => onMove(t), grows: false } : null
+    },
   })
   const stages = new Map(from.projects.flatMap((p) => p.stages.map((s) => [s.id, s])))
   return (
@@ -186,6 +192,7 @@ function PhoneRows({
             under={
               <PartOf found={found} remindOn={reminded && from.reminders[task.id]} today={today} />
             }
+            waiting={blockedLabel(from.blockers[task.id]) !== null}
             today={today}
             onDone={() => actions.setStatus(task.id, toggleDoneTarget(task.status))}
             onOpen={open}

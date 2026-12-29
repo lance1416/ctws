@@ -4,7 +4,7 @@ import { KIND_ICON } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
 import { prefetchMeetingsWith, useMeetingsWith } from './hooks/personThings'
 import { prefetchProjectMeetings, useProjectMeetings } from './hooks/projectThings'
-import { meetingCalendarQuery, meetingKeys } from './api'
+import { endSeries, meetingCalendarQuery, meetingKeys, repeatingQuery } from './api'
 import { CalendarOccurrence } from './components/OccurrencePane'
 import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
@@ -89,6 +89,7 @@ export const meetingModule: WorkspaceModule = {
       useThings: useProjectMeetings,
       prefetch: (qc, _, today) => prefetchProjectMeetings(qc, today),
     },
+    Repeats: { query: repeatingQuery, end: endSeries },
   },
   person: {
     Things: {

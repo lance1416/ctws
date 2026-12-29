@@ -358,7 +358,7 @@ export function TaskRow({
         {due && <DueLabel due={due} />}
         {waiting && <WaitingLabel />}
         {!due && !waiting && age && (
-          <span data-row-age className="truncate text-meta text-muted">
+          <span data-row-age className="truncate text-meta leading-5 text-muted">
             {age}
           </span>
         )}
@@ -378,7 +378,7 @@ export const RULE = {
 const DUE_TONE = {
   soon: 'h-5 rounded-control bg-warn-bg px-2 font-medium text-warn-t',
   late: 'h-5 rounded-control bg-stop-bg px-2 font-medium text-stop-t',
-  quiet: 'text-muted',
+  quiet: 'h-5 text-muted',
 } as const
 
 /**
@@ -401,11 +401,11 @@ function DueLabel({ due, under = false }: { due: TreeDue; under?: boolean }) {
 }
 
 /** Waiting, behind a lock, for a leaf something unfinished holds up: beside its deadline, if any. */
-function WaitingLabel({ under = false }: { under?: boolean }) {
+export function WaitingLabel({ under = false }: { under?: boolean }) {
   return (
     <span
       {...{ [under ? 'data-row-waiting-under' : 'data-row-waiting']: true }}
-      className="inline-flex items-center gap-1 text-meta font-medium whitespace-nowrap text-warn-t"
+      className="inline-flex h-5 items-center gap-1 text-meta font-medium whitespace-nowrap text-warn-t"
     >
       <LockIcon size={12} aria-hidden="true" className="shrink-0" />
       Waiting

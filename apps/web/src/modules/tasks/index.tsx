@@ -1,6 +1,7 @@
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { idFrom, projectId, taskId, type TaskId } from '@ctws/contracts'
 import { EditStagesSheet, PhoneProjectTree } from './components/PhoneProjectTree'
+import { ByStageIcon } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
 import { prefetchLunarName } from '../../shell/calendar'
 import { topPage, type PageHandle } from '../../shell/layout'
@@ -155,7 +156,7 @@ export const taskModule: WorkspaceModule = {
       views: PROJECT_VIEWS,
       Phone: PhoneProjectTree,
       prefetch: (qc, projectId) => void qc.prefetchQuery(projectTasksQuery(projectId)),
-      phoneMore: [{ label: 'Edit stages', Sheet: EditStagesSheet }],
+      more: [{ label: 'Edit stages', icon: ByStageIcon, Sheet: EditStagesSheet }],
     },
     Card: { Moved: ProjectMoved, Facts: ProjectCardFacts, useOrder: useProjectOrder },
     Outline: ProjectOutline,

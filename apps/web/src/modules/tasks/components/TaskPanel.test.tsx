@@ -12,6 +12,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { registry } from '../../../app/registry'
 import { RegistryProvider } from '../../../shell/registry'
+import { RemindProvider } from '../../../shell/reminders'
 import { archivedProjectsQuery, projectsQuery } from '../../../shell/projects'
 import { TaskPanel } from './TaskPanel'
 
@@ -67,7 +68,14 @@ describe('TaskPanel', () => {
       <QueryClientProvider client={client}>
         <RegistryProvider value={registry}>
           <MemoryRouter>
-            <TaskPanel task={task} onLeaveNotes={() => {}} onClose={() => {}} onDelete={() => {}} />
+            <RemindProvider>
+              <TaskPanel
+                task={task}
+                onLeaveNotes={() => {}}
+                onClose={() => {}}
+                onDelete={() => {}}
+              />
+            </RemindProvider>
           </MemoryRouter>
         </RegistryProvider>
       </QueryClientProvider>,
@@ -80,12 +88,14 @@ describe('TaskPanel', () => {
       <QueryClientProvider client={new QueryClient()}>
         <RegistryProvider value={registry}>
           <MemoryRouter>
-            <TaskPanel
-              task={{ ...task, status, dueAt: '2020-01-01T12:00:00Z' }}
-              onLeaveNotes={() => {}}
-              onClose={() => {}}
-              onDelete={() => {}}
-            />
+            <RemindProvider>
+              <TaskPanel
+                task={{ ...task, status, dueAt: '2020-01-01T12:00:00Z' }}
+                onLeaveNotes={() => {}}
+                onClose={() => {}}
+                onDelete={() => {}}
+              />
+            </RemindProvider>
           </MemoryRouter>
         </RegistryProvider>
       </QueryClientProvider>,
@@ -99,12 +109,14 @@ describe('TaskPanel', () => {
       <QueryClientProvider client={new QueryClient()}>
         <RegistryProvider value={registry}>
           <MemoryRouter>
-            <TaskPanel
-              task={{ ...task, status: 'todo', completedAt: null, dueAt: '2020-01-01T12:00:00Z' }}
-              onLeaveNotes={() => {}}
-              onClose={() => {}}
-              onDelete={() => {}}
-            />
+            <RemindProvider>
+              <TaskPanel
+                task={{ ...task, status: 'todo', completedAt: null, dueAt: '2020-01-01T12:00:00Z' }}
+                onLeaveNotes={() => {}}
+                onClose={() => {}}
+                onDelete={() => {}}
+              />
+            </RemindProvider>
           </MemoryRouter>
         </RegistryProvider>
       </QueryClientProvider>,

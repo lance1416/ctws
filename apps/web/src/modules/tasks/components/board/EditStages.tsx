@@ -34,10 +34,13 @@ const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLower
 export function EditStages({
   project,
   stages,
+  first = false,
   onClose,
 }: {
   project: ProjectResponse
   stages: readonly StageResponse[]
+  /** Opened to add the first one: its box is there at once. */
+  first?: boolean
   onClose: () => void
 }) {
   const qc = useQueryClient()
@@ -57,7 +60,7 @@ export function EditStages({
     meta: { changes: ['task'], awaits: [projectTasksQuery(project.id).queryKey], ownsError: true },
   })
   const [merging, setMerging] = useState<{ from: StageResponse; into: StageResponse } | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(first)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
   const write = (edit: Edit) => {
