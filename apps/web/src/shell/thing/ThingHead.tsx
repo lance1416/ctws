@@ -27,8 +27,11 @@ type MainAction = {
   short: string
   icon: IconComponent
   keys?: string
-  run: () => void
-}
+} & (
+  | { run: () => void }
+  /** An address of another site, opened in a new tab: "Join". */
+  | { href: string }
+)
 
 /** The head's one line once the page is scrolled past it, in pixels: `h-14`. */
 const LINE = 56
@@ -45,7 +48,10 @@ export function ThingHead({
   name,
   state,
   main,
+  mainMenu,
+  before,
   menu,
+  under,
   children,
 }: {
   mark: ReactNode
@@ -55,7 +61,13 @@ export function ThingHead({
   /** The first of its facts, beside the name on the line that stays. */
   state?: ReactNode
   main?: MainAction | undefined
+  /** In place of the main button, one that opens a menu: a project's New. */
+  mainMenu?: ReactNode
+  /** At the left of the main button: what the page is seen as. Not on a phone. */
+  before?: ReactNode
   menu: ReactNode
+  /** Between its name and its facts. */
+  under?: ReactNode
   /** Its facts, as chips. */
   children?: ReactNode
 }) {
@@ -69,15 +81,14 @@ export function ThingHead({
   const panelMain = usePanelMain()
   useNarrowName(name.shown)
   const short = main && Icon && (
-    <button
-      type="button"
-      onClick={main.run}
-      aria-label={main.label}
+    <Main
+      main={main}
+      label={main.label}
       className="flex min-h-11 items-center gap-2 rounded-control px-2 text-prose font-medium text-ink active:bg-hover"
     >
       <Icon size={18} aria-hidden="true" />
       {main.short}
-    </button>
+    </Main>
   )
   if (panel)
     return (
@@ -85,15 +96,17 @@ export function ThingHead({
         <span className="shrink-0">{mark}</span>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
           <Name name={name} small />
+          {under}
           <div className="flex max-w-full flex-wrap items-center gap-1.5 empty:hidden">
             {children}
           </div>
-          {phone && panelMain && createPortal(short, panelMain)}
-          {!phone && main && Icon && (
-            <button type="button" onClick={main.run} className={`${BUTTON.primary} mt-1`}>
+          {phone && panelMain && createPortal(mainMenu ?? short, panelMain)}
+          {!phone && mainMenu && <div className="mt-1">{mainMenu}</div>}
+          {!phone && !mainMenu && main && Icon && (
+            <Main main={main} className={`${BUTTON.primary} mt-1`}>
               <Icon size={16} aria-hidden="true" />
               {main.label}
-            </button>
+            </Main>
           )}
         </div>
       </header>
@@ -102,7 +115,7 @@ export function ThingHead({
     <>
       {phone ? (
         <PhoneBar>
-          {short}
+          {mainMenu ?? short}
           {menu}
         </PhoneBar>
       ) : (
@@ -124,13 +137,15 @@ export function ThingHead({
             )}
           </div>
           <div ref={actions} className="pointer-events-auto flex shrink-0 items-center gap-2">
-            {main && Icon && (
-              <button type="button" onClick={main.run} className={BUTTON.primary}>
-                <Icon size={16} aria-hidden="true" />
-                {main.label}
-                {main.keys && <kbd className={KEY_ON_INK}>{main.keys}</kbd>}
-              </button>
-            )}
+            {before}
+            {mainMenu ??
+              (main && Icon && (
+                <Main main={main} className={BUTTON.primary}>
+                  <Icon size={16} aria-hidden="true" />
+                  {main.label}
+                  {main.keys && <kbd className={KEY_ON_INK}>{main.keys}</kbd>}
+                </Main>
+              ))}
             {menu}
           </div>
         </div>
@@ -143,10 +158,40 @@ export function ThingHead({
         <span className="shrink-0">{mark}</span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <Name name={name} />
+          {under}
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{children}</div>
         </div>
       </header>
     </>
+  )
+}
+
+function Main({
+  main,
+  label,
+  className,
+  children,
+}: {
+  main: MainAction
+  /** Its whole name, when it is drawn shorter. */
+  label?: string
+  className: string
+  children: ReactNode
+}) {
+  return 'href' in main ? (
+    <a
+      href={main.href}
+      target="_blank"
+      rel="noreferrer noopener"
+      aria-label={label}
+      className={className}
+    >
+      {children}
+    </a>
+  ) : (
+    <button type="button" onClick={main.run} aria-label={label} className={className}>
+      {children}
+    </button>
   )
 }
 
