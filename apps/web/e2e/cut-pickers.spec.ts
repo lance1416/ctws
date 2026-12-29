@@ -125,7 +125,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
     await page.getByRole('menuitem', { name: /Add to another thread/ }).click()
     const picker = page.getByRole('dialog', { name: 'Add to another thread' })
     await expect(picker.getByRole('option')).toHaveCount(20)
-    await expect(last(picker)).toHaveText('There are more threads. Type to find one.')
+    await expect(last(picker)).toHaveText('5 more. Type more letters.')
     const find = picker.getByRole('combobox', { name: 'Find a thread' })
     await find.fill('Offer')
     await expect(last(picker)).toHaveText('5 more. Type more letters.')

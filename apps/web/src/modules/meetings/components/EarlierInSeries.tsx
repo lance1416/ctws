@@ -1,5 +1,4 @@
 import type { MeetingId, MeetingOccurrence, NoteResponse } from '@ctws/contracts'
-import { linkWords } from '@ctws/core'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -11,6 +10,7 @@ import { ForwardIcon, KIND_ICON, RepeatIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useRegistry } from '../../../shell/registry'
 import { earlierQuery, occurrenceQuery, wholeNotesQuery } from '../api'
+import { said } from '../logic/said'
 import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
 
@@ -146,7 +146,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
                   width={width}
                   noted={note !== null}
                 >
-                  {note ? said(note) : o === first ? 'First meeting, no notes' : 'No notes'}
+                  {note ? said(note.body) : o === first ? 'First meeting, no notes' : 'No notes'}
                 </Row>
               )
             })}
@@ -159,7 +159,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
                 noted
               >
                 <span className="block text-meta text-muted">No meeting on this date</span>
-                {said(n)}
+                {said(n.body)}
               </Row>
             ))}
             {words && found.length + foundOthers.length === 0 && (
@@ -181,10 +181,6 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
     </div>
   )
 }
-
-/** What was said, not its headings: a heading's line goes, and a list's marks. */
-const said = (note: NoteResponse) =>
-  linkWords(note.body.replace(/^#+\s.*$/gm, '').replace(/^\s*[-*>]\s+/gm, ''))
 
 /** One line of the list: its day, whether it has notes, and two lines of them. */
 function Row({

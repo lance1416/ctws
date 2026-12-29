@@ -84,7 +84,7 @@ export function PartyRows({
   onType: (row: PartyRow, words: string) => void
   meAs: MeAs
   onMeAs: (meAs: MeAs) => void
-  /** What is wrong with them, said under the rows. */
+  /** What is wrong with them, said under the row it is about. */
   problem: string | null
   /** The row it is about; the first when it is about them all. */
   problemAt?: PartyRow | null
@@ -123,6 +123,8 @@ export function PartyRows({
     : direction === 'sent'
       ? (['cc', 'bcc'] as const).filter((r) => !shows(r))
       : []
+  const wrong = (role: PartyRole | null, i: number) =>
+    problem !== null && (problemAt ? problemAt === (role ?? 'with') : i === 0)
   const related = parties.filter((p) => isRelated(p, parties))
   // On an email recorded before there were roles.
   const unplaced = email ? parties.filter((p) => p.role === null && !isRelated(p, parties)) : []
@@ -157,7 +159,7 @@ export function PartyRows({
               all={parties}
               typed={typed[role ?? 'with'] ?? ''}
               onType={(words) => onType(role ?? 'with', words)}
-              invalid={problem !== null && (problemAt ? problemAt === (role ?? 'with') : i === 0)}
+              invalid={wrong(role, i)}
               onAdd={add}
               onReplace={replace}
               onRemove={remove}
@@ -188,6 +190,11 @@ export function PartyRows({
                 onUse={(by) => replace(p, by)}
               />
             ))}
+          {wrong(role, i) && (
+            <p role="alert" className={look.alert}>
+              {problem}
+            </p>
+          )}
         </Fragment>
       ))}
       {unplaced.length > 0 && (
@@ -271,11 +278,6 @@ export function PartyRows({
             ))}
           </ul>
         </div>
-      )}
-      {problem && (
-        <p role="alert" className={look.alert}>
-          {problem}
-        </p>
       )}
     </div>
   )

@@ -2,6 +2,7 @@ import type { OrganisationResponse } from '@ctws/contracts'
 import { problemText } from '../../../platform/http/api'
 import { DangerAction } from '../../../platform/ui/DangerZone'
 import { useDestroy } from '../../../shell/detail'
+import { useLinksLost } from '../../../shell/links'
 import { deleteOrganisation, organisationKeys } from '../api'
 
 /** Deletes an organisation, saying first what goes with it and what stays. */
@@ -19,6 +20,7 @@ export function DeleteOrganisation({
     awaits: [organisationKeys.all],
     onDone: onDeleted,
   })
+  const links = useLinksLost('organisation')
   const roles =
     o.roleCount === 0
       ? ''
@@ -30,7 +32,12 @@ export function DeleteOrganisation({
       <DangerAction
         label={`Delete ${o.name}`}
         confirmLabel={`Delete ${o.name}`}
-        message={`Delete ${o.name}?${roles} Messages with it, and the tasks and meetings linked to it, stay.`}
+        message={
+          links.lost === null
+            ? null
+            : `Delete ${o.name}?${roles}${links.lost} Messages with it, and the tasks and meetings linked to it, stay.`
+        }
+        onAsk={() => links.ask(o.id)}
         confirm={`Delete ${o.name}`}
         busy={drop.isPending}
         onConfirm={() => drop.mutate()}

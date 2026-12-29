@@ -65,7 +65,7 @@ test('a card names its next meeting and its follow-up, and sorts by the nearest 
 
   const card = cards.first()
   await expect(card.locator('[data-stage-meeting]')).toContainText('First screen')
-  await expect(card.locator('[data-stage-meeting]')).toContainText('Thu 14:00')
+  await expect(card.locator('[data-stage-meeting]')).toContainText('Today 14:00')
   await expect(card.locator('[data-stage-follow-up]')).toHaveText('Follow up Tomorrow')
   await expect(card.locator('[data-stage-follow-up]')).toHaveAttribute(
     'title',
