@@ -47,7 +47,7 @@ describe('what a thing could still be connected to', () => {
   it('still has what only a text connects', async () => {
     const ctx = await setupWith(cleanups)
     const ann = (await createPerson(ctx, { name: 'Ann' })).id
-    const note = await made(ctx, '/api/v1/notes', { body: `See [Ann](ctws://person/${ann}).` })
+    const note = await made(ctx, '/api/v1/notes', { body: `See [@Ann](ctws://person/${ann}).` })
     const [of, far]: [End, End] = [
       { type: 'note', id: note },
       { type: 'person', id: ann },
@@ -59,11 +59,11 @@ describe('what a thing could still be connected to', () => {
   it('leaves out every part of a series that is connected', async () => {
     const ctx = await setupWith(cleanups)
     const ann: End = { type: 'person', id: (await createPerson(ctx, { name: 'Ann' })).id }
-    const { meetingId } = await createMeeting(ctx, { rrule: 'FREQ=DAILY;COUNT=10' })
+    const { meetingId } = await createMeeting(ctx, { rrule: 'FREQ=WEEKLY;BYDAY=MO' })
     await connect(ctx, ann, { type: 'meeting', id: meetingId }, { as: 'link' })
     const res = await tryPost(ctx, `/api/v1/meetings/${meetingId}/successors`, {
-      from: '2026-03-05T09:00',
-      title: 'Daily',
+      from: '2026-03-09T09:00',
+      title: 'Weekly',
     })
     expect(res.statusCode, res.body).toBe(201)
     expect(await candidates(ctx, ann, { kinds: 'meeting' })).toEqual([])

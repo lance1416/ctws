@@ -21,7 +21,7 @@ import { bury } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
 import { recomputeBounds } from './bounds'
-import { BadRuleError, OnceOnlyError } from './errors'
+import { AlreadyHeldError, BadRuleError, OnceOnlyError } from './errors'
 import { instantOf, type LocalTime } from '../../platform/zone'
 import { rowsOf } from '../../platform/db/raw'
 import { z } from 'zod'
@@ -31,6 +31,7 @@ import { asItWas } from './rejoin'
 import { type Edited, type Plan, plan, rekey } from './rekey'
 import {
   assertOccurs,
+  expand,
   getOccurrence,
   getMeeting,
   lockMeeting,
@@ -67,6 +68,8 @@ type Cancel = {
   now: Date
   series: SeriesRow
   recurrenceId: LocalTime | undefined
+  /** How many of those to go are known to have begun. */
+  held?: number | undefined
 }
 
 /** Who is in the room, as a set. */
@@ -401,14 +404,26 @@ export async function restoreOccurrence(
   })
 }
 
+/** Meetings that took place go only when whoever cancels has said how many they are. */
+function assertHeldKnown(parts: readonly SeriesRow[], { series, recurrenceId, now, held }: Cancel) {
+  const begun = parts
+    .flatMap((s) => expand(s, { from: new Date(0), to: now }))
+    .filter((o) => o.startsAt <= now)
+    .filter((o) => o.meetingId !== series.id || o.recurrenceId >= recurrenceId!).length
+  if (begun !== (held ?? 0)) throw new AlreadyHeldError(begun)
+}
+
 async function cancelFollowing(c: Cancel) {
   const { tx, workspaceId, now, series, recurrenceId } = c
   assertOccurs(series, recurrenceId!)
   // Every one after it includes those of the parts that took over later.
+  const later: SeriesRow[] = []
   for (const id of await partsOf(tx, workspaceId, series.id)) {
-    const later = id === series.id ? null : await lockMeeting(tx, workspaceId, id)
-    if (later && later.startsLocal > recurrenceId!) await cancelAll({ ...c, series: later })
+    const part = id === series.id ? null : await lockMeeting(tx, workspaceId, id)
+    if (part && part.startsLocal > recurrenceId!) later.push(part)
   }
+  assertHeldKnown([series, ...later], c)
+  for (const part of later) await cancelAll({ ...c, series: part })
   // From the first occurrence on is all of it: ending the rule there leaves a series that never
   // happens.
   if (recurrenceId === series.startsLocal) return cancelAll(c)
@@ -595,8 +610,8 @@ export async function cancelMeeting(
   id: MeetingId,
   scope: Scope,
   recurrenceId?: LocalTime,
-  /** With `all`, every part of the series; else the one named. */
-  whole = false,
+  /** `whole`, with `all`: every part of the series; else the one named. `held` as in `Cancel`. */
+  { whole = false, held }: { whole?: boolean; held?: number | undefined } = {},
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
@@ -609,6 +624,8 @@ export async function cancelMeeting(
         await cancelAll({ tx, workspaceId, now, series: other, recurrenceId: undefined })
       }
     }
-    await CANCELS[reach]({ tx, workspaceId, now, series, recurrenceId })
+    const cancel = { tx, workspaceId, now, series, recurrenceId, held }
+    if (scope === 'following' && reach === 'all') assertHeldKnown([series], cancel)
+    await CANCELS[reach](cancel)
   })
 }

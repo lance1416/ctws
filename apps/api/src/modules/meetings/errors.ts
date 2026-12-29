@@ -16,6 +16,18 @@ export class OnceOnlyError extends DomainError {
   }
 }
 
+/** Meetings that took place would be cancelled, and nobody said they know. */
+export class AlreadyHeldError extends DomainError {
+  constructor(held: number) {
+    super('conflict', {
+      detail:
+        held === 0
+          ? 'None of these meetings has taken place yet. Nothing was cancelled.'
+          : `${held} of these meetings already took place. Nothing was cancelled.`,
+    })
+  }
+}
+
 /** A change from one occurrence on that something else was built on. */
 export class ChangedSinceError extends DomainError {
   constructor() {

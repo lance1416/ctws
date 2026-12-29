@@ -1181,11 +1181,12 @@ export const api = {
       path: '/meetings/:id/occurrences',
       summary:
         'Cancel every occurrence from `from` on: the series ends just before it, or is ' +
-        'cancelled whole when `from` is its first occurrence.',
+        'cancelled whole when `from` is its first occurrence. Refused when some of them have begun ' +
+        'and `held` does not say how many.',
       params: meetingParams,
       query: occurrencesFromQuery,
       ok: 204,
-      refusals: [404],
+      refusals: [404, 409],
     }),
   },
 
