@@ -58,13 +58,14 @@ export const readingRoutes =
     serve(app, [
       on(api.reading.list, async (req) => {
         const { workspaceId } = currentUser(req)
-        const { rows, page } = await listReadingItems(
+        const { view: _, unfiled, limit, cursor, ...filter } = req.query
+        const { rows, ...said } = await listReadingItems(
           app.db,
           workspaceId,
-          req.query.unfiled === 'true',
-          req.query,
+          { ...filter, unfiled: unfiled === 'true' },
+          { limit, cursor },
         )
-        return { reading: await respond(registry, app.db, workspaceId, rows), page }
+        return { reading: await respond(registry, app.db, workspaceId, rows), ...said }
       }),
 
       on(api.reading.finished, async (req) => {

@@ -16,6 +16,7 @@ import { birthdayEntries, listBirthdays, previewBirthday } from './birthdays'
 import { dueForTouch, lastInTouchAt, touchOf } from './cadence'
 import { listCircles, putCircles, setCircleTouch } from './circles'
 import { toPersonResponse } from './mapper'
+import { peopleRows } from './list'
 import { getPerson, listPeople, searchPeople } from './queries'
 import { personHolder } from './photo'
 import { createPerson, replaceRoles, deletePerson, setTouchLater, updatePerson } from './service'
@@ -34,6 +35,11 @@ export const personRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = a
     on(api.people.list, async (req) => {
       const { rows, page } = await listPeople(app.db, currentUser(req).workspaceId, req.query)
       return { people: rows.map((p) => toPersonResponse(p, todayOf(req))), page }
+    }),
+
+    on(api.people.rows, async (req) => {
+      const user = currentUser(req)
+      return peopleRows(registry, app.db, user.workspaceId, req.query, app.clock(), user.timezone)
     }),
 
     on(api.people.birthdays, async (req) => {

@@ -112,6 +112,8 @@ export const readingSearchResponse = z.object({
 
 export const readingListQuery = z
   .object({
+    /** Says it is the list's `q`: `?q=` alone is the search view. */
+    view: z.literal('list').optional(),
     /** Only the items on no project. */
     unfiled: z.enum(['true', 'false']).optional(),
     /** In the title, the author or the address. */
@@ -127,3 +129,7 @@ export const readingListQuery = z
     ...pageQuery(LIST_PAGE),
   })
   .strict()
+  .refine((q) => q.q === undefined || q.view === 'list', {
+    message: 'the list is searched with `view=list`',
+    path: ['q'],
+  })

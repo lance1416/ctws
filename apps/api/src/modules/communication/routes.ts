@@ -28,6 +28,7 @@ import {
   listBetween,
   messagesOf,
   organisationsInTouch,
+  type InTouchRow,
   threadFacts,
   threadSummaries,
 } from './queries'
@@ -63,6 +64,23 @@ function response(r: CommunicationRow, name: Namer): CommunicationResponse {
     updatedAt: r.updatedAt.toISOString(),
   }
 }
+
+/** What comes next with an organisation: a day to follow up, else a send left unanswered. */
+function nextWith(
+  t: Pick<InTouchRow, 'followUpOn' | 'unansweredDays'>,
+  today: string,
+): LastContact['next'] {
+  if (t.followUpOn !== null) {
+    return { kind: 'follow-up', on: t.followUpOn, late: t.followUpOn < today }
+  }
+  if (t.unansweredDays !== null && t.unansweredDays >= NO_REPLY_AFTER_DAYS) {
+    return { kind: 'no-reply', days: t.unansweredDays }
+  }
+  return { kind: 'nothing' }
+}
+
+/** More names than one search of a person's account can find. */
+const MOST_NAMED = 10_000
 
 export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = async (
   app,
@@ -121,14 +139,31 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
     }
   }
 
+  /** The people and organisations a search finds, each by its own kind's search. */
+  async function namedBy(q: Queryable, workspaceId: WorkspaceId, text: string | undefined) {
+    const found = async (type: 'person' | 'organisation') =>
+      text
+        ? (await registry.of(type).rows(q, workspaceId, { text, limit: MOST_NAMED })).map(
+            (t) => t.id,
+          )
+        : []
+    return { person: await found('person'), organisation: await found('organisation') }
+  }
+
   serve(app, [
     on(api.communication.threads, async (req) => {
       const { workspaceId } = currentUser(req)
-      const { with: party, awaiting, limit, cursor, ...filter } = req.query
+      const { with: party, awaiting, months, limit, cursor, ...filter } = req.query
       const listed = await listThreadIds(
         app.db,
         workspaceId,
-        { ...filter, with: party, awaiting: awaiting !== undefined },
+        {
+          ...filter,
+          with: party,
+          awaiting: awaiting !== undefined,
+          months: months !== undefined,
+        },
+        await namedBy(app.db, workspaceId, filter.q),
         currentUser(req).timezone,
         { limit, cursor },
       )
@@ -139,6 +174,9 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
       return {
         threads: summaries.map((t) => threadRow(t, titles.get(t.last.threadId) ?? null, say)),
         total: listed.total,
+        all: listed.all,
+        counts: listed.counts,
+        months: listed.months,
         page: listed.page,
       }
     }),
@@ -240,19 +278,16 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
           occurredAt: t.lastAt,
           subject: t.lastSubject,
         },
-        next:
-          t.followUpOn !== null
-            ? { kind: 'follow-up', on: t.followUpOn, late: t.followUpOn < today }
-            : t.unansweredDays !== null && t.unansweredDays >= NO_REPLY_AFTER_DAYS
-              ? { kind: 'no-reply', days: t.unansweredDays }
-              : { kind: 'nothing' },
+        next: nextWith(t, today),
       }))
       return { inTouch, inTouchTotal: seen.length }
     }),
 
     on(api.communication.lastContacts, async (req) => {
       const { workspaceId, timezone } = currentUser(req)
-      const rows = await lastContacts(app.db, workspaceId, timezone, app.clock())
+      const now = app.clock()
+      const rows = await lastContacts(app.db, workspaceId, timezone, now)
+      const today = dayIn(now, timezone)
       return {
         contacts: rows.map((r) => ({
           organisationId: r.organisationId as LastContact['organisationId'],
@@ -262,6 +297,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
             occurredAt: r.at.toISOString(),
           },
           recent: r.recent,
+          next: nextWith(r, today),
         })),
       }
     }),
