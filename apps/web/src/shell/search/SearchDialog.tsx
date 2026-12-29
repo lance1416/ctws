@@ -1,4 +1,4 @@
-import type { LinkCandidate, ObjectType } from '@ctws/contracts'
+import type { FoundThing, LinkCandidate, ObjectType } from '@ctws/contracts'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import {
   useContext,
@@ -38,6 +38,9 @@ import {
   type Tab,
 } from './view'
 
+/** How long the box is still before search asks. */
+const SEARCH_PAUSE_MS = 250
+
 /** A line the keyboard can land on: something to open, a place to go, or a kind to scope to. */
 type Row =
   | {
@@ -51,6 +54,8 @@ type Row =
       mark: ReactNode
       /** The fourth column: the kind's word, or a message's direction. */
       word: string
+      /** Why it is here when its name does not say: the words around the match. */
+      excerpt: string | undefined
     }
   | { kind: 'recent'; key: string; type: ObjectType; id: string; to: string; title: string }
   | { kind: 'place'; key: string; to: string; title: string; hint: string; icon: ReactNode }
@@ -156,7 +161,9 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<ObjectType | null>(pick?.only ?? null)
   const [tab, setTab] = useState<Tab>('all')
-  const debounced = useDebouncedValue(query.trim())
+  // Search reads every note: a longer pause than a picker's, so a usual typist's letters are
+  // one question and not one each.
+  const debounced = useDebouncedValue(query.trim(), pick ? undefined : SEARCH_PAUSE_MS)
   // The highlighted row, for the words it was chosen under: new words start again at the top.
   const [picked, setPicked] = useState({ at: 0, under: '' })
   // As a picker: the row chosen, while its line of why is written.
@@ -195,7 +202,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const [recent] = useState(() => (userId ? recentList(userId) : []))
   const recentIds = recent.map((r) => r.id)
   const everything = useQuery({
-    ...everythingQuery(debounced, recentIds),
+    ...everythingQuery(debounced, recentIds, true),
     enabled: !pick && debounced.length > 0 && scope === null,
     // While the words change, the last answer stays until the next is in.
     placeholderData: keepPreviousData,
@@ -237,7 +244,9 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
         isSuccess: candidates.isSuccess && !candidates.isPlaceholderData,
       }
     : found
-  const hitsById = new Map((pick ? (candidates.data ?? []) : served).map((c) => [c.id, c]))
+  const hitsById = new Map<string, FoundThing>(
+    (pick ? (candidates.data ?? []) : served).map((c) => [c.id, c]),
+  )
   // A task made from here goes to the inbox, as a captured line does.
   const capture = registry.captures.find((c) => c.moduleId === registry.captureModuleId)!
   const inbox = capture.capture.useTarget()
@@ -301,6 +310,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 title: hit.title,
                 meta: hit.meta,
                 mark: hit.mark,
+                excerpt: thing?.excerpt,
                 word:
                   thing?.type === 'communication'
                     ? thing.direction === 'sent'
@@ -655,6 +665,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
           className="max-h-[52vh] overflow-y-auto pb-1.5 max-lg:max-h-none max-lg:min-h-0 max-lg:flex-1"
         >
           {runs(rows).map((run) => {
+            const label = runLabel(run, view, scope)
             const options = run.rows.map((row, j) => (
               <SearchRow
                 key={row.key}
@@ -665,6 +676,8 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                   chosen ? row.kind === 'hit' && row.id === chosen.id : run.start + j === at
                 }
                 compact={pick !== undefined}
+                // Under its kind's heading a result need not say the kind again.
+                headed={label !== null && row.kind === 'hit'}
                 {...(row.kind === 'hit' && row.id === pick?.last?.id
                   ? { apart: pick.last.mark }
                   : {})}
@@ -675,7 +688,6 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 }}
               />
             ))
-            const label = runLabel(run, view, scope)
             if (!label) return options
             const heading = `${base}-${run.key}`
             return (
@@ -835,6 +847,7 @@ function SearchRow({
   id,
   selected,
   compact,
+  headed,
   onChoose,
   onHover,
   onInto,
@@ -849,6 +862,8 @@ function SearchRow({
   selected: boolean
   /** The narrower picker: no word column, the fact at its own width. */
   compact: boolean
+  /** Below a heading that names its kind. */
+  headed: boolean
   onChoose: () => void
   onHover: () => void
   /** Its next step, where it has one: the "›" at the row's end. */
@@ -949,6 +964,9 @@ function SearchRow({
         <span className="text-meta text-muted">{KIND_WORDS[row.type].one}</span>
       </li>
     )
+  const why = compact ? undefined : row.excerpt
+  // A message's direction is not in the heading, so it stays.
+  const saidAbove = headed && row.word === KIND_WORDS[row.type].one
   return (
     <li
       ref={said}
@@ -959,7 +977,7 @@ function SearchRow({
       aria-selected={selected}
       onClick={onChoose}
       onMouseEnter={onHover}
-      className={`${shared} ${apart ? 'border-t border-line' : ''} ${
+      className={`${shared} ${apart ? 'border-t border-line' : ''} ${why ? 'py-1.5' : ''} ${
         compact
           ? onInto
             ? 'grid-cols-[24px_minmax(0,1fr)_minmax(0,max-content)_24px] pr-2'
@@ -970,7 +988,9 @@ function SearchRow({
     >
       {/* A phone's two-line row hangs its mark at the top; a picker's row is one line. */}
       <span
-        className={`inline-grid size-6 place-items-center ${compact ? '' : 'max-lg:row-span-2 max-lg:self-start'}`}
+        className={`inline-grid size-6 place-items-center ${
+          compact ? '' : `${why ? 'max-lg:row-span-3' : 'max-lg:row-span-2'} max-lg:self-start`
+        }`}
       >
         {apart ?? row.mark ?? <KindBadge type={row.type} />}
       </span>
@@ -981,6 +1001,16 @@ function SearchRow({
       >
         <Matched text={row.title} words={words} />
       </span>
+      {why && (
+        // Under the name: on a wide row, after the other columns in the grid's order.
+        <span
+          data-said
+          data-search-why
+          className="col-start-2 col-end-[-1] truncate text-meta text-muted lg:order-last"
+        >
+          <Matched text={why} words={words} />
+        </span>
+      )}
       <span
         data-said
         // The fact cuts itself short; in a picker's narrow row it leaves the name about half.
@@ -994,7 +1024,7 @@ function SearchRow({
           {row.word}
         </span>
       ) : (
-        <span data-said className="text-meta text-muted">
+        <span data-said className={`text-meta text-muted ${saidAbove ? 'max-lg:sr-only' : ''}`}>
           {row.word}
         </span>
       )}

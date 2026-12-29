@@ -1,13 +1,19 @@
 import { avatarInitials, workplaceOf } from '@ctws/core'
 import type { PersonId } from '@ctws/contracts'
-import { asc, eq, sql } from 'drizzle-orm'
-import { startsWith } from '../../platform/db/sql'
+import { asc, eq, or, sql } from 'drizzle-orm'
+import { startsWith, writtenMatches } from '../../platform/db/sql'
 import { scoped, within } from '../../platform/db/scope'
-import { countWhere, wanted, type Linkable } from '../../shell/links'
+import { countWhere, deepText, excerptFor, wanted, type Linkable } from '../../shell/links'
 import { rolesOf } from '../organisations'
 import { foundBy } from './queries'
 import { addEmail } from './service'
 import { people, personAliases, personChannels } from './tables'
+
+const WRITTEN = ['people.note']
+
+/** By name as `foundBy` has it, and, for a search, by the note. */
+const foundAs = (text: string, notes: boolean | undefined) =>
+  text === '' ? undefined : notes ? or(foundBy(text), writtenMatches(WRITTEN, text)) : foundBy(text)
 
 export const personLinkable: Linkable = {
   type: 'person',
@@ -35,18 +41,16 @@ export const personLinkable: Linkable = {
     return rows.map((r) => r.id)
   },
   addEmail: (tx, actor, id, address) => addEmail(tx, actor, id as PersonId, address),
-  count: (q, workspaceId, text) =>
-    countWhere(
-      q,
-      people,
-      within(scoped(people, workspaceId), text === '' ? undefined : foundBy(text)),
-    ),
+  count: (q, workspaceId, text, _also, notes) =>
+    countWhere(q, people, within(scoped(people, workspaceId), foundAs(text, notes))),
   rows: async (q, workspaceId, want) => {
+    const deep = deepText(want)
     const {
       where: byIds,
       orderBy,
       limit,
       offset,
+      named,
     } = wanted(
       want,
       {
@@ -58,11 +62,13 @@ export const personLinkable: Linkable = {
           select 1 from person_aliases al
           where al.person_id = people.id and ${startsWith('al.name', text)}
         )`,
+        // Their organisations, aliases and channels count as the name here.
+        ...(deep ? { written: WRITTEN, named: foundBy(deep) } : {}),
       },
       [asc(people.name), asc(people.id)],
     )
-    const where = 'text' in want ? (want.text === '' ? undefined : foundBy(want.text)) : byIds
-    const found = await q
+    const where = 'text' in want ? foundAs(want.text, want.notes) : byIds
+    const rows = await q
       .select({
         id: people.id,
         name: people.name,
@@ -70,6 +76,9 @@ export const personLinkable: Linkable = {
         familyName: people.familyName,
         avatarId: people.avatarId,
         org: people.org,
+        written: deep
+          ? sql<string | null>`case when ${named} then null else ${people.note} end`
+          : sql<null>`null`,
       })
       .from(people)
       .where(within(scoped(people, workspaceId), where))
@@ -79,9 +88,9 @@ export const personLinkable: Linkable = {
     const roles = await rolesOf(
       q,
       workspaceId,
-      found.map((r) => r.id),
+      rows.map((r) => r.id),
     )
-    return found.map((r) => ({
+    return rows.map((r) => ({
       type: 'person',
       id: r.id,
       title: r.name,
@@ -95,6 +104,7 @@ export const personLinkable: Linkable = {
           to: x.toMonth,
         })),
       }),
+      ...(deep ? { excerpt: excerptFor([r.written], deep) } : {}),
     }))
   },
 }

@@ -2,13 +2,22 @@ import { idFrom, noteId } from '@ctws/contracts'
 import { dayNoteTitle } from '@ctws/core'
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
-import { LIKE_ESCAPE, likePattern, textMatches } from '../../platform/db/sql'
+import { LIKE_ESCAPE, likePattern, textMatches, writtenMatches } from '../../platform/db/sql'
 import { todayIn } from '../../shell/auth'
-import { countWhere, matchingOr, wanted, type Linkable } from '../../shell/links'
+import {
+  countWhere,
+  deepText,
+  excerptFor,
+  matchingOr,
+  wanted,
+  type Linkable,
+} from '../../shell/links'
 import { notes } from './tables'
 
-/** What a text is looked for in. */
+/** What a picker looks for a text in. */
 const TEXT = ['notes.title', 'notes.body']
+/** For a search a note's title is its name, and its body what is written. */
+const SEARCHED = { text: ['notes.title'], written: ['notes.body'] }
 
 const MONTH =
   '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
@@ -70,11 +79,19 @@ const dayWords = sql`concat_ws(' | ', ${dayName}, to_char(${notes.day}, 'Mon FMD
 
 export const noteLinkable: Linkable = {
   type: 'note',
-  count: (q, workspaceId, text, also) =>
+  count: (q, workspaceId, text, also, search) =>
     countWhere(
       q,
       notes,
-      within(scoped(notes, workspaceId), matchingOr(TEXT, text, notes.id, also)),
+      within(
+        scoped(notes, workspaceId),
+        search && text !== ''
+          ? or(
+              matchingOr(SEARCHED.text, text, notes.id, also),
+              writtenMatches(SEARCHED.written, text),
+            )
+          : matchingOr(TEXT, text, notes.id, also),
+      ),
     ),
   // A day's note is called by its date, and an untitled note on a meeting by the meeting's name
   // (`retitle`), so those find them too: "Atlas weekly" finds the series' notes.
@@ -114,18 +131,33 @@ export const noteLinkable: Linkable = {
     const asked = dayAsked(text)
     const byWords = text !== '' && !asked && !ASKS_A_MONTH.test(text.trim())
     const name = sql`coalesce(${notes.title}, left(${notes.body}, 80))`
-    const { where, orderBy, limit, offset } = wanted(
+    // For a search, a note's name is its title, or its first line where it has none; a day's
+    // note is called by its date, which counts where a date was asked for.
+    const deep = deepText(want)
+    const dated = byWords
+      ? sql`false`
+      : sql`${dayWords} ilike ${likePattern(deep)} escape ${LIKE_ESCAPE}`
+    const also = 'text' in want ? (want.also ?? []) : []
+    const byName = sql`case when ${notes.day} is null
+      then ${textMatches(['notes.title'], deep)} or (${notes.title} is null and ${startsLine(deep)})
+      else ${dated} end ${also.length > 0 ? sql`or ${inArray(notes.id, [...also.map((id) => idFrom(noteId, id))])}` : sql``}`
+    const { where, orderBy, limit, offset, named } = wanted(
       want,
       {
         id: notes.id,
         title: byWords ? name : sql`coalesce(${dayName}, ${name})`,
-        text: TEXT,
+        ...(deep ? { ...SEARCHED, named: byName } : { text: TEXT }),
       },
       [desc(notes.updatedAt), desc(notes.id)],
     )
     const nameOnly = sql`(${notes.day} is not null and not ${textMatches(['notes.body'], text)})`
     const found = await q
-      .select({ id: notes.id, title: notes.title, body: notes.body })
+      .select({
+        id: notes.id,
+        title: notes.title,
+        body: notes.body,
+        named,
+      })
       .from(notes)
       .where(within(scoped(notes, workspaceId), where))
       // The day asked for first, its newest year before the others: false sorts before true.
@@ -143,6 +175,7 @@ export const noteLinkable: Linkable = {
       id: r.id,
       // An untitled note is named by its first line, its Markdown left out.
       title: r.title ?? firstLine(r.body),
+      ...(deep && !r.named ? { excerpt: excerptFor([r.body], deep) } : {}),
     }))
   },
   // A day's note is that day's. An untitled note on one meeting is that meeting's, on that day, as
@@ -189,6 +222,10 @@ export const noteLinkable: Linkable = {
     return rows.map((r) => (named.has(r.id) ? { ...r, title: named.get(r.id)! } : r))
   },
 }
+
+/** Whether the first line with words in it, an untitled note's name, has `text`. */
+const startsLine = (text: string): SQL =>
+  sql`left(split_part(ltrim(${notes.body}, E' \\t\\r\\n'), E'\\n', 1), 80) ilike ${likePattern(text)} escape ${LIKE_ESCAPE}`
 
 /** `Oct 19` from `2026-10-19`, as the web says a day. */
 const monthDay = (day: string) =>

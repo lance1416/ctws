@@ -1,6 +1,7 @@
 import type { LinkRegistry } from './registry'
 import {
   type LastExchange,
+  type FoundThing,
   type LinkCandidate,
   type NextAbout,
   type ObjectType,
@@ -12,7 +13,7 @@ import { asc, inArray, or, sql, type SQL } from 'drizzle-orm'
 import type { AnyPgColumn, PgTable } from 'drizzle-orm/pg-core'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
-import { matchTier, textMatches } from '../../platform/db/sql'
+import { matchTier, textMatches, writtenMatches } from '../../platform/db/sql'
 
 /**
  * How a module names its own objects for the shell, which owns the edges but not the tables at
@@ -24,8 +25,9 @@ export type Linkable = {
   /**
    * The module's objects by id or by text, in one batch, named with the facts their kind shows.
    * What the workspace cannot see is left out, and the shell drops the edges that pointed at it.
+   * A search of what is written too (`notes`) answers an excerpt where the name does not match.
    */
-  rows: (q: Queryable, workspaceId: WorkspaceId, want: Want) => Promise<LinkCandidate[]>
+  rows: (q: Queryable, workspaceId: WorkspaceId, want: Want) => Promise<FoundThing[]>
   /**
    * Names its rows by what another module knows, once `rows` has found them (a note on a meeting
    * is that meeting's, on that day). Given the registry, so no module reads another's
@@ -46,6 +48,8 @@ export type Linkable = {
     workspaceId: WorkspaceId,
     text: string,
     also?: readonly string[],
+    /** Counted as found with `Want.notes`. */
+    notes?: boolean,
   ) => Promise<number>
   /**
    * Its own things a text finds through what another module names (a note on a meeting is found
@@ -117,6 +121,11 @@ export type Want =
       also?: readonly string[]
       /** Opened lately, newest first: first among equally good matches. */
       recent?: readonly string[]
+      /**
+       * Search looks in what is written on things too (notes, a meeting's place); a picker
+       * asks by name alone.
+       */
+      notes?: boolean | undefined
     }
 
 /** A module's columns, as a `Want` reads them. */
@@ -124,8 +133,12 @@ type Columns = {
   id: AnyPgColumn
   /** What its rows are sorted by when they are asked for by id. */
   title: SQL | AnyPgColumn
-  /** What a text match looks in, as `table.column`. */
+  /** What a text match looks in, as `table.column`: what the thing is called by. */
   text: readonly string[]
+  /** Its Markdown besides, which only a search looks in (`Want.notes`). */
+  written?: readonly string[]
+  /** What else counts as a match by name, where `text` alone does not say it. */
+  named?: SQL
   /** True for a row another of its names starts with the text (a person's alias). */
   alsoStarts?: (text: string) => SQL
 }
@@ -136,28 +149,44 @@ const byTitle = (title: SQL | AnyPgColumn, id: AnyPgColumn): SQL[] => [
   asc(id),
 ]
 
+/** The text of a search of what is written too; '' for any other question. */
+export const deepText = (want: Want): string => ('text' in want && want.notes ? want.text : '')
+
 /**
  * The where-clause, order and limit for a `Want`. By id the rows come `byTitle`; by text the
- * module's `likely` order puts the few most wanted first.
+ * module's `likely` order puts the few most wanted first. `named` is true of a row whose name
+ * answers: those come before the rest, and the rest say why with an excerpt.
  */
 export function wanted(
   want: Want,
   columns: Columns,
   likely: readonly SQL[],
-): { where: SQL | undefined; orderBy: SQL[]; limit: number; offset: number } {
+): {
+  where: SQL | undefined
+  orderBy: SQL[]
+  limit: number
+  offset: number
+  named: SQL<boolean>
+} {
   if ('ids' in want) {
     return {
       where: inArray(columns.id, [...want.ids]),
       orderBy: byTitle(columns.title, columns.id),
       limit: want.limit,
       offset: 0,
+      named: sql<boolean>`true`,
     }
   }
-  const also = want.also ?? []
+  const called = matchingOr(columns.text, want.text, columns.id, want.also)
+  const deep = deepText(want)
+  const written = deep && columns.written ? writtenMatches(columns.written, deep) : undefined
+  const byName = columns.named ?? called
   return {
-    where: matchingOr(columns.text, want.text, columns.id, also),
-    // Those it starts, then those a word of starts, then the rest; each the module's way.
+    where: written ? or(called, written) : called,
     orderBy: [
+      // Every name before any note: false sorts before true.
+      ...(written ? [sql`(${byName}) is not true`] : []),
+      // Then those it starts, those a word of starts, and the rest; each the module's way.
       ...(want.text === ''
         ? []
         : [matchTier(columns.title, want.text, columns.alsoStarts?.(want.text))]),
@@ -173,6 +202,7 @@ export function wanted(
     ],
     limit: want.limit,
     offset: want.offset ?? 0,
+    named: byName ? sql<boolean>`coalesce(${byName}, false)` : sql<boolean>`true`,
   }
 }
 
@@ -190,6 +220,16 @@ export const matchingOr = (
   words === '' || also.length === 0
     ? matching(text, words)
     : or(textMatches(text, words), inArray(id, [...also]))
+
+/** `matching`, and what is written too where a search asks: `count`'s side of `wanted`. */
+export const matchingWith = (
+  columns: { text: readonly string[]; written: readonly string[] },
+  words: string,
+  notes: boolean | undefined,
+): SQL | undefined =>
+  notes && words !== ''
+    ? or(matching(columns.text, words), writtenMatches(columns.written, words))
+    : matching(columns.text, words)
 
 /** How many rows of `from` meet `where`: a kind's total for search. */
 export async function countWhere(

@@ -40,8 +40,8 @@ export function linkRegistry(linkables: readonly Linkable[], now: () => Date): L
       ? {
           ...l,
           rows,
-          count: async (q, workspaceId, text) =>
-            l.count(q, workspaceId, text, await also(q, workspaceId, text)),
+          count: async (q, workspaceId, text, _also, notes) =>
+            l.count(q, workspaceId, text, await also(q, workspaceId, text), notes),
         }
       : l
   }
