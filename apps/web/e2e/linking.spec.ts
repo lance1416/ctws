@@ -149,11 +149,21 @@ test('the picker offers every kind of thing, and never the object itself', async
   await page.goto(`/people/${person.id}`)
   await page.getByRole('heading', { level: 1, name: 'Ying Chen' }).click()
   await page.keyboard.press('l')
-  const list = connect(page, 'Ying Chen').getByRole('region', { name: 'Suggestions' })
-  for (const name of ['Second interview', 'Job hunt', 'The Design of Everyday Things'])
-    await expect(list.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible()
+  const window = connect(page, 'Ying Chen')
+  const under = async (kind: string) => {
+    await window.getByRole('tab', { name: kind }).click()
+    return window.getByRole('region', { name: kind })
+  }
+  for (const [kind, name] of [
+    ['Meetings', 'Second interview'],
+    ['Projects', 'Job hunt'],
+    ['Reading', 'The Design of Everyday Things'],
+  ] as const)
+    await expect((await under(kind)).getByRole('button', { name: new RegExp(name) })).toBeVisible()
   // Not themselves: a thing is not related to itself, whatever the kind.
-  await expect(list.getByRole('button', { name: /^Ying Chen/ })).toHaveCount(0)
+  await window.getByRole('tab', { name: 'People' }).click()
+  await expect(window.getByRole('button', { name: 'New person' })).toBeVisible()
+  await expect(window.getByRole('button', { name: /Ying Chen/ })).toHaveCount(0)
 })
 
 test('a task can be linked to a person, and both ends show the link', async ({ page }) => {

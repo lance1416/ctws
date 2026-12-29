@@ -274,7 +274,7 @@ test('a name that is cut has the actions under it and is whole in its title', as
   await expect(main.getByRole('link').getByTitle(LONG.subject)).toBeVisible()
   await expect(main.getByTitle(LONG.organisation)).toBeVisible()
   await page.goto(at.organisation)
-  await expect(main.getByTitle(whole.person)).toBeVisible()
+  await expect(main.getByTitle(whole.person).first()).toBeVisible()
 
   // And in Log a message's To, with room left beside it to type: one line.
   await open(page, at.organisation, 1280)

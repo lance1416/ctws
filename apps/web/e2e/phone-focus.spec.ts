@@ -129,7 +129,10 @@ test('a menu’s button has the focus back, and what the menu opened gives it ba
   ]) {
     await comesBack(page, path, [more], ['by Esc', 'by a tap beside it', 'by a finger beside it'])
     // A picker on a phone is the whole screen: there is no beside it.
-    await comesBack(page, path, [more, item(page, 'Remind me…')], ['by Esc', 'by its button'])
+    const remind = path.startsWith('/organisations')
+      ? named(page.getByRole('dialog'), 'Remind me…')
+      : item(page, 'Remind me…')
+    await comesBack(page, path, [more, remind], ['by Esc', 'by its button'])
   }
   await comesBack(
     page,

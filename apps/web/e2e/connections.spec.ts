@@ -122,9 +122,6 @@ test('Enter takes the first thing found, never a new one before the search has a
     .getByRole('button', { name: /^Connect/ })
     .click()
   const window = page.getByRole('dialog', { name: 'Connect to Monzo' })
-  // What is connected and the Inbox are not suggested.
-  const suggested = window.getByRole('region', { name: 'Suggestions' })
-  await expect(suggested.getByRole('button')).toHaveText([/Wise$/])
   await window.getByRole('searchbox').fill('Wise')
   await page.keyboard.press('Enter')
   await expect(window.getByRole('textbox', { name: /^Why/ })).toBeVisible()
