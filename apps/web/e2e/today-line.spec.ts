@@ -35,6 +35,6 @@ test('with nothing late and no meeting, the line says so', async ({ page }) => {
   await registerFreshUser(page)
   await page.goto('/today')
   const line = page.locator('[data-today-line]')
-  await expect(line).toContainText('Nothing late')
+  await expect(line).toContainText('No late tasks')
   await expect(line).toContainText('No meetings in the next 7 days')
 })
