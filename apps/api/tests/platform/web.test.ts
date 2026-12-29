@@ -75,6 +75,24 @@ describe('serving the built web app', () => {
     expect(res.headers['content-type']).toContain('application/problem+json')
   })
 
+  it('answers a monitor that asks for a page by HEAD or takes anything', async () => {
+    for (const method of ['GET', 'HEAD'] as const) {
+      for (const headers of [HTML, { accept: '*/*' }, {} as Record<string, string>]) {
+        const res = await ctx.app.inject({ method, url: '/login?next=%2Fa.b', headers })
+        expect(res.statusCode, `${method} ${JSON.stringify(headers)}`).toBe(200)
+        expect(res.headers['content-type']).toContain('text/html')
+      }
+    }
+    const head = await ctx.app.inject({ method: 'HEAD', url: '/assets/missing.js' })
+    expect(head.statusCode).toBe(404)
+    const json = await ctx.app.inject({
+      method: 'GET',
+      url: '/login',
+      headers: { accept: 'application/json' },
+    })
+    expect(json.statusCode).toBe(404)
+  })
+
   it('does not fall back for a non-GET request', async () => {
     const res = await ctx.app.inject({
       method: 'POST',
