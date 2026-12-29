@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { longDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
@@ -12,11 +12,9 @@ import {
   ForwardIcon,
   JoinIcon,
   KIND_ICON,
-  NewIcon,
   RemindIcon,
   RepeatIcon,
 } from '../../platform/ui/icons'
-import { Toast } from '../../platform/ui/Toast'
 import { linkLabel } from '../../platform/ui/url'
 import { useTimeZone } from '../auth/useMe'
 import { PhoneHead } from '../layout/PhoneHead'
@@ -63,7 +61,6 @@ export function PhoneCalendar() {
   const today = ymd(useNow(), timeZone)
   const { day: picked, cursor, go } = useCalendarAddress(today)
   const chosen = picked ?? today
-  const [soon, setSoon] = useState(false)
   const registry = useRegistry()
   const range = monthRange(cursor)
   const lunar = useQuery({ ...lunarWindowQuery(range), placeholderData: keepPreviousData })
@@ -107,15 +104,6 @@ export function PhoneCalendar() {
               className={`${ICON_BUTTON} size-11`}
             >
               <ForwardIcon size={20} aria-hidden="true" />
-            </button>
-            {/* New event is a placeholder: it says so and opens nothing. */}
-            <button
-              type="button"
-              aria-label="New event"
-              onClick={() => setSoon(true)}
-              className={`${ICON_BUTTON} size-11`}
-            >
-              <NewIcon size={22} aria-hidden="true" />
             </button>
           </>
         }
@@ -184,7 +172,6 @@ export function PhoneCalendar() {
         <CalendarFailed sources={results} />
         <DayList parts={parts} failed={results.some((r) => r.isError)} />
       </section>
-      {soon && <Toast onGone={() => setSoon(false)}>Coming later</Toast>}
     </div>
   )
 }
