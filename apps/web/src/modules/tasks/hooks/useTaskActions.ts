@@ -1,5 +1,6 @@
 import { isOffline, OFFLINE_WHY, offlineRefusal } from '../../../platform/http/online'
 import { refusalText } from '../../../platform/http/retry'
+import { nearDay, weekdayDay } from '../../../platform/time/dates'
 import { useUndo, type Undoable } from '../../../platform/ui/undo'
 import {
   type TaskStatus,
@@ -10,6 +11,7 @@ import {
 } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { markFresh } from '../logic/freshNext'
+import { tasksWord } from '../logic/tasksWord'
 import { isFinished, REOPEN, reopenedTo, type StatusMove } from '../logic/status'
 import { patchTask, type ProjectTasks, ROW_WRITES, taskChanges, taskKeys } from '../api'
 
@@ -247,13 +249,14 @@ export function useTaskActions({
       return true
     },
     /** One plan for several tasks: one action, with one Undo for all of it. */
-    planAll: (ids: readonly TaskId[], scheduledOn: string, after?: () => void) => {
+    planAll: (ids: readonly TaskId[], scheduledOn: string, today: string, after?: () => void) => {
       const [first] = ids
       if (!first || refusedOffline(first, { scheduledOn })) return after?.()
       const edits = ids.map((id) => ({ id, body: { scheduledOn } }))
       const back = ids.map((id) => ({ id, body: backOf(id, { scheduledOn }) }))
+      const near = nearDay(scheduledOn, today)?.toLocaleLowerCase()
       const undo: Undoable = {
-        said: ids.length === 1 ? 'Plan changed' : `${ids.length} plans changed`,
+        said: `${tasksWord(ids.length)} planned for ${near ?? weekdayDay(scheduledOn, today)}`,
         undo: () => send(...back.filter((e) => Object.keys(e.body).length > 0)),
       }
       run.mutate({ edits, undo }, { onSettled: () => after?.() })

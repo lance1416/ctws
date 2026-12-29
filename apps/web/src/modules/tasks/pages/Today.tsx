@@ -59,6 +59,7 @@ function DeskToday() {
   const rows = today.data ?? []
 
   const { titles, pane, setStatus, patch, planAll, onRowKeyDown, shown } = useTodayRows({
+    day,
     rows,
     settled: today.isSuccess,
     openId,

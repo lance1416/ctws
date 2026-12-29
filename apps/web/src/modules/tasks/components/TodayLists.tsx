@@ -136,7 +136,13 @@ function OverdueList() {
       badge={{ icon: FlagIcon, tint: 'bg-stop-bg text-stop' }}
       tasks={overdue}
       settled={today.isSuccess}
-      headAction={<MoveAllMenu overdue={overdue} day={day} onMoveAll={actions.planAll} />}
+      headAction={
+        <MoveAllMenu
+          overdue={overdue}
+          day={day}
+          onMoveAll={(ids, to) => actions.planAll(ids, to, day)}
+        />
+      }
       marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} />}
       action={(t, done) => (t.children ? <span /> : <PlanAct task={t} day={day} done={done} />)}
     />

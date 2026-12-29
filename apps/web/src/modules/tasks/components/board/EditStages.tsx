@@ -12,6 +12,7 @@ import { boxed } from '../../../../platform/ui/formStyles'
 import { EditIcon, FoldStageIcon, NewIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, putStages } from '../../../../shell/projects'
 import { projectTasksQuery } from '../../api'
+import { tasksWord } from '../../logic/tasksWord'
 import { Grip } from '../../../../platform/ui/Grip'
 
 type Entry = { id?: StageId; name: string; collapsed?: boolean; mergeInto?: StageId }
@@ -22,7 +23,6 @@ type Entry = { id?: StageId; name: string; collapsed?: boolean; mergeInto?: Stag
 type Edit = (now: Entry[]) => Entry[]
 const asEntries = (stages: readonly StageResponse[]): Entry[] =>
   stages.map((s) => ({ id: s.id, name: s.name, collapsed: s.collapsed }))
-const tasksWord = (n: number) => `${n} task${n === 1 ? '' : 's'}`
 const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase()
 
 /**

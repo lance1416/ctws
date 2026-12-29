@@ -79,6 +79,7 @@ test('picked rows moved to another project go as a tree, and Undo puts all of it
     .toEqual(['parent', '  one', '  two', '    deep', 'last'])
 
   await expect(foot(page)).toHaveCount(1)
+  await expect(foot(page)).toContainText('2 tasks moved to To')
   await undo(page)
   await expect.poll(() => outline(page, from)).toEqual(before)
   expect(await outline(page, to)).toEqual([])
@@ -96,6 +97,7 @@ test('Mark done on several is undone at once, each back to what it was', async (
   await pick(page, 'a', 'b', 'c')
   await page.getByRole('button', { name: 'Mark done' }).click()
   await expect.poll(statuses).toEqual(['done', 'done', 'done'])
+  await expect(foot(page)).toContainText('3 tasks done')
   await undo(page)
   await expect.poll(statuses).toEqual(['in_progress', 'todo', 'backlog'])
 })
@@ -113,6 +115,7 @@ test('Move all to… on Today is undone at once', async ({ page }) => {
   await overdue.getByRole('button', { name: /^Move all to/ }).click()
   await page.getByRole('menuitem', { name: 'Tomorrow' }).click()
   await expect.poll(plans).toEqual(titles.map(() => dayOffset(1)))
+  await expect(foot(page)).toContainText('7 tasks planned for tomorrow')
   await undo(page)
   await expect.poll(plans).toEqual(titles.map((_, i) => dayOffset(-1 - i)))
   await expect(overdue).toBeVisible()

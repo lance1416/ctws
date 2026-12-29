@@ -7,6 +7,7 @@ import { useUndo } from '../../../../platform/ui/undo'
 import { useTakeBack, type Step } from '../../hooks/useTakeBack'
 import { placeOf, stagesUnder } from '../../logic/tree/applyMove'
 import { finishPlan, topmost } from '../../logic/tree/bulk'
+import { tasksWord } from '../../logic/tasksWord'
 
 /** Said where Done is asked of a task with subtasks. */
 export const DERIVED_STATUS = 'A task with subtasks takes its status from them'
@@ -96,7 +97,7 @@ export function useBulkSelection({
           onFinished(done)
           const back = tasks.filter((t) => done.has(t.id) && mark.includes(t.id))
           offer(
-            back.length === 1 ? 'Done' : `${back.length} done`,
+            `${tasksWord(back.length)} done`,
             back.map((t) => ({ id: t.id, body: { status: t.status } })),
           )
         },
@@ -117,7 +118,7 @@ export function useBulkSelection({
         (done) => {
           const moved = new Set(top.filter((id) => done.has(id)))
           offer(
-            moved.size === 1 ? `Moved to ${to.name}` : `${moved.size} moved to ${to.name}`,
+            `${tasksWord(moved.size)} moved to ${to.name}`,
             [...moved].reverse().flatMap((id): Step[] => {
               const place = placeOf(tasks, id, projectId, moved)
               return place ? [{ id, to: place }, ...stagesUnder(tasks, id)] : []

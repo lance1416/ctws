@@ -39,11 +39,14 @@ export function useOthersToday(day: string) {
  * when that, or the open pane, takes a row off the page.
  */
 export function useTodayRows({
+  day,
   rows,
   settled,
   openId,
   setOpenId,
 }: {
+  /** Today, on the account's clock. */
+  day: string
   rows: readonly TodayTaskResponse[]
   settled: boolean
   openId: TaskId | null
@@ -111,7 +114,7 @@ export function useTodayRows({
   }
   const planAll = (ids: readonly TaskId[], to: string) => {
     for (const id of ids) focus.expect(id)
-    actions.planAll(ids, to, () => ids.forEach((id) => focus.drop(id)))
+    actions.planAll(ids, to, day, () => ids.forEach((id) => focus.drop(id)))
   }
   return {
     titles,
