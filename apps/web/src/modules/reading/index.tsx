@@ -42,7 +42,7 @@ export const readingModule: WorkspaceModule = {
     { index: true, element: <ReadingOverview />, handle: PAGE },
     // One item's page, and its form.
     { path: ':id', element: <ReadingItem />, handle: THING },
-    { path: ':id/edit', element: <ReadingEdit />, handle: PAGE },
+    { path: ':id/edit', element: <ReadingEdit />, handle: { ...PAGE, title: 'Edit item' } },
   ],
   capture: { kind: 'reading', useTarget: useReadingCapture, accepts: isReadingUrl },
   creates: [

@@ -37,6 +37,8 @@ import { SETTINGS_PATH, SettingsSidebar } from '../settings'
 import { RemindProvider, useRemind } from '../reminders/remind'
 import { SubjectProvider, useLinkSubject, useSubject } from './subject'
 import { TopBar } from './TopBar'
+import { PageTitle } from './PageTitle'
+import { useFocusOnArrival } from './useFocusOnArrival'
 
 // Loaded only for a visitor who is not signed in: everyone else never draws it.
 const Landing = lazyPage(() => import('../landing').then((m) => m.Landing))
@@ -157,6 +159,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
     () => window.matchMedia('(min-width: 1280px)').matches,
   )
   useAdoptBrowserTheme()
+  useFocusOnArrival()
   const place = placeOf(pathname)
   // The settings' sections are their own list, always beside them: the page has nothing else.
   const inSettings = pathname === SETTINGS_PATH || pathname.startsWith(`${SETTINGS_PATH}/`)
@@ -186,6 +189,7 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
       <NewContext.Provider value={openNew}>
         {/* Every note in the app draws its mentions as chips that open the thing. */}
         <MentionContext.Provider value={drawMention}>
+          <PageTitle />
           <div className="flex h-dvh flex-col">
             <div className="contents max-lg:hidden">
               <TopBar

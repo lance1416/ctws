@@ -4,7 +4,7 @@ import { ymd } from '../platform/time/dates'
 import { serverNow } from '../platform/time/serverClock'
 import { Login, meQuery } from '../shell/auth'
 import { Layout, More, MORE_PATH, RouteError, topPage, type PageHandle } from '../shell/layout'
-import { SETTINGS_PATH, settingsPath } from '../shell/settings'
+import { SECTIONS, SETTINGS_PATH, settingsPath } from '../shell/settings'
 import {
   archivedProjectsQuery,
   prefetchProject,
@@ -102,7 +102,10 @@ export const router = createBrowserRouter(
                 {
                   path: `${SETTINGS_PATH}/:section`,
                   element: <Settings />,
-                  handle: topPage('Settings', SETTINGS_ICON.profile),
+                  handle: {
+                    ...topPage('Settings', SETTINGS_ICON.profile),
+                    title: ({ section }) => SECTIONS.find((s) => s.id === section)?.label ?? null,
+                  } satisfies PageHandle,
                 },
                 { path: MORE_PATH, element: <More />, handle: topPage('More') },
                 {
