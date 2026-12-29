@@ -61,7 +61,8 @@ export function RepeatEditor({
 
   const count = Number(every)
   const countOk = Number.isInteger(count) && count >= 1 && count <= 365
-  const endsOk = ends === 'never' || rule === null || until !== null
+  const endsEarly = ends === 'date' && until !== null && until < base.day
+  const endsOk = ends === 'never' || rule === null || (until !== null && !endsEarly)
   const chosen: Repeat | null =
     tab === 'after'
       ? { kind: 'after', every: count, unit }
@@ -135,6 +136,11 @@ export function RepeatEditor({
                   />
                 )}
               </div>
+            )}
+            {rule !== null && endsEarly && (
+              <p role="alert" className="text-ui text-stop-t">
+                It ends before it starts, on {shortDay(base.day, today)}.
+              </p>
             )}
             <Hint>
               {`Counts from the ${base.from === 'plan' ? 'plan' : 'due'} date, ${shortDay(base.day, today)}. The next one is made when you finish this one.`}

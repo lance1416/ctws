@@ -185,3 +185,22 @@ test('a repeating task takes no subtask, from the row or the keyboard', async ({
   await page.keyboard.press('Alt+Enter')
   await expect(page.getByRole('alert')).toHaveText('A repeating task can’t hold subtasks')
 })
+
+test('a repeat cannot end before it starts', async ({ page }) => {
+  await openOne(page, '交房租', { scheduledOn: '2026-11-01' })
+  await page.getByRole('button', { name: /^Repeat/ }).click()
+  const editor = page.getByRole('dialog', { name: 'Repeat' })
+  await editor.getByRole('radio', { name: 'Weekly on Sunday' }).click()
+  await editor.getByRole('radio', { name: 'On a date' }).click()
+  const last = editor.getByRole('textbox', { name: 'Last day' })
+  const set = editor.getByRole('button', { name: 'Set' })
+  await last.fill('Oct 30')
+  await last.press('Tab')
+  await expect(editor.getByRole('alert')).toHaveText('It ends before it starts, on Nov 1.')
+  await expect(set).toBeDisabled()
+  // On the day it starts, it comes once.
+  await last.fill('Nov 1')
+  await last.press('Tab')
+  await expect(editor.getByRole('alert')).toHaveCount(0)
+  await expect(set).toBeEnabled()
+})
