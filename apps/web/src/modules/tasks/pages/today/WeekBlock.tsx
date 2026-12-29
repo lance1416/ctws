@@ -1,3 +1,4 @@
+import { LINK } from '../../../../platform/ui/buttonStyles'
 import { useQuery } from '@tanstack/react-query'
 import { isUnread } from '../../../../platform/http/gone'
 import { Block, BlockFailed } from '../../../../platform/ui/Block'
@@ -6,6 +7,7 @@ import { ProjectSquare, useProjects } from '../../../../shell/projects'
 import { useSaysEmpty } from '../../../../shell/rows'
 import { movementQuery } from '../../api'
 import { hasMovement, isQuiet } from '../../logic/movement'
+import { ThingName } from '../../../../shell/inspector'
 
 /**
  * This week, per project: what each project finished this week, as a bar against the busiest and a
@@ -39,13 +41,20 @@ export function WeekBlock({ today }: { today: string }) {
       count={<span className="font-normal">Closed per project</span>}
     >
       {/* The square in a cell as wide as the block's badge, under it; the name under the block's. */}
-      <ul className="grid grid-cols-[24px_96px_minmax(0,1fr)_28px] items-center gap-x-2 gap-y-2.5 px-3 py-2.5">
+      <ul className="grid grid-cols-[24px_96px_minmax(0,1fr)_28px] items-center gap-x-2 gap-y-2.5 px-3 py-2.5 max-lg:gap-y-0 max-lg:py-1">
         {lines.map(({ m, project }) => (
           <li key={m.projectId} data-week-row={m.projectId} className="contents">
             <span className="justify-self-center">
               <ProjectSquare project={project} />
             </span>
-            <span className="truncate text-ui text-ink">{project.name}</span>
+            <ThingName
+              type="project"
+              id={project.id}
+              title={project.name}
+              className={`text-ui ${LINK} max-lg:flex max-lg:min-h-11 max-lg:items-center`}
+            >
+              <span className="block truncate">{project.name}</span>
+            </ThingName>
             {isQuiet(m) ? (
               <span
                 data-stagnant={m.projectId}

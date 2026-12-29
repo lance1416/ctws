@@ -9,7 +9,7 @@ import {
   createReading,
   createTask,
 } from '../helpers/builders'
-import { connect, connections, type End, made, rowOf } from '../helpers/connections'
+import { connect, connections, type End, made, rowOf, tryPost, undo } from '../helpers/connections'
 import { type Harness, secondUser, setupWith } from '../helpers/harness'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -328,12 +328,12 @@ describe('a repeating meeting', () => {
     const { groups } = await connections(ctx, of)
     expect(groups[0]!.total).toBe(4)
     expect(
-      groups[0]!.items.map((i) => i.type === 'meeting' && [i.title, i.at, i.upcoming]),
+      groups[0]!.items.map((i) => i.type === 'meeting' && [i.title, i.at, i.upcoming, i.earlier]),
     ).toEqual([
-      ['Tomorrow', '2026-06-11T09:00:00.000Z', true],
-      ['Weekly', '2026-06-15T09:00:00.000Z', true],
-      ['April', '2026-04-01T09:00:00.000Z', false],
-      ['Over', '2026-02-24T09:00:00.000Z', false],
+      ['Tomorrow', '2026-06-11T09:00:00.000Z', true, 0],
+      ['Weekly', '2026-06-15T09:00:00.000Z', true, 23],
+      ['April', '2026-04-01T09:00:00.000Z', false, 0],
+      ['Over', '2026-02-24T09:00:00.000Z', false, 7],
     ])
   })
 
@@ -358,7 +358,7 @@ describe('a repeating meeting', () => {
 
     const { groups } = await connections(ctx, person)
     expect(groups).toMatchObject([
-      { type: 'meeting', total: 1, items: [{ id: late.id, title: 'Weekly 2' }] },
+      { type: 'meeting', total: 1, items: [{ id: late.id, title: 'Weekly 2', earlier: 23 }] },
     ])
     for (const part of [early, late]) {
       expect(await rowOf(ctx, part, task)).toMatchObject({ reasons: [{ note: 'made in it' }] })
@@ -552,5 +552,71 @@ describe('a project', () => {
     expect(of('meeting')).toMatchObject({ total: 7 })
     expect(of('meeting')!.items).toHaveLength(5)
     expect(of('communication')).toMatchObject({ total: 2 })
+  })
+})
+
+describe('people of an organisation', () => {
+  it('who work there now come before who did, in the first few and in a page', async () => {
+    const ctx = await setup()
+    const org: End = {
+      type: 'organisation',
+      id: (await createOrganisation(ctx, { name: 'Wise' })).id,
+    }
+    for (const [name, to] of [
+      ['Ada', '2024-05'],
+      ['Ben', '2024-05'],
+      ['Cleo', null],
+      ['Dov', null],
+      ['Eve', null],
+      ['Fay', null],
+    ] as const) {
+      const { id } = await createPerson(ctx, { name })
+      const roles = [{ organisationId: org.id, from: '2020-01', to }]
+      await patch(ctx, `/api/v1/people/${id}/roles`, { roles }, 'PUT')
+    }
+    const names = (read: Awaited<ReturnType<typeof connections>>) =>
+      read.groups.flatMap((g) => g.items).map((x) => x.title)
+    const all = ['Cleo', 'Dov', 'Eve', 'Fay', 'Ada', 'Ben']
+    // Six are shown: a way to one more would take the place of it.
+    expect(names(await connections(ctx, org))).toEqual(all)
+    const page = { kind: 'person', limit: '4' }
+    expect(names(await connections(ctx, org, page))).toEqual(all.slice(0, 4))
+
+    const { id } = await createPerson(ctx, { name: 'Gil' })
+    await connect(ctx, { from: org, to: { type: 'person', id }, as: 'field' })
+    expect(names(await connections(ctx, org))).toEqual(['Cleo', 'Dov', 'Eve', 'Fay', 'Gil'])
+  })
+
+  it('are connected with the role they have there, which Undo takes away', async () => {
+    const ctx = await setup()
+    const [org, was]: End[] = await Promise.all(
+      ['Wise', 'Monzo'].map(async (name) => ({
+        type: 'organisation' as const,
+        id: (await createOrganisation(ctx, { name })).id,
+      })),
+    )
+    const mira: End = { type: 'person', id: (await createPerson(ctx, { name: 'Mira' })).id }
+    await connect(ctx, { from: mira, to: was!, as: 'field', jobTitle: 'Engineer' })
+    const { undo: steps } = await connect(ctx, {
+      from: org!,
+      to: mira,
+      as: 'field',
+      jobTitle: 'Recruiter',
+    })
+    const roleAt = async (at: End) => (await rowOf(ctx, at, mira))?.reasons
+    expect(await roleAt(org!)).toMatchObject([{ field: 'works-at', jobTitle: 'Recruiter' }])
+    expect(await roleAt(was!)).toMatchObject([{ field: 'works-at', jobTitle: 'Engineer' }])
+    await undo(ctx, steps)
+    expect(await roleAt(org!)).toBeUndefined()
+    expect(await roleAt(was!)).toMatchObject([{ jobTitle: 'Engineer' }])
+
+    // Said where there is no job for it, it is refused, not dropped.
+    const project: End = { type: 'project', id: await createProject(ctx, 'Move') }
+    for (const body of [
+      { from: mira, to: project, jobTitle: 'Lead' },
+      { from: mira, to: org!, as: 'link' as const, jobTitle: 'Lead' },
+      { from: mira, to: was!, as: 'field' as const, jobTitle: 'Lead' },
+    ])
+      expect((await tryPost(ctx, '/api/v1/connections', body)).statusCode).toBe(422)
   })
 })

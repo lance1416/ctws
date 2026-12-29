@@ -31,6 +31,7 @@ export function DayMenu({
   today,
   inRow = false,
   startOpen = false,
+  onClose,
   onChange,
   means,
   chip,
@@ -53,6 +54,8 @@ export function DayMenu({
   inRow?: boolean
   /** Asked for from elsewhere (a row's "…"): open as it comes. */
   startOpen?: boolean
+  /** Its calendar was closed, with a day or without. */
+  onClose?: () => void
   onChange: (next: DayAndTime | null) => void
   /** The day as it reads, or what stands in for one. */
   children: ReactNode
@@ -80,6 +83,11 @@ export function DayMenu({
     setOpen(false)
     trigger.current?.focus()
   }
+  const wasOpen = useRef(open)
+  useEffect(() => {
+    if (wasOpen.current && !open) onClose?.()
+    wasOpen.current = open
+  }, [open, onClose])
   const panel = (
     <>
       <PhoneCover
@@ -253,7 +261,7 @@ function Menu({
           {whyNotADay(text.trim(), today)}
         </p>
       )}
-      <div className="my-2 flex gap-1">
+      <div className="my-2 flex gap-1 max-lg:mb-4">
         {(
           [
             ['Today', 'today', today],

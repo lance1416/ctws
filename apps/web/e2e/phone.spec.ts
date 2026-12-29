@@ -59,9 +59,8 @@ test('the capture sheet: a link turns it to Reading, Add keeps it open and empty
     'aria-checked',
     'true',
   )
-  // Event is a placeholder: pressed, it only says so.
-  await sheet.getByRole('radio', { name: 'Event' }).click()
-  await expect(sheet.getByRole('status').filter({ hasText: 'Coming later' })).toBeVisible()
+  // Nothing is offered that does nothing.
+  await expect(sheet.getByRole('radio')).toHaveCount(2)
 
   await box.fill('Call the letting agent')
   await expect(sheet.getByRole('radio', { name: 'Task' })).toHaveAttribute('aria-checked', 'true')
@@ -246,15 +245,14 @@ test('the phone calendar: lunar names, a dot a kind, the chosen day listed', asy
   ])
   await day.getByRole('link', { name: /Stripe: first screen/ }).click()
   await expect(page.getByRole('link', { name: /Join/ }).first()).toBeVisible()
-  // A thing's page has its way back to its kind's list.
-  await page.getByRole('main').getByRole('link', { name: 'Meetings', exact: true }).click()
-  await expect(page).toHaveURL(/\/meetings$/)
+  // A thing's page has its way back to where it was opened from.
+  await page.getByRole('main').getByRole('link', { name: 'Calendar', exact: true }).click()
+  await expect(page).toHaveURL(/\/calendar/)
 
-  // New event is a placeholder: it says so and opens nothing.
+  // Nothing is offered that does nothing.
   await page.goto('/calendar')
-  await page.getByRole('button', { name: 'New event' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Coming later' })).toBeVisible()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Next month' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New event' })).toHaveCount(0)
 })
 
 test.describe('with your clock in London', () => {

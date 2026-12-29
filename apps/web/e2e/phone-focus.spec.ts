@@ -129,7 +129,10 @@ test('a menu’s button has the focus back, and what the menu opened gives it ba
   ]) {
     await comesBack(page, path, [more], ['by Esc', 'by a tap beside it', 'by a finger beside it'])
     // A picker on a phone is the whole screen: there is no beside it.
-    await comesBack(page, path, [more, item(page, 'Remind me…')], ['by Esc', 'by its button'])
+    const remind = path.startsWith('/organisations')
+      ? named(page.getByRole('dialog'), 'Remind me…')
+      : item(page, 'Remind me…')
+    await comesBack(page, path, [more, remind], ['by Esc', 'by its button'])
   }
   await comesBack(
     page,
@@ -279,11 +282,11 @@ test('a long press beside a menu, which ends in no click: the button has the foc
   page,
 }) => {
   await registerFreshUser(page)
-  const { id } = await apiPost(page, '/organisations', { name: 'Stripe' })
+  const id = await makeProject(page, 'Moving flat')
   const more = named(page.getByRole('main'), 'More')
   const cdp = await page.context().newCDPSession(page)
   for (const later of ['a tap', 'a mouse'] as const) {
-    await page.goto(`/organisations/${id}`)
+    await page.goto(`/projects/${id}`)
     await more.tap()
     await isReady(page)
     const [x, y] = await placeBeside(page)

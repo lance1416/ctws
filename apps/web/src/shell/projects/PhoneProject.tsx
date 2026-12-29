@@ -1,12 +1,12 @@
 import type { ProjectId } from '@ctws/contracts'
-import { Link } from 'react-router-dom'
+import { BarBack } from '../layout'
 import { BlockFailed } from '../../platform/ui/Block'
-import { BackIcon } from '../../platform/ui/icons'
 import { useRegistry } from '../registry'
 import { useEveryProject } from './api'
 import { ArchivedLine } from './ArchivedLine'
 import { InboxCount, InboxLine, MoreMenu, NewTask } from './ProjectHead'
 import { NewMenu } from '../creates'
+import { PhoneProjectDetails } from './ProjectDetails'
 import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
 import { MentionedWithoutAt } from '../unlinked'
@@ -28,13 +28,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <div className="flex min-h-11 items-center gap-1">
-        <Link
-          to="/projects"
-          className="-ml-1 flex min-h-11 flex-1 items-center gap-1 text-prose text-task-t"
-        >
-          <BackIcon size={20} aria-hidden="true" />
-          Projects
-        </Link>
+        <BarBack />
         {/* What can belong to it, made in it. */}
         {project.isInbox ? (
           <NewTask phone />
@@ -68,6 +62,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
       </div>
       {project.isInbox && <InboxLine />}
       <ArchivedLine project={project} />
+      {!project.isInbox && <PhoneProjectDetails project={project} />}
       <LatestLine latest={project.latestLine} />
       <PinnedResources projectId={id} name={project.name} offer={!project.isInbox} />
       {main && (

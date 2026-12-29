@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { monthDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
+import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { CakeIcon } from '../../../platform/ui/icons'
 import { useRowsThatFit } from '../../../shell/workbench'
@@ -17,14 +18,21 @@ const SOON_DAYS = 30
 /** The next birthdays on the workbench, as many as the place holds. */
 export function UpcomingBirthdays() {
   const view = useQuery(birthdaysQuery())
-  const [list, fits] = useRowsThatFit(ROW_PX, 5)
+  const [list, fits] = useRowsThatFit(ROW_PX, 5, 0, true)
   const rows = [...(view.data?.coming ?? []), ...(view.data?.later ?? [])]
   const today = view.data?.today ?? ''
   return (
     <Block
       badge={{ icon: CakeIcon, tint: 'bg-person-bg text-person' }}
       title="Birthdays"
-      empty={view.isSuccess && rows.length === 0 ? 'No birthdays in the next 30 days.' : null}
+      empty={
+        view.isSuccess && rows.length === 0
+          ? 'No birthdays yet. They come from the pages of people.'
+          : null
+      }
+      actions={
+        rows.length > fits && <AllOfThem to={`/${PEOPLE_ID}?sort=birthday`} count={rows.length} />
+      }
       keepsSize
     >
       {view.isError ? (

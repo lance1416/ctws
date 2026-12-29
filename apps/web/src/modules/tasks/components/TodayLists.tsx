@@ -9,7 +9,7 @@ import { StatusMark } from '../../../platform/ui/StatusMark'
 import type { InspectorList } from '../../../shell/contract'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { ListHead, useCloseInspector, useInspectorGo } from '../../../shell/inspector'
-import { ProjectSquare, useEveryProject } from '../../../shell/projects'
+import { TaskPath } from '../pages/today/TaskLine'
 import { readyQuery, todayQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { offeredReady, todaySegments } from '../logic/today'
@@ -59,7 +59,6 @@ function TaskList({
 }) {
   const close = useCloseInspector()
   const go = useInspectorGo()
-  const projects = useEveryProject()
   const failed = read.filter(isUnread)
   const empty = read.every((r) => r.data !== undefined) && tasks.length === 0
   useEffect(() => {
@@ -82,7 +81,6 @@ function TaskList({
       )}
       <ul className="flex flex-col p-1.5">
         {tasks.map((t) => {
-          const project = projects.data?.find((p) => p.id === t.projectId)
           return (
             <li
               key={t.id}
@@ -110,10 +108,13 @@ function TaskList({
               </button>
               {marker(t)}
               <span />
-              <span className="inline-flex min-w-0 items-center gap-1.5 text-ui text-muted">
-                {project && <ProjectSquare project={project} />}
-                <span className="truncate">{t.path.at(-1)?.title ?? t.projectName}</span>
-              </span>
+              <TaskPath
+                task={{
+                  ...t,
+                  parentId: t.path.at(-1)?.id ?? null,
+                  parentTitle: t.path.at(-1)?.title ?? null,
+                }}
+              />
               {action(t)}
             </li>
           )

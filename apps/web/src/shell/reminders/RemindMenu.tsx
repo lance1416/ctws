@@ -1,11 +1,13 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery } from '@tanstack/react-query'
+import { ActionMenu } from '../../platform/ui/ActionMenu'
 import { shortDay, weekdayDay } from '../../platform/time/dates'
-import { ICON_BUTTON, KEY } from '../../platform/ui/buttonStyles'
-import { CloseIcon, MoreIcon, PLACE_ICON, RemindIcon } from '../../platform/ui/icons'
+import { KEY } from '../../platform/ui/buttonStyles'
+import { CloseIcon, OpenFullIcon, PLACE_ICON, RemindIcon } from '../../platform/ui/icons'
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { useAccountToday } from '../auth'
+import { useOpenFull } from '../inspector'
 import type { Subject } from '../layout/subject'
 import { reminderOfQuery, type Set } from './api'
 import { useRemind } from './remind'
@@ -23,23 +25,25 @@ export function RemindItem({ thing }: { thing: Subject }) {
   )
 }
 
-/** A "…" holding only "Remind me…", on a head that has no other menu. */
+/**
+ * A "…" holding only "Remind me…", and in a phone's sheet the full page, on a head that has no
+ * other menu.
+ */
 export function RemindMore({ thing, className = '' }: { thing: Subject; className?: string }) {
+  const openFull = useOpenFull()
+  const remind = useRemind()
   return (
-    <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger
-        aria-label="More"
-        title="More"
-        className={`${ICON_BUTTON} shrink-0 ${className}`}
-      >
-        <MoreIcon size={16} aria-hidden="true" />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
-          <RemindItem thing={thing} />
-        </MenuContent>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <ActionMenu
+      label="More"
+      className={className}
+      about={{ title: thing.title }}
+      groups={[
+        [
+          ...(openFull ? [{ label: 'Open full page', icon: OpenFullIcon, run: openFull }] : []),
+          { label: 'Remind me…', icon: RemindIcon, keys: 'R', run: () => remind(thing) },
+        ],
+      ]}
+    />
   )
 }
 

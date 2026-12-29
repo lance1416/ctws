@@ -415,7 +415,7 @@ export function PersonEditor({
             }
           >
             {d.roles.length > 0 && (
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_6rem_6rem_auto] items-start gap-2 max-lg:grid-cols-1 max-lg:gap-5">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_6rem_6rem_auto] items-start gap-2 max-lg:grid-cols-1 max-lg:gap-6">
                 {['Organisation', 'Role', 'From', 'To'].map((h) => (
                   <span key={h} aria-hidden="true" className={`${label} max-lg:hidden`}>
                     {h}
@@ -895,7 +895,7 @@ function RoleRow({
         )}
         {why('To')}
       </RoleBox>
-      <span className="flex h-7.5 items-center max-lg:absolute max-lg:-top-2 max-lg:right-0">
+      <span className="flex h-7.5 items-center max-lg:absolute max-lg:-top-4 max-lg:right-0">
         <Remove what={`role ${at}`} onRemove={onRemove} />
       </span>
     </div>

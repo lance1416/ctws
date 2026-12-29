@@ -663,6 +663,84 @@ for (const [where, width] of [
           ).toBeLessThan(1)
     })
 
+/** The word drawn at a point of the window, in a text box or in the page. */
+const wordAt = (page: Page, x: number, y: number) =>
+  page.evaluate(
+    ([x, y]) => {
+      const at = document.caretPositionFromPoint(x!, y!)
+      const node = at?.offsetNode
+      const text = node instanceof HTMLTextAreaElement ? node.value : (node?.textContent ?? '')
+      const before = /\S*$/.exec(text.slice(0, at?.offset))![0]
+      return before + /^\S*/.exec(text.slice(at?.offset))![0]
+    },
+    [x, y],
+  )
+
+for (const width of [1440, 390])
+  for (const where of ['in the middle of', 'at the end of', 'under'] as const)
+    test(`the page stays where it is ${where} long notes as the editor comes, at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await registerFreshUser(page)
+      const made = await meeting(page, { title: 'Weekly sync', startsLocal: '2026-09-11T10:30' })
+      // Every word its own, in lines of many lengths: their heights are only guessed at first.
+      let n = 0
+      const words = (many: number) => Array.from({ length: many }, () => `word${++n}`).join(' ')
+      const body = Array.from({ length: 60 }, (_, i) => words(3 + ((i * 17) % 60))).join('\n\n')
+      await apiPost(page, '/notes', {
+        title: null,
+        body,
+        anchor: { type: 'meeting', id: made.meetingId, occurrenceId: '2026-09-11T10:30' },
+      })
+      const editor = gate()
+      await page.route(/MarkdownEditor/, async (route) => {
+        await editor.wait
+        await route.continue()
+      })
+      await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
+      await page.getByRole('button', { name: 'Edit the notes' }).click()
+      const notes = page.getByRole('region', { name: 'Notes', exact: true })
+      const stand = notes.locator('textarea')
+      await expect(stand).toBeVisible()
+      const done = notes.getByRole('button', { name: 'Done' })
+      // The box's end at the middle of the window, above it, or a long way down.
+      await stand.evaluate((el, where) => {
+        let box = el.parentElement!
+        while (!/auto|scroll/.test(getComputedStyle(box).overflowY) && box.parentElement)
+          box = box.parentElement
+        const { top, bottom, height } = el.getBoundingClientRect()
+        const to = {
+          'in the middle of': top + height / 2,
+          'at the end of': bottom - 400,
+          under: bottom,
+        }
+        box.scrollBy({ top: to[where] - Math.max(0, box.getBoundingClientRect().top) + 5 })
+      }, where)
+      const left = (await stand.boundingBox())!.x + 30
+      const seen = async () => ({
+        done: (await done.boundingBox())!.y,
+        words:
+          where === 'in the middle of'
+            ? [
+                await wordAt(page, left, 200),
+                await wordAt(page, left, 420),
+                await wordAt(page, left, 640),
+              ]
+            : [],
+      })
+      const before = await seen()
+      if (where === 'in the middle of')
+        for (const w of before.words) expect(w).toMatch(/^(word\d+)?$/)
+      editor.open()
+      await expect(notes.locator('.cm-content')).toBeAttached()
+      // Until it has measured what it drew.
+      await page.waitForTimeout(700)
+      const after = await seen()
+      expect(after.words).toEqual(before.words)
+      if (where !== 'in the middle of') expect(Math.abs(after.done - before.done)).toBeLessThan(1)
+    })
+
 test('the @ list opens under its word in the box shown while the editor loads', async ({
   page,
 }) => {

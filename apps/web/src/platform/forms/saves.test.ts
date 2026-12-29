@@ -7,6 +7,7 @@ import {
   dismissFailedForms,
   failedForms,
   forgetForm,
+  forgetForms,
   type FormSave,
   formSeen,
   formShown,
@@ -186,4 +187,18 @@ describe('a value written in place', () => {
       expect(sent).toEqual(['Yan', 'Yan Chen'])
       expect(unsavedValues('f')).toBeNull()
     })
+})
+
+describe('a thing that is deleted', () => {
+  it('leaves nothing of its own said to be unsaved, and another’s stays', async () => {
+    forgetDrafts()
+    const write = async () => Promise.reject(refused(500))
+    await save({ write }, 'organisation:1:website')
+    await save({ write }, 'organisation:12:website')
+    expect(failedForms()).toHaveLength(2)
+    forgetForms('organisation:1')
+    expect(failedForms().map((f) => f.key)).toEqual(['organisation:12:website'])
+    expect(unsavedValues('organisation:1:website')).toBeNull()
+    forgetDrafts()
+  })
 })

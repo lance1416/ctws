@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Block, BlockFailed } from '../../../../platform/ui/Block'
 import { ToDoIcon } from '../../../../platform/ui/icons'
-import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
+import { TaskPath } from './TaskLine'
 import { readyQuery, todayQuery } from '../../api'
 import { offeredReady } from '../../logic/today'
 import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
@@ -21,7 +21,6 @@ export function ReadyBlock({ today }: { today: string }) {
   const ready = useQuery(readyQuery(today))
   // What the left column already lists is not offered again here.
   const listed = useQuery(todayQuery(today)).data ?? []
-  const projects = useEveryProject()
   const offered = offeredReady(ready.data ?? [], listed)
   const rows = offered.slice(0, SHOWN)
   const none = ready.isSuccess && rows.length === 0
@@ -38,8 +37,6 @@ export function ReadyBlock({ today }: { today: string }) {
     <Block badge={badge} title="Ready to start" count={offered.length}>
       <ul className="p-1.5">
         {rows.map((t) => {
-          const project = projects.data?.find((p) => p.id === t.projectId)
-          const where = t.path.at(-1)?.title ?? t.projectName
           return (
             <li
               key={t.id}
@@ -49,19 +46,16 @@ export function ReadyBlock({ today }: { today: string }) {
             >
               <ToDoIcon size={16} aria-hidden="true" className="justify-self-center text-muted" />
               {/* In the inspector: the page's own pane is for the tasks on Today's lists. */}
-              <OpensBeside
-                thing={{ type: 'task', id: t.id }}
-                to={openHref(t.projectId, t.id)}
-                className="group/title flex min-w-0 flex-col rounded-control py-1 text-left"
-              >
-                <span className="truncate text-ui text-ink group-hover/title:underline">
+              <span className="flex min-w-0 flex-col items-start py-1">
+                <OpensBeside
+                  thing={{ type: 'task', id: t.id }}
+                  to={openHref(t.projectId, t.id)}
+                  className="max-w-full truncate text-ui text-ink hover:underline max-lg:tap"
+                >
                   {t.title}
-                </span>
-                <span className="inline-flex min-w-0 items-center gap-1.5 text-meta text-muted">
-                  {project && <ProjectSquare project={project} />}
-                  <span className="truncate">{where}</span>
-                </span>
-              </OpensBeside>
+                </OpensBeside>
+                <TaskPath task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }} />
+              </span>
               <ReadyActions task={t} day={today} />
             </li>
           )

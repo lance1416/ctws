@@ -112,6 +112,8 @@ const connection = z.discriminatedUnion('type', [
     at: instant,
     recurrenceId: localTime,
     upcoming: z.boolean(),
+    /** How many of its dates were held before that one, in every part of it. */
+    earlier: z.number().int().nonnegative(),
     durationMinutes: z.number().int().positive(),
     location: z.string().nullable(),
     rrule: z.string().nullable(),
@@ -152,7 +154,7 @@ const connection = z.discriminatedUnion('type', [
 ])
 export type Connection = z.infer<typeof connection>
 
-/** How many of each kind the first read gives. */
+/** How many of each kind the first read gives, where there are more than one over. */
 export const CONNECTIONS_SHOWN = 5
 
 const asked = {
@@ -240,6 +242,8 @@ export const connectBody = z
     /** With `as: 'field'`, takes the place of what the field holds. */
     move: z.boolean().optional(),
     why: relationNote.nullish(),
+    /** What a person is at the organisation they start to work at by this. */
+    jobTitle: personRoleInput.shape.title,
   })
   .strict()
   .refine(differ, twoThings)

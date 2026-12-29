@@ -52,7 +52,7 @@ function FinishedIn({ project: p, opens }: { project: DayProject; opens: OpensTa
     <section aria-label={p.projectName}>
       {/* On a phone each row says its project itself. */}
       <h3 className="flex items-center px-3.5 pt-3 pb-0.5 text-head text-ink max-lg:hidden">
-        <ProjectOf id={p.projectId} named />
+        <ProjectOf id={p.projectId} named opens />
       </h3>
       <ul className={DAY_ROWS}>
         {lines.map((line) =>

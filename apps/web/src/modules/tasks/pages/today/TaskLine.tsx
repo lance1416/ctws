@@ -1,7 +1,9 @@
+import { UNDERLINE } from '../../../../platform/ui/buttonStyles'
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { useSaveGate } from '../../../../platform/http/online'
 import { GATED, ICON_BUTTON } from '../../../../platform/ui/buttonStyles'
+import { usePhone } from '../../../../platform/ui/phone'
 import { DoneIcon, FlagIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
 import { ProgressSquare } from '../../components/ProgressSquare'
@@ -11,6 +13,7 @@ import { blockedLabel } from '../../logic/blockedLabel'
 import { isFinished, type StatusMove, toggleDoneTarget } from '../../logic/status'
 import { RepeatMark } from '../../components/RepeatEditor'
 import { dueMark } from '../../logic/todayMarks'
+import { ThingName } from '../../../../shell/inspector'
 
 /**
  * The columns every list on Today shares: status; the title, with where it sits on a second line
@@ -33,11 +36,17 @@ export function TitleOver({ title, under }: { title: ReactNode; under: ReactNode
 /** The second line: the project's square and the task it sits under, else the project's name. */
 export function TaskPath({
   task,
+  opens = true,
 }: {
-  task: Pick<TodayTaskResponse, 'projectId' | 'projectName' | 'parentTitle'>
+  task: Pick<TodayTaskResponse, 'projectId' | 'projectName' | 'parentId' | 'parentTitle'>
+  /** It opens what it names: not in a row that is one press. */
+  opens?: boolean
 }) {
+  const where = task.parentTitle ?? task.projectName
   const projects = useEveryProject()
   const project = projects.data?.find((p) => p.id === task.projectId)
+  // On a phone the row is one press; the task's own page leads on from there.
+  const phone = usePhone()
   return (
     <span
       data-row-path
@@ -48,7 +57,19 @@ export function TaskPath({
           <ProjectSquare project={project} />
         </span>
       )}
-      <span className="truncate">{task.parentTitle ?? task.projectName}</span>
+      {opens && !phone ? (
+        <ThingName
+          {...(task.parentId && task.parentTitle !== null
+            ? { type: 'task', id: task.parentId }
+            : { type: 'project', id: task.projectId })}
+          title={where}
+          className={`truncate ${UNDERLINE}`}
+        >
+          {where}
+        </ThingName>
+      ) : (
+        <span className="truncate">{where}</span>
+      )}
     </span>
   )
 }

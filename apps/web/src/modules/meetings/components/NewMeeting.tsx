@@ -1,4 +1,10 @@
-import { idFrom, personId, type ObjectType, type ProjectId } from '@ctws/contracts'
+import {
+  idFrom,
+  personId,
+  projectId as projectIdOf,
+  type ObjectType,
+  type ProjectId,
+} from '@ctws/contracts'
 import { useNavigate } from 'react-router-dom'
 import { MEETINGS_ID } from '../logic/id'
 import { NewMeetingDialog } from './NewMeetingDialog'
@@ -14,6 +20,7 @@ export function NewMeeting({
   opens,
   day,
   name,
+  onMade,
 }: {
   projectId: ProjectId | null
   about: { type: ObjectType; id: string } | null
@@ -21,17 +28,19 @@ export function NewMeeting({
   opens: boolean
   day: string | null
   name: string | null
+  onMade: (id: string) => void
 }) {
   const navigate = useNavigate()
   return (
     <NewMeetingDialog
-      projectId={projectId}
+      projectId={projectId ?? (about?.type === 'project' ? idFrom(projectIdOf, about.id) : null)}
       // Made from a person's page, they are in it.
       attendeeIds={about?.type === 'person' ? [idFrom(personId, about.id)] : []}
       day={day}
       name={name}
       onClose={onClose}
-      onMade={(made) => {
+      onMade={onMade}
+      onSaved={(made) => {
         onClose()
         if (opens)
           navigate(

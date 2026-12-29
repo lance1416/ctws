@@ -1,6 +1,7 @@
 /** A link in running text, told apart by its underline, never by a hue. */
-export const LINK =
-  'text-ink underline decoration-line-strong underline-offset-[3px] hover:decoration-ink'
+export const UNDERLINE =
+  'underline decoration-line-strong underline-offset-[3px] hover:decoration-current'
+export const LINK = `text-ink ${UNDERLINE}`
 
 /** What every standalone button shares; on a phone at least 44, what a finger needs. */
 const BASE =
@@ -29,6 +30,10 @@ export const BUTTON = {
   /** An offer to add something, not a command. */
   link: `rounded-control px-2 py-1 text-ui ${LINK} hover:bg-hover max-lg:tap`,
 } as const
+
+/** An offer in the place of a value there is none of yet, "+ Website". */
+export const OFFER =
+  'inline-flex h-7 items-center gap-1.5 rounded-control border border-dashed border-line-strong px-2 text-meta font-medium text-muted hover:bg-hover hover:text-ink'
 
 /** A chip that is chosen among others (a person's circles): ink, so it parts from the rest. */
 export const CHOSEN = 'bg-ink font-medium text-on-ink'

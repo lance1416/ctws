@@ -1,9 +1,11 @@
-import type {
-  ConnectBody,
-  ConnectionPairResponse,
-  ConnectResponse,
-  DisconnectResponse,
-  UndoStep,
+import {
+  type ConnectBody,
+  type ConnectionPairResponse,
+  type ConnectResponse,
+  type DisconnectResponse,
+  idFrom,
+  organisationId,
+  type UndoStep,
 } from '@ctws/contracts'
 import type { Tx } from '../../platform/db/client'
 import { DomainError, NotFound } from '../../platform/errors'
@@ -43,6 +45,7 @@ async function fill(
   field: ConnectionFieldSource,
   holder: Whole,
   value: Endpoint,
+  jobTitle: string | null,
 ): Promise<UndoStep[]> {
   const held = await field.held(tx, w.workspaceId, holder.ids)
   const steps: UndoStep[] = []
@@ -50,7 +53,9 @@ async function fill(
     const mine = held.filter((h) => h.holder === id)
     if (mine.some((h) => h.value === value.id)) continue
     const was = field.one ? mine[0]?.value : undefined
-    await field.put(tx, w, id, value, {})
+    // Their latest, after the jobs they have.
+    const role = { organisationId: idFrom(organisationId, value.id), title: jobTitle }
+    await field.put(tx, w, id, value, jobTitle ? { jobs: [{ at: mine.length, role }] } : {})
     const at = { field: field.field, holder: { type: holder.type, id } }
     steps.push(
       was === undefined
@@ -87,7 +92,7 @@ async function empty(
 }
 
 export async function connect(w: Writing, tx: Tx, body: ConnectBody): Promise<ConnectResponse> {
-  const { from, to, as, move, why } = body
+  const { from, to, as, move, why, jobTitle } = body
   await bothThere(w, tx, from, to)
   const [own, far] = await wholesOf(w, tx, from, to)
   if (own.type === far.type && own.ids.includes(to.id)) {
@@ -107,9 +112,12 @@ export async function connect(w: Writing, tx: Tx, body: ConnectBody): Promise<Co
   }
   const inField =
     as === 'field' ? state !== 'here' : as === undefined && !already && state === 'free'
+  if (jobTitle && !(inField && field?.field === 'works-at')) {
+    throw refused('a role is said of a job that starts here')
+  }
   if (field && inField) {
     const [holder, value] = sides(field, own, far)
-    undo.push(...(await fill(w, tx, field, holder!, endOf(value!, from, to))))
+    undo.push(...(await fill(w, tx, field, holder!, endOf(value!, from, to), jobTitle ?? null)))
   }
 
   const link = before.reasons.find((r) => r.how === 'linked')

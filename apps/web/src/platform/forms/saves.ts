@@ -2,7 +2,7 @@ import type { QueryClient, Register } from '@tanstack/react-query'
 import type { ReactElement } from 'react'
 import { ApiError, isOtherAccount, problemText } from '../http/api'
 import { newUuid } from '../http/saveEditor'
-import { forgetDraft, heldForAccount, keepDraft, keptDraft } from '../ui/drafts'
+import { draftKeys, forgetDraft, heldForAccount, isOf, keepDraft, keptDraft } from '../ui/drafts'
 import { changedElsewhere, type FormField, type FormSpec, partOf } from './kept'
 
 /** A form's words as the tab keeps them, until they are saved, discarded or signed out. */
@@ -174,6 +174,12 @@ export function forgetForm(key: string): void {
   // Still drawn for a moment, it must not keep them again.
   if (onScreen) Object.assign(of(key), { onScreen, state: { ...IDLE, done: true } })
   changed()
+}
+
+/** Lets go of all that is written and not saved of a thing that is deleted: `organisation:<id>`. */
+export function forgetForms(whose: string): void {
+  for (const key of new Set([...[...held.keys()].filter(isOf(whose)), ...draftKeys(whose)]))
+    forgetForm(key)
 }
 
 /** A form that stays open once saved, for the next one. */

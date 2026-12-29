@@ -153,7 +153,6 @@ test('one word longer than its place goes on to the next line', async ({ page })
   })
   for (const width of [1440, 1280, 390])
     for (const at of [
-      `/organisations/${firm}/edit`,
       `/people/${person}/edit`,
       `/reading/${item}/edit`,
       `/meetings/${meeting}/edit?at=${dayInZone(zone)}T10:00&scope=one`,
@@ -166,8 +165,9 @@ test('one word longer than its place goes on to the next line', async ({ page })
   // What is asked before it is deleted.
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })
-    await page.goto(`/organisations/${firm}/edit`, { waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: /^Delete/ }).click()
+    await page.goto(`/organisations/${firm}`, { waitUntil: 'networkidle' })
+    await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole(width === 390 ? 'button' : 'menuitem', { name: /^Delete/ }).click()
     await expect(page.getByRole('alertdialog')).toBeVisible()
     await expect.poll(() => spilt(page), `the question at ${width}`).toEqual([])
   }

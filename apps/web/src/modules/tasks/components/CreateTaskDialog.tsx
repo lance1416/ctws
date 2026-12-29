@@ -53,6 +53,8 @@ export function CreateTaskDialog({
   projectId,
   relatedTo = null,
   scheduledOn: plannedOn = null,
+  name = null,
+  onMade,
   onClose,
 }: {
   /** The project the dialog opens on; still changeable inside it. */
@@ -61,6 +63,10 @@ export function CreateTaskDialog({
   relatedTo?: { type: ObjectType; id: string } | null
   /** The day it opens planned for, made from a day on the calendar. */
   scheduledOn?: string | null
+  /** Its title, typed already. */
+  name?: string | null
+  /** As each is made, though the form is gone by then. */
+  onMade?: (id: string) => void
   onClose: () => void
 }) {
   const composing = useComposing()
@@ -70,7 +76,7 @@ export function CreateTaskDialog({
 
   // What was typed before Esc closed it, opened from the same place.
   const form = useOpenedForm<CreateTaskForm & { people: PersonId[] }>(
-    `task:new:${projectId}:${relatedTo?.id ?? ''}:${plannedOn ?? ''}`,
+    `task:new:${projectId}:${relatedTo?.id ?? ''}:${plannedOn ?? ''}${name ? `:${name}` : ''}`,
     {
       projectId,
       parentId: null,
@@ -81,6 +87,7 @@ export function CreateTaskDialog({
       notes: null,
       people: relatedTo?.type === 'person' ? [idFrom(personId, relatedTo.id)] : [],
     },
+    { typed: name ? { title: name } : null },
   )
   // Not the task's own: each is connected to it once it is made.
   const { people: held = [], ...task } = form.values
@@ -141,6 +148,8 @@ export function CreateTaskDialog({
           projectId={projectId}
           relatedTo={relatedTo}
           scheduledOn={plannedOn}
+          name={name}
+          {...(onMade ? { onMade } : {})}
           onClose={close}
         />
       ),
@@ -157,6 +166,7 @@ export function CreateTaskDialog({
       )
       if (relatedTo && relatedTo.type !== 'person') await relateTask(made.id, relatedTo)
       for (const id of people) await relateTask(made.id, { type: 'person', id })
+      onMade?.(made.id)
     },
     meta: {
       changes: [
@@ -301,6 +311,23 @@ export function CreateTaskDialog({
 
         {/* Each button shows a pressed state, since nothing is sent yet. */}
         <DateDecisions
+          kind="plan"
+          today={todayYmd}
+          pressed={(day) => scheduledOn === day}
+          onDay={(day) => setValue('scheduledOn', day)}
+          onClear={() => setValue('scheduledOn', null)}
+          exact={
+            <DayField
+              label="Planned"
+              value={scheduledOn ?? null}
+              onChange={(day) => setValue('scheduledOn', day)}
+              today={todayYmd}
+              className="mt-1.5 max-w-60"
+            />
+          }
+          echo={scheduledOn ? dayPhrase(scheduledOn, todayYmd) : null}
+        />
+        <DateDecisions
           kind="due"
           today={todayYmd}
           pressed={(day) => dueDay === day}
@@ -343,23 +370,6 @@ export function CreateTaskDialog({
           echo={
             dueDay === '' ? null : `${weekdayDay(dueDay, todayYmd)}${dueTime ? ` ${dueTime}` : ''}`
           }
-        />
-        <DateDecisions
-          kind="plan"
-          today={todayYmd}
-          pressed={(day) => scheduledOn === day}
-          onDay={(day) => setValue('scheduledOn', day)}
-          onClear={() => setValue('scheduledOn', null)}
-          exact={
-            <DayField
-              label="Plan"
-              value={scheduledOn ?? null}
-              onChange={(day) => setValue('scheduledOn', day)}
-              today={todayYmd}
-              className="mt-1.5 max-w-60"
-            />
-          }
-          echo={scheduledOn ? dayPhrase(scheduledOn, todayYmd) : null}
         />
 
         <TaskPeople value={people} onChange={setPeople} />

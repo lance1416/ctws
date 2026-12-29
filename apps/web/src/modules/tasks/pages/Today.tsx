@@ -23,6 +23,7 @@ import { openHref } from '../logic/crumb'
 import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLine'
 import { Timeline } from './today/Timeline'
+import { TopLine } from './today/TopLine'
 import { MoveAllMenu, PlanButtons } from './today/planParts'
 import { minutesInto, minutesOf, type TimedItem } from './today/dayLine'
 import { keyOf, NothingIn, Telling, useEmpties, useSideColumns } from './today/emptyBlocks'
@@ -147,6 +148,7 @@ function DeskToday() {
           {nowClock}
         </span>
       </header>
+      <TopLine late={overdue.length} now={now} zone={timeZone} />
       <WrapUpLine now={nowClock} />
 
       <Timeline

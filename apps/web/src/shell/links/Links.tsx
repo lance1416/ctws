@@ -58,21 +58,6 @@ export function LinkList({ of }: Linked) {
 }
 
 /**
- * Related things as a section of a detail pane. `-mx-2` gives the rows' hover padding back to the
- * margin, so their words line up with the pane's other labels.
- */
-export function LinkedSection({ of, className = '' }: Linked & { className?: string }) {
-  return (
-    <section aria-label="Linked" className={`border-t border-line pt-3 ${className}`}>
-      <div className="-mx-2">
-        <span className="block px-2 pb-1 text-meta text-muted">Linked</span>
-        <LinkList of={of} />
-      </div>
-    </section>
-  )
-}
-
-/**
  * Related things as chips, the inspector's Linked: each its kind's icon and
  * name on its kind's tint, opening where it lives; one linked by hand has an × to undo it. Who is
  * linked is the point here, so the sentence that mentioned them stays in the timeline.

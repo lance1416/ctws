@@ -20,20 +20,21 @@ describe('describePersonChange', () => {
       'Hometown cleared',
     )
     expect(said('field_changed', { field: 'note', from: null, to: 'x' })).toBe('Notes changed')
-    expect(said('role_added', { title: 'Staff engineer' })).toBe('Took a role: Staff engineer')
-    expect(said('role_removed', { title: null })).toBe('A role removed')
+    expect(said('role_added', { title: 'Staff engineer' })).toBe('Job added: Staff engineer')
+    expect(said('role_removed', { title: null })).toBe('Job removed')
   })
 
   it('says which role changed, from what to what', () => {
     const at = { organisationName: 'Stripe' }
-    expect(said('role_added', { ...at, title: 'Engineer' })).toBe('Took a role: Engineer at Stripe')
+    expect(said('role_added', { ...at, title: null })).toBe('Job added: Stripe')
+    expect(said('role_added', { ...at, title: 'Engineer' })).toBe('Job added: Engineer at Stripe')
     expect(
       said('role_changed', {
         ...at,
         from: { title: 'Engineer', from: '2021-03', to: null },
         to: { title: 'Staff engineer', from: '2021-03', to: null },
       }),
-    ).toBe('Role changed: Engineer at Stripe → Staff engineer at Stripe')
+    ).toBe('Job changed: Engineer at Stripe → Staff engineer at Stripe')
     expect(
       said('role_changed', {
         ...at,
@@ -49,15 +50,13 @@ describe('describePersonChange', () => {
       }),
     ).toBe('Staff engineer at Stripe: Mar 2021 – Oct 2026 → Sep 2020 – now')
     expect(said('role_removed', { ...at, title: 'Staff engineer' })).toBe(
-      'Role removed: Staff engineer at Stripe',
+      'Job removed: Staff engineer at Stripe',
     )
     // Logged before the organisation was kept with it: the title alone, or as little as before.
     expect(said('role_changed', { from: { title: 'Intern' }, to: { title: 'Engineer' } })).toBe(
-      'Role changed: Intern → Engineer',
+      'Job changed: Intern → Engineer',
     )
-    expect(said('role_changed', { from: { title: null }, to: { title: null } })).toBe(
-      'A role changed',
-    )
+    expect(said('role_changed', { from: { title: null }, to: { title: null } })).toBe('Job changed')
   })
 
   it('says nothing of a change that is not news', () => {

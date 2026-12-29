@@ -16,12 +16,15 @@ export function useTaskPlace(task: TaskResponse) {
   const tree = board?.tasks ?? []
   const stages = board?.stages ?? []
   const titleOf = new Map(tree.map((t) => [t.id, t.title]))
-  const path = [
-    project?.name,
+  const steps: { type: 'project' | 'task'; id: string; title: string }[] = [
+    ...(project ? [{ type: 'project' as const, id: project.id, title: project.name }] : []),
     ...ancestorsOf(tree, task.id)
       .reverse()
-      .map((id) => titleOf.get(id)),
-  ].filter((step): step is string => step !== undefined)
+      .flatMap((id) => {
+        const title = titleOf.get(id)
+        return title === undefined ? [] : [{ type: 'task' as const, id, title }]
+      }),
+  ]
   const counts = tree.some((t) => t.parentId === task.id)
     ? leafCounts(tree).get(task.id)
     : undefined
@@ -31,5 +34,5 @@ export function useTaskPlace(task: TaskResponse) {
     const kids = tree.filter((t) => t.parentId === id)
     return 1 + Math.max(0, ...kids.map((k) => heightOf(k.id, new Set([...seen, id]))))
   }
-  return { project, path, counts, stages, height: heightOf(task.id, new Set()) }
+  return { project, steps, counts, stages, height: heightOf(task.id, new Set()) }
 }

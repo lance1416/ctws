@@ -11,7 +11,7 @@ import { threadPagesQuery } from '../api'
 import { useFilters } from '../hooks/useFilters'
 import { isFiltered } from '../logic/filters'
 import { followUpLine } from '../logic/followUp'
-import { titleOf } from '../logic/threads'
+import { rowState, titleOf } from '../logic/threads'
 import { MoreParties, nameRoom, PartyMark, partyName, WayMark } from './Parties'
 import { useLastDay } from './ThreadTable'
 
@@ -70,9 +70,15 @@ export function CommunicationSidebar() {
   )
 }
 
+const SAYS = {
+  late: 'font-medium text-stop-t',
+  mine: 'font-medium text-ink',
+  theirs: 'text-muted',
+} as const
+
 /**
- * A thread: who with, the title and the last day; then the party, and how it stands: the
- * day to follow up among those that wait, else that it waits or is your turn, or which way the last
+ * A thread: who with, the title and the last day; then the party, and how it stands, in the list's
+ * words: among those that wait, the day to follow up; with nothing to say, which way the last
  * message went. The party gives way to them all.
  */
 function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
@@ -80,9 +86,14 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
   const last = useLastDay()
   const open = useMatch(`/communication/threads/${row.id}`)
   const party = row.otherParty.party
-  const title = titleOf(row, party && partyName(party))
-  const mine = !waits && row.yourTurn
+  const title = titleOf(row, party)
   const on = row.awaiting?.followUpOn ?? null
+  const state = rowState(row, today)
+  const says = waits && on ? followUpLine(on, today) : waits ? null : state?.words
+  const tone =
+    on !== null && on < today ? 'late' : waits || state?.kind === 'awaiting' ? 'theirs' : 'mine'
+  // Mine and late: its day alone, so the name beside it can be read.
+  const short = !waits && state?.kind === 'late' && row.awaiting?.turn === 'me'
   return (
     <li data-thread-row={row.id}>
       <NavLink
@@ -101,7 +112,7 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
           {/* The day goes under a name it leaves no room for: one of a year gone by is long. */}
           <span className={`flex items-center gap-x-2 ${waits ? 'flex-wrap' : ''}`}>
             <span
-              className={`flex items-baseline ${mine || waits ? 'gap-2' : 'gap-1'} ${waits ? 'min-w-min flex-1' : 'min-w-0'}`}
+              className={`flex items-baseline ${says || waits ? 'gap-2' : 'gap-1'} ${waits ? 'min-w-min flex-1' : 'min-w-0'}`}
             >
               <span
                 style={waits ? nameRoom(partyName(party)) : undefined}
@@ -111,23 +122,21 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
               </span>
               <MoreParties more={row.otherParty.more} moreCc={row.otherParty.moreCc} />
             </span>
-            {waits ? (
-              on && (
-                <span
-                  className={`ml-auto shrink-0 text-meta whitespace-nowrap ${on < today ? 'text-stop-t' : 'text-muted'}`}
-                >
-                  {followUpLine(on, today)}
-                </span>
-              )
-            ) : mine ? (
-              <span className="ml-auto shrink-0 text-meta font-medium whitespace-nowrap text-ink">
-                Your turn
+            {says ? (
+              <span
+                title={short ? says : undefined}
+                className={`ml-auto shrink-0 text-meta whitespace-nowrap ${SAYS[tone]}`}
+              >
+                {short ? (
+                  <>
+                    <span aria-hidden="true">Was due {state.day}</span>
+                    <span className="sr-only">{says}</span>
+                  </>
+                ) : (
+                  says
+                )}
               </span>
-            ) : row.awaiting?.turn === 'them' ? (
-              <span className="ml-auto shrink-0 text-meta whitespace-nowrap text-muted">
-                Awaiting
-              </span>
-            ) : (
+            ) : waits ? null : (
               <span className="ml-auto flex">
                 <WayMark direction={row.direction} tinted />
               </span>

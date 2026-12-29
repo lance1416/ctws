@@ -150,9 +150,11 @@ test('a planned row has its other days under the pointer and with the keyboard',
   await expect.poll(() => seen(tomorrow('Send the tile order'))).toBe(1)
   await page.keyboard.press('Escape')
 
-  // The keyboard: title, Tomorrow, Mon, the calendar; then the title of the next row.
+  // The keyboard: title, its project, Tomorrow, Mon, the calendar; then the title of the next row.
   await page.mouse.move(700, 5)
   await planned.locator('[data-today-row]').nth(0).focus()
+  await page.keyboard.press('Tab')
+  await expect(row('Send the tile order').getByRole('link', { name: 'Kitchen' })).toBeFocused()
   for (const name of ['tomorrow', 'next Monday', 'another day']) {
     await page.keyboard.press('Tab')
     const button = planned.getByRole('button', { name: `Move “Send the tile order” to ${name}` })

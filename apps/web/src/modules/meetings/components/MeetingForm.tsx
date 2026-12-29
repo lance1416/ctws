@@ -14,7 +14,6 @@ import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
 import { useTimeZone } from '../../../shell/auth'
 import type { MeetingEdit } from './useMeetingEdit'
 import { FIELD_ID } from './useMeetingSpec'
-import { ONE_HAS_ITS_OWN } from './ScopeAsk'
 import {
   AttendeesPicker,
   EndsPicker,
@@ -25,7 +24,10 @@ import {
 } from './MeetingControls'
 import { DayField, TimeField } from '../../../shell/dates'
 
-/** The meeting form, with one Save; cancelling the meeting is at the foot of the pane. */
+/** Why one meeting of a series shows only when and how long. */
+const ONE_HAS_ITS_OWN = 'One meeting can have its own day, time and length only.'
+
+/** The meeting form, with one Save; deleting the meeting is at the foot of its page. */
 export function MeetingForm({
   meeting,
   edit,
@@ -58,7 +60,7 @@ export function MeetingForm({
       ref={formBox}
       aria-label="Edit meeting"
       onSubmit={form.handleSubmit(() => {
-        if (!saving.busy && !badLink && !refuse()) edit.submit()
+        if (!saving.busy && !badLink && !refuse()) saving.send()
       })}
       onKeyDown={saveOnChord}
       className="flex flex-col gap-4"

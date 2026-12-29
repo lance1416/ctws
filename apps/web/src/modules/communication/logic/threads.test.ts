@@ -5,13 +5,13 @@ import { foldMessages, rowState, titleOf } from './threads'
 const TODAY = '2026-10-22'
 
 describe('a thread’s title', () => {
-  it('is its own, else the channel and the first name of who it was with', () => {
-    expect(titleOf({ title: 'Onsite dates', titleChannel: 'email' }, 'Lena Fischer')).toBe(
-      'Onsite dates',
+  it('is its own, else what it was and who with', () => {
+    const acme = { type: 'organisation', id: 'o', name: 'Acme Studio', role: null } as const
+    expect(titleOf({ title: 'Onsite dates', titleChannel: 'email' }, acme)).toBe('Onsite dates')
+    expect(titleOf({ title: null, titleChannel: 'message' }, acme)).toBe(
+      'Messages with Acme Studio',
     )
-    expect(titleOf({ title: null, titleChannel: 'call' }, 'Lena Fischer')).toBe('Call with Lena')
-    expect(titleOf({ title: null, titleChannel: 'in_person' }, '陈思远')).toBe('Met 陈思远')
-    expect(titleOf({ title: null, titleChannel: 'email' }, null)).toBe('No subject')
+    expect(titleOf({ title: null, titleChannel: 'email' }, null)).toBe('Email')
   })
 })
 
