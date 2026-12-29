@@ -1,4 +1,5 @@
-import type { CommunicationResponse, NamedParty, PartyRole } from '@ctws/contracts'
+import type { CommunicationResponse, NamedParty } from '@ctws/contracts'
+import { messageName } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { type ReactNode } from 'react'
 import { NoteBody } from '../../../platform/notes/NoteBody'
@@ -14,12 +15,14 @@ import {
   FoldedIcon,
   MoreIcon,
   MoveOutIcon,
+  PLACE_ICON,
   RemoveIcon,
   ReplyIcon,
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
+import { messageParties } from '../../../shell/timeline'
 import { CHANNEL_NAME } from '../logic/filters'
 import { BccdTag, PartyMark, PartyTag, WayMark } from './Parties'
 
@@ -139,19 +142,16 @@ export function MessageMenu({
   )
 }
 
-const ROLE_ROWS: readonly { role: PartyRole; label: string }[] = [
-  { role: 'to', label: 'To' },
-  { role: 'cc', label: 'Cc' },
-  { role: 'bcc', label: 'Bcc' },
-]
-
 /** One message open: who, which way, when; To, Cc and Bcc; what was said and what was attached. */
 export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions: MessageActions }) {
   const when = useWhen()
   const who = senderOf(m)
   const email = m.channel === 'email'
   const Channel = CHANNEL_ICON[m.channel]
-  const others = m.parties.filter((p) => p !== who && !related(p, m.parties))
+  // The one it is from is its head.
+  const rows = messageParties(m.channel, m.parties)
+    .map((r) => ({ ...r, people: r.people.filter((p) => p !== who) }))
+    .filter((r) => r.people.length > 0)
   return (
     <article
       id={`message-${m.id}`}
@@ -182,42 +182,27 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
         </span>
         <MessageMenu m={m} actions={actions} />
       </header>
-      {email ? (
+      {rows.length > 0 && (
         <dl className="mt-2 flex flex-col gap-1.5 pl-9.5 max-lg:pl-0">
-          {ROLE_ROWS.map(({ role, label }) => {
-            const on = m.parties.filter((p) => p.role === role)
-            if (on.length === 0 || (role === 'bcc' && m.direction === 'received')) return null
-            return (
-              <div key={role} className="flex items-start gap-3">
-                <dt className="w-8 shrink-0 pt-0.75 text-meta text-muted">{label}</dt>
-                <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  {on.map((p) => (
-                    <PartyTag key={p.type === 'address' ? p.address : p.id} party={p} />
-                  ))}
-                  {role === 'bcc' && (
-                    <>
-                      <span className="inline-flex h-5 items-center rounded-small bg-warn-bg px-1.5 text-meta font-medium text-warn-t">
-                        Bcc
-                      </span>
-                      <span className="text-meta text-muted">Only in your record</span>
-                    </>
-                  )}
-                </dd>
-              </div>
-            )
-          })}
+          {rows.map(({ word, people }) => (
+            <div key={word} className="flex items-start gap-3">
+              <dt className="w-8 shrink-0 pt-0.75 text-meta text-muted">{word}</dt>
+              <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
+                {people.map((p) => (
+                  <PartyTag key={p.type === 'address' ? p.address : p.id} party={p} />
+                ))}
+                {word === 'Bcc' && (
+                  <>
+                    <span className="inline-flex h-5 items-center rounded-small bg-warn-bg px-1.5 text-meta font-medium text-warn-t">
+                      Bcc
+                    </span>
+                    <span className="text-meta text-muted">Only in your record</span>
+                  </>
+                )}
+              </dd>
+            </div>
+          ))}
         </dl>
-      ) : (
-        others.length > 0 && (
-          <dl className="mt-2 flex items-start gap-3 pl-9.5 max-lg:pl-0">
-            <dt className="w-8 shrink-0 pt-0.75 text-meta text-muted">With</dt>
-            <dd className="flex min-w-0 flex-wrap gap-1.5">
-              {others.map((p) => (
-                <PartyTag key={p.type === 'address' ? p.address : p.id} party={p} />
-              ))}
-            </dd>
-          </dl>
-        )
       )}
       {m.body && (
         <div className="mt-3 pl-9.5 text-prose text-ink max-lg:pl-0">
@@ -344,15 +329,19 @@ export function MoreMessages({
 export function MessageSheet({
   m,
   actions,
+  onDay,
   onClose,
 }: {
   m: CommunicationResponse
   actions: MessageActions
+  /** Its thread waits for a day: opens the days to move it to. */
+  onDay: (() => void) | undefined
   onClose: () => void
 }) {
   const rows = [
     { label: 'Reply', Icon: ReplyIcon, run: actions.reply },
     { label: 'Edit', Icon: EditIcon, run: actions.edit },
+    ...(onDay ? [{ label: 'Change the day…', Icon: PLACE_ICON.calendar, run: onDay }] : []),
     { label: 'Add to another thread…', Icon: AddToThreadIcon, run: actions.addTo },
     ...(actions.moveOut
       ? [{ label: 'Move out of this thread', Icon: MoveOutIcon, run: actions.moveOut }]
@@ -360,7 +349,7 @@ export function MessageSheet({
     { label: 'Delete', Icon: RemoveIcon, run: actions.remove },
   ]
   return (
-    <BottomSheet title="Message" about={m.subject ?? 'No subject'} onClose={onClose}>
+    <BottomSheet title="Message" about={messageName(m)} onClose={onClose}>
       <ul className="px-2 pb-4">
         {rows.map(({ label, Icon, run }) => (
           <li key={label}>

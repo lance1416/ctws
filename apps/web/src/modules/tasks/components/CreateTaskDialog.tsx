@@ -301,6 +301,23 @@ export function CreateTaskDialog({
 
         {/* Each button shows a pressed state, since nothing is sent yet. */}
         <DateDecisions
+          kind="plan"
+          today={todayYmd}
+          pressed={(day) => scheduledOn === day}
+          onDay={(day) => setValue('scheduledOn', day)}
+          onClear={() => setValue('scheduledOn', null)}
+          exact={
+            <DayField
+              label="Planned"
+              value={scheduledOn ?? null}
+              onChange={(day) => setValue('scheduledOn', day)}
+              today={todayYmd}
+              className="mt-1.5 max-w-60"
+            />
+          }
+          echo={scheduledOn ? dayPhrase(scheduledOn, todayYmd) : null}
+        />
+        <DateDecisions
           kind="due"
           today={todayYmd}
           pressed={(day) => dueDay === day}
@@ -343,23 +360,6 @@ export function CreateTaskDialog({
           echo={
             dueDay === '' ? null : `${weekdayDay(dueDay, todayYmd)}${dueTime ? ` ${dueTime}` : ''}`
           }
-        />
-        <DateDecisions
-          kind="plan"
-          today={todayYmd}
-          pressed={(day) => scheduledOn === day}
-          onDay={(day) => setValue('scheduledOn', day)}
-          onClear={() => setValue('scheduledOn', null)}
-          exact={
-            <DayField
-              label="Plan"
-              value={scheduledOn ?? null}
-              onChange={(day) => setValue('scheduledOn', day)}
-              today={todayYmd}
-              className="mt-1.5 max-w-60"
-            />
-          }
-          echo={scheduledOn ? dayPhrase(scheduledOn, todayYmd) : null}
         />
 
         <TaskPeople value={people} onChange={setPeople} />

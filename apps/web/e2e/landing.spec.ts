@@ -80,7 +80,7 @@ test('with sign-ups closed, Create an account is greyed and says why, here and o
 
   await page.goto('/login')
   await page.getByLabel('Email').fill('nobody-yet@example.com')
-  await page.getByLabel('Password').fill('correct horse battery')
+  await page.getByLabel('Password', { exact: true }).fill('correct horse battery')
   const create = page.getByRole('button', { name: 'Create an account' })
   await expect(create).toHaveAttribute('aria-disabled', 'true')
   await expect(create).toHaveAccessibleDescription(/Sign-ups are closed on this server/)

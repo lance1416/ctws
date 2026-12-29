@@ -23,7 +23,7 @@ import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { threadsQuery } from '../api'
 import { rowState, titleOf } from '../logic/threads'
-import { partyName, RoleTag, StateChip, UnderTitle } from './Parties'
+import { RoleTag, StateChip, UnderTitle } from './Parties'
 import { useLastDay } from './ThreadTable'
 
 /** The block's first page; "All N" reads the rest. */
@@ -146,7 +146,7 @@ function Mark({ row }: { row: ThreadRow }) {
 function useRow(row: ThreadRow) {
   const today = useAccountToday()
   const project = useEveryProject().data?.find((p) => p.id === row.projectId)
-  const title = titleOf(row, partyName(row.otherParty.party))
+  const title = titleOf(row, row.otherParty.party)
   // Bcc only: not one I wait for, nor whose turn it is.
   const state = row.partyRole?.bccOnly ? null : rowState(row, today)
   return { project, title, state, role: row.partyRole?.role ?? null }

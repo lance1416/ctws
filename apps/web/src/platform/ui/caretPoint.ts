@@ -48,11 +48,22 @@ export function caretPoint(
   copy.appendChild(mark)
   document.body.appendChild(copy)
   const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.5
-  const point = {
-    left: mark.offsetLeft - box.scrollLeft,
-    top: mark.offsetTop - box.scrollTop,
-    bottom: mark.offsetTop - box.scrollTop + line,
-  }
+  // The mark is as high as its letters, which stand in the middle of their line.
+  const letters = mark.getClientRects()[0]?.height ?? line
+  const top = mark.offsetTop - (line - letters) / 2 - box.scrollTop
+  const point = { left: mark.offsetLeft - box.scrollLeft, top, bottom: top + line }
   copy.remove()
   return point
+}
+
+/** Where the last line of a text box that starts at or above `y` starts in its text. */
+export function lineAtHeight(box: HTMLTextAreaElement, y: number): number {
+  const starts = [0, ...[...box.value.matchAll(/\n/g)].map((m) => m.index + 1)]
+  let [low, high] = [0, starts.length - 1]
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2)
+    if (caretPoint(box, starts[mid]!).top <= y) low = mid
+    else high = mid - 1
+  }
+  return starts[low]!
 }

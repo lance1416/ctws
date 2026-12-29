@@ -1570,7 +1570,7 @@ test('words written after the session ended are saved once the account is back',
   await page.keyboard.type('Private')
   await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in to continue.')
   await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(content).toBeVisible()
   await expect.poll(() => bodies(page.request)).toEqual(['Private'])

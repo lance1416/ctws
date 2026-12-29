@@ -124,10 +124,10 @@ test('signing in', async ({ page }) => {
   await page.goto('/login')
   await noAnswer(page)
   await page.getByLabel('Email').fill('mira@example.com')
-  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(said(page)).toBeVisible()
-  await expect(page.getByLabel('Password')).toHaveValue(PASSWORD)
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue(PASSWORD)
 })
 
 test('a delete', async ({ page }) => {

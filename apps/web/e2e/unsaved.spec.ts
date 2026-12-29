@@ -207,7 +207,7 @@ test('what one account half typed is not in the form of the next to sign in', as
       await fillSignUp(page, email)
     } else {
       await page.getByLabel('Email').fill(email)
-      await page.getByLabel('Password').fill(PASSWORD)
+      await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
       await page.getByRole('button', { name: how }).click()
     }
     await page.getByTestId('current-user').waitFor()
