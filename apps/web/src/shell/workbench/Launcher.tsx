@@ -34,6 +34,8 @@ export function Launcher({ tall }: { tall: boolean }) {
   // As many as have a digit; "All N" shows the rest here.
   const [whole, setWhole] = useState(false)
   const more = all.length > LAUNCHER_LINKS
+  // The line under them leaves no height for the tall cards, whose names would go.
+  const roomy = tall && !more
   const shown = whole ? all : all.slice(0, LAUNCHER_LINKS)
   const place = useRef<HTMLDivElement>(null)
   // Either press takes its own button away: the focus goes to the block's name.
@@ -121,10 +123,10 @@ export function Launcher({ tall }: { tall: boolean }) {
                     data-launcher={i + 1}
                     onClick={() => open(r)}
                     className={`flex min-w-0 flex-1 rounded-container border border-line text-ui text-ink hover:border-line-strong hover:bg-hover ${
-                      tall ? 'flex-col gap-2 p-3' : 'items-center gap-2.5 px-2.5 py-2'
+                      roomy ? 'flex-col gap-2 p-3' : 'items-center gap-2.5 px-2.5 py-2'
                     }`}
                   >
-                    {tall ? (
+                    {roomy ? (
                       <>
                         <span className="flex items-center justify-between">
                           <ResourceIcon url={r.url} size={16} />
