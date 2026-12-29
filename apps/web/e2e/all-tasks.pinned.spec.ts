@@ -107,7 +107,7 @@ test('its place in the bar opens it; a project beside it narrows it, a head fold
   // Still its tree, with the order a project's tasks have.
   await expect(rows(page)).toHaveText([/Send the references/])
   await expect(status(page)).toContainText('1 of 5 tasks')
-  await expect(chip(page, /^Sort/)).toHaveText(/Project order$/)
+  await expect(chip(page, /^Sort/)).toHaveText(/Project$/)
   await aside.getByRole('link', { name: 'Job hunt' }).click()
   await expect(rows(page)).toHaveCount(6)
 

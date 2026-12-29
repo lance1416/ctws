@@ -10,6 +10,7 @@ import { useRemind } from '../../../shell/reminders'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import type { OpenTask } from '../logic/allTasks'
+import { blockedLabel } from '../logic/blockedLabel'
 import { toggleDoneTarget } from '../logic/status'
 import { flatten, type FlatRow } from '../logic/tree/flatten'
 import { MoveTask } from './MoveTask'
@@ -191,6 +192,7 @@ function PhoneRows({
             under={
               <PartOf found={found} remindOn={reminded && from.reminders[task.id]} today={today} />
             }
+            waiting={blockedLabel(from.blockers[task.id]) !== null}
             today={today}
             onDone={() => actions.setStatus(task.id, toggleDoneTarget(task.status))}
             onOpen={open}

@@ -15,7 +15,7 @@ export const OPEN_STATUSES = ['in_progress', 'todo', 'backlog'] as const
 type OpenStatus = (typeof OPEN_STATUSES)[number]
 
 export const TASK_SORTS = [
-  { id: 'project', label: 'Project order' },
+  { id: 'project', label: 'Project' },
   { id: 'due', label: 'Due' },
 ] as const
 type TaskSort = (typeof TASK_SORTS)[number]['id']

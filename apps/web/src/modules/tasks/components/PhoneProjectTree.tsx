@@ -13,6 +13,7 @@ import { useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
+import { blockedLabel } from '../logic/blockedLabel'
 import { isFinished, toggleDoneTarget } from '../logic/status'
 import { blockLength, flatten } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
@@ -21,7 +22,7 @@ import { EditStages } from './board/EditStages'
 import { MoveTask } from './MoveTask'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
-import { RULE } from './TaskRow'
+import { RULE, WaitingLabel } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
 import { useLinkedTaskInSheet, useTaskParam } from './tree/useTreeParams'
 import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
@@ -127,6 +128,7 @@ export function PhoneProjectTree({
               counts={counts.get(row.id)}
               first={i === 0}
               stage={stageOf(t)}
+              waiting={blockedLabel(tasks.data?.blockers[t.id]) !== null}
               today={today}
               onDone={() => {
                 // Finished here, it stays where it was to be undone, as on a desk; undone, it is
@@ -184,6 +186,7 @@ export function PhoneTaskRow({
   first,
   stage,
   under,
+  waiting = false,
   today,
   onDone,
   onOpen,
@@ -197,6 +200,8 @@ export function PhoneTaskRow({
   first: boolean
   stage: { name: string; quiet: boolean } | undefined
   under?: ReactNode
+  /** Something unfinished holds it up. */
+  waiting?: boolean
   today: string
   onDone: () => void
   onOpen: () => void
@@ -205,6 +210,7 @@ export function PhoneTaskRow({
   const due = treeDue({ dueAt: t.dueAt, status: t.status }, today, useTimeZone())
   const done = isFinished(t.status)
   const planned = !counts && !done ? t.scheduledOn : null
+  const waits = waiting && !done
   return (
     <li
       data-phone-tree-row={t.id}
@@ -243,7 +249,7 @@ export function PhoneTaskRow({
           {t.title}
         </span>
         {under}
-        {(stage || planned || due || counts) && (
+        {(stage || planned || due || waits || counts) && (
           <span className="flex flex-wrap items-center gap-1.5">
             {stage && <StageLabel name={stage.name} quiet={stage.quiet} />}
             {planned && <PlannedDay day={planned} today={today} />}
@@ -258,6 +264,7 @@ export function PhoneTaskRow({
                 {due.text}
               </span>
             )}
+            {waits && <WaitingLabel />}
             {counts && (
               <span className="text-meta text-muted tabular-nums">
                 {counts.done}/{counts.counted}
