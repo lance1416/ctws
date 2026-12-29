@@ -78,10 +78,9 @@ test('a dependency is added by searching, and it reaches into another project', 
   await openTree(page, mine)
 
   await openPane(page, '发 v0.8.0')
-  // With none, there is no line for them at all, not a "None".
-  await expect(pane(page).getByText('Waiting on', { exact: true })).toHaveCount(0)
-  await expect(pane(page).getByText('None', { exact: true })).toHaveCount(0)
-  await taskMore(page, 'Waiting on…')
+  // With none, the row is there and says how to choose one, as the other fields do.
+  await expect(pane(page).getByText('Waiting on', { exact: true })).toBeVisible()
+  await pane(page).getByRole('button', { name: 'Choose a task' }).click()
   // From the keyboard alone: type, and Enter takes the first.
   const search = waitsOn(page).getByRole('combobox', { name: 'Search' })
   // The answer for these words, not the likely few shown before any were typed.

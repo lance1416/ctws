@@ -87,9 +87,10 @@ export type ProjectContribution = {
     views: readonly [ProjectView, ...ProjectView[]]
     /** What it is on a phone, where there is one view and no dragging. */
     Phone?: ComponentType<{ projectId: ProjectId }>
-    /** What a phone's "…" also offers, each in a sheet: Edit stages, where the board has it. */
-    phoneMore?: readonly {
+    /** What the project's "…" also offers, each in a panel: Edit stages. Not the inbox's. */
+    more?: readonly {
       label: string
+      icon: IconComponent
       Sheet: ComponentType<{ projectId: ProjectId; onClose: () => void }>
     }[]
     /** Starts what `Component` will read, when the project's page is opened. */

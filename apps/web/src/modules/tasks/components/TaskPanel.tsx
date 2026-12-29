@@ -274,7 +274,6 @@ export function TaskPanel({
             onPick={(stageId) => actions.patch(task.id, { stageId })}
           />
         </Field>
-        {/* Beside the fields, each only when there is one; the first is named from the "…". */}
         <DependencyRows
           taskId={task.id}
           title={task.title}

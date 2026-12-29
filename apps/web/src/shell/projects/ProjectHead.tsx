@@ -1,6 +1,7 @@
 import type { ProjectId } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
@@ -10,6 +11,7 @@ import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { Segmented } from '../../platform/ui/Segmented'
 import { useActions } from '../actions'
 import { NewMenu } from '../creates'
+import { useRegistry } from '../registry'
 import { projectKeys, updateProject, useEveryProject } from './api'
 import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
@@ -116,16 +118,17 @@ export function MoreMenu({
   id,
   name,
   archived,
-  more = [],
 }: {
   id: ProjectId
   name: string
   archived: boolean | null
-  /** What else a phone offers here, as the board offers it on the desk (Edit stages). */
-  more?: readonly { label: string; onSelect: () => void }[]
 }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
+  const main = useRegistry().projectMain
+  const more = (archived !== null && main?.more) || []
+  const [sheet, setSheet] = useState<number | null>(null)
+  const Sheet = sheet === null ? null : (more[sheet]?.Sheet ?? null)
   const toggle = useMutation({
     mutationFn: () => updateProject(id, { archived: !archived }),
     meta: { changes: ['project'], awaits: [projectKeys.all], ownsError: true },
@@ -136,6 +139,13 @@ export function MoreMenu({
     title: 'On this project',
     actions: [
       { id: 'project.edit', label: 'Edit project', icon: EditIcon, on: name, run: edit },
+      ...more.map((m, i) => ({
+        id: `project.more:${m.label}`,
+        label: m.label,
+        icon: m.icon,
+        on: name,
+        run: () => setSheet(i),
+      })),
       ...(archived === null || toggle.isPending
         ? []
         : [
@@ -161,8 +171,8 @@ export function MoreMenu({
             <DropdownMenu.Item onSelect={edit} className={MENU_ITEM}>
               Edit project
             </DropdownMenu.Item>
-            {more.map((m) => (
-              <DropdownMenu.Item key={m.label} onSelect={m.onSelect} className={MENU_ITEM}>
+            {more.map((m, i) => (
+              <DropdownMenu.Item key={m.label} onSelect={() => setSheet(i)} className={MENU_ITEM}>
                 {m.label}
               </DropdownMenu.Item>
             ))}
@@ -178,6 +188,7 @@ export function MoreMenu({
           </MenuContent>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
+      {Sheet && <Sheet projectId={id} onClose={() => setSheet(null)} />}
       {toggle.isError && (
         <p
           role="alert"

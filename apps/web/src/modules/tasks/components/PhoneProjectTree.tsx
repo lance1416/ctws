@@ -1,6 +1,6 @@
 import type { ChildCounts, ProjectId, TaskId, TaskResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { CollapseIcon, FlagIcon, NewIcon } from '../../../platform/ui/icons'
@@ -23,7 +23,7 @@ import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
 import { RULE } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
-import { useLinkedTaskInSheet } from './tree/useTreeParams'
+import { useLinkedTaskInSheet, useTaskParam } from './tree/useTreeParams'
 import { foldedWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
 
 /** Each level in, as far as the fourth; deeper rows say so with "…" before the name. */
@@ -271,7 +271,7 @@ export function PhoneTaskRow({
   )
 }
 
-/** Edit stages on a phone: the board's editor, which draws its own panel. */
+/** Edit stages from the project's "…": the board's editor, in the place of an open task. */
 export function EditStagesSheet({
   projectId,
   onClose,
@@ -281,6 +281,14 @@ export function EditStagesSheet({
 }) {
   const project = useEveryProject().data?.find((p) => p.id === projectId)
   const stages = useQuery(projectTasksQuery(projectId)).data?.stages
+  const { openId, setOpenId } = useTaskParam()
+  const was = useRef(openId)
+  useEffect(() => {
+    if (openId === null) was.current = null
+    else if (openId === was.current) setOpenId(null)
+    else onClose()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- about the task opening or closing.
+  }, [openId])
   return project && stages ? (
     <EditStages project={project} stages={stages} onClose={onClose} />
   ) : null
