@@ -152,6 +152,11 @@ export function MeetingNarrow({ id, at }: { id: string; at?: string | undefined 
               </ul>
             ),
           },
+          !!m.note && {
+            key: 'description',
+            title: 'Description',
+            body: <p className="text-ui break-words whitespace-pre-wrap text-ink">{m.note}</p>,
+          },
           {
             key: 'notes',
             title: 'Notes',

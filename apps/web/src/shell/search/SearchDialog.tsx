@@ -16,7 +16,7 @@ import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
 import { keyLabel } from '../../platform/keyboard/keys'
 import { pressesWith, useKeyTable, type KeyTable } from '../../platform/keyboard/keyTable'
-import { KEY } from '../../platform/ui/buttonStyles'
+import { BUTTON, KEY, KEY_ON_INK } from '../../platform/ui/buttonStyles'
 import { ForwardIcon, KIND_ICON, LinkIcon, NewIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { SkeletonRows } from '../../platform/ui/Block'
 import { Modal } from '../../platform/ui/Modal'
@@ -734,7 +734,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
 
         {pick && chosen ? (
           <div className="flex flex-col border-t border-line">
-            <label className="flex h-11 items-center gap-2 px-3.5">
+            <div className="flex h-12 items-center gap-2 pr-2 pl-3.5 max-lg:h-15">
               <input
                 ref={whyBox}
                 value={why}
@@ -751,8 +751,18 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 data-bare
                 className="min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
               />
-              <kbd className={KEY}>Enter</kbd>
-            </label>
+              <button
+                type="button"
+                disabled={pick.busy}
+                onClick={() => pick.onPick(chosen, why.trim() || null)}
+                className={BUTTON.primary}
+              >
+                Link
+                <kbd aria-hidden="true" className={`${KEY_ON_INK} max-lg:hidden`}>
+                  Enter
+                </kbd>
+              </button>
+            </div>
             {pick.error && (
               <p role="alert" className="px-3.5 pb-2.5 text-ui text-stop-t">
                 {pick.error}

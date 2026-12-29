@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { wordsOf } from '../../../platform/ui/wordsOf'
 import { describePersonChange } from './describeChange'
 
-const said = (type: string, payload: unknown) => describePersonChange({ type, payload })?.text
+const said = (type: string, payload: unknown) => {
+  const line = describePersonChange({ type, payload })
+  return line ? wordsOf(line.text) : undefined
+}
 
 describe('describePersonChange', () => {
   it('says what happened to the person', () => {
