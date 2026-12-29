@@ -14,9 +14,11 @@ import {
 } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { FormNotices } from '../../../platform/forms/FormNotices'
 import type { FormSpec } from '../../../platform/forms/kept'
+import { useWrongFields } from '../../../platform/forms/useWrongFields'
+import { WrongFields } from '../../../platform/forms/WrongFields'
 import { orGone } from '../../../platform/forms/saves'
 import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { OFFLINE_WHY, useSaveGate } from '../../../platform/http/online'
@@ -62,7 +64,7 @@ import {
   suggestionQuery,
 } from '../api'
 import { changedFields, changesRoles, sentMeAs, toFields, type Draft } from '../logic/draft'
-import { CHANNEL_NAME } from '../logic/filters'
+import { CHANNEL_NAME, ROLE_NAME } from '../logic/filters'
 import {
   formPartyName,
   fromNamed,
@@ -284,12 +286,22 @@ export function LogMessage({
     : problemOf({ ...d, parties: settled })
   // Words still in a box when it is sent are read as Enter there would: who and what was meant is
   // on the message, or the form says which words it could not read and sends nothing.
+  // The row it is about; the first when it is about them all.
+  const badRow =
+    unknown?.row ?? (d.channel !== 'email' ? 'with' : d.direction === 'sent' ? 'to' : 'from')
+  const formBox = useRef<HTMLFormElement>(null)
+  const { said: unsent, refuse } = useWrongFields(formBox, [
+    ...(problem
+      ? [{ label: badRow === 'with' ? 'With' : ROLE_NAME[badRow], at: `${ids}-parties` }]
+      : []),
+    ...(withLink(d) ? [] : [{ label: 'Link', at: `${ids}-attached` }]),
+  ])
   const send = () => {
     if (saving.busy || !gate.online) return
     const whole = withLink(d)
     setBadLink(!whole)
     setNobody(problem !== null)
-    if (!whole || problem) return
+    if (refuse() || !whole) return
     const next = { ...whole, parties: settled, typed: {} }
     setDraft(next)
     saving.send(next)
@@ -358,7 +370,7 @@ export function LogMessage({
   const when = (look: string) => (
     <div
       id={`${ids}-when`}
-      className={`flex min-w-0 flex-1 items-center gap-1.5 ${
+      className={`flex min-w-0 flex-1 flex-wrap items-center gap-1.5 ${
         look === BARE
           ? '[&_[data-field]]:border-transparent [&_[data-field]]:bg-transparent [&_[data-field]]:px-0'
           : ''
@@ -487,6 +499,7 @@ export function LogMessage({
   return (
     <Frame phone={phone} label={title} onClose={close}>
       <form
+        ref={formBox}
         noValidate
         aria-label={title}
         onSubmit={(e) => {
@@ -520,6 +533,7 @@ export function LogMessage({
             onCancel={cancel}
           />
         )}
+        <WrongFields fields={unsent} not={what.kind === 'edit' ? 'saved' : 'logged'} />
         {what.kind === 'reply' && (
           <span className="inline-flex h-6 items-center gap-1.5 self-start rounded-control bg-communication-bg px-2 text-meta font-medium text-communication-t">
             <ReplyIcon size={12} aria-hidden="true" />
@@ -563,26 +577,28 @@ export function LogMessage({
           />
         </div>
 
-        <PartyRows
-          caret={what.kind === 'new' && d.parties.length === 0}
-          direction={d.direction}
-          channel={d.channel}
-          parties={d.parties}
-          onChange={(parties) => {
-            setNobody(false)
-            set({ parties })
-          }}
-          typed={d.typed}
-          onType={(row: PartyRow, words) => {
-            setNobody(false)
-            setDraft((was) => ({ ...was, typed: retyped(was.typed, row, words) }))
-          }}
-          meAs={d.meAs}
-          onMeAs={(meAs) => set({ meAs })}
-          problem={nobody ? problem : null}
-          problemAt={unknown?.row ?? null}
-          grouped={phone}
-        />
+        <div id={`${ids}-parties`}>
+          <PartyRows
+            caret={what.kind === 'new' && d.parties.length === 0}
+            direction={d.direction}
+            channel={d.channel}
+            parties={d.parties}
+            onChange={(parties) => {
+              setNobody(false)
+              set({ parties })
+            }}
+            typed={d.typed}
+            onType={(row: PartyRow, words) => {
+              setNobody(false)
+              setDraft((was) => ({ ...was, typed: retyped(was.typed, row, words) }))
+            }}
+            meAs={d.meAs}
+            onMeAs={(meAs) => set({ meAs })}
+            problem={nobody ? problem : null}
+            problemAt={unknown?.row ?? null}
+            grouped={phone}
+          />
+        </div>
 
         {phone ? (
           <>
