@@ -203,6 +203,7 @@ export function OrganisationEditor({
                 value={d.name}
                 autoFocus
                 aria-invalid={unnamed || undefined}
+                aria-describedby={unnamed ? `${FIELD_ID.name}-why` : undefined}
                 onChange={(e) => {
                   setUnnamed(false)
                   set({ name: e.target.value })
@@ -210,7 +211,7 @@ export function OrganisationEditor({
                 className={field}
               />
               {unnamed && (
-                <p role="alert" className="text-meta text-stop-t">
+                <p id={`${FIELD_ID.name}-why`} role="alert" className="text-meta text-stop-t">
                   An organisation needs a name.
                 </p>
               )}

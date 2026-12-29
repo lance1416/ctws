@@ -9,7 +9,7 @@ import {
 } from '@ctws/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { FormNotices } from '../../../platform/forms/FormNotices'
 import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
@@ -176,6 +176,7 @@ export function CreateTaskDialog({
   // The dialog needs its own ref too, for `initialFocus` and for ⌘↵; both get the element.
   const { ref: registerTitle, ...titleRest } = register('title')
 
+  const titleWhy = useId()
   const problem = titleProblem(errors.title?.type as string | undefined)
 
   return (
@@ -241,6 +242,7 @@ export function CreateTaskDialog({
             }}
             aria-label="Title"
             aria-invalid={errors.title ? true : undefined}
+            aria-describedby={problem ? titleWhy : undefined}
             className="mt-0.5 w-full rounded-control bg-transparent py-0.5 text-subject text-ink max-lg:mt-1 max-lg:h-11 max-lg:border max-lg:border-line-strong max-lg:bg-panel max-lg:px-2.5 max-lg:text-ui"
           />
         </div>
@@ -354,7 +356,7 @@ export function CreateTaskDialog({
         </div>
 
         {problem && (
-          <p role="alert" className="text-ui text-stop-t">
+          <p id={titleWhy} role="alert" className="text-ui text-stop-t">
             {problem}
           </p>
         )}

@@ -324,6 +324,7 @@ export function PersonEditor({
                 value={d.givenName}
                 autoFocus
                 invalid={unnamed}
+                why={`${ids}-unnamed`}
                 onChange={(givenName) => {
                   setUnnamed(false)
                   set({ givenName })
@@ -341,6 +342,7 @@ export function PersonEditor({
                 label="Family name"
                 value={d.familyName}
                 invalid={unnamed}
+                why={`${ids}-unnamed`}
                 onChange={(familyName) => {
                   setUnnamed(false)
                   set({ familyName })
@@ -348,7 +350,7 @@ export function PersonEditor({
               />
             </div>
             {unnamed && (
-              <p role="alert" className="text-meta text-stop-t">
+              <p id={`${ids}-unnamed`} role="alert" className="text-meta text-stop-t">
                 Give them a name.
               </p>
             )}
@@ -746,6 +748,7 @@ function Text({
   placeholder,
   autoFocus = false,
   invalid = false,
+  why,
 }: {
   id: string
   label: string
@@ -754,6 +757,8 @@ function Text({
   placeholder?: string
   autoFocus?: boolean
   invalid?: boolean
+  /** The id of what says why it is invalid. */
+  why?: string
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -766,6 +771,7 @@ function Text({
         placeholder={placeholder}
         autoFocus={autoFocus}
         aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? why : undefined}
         onChange={(e) => onChange(e.target.value)}
         className={field}
       />

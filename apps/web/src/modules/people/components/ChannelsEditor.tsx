@@ -1,5 +1,5 @@
 import { channelProblem, type ChannelKind, type PersonChannel } from '@ctws/contracts'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { boxed } from '../../../platform/ui/formStyles'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { CloseIcon, NewIcon, REACH_ICON } from '../../../platform/ui/icons'
@@ -110,6 +110,7 @@ export function useChannelRows(
 export function ChannelsEditor({ channels }: { channels: ReturnType<typeof useChannelRows> }) {
   // The row Another way just added: its box takes the typing.
   const [added, setAdded] = useState<number | null>(null)
+  const why = useId()
   return (
     <>
       <ul className="flex flex-col gap-2">
@@ -131,6 +132,7 @@ export function ChannelsEditor({ channels }: { channels: ReturnType<typeof useCh
               type={c.kind === 'phone' ? 'tel' : 'text'}
               inputMode={c.kind === 'phone' ? 'tel' : 'text'}
               aria-invalid={channels.shown[i] !== undefined}
+              aria-describedby={channels.shown[i] === undefined ? undefined : `${why}-${i}`}
               onChange={(e) => channels.type(i, e.target.value)}
               // Judged on leaving: `+44` is not yet a number, and unfinished is not wrong.
               onBlur={() => channels.leave(i)}
@@ -152,7 +154,9 @@ export function ChannelsEditor({ channels }: { channels: ReturnType<typeof useCh
               <CloseIcon size={14} aria-hidden="true" />
             </button>
             {channels.shown[i] !== undefined && (
-              <p className="col-span-4 text-meta text-stop-t">{channels.shown[i]}</p>
+              <p id={`${why}-${i}`} role="alert" className="col-span-4 text-meta text-stop-t">
+                {channels.shown[i]}
+              </p>
             )}
           </li>
         ))}

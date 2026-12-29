@@ -18,8 +18,9 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
+import { refusalText } from '../../../../platform/http/retry'
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { shortDay, ymd } from '../../../../platform/time/dates'
 import { meetingWhen } from '../../../../platform/time/meetingWhen'
 import { useNow } from '../../../../platform/time/useNow'
@@ -402,7 +403,8 @@ function NewAtStage({
     meta: { changes: ['task'], awaits: [projectTasksQuery(projectId).queryKey] },
     onSuccess: onDone,
   })
-  return (
+  const why = useId()
+  const box = (
     <input
       autoFocus
       {...title.field({ onSubmit: create.mutate, busy: create.isPending, onCancel: onDone })}
@@ -411,11 +413,23 @@ function NewAtStage({
       }}
       aria-label={`New in ${stage.name}`}
       aria-invalid={create.isError ? true : undefined}
+      aria-describedby={create.isError ? why : undefined}
       placeholder="Name"
       className={`h-8 shrink-0 rounded-container border bg-panel px-2.5 text-ui text-ink placeholder:text-muted ${
         create.isError ? 'border-stop' : 'border-line-strong'
       }`}
     />
+  )
+  return (
+    <>
+      {box}
+      {/* The foot of the page says it; the box is described by it all the same. */}
+      {create.isError && (
+        <span id={why} hidden>
+          {refusalText(create.error) ?? 'Couldn’t add it. Try again.'}
+        </span>
+      )}
+    </>
   )
 }
 
