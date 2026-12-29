@@ -3,8 +3,9 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../auth/authenticated'
-import { exists, idsOf } from '../links/read'
+import { type Endpoint, exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
+import { forgetAddresses } from '../resources'
 import { relationsOf } from './read'
 import {
   addRelation,
@@ -63,10 +64,18 @@ export const relationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
 
     on(api.relations.remove, async (req) => {
       await app.db
-        .transaction((tx) => {
+        .transaction(async (tx) => {
           const ctx = actorOf(req)
-          return removeRelation(tx, ctx, req.params.id, (end) =>
-            idsOf(registry, tx, ctx.workspaceId, end),
+          const all = (end: Endpoint) => idsOf(registry, tx, ctx.workspaceId, end)
+          const { from, to } = toRelationResponse(
+            await getRelation(tx, ctx.workspaceId, req.params.id),
+          )
+          await removeRelation(tx, ctx, req.params.id, all)
+          await forgetAddresses(
+            tx,
+            ctx,
+            { type: from.type, ids: await all(from) },
+            { type: to.type, ids: await all(to) },
           )
         })
         .catch(readOnly)

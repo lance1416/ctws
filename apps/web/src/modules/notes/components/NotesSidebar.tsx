@@ -11,6 +11,8 @@ import {
   useSensors,
 } from '@dnd-kit/core'
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useMatch, useNavigate, useSearchParams } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
@@ -307,6 +309,10 @@ export function NotesSidebar() {
           aria-label="Notes"
           className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
         >
+          {isUnread(notes) && <BlockFailed what="notes" onRetry={() => void notes.refetch()} />}
+          {isUnread(folders) && (
+            <BlockFailed what="folders" onRetry={() => void folders.refetch()} />
+          )}
           {s.pinned.length > 0 && (
             <Section title="Pinned" icon={<PinIcon size={12} aria-hidden="true" />}>
               {s.pinned.map((n) => row(n, 'pinned'))}

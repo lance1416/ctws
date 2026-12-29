@@ -477,3 +477,56 @@ async function everything(ctx: Harness) {
     select id, anchor_id, null from notes order by 1`)
   return [...rows, held.rows]
 }
+
+describe('the address of a thing among the resources of another', () => {
+  const urls = async (ctx: Harness, of: End) => {
+    const res = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/resources?${new URLSearchParams(of)}`,
+      headers: ctx.authed,
+    })
+    expect(res.statusCode, res.body).toBe(200)
+    return (res.json() as { resources: { url: string }[] }).resources.map((r) => r.url)
+  }
+
+  it('gives way to the connection, goes with it, and stays where it is pinned', async () => {
+    const ctx = await setup()
+    const project: End = { type: 'project', id: await createProject(ctx, 'Atlas') }
+    const person: End = { type: 'person', id: (await createPerson(ctx, { name: 'Sam' })).id }
+    const [plain, address] = ['https://example.com/', `http://localhost:3302/people/${person.id}`]
+    const back = `http://localhost:3302/projects/${project.id}`
+    for (const [owner, url] of [
+      [project, plain],
+      [project, address],
+      [person, back],
+    ] as const) {
+      await made(ctx, '/api/v1/resources', { owner, url })
+    }
+    expect(await urls(ctx, project)).toEqual([plain, address])
+
+    // Taken back at once, everything is as it was.
+    const first = await connect(ctx, { from: project, to: person, as: 'link' })
+    expect(await urls(ctx, project)).toEqual([plain])
+    expect(await urls(ctx, person)).toEqual([])
+    await undo(ctx, first.undo)
+    expect(await urls(ctx, project)).toEqual([plain, address])
+
+    await connect(ctx, { from: project, to: person, as: 'link' })
+    const gone = await disconnect(ctx, person, project)
+    expect(await urls(ctx, project)).toEqual([plain])
+    expect(await urls(ctx, person)).toEqual([])
+    await undo(ctx, gone.undo)
+    expect(await rowOf(ctx, project, person)).toBeDefined()
+
+    const pinned = await made(ctx, '/api/v1/resources', { owner: project, url: address })
+    await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/resources/${pinned}`,
+      headers: ctx.authed,
+      payload: { pinnedRank: 1 },
+    })
+    expect(await urls(ctx, project)).toEqual([plain, address])
+    await disconnect(ctx, project, person)
+    expect(await urls(ctx, project)).toEqual([plain, address])
+  })
+})

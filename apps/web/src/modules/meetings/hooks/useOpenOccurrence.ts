@@ -1,5 +1,6 @@
 import { idFrom, meetingId, type MeetingId, type MeetingOccurrence } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { occurrenceQuery, seriesQuery } from '../api'
 import { MEETINGS_ID } from '../logic/id'
@@ -86,6 +87,8 @@ export function useOpenOccurrence({
     found,
     /** Named, looked for, and not there: cancelled, or never was. */
     gone: named !== null && !found && fetched.isSuccess,
+    /** Named, and could not be read: asks again. */
+    retry: named && !found && isUnread(fetched) ? () => void fetched.refetch() : null,
     show,
   }
 }

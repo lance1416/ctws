@@ -22,9 +22,34 @@ const weekly: MeetingOccurrence = {
   attendees: [],
 }
 
+/** 08:00 on October 15 in Shanghai. */
+const NOW = new Date('2026-10-15T00:00:00Z')
+
+describe('when a new meeting starts', () => {
+  const start = (day: string | null, now: string) =>
+    newMeeting(day, 'America/New_York', new Date(now)).startsLocal
+
+  // New York is four hours behind UTC in October.
+  it.each([
+    ['2026-10-15T12:05:00Z', '2026-10-15T10:00'],
+    ['2026-10-15T14:00:00Z', '2026-10-15T10:00'],
+    ['2026-10-15T14:01:00Z', '2026-10-15T11:00'],
+    ['2026-10-15T20:58:00Z', '2026-10-15T17:00'],
+    ['2026-10-16T03:10:00Z', '2026-10-16T00:00'],
+  ])('today, asked at %s, at %s', (now, starts) => {
+    expect(start(null, now)).toBe(starts)
+    expect(start('2026-10-15', now)).toBe(starts)
+  })
+
+  it('on another day, at the default hour whatever the time is', () => {
+    expect(start('2026-10-20', '2026-10-15T20:58:00Z')).toBe('2026-10-20T10:00')
+    expect(start('2026-10-12', '2026-10-15T20:58:00Z')).toBe('2026-10-12T10:00')
+  })
+})
+
 describe('the meeting form', () => {
   it('needs a title and both halves of the start', () => {
-    const fresh = newMeeting('2026-10-16', 'Asia/Shanghai')
+    const fresh = newMeeting('2026-10-16', 'Asia/Shanghai', NOW)
     expect(fresh.startsLocal).toBe('2026-10-16T10:00')
     expect(meetingForm.safeParse(fresh).success).toBe(false)
     expect(meetingForm.safeParse({ ...fresh, title: 'Plan' }).success).toBe(true)
@@ -37,7 +62,11 @@ describe('the meeting form', () => {
   })
 
   it('creates with what is empty left out', () => {
-    const fresh = { ...newMeeting('2026-10-16', 'Asia/Shanghai'), title: ' Plan ', location: ' ' }
+    const fresh = {
+      ...newMeeting('2026-10-16', 'Asia/Shanghai', NOW),
+      title: ' Plan ',
+      location: ' ',
+    }
     expect(createBody(fresh)).toEqual({
       title: 'Plan',
       startsLocal: '2026-10-16T10:00',

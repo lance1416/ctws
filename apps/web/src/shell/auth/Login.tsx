@@ -1,18 +1,21 @@
 import { api } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { WORKBENCH_PATH } from '../registry'
 import { ApiError, call, problemText } from '../../platform/http/api'
 import { browserZone } from '../../platform/time/dates'
 import { meKey, useMe, useRegistrationOpen } from './useMe'
 import { SignUpsClosed } from './SignUpsClosed'
-import { GATED, LINK } from '../../platform/ui/buttonStyles'
+import { GATED, ICON_BUTTON, LINK } from '../../platform/ui/buttonStyles'
 import { Button } from '../../platform/ui/Button'
 import { draftsAre } from '../../platform/ui/drafts'
 import { textbox } from '../../platform/ui/formStyles'
+import { AlertIcon, HideIcon, ShowIcon } from '../../platform/ui/icons'
 
 /** Something, an @, something, a dot, something: enough to catch a slip, as the server's is the rule. */
+const WRONG = 'mt-1.5 flex items-center gap-1 text-meta text-stop-t'
+
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** What the frame hands over when it sends someone here to sign in. */
@@ -23,22 +26,37 @@ export type SessionEnded = {
   wasIn: boolean
 }
 
-export function Login() {
+/** What the two pages hand each other besides: the email typed so far. */
+type Handed = Partial<SessionEnded> & { email?: string }
+
+const COPY = {
+  login: { submit: 'Sign in', other: 'Create an account', ask: 'First time?', to: '/signup' },
+  register: {
+    submit: 'Create account',
+    other: 'Sign in',
+    ask: 'Already have an account?',
+    to: '/login',
+  },
+}
+
+/** Signing in, and on a page of its own making an account. */
+export function Login({ how }: { how: 'login' | 'register' }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
-  const ended = location.state as Partial<SessionEnded> | null
+  const ended = location.state as Handed | null
   const from = ended?.from ?? WORKBENCH_PATH
   const me = useMe()
   const open = useRegistrationOpen()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(ended?.email ?? '')
   const [password, setPassword] = useState('')
+  const [shown, setShown] = useState(false)
   const [error, setError] = useState('')
   // A field's own problem, said under it; `error` is the answer's, under both.
   const [wrong, setWrong] = useState<{ email?: string; password?: string }>({})
 
   const act = useMutation({
-    mutationFn: (how: 'register' | 'login') =>
+    mutationFn: () =>
       how === 'register'
         ? call(api.auth.register, { body: { email, password, timezone: browserZone() } })
         : call(api.auth.login, { body: { email, password } }),
@@ -66,8 +84,8 @@ export function Login() {
       ),
   })
   /** Asks only once both read right; what does not is said under its box, and nothing is sent. */
-  const ask = (how: 'register' | 'login') => {
-    if (act.isPending || (how === 'register' && !open)) return
+  const ask = () => {
+    if (act.isPending) return
     const typed = email.trim()
     const next = {
       ...(typed === ''
@@ -79,107 +97,156 @@ export function Login() {
         ? { password: 'Enter your password.' }
         : // The account's rule, said before asking: a new password is twelve or more.
           how === 'register' && password.length < 12
-          ? { password: 'Use a password of at least 12 characters.' }
+          ? { password: 'Use at least 12 characters.' }
           : {}),
     }
     setWrong(next)
     setError('')
     if (next.email || next.password) return
-    act.mutate(how)
+    act.mutate()
   }
 
   if (me.isLoading) return null
   if (me.data) return <Navigate to={from} replace />
+
+  const making = how === 'register'
+  const { submit, other, ask: question, to } = COPY[how]
+  const id = (part: string) => `${how}-${part}`
+  const hint = making && !wrong.password
+  const way = `-mx-1 rounded-control px-1 py-0.5 ${LINK}`
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-[20rem]">
         <div className="flex items-center gap-2.5">
           <span aria-hidden="true" className="h-7 w-[3px] rounded-full bg-ink" />
-          <h1 className="text-title">CTWS</h1>
+          {making ? <p className="text-title">CTWS</p> : <h1 className="text-title">CTWS</h1>}
         </div>
-        <p className="mt-2 text-ui text-muted">Your personal workbench</p>
+        {making ? (
+          <h1 className="mt-10 text-subject">Create an account</h1>
+        ) : (
+          <p className="mt-2 text-ui text-muted">Your personal workbench</p>
+        )}
 
-        {/* `noValidate`: the page says what is wrong, under the box, in its own words. */}
-        <form
-          noValidate
-          className="mt-10 flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault()
-            ask('login')
-          }}
-        >
-          {ended?.wasIn && (
-            <p role="status" className="text-ui text-ink">
-              Your session ended. Sign in to continue.
-            </p>
-          )}
-          <div>
-            <label htmlFor="login-email" className="block text-meta text-muted">
-              Email
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              autoComplete="username"
-              className={`mt-1.5 w-full bg-panel ${textbox}`}
-              value={email}
-              aria-invalid={wrong.email ? true : undefined}
-              aria-describedby={wrong.email ? 'login-email-wrong' : undefined}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            {wrong.email && (
-              <p id="login-email-wrong" role="alert" className="mt-1.5 text-ui text-stop-t">
-                {wrong.email}
+        {making && !open ? (
+          <SignUpsClosed id={id('closed')} className="mt-4" />
+        ) : (
+          <form
+            // The page says what is wrong, under the box, in its own words.
+            noValidate
+            className={`${making ? 'mt-4' : 'mt-10'} flex flex-col gap-4`}
+            onSubmit={(e) => {
+              e.preventDefault()
+              ask()
+            }}
+          >
+            {ended?.wasIn && (
+              <p role="status" className="text-ui text-ink">
+                Your session ended. Sign in to continue.
               </p>
             )}
-          </div>
-          <div>
-            <label htmlFor="login-password" className="block text-meta text-muted">
-              Password
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              autoComplete="current-password"
-              className={`mt-1.5 w-full bg-panel ${textbox}`}
-              value={password}
-              aria-invalid={wrong.password ? true : undefined}
-              aria-describedby={wrong.password ? 'login-password-wrong' : undefined}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            {wrong.password && (
-              <p id="login-password-wrong" role="alert" className="mt-1.5 text-ui text-stop-t">
-                {wrong.password}
+            <div>
+              <label htmlFor={id('email')} className="block text-meta text-muted">
+                Email
+              </label>
+              <input
+                id={id('email')}
+                type="email"
+                autoComplete="username"
+                className={`mt-1.5 w-full bg-panel ${textbox}`}
+                value={email}
+                aria-invalid={wrong.email ? true : undefined}
+                aria-describedby={wrong.email ? id('email-wrong') : undefined}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              {wrong.email && (
+                <p id={id('email-wrong')} role="alert" className={WRONG}>
+                  <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
+                  {wrong.email}
+                </p>
+              )}
+            </div>
+            <div>
+              <label htmlFor={id('password')} className="block text-meta text-muted">
+                Password
+              </label>
+              <div className="relative mt-1.5">
+                <input
+                  id={id('password')}
+                  type={shown ? 'text' : 'password'}
+                  autoComplete={making ? 'new-password' : 'current-password'}
+                  className={`w-full bg-panel ${textbox} ${making ? 'pr-10 max-lg:pr-12' : ''}`}
+                  value={password}
+                  aria-invalid={wrong.password ? true : undefined}
+                  aria-describedby={
+                    wrong.password ? id('password-wrong') : hint ? id('password-rule') : undefined
+                  }
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                {making && (
+                  <button
+                    type="button"
+                    aria-label="Show password"
+                    aria-pressed={shown}
+                    onClick={() => setShown(!shown)}
+                    className={`${ICON_BUTTON} absolute top-1/2 right-0.5 -translate-y-1/2`}
+                  >
+                    {shown ? (
+                      <HideIcon size={16} aria-hidden="true" />
+                    ) : (
+                      <ShowIcon size={16} aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+              </div>
+              {hint && (
+                <p id={id('password-rule')} className="mt-1.5 text-meta text-muted">
+                  At least 12 characters.
+                </p>
+              )}
+              {wrong.password && (
+                <p id={id('password-wrong')} role="alert" className={WRONG}>
+                  <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
+                  {wrong.password}
+                </p>
+              )}
+            </div>
+            {error && (
+              <p role="alert" className="text-ui text-stop-t">
+                {error}
               </p>
             )}
-          </div>
-          {error && (
-            <p role="alert" className="text-ui text-stop-t">
-              {error}
-            </p>
-          )}
-          <Button look="primary" type="submit" disabled={act.isPending} className="mt-2 w-full">
-            Sign in
-          </Button>
-          <div>
-            <div className="flex items-baseline gap-2 text-ui text-muted">
-              First time?
+            <Button
+              look="primary"
+              type="submit"
+              disabled={act.isPending}
+              className="mt-2 w-full justify-center"
+            >
+              {submit}
+            </Button>
+          </form>
+        )}
+        <div className="mt-4">
+          <div className="flex items-baseline gap-2 text-ui text-muted">
+            {question}
+            {making || open ? (
+              <Link to={to} state={{ ...ended, email }} replace className={way}>
+                {other}
+              </Link>
+            ) : (
+              // Greyed, not hidden, while sign-ups are closed: the note under it says why.
               <button
                 type="button"
-                disabled={act.isPending}
-                // Greyed, not hidden, while sign-ups are closed: the note under it says why.
-                aria-disabled={open ? undefined : true}
-                aria-describedby={open ? undefined : 'login-closed'}
-                className={`-mx-1 rounded-control px-1 py-0.5 ${LINK} disabled:opacity-50 ${GATED}`}
-                onClick={() => ask('register')}
+                aria-disabled="true"
+                aria-describedby={id('closed')}
+                className={`${way} ${GATED}`}
               >
-                Create an account
+                {other}
               </button>
-            </div>
-            {!open && <SignUpsClosed id="login-closed" className="mt-1.5" />}
+            )}
           </div>
-        </form>
+          {!making && !open && <SignUpsClosed id={id('closed')} className="mt-1.5" />}
+        </div>
       </div>
     </main>
   )

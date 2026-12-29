@@ -10,7 +10,9 @@ import { LAYER } from '../../platform/ui/layers'
 import { giveBack } from '../../platform/ui/opener'
 import { usePhone } from '../../platform/ui/phone'
 import { PhoneCover } from '../../platform/ui/PhoneCover'
+import { TYPE_A_DAY } from './DayField'
 import { DayGrid, monthOf } from './grids'
+import { TimeField } from './TimeField'
 import { useUnder } from '../../platform/ui/useUnder'
 
 /** What a day is set to: the day, and its time of day where the field has one. */
@@ -31,10 +33,16 @@ export function DayMenu({
   framed = false,
   startOpen = false,
   onChange,
+  means,
+  chip,
   children,
 }: {
   /** What the day is: "Due". */
   name: string
+  /** What it is for, in a line at the head of the calendar. */
+  means?: string
+  /** The look of a chip that says the name itself; else it is a value under its field's name. */
+  chip?: string
   value: string | null
   /** The time it is set for, null for none of its own; left out where the field has no time. */
   time?: string | null
@@ -87,6 +95,7 @@ export function DayMenu({
       />
       <Menu
         name={name}
+        means={means}
         value={value}
         time={time}
         today={today}
@@ -102,7 +111,7 @@ export function DayMenu({
   return (
     <div
       ref={box}
-      className={`relative min-w-0 ${framed ? '' : '-mx-1.5'}`}
+      className={`relative min-w-0 ${chip || framed ? '' : '-mx-1.5'}`}
       data-calendar-open={open || undefined}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
@@ -119,11 +128,14 @@ export function DayMenu({
         aria-expanded={open}
         {...(inRow && !phone && { tabIndex: -1 })}
         onClick={() => setOpen(!open)}
-        className={`group/day flex min-h-8 max-w-full items-center gap-2 rounded-control ${framed ? 'border border-line px-2.5' : 'px-1.5'} text-left text-ui text-ink hover:bg-hover max-lg:tap ${open ? 'bg-hover' : ''}`}
+        className={
+          chip ??
+          `group/day flex min-h-8 max-w-full items-center gap-2 rounded-control ${framed ? 'border border-line px-2.5' : 'px-1.5'} text-left text-ui text-ink hover:bg-hover max-lg:tap ${open ? 'bg-hover' : ''}`
+        }
       >
-        <span className="sr-only">{name}: </span>
+        {!chip && <span className="sr-only">{name}: </span>}
         {children}
-        {!framed && (
+        {!chip && !framed && (
           <ExpandIcon
             size={12}
             aria-hidden="true"
@@ -142,6 +154,7 @@ export function DayMenu({
 
 function Menu({
   name,
+  means,
   value,
   time,
   today,
@@ -150,6 +163,7 @@ function Menu({
   onDone,
 }: {
   name: string
+  means: string | undefined
   value: string | null
   time: string | null | undefined
   today: string
@@ -174,18 +188,27 @@ function Menu({
     box.current?.focus({ preventScroll: true })
   }, [])
 
+  /** Whether the time box holds no time; it says so once left. */
+  const badTime = () => popover.current?.querySelector('[data-unread]') != null
   const given = (day: string): DayAndTime | undefined =>
     day === value && clock === (time ?? '') ? undefined : { day, time: clock || null }
   /** What the box says: the day it holds if it was not changed, null when it is no day. */
   const typed = (): string | null => (text.trim() === said ? value : parseDay(text.trim(), today))
+  const pick = (day: string) => {
+    if (!badTime()) onDone(given(day))
+  }
   const read = () => {
     if (text.trim() === '') return onDone(value === null ? undefined : null)
     const day = typed()
     if (day === null) return setRefused(true)
-    onDone(given(day))
+    pick(day)
   }
   leave.current = () => {
     const day = typed()
+    if (badTime() && !popover.current?.querySelector('[data-unread][aria-invalid]')) {
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      return false
+    }
     if (day) onDone(given(day))
     // Words that are no day are said to be none, once; the next press lets them go.
     if (day || refused || text.trim() === '') return true
@@ -201,13 +224,19 @@ function Menu({
       data-day-menu
       className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--room) overflow-y-auto w-72 rounded-container bg-float p-2.5 shadow-float max-lg:w-[21.5rem]`}
     >
+      {means && (
+        <div className="mb-2">
+          <p className="text-ui font-medium text-ink">{name}</p>
+          <p className="text-meta text-muted">{means}</p>
+        </div>
+      )}
       <input
         ref={box}
         value={text}
         aria-label={`${name}, typed`}
         aria-invalid={refused || undefined}
         aria-describedby={refused ? why : undefined}
-        placeholder="Oct 29"
+        placeholder={TYPE_A_DAY}
         onFocus={(e) => e.target.select()}
         onChange={(e) => {
           setText(e.target.value)
@@ -239,7 +268,7 @@ function Menu({
             key={shown}
             type="button"
             aria-label={`${name} ${full}`}
-            onClick={() => onDone(given(day))}
+            onClick={() => pick(day)}
             className={decision}
           >
             {shown}
@@ -256,23 +285,16 @@ function Menu({
           </button>
         )}
       </div>
-      <DayGrid
-        month={month}
-        setMonth={setMonth}
-        value={value}
-        today={today}
-        onPick={(day) => onDone(given(day))}
-      />
+      <DayGrid month={month} setMonth={setMonth} value={value} today={today} onPick={pick} />
       {time !== undefined && (
-        <label className="mt-2 flex items-center gap-2 border-t border-line pt-2.5 text-ui text-muted">
+        <label className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2.5 text-ui text-muted">
           Time
-          <input
-            type="time"
-            aria-label={`${name} time`}
+          <TimeField
+            label={`${name} time`}
             // A time is a day's: it can be set once there is one, typed or picked.
             disabled={typed() === null}
             value={clock}
-            onChange={(e) => setClock(e.target.value)}
+            onChange={setClock}
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return
               e.preventDefault()

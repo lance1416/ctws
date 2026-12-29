@@ -141,7 +141,7 @@ export function NextSevenDays() {
 }
 
 /**
- * One thing on a day: a meeting's time, a deadline's name, or "Follow up"; with room, the name of
+ * One thing on a day: a meeting's time, a deadline's name, or "Follow up", "Answer", "Call back"; with room, the name of
  * the meeting and of who to follow up with, beside or under.
  */
 function Chip({
@@ -165,7 +165,7 @@ function Chip({
         ? {
             tone: `${KIND_TINT.communication} ${KIND_ON_TINT.communication}`,
             icon: <KIND_ICON.communication size={12} aria-hidden="true" className="shrink-0" />,
-            text: 'Follow up',
+            text: e.step ?? 'Follow up',
             name: e.title,
           }
         : {

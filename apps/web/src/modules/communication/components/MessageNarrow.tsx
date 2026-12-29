@@ -17,7 +17,7 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { InspectLink, NarrowHead, PropRow, PropRows } from '../../../shell/inspector'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { messageQuery } from '../api'
-import { followUpChip, followUpTone, TONE } from '../logic/followUp'
+import { followUpChip, followUpTone, stepLine, stepOf, TONE } from '../logic/followUp'
 import { COMMUNICATION_ID } from '../logic/id'
 import { AwaitingActions } from './AwaitingActions'
 import { CHANNEL_WORDS } from './LogMessage'
@@ -25,8 +25,7 @@ import { ReminderChip } from '../../../shell/reminders'
 import { PartyMark } from './Parties'
 
 /**
- * A message in the inspector; while a reply is awaited, with Log the reply and the follow-up's
- * day.
+ * A message in the inspector; while it waits on them or on me, with Reply and the day of it.
  */
 export function MessageNarrow({ id }: { id: string }) {
   const message = useQuery(messageQuery(idFrom(communicationId, id)))
@@ -43,7 +42,9 @@ export function MessageNarrow({ id }: { id: string }) {
   const Way = m.direction === 'sent' ? SentIcon : ReceivedIcon
   const Channel = CHANNEL_ICON[m.channel]
   const project = m.projectId ? projects.data?.find((p) => p.id === m.projectId) : null
-  const waiting = m.awaitingReply && m.followUpOn
+  const { turn, followUpOn } = m
+  const waiting = turn && turn !== 'nobody' && followUpOn ? { ...m, turn, followUpOn } : null
+  const step = waiting && stepOf(waiting.turn, m.channel)
   return (
     <>
       <NarrowHead
@@ -59,10 +60,12 @@ export function MessageNarrow({ id }: { id: string }) {
             </span>
             {waiting && (
               <span
-                className={`inline-flex h-5.5 items-center gap-1 rounded-small px-2 font-medium ${TONE[followUpTone(m.followUpOn!, today)]}`}
+                className={`inline-flex h-5.5 items-center gap-1 rounded-small px-2 font-medium ${TONE[followUpTone(waiting.followUpOn, today)]}`}
               >
                 <FollowUpIcon size={12} aria-hidden="true" />
-                Follow up {followUpChip(m.followUpOn!, today)}
+                {step === 'follow-up'
+                  ? `Follow up ${followUpChip(waiting.followUpOn, today)}`
+                  : stepLine(step!, waiting.followUpOn, today)}
               </span>
             )}
             <ReminderChip thing={{ type: 'communication', id, title: m.subject ?? 'No subject' }} />
@@ -118,7 +121,7 @@ export function MessageNarrow({ id }: { id: string }) {
       )}
       {waiting && (
         <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
-          <AwaitingActions message={m} later="monday" />
+          <AwaitingActions message={waiting} later="monday" />
         </div>
       )}
       <Link

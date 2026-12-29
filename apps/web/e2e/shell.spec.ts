@@ -109,7 +109,7 @@ test('a server that cannot be reached says so instead of showing the login page'
   await expect(page.getByRole('alert')).toContainText('Can’t reach the server')
   // Not the login page: the session is still good, and saying otherwise is the defect.
   expect(new URL(page.url()).pathname).not.toBe('/login')
-  await expect(page.getByRole('button', { name: 'Create an account' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Create an account' })).toHaveCount(0)
 })
 
 // An account from before themes were kept takes the one the browser shows: one write, then none.

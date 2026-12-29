@@ -4,19 +4,19 @@ import { dueLine, shortDay, ymd } from '../../../platform/time/dates'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
 import { FollowUpIcon } from '../../../platform/ui/icons'
-import type { CommunicationResponse } from '@ctws/contracts'
+import type { AwaitingRow } from '@ctws/contracts'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { InspectorList } from '../../../shell/contract'
 import { AllInInspector, ListHead } from '../../../shell/inspector'
 import { useSaysEmpty } from '../../../shell/rows'
 import { OrganisationMark } from '../../organisations'
 import { followUpsQuery } from '../api'
+import { followUpTone, stepLine, stepOf, TONE } from '../logic/followUp'
 import { AwaitingActions } from './AwaitingActions'
 import { PartyMark } from './Parties'
 
 /**
- * Follow up on Today: the messages whose follow-up day has come with no
- * reply, each with who it is with, when it was sent and when it fell due, and the two ways on: log
+ * Follow up on Today: the messages whose day has come, to chase, to answer or to call back about, each with who it is with, when it was sent and when it fell due, and the two ways on: log
  * the reply, or follow up on Monday. With none, the block is its head saying so.
  */
 export function FollowUpsToday({ today }: { today: string }) {
@@ -45,12 +45,13 @@ export function FollowUpsToday({ today }: { today: string }) {
   )
 }
 
-/** One message to chase: who, when sent and when it fell due, then its two ways on. */
-function FollowUpRow({ message: m, today }: { message: CommunicationResponse; today: string }) {
+/** One message to chase or answer: who, when sent and when it fell due, then its two ways on. */
+function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: string }) {
   const timeZone = useTimeZone()
   const person = m.parties.find((p) => p.type === 'person')
   const org = m.parties.find((p) => p.type === 'organisation')
   const who = person ?? org
+  const step = stepOf(m.turn, m.channel)
   const sent = ymd(new Date(m.occurredAt), timeZone)
   return (
     // Its face under the block's badge and its words under the block's name, as the other blocks
@@ -71,13 +72,21 @@ function FollowUpRow({ message: m, today }: { message: CommunicationResponse; to
           </span>
           <span className="flex flex-wrap gap-x-2.5 text-meta text-muted max-lg:text-row-sub">
             {who && <span>{who.name}</span>}
-            <span className="whitespace-nowrap">Sent {shortDay(sent, today)}</span>
+            <span className="whitespace-nowrap">
+              {m.direction === 'sent' ? 'Sent' : 'Received'} {shortDay(sent, today)}
+            </span>
           </span>
         </span>
         {/* When it fell due, as its own tag on the right. */}
         {m.followUpOn && (
-          <span className="inline-flex h-5.5 shrink-0 items-center rounded-control bg-warn-bg px-2 text-meta font-medium text-warn-t">
-            {dueLine(m.followUpOn, today)}
+          <span
+            className={`inline-flex h-5.5 shrink-0 items-center rounded-control px-2 text-meta font-medium ${
+              step === 'follow-up' ? TONE.soon : TONE[followUpTone(m.followUpOn, today)]
+            }`}
+          >
+            {step === 'follow-up'
+              ? dueLine(m.followUpOn, today)
+              : stepLine(step, m.followUpOn, today)}
           </span>
         )}
       </Link>

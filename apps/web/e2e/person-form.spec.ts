@@ -83,7 +83,7 @@ test('a role that ends before it starts, or has no organisation, is said so befo
   await box(page, 'Role 1').fill('Partner')
   const create = page.getByRole('button', { name: 'Create person' })
   await create.click()
-  await expect(work.getByRole('alert')).toHaveText('Name the organisation of role 1.')
+  await expect(work.getByRole('alert')).toHaveText('Name the organisation.')
 
   await page.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Harbour Ltd')
   await expect(work.getByRole('alert')).toHaveCount(0)
@@ -93,7 +93,7 @@ test('a role that ends before it starts, or has no organisation, is said so befo
   await work.getByRole('textbox', { name: 'Role 1 to' }).fill('Jan 2025')
   await work.getByRole('textbox', { name: 'Role 1 to' }).press('Tab')
   await create.click()
-  await expect(work.getByRole('alert')).toHaveText('Role 1 ends before it starts.')
+  await expect(work.getByRole('alert')).toHaveText('This role ends before it starts.')
   expect(writes).toEqual([])
 })
 
@@ -303,7 +303,7 @@ test('a row added takes the typing, by key or by click', async ({ page }) => {
   await expect(page.getByRole('combobox', { name: 'Organisation of role 1' })).toBeFocused()
 
   await page.getByRole('button', { name: 'Another way' }).click()
-  await expect(box(page, 'Item 2')).toBeFocused()
+  await expect(page.getByRole('textbox', { name: 'Email' }).nth(1)).toBeFocused()
 })
 
 test('a new person takes the circle being named and the zone being typed', async ({ page }) => {

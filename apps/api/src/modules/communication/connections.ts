@@ -1,10 +1,4 @@
-import {
-  type CommunicationId,
-  otherPartyOf,
-  PARTY_ROLES,
-  type ProjectId,
-  YOUR_TURN_DAYS,
-} from '@ctws/contracts'
+import { type CommunicationId, otherPartyOf, PARTY_ROLES, type ProjectId } from '@ctws/contracts'
 import { inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { rowsOf } from '../../platform/db/raw'
@@ -22,7 +16,7 @@ import { partyNamer } from './names'
 import { communicationsOf, heldIn, since, until } from './queries'
 import { updateCommunication } from './service'
 import { communications } from './tables'
-import { waitingOn } from './threads'
+import { isMyTurn, waitingOn } from './threads'
 
 const partyRole = z.enum(PARTY_ROLES).nullable()
 
@@ -158,7 +152,8 @@ export const communicationConnections: ConnectionSource = {
     return things.flatMap((t) => {
       const m = byId.get(t.id)
       if (!m) return []
-      const waits = waitingOn(m, now, timezone)
+      const days = waitingOn(m, now, timezone)
+      const { turn, on } = m.said
       const other = otherPartyOf(m.direction, name(m.parties))
       return [
         {
@@ -167,11 +162,11 @@ export const communicationConnections: ConnectionSource = {
           projectName: m.projectName,
           threadId: m.threadId,
           party: other.party && { name: other.party.name, more: other.more + other.moreCc },
-          yourTurn:
-            m.direction === 'received' && last.has(t.id) && waits.waitingDays <= YOUR_TURN_DAYS,
-          awaiting: m.waits
-            ? { followUpOn: m.followUpOn, daysToFollowUp: waits.daysToFollowUp }
-            : null,
+          yourTurn: last.has(t.id) && isMyTurn(m, days.waitingDays),
+          awaiting:
+            turn === 'them' || turn === 'me'
+              ? { turn, followUpOn: on, daysToFollowUp: days.daysToFollowUp }
+              : null,
         },
       ]
     })

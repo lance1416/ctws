@@ -2,6 +2,8 @@ import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../../shell/auth'
+import type { LinkRegistry } from '../../shell/links'
+import { contactsBefore } from './contacts'
 import { everyMeeting } from './list'
 import { toOccurrenceResponse, toSeriesResponse } from './mapper'
 import {
@@ -22,7 +24,10 @@ import {
 } from './service'
 import { windowFrom, windowOf } from './zone'
 
-export const meetingRoutes: FastifyPluginAsyncZod = async (app) => {
+export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = async (
+  app,
+  { registry },
+) => {
   serve(app, [
     on(api.meetings.all, async (req) => {
       const user = currentUser(req)
@@ -78,6 +83,14 @@ export const meetingRoutes: FastifyPluginAsyncZod = async (app) => {
       return toOccurrenceResponse(
         await getOccurrence(app.db, currentUser(req).workspaceId, id, recurrenceId),
       )
+    }),
+
+    on(api.meetings.contactsBefore, async (req) => {
+      const { workspaceId, timezone } = currentUser(req)
+      const { id, recurrenceId } = req.params
+      const one = await getOccurrence(app.db, workspaceId, id, recurrenceId)
+      const at = { now: app.clock(), timezone }
+      return { contacts: await contactsBefore(registry, app.db, workspaceId, one, at) }
     }),
 
     on(api.meetings.create, async (req) =>

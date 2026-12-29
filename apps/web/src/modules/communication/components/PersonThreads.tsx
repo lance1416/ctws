@@ -1,9 +1,10 @@
 import type { PersonId, ThreadRow } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
 import { useContext, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { OneLine } from '../../../platform/ui/OneLine'
-import { Block } from '../../../platform/ui/Block'
+import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
   CHANNEL_ICON,
@@ -53,6 +54,12 @@ export function PersonThreads({ personId, name }: { personId: PersonId; name: st
   const phone = usePhone()
   const rows = threads.data?.threads ?? []
   const total = threads.data?.total ?? 0
+  if (isUnread(threads))
+    return (
+      <Block kind="communication" title="Communication">
+        <BlockFailed what="threads" onRetry={() => void threads.refetch()} />
+      </Block>
+    )
   if (rows.length === 0) return null
   const more =
     !all && total > rows.length ? (

@@ -1,6 +1,8 @@
 import { PageHeadWaiting } from '../../../platform/ui/PageHeadWaiting'
 import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { useRef } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
@@ -63,6 +65,13 @@ function useAddressed() {
       at === null ||
       ((cancelled.isSuccess || cancelled.isError) && (there.isSuccess || there.isError)),
     reading: read.isPending,
+    // Not there, but it could not be asked what became of it: nothing is said of that.
+    unread: [read, cancelled, there].some(isUnread) ? (
+      <BlockFailed
+        what="meeting"
+        onRetry={() => [read, cancelled, there].forEach((r) => isUnread(r) && void r.refetch())}
+      />
+    ) : null,
     params,
   }
 }
@@ -70,7 +79,19 @@ function useAddressed() {
 /** `/meetings/:id`: one occurrence's page, or what happened to it. */
 export function Meeting() {
   const addressed = useAddressed()
-  const { id, isId, at, meeting: m, gone, cancelled, settled, exists, reading, params } = addressed
+  const {
+    id,
+    isId,
+    at,
+    meeting: m,
+    gone,
+    cancelled,
+    settled,
+    exists,
+    reading,
+    unread,
+    params,
+  } = addressed
   useForgetWhenGone('meeting', id, gone && at === null)
   useSubjectOf(
     m ? { type: 'meeting', id: m.meetingId, title: m.title, projectId: m.projectId } : null,
@@ -90,6 +111,7 @@ export function Meeting() {
   // Cancelled from its More menu, it can be taken back from here.
   if (!settled) return null
   if (cancelled && at) return <Cancelled id={id} at={at} />
+  if (unread) return unread
   // A date can leave a series that goes on: a new rule or time, or the series ended before it.
   if (gone && at !== null && exists) return <NoMeeting id={id} at={at} />
   if (gone) return <DeletedNotice type="meeting" id={id} />
@@ -178,11 +200,12 @@ const SCOPES: readonly EditScope[] = ['one', 'following', 'all']
  * deleting the whole series at its foot.
  */
 export function MeetingEdit() {
-  const { id, isId, meeting: m, gone, params } = useAddressed()
+  const { id, isId, meeting: m, gone, unread, params } = useAddressed()
   const navigate = useNavigate()
   const asked = params.get('scope') as EditScope | null
   const scope: EditScope = m?.rrule && asked && SCOPES.includes(asked) ? asked : 'all'
   if (!isId) return <Navigate to={`/${MEETINGS_ID}`} replace />
+  if (unread) return unread
   if (gone) return <DeletedNotice type="meeting" id={id} />
   if (!m) return null
   return <EditForm key={m.recurrenceId} meeting={m} scope={scope} navigate={navigate} />

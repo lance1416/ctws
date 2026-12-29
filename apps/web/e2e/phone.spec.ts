@@ -89,11 +89,11 @@ test('Lands in is Move to…, Inbox first, and a project’s parents a step in',
   await picker.getByRole('option', { name: /Amazon/ }).click()
   await expect(sheet.getByRole('button', { name: 'Lands in Job hunt, under Amazon' })).toBeVisible()
 
-  await sheet.getByRole('button', { name: 'No date' }).click()
-  const day = page.getByRole('dialog', { name: 'Day' })
+  await sheet.getByRole('button', { name: 'Planned', exact: true }).click()
+  const day = page.getByRole('dialog', { name: 'Planned' })
   const today = dayInZone(await accountZone(page))
   await day.getByRole('button', { name: today, exact: true }).click()
-  await expect(sheet.getByRole('button', { name: 'On Today' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: /^Planned ./ })).toBeVisible()
 
   await sheet.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(sheet.getByRole('status').filter({ hasText: 'Added to' })).toBeVisible()
@@ -577,7 +577,7 @@ test('offline, a tap on the greyed Save says why from the foot', async ({ page }
   await page.context().setOffline(false)
 })
 
-test('a role on a phone is two lines: where and as what with its ×, then from and to', async ({
+test('a role on a phone: where with its ×, as what under it, then from and to', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -593,15 +593,19 @@ test('a role on a phone is two lines: where and as what with its ×, then from a
   expect(put.ok()).toBe(true)
   await page.goto(`/people/${person.id}/edit`)
   const role = page.getByRole('textbox', { name: 'Role 1', exact: true })
+  const where = page.getByRole('button', { name: /^Organisation of role 1/ })
   const remove = page.getByRole('button', { name: 'Remove role 1' })
   const from = page.getByLabel('Role 1 from')
-  const [r, x, f] = [
+  const [w, r, x, f] = [
+    (await where.boundingBox())!,
     (await role.boundingBox())!,
     (await remove.boundingBox())!,
     (await from.boundingBox())!,
   ]
-  expect(Math.abs(r.y + r.height / 2 - (x.y + x.height / 2))).toBeLessThan(8)
-  expect(x.x).toBeGreaterThan(r.x)
+  // At the end of the line that names the first box.
+  expect(x.y).toBeLessThan(w.y)
+  expect(x.x + x.width).toBeGreaterThan(w.x + w.width - 8)
+  expect(r.y).toBeGreaterThan(w.y + w.height)
   expect(f.y).toBeGreaterThan(r.y + r.height)
 })
 

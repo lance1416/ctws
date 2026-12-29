@@ -10,6 +10,8 @@ import {
 } from '@ctws/contracts'
 import { displayName } from '@ctws/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { isGone } from '../../platform/http/gone'
+import { BlockFailed } from '../../platform/ui/Block'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { call } from '../../platform/http/api'
@@ -119,6 +121,8 @@ export function MigrationReport() {
       navigate(settingsPath('data'))
     },
   })
+  if (report.isError && !isGone(report.error) && !report.data)
+    return <BlockFailed what="report" onRetry={() => void report.refetch()} />
   if (report.isError)
     return <p className="text-ui text-muted">There is no report of a move to show.</p>
   const data = report.data

@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import {
   apiPost,
   editorText,
+  fillSignUp,
   freshEmail,
   hideTab,
   holdFirstSave,
@@ -1578,9 +1579,8 @@ test('words one account left unsaved are not the next one’s', async ({ page, c
   await context.clearCookies()
   await page.keyboard.type('Private')
   await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in to continue.')
-  await page.getByLabel('Email').fill(freshEmail())
-  await page.getByLabel('Password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Create an account' }).click()
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  await fillSignUp(page, freshEmail())
   await expect(page).toHaveURL(/notes\/new$/)
   await expect(content).toHaveText(/^(Start writing\..*)?$/)
   await content.click()

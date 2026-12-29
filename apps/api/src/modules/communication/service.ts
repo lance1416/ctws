@@ -4,15 +4,18 @@ import {
   type CommunicationThreadId,
   communicationThreadId,
   type CreateCommunicationBody,
-  FOLLOW_UP_DAYS,
+  type Channel,
+  type Direction,
   type Party,
   partyKey,
   partyProblem,
   type ReplyBody,
   replyParties,
+  type Turn,
+  turnFits,
   type UpdateCommunicationBody,
 } from '@ctws/contracts'
-import { addDays, dayIn } from '@ctws/core'
+import { turnDay } from '@ctws/core'
 import { asc, eq } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
@@ -26,7 +29,8 @@ import { bury } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
-import { getCommunication, lockCommunication, waitedOn, type CommunicationRow } from './queries'
+import { getCommunication, lockCommunication, stillSaid, type CommunicationRow } from './queries'
+import { type Said, saidBy, storing } from './last'
 import {
   type Communication,
   communicationParties,
@@ -127,9 +131,38 @@ async function dropIfEmpty(tx: Tx, ctx: Actor, id: CommunicationThreadId): Promi
   else await tx.delete(communicationThreads).where(eq(communicationThreads.id, id))
 }
 
-/** The follow-up day a sent message takes when it waits and none is given: five days on. */
-const defaultFollowUp = (occurredAt: Date, zone: string): string =>
-  addDays(dayIn(occurredAt, zone), FOLLOW_UP_DAYS)
+/** What a write says of whose turn it is; undefined when it says nothing of it. */
+const turnAsked = (body: {
+  turn?: Turn | null | undefined
+  awaitingReply?: boolean | undefined
+}): Turn | null | undefined =>
+  body.turn !== undefined
+    ? body.turn
+    : body.awaitingReply === undefined
+      ? undefined
+      : body.awaitingReply
+        ? 'them'
+        : null
+
+function assertTurnFits(turn: Turn | null, message: { direction: Direction; channel: Channel }) {
+  if (turnFits(turn, message)) return
+  const detail =
+    turn === 'them'
+      ? 'only a sent message waits for a reply'
+      : 'only a received message is answered'
+  throw new DomainError('unprocessable', { detail })
+}
+
+/** A turn with its day: the one given, or the default. */
+const withDay = (
+  turn: Turn | null,
+  day: string | null | undefined,
+  message: { channel: Channel; occurredAt: Date },
+  zone: string,
+): Said =>
+  turn === null || turn === 'nobody'
+    ? { turn, on: null }
+    : { turn, on: day ?? turnDay(turn, message.channel, message.occurredAt, zone) }
 
 /** Writes a message whose parties and project are already known to be good. */
 async function insertMessage(
@@ -142,7 +175,8 @@ async function insertMessage(
   assertRoles({ ...body, parties })
   const threadId = body.threadId ?? (await newThread(tx, ctx))
   const occurredAt = body.occurredAt ? new Date(body.occurredAt) : ctx.now
-  const awaiting = body.awaitingReply ?? false
+  const turn = turnAsked(body) ?? null
+  assertTurnFits(turn, body)
   const [row] = await tx
     .insert(communications)
     .values({
@@ -157,8 +191,10 @@ async function insertMessage(
       body: body.body ?? null,
       projectId: body.projectId ?? null,
       attachments: body.attachments ?? [],
-      awaitingReply: awaiting,
-      followUpOn: awaiting ? (body.followUpOn ?? defaultFollowUp(occurredAt, zone)) : null,
+      ...storing(
+        body.direction,
+        withDay(turn, body.followUpOn, { channel: body.channel, occurredAt }, zone),
+      ),
       createdAt: ctx.now,
       updatedAt: ctx.now,
     })
@@ -230,9 +266,7 @@ export async function replyTo(
         { direction, channel },
       )
     if (parties.length === 0) throw new NoOneLeft()
-    if (body.awaitingReply && direction !== 'sent') {
-      throw new DomainError('unprocessable', { detail: 'only a sent message waits for a reply' })
-    }
+    assertTurnFits(turnAsked(body) ?? null, { direction, channel })
     await assertPartiesVisible(registry, tx, ctx, parties)
     const project = body.projectId === undefined ? answered.projectId : body.projectId
     if (body.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [body.projectId])
@@ -253,8 +287,9 @@ export async function replyTo(
 }
 
 /**
- * A message its thread does not wait on reads as asking nothing, whatever it asked. Sent back
- * that way, as an edit form does, it is no change: the wait returns if the later messages go.
+ * A message that is not the last of its thread reads as saying nothing of whose turn it is,
+ * whatever it said. Sent back that way, as an edit form does, it is no change: what it said
+ * returns if the later messages go.
  */
 async function changesOnly(
   tx: Tx,
@@ -262,10 +297,11 @@ async function changesOnly(
   row: Communication,
   patch: UpdateCommunicationBody,
 ): Promise<UpdateCommunicationBody> {
-  if ((await waitedOn(tx, ctx.workspaceId, [row])).size > 0) return patch
-  const { awaitingReply, followUpOn, ...rest } = patch
+  if ((await stillSaid(tx, ctx.workspaceId, [row])).size > 0) return patch
+  const { turn, awaitingReply, followUpOn, ...rest } = patch
   return {
     ...rest,
+    ...(turn ? { turn } : {}),
     ...(awaitingReply ? { awaitingReply } : {}),
     ...(followUpOn ? { followUpOn } : {}),
   }
@@ -287,7 +323,7 @@ export async function updateCommunication(
     if (patch.projectId) await assertProjectsVisible(tx, ctx.workspaceId, [patch.projectId])
     const log = eventLog(tx, ctx)
     const set: Partial<Communication> = {}
-    const fields = ['direction', 'channel', 'subject', 'body', 'projectId', 'followUpOn'] as const
+    const fields = ['direction', 'channel', 'subject', 'body', 'projectId'] as const
     for (const field of fields) {
       const next = patch[field]
       if (next !== undefined && next !== row[field]) {
@@ -337,21 +373,29 @@ export async function updateCommunication(
       }
     }
 
-    const awaiting = direction === 'sent' && (patch.awaitingReply ?? row.awaitingReply)
-    if (patch.awaitingReply && direction !== 'sent') {
-      throw new DomainError('unprocessable', { detail: 'only a sent message waits for a reply' })
+    const said = saidBy(row)
+    // "Not awaiting", from a page that knows no other turn, says nothing of those.
+    const asking =
+      patch.turn === undefined && patch.awaitingReply === false && said.turn !== 'them'
+        ? undefined
+        : turnAsked(patch)
+    if (asking !== undefined) assertTurnFits(asking, { direction, channel })
+    // What it said goes when the message becomes one that cannot say it.
+    const kept = turnFits(said.turn, { direction, channel }) ? said.turn : null
+    const turn = asking === undefined ? kept : asking
+    const given = patch.followUpOn === undefined && turn === said.turn ? said.on : patch.followUpOn
+    const next =
+      turn === said.turn && turn !== 'nobody' && turn !== null
+        ? { turn, on: given ?? null }
+        : withDay(turn, given, { channel, occurredAt: set.occurredAt ?? row.occurredAt }, zone)
+    for (const [field, from, to] of [
+      ['turn', said.turn, next.turn],
+      ['followUpOn', said.on, next.on],
+    ] as const) {
+      if (from !== to) await log.append(subject(id), 'field_changed', { field, from, to })
     }
-    if (awaiting !== row.awaitingReply) {
-      set.awaitingReply = awaiting
-      if (awaiting && set.followUpOn === undefined && row.followUpOn === null) {
-        set.followUpOn = defaultFollowUp(set.occurredAt ?? row.occurredAt, zone)
-      }
-      if (!awaiting) set.followUpOn = null
-      await log.append(subject(id), 'field_changed', {
-        field: 'awaitingReply',
-        from: row.awaitingReply,
-        to: awaiting,
-      })
+    if (next.turn !== said.turn || next.on !== said.on || direction !== row.direction) {
+      Object.assign(set, storing(direction, next))
     }
 
     const from = row.threadId

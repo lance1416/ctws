@@ -136,11 +136,12 @@ const connection = z.discriminatedUnion('type', [
     threadId: communicationThreadId,
     /** From, or the first To; `more` are the others on it. Null when none is left. */
     party: z.object({ name: z.string(), more: z.number().int().nonnegative() }).nullable(),
-    /** The thread ends with this message, which came in lately and has no answer. */
+    /** The thread ends with this message, and it is my turn: said so, or it came in lately. */
     yourTurn: z.boolean(),
-    /** The thread waits on this message. */
+    /** The thread ends with this message, which says whose turn it is. */
     awaiting: z
       .object({
+        turn: z.enum(['them', 'me']),
         followUpOn: calendarDate.nullable(),
         /** Negative when the day has passed. */
         daysToFollowUp: z.number().int().nullable(),

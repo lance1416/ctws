@@ -219,7 +219,7 @@ function DayList({ parts, failed }: { parts: ReturnType<typeof dayParts>; failed
                     {e.kind === 'due'
                       ? 'Due'
                       : e.kind === 'follow-up'
-                        ? 'Follow up'
+                        ? (e.step ?? 'Follow up')
                         : e.kind === 'reminder'
                           ? 'Reminder'
                           : 'Birthday'}

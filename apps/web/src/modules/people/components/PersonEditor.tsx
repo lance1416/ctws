@@ -12,7 +12,6 @@ import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { avatarInitials, clockTime, displayName } from '@ctws/core'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -23,6 +22,8 @@ import {
 } from 'react'
 import { Link } from 'react-router-dom'
 import { FormNotices } from '../../../platform/forms/FormNotices'
+import { useWrongFields } from '../../../platform/forms/useWrongFields'
+import { WrongFields } from '../../../platform/forms/WrongFields'
 import { changesOf, type FormSpec, sameJson } from '../../../platform/forms/kept'
 import { orGone } from '../../../platform/forms/saves'
 import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
@@ -35,6 +36,7 @@ import { BUTTON, CHOSEN, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
 import {
+  AlertIcon,
   CakeIcon,
   CirclesIcon,
   CloseIcon,
@@ -64,6 +66,7 @@ import {
 } from '../api'
 import { BirthdayEditor } from '../birthday/BirthdayEditor'
 import { cityAndCountry } from '../logic/places'
+import { VALUE_LABEL } from '../logic/channels'
 import { GENDER_CHOICES } from '../logic/labels'
 import { setNewPersonDraft } from '../logic/newPersonDraft'
 import {
@@ -81,15 +84,13 @@ import {
   textOrNull,
   TOGETHER,
 } from '../logic/personForm'
-import { ChannelsEditor, useChannelRows } from './ChannelsEditor'
+import { channelBox, ChannelsEditor, useChannelRows } from './ChannelsEditor'
 import { useSortKey } from '../hooks/useSortKey'
 import { PersonPhoto } from './PersonPhoto'
 
 const PersonIcon = KIND_ICON.person
 const OrganisationIcon = KIND_ICON.organisation
 const NoteIcon = KIND_ICON.note
-
-const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' })
 
 /**
  * New person, and the same form filled to edit them. Tab runs from the first field to Create, and
@@ -125,19 +126,16 @@ export function PersonEditor({
   )
   const [d, setDraft] = useState(form.values)
   const set = (patch: Partial<PersonDraft>) => setDraft((was) => ({ ...was, ...patch }))
-  const channels = useChannelRows(d.channels, (change) =>
-    setDraft((was) => ({ ...was, channels: change(was.channels) })),
+  const channels = useChannelRows(
+    d.channels,
+    (change) => setDraft((was) => ({ ...was, channels: change(was.channels) })),
+    person?.id,
   )
   const [badDay, setBadDay] = useState(false)
-  const badYear = useRef<HTMLInputElement>(null)
-  const refuseYear = useCallback((box: HTMLInputElement | null) => {
-    badYear.current = box
-  }, [])
+  // The box of a year no birth can have.
+  const [badYear, setBadYear] = useState<HTMLInputElement | null>(null)
   // Bumped to start the birthday controls afresh, after its day is cleared or taken from elsewhere.
   const [dayKey, setDayKey] = useState(0)
-  const [unnamed, setUnnamed] = useState(false)
-  // Asked for once Create was pressed; the words go as the role is put right.
-  const [rolesAsked, setRolesAsked] = useState(false)
   // The row Another name or Another role just added: its first box takes the typing.
   const [added, setAdded] = useState<{ to: 'aliases' | 'roles'; key: number } | null>(null)
 
@@ -238,7 +236,19 @@ export function PersonEditor({
   const guard = useFormGuard(saving)
 
   const zone = d.manualZone ?? d.cityZone
-  const badRole = d.roles.map((r, i) => roleProblem(r, i + 1)).find((p) => p !== null) ?? null
+  const formBox = useRef<HTMLFormElement>(null)
+  const { asked, said, refuse } = useWrongFields(formBox, [
+    ...(named ? [] : [{ label: 'Given name', at: `${ids}-given` }]),
+    ...d.roles.flatMap((r) => {
+      const wrong = roleProblem(r)
+      return wrong ? [{ label: wrong.box, at: roleBox(ids, r, wrong.box) }] : []
+    }),
+    ...channels.problems.flatMap((why, i) =>
+      why ? [{ label: VALUE_LABEL[channels.rows[i]!.kind], at: channelBox(`${ids}-way`, i) }] : [],
+    ),
+    ...(badYear || badDay ? [{ label: 'Birthday', at: badYear ?? `${ids}-birthday` }] : []),
+  ])
+  const unnamed = asked && !named
 
   // A circle being named and a zone being typed are the person's too, though neither box is closed.
   const circleTyped = useRef<TypedCircle>(null)
@@ -256,19 +266,7 @@ export function PersonEditor({
     }
   }
   const sendWith = ({ manualZone, circleIds }: Pick<PersonDraft, 'manualZone' | 'circleIds'>) => {
-    if (!named) {
-      setUnnamed(true)
-      return
-    }
-    if (badYear.current) {
-      badYear.current.focus()
-      return
-    }
-    if (channels.bad || badDay) return
-    if (badRole) {
-      setRolesAsked(true)
-      return
-    }
+    if (refuse()) return
     saving.send({ manualZone, circleIds })
   }
 
@@ -277,6 +275,7 @@ export function PersonEditor({
 
   return (
     <form
+      ref={formBox}
       noValidate
       aria-label={person ? `Edit ${person.name}` : 'New person'}
       onSubmit={(e) => {
@@ -312,6 +311,7 @@ export function PersonEditor({
 
       <div className="col-span-2 row-start-2 flex flex-col gap-3">
         <FormNotices form={saving} guard={guard} />
+        <WrongFields fields={said} not={person ? 'saved' : 'created'} />
       </div>
 
       <div className="col-span-2 row-start-3 grid items-start gap-3 xl:grid-cols-2">
@@ -325,7 +325,6 @@ export function PersonEditor({
                 autoFocus
                 invalid={unnamed}
                 onChange={(givenName) => {
-                  setUnnamed(false)
                   set({ givenName })
                 }}
               />
@@ -342,7 +341,6 @@ export function PersonEditor({
                 value={d.familyName}
                 invalid={unnamed}
                 onChange={(familyName) => {
-                  setUnnamed(false)
                   set({ familyName })
                 }}
               />
@@ -417,7 +415,7 @@ export function PersonEditor({
             }
           >
             {d.roles.length > 0 && (
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_6rem_6rem_auto] items-center gap-2 max-lg:grid-cols-1 max-lg:gap-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_6rem_6rem_auto] items-start gap-2 max-lg:grid-cols-1 max-lg:gap-5">
                 {['Organisation', 'Role', 'From', 'To'].map((h) => (
                   <span key={h} aria-hidden="true" className={`${label} max-lg:hidden`}>
                     {h}
@@ -430,8 +428,10 @@ export function PersonEditor({
                   return (
                     <RoleRow
                       key={r.key}
+                      ids={ids}
                       at={i + 1}
                       role={r}
+                      asked={asked}
                       fresh={added?.to === 'roles' && r.key === added.key}
                       today={today}
                       onChange={change}
@@ -440,11 +440,6 @@ export function PersonEditor({
                   )
                 })}
               </div>
-            )}
-            {rolesAsked && badRole && (
-              <p role="alert" ref={bringIntoView} className="text-meta text-stop-t">
-                {badRole}
-              </p>
             )}
             <Another
               onAdd={() => {
@@ -530,7 +525,7 @@ export function PersonEditor({
 
         <div className="flex min-w-0 flex-col gap-3">
           <Block title="Ways to reach them" id={`${ids}-channels`} icon={ContactIcon}>
-            <ChannelsEditor channels={channels} />
+            <ChannelsEditor id={`${ids}-way`} channels={channels} asked={asked} />
           </Block>
 
           <Block title="Birthday" id={`${ids}-birthday`} icon={CakeIcon} tint="text-person">
@@ -555,7 +550,7 @@ export function PersonEditor({
                     set({ birthday })
                     setBadDay(refused)
                   }}
-                  onYearRefused={refuseYear}
+                  onYearRefused={setBadYear}
                 />
                 {person?.birthday ? (
                   <button
@@ -607,14 +602,14 @@ export function PersonEditor({
       <PhoneFormBar
         title={person ? `Edit ${person.name}` : 'New person'}
         submit={person ? 'Save' : 'Create person'}
-        disabled={busy || channels.bad || badDay}
+        disabled={busy}
         cancelTo={cancelTo}
       />
       <div className="col-start-2 row-start-1 flex items-center gap-2 self-center max-lg:hidden">
         <Link to={cancelTo} className={BUTTON.quiet}>
           Cancel
         </Link>
-        <button type="submit" disabled={busy || channels.bad || badDay} className={BUTTON.primary}>
+        <button type="submit" disabled={busy} className={BUTTON.primary}>
           <DoneIcon size={16} aria-hidden="true" />
           {person ? 'Save' : 'Create person'}
           <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
@@ -799,82 +794,147 @@ function Remove({ what, onRemove }: { what: string; onRemove: () => void }) {
   )
 }
 
+/** Where a role's box is, for what the form says of it. */
+const roleBox = (ids: string, role: Role, box: 'Organisation' | 'To') =>
+  `${ids}-role-${role.key}-${box}`
+
 /** One role: where, as what, from when, to when or Now. */
 function RoleRow({
+  ids,
   at,
   role,
+  asked,
   fresh,
   today,
   onChange,
   onRemove,
 }: {
+  ids: string
   at: number
   role: Role
+  /** Create or Save was pressed: what is wrong with it is said. */
+  asked: boolean
   /** Just added: its organisation box takes the typing. */
   fresh: boolean
   today: string
   onChange: (patch: Partial<Role>) => void
   onRemove: () => void
 }) {
+  const wrong = asked ? roleProblem(role) : null
+  const why = (box: 'Organisation' | 'To') =>
+    wrong?.box === box && (
+      <p
+        id={`${roleBox(ids, role, box)}-why`}
+        role="alert"
+        className="flex items-start gap-1 text-meta text-stop-t"
+      >
+        <AlertIcon size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
+        {wrong.why}
+      </p>
+    )
   return (
-    // On a phone, two lines a role: where and as what, then from and to; its × at the end of the
-    // first.
-    <div className="contents max-lg:grid max-lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-lg:items-center max-lg:gap-2">
-      <OrganisationBox at={at} role={role} fresh={fresh} onChange={onChange} />
-      <input
-        aria-label={`Role ${at}`}
-        value={role.title}
-        onChange={(e) => onChange({ title: e.target.value })}
-        className={`${boxed} min-w-0`}
-      />
-      <DayField
-        mode="month"
-        bare
-        label={`Role ${at} from`}
-        value={role.from}
-        today={today}
-        onChange={(from) => onChange({ from })}
-      />
-      {role.to === null ? (
-        <button
-          type="button"
-          aria-label={`Role ${at} to: now. Set an end`}
-          onClick={() => onChange({ to: today.slice(0, 7) })}
-          className={`${boxed} flex items-center text-left`}
-        >
-          <span className="inline-flex h-5.5 items-center rounded-control bg-go-bg px-2 text-meta font-medium text-go-t">
-            Now
-          </span>
-        </button>
-      ) : (
-        // Emptied, it is Now again: the box says so when there is nothing in it.
+    // On a phone each box has its name over it: where, as what, then from and to on one line; its ×
+    // at the top.
+    <div className="contents max-lg:relative max-lg:grid max-lg:grid-cols-2 max-lg:items-start max-lg:gap-2">
+      <RoleBox label="Organisation" wide>
+        <OrganisationBox
+          id={roleBox(ids, role, 'Organisation')}
+          at={at}
+          role={role}
+          fresh={fresh}
+          wrong={wrong?.box === 'Organisation'}
+          onChange={onChange}
+        />
+        {why('Organisation')}
+      </RoleBox>
+      <RoleBox label="Role" wide>
+        <input
+          aria-label={`Role ${at}`}
+          value={role.title}
+          onChange={(e) => onChange({ title: e.target.value })}
+          className={`${boxed} w-full min-w-0`}
+        />
+      </RoleBox>
+      <RoleBox label="From">
         <DayField
           mode="month"
           bare
-          label={`Role ${at} to`}
-          placeholder="Now"
-          value={role.to}
+          label={`Role ${at} from`}
+          value={role.from}
           today={today}
-          onChange={(to) => onChange({ to })}
+          onChange={(from) => onChange({ from })}
         />
-      )}
-      <span className="contents max-lg:col-start-3 max-lg:row-start-1 max-lg:block">
+      </RoleBox>
+      <RoleBox label="To">
+        {role.to === null ? (
+          <button
+            type="button"
+            aria-label={`Role ${at} to: now. Set an end`}
+            onClick={() => onChange({ to: today.slice(0, 7) })}
+            className={`${boxed} flex w-full items-center text-left`}
+          >
+            <span className="inline-flex h-5.5 items-center rounded-control bg-go-bg px-2 text-meta font-medium text-go-t">
+              Now
+            </span>
+          </button>
+        ) : (
+          // Emptied, it is Now again: the box says so when there is nothing in it.
+          <DayField
+            id={roleBox(ids, role, 'To')}
+            mode="month"
+            bare
+            label={`Role ${at} to`}
+            placeholder="Now"
+            value={role.to}
+            today={today}
+            onChange={(to) => onChange({ to })}
+          />
+        )}
+        {why('To')}
+      </RoleBox>
+      <span className="flex h-7.5 items-center max-lg:absolute max-lg:-top-2 max-lg:right-0">
         <Remove what={`role ${at}`} onRemove={onRemove} />
       </span>
     </div>
   )
 }
 
+/** A role's box under its name on a phone; on a desk the names stand once, over the columns. */
+function RoleBox({
+  label: name,
+  wide = false,
+  children,
+}: {
+  label: string
+  /** The whole line on a phone. */
+  wide?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className={`flex min-w-0 flex-col gap-1 ${wide ? 'max-lg:col-span-2' : ''}`}>
+      <span aria-hidden="true" className={`${label} lg:hidden`}>
+        {name}
+      </span>
+      {children}
+    </div>
+  )
+}
+
 /** An organisation for a role: one already known, picked from a search, or a new name to add. */
 function OrganisationBox({
+  id,
   at,
   role,
   fresh,
+  wrong,
   onChange,
 }: {
+  id: string
   at: number
   role: Role
   fresh: boolean
+  /** Said to be missing, under it. */
+  wrong: boolean
   onChange: (patch: Partial<Role>) => void
 }) {
   const [typing, setTyping] = useState(false)
@@ -922,6 +982,9 @@ function OrganisationBox({
     <div className="min-w-0">
       <input
         ref={input}
+        id={id}
+        aria-invalid={wrong || undefined}
+        aria-describedby={wrong ? `${id}-why` : undefined}
         autoFocus={changing || fresh}
         aria-label={`Organisation of role ${at}`}
         role="combobox"

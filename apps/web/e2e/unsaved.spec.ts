@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   apiPost,
+  fillSignUp,
   freshEmail,
   makeProject,
   openNewTask,
@@ -57,7 +58,7 @@ test('a person whose phone is stored in an older spelling is left untouched with
 }) => {
   const id = await person(page, [{ kind: 'phone', value: '+86-138-0000-0000', label: null }])
   // The phone module has had its turn: the number is shown settled.
-  await expect(page.getByRole('textbox', { name: 'Item 1' })).toHaveValue('+86 138 0000 0000')
+  await expect(page.getByRole('textbox', { name: 'Phone number' })).toHaveValue('138 0000 0000')
   await page.getByRole('link', { name: 'Cancel' }).click()
   await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
 })
@@ -201,9 +202,14 @@ test('what one account half typed is not in the form of the next to sign in', as
   const signInAgain = async (email: string, how: 'Sign in' | 'Create an account') => {
     await page.request.post('/api/v1/auth/logout', { headers: WEB })
     await page.reload()
-    await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(PASSWORD)
-    await page.getByRole('button', { name: how }).click()
+    if (how === 'Create an account') {
+      await page.getByRole('link', { name: how }).click()
+      await fillSignUp(page, email)
+    } else {
+      await page.getByLabel('Email').fill(email)
+      await page.getByLabel('Password').fill(PASSWORD)
+      await page.getByRole('button', { name: how }).click()
+    }
     await page.getByTestId('current-user').waitFor()
   }
   const box = await typed()
