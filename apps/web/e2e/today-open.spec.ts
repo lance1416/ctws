@@ -35,3 +35,24 @@ test('a meeting and a deadline on Today’s time strip open', async ({ page }) =
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/meeting/)
 })
+
+test('a title in Ready to start opens its task; Plan keeps its own action', async ({ page }) => {
+  await registerFreshUser(page)
+  const project = await apiPost(page, '/projects', { name: 'Garden' })
+  await apiPost(page, '/tasks', { projectId: project.id, title: 'Water the plants' })
+  await page.goto('/today')
+  const row = page.locator('[data-ready-row]')
+
+  await row.getByRole('button', { name: /^Water the plants/ }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\?task=/)
+  await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(/task=/)
+  await row.getByText('Water the plants').click()
+  await expect(page).toHaveURL(/\?task=/)
+  await page.keyboard.press('Escape')
+
+  await row.getByRole('button', { name: /^Plan/ }).click()
+  await expect(row).toHaveCount(0)
+  await expect(page).not.toHaveURL(/task=/)
+})
