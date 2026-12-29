@@ -661,14 +661,15 @@ test('an old stored number gains its country code when the form opens', async ({
   await expect(save(page)).toBeEnabled()
 })
 
-test('opening the birthday and saving it untouched writes no birthday', async ({ page }) => {
+test('a birthday left untouched is not written with what else was changed', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, { name: '没生日' })
   await edit(page, made.id)
   await expect(page.getByRole('radiogroup', { name: 'Which calendar' })).toBeVisible()
+  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('Met in spring')
   const saved = patchAnswered(page, `people/${made.id}`)
   await save(page).click()
-  expect((await saved).request().postDataJSON()).not.toHaveProperty('birthday')
+  expect((await saved).request().postDataJSON()).toEqual({ note: 'Met in spring' })
   const { people } = (await (await page.request.get('/api/v1/people')).json()) as {
     people: { id: string; birthday: unknown }[]
   }

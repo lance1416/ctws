@@ -85,7 +85,7 @@ function PersonRow({
     <li>
       <Link
         to={`/people/${id}`}
-        className="grid min-h-10 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 rounded-control px-3 hover:bg-hover max-lg:min-h-11"
+        className="grid min-h-10 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 rounded-control px-3 hover:bg-hover max-lg:min-h-11 max-lg:gap-2"
       >
         <Avatar initials={initials} photo={photo} />
         <span title={name} className={`truncate text-ui text-ink ${strong ? 'font-medium' : ''}`}>

@@ -78,6 +78,21 @@ async function hold(page: Page, path: string, method: 'POST' | 'PATCH') {
   }
 }
 
+/**
+ * The session ends as the next POST to `path` is sent, not before: a read of the page's own,
+ * answered first, would bring the sign-in page with nothing sent.
+ */
+async function endSessionAt(page: Page, path: string) {
+  let ended = false
+  await page.route(`**/api/v1/${path}`, async (route) => {
+    if (ended || route.request().method() !== 'POST') return route.fallback()
+    ended = true
+    await page.context().clearCookies()
+    const { cookie: _, ...headers } = await route.request().allHeaders()
+    await route.fulfill({ response: await route.fetch({ headers }) })
+  })
+}
+
 for (const form of FORMS) {
   test(`a new ${form.what} whose answer was lost is made once`, async ({ page }) => {
     await registerFreshUser(page)
@@ -145,7 +160,7 @@ for (const form of FORMS) {
     const email = await registerFreshUser(page)
     await page.goto(form.at)
     await box(page, form.box).fill('Harbour')
-    await page.context().clearCookies()
+    await endSessionAt(page, form.path)
     await page.getByRole('button', { name: form.create }).click()
     await expect(page).toHaveURL(/\/login$/)
     await expect(page.getByRole('status')).toHaveText('Your session ended. Sign in to continue.')
@@ -471,7 +486,7 @@ for (const form of DIALOGS) {
     const email = await registerFreshUser(page)
     const dialog = await opens(page, form)
     await box(page, form.box).fill('Harbour')
-    await page.context().clearCookies()
+    await endSessionAt(page, form.path)
     await dialog.getByRole('button', { name: form.create }).click()
     await expect(page).toHaveURL(/\/login$/)
     await signIn(page, email)
@@ -513,7 +528,7 @@ test('a line sent from Capture after the session ended is in it after signing in
   const email = await registerFreshUser(page)
   await openCapture(page)
   await captureBox(page).fill('Harbour')
-  await page.context().clearCookies()
+  await endSessionAt(page, 'tasks')
   await captureBox(page).press('Enter')
   await expect(page).toHaveURL(/\/login$/)
   await signIn(page, email)
