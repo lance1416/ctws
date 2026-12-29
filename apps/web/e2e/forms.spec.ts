@@ -259,6 +259,105 @@ test('a person’s form keeps its rows over a reload, and shows what else was ch
   })
 })
 
+/** A one-off meeting on a fixed day, and what the form of its page says of it. */
+const aMeeting = async (page: Page) => {
+  const m = await apiPost(page, '/meetings', {
+    title: 'Harbour',
+    startsLocal: '2027-03-10T09:00',
+    timeZone: 'UTC',
+    durationMinutes: 30,
+  })
+  const at = new URLSearchParams({ at: m.recurrenceId as string })
+  return { id: m.meetingId as string, at }
+}
+const read = async (page: Page, path: string) =>
+  (await page.request.get(`/api/v1${path}`, { headers: WEB })).json()
+
+test('a meeting’s edit keeps its words over a reload, and leaves alone what was changed elsewhere', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id, at } = await aMeeting(page)
+  await page.goto(`/meetings/${id}/edit?${at}`)
+  await box(page, 'Title').fill('Harbour North')
+  await box(page, 'Location').fill('Pier 4')
+  await page.reload()
+  await expect(box(page, 'Title')).toHaveValue('Harbour North')
+  await change(page, `/meetings/${id}`, {
+    title: 'Harbour South',
+    location: 'Pier 9',
+    note: 'Bring the plans',
+  })
+  const save = page.getByRole('button', { name: /^Save/ })
+  await save.click()
+  const both = page.locator('[data-changed-elsewhere]')
+  await expect(both).toContainText('These were also changed somewhere else.')
+  await expect(both).toContainText('Harbour South')
+  await expect(both).not.toContainText('Bring the plans')
+  await both.getByRole('button', { name: 'Use this for Location' }).click()
+  await expect(box(page, 'Location')).toHaveValue('Pier 9')
+  await save.click()
+  await expect(page).toHaveURL(new RegExp(`/meetings/${id}\\?`))
+  expect(await read(page, `/meetings/${id}/occurrences/${at.get('at')}`)).toMatchObject({
+    title: 'Harbour North',
+    location: 'Pier 9',
+    note: 'Bring the plans',
+  })
+})
+
+test('a meeting moved by its edit opens where it went, once', async ({ page }) => {
+  await registerFreshUser(page)
+  const { id, at } = await aMeeting(page)
+  await page.goto(`/meetings/${id}/edit?${at}`)
+  await page.getByLabel('Start time').fill('11:15')
+  await page.getByRole('button', { name: /^Save/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbour' })).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/meetings/${id}\\?at=2027-03-10T11`))
+  await expect(foot(page)).toHaveCount(0)
+})
+
+test('a meeting’s form in a pane, closed before its save failed, is opened again on the words', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id, at } = await aMeeting(page)
+  at.set('meeting', id)
+  await page.goto(`/calendar?${at}`)
+  const pane = page.getByRole('dialog', { name: 'Meetings' })
+  await pane.getByRole('button', { name: 'Edit' }).click()
+  await box(page, 'Title').fill('Harbour North')
+  const write = await hold(page, 'meetings', 'PATCH')
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await write.asked
+  await page.keyboard.press('Escape')
+  await expect(pane).toHaveCount(0)
+  write.fail()
+  await expect(foot(page)).toContainText('Couldn’t save Harbour')
+  await foot(page).getByRole('button', { name: 'Open' }).click()
+  await expect(box(page, 'Title')).toHaveValue('Harbour North')
+  await pane.getByRole('button', { name: /^Save/ }).click()
+  await expect(pane.getByRole('heading', { name: 'Harbour North' })).toBeVisible()
+  await expect(foot(page)).toHaveCount(0)
+})
+
+test('a reading’s edit keeps its words over a reload, and sends only what was changed', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/reading', { kind: 'book', title: 'Harbour' })
+  await page.goto(`/reading/${id}/edit`)
+  await box(page, 'Title').fill('Harbour North')
+  await page.reload()
+  await expect(box(page, 'Title')).toHaveValue('Harbour North')
+  await change(page, `/reading/${id}`, { author: 'Ying Chen' })
+  await page.getByRole('button', { name: /^Save/ }).click()
+  await expect(page).toHaveURL(new RegExp(`/reading/${id}$`))
+  expect(await read(page, `/reading/${id}`)).toMatchObject({
+    title: 'Harbour North',
+    author: 'Ying Chen',
+  })
+})
+
 test('signing out lets go of what was typed; another account never sees it', async ({ page }) => {
   await registerFreshUser(page)
   await page.goto('/people/new')
@@ -290,6 +389,14 @@ const DIALOGS: Form[] = [
     box: 'Title',
     create: /^Create$/,
     lost: 'Couldn’t save the new task',
+  },
+  {
+    what: 'meeting',
+    path: 'meetings',
+    at: 'm',
+    box: 'Title',
+    create: /^Create$/,
+    lost: 'Couldn’t save the new meeting',
   },
 ]
 const opens = async (page: Page, form: Form) => {

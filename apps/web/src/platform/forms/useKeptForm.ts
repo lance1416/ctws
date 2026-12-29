@@ -48,6 +48,8 @@ export function useOpenedForm<V extends object>(
 
 export type FormSaving<V extends object = object> = {
   busy: boolean
+  /** What its values were changed from. */
+  opened: V
   /** Why the last save failed, in words; null when it did not. */
   error: string | null
   /** Whether the same words, sent again, may be saved. */
@@ -129,6 +131,7 @@ export function useFormSave<V extends object, S>(
   )
   return {
     busy: state.busy,
+    opened,
     error: formError(state.error),
     again: state.error !== null && !isSignedOut(state.error) && refusalText(state.error) === null,
     unsaved: dirty && !state.busy && !state.done,

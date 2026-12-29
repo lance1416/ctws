@@ -1,11 +1,10 @@
 import { PageHeadWaiting } from '../../../platform/ui/PageHeadWaiting'
-import { idFrom, meetingId, type MeetingOccurrence, type UpdateSeriesBody } from '@ctws/contracts'
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
-import { useUnsavedGuard } from '../../../platform/ui/unsavedGuard'
+import { useFormGuard } from '../../../platform/forms/useKeptForm'
 import { problemText } from '../../../platform/http/api'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { DangerZone } from '../../../platform/ui/DangerZone'
@@ -27,7 +26,7 @@ import {
 import { CancelMeeting } from '../components/CancelMeeting'
 import { occurrenceTo } from '../components/EarlierInSeries'
 import { MeetingForm } from '../components/MeetingForm'
-import { useScopedEdit } from '../components/useScopedEdit'
+import { useMeetingEdit } from '../components/useMeetingEdit'
 import { MEETINGS_ID } from '../logic/id'
 import { MeetingPage } from './MeetingPage'
 
@@ -203,23 +202,23 @@ function EditForm({
   navigate: ReturnType<typeof useNavigate>
 }) {
   const back = () => navigate(occurrenceTo(m))
-  // Where a save that moved it now is: the page it opens on, not the address it left. Moved is
-  // told before saved.
-  const movedTo = useRef<MeetingOccurrence | null>(null)
-  const [unsaved, setUnsaved] = useState(false)
-  const [done, setDone] = useState(false)
-  const guard = useUnsavedGuard(unsaved && !done)
-  const edit = useScopedEdit(m, {
+  const qc = useQueryClient()
+  const gone = useRef(false)
+  const edit = useMeetingEdit(m, {
+    scope,
+    // Gone at once to where it now is, before the occurrence it left reads as gone and takes this
+    // form with it.
     moved: (to) => {
-      movedTo.current = to
+      if (to.meetingId === m.meetingId && to.recurrenceId === m.recurrenceId) return
+      gone.current = true
+      qc.setQueryData(meetingKeys.occurrence(to.meetingId, to.recurrenceId), to)
+      navigate(occurrenceTo(to), { replace: true })
     },
-    // Saved: drawn at once with nothing left to lose, so the guard lets the page go; and gone at
-    // once, before the occurrence it left reads as gone and takes this form with it.
     saved: () => {
-      flushSync(() => setDone(true))
-      navigate(occurrenceTo(movedTo.current ?? m), { replace: movedTo.current !== null })
+      if (!gone.current) back()
     },
   })
+  const guard = useFormGuard(edit.saving)
   return (
     // As tall as the page, so Delete sits at its foot under the last field.
     <div className="flex min-h-full max-w-3xl shrink-0 flex-col gap-4">
@@ -230,21 +229,9 @@ function EditForm({
         {m.rrule && <p className="text-ui text-muted">Changing: {REACH[scope]}</p>}
       </div>
       <UnsavedAsk guard={guard} />
-      {edit.failed && (
-        <p role="alert" className="text-ui text-stop-t">
-          {edit.failed}
-        </p>
-      )}
       {/* A phone's form page is the page itself, no card inside it. */}
       <div className="rounded-container border border-line bg-panel p-4 max-lg:border-0 max-lg:bg-transparent max-lg:p-0">
-        <MeetingForm
-          meeting={m}
-          busy={edit.busy}
-          onCancel={() => guard.leave(back)}
-          onSave={(patch: UpdateSeriesBody) => edit.submitAs(patch, scope)}
-          onUnsaved={setUnsaved}
-          oneOnly={scope === 'one'}
-        />
+        <MeetingForm meeting={m} edit={edit} onCancel={() => guard.leave(back)} />
       </div>
       <DangerZone>
         <CancelMeeting meeting={m} whole onCancelled={() => navigate(`/${MEETINGS_ID}`)} />

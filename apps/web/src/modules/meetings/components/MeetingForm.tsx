@@ -1,17 +1,17 @@
-import type { MeetingOccurrence, UpdateSeriesBody } from '@ctws/contracts'
+import type { MeetingOccurrence } from '@ctws/contracts'
 import { ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { Field } from '../../../platform/ui/Field'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
 import { AlertIcon } from '../../../platform/ui/icons'
-import { useReportUnsaved } from '../../../platform/ui/unsavedGuard'
-import { keepDraft, keptDraft } from '../../../platform/ui/drafts'
-import { useEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { FormNotices } from '../../../platform/forms/FormNotices'
 import { FormBar, saveOnChord } from '../../../shell/detail'
 import { ProjectPicker } from '../../../shell/projects'
 import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
 import { useTimeZone } from '../../../shell/auth'
-import { meetingValues, seriesPatch, useMeetingForm } from '../hooks/useMeetingForm'
+import type { MeetingEdit } from './useMeetingEdit'
+import { FIELD_ID } from './useMeetingSpec'
 import { ONE_HAS_ITS_OWN } from './ScopeAsk'
 import {
   AttendeesPicker,
@@ -25,67 +25,42 @@ import { DayField } from '../../../shell/dates'
 /** The meeting form, with one Save; cancelling the meeting is at the foot of the pane. */
 export function MeetingForm({
   meeting,
-  busy,
+  edit,
   onCancel,
-  onSave,
-  onUnsaved,
-  draft,
-  oneOnly = false,
 }: {
   meeting: MeetingOccurrence
-  busy: boolean
+  edit: MeetingEdit
   onCancel: () => void
-  onSave: (patch: UpdateSeriesBody) => void
-  /** Whether anything differs from what the form opened on, for the pane's leave guard. */
-  onUnsaved?: (unsaved: boolean) => void
-  /** Where what Esc closed it on is kept, in a pane; its owner forgets it. */
-  draft?: string
-  /** For only this meeting of a series: the form holds what one can have of its own. */
-  oneOnly?: boolean
 }) {
   const today = ymd(useNow(), useTimeZone())
-  const { form, values, ready } = useMeetingForm(meetingValues(meeting))
+  const { form, values, ready, saving, oneOnly } = edit
   const dirty = { shouldDirty: true }
   // The two boxes are the halves of one start.
   const [startDay = '', startClock = ''] = values.startsLocal.split('T')
   const setStart = (nextDay: string, nextClock: string) =>
     form.setValue('startsLocal', `${nextDay}T${nextClock}`, dirty)
-  useReportUnsaved(form.formState.isDirty && !busy, onUnsaved)
   // An emptied field takes the link away; other words have to be an address.
   const badLink = !!values.joinUrl?.trim() && !typedUrl(values.joinUrl)
-  // Back over what it opened on, as changes, so they still read as unsaved.
-  const restored = useRef(false)
-  useEffect(() => {
-    if (!draft) return
-    if (!restored.current) {
-      restored.current = true
-      const kept = keptDraft<typeof values>(draft)
-      for (const key of Object.keys(kept ?? {}) as (keyof typeof values)[])
-        if (JSON.stringify(kept![key]) !== JSON.stringify(values[key]))
-          form.setValue(key, kept![key] as never, dirty)
-      return
-    }
-    keepDraft(draft, form.formState.isDirty ? values : null)
-  })
 
   return (
     <form
       aria-label="Edit meeting"
-      onSubmit={form.handleSubmit((v) => {
-        if (!busy && !badLink) onSave(seriesPatch(v, meeting))
+      onSubmit={form.handleSubmit(() => {
+        if (!saving.busy && !badLink) edit.submit()
       })}
       onKeyDown={saveOnChord}
       className="flex flex-col gap-4"
     >
+      <FormNotices form={saving} />
       {oneOnly ? (
         <p className="text-ui text-muted">{ONE_HAS_ITS_OWN}</p>
       ) : (
         <div>
-          <label htmlFor="m-title" className={label}>
+          <label htmlFor={FIELD_ID.title} className={label}>
             Title
           </label>
           <input
-            id="m-title"
+            id={FIELD_ID.title}
             autoFocus
             {...form.register('title')}
             className={`${field} mt-1.5 text-subject`}
@@ -96,7 +71,7 @@ export function MeetingForm({
       <div className="@container">
         <div className="grid grid-cols-1 items-start gap-x-6 gap-y-4 @xl:grid-cols-2 @2xl:grid-cols-3">
           <div className="col-span-full">
-            <Field label="Start">
+            <Field label="Start" id={FIELD_ID.start}>
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 {/* The shared date picker and a time, as the new meeting has. */}
                 <DayField
@@ -115,7 +90,7 @@ export function MeetingForm({
                   className={`${boxed} h-8 w-28 py-0 text-ui tabular-nums`}
                 />
                 {!oneOnly && (
-                  <Boxed>
+                  <Boxed id={FIELD_ID.zone}>
                     <ZonePicker
                       value={values.timeZone}
                       onPick={(zone) => form.setValue('timeZone', zone, dirty)}
@@ -125,7 +100,7 @@ export function MeetingForm({
               </div>
             </Field>
           </div>
-          <Field label="Length">
+          <Field label="Length" id={FIELD_ID.length}>
             <Boxed>
               <LengthPicker
                 value={values.durationMinutes}
@@ -135,7 +110,7 @@ export function MeetingForm({
           </Field>
           {!oneOnly && (
             <>
-              <Field label="Repeats">
+              <Field label="Repeats" id={FIELD_ID.repeats}>
                 <Boxed>
                   <RepeatPicker
                     startsLocal={values.startsLocal}
@@ -159,7 +134,7 @@ export function MeetingForm({
                   </span>
                 </Field>
               )}
-              <Field label="Projects">
+              <Field label="Projects" id={FIELD_ID.project}>
                 <Boxed>
                   <ProjectPicker
                     value={values.projectId}
@@ -176,11 +151,11 @@ export function MeetingForm({
       {!oneOnly && (
         <>
           <div>
-            <label htmlFor="m-place" className={label}>
+            <label htmlFor={FIELD_ID.place} className={label}>
               Location
             </label>
             <input
-              id="m-place"
+              id={FIELD_ID.place}
               {...form.register('location')}
               placeholder="A room, an address, or a link"
               className={`${field} mt-1.5 text-ui`}
@@ -213,7 +188,7 @@ export function MeetingForm({
             </div>
           )}
 
-          <Field label="Attendees">
+          <Field label="Attendees" id={FIELD_ID.attendees}>
             <div data-attendees>
               <AttendeesPicker
                 value={values.attendeeIds}
@@ -223,11 +198,11 @@ export function MeetingForm({
           </Field>
 
           <div>
-            <label htmlFor="m-note" className={label}>
+            <label htmlFor={FIELD_ID.note} className={label}>
               Notes
             </label>
             <textarea
-              id="m-note"
+              id={FIELD_ID.note}
               {...form.register('note')}
               rows={4}
               className={`${area} mt-1.5 max-w-reading`}
@@ -236,16 +211,19 @@ export function MeetingForm({
         </>
       )}
 
-      <FormBar busy={busy} disabled={!ready || badLink} onCancel={onCancel} title="Edit meeting" />
+      <FormBar
+        busy={saving.busy}
+        disabled={!ready || badLink}
+        onCancel={onCancel}
+        title="Edit meeting"
+      />
     </form>
   )
 }
 
-/** What a meeting's form in a pane keeps when Esc closes it: that one's of a series, its day in it. */
-export const meetingDraft = (meeting: MeetingOccurrence) =>
-  `meeting:edit:${meeting.meetingId}@${meeting.recurrenceId}`
-
 /** A dropdown framed as a field, as the reading form's are. */
-const Boxed = ({ children }: { children: ReactNode }) => (
-  <div className={`${boxed} flex min-w-0 items-center px-2`}>{children}</div>
+const Boxed = ({ id, children }: { id?: string; children: ReactNode }) => (
+  <div id={id} className={`${boxed} flex min-w-0 items-center px-2`}>
+    {children}
+  </div>
 )

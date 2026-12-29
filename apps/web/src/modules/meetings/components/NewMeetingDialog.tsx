@@ -1,15 +1,16 @@
 import {
-  type CreateMeetingBody,
+  idFrom,
+  meetingId,
   type MeetingOccurrence,
   type ProjectId,
   type PersonId,
 } from '@ctws/contracts'
-import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
-import { createMeeting, meetingKeys } from '../api'
+import { useRef } from 'react'
+import { createMeeting, meetingKeys, patchSeries, readMoved } from '../api'
 import {
   createBody,
   newMeeting,
+  seriesPatch,
   useMeetingForm,
   type MeetingForm as MeetingFormValues,
 } from '../hooks/useMeetingForm'
@@ -20,7 +21,9 @@ import { useTimeZone } from '../../../shell/auth'
 import { boxed, field, label } from '../../../platform/ui/formStyles'
 import { DialogFooter } from '../../../platform/ui/DialogFooter'
 import { Modal } from '../../../platform/ui/Modal'
-import { forgetDraft, keepDraft, keptDraft } from '../../../platform/ui/drafts'
+import { FormNotices } from '../../../platform/forms/FormNotices'
+import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
+import { useMeetingSpec } from './useMeetingSpec'
 import { useNow } from '../../../platform/time/useNow'
 import {
   AttendeesPicker,
@@ -59,17 +62,14 @@ export function NewMeetingDialog({
   const titleField = useRef<HTMLInputElement>(null)
   const composing = useComposing()
 
+  const spec = useMeetingSpec()
   // What was typed before Esc closed it, opened from the same place.
-  const draft = `meeting:new:${projectId ?? ''}:${heldOn ?? ''}:${attendeeIds.join(',')}${name ? `:${name}` : ''}`
-  const { form, values, ready } = useMeetingForm(
-    keptDraft<MeetingFormValues>(draft) ?? {
-      ...newMeeting(heldOn ?? today, accountZone, projectId),
-      attendeeIds,
-      title: name ?? '',
-    },
+  const kept = useOpenedForm<MeetingFormValues>(
+    `meeting:new:${projectId ?? ''}:${heldOn ?? ''}:${attendeeIds.join(',')}${name ? `:${name}` : ''}`,
+    { ...newMeeting(heldOn ?? today, accountZone, projectId), attendeeIds },
+    { spec, typed: name ? { title: name } : null },
   )
-  const typed = values.title.trim() !== ''
-  useEffect(() => keepDraft(draft, typed ? values : null))
+  const { form, values, ready } = useMeetingForm(kept.values)
   const dirty = { shouldDirty: true }
   const title = form.register('title')
   // The dialog's two boxes are the halves of one start.
@@ -77,24 +77,47 @@ export function NewMeetingDialog({
   const setStart = (nextDay: string, nextClock: string) =>
     form.setValue('startsLocal', `${nextDay}T${nextClock}`, dirty)
 
-  const make = useMutation({
-    mutationFn: (body: CreateMeetingBody) => createMeeting(body),
-    meta: { changes: ['meeting'], awaits: [meetingKeys.all], ownsError: true },
-    onSuccess: (made) => {
-      forgetDraft(draft)
-      onMade(made)
+  const saving = useFormSave(kept, {
+    values,
+    spec,
+    name: 'the new meeting',
+    back: {
+      draw: (close) => (
+        <NewMeetingDialog
+          projectId={projectId}
+          attendeeIds={attendeeIds}
+          day={heldOn}
+          name={name}
+          onClose={close}
+          onMade={close}
+        />
+      ),
     },
+    write: ({ values, make }) =>
+      make(
+        'meeting',
+        (id) => createMeeting({ ...createBody(values), id: idFrom(meetingId, id) }),
+        async (there) => {
+          const patch = seriesPatch(values, there)
+          if (Object.keys(patch).length === 0) return there
+          const { startsLocal } = await patchSeries(there.meetingId, {
+            ...patch,
+            at: there.recurrenceId,
+          })
+          return (await readMoved(there.meetingId, values.startsLocal, startsLocal)) ?? there
+        },
+      ),
+    meta: { changes: ['meeting'], awaits: [meetingKeys.all] },
+    saved: onMade,
   })
 
-  const submit = form.handleSubmit((v) => {
-    if (!make.isPending) make.mutate(createBody(v))
-  })
+  const submit = form.handleSubmit(() => saving.send())
 
   return (
     <Modal
       title="New meeting"
       onClose={onClose}
-      unsaved={typed && !make.isPending}
+      unsaved={saving.unsaved}
       initialFocus={titleField}
       // The footer carries Cancel, so the header has no second dismiss.
       dismissLabel={null}
@@ -228,14 +251,14 @@ export function NewMeetingDialog({
           </div>
         </div>
 
+        <FormNotices form={saving} />
         <DialogFooter
           title="New meeting"
           submit="Create"
-          error={make.error}
-          busy={make.isPending}
+          busy={saving.busy}
           disabled={!ready}
           onCancel={() => {
-            forgetDraft(draft)
+            saving.forget()
             onClose()
           }}
         />

@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { DangerZone } from '../../platform/ui/DangerZone'
 import { DetailPane } from '../../platform/ui/DetailPane'
 import { UnsavedAsk } from '../../platform/ui/UnsavedAsk'
@@ -17,12 +17,21 @@ export function useItemPane(onClose: () => void) {
   const [editing, setEditing] = useState(false)
   const [unsaved, setUnsaved] = useState(false)
   const guard = useUnsavedGuard(unsaved)
+  const forget = useRef(() => {})
   return {
     editing,
     setEditing,
     /** For the form: whether anything differs from what it opened on. */
     onUnsaved: setUnsaved,
-    guard,
+    /** What lets the form's words go, for when it is discarded. */
+    forget,
+    guard: {
+      ...guard,
+      discard: () => {
+        forget.current()
+        guard.discard()
+      },
+    },
     close: () => guard.release(onClose),
   }
 }

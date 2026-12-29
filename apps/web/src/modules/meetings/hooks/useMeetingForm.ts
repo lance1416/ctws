@@ -110,11 +110,14 @@ const same = (a: unknown, b: unknown) =>
   JSON.stringify(Array.isArray(b) ? [...b].sort() : b)
 
 /**
- * What Save sends for `meeting`: what was changed, and no more. What is sent says which of the
+ * What Save sends for `meeting`: what was changed from `opened`, and no more. What is sent says which of the
  * series' meetings it can be for, and a rule or time sent moves them.
  */
-export function seriesPatch(v: MeetingForm, meeting: MeetingOccurrence): UpdateSeriesBody {
-  const opened = meetingValues(meeting)
+export function seriesPatch(
+  v: MeetingForm,
+  meeting: MeetingOccurrence,
+  opened = meetingValues(meeting),
+): UpdateSeriesBody {
   const before = described(opened)
   const patch: UpdateSeriesBody = Object.fromEntries(
     Object.entries(described(v)).filter(
@@ -126,8 +129,8 @@ export function seriesPatch(v: MeetingForm, meeting: MeetingOccurrence): UpdateS
   if (v.rule !== opened.rule || v.until !== opened.until) {
     patch.rrule = v.rule === null ? null : withUntil(v.rule, v.until)
   }
-  if (v.startsLocal !== meeting.startsLocal) patch.startsLocal = v.startsLocal
-  if (v.durationMinutes !== meeting.durationMinutes) patch.durationMinutes = v.durationMinutes
+  if (v.startsLocal !== opened.startsLocal) patch.startsLocal = v.startsLocal
+  if (v.durationMinutes !== opened.durationMinutes) patch.durationMinutes = v.durationMinutes
   // Join opens what the form showed: a link written over in the one field goes with it.
   if (v.joinUrl === null) {
     if (meeting.joinUrl && 'location' in patch) patch.joinUrl = null

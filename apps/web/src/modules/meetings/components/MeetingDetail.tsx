@@ -1,11 +1,13 @@
 import type { MeetingOccurrence } from '@ctws/contracts'
 import { ItemPane, useItemPane } from '../../../shell/detail'
 import { CancelMeeting } from './CancelMeeting'
-import { MeetingForm, meetingDraft } from './MeetingForm'
-import { forgetDraft } from '../../../platform/ui/drafts'
+import { MeetingForm } from './MeetingForm'
+import { useReportUnsaved } from '../../../platform/ui/unsavedGuard'
 import { MeetingRead } from './MeetingRead'
 import { ScopeAsk } from './ScopeAsk'
-import { useScopedEdit } from './useScopedEdit'
+import { useMeetingEdit } from './useMeetingEdit'
+import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 
 /** One occurrence in the detail pane; changing when it is asks which occurrences you mean. */
 export function MeetingDetail({
@@ -19,17 +21,13 @@ export function MeetingDetail({
   onMoved: (occurrence: MeetingOccurrence) => void
 }) {
   const pane = useItemPane(onClose)
-  const draft = meetingDraft(meeting)
-  const edit = useScopedEdit(meeting, {
-    moved: (occurrence) => {
-      forgetDraft(draft)
-      onMoved(occurrence)
-    },
-    saved: () => {
-      forgetDraft(draft)
-      pane.setEditing(false)
-    },
-  })
+  // Sent back to words that were not saved: the form is open on them.
+  const { key, state } = useLocation()
+  const { setEditing } = pane
+  const wanted = (state as { editing?: unknown } | null)?.editing === true
+  useEffect(() => {
+    if (wanted) setEditing(true)
+  }, [key, wanted, setEditing])
 
   return (
     <ItemPane
@@ -51,6 +49,37 @@ export function MeetingDetail({
       }}
       danger={<CancelMeeting meeting={meeting} onCancelled={onClose} />}
     >
+      {pane.editing ? (
+        <PaneForm meeting={meeting} pane={pane} onMoved={onMoved} />
+      ) : (
+        <MeetingRead meeting={meeting} onEdit={() => pane.setEditing(true)} />
+      )}
+    </ItemPane>
+  )
+}
+
+function PaneForm({
+  meeting,
+  pane,
+  onMoved,
+}: {
+  meeting: MeetingOccurrence
+  pane: ReturnType<typeof useItemPane>
+  onMoved: (occurrence: MeetingOccurrence) => void
+}) {
+  const { pathname, search } = useLocation()
+  const edit = useMeetingEdit(meeting, {
+    back: { to: `${pathname}${search}`, state: { editing: true } },
+    moved: onMoved,
+    saved: () => pane.setEditing(false),
+  })
+  const { saving } = edit
+  useReportUnsaved(saving.unsaved, pane.onUnsaved)
+  useEffect(() => {
+    pane.forget.current = saving.forget
+  })
+  return (
+    <>
       {/* Above the form, beside the Save that raised it. */}
       {edit.asking && (
         <ScopeAsk
@@ -62,31 +91,17 @@ export function MeetingDetail({
           back="Keep editing"
         />
       )}
-      {edit.failed && (
-        <p role="alert" className="text-ui text-stop-t">
-          {edit.failed}
-        </p>
-      )}
-
-      {pane.editing ? (
-        <MeetingForm
-          meeting={meeting}
-          busy={edit.busy}
-          // Cancel lets what was typed go, asking first; Esc closes the pane and keeps it.
-          onCancel={() =>
-            pane.guard.leave(() => {
-              forgetDraft(draft)
-              edit.reset()
-              pane.setEditing(false)
-            })
-          }
-          onSave={edit.submit}
-          onUnsaved={pane.onUnsaved}
-          draft={draft}
-        />
-      ) : (
-        <MeetingRead meeting={meeting} onEdit={() => pane.setEditing(true)} />
-      )}
-    </ItemPane>
+      <MeetingForm
+        meeting={meeting}
+        edit={edit}
+        // Cancel lets what was typed go, asking first; Esc closes the pane and keeps it.
+        onCancel={() =>
+          pane.guard.leave(() => {
+            saving.forget()
+            pane.setEditing(false)
+          })
+        }
+      />
+    </>
   )
 }
