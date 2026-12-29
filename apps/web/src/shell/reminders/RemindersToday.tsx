@@ -100,6 +100,7 @@ export const remindersList: InspectorList = {
 export function RemindersPhone({ today }: { today: string }) {
   const due = useQuery(dueRemindersQuery(today))
   const rows = due.data ?? []
+  useSaysEmpty(due.isSuccess && rows.length === 0)
   const icon = <RemindIcon size={14} className="text-warn-t" />
   if (isUnread(due))
     return (

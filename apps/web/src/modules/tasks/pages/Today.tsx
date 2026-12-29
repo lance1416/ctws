@@ -1,7 +1,7 @@
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
 import { useQueries, useQuery } from '@tanstack/react-query'
-import { useCallback, useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { longDay, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
@@ -11,8 +11,8 @@ import { inColumns, splitColumns, useColumns } from '../../../platform/ui/column
 import { CarriedIcon, FlagIcon, InProgressIcon, PLACE_ICON } from '../../../platform/ui/icons'
 import { useTimeZone } from '../../../shell/auth'
 import { useLunarName } from '../../../shell/calendar'
-import { useRegistry, type Registry } from '../../../shell/registry'
-import { dueTodayAt, SaysEmpty } from '../../../shell/rows'
+import { useRegistry } from '../../../shell/registry'
+import { dueTodayAt } from '../../../shell/rows'
 import { readyQuery, todayQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TaskDetail } from '../components/TaskDetail'
@@ -24,6 +24,7 @@ import { DoneButton, LINE, TaskLine, TaskPath, TitleOver } from './today/TaskLin
 import { Timeline } from './today/Timeline'
 import { MoveAllMenu, PlanButtons } from './today/planParts'
 import { minutesInto, minutesOf, type TimedItem } from './today/dayLine'
+import { keyOf, NothingIn, Telling, useEmpties } from './today/emptyBlocks'
 import { useOthersToday, useTodayRows } from './today/useTodayRows'
 import { ALL_ROW, TODAY_LISTS } from '../components/TodayLists'
 import { AllInInspector } from '../../../shell/inspector'
@@ -75,16 +76,7 @@ function DeskToday() {
   const { main: taskColumns, side } = splitColumns(columns)
   // Which blocks have said they have nothing. They stay mounted, out of the columns, so they come
   // back by themselves.
-  const [empties, setEmpties] = useState<ReadonlySet<string>>(new Set())
-  const says = useCallback((key: string, empty: boolean) => {
-    setEmpties((was) => {
-      if (was.has(key) === empty) return was
-      const now = new Set(was)
-      if (empty) now.add(key)
-      else now.delete(key)
-      return now
-    })
-  }, [])
+  const { empties, says } = useEmpties()
   const filled = registry.todayBlocks.filter((b) => !empties.has(keyOf(b)))
   const nothingIn = registry.todayBlocks.filter((b) => empties.has(keyOf(b)))
   const sideColumns = inColumns(filled, side)
@@ -246,19 +238,23 @@ function DeskToday() {
             className="flex min-w-0 flex-col gap-3"
           >
             {blocks.map((b) => (
-              <SideBlock key={keyOf(b)} block={b} day={day} says={says} />
+              <Telling key={keyOf(b)} of={keyOf(b)} says={says}>
+                <b.Block today={day} />
+              </Telling>
             ))}
-            {blocks.at(-1) === filled.at(-1) && <NothingToday blocks={nothingIn} />}
+            {blocks.at(-1) === filled.at(-1) && <NothingIn blocks={nothingIn} />}
           </div>
         ))}
         {sideIn && filled.length === 0 && (
           <div className="min-w-0 lg:col-span-(--side)">
-            <NothingToday blocks={nothingIn} />
+            <NothingIn blocks={nothingIn} />
           </div>
         )}
         <div hidden>
           {nothingIn.map((b) => (
-            <SideBlock key={keyOf(b)} block={b} day={day} says={says} />
+            <Telling key={keyOf(b)} of={keyOf(b)} says={says}>
+              <b.Block today={day} />
+            </Telling>
           ))}
         </div>
       </div>
@@ -269,45 +265,6 @@ function DeskToday() {
         <TaskDetail key={openTask.id} task={openTask} onClose={pane.close} />
       )}
     </div>
-  )
-}
-
-type Beside = Registry['todayBlocks'][number]
-const keyOf = (b: Beside) => `${b.moduleId}:${b.id}`
-
-/** One block on the right, told apart when it says it has nothing. */
-function SideBlock({
-  block: b,
-  day,
-  says,
-}: {
-  block: Beside
-  day: string
-  says: (key: string, empty: boolean) => void
-}) {
-  const key = keyOf(b)
-  const say = useCallback((empty: boolean) => says(key, empty), [says, key])
-  return (
-    <SaysEmpty value={say}>
-      <b.Block today={day} />
-    </SaysEmpty>
-  )
-}
-
-const OR = new Intl.ListFormat('en-GB', { type: 'disjunction' })
-
-/** The blocks with nothing, by name, in one line under the ones with something. */
-function NothingToday({ blocks }: { blocks: readonly Beside[] }) {
-  if (blocks.length === 0) return null
-  return (
-    // A block's last row done, the focus comes here from it (`focusAfter`).
-    <p
-      data-nothing-today
-      tabIndex={-1}
-      className="px-3.5 py-2 text-ui text-muted focus:outline-none"
-    >
-      Nothing today in {OR.format(blocks.map((b) => b.title))}.
-    </p>
   )
 }
 

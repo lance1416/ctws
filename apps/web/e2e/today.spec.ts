@@ -40,7 +40,7 @@ test('a new account sees its day with nothing planned, not an error', async ({ p
   await expect(block(page, 'Overdue')).toHaveCount(0)
   // On the right, one line has the names of all that have nothing.
   await expect(page.locator('[data-nothing-today]')).toHaveText(
-    'Nothing today in Follow up, Reminders, Get in touch, Ready to start, This week or Birthdays.',
+    'Nothing in Follow up, Reminders, Get in touch, Ready to start, This week or Birthdays.',
   )
   await expect(page.locator('[data-today-side]')).toHaveCount(0)
   await expect(page.getByRole('alert')).toHaveCount(0)
@@ -87,7 +87,7 @@ test('each task is in one block, and the blocks stand in the board’s order', a
     'This week',
   ])
   await expect(page.locator('[data-nothing-today]')).toHaveText(
-    'Nothing today in Follow up, Reminders, Get in touch, Ready to start or Birthdays.',
+    'Nothing in Follow up, Reminders, Get in touch, Ready to start or Birthdays.',
   )
   for (const [title, name] of [
     ['甲在做', 'In progress'],
@@ -600,4 +600,18 @@ test('a task opened on Today takes no width from it, the full list open or not',
   await open()
   await expect(details).toBeVisible()
   expect(await spare()).toBe(edge)
+})
+
+test('on a phone what has nothing is named at the end, in one line', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  const nothing = page.locator('[data-nothing-today]')
+  await expect(nothing).toHaveText('Nothing in Follow up, Reminders, Get in touch or Birthdays.')
+  const task = await makeTask(page, await makeProject(page, 'Flat'), 'Call the agent')
+  await page.request.put(`/api/v1/reminders/task/${task}`, {
+    headers: WEB,
+    data: { onDay: dayInZone(await accountZone(page)) },
+  })
+  await page.reload()
+  await expect(nothing).toHaveText('Nothing in Follow up, Get in touch or Birthdays.')
 })
