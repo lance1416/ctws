@@ -254,6 +254,9 @@ export function NarrowRow({
   )
 }
 
+/** Whether the inspector shows anything now: a page's own panel gives it the place. */
+export const useIsInspecting = () => useInspector().open !== null
+
 /** Whether the inspector shows `thing` now, for the row that opened it. */
 export function useIsOpen(thing: Inspectable): boolean {
   const { open } = useInspector()

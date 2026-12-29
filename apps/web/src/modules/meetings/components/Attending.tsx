@@ -10,7 +10,7 @@ import { boxed } from '../../../platform/ui/formStyles'
 import { CloseIcon, ForwardIcon, KIND_ICON, PLACE_ICON } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
-import { ThingName } from '../../../shell/inspector'
+import { ThingName, useCloseIfOpen, useIsInspecting } from '../../../shell/inspector'
 import { OrganisationMark } from '../../organisations'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { usePeople } from '../../people'
@@ -46,7 +46,10 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
   const people = usePeople()
   const me = useMe().data
   const contacts = useQuery(contactsBeforeQuery(m)).data
+  const lastWith = (a: Attendee) => contacts?.find((c) => c.personId === a.id)?.last
   const [all, setAll] = useState(false)
+  const isInspecting = useIsInspecting()
+  const closeInspector = useCloseIfOpen()
   const attendees: Attendee[] = m.attendees.map((a) => ({
     ...a,
     person: people.data?.find((p) => p.id === a.id),
@@ -70,12 +73,7 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
             You
           </li>
           {attendees.map((a) => (
-            <Attends
-              key={a.id}
-              attendee={a}
-              initials={initials(a)}
-              last={contacts?.find((c) => c.personId === a.id)?.last}
-            />
+            <Attends key={a.id} attendee={a} initials={initials(a)} last={lastWith(a)} />
           ))}
         </ul>
       ) : (
@@ -104,7 +102,10 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
           </ul>
           <button
             type="button"
-            onClick={() => setAll(true)}
+            onClick={() => {
+              closeInspector()
+              setAll(true)
+            }}
             className="inline-flex h-7 items-center gap-1 self-start rounded-control bg-hover px-2.5 text-meta font-medium text-ink hover:bg-select max-lg:tap"
           >
             All {count}
@@ -112,8 +113,14 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
           </button>
         </div>
       )}
-      {all && (
-        <EveryAttendee attendees={attendees} initials={initials} onClose={() => setAll(false)} />
+      {/* What a row opens takes the list's place; closed, the list is back. */}
+      {all && !isInspecting && (
+        <EveryAttendee
+          attendees={attendees}
+          initials={initials}
+          lastWith={lastWith}
+          onClose={() => setAll(false)}
+        />
       )}
     </section>
   )
@@ -124,49 +131,56 @@ function Attends({
   attendee: a,
   initials,
   last,
+  title,
 }: {
   attendee: Attendee
   initials: string | null
   last: ContactBefore | undefined
+  /** What they do, in the whole list. */
+  title?: string | null | undefined
 }) {
-  const today = useAccountToday()
-  const timeZone = useTimeZone()
-  const message = last?.type === 'communication'
-  const Icon = message ? KIND_ICON.communication : KIND_ICON.meeting
-  const turn = message && last.turn
+  const under = title || last
   return (
-    <li className={`flex min-w-0 gap-2.5 ${last ? 'items-start max-lg:min-h-14' : 'items-center'}`}>
+    <li
+      className={`flex min-w-0 gap-2.5 ${under ? 'items-start max-lg:min-h-14' : 'items-center'}`}
+    >
       <Avatar initials={initials} photo={a.person?.avatarId ?? null} />
       <div className="flex min-w-0 flex-1 flex-col items-start">
         <Link
           to={`/people/${a.id}`}
-          className={`flex max-w-full min-w-0 items-center text-ui text-ink hover:underline ${last ? 'min-h-6 max-lg:tap' : 'max-lg:min-h-11'}`}
+          className={`flex max-w-full min-w-0 items-center text-ui text-ink hover:underline ${under ? 'min-h-6 max-lg:tap' : 'max-lg:min-h-11'}`}
         >
           <span className="truncate">{a.name}</span>
         </Link>
-        {last && (
-          <span
-            data-last-contact
-            className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1"
-          >
-            <ThingName
-              type={last.type}
-              id={last.id}
-              at={last.type === 'meeting' ? last.recurrenceId : undefined}
-              className="inline-flex min-h-6 items-center gap-1.5 text-meta text-muted hover:text-ink hover:underline max-lg:tap"
-            >
-              <Icon size={12} aria-hidden="true" className="shrink-0" />
-              {message ? 'Message' : 'Met'} {shortDay(ymd(new Date(last.at), timeZone), today)}
-            </ThingName>
-            {turn && (
-              <span className="inline-flex h-5.5 items-center rounded-control bg-hover px-2 text-meta font-medium whitespace-nowrap text-ink">
-                {turn === 'me' ? 'Your turn' : 'Awaiting'}
-              </span>
-            )}
-          </span>
-        )}
+        {title && <span className="max-w-full truncate text-meta text-muted">{title}</span>}
+        {last && <LastContact last={last} />}
       </div>
     </li>
+  )
+}
+
+function LastContact({ last }: { last: ContactBefore }) {
+  const today = useAccountToday()
+  const timeZone = useTimeZone()
+  const message = last.type === 'communication'
+  const Icon = message ? KIND_ICON.communication : KIND_ICON.meeting
+  return (
+    <span data-last-contact className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+      <ThingName
+        type={last.type}
+        id={last.id}
+        at={message ? undefined : last.recurrenceId}
+        className="inline-flex min-h-6 items-center gap-1.5 text-meta text-muted hover:text-ink hover:underline max-lg:tap"
+      >
+        <Icon size={12} aria-hidden="true" className="shrink-0" />
+        {message ? 'Message' : 'Met'} {shortDay(ymd(new Date(last.at), timeZone), today)}
+      </ThingName>
+      {message && last.turn && (
+        <span className="inline-flex h-5.5 items-center rounded-control bg-hover px-2 text-meta font-medium whitespace-nowrap text-ink">
+          {last.turn === 'me' ? 'Your turn' : 'Awaiting'}
+        </span>
+      )}
+    </span>
   )
 }
 
@@ -174,10 +188,12 @@ function Attends({
 function EveryAttendee({
   attendees,
   initials,
+  lastWith,
   onClose,
 }: {
   attendees: Attendee[]
   initials: (a: Attendee) => string | null
+  lastWith: (a: Attendee) => ContactBefore | undefined
   onClose: () => void
 }) {
   const [asked, setAsked] = useState('')
@@ -228,20 +244,13 @@ function EveryAttendee({
               </h3>
               <ul className="flex flex-col gap-1.5">
                 {listed.map((a) => (
-                  <li key={a.id}>
-                    <Link
-                      to={`/people/${a.id}`}
-                      className="flex min-w-0 items-center gap-2.5 hover:underline"
-                    >
-                      <Avatar initials={initials(a)} photo={a.person?.avatarId ?? null} />
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate text-ui text-ink">{a.name}</span>
-                        {titleOf(a) && (
-                          <span className="truncate text-meta text-muted">{titleOf(a)}</span>
-                        )}
-                      </span>
-                    </Link>
-                  </li>
+                  <Attends
+                    key={a.id}
+                    attendee={a}
+                    initials={initials(a)}
+                    last={lastWith(a)}
+                    title={titleOf(a)}
+                  />
                 ))}
               </ul>
               {more > 0 && (

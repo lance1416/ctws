@@ -420,6 +420,7 @@ test('a big meeting is a row of faces counted by organisation, and All opens eve
     startsLocal: '2026-10-23T16:00',
     attendeeIds: ids,
   })
+  await meet(page, { title: 'Intro', startsLocal: '2026-10-15T10:00', attendeeIds: [ids[0]!] })
   await page.goto(`/meetings/${m.meetingId}`)
   const attending = profile(page).getByRole('region', { name: 'Attending' })
   // Fourteen and you: seven faces, and the rest counted.
@@ -431,6 +432,16 @@ test('a big meeting is a row of faces counted by organisation, and All opens eve
 
   await attending.getByRole('button', { name: 'All 15' }).click()
   const panel = page.getByRole('dialog', { name: 'Attending' })
+  await expect(panel).toBeVisible()
+  // The last meeting with someone, under their name, opens in the list's place; the list comes back.
+  const met = panel.getByRole('link', { name: 'Met Oct 15' })
+  await expect(met).toHaveCount(1)
+  await met.click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(inspector).toContainText('Intro')
+  await expect(panel).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(inspector).toBeHidden()
   await expect(panel).toBeVisible()
   const find = panel.getByRole('searchbox', { name: 'Find a person' })
   await find.fill('李')
@@ -648,6 +659,6 @@ test('each who attends has the last message or meeting before it, which opens be
   await expect(row('Bob').locator('[data-last-contact]')).toHaveText('Met Oct 15')
   await expect(row('Cat').locator('[data-last-contact]')).toHaveCount(0)
   await row('Ann').getByRole('link', { name: 'Message Oct 20' }).click()
-  await expect(page.getByRole('dialog')).toContainText('The offer')
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('The offer')
   await expect(page).toHaveURL(new RegExp(`/meetings/${m.meetingId}`))
 })
