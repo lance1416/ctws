@@ -6,6 +6,7 @@ import { useEveryProject } from './api'
 import { ArchivedLine } from './ArchivedLine'
 import { InboxCount, InboxLine, MoreMenu, NewTask } from './ProjectHead'
 import { NewMenu } from '../creates'
+import { PhoneProjectDetails } from './ProjectDetails'
 import { LatestLine } from './ProjectLine'
 import { PinnedResources } from './PinnedResources'
 import { MentionedWithoutAt } from '../unlinked'
@@ -61,6 +62,7 @@ export function PhoneProject({ id }: { id: ProjectId }) {
       </div>
       {project.isInbox && <InboxLine />}
       <ArchivedLine project={project} />
+      {!project.isInbox && <PhoneProjectDetails project={project} />}
       <LatestLine latest={project.latestLine} />
       <PinnedResources projectId={id} name={project.name} offer={!project.isInbox} />
       {main && (
