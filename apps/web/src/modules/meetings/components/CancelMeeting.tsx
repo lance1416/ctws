@@ -6,6 +6,7 @@ import { DangerAction } from '../../../platform/ui/DangerZone'
 import { useForgetRecent } from '../../../shell/search'
 import { useNow } from '../../../platform/time/useNow'
 import { useAccountToday } from '../../../shell/auth'
+import { useLinksLost } from '../../../shell/links'
 import { cancelMeeting, earlierQuery, type EditScope, meetingKeys, seriesNotesQuery } from '../api'
 import { deleteQuestion } from '../logic/deleteQuestion'
 import { CancelScopeAsk } from './ScopeAsk'
@@ -31,6 +32,7 @@ export function CancelMeeting({
   })
   const notes = useQuery({ ...seriesNotesQuery(meeting.meetingId), enabled: whole })
   const held = (upToToday.data ?? []).filter((o) => new Date(o.startsAt) <= now).length
+  const links = useLinksLost('meeting')
   const drop = useMutation({
     mutationFn: (scope: EditScope) => cancelMeeting(meeting.meetingId, scope, meeting.recurrenceId),
     meta: { changes: ['meeting'], awaits: [meetingKeys.all], ownsError: true },
@@ -48,14 +50,18 @@ export function CancelMeeting({
         confirmLabel={whole ? `Confirm: ${remove}` : 'Confirm cancelling this meeting'}
         message={
           whole
-            ? deleteQuestion({
-                title: meeting.title,
-                repeats: meeting.rrule !== null,
-                held,
-                hasNotes: (notes.data ?? []).length > 0,
-              })
+            ? links.lost === null
+              ? null
+              : deleteQuestion({
+                  title: meeting.title,
+                  repeats: meeting.rrule !== null,
+                  held,
+                  hasNotes: (notes.data ?? []).length > 0,
+                  links: links.lost,
+                })
             : `Cancel “${meeting.title}”? This cannot be undone.`
         }
+        onAsk={() => links.ask(meeting.meetingId)}
         // A way out called "Cancel" would say the opposite of what it does here.
         confirm={whole ? remove : 'Cancel meeting'}
         back="Keep it"
