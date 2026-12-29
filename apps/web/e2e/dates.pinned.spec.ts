@@ -80,3 +80,20 @@ test('an overdue day opened and left stays the day it was', async ({ page }) => 
   }
   expect(task).toMatchObject({ scheduledOn: '2026-10-19', dueAt })
 })
+
+test('words that are no day are said to be none by a press outside, once', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  await makeTask(page, pid, 'Lease', { scheduledOn: '2026-10-29' })
+  await page.goto(`/projects/${pid}`)
+  await openRow(page, 'Lease')
+  const menu = await openDay(page, 'Planned')
+  await menu.getByLabel('Planned, typed').fill('someday soon')
+  const outside = page.locator('dl').getByText('Status', { exact: true })
+  await outside.click()
+  await expect(menu.getByRole('alert')).toBeVisible()
+  await expect(menu.getByLabel('Planned, typed')).toHaveValue('someday soon')
+  await outside.click()
+  await expect(menu).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Planned: / })).toContainText('Oct 29')
+})

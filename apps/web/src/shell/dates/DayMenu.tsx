@@ -18,7 +18,7 @@ export type DayAndTime = { day: string; time: string | null }
  * A day read as words, changed where it is read: pressed, it opens the calendar with a box to type a
  * day in, the days most often meant, and Clear. A day picked is given at once. With `time`, the day's
  * time of day is set under it. Closed by a press outside, what was typed counts, as in any field;
- * by Esc it does not.
+ * by Esc it does not. Words that are no day keep it open, to say so, until the next press outside.
  */
 export function DayMenu({
   name,
@@ -42,13 +42,13 @@ export function DayMenu({
   const box = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const phone = usePhone()
-  // What closing by a press outside does: the open menu says, as it holds what was typed.
-  const leave = useRef<() => void>(() => {})
+  // What a press outside does with what was typed, which the open menu holds: whether it may close.
+  const leave = useRef<() => boolean>(() => true)
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
       if (box.current?.contains(e.target as Node)) return
-      leave.current()
+      if (!leave.current()) return
       setOpen(false)
       // The press takes the focus off the page once it is told.
       if (phone) setTimeout(() => giveBack(trigger.current))
@@ -124,7 +124,7 @@ function Menu({
   value: string | null
   time: string | null | undefined
   today: string
-  leave: { current: () => void }
+  leave: { current: () => boolean }
   /** The button it opens under. */
   at: RefObject<HTMLElement | null>
   /** Closes it, with what it was set to; nothing for no change. */
@@ -158,6 +158,10 @@ function Menu({
   leave.current = () => {
     const day = typed()
     if (day) onDone(given(day))
+    // Words that are no day are said to be none, once; the next press lets them go.
+    if (day || refused || text.trim() === '') return true
+    setRefused(true)
+    return false
   }
 
   return (
