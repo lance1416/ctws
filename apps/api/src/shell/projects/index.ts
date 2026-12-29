@@ -12,5 +12,6 @@ export { getStage, stagesOf } from './stages'
 export { projectKeys, stageKeys } from './tables'
 
 // For the app.
+export { projectConnections } from './connections'
 export { projectLinkable } from './linkable'
 export { projectRoutes } from './routes'

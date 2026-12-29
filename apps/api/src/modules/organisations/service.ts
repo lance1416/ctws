@@ -153,6 +153,8 @@ export async function mergeOrganisation(
       .update(personRoles)
       .set({ organisationId: kept.id })
       .where(eq(personRoles.organisationId, gone.id))
+    // Its note goes with it, and what that mentions.
+    await syncMentions(tx, ctx, subject(gone.id), 'note', null)
     await fold(tx, ctx, 'organisation', gone.id, kept.id)
     // The exchanges it was party to are the kept one's now; one that already named both keeps
     // the one row, with the stronger of the two roles so that no email loses its From.

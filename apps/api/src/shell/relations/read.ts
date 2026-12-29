@@ -1,7 +1,14 @@
-import type { ObjectType, RelatedObject, RelationsResponse, WorkspaceId } from '@ctws/contracts'
+import type {
+  ConnectionReason,
+  ObjectType,
+  RelatedObject,
+  RelationsResponse,
+  WorkspaceId,
+} from '@ctws/contracts'
 import { and, eq, inArray, or } from 'drizzle-orm'
 import type { Queryable } from '../../platform/db/client'
 import { scoped, within } from '../../platform/db/scope'
+import { idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import type { Endpoint } from './store'
 import { relations } from './tables'
@@ -21,6 +28,7 @@ export async function relationsOf(
   of: Endpoint,
   types: readonly ObjectType[] = registry.order,
 ): Promise<RelationsResponse> {
+  const own = await idsOf(registry, q, workspaceId, of)
   const rows = await q
     .select()
     .from(relations)
@@ -30,23 +38,32 @@ export async function relationsOf(
         or(
           and(
             eq(relations.fromType, of.type),
-            eq(relations.fromId, of.id),
+            inArray(relations.fromId, own),
             inArray(relations.toType, [...types]),
           ),
           and(
             eq(relations.toType, of.type),
-            eq(relations.toId, of.id),
+            inArray(relations.toId, own),
             inArray(relations.fromType, [...types]),
           ),
         ),
       ),
     )
-  const edges = rows.map((r) => {
-    const outgoing = r.fromType === of.type && r.fromId === of.id
+  // The asked row's own first: of two that relate one far thing, its relation is the one shown.
+  const asked = (r: (typeof rows)[number]) => Number(r.fromId === of.id || r.toId === of.id)
+  rows.sort((a, b) => asked(b) - asked(a))
+  const seen = new Set<string>()
+  const edges = rows.flatMap((r) => {
+    const outgoing = r.fromType === of.type && own.includes(r.fromId)
+    const far = outgoing ? { type: r.toType, id: r.toId } : { type: r.fromType, id: r.fromId }
+    const key = `${far.type}:${far.id}:${r.origin}`
+    // Another row of the same thing is not a thing it is related to.
+    if (seen.has(key) || (far.type === of.type && own.includes(far.id))) return []
+    seen.add(key)
     return {
       relationId: r.id,
-      type: outgoing ? r.toType : r.fromType,
-      farId: outgoing ? r.toId : r.fromId,
+      type: far.type,
+      farId: far.id,
       origin: r.origin,
       note: r.note,
       excerpt: r.excerpt,
@@ -137,4 +154,39 @@ export async function relatedAmong(
     out.set(own, list)
   }
   return out
+}
+
+/** Every relation of one thing, by all its rows, read from its side: what joins it, and why. */
+export async function relationsAmong(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  own: { type: ObjectType; ids: readonly string[] },
+): Promise<Joining[]> {
+  const rows = await q
+    .select()
+    .from(relations)
+    .where(
+      within(
+        scoped(relations, workspaceId),
+        or(
+          and(eq(relations.fromType, own.type), inArray(relations.fromId, [...own.ids])),
+          and(eq(relations.toType, own.type), inArray(relations.toId, [...own.ids])),
+        ),
+      ),
+    )
+    .orderBy(relations.createdAt, relations.id)
+  return rows.map((r) => {
+    const outgoing = r.fromType === own.type && own.ids.includes(r.fromId)
+    return {
+      ...(outgoing ? { type: r.toType, id: r.toId } : { type: r.fromType, id: r.fromId }),
+      reason:
+        r.origin === 'manual'
+          ? { how: 'linked', relationId: r.id, note: r.note }
+          : { how: 'mentioned', relationId: r.id, outgoing, excerpt: r.excerpt ?? '' },
+    }
+  })
+}
+
+type Joining = Endpoint & {
+  reason: Extract<ConnectionReason, { how: 'linked' | 'mentioned' }>
 }

@@ -180,7 +180,7 @@ export const noteLinkable: Linkable = {
   },
   // A day's note is that day's. An untitled note on one meeting is that meeting's, on that day, as
   // every list calls it ("Atlas weekly, Oct 19"): its name comes from the meetings, through the
-  // registry.
+  // registry. One whose meeting was deleted keeps the day it was of.
   retitle: async (q, workspaceId, rows, registry) => {
     const ids = rows.map((r) => idFrom(noteId, r.id))
     if (ids.length === 0) return rows
@@ -190,6 +190,7 @@ export const noteLinkable: Linkable = {
         day: notes.day,
         meetingId: notes.anchorId,
         occurrenceId: notes.occurrenceId,
+        heldAt: notes.heldAt,
       })
       .from(notes)
       .where(
@@ -197,7 +198,11 @@ export const noteLinkable: Linkable = {
           scoped(notes, workspaceId),
           and(
             inArray(notes.id, ids),
-            or(isNotNull(notes.day), and(isNull(notes.title), eq(notes.anchorType, 'meeting'))),
+            or(
+              isNotNull(notes.day),
+              and(isNull(notes.title), eq(notes.anchorType, 'meeting')),
+              and(isNull(notes.title), isNull(notes.anchorType), isNotNull(notes.heldAt)),
+            ),
           )!,
         ),
       )
@@ -206,6 +211,10 @@ export const noteLinkable: Linkable = {
     if (days.length > 0) {
       const today = await todayIn(q, workspaceId, registry.now())
       for (const h of days) named.set(h.id, dayNoteTitle(h.day!, today))
+    }
+    for (const h of hung.filter((h) => h.heldAt && !h.meetingId)) {
+      const own = rows.find((r) => r.id === h.id)!.title
+      named.set(h.id, `${own}, ${monthDay(await todayIn(q, workspaceId, h.heldAt!))}`)
     }
     const on = hung.filter((h) => !h.day && h.meetingId && h.occurrenceId)
     if (on.length > 0) {

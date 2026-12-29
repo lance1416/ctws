@@ -9,6 +9,7 @@ import {
   type Linkable,
 } from '../../shell/links'
 import { instantOf } from '../../platform/zone'
+import { partsOf } from './parts'
 import { lastMeetingWith, nextMeetingAbout } from './next'
 import { meetings } from './tables'
 
@@ -17,6 +18,7 @@ const COLUMNS = { text: ['meetings.title'], written: ['meetings.note', 'meetings
 
 export const meetingLinkable: Linkable = {
   type: 'meeting',
+  same: partsOf,
   count: (q, workspaceId, text, _also, notes) =>
     countWhere(
       q,

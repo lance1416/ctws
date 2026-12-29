@@ -3,6 +3,7 @@ import { textSourceOf } from '../../shell/unlinked'
 import { taskLog } from './log'
 import { tasks } from './tables'
 import { fixedModule } from '../../shell/module'
+import { taskConnections } from './connections'
 import { taskLinkable } from './linkable'
 import { openTaskCountSql, parentTaskCountSql } from './queries'
 import { taskRoutes } from './routes'
@@ -12,6 +13,7 @@ export const tasksModule = fixedModule({
   id: 'tasks',
   routes: taskRoutes,
   linkable: taskLinkable,
+  connections: taskConnections,
   projectColumns: {
     [OPEN_TASKS_COLUMN]: openTaskCountSql(),
     [PARENT_TASKS_COLUMN]: parentTaskCountSql(),
