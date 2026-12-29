@@ -297,6 +297,8 @@ const SERIES_OCCURRENCE_PAGE = 400
  * One series' occurrences over days in the account's zone, inclusive, in time order or the
  * reverse. A window given one end reaches `MAX_CALENDAR_SPAN_DAYS` from it, so the nearest
  * occurrence after a day is `from=<day>&limit=1` and the latest before it `to=<day>&order=desc`.
+ * With `parts=all` and no `from`, it reaches back to where the series starts, however long ago:
+ * what counts the meetings held counts them all.
  */
 export const seriesOccurrencesQuery = z
   .object({
