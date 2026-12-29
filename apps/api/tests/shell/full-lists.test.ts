@@ -88,14 +88,22 @@ describe('every meeting', () => {
     ])
     expect([body.total, body.all, body.coming, body.past]).toEqual([5, 5, 3, 2])
     expect(body.meetings[1]!.lastHeld?.recurrenceId).toBe('2026-03-16T09:00')
+    // Call, Weekly, Summit, Review, Kickoff: how many held before the row's date, and unwritten.
+    expect(body.meetings.map((m) => [m.earlier, m.unwritten])).toEqual([
+      [0, 0],
+      [11, 11],
+      [0, 0],
+      [0, 1],
+      [0, 1],
+    ])
     expect(body.months).toEqual([
       { part: 'coming', month: '2026-03', count: 2 },
       { part: 'coming', month: '2027-09', count: 1 },
       { part: 'past', month: '2026-03', count: 1 },
       { part: 'past', month: '2025-06', count: 1 },
     ])
-    // Eleven Mondays up to Mar 16, and the two one-offs.
-    expect(body.counts.noNotes).toBe(13)
+    // Weekly, Review and Kickoff have a date held with no note.
+    expect(body.counts.noNotes).toBe(3)
   })
 
   it('pages, and keeps the numbers of the whole on every page', async () => {
@@ -124,7 +132,7 @@ describe('every meeting', () => {
     expect([withAda.total, withAda.all]).toEqual([2, 5])
   })
 
-  it('with no notes yet, lists each occurrence held without one, however old', async () => {
+  it('with no notes yet, lists each meeting once, at its newest date without one', async () => {
     const { ctx, weekly, old } = await seeded()
     for (const m of [old, { meetingId: weekly.meetingId, recurrenceId: '2026-03-16T09:00' }]) {
       await send(ctx, 'POST', '/notes', {
@@ -133,13 +141,13 @@ describe('every meeting', () => {
       })
     }
     const body = await list(ctx, '&notes=none')
-    expect(body.counts.noNotes).toBe(11)
-    expect([body.total, body.all, body.coming, body.past]).toEqual([11, 5, 0, 11])
-    expect(body.meetings.slice(0, 2).map((m) => [m.title, m.recurrenceId])).toEqual([
-      ['Weekly', '2026-03-09T09:00'],
-      ['Review', '2026-03-03T10:00'],
+    expect(body.counts.noNotes).toBe(2)
+    expect([body.total, body.all, body.coming, body.past]).toEqual([2, 5, 0, 2])
+    expect(body.meetings.map((m) => [m.title, m.recurrenceId, m.earlier, m.unwritten])).toEqual([
+      ['Weekly', '2026-03-09T09:00', 9, 10],
+      ['Review', '2026-03-03T10:00', 0, 1],
     ])
-    expect(body.meetings.at(-1)!.recurrenceId).toBe('2026-01-05T09:00')
+    expect(body.months).toEqual([{ part: 'past', month: '2026-03', count: 2 }])
   })
 })
 

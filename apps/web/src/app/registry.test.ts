@@ -68,7 +68,7 @@ describe('the workbench widgets', () => {
     expect(owners).toEqual({
       now: 'tasks',
       meetings: 'meetings',
-      followUps: 'communication',
+      awaiting: 'communication',
       birthdays: 'people',
       reading: 'reading',
     })
@@ -88,13 +88,14 @@ describe('jump chords', () => {
   const chords = registry.chords
 
   it('resolves each destination, in the order the help list teaches them', () => {
-    expect(chords.map((c) => c.key).join('')).toBe('wtcvpeomxrn,')
+    expect(chords.map((c) => c.key).join('')).toBe('wtcvpkeomxrn,')
     expect(chords.map((c) => c.id)).toEqual([
       'workbench',
       'today',
       'calendar',
       'review',
       'projects',
+      'tasks',
       'people',
       'organisations',
       'meetings',

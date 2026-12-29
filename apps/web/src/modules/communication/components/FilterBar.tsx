@@ -12,7 +12,7 @@ import {
   type IconComponent,
 } from '../../../platform/ui/icons'
 import { FilterChip, FilterChoices, FilterPop } from '../../../shell/lists'
-import { ProjectSquare, useEveryProject } from '../../../shell/projects'
+import { ProjectChoices } from '../../../shell/projects'
 import { partiesQuery } from '../api'
 import { useFilters } from '../hooks/useFilters'
 import {
@@ -145,27 +145,6 @@ export function FilterChoicesOf({
         />
       )
   }
-}
-
-function ProjectChoices({
-  current,
-  onPick,
-}: {
-  current: string | null
-  onPick: (id: string | null) => void
-}) {
-  const projects = (useEveryProject().data ?? []).filter((p) => !p.archivedAt || p.id === current)
-  return (
-    <FilterChoices
-      current={current}
-      choices={projects.map((p) => ({
-        value: p.id as string,
-        label: p.name,
-        mark: <ProjectSquare project={p} />,
-      }))}
-      onPick={onPick}
-    />
-  )
 }
 
 /**

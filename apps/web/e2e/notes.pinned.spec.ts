@@ -44,10 +44,10 @@ test('N N opens a new note; its first words make it, and Recent lists it with it
     .getByRole('navigation', { name: 'Modules' })
     .getByRole('link', { name: 'Notes' })
     .click()
-  const recent = page.getByRole('main').getByRole('region', { name: 'Recent' })
-  const row = recent.locator(`[data-note-row="${note.id}"]`)
+  const list = page.getByRole('main').getByRole('region', { name: 'Notes', exact: true })
+  const row = list.locator(`[data-note="${note.id}"]`)
   await expect(row).toContainText('Interview prep for Acme')
   // 00:30 UTC on the 22nd is 01:30 in London: the 22nd on the account's calendar.
   await expect(row).toContainText('Oct 22')
-  await expect(recent.locator('[data-note-row]')).toHaveCount(1)
+  await expect(list.locator('[data-note]')).toHaveCount(1)
 })

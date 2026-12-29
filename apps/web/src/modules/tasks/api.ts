@@ -26,6 +26,8 @@ export const taskKeys = {
   all: ['tasks'] as const,
   /** Every project's list, for optimistic edits across all of them. */
   lists: ['tasks', 'list'] as const,
+  /** Every project's open tasks at once: among the lists, so what a row changes shows here too. */
+  everywhere: ['tasks', 'list', 'everywhere'] as const,
   list: (projectId: ProjectId) => [...taskKeys.lists, projectId] as const,
   one: (id: TaskId) => ['tasks', 'one', id] as const,
   /** Today's list, whichever day it was read for. */
@@ -56,6 +58,13 @@ export const projectTasksQuery = (projectId: ProjectId) =>
   queryOptions({
     queryKey: taskKeys.list(projectId),
     queryFn: ({ signal }) => call(api.tasks.board, { query: { projectId } }, { signal }),
+  })
+
+/** Every open task of every live project, for the page with all tasks. */
+export const allTasksQuery = () =>
+  queryOptions({
+    queryKey: taskKeys.everywhere,
+    queryFn: ({ signal }) => call(api.tasks.all, { query: { view: 'all' } }, { signal }),
   })
 
 /** One task by its id: what a link to a task asks to find the project it lives in. */

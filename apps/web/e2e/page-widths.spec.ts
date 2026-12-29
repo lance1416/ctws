@@ -2,9 +2,14 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
 
 /**
- * A page with a panel open beside it has 400 less: what is in it goes by its own width, not the
- * window's, so nothing is covered, pushed out or left with no room.
+ * What is in a page goes by its own width, not the window's, so nothing is covered, pushed out or
+ * left with no room: from the narrowest desk, with the sidebar open, up.
  */
+
+/** The sidebar takes its width from the page at every window width here. */
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('ctws:sidebar', '1'))
+})
 
 /**
  * What on the page is drawn over something else, or out of its own box: pairs of neighbours in a
@@ -63,11 +68,11 @@ const faults = (page: Page) =>
       return Infinity
     }
     if (main.scrollWidth > main.clientWidth) out.push('the page scrolls sideways')
-    // The panel lies over the page's own padding: past that, a block is under it.
+    // Nothing is past the page's own padding.
     const end = main.getBoundingClientRect().right - parseFloat(getComputedStyle(main).paddingRight)
     for (const box of main.querySelectorAll('section, aside, button'))
       if (!box.closest('[role="dialog"]') && box.getBoundingClientRect().right > end + 1)
-        out.push(`"${words(box)}" is under the panel`)
+        out.push(`"${words(box)}" is past the page`)
     for (const cut of main.querySelectorAll<HTMLElement>('.truncate')) {
       if (cut.closest('[role="dialog"], .sr-only') || !cut.textContent?.trim()) continue
       if (cut.scrollWidth > cut.clientWidth && cut.clientWidth < 40 && cut.offsetParent)
@@ -158,23 +163,14 @@ for (const [length, names] of [
   [' with a long name', LONG],
 ] as const)
   for (const which of ['person', 'organisation', 'project'] as const)
-    test(`the page of a ${which}${length} with Log a message open beside it, 1100 to 1600`, async ({
-      page,
-    }) => {
+    test(`the page of a ${which}${length}, 1024 to 1600`, async ({ page }) => {
       await page.setViewportSize({ width: 1600, height: 900 })
       const at = await world(page, names)
       await page.goto(at[which])
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-      for (const open of [false, true]) {
-        if (open) {
-          await page.locator('body').press('n')
-          await page.keyboard.press('x')
-          await expect(page.getByRole('dialog', { name: 'Log a message' })).toBeVisible()
-        }
-        for (const width of [1600, 1520, 1440, 1360, 1280, 1200, 1100]) {
-          await page.setViewportSize({ width, height: 900 })
-          await expect.poll(() => faults(page), `${which} at ${width}`).toEqual([])
-        }
+      for (const width of [1600, 1440, 1360, 1280, 1200, 1100, 1034, 1024]) {
+        await page.setViewportSize({ width, height: 900 })
+        await expect.poll(() => faults(page), `${which} at ${width}`).toEqual([])
       }
     })
 
@@ -182,51 +178,38 @@ const open = async (page: Page, at: string, width: number) => {
   await page.setViewportSize({ width, height: 900 })
   await page.goto(at)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  await page.locator('body').press('n')
-  await page.keyboard.press('x')
-  await expect(page.getByRole('dialog', { name: 'Log a message' })).toBeVisible()
 }
 
-test('what a page of 538, 698 and 858 beside the panel looks like', async ({ page }) => {
+// The page is the window less 336: the icon bar, the sidebar and its own padding.
+test('what a narrow and a wide page look like', async ({ page }) => {
   const at = await world(page, SHORT)
   const main = page.getByRole('main')
   const box = async (l: Locator) => {
     const b = (await l.boundingBox())!
     return { ...b, right: b.x + b.width, bottom: b.y + b.height }
   }
-  const name = main.getByRole('heading', { level: 1 })
-  const edit = main.getByRole('link', { name: 'Edit', exact: true })
   const table = main.getByRole('region', { name: 'Communication', exact: true })
   const row = table.getByRole('listitem').filter({ hasText: SHORT.subject })
   const title = row.getByText(SHORT.subject)
   const state = row.getByText(/^Follow up was/).filter({ visible: true })
   const last = row.getByText('Dec 11, 2020').filter({ visible: true })
 
-  // 538: the profile over the blocks, two across; the state a column; the actions under the name.
-  await open(page, at.person, 1280)
   const contact = main.getByRole('region', { name: 'Contact' })
-  const work = main.getByRole('region', { name: 'Work' })
-  expect((await box(contact)).y).toBe((await box(work)).y)
-  expect((await box(contact)).bottom).toBeLessThan((await box(table)).y)
-  expect((await box(last)).y).toBeGreaterThan((await box(title)).y)
-  expect((await box(state)).x).toBeGreaterThan((await box(title)).right)
-  expect((await box(state)).y).toBeLessThan((await box(last)).y)
-  expect((await box(edit)).y).toBeGreaterThan((await box(name)).bottom)
 
   // 698: the profile at the left; the state on the second line, at its end.
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, at.person, 1034)
   await expect.poll(async () => (await box(contact)).right < (await box(table)).x).toBe(true)
   expect((await box(contact)).width).toBeCloseTo(279, 0)
   expect((await box(state)).y).toBeGreaterThan((await box(title)).y + 12)
   expect((await box(row)).right - (await box(state)).right).toBeLessThan(30)
 
   // Wide, the day and its year are one line in their own column.
-  await page.setViewportSize({ width: 1840, height: 900 })
+  await page.setViewportSize({ width: 1440, height: 900 })
   await expect.poll(async () => (await box(last)).x > (await box(title)).right).toBe(true)
   expect((await box(last)).height).toBeLessThan(24)
 
   // So they are on Communication, where the state is whole too.
-  for (const width of [1440, 1280]) {
+  for (const width of [1440, 1034]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/communication')
     const thread = main.locator('[data-thread]').filter({ hasText: SHORT.subject }).first()
@@ -236,19 +219,17 @@ test('what a page of 538, 698 and 858 beside the panel looks like', async ({ pag
     expect((await box(chip)).right).toBeLessThanOrEqual((await box(thread)).right - 12)
   }
 
-  // An organisation's page is one column there, its actions at the right of its name.
-  await open(page, at.organisation, 1280)
+  // An organisation's actions are at the right of its name.
+  await open(page, at.organisation, 1440)
   const log = main.getByRole('button', { name: /^Log a message N/ })
-  expect((await box(log)).x).toBeGreaterThanOrEqual((await box(name)).right)
-  const details = main.getByRole('region', { name: 'Details' })
-  const connections = main.getByRole('region', { name: 'Connections' })
-  expect((await box(connections)).y).toBeGreaterThan((await box(details)).bottom)
-  await open(page, at.project, 1280)
+  expect((await box(log)).x).toBeGreaterThanOrEqual(
+    (await box(main.getByRole('heading', { level: 1 }))).right,
+  )
+  // A project's blocks go by the same widths.
+  await open(page, at.project, 1440)
   const awaiting = main.getByRole('region', { name: 'Awaiting reply' })
   const theirs = main.getByRole('region', { name: 'People' })
   await expect(theirs).toBeVisible()
-  expect((await box(awaiting)).x).toBe((await box(theirs)).x)
-  await page.setViewportSize({ width: 1440, height: 900 })
   await expect.poll(async () => (await box(awaiting)).y === (await box(theirs)).y).toBe(true)
 })
 
@@ -295,49 +276,10 @@ test('a name that is cut has the actions under it and is whole in its title', as
   await page.goto(at.organisation)
   await expect(main.getByTitle(whole.person)).toBeVisible()
 
-  // And in To, with room left beside it to type: one line.
+  // And in Log a message's To, with room left beside it to type: one line.
   await open(page, at.organisation, 1280)
+  await page.locator('body').press('n')
+  await page.keyboard.press('x')
   const to = page.getByRole('combobox', { name: 'To' }).locator('..')
   expect((await to.boundingBox())!.height).toBeLessThanOrEqual(36)
-})
-
-test('on Communication beside a panel the state is on the second line, whole, at its end', async ({
-  page,
-}) => {
-  const at = await world(page, SHORT)
-  // As long as a day and a state get.
-  const wide = {
-    subject: 'Notice period',
-    day: 'Nov 28, 2020',
-    state: 'Follow up was Nov 30, 2020',
-  }
-  await apiPost(page, '/communication', {
-    direction: 'sent',
-    channel: 'email',
-    subject: wide.subject,
-    occurredAt: '2020-11-28T10:00:00Z',
-    awaitingReply: true,
-    followUpOn: '2020-11-30',
-    parties: [{ type: 'person', id: at.person.split('/').pop(), role: 'to' }],
-  })
-  const thread = page
-    .getByRole('main')
-    .getByRole('region', { name: 'Threads' })
-    .locator('[data-thread]')
-    .filter({ hasText: wide.subject })
-  const seen = (text: string | RegExp) => thread.getByText(text).filter({ visible: true })
-  await open(page, '/communication', 1280)
-  await expect(seen(SHORT.person.join(' '))).toBeVisible()
-  const row = (await thread.boundingBox())!
-  const title = (await seen(wide.subject).boundingBox())!
-  const day = (await seen(wide.day).boundingBox())!
-  const state = (await seen(wide.state).boundingBox())!
-  expect(state.y).toBeGreaterThan(title.y + 12)
-  expect(Math.abs(state.y + state.height / 2 - day.y - day.height / 2)).toBeLessThan(3)
-  expect(day.x + day.width).toBeLessThan(state.x)
-  const end = row.x + row.width - state.x - state.width
-  expect(end).toBeGreaterThanOrEqual(12)
-  expect(end).toBeLessThan(24)
-  const cut = await seen(SHORT.person.join(' ')).evaluate((e) => e.scrollWidth - e.clientWidth)
-  expect(cut).toBe(0)
 })

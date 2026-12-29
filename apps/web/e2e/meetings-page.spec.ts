@@ -235,8 +235,8 @@ test('the overview lists what is coming on your clock, and a meeting names its p
     projectId: project.id,
   })
   await page.goto('/meetings')
-  const next = page.getByRole('region', { name: 'The next 7 days' })
-  const row = next.locator('[data-next-meeting]').filter({ hasText: 'Second interview' })
+  const coming = page.getByRole('main').getByRole('region', { name: 'Coming', exact: true })
+  const row = coming.locator('[data-meeting]').filter({ hasText: 'Second interview' })
   await expect(row).toContainText('14:00')
   await row.click()
   await expect(page).toHaveURL(new RegExp(`/meetings/${made.meetingId}\\?at=`))

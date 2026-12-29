@@ -28,6 +28,26 @@ export function saveCollapsed(projectId: ProjectId, ids: ReadonlySet<TaskId>): v
   }
 }
 
+const FOLDED_PROJECTS = 'ctws.foldedProjects'
+
+/** The projects folded on the page with all tasks. Wrapped as above. */
+export function loadFoldedProjects(): Set<string> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(FOLDED_PROJECTS) ?? '[]')
+    return new Set(Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+export function saveFoldedProjects(ids: ReadonlySet<string>): void {
+  try {
+    localStorage.setItem(FOLDED_PROJECTS, JSON.stringify([...ids]))
+  } catch {
+    // The choice simply stops being remembered.
+  }
+}
+
 const doneKeyFor = (projectId: ProjectId) => `ctws.shownDone.${projectId}`
 
 /**

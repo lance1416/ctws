@@ -214,6 +214,7 @@ import {
   projectTasksQuery,
   readyResponse,
   projectTasksResponse,
+  allTasksResponse,
   reviewQuery,
   reviewResponse,
   pushedQuery,
@@ -829,6 +830,14 @@ export const api = {
       ok: 200,
       response: projectTasksResponse,
       refusals: [404],
+    }),
+    all: endpoint({
+      method: 'GET',
+      path: '/tasks',
+      summary: 'Every open task of every project not archived, with its reminder day (view=all).',
+      query: viewQuery('all'),
+      ok: 200,
+      response: allTasksResponse,
     }),
     calendar: endpoint({
       method: 'GET',

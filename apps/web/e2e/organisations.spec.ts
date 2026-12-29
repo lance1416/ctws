@@ -153,7 +153,9 @@ test('Open full page in the side panel keeps the filter it was opened with', asy
     .getByRole('button', { name: 'Open full page' })
   await page.goto(`/organisations?type=Law+firm&touch=30&inspect=organisation:${firm.id}`)
   await full.click()
-  await expect(page).toHaveURL(`/organisations/${firm.id}?type=Law%20firm&touch=30`)
+  await expect(page).toHaveURL(
+    new RegExp(`/organisations/${firm.id as string}\\?type=Law(\\+|%20)firm&touch=30$`),
+  )
   // Another kind's page has no such filter to go on with.
   await page.goto(`/organisations?type=Law+firm&touch=30&inspect=person:${sarah.id}`)
   await full.click()
@@ -175,7 +177,9 @@ for (const [where, width] of [
     for (const name of ['All 6', 'Everything with Harbour & Lane LLP']) {
       await page.goto(`/organisations?type=Law+firm&touch=30&inspect=organisation:${firm.id}`)
       await panel.getByRole('link', { name }).click()
-      await expect(page).toHaveURL(`/organisations/${firm.id}?type=Law%20firm&touch=30`)
+      await expect(page).toHaveURL(
+        new RegExp(`/organisations/${firm.id as string}\\?type=Law(\\+|%20)firm&touch=30$`),
+      )
     }
   })
 
@@ -183,7 +187,9 @@ test('a row of the list keeps the type and the filter', async ({ page }) => {
   const { firm } = await harbour(page)
   await page.goto('/organisations?type=Law+firm&touch=30')
   await listed(page).getByRole('link', { name: 'Harbour & Lane LLP' }).click()
-  await expect(page).toHaveURL(`/organisations/${firm.id}?type=Law%20firm&touch=30`)
+  await expect(page).toHaveURL(
+    new RegExp(`/organisations/${firm.id as string}\\?type=Law(\\+|%20)firm&touch=30$`),
+  )
   await expect(sidebar(page).locator('[data-organisation-row]')).toHaveCount(2)
 })
 
@@ -198,7 +204,7 @@ test('on a phone the way back to the list keeps the type and the filter', async 
   await expect(back('Reading')).toHaveAttribute('href', '/reading')
   await page.goto(`/organisations/${firm.id}?type=Law+firm&touch=30`)
   await back('Organisations').click()
-  await expect(page).toHaveURL('/organisations?type=Law%20firm&touch=30')
+  await expect(page).toHaveURL(/\/organisations\?type=Law(\+|%20)firm&touch=30$/)
   await expect(listed(page)).toHaveCount(1)
 })
 
@@ -278,13 +284,13 @@ test('a type and being in touch narrow the list together, and the address keeps 
   await expect(chip).toHaveText(/30 days\s*1$/)
 
   await type('Law firms 2').click()
-  await expect(page).toHaveURL(/\/organisations\?type=Law%20firm$/)
+  await expect(page).toHaveURL(/\/organisations\?type=Law\+firm$/)
   await expect(listed(page)).toHaveCount(2)
   await expect(sidebar(page).getByRole('link', { name: 'Morrow Legal' })).toBeVisible()
   await expect(sidebar(page).getByRole('link', { name: 'Stripe' })).toHaveCount(0)
 
   await chip.click()
-  await expect(page).toHaveURL(/\?type=Law%20firm&touch=30$/)
+  await expect(page).toHaveURL(/\?type=Law\+firm&touch=30$/)
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('main').getByRole('status')).toContainText('1 of 4 organisations')
   await expect(listed(page)).toHaveCount(1)
@@ -323,7 +329,7 @@ test('a type picked in the sidebar leaves being in touch as it was', async ({ pa
   await page.goto('/organisations?touch=30')
   await expect(listed(page)).toHaveCount(1)
   await sidebar(page).getByRole('link', { name: 'Law firms' }).click()
-  await expect(page).toHaveURL(/\?type=Law%20firm&touch=30$/)
+  await expect(page).toHaveURL(/\?type=Law\+firm&touch=30$/)
   await expect(touchChip(page)).toHaveAttribute('aria-pressed', 'true')
   await expect(listed(page)).toHaveCount(1)
   // Its own list follows the type alone.
@@ -440,17 +446,12 @@ test('on the narrowest phone the day keeps to one line beside a long stage', asy
   expect((await row.boundingBox())!.height).toBe(111)
 })
 
-test('beside an open panel the columns stand clear of each other', async ({ page }) => {
+test('a panel over the list takes none of its columns', async ({ page }) => {
   const { sarah } = await harbour(page)
   await page.setViewportSize({ width: 1300, height: 800 })
   await page.goto(`/organisations?inspect=person:${sarah.id as string}`)
   const firm = listed(page).filter({ hasText: 'Harbour & Lane LLP' })
   await expect(firm.getByText('Today')).toBeVisible()
-  await expect(firm.getByText('Shortlisted')).toBeHidden()
-  const project = (await firm.getByRole('link', { name: 'Find a lawyer' }).boundingBox())!
-  const day = (await firm.getByText('Today').boundingBox())!
-  expect(project.x + project.width).toBeLessThan(day.x)
-  await page.setViewportSize({ width: 1600, height: 800 })
   await expect(firm.getByText('Shortlisted')).toBeVisible()
   const stage = (await firm.getByText('Shortlisted').boundingBox())!
   const wide = (await firm.getByRole('link', { name: 'Find a lawyer' }).boundingBox())!
@@ -595,4 +596,27 @@ test('deleting one says who loses a role there, and the people stay', async ({ p
   await expect(
     page.getByRole('navigation', { name: 'People' }).getByRole('link', { name: 'Sarah Whitfield' }),
   ).toBeVisible()
+})
+
+test('in the inspector, more than five projects have their number and a way to them all', async ({
+  page,
+}) => {
+  await registerFreshUser(page, '/organisations')
+  const firm = await apiPost(page, '/organisations', { name: 'Harbour & Lane LLP' })
+  for (let n = 1; n <= 6; n++) {
+    const task = await makeTask(page, await makeProject(page, `Project ${n}`), 'Ask the lawyer')
+    await apiPost(page, '/relations', {
+      from: { type: 'task', id: task },
+      to: { type: 'organisation', id: firm.id },
+    })
+  }
+  await page.goto(`/today?inspect=organisation:${firm.id}`)
+  const projects = page.getByLabel('Inspector').getByRole('region', { name: 'In projects' })
+  await expect(projects.getByRole('heading')).toHaveText('In projects6')
+  await expect(projects.getByRole('listitem')).toHaveCount(5)
+  await projects.getByRole('link', { name: 'All 6' }).click()
+  await expect(page).toHaveURL(new RegExp(`/organisations/${firm.id as string}$`))
+  await expect(
+    page.getByRole('region', { name: 'In projects' }).getByRole('link', { name: /^Project \d$/ }),
+  ).toHaveCount(6)
 })

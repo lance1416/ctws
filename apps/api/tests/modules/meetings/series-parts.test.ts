@@ -269,6 +269,14 @@ describe('a series changed from one date on', () => {
     expect(await linked(ctx, 'task', task)).toEqual([])
   })
 
+  it('counts the dates of earlier parts before the one a row shows', async () => {
+    const ctx = await setup()
+    await splitSeries(ctx)
+    const { meetings } = await send<MeetingListResponse>(ctx, 'GET', '/meetings?view=all')
+    // Dec 7 and 14 were of the part before the change.
+    expect(meetings.map((m) => [m.earlier, m.unwritten])).toEqual([[2, 2]])
+  })
+
   it('ends a series split by an earlier version at its last meeting too', async () => {
     const ctx = await setup()
     const { old } = await splitSeries(ctx)

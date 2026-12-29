@@ -9,7 +9,7 @@ import { usePhone } from '../../../platform/ui/phone'
 import { MarkdownField } from '../../../shell/links'
 import { useNoteDraft, useNoteDrafts } from '../../../shell/notes'
 import { connect } from '../../../shell/connections'
-import { createNote, notesQuery } from '../api'
+import { createNote, noteKeys, notesQuery } from '../api'
 import { anchorOf, type Hung } from '../logic/hung'
 import { FindBar } from '../../../platform/editor/FindBar'
 import { follow } from '../../../platform/editor/follow'
@@ -67,11 +67,14 @@ export function NoteEditor({
       if (on && !anchor) await connect({ from: on, to: { type: 'note', id: made.id } })
       return made
     },
-    saved: (saved) =>
+    saved: (saved) => {
       qc.setQueryData(notesQuery().queryKey, (was: NoteResponse[] = []) => [
         saved,
         ...was.filter((n) => n.id !== saved.id),
-      ]),
+      ])
+      // Where it comes in a list now, and in how many, is the server's to say.
+      void qc.invalidateQueries({ queryKey: noteKeys.pages })
+    },
   })
   const { title, body } = state.text
   const setTitle = (next: string) => drafts.write(draft, { title: next })

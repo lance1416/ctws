@@ -17,6 +17,7 @@ import {
   Cake,
   CalendarClock,
   CalendarDays,
+  CalendarOff,
   Camera,
   Check,
   ChevronDown,
@@ -193,6 +194,8 @@ export const FORMAT_ICON = {
 export const PinIcon = Pin
 /** Taking a resource out of its project's head. */
 export const UnpinIcon = PinOff
+/** A folder of notes; a closed one is a project's. */
+export const NoteFolderIcon = FolderOpen
 /** Following an outside address, in a new tab. */
 /** A thing's own page, out of a row. */
 export const OpenPageIcon = ArrowUpRight
@@ -299,6 +302,8 @@ export const MoveOutIcon = Split
 export const AttachmentIcon = Paperclip
 
 export const RemindIcon = Bell
+/** A task with no day, planned or due. */
+export const NoDateIcon = CalendarOff
 /** Waiting on another task that is not finished. */
 export const LockIcon = Lock
 export const JoinIcon = Video

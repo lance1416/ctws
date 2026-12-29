@@ -16,7 +16,7 @@ import { ReadingFact } from './components/ReadingFact'
 import { describeReadingChange } from './logic/describeChange'
 import { READING_ID } from './logic/id'
 import { isReadingUrl } from './logic/readingUrl'
-import { ReadingMoreCount, ReadingSidebar } from './components/ReadingSidebar'
+import { ReadingCount, ReadingSidebar } from './components/ReadingSidebar'
 import { ReadingEdit, ReadingItem } from './pages/ReadingItem'
 const ReadingOverview = lazyPage(() =>
   import('./pages/ReadingOverview').then((m) => m.ReadingOverview),
@@ -34,7 +34,7 @@ export const readingModule: WorkspaceModule = {
     to: `/${READING_ID}`,
     Status: UnfiledLine,
     List: ReadingSidebar,
-    MoreCount: ReadingMoreCount,
+    Count: ReadingCount,
     chord: 'reading',
     order: 40,
   },
