@@ -154,6 +154,7 @@ export function TaskPanel({
           />
         </InPanelHead>
         <TaskTitle
+          key={task.id}
           mark={
             // The status is said in its field below; here it is the row's mark, for the eye.
             <span aria-hidden="true" className="mt-[0.2em] flex shrink-0">
