@@ -51,7 +51,7 @@ const PROJECT_ORDER = [
 
 /** What a thing's own page shows as a value or a list of its own, so not among its connections. */
 const OWN_FIELDS: Record<ObjectType, readonly ConnectionField[]> = {
-  task: ['project', 'parent', 'subtask', 'waiting-on'],
+  task: ['project', 'parent', 'subtask', 'waiting-on', 'waited-on-by'],
   project: [],
   meeting: ['project', 'attending', 'note-on'],
   communication: ['project', 'party'],

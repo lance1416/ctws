@@ -1,12 +1,13 @@
 import type { LinkCandidate } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
 import { shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
+import { DUE_CHIP } from '../../../platform/time/dueTone'
 import { useNow } from '../../../platform/time/useNow'
 import { FlagIcon } from '../../../platform/ui/icons'
 import { useTimeZone } from '../../../shell/auth'
 import { isFinished } from '../logic/status'
 import { treeDue } from '../logic/tree/treeDue'
-import { CHIP, DUE_TONE } from './board/BoardCard'
+import { CHIP } from './board/BoardCard'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TaskPath, TitleOver } from '../pages/today/TaskLine'
 import { idFrom, projectId } from '@ctws/contracts'
@@ -50,7 +51,7 @@ export function PersonTaskRow({ thing }: { thing: LinkCandidate }) {
         due.tone === 'quiet' ? (
           <span className="text-meta text-muted">{due.text}</span>
         ) : (
-          <span className={`${CHIP} ${DUE_TONE[due.tone]}`}>
+          <span className={`${CHIP} ${DUE_CHIP[due.tone]}`}>
             <span className="sr-only">Due </span>
             <FlagIcon size={12} aria-hidden="true" className="shrink-0" />
             {due.text}

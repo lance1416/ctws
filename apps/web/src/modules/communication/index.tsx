@@ -50,7 +50,15 @@ export const communicationModule: WorkspaceModule = {
   ],
   // The kind's name; its button says the act: Log a message.
   keys: [THREAD_KEYS],
-  creates: [{ kind: 'communication', key: 'x', label: 'Communication', Dialog: NewMessage }],
+  creates: [
+    {
+      kind: 'communication',
+      key: 'x',
+      label: 'Communication',
+      says: 'Log a message',
+      Dialog: NewMessage,
+    },
+  ],
   chords: [
     {
       id: 'communication',

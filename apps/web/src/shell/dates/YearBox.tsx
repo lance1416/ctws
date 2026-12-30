@@ -10,12 +10,6 @@ import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 /** How far back the list goes; an earlier year is typed. */
 const LISTED = 120
 
-/** The list opens at the year it is on: in the middle, and where the arrow keys go from. */
-const startHere = (item: HTMLElement | null) => {
-  item?.scrollIntoView({ block: 'center' })
-  item?.focus({ preventScroll: true })
-}
-
 /** The year typed, once it is whole and one a birth year may be. */
 export function yearTyped(text: string): number | null {
   if (!/^\d{4}$/.test(text)) return null
@@ -102,7 +96,6 @@ export function YearBox({
                 <DropdownMenu.RadioItem
                   key={y}
                   value={String(y)}
-                  ref={y === year ? startHere : null}
                   onSelect={() => {
                     setText(String(y))
                     onYear(y)

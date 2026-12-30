@@ -92,3 +92,34 @@ test('a menu too tall for above and below its button is beside it, and scrolls o
   await page.keyboard.press('End')
   await expect(page.getByRole('menuitem', { name: 'Delete Tyres…' })).toBeInViewport({ ratio: 1 })
 })
+
+for (const by of ['a press', 'the keyboard'])
+  test(`a list too long for its menu opens at the item it is on, by ${by}`, async ({ page }) => {
+    await registerFreshUser(page)
+    let last = ''
+    for (let i = 10; i <= 39; i++)
+      last = (await apiPost(page, '/notes/folders', { name: `Folder ${i}` })).id
+    const note = await apiPost(page, '/notes', { title: 'Tyres', body: 'x', folderId: last })
+    await page.setViewportSize({ width: 1280, height: 500 })
+    await page.goto(`/notes/${note.id}`)
+    const more = page.getByRole('main').getByRole('button', { name: 'More', exact: true })
+    if (by === 'a press') await more.click()
+    else await more.press('Enter')
+    const move = page.getByRole('menuitem', { name: 'Move to…' })
+    if (by === 'a press') await move.click()
+    else await move.press('ArrowRight')
+    const now = page.getByRole('menuitemradio', { name: 'Folder 39' })
+    await expect(now).toBeChecked()
+    await expect(now).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('menuitem', { name: 'New folder…' })).toBeInViewport({ ratio: 1 })
+    if (by === 'the keyboard') await expect(now).toBeFocused()
+  })
+
+test('the time of the reminder is in sight when its menu opens', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/settings/preferences')
+  await page.getByRole('button', { name: /^Remind me at/ }).click()
+  const now = page.getByRole('menuitemradio', { checked: true })
+  await expect(now).toBeFocused()
+  await expect(now).toBeInViewport({ ratio: 1 })
+})

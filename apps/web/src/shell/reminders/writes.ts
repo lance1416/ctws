@@ -2,12 +2,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { inTurn, newerWaits } from '../../platform/http/inTurn'
 import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
+import { serverNow } from '../../platform/time/serverClock'
 import { useUndo } from '../../platform/ui/undo'
 import {
   dismissReminder,
   reminderKeys,
   restoreReminder,
   setReminder,
+  type Kept,
   type Own,
   type Reminded,
   type Reminder,
@@ -19,8 +21,8 @@ const same = (a: Reminded) => (r: Reminder) => r.object.type === a.type && r.obj
 
 /**
  * Setting, moving and taking away a reminder. Each shows at once and is put back if the server
- * refuses; offline nothing moves and the foot says why. Only Dismiss in a list is offered
- * back: the rest is undone by doing it again.
+ * refuses; offline nothing moves and the foot says why. One taken away is offered back:
+ * the rest is undone by doing it again.
  */
 export function useReminderWrites() {
   const qc = useQueryClient()
@@ -40,7 +42,8 @@ export function useReminderWrites() {
       ],
       list: qc.getQueryData<Reminder[]>(reminderKeys.list),
     }
-    const own = next && { ...next, on: thing }
+    // Until it is read again, set now.
+    const own = next && { ...next, on: thing, createdAt: serverNow().toISOString() }
     for (const [key] of was.of) qc.setQueryData(key, own)
     qc.setQueryData<Reminder[]>(reminderKeys.list, (old) => {
       if (!next) return old?.filter((r) => !same(thing)(r))
@@ -70,12 +73,13 @@ export function useReminderWrites() {
   })
 
   const restore = useMutation({
-    mutationFn: (was: Reminder) => inTurn(turnOf(was.object), () => restoreReminder(was)),
+    mutationFn: ({ thing, was }: { thing: Reminded; was: Kept }) =>
+      inTurn(turnOf(thing), () => restoreReminder(thing, was)),
     meta: { changes: [], awaits: [reminderKeys.all], ownsError: true },
   })
 
   const dismiss = useMutation({
-    mutationFn: ({ thing }: { thing: Reminded; undo?: Reminder }) =>
+    mutationFn: ({ thing }: { thing: Reminded; was: Kept; said: string }) =>
       inTurn(turnOf(thing), () => dismissReminder(thing)),
     onMutate: ({ thing }) => show(thing, null),
     onError: (e, vars, was) => {
@@ -83,13 +87,8 @@ export function useReminderWrites() {
       putBack(was)
       say.failed(() => dismiss.mutate(vars), refusalText(e))
     },
-    onSuccess: (_, { undo }) => {
-      if (undo)
-        say.offer({
-          said: 'Reminder dismissed',
-          undo: () => restore.mutateAsync(undo),
-        })
-    },
+    onSuccess: (_, { thing, was, said }) =>
+      say.offer({ said, undo: () => restore.mutateAsync({ thing, was }) }),
     meta: { changes: [], awaits: [reminderKeys.all], ownsError: true },
   })
 
@@ -107,10 +106,10 @@ export function useReminderWrites() {
       set.mutate({ thing, body })
       return true
     },
-    /** Takes it away; from a list, `undo` is the reminder to offer back. */
-    dismiss: (thing: Reminded, undo?: Reminder) => {
+    /** Takes it away, and offers it back as it `was`. */
+    dismiss: (thing: Reminded, was: Kept, said = 'Reminder dismissed') => {
       if (!online()) return false
-      dismiss.mutate({ thing, ...(undo ? { undo } : {}) })
+      dismiss.mutate({ thing, was, said })
       return true
     },
   }

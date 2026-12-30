@@ -58,7 +58,7 @@ export function NotesInPlace({
   }
   const choices = useNoteChoices()
   return (
-    <section aria-labelledby={head} className={className}>
+    <section data-thing-notes aria-labelledby={head} className={className}>
       <div className="flex h-8 items-center gap-2">
         <h3 id={head} className="text-ui font-medium text-ink">
           Notes

@@ -42,7 +42,6 @@ export function PickThing({
         of,
         title,
         only,
-        asksWhy: false,
         leaveOut,
         busy,
         first,

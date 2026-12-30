@@ -78,7 +78,7 @@ function NameParts({ person, onClose }: { person: PersonResponse; onClose: () =>
     <Modal title="First and last name" narrow dismissLabel={null} onClose={onClose}>
       <form
         aria-label="First and last name"
-        className="flex flex-col gap-4 p-5"
+        className="flex flex-col gap-4 p-5 [--foot:--spacing(5)]"
         onSubmit={(e) => {
           e.preventDefault()
           if (!next.givenName) return

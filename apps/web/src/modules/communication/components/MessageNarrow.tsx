@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { isGone } from '../../../platform/http/gone'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { shortDay, ymd } from '../../../platform/time/dates'
+import { DUE_CHIP, dueTone } from '../../../platform/time/dueTone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import {
   CHANNEL_ICON,
@@ -21,7 +22,7 @@ import { InspectLink, NarrowHead, PropRow, PropRows } from '../../../shell/inspe
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { messageParties } from '../../../shell/timeline'
 import { messageQuery } from '../api'
-import { followUpChip, followUpTone, stepLine, stepOf, TONE } from '../../../shell/turns'
+import { followUpChip, stepLine, stepOf } from '../../../shell/turns'
 import { COMMUNICATION_ID } from '../logic/id'
 import { AwaitingActions } from './AwaitingActions'
 import { CHANNEL_WORDS } from './LogMessage'
@@ -65,7 +66,7 @@ export function MessageNarrow({ id }: { id: string }) {
             </span>
             {waiting && (
               <span
-                className={`inline-flex h-5.5 items-center gap-1 rounded-small px-2 font-medium ${TONE[followUpTone(waiting.followUpOn, today)]}`}
+                className={`inline-flex h-5.5 items-center gap-1 rounded-small px-2 font-medium ${DUE_CHIP[dueTone(waiting.followUpOn, today)]}`}
               >
                 <TurnIcon size={12} aria-hidden="true" />
                 {step === 'follow-up'

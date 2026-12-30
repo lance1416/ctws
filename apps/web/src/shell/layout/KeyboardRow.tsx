@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   type EditorAction,
   type FocusedEditor,
   useFocusedEditor,
+  useLineTaskable,
 } from '../../platform/editor/focused'
+import { GATED } from '../../platform/ui/buttonStyles'
 import { FORMAT_ICON } from '../../platform/ui/icons'
 import { usePhone } from '../../platform/ui/phone'
 
@@ -75,10 +77,18 @@ function RowButton({
   action,
   label,
   editor,
+  off = false,
+  className = 'w-11',
+  children,
 }: {
   action: EditorAction
   label: string
   editor: FocusedEditor
+  /** Nothing to do now: grey. A press still goes to the editor, which knows the line as it is. */
+  off?: boolean
+  className?: string
+  /** Words after its icon. */
+  children?: ReactNode
 }) {
   const ref = useRef<HTMLButtonElement>(null)
   const latest = useRef(editor)
@@ -99,11 +109,13 @@ function RowButton({
       ref={ref}
       type="button"
       aria-label={label}
+      aria-disabled={off}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => editor.act(action)}
-      className="grid size-11 place-items-center rounded-control text-ink active:bg-hover"
+      className={`inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-control text-ink not-aria-disabled:active:bg-hover ${GATED} ${className}`}
     >
       <Icon size={20} aria-hidden="true" />
+      {children}
     </button>
   )
 }
@@ -115,6 +127,7 @@ function RowButton({
 export function KeyboardRow() {
   const phone = usePhone()
   const editor = useRowEditor()
+  const taskable = useLineTaskable(editor)
   const { foot, tall } = useKeyboard()
   const shows = phone && editor !== null
   // As the row comes and as the keyboard grows or goes, which no key in the editor says. Not as
@@ -143,8 +156,23 @@ export function KeyboardRow() {
       className="fixed inset-x-0 z-40 flex h-12 items-center border-t border-line bg-chrome px-2"
     >
       {BUTTONS.map((b) => (
-        <RowButton key={b.action} action={b.action} label={b.label} editor={editor} />
+        <RowButton
+          key={b.action}
+          action={b.action}
+          label={b.label}
+          editor={editor}
+          className="w-11 max-[359px]:w-9"
+        />
       ))}
+      <RowButton
+        action="makeTask"
+        label="Make a task"
+        editor={editor}
+        off={!taskable}
+        className="px-2 text-ui font-medium"
+      >
+        Task
+      </RowButton>
       <span className="flex-1" />
       <RowButton action="undo" label="Undo" editor={editor} />
       {/* Safari's own floating bar (the address) sits between what shows of the page and the

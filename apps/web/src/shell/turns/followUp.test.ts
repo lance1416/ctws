@@ -1,25 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import {
-  followUpChip,
-  followUpLine,
-  followUpTone,
-  nextMonday,
-  replyAs,
-  stepLine,
-  stepOf,
-} from './followUp'
+import { followUpChip, followUpLine, nextMonday, replyAs, stepLine, stepOf } from './followUp'
 
 // Thursday 22 October 2026.
 const TODAY = '2026-10-22'
 
 describe('a follow-up day', () => {
-  it('is late once passed, soon today and tomorrow, later after', () => {
-    expect(followUpTone('2026-10-21', TODAY)).toBe('late')
-    expect(followUpTone(TODAY, TODAY)).toBe('soon')
-    expect(followUpTone('2026-10-23', TODAY)).toBe('soon')
-    expect(followUpTone('2026-10-26', TODAY)).toBe('later')
-  })
-
   it('is said on the chip and in the sidebar', () => {
     expect(followUpChip('2026-10-21', TODAY)).toBe('Oct 21')
     expect(followUpChip('2026-10-23', TODAY)).toBe('Tomorrow')

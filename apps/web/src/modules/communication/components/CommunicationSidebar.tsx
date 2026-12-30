@@ -1,6 +1,7 @@
 import type { ThreadRow } from '@ctws/contracts'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, NavLink, useMatch, useSearchParams } from 'react-router-dom'
+import { DUE_TEXT, dueTone } from '../../../platform/time/dueTone'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
@@ -70,7 +71,8 @@ export function CommunicationSidebar() {
 }
 
 const SAYS = {
-  late: 'font-medium text-stop-t',
+  late: `font-medium ${DUE_TEXT.late}`,
+  soon: `font-medium ${DUE_TEXT.soon}`,
   mine: 'font-medium text-ink',
   theirs: 'text-muted',
 } as const
@@ -89,8 +91,13 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
   const on = row.awaiting?.followUpOn ?? null
   const state = turnState(row, today)
   const says = waits && on ? followUpLine(on, today) : waits ? null : state?.words
+  const near = on !== null ? dueTone(on, today) : 'quiet'
   const tone =
-    on !== null && on < today ? 'late' : waits || state?.kind === 'awaiting' ? 'theirs' : 'mine'
+    near === 'late' || (waits && near === 'soon')
+      ? near
+      : waits || state?.kind === 'awaiting'
+        ? 'theirs'
+        : 'mine'
   // Late: its day alone, so the name beside it can be read.
   const short = state?.kind === 'late'
   return (

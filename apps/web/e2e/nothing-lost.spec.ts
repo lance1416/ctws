@@ -97,7 +97,7 @@ test('Undo of a disconnect is offered though the page was left', async ({ page }
   const box = page.getByRole('textbox', { name: /First name|Given name/ }).first()
   await box.click()
   letGo()
-  await expect(page.getByText('Disconnected from Staff Engineer')).toBeVisible()
+  await expect(page.getByText('Disconnected from “Staff Engineer”')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible()
   await expect(box).toBeFocused()
 })
@@ -130,7 +130,7 @@ test('a connection on its way closes only its own window', async ({ page }) => {
   await openConnect(page)
   await window.getByRole('searchbox').fill('Something else')
   letGo()
-  await expect(page.getByText('Connected to Wise')).toBeVisible()
+  await expect(page.getByText('Connected to “Wise”')).toBeVisible()
   await expect(window.getByRole('searchbox')).toHaveValue('Something else')
 })
 
@@ -279,6 +279,7 @@ for (const width of [1440, 390]) {
       const window = await openConnect(page)
       await window.getByRole('searchbox').fill('Chloe Byrne')
       await window.getByRole('button', { name: 'New person “Chloe Byrne”' }).click()
+      await window.getByRole('radio', { name: 'Works at Monzo' }).check()
       await window.getByRole('textbox', { name: /^Role/ }).fill('Recruiter')
       await window
         .getByRole('button', { name: /^Connect/ })

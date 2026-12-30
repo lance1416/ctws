@@ -42,7 +42,7 @@ async function disconnected(page: Page) {
   await more.tap()
   await page.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).tap()
   await expect(block.getByRole('group', { name: 'Reading' })).toHaveCount(0)
-  await expect(page.getByText('Disconnected from Dune')).toBeVisible()
+  await expect(page.getByText('Disconnected from “Dune”')).toBeVisible()
   return { last, was }
 }
 

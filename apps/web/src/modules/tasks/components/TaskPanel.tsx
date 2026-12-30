@@ -3,6 +3,7 @@ import { MAX_TASK_DEPTH, type TaskResponse } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
 import { dayPhrase, ymd } from '../../../platform/time/dates'
+import { DUE_CHIP } from '../../../platform/time/dueTone'
 import { useNow } from '../../../platform/time/useNow'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
@@ -20,7 +21,7 @@ import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
 import { type Action, useActions } from '../../../shell/actions'
 import { useTimeZone } from '../../../shell/auth'
 import { DAY_MEANS, DayMenu } from '../../../shell/dates'
-import { ConnectedChips } from '../../../shell/links'
+import { Connections } from '../../../shell/connections'
 import { ProjectSquare } from '../../../shell/projects'
 import { useCopyLink } from '../../../shell/thing'
 import { ReminderChip, useRemind } from '../../../shell/reminders'
@@ -47,11 +48,6 @@ import { TaskTitle } from './TaskTitle'
 import { useIsDeleted } from './useRowPane'
 import { useTaskPlace } from './useTaskPlace'
 import { ThingName } from '../../../shell/inspector'
-
-const DUE_CHIP = {
-  soon: 'rounded-control bg-warn-bg px-2 py-0.5 text-warn-t',
-  late: 'rounded-control bg-stop-bg px-2 py-0.5 text-stop-t',
-} as const
 
 /**
  * One task: each field changed where it is read and saved at once, the way back offered at the foot
@@ -92,7 +88,7 @@ export function TaskPanel({
   })
 
   // A deadline whose day has gone says how late, in the row's words; a finished task is never
-  // late, as on its row. Within the week, or missed, it wears the row's chip.
+  // late, as on its row. Missed, or due today or tomorrow, it wears the row's chip.
   const late = lateNote(task, timeZone, now)
   const due = treeDue({ dueAt: task.dueAt, status: task.status }, today, timeZone)
   const dueReading = (() => {
@@ -241,7 +237,9 @@ export function TaskPanel({
               <span
                 data-detail-due={due?.tone ?? 'none'}
                 className={`tabular-nums ${
-                  due && (due.tone === 'soon' || due.tone === 'late') ? DUE_CHIP[due.tone] : ''
+                  due && due.tone !== 'quiet'
+                    ? `rounded-control px-2 py-0.5 ${DUE_CHIP[due.tone]}`
+                    : ''
                 }`}
               >
                 {dueReading}
@@ -296,7 +294,12 @@ export function TaskPanel({
           />
 
           {/* Who or what it is about, after its own fields. */}
-          <ConnectedChips of={{ type: 'task', id: task.id }} />
+          <div className="-mx-5 [--pane-edge:1.25rem]">
+            <Connections
+              of={{ type: 'task', id: task.id, title: task.title, projectId: task.projectId }}
+              inPane
+            />
+          </div>
 
           <Timeline of={{ type: 'task', id: task.id }} />
         </>

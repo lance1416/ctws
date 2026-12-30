@@ -40,7 +40,12 @@ export function AskLink({
   }
   return (
     <Modal title={title} onClose={onClose} picker>
-      <form onSubmit={submit} noValidate aria-label={title} className="flex flex-col gap-2.5 p-3">
+      <form
+        onSubmit={submit}
+        noValidate
+        aria-label={title}
+        className="flex flex-col gap-2.5 p-3 [--foot:--spacing(3)]"
+      >
         <LinkFields
           title={title}
           url={address}

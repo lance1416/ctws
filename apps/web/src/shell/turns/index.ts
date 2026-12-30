@@ -2,7 +2,6 @@
 export {
   followUpChip,
   followUpLine,
-  followUpTone,
   nextMonday,
   type Owed,
   owes,
@@ -12,7 +11,6 @@ export {
   STEP_VERB,
   stepLine,
   stepOf,
-  TONE,
   turnWords,
 } from './followUp'
 export { turnState, type TurnState } from './turnState'

@@ -150,6 +150,62 @@ describe('a message', () => {
     ])
   })
 
+  it('waits for nobody on any page once those left on it are deleted', async () => {
+    const { ctx, harbour, sarah, james, project } = await setup()
+    const m = await say(ctx, {
+      direction: 'received',
+      channel: 'call',
+      parties: [person(sarah), organisation(harbour.id)],
+      turn: 'me',
+      followUpOn: '2026-10-22',
+      projectId: project,
+    })
+    const url = `/communication/${m.id}`
+    const waits = async () => {
+      const [row] = (await threads(ctx)).threads
+      const list = async (query: string) =>
+        (await ok<{ awaiting: unknown[] }>(ctx, `/communication?${query}`)).awaiting.length
+      const { groups } = await ok<ConnectionsResponse>(
+        ctx,
+        `/connections?type=project&id=${project}`,
+      )
+      const shown = groups.flatMap((g) => g.items).find((i) => i.type === 'communication')
+      return {
+        thread: [row!.yourTurn, row!.awaiting?.turn],
+        connection: shown && [shown.yourTurn, shown.awaiting?.turn],
+        followUps: await list('view=followups&to=2026-12-31'),
+        next: JSON.stringify(await ok(ctx, '/communication?view=last-contacts')).includes(
+          '2026-10-22"',
+        ),
+      }
+    }
+    const mine = { thread: [true, 'me'], connection: [true, 'me'], followUps: 1, next: true }
+    const nobodys = {
+      thread: [false, undefined],
+      connection: [false, undefined],
+      followUps: 0,
+      next: false,
+    }
+    const change = async (body: object) => {
+      const res = await call(ctx, 'PATCH', url, body)
+      expect(res.statusCode, res.body).toBe(200)
+    }
+    await gone(ctx, `/people/${sarah.id}`)
+    expect(await waits()).toEqual(mine)
+    // The last one still here taken off it, and put back as Undo does.
+    await change({ parties: [person(sarah)] })
+    expect(await waits()).toEqual(nobodys)
+    const back = { parties: [person(sarah), organisation(harbour.id)] }
+    await change({ ...back, turn: 'me', followUpOn: '2026-10-22' })
+    expect(await waits()).toEqual(mine)
+    // Someone else on it still waits, whoever goes.
+    await change({ parties: [person(james), organisation(harbour.id)] })
+    await gone(ctx, `/organisations/${harbour.id}`)
+    expect((await waits()).thread).toEqual([true, 'me'])
+    await gone(ctx, `/people/${james.id}`)
+    expect(await waits()).toEqual(nobodys)
+  })
+
   it('takes no one another account deleted', async () => {
     const { ctx, james } = await setup()
     const theirs = await secondUser(ctx, 'theirs@example.com')

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { useComposing } from '../../platform/keyboard/composition'
 import { nextMonday, shortDay } from '../../platform/time/dates'
 import { boxed, decision } from '../../platform/ui/formStyles'
-import { AlertIcon, ExpandIcon } from '../../platform/ui/icons'
+import { AlertIcon, EditIcon, ExpandIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { giveBack } from '../../platform/ui/opener'
 import { usePhone } from '../../platform/ui/phone'
@@ -120,7 +120,7 @@ export function DayMenu({
   return (
     <div
       ref={box}
-      className={`relative min-w-0 ${chip ? '' : '-mx-1.5'}`}
+      className={`relative min-w-0 ${chip ? '' : inRow ? '-mx-1.5' : '-mx-1.5 flex-1'}`}
       data-calendar-open={open || undefined}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
@@ -139,12 +139,15 @@ export function DayMenu({
         onClick={() => setOpen(!open)}
         className={
           chip ??
-          `group/day flex min-h-8 max-w-full items-center gap-2 rounded-control px-1.5 text-left text-ui text-ink hover:bg-hover max-lg:tap ${open ? 'bg-hover' : ''}`
+          `group/day flex min-h-8 ${inRow ? 'max-w-full' : 'w-full'} items-center gap-2 rounded-control px-1.5 text-left text-ui text-ink hover:bg-hover max-lg:tap ${open ? 'bg-hover' : ''}`
         }
       >
         {!chip && <span className="sr-only">{name}: </span>}
         {children}
-        {!chip && (
+        {!chip && !inRow && value !== null && (
+          <EditIcon size={14} aria-hidden="true" className="ml-auto shrink-0 text-muted" />
+        )}
+        {!chip && inRow && (
           <ExpandIcon
             size={12}
             aria-hidden="true"

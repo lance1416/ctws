@@ -1,6 +1,7 @@
 import type { ChildCounts, ProjectId, TaskId, TaskResponse } from '@ctws/contracts'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { DUE_CHIP } from '../../../platform/time/dueTone'
 import { isFirstRead, isUnread } from '../../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { CollapseIcon, FlagIcon, NewIcon } from '../../../platform/ui/icons'
@@ -42,11 +43,6 @@ const NONE = new Set<TaskId>()
 /** Each level in, as far as the fourth; deeper rows say so with "…" before the name. */
 const LEVEL_PX = 16
 const DEEPEST = 4
-
-const DUE_TONE: Record<string, string> = {
-  late: 'bg-stop-bg text-stop-t',
-  quiet: 'bg-hover text-muted',
-}
 
 /**
  * A project's tree on a phone: no board and no dragging, which each row's "…" does. What the desk's columns say (its stage,
@@ -370,7 +366,7 @@ export function PhoneTaskRow({
               <span
                 data-row-due
                 className={`inline-flex h-5.5 items-center gap-1 rounded-control px-2 text-meta font-medium ${
-                  DUE_TONE[due.tone] ?? 'bg-warn-bg text-warn-t'
+                  DUE_CHIP[due.tone]
                 }`}
               >
                 <FlagIcon size={12} aria-hidden="true" />

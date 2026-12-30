@@ -38,7 +38,7 @@ export function CommunicationOverview() {
   const log = () => creator && openNew(creator, { opens: true })
 
   const first = threads.data?.pages[0]
-  if (first?.all === 0) return <ModuleEmpty kind="communication" onNew={log} says="Log a message" />
+  if (first?.all === 0) return <ModuleEmpty kind="communication" onNew={log} />
 
   const rows = threads.data?.pages.flatMap((p) => p.threads) ?? []
   const months = new Map(first?.months.map((m) => [m.month, m.count]))

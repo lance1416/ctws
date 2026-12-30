@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useContext } from 'react'
 import { Link } from 'react-router-dom'
 import { longDay, nearDay } from '../../platform/time/dates'
+import { DUE_TEXT, dueTone } from '../../platform/time/dueTone'
 import { BlockHead } from '../../platform/ui/Block'
 import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import {
@@ -131,7 +132,7 @@ export function DayPanel({
           {parts.due.map((t) =>
             row(
               t,
-              <span className={`text-meta ${late(t) ? 'text-stop-t' : 'text-muted'}`}>
+              <span className={`text-meta ${DUE_TEXT[dueTone(t.day, today, t.done)]}`}>
                 {late(t) ? 'Late' : (nearDay(day, today) ?? '')}
               </span>,
               t.done ? DoneIcon : FlagIcon,

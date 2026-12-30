@@ -1,8 +1,9 @@
 import { addDays } from '@ctws/core/day'
 import { monthDay, shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
+import { type DueTone, dueTone } from '../../../platform/time/dueTone'
 
 /** The fourth column of a Today row: when it is due, and how loudly. */
-export type DueMark = { text: string; tone: 'today' | 'soon' | 'late' }
+export type DueMark = { text: string; tone: DueTone }
 
 /**
  * A deadline as a Today row says it: "Due today", "Tomorrow", a weekday within the week, a date
@@ -11,14 +12,15 @@ export type DueMark = { text: string; tone: 'today' | 'soon' | 'late' }
 export function dueMark(dueAt: string | null, today: string, timeZone: string): DueMark | null {
   if (!dueAt) return null
   const day = ymd(new Date(dueAt), timeZone)
+  const tone = dueTone(day, today)
   if (day < today) {
     const late = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000)
-    return { text: `${late} day${late === 1 ? '' : 's'} late`, tone: 'late' }
+    return { text: `${late} day${late === 1 ? '' : 's'} late`, tone }
   }
-  if (day === today) return { text: 'Due today', tone: 'today' }
-  if (day === addDays(today, 1)) return { text: 'Tomorrow', tone: 'soon' }
+  if (day === today) return { text: 'Due today', tone }
+  if (day === addDays(today, 1)) return { text: 'Tomorrow', tone }
   const text = day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)
-  return { text, tone: 'soon' }
+  return { text, tone }
 }
 
 /**

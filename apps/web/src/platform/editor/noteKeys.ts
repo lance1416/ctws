@@ -9,6 +9,7 @@ export const OUTLINE_KEYS = '] or Ctrl+Alt+B'
 export const SOURCE_KEYS = 'Ctrl+Shift+V'
 export const OPEN_KEYS = 'Alt+Enter'
 export const TASK_KEYS = 'Ctrl+Shift+Enter'
+export const LINK_KEYS = 'Ctrl+Shift+K'
 
 /** The outline's: Ctrl Alt B, as VS Code folds its second side bar; a page can take it in Safari. */
 const isOutlineKey = (e: KeyboardEvent) =>
