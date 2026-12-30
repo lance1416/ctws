@@ -95,7 +95,8 @@ async function changes(
     .select({
       id: events.id,
       type: events.type,
-      payload: events.payload,
+      // Without what only its Undo reads, which is as long as the thing has dates.
+      payload: sql<unknown>`${events.payload} - 'change' - 'before' - 'after' - 'stands'`,
       occurredAt: events.occurredAt,
     })
     .from(events)

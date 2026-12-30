@@ -48,6 +48,8 @@ export function sameMatter(a: Line, b: Line): boolean {
 export function undoes(next: Line, last: Line): boolean {
   if (!sameMatter(next, last)) return false
   const [x, y] = [fieldsOf(next.payload), fieldsOf(last.payload)]
+  // One of them took more with it than the two say, which its own Undo brings back.
+  if (x['stands'] === true || y['stands'] === true) return false
   if (OPPOSITE[next.type] === last.type) {
     return ['title', 'name']
       .filter((key) => key in x && key in y)

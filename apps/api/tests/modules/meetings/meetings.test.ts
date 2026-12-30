@@ -594,7 +594,7 @@ describe('editing the whole series', () => {
       url: `/api/v1/meetings/${series.meetingId}`,
       headers: ctx.authed,
     })
-    expect(read.json()).toEqual(res.json())
+    expect({ ...read.json(), change: null }).toEqual(res.json())
     const got = await listed(ctx, '?from=2026-10-20&to=2026-11-10')
     expect(new Set(got.map((o) => o.title))).toEqual(new Set(['改了名的周会']))
   })

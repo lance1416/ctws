@@ -1,6 +1,6 @@
 import type { LostBody, MeetingOccurrence, PersonId, UpdateSeriesBody } from '@ctws/contracts'
 import { withDifference } from '../../../platform/forms/listChange'
-import type { CallOptions } from '../../../platform/http/api'
+import { ApiError, type CallOptions } from '../../../platform/http/api'
 import { inTurn } from '../../../platform/http/inTurn'
 import {
   continueSeries,
@@ -11,6 +11,7 @@ import {
   readOccurrence,
   readSeries,
   rejoinSeries,
+  takeBackSeries,
 } from '../api'
 import { type MeetingForm, meetingValues, seriesPatch } from '../hooks/useMeetingForm'
 
@@ -76,7 +77,15 @@ export async function changeMeeting(
   const isDated = patch.startsLocal !== undefined || patch.rrule !== undefined
   // The series' own start and rule, which this occurrence does not tell.
   const series = m.rrule && isDated ? await readSeries(id) : null
-  const putBack = async () => {
+  const putBack = async (made: string | null) => {
+    if (made) {
+      // Kept whole, with the dates of their own that it lost.
+      await takeBackSeries(id, made).catch((e: unknown) => {
+        // Taken back already.
+        if (!(e instanceof ApiError && e.status === 404)) throw e
+      })
+      return readOccurrence(id, recurrenceId)
+    }
     await patchSeries(id, {
       ...before(m, patch),
       ...(series ? { startsLocal: series.startsLocal, rrule: series.rrule } : {}),
@@ -89,19 +98,23 @@ export async function changeMeeting(
 
   if (scope === 'following') {
     const now = await continueSeries(id, recurrenceId, patch)
-    return { now, takeBack: () => (now.meetingId === id ? putBack() : rejoinSeries(now.meetingId)) }
+    return {
+      now,
+      takeBack: () => (now.meetingId === id ? putBack(now.change) : rejoinSeries(now.meetingId)),
+    }
   }
   // `at` says whose new time this is: every meeting moves as that one does.
   const saved = await patchSeries(id, isDated ? { ...patch, at: recurrenceId } : patch, options)
+  const takeBack = () => putBack(saved.change)
   // The page is going: there is nothing left to show it on.
-  if (options.keepalive) return { now: null, takeBack: putBack }
+  if (options.keepalive) return { now: null, takeBack }
   // It is saved, whether or not it can be read again.
   const now = await (
     isDated
       ? readMoved(id, patch.startsLocal ?? m.startsLocal, saved.startsLocal)
       : readOccurrence(id, recurrenceId)
   ).catch(() => null)
-  return { now, takeBack: putBack }
+  return { now, takeBack }
 }
 
 /** A change of some of a meeting's fields, worked out from the fields as they are then. */

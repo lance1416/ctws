@@ -14,7 +14,7 @@ import {
   seriesOccurrences,
 } from './queries'
 import { partsOf } from './parts'
-import { rejoinSeries } from './rejoin'
+import { rejoinSeries, takeBackChange } from './rejoin'
 import {
   cancelMeeting,
   restoreOccurrence,
@@ -101,10 +101,8 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
 
     on(api.meetings.update, async (req) => {
       const series = await updateSeries(app.db, actorOf(req), req.params.id, req.body)
-      return toSeriesResponse(
-        series,
-        await partsOf(app.db, currentUser(req).workspaceId, req.params.id),
-      )
+      const parts = await partsOf(app.db, currentUser(req).workspaceId, req.params.id)
+      return { ...toSeriesResponse(series, parts), change: series.change }
     }),
 
     on(api.meetings.updateOccurrence, async (req) => {
@@ -114,9 +112,10 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
       )
     }),
 
-    on(api.meetings.continueAs, async (req) =>
-      toOccurrenceResponse(await continueSeries(app.db, actorOf(req), req.params.id, req.body)),
-    ),
+    on(api.meetings.continueAs, async (req) => {
+      const first = await continueSeries(app.db, actorOf(req), req.params.id, req.body)
+      return { ...toOccurrenceResponse(first), change: first.change }
+    }),
 
     on(api.meetings.lost, (req) =>
       lostBy(app.db, currentUser(req).workspaceId, req.params.id, req.body),
@@ -125,6 +124,14 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
     on(api.meetings.rejoin, async (req) =>
       toOccurrenceResponse(await rejoinSeries(app.db, actorOf(req), req.params.id)),
     ),
+
+    on(api.meetings.takeBack, async (req) => {
+      const series = await takeBackChange(app.db, actorOf(req), req.params.id, req.body.change)
+      return toSeriesResponse(
+        series,
+        await partsOf(app.db, currentUser(req).workspaceId, req.params.id),
+      )
+    }),
 
     on(api.meetings.cancel, async (req) => {
       const whole = req.query.parts === 'all'
