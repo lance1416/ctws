@@ -274,7 +274,7 @@ describe('what a write leaves stale', () => {
     expect(staleFor(['project'])).toEqual([
       ['links'],
       ['connections'],
-      ['resources', 'pinned'],
+      ['webLinks', 'pinned'],
       ['reminders'],
       ['timeline'],
       ['unlinked'],

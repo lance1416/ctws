@@ -3,19 +3,19 @@ import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { CloseIcon, FlagIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { weekdayDay } from '../../platform/time/dates'
-import { DayMenu, type DayAndTime } from '../dates'
+import { DAY_MEANS, DayMenu, type DayAndTime } from '../dates'
 import { DayGrid, monthOf } from '../dates/grids'
 
 const DATE = {
   planned: {
     name: 'Planned',
-    means: 'The day you want to do it',
+    means: DAY_MEANS.planned,
     Icon: PLACE_ICON.calendar,
     set: 'border-task bg-task-bg text-task-t',
   },
   due: {
     name: 'Due',
-    means: 'The last day it can be done',
+    means: DAY_MEANS.due,
     Icon: FlagIcon,
     set: 'border-warn bg-warn-bg text-warn-t',
   },

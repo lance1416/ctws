@@ -127,9 +127,12 @@ for (const place of Object.keys(PLACES))
         const second = await tab('One two')
         await second.type(' three')
         await expect.poll(stored).toBe('One two three')
+        // Read again after it, the text would say that the line is back, and be saved at once.
+        first.line.cutReads()
         save.end(ending)
         // A request whose line is cut may be sent again by the browser itself, unsaid.
         if (ending === '504') await expect(first.page.getByRole('alert')).not.toHaveCount(0)
+        first.line.cutReads(false)
         // The connection is said to be back: what failed is sent again, and is not written over
         // theirs.
         await first.page.evaluate(() => window.dispatchEvent(new Event('online')))

@@ -41,7 +41,7 @@ export function SelectionBar({
         {/* Not a native `<select>`, whose OS-drawn popup ignores this palette. It holds no value:
             picking is the act. */}
         <PickOne
-          label="Move to project"
+          label="Move to…"
           value={null}
           disabled={busy}
           placeholder="Choose a project…"

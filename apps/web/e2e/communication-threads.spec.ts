@@ -221,7 +221,7 @@ test('Reply starts the next message in the thread, to whoever it goes back to', 
   const { onsite } = await world(page)
   await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
   await page
-    .getByRole('button', { name: /^Reply/ })
+    .getByRole('button', { name: /^(Reply|Log a reply)/ })
     .last()
     .click()
   const reply = form(page)
@@ -381,7 +381,7 @@ test('on a phone a reply is logged in one card of rows', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
   await page
-    .getByRole('button', { name: /^Reply/ })
+    .getByRole('button', { name: /^(Reply|Log a reply)/ })
     .last()
     .click()
   const f = form(page)
@@ -599,7 +599,7 @@ test('a thread that fails to load is not said to be deleted, and its open form s
   const id = onsite[0]!.threadId
   await page.goto(`/communication/threads/${id}`)
   await page
-    .getByRole('button', { name: /^Reply/ })
+    .getByRole('button', { name: /^(Reply|Log a reply)/ })
     .last()
     .click()
   const f = form(page)
@@ -1175,8 +1175,9 @@ test('on a phone, Reply is in the thread’s head and the app’s bar stays', as
   await page.setViewportSize({ width: 390, height: 844 })
   const { onsite } = await world(page)
   await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
-  const reply = main(page).getByRole('button', { name: 'Reply', exact: true })
-  await expect(reply).toBeVisible()
+  // Named for what it does, with the word it shows.
+  const reply = main(page).getByRole('button', { name: 'Log a reply' })
+  await expect(reply).toHaveText('Reply')
   expect((await reply.boundingBox())!.y).toBeLessThan(150)
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
   await reply.click()
@@ -1222,4 +1223,33 @@ test('a thread’s name being written as the page goes is saved', async ({ page 
       return read.thread.title
     })
     .toBe('Visit')
+})
+
+test('who a message was with is changed at its To and Cc, and which way it went', async ({
+  page,
+}) => {
+  const { onsite, james } = await world(page)
+  const last = onsite.at(-1)!
+  await page.goto(`/communication/threads/${last.threadId}`)
+  await expect(main(page).getByRole('button', { name: /^Log a reply/ })).toBeVisible()
+  const message = page.locator(`#message-${last.id}`)
+  await message.getByRole('button', { name: 'Add Cc' }).click()
+  const box = page.getByRole('dialog', { name: 'People' })
+  await box.getByRole('combobox', { name: 'Cc' }).fill('James')
+  await page.getByRole('option', { name: /James Okoro/ }).click()
+  await box.getByRole('button', { name: 'Set' }).click()
+  await expect(message.getByRole('link', { name: 'James Okoro' })).toBeVisible()
+  const read = () =>
+    get<{ direction: string; parties: { id?: string; role: string }[] }>(
+      page,
+      `/communication/${last.id}`,
+    )
+  expect((await read()).parties).toContainEqual(
+    expect.objectContaining({ id: james.id, role: 'cc' }),
+  )
+
+  await message.getByRole('button', { name: 'Change To' }).click()
+  await box.getByRole('radio', { name: 'Received' }).click()
+  await box.getByRole('button', { name: 'Set' }).click()
+  await expect.poll(async () => (await read()).direction).toBe('received')
 })

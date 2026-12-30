@@ -37,7 +37,10 @@ test('the status mark in a tree row finishes the task in one click, and it is sa
     if (r.method() !== 'GET') requests.push(`${r.method()} ${new URL(r.url()).pathname}`)
   })
   const done = taskPatched(page)
-  await page.getByRole('button', { name: 'Complete “写方案”' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “写方案” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   const res = await done
   // One request, carrying exactly the status: nothing else rewritten.
   expect(res.request().postDataJSON()).toEqual({ status: 'done' })
@@ -90,7 +93,10 @@ test('finished and reopened from the same row, a task is back where it was', asy
   await makeTask(page, pid, '改稿', { status: 'in_progress' })
   await openTree(page, pid)
   const finished = taskPatched(page)
-  await page.getByRole('button', { name: 'Complete “改稿”' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “改稿” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   await finished
   await expect(treeRow(page, '改稿').getByRole('img', { name: 'Done' })).toBeVisible()
   const restored = taskPatched(page)
@@ -186,7 +192,10 @@ test('a Today row is finished by its mark, by x, and focus moves to the next row
   const secondTitle = order[1]!.split('\n')[0]!
 
   const first = taskPatched(page)
-  await page.getByRole('button', { name: `Complete “${firstTitle}”` }).click()
+  await page
+    .getByRole('button', { name: `Mark “${firstTitle}” done` })
+    .and(page.locator('[data-status-button]'))
+    .click()
   expect((await first).request().postDataJSON()).toEqual({ status: 'done' })
   await expect(region.getByText(firstTitle, { exact: true })).toHaveCount(0)
   // The clicked row is gone; focus must not have fallen to <body>.
@@ -263,7 +272,10 @@ test('an overdue row is finished with its mark, and only overdue rows have the d
   await expect(page.getByRole('button', { name: /^Plan “在做的”/ })).toHaveCount(0)
 
   const res = taskPatched(page)
-  await page.getByRole('button', { name: 'Complete “逾期的”' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “逾期的” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   expect((await res).request().postDataJSON()).toEqual({ status: 'done' })
   await expect(page.getByRole('region', { name: 'Overdue' })).toHaveCount(0)
   expect((await serverTask(page, pid, '逾期的')).status).toBe('done')
@@ -432,10 +444,10 @@ test('a plan carried over from days ago says where from; a plan for today does n
   const weekday = (ymd: string) =>
     ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(`${ymd}T12:00:00Z`).getUTCDay()]
   await expect(rowOf(page, '搁置的计划').locator('[data-date-hint="carried"]')).toHaveText(
-    `Carried from ${shortDay(old)}`,
+    `Not done on ${shortDay(old)}`,
   )
   await expect(rowOf(page, '昨天的计划').locator('[data-date-hint="carried"]')).toHaveText(
-    `Carried from ${weekday(dayOffset(-1))}`,
+    `Not done on ${weekday(dayOffset(-1))}`,
   )
   // Today's own plan carries no mark.
   await expect(rowOf(page, '今天的计划').locator('[data-date-hint]')).toHaveCount(0)

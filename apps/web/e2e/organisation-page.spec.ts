@@ -104,7 +104,7 @@ for (const width of [1440, 1100, 390]) {
       await expect(line).toBeVisible()
       fails = false
       await details(page)
-        .getByRole('button', { name: /^Retry/ })
+        .getByRole('button', { name: /^Try again/ })
         .click()
       await expect(line).toHaveCount(0)
       await expect(details(page).getByRole('link', { name: 'monzo.com' })).toBeVisible()
@@ -119,7 +119,7 @@ for (const width of [1440, 1100, 390]) {
       await expect(details(page).getByText('Not saved, you’re offline: monzo.com')).toBeVisible()
       await context.setOffline(false)
       await details(page)
-        .getByRole('button', { name: /^Retry/ })
+        .getByRole('button', { name: /^Try again/ })
         .click()
       await expect(details(page).getByRole('link', { name: 'monzo.com' })).toBeVisible()
     })

@@ -27,7 +27,7 @@ test('a person whose roles were not saved is not made again, nor is their organi
   await failOnce(page, /\/people\/[^/]+\/roles$/, 'PUT')
   await page.goto('/people/new')
   await box(page, 'Given name').fill('Mira')
-  await page.getByRole('button', { name: 'Another role' }).click()
+  await page.getByRole('button', { name: 'Add a role' }).click()
   await page.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Harbour Ltd')
   await page.getByRole('button', { name: 'Create person' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
@@ -43,7 +43,7 @@ test('two roles at one new organisation make it once', async ({ page }) => {
   await page.goto('/people/new')
   await box(page, 'Given name').fill('Mira')
   for (const n of [1, 2]) {
-    await page.getByRole('button', { name: 'Another role' }).click()
+    await page.getByRole('button', { name: 'Add a role' }).click()
     await page.getByRole('combobox', { name: `Organisation of role ${n}` }).fill('Harbour Ltd')
   }
   await page.getByRole('button', { name: 'Create person' }).click()
@@ -83,7 +83,7 @@ test('a task that was not connected to its person is not made again', async ({ p
   await dialog.getByLabel('Title').press('Enter')
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText('The task is made. Couldn’t connect it to Ann')).toBeVisible()
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByRole('region', { name: 'Connections' })).toContainText('Call Ann')
   expect((await serverTasks(page, pid)).map((t) => t.title)).toEqual(['Call Ann'])
 })

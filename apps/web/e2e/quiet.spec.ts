@@ -70,7 +70,10 @@ test('a row just finished stays to be undone, and Hide done folds it with the re
   await expect(page.getByRole('button', { name: '1 done' })).toBeVisible()
 
   // Finished here: it stays where it was, greyed, a press from being undone.
-  await page.getByRole('button', { name: 'Complete “配色重做”' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “配色重做” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   await expect
     .poll(async () => (await serverTasks(page, pid)).map((t) => t.status).sort())
     .toEqual(['done', 'done'])
@@ -223,7 +226,10 @@ async function finishedHere(page: Page) {
   const parent = await makeTask(page, pid, 'Pack the kitchen')
   await makeTask(page, pid, 'Wrap the glasses', {}, parent)
   await openTree(page, pid)
-  await page.getByRole('button', { name: 'Complete “Wrap the glasses”' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “Wrap the glasses” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   await readsAsParent(page, 'Pack the kitchen', '1/1')
   await expect(row(page, 'Wrap the glasses')).toHaveAttribute('data-depth', '2')
   const fold = (group: string) => page.locator(`[data-done-group="${group}"]`).getByRole('button')
@@ -629,7 +635,7 @@ test('the bar moves the picked rows to another project', async ({ page }) => {
   await row(page, '改简历')
     .locator('[data-row-title]')
     .click({ modifiers: ['Shift'] })
-  await pickOne(page, 'Move to project', '求职')
+  await pickOne(page, 'Move to…', '求职')
 
   await expect(row(page, '改简历')).toHaveCount(0)
   const moved = await serverTasks(page, to)

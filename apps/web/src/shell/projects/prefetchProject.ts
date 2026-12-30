@@ -1,10 +1,10 @@
 import { idFrom, projectId as projectIdSchema } from '@ctws/contracts'
 import { connectionsQuery } from '../connections/api'
 import type { PrefetchAt } from '../layout/page'
-import { resourcesQuery } from '../resources/api'
+import { webLinksQuery } from '../webLinks/api'
 
 /**
- * What a project's page reads, started as soon as the session is known: its rows, its resources and
+ * What a project's page reads, started as soon as the session is known: its rows, its web links and
  * what is connected to it, the queries the page makes.
  */
 export function prefetchProject({ qc, params, registry }: PrefetchAt): void {
@@ -13,5 +13,5 @@ export function prefetchProject({ qc, params, registry }: PrefetchAt): void {
   const id = idFrom(projectIdSchema, parsed.data)
   registry.projectMain?.prefetch?.(qc, id)
   void qc.prefetchQuery(connectionsQuery({ type: 'project', id }))
-  void qc.prefetchQuery(resourcesQuery({ type: 'project', id }))
+  void qc.prefetchQuery(webLinksQuery({ type: 'project', id }))
 }

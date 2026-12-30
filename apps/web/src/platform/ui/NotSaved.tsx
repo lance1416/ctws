@@ -42,19 +42,19 @@ export function NotSaved({
         {onRetry && (
           <button
             type="button"
-            aria-label={`Retry saving ${label}`}
+            aria-label={`Try again to save ${label}`}
             {...(offline ? { 'aria-disabled': true, title: OFFLINE_WHY } : {})}
             onClick={() => {
               if (!offline) onRetry()
             }}
             className={`${BUTTON.inline} ${GATED} shrink-0`}
           >
-            Retry
+            Try again
           </button>
         )}
         <button
           type="button"
-          aria-label={`Discard the unsaved ${label}`}
+          aria-label={`Discard the change to ${label}`}
           onClick={onClose}
           className={ICON_BUTTON}
         >

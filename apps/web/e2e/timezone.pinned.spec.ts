@@ -73,7 +73,7 @@ test('the server’s UTC day is the account’s tomorrow, and yesterday is carri
   await expect(listed(page, '昨天的计划')).toBeVisible()
   // Tuesday, in the account's week.
   await expect(listed(page, '昨天的计划').locator('[data-date-hint="carried"]')).toHaveText(
-    'Carried from Tue',
+    'Not done on Tue',
   )
   // Not yet arrived for the account: nothing on Today's lists says it is due.
   await expect(listed(page, '按UTC排的')).toHaveCount(0)

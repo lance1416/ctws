@@ -113,10 +113,9 @@ for (const width of [1440, 1100, 390]) {
         url: 'https://example.com/a',
       })
       await page.goto(`/reading/${id}`)
-      await expect(main(page).getByRole('link', { name: 'Open', exact: true })).toHaveAttribute(
-        'href',
-        'https://example.com/a',
-      )
+      await expect(
+        main(page).getByRole('link', { name: 'Open website', exact: true }),
+      ).toHaveAttribute('href', 'https://example.com/a')
       const link = row(page, 'Link')
       await expect(link.getByRole('link', { name: 'example.com/a' })).toHaveAttribute(
         'target',
@@ -171,7 +170,7 @@ test('a reading item is deleted from its “…”, after one question', async (
   await fromMore(page, /^Delete /)
   const ask = page.getByRole('alertdialog')
   await expect(ask).toContainText(
-    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is linked to, stay. This cannot be undone.',
+    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is connected to, stay. This cannot be undone.',
   )
   await ask.getByRole('button', { name: /^Delete/ }).click()
   await expect(page).toHaveURL(/\/reading$/)

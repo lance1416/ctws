@@ -64,7 +64,7 @@ test('a project delete that fails on the server says what failed, and can be tri
     .click()
   await expect(page.getByText('Couldn’t delete Moving flat.')).toBeVisible()
   isDown = false
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page).toHaveURL(/\/projects$/)
 })
 

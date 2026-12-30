@@ -163,7 +163,7 @@ export function NewMenu({
         )}
         {hidden.length > 0 && (
           <p className="px-4 pt-2 pb-1 text-meta text-muted">
-            Type to find the rest: {hidden.map((c) => c.label.toLocaleLowerCase()).join(', ')}
+            Type to find more: {hidden.map((c) => c.label.toLocaleLowerCase()).join(', ')}
           </p>
         )}
       </div>

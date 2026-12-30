@@ -128,7 +128,7 @@ export function PhoneNoteBar({
             {own && (
               <li>
                 <button type="button" onClick={() => setSheet('folders')} className={ROW}>
-                  Move to a folder…
+                  Move to…
                 </button>
               </li>
             )}

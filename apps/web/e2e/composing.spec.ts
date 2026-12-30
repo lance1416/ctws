@@ -27,7 +27,7 @@ const PLACES: Record<string, (page: Page) => Promise<Locator>> = {
     await page.getByRole('button', { name: /^Capture/ }).click()
     return page
       .getByRole('textbox', { name: /thought/i })
-      .or(page.getByPlaceholder(/A thought/))
+      .or(page.getByPlaceholder(/Capture a task/))
       .first()
   },
   search: async (page) => {

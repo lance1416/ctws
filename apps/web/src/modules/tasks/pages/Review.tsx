@@ -15,7 +15,7 @@ import {
   CollapseIcon,
   ExpandIcon,
   ForwardIcon,
-  InTouchIcon,
+  ReviewIcon,
 } from '../../../platform/ui/icons'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import {
@@ -534,7 +534,7 @@ function Brief({
       <PushedBack range={range} />
       <Untouched />
       <BriefSection
-        icon={InTouchIcon}
+        icon={ReviewIcon}
         title={`Also ${said}`}
         failed={also.isError ? { said: 'Couldn’t count them', retry: also.retry } : null}
       >

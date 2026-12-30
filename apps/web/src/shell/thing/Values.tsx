@@ -28,6 +28,8 @@ export type ValueField = {
   shows?: ReactNode
   /** A value that is an address opens on a press; the pencil at the row's end changes it. */
   href?: string | null
+  /** Its day has gone by: the value is red. */
+  late?: boolean
   saving: boolean
   /** What was written and is not saved, in words. */
   notSaved: InWords | null
@@ -238,7 +240,7 @@ function namesOf(labels: readonly string[]): string {
 }
 
 function ValueRow({
-  field: { id, label, says, chips, under = [], shows, href, saving, notSaved, box },
+  field: { id, label, says, chips, under = [], shows, href, late, saving, notSaved, box },
   isEditing,
   onEdit,
   onDone,
@@ -274,7 +276,7 @@ function ValueRow({
             {says}
           </a>
         ) : (
-          <span className="flex min-w-0 flex-col wrap-anywhere">
+          <span className={`flex min-w-0 flex-col wrap-anywhere ${late ? 'text-stop-t' : ''}`}>
             {chips ? (
               <span className="flex flex-wrap gap-1">
                 {chips.map((chip) => (

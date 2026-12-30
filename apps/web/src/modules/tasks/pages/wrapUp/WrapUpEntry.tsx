@@ -23,7 +23,7 @@ export function WrapUpLine({ now }: { /** The time of day, `HH:mm`. */ now: stri
     <div data-wrap-up-line className="rounded-control bg-panel">
       <div className="flex min-h-11 items-center gap-2.5 rounded-control bg-meeting-bg py-1.5 pr-2 pl-3 text-ui text-ink">
         <WrapUpIcon size={16} aria-hidden="true" className="shrink-0 text-meeting-t" />
-        <span className="flex-1">It’s after {at}.</span>
+        <span className="flex-1">See what you did today and move the rest.</span>
         <Link to={WRAP_UP} state={FROM_TODAY} className={`${BUTTON.small} bg-panel`}>
           Wrap up the day
         </Link>

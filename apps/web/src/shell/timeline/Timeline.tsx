@@ -19,7 +19,7 @@ import {
   DurationIcon,
   FileIcon,
   KIND_ICON,
-  LinkIcon,
+  WebAddressIcon,
   messageIcon,
 } from '../../platform/ui/icons'
 import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
@@ -351,7 +351,7 @@ function lineOf(
                       {isFile(url) ? (
                         <FileIcon size={12} aria-hidden="true" />
                       ) : (
-                        <LinkIcon size={12} aria-hidden="true" />
+                        <WebAddressIcon size={12} aria-hidden="true" />
                       )}
                       <span className="truncate">{attachmentWords(url)}</span>
                     </a>
