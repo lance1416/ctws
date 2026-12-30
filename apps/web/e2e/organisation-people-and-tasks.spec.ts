@@ -31,7 +31,8 @@ for (const width of [1440, 1100, 390])
       const org = await apiPost(page, '/organisations', { name: 'Monzo' })
       const project = await makeProject(page, 'Job hunt')
       const job = await makeTask(page, project, 'Backend engineer')
-      const under = (title: string, more: Record<string, unknown> = {}) => makeTask(page, project, title, more, job)
+      const under = (title: string, more: Record<string, unknown> = {}) =>
+        makeTask(page, project, title, more, job)
       for (const title of ['Read the brief', 'Ask about pay', 'Book a train']) await under(title)
       const late = await under('Send the references', { dueAt: '2026-06-04T12:00:00.000Z' })
       await apiPost(page, '/relations', {
