@@ -1,6 +1,7 @@
 import { idFrom, taskId, type TaskResponse, type TaskId } from '@ctws/contracts'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useIsShown } from '../../../../platform/ui/InOrder'
 import { useInspectFromLink } from '../../../../shell/inspector'
 import { useForgetRecent } from '../../../../shell/search'
 import { isFinished } from '../../logic/status'
@@ -55,10 +56,11 @@ export function useTreeParams({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- not the handlers, new each render: this is about the parameter and data.
   }, [reveal, tasks, setParams, forget])
 
+  const isShown = useIsShown()
   // The row exists only once the unfold has rendered, so focus waits for that render.
   useEffect(() => {
     const id = pending.current
-    if (!id) return
+    if (!id || !isShown) return
     const el = rows.get(id)
     if (!el) return
     pending.current = null

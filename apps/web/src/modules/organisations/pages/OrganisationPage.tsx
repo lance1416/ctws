@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { InTouchIcon, KIND_ICON, PlacesIcon, TypeIcon } from '../../../platform/ui/icons'
-import { InOrder } from '../../../platform/ui/InOrder'
+import { InOrder, isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
@@ -73,7 +73,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
       </InOrder>
     )
   return (
-    <div className="@container/organisation flex flex-col gap-4">
+    <InOrder className="@container/organisation flex flex-col gap-4">
       <OrganisationHead organisation={o} name={name} />
       {phone ? (
         <InOrder className="flex flex-col gap-4">
@@ -97,7 +97,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
           </InOrder>
         </div>
       )}
-    </div>
+    </InOrder>
   )
 }
 
@@ -115,9 +115,9 @@ function OrganisationHead({
   const log = useRegistry().creates.find((c) => c.kind === 'communication')
   const timeZone = useTimeZone()
   const today = useAccountToday()
-  const last = useQuery(lastContactsQuery()).data?.find(
-    (c) => c.organisationId === o.id,
-  )?.lastContact
+  const contacts = useQuery(lastContactsQuery())
+  useHoldsBelow(isFirstRead(contacts))
+  const last = contacts.data?.find((c) => c.organisationId === o.id)?.lastContact
   const thing = { type: 'organisation' as const, id: o.id, title: o.name }
   const type = o.type && (
     <span className={TAG}>

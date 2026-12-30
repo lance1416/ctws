@@ -34,6 +34,12 @@ export function useHoldsBelow(isReading: boolean): void {
   }, [hold, by, isReading])
 }
 
+/** `useHoldsBelow` for as long as this is drawn: beside what stands in for something. */
+export function HoldsBelow() {
+  useHoldsBelow(true)
+  return null
+}
+
 /**
  * The parts of a column, each shown once those over it have been read, so that nothing on the page
  * is moved by what comes late. All of them are read at the same time. One that has been shown stays.
@@ -87,9 +93,10 @@ function Part({
   if (isKnown && !isWaiting && !wasShown) setWasShown(true)
   const holds = useCallback((by: string, isHeld: boolean) => hold(name, by, isHeld), [hold, name])
   const isHidden = isWaiting && !wasShown
+  const isInShown = useIsShown()
   return (
     <HoldContext value={holds}>
-      <ShownContext value={!isHidden}>
+      <ShownContext value={isInShown && isKnown && !isHidden}>
         <div hidden={isHidden} className={isHidden ? undefined : 'contents'}>
           {children}
         </div>

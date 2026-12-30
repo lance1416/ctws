@@ -36,12 +36,9 @@ type MainAction = {
 /** The head's one line once the page is scrolled past it, in pixels: `h-14`. */
 const LINE = 56
 
-/**
- * A line of them has its room from the start: some are read after the name. Between the chips a
- * finger is taken by the nearest one's area, which lies under the row.
- */
+/** Between the chips a finger is taken by the nearest one's area, which lies under the row. */
 const FACTS =
-  'pointer-events-none flex min-h-5.5 flex-wrap items-center gap-1.5 *:pointer-events-auto'
+  'pointer-events-none flex flex-wrap items-center gap-1.5 empty:hidden *:pointer-events-auto'
 
 /**
  * The head every thing's page has: its mark, its name, which a press renames, and its facts; at the

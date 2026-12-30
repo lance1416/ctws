@@ -15,7 +15,7 @@ import {
   PLACE_ICON,
   RepeatIcon,
 } from '../../../platform/ui/icons'
-import { InOrder } from '../../../platform/ui/InOrder'
+import { InOrder, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
@@ -123,7 +123,7 @@ export function MeetingPage({
       </InOrder>
     )
   return (
-    <div className="@container/meeting flex flex-col gap-4">
+    <InOrder className="@container/meeting flex flex-col gap-4">
       {head}
       {phone ? (
         // When and where, then what was said: both on the first screen.
@@ -152,7 +152,7 @@ export function MeetingPage({
         </div>
       )}
       {question}
-    </div>
+    </InOrder>
   )
 }
 
@@ -167,7 +167,9 @@ function MeetingHead({
   const panel = useIsInPanel()
   const today = useAccountToday()
   const zone = useTimeZone()
-  const project = useEveryProject().data?.find((p) => p.id === m.projectId)
+  const projects = useEveryProject()
+  const project = projects.data?.find((p) => p.id === m.projectId)
+  useHoldsBelow(m.projectId !== null && !project && !projects.isSuccess && !projects.unread)
   const day = dayOf(m, zone)
   const join = joinLink(m.joinUrl, m.location)
   const Calendar = PLACE_ICON.calendar

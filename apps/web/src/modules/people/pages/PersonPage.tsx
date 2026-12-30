@@ -7,7 +7,7 @@ import { keyLabel } from '../../../platform/keyboard/keys'
 import { countdownPhrase, shortDay } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { CakeIcon, CameraIcon, InTouchIcon, KIND_ICON } from '../../../platform/ui/icons'
-import { InOrder } from '../../../platform/ui/InOrder'
+import { InOrder, isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday } from '../../../shell/auth'
@@ -104,7 +104,7 @@ export function PersonPage({ person: p }: { person: PersonResponse }) {
       </InOrder>
     )
   return (
-    <div className="@container/person flex flex-col gap-4">
+    <InOrder className="@container/person flex flex-col gap-4">
       {head}
       {phone ? (
         <InOrder className="flex flex-col gap-4">
@@ -129,7 +129,7 @@ export function PersonPage({ person: p }: { person: PersonResponse }) {
           </InOrder>
         </div>
       )}
-    </div>
+    </InOrder>
   )
 }
 
@@ -147,7 +147,9 @@ function PersonHead({
   const log = useRegistry().creates.find((c) => c.kind === 'communication')
   const today = useAccountToday()
   const { name } = usePersonName(p)
-  const touch = useQuery(personTouchQuery(p.id)).data
+  const read = useQuery(personTouchQuery(p.id))
+  useHoldsBelow(isFirstRead(read))
+  const touch = read.data
   const thing = { type: 'person' as const, id: p.id, title: p.name }
   const now = p.roles.filter((r) => r.to === null)
   // Written on them before there were roles: a name, with no page of its own.

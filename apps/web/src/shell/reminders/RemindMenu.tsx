@@ -4,6 +4,7 @@ import { ActionMenu } from '../../platform/ui/ActionMenu'
 import { shortDay, weekdayDay } from '../../platform/time/dates'
 import { KEY } from '../../platform/ui/buttonStyles'
 import { CloseIcon, OpenFullIcon, PLACE_ICON, RemindIcon } from '../../platform/ui/icons'
+import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { useAccountToday } from '../auth'
@@ -52,7 +53,9 @@ export function RemindMore({ thing, className = '' }: { thing: Subject; classNam
  * the day and the line, and changes or removes it.
  */
 export function ReminderChip({ thing, className = '' }: { thing: Subject; className?: string }) {
-  const r = useQuery(reminderOfQuery(thing)).data
+  const read = useQuery(reminderOfQuery(thing))
+  useHoldsBelow(isFirstRead(read))
+  const r = read.data
   return r ? <Chip thing={thing} reminder={r} className={className} /> : null
 }
 

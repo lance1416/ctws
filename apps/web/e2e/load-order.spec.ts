@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser } from './helpers'
+import { apiPost, registerFreshUser, WEB } from './helpers'
 import { PHONE } from './targets'
 
 /**
@@ -51,6 +51,7 @@ async function makeThings(page: Page) {
   const project = await apiPost(page, '/projects', { name: 'Atlas' })
   const organisation = await apiPost(page, '/organisations', { name: 'Morrow Legal' })
   const person = await apiPost(page, '/people', { name: 'Lena Fischer' })
+  const reading = await apiPost(page, '/reading', { kind: 'book', title: 'Dune' })
   const meeting = await apiPost(page, '/meetings', {
     title: 'Weekly',
     startsLocal: '2026-11-02T10:30',
@@ -77,23 +78,40 @@ async function makeThings(page: Page) {
     { type: 'person', id: person.id },
     { type: 'organisation', id: organisation.id },
     { type: 'meeting', id: meeting.meetingId },
+    { type: 'reading', id: reading.id },
   ]
   for (const title of ['Draft the brief', 'Ask Sam', 'Book the room']) {
     const task = await apiPost(page, '/tasks', { projectId: project.id, title })
     for (const to of all)
       await apiPost(page, '/connections', { from: { type: 'task', id: task.id }, to })
   }
+  for (const [type, id] of [
+    ['project', project.id],
+    ['person', person.id],
+    ['organisation', organisation.id],
+    ['meeting', meeting.meetingId],
+  ])
+    // Far off: only its place in the head is looked at.
+    expect(
+      (
+        await page.request.put(`/api/v1/reminders/${type}/${id}`, {
+          headers: WEB,
+          data: { onDay: '2099-01-01', why: null },
+        })
+      ).ok(),
+    ).toBe(true)
   return {
     project: `/projects/${project.id}`,
     person: `/people/${person.id}`,
     organisation: `/organisations/${organisation.id}`,
     meeting: `/meetings/${meeting.meetingId}?at=2026-11-16T10:30`,
+    reading: `/reading/${reading.id}`,
   }
 }
 
 for (const viewport of [{ width: 1440, height: 900 }, PHONE])
-  for (const kind of ['project', 'person', 'organisation', 'meeting'] as const)
-    test(`what a ${kind}’s page reads last moves nothing, at ${viewport.width}`, async ({
+  for (const kind of ['project', 'person', 'organisation', 'meeting', 'reading'] as const)
+    test(`on the page of a thing (${kind}), what is read last moves nothing, at ${viewport.width}`, async ({
       page,
     }) => {
       await page.setViewportSize(viewport)
