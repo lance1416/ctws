@@ -6,13 +6,14 @@ import { field, label } from '../../../platform/ui/formStyles'
 import { CloseIcon, EditIcon } from '../../../platform/ui/icons'
 import { Modal } from '../../../platform/ui/Modal'
 import { useCloseInspector } from '../../../shell/inspector'
-import { linksLost } from '../../../shell/links'
+import { goesWith } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
 import { ThingMenu } from '../../../shell/thing'
 import { deletePerson } from '../api'
 import { usePeople } from '../hooks/usePeople'
 import { forgetNotes } from '../hooks/usePersonNotes'
 import { usePersonName } from '../hooks/usePersonValues'
+import { deleteQuestion } from '../logic/deleteQuestion'
 import { textOrNull } from '../logic/personForm'
 import { usePersonPhoto } from './PersonPhoto'
 
@@ -42,8 +43,7 @@ export function PersonMore({
             : []),
         ]}
         remove={{
-          question: async () =>
-            `Delete ${p.name}? Their contact details, birthday and profile notes go.${await linksLost(qc, { type: 'person', id: p.id }, 'Their')} Notes about them, messages with them, and the meetings and tasks linked to them stay. This cannot be undone.`,
+          question: async () => deleteQuestion(p, await goesWith(qc, { type: 'person', id: p.id })),
           run: () => deletePerson(p.id),
           onDeleted: () => {
             forgetNotes(drafts, p.id)

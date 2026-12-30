@@ -284,7 +284,7 @@ for (const width of [390, 320])
     })
   })
 
-test('deleting a project says how many links go, and how many say why', async ({ page }) => {
+test('deleting a project says how many connections go, and how many say why', async ({ page }) => {
   await registerFreshUser(page)
   const acme = await apiPost(page, '/organisations', { name: 'Acme' })
   const project = await apiPost(page, '/projects', { name: 'Job hunt' })
@@ -302,7 +302,9 @@ test('deleting a project says how many links go, and how many say why', async ({
   )
 })
 
-test('deleting a meeting says how many links go, one alone and a series', async ({ page }) => {
+test('deleting a meeting says how many connections go, one alone and a series', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const project = await apiPost(page, '/projects', { name: 'Job hunt' })
   const meeting = async (title: string, more: object) => {

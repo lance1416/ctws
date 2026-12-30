@@ -4,7 +4,7 @@ import { refusalText } from '../../../platform/http/retry'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { useUndo } from '../../../platform/ui/undo'
 import { useDestroy } from '../../../shell/detail'
-import { useLinksLost } from '../../../shell/links'
+import { goesWords, useGoes } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
 import { deleteNote, noteKeys } from '../api'
 
@@ -12,7 +12,7 @@ import { deleteNote, noteKeys } from '../api'
 export function useDeleteNote(note: Pick<NoteResponse, 'id'> | null, onDeleted: () => void) {
   const drafts = useNoteDrafts()
   const say = useUndo()
-  const links = useLinksLost('note')
+  const taken = useGoes('note')
   // As it was called when asked: gone, its words may go before the question does.
   const [asking, setAsking] = useState<string | null>(null)
   const drop = useDestroy({
@@ -40,15 +40,15 @@ export function useDeleteNote(note: Pick<NoteResponse, 'id'> | null, onDeleted: 
   return {
     ask: (title: string) => {
       if (!note) return
-      links.ask(note.id)
+      taken.ask(note.id)
       setAsking(title)
     },
     question: asking !== null && (
       <DeleteConfirm
         label={`Delete ${asking}`}
-        message={`Delete ${asking}? The note goes, with everything written in it.${links.lost ?? ''} The people and things it mentions stay.`}
+        message={`Delete ${asking}? The note goes, with everything written in it.${taken.goes ? goesWords(taken.goes) : ''} The people and things it mentions stay. This cannot be undone.`}
         confirm={`Delete ${asking}`}
-        busy={links.lost === null || drop.isPending}
+        busy={taken.goes === null || drop.isPending}
         onConfirm={run}
         onCancel={() => setAsking(null)}
       />
