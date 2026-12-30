@@ -60,7 +60,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       </span>
       <span
         // With no line under it, it stands in the middle of the row.
-        className={`flex min-w-0 [grid-area:name] ${under ? '' : '@min-[620px]/connections:[grid-row-end:under-end]'}`}
+        className={`flex min-w-0 [grid-area:name] ${under ? '' : '@min-[620px]/connections:[grid-row-end:under-end]'} ${under || why.length > 0 ? '' : '@max-[619px]/connections:[grid-row-end:under-end]'}`}
       >
         {/* A project is a place to work in: it opens its own page. */}
         {row.type === 'project' ? (

@@ -10,7 +10,7 @@ import {
 } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import type { MakeOnce } from '../../platform/forms/saves'
-import { call, everyPage } from '../../platform/http/api'
+import { call, type CallOptions, everyPage } from '../../platform/http/api'
 import { listPages } from '../../shell/lists'
 import { readingLabel } from './logic/item'
 import { isReadingUrl } from './logic/readingUrl'
@@ -101,8 +101,9 @@ export async function quickReading(text: string, make: MakeOnce) {
 export function patchReadingItem(
   id: ReadingId,
   body: UpdateReadingItemBody,
+  how?: CallOptions,
 ): Promise<ReadingItemResponse> {
-  return call(api.reading.update, { params: { id }, body })
+  return call(api.reading.update, { params: { id }, body }, how)
 }
 
 export function deleteReadingItem(id: ReadingId): Promise<void> {

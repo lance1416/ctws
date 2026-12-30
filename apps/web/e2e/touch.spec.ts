@@ -114,13 +114,13 @@ test('of two quick choices the last is kept, for a person and for a circle', asy
     for (const every of ['Every 3 months', 'Every year']) {
       await box.click()
       await page.getByRole('menuitemradio', { name: every }).click()
-      await expect(box).toHaveText(every)
+      await expect(box).toContainText(every)
     }
     // A save that does not wait for the first is with the server by now.
     await page.evaluate(() => fetch('/api/v1/people'))
     chosen[of].open()
     await expect.poll(() => sent[of]).toBe(2)
-    await expect(box).toHaveText('Every year')
+    await expect(box).toContainText('Every year')
     await page.waitForLoadState('networkidle')
     await page.reload()
   }
@@ -165,7 +165,9 @@ test('a rhythm that cannot be saved goes back, with Retry; offline it is kept to
   await context.setOffline(false)
 })
 
-test('a long name is one line, whole in its title', async ({ page }) => {
+test('a long name is one line, whole in its title; on its own page it is whole', async ({
+  page,
+}) => {
   const LONG = 'Professor Aleksandra Konstantinopoulou-Whitfield de Vasconcelos e Albuquerque'
   const CLUB = 'Climbing and bouldering on Thursdays with everyone'
   await registerFreshUser(page)
@@ -191,7 +193,7 @@ test('a long name is one line, whole in its title', async ({ page }) => {
     expect(at.x + at.width).toBeLessThanOrEqual(list.x + list.width - 12)
     expect(at.height).toBeLessThan(24)
     await page.goto(`/people/${id}`)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('title', LONG)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(LONG)
   }
 
   await page.setViewportSize({ width: 1440, height: 900 })

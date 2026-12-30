@@ -143,7 +143,7 @@ function LinkedChip({ item, onUnlink }: { item: Item; onUnlink: (() => void) | u
 }
 
 /** The line of why: the note written by hand, or the sentence that mentioned it. */
-export const whyOf = (item: Item): string | null =>
+const whyOf = (item: Item): string | null =>
   item.note ?? (item.excerpt === null ? null : linkWords(item.excerpt))
 
 /** One thing at the far end of a relation, with its why at the end of the line. */

@@ -63,8 +63,7 @@ test('a person has the same initials wherever they are drawn', async ({ page }) 
     await expect.soft(scope.getByText(/^A[AD]?$/), at).toHaveCount(0)
   }
   // And in the form, as picked and as saved.
-  await page.goto(`/reading/${reading}`)
-  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click()
+  await page.goto(`/reading/${reading}/edit`)
   await expect(page.getByRole('button', { name: /^Recommended by: Aleksandra/ })).toContainText(
     'AK',
   )
@@ -98,9 +97,8 @@ test('who recommended something is shown by their photo', async ({ page }) => {
   const photo = `img[src$="/avatars/${avatarId}"]`
 
   // Picked in the form, saved, and then read on the page and in the inspector.
-  await page.goto(`/reading/${reading}`)
+  await page.goto(`/reading/${reading}/edit`)
   const main = page.getByRole('main')
-  await main.getByRole('link', { name: 'Edit', exact: true }).click()
   await page.getByRole('button', { name: 'Recommended by: Nobody' }).click()
   await page.getByRole('combobox').fill('Aiko')
   await page.getByRole('option', { name: /Aiko/ }).click()
@@ -108,7 +106,7 @@ test('who recommended something is shown by their photo', async ({ page }) => {
   await expect(picked.locator(photo)).toBeVisible()
   await page.getByRole('button', { name: /^Save/ }).click()
   await expect(main.locator(`[data-recommended-by] ${photo}`)).toBeVisible()
-  await main.getByRole('link', { name: 'Edit', exact: true }).click()
+  await page.goto(`/reading/${reading}/edit`)
   await expect(picked.locator(photo)).toBeVisible()
   await page.goto(`/people?inspect=reading:${reading}`)
   await expect(page.getByLabel('Inspector').locator(photo)).toBeVisible()

@@ -62,7 +62,10 @@ export const kindOfConnectionsQuery = (of: Endpoint, kind: ObjectType, q: string
     }
   })
 
-/** The ids of what is connected to a thing, as its own values too; of many of a kind, the latest. */
+/**
+ * The ids of what a field or a link connects to a thing; of many of a kind, the latest. One that only
+ * a text or a third thing connects can still be connected.
+ */
 export const connectedIdsQuery = ({ type, id }: Endpoint) =>
   queryOptions({
     queryKey: connectionKeys.ids({ type, id }),
@@ -75,7 +78,10 @@ export const connectedIdsQuery = ({ type, id }: Endpoint) =>
           return (await call(api.connections.of, { query }, { signal })).groups[0]?.items ?? []
         }),
       )
-      return all.flat().map((c) => c.id)
+      return all
+        .flat()
+        .filter((c) => c.reasons.some((r) => r.how === 'field' || r.how === 'linked'))
+        .map((c) => c.id)
     },
   })
 
