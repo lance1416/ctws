@@ -133,7 +133,8 @@ test('a deadline in another year is whole in Now and on Today', async ({ page })
       const box = (await row.boundingBox())!
       const name = (await row.getByText(title, { exact: true }).boundingBox())!
       const mark = (await row.locator('[data-row-mark]').boundingBox())!
-      expect(box.height, `${title} at ${width}`).toBe(64)
+      // At 320 the longer name takes its second line.
+      expect(box.height, `${title} at ${width}`).toBe(name.height > 24 ? 84 : 64)
       expect(name.x + name.width).toBeLessThanOrEqual(mark.x)
       expect(Math.abs(mark.y + mark.height / 2 - (name.y + name.height / 2))).toBeLessThan(1.5)
     }

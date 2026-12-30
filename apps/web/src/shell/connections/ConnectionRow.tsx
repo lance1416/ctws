@@ -20,8 +20,9 @@ import { peopleLine, viasOf, whyLines } from './why'
 /**
  * Six columns where the list is wide; where it is narrow the fact goes beside the name and the
  * chip beside the reason, each as wide as it is: a long chip takes nothing from the name.
+ * What spans the chip’s column adds nothing to its width: contained.
  */
-const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_name_fact_more'_'mark_why_chip_chip_more'_'mark_under_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_minmax(auto,0fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_minmax(8rem,max-content)_auto]`
+const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_name_fact_more'_'mark_why_chip_chip_more'_'mark_under_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_minmax(max-content,0fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_minmax(8rem,max-content)_auto]`
 
 /** What a row opens: a meeting, on its day. */
 export const thingOf = (row: Connection): Inspectable =>
@@ -61,7 +62,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       </span>
       <span
         // With no line under it, it stands in the middle of the row.
-        className={`flex min-w-0 [grid-area:name] ${under ? '' : '@min-[620px]/connections:[grid-row-end:under-end]'} ${under || why.length > 0 ? '' : '@max-[619px]/connections:[grid-row-end:under-end]'}`}
+        className={`flex min-w-0 [grid-area:name] @max-[619px]/connections:contain-inline-size ${under ? '' : '@min-[620px]/connections:[grid-row-end:under-end]'} ${under || why.length > 0 ? '' : '@max-[619px]/connections:[grid-row-end:under-end]'}`}
       >
         {/* A project is a place to work in: it opens its own page. */}
         {row.type === 'project' ? (
@@ -76,7 +77,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       </span>
       {under && (
         <span
-          className={`flex min-w-0 flex-wrap items-center gap-x-3 text-meta text-muted [grid-area:under] ${chips ? '@max-[619px]/connections:[grid-area:why]' : ''}`}
+          className={`flex min-w-0 flex-wrap items-center gap-x-3 text-meta text-muted [grid-area:under] @max-[619px]/connections:contain-inline-size ${chips ? '@max-[619px]/connections:[grid-area:why]' : ''}`}
         >
           {isOneLine &&
             why.map((line) => (
@@ -92,7 +93,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       )}
       <span
         // As far as nothing stands beside it.
-        className={`flex min-w-0 flex-col text-ui text-muted [grid-row:why] ${isOneLine ? '@max-[619px]/connections:hidden' : '@max-[619px]/connections:text-meta'} ${chips ? '[grid-column:why]' : '[grid-column:why-start/chip-end]'} ${fact ? '@min-[620px]/connections:[grid-column:why]' : chips ? '@min-[620px]/connections:[grid-column:why-start/fact-end]' : ''}`}
+        className={`flex min-w-0 flex-col text-ui text-muted [grid-row:why] @max-[619px]/connections:contain-inline-size ${isOneLine ? '@max-[619px]/connections:hidden' : '@max-[619px]/connections:text-meta'} ${chips ? '[grid-column:why]' : '[grid-column:why-start/chip-end]'} ${fact ? '@min-[620px]/connections:[grid-column:why]' : chips ? '@min-[620px]/connections:[grid-column:why-start/fact-end]' : ''}`}
       >
         {why.map((line) => (
           <span key={line} className="line-clamp-2 wrap-anywhere">

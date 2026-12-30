@@ -3,7 +3,6 @@ import { dayOffset, dueAgo } from './days'
 import {
   apiPost,
   captureBox,
-  headNew,
   makeProject,
   makeTask,
   openCapture,
@@ -18,6 +17,7 @@ test.use({ viewport: PHONE })
 
 const sheet = (page: Page) => page.getByRole('complementary', { name: 'Inspector' })
 const foot = (page: Page) => page.getByRole('status').filter({ hasText: /Done/ })
+const LONG_NAME = 'Meeting with the solicitor about the deposit'
 const LONG = 'Fix the crash when a recipe has no picture at all'
 
 /** Drawn whole: neither cut at the side nor after its last line. */
@@ -81,7 +81,7 @@ test('More and the search lead to every reminder', async ({ page }) => {
   await sheet(page).getByRole('button', { name: 'Close' }).click()
   await expect(entry).toBeFocused()
 
-  const near = await apiPost(page, '/people', { name: 'Ada Price' })
+  const near = await apiPost(page, '/people', { name: LONG_NAME })
   const far = await apiPost(page, '/people', { name: 'Lena Fischer' })
   await remindOn(page, 'person', near.id, dayOffset(0))
   await remindOn(page, 'person', far.id, dayOffset(60))
@@ -90,6 +90,8 @@ test('More and the search lead to every reminder', async ({ page }) => {
   await entry.click()
   const list = sheet(page).getByRole('list', { name: 'All reminders' }).locator('[data-reminder]')
   await expect(list).toHaveCount(2)
+  const named = list.first().getByTitle(LONG_NAME)
+  expect(await named.evaluate(isWhole)).toBe(true)
   await expect(sheet(page).getByRole('button', { name: 'Close' })).toHaveCount(1)
   await sheet(page).getByRole('button', { name: 'Close' }).click()
 
@@ -105,7 +107,7 @@ test('Ctrl K finds Reminders on the desk, and opens them beside the page', async
   const ada = await apiPost(page, '/people', { name: 'Ada Price' })
   await remindOn(page, 'person', ada.id, dayOffset(60))
   await page.goto('/notes')
-  await expect(headNew(page).first()).toBeVisible()
+  await expect(page.getByRole('main').getByRole('heading').first()).toBeVisible()
   await page.keyboard.press('Control+k')
   await page.getByRole('combobox', { name: 'Search' }).fill('reminders')
   await expect(page.getByRole('option', { name: /^Reminders/ })).toBeVisible()
@@ -124,7 +126,8 @@ test('names in narrow places take a second line', async ({ page }) => {
     channel: 'email',
     subject: 'Lease review for 48 Mare Street',
     projectId: project,
-    parties: [{ type: 'person', id: sarah.id }],
+    parties: [{ type: 'person', id: sarah.id, role: 'to' }],
+    awaitingReply: true,
     followUpOn: '2020-12-24',
   })
   expect(made.id).toBeTruthy()
@@ -134,11 +137,18 @@ test('names in narrow places take a second line', async ({ page }) => {
   await expect(name).toBeVisible()
   await expect(page.locator('[data-connection]').getByText(/^Follow up was/)).toBeVisible()
   expect(await name.evaluate(isWhole)).toBe(true)
+  const row = page.locator('[data-connection]')
+  const chip = await row
+    .getByText(/^Follow up was/)
+    .locator('..')
+    .boundingBox()
+  const more = await row.getByRole('button', { name: /^More for/ }).boundingBox()
+  expect(chip!.x + chip!.width).toBeLessThanOrEqual(more!.x)
 
   await page.goto('/')
-  const chip = page.locator('[data-week-entry="due"]')
-  await expect(chip).toHaveText('Prepare slides')
-  expect(await chip.locator('> span').evaluate(isWhole)).toBe(true)
+  const due = page.locator('[data-week-entry="due"]')
+  await expect(due).toHaveText('Prepare slides')
+  expect(await due.locator('> span').evaluate(isWhole)).toBe(true)
   expect(await sidewaysScroll(page)).toEqual({ doc: 0, body: 0 })
 })
 
@@ -196,5 +206,20 @@ test('how many work at an organisation reads as words', async ({ page }) => {
     await expect(
       page.getByRole('main').getByText(i === 0 ? '1 works there' : '2 work there', { exact: true }),
     ).toBeVisible()
+    // A text box of its own would lose a space it starts with.
+    const words = page.getByRole('main').getByText(/^works? there$/)
+    expect(await words.evaluate((el) => el.previousSibling?.textContent)).toBe(' ')
   }
+})
+
+test('the way to a new organisation from a job is read whole', async ({ page }) => {
+  await registerFreshUser(page)
+  await page.goto('/people/new')
+  await page.getByRole('button', { name: 'Add a job' }).click()
+  await page
+    .getByRole('combobox', { name: 'Organisation of job 1' })
+    .fill('London Food Bank and Kitchen')
+  const add = page.getByRole('option')
+  await expect(add).toHaveText('Add “London Food Bank and Kitchen” as a new organisation')
+  expect(await add.locator('> span').evaluate(isWhole)).toBe(true)
 })

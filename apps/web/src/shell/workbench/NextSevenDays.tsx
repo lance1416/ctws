@@ -102,7 +102,7 @@ export function NextSevenDays() {
                 <li
                   key={day}
                   data-week-day={day}
-                  className={`taps flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-container px-2 py-2.5 ${isToday ? 'bg-select' : ''}`}
+                  className={`taps flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-container px-2 py-2.5 max-sm:px-1 ${isToday ? 'bg-select' : ''}`}
                 >
                   <span
                     className={`font-mono text-meta ${isToday ? 'font-medium text-ink' : 'text-muted'}`}
@@ -181,7 +181,7 @@ function Chip({
           }
   const name = named === 'not' ? null : look.name
   const under = named === 'under' && name
-  // A phone's column is a few letters wide: what stands in it alone takes a second line.
+  // A phone's column is a few letters wide: what stands in it alone takes up to three lines.
   const alone = named === 'not'
   return (
     <OpensBeside
@@ -193,7 +193,7 @@ function Chip({
     >
       {!alone && look.icon}
       {alone ? (
-        <span className="truncate max-sm:line-clamp-2 max-sm:wrap-anywhere max-sm:whitespace-normal">
+        <span className="truncate max-sm:line-clamp-3 max-sm:wrap-break-word max-sm:whitespace-normal">
           <span className="mr-1.25 inline-flex align-[-2px]">{look.icon}</span>
           {look.text}
         </span>
