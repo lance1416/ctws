@@ -10,7 +10,7 @@ export function PageCard({
 }: {
   title: string
   count?: number
-  /** At the end of its head; on a phone, where there is no room for it, under the name. */
+  /** At the end of its head; under the name where there is no room for it. */
   actions?: ReactNode
   children: ReactNode
 }) {
@@ -21,7 +21,9 @@ export function PageCard({
       aria-labelledby={head}
       className={`min-w-0 [--edge:1rem] ${panel ? 'border-t border-line' : 'overflow-hidden rounded-container border border-line bg-panel'}`}
     >
-      <div className="flex min-h-11 items-center gap-2 border-b border-line px-4 max-lg:flex-wrap max-lg:py-1.5">
+      <div
+        className={`flex min-h-11 items-center gap-2 border-b border-line px-4 max-lg:flex-wrap max-lg:py-1.5 ${panel ? 'flex-wrap py-1.5' : ''}`}
+      >
         <h2 id={head} tabIndex={-1} className="text-head text-ink focus:outline-none">
           {title}
         </h2>
@@ -30,7 +32,7 @@ export function PageCard({
             {count}
           </span>
         )}
-        {actions && <div className="ml-auto max-lg:w-full">{actions}</div>}
+        {actions && <div className={panel ? 'w-full' : 'ml-auto max-lg:w-full'}>{actions}</div>}
       </div>
       {children}
     </section>

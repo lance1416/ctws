@@ -117,8 +117,8 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
       placeholder="Search these notes"
       value={asked}
       onChange={(e) => setAsked(e.target.value)}
-      // On a phone a line of its own under the name, the width of the block.
-      className={`${boxed} h-7 w-56 max-lg:w-full`}
+      // On a phone and in the inspector a line of its own, the width of the block.
+      className={`${boxed} h-7 max-lg:w-full ${panel ? 'w-full' : 'w-56'}`}
     />
   )
   return (
