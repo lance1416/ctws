@@ -97,8 +97,14 @@ test('a link is a plain row at once, and a card in its place when one comes', as
   await expect(card).toContainText('Example Blog')
   await expect(card.locator('img')).toHaveCount(2)
   await expect(card.getByRole('link')).toHaveAttribute('href', NOTES)
-  const picture = (await card.locator('img').last().boundingBox())!
-  expect([picture.width, picture.height]).toEqual([112, 64])
+  const picture = async () => {
+    const box = (await card.locator('img').last().boundingBox())!
+    return [box.width, box.height]
+  }
+  // Small beside the connections, where the block is narrow; whole on a page of one column.
+  expect(await picture()).toEqual([64, 40])
+  await page.setViewportSize({ width: 700, height: 900 })
+  expect(await picture()).toEqual([112, 64])
   const icon = (await card.locator('img').first().boundingBox())!
   expect([icon.width, icon.height]).toEqual([16, 16])
   // Every picture is from here, none from the page itself.
@@ -261,7 +267,7 @@ test('offline, the menu greys what saves and says why', async ({ page, context }
   await context.setOffline(false)
 })
 
-test('a block under 360 wide has no picture, and the title its width; on a phone too', async ({
+test('a block under 360 wide has its picture small, beside the title; on a phone too', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -278,8 +284,12 @@ test('a block under 360 wide has no picture, and the title its width; on a phone
   const wide = (await block(page).boundingBox())!.width
   expect(wide).toBeLessThan(362)
   await expect(card.locator('img').first()).toBeVisible()
-  await expect(card.locator('img').last()).toBeHidden()
-  expect((await card.locator('.line-clamp-2').boundingBox())!.width).toBeGreaterThan(wide - 90)
+  const picture = (await card.locator('img').last().boundingBox())!
+  expect([picture.width, picture.height]).toEqual([64, 40])
+  // What is left beside the picture and the "…".
+  const title = (await card.locator('.line-clamp-2').boundingBox())!
+  expect(title.width).toBeGreaterThan(wide - 180)
+  expect(title.x + title.width).toBeLessThanOrEqual(picture.x)
   // A finger has the menu, always there.
   await card.getByRole('button', { name: /^More for/ }).click()
   await expect(page.getByRole('menuitem', { name: 'Refresh preview' })).toBeVisible()

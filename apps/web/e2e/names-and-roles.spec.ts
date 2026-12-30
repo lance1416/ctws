@@ -93,9 +93,8 @@ test('a control’s name has the words it shows', async ({ page }) => {
   // Narrow enough for a bar of icons alone.
   await page.setViewportSize({ width: 1200, height: 900 })
   await registerFreshUser(page)
-  const bar = page.getByRole('navigation', { name: 'Modules' })
-  await bar.getByRole('button', { name: 'Show names' }).click()
-  const collapse = page.getByRole('button', { name: 'Collapse', exact: true })
+  // This wide, the names are there from the start.
+  const collapse = page.getByRole('button', { name: 'Collapse the icon bar' })
   await expect(collapse).toBeVisible()
   await expect(collapse).toContainText('Collapse')
 })
@@ -104,6 +103,8 @@ test('an icon’s tip stays under the pointer, and Esc puts it away', async ({ p
   // Narrow enough for a bar of icons alone.
   await page.setViewportSize({ width: 1200, height: 900 })
   await registerFreshUser(page)
+  // Closed by hand, so that each place has a tip.
+  await page.getByRole('button', { name: 'Collapse the icon bar' }).click()
   await page.mouse.move(800, 400)
   const people = page
     .getByRole('navigation', { name: 'Modules' })

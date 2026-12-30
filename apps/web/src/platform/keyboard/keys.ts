@@ -17,6 +17,8 @@ export function isBareKey(e: { ctrlKey: boolean; metaKey: boolean; altKey: boole
 export const isMac: boolean =
   typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-/** How a row's keys are shown on this machine. */
-export const keyLabel = (keys: string): string =>
-  isMac ? keys.replace(/\bCtrl\b/g, '⌘').replace(/\bAlt\b/g, '⌥') : keys
+/** How a row's keys are shown on this machine: `Ctrl+Shift+V` is Ctrl Shift V. */
+export const keyLabel = (keys: string): string => {
+  const said = keys.replace(/(?<=\w)\+(?=\S)/g, ' ')
+  return isMac ? said.replace(/\bCtrl\b/g, '⌘').replace(/\bAlt\b/g, '⌥') : said
+}

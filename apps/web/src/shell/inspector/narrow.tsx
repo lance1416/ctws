@@ -267,12 +267,6 @@ function useNarrowFor(thing: Inspectable): boolean {
   return thing.type === 'list' || !!registry.relationFor(thing.type).Narrow
 }
 
-/** The occurrence an address names (`?at=`), for a row that links one meeting's day. */
-export function atOf(to: string): string | undefined {
-  const query = to.split('?')[1]
-  return query ? (new URLSearchParams(query).get('at') ?? undefined) : undefined
-}
-
 /**
  * A block's "All N": its full list, opened in the inspector beside the
  * page, which stays put. `list` is its name in the address (`?inspect=list:<list>`).

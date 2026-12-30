@@ -34,7 +34,13 @@ import { Attending } from '../components/Attending'
 import { AttendingBox } from '../components/AttendingBox'
 import { RepeatBox } from '../components/RepeatBox'
 import { TimeBox } from '../components/TimeBox'
-import { changeAtOnce, changeInTurn, type FieldsChange } from '../logic/changeMeeting'
+import {
+  changeAtOnce,
+  changeInTurn,
+  type FieldsChange,
+  peopleChange,
+  takeBackInTurn,
+} from '../logic/changeMeeting'
 import { dayOf } from '../logic/dayOf'
 import { lasted } from '../../../platform/time/lengths'
 import { meetingLink } from '../logic/meetingPlace'
@@ -128,7 +134,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
   const attending = useOne<PersonId[]>(m, ask, {
     id: 'attending',
     is: is.attendeeIds,
-    change: (attendeeIds) => () => ({ attendeeIds }),
+    change: peopleChange,
     says: () => 'People changed',
   })
   const description = useOne(m, ask, {
@@ -329,8 +335,10 @@ function useOne<V>(
   const scope = useRef<EditScope | null>(null)
   const takeBack = useMutation({
     // Followed before the lists are read again: its address may be another once more.
-    mutationFn: async (done: Awaited<ReturnType<typeof changeInTurn>>) =>
-      go(done.now ?? done.from, await done.takeBack()),
+    mutationFn: async (back: () => ReturnType<typeof takeBackInTurn>) => {
+      const { from, now } = await back()
+      go(from, now)
+    },
     meta: { changes: ['meeting'], awaits: [meetingKeys.all], ownsError: true },
   })
   const value = useValueInPlace<V>({
@@ -344,7 +352,10 @@ function useOne<V>(
       if (going) return changeAtOnce(m, id, change(next, was), reach)
       const done = await changeInTurn(m, id, change(next, was), reach)
       go(done.from, done.now)
-      say.offer({ said: says(was, next), undo: () => takeBack.mutateAsync(done) })
+      say.offer({
+        said: says(was, next),
+        undo: () => takeBack.mutateAsync(() => takeBackInTurn(done, id, change(was, next))),
+      })
     },
     meta: { changes: ['meeting'], awaits: [meetingKeys.all] },
   })

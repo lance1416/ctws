@@ -306,6 +306,25 @@ test('a day and then a time, the day still on its way, are both kept', async ({ 
   await expect(page).toHaveURL(new RegExp(`at=${day}T14(%3A|:)00`))
 })
 
+test('a day taken back while a time is on its way leaves the time', async ({ page }) => {
+  await registerFreshUser(page)
+  const day = dayOffset(1)
+  const made = await meeting(page, { title: 'Dentist', startsLocal: `${day}T09:30` })
+  await page.goto(`/meetings/${made.meetingId}`)
+  await setMeetingDay(page, dayOffset(3))
+  await expect(page.locator('[data-toast]')).toContainText('Day changed')
+  const held = gate()
+  await page.route(`**/api/v1/meetings/${made.meetingId}`, async (r) => {
+    if (r.request().method() === 'PATCH') await held.wait
+    await r.fallback()
+  })
+  await setMeetingTime(page, '14:00')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  held.open()
+  await expect.poll(() => heldOn(page, day)).toEqual([['Dentist', `${day}T14:00`]])
+  await expect(page).toHaveURL(new RegExp(`at=${day}T14(%3A|:)00`))
+})
+
 test('the people who were not saved are still picked when more are', async ({ page }) => {
   await registerFreshUser(page)
   const [ana, ben] = [

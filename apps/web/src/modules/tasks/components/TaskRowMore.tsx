@@ -1,5 +1,6 @@
 import type { TaskResponse, TaskStatus } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import type { HeldMenu } from '../../../platform/ui/ActionMenu'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
   CollapseIcon,
@@ -12,6 +13,7 @@ import {
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { usePhone } from '../../../platform/ui/phone'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { RemindItem } from '../../../shell/reminders'
 import { StatusItems } from './StatusPicker'
@@ -38,8 +40,9 @@ export function TaskRowMore({
   onDue?: (() => void) | undefined
   onDelete?: (() => void) | undefined
   /** Opened by a press held on the row or a right click too. */
-  held?: { open: boolean; onOpenChange: (open: boolean) => void } | undefined
+  held?: HeldMenu | undefined
 }) {
+  const phone = usePhone()
   return (
     <DropdownMenu.Root
       modal={false}
@@ -48,6 +51,8 @@ export function TaskRowMore({
       <DropdownMenu.Trigger
         aria-label={`More for “${task.title}”`}
         title="More"
+        // Its row's "." opens it: the rows of a list are one tab stop.
+        {...(!phone && { tabIndex: -1 })}
         className={`${ICON_BUTTON} shrink-0 max-lg:size-11`}
       >
         <MoreIcon size={16} aria-hidden="true" />
@@ -59,6 +64,7 @@ export function TaskRowMore({
           sideOffset={4}
           className={MENU_SURFACE}
           onClick={(e) => e.stopPropagation()}
+          {...(held?.onClosed && { onCloseAutoFocus: held.onClosed })}
         >
           <DropdownMenu.Item onSelect={onOpen} className={MENU_ITEM}>
             <OpenFullIcon size={14} aria-hidden="true" className="text-muted" />

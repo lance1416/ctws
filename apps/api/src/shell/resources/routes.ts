@@ -1,13 +1,11 @@
-import { api, type WorkspaceId } from '@ctws/contracts'
-import { thingAddress } from '@ctws/core'
+import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
-import type { Queryable } from '../../platform/db/client'
 import { NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../auth/authenticated'
-import { type Endpoint, exists, idsOf } from '../links/read'
+import { exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
-import { relationsAmong } from '../relations/read'
+import { unconnected } from './connected'
 import { previewOne } from './preview'
 import {
   addResource,
@@ -19,31 +17,6 @@ import {
   updateResource,
 } from './store'
 import type { Resource } from './tables'
-
-/** Without the addresses of things the owner is linked to: the connection is shown in their place. */
-async function unconnected(
-  registry: LinkRegistry,
-  q: Queryable,
-  workspaceId: WorkspaceId,
-  owner: { type: Endpoint['type']; ids: string[] },
-  rows: Resource[],
-): Promise<Resource[]> {
-  const named = rows.flatMap((r) => {
-    const thing = r.pinnedRank === null ? thingAddress(r.url) : null
-    return thing ? [{ id: r.id, thing }] : []
-  })
-  if (named.length === 0) return rows
-  const linked = (await relationsAmong(q, workspaceId, owner)).filter(
-    (r) => r.reason.how === 'linked',
-  )
-  const hidden = new Set<string>()
-  for (const { id, thing } of named) {
-    if (!(await exists(registry, q, workspaceId, thing))) continue
-    const ids = await idsOf(registry, q, workspaceId, thing)
-    if (linked.some((l) => l.type === thing.type && ids.includes(l.id))) hidden.add(id)
-  }
-  return rows.filter((r) => !hidden.has(r.id))
-}
 
 /** Resources hang on any kind of thing, so the shell owns them; the owner's module names it. */
 export const resourceRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = async (

@@ -716,13 +716,15 @@ test('a row’s hover controls stand clear of its due day', async ({ page }) => 
     const start = leaf.getByRole('button', { name: 'Start “Leaf”' })
     await expect(start).toBeVisible()
     const acts = (await leaf.locator('[data-row-acts]').boundingBox())!
-    // At the end of the name, before every column.
+    // At the row's right end with its "…", after every column.
     for (const cell of await leaf
-      .locator('button[aria-label^="Status of"], [data-row-due]')
+      .locator('[data-row-title], button[aria-label^="Status of"], [data-row-due]')
       .all()) {
       const box = await cell.boundingBox()
-      if (box) expect(acts.x + acts.width, `at ${width}`).toBeLessThanOrEqual(box.x)
+      if (box) expect(box.x + box.width, `at ${width}`).toBeLessThanOrEqual(acts.x)
     }
+    const more = (await leaf.getByRole('button', { name: 'More for “Leaf”' }).boundingBox())!
+    expect(acts.x + acts.width, `at ${width}`).toBeLessThanOrEqual(more.x)
   }
   // A click on the day opens the task, as anywhere on the row; it starts nothing.
   await page.locator('[data-row-due]').click()
@@ -755,4 +757,60 @@ test('Alt+↑ and Alt+↓ stop at the edge of the parent', async ({ page }) => {
   await legal
   expect(moves).toHaveLength(1)
   await expect(page.getByRole('listitem')).toHaveText([/alpha/, /beta/, /b2/, /b1/, /gamma/])
+})
+
+test('a press in the middle of a row opens its task, however long its name', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'P')
+  const res = await page.request.put(`/api/v1/projects/${pid}/stages`, {
+    headers: WEB,
+    data: { stages: [{ name: 'Waiting for documents' }] },
+  })
+  const { stages } = (await res.json()) as { stages: { id: string }[] }
+  const LONG = 'Draw the first screens and ask two friends to try them before the end of the week'
+  const facts = {
+    dueAt: `${dayOffset(3)}T12:00:00Z`,
+    scheduledOn: dayOffset(1),
+    stageId: stages[0]!.id,
+  }
+  for (const title of ['Buy seeds', LONG]) await makeTask(page, pid, title, facts)
+  for (const width of [1440, 1280])
+    for (const title of ['Buy seeds', LONG]) {
+      await page.setViewportSize({ width, height: 900 })
+      await openTree(page, pid)
+      const row = page.locator('li[data-depth]').filter({ hasText: title })
+      const { x, y, width: w, height: h } = (await row.boundingBox())!
+      // As a hand comes to it: over the row first, so what hovering shows is there.
+      await page.mouse.move(x + 30, y + 4)
+      await expect(row.getByRole('button', { name: /^Start/ })).toBeVisible()
+      await page.mouse.move(x + w / 2, y + h / 2, { steps: 4 })
+      await page.mouse.down()
+      await page.mouse.up()
+      await expect(page.locator('[data-detail-mode]'), `${title}, ${width}`).toContainText(title)
+    }
+})
+
+test('from the keyboard a row’s “…” opens by its key, and gives the row the focus back', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await seedProject(page)
+  const row = handle(page, 'one')
+  // Not a tab stop, and still a button by its name.
+  await expect(page.getByRole('button', { name: 'More for “one”' })).toHaveAttribute(
+    'tabindex',
+    '-1',
+  )
+  for (const press of ['.', 'Shift+F10']) {
+    await row.focus()
+    await page.keyboard.press(press)
+    await expect(page.getByRole('menuitem', { name: 'Delete…' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    await expect(row).toBeFocused()
+  }
+  await page.keyboard.press('.')
+  await page.getByRole('menuitem', { name: 'Move down' }).press('Enter')
+  await expect(page.getByRole('listitem')).toHaveText([/two/, /one/, /three/])
+  await expect(row).toBeFocused()
 })

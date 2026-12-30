@@ -159,10 +159,11 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const [help, setHelp] = useState(false)
   const [pinning, setPinning] = useState(false)
   const [creating, setCreating] = useState<({ creator: Creator } & NewHow) | null>(null)
-  // A choice made by hand is kept whatever the width: names from the start where there is room.
+  // A choice made by hand is kept whatever the width. Else names only where the page beside them
+  // keeps its full room: narrower, a note would lose its outline.
   const [barExpanded, setBarExpanded] = useRemembered(
     'ctws:iconbar',
-    () => window.matchMedia('(min-width: 1280px)').matches,
+    () => window.matchMedia('(min-width: 1440px)').matches,
   )
   const [sidebarOpen, setSidebarOpen] = useRemembered(
     'ctws:sidebar',

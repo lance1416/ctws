@@ -58,8 +58,10 @@ test('Ctrl Shift Enter makes the line a task, and the foot opens it', async ({ p
   await editor(page).getByText('Ask Sam').click()
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
   await expect.poll(() => names(page)).toEqual(['Ask Sam', 'Draft the brief'])
+  // The foot's Open is this one's once its line says so.
+  await expect(editor(page).locator('.cm-md-made', { hasText: 'Ask Sam' })).toHaveCount(1)
   await page.getByRole('button', { name: 'Open', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Task details' })).toContainText('Ask Sam')
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('Ask Sam')
 })
 
 test('the grip beside the line makes it a task, a heading, a list, or nothing', async ({

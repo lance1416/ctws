@@ -1,11 +1,13 @@
-import { api } from '@ctws/contracts'
+import { api, type ProjectId } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser } from '../auth/authenticated'
 import { type Endpoint, exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
+import type { ProjectGraves } from '../projects'
 import { forgetAddresses } from '../resources'
+import { goesWith } from './goes'
 import { relationsOf } from './read'
 import {
   addRelation,
@@ -17,10 +19,10 @@ import {
 } from './store'
 
 /** Relations join two modules' things, so the shell owns them; each module only names its own. */
-export const relationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = async (
-  app,
-  { registry },
-) => {
+export const relationRoutes: FastifyPluginAsyncZod<{
+  registry: LinkRegistry
+  graves: ProjectGraves
+}> = async (app, { registry, graves }) => {
   const readOnly = (e: unknown) => {
     if (e instanceof MentionIsReadOnly) throw new DomainError('conflict', { detail: e.message })
     throw e
@@ -28,10 +30,21 @@ export const relationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
   serve(app, [
     on(api.relations.of, async (req) => {
       const { workspaceId } = currentUser(req)
-      const { types, ...of } = req.query
+      const { types, goes, ...of } = req.query
       // A foreign or deleted thing is a 404, not an empty page.
       if (!(await exists(registry, app.db, workspaceId, of))) throw new NotFound('Object')
-      return relationsOf(registry, app.db, workspaceId, of, types)
+      const related = await relationsOf(registry, app.db, workspaceId, of, types)
+      if (!goes) return related
+      return app.db.transaction(async (tx) => {
+        const ids = await idsOf(registry, tx, workspaceId, of)
+        const gone = ids.map((id) => ({ type: of.type, id }))
+        // A project takes its tasks with it, and all that is on them.
+        if (of.type === 'project') {
+          gone.push(...(await graves(tx, workspaceId, of.id as ProjectId)))
+        }
+        const thing = { type: of.type, ids }
+        return { ...related, goes: await goesWith(registry, tx, workspaceId, thing, gone) }
+      })
     }),
 
     on(api.relations.get, async (req) =>

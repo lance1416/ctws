@@ -1,12 +1,15 @@
-import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
+import { idFrom, meetingId, type MeetingOccurrence, type PersonId, personId } from '@ctws/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api'
+import { meetingValues } from '../hooks/useMeetingForm'
 import {
   changeAtOnce,
   changeInTurn,
   changeMeeting,
   type FieldsChange,
   lostBodyOf,
+  peopleChange,
+  takeBackInTurn,
 } from './changeMeeting'
 
 vi.mock(import('../api'), async (original) => ({
@@ -189,6 +192,29 @@ describe('two changes of one meeting', () => {
     expect(patchSeries).toHaveBeenCalledOnce()
   })
 
+  const toThe20th: FieldsChange = (now) => ({
+    startsLocal: `2026-10-20${now.startsLocal.slice(10)}`,
+  })
+
+  it('stay apart as one is taken back while the other is on its way', async () => {
+    const { go, now } = server('saved')
+    go()
+    const day = await changeInTurn(dentist, 'day', toThe22nd, 'all')
+    const time = changeInTurn(day.now!, 'time', atTwo, 'all')
+    const undone = await takeBackInTurn(day, 'day', toThe20th)
+    await time
+    expect(now().startsLocal).toBe('2026-10-20T14:00')
+    expect(undone.now!.startsLocal).toBe('2026-10-20T14:00')
+  })
+
+  it('are taken back whole when nothing was changed since', async () => {
+    const { go } = server('saved')
+    go()
+    const day = await changeInTurn(dentist, 'day', toThe22nd, 'all')
+    await takeBackInTurn(day, 'day', toThe20th)
+    expect(patchSeries).toHaveBeenLastCalledWith(SERIES, { startsLocal: dentist.startsLocal })
+  })
+
   it('go together when the page does', async () => {
     const { go } = server('saved')
     const day = changeInTurn(dentist, 'day', toThe22nd, 'all')
@@ -201,5 +227,20 @@ describe('two changes of one meeting', () => {
     )
     go()
     await day
+  })
+})
+
+describe('a change of who comes', () => {
+  const [ana, ben, cy] = [1, 2, 3].map((n) =>
+    idFrom(personId, `${n}0000000-0000-4000-8000-000000000000`),
+  ) as [PersonId, PersonId, PersonId]
+  const after = (now: PersonId[], change: FieldsChange) =>
+    change({ ...meetingValues(third), attendeeIds: now }).attendeeIds
+
+  it('leaves those another change added or removed', () => {
+    expect(after([ana, cy], peopleChange([ana, ben], [ana]))).toEqual([ana, cy, ben])
+    // Taken back.
+    expect(after([ana, ben, cy], peopleChange([ana], [ana, ben]))).toEqual([ana, cy])
+    expect(after([], peopleChange([ana, ben], [ana]))).toEqual([ben])
   })
 })

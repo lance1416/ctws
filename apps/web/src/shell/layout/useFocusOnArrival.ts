@@ -9,7 +9,8 @@ const DRAWN_MS = 3000
 /**
  * What was pressed to go on often goes with its page: a form's Save, a row. The focus would then be
  * on nothing, and Tab start again from the top bar: it is put on the new page's name instead, once
- * that is drawn, unless something has it by then.
+ * that is drawn, unless something has it by then. A dialog opened meanwhile ends it: as a press in
+ * it moves the focus, nothing has it for a moment, and to take it then loses the press.
  */
 export function useFocusOnArrival(): void {
   const { pathname } = useLocation()
@@ -24,10 +25,16 @@ export function useFocusOnArrival(): void {
     land()
     const drawn = new MutationObserver(land)
     drawn.observe(document.body, { childList: true, subtree: true })
-    const timer = setTimeout(() => drawn.disconnect(), DRAWN_MS)
-    return () => {
+    const stop = () => {
       clearTimeout(timer)
       drawn.disconnect()
+      document.removeEventListener('focusin', onFocus)
     }
+    const onFocus = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.closest('[role$="dialog"]')) stop()
+    }
+    const timer = setTimeout(stop, DRAWN_MS)
+    document.addEventListener('focusin', onFocus)
+    return stop
   }, [pathname])
 }
