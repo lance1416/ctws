@@ -1,8 +1,9 @@
 import type { ComponentType } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { BackIcon, ForwardIcon, SETTINGS_ICON } from '../../platform/ui/icons'
+import { ForwardIcon, SETTINGS_ICON } from '../../platform/ui/icons'
 import { usePhone } from '../../platform/ui/phone'
 import { MORE_PATH } from '../layout/BottomBar'
+import { PhoneBackTo } from '../layout/PhoneBackTo'
 import { AccountSection } from './AccountSection'
 import { DataSection } from './DataSection'
 import { Preferences } from './Preferences'
@@ -35,18 +36,6 @@ export function Settings() {
       {phone && <PhoneBackTo to={SETTINGS_PATH} label="Settings" />}
       <Page />
     </>
-  )
-}
-
-function PhoneBackTo({ to, label }: { to: string; label: string }) {
-  return (
-    <Link
-      to={to}
-      className="-ml-1 flex min-h-11 items-center gap-1 self-start text-prose text-task-t"
-    >
-      <BackIcon size={20} aria-hidden="true" />
-      {label}
-    </Link>
   )
 }
 

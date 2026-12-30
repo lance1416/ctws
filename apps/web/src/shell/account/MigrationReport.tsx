@@ -30,6 +30,7 @@ import {
   type IconComponent,
 } from '../../platform/ui/icons'
 import { meKey, useDayOf } from '../auth/useMe'
+import { PhoneBackTo } from '../layout/PhoneBackTo'
 import { settingsPath } from '../settings/paths'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { STATUS_LABEL, StatusMark } from '../../platform/ui/StatusMark'
@@ -104,11 +105,20 @@ const sectionId = (s: Section | 'else') => `report-${s}`
 
 const waiting = (i: MigrationItem) => i.attention && !i.checked
 
+export function MigrationReport() {
+  return (
+    <>
+      <PhoneBackTo to={settingsPath('data')} label="Data" />
+      <Report />
+    </>
+  )
+}
+
 /**
  * The places the move to the new layout made a guess for you, a part each, to look at once. Close
  * ends it, and its prompts go.
  */
-export function MigrationReport() {
+function Report() {
   const dayOf = useDayOf()
   const report = useQuery(migrationQuery())
   const [chosen, setChosen] = useState<Section | 'else'>('names')
@@ -145,7 +155,7 @@ export function MigrationReport() {
 
   return (
     // The sidebar sits where the shell's do, the main area's left edge, top to bottom.
-    <div className="-m-5 flex min-h-[calc(100%+2.5rem)] max-lg:pb-20">
+    <div className="-m-5 flex min-h-[calc(100%+2.5rem)] max-lg:-mt-3 max-lg:pb-20">
       <nav
         aria-label="Migration report"
         // The window less the top bar's 2.75rem and the status bar's 1.5rem.
