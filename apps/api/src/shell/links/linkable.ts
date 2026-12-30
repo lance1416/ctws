@@ -203,6 +203,8 @@ type Columns = {
   text: readonly string[]
   /** Its Markdown besides, which only a search looks in (`Want.notes`). */
   written?: readonly string[]
+  /** What a text matches, where `text` alone does not say it. */
+  called?: SQL | undefined
   /** What else counts as a match by name, where `text` alone does not say it. */
   named?: SQL
   /** True for a row another of its names starts with the text (a person's alias). */
@@ -243,7 +245,7 @@ export function wanted(
       named: sql<boolean>`true`,
     }
   }
-  const called = matchingOr(columns.text, want.text, columns.id, want.also)
+  const called = columns.called ?? matchingOr(columns.text, want.text, columns.id, want.also)
   const deep = deepText(want)
   const written = deep && columns.written ? writtenMatches(columns.written, deep) : undefined
   const byName = columns.named ?? called

@@ -1,4 +1,4 @@
-import type { NoteResponse, SearchEverythingResponse } from '@ctws/contracts'
+import type { CandidatesResponse, NoteResponse, SearchEverythingResponse } from '@ctws/contracts'
 import { afterEach, expect, it } from 'vitest'
 import { createPerson } from '../../helpers/builders'
 import { appWithUser, type Harness } from '../../helpers/harness'
@@ -85,6 +85,40 @@ it('finds a phrase through every mark, and shows it without them', async () => {
     expect(await searched(ctx, text), text).toEqual([])
     expect(await listed(ctx, text), text).toEqual([])
   }
+})
+
+it('gives a picker the notes found by their words, and those found as they are stored', async () => {
+  const ctx = await setup()
+  const mira = await createPerson(ctx, { name: 'Mira Chen' })
+  const body = `- [ ] Ask **Mira** about [the plan](https://example.com/zebra)\n- with [@Mira Chen](ctws://person/${mira.id}) today`
+  await write(ctx, null, body)
+  const day = await ctx.app.inject({
+    method: 'PUT',
+    url: '/api/v1/notes/days/2026-10-22',
+    headers: ctx.authed,
+    payload: { body: 'We ask **Mira** about __the__ plan' },
+  })
+  expect(day.statusCode, day.body).toBe(200)
+  const picked = async (text: string) => {
+    const q = encodeURIComponent(text)
+    const url = `/links?view=candidates&kinds=note&q=${q}`
+    return (await get<CandidatesResponse>(ctx, url)).candidates.map((c) => c.title)
+  }
+  const name = 'Ask Mira about the plan'
+  const ofDay = expect.stringContaining('October 22')
+  expect(await picked('')).toEqual(expect.arrayContaining([name, ofDay]))
+  expect(await picked('ask mira about the plan')).toEqual(expect.arrayContaining([name, ofDay]))
+  for (const text of [
+    'about the plan with @mira chen today',
+    // As stored: an address, and the marks.
+    'zebra',
+    'example.com/zebra',
+    mira.id,
+    'about [the plan](https',
+    '- [ ] ask **mira**',
+  ])
+    expect(await picked(text), text).toEqual([name])
+  expect(await picked('ask the plan')).toEqual([])
 })
 
 it('takes the words of a first line as the name of a note with no title', async () => {
