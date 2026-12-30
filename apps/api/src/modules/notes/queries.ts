@@ -50,8 +50,13 @@ function withInner(folders: readonly NoteFolder[], id: NoteFolderId): NoteFolder
   return [id, ...inner.flatMap((f) => withInner(folders, f.id))]
 }
 
-/** What a note is filed under by title: its title, else the first line of what it says. */
-const titled = sql`lower(coalesce(nullif(${notes.title}, ''), ltrim(split_part(${notes.body}, E'\\n', 1), '#*- ')))`
+/**
+ * What a note is filed under by title: its title, else its first line from its first word on, as
+ * `firstLine` leaves out what a line starts with.
+ */
+const titled = sql`lower(coalesce(nullif(${notes.title}, ''), regexp_replace(
+  left(split_part(ltrim(${notes.body}, E' \\t\\r\\n'), E'\\n', 1), 200),
+  '^(>\\s*)*(#{1,6}\\s+|([-*+]|\\d+[.)])\\s+(\\[[ xX]\\]\\s+)?)?[*_~\`[]*', '')))`
 
 const counted = z.object({
   all: z.number(),

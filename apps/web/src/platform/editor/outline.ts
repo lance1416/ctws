@@ -1,4 +1,4 @@
-import { headingWords } from './headingWords'
+import { headingWords } from '@ctws/core'
 
 /** One heading of a note, as its outline lists it. */
 export type Heading = {

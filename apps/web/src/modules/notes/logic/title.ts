@@ -1,6 +1,5 @@
 import type { NoteResponse } from '@ctws/contracts'
-import { dayNoteTitle } from '@ctws/core'
-import { firstLine } from '../../../platform/notes/firstLine'
+import { dayNoteTitle, firstLine } from '@ctws/core'
 import { shortDay, ymd } from '../../../platform/time/dates'
 
 /**

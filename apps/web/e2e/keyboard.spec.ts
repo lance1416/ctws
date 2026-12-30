@@ -215,7 +215,7 @@ test('the ? overlay lists the keys, closes on Escape and on a click outside', as
     '[',
     'L',
     await keyAsShown(page, 'Alt+Enter'),
-    'Shift+Enter',
+    await keyAsShown(page, 'Shift+Enter'),
     'S',
     'X',
   ]) {

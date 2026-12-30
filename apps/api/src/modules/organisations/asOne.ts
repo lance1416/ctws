@@ -41,12 +41,13 @@ export function reminderLeftOut(kept: Reminder | null, gone: Reminder | null): s
 
 /**
  * What two organisations say, as one: each value of the one that stays, or of the other where that
- * has none. The notes follow each other, and after them comes a line for a website and a city that
- * had no place, so that neither goes unsaid, then what else was `leftOut`. Of two types, the one that stays has the
- * word.
+ * has none. The notes follow each other, and after them comes a line for each value that had no
+ * place, and what else was `leftOut`, so that nothing goes unsaid.
  */
 export function asOne(kept: Details, gone: Details, leftOut: string | null = null): Details {
   const also: string[] = []
+  if (gone.type && kept.type && gone.type.toLowerCase() !== kept.type.toLowerCase())
+    also.push(`Also: ${gone.type}`)
   if (gone.website && kept.website && bare(gone.website) !== bare(kept.website))
     also.push(`Also: ${gone.website}`)
   const isCityLeft = gone.city !== null && kept.city !== null && !isSameCity(gone, kept)

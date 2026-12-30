@@ -6,7 +6,7 @@ import { nextMonday } from '../../../../platform/time/dates'
 import { useSaveGate } from '../../../../platform/http/online'
 import { BUTTON, GATED } from '../../../../platform/ui/buttonStyles'
 import { ExpandIcon } from '../../../../platform/ui/icons'
-import { focusAfter } from '../../../../platform/ui/focusAfter'
+import { focusAfterSaved } from '../../../../platform/ui/focusAfter'
 import { MenuContent } from '../../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../../platform/ui/menuSurface'
 import { DayPickButton } from '../../../../shell/dates'
@@ -83,7 +83,7 @@ export function ReadyActions({
         data-plan-today=""
         label={`Plan “${task.title}” for today`}
         onPress={() => {
-          const next = done ?? focusAfter(at.current!.closest('li'), '[data-plan-today]')
+          const next = done ?? focusAfterSaved(at.current!.closest('li'), '[data-plan-today]')
           actions.patch(task.id, { scheduledOn: day }, next)
         }}
       >

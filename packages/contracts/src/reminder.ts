@@ -19,6 +19,9 @@ export const setReminderBody = z
   })
   .strict()
 
+/** A dismissed reminder as it was, its day gone by or not. */
+export const restoreReminderBody = setReminderBody.extend({ createdAt: instant })
+
 export const reminderResponse = z.object({
   /** The thing, named as a link to it would be. */
   object: linkCandidate,

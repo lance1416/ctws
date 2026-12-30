@@ -524,8 +524,8 @@ function Merges({ items }: { items: MigrationItem[] }) {
     >
       <p className="border-b border-line px-3.5 py-2.5 text-meta text-muted">
         Merging moves the people, messages, links, notes and reminder to the one that stays. Its own
-        details stay, and a different website, city or reminder is added to its note. The list of
-        changes made to the others goes.
+        details stay, and a different type, website, city or reminder is added to its note. The list
+        of changes made to the others goes.
       </p>
       <ul>
         {items.map((item) => (
