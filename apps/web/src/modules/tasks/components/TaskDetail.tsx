@@ -8,11 +8,13 @@ import { KIND_ICON } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { PanelKind, type Steps } from '../../../platform/ui/PanelHead'
 import { useTimeZone } from '../../../shell/auth'
+import { useIsInspecting } from '../../../shell/inspector'
 import { useInspectedOf } from '../../../shell/layout'
 import { useRecordRecent } from '../../../shell/search'
 import { revealHref } from '../logic/crumb'
 import { DeleteTaskQuestion } from './DeleteTaskQuestion'
 import { TaskPanel } from './TaskPanel'
+import { leaveTask } from './tree/useTreeParams'
 import { useDeleteTask } from './useDeleteTask'
 
 type Props = {
@@ -26,7 +28,10 @@ type Props = {
   onDeleted?: () => void
 }
 
-/** One task in the pane, which floats over the list it was opened from. */
+/**
+ * One task in the pane, which floats over the list it was opened from. What is opened from inside it
+ * shows in its place, in the inspector, with the way back.
+ */
 export function TaskDetail({
   task,
   steps,
@@ -38,11 +43,13 @@ export function TaskDetail({
   onClose: () => void
 }) {
   // The pane is the inspector a task's own list opens it in: `L` links from it.
-  useInspectedOf({ type: 'task', id: task.id, title: task.title })
+  const isInspecting = useIsInspecting()
+  useInspectedOf(isInspecting ? null : { type: 'task', id: task.id, title: task.title })
   return (
     <DetailPane
       label="Task details"
       onClose={onClose}
+      under={{ title: task.title, thing: `task:${task.id}`, leave: leaveTask }}
       head={{
         of: task.id,
         kind: (

@@ -13,7 +13,7 @@ import { useCloseWhenCovered, useInertBehind } from './behindPanel'
 import { useEscFromPage } from './escFromPage'
 import { CloseIcon } from './icons'
 import { LAYER } from './layers'
-import { useIsOnTop } from './onTop'
+import { InPane, type Under, useFocusBack, useIsOnTop } from './onTop'
 import { giveBack, openerNow } from './opener'
 import { HeadSlot, ownArrows, PanelHead, type Steps } from './PanelHead'
 import { InSheet, usePhone } from './phone'
@@ -27,6 +27,7 @@ export function DetailPane({
   label,
   onClose,
   head,
+  under,
   children,
 }: {
   /** The accessible name: what kind of thing is open, e.g. “Task”. */
@@ -34,15 +35,18 @@ export function DetailPane({
   onClose: () => void
   /** The bar of the inspector's panels, over a body that scrolls under it; `of` is what is shown. */
   head?: { of: string; kind: ReactNode; steps: Steps | null }
+  /** What it is to the inspector, when it is in the page's address. */
+  under?: Omit<Under, 'close'>
   children: ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const phone = usePhone()
-  const isOnTop = useIsOnTop(label)
+  const { isOnTop, isCoveredNow } = useIsOnTop(label, { title: label, ...under, close: onClose })
+  const keepFocus = useFocusBack(panel, isOnTop, panel)
   useEscFromPage(phone || !isOnTop ? null : onClose)
-  useCloseWhenCovered(panel, phone ? null : onClose)
+  useCloseWhenCovered(panel, phone || !isOnTop ? null : onClose)
   // Before the focus goes back: nothing inert takes it.
   useInertBehind(panel, phone && isOnTop, 'nav')
 
@@ -53,7 +57,9 @@ export function DetailPane({
   // The panel is last in the DOM, and Escape only works while focus is inside.
   // A field inside that took focus itself (a search box with `autoFocus`) keeps it.
   useEffect(() => {
+    if (isCoveredNow()) return
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens, and only then.
   }, [])
 
   // Hang below the header, measured rather than hard-coded.
@@ -111,7 +117,7 @@ export function DetailPane({
   }
 
   return (
-    <>
+    <InPane.Provider value={{ isCovered: !isOnTop }}>
       {phone && (
         <div
           aria-hidden="true"
@@ -130,10 +136,11 @@ export function DetailPane({
         data-detail-mode={phone ? 'overlay' : 'pane'}
         onKeyDownCapture={onArrows}
         onKeyDown={onKeyDown}
+        onFocus={keepFocus}
         // On a desk it is the page's right edge, down to the status bar; on a phone, a sheet 12px
         // in from the edges and above the tab bar.
         style={{ top: phone ? top + 12 : top }}
-        className={`fixed ${phone || isOnTop ? LAYER.pane : LAYER.covered} flex flex-col ${head ? 'overflow-hidden' : 'overflow-y-auto p-5'} bg-float text-ink shadow-float focus:outline-none ${
+        className={`fixed ${isOnTop ? LAYER.pane : `${LAYER.covered} invisible`} flex flex-col ${head ? 'overflow-hidden' : 'overflow-y-auto p-5'} bg-float text-ink shadow-float focus:outline-none ${
           phone
             ? 'right-3 bottom-19 w-[calc(100%-1.5rem)] max-w-md rounded-container'
             : 'right-0 bottom-6 w-inspector'
@@ -157,7 +164,7 @@ export function DetailPane({
           children
         )}
       </div>
-    </>
+    </InPane.Provider>
   )
 }
 

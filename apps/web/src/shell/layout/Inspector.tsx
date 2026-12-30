@@ -24,7 +24,7 @@ import { InSheet, usePhone } from '../../platform/ui/phone'
 import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
 import { useEscFromPage } from '../../platform/ui/escFromPage'
 import { LAYER } from '../../platform/ui/layers'
-import { useIsOnTop } from '../../platform/ui/onTop'
+import { useFocusBack, useIsOnTop, useUnder } from '../../platform/ui/onTop'
 import { usePullToClose } from '../../platform/ui/BottomSheet'
 import { InspectorContext, type ListAct, OpenFullContext } from '../inspector/narrow'
 import { LINKED_LIST, LinkedList } from '../inspector/LinkedList'
@@ -60,7 +60,8 @@ type Behind = {
  * "‹" or Alt ← goes back; the address keeps only the one shown, so a reload keeps no way back.
  */
 export function Inspector() {
-  const { open, swap, close } = useInspector()
+  const { open, swap, close, uncover } = useInspector()
+  const under = useUnder()
   const registry = useRegistry()
   const navigate = useNavigate()
   const [params] = useSearchParams()
@@ -90,17 +91,26 @@ export function Inspector() {
   }, [shown])
 
   const last = behind.at(-1)
-  const back = () => {
-    if (!last) return
-    setBehind((b) => b.slice(0, -1))
-    ours.current = formatInspect(last.thing)
-    swap(last.thing)
+  const backTo = (step: Behind) => {
+    setBehind((b) => b.slice(0, b.indexOf(step)))
+    ours.current = formatInspect(step.thing)
+    swap(step.thing)
     head.current?.focus()
-    requestAnimationFrame(() => body.current?.scrollTo({ top: last.scrollTop }))
+    requestAnimationFrame(() => body.current?.scrollTo({ top: step.scrollTop }))
+  }
+  /** What was shown before it: here, or in the pane it was opened from. */
+  const before = last ? last.title || last.thing.type : under?.title
+  const back = () => {
+    if (last) backTo(last)
+    else if (under) uncover()
   }
   const context = {
     go: (thing: Inspected, among?: readonly Inspected[], act?: ListAct) => {
       if (!open) return
+      // One that is on the way back is gone back to, not opened a second time.
+      const step = behind.find((b) => formatInspect(b.thing) === formatInspect(thing))
+      if (step) return backTo(step)
+      if (under?.thing === formatInspect(thing)) return uncover()
       setBehind((b) => [
         ...b,
         {
@@ -122,7 +132,7 @@ export function Inspector() {
     name: setTitle,
     main,
     back,
-    hasBack: last !== undefined,
+    hasBack: before !== undefined,
     // Opened from a list: its action for this row, offered on the page too.
     act: !open
       ? undefined
@@ -133,9 +143,10 @@ export function Inspector() {
   }
 
   // On a phone too: Tab past the sheet's last control leaves the focus on <body>.
-  const isOnTop = useIsOnTop(shown)
+  const { isOnTop } = useIsOnTop(shown)
+  const keepFocus = useFocusBack(phone ? sheet : beside, isOnTop, head)
   useEscFromPage(open && isOnTop ? close : null)
-  useCloseWhenCovered(beside, open && !phone ? close : null)
+  useCloseWhenCovered(beside, open && isOnTop && !phone ? close : null)
   useInertBehind(sheet, open !== null && phone && isOnTop)
   useInspectedOf(
     open && isOnTop && open.type !== 'list' && title
@@ -187,7 +198,7 @@ export function Inspector() {
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && place >= 0) {
       e.preventDefault()
       along(e.key === 'ArrowDown' ? 1 : -1)
-    } else if (e.key === 'ArrowLeft' && e.altKey && last) {
+    } else if (e.key === 'ArrowLeft' && e.altKey && before !== undefined) {
       e.preventDefault()
       back()
     }
@@ -229,7 +240,8 @@ export function Inspector() {
         aria-label="Inspector"
         onKeyDownCapture={onArrows}
         onKeyDown={onKeyDown}
-        className={`fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 ${isOnTop ? LAYER.cover : 'z-15'} flex flex-col rounded-t-phone-sheet bg-float shadow-float`}
+        onFocus={keepFocus}
+        className={`fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 ${isOnTop ? LAYER.cover : 'invisible z-15'} flex flex-col rounded-t-phone-sheet bg-float shadow-float`}
       >
         <div
           ref={head}
@@ -237,17 +249,17 @@ export function Inspector() {
           {...pull}
           className="flex h-13 shrink-0 touch-none items-center gap-0.5 border-b border-line px-1.5 focus:outline-none"
         >
-          {last ? (
+          {before !== undefined ? (
             // The way back takes the place of ×, which is the menu's last line while there is one.
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               <button
                 type="button"
                 onClick={back}
-                aria-label={`Back to ${last.title || last.thing.type}`}
+                aria-label={`Back to ${before}`}
                 className="flex min-h-11 max-w-[50vw] min-w-0 items-center gap-0.5 rounded-control pr-2 text-prose text-ink active:bg-hover"
               >
                 <BackIcon size={20} aria-hidden="true" className="shrink-0" />
-                <span className="truncate">{last.title || last.thing.type}</span>
+                <span className="truncate">{before}</span>
               </button>
             </span>
           ) : (
@@ -278,7 +290,7 @@ export function Inspector() {
           <span ref={setSlot} className="contents" />
           <OpenFullContext.Provider value={openFull}>
             <MenuEndContext.Provider
-              value={last ? { label: 'Close', icon: CloseIcon, run: close } : null}
+              value={before !== undefined ? { label: 'Close', icon: CloseIcon, run: close } : null}
             >
               {named &&
                 (relation?.More ? (
@@ -314,17 +326,19 @@ export function Inspector() {
       aria-label="Inspector"
       onKeyDownCapture={onArrows}
       onKeyDown={onKeyDown}
-      // Under a `DetailPane` opened after it, and over one it was opened from.
-      className="absolute inset-y-0 right-0 z-15 flex w-inspector flex-col bg-float shadow-float"
+      onFocus={keepFocus}
+      // One panel at a time: a `DetailPane` opened from it shows in its place, and it in that of
+      // the one it was opened from.
+      className={`absolute inset-y-0 right-0 z-15 flex w-inspector flex-col bg-float shadow-float ${isOnTop ? '' : 'invisible'}`}
     >
       {view.ownHead ? (
         // A narrow page with a head of its own keeps only the way back here.
         <div
           ref={head}
           tabIndex={-1}
-          className={`flex shrink-0 items-center px-3 focus:outline-none ${last ? 'pt-2' : ''}`}
+          className={`flex shrink-0 items-center px-3 focus:outline-none ${before === undefined ? '' : 'pt-2'}`}
         >
-          {last && (
+          {before !== undefined && (
             <button
               type="button"
               onClick={back}
@@ -332,7 +346,7 @@ export function Inspector() {
               className="flex min-w-0 items-center gap-1.5 rounded-control px-1 py-1 text-meta text-muted hover:text-ink"
             >
               <BackIcon size={14} aria-hidden="true" className="shrink-0" />
-              <span className="truncate">{last.title || last.thing.type}</span>
+              <span className="truncate">{before}</span>
               {where}
             </button>
           )}
@@ -350,7 +364,7 @@ export function Inspector() {
           }
           onClose={close}
           start={
-            last ? (
+            before !== undefined ? (
               <button
                 type="button"
                 onClick={back}
@@ -358,7 +372,7 @@ export function Inspector() {
                 className="flex min-w-0 flex-1 items-center gap-1.5 rounded-control px-1 py-1 text-meta text-muted hover:text-ink"
               >
                 <BackIcon size={14} aria-hidden="true" className="shrink-0" />
-                <span className="truncate">{last.title || last.thing.type}</span>
+                <span className="truncate">{before}</span>
                 {where}
               </button>
             ) : (

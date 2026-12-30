@@ -15,6 +15,7 @@ import {
   StopRepeatIcon,
   TreeIcon,
 } from '../../../platform/ui/icons'
+import { InPane } from '../../../platform/ui/onTop'
 import { InPanelHead } from '../../../platform/ui/PanelHead'
 import { InSheet } from '../../../platform/ui/phone'
 import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
@@ -130,15 +131,20 @@ export function TaskPanel({
     },
     deleteOf(onDelete),
   ]
-  useActions(() => ({
-    at: 'selected',
-    title: task.title,
-    actions: [
-      // A parent's status is its children's.
-      ...(counts ? [] : statusToDo(task.status, (next) => actions.setStatus(task.id, next))),
-      ...acts,
-    ],
-  }))
+  const isCovered = useContext(InPane)?.isCovered
+  useActions(() =>
+    isCovered
+      ? null
+      : {
+          at: 'selected',
+          title: task.title,
+          actions: [
+            // A parent's status is its children's.
+            ...(counts ? [] : statusToDo(task.status, (next) => actions.setStatus(task.id, next))),
+            ...acts,
+          ],
+        },
+  )
 
   const inSheet = useContext(InSheet)
   const isDeleted = useIsDeleted(task.id)

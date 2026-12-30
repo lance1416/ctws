@@ -15,7 +15,7 @@ import { useRegistry } from '../../../shell/registry'
 import { isFromToday } from '../logic/wrapUp'
 import { dayTasksQuery, taskQuery, untouchedPlanQuery } from '../api'
 import { TaskDetail } from '../components/TaskDetail'
-import { useTaskParam } from '../components/tree/useTreeParams'
+import { leaveTask, useTaskParam } from '../components/tree/useTreeParams'
 import { useRowPane, useRowRefs } from '../components/useRowPane'
 import { useNotTouched } from '../hooks/useNotTouched'
 import { AlsoThatDay } from './wrapUp/AlsoThatDay'
@@ -153,6 +153,7 @@ function DayWrapUp({
           what="task"
           onRetry={() => void opened.refetch()}
           onClose={pane.close}
+          under={{ title: pane.openTask.title, leave: leaveTask }}
         />
       )}
       {pane.openTask && opened.data && (
