@@ -16,7 +16,7 @@ const dismissed = (userId: string) => {
 
 /**
  * The prompt after the move to the new layout, over the workbench: how many guesses need
- * a look, and Review. Closed, it stays closed here; the report itself is in Account until Done.
+ * a look, and Review. Closed, it stays closed here; the report itself is in Account until it is closed.
  */
 export function MovedPrompt() {
   const me = useMe().data

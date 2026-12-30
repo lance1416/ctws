@@ -147,7 +147,7 @@ test('a connection that failed once its window is closed says so', async ({ page
   const window = await openConnect(page)
   await window.getByRole('searchbox').fill('Wise')
   await window.getByRole('button', { name: /Wise$/ }).click()
-  await window.getByRole('textbox', { name: /^Why/ }).fill('Rival')
+  await window.getByRole('textbox', { name: /^Reason/ }).fill('Rival')
   await window.getByRole('button', { name: /^Connect/ }).click()
   await window.getByRole('button', { name: 'Close' }).click()
   answer()
@@ -231,7 +231,7 @@ test('a reason and a choice stay when the window is looked at again', async ({ p
     .click()
   const move = window.getByRole('radio', { name: 'Move it to Job hunt' })
   await move.check()
-  const why = window.getByRole('textbox', { name: /^Why/ })
+  const why = window.getByRole('textbox', { name: /^Reason/ })
   await why.fill('It is for the new job')
   let asked = 0
   await page.route('**/api/v1/connections/pair**', (route) => {

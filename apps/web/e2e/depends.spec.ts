@@ -183,7 +183,7 @@ test('a dependency is removed from the pane, and the row stops waiting', async (
   await expect(waitingFor(page)).toHaveCount(1)
   // The project is named only when it is a different one.
   await expect(waitingFor(page).first()).not.toContainText('改版')
-  await pane(page).getByRole('button', { name: 'Remove dependency “跑通 CI”' }).click()
+  await pane(page).getByRole('button', { name: 'Stop waiting on “跑通 CI”' }).click()
   await expect(waitingFor(page)).toHaveCount(0)
   await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveCount(0)
   // The whole title still, with nothing in the way after it.
@@ -204,8 +204,8 @@ test('a dependency removal that fails says so', async ({ page }) => {
   await page.route('**/api/v1/tasks/*/dependencies/*', (r) =>
     r.request().method() === 'DELETE' ? r.fulfill({ status: 500, body: '{}' }) : r.continue(),
   )
-  await pane(page).getByRole('button', { name: 'Remove dependency “Green CI”' }).click()
-  await expect(pane(page).getByRole('alert')).toContainText('Couldn’t remove that dependency')
+  await pane(page).getByRole('button', { name: 'Stop waiting on “Green CI”' }).click()
+  await expect(pane(page).getByRole('alert')).toContainText('Couldn’t stop waiting on that task')
   await expect(waitingFor(page)).toHaveCount(1)
 })
 
@@ -223,7 +223,7 @@ test('the other end shows the edge too, and offers no way to undo it from there'
   await expect(inTheWayOf(page)).toContainText(['发 v0.8.0'])
   // The edge belongs to the waiting task. Removing it from here would be editing a task that is
   // not open.
-  await expect(pane(page).getByRole('button', { name: /Remove dependency/ })).toHaveCount(0)
+  await expect(pane(page).getByRole('button', { name: /Stop waiting on/ })).toHaveCount(0)
 })
 
 test('a loop is refused in words, not by silently doing nothing', async ({ page }) => {

@@ -56,7 +56,7 @@ function Row({
         <button
           type="button"
           onClick={onRemove}
-          aria-label={`Remove dependency “${task.title}”`}
+          aria-label={`Stop waiting on “${task.title}”`}
           className="ml-auto grid size-7 shrink-0 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink max-lg:size-11"
         >
           <CloseIcon size={14} aria-hidden="true" />
@@ -102,14 +102,14 @@ export function DependencyRows({
       setError(
         e instanceof ApiError && e.status === 409
           ? 'That would leave the two waiting on each other'
-          : 'Couldn’t add that dependency',
+          : 'Couldn’t wait on that task',
       ),
   })
   const drop = useMutation({
     mutationFn: (blockerId: TaskId) => removeDependency(taskId, blockerId),
     meta: { changes: ['task'], awaits, ownsError: true },
     onSuccess: () => setError(null),
-    onError: () => setError('Couldn’t remove that dependency'),
+    onError: () => setError('Couldn’t stop waiting on that task'),
   })
 
   const blockedBy = lists.data?.blockedBy ?? []

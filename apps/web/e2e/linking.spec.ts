@@ -37,7 +37,7 @@ test('a book can be connected to the person who recommended it, with a line of w
   await choose(page, 'Ying Chen', 'Everyday', 'The Design of Everyday Things')
 
   // The one optional line; Enter sends it, and would send without it too.
-  const why = page.getByRole('textbox', { name: /^Why/ })
+  const why = page.getByRole('textbox', { name: /^Reason/ })
   await expect(why).toBeFocused()
   const made = page.waitForResponse(
     (r) => r.request().method() === 'POST' && /\/api\/v1\/connections$/.test(r.url()),
@@ -211,7 +211,7 @@ test('L with a task open beside the project links the task, not the project', as
   await page.keyboard.press('l')
   // The window says what it connects: the task, by name.
   await choose(page, '准备一面', 'Ying', 'Ying Chen')
-  await page.getByRole('textbox', { name: /^Why/ }).press('Enter')
+  await page.getByRole('textbox', { name: /^Reason/ }).press('Enter')
   await expect(pane.getByRole('region', { name: 'Connections' }).getByRole('link')).toHaveText(
     'Ying Chen',
   )
@@ -425,7 +425,7 @@ test('linking the same two again with a new why writes it', async ({ page }) => 
   await expect(recommended).toContainText('recommends')
   await page.keyboard.press('l')
   await choose(page, 'Ying Chen', 'Everyday', 'The Design of Everyday Things')
-  const why = page.getByRole('textbox', { name: /^Why/ })
+  const why = page.getByRole('textbox', { name: /^Reason/ })
   await expect(why).toHaveValue('recommends')
   await why.fill('for the interview')
   await why.press('Enter')

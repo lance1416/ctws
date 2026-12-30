@@ -27,8 +27,8 @@ test('a person whose roles were not saved is not made again, nor is their organi
   await failOnce(page, /\/people\/[^/]+\/roles$/, 'PUT')
   await page.goto('/people/new')
   await box(page, 'Given name').fill('Mira')
-  await page.getByRole('button', { name: 'Add a role' }).click()
-  await page.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Harbour Ltd')
+  await page.getByRole('button', { name: 'Add a job' }).click()
+  await page.getByRole('combobox', { name: 'Organisation of job 1' }).fill('Harbour Ltd')
   await page.getByRole('button', { name: 'Create person' }).click()
   await expect(page.getByRole('alert')).toBeVisible()
   await box(page, 'Family name').fill('Holt')
@@ -43,8 +43,8 @@ test('two roles at one new organisation make it once', async ({ page }) => {
   await page.goto('/people/new')
   await box(page, 'Given name').fill('Mira')
   for (const n of [1, 2]) {
-    await page.getByRole('button', { name: 'Add a role' }).click()
-    await page.getByRole('combobox', { name: `Organisation of role ${n}` }).fill('Harbour Ltd')
+    await page.getByRole('button', { name: 'Add a job' }).click()
+    await page.getByRole('combobox', { name: `Organisation of job ${n}` }).fill('Harbour Ltd')
   }
   await page.getByRole('button', { name: 'Create person' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Mira' })).toBeVisible()

@@ -155,10 +155,10 @@ test('committing out of an IME in New’s filter does not open what it names', a
 test('committing a month out of an IME does not read it yet', async ({ page }) => {
   await registerFreshUser(page)
   await page.goto('/people/new')
-  await page.getByRole('button', { name: 'Add a role' }).click()
-  const from = page.getByLabel('Role 1 from', { exact: true })
+  await page.getByRole('button', { name: 'Add a job' }).click()
+  const from = page.getByLabel('Job 1 from', { exact: true })
 
-  await commitWithIme(page, 'input[aria-label="Role 1 from"]', 'mar 2021')
+  await commitWithIme(page, 'input[aria-label="Job 1 from"]', 'mar 2021')
   await settled(page)
   // Read, it would be written out as "Mar 2021"; the IME's Enter leaves it as typed.
   await expect(from).toHaveValue('mar 2021')
