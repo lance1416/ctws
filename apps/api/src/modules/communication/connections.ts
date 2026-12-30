@@ -1,4 +1,10 @@
-import { type CommunicationId, otherPartyOf, PARTY_ROLES, type ProjectId } from '@ctws/contracts'
+import {
+  type CommunicationId,
+  otherPartyOf,
+  partiesNamed,
+  PARTY_ROLES,
+  type ProjectId,
+} from '@ctws/contracts'
 import { inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { rowsOf } from '../../platform/db/raw'
@@ -154,7 +160,8 @@ export const communicationConnections: ConnectionSource = {
       if (!m) return []
       const days = waitingOn(m, now, timezone)
       const { turn, on } = m.said
-      const other = otherPartyOf(m.direction, name(m.parties))
+      const all = name(m.parties)
+      const other = otherPartyOf(m.direction, all)
       return [
         {
           ...t,
@@ -162,6 +169,10 @@ export const communicationConnections: ConnectionSource = {
           projectName: m.projectName,
           threadId: m.threadId,
           party: other.party && { name: other.party.name, more: other.more + other.moreCc },
+          parties: partiesNamed(m.direction, all).map((p) => ({
+            id: p.type === 'address' ? null : p.id,
+            name: p.name,
+          })),
           yourTurn: last.has(t.id) && isMyTurn(m, days.waitingDays),
           awaiting:
             turn === 'them' || turn === 'me'
