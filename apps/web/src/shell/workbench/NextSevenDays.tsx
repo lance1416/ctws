@@ -3,7 +3,7 @@ import { useContext, useLayoutEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { weekdayOf } from '../../platform/time/dates'
 import { Block, BlockFailed } from '../../platform/ui/Block'
-import { FlagIcon, GoOnIcon, KIND_ICON, PLACE_ICON } from '../../platform/ui/icons'
+import { FlagIcon, GoOnIcon, KIND_ICON, PLACE_ICON, RemindIcon } from '../../platform/ui/icons'
 import { KIND_ON_TINT, KIND_TINT } from '../../platform/ui/kinds'
 import { useAccountToday } from '../auth'
 import type { ShownEntry } from '../contract'
@@ -11,8 +11,8 @@ import { OpensBeside } from '../inspector'
 import { useRegistry } from '../registry'
 import { FixedPlaces } from './fit'
 
-/** What the week shows of the calendar: deadlines, follow-ups and meetings. */
-const SHOWN_KINDS = ['occurrence', 'due', 'follow-up'] as const
+/** What the week shows of the calendar: meetings, deadlines, follow-ups and reminders. */
+const SHOWN_KINDS = ['occurrence', 'due', 'follow-up', 'reminder'] as const
 /** Chips a day holds, before the rest are counted, where it has no height of its own. */
 const PER_DAY = 3
 /** A day's name, number and padding, over its chips; a chip with its gap, on one line or two. */
@@ -39,7 +39,7 @@ function useDaySize(): [(el: HTMLElement | null) => void, { width: number; heigh
   return [setEl, fixed ? size : { width: 0, height: 0 }]
 }
 
-/** A day's things in the order they are read: meetings by time, then deadlines, then follow-ups. */
+/** A day's things in the order they are read: meetings by time, then deadlines, follow-ups and reminders. */
 const rank = (e: ShownEntry) => SHOWN_KINDS.indexOf(e.kind as (typeof SHOWN_KINDS)[number])
 const byDay = (a: ShownEntry, b: ShownEntry) =>
   rank(a) - rank(b) || (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title)
@@ -133,7 +133,7 @@ export function NextSevenDays() {
 }
 
 /**
- * One thing on a day: a meeting's time, a deadline's name, or "Follow up", "Answer", "Call back"; with room, the name of
+ * One thing on a day: a meeting's time, a deadline's or a reminder's name, or "Follow up", "Answer", "Call back"; with room, the name of
  * the meeting and of who to follow up with, beside or under.
  */
 function Chip({
@@ -145,6 +145,7 @@ function Chip({
   soon: boolean
   named: 'beside' | 'under' | 'not'
 }) {
+  const Mark = e.kind === 'reminder' ? RemindIcon : FlagIcon
   const look =
     e.kind === 'occurrence'
       ? {
@@ -162,7 +163,7 @@ function Chip({
           }
         : {
             tone: soon ? 'bg-warn-bg text-warn-t' : 'bg-hover text-muted',
-            icon: <FlagIcon size={12} aria-hidden="true" className="shrink-0" />,
+            icon: <Mark size={12} aria-hidden="true" className="shrink-0" />,
             text: e.title,
             name: null,
           }

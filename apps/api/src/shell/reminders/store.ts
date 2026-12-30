@@ -77,6 +77,15 @@ export async function reminderDays(
   return new Map(rows.map((r) => [r.id, r.onDay]))
 }
 
+/** Every reminder, oldest day first. */
+export async function allReminders(q: Queryable, workspaceId: WorkspaceId): Promise<ReminderRow[]> {
+  return q
+    .select()
+    .from(reminders)
+    .where(eq(reminders.workspaceId, workspaceId))
+    .orderBy(asc(reminders.onDay), asc(reminders.createdAt))
+}
+
 /** Every reminder whose day has come by `today`, oldest day first. */
 export async function remindersDue(
   q: Queryable,

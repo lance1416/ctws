@@ -8,6 +8,7 @@ import { exists } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import {
   dismissReminder,
+  allReminders,
   reminderOf,
   remindersBetween,
   remindersDue,
@@ -81,6 +82,12 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
   { registry },
 ) => {
   serve(app, [
+    on(api.reminders.list, async (req) => {
+      const { workspaceId } = currentUser(req)
+      const rows = await allReminders(app.db, workspaceId)
+      return { reminders: (await named(registry, app.db, workspaceId, rows)).map(toResponse) }
+    }),
+
     on(api.reminders.due, async (req) => {
       const { workspaceId } = currentUser(req)
       const rows = await remindersDue(app.db, workspaceId, todayOf(req))

@@ -279,17 +279,21 @@ export function atOf(to: string): string | undefined {
  */
 export function AllInInspector({
   list,
+  of,
   count,
   className,
 }: {
   list: string
+  /** What it has more of than the block says, in the button's words: "All reminders 7". */
+  of?: string
   count: number
   className: string
 }) {
   const { show } = useInspector()
   return (
     <button type="button" onClick={() => show({ type: 'list', id: list })} className={className}>
-      All {count}
+      All {of && `${of} `}
+      {count}
     </button>
   )
 }
