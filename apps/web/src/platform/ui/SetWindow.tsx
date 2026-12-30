@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement, ReactNode, RefObject } from 'react'
 import { Button } from './Button'
 import { Popover } from './Popover'
 
@@ -9,6 +9,8 @@ import { Popover } from './Popover'
 export function SetWindow({
   title,
   trigger,
+  under,
+  side = 'left',
   canSet = true,
   first,
   onSet,
@@ -19,6 +21,10 @@ export function SetWindow({
   title: string
   /** What it stands under: the value as it reads, or the button that opened it. */
   trigger: ReactElement
+  /** What it opens under, where that is not the trigger. */
+  under?: RefObject<HTMLElement | null> | undefined
+  /** Which edges are in line. */
+  side?: 'left' | 'right'
   /** What is in the fields can be saved. */
   canSet?: boolean
   /** A selector for the field that takes the focus, when that is not the first thing in it. */
@@ -34,7 +40,8 @@ export function SetWindow({
       title={title}
       titled
       trigger={trigger}
-      side="left"
+      side={side}
+      {...(under && { under })}
       open
       setOpen={(open) => {
         if (!open) onClose()
