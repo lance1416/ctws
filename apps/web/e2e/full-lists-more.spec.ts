@@ -267,7 +267,7 @@ test('no area’s sidebar has a search beside the one on its list', async ({ pag
   }
   // The Tasks page lists tasks and its sidebar projects: both can be searched.
   await page.goto('/tasks')
-  await page.getByRole('searchbox', { name: 'Filter projects' }).fill('project 3')
+  await page.getByPlaceholder('Filter projects').fill('project 3')
   await expect(
     page.getByRole('navigation', { name: 'Tasks' }).getByRole('link', { name: /^Project/ }),
   ).toHaveCount(1)
