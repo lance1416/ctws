@@ -1,5 +1,6 @@
 import type { TaskId } from '@ctws/contracts'
 import { useRef, useState } from 'react'
+import { giveBack } from '../../../../platform/ui/opener'
 
 /**
  * Which row's "…" is open: pressed itself, or asked for by a right click or a key on its row. Asked
@@ -23,13 +24,11 @@ export function useRowMenu(handles: { get: (id: TaskId) => HTMLElement | null })
       onOpenChange: (next: boolean) => {
         if (next) return open(id)
         setOpenOf(null)
+      },
+      onClosed: (e: Event) => {
         if (!byKey.current) return
-        byKey.current = false
-        // Once the menu has gone and given the focus to its button.
-        setTimeout(() => {
-          const row = handles.get(id)
-          if (row?.closest('li')?.contains(document.activeElement)) row.focus()
-        })
+        e.preventDefault()
+        giveBack(handles.get(id))
       },
     }),
   }

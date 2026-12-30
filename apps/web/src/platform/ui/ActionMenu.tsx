@@ -18,6 +18,14 @@ export type Action = {
   danger?: boolean
 } & ({ run: () => void } | { to: string })
 
+/** A row's "…" that its list opens too: by a key, or a right click. */
+export type HeldMenu = {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Closed on a desk: prevented, the focus has gone back where the list wants it. */
+  onClosed?: (e: Event) => void
+}
+
 /** What a "…" inside this ends with, whatever else it has: a phone's sheet, its Close. */
 export const MenuEndContext = createContext<Action | null>(null)
 
@@ -42,7 +50,7 @@ export function ActionMenu({
   /** In a list whose rows are one tab stop: on a desk Tab passes it by. */
   inTree?: boolean
   /** Opened by a key on its row, or a right click, too. */
-  held?: { open: boolean; onOpenChange: (open: boolean) => void } | undefined
+  held?: HeldMenu | undefined
 }) {
   const phone = usePhone()
   const [own, setOwn] = useState(false)
@@ -98,7 +106,12 @@ export function ActionMenu({
         <MoreIcon size={16} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <MenuContent align="end" sideOffset={4} className={`${MENU_SURFACE} max-w-80`}>
+        <MenuContent
+          align="end"
+          sideOffset={4}
+          className={`${MENU_SURFACE} max-w-80`}
+          {...(held?.onClosed && { onCloseAutoFocus: held.onClosed })}
+        >
           {shown.map((group, i) => (
             <Fragment key={i}>
               {i > 0 && <DropdownMenu.Separator className="my-1 h-px bg-line" />}

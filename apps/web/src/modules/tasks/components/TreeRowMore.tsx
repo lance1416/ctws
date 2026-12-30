@@ -1,6 +1,6 @@
 import type { TaskResponse } from '@ctws/contracts'
 import { useRef, useState } from 'react'
-import { type Action, ActionMenu } from '../../../platform/ui/ActionMenu'
+import { type Action, ActionMenu, type HeldMenu } from '../../../platform/ui/ActionMenu'
 import {
   CopyLinkIcon,
   KIND_ICON,
@@ -42,7 +42,7 @@ export function TreeRowMore({
   onAddChild?: () => void
   onMove: () => void
   onDelete: () => void
-  held?: { open: boolean; onOpenChange: (open: boolean) => void }
+  held?: HeldMenu | undefined
 }) {
   const box = useRef<HTMLSpanElement>(null)
   const [planning, setPlanning] = useState(false)

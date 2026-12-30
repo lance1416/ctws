@@ -1,5 +1,6 @@
 import type { TaskResponse, TaskStatus } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
+import type { HeldMenu } from '../../../platform/ui/ActionMenu'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
   CollapseIcon,
@@ -39,7 +40,7 @@ export function TaskRowMore({
   onDue?: (() => void) | undefined
   onDelete?: (() => void) | undefined
   /** Opened by a press held on the row or a right click too. */
-  held?: { open: boolean; onOpenChange: (open: boolean) => void } | undefined
+  held?: HeldMenu | undefined
 }) {
   const phone = usePhone()
   return (
@@ -63,6 +64,7 @@ export function TaskRowMore({
           sideOffset={4}
           className={MENU_SURFACE}
           onClick={(e) => e.stopPropagation()}
+          {...(held?.onClosed && { onCloseAutoFocus: held.onClosed })}
         >
           <DropdownMenu.Item onSelect={onOpen} className={MENU_ITEM}>
             <OpenFullIcon size={14} aria-hidden="true" className="text-muted" />
