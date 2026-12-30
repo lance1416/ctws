@@ -254,6 +254,9 @@ test.describe('someone not in People yet', () => {
     // Nothing is wrong while it is typed; Set says so, and saves nothing.
     await expect(window.getByRole('alert')).toHaveCount(0)
     const set = window.getByRole('button', { name: 'Set' })
+    // The open list lies over Set: left, the box takes it away.
+    await box.press('Tab')
+    await expect(window.getByRole('option')).toHaveCount(0)
     await set.click()
     await expect(window.getByRole('alert')).toHaveText('Pick “Pri” from the list, or clear it.')
     await expect(box).toBeFocused()
