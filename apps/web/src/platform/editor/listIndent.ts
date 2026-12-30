@@ -92,6 +92,26 @@ const place = (words: number, lead: number) =>
 export const pastSpace = ({ doc }: EditorState, to: number) =>
   /[ \t]/.test(doc.sliceString(to, to + 1)) ? to + 1 : to
 
+/**
+ * A line with only spaces in it, a quote’s marks before them or not: what is typed there may go on
+ * with the item over it.
+ */
+const isBegun = (text: string) => /^[ \t>]*[ \t]$/.test(text)
+
+/** The last line over this one with words on it, by number; 0 for none. */
+function wordsAbove({ doc }: EditorState, number: number): number {
+  let above = number - 1
+  while (above > 0 && /^[ \t>]*$/.test(doc.line(above).text)) above--
+  return above
+}
+
+/** Where what decides how the cursor's line is drawn starts: over it, where it is only spaces. */
+export function drawnFrom(state: EditorState, pos: number): number {
+  const line = state.doc.lineAt(pos)
+  if (!isBegun(line.text)) return line.from
+  return state.doc.line(Math.max(1, wordsAbove(state, line.number))).from
+}
+
 /** Follows a walk of the syntax tree, then gives the lines of its lists their places. */
 export class ListIndent {
   private readonly items: Item[] = []
@@ -226,9 +246,8 @@ export class ListIndent {
   private begun(number: number) {
     const { doc } = this.state
     const { text } = doc.line(number)
-    if (this.words.has(number) || !/^[ \t>]*[ \t]$/.test(text)) return
-    let above = number - 1
-    while (above > 0 && /^[ \t>]*$/.test(doc.line(above).text)) above--
+    if (this.words.has(number) || !isBegun(text)) return
+    const above = wordsAbove(this.state, number)
     let item = this.words.get(above) ?? null
     // Next to its words it goes on with them; after a blank line it must be in as far as they are.
     if (above < number - 1)

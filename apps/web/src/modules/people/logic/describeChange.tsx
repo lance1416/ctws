@@ -38,12 +38,12 @@ export function describePersonChange(event: { type: string; payload: unknown }):
     </ThingNamed>
   )
   const role = (title: string | null) =>
-    org ? (
+    org && title ? (
       <>
-        {title ?? 'a role'} at {org}
+        {title} at {org}
       </>
     ) : (
-      title
+      (org ?? title)
     )
   switch (event.type) {
     case 'created':
@@ -65,7 +65,7 @@ export function describePersonChange(event: { type: string; payload: unknown }):
       return {
         mark: <Work size={14} />,
         kind: 'organisation',
-        text: said ? <>Took a role: {said}</> : 'Took a role',
+        text: said ? <>Job added: {said}</> : 'Job added',
       }
     }
     case 'role_changed': {
@@ -76,7 +76,7 @@ export function describePersonChange(event: { type: string; payload: unknown }):
       if (a !== b)
         said = (
           <>
-            Role changed: {role(a) ?? 'no title'} → {role(b) ?? 'no title'}
+            Job changed: {role(a) ?? 'no title'} → {role(b) ?? 'no title'}
           </>
         )
       else if (ended && !field(was, 'to') && field(was, 'from') === field(now, 'from'))
@@ -91,14 +91,14 @@ export function describePersonChange(event: { type: string; payload: unknown }):
             {which}: {span(was)} → {span(now)}
           </>
         )
-      return { mark: <Work size={14} />, kind: 'organisation', text: said ?? 'A role changed' }
+      return { mark: <Work size={14} />, kind: 'organisation', text: said ?? 'Job changed' }
     }
     case 'role_removed': {
       const said = role(text(field(event.payload, 'title')))
       return {
         mark: <Work size={14} />,
         kind: 'organisation',
-        text: said ? <>Role removed: {said}</> : 'A role removed',
+        text: said ? <>Job removed: {said}</> : 'Job removed',
       }
     }
     default:

@@ -5,7 +5,9 @@ import { useSaveGate } from '../../platform/http/online'
 import { type Action, ActionMenu } from '../../platform/ui/ActionMenu'
 import { focusAfter } from '../../platform/ui/focusAfter'
 import { isFocusFree } from '../../platform/ui/focusFree'
-import { DisconnectIcon, EditIcon, OpenPageIcon } from '../../platform/ui/icons'
+import { DisconnectIcon, EditIcon, OpenFullIcon, OpenPageIcon } from '../../platform/ui/icons'
+import { UNDERLINE } from '../../platform/ui/buttonStyles'
+import { LAYER } from '../../platform/ui/layers'
 import { usePhone } from '../../platform/ui/phone'
 import { type Inspectable, OpensBeside, useIsOpen } from '../inspector/narrow'
 import type { Subject } from '../layout/subject'
@@ -38,6 +40,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
   const why = whyLines(row, of)
   const under = underLine(row, of.type === 'project' ? of.id : null)
   const fact = middleFact(row, clock)
+  const held = row.type === 'meeting' ? row.earlier : 0
   const chips = endChips(row, clock)
   const name = `line-clamp-2 max-w-full wrap-anywhere text-ui font-medium text-ink after:absolute after:inset-0 after:content-[''] max-lg:text-prose`
   // What is cut in it, whole on hover, wherever the pointer is.
@@ -85,11 +88,32 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       </span>
       <span className="justify-self-end text-meta text-muted tabular-nums [grid-area:fact] @min-[620px]/connections:justify-self-start">
         {fact}
+        {held > 0 && at && relation.earlierTo && (
+          <Link
+            to={relation.earlierTo(row.id, at)}
+            aria-label={`${held} earlier, ${row.title}`}
+            className={`relative ${LAYER.raised} ml-2 whitespace-nowrap ${UNDERLINE} max-lg:tap @min-[620px]/connections:ml-0 @min-[620px]/connections:block @min-[620px]/connections:w-max`}
+          >
+            {held} earlier
+          </Link>
+        )}
       </span>
       <span className="flex min-w-0 flex-wrap items-center justify-end gap-1 [grid-area:chip] @min-[620px]/connections:justify-start">
         {chips}
       </span>
-      <span className="relative [grid-area:more]">
+      <span className="relative flex items-center gap-1 [grid-area:more]">
+        {row.type === 'project' && (
+          // The keyboard has the name itself, and the first line of the menu.
+          <Link
+            to={to}
+            tabIndex={-1}
+            aria-hidden="true"
+            title={`Opens the page of ${row.title}`}
+            className="p-1 text-muted hover:text-ink max-lg:hidden"
+          >
+            <OpenFullIcon size={14} />
+          </Link>
+        )}
         <RowMenu row={row} of={of} to={to} why={why} li={li} />
       </span>
     </li>

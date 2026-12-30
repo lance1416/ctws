@@ -328,12 +328,12 @@ describe('a repeating meeting', () => {
     const { groups } = await connections(ctx, of)
     expect(groups[0]!.total).toBe(4)
     expect(
-      groups[0]!.items.map((i) => i.type === 'meeting' && [i.title, i.at, i.upcoming]),
+      groups[0]!.items.map((i) => i.type === 'meeting' && [i.title, i.at, i.upcoming, i.earlier]),
     ).toEqual([
-      ['Tomorrow', '2026-06-11T09:00:00.000Z', true],
-      ['Weekly', '2026-06-15T09:00:00.000Z', true],
-      ['April', '2026-04-01T09:00:00.000Z', false],
-      ['Over', '2026-02-24T09:00:00.000Z', false],
+      ['Tomorrow', '2026-06-11T09:00:00.000Z', true, 0],
+      ['Weekly', '2026-06-15T09:00:00.000Z', true, 23],
+      ['April', '2026-04-01T09:00:00.000Z', false, 0],
+      ['Over', '2026-02-24T09:00:00.000Z', false, 7],
     ])
   })
 
@@ -358,7 +358,7 @@ describe('a repeating meeting', () => {
 
     const { groups } = await connections(ctx, person)
     expect(groups).toMatchObject([
-      { type: 'meeting', total: 1, items: [{ id: late.id, title: 'Weekly 2' }] },
+      { type: 'meeting', total: 1, items: [{ id: late.id, title: 'Weekly 2', earlier: 23 }] },
     ])
     for (const part of [early, late]) {
       expect(await rowOf(ctx, part, task)).toMatchObject({ reasons: [{ note: 'made in it' }] })

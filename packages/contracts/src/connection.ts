@@ -112,6 +112,8 @@ const connection = z.discriminatedUnion('type', [
     at: instant,
     recurrenceId: localTime,
     upcoming: z.boolean(),
+    /** How many of its dates were held before that one, in every part of it. */
+    earlier: z.number().int().nonnegative(),
     durationMinutes: z.number().int().positive(),
     location: z.string().nullable(),
     rrule: z.string().nullable(),

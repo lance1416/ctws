@@ -3,7 +3,7 @@ import { ICON_BUTTON } from './buttonStyles'
 import { CloseIcon } from './icons'
 
 /** How long a line of what was done stays, read and gone. */
-const SHOWN_MS = 4000
+const SHOWN_MS = 5000
 /** Longer with something to press, and held while the pointer or the focus is on it. */
 const ACTION_MS = 10_000
 /** It fades, and can be pressed as it does. */
