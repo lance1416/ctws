@@ -196,8 +196,12 @@ for (const platform of [MAC, LINUX]) {
       await text(page).toContain('- one **big***thin*')
       await page.keyboard.press('End')
       await page.keyboard.press(`${mod}+Shift+K`)
-      await page.keyboard.type('words')
-      await text(page).toContain('- one **big***thin*[words]()')
+      await page.getByRole('textbox', { name: 'Address' }).fill('https://example.com')
+      await page.getByRole('textbox', { name: 'Name (optional)' }).fill('words')
+      await page.keyboard.press('Enter')
+      // Still in INSERT.
+      await page.keyboard.type('!')
+      await text(page).toContain('- one **big***thin*[words](https://example.com)!')
     })
 
     test('the @ list takes its arrows, Enter and Esc', async ({ page }) => {

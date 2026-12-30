@@ -5,6 +5,7 @@ import { CloseIcon, NewIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { PageHead } from '../../platform/ui/PageHead'
 import { PhoneHead } from '../layout/PhoneHead'
+import { useKeptPlace } from './useKeptPlace'
 import type { ListText } from './useListText'
 import { resultWords } from './words'
 
@@ -62,6 +63,7 @@ export function AreaPage({
   const page = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLInputElement>(null)
   const tools = useRef<HTMLDivElement>(null)
+  useKeptPlace(page)
   const away = useAway(tools)
   const count = total !== undefined && (
     <span data-total className="text-subject font-normal text-muted tabular-nums">
