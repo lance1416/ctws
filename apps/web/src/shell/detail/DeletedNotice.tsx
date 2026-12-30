@@ -7,6 +7,7 @@ import { DeleteIcon } from '../../platform/ui/icons'
 import { shortDay } from '../../platform/time/dates'
 import { useAccountToday, useTimeZone } from '../auth/useMe'
 import { ymd } from '../../platform/time/dates'
+import { Waiting } from '../../platform/ui/Waiting'
 import { useRegistry } from '../registry'
 import { PLACES } from '../layout/places'
 import { KIND_WORDS } from '../search/view'
@@ -31,7 +32,7 @@ export function DeletedNotice({ type, id }: { type: ObjectType; id: string }) {
   })
   const kind = KIND_WORDS[type].one.toLocaleLowerCase()
   const overview = PLACES.find((p) => p.kind === type)
-  if (stone.isPending) return null
+  if (stone.isPending) return <Waiting />
   const failed = stone.isError && !(stone.error instanceof ApiError && stone.error.status === 404)
   const found = stone.data
   const place = found?.place

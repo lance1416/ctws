@@ -1,4 +1,5 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryCache, QueryClient } from '@tanstack/react-query'
+import { isSignedOut } from '../platform/forms/saves'
 import { refreshAfterWrites } from '../platform/http/refresh'
 import { retryOnce } from '../platform/http/retry'
 import { meKey } from '../shell/auth'
@@ -54,5 +55,12 @@ export const queryClient: QueryClient = new QueryClient({
     // fails at once and says so, and nothing is sent later behind the page's back.
     mutations: { networkMode: 'always' },
   },
+  // A later read that failed leaves on the page what was there: signed out, that is not the page's
+  // to keep, so whose it is is asked again.
+  queryCache: new QueryCache({
+    onError: (error) => {
+      if (isSignedOut(error)) void queryClient.invalidateQueries({ queryKey: meKey })
+    },
+  }),
   mutationCache: refreshAfterWrites(() => queryClient, registry.staleFor, meKey),
 })

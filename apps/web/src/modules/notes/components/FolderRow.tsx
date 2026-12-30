@@ -74,6 +74,7 @@ export function FolderRow({
         <RowNameField
           initial={folder.name}
           label={`Rename ${folder.name}`}
+          needs="A folder needs a name."
           error={actions.rename.isError ? problemText(actions.rename.error) : null}
           onCommit={(name) =>
             actions.rename.mutate({ id: folder.id, name }, { onSuccess: () => setRenaming(false) })

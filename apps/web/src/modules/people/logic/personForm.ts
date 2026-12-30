@@ -79,7 +79,7 @@ export function roleProblem(r: Role): { box: 'Organisation' | 'To'; why: string 
   const given = r.title.trim() !== '' || r.from !== null || r.to !== null
   if (given && !r.organisationId && r.organisationName.trim() === '')
     return { box: 'Organisation', why: 'Name the organisation.' }
-  if (r.from && r.to && r.from > r.to) return { box: 'To', why: 'This role ends before it starts.' }
+  if (r.from && r.to && r.from > r.to) return { box: 'To', why: 'This job ends before it starts.' }
   return null
 }
 

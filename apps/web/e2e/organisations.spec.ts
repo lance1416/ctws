@@ -226,7 +226,7 @@ test('a message logged and a role ended show on the overview without a reload', 
     .waitFor()
   await page.goto(`/people/${james.id as string}`)
   await openValue(page, 'Works at')
-  await page.getByRole('button', { name: 'Role 1 to: now. Set an end' }).click()
+  await page.getByRole('button', { name: 'Job 1 to: now. Set an end' }).click()
   await page.getByRole('button', { name: 'Set', exact: true }).click()
   await expect(page.getByRole('group', { name: 'Worked at' })).toBeVisible()
   await page
@@ -559,12 +559,12 @@ test('N O writes one down on a page of its own', async ({ page }) => {
   ).toHaveAttribute('href', 'https://clifford-rowe.example/')
 })
 
-test('deleting one says who loses a role there, and the people stay', async ({ page }) => {
+test('deleting one says who loses a job there, and the people stay', async ({ page }) => {
   const { firm } = await harbour(page)
   await page.goto(`/organisations/${firm.id as string}`)
   await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Delete Harbour & Lane LLP…' }).click()
-  await expect(page.getByText('2 people lose a role there')).toBeVisible()
+  await expect(page.getByText('2 people lose a job there')).toBeVisible()
   await page
     .getByRole('dialog')
     .getByRole('button', { name: /^Delete/ })

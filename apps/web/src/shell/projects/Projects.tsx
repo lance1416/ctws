@@ -1,7 +1,9 @@
 import type { ProjectResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../platform/http/gone'
 import { ArchiveIcon } from '../../platform/ui/icons'
+import { Waiting } from '../../platform/ui/Waiting'
 import { MORE_PATH } from '../layout/BottomBar'
 import { matches } from '../layout/SidebarFilter'
 import {
@@ -60,9 +62,8 @@ export function Projects() {
   const shown = all.filter((p) => matches(p.name, text.text)).sort(sort === 'name' ? byName : order)
   const clear = () => change({ q: null, archived: null })
 
-  // With none ever made there is nothing to look through; the inbox is here all the same. Not
-  // while the last read of them failed.
-  if (projects.data && !projects.isError && shelf.data?.length === 0 && others.length === 0)
+  // With none ever made there is nothing to look through; the inbox is here all the same.
+  if (projects.data && shelf.data?.length === 0 && others.length === 0)
     return (
       <div className="flex flex-col gap-3">
         <ModuleEmpty kind="project" to="/projects/new" />
@@ -114,11 +115,12 @@ export function Projects() {
           : null
       }
     >
-      {of.isError && (
+      {isUnread(of) && (
         <p role="alert" className="text-ui text-stop-t">
           Couldn’t load projects
         </p>
       )}
+      {!of.data && !isUnread(of) && <Waiting />}
       {of.data && shown.length === 0 && !inbox && (archived || text.text !== '') ? (
         <NoneFound onClear={clear}>
           {text.text === ''

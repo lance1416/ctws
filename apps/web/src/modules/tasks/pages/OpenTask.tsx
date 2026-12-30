@@ -5,6 +5,7 @@ import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { isGone } from '../../../platform/http/gone'
 import { HANG } from '../../../platform/ui/hang'
+import { Waiting } from '../../../platform/ui/Waiting'
 import { DeletedNotice } from '../../../shell/detail'
 import { taskQuery } from '../api'
 
@@ -23,7 +24,7 @@ export function OpenTask() {
       navigate(`/projects/${found.data.projectId}?task=${found.data.id}`, { replace: true })
   }, [found.data, navigate])
 
-  if (isId && !found.isError) return null
+  if (isId && !found.isError) return <Waiting />
   // Gone only on the server's 404; anything else is a failure to ask, and the task may still exist.
   const gone = !isId || isGone(found.error)
   if (gone && isId) return <DeletedNotice type="task" id={id} />

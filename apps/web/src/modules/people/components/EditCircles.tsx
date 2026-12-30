@@ -189,11 +189,18 @@ function CircleRow({
   const undo = useRef(false)
   const why = useId()
   const typed = naming?.trim() ?? ''
-  const clash = naming !== null && typed !== circle.name && taken(typed)
+  const wrong =
+    naming === null || typed === circle.name
+      ? null
+      : typed === ''
+        ? 'A circle needs a name.'
+        : taken(typed)
+          ? `There is a circle called ${typed} already.`
+          : null
   const keep = () => {
     setNaming(null)
     if (undo.current) undo.current = false
-    else if (typed !== '' && typed !== circle.name && !taken(typed)) onRename(typed)
+    else if (typed !== circle.name && !wrong) onRename(typed)
   }
   return (
     <li
@@ -241,13 +248,13 @@ function CircleRow({
               e.preventDefault()
               e.stopPropagation()
               // It stays, with the line under it that says why.
-              if (e.key === 'Enter' && clash) return
+              if (e.key === 'Enter' && wrong) return
               if (e.key === 'Escape') undo.current = true
               e.currentTarget.blur()
             }}
             aria-label={`Name of ${circle.name}`}
-            aria-invalid={clash || undefined}
-            aria-describedby={clash ? why : undefined}
+            aria-invalid={wrong ? true : undefined}
+            aria-describedby={wrong ? why : undefined}
             className={`min-w-0 flex-1 ${boxed}`}
           />
         )}
@@ -268,9 +275,9 @@ function CircleRow({
         </button>
       </div>
       <CircleRhythm circle={circle} />
-      {clash && (
+      {wrong && (
         <p id={why} role="alert" className="mb-1 ml-8 text-meta text-stop-t">
-          There is a circle called {typed} already.
+          {wrong}
         </p>
       )}
       {deleting && (

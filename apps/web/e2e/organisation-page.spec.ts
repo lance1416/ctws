@@ -233,7 +233,7 @@ for (const width of [1440, 1100, 390]) {
     const window = page.getByRole('dialog', { name: 'Connect to Monzo' })
     await window.getByRole('searchbox').fill('Wise')
     await window.getByRole('button', { name: /^Wise/ }).click()
-    await window.getByRole('textbox', { name: /^Why/ }).press('Enter')
+    await window.getByRole('textbox', { name: /^Reason/ }).press('Enter')
     await expect(window).toHaveCount(0)
     await expect(panel.getByRole('region', { name: 'Connections' })).toContainText('Wise')
 

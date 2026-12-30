@@ -10,7 +10,7 @@ import {
   type UpdateCommunicationBody,
 } from '@ctws/contracts'
 import { hashKey, keepPreviousData, queryOptions } from '@tanstack/react-query'
-import { call, everyPage } from '../../platform/http/api'
+import { call, type CallOptions, everyPage } from '../../platform/http/api'
 import { listPages } from '../../shell/lists'
 
 /** This module's query keys. Every one starts with `'communication'`, so `all` reaches each. */
@@ -156,8 +156,9 @@ export function logMessage(body: CreateCommunicationBody): Promise<Communication
 export function patchMessage(
   id: CommunicationId,
   body: UpdateCommunicationBody,
+  how?: CallOptions,
 ): Promise<CommunicationResponse> {
-  return call(api.communication.update, { params: { id }, body })
+  return call(api.communication.update, { params: { id }, body }, how)
 }
 
 /** The next message of a thread, answering this one. */
@@ -165,8 +166,8 @@ export function logReply(id: CommunicationId, body: ReplyBody): Promise<Communic
   return call(api.communication.reply, { params: { id }, body })
 }
 
-export function renameThread(id: CommunicationThreadId, title: string | null) {
-  return call(api.communication.renameThread, { params: { id }, body: { title } })
+export function renameThread(id: CommunicationThreadId, title: string | null, how?: CallOptions) {
+  return call(api.communication.renameThread, { params: { id }, body: { title } }, how)
 }
 
 /** Every record with this address becomes this person. */

@@ -11,6 +11,7 @@ export {
   saidOf,
   textOrNone,
   useThingList,
+  useThingSet,
   useThingValue,
 } from './useThingValue'
 export { CityBox, type InCity } from './CityBox'

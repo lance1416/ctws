@@ -263,7 +263,7 @@ function HowForm({
         )}
         <div className="flex flex-col gap-1.5 px-5 max-lg:px-4">
           <label htmlFor={`${ids}-why`} className="text-ui font-medium text-ink">
-            {isRole ? 'Role' : 'Why'} <span className="font-normal text-muted">(optional)</span>
+            {isRole ? 'Role' : 'Reason'} <span className="font-normal text-muted">(optional)</span>
           </label>
           <input
             id={`${ids}-why`}

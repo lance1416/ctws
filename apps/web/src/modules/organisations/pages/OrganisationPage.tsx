@@ -5,7 +5,8 @@ import { useNavigate } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { InTouchIcon, KIND_ICON, PlacesIcon, TypeIcon } from '../../../platform/ui/icons'
-import { InOrder, isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
+import { isFirstRead } from '../../../platform/http/gone'
+import { InOrder, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
@@ -133,6 +134,7 @@ function OrganisationHead({
       smallMark={<OrganisationMark name={name.shown} />}
       state={type}
       name={name}
+      needsName="An organisation needs a name."
       main={
         log && {
           label: 'Log a message',

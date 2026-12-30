@@ -13,7 +13,6 @@ import { useSaveGate } from '../../../platform/http/online'
 import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { weekdayDay } from '../../../platform/time/dates'
-import { useDelayed } from '../../../platform/time/useDelayed'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON, GATED, UNDERLINE } from '../../../platform/ui/buttonStyles'
@@ -32,6 +31,7 @@ import {
 } from '../../../platform/ui/icons'
 import { useLongPress } from '../../../platform/ui/useLongPress'
 import { usePhone } from '../../../platform/ui/phone'
+import { Waiting } from '../../../platform/ui/Waiting'
 import { useActions } from '../../../shell/actions'
 import { useAccountToday } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
@@ -92,28 +92,10 @@ export function Thread() {
     return (
       <div className="flex max-w-3xl flex-col gap-3">
         {title && <h1 className="text-title">{title}</h1>}
-        <LoadingMessage />
+        <Waiting />
       </div>
     )
   return <ThreadPage key={t.thread.id} data={t} title={title!} />
-}
-
-function LoadingMessage() {
-  const shown = useDelayed()
-  if (!shown) return null
-  return (
-    <div
-      aria-busy="true"
-      className="flex flex-col gap-3 rounded-[10px] border border-line bg-panel px-4 py-4"
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="size-7 rounded-full bg-line" />
-        <span className="h-2.5 w-36 rounded-small bg-line" />
-      </div>
-      <span className="ml-9.5 h-2.5 w-4/5 rounded-small bg-line" />
-      <span className="ml-9.5 h-2.5 w-3/5 rounded-small bg-line" />
-    </div>
-  )
 }
 
 function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
@@ -242,12 +224,18 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const thing = { type: 'communication' as const, id: latest.id, title }
   const Channel = CHANNEL_ICON[thread.channel]
   const count = messages.length === 1 ? '1 message' : `${messages.length} messages`
+  // What it is called when nobody has named it. Undo of its first name goes back to that.
+  const unnamed = titleOf(
+    { title: messages[0]!.subject, titleChannel: thread.titleChannel },
+    thread.otherParty.party,
+  )
   const name = useThingValue<string>({
-    thing,
+    // The thread's own: a message added while it is written does not take it away.
+    thing: { ...thing, id: thread.id },
     id: 'title',
     is: title,
     says: () => 'Renamed',
-    send: (to) => renameThread(thread.id, to),
+    send: (to, how) => renameThread(thread.id, to === unnamed ? null : to, how),
     awaits: [communicationKeys.all],
   })
   const drop = useDestroy({
@@ -262,7 +250,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const connections = <Connections of={thing} />
   const talk = (
     <>
-      {turn && <Waiting turn={turn} />}
+      {turn && <WaitingTurn turn={turn} />}
       <ol aria-label="Messages" className="flex flex-col gap-2">
         {folds.map((f) => {
           if ('open' in f)
@@ -297,6 +285,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         smallMark={<Mark size={24} />}
         state={state && <StateChip state={state} />}
         name={name}
+        needsName={null}
         main={{
           // It writes down an answer, it sends nothing; a phone’s bar has no room for the words.
           label: next.label === 'Reply' ? 'Log a reply' : next.label,
@@ -359,7 +348,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           label="Delete message"
           message={`Delete this message?${
             messages.length === 1 ? ' It is the last in its thread, so the thread goes too.' : ''
-          }${goes ? goesWords(goes) : ''} ${
+          }${goes ? goesWords(goes, { connectionsStay: messages.length > 1 }) : ''} ${
             messages.length === 1 ? 'The people it was with stay.' : 'The rest of the thread stays.'
           } This cannot be undone.`}
           confirm="Delete message"
@@ -546,7 +535,7 @@ function useTurnDay(data: ThreadResponse, title: string) {
 }
 
 /** How long it has waited on them or on me, with the ways to move the day. */
-function Waiting({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>> }) {
+function WaitingTurn({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>> }) {
   const today = useAccountToday()
   const day = useDay()
   const save = useSaveGate()

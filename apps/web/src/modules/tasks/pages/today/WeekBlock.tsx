@@ -24,7 +24,7 @@ export function WeekBlock({ today }: { today: string }) {
     // A project with nothing open and nothing closed has nothing to say this week.
     return project && !project.isInbox && hasMovement(m) ? [{ m, project }] : []
   })
-  const none = failed.length === 0 && movement.isSuccess && projects.isSuccess && lines.length === 0
+  const none = movement.data !== undefined && projects.data !== undefined && lines.length === 0
   useSaysEmpty(none)
   if (failed.length > 0)
     return (

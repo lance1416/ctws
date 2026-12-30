@@ -1184,6 +1184,47 @@ test('on a phone, Reply is in the thread’s head and the app’s bar stays', as
   await expect(form(page)).toContainText('Reply in Onsite dates')
 })
 
+test('Undo of a thread’s first name gives it back the one it had by itself', async ({ page }) => {
+  const { onsite } = await world(page)
+  const { threadId } = onsite[0]!
+  const custom = async () =>
+    (
+      await get<{ thread: { customTitle: string | null } }>(
+        page,
+        `/communication/threads/${threadId}`,
+      )
+    ).thread.customTitle
+  expect(await custom()).toBeNull()
+  await page.goto(`/communication/threads/${threadId}`)
+  const head = main(page).getByRole('heading', { level: 1 })
+  await head.getByRole('button').click()
+  await head.getByRole('textbox', { name: 'Name' }).fill('Visit')
+  await page.keyboard.press('Enter')
+  await expect.poll(custom).toBe('Visit')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(custom).toBeNull()
+  await expect(head).toHaveText('Onsite dates')
+})
+
+test('a thread’s name being written as the page goes is saved', async ({ page }) => {
+  const { onsite } = await world(page)
+  const { threadId } = onsite[0]!
+  await page.goto(`/communication/threads/${threadId}`)
+  const head = main(page).getByRole('heading', { level: 1 })
+  await head.getByRole('button').click()
+  await head.getByRole('textbox', { name: 'Name' }).fill('Visit')
+  await page.goto('about:blank')
+  await expect
+    .poll(async () => {
+      const read = await get<{ thread: { title: string } }>(
+        page,
+        `/communication/threads/${threadId}`,
+      )
+      return read.thread.title
+    })
+    .toBe('Visit')
+})
+
 test('who a message was with is changed at its To and Cc, and which way it went', async ({
   page,
 }) => {

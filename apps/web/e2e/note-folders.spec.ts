@@ -109,7 +109,12 @@ test('renamed in its row; deleted, asked first, its notes left in none', async (
 
   await row('Readng').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Rename' }).click()
-  await page.getByRole('textbox', { name: 'Rename Readng' }).fill('Reading notes')
+  const renamed = page.getByRole('textbox', { name: 'Rename Readng' })
+  await renamed.fill('')
+  await page.keyboard.press('Enter')
+  await expect(renamed).toBeFocused()
+  await expect(renamed).toHaveAccessibleDescription('A folder needs a name.')
+  await renamed.fill('Reading notes')
   await page.keyboard.press('Enter')
   await expect(row('Reading notes')).toBeVisible()
 

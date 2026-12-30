@@ -1,4 +1,5 @@
 import { idFrom, readingId } from '@ctws/contracts'
+import { isUnread } from '../../../platform/http/gone'
 import { isReadingUrl } from '../logic/readingUrl'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import type { CaptureTargetState } from '../../../shell/contract'
@@ -45,7 +46,8 @@ export function useReadingEntries(range: { from: string; to: string }) {
   const result = useQuery({ ...readingCalendarQuery(range), placeholderData: keepPreviousData })
   return {
     entries: result.data ?? [],
-    isError: result.isError,
+    isError: isUnread(result),
+    isPending: result.isPending || result.isPlaceholderData,
     retry: () => void result.refetch(),
   }
 }

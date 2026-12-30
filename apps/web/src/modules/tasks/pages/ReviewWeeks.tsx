@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { monthDay, monthTitle } from '../../../platform/time/dates'
 import { BlockFailed } from '../../../platform/ui/Block'
+import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { useAccountToday } from '../../../shell/auth'
 import { reviewWeeksQuery } from '../api'
 import { useReviewWeek } from '../hooks/useReviewWeek'
@@ -22,7 +23,7 @@ export function ReviewWeeks() {
   const weeks = useQuery(reviewWeeksQuery(today))
   const { monday, thisMonday, show } = useReviewWeek()
   if (isUnread(weeks)) return <BlockFailed what="weeks" onRetry={() => void weeks.refetch()} />
-  if (!weeks.data) return null
+  if (!weeks.data) return <SidebarWaiting />
   const order = weeks.data.map((w) => w.from)
   // A list like the others: ↑ and ↓ step to the newer and older week.
   const step = (e: KeyboardEvent, from: string) => {

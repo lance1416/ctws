@@ -4,6 +4,7 @@ import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { OneLine } from '../../../platform/ui/OneLine'
+import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { organisationsQuery, overviewQuery } from '../api'
 import { isTouched, narrowed, overviewHref } from '../logic/overviewHref'
 import { byFile, OTHER, pluralType } from '../logic/types'
@@ -49,6 +50,7 @@ export function OrganisationsSidebar() {
           </TypeTab>
         ))}
       </div>
+      {organisations.isPending && <SidebarWaiting />}
       {isUnread(organisations) && (
         <BlockFailed what="organisations" onRetry={() => void organisations.refetch()} />
       )}

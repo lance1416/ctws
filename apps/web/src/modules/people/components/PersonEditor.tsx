@@ -111,7 +111,7 @@ export function PersonEditor({
   const [badDay, setBadDay] = useState(false)
   // Bumped to start the birthday controls afresh, after its day is cleared.
   const [dayKey, setDayKey] = useState(0)
-  // The row Add a name or Add a role just made: its first box takes the typing.
+  // The row Add a name or Add a job just made: its first box takes the typing.
   const [added, setAdded] = useState<{ to: 'aliases' | 'roles'; key: number } | null>(null)
 
   const parts = nameParts(d)
@@ -411,7 +411,7 @@ export function PersonEditor({
                 })
               }}
             >
-              Add a role
+              Add a job
             </AddAnother>
           </Block>
 

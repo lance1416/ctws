@@ -8,6 +8,7 @@ import { Avatar } from '../../../platform/ui/Avatar'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { CloseIcon } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
+import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
 import { circlesQuery, peopleQuery } from '../api'
 import { narrowingOf } from '../logic/narrowing'
@@ -72,6 +73,7 @@ export function PeopleSidebar() {
               count={people.data && shown.length}
             />
           )}
+          {people.isPending && <SidebarWaiting />}
           {isUnread(people) && <BlockFailed what="people" onRetry={() => void people.refetch()} />}
           {letters.map((letter) => (
             <section key={letter} aria-label={letter} id={`people-${letter}`}>

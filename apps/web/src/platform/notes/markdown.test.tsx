@@ -43,7 +43,7 @@ describe("a note's own Markdown", () => {
 
   it.each(['mermaid', 'Mermaid'])('draws a %s fence as a diagram, not as code', (lang) => {
     const html = render('```' + lang + '\ngraph TD; A-->B;\n```')
-    expect(html).toContain('Drawing…')
+    expect(html).toContain('aria-busy')
     expect(html).not.toContain('<pre>')
   })
 

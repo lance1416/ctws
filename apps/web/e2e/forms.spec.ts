@@ -205,12 +205,12 @@ test('a person’s form keeps its rows over a reload', async ({ page }) => {
   await page.goto('/people/new')
   await box(page, 'Given name').fill('Ying')
   await box(page, 'Email').fill('ying@example.com')
-  await page.getByRole('button', { name: 'Add a role' }).click()
-  await page.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Harbour Ltd')
+  await page.getByRole('button', { name: 'Add a job' }).click()
+  await page.getByRole('combobox', { name: 'Organisation of job 1' }).fill('Harbour Ltd')
   await box(page, 'Notes').fill('Met in spring')
   await page.reload()
   await expect(box(page, 'Email')).toHaveValue('ying@example.com')
-  await expect(page.getByRole('combobox', { name: 'Organisation of role 1' })).toHaveValue(
+  await expect(page.getByRole('combobox', { name: 'Organisation of job 1' })).toHaveValue(
     'Harbour Ltd',
   )
   await page.getByRole('button', { name: /^Create person/ }).click()

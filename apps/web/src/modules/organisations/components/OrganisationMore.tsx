@@ -16,8 +16,8 @@ export function deleteQuestion(
     o.roleCount === 0
       ? ''
       : o.roleCount === 1
-        ? ' 1 person loses a role there.'
-        : ` ${o.roleCount} people lose a role there.`
+        ? ' 1 person loses a job there.'
+        : ` ${o.roleCount} people lose a job there.`
   return `Delete ${o.name}? Its details and profile notes go.${goesWords(goes)}${roles} The people, notes, projects, tasks, meetings and messages themselves stay. This cannot be undone.`
 }
 

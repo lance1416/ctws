@@ -15,6 +15,7 @@ import {
 } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { isFirstRead, isUnread } from '../../platform/http/gone'
 import { ApiError } from '../../platform/http/api'
 import { isOffline, OFFLINE_WHY } from '../../platform/http/online'
 import { refusalText } from '../../platform/http/retry'
@@ -25,7 +26,7 @@ import { isFocusFree } from '../../platform/ui/focusFree'
 import { useUndo } from '../../platform/ui/undo'
 import { DRAG_INSTRUCTIONS, dragAnnouncements, movedWords } from '../../platform/ui/dragWords'
 import { WebAddressIcon, NewIcon } from '../../platform/ui/icons'
-import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
+import { useHoldsBelow } from '../../platform/ui/InOrder'
 import { connect, JOINED } from '../connections/api'
 import { useTakeBack } from '../connections/useDisconnect'
 import { wordOf } from '../connections/words'
@@ -269,14 +270,14 @@ export function WebLinksBlock({
               setHit(null)
               add.reset()
               connects.reset()
-              if (all.isSuccess && rows.length === 0) onEmpty?.()
+              if (all.data && rows.length === 0) onEmpty?.()
             }}
           />
         </div>
       )}
       {all.isPending ? (
         <SkeletonRows rows={2} />
-      ) : all.isLoadingError ? (
+      ) : isUnread(all) ? (
         <BlockFailed what="web links" onRetry={() => void all.refetch()} />
       ) : (
         <DndContext
@@ -378,7 +379,7 @@ export function WebLinksBlock({
             <h2 tabIndex={-1} className="text-head text-ink focus:outline-none">
               Web links
             </h2>
-            {all.isSuccess && (
+            {all.data && (
               <span data-count className="text-meta text-muted tabular-nums">
                 {rows.length}
               </span>
@@ -386,7 +387,7 @@ export function WebLinksBlock({
             <span aria-hidden="true" className="flex-1" />
             {newButton}
           </div>
-          {!(all.isSuccess && rows.length === 0 && !adding) && (
+          {!(all.data && rows.length === 0 && !adding) && (
             <div className="border-t border-line">{shown}</div>
           )}
         </section>
@@ -394,8 +395,8 @@ export function WebLinksBlock({
         <Block
           badge={BADGE}
           title="Web links"
-          count={all.isSuccess ? rows.length : undefined}
-          empty={all.isSuccess && rows.length === 0 && !adding ? 'None yet' : null}
+          count={all.data?.length}
+          empty={all.data && rows.length === 0 && !adding ? 'None yet' : null}
           actions={newButton}
         >
           {shown}

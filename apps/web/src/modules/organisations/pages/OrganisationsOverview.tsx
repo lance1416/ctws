@@ -2,6 +2,7 @@ import type { LastContact, OrganisationResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useContext } from 'react'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { UNDERLINE } from '../../../platform/ui/buttonStyles'
 import { LAYER } from '../../../platform/ui/layers'
@@ -158,10 +159,8 @@ export function OrganisationsOverview() {
         heads={HEADS}
         // Without it no row can say when: the list shows, and says what it lacks.
         above={
-          !organisations.isLoadingError &&
-          last.isLoadingError && (
-            <BlockFailed what="last contacts" onRetry={() => void last.refetch()} />
-          )
+          !isUnread(organisations) &&
+          isUnread(last) && <BlockFailed what="last contacts" onRetry={() => void last.refetch()} />
         }
         rows={
           loaded &&
@@ -179,10 +178,10 @@ export function OrganisationsOverview() {
           )
         }
       >
-        {organisations.isLoadingError ? (
+        {isUnread(organisations) ? (
           <BlockFailed what="organisations" onRetry={() => void organisations.refetch()} />
         ) : !loaded ? (
-          !last.isLoadingError && <SkeletonRows />
+          !isUnread(last) && <SkeletonRows />
         ) : (
           rows.length === 0 && (
             <NoneFound onClear={clear}>

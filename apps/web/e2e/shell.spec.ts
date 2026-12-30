@@ -57,34 +57,11 @@ test('light and dark colour schemes produce different page backgrounds', async (
 // A failed fetch must say so rather than render an empty list that reads as "no projects".
 // Assert the exact text: a garbled string would still satisfy a bare "an alert exists".
 test('a failed project list shows an error, not an empty list', async ({ page }) => {
-  // Routed from the start, so every read of the list passes through here: signing in reads it
-  // more than once (the rail, then each card on the Workbench), and a read already on its way when
-  // the server starts failing would succeed and leave the page nothing to fail on.
-  let failing = false
-  let pending = 0
-  await page.route('**/api/v1/projects', async (route) => {
-    if (failing)
-      return route.fulfill({
-        status: 500,
-        contentType: 'application/json',
-        body: '{"title":"boom"}',
-      })
-    pending++
-    try {
-      await route.fulfill({ response: await route.fetch() })
-    } finally {
-      pending--
-    }
-  })
   await registerFreshUser(page)
-  await expect(page.locator('#today-heading')).toBeVisible()
-  await expect.poll(() => pending).toBe(0)
-  failing = true
-
-  await page
-    .getByRole('navigation', { name: 'Modules' })
-    .getByRole('link', { name: 'Projects' })
-    .click()
+  await page.route('**/api/v1/projects', (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"title":"boom"}' }),
+  )
+  await page.goto('/projects')
 
   const alert = page.getByRole('main').getByRole('alert')
   await expect(alert).toBeVisible()
@@ -311,6 +288,10 @@ test('on a phone, a page ends above the tab bar, so its last control can be pres
   const { id } = await apiPost(page, '/people', { name: '要删的人' })
   await page.goto(`/people/${id}`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('要删的人')
+  // The page's last part, drawn once all above it is read.
+  const timeline = page.getByRole('main').getByRole('region', { name: 'Timeline' })
+  await expect(timeline).toBeVisible()
+  await expect(timeline.locator('[aria-busy="true"]')).toHaveCount(0)
   const last = page.getByRole('main').getByRole('button').last()
   const words = (await last.textContent())!
   await last.scrollIntoViewIfNeeded()

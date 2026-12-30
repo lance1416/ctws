@@ -38,14 +38,21 @@ export function goesWords(
     whose = 'Its',
     roles = 0,
     on,
+    connectionsStay = false,
   }: {
     whose?: 'Its' | 'Their'
     roles?: number
     /** Where the things are, when they are not all on the one deleted: "it and its tasks". */
     on?: string
+    /** Its connections go to another of the rows it is one of: a message whose thread stays. */
+    connectionsStay?: boolean
   } = {},
 ): string {
-  if (goes === 'uncounted') return ` ${whose} web links, reminder and connections go too.`
+  if (goes === 'uncounted') {
+    return connectionsStay
+      ? ` ${whose} web links and reminder go too.`
+      : ` ${whose} web links, reminder and connections go too.`
+  }
   const { savedLinks, reminders, connections, connectionsWithWhy, meetings, messages } = goes
   const places = listed(
     [
@@ -60,7 +67,7 @@ export function goesWords(
       ? counted(connections, 'connection') +
         (connectionsWithWhy > 0 ? ` (${connectionsWithWhy} with a reason)` : '')
       : '',
-    roles > 0 ? counted(roles, 'role') : '',
+    roles > 0 ? counted(roles, 'job') : '',
     places ? `${meetings + messages === 1 ? 'place' : 'places'} in ${places}` : '',
   ].filter(Boolean)
   if (parts.length === 0) return ''

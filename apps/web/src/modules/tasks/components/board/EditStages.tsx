@@ -207,6 +207,8 @@ function StageRow({
   const [naming, setNaming] = useState<string | null>(null)
   // The box is left one way, its blur: Enter blurs it, Esc says first that it is not kept.
   const undo = useRef(false)
+  const why = useId()
+  const isEmptied = naming?.trim() === ''
   const keep = () => {
     const name = naming?.trim() ?? ''
     setNaming(null)
@@ -262,10 +264,14 @@ function StageRow({
               if (e.key !== 'Enter' && e.key !== 'Escape') return
               e.preventDefault()
               e.stopPropagation()
+              // It stays, with the line under it that says why.
+              if (e.key === 'Enter' && isEmptied) return
               if (e.key === 'Escape') undo.current = true
               e.currentTarget.blur()
             }}
             aria-label={`Name of ${stage.name}`}
+            aria-invalid={isEmptied || undefined}
+            aria-describedby={isEmptied ? why : undefined}
             className={`min-w-0 flex-1 ${boxed}`}
           />
         )}
@@ -297,7 +303,12 @@ function StageRow({
           {stage.collapsed ? 'Folded' : 'Shown'}
         </button>
       </div>
-      {naming !== null && naming.trim() !== stage.name && (
+      {isEmptied && (
+        <p id={why} role="alert" className="mb-1 ml-8 text-meta text-stop-t">
+          A stage needs a name.
+        </p>
+      )}
+      {naming !== null && !isEmptied && naming.trim() !== stage.name && (
         <p className="mb-1 ml-8 flex items-center gap-1.5 rounded-control bg-task-bg px-2.5 py-1.5 text-meta text-task-t">
           <EditIcon size={12} aria-hidden="true" />
           Renames it on {tasksWord(stage.count)}. Enter to keep, Esc to undo.

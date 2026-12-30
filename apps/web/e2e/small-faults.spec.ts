@@ -362,7 +362,7 @@ test('deleting a person names all that goes with them', async ({ page }) => {
   await page.goto(`/people/${at.id}`)
   await headMore(page, /^Delete Priya Shah/)
   await expect(page.getByRole('alertdialog')).toContainText(
-    'Their 1 web link, 1 reminder, 1 role and place in 1 meeting go.',
+    'Their 1 web link, 1 reminder, 1 job and place in 1 meeting go.',
   )
 })
 

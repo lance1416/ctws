@@ -1,4 +1,5 @@
 import { resourceLook } from '@ctws/core'
+import { isUnread } from '../../platform/http/gone'
 import { PinLink } from '../webLinks/PinLink'
 import type { ResourceResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
@@ -89,9 +90,9 @@ export function PinnedLinks({ tall }: { tall: boolean }) {
           )
         }
       >
-        {pinned.isError ? (
+        {isUnread(pinned) ? (
           <BlockFailed what="pinned links" onRetry={() => void pinned.refetch()} />
-        ) : !pinned.isSuccess ? (
+        ) : pinned.data === undefined ? (
           // How many cards, and so their shape, waits on the pins: one bar till they come.
           <div className="p-3">
             <Waiting />

@@ -4,13 +4,14 @@ import { inlineEditProps } from '../../../platform/ui/useInlineEdit'
 
 /**
  * A name written in its own row of the sidebar: a new folder's, a folder's or a note's rename.
- * Enter or leaving it keeps it, Esc or leaving it empty backs out; a name
- * already taken says so under it and stays to be changed.
+ * Enter or leaving it keeps it, Esc backs out, and so does leaving it empty, but for a name there
+ * must be; that, and a name already taken, says so under it and stays to be changed.
  */
 export function RowNameField({
   initial = '',
   label,
-  error,
+  error: refused,
+  needs,
   onCommit,
   onCancel,
   lead,
@@ -19,6 +20,8 @@ export function RowNameField({
   label: string
   /** Why the last name was not kept. */
   error: string | null
+  /** Said of a name that is emptied, where there must be one. */
+  needs?: string
   onCommit: (name: string) => void
   onCancel: () => void
   /**
@@ -29,6 +32,8 @@ export function RowNameField({
 }) {
   const composing = useComposing()
   const [name, setName] = useState(initial)
+  const [isEmptied, setIsEmptied] = useState(false)
+  const error = isEmptied && needs ? needs : refused
   const why = useId()
   // The name last sent: Enter, then the blur that follows it, send it once.
   const sent = useRef<string | null>(null)
@@ -45,7 +50,8 @@ export function RowNameField({
   const commit = () => {
     if (closed.current) return
     const kept = name.trim()
-    if (!kept || kept === initial) cancel()
+    if (!kept && needs) setIsEmptied(true)
+    else if (!kept || kept === initial) cancel()
     else if (kept !== sent.current) {
       sent.current = kept
       onCommit(kept)
@@ -59,7 +65,10 @@ export function RowNameField({
       value={name}
       autoFocus
       onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => setName(e.target.value)}
+      onChange={(e) => {
+        setName(e.target.value)
+        setIsEmptied(false)
+      }}
       onBlur={commit}
       {...inlineEditProps(composing, { onCommit: commit, onCancel: cancel })}
       {...(lead ? { 'data-bare': '' } : {})}

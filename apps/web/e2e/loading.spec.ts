@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test'
-import { apiPost, registerFreshUser } from './helpers'
+import { expect, test, type Page } from '@playwright/test'
+import { apiPost, gate, makeProject, makeTask, registerFreshUser } from './helpers'
+import { PHONE } from './targets'
 
 /**
  * What is still being read is neither full nor empty: a region whose layout the data decides waits
@@ -123,3 +124,82 @@ test('a reading item still being read: the two lines of its head, the badge wher
   const real = title.locator('xpath=ancestor::header[1]/*[1]')
   expect(Math.abs((await real.boundingBox())!.y - waitingAt)).toBeLessThanOrEqual(1)
 })
+
+/** The address of every area, and of one thing of each kind. */
+async function everyPage(page: Page): Promise<string[]> {
+  const project = await makeProject(page, 'Atlas')
+  const task = await makeTask(page, project, 'Draft the brief')
+  const { id: person } = await apiPost(page, '/people', { name: 'Mira Chen' })
+  const { id: organisation } = await apiPost(page, '/organisations', { name: 'Morrow Legal' })
+  const { id: book } = await apiPost(page, '/reading', { kind: 'book', title: 'Dune' })
+  const { id: note } = await apiPost(page, '/notes', { title: 'Plan', body: 'Words' })
+  const { meetingId } = await apiPost(page, '/meetings', {
+    title: 'Weekly sync',
+    startsLocal: '2026-10-20T14:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 30,
+  })
+  const message = await apiPost(page, '/communication', {
+    subject: 'The contract',
+    direction: 'received',
+    channel: 'email',
+    parties: [{ type: 'person', id: person, role: 'from' }],
+  })
+  return [
+    '/today',
+    '/tasks',
+    '/projects',
+    '/people',
+    '/organisations',
+    '/meetings',
+    '/communication',
+    '/reading',
+    '/notes',
+    '/review',
+    '/calendar?day=2026-10-20',
+    `/projects/${project}`,
+    `/tasks/${task}`,
+    `/people/${person}`,
+    `/organisations/${organisation}`,
+    `/reading/${book}`,
+    `/notes/${note}`,
+    `/meetings/${meetingId}?at=2026-10-20T14:00`,
+    `/communication/threads/${message.threadId}`,
+    `/communication/${message.id}`,
+  ]
+}
+
+for (const viewport of [{ width: 1440, height: 900 }, PHONE])
+  test(`every page says that it is still being read, and not that it is empty, at ${viewport.width}`, async ({
+    page,
+  }) => {
+    test.slow()
+    await page.setViewportSize(viewport)
+    await registerFreshUser(page)
+    const pages = await everyPage(page)
+    for (const at of pages)
+      await test.step(at, async () => {
+        const reads = gate()
+        // Who is signed in is known; nothing else is.
+        await page.route(/\/api\/v1\/(?!auth\/)/, async (r) => {
+          await reads.wait
+          await r.continue().catch(() => {})
+        })
+        await page.goto(at)
+        const main = page.getByRole('main')
+        const waiting = main.locator('[aria-busy="true"]').filter({ visible: true })
+        await expect.soft(waiting.first(), at).toBeVisible()
+        // The page's own code has come by then, and both waits, 300 and 400 ms, are over.
+        await page.waitForTimeout(1000)
+        await expect.soft(waiting.first(), at).toBeVisible()
+        // What is drawn and not shown is not said; "No date" and "No notes yet" are filters.
+        const said = /None yet|None for|Nothing|No (?!date|notes yet|project|one)/
+        await expect.soft(main, at).not.toContainText(said, { useInnerText: true })
+        const beside = page.locator('aside, [role=complementary]').filter({ visible: true })
+        if ((await beside.count()) > 0)
+          await expect.soft(beside.locator('[aria-busy="true"]').first(), at).toBeVisible()
+        reads.open()
+        await expect.soft(waiting, at).toHaveCount(0)
+        await page.unrouteAll({ behavior: 'ignoreErrors' })
+      })
+  })

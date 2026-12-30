@@ -53,7 +53,7 @@ function PlaceRow({ of, place: p }: { of: Named; place: Place }) {
     mutationFn: () => linkPlace(of, p),
     meta: { changes: [p.source.type], awaits: [unlinkedKeys.all] },
     onSuccess: () =>
-      say.offer({ said: `Linked in ${p.source.title}`, undo: () => back.mutateAsync() }),
+      say.offer({ said: `Mentioned in ${p.source.title}`, undo: () => back.mutateAsync() }),
   })
   const letBe = useMutation({
     mutationFn: () => letPlaceBe(of, p),
@@ -88,7 +88,7 @@ function PlaceRow({ of, place: p }: { of: Named; place: Place }) {
         </button>
         <button type="button" disabled={busy} onClick={() => link.mutate()} className={SMALL}>
           <AddressIcon size={12} aria-hidden="true" className="max-lg:hidden" />
-          Link
+          Mention
         </button>
       </span>
     </li>

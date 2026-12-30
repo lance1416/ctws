@@ -7,7 +7,8 @@ import { keyLabel } from '../../../platform/keyboard/keys'
 import { countdownPhrase, shortDay } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { CakeIcon, CameraIcon, InTouchIcon, KIND_ICON } from '../../../platform/ui/icons'
-import { InOrder, isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
+import { isFirstRead } from '../../../platform/http/gone'
+import { InOrder, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday } from '../../../shell/auth'
@@ -167,6 +168,7 @@ function PersonHead({
       smallMark={<Avatar initials={avatarInitials(p)} photo={p.avatarId} />}
       state={first && <Work>{first.organisationName}</Work>}
       name={name}
+      needsName="Give them a name."
       main={
         log && {
           label: 'Log a message',

@@ -3,8 +3,8 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, NavLink, useMatch, useSearchParams } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
-import { useDelayed } from '../../../platform/time/useDelayed'
 import { BlockFailed } from '../../../platform/ui/Block'
+import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { useAccountToday } from '../../../shell/auth'
 import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
 import { threadPagesQuery } from '../api'
@@ -45,7 +45,7 @@ export function CommunicationSidebar() {
         className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
       >
         {isUnread(threads) && <BlockFailed what="threads" onRetry={() => void threads.refetch()} />}
-        {threads.isPending && <Loading />}
+        {threads.isPending && <SidebarWaiting />}
         {first && rows.length === 0 && own !== '' && (
           <FilteredEmpty typed={typed} onClear={() => setTyped('')} />
         )}
@@ -145,23 +145,5 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
         </span>
       </NavLink>
     </li>
-  )
-}
-
-function Loading() {
-  const shown = useDelayed()
-  if (!shown) return <div className="h-25" />
-  return (
-    <div aria-busy="true" className="flex flex-col gap-3.5 px-3.5 py-2">
-      {[0, 1].map((i) => (
-        <div key={i} className="flex items-center gap-2.5">
-          <span className="size-6 shrink-0 rounded-full bg-line" />
-          <span className="flex flex-1 flex-col gap-1.5">
-            <span className="h-2.5 rounded-small bg-line" style={{ width: `${80 - i * 10}%` }} />
-            <span className="h-2 w-1/2 rounded-small bg-line opacity-60" />
-          </span>
-        </div>
-      ))}
-    </div>
   )
 }

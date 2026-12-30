@@ -9,7 +9,16 @@ import {
   createReading,
   createTask,
 } from '../helpers/builders'
-import { connect, connections, type End, made, rowOf, tryPost, undo } from '../helpers/connections'
+import {
+  connect,
+  connections,
+  disconnect,
+  type End,
+  made,
+  rowOf,
+  tryPost,
+  undo,
+} from '../helpers/connections'
 import { type Harness, secondUser, setupWith } from '../helpers/harness'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -497,6 +506,19 @@ describe('mentions in the notes of a person and an organisation', () => {
   })
 })
 
+async function remove(ctx: Harness, id: string) {
+  const url = `/api/v1/communication/${id}`
+  const res = await ctx.app.inject({ method: 'DELETE', url, headers: ctx.authed })
+  expect(res.statusCode, res.body).toBe(204)
+}
+
+const byHand = async (ctx: Harness) =>
+  (
+    await ctx.db.execute(sql`
+      select from_id::text as "from", to_id::text as "to", note
+      from relations where origin = 'manual'`)
+  ).rows as { from: string; to: string; note: string | null }[]
+
 it('a thread is one thing: a task connected to an earlier message shows on the latest', async () => {
   const ctx = await setup()
   const home = await createProject(ctx, 'Home')
@@ -514,7 +536,7 @@ it('a thread is one thing: a task connected to an earlier message shows on the l
   expect(how((await rowOf(ctx, { type: 'communication', id: later }, task))?.reasons)).toEqual([
     'linked',
   ])
-  // A delete takes one message: only what is on it is counted as going.
+  // While the thread has another message, what is connected to one stays with that one.
   const goes = async (id: string) =>
     (
       (
@@ -525,7 +547,121 @@ it('a thread is one thing: a task connected to an earlier message shows on the l
         })
       ).json() as { goes: { connections: number } }
     ).goes.connections
-  expect([await goes(first), await goes(later)]).toEqual([1, 0])
+  expect([await goes(first), await goes(later)]).toEqual([0, 0])
+  await remove(ctx, first)
+  expect(how((await rowOf(ctx, { type: 'communication', id: later }, task))?.reasons)).toEqual([
+    'linked',
+  ])
+  // The last one takes it.
+  expect(await goes(later)).toBe(1)
+  await remove(ctx, later)
+  expect(await byHand(ctx)).toEqual([])
+})
+
+it('what is connected to a message stays with its thread when the message is deleted', async () => {
+  const ctx = await setup()
+  const home: End = { type: 'project', id: await createProject(ctx, 'Home') }
+  const make = (name: string) => createTask(ctx, home.id as never, name)
+  const [sign, call, pay, named] = [
+    await make('Sign'),
+    await make('Call'),
+    await make('Pay'),
+    await make('Named'),
+  ]
+  const first = await message(ctx, {
+    subject: 'Lease',
+    body: `See [@it](ctws://task/${named}).`,
+  })
+  const { rows } = await ctx.db.execute(
+    sql`select thread_id::text as id from communications where id = ${first}`,
+  )
+  const threadId = rows[0]!.id as string
+  const middle = await message(ctx, { threadId, occurredAt: '2026-06-09T10:00:00Z' })
+  const last = await message(ctx, { threadId, occurredAt: '2026-06-09T11:00:00Z' })
+  // Another thread, which is to keep what it has.
+  const other = await message(ctx, { subject: 'Other' })
+  const link = (from: string, to: string, why?: string) =>
+    ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/relations',
+      headers: ctx.authed,
+      payload: {
+        from: from === pay ? { type: 'task', id: from } : { type: 'communication', id: from },
+        to: from === pay ? { type: 'communication', id: to } : { type: 'task', id: to },
+        ...(why && { note: why }),
+      },
+    })
+  await link(first, sign, 'the lease to sign')
+  await link(pay, first, 'the deposit')
+  await link(other, sign)
+  // The same task on two of the messages, as threads joined together leave it.
+  await ctx.db.execute(sql`
+    insert into relations (id, workspace_id, from_type, from_id, to_type, to_id, origin, note, created_at)
+    select gen_random_uuid(), workspace_id, 'communication', m.id::uuid, 'task', ${call}::uuid,
+           'manual', m.why, created_at
+    from relations, (values (${first}, 'ask'), (${last}, 'by phone')) as m(id, why)
+    where note = 'the deposit'`)
+
+  await remove(ctx, first)
+  const kept = [
+    { from: last, to: call, note: 'by phone; ask' },
+    { from: last, to: sign, note: 'the lease to sign' },
+    { from: other, to: sign, note: null },
+    { from: pay, to: last, note: 'the deposit' },
+  ]
+  const sorted = (list: { from: string; to: string }[]) =>
+    list.sort((a, b) => (a.from + a.to < b.from + b.to ? -1 : 1))
+  expect(sorted(await byHand(ctx))).toEqual(sorted(kept))
+  // What its text mentioned went with the text.
+  const page: End = { type: 'communication', id: middle }
+  expect(await rowOf(ctx, page, { type: 'task', id: named })).toBeUndefined()
+
+  // The latest goes: they are on the one before it.
+  await remove(ctx, last)
+  expect(sorted(await byHand(ctx))).toEqual(
+    sorted(
+      kept.map((r) => ({
+        ...r,
+        from: r.from === last ? middle : r.from,
+        to: r.to === last ? middle : r.to,
+      })),
+    ),
+  )
+})
+
+it('a message in a project’s list is connected and disconnected alone, a thread whole', async () => {
+  const ctx = await setup()
+  const home: End = { type: 'project', id: await createProject(ctx, 'Home') }
+  const first: End = { type: 'communication', id: await message(ctx, { subject: 'Lease' }) }
+  const { threadId } = (
+    await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/communication/${first.id}`,
+      headers: ctx.authed,
+    })
+  ).json() as { threadId: string }
+  const later: End = {
+    type: 'communication',
+    id: await message(ctx, { threadId, occurredAt: '2026-06-10T09:00:00Z' }),
+  }
+  const inIt = async () =>
+    [
+      await rowOf(ctx, home, first).then((r) => r !== undefined),
+      await rowOf(ctx, home, later).then((r) => r !== undefined),
+    ].map(Number)
+
+  await connect(ctx, { from: home, to: first })
+  expect(await inIt()).toEqual([1, 0])
+  await connect(ctx, { from: home, to: later })
+  const one = await disconnect(ctx, home, first)
+  expect(await inIt()).toEqual([0, 1])
+  await undo(ctx, one.undo)
+  expect(await inIt()).toEqual([1, 1])
+
+  const whole = await disconnect(ctx, later, home)
+  expect(await inIt()).toEqual([0, 0])
+  await undo(ctx, whole.undo)
+  expect(await inIt()).toEqual([1, 1])
 })
 
 it('is not found for another account, and never holds what another has', async () => {

@@ -1,7 +1,8 @@
 import type { ProjectId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { KEY } from '../../platform/ui/buttonStyles'
-import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
+import { isFirstRead } from '../../platform/http/gone'
+import { useHoldsBelow } from '../../platform/ui/InOrder'
 import {
   followable,
   freeDigit,
@@ -67,7 +68,7 @@ export function PinnedWebLinks({
       {/* The "+" goes with the last to the next line, never alone. */}
       <span className="flex max-w-full items-center gap-2">
         {pinned.slice(-1).map(chip)}
-        {all.isSuccess && (
+        {all.data && (
           <WebLinkAdd
             owner={owner}
             first={pinned.length === 0}

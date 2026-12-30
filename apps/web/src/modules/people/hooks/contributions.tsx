@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
 import { birthdayCalendarQuery } from '../api'
 
 /** No `opens`: a birthday's entry links to its person's page. */
@@ -7,7 +8,8 @@ export function useBirthdayEntries(range: { from: string; to: string }) {
   const result = useQuery({ ...birthdayCalendarQuery(range), placeholderData: keepPreviousData })
   return {
     entries: result.data ?? [],
-    isError: result.isError,
+    isError: isUnread(result),
+    isPending: result.isPending || result.isPlaceholderData,
     retry: () => void result.refetch(),
   }
 }

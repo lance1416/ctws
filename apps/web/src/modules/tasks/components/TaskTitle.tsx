@@ -11,7 +11,7 @@ import { titleKey } from './taskDrafts'
 
 /**
  * The task's title, written where it reads: Enter or leaving it saves, Esc puts back what it was. An
- * emptied one is put back too, as a task has a name. One that is not saved is put back, and stays under it.
+ * emptied one is put back too, and says why. One that is not saved is put back, and stays under it.
  */
 export function TaskTitle({
   mark,
@@ -49,6 +49,7 @@ export function TaskTitle({
   const why = useId()
   // What is being typed; null while nothing is, so a rename from elsewhere shows.
   const [text, setText] = useState<string | null>(null)
+  const [isEmptied, setIsEmptied] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
   const shown = text ?? title
   useFitText(box, shown)
@@ -57,7 +58,10 @@ export function TaskTitle({
   const commit = (going = false) => {
     const next = shown.replace(/\s+/g, ' ').trim()
     // Written again as it is, one that was not saved is let go.
-    if (!dropped.current && next !== '' && text !== null) save(next, going)
+    if (!dropped.current && text !== null) {
+      if (next === '') setIsEmptied(true)
+      else save(next, going)
+    }
     dropped.current = false
     setText(null)
   }
@@ -77,9 +81,12 @@ export function TaskTitle({
       rows={1}
       aria-label="Title"
       data-detail-title
-      aria-describedby={notSaved ? why : undefined}
+      aria-describedby={notSaved || isEmptied ? why : undefined}
       value={shown}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        setText(e.target.value)
+        setIsEmptied(false)
+      }}
       onBlur={() => commit()}
       {...composing.bind}
       onKeyDown={(e) => {
@@ -105,7 +112,15 @@ export function TaskTitle({
         {field}
       </h2>
       {saving && <p className="text-meta text-muted">Saving…</p>}
-      {notSaved && <NotSaved id={why} label="Title" {...notSaved} />}
+      {notSaved ? (
+        <NotSaved id={why} label="Title" {...notSaved} />
+      ) : (
+        isEmptied && (
+          <p id={why} role="alert" className="text-ui text-stop-t">
+            Title is required
+          </p>
+        )
+      )}
     </>
   )
 }

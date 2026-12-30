@@ -1,6 +1,8 @@
+import { isUnread } from '../../platform/http/gone'
 import { BlockFailed } from '../../platform/ui/Block'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { DisconnectIcon, KIND_ICON, NewIcon } from '../../platform/ui/icons'
+import { Waiting } from '../../platform/ui/Waiting'
 import { KIND_ON_TINT, KIND_TINT } from '../../platform/ui/kinds'
 import { OpensBeside } from '../inspector/narrow'
 import { useRegistry } from '../registry'
@@ -21,16 +23,16 @@ export function ConnectedChips({ of }: { of: Endpoint }) {
         <h3 id="connected-head" className="text-ui font-medium text-ink">
           Connections
         </h3>
-        {!links.isError && !links.isLoading && items.length === 0 && (
-          <span className="text-meta text-muted">None yet</span>
-        )}
+        {links.data && items.length === 0 && <span className="text-meta text-muted">None yet</span>}
         <span aria-hidden="true" className="flex-1" />
         <button type="button" aria-label="Connect" onClick={onAdd} className={ICON_BUTTON}>
           <NewIcon size={16} aria-hidden="true" />
         </button>
       </div>
-      {links.isError ? (
+      {isUnread(links) ? (
         <BlockFailed what="connections" onRetry={() => void links.refetch()} />
+      ) : links.isPending ? (
+        <Waiting />
       ) : (
         items.length > 0 && (
           <ul className="flex flex-wrap gap-1.5">

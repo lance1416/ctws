@@ -214,6 +214,91 @@ for (const [name, part] of Object.entries(PARTS))
     if (part.not) await expect(where.getByText(part.not, { exact: true })).toBeVisible()
   })
 
+/** A block with something in it, and the read it is drawn from. */
+const DRAWN: Record<
+  string,
+  { at: (person: string) => string; read: RegExp; shows: string; says: string }
+> = {
+  'Reading on the workbench': {
+    at: () => '/',
+    read: /\/api\/v1\/reading/,
+    shows: 'Harbour',
+    says: 'Couldn’t load the reading.',
+  },
+  'the pinned links': {
+    at: () => '/',
+    read: /\/api\/v1\/resources/,
+    shows: 'Spec',
+    says: 'Couldn’t load the pinned links.',
+  },
+  'ready to start on Today': {
+    at: () => '/today',
+    read: /view=ready/,
+    shows: 'Paint the hull',
+    says: 'Couldn’t load the tasks ready to start.',
+  },
+  'a person’s connections': {
+    at: (person) => `/people/${person}`,
+    read: /\/api\/v1\/connections/,
+    shows: 'Atlas',
+    says: 'Couldn’t load the connections.',
+  },
+}
+
+for (const [name, part] of Object.entries(DRAWN))
+  test(`${name}: what was read stays when a later read of it fails`, async ({ page }) => {
+    await registerFreshUser(page)
+    const project = await makeProject(page, 'Atlas')
+    await makeTask(page, project, 'Paint the hull')
+    await apiPost(page, '/reading', { kind: 'book', title: 'Harbour' })
+    const { id: person } = await apiPost<{ id: string }>(page, '/people', {
+      givenName: 'Ana',
+      projectIds: [project],
+    })
+    const { id: spec } = await apiPost<{ id: string }>(page, '/resources', {
+      owner: { type: 'project', id: project },
+      url: 'https://example.com/spec',
+      name: 'Spec',
+    })
+    await page.request.patch(`/api/v1/resources/${spec}`, { headers: WEB, data: { pinnedRank: 1 } })
+    await page.goto(part.at(person))
+    const main = page.getByRole('main')
+    const shown = main.getByText(part.shows, { exact: true }).first()
+    await expect(shown).toBeVisible()
+    let failed = 0
+    await page.route(part.read, (r) => {
+      failed++
+      return r.fulfill({ status: 500, body: '' })
+    })
+    // A read still on its way as the page is come back to is not asked for again.
+    await expect(async () => {
+      await comeBack(page)
+      expect(failed).toBeGreaterThan(0)
+    }).toPass()
+    // It is asked for again within a second, if at all: then the page has been told.
+    await expect(async () => {
+      const were = failed
+      await page.waitForTimeout(1_500)
+      expect(failed).toBe(were)
+    }).toPass()
+    await expect(shown).toBeVisible()
+    await expect(main.getByText(part.says)).toHaveCount(0)
+  })
+
+test('a read refused for the session having ended goes to signing in, and shows no page', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await apiPost(page, '/people', { givenName: 'Ana' })
+  await page.goto('/people')
+  await expect(page.getByRole('main').getByText('Ana', { exact: true }).first()).toBeVisible()
+  // The session ends; the page goes on until something is read, here another area's list.
+  await page.context().clearCookies()
+  const areas = page.getByRole('navigation', { name: 'Modules' })
+  await areas.getByRole('link', { name: 'Reading' }).click()
+  await expect(page).toHaveURL(/\/login/)
+})
+
 test('a project’s page says that the project could not be read', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Harbour')

@@ -141,7 +141,7 @@ test('what a task waits on, and what waits for it, are 44 to press on a phone', 
   }
   await page.goto(`/projects/${pid}?inspect=task:${id}`)
   await expect(
-    page.getByRole('button', { name: 'Remove dependency “Read the advert”' }),
+    page.getByRole('button', { name: 'Stop waiting on “Read the advert”' }),
   ).toBeVisible()
   expect(await undersized(page)).toEqual([])
   expect(await covered(page)).toEqual([])
