@@ -5,6 +5,7 @@ import {
   accountZone,
   makeProject,
   makeReading,
+  openValue,
   registerFreshUser,
   WEB,
 } from './helpers'
@@ -62,11 +63,6 @@ test('a person has the same initials wherever they are drawn', async ({ page }) 
       .toBeVisible()
     await expect.soft(scope.getByText(/^A[AD]?$/), at).toHaveCount(0)
   }
-  // And in the form, as picked and as saved.
-  await page.goto(`/reading/${reading}/edit`)
-  await expect(page.getByRole('button', { name: /^Recommended by: Aleksandra/ })).toContainText(
-    'AK',
-  )
   await page.goto('/communication')
   await expect(page.getByRole('main').getByText('AK', { exact: true }).first()).toBeVisible()
   await page.keyboard.press('n')
@@ -96,18 +92,13 @@ test('who recommended something is shown by their photo', async ({ page }) => {
   const reading = await makeReading(page, { kind: 'book', title: 'Emma' })
   const photo = `img[src$="/avatars/${avatarId}"]`
 
-  // Picked in the form, saved, and then read on the page and in the inspector.
-  await page.goto(`/reading/${reading}/edit`)
+  // Picked on the page, and then read there and in the inspector.
+  await page.goto(`/reading/${reading}`)
   const main = page.getByRole('main')
-  await page.getByRole('button', { name: 'Recommended by: Nobody' }).click()
+  await openValue(page, 'Recommended by')
   await page.getByRole('combobox').fill('Aiko')
   await page.getByRole('option', { name: /Aiko/ }).click()
-  const picked = page.getByRole('button', { name: 'Recommended by: Aiko' })
-  await expect(picked.locator(photo)).toBeVisible()
-  await page.getByRole('button', { name: /^Save/ }).click()
   await expect(main.locator(`[data-recommended-by] ${photo}`)).toBeVisible()
-  await page.goto(`/reading/${reading}/edit`)
-  await expect(picked.locator(photo)).toBeVisible()
   await page.goto(`/people?inspect=reading:${reading}`)
   await expect(page.getByLabel('Inspector').locator(photo)).toBeVisible()
 })

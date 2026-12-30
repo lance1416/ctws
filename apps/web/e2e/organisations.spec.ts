@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeTask, registerFreshUser } from './helpers'
+import { apiPost, makeProject, makeTask, openValue, registerFreshUser } from './helpers'
 import { undersized } from './targets'
 
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'Organisations' })
@@ -224,10 +224,11 @@ test('a message logged and a role ended show on the overview without a reload', 
     .getByRole('region', { name: 'Connections' })
     .getByRole('link', { name: 'James Okoro' })
     .waitFor()
-  await page.goto(`/people/${james.id as string}/edit`)
+  await page.goto(`/people/${james.id as string}`)
+  await openValue(page, 'Works at')
   await page.getByRole('button', { name: 'Role 1 to: now. Set an end' }).click()
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page).toHaveURL(/\/people\/[^/]+$/)
+  await page.getByRole('button', { name: 'Set', exact: true }).click()
+  await expect(page.getByRole('group', { name: 'Worked at' })).toBeVisible()
   await page
     .getByRole('navigation', { name: 'Modules' })
     .getByRole('link', { name: 'Organisations' })

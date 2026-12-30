@@ -3,7 +3,6 @@ import {
   organisationId,
   personId,
   type PersonId,
-  type PersonResponse,
   type PersonRoleInput,
   type ProjectId,
 } from '@ctws/contracts'
@@ -23,14 +22,12 @@ import { Link } from 'react-router-dom'
 import { FormNotices } from '../../../platform/forms/FormNotices'
 import { useWrongFields } from '../../../platform/forms/useWrongFields'
 import { WrongFields } from '../../../platform/forms/WrongFields'
-import { changesOf, type FormSpec, sameJson } from '../../../platform/forms/kept'
-import { orGone } from '../../../platform/forms/saves'
+import { type FormSpec, sameJson } from '../../../platform/forms/kept'
 import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { useNow } from '../../../platform/time/useNow'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
-import { OneLine } from '../../../platform/ui/OneLine'
 import { area, boxed, field, label } from '../../../platform/ui/formStyles'
 import {
   CakeIcon,
@@ -52,7 +49,6 @@ import {
   patchPerson,
   peopleKeys,
   putRoles,
-  readPerson,
 } from '../api'
 import { BirthdayEditor } from '../birthday/BirthdayEditor'
 import { cityAndCountry } from '../logic/places'
@@ -62,7 +58,7 @@ import { setNewPersonDraft } from '../logic/newPersonDraft'
 import {
   aliasesOf,
   birthdayText,
-  draftOf,
+  EMPTY,
   namedParts,
   nameParts,
   nextKey,
@@ -72,12 +68,10 @@ import {
   roleProblem,
   rolesOf,
   textOrNull,
-  TOGETHER,
 } from '../logic/personForm'
 import { channelBox, ChannelsEditor, useChannelRows } from './ChannelsEditor'
 import { useSortKey } from '../hooks/useSortKey'
 import { Circles, type TypedCircle } from './Circles'
-import { PersonPhoto, usePersonPhoto } from './PersonPhoto'
 import { Remove } from './Remove'
 import { roleBox, RoleRow } from './RoleRow'
 
@@ -86,46 +80,37 @@ const OrganisationIcon = KIND_ICON.organisation
 const NoteIcon = KIND_ICON.note
 
 /**
- * New person, and the same form filled to edit them. Tab runs from the first field to Create, and
- * Ctrl Enter sends it from any field. Only the name is needed.
+ * New person. Tab runs from the first field to Create, and Ctrl Enter sends it from any field. Only
+ * the name is needed.
  */
 export function PersonEditor({
-  person,
   projectId = null,
   typedName = null,
   cancelTo,
   onSaved,
-  children,
 }: {
-  /** Null on New person. */
-  person: PersonResponse | null
   /** The project New person was asked for from, kept on them. */
   projectId?: ProjectId | null
   /** The words New person was asked for under (a project's picker): split into the name's parts. */
   typedName?: string | null
   cancelTo: string
   onSaved: (saved: PersonId) => void
-  /** Under the form: an edit's delete. */
-  children?: ReactNode
 }) {
   const ids = useId()
   const today = useAccountToday()
   const now = useNow()
   const spec = usePersonSpec(ids)
-  const form = useOpenedForm(
-    person ? `person:edit:${person.id}` : `person:new:${projectId ?? ''}`,
-    draftOf(person),
-    { spec, typed: typedName ? namedParts(typedName) : null },
-  )
+  const form = useOpenedForm(`person:new:${projectId ?? ''}`, EMPTY, {
+    spec,
+    typed: typedName ? namedParts(typedName) : null,
+  })
   const [d, setDraft] = useState(form.values)
   const set = (patch: Partial<PersonDraft>) => setDraft((was) => ({ ...was, ...patch }))
-  const channels = useChannelRows(
-    d.channels,
-    (change) => setDraft((was) => ({ ...was, channels: change(was.channels) })),
-    person?.id,
+  const channels = useChannelRows(d.channels, (change) =>
+    setDraft((was) => ({ ...was, channels: change(was.channels) })),
   )
   const [badDay, setBadDay] = useState(false)
-  // Bumped to start the birthday controls afresh, after its day is cleared or taken from elsewhere.
+  // Bumped to start the birthday controls afresh, after its day is cleared.
   const [dayKey, setDayKey] = useState(0)
   // The row Another name or Another role just added: its first box takes the typing.
   const [added, setAdded] = useState<{ to: 'aliases' | 'roles'; key: number } | null>(null)
@@ -149,32 +134,18 @@ export function PersonEditor({
 
   // The sidebar holds a place for them, marked New, while they are written down.
   useEffect(() => {
-    if (person) return
     setNewPersonDraft(named && filed && initials ? { name: shown, sortKey: filed, initials } : null)
-  }, [person, named, shown, filed, initials])
+  }, [named, shown, filed, initials])
   useEffect(() => () => setNewPersonDraft(null), [])
 
   const saving = useFormSave(form, {
     values: d,
-    set: (part) => {
-      set(part)
-      if ('birthday' in part) {
-        setBadDay(false)
-        setDayKey((k) => k + 1)
-      }
-    },
     spec,
-    name: person?.name ?? 'the new person',
-    ...(person && {
-      read: async () => {
-        const now = await orGone(readPerson(person.id))
-        return now && draftOf(now)
-      },
-    }),
-    write: async ({ values, opened, make }) => {
+    name: 'the new person',
+    write: async ({ values, make }) => {
       const body = {
         ...personBody(values, channels.save),
-        ...(person === null && projectId ? { projectIds: [projectId] } : {}),
+        ...(projectId ? { projectIds: [projectId] } : {}),
       }
       /** The roles, with the organisations only named so far added first. */
       const roles = async () => {
@@ -195,14 +166,6 @@ export function PersonEditor({
           })
         }
         return out
-      }
-      if (person) {
-        const was = personBody(opened, channels.save)
-        const changes = changesOf<typeof was>(body, was, TOGETHER)
-        if (changes) await patchPerson(person.id, changes)
-        if (!sameJson(rolesOf(values.roles), rolesOf(opened.roles)))
-          await putRoles(person.id, await roles())
-        return person.id
       }
       const made = await make(
         'person',
@@ -268,7 +231,7 @@ export function PersonEditor({
     <form
       ref={formBox}
       noValidate
-      aria-label={person ? `Edit ${person.name}` : 'New person'}
+      aria-label="New person"
       onSubmit={(e) => {
         e.preventDefault()
         if (!busy) void send()
@@ -283,14 +246,10 @@ export function PersonEditor({
       className="grid min-h-full shrink-0 grid-cols-[minmax(0,1fr)_auto] content-start gap-x-3 gap-y-4"
     >
       <div data-form-head className="col-start-1 row-start-1 flex min-w-0 items-center gap-3">
-        {person ? (
-          <EditedPhoto person={person} initials={initials} />
-        ) : (
-          <Avatar initials={initials} size={56} />
-        )}
+        <Avatar initials={initials} size={56} />
         <div className="flex min-w-0 flex-col">
-          <h1 tabIndex={-1} className="flex min-w-0 text-title focus:outline-none">
-            <OneLine>{person ? `Edit ${person.name}` : 'New person'}</OneLine>
+          <h1 tabIndex={-1} className="text-title focus:outline-none">
+            New person
           </h1>
           <p data-name-preview className="text-meta text-muted">
             {named
@@ -302,7 +261,7 @@ export function PersonEditor({
 
       <div className="col-span-2 row-start-2 flex flex-col gap-3">
         <FormNotices form={saving} guard={guard} />
-        <WrongFields fields={said} not={person ? 'saved' : 'created'} />
+        <WrongFields fields={said} not="created" />
       </div>
 
       <div className="col-span-2 row-start-3 grid items-start gap-3 xl:grid-cols-2">
@@ -523,55 +482,26 @@ export function PersonEditor({
 
           <Block title="Birthday" id={`${ids}-birthday`} icon={CakeIcon} tint="text-person">
             {/* Out from the start, nothing chosen until a day is picked. */}
-            {d.birthday === null && person?.birthday ? (
-              <p className="flex items-center gap-2 text-ui text-muted">
-                No birthday.
-                <button
-                  type="button"
-                  onClick={() => set({ birthday: draftOf(person).birthday })}
-                  className={BUTTON.link}
-                >
-                  Undo
-                </button>
-              </p>
-            ) : (
-              <>
-                <BirthdayEditor
-                  key={dayKey}
-                  birthday={d.birthday}
-                  onChange={(birthday, refused) => {
-                    set({ birthday })
-                    setBadDay(refused)
-                  }}
-                />
-                {person?.birthday ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      set({ birthday: null })
-                      setBadDay(false)
-                    }}
-                    // Its words in line with the fields above; the hover keeps its padding.
-                    className={`${BUTTON.inline} -ml-2 self-start`}
-                  >
-                    Remove the birthday
-                  </button>
-                ) : (
-                  d.birthday !== null && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        set({ birthday: null })
-                        setBadDay(false)
-                        setDayKey((k) => k + 1)
-                      }}
-                      className={`${BUTTON.inline} self-start`}
-                    >
-                      Clear the birthday
-                    </button>
-                  )
-                )}
-              </>
+            <BirthdayEditor
+              key={dayKey}
+              birthday={d.birthday}
+              onChange={(birthday, refused) => {
+                set({ birthday })
+                setBadDay(refused)
+              }}
+            />
+            {d.birthday !== null && (
+              <button
+                type="button"
+                onClick={() => {
+                  set({ birthday: null })
+                  setBadDay(false)
+                  setDayKey((k) => k + 1)
+                }}
+                className={`${BUTTON.inline} self-start`}
+              >
+                Clear the birthday
+              </button>
             )}
           </Block>
 
@@ -589,31 +519,18 @@ export function PersonEditor({
         </div>
       </div>
 
-      {children && <div className="col-span-2 row-start-4">{children}</div>}
-
-      <PhoneFormBar
-        title={person ? `Edit ${person.name}` : 'New person'}
-        submit={person ? 'Save' : 'Create person'}
-        disabled={busy}
-        cancelTo={cancelTo}
-      />
+      <PhoneFormBar title="New person" submit="Create person" disabled={busy} cancelTo={cancelTo} />
       <div className="col-start-2 row-start-1 flex items-center gap-2 self-center max-lg:hidden">
         <Link to={cancelTo} className={BUTTON.quiet}>
           Cancel
         </Link>
         <button type="submit" disabled={busy} className={BUTTON.primary}>
           <DoneIcon size={16} aria-hidden="true" />
-          {person ? 'Save' : 'Create person'}
+          Create person
           <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
         </button>
       </div>
     </form>
-  )
-}
-
-function EditedPhoto({ person, initials }: { person: PersonResponse; initials: string | null }) {
-  return (
-    <PersonPhoto person={person} picker={usePersonPhoto(person)} initials={initials} removable />
   )
 }
 
