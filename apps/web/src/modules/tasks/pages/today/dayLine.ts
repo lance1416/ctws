@@ -14,20 +14,13 @@ export type TimedItem = {
   to?: string | undefined
 }
 
-/** One mark on the line: an item, or several close together drawn as one node with a count. */
+/** One mark on the line, where its thing begins and ends. */
 type TimelineNode = {
   key: string
-  items: TimedItem[]
+  item: TimedItem
   /** Share of the line, 0 to 1. */
   at: number
   until: number
-  /** Where the next node's mark or words start, so this one's words stop short of it. */
-  room: number
-  /**
-   * Where its words start when they stand before its mark, one too near the end of the line for
-   * them to follow it. Null when they follow, as the others' do.
-   */
-  before: number | null
 }
 
 export type DayTimeline = {
@@ -42,26 +35,15 @@ export type DayTimeline = {
   nodes: TimelineNode[]
 }
 
-/** Items closer than this start as one node: their words could not both be read. */
-const CLOSE_MINUTES = 40
-
-/**
- * What a node's words need across before they are cut: a short name over its time ("Call 1",
- * "09:00"), beside its mark.
- */
-const LABEL_PX = 88
-/** What Join needs beside them. */
-const JOIN_PX = 72
 /** How wide an hour under the line is ("16"), and the time of now there with its margins ("16:14"). */
 const HOUR_PX = 15
 const NOW_PX = 44
 /** How wide the line is taken to be before it is measured. */
-const USUAL_PX = 1100
+export const USUAL_PX = 1100
 
 /**
  * The day's timeline: 08 to 20 by default, reaching out to the hour of anything earlier or later;
- * now, the stretch free until the next timed thing, and the things themselves, those too close to
- * read apart drawn as one node.
+ * now, the stretch free until the next timed thing, and the things themselves.
  */
 export function dayTimeline(
   items: readonly TimedItem[],
@@ -96,38 +78,12 @@ export function dayTimeline(
       ? { at: share(nowMinutes), until: share(next.start), minutes: next.start - nowMinutes }
       : null
 
-  // Close is as close as the line's width makes it: a narrow line (the inspector open beside Today)
-  // puts things an hour apart into one node rather than cutting their words.
-  const close = widthPx ? Math.max(CLOSE_MINUTES, (span * LABEL_PX) / widthPx) : CLOSE_MINUTES
-  const groups: TimedItem[][] = []
-  for (const item of sorted) {
-    const last = groups.at(-1)
-    if (last && item.start - last.at(-1)!.start < close) last.push(item)
-    else groups.push([item])
-  }
-  const nodes = groups.map((group, i): TimelineNode => {
-    const first = group[0]!
-    const end = Math.max(...group.map((g) => g.end ?? g.start))
-    const following = groups[i + 1]?.[0]
-    return {
-      key: group.map((g) => g.key).join('+'),
-      items: group,
-      at: share(first.start),
-      until: share(end),
-      room: following ? share(following.start) : 1,
-      before: null,
-    }
-  })
-  nodes.forEach((node, i) => {
-    const px = LABEL_PX + (node.items.some((it) => it.joinUrl) ? JOIN_PX : 0)
-    const words = px / line
-    if (node.until + words <= 1) return
-    const previous = nodes[i - 1]
-    // After the one before it, unless that one runs on under it.
-    const clear = previous && previous.until < node.at ? previous.until : 0
-    node.before = Math.max(clear, node.at - words)
-    if (previous) previous.room = node.before
-  })
+  const nodes = sorted.map((item): TimelineNode => ({
+    key: item.key,
+    item,
+    at: share(item.start),
+    until: share(item.end ?? item.start),
+  }))
   return { fromHour, toHour, ticks: ticks.filter((t) => !touched(t.at)), now, free, nodes }
 }
 
@@ -154,4 +110,46 @@ export const minutesInto = (day: string, at: Date, timeZone: string): number => 
 export const minutesOf = (hhmm: string): number => {
   const [h, m] = hhmm.split(':').map(Number) as [number, number]
   return h * 60 + m
+}
+
+/** The lines of names under the day's line. */
+const LANES = 3
+/** The least room between two names on one line. */
+const NAME_GAP_PX = 8
+
+/**
+ * Where each name stands under the line: from its mark on, on the first of three lines where it
+ * fits; one that would leave the line ends with it. Those with no room are gathered, in `rest`,
+ * behind one "+N more" on the last line. Names are given in the order of their marks.
+ */
+export function placeNames(
+  names: readonly { key: string; at: number; width: number }[],
+  linePx: number,
+  morePx: number,
+) {
+  const ends = new Array<number>(LANES).fill(-NAME_GAP_PX)
+  const placed = new Map<string, { lane: number; left: number; width: number }>()
+  const rest: string[] = []
+  for (const { key, at, width } of names) {
+    const left = Math.max(0, Math.min(at, linePx - width))
+    const lane = ends.findIndex((end) => end + NAME_GAP_PX <= left)
+    if (lane < 0) rest.push(key)
+    else {
+      placed.set(key, { lane, left, width })
+      ends[lane] = left + width
+    }
+  }
+  const lanes = Math.max(0, ...[...placed.values()].map((p) => p.lane + 1))
+  if (rest.length === 0) return { placed, more: null, lanes }
+  const first = names.find((n) => n.key === rest[0])!
+  const left = Math.max(0, Math.min(first.at, linePx - morePx))
+  // "+N more" takes the room of the names it would lie over, which join it.
+  for (const [key, p] of placed)
+    if (p.lane === LANES - 1 && p.left + p.width + NAME_GAP_PX > left && p.left < left + morePx) {
+      placed.delete(key)
+      rest.push(key)
+    }
+  const order = names.map((n) => n.key)
+  rest.sort((a, b) => order.indexOf(a) - order.indexOf(b))
+  return { placed, more: { left, keys: rest }, lanes: LANES }
 }

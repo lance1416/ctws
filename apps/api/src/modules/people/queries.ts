@@ -6,6 +6,7 @@ import {
   type WorkspaceId,
   type PersonId,
   type ProjectId,
+  type RoleId,
 } from '@ctws/contracts'
 import type { BirthdayCalendar } from '@ctws/core'
 import { asc, eq, inArray, type SQL, sql } from 'drizzle-orm'
@@ -59,14 +60,15 @@ export type PersonRow = Omit<
   | 'touchLaterSince'
 > & {
   projects: PersonProject[]
-  channels: PersonChannel[]
+  channels: (PersonChannel & { id: string })[]
   birthday: StoredBirthday | null
   roles: PersonRoleRow[]
-  aliases: { name: string; label: string | null }[]
+  aliases: { id: string; name: string; label: string | null }[]
   circleIds: CircleId[]
 }
 
 type PersonRoleRow = {
+  id: RoleId
   organisationId: OrganisationId
   organisationName: string
   title: string | null
@@ -196,7 +198,7 @@ async function hydrate(
   const aliasesOf = groupBy(
     aliases,
     (a) => a.personId,
-    (a) => ({ name: a.name, label: a.label }),
+    (a) => ({ id: a.id, name: a.name, label: a.label }),
   )
   const circlesOf = groupBy(
     memberships,
@@ -206,7 +208,7 @@ async function hydrate(
   const channelsOf = groupBy(
     channels,
     (c) => c.personId,
-    (c): PersonChannel => ({ kind: c.kind, value: c.value, label: c.label }),
+    (c) => ({ id: c.id, kind: c.kind, value: c.value, label: c.label }),
   )
   return rows.map((p) => ({
     id: p.id,
@@ -229,6 +231,7 @@ async function hydrate(
     channels: channelsOf.get(p.id) ?? [],
     birthday: storedBirthdayOf(p),
     roles: (roles.get(p.id) ?? []).map((r) => ({
+      id: r.id,
       organisationId: r.organisationId,
       organisationName: r.organisationName,
       title: r.title,

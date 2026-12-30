@@ -567,8 +567,22 @@ export const assignAddressBody = z.object({ address: emailAddress, personId }).s
 
 export const assignAddressResponse = z.object({ messages: z.number().int().nonnegative() })
 
-/** What comes next with an organisation, said as the overview's "Next" column. */
+/**
+ * What comes next with an organisation, said as the overview's "Next" column: the soonest of a
+ * day to follow up and a meeting, with no day a message that is mine to answer, then a send left
+ * unanswered.
+ */
 const nextStep = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('meeting'),
+    meetingId,
+    recurrenceId: localTime,
+    title: z.string(),
+    startsAt: instant,
+    /** The day it starts, on your calendar. */
+    on: calendarDate,
+  }),
+  z.object({ kind: z.literal('your-turn') }),
   z.object({ kind: z.literal('follow-up'), on: calendarDate, late: z.boolean() }),
   z.object({ kind: z.literal('no-reply'), days: z.number().int().nonnegative() }),
   z.object({ kind: z.literal('nothing') }),
@@ -602,7 +616,7 @@ export const communicationOverviewResponse = z.object({
 })
 export type CommunicationOverviewResponse = z.infer<typeof communicationOverviewResponse>
 
-/** An organisation's last exchange, however long ago. */
+/** An organisation's last exchange, however long ago, and what comes next with it. */
 const lastContact = z.object({
   organisationId,
   /** A message either way, or a meeting that took place: the same rule as for a person. */
@@ -625,9 +639,13 @@ export type LastContact = z.infer<typeof lastContact>
 /**
  * The last exchange with each organisation there was one with: a message or a meeting naming it,
  * or with someone who had a role there at the time, as its timeline counts them. Someone only in
- * Bcc was not in touch, and what is still to come does not count.
+ * Bcc was not in touch, and what is still to come is its `next`, not its last.
  */
-export const lastContactsResponse = z.object({ contacts: z.array(lastContact) })
+export const lastContactsResponse = z.object({
+  contacts: z.array(lastContact),
+  /** Those there was no exchange with yet, and a meeting to come. */
+  coming: z.array(lastContact.pick({ organisationId: true, next: true })),
+})
 export type LastContactsResponse = z.infer<typeof lastContactsResponse>
 
 /** "In touch": an exchange within this many days. */

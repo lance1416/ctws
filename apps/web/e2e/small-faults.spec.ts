@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { apiPost, captureBox, openCapture, registerFreshUser } from './helpers'
+import { apiPost, captureBox, openCapture, registerFreshUser, headMore, headNew } from './helpers'
 
 const LONG_NAME = 'Featherstonehaugh, Cholmondeley and Marjoribanks Partnership International'
 const LONG_TITLE = 'Senior Associate, Regulatory Affairs and Public Policy'
@@ -274,14 +274,11 @@ test('deleting a project says how many links go, and how many say why', async ({
       ...(note ? { note } : {}),
     })
   await relate({ type: 'project', id: project.id }, 'They have an opening')
-  const asks = async (path: string, words: string) => {
-    await page.goto(path)
-    await page.getByRole('button', { name: /^Delete / }).click()
-    const ask = page.getByRole('alertdialog')
-    await expect(ask).toContainText(words)
-    await page.keyboard.press('Escape')
-  }
-  await asks(`/projects/${project.id}/edit`, 'Its 1 link goes, with its line of why. Its meetings')
+  await page.goto(`/projects/${project.id}`)
+  await headMore(page, /^Delete /)
+  await expect(page.getByRole('alertdialog')).toContainText(
+    'Its 1 link goes, with its line of why. Its meetings',
+  )
 })
 
 test('deleting a meeting says how many links go, one alone and a series', async ({ page }) => {
@@ -318,7 +315,7 @@ test('deleting a meeting says how many links go, one alone and a series', async 
   await expect(ask).toContainText('Its 1 link goes, with its line of why.')
 })
 
-test('Add on a project’s Reading adds to the project, and keeps a line begun before', async ({
+test('New reading on a project adds to the project, and keeps a line begun before', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -327,16 +324,15 @@ test('Add on a project’s Reading adds to the project, and keeps a line begun b
   await (await openCapture(page)).fill('om')
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: 'New reading', exact: true }).click()
+  await headNew(page).click()
+  await page.getByRole('menuitem', { name: /^Reading/ }).click()
   const box = captureBox(page)
   await expect(box).toHaveValue('')
   await box.fill('https://example.com/interviews')
   await box.press('Enter')
   await expect(box).toHaveValue('')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('region', { name: 'Reading' }).locator('[data-linked]')).toHaveCount(
-    1,
-  )
+  await expect(page.getByRole('group', { name: 'Reading' }).getByRole('listitem')).toHaveCount(1)
 
   await expect(await openCapture(page)).toHaveValue('om')
 })

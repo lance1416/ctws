@@ -43,7 +43,6 @@ import { weekCountKeys } from './review/api'
 import { timelineKeys } from './timeline/Timeline'
 import { unlinkedKeys } from './unlinked/api'
 import { projectKeys } from './projects/api'
-import { ProjectNarrow } from './projects/ProjectNarrow'
 import {
   ProjectListMark,
   ProjectsCount,
@@ -100,9 +99,7 @@ const SHELL_RELATIONS: RelationContribution[] = [
     kind: 'Project',
     plural: 'Projects',
     to: (id) => `/projects/${id}`,
-    Narrow: ProjectNarrow,
     Mark: ProjectListMark,
-    edit: (id) => `/projects/${id}/edit`,
   },
 ]
 
@@ -214,7 +211,6 @@ export type Registry = {
   personLinked: NonNullable<PersonContribution['Linked']>[]
   projectCard: NonNullable<ProjectContribution['Card']> | null
   projectOutline: ComponentType<{ projectId: ProjectId }> | null
-  projectNarrow: ComponentType<{ projectId: ProjectId }> | null
   projectCount: ((project: ProjectResponse) => number) | null
   projectParents: NonNullable<ProjectContribution['Parents']> | null
   projectRepeats: NonNullable<ProjectContribution['Repeats']> | null
@@ -342,7 +338,6 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
     })(),
     projectCard: modules.find((m) => m.project?.Card)?.project?.Card ?? null,
     projectOutline: modules.find((m) => m.project?.Outline)?.project?.Outline ?? null,
-    projectNarrow: modules.find((m) => m.project?.Narrow)?.project?.Narrow ?? null,
     projectCount: modules.find((m) => m.project?.count)?.project?.count ?? null,
     projectParents: modules.find((m) => m.project?.Parents)?.project?.Parents ?? null,
     projectRepeats: modules.find((m) => m.project?.Repeats)?.project?.Repeats ?? null,

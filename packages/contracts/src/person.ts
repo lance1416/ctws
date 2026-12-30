@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { circleId, fileId, organisationId, personId, projectId } from './id'
+import { circleId, fileId, objectId, organisationId, personId, projectId, roleId } from './id'
 import { birthdayInput, birthdayResponse } from './birthday'
 import {
   calendarDate,
@@ -55,12 +55,15 @@ export function channelProblem(kind: ChannelKind, value: string): string | null 
 }
 
 /** One way to reach someone; `label` is vCard's `TYPE`, as free text. */
-const personChannel = z
-  .object({
-    kind: z.enum(CHANNEL_KINDS),
-    value: z.string().trim().min(1).max(500),
-    label: z.string().trim().min(1).max(60).nullish(),
-  })
+const channelFields = {
+  kind: z.enum(CHANNEL_KINDS),
+  value: z.string().trim().min(1).max(500),
+  label: z.string().trim().min(1).max(60).nullish(),
+}
+
+/** An item of a person's lists keeps its id when it is written with it. */
+export const personChannel = z
+  .object({ id: objectId.optional(), ...channelFields })
   .strict()
   .superRefine((c, ctx) => {
     const problem = channelProblem(c.kind, c.value)
@@ -69,6 +72,7 @@ const personChannel = z
 
 /** A channel read back: what was stored, which passed the checks above on the way in. */
 const channelResponse = z.object({
+  id: objectId,
   kind: z.enum(CHANNEL_KINDS),
   value: z.string(),
   label: z.string().nullish(),
@@ -88,6 +92,8 @@ const jobTitle = nameText
 const note = noteText
 const place = z.string().trim().min(1).max(120)
 export const MAX_CHANNELS = 20
+export const MAX_ALIASES = 10
+export const MAX_ROLES = 50
 
 /** Written as a whole list; the server replaces the set. */
 const channels = z.array(personChannel).max(MAX_CHANNELS)
@@ -98,13 +104,15 @@ export const personParams = z.object({ id: personId }).strict()
 const month = z.string().regex(/^[1-9]\d{3}-(0[1-9]|1[0-2])$/, 'expected a month like 2026-03')
 
 /** One role on the way in. No `to` means the role is current. */
+const roleFields = {
+  organisationId,
+  title: jobTitle.nullish(),
+  from: month.nullish(),
+  to: month.nullish(),
+}
+
 export const personRoleInput = z
-  .object({
-    organisationId,
-    title: jobTitle.nullish(),
-    from: month.nullish(),
-    to: month.nullish(),
-  })
+  .object({ id: roleId.optional(), ...roleFields })
   .strict()
   .refine((r) => !r.from || !r.to || r.from <= r.to, {
     message: 'The end is before the start.',
@@ -113,10 +121,11 @@ export const personRoleInput = z
 export type PersonRoleInput = z.infer<typeof personRoleInput>
 
 /** A person's roles, written as a whole list; the server replaces the set. */
-export const putRolesBody = z.object({ roles: z.array(personRoleInput).max(50) }).strict()
+export const putRolesBody = z.object({ roles: z.array(personRoleInput).max(MAX_ROLES) }).strict()
 
 /** A role read back, with the organisation named. */
 const personRoleResponse = z.object({
+  id: roleId,
   organisationId,
   organisationName: z.string(),
   title: z.string().nullable(),
@@ -125,10 +134,9 @@ const personRoleResponse = z.object({
 })
 
 /** One other name, with an optional label of your own. */
-const personAlias = z
-  .object({ name: nameText, label: z.string().trim().min(1).max(60).nullish() })
-  .strict()
-const aliasResponse = z.object({ name: z.string(), label: z.string().nullable() })
+const aliasFields = { name: nameText, label: z.string().trim().min(1).max(60).nullish() }
+export const personAlias = z.object({ id: objectId.optional(), ...aliasFields }).strict()
+const aliasResponse = z.object({ id: objectId, name: z.string(), label: z.string().nullable() })
 export type PersonAlias = z.infer<typeof personAlias>
 
 /**
@@ -149,7 +157,7 @@ const personFields = {
   givenName: nameText,
   middleName: nameText.nullable(),
   familyName: nameText.nullable(),
-  aliases: z.array(personAlias).max(10),
+  aliases: z.array(personAlias).max(MAX_ALIASES),
   circleIds: z.array(circleId).max(20),
   timeZone: eventTimeZone.nullable(),
   cityKey: z.string().max(240).nullable(),
@@ -234,6 +242,27 @@ export const personResponse = z.object({
   updatedAt: instant,
 })
 export type PersonResponse = z.infer<typeof personResponse>
+
+/**
+ * One item of a person's roles, channels or other names, written alone, so nothing done to the
+ * others meanwhile is lost. `at` is its place among them, the end when left out. An item with the
+ * id of one they have is not added again.
+ */
+const itsPlace = { at: z.number().int().nonnegative().optional() }
+export const addRoleBody = personRoleInput.safeExtend(itsPlace)
+export const addChannelBody = personChannel.safeExtend(itsPlace)
+export const addAliasBody = personAlias.safeExtend(itsPlace)
+
+export const updateRoleBody = patchOf(roleFields)
+export const updateChannelBody = patchOf(channelFields)
+export const updateAliasBody = patchOf(aliasFields)
+
+export const personItemParams = z.object({ id: personId, itemId: objectId }).strict()
+
+/** What was removed, as the add takes it to put it back. */
+export const roleRemovedResponse = z.object({ person: personResponse, removed: addRoleBody })
+export const channelRemovedResponse = z.object({ person: personResponse, removed: addChannelBody })
+export const aliasRemovedResponse = z.object({ person: personResponse, removed: addAliasBody })
 
 export const peopleListQuery = z.object(pageQuery(LIST_PAGE)).strict()
 

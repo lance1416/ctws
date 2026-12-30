@@ -1,8 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import {
-  accountZone,
   apiPost,
-  dayInZone,
   WEB,
   headNew,
   makeProject,
@@ -12,6 +10,7 @@ import {
   registerFreshUser,
   openRow,
   editCircles,
+  headMore,
 } from './helpers'
 
 /**
@@ -26,8 +25,7 @@ const WIDE = { width: 1440, height: 1000 }
 // 1024: the widest viewport still below the 1280 threshold, so it is the case a min-width rule
 // gets wrong most easily.
 const MEDIUM = { width: 1024, height: 800 }
-const header = (page: Page) =>
-  page.getByRole('region', { name: 'Project at a glance', exact: true })
+const main = (page: Page) => page.getByRole('main')
 
 // ------------------------------------------------------------------------------- the head
 
@@ -36,13 +34,11 @@ test('the head is the square and name, the views, New and More', async ({ page }
   const id = await makeProject(page, 'Job hunt')
   await page.goto(`/projects/${id}`)
 
-  // The square is the project's own; its colour and name are changed on the edit page, so neither
-  // is a control here.
-  await expect(header(page).getByText('JH', { exact: true })).toBeVisible()
-  await expect(header(page).getByRole('heading', { level: 1 })).toHaveText('Job hunt')
-  await expect(header(page).getByRole('button', { name: 'Project colour' })).toHaveCount(0)
-  await expect(header(page).getByRole('button', { name: 'Job hunt' })).toHaveCount(0)
-  const views = header(page).getByRole('tablist', { name: 'View' })
+  await expect(
+    main(page).getByRole('button', { name: 'Change the colour and initials of Job hunt' }),
+  ).toHaveText('JH')
+  await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Job hunt')
+  const views = main(page).getByRole('tablist', { name: 'View' })
   await expect(views.getByRole('tab', { name: 'Tree' })).toHaveAttribute('aria-selected', 'true')
   await expect(views.getByRole('tab', { name: 'Board' })).toHaveAttribute('aria-selected', 'false')
   // One Tab stop for the switch, and each tab names what it switches.
@@ -60,17 +56,99 @@ test('the head is the square and name, the views, New and More', async ({ page }
   await page.keyboard.press('ArrowLeft')
   await expect(headNew(page)).toBeVisible()
   // Archive is in More, not a button of its own.
-  await expect(header(page).getByRole('button', { name: 'Archive', exact: true })).toHaveCount(0)
-  await header(page).getByRole('button', { name: 'More' }).click()
-  await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeVisible()
+  await expect(main(page).getByRole('button', { name: 'Archive', exact: true })).toHaveCount(0)
+  await main(page).getByRole('button', { name: 'More', exact: true }).click()
+  await expect(page.getByRole('menuitem')).toHaveText([
+    /^Remind me…/,
+    'Copy link',
+    /^Edit stages/,
+    'Archive',
+    'Delete Job hunt…',
+  ])
 })
 
-test('the inbox’s More edits it, and never archives it', async ({ page }) => {
+test('the inbox’s More has what every page’s has, and never archives or deletes it', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   await openProject(page, 'Inbox')
-  await header(page).getByRole('button', { name: 'More' }).click()
-  await expect(page.getByRole('menuitem', { name: 'Edit project' })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: /Archive/ })).toHaveCount(0)
+  await main(page).getByRole('button', { name: 'More', exact: true }).click()
+  await expect(page.getByRole('menuitem')).toHaveText([/^Remind me…/, 'Copy link'])
+})
+
+for (const width of [1440, 1100, 390])
+  test(`the name, the colour and the initials are changed in the head, ${width} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page)
+    const id = await makeProject(page, 'Job hunt')
+    await page.goto(`/projects/${id}`)
+    const project = async () =>
+      (await page.request.get(`/api/v1/projects/${id}`, { headers: WEB })).json()
+    await main(page).getByRole('heading', { level: 1 }).getByRole('button').click()
+    await main(page).getByRole('textbox', { name: 'Name' }).fill('Job search')
+    await page.keyboard.press('Enter')
+    const name = main(page).getByRole('heading', { level: 1, name: 'Job search' })
+    await expect(name.getByRole('button')).toBeFocused()
+
+    const square = main(page).getByRole('button', { name: /^Change the colour and initials/ })
+    await square.click()
+    const form = page.getByRole('dialog', { name: 'Colour and initials' })
+    await form.getByRole('radio', { name: 'Teal' }).check({ force: true })
+    // Nothing is changed until it is set.
+    await page.keyboard.press('Escape')
+    await expect(form).toHaveCount(0)
+    await expect(square).toBeFocused()
+    await expect(square).toHaveText('JH')
+
+    await square.click()
+    // Each colour is a radio named by its word, so the swatch is never the only sign (WCAG 1.4.1).
+    await form.getByRole('radio', { name: 'Teal' }).check({ force: true })
+    await form.getByRole('textbox', { name: 'Initials' }).fill('js')
+    await form.getByRole('button', { name: 'Set' }).click()
+    await expect(square).toHaveText('JS')
+    await expect.poll(project).toMatchObject({ name: 'Job search', color: 'teal', initials: 'JS' })
+    if (width === 390) return
+    // The sidebar says so too.
+    await expect(
+      page.getByRole('navigation', { name: 'Projects' }).getByRole('link', { name: /Job search/ }),
+    ).toContainText('JS')
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(square).toHaveText('JH')
+  })
+
+test('“N connections” goes to the list of them, from the board too', async ({ page }) => {
+  await registerFreshUser(page)
+  const id = await makeProject(page, 'Job hunt')
+  for (let i = 0; i < 30; i++) await makeTask(page, id, `Task ${i}`)
+  for (const givenName of ['Mira', 'Priya'])
+    await apiPost(page, '/people', { givenName, projectIds: [id] })
+  const heading = page.getByRole('heading', { name: 'Connections', level: 2 })
+  for (const view of ['', '?view=board']) {
+    await page.goto(`/projects/${id}${view}`)
+    if (view) await expect(heading).toHaveCount(0)
+    await page.getByRole('button', { name: '2 connections' }).click()
+    await expect(heading).toBeFocused()
+    await expect(heading).toBeInViewport()
+    await expect(page).toHaveURL(new RegExp(`/projects/${id}$`))
+  }
+})
+
+test('a project opens its page from a list of what is connected, not a panel', async ({ page }) => {
+  await registerFreshUser(page)
+  const id = await makeProject(page, 'Job hunt')
+  const { id: monzo } = await apiPost(page, '/organisations', { name: 'Monzo' })
+  await apiPost(page, '/relations', {
+    from: { type: 'organisation', id: monzo },
+    to: { type: 'project', id },
+  })
+  await page.goto(`/organisations/${monzo}`)
+  await page
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('link', { name: 'Job hunt' })
+    .click()
+  await expect(page).toHaveURL(new RegExp(`/projects/${id}$`))
 })
 
 test('the view is in the address, and B switches it', async ({ page }) => {
@@ -78,7 +156,7 @@ test('the view is in the address, and B switches it', async ({ page }) => {
   const id = await makeProject(page, 'P')
   await makeTask(page, id, '一条')
   await page.goto(`/projects/${id}`)
-  const tab = (name: string) => header(page).getByRole('tab', { name })
+  const tab = (name: string) => main(page).getByRole('tab', { name })
 
   await tab('Board').click()
   await expect(page).toHaveURL(new RegExp(`/projects/${id}\\?view=board$`))
@@ -100,12 +178,12 @@ test('a pinned resource is a chip with its digit, and the digit opens it', async
       r.fulfill({ contentType: 'text/html', body: '<title>outside</title>' }),
     )
   await page.goto(`/projects/${id}`)
-  const pinned = header(page).locator('[data-pinned-resources]')
+  const pinned = main(page).locator('[data-pinned-resources]')
   // With none pinned, only the +.
   await expect(pinned.locator('[data-pinned]')).toHaveCount(0)
 
   const pin = async (url: string, name?: string) => {
-    await header(page).getByRole('button', { name: 'Pin a resource' }).click()
+    await main(page).getByRole('button', { name: 'Pin a resource' }).click()
     const form = page.getByRole('form', { name: 'Pin a resource' })
     await form.getByLabel('Address').fill(url)
     if (name) await form.getByLabel('Name (optional)').fill(name)
@@ -155,7 +233,7 @@ test('a task opens over the tree, which does not move, at 1440', async ({ page }
   // The tree is inside the panel, not beside it: a panel drawn around nothing would otherwise pass.
   await expect(treePanel.locator('[data-task-tree]')).toHaveCount(1)
   // The head is above it.
-  const bannerBox = (await header(page).boundingBox())!
+  const bannerBox = (await main(page).locator('header').boundingBox())!
   const closedBox = (await treePanel.boundingBox())!
   expect(bannerBox.y + bannerBox.height).toBeLessThanOrEqual(closedBox.y + 1)
 
@@ -273,16 +351,14 @@ test('a delete question asked on one project does not follow to the next', async
   await makeTask(page, a, 'Only in Alpha')
   const b = await makeProject(page, 'Beta')
   await page.goto(`/projects/${b}`)
-  await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Edit project' }).click()
-  await page.goto(`/projects/${a}/edit`)
-  await page.getByRole('button', { name: /^Delete / }).click()
+  await page.goto(`/projects/${a}`)
+  await headMore(page, /^Delete /)
   await expect(page.getByRole('alertdialog')).toBeVisible()
 
   // The question is modal, so the page under it cannot be clicked; Back still leaves it.
   await page.goBack()
-  await expect(page).toHaveURL(`/projects/${b}/edit`)
-  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Beta')
+  await expect(page).toHaveURL(`/projects/${b}`)
+  await expect(page.getByRole('heading', { name: 'Beta', level: 1 })).toBeVisible()
   await expect(page.getByRole('alertdialog')).toHaveCount(0)
 })
 
@@ -291,9 +367,9 @@ test('the delete question still asks when counting what goes with the project fa
 }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Alpha')
-  await page.goto(`/projects/${pid}/edit`)
   await page.route(`**/api/v1/tasks?projectId=${pid}`, (r) => r.fulfill({ status: 500 }))
-  await page.getByRole('button', { name: /^Delete / }).click()
+  await page.goto(`/projects/${pid}`)
+  await headMore(page, /^Delete /)
   const ask = page.getByRole('alertdialog')
   await expect(ask).toContainText('Delete Alpha? Everything in it goes.')
   await expect(ask.getByRole('button', { name: /^Delete/ })).toBeEnabled()
@@ -495,92 +571,46 @@ test('M does nothing on a row outside the inbox', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
-test('a person’s row says where their role is now, the old organisation only with no role', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'Atlas')
-  const { id: firm } = await apiPost(page, '/organisations', { name: 'Northwind' })
-  const ids: string[] = []
-  for (const [name, org, to] of [
-    ['Ada Moss', 'Acme', undefined],
-    ['Ben Hale', 'Acme', null],
-    ['Dan Ross', 'Acme', '2021-01'],
-  ] as const) {
-    const { id } = await apiPost(page, '/people', { name, org, projectIds: [pid] })
-    ids.push(id)
-    if (to === undefined) continue
-    const res = await page.request.put(`/api/v1/people/${id}/roles`, {
-      headers: WEB,
-      data: { roles: [{ organisationId: firm, title: 'Head', from: '2020-01', to }] },
-    })
-    expect(res.ok(), await res.text()).toBe(true)
-  }
-  const said = async (within: Locator) => {
-    await expect(within).toContainText(/Ada Moss\s*Acme/)
-    await expect(within).toContainText(/Ben Hale\s*Northwind/)
-    await expect(within).toContainText('Dan Ross')
-    await expect(within.getByText('Acme')).toHaveCount(1)
-  }
-  await page.goto(`/projects/${pid}`)
-  await said(page.getByRole('main').getByRole('region', { name: 'People', exact: true }))
-  // The same in the inspector of a meeting they are at.
-  const zone = await accountZone(page)
-  const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
-    title: 'Planning',
-    startsLocal: `${dayInZone(zone)}T10:00`,
-    timeZone: zone,
-    durationMinutes: 30,
-    attendeeIds: ids,
-  })
-  await page.goto(`/projects/${pid}?inspect=meeting:${meetingId}`)
-  await said(page.getByLabel('Inspector'))
-})
+const rowOf = (page: Page, title: string) =>
+  page.locator('[data-task-tree] > li').filter({ hasText: title })
+const titles = (page: Page) => page.locator('[data-task-tree] [data-row-title]')
 
-for (const [where, width] of [
-  ['desk', 1440],
-  ['phone', 390],
-] as const)
-  test(`a person opened while another is being removed can be removed too, on a ${where}`, async ({
-    page,
-  }) => {
+for (const width of [1440, 1100, 390])
+  test(`a row’s “…” moves it, plans it and deletes it, ${width} wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await registerFreshUser(page)
     const pid = await makeProject(page, 'Job hunt')
-    for (const [givenName, familyName] of [
-      ['Mira', 'Chen'],
-      ['Priya', 'Nair'],
-    ])
-      await apiPost(page, '/people', { givenName, familyName, projectIds: [pid] })
+    for (const t of ['One', 'Two', 'Three']) await makeTask(page, pid, t)
     await page.goto(`/projects/${pid}`)
+    const more = (title: string) => page.getByRole('button', { name: `More for “${title}”` })
+    const item = (name: string) =>
+      page
+        .getByRole('menuitem', { name, exact: true })
+        .or(page.getByRole('dialog').getByRole('button', { name, exact: true }))
+    if (width === 390) expect((await more('One').boundingBox())!.width).toBeGreaterThanOrEqual(44)
 
-    // The first removal waits on the server while the next person is opened.
-    let release = () => {}
-    const held = new Promise<void>((done) => (release = done))
-    const sent: string[] = []
-    await page.route('**/api/v1/people/*', async (route) => {
-      if (route.request().method() === 'PATCH') {
-        sent.push(route.request().url())
-        await held
-      }
-      await route.fallback()
-    })
-    const people = page.getByRole('region', { name: 'People' })
-    await people.getByRole('button', { name: 'Remove Mira Chen from project' }).press('Enter')
-    await expect.poll(() => sent.length).toBe(1)
-    await people.getByText('Priya Nair').click()
-    const inspector = page.getByRole('complementary', { name: 'Inspector' })
-    await inspector.getByRole('button', { name: 'Remove from Job hunt' }).click()
-    const confirm = page
-      .getByRole('alertdialog', { name: 'Remove Priya Nair from Job hunt' })
-      .getByRole('button', { name: 'Remove from Job hunt' })
-    await expect(confirm).toBeDisabled()
-    release()
-    await expect(confirm).toBeEnabled()
+    // The first goes no higher.
+    await more('One').click()
+    await expect(item('Move down')).toBeVisible()
+    await expect(item('Move up')).toHaveCount(0)
+    await item('Move down').click()
+    await expect(titles(page)).toHaveText(['Two', 'One', 'Three'])
+    await expect(more('One')).toBeFocused()
 
-    // Pressed twice, it is one removal.
-    await confirm.dblclick()
-    await expect(people.locator('[data-linked]')).toHaveCount(0)
-    expect(sent).toHaveLength(2)
+    await more('One').click()
+    await item('Plan for a day…').click()
+    await page.getByRole('button', { name: 'Planned, “One” tomorrow' }).click()
+    await expect(rowOf(page, 'One')).toContainText('Tomorrow')
+    await expect(more('One')).toBeFocused()
+
+    // The page is still the project's: nothing opened behind the menu.
+    await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
+    await more('One').click()
+    await item('Delete…').click()
+    await page
+      .getByRole('alertdialog')
+      .getByRole('button', { name: /^Delete/ })
+      .click()
+    await expect(titles(page)).toHaveText(['Two', 'Three'])
+    expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true)
   })

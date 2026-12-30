@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { useSaveGate } from '../../platform/http/online'
-import { GATED, ICON_BUTTON } from '../../platform/ui/buttonStyles'
+import { BUTTON, GATED, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { PLACE_ICON } from '../../platform/ui/icons'
 import { focusAfter } from '../../platform/ui/focusAfter'
 import { Popover } from '../../platform/ui/Popover'
@@ -15,6 +15,7 @@ export function DayPickButton({
   today,
   onPick,
   text,
+  inBar = false,
   from,
   leaves,
 }: {
@@ -27,6 +28,8 @@ export function DayPickButton({
   leaves?: RefObject<HTMLElement | null>
   /** Words on the button in place of the calendar ("Later"), framed as a row's small action. */
   text?: string
+  /** The words' button stands in a page's bar, and is the size of the buttons there. */
+  inBar?: boolean
 }) {
   const [open, setOpen] = useState(false)
   // Every day it gives is saved: offline it is greyed and says why.
@@ -60,7 +63,7 @@ export function DayPickButton({
         text ? (
           <button
             {...button}
-            className={`inline-flex h-7 items-center rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover max-lg:tap ${GATED}`}
+            className={`${inBar ? BUTTON.small : 'inline-flex h-7 items-center rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover max-lg:tap'} ${GATED}`}
           >
             {text}
           </button>

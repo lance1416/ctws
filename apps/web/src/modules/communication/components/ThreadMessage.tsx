@@ -17,13 +17,13 @@ import {
   MoveOutIcon,
   PLACE_ICON,
   RemoveIcon,
-  ReplyIcon,
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { messageParties } from '../../../shell/timeline'
 import { CHANNEL_NAME } from '../logic/filters'
+import { replyAs } from '../logic/followUp'
 import { BccdTag, PartyMark, PartyTag, WayMark } from './Parties'
 
 /** An organisation that came along with a person: not one the message was to or from. */
@@ -84,7 +84,7 @@ export type MessageActions = {
   remove: (m: CommunicationResponse) => void
 }
 
-/** A message's "…": Reply and Edit; Add to another thread and Move out; Delete. */
+/** A message's "…": Reply or Log a call, and Edit; Add to another thread and Move out; Delete. */
 export function MessageMenu({
   m,
   actions,
@@ -96,6 +96,7 @@ export function MessageMenu({
 }) {
   const about = m.subject ?? 'this message'
   const keyed = m.id === actions.latest
+  const reply = replyAs(keyed ? m : undefined)
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
@@ -108,8 +109,8 @@ export function MessageMenu({
       <DropdownMenu.Portal>
         <MenuContent align="end" sideOffset={4} className={`${MENU_SURFACE} w-64`}>
           <DropdownMenu.Item onSelect={() => actions.reply(m)} className={MENU_ITEM}>
-            <ReplyIcon size={14} aria-hidden="true" />
-            <span className="flex-1">Reply</span>
+            <reply.Icon size={14} aria-hidden="true" />
+            <span className="flex-1">{reply.label}</span>
             {keyed && <kbd className={`${KEY} max-lg:hidden`}>R</kbd>}
           </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => actions.edit(m)} className={MENU_ITEM}>
@@ -339,7 +340,7 @@ export function MessageSheet({
   onClose: () => void
 }) {
   const rows = [
-    { label: 'Reply', Icon: ReplyIcon, run: actions.reply },
+    { ...replyAs(m.id === actions.latest ? m : undefined), run: actions.reply },
     { label: 'Edit', Icon: EditIcon, run: actions.edit },
     ...(onDay ? [{ label: 'Change the day…', Icon: PLACE_ICON.calendar, run: onDay }] : []),
     { label: 'Add to another thread…', Icon: AddToThreadIcon, run: actions.addTo },

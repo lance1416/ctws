@@ -124,11 +124,6 @@ export type ProjectContribution = {
    */
   Outline?: ComponentType<{ projectId: ProjectId }>
   /**
-   * The project's rows as its narrow page in the inspector has them: the top level
-   * only, and a way to the whole tree. At most one module gives them.
-   */
-  Narrow?: ComponentType<{ projectId: ProjectId }>
-  /**
    * How many of this module's things wait in a project, beside its name in the rail. At most one
    * module gives one; zero is shown as nothing.
    */

@@ -124,6 +124,7 @@ const connection = z.discriminatedUnion('type', [
     color: projectResponse.shape.color,
     initials: z.string(),
     archived: z.boolean(),
+    isInbox: z.boolean(),
     /** Asked from an organisation, the stage of the task between them. */
     stage: z.string().nullable(),
   }),

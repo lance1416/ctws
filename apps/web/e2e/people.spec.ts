@@ -120,53 +120,7 @@ test('the sidebar lists everyone under the letter they are filed under, in pinyi
   await expect(li).toHaveAttribute('aria-current', 'page')
 })
 
-test('a project page carries its people, in its People block', async ({ page }) => {
-  await registerFreshUser(page, '/')
-  const pid = await makeProject(page, '找工作')
-  await add(page, {
-    name: '某招聘',
-    projectIds: [pid],
-    channels: [{ kind: 'email', value: 'r@acme.test' }],
-  })
-  await add(page, { name: '不相干的人' })
-  await page.goto(`/projects/${pid}`)
-
-  const people = page.getByRole('region', { name: 'People' })
-  await expect(people).toContainText('某招聘')
-  await expect(people).not.toContainText('不相干的人')
-  // A person in a list is their avatar and their name.
-  await expect(people.locator('[data-linked]').first()).toContainText('某')
-})
-
-test('a project’s People + puts someone on it, and Remove takes them off', async ({ page }) => {
-  await registerFreshUser(page, '/')
-  const pid = await makeProject(page, 'Job hunt')
-  const priya = await add(page, { name: 'Priya Nair' })
-  await page.goto(`/projects/${pid}`)
-  const people = page.getByRole('region', { name: 'People' })
-
-  // The + finds someone already written down, and choosing them is the whole act.
-  await people.getByRole('button', { name: 'Add a person' }).click()
-  const picker = page.getByRole('dialog', { name: 'Add a person' })
-  await picker.getByRole('combobox').fill('priya')
-  await picker.getByRole('option').filter({ hasText: 'Priya Nair' }).click()
-  await expect(picker).toHaveCount(0)
-  await expect(people).toContainText('Priya Nair')
-
-  // Their page's head shows the project, and only shows it.
-  await page.goto(`/people/${priya.id as string}`)
-  await expect(page.getByRole('main').locator(`a[href="/projects/${pid}"]`)).toBeVisible()
-
-  // Taken off the project, they are still written down.
-  await page.goto(`/projects/${pid}`)
-  await people.getByRole('button', { name: 'Remove Priya Nair from project' }).click()
-  await expect(people).not.toContainText('Priya Nair')
-  await page.goto(`/people/${priya.id as string}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Priya Nair' })).toBeVisible()
-  await expect(page.getByRole('main').locator(`a[href="/projects/${pid}"]`)).toHaveCount(0)
-})
-
-test('Remove takes off someone on a project and linked to it too, and Undo brings both back', async ({
+test('Disconnect takes off someone on a project and linked to it too, and Undo brings both back', async ({
   page,
 }) => {
   await registerFreshUser(page, '/')
@@ -192,40 +146,17 @@ test('Remove takes off someone on a project and linked to it too, and Undo bring
   }
 
   await page.goto(`/projects/${pid}`)
-  const people = page.getByRole('region', { name: 'People' })
-  await people.getByRole('button', { name: 'Remove Priya Nair from project' }).click()
+  const people = page
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('group', { name: 'People' })
+  await people.getByRole('button', { name: 'More for Priya Nair' }).click()
+  await page.getByRole('menuitem', { name: 'Disconnect' }).click()
   await expect.poll(held).toEqual({ on: [], why: [] })
-  await expect(people).not.toContainText('Priya Nair')
+  await expect(people).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(held).toEqual({ on: [pid], why: ['my recruiter'] })
   await expect(people.getByText('Priya Nair')).toHaveCount(1)
-})
-
-test('the picker’s last row writes someone new down, on the project', async ({ page }) => {
-  await registerFreshUser(page, '/')
-  const pid = await makeProject(page, '找工作')
-  await page.goto(`/projects/${pid}`)
-  await page
-    .getByRole('region', { name: 'People' })
-    .getByRole('button', { name: 'Add a person' })
-    .click()
-  const picker = page.getByRole('dialog', { name: 'Add a person' })
-  await picker.getByRole('combobox').fill('李雯')
-  await picker.getByRole('option', { name: 'New person “李雯”' }).click()
-
-  // New person is its own page, the name typed already in its parts.
-  await expect(page).toHaveURL(new RegExp(`/people/new\\?project=${pid}$`))
-  await expect(page.getByRole('textbox', { name: 'Family name', exact: true })).toHaveValue('李')
-  await expect(page.getByRole('textbox', { name: 'Given name', exact: true })).toHaveValue('雯')
-  const made = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/people',
-  )
-  await page.getByRole('button', { name: /^Create person/ }).click()
-  expect((await made).request().postDataJSON()).toMatchObject({ projectIds: [pid] })
-  // Made from the project, it goes back there.
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
-  await expect(page.getByRole('region', { name: 'People' })).toContainText('李雯')
 })
 
 test('search reaches a person by their address, from the shell box', async ({ page }) => {

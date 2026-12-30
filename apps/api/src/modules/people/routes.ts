@@ -16,6 +16,7 @@ import { NotFound } from '../../platform/errors'
 import { birthdayEntries, listBirthdays, previewBirthday } from './birthdays'
 import { dueForTouch, lastInTouchAt, touchOf } from './cadence'
 import { listCircles, putCircles, setCircleTouch } from './circles'
+import { addItem, aliasList, changeItem, channelList, removeItem, roleList } from './items'
 import { toPersonResponse } from './mapper'
 import { peopleRows } from './list'
 import { getPerson, listPeople, searchPeople } from './queries'
@@ -179,6 +180,60 @@ export const personRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = a
     on(api.people.putRoles, async (req) => {
       const updated = await replaceRoles(app.db, actorOf(req), req.params.id, req.body.roles)
       return toPersonResponse(updated, todayOf(req))
+    }),
+
+    on(api.people.addRole, async (req) => {
+      const { at, ...item } = req.body
+      const row = await addItem(app.db, actorOf(req), req.params.id, roleList, item, at)
+      return toPersonResponse(row, todayOf(req))
+    }),
+
+    on(api.people.updateRole, async (req) => {
+      const { id, itemId } = req.params
+      const row = await changeItem(app.db, actorOf(req), id, roleList, itemId, req.body)
+      return toPersonResponse(row, todayOf(req))
+    }),
+
+    on(api.people.removeRole, async (req) => {
+      const { id, itemId } = req.params
+      const { person, removed } = await removeItem(app.db, actorOf(req), id, roleList, itemId)
+      return { person: toPersonResponse(person, todayOf(req)), removed }
+    }),
+
+    on(api.people.addChannel, async (req) => {
+      const { at, ...item } = req.body
+      const row = await addItem(app.db, actorOf(req), req.params.id, channelList, item, at)
+      return toPersonResponse(row, todayOf(req))
+    }),
+
+    on(api.people.updateChannel, async (req) => {
+      const { id, itemId } = req.params
+      const row = await changeItem(app.db, actorOf(req), id, channelList, itemId, req.body)
+      return toPersonResponse(row, todayOf(req))
+    }),
+
+    on(api.people.removeChannel, async (req) => {
+      const { id, itemId } = req.params
+      const { person, removed } = await removeItem(app.db, actorOf(req), id, channelList, itemId)
+      return { person: toPersonResponse(person, todayOf(req)), removed }
+    }),
+
+    on(api.people.addAlias, async (req) => {
+      const { at, ...item } = req.body
+      const row = await addItem(app.db, actorOf(req), req.params.id, aliasList, item, at)
+      return toPersonResponse(row, todayOf(req))
+    }),
+
+    on(api.people.updateAlias, async (req) => {
+      const { id, itemId } = req.params
+      const row = await changeItem(app.db, actorOf(req), id, aliasList, itemId, req.body)
+      return toPersonResponse(row, todayOf(req))
+    }),
+
+    on(api.people.removeAlias, async (req) => {
+      const { id, itemId } = req.params
+      const { person, removed } = await removeItem(app.db, actorOf(req), id, aliasList, itemId)
+      return { person: toPersonResponse(person, todayOf(req)), removed }
     }),
   ])
 }

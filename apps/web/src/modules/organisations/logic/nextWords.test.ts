@@ -17,6 +17,7 @@ describe('what is next with an organisation', () => {
       text: 'No reply, 9 days',
       tone: 'soon',
     })
+    expect(nextWords({ kind: 'your-turn' }, TODAY)).toEqual({ text: 'Your turn', tone: 'soon' })
     expect(nextWords({ kind: 'nothing' }, TODAY)).toBeNull()
   })
 })
