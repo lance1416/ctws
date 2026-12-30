@@ -199,6 +199,7 @@ for (const platform of [MAC, LINUX]) {
       await page.getByRole('textbox', { name: 'Address' }).fill('https://example.com')
       await page.getByRole('textbox', { name: 'Name (optional)' }).fill('words')
       await page.keyboard.press('Enter')
+      await expect(page.locator('.cm-content')).toBeFocused()
       // Still in INSERT.
       await page.keyboard.type('!')
       await text(page).toContain('- one **big***thin*[words](https://example.com)!')

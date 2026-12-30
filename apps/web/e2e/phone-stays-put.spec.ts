@@ -36,7 +36,7 @@ async function disconnected(page: Page) {
   await people.getByRole('button', { name: /^(All|Show)/ }).tap()
   await expect(people.getByRole('listitem')).toHaveCount(16)
   const more = block.getByRole('button', { name: 'More for Dune' })
-  await more.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await more.evaluate((el) => el.scrollIntoView({ block: 'end' }))
   const last = people.getByRole('listitem').last()
   const was = (await last.boundingBox())!.y
   await more.tap()

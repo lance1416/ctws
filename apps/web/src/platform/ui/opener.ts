@@ -66,7 +66,11 @@ const CONTROL = 'a[href], button, input, textarea, select, [contenteditable="tru
  * once it is up: that does not take the focus away again.
  */
 export function giveBack(el: Element | null | undefined): void {
-  if (!(el instanceof HTMLElement) || !isFocusFree(null)) return
+  if (!(el instanceof HTMLElement)) return
+  // A layer under the one that closed takes the focus on itself, for want of a control.
+  const active = document.activeElement
+  const isOnLayer = active?.matches('[role="dialog"]') && active.contains(el)
+  if (!isOnLayer && !isFocusFree(null)) return
   el.focus({ preventScroll: true })
   if (!isTouching) return
   const tap = new AbortController()
