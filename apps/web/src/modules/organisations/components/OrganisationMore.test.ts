@@ -11,9 +11,9 @@ const goes = {
 }
 
 describe('the question before an organisation is deleted', () => {
-  it('names all that goes, with the roles, and that it cannot be undone', () => {
+  it('names all that goes, with the roles, where its name stays, and that it cannot be undone', () => {
     expect(deleteQuestion({ name: 'Harbour', roleCount: 3 }, goes)).toBe(
-      'Delete Harbour? Its details and profile notes go. Its 2 web links, 1 reminder, 1 connection (1 with a reason) and places in 4 messages go. 3 people lose a job there. The people, notes, projects, tasks, meetings and messages themselves stay. This cannot be undone.',
+      'Delete Harbour? Its details and profile notes go. Its 2 web links, 1 reminder and 1 connection (1 with a reason) go. 3 people lose a job there. Its name stays on 4 messages. The people, notes, projects, tasks, meetings and messages themselves stay. This cannot be undone.',
     )
   })
 })
