@@ -149,7 +149,8 @@ export function seriesPatch(
   if (v.joinUrl === null) {
     if (meeting.joinUrl && 'location' in patch) patch.joinUrl = null
   } else if (v.joinUrl !== opened.joinUrl) {
-    patch.joinUrl = typedUrl(v.joinUrl)
+    // Words that are no address are sent as they are, to be refused, not to take the link away.
+    patch.joinUrl = typedUrl(v.joinUrl) ?? (v.joinUrl.trim() || null)
   }
   return patch
 }

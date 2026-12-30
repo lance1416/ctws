@@ -12,6 +12,7 @@ import {
   registerFreshUser,
   taskNotes,
   WEB,
+  meetingNotes,
 } from './helpers'
 
 /**
@@ -51,10 +52,9 @@ const PLACES = {
       anchor: { type: 'meeting', id: meetingId, occurrenceId: startsLocal },
     })
     await page.goto(`/meetings/${meetingId}?at=${startsLocal}`)
-    await page.getByRole('button', { name: 'Edit the notes' }).click()
     return {
       id,
-      field: page.getByRole('textbox', { name: 'Notes for this meeting' }),
+      field: await meetingNotes(page),
       list: /\/api\/v1\/notes\?anchor=/,
     }
   },
@@ -375,9 +375,7 @@ test('a meeting’s notes begun elsewhere come into the empty box here, and stay
   }
   await page.request.delete(`/api/v1/notes/${id}`, { headers: WEB })
   await page.reload()
-  await page.getByRole('button', { name: 'Write the notes' }).click()
-  const field = page.getByRole('textbox', { name: 'Notes for this meeting' })
-  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+  const field = await meetingNotes(page)
   const { type, id: meeting, occurrenceId } = anchor
   const made = await apiPost<{ id: string }>(page, '/notes', {
     body: 'Theirs',
@@ -426,10 +424,8 @@ async function newMeetingNotes(page: Page) {
     durationMinutes: 30,
   })
   await page.goto(`/meetings/${meetingId}?at=${startsLocal}`)
-  await page.getByRole('button', { name: 'Write the notes' }).click()
-  await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
   return {
-    field: page.getByRole('textbox', { name: 'Notes for this meeting' }),
+    field: await meetingNotes(page),
     list: /\/api\/v1\/notes\?anchor=/,
     /** The same notes begun in another tab. */
     begin: (body: string) =>
@@ -774,9 +770,7 @@ test('two tabs begin one meeting’s notes: one note, with the words of both', a
   const first = await newMeetingNotes(page)
   const other = await context.newPage()
   await other.goto(page.url())
-  await other.getByRole('button', { name: 'Write the notes' }).click()
-  await expect(other.locator('[data-markdown-editor] .cm-content')).toBeFocused()
-  const theirs = other.getByRole('textbox', { name: 'Notes for this meeting' })
+  const theirs = await meetingNotes(other)
   // Both have the box open before either has written.
   await page.keyboard.type('From one')
   await expect.poll(first.all).toEqual(['From one'])

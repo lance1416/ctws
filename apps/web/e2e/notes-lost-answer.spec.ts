@@ -12,6 +12,7 @@ import {
   registerFreshUser,
   TASK_NOTES,
   WEB,
+  meetingNotes,
 } from './helpers'
 
 /**
@@ -49,8 +50,7 @@ const PLACES: Record<string, (page: Page, body: string) => Promise<Place>> = {
       at: `/notes/${id}`,
       open: async (tab, line) => {
         await tab.goto(`${line}/meetings/${meetingId}?at=${START}`)
-        await tab.getByRole('button', { name: 'Edit the notes' }).click()
-        return tab.getByRole('textbox', { name: 'Notes for this meeting' })
+        return meetingNotes(tab)
       },
     }
   },

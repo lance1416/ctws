@@ -57,12 +57,15 @@ export function Values({
   fields,
   adds = [],
   section,
+  label = 'Details',
 }: {
   /** The thing's name. */
   of: string
   fields: readonly ValueField[]
   adds?: readonly ValueOffer[]
   section?: ValueSection
+  /** Its name, where a page has two of them. */
+  label?: string
 }) {
   const phone = usePhone()
   const panel = useIsInPanel()
@@ -106,7 +109,7 @@ export function Values({
   return (
     <section
       ref={card}
-      aria-label="Details"
+      aria-label={label}
       className={`flex min-w-0 flex-col ${panel ? 'border-t border-line' : 'rounded-container border border-line bg-panel'}`}
     >
       {rows.length > 0 && (

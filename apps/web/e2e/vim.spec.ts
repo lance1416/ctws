@@ -10,6 +10,7 @@ import {
   openRow,
   taskNotes,
   TASK_NOTES,
+  meetingNotes,
 } from './helpers'
 
 /**
@@ -141,20 +142,17 @@ test('on: Esc in INSERT stays in the meeting’s notes; in NORMAL it puts them a
     durationMinutes: 30,
   })
   await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-  await page
-    .getByRole('button', { name: /Write|Edit the notes/ })
-    .first()
-    .click()
-  const notes = page.getByRole('textbox', { name: 'Notes for this meeting' })
+  await meetingNotes(page)
+  const notes = page.getByRole('textbox', { name: 'Notes', exact: true })
   await expect(page.locator('[data-markdown-editor] .cm-content')).toBeVisible()
   await expect(mode(page)).toContainText('NORMAL')
   await page.keyboard.press('i')
   await page.keyboard.type('Launch stays')
   await page.keyboard.press('Escape')
   await expect(mode(page)).toContainText('NORMAL')
-  await expect(notes).toBeVisible()
+  // Nothing holds them but their page: the editor keeps the keys.
   await page.keyboard.press('Escape')
-  await expect(notes).toHaveCount(0)
+  await expect(notes).toBeFocused()
 })
 
 test('on: Esc in INSERT stays in full screen and in the task’s pane; in NORMAL it closes', async ({
@@ -345,16 +343,13 @@ const PLACES: Record<
       durationMinutes: 30,
     })
     await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-    await page
-      .getByRole('button', { name: /Write|Edit the notes/ })
-      .first()
-      .click()
-    const text = page.getByRole('textbox', { name: 'Notes for this meeting' })
+    await meetingNotes(page)
+    const text = page.getByRole('textbox', { name: 'Notes', exact: true })
     await expect(mode(page)).toContainText('NORMAL')
     await page.keyboard.type('i')
     await page.keyboard.type(WORDS)
     await page.keyboard.press('Escape')
-    return { text, left: (notes) => expect(notes).toHaveCount(0) }
+    return { text, left: (notes) => expect(notes).toBeFocused() }
   },
   ...Object.fromEntries(
     Object.entries(TASK_NOTES).map(([where, go]) => [

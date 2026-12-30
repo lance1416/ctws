@@ -80,10 +80,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
       timeZone: 'UTC',
       durationMinutes: 30,
     })
-    // The text box stands in while the editor is on its way.
-    await page.route(/MarkdownEditor/, () => {})
+    // The text box stands in where the editor could not be had.
+    await page.route(/MarkdownEditor/, (r) => r.abort())
     await page.goto(`/meetings/${made.meetingId}?at=${at}`)
-    await page.getByRole('button', { name: 'Write the notes' }).click()
     const box = page.getByRole('region', { name: 'Notes', exact: true }).locator('textarea')
     await box.pressSequentially('@Nina')
     const list = page.getByRole('listbox', { name: 'Mention' })

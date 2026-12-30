@@ -14,6 +14,7 @@ import {
   seriesOccurrences,
 } from './queries'
 import { partsOf } from './parts'
+import { rejoinSeries } from './rejoin'
 import {
   cancelMeeting,
   restoreOccurrence,
@@ -116,9 +117,13 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
       toOccurrenceResponse(await continueSeries(app.db, actorOf(req), req.params.id, req.body)),
     ),
 
+    on(api.meetings.rejoin, async (req) =>
+      toOccurrenceResponse(await rejoinSeries(app.db, actorOf(req), req.params.id)),
+    ),
+
     on(api.meetings.cancel, async (req) => {
       const whole = req.query.parts === 'all'
-      await cancelMeeting(app.db, actorOf(req), req.params.id, 'all', undefined, whole)
+      await cancelMeeting(app.db, actorOf(req), req.params.id, 'all', undefined, { whole })
     }),
 
     on(api.meetings.cancelOccurrence, async (req) => {
@@ -133,7 +138,8 @@ export const meetingRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = 
     }),
 
     on(api.meetings.cancelFrom, async (req) => {
-      await cancelMeeting(app.db, actorOf(req), req.params.id, 'following', req.query.from)
+      const { from, held } = req.query
+      await cancelMeeting(app.db, actorOf(req), req.params.id, 'following', from, { held })
     }),
   ])
 }

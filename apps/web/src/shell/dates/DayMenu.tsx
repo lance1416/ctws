@@ -31,6 +31,7 @@ export function DayMenu({
   today,
   inRow = false,
   startOpen = false,
+  clearable = true,
   onClose,
   onChange,
   means,
@@ -54,6 +55,8 @@ export function DayMenu({
   inRow?: boolean
   /** Asked for from elsewhere (a row's "…"): open as it comes. */
   startOpen?: boolean
+  /** False for a day there must be: a meeting's. */
+  clearable?: boolean
   /** Its calendar was closed, with a day or without. */
   onClose?: () => void
   onChange: (next: DayAndTime | null) => void
@@ -104,6 +107,7 @@ export function DayMenu({
         value={value}
         time={time}
         today={today}
+        clearable={clearable}
         leave={leave}
         at={trigger}
         onDone={(next) => {
@@ -163,6 +167,7 @@ function Menu({
   value,
   time,
   today,
+  clearable,
   leave,
   at,
   onDone,
@@ -172,6 +177,7 @@ function Menu({
   value: string | null
   time: string | null | undefined
   today: string
+  clearable: boolean
   leave: { current: () => boolean }
   /** The button it opens under. */
   at: RefObject<HTMLElement | null>
@@ -203,7 +209,7 @@ function Menu({
     if (!badTime()) onDone(given(day))
   }
   const read = () => {
-    if (text.trim() === '') return onDone(value === null ? undefined : null)
+    if (text.trim() === '') return onDone(value === null || !clearable ? undefined : null)
     const day = typed()
     if (day === null) return setRefused(true)
     pick(day)
@@ -279,7 +285,7 @@ function Menu({
             {shown}
           </button>
         ))}
-        {value && (
+        {value && clearable && (
           <button
             type="button"
             aria-label={`Clear ${name.charAt(0).toLowerCase()}${name.slice(1)}`}

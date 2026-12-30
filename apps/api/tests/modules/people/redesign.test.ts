@@ -80,7 +80,7 @@ describe('other names', () => {
         aliases: [{ name: 'Wendy Li', label: 'English name' }],
       })
     ).json() as PersonResponse
-    expect(p.aliases).toEqual([{ name: 'Wendy Li', label: 'English name' }])
+    expect(p.aliases).toEqual([{ id: expect.any(String), name: 'Wendy Li', label: 'English name' }])
     const found = await ctx.app.inject({
       method: 'GET',
       url: '/api/v1/people?q=Wendy',
