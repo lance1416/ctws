@@ -325,6 +325,60 @@ test('a day taken back while a time is on its way leaves the time', async ({ pag
   await expect(page).toHaveURL(new RegExp(`at=${day}T14(%3A|:)00`))
 })
 
+test('a value reads the same while the window that changes it is open', async ({ page }) => {
+  await registerFreshUser(page)
+  const ids: string[] = []
+  for (const givenName of ['Ana', 'Ben', 'Chloe', 'Dan', 'Eve', 'Finn', 'Gil', 'Hana', 'Ivo'])
+    ids.push((await apiPost<{ id: string }>(page, '/people', { givenName })).id)
+  const made = await meeting(page, {
+    title: 'Review',
+    startsLocal: `${dayOffset(1)}T09:00`,
+    attendeeIds: ids,
+    rrule: 'FREQ=DAILY',
+  })
+  await page.goto(`/meetings/${made.meetingId}`)
+  for (const name of ['Time', 'Repeat', 'Attending']) {
+    const value = meetingValue(page, name)
+    const change = value.getByRole('button', { name: new RegExp(`^(Change|${name}:)`) })
+    await expect(change).toBeVisible()
+    await expect(value.getByText('Loading')).toHaveCount(0)
+    const read = async () => ({ text: await value.innerText(), box: await value.boundingBox() })
+    const closed = await read()
+    await change.click()
+    const window = page.getByRole('dialog', { name, exact: true })
+    await expect(window).toBeVisible()
+    expect(await read(), name).toEqual(closed)
+    await window.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(window).toHaveCount(0)
+  }
+})
+
+test('nothing under a value moves while its box is open', async ({ page }) => {
+  await registerFreshUser(page)
+  const project = await apiPost<{ id: string }>(page, '/projects', {
+    name: 'Applications to graduate programmes in Europe and in North America',
+  })
+  const made = await meeting(page, {
+    title: 'Review',
+    startsLocal: `${dayOffset(1)}T09:00`,
+    location: 'https://meet.example.com/a-room-with-a-long-name/platform-review',
+    projectId: project.id,
+  })
+  await page.goto(`/meetings/${made.meetingId}`)
+  const under = meetingValue(page, 'Attending')
+  await expect(under).toContainText('You')
+  for (const name of ['Day', 'Time', 'Where', 'Project']) {
+    const at = (await under.boundingBox())!.y
+    const change = meetingValue(page, name).locator('[data-change]')
+    await change.click()
+    await expect(change).toHaveCount(0)
+    expect((await under.boundingBox())!.y, name).toBe(at)
+    await page.keyboard.press('Escape')
+    await expect(change).toBeVisible()
+    expect((await under.boundingBox())!.y, name).toBe(at)
+  }
+})
+
 test('the people who were not saved are still picked when more are', async ({ page }) => {
   await registerFreshUser(page)
   const [ana, ben] = [
@@ -952,7 +1006,11 @@ test('a date the series no longer has says so, and its notes are still listed', 
   await page.goto(`/meetings/${made.meetingId}?at=${second}T09:00`)
   await expect(page.getByRole('heading', { name: 'No meeting on this date' })).toBeVisible()
   await page.goto(`/meetings/${made.meetingId}?at=${day}T09:00`)
-  await expect(page.getByRole('link', { name: /words of the second week/ })).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Other notes' })
+      .getByRole('link', { name: /words of the second week/ }),
+  ).toBeVisible()
 })
 
 test('the link Join opens is on the page, and Join changes with it', async ({ page }) => {

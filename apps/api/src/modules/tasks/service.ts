@@ -641,7 +641,7 @@ const graveRow = z.object({
  * The tombstones of these tasks and every live task under them, deepest last, each placed by its
  * project, its parent and the titles above it (ancestors outside the subtree included).
  */
-async function subtreeGraves(
+export async function subtreeGraves(
   q: Queryable,
   workspaceId: WorkspaceId,
   rootIds: readonly TaskId[],

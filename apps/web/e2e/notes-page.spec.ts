@@ -123,3 +123,28 @@ test('an untitled note’s Title box says what it is called, its first line', as
   await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
   await expect(page.getByRole('menuitem', { name: 'Delete Updates…' })).toBeVisible()
 })
+
+for (const width of [1440, 390])
+  test(`a long title is read whole, and Enter adds no line to it, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page)
+    const long = 'Everything about the move to the new search, '.repeat(4).trim()
+    const note = await apiPost(page, '/notes', { title: 'Plan', body: 'One' })
+    await page.goto(`/notes/${note.id}`)
+    const title = page.getByRole('textbox', { name: 'Title' })
+    const one = (await title.boundingBox())!.height
+    await title.fill(long)
+    await title.press('Enter')
+    await expect(title).toHaveValue(long)
+    expect((await title.boundingBox())!.height).toBeGreaterThan(one)
+    expect(await title.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0)
+    expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await expect
+      .poll(async () => {
+        const res = await page.request.get(`/api/v1/notes/${note.id}`, { headers: WEB })
+        return ((await res.json()) as { title: string }).title
+      })
+      .toBe(long)
+  })

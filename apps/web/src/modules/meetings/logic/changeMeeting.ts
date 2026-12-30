@@ -1,4 +1,5 @@
 import type { LostBody, MeetingOccurrence, PersonId, UpdateSeriesBody } from '@ctws/contracts'
+import { withDifference } from '../../../platform/forms/listChange'
 import type { CallOptions } from '../../../platform/http/api'
 import { inTurn } from '../../../platform/http/inTurn'
 import {
@@ -119,10 +120,7 @@ const became = new Map<string, MeetingOccurrence | null>()
 export const peopleChange =
   (next: readonly PersonId[], was: readonly PersonId[]): FieldsChange =>
   ({ attendeeIds: now }) => ({
-    attendeeIds: [
-      ...now.filter((id) => next.includes(id) || !was.includes(id)),
-      ...next.filter((id) => !was.includes(id) && !now.includes(id)),
-    ],
+    attendeeIds: withDifference(now, was, next),
   })
 
 /** Runs once the changes before are answered, on what they made of the meeting. */

@@ -274,7 +274,7 @@ export function ResourcesBlock({
       )}
       {all.isPending ? (
         <SkeletonRows rows={2} />
-      ) : all.isError ? (
+      ) : all.isLoadingError ? (
         <BlockFailed what="resources" onRetry={() => void all.refetch()} />
       ) : (
         <DndContext

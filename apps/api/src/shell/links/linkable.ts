@@ -33,6 +33,15 @@ export type Linkable = {
   /** Each of `same` is deleted by itself: a delete takes only what is on the one. */
   endsAlone?: true
   /**
+   * For a kind whose things take others with them when deleted (a task its subtasks), those
+   * others of one of them.
+   */
+  takes?: (
+    q: Queryable,
+    workspaceId: WorkspaceId,
+    id: string,
+  ) => Promise<{ type: ObjectType; id: string }[]>
+  /**
    * The module's objects by id or by text, in one batch, named with the facts their kind shows.
    * What the workspace cannot see is left out, and the shell drops the edges that pointed at it.
    * A search of what is written too (`notes`) answers an excerpt where the name does not match.

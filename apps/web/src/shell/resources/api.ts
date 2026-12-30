@@ -12,12 +12,15 @@ export const resourceKeys = {
   pinned: ['resources', 'pinned'] as const,
 }
 
-/** A thing's resources, in the order they were put. */
-export const resourcesQuery = (owner: ResourceOwner) =>
+/**
+ * A thing's resources, in the order they were put. Asked by its kind and id alone: a caller's
+ * thing can carry its title too, which the server refuses.
+ */
+export const resourcesQuery = ({ type, id }: ResourceOwner) =>
   queryOptions({
-    queryKey: resourceKeys.of(owner),
+    queryKey: resourceKeys.of({ type, id }),
     queryFn: async ({ signal }) =>
-      (await call(api.resources.of, { query: owner }, { signal })).resources,
+      (await call(api.resources.of, { query: { type, id } }, { signal })).resources,
   })
 
 /** What the projects still worked on pin in their heads: the launcher's links. */

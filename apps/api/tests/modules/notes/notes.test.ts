@@ -55,6 +55,38 @@ describe('the recent list', () => {
   })
 })
 
+describe('a note with no title', () => {
+  it('is named by the words of its first line, wherever it is found', async () => {
+    const ctx = await setup()
+    const mira = await createPerson(ctx, { name: 'Mira Chen' })
+    const body = `- [ ] Ask **Mira** about [the plan](https://example.com) [@Mira Chen](ctws://person/${mira.id})`
+    const made = await write(ctx, { title: null, body })
+    expect(made.statusCode, made.body).toBe(201)
+    const name = 'Ask Mira about the plan @Mira Chen'
+    const get = async <T>(url: string) =>
+      (await ctx.app.inject({ url: `/api/v1${url}`, headers: ctx.authed })).json<T>()
+    type Groups = { groups: { type: string; items: { title: string }[] }[] }
+    const titles = (of: Groups) =>
+      of.groups.filter((g) => g.type === 'note').flatMap((g) => g.items.map((i) => i.title))
+    expect(titles(await get<Groups>('/search?q=plan'))).toEqual([name])
+    expect(titles(await get<Groups>(`/relations?type=person&id=${mira.id}`))).toEqual([name])
+  })
+
+  it('is filed by title under its first word', async () => {
+    const ctx = await setup()
+    for (const body of ['1. **Bravo**', 'Charlie', '- [ ] Delta', '> ## Alpha', '\n* [x] Echo'])
+      expect((await write(ctx, { title: null, body })).statusCode).toBe(201)
+    const res = await ctx.app.inject({ url: '/api/v1/notes?sort=title', headers: ctx.authed })
+    expect(res.json<{ notes: NoteResponse[] }>().notes.map((n) => n.body)).toEqual([
+      '> ## Alpha',
+      '1. **Bravo**',
+      'Charlie',
+      '- [ ] Delta',
+      '\n* [x] Echo',
+    ])
+  })
+})
+
 describe('notes', () => {
   it('stand alone or hang on a thing, and show on its timeline', async () => {
     const ctx = await setup()

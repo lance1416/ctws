@@ -3,8 +3,7 @@ import { type RefObject, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useSaveGate } from '../../platform/http/online'
 import { type Action, ActionMenu } from '../../platform/ui/ActionMenu'
-import { focusAfter } from '../../platform/ui/focusAfter'
-import { isFocusFree } from '../../platform/ui/focusFree'
+import { focusAfterSaved } from '../../platform/ui/focusAfter'
 import { DisconnectIcon, EditIcon, OpenFullIcon, OpenPageIcon } from '../../platform/ui/icons'
 import { UNDERLINE } from '../../platform/ui/buttonStyles'
 import { LAYER } from '../../platform/ui/layers'
@@ -200,12 +199,7 @@ function RowMenu({
                 label: 'Disconnect',
                 icon: DisconnectIcon,
                 run: gate(() => {
-                  const at = li.current
-                  const next = focusAfter(at)
-                  disconnect(row, () => {
-                    // Not from what the user went on to by then.
-                    if (isFocusFree(null) || at?.contains(document.activeElement)) next()
-                  })
+                  disconnect(row, focusAfterSaved(li.current))
                 }),
               },
             ]

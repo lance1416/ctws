@@ -39,10 +39,11 @@ export const relationRoutes: FastifyPluginAsyncZod<{
         const { endsAlone } = registry.of(of.type)
         const ids = endsAlone ? [of.id] : await idsOf(registry, tx, workspaceId, of)
         const gone = ids.map((id) => ({ type: of.type, id }))
-        // A project takes its tasks with it, and all that is on them.
+        // What it takes with it goes with all that is on that too.
         if (of.type === 'project') {
           gone.push(...(await graves(tx, workspaceId, of.id as ProjectId)))
         }
+        gone.push(...((await registry.of(of.type).takes?.(tx, workspaceId, of.id)) ?? []))
         const thing = { type: of.type, ids }
         return { ...related, goes: await goesWith(registry, tx, workspaceId, thing, gone) }
       })
