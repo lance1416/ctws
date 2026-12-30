@@ -1,5 +1,4 @@
 import {
-  type PersonId,
   api,
   type CreateMeetingBody,
   idFrom,
@@ -51,7 +50,6 @@ export const meetingKeys = {
   series: (meetingId: MeetingId | null, today: string) =>
     ['meetings', 'series', meetingId, today] as const,
   calendar: (range: DayRange) => ['meetings', 'calendar', range.from, range.to] as const,
-  with: (personId: PersonId) => ['meetings', 'with', personId] as const,
   before: (meetingId: MeetingId, day: string) => ['meetings', 'before', meetingId, day] as const,
   end: (meetingId: MeetingId) => ['meetings', 'end', meetingId] as const,
   notes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId] as const,
@@ -165,20 +163,6 @@ export const meetingPagesQuery = (query: AllMeetings) =>
   listPages([...meetingKeys.all, 'pages', query], (page, signal) =>
     call(api.meetings.all, { query: { view: 'all', ...query, ...page } }, { signal }),
   )
-
-/** Every meeting a person is in, each series once: coming, then past. */
-export const meetingsWithQuery = (personId: PersonId) =>
-  queryOptions({
-    queryKey: meetingKeys.with(personId),
-    queryFn: async ({ signal }) => {
-      const pages = await everyPage(
-        (cursor) =>
-          call(api.meetings.all, { query: { view: 'all', with: personId, cursor } }, { signal }),
-        signal,
-      )
-      return pages.flatMap((p) => p.meetings)
-    },
-  })
 
 /** A project's series with a date to come, each once. */
 export const repeatingQuery = (project: ProjectId) => ({

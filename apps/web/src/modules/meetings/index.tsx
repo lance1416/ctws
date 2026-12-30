@@ -2,7 +2,6 @@ import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
 import { KIND_ICON } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
-import { prefetchMeetingsWith, useMeetingsWith } from './hooks/personThings'
 import { endSeries, meetingCalendarQuery, meetingKeys, repeatingQuery } from './api'
 import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
@@ -79,13 +78,6 @@ export const meetingModule: WorkspaceModule = {
   ],
   widgets: [{ place: 'meetings', Component: NextMeetings }],
   project: { Repeats: { query: repeatingQuery, end: endSeries } },
-  person: {
-    Things: {
-      kind: 'meeting',
-      useThings: useMeetingsWith,
-      prefetch: prefetchMeetingsWith,
-    },
-  },
   relations: [
     {
       type: 'meeting',

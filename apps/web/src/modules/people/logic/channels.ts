@@ -47,3 +47,14 @@ export function channelHref(kind: ChannelKind, value: string): string {
   if (kind === 'phone') return `tel:${value.replace(/[\s-]/g, '')}`
   return /^https?:\/\//i.test(value) ? value : `https://${value}`
 }
+
+/** Labels that say where, and not by what: "Work" is an email or a phone. */
+const WHERE = new Set(['work', 'home', 'personal', 'private', 'office', 'other'])
+
+/** What a way to reach someone is called beside it: "Work email", "Mobile", "Link". */
+export function channelName(kind: ChannelKind, label: string | null | undefined): string {
+  if (!label) return KIND_LABEL[kind]
+  return kind !== 'url' && WHERE.has(label.toLowerCase())
+    ? `${label} ${KIND_LABEL[kind].toLowerCase()}`
+    : label
+}

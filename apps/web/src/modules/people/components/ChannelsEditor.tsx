@@ -239,7 +239,13 @@ export function ChannelsEditor({
 }
 
 /** The row's kind; pressed, the kinds to change it to. */
-function KindButton({ kind, onPick }: { kind: ChannelKind; onPick: (kind: ChannelKind) => void }) {
+export function KindButton({
+  kind,
+  onPick,
+}: {
+  kind: ChannelKind
+  onPick: (kind: ChannelKind) => void
+}) {
   const Icon = REACH_ICON[kind]
   return (
     <DropdownMenu.Root modal={false}>

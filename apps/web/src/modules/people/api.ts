@@ -7,7 +7,9 @@ import {
   type OrganisationId,
   type PeopleRowsQuery,
   type PersonResponse,
+  type PersonChannel,
   type PersonRoleInput,
+  type RoleId,
   type PutCirclesBody,
   type RemindLead,
   type TouchEvery,
@@ -19,7 +21,8 @@ import {
 import { queryOptions } from '@tanstack/react-query'
 import type { z } from 'zod'
 import type { MakeOnce } from '../../platform/forms/saves'
-import { call, everyPage } from '../../platform/http/api'
+import { call, type CallOptions, everyPage } from '../../platform/http/api'
+import type { ListChange } from './logic/lists'
 import { listPages } from '../../shell/lists'
 
 /** A birthday as the form holds it, before the server works out what it means. */
@@ -158,8 +161,12 @@ export async function quickPerson(name: string, make: MakeOnce) {
   return { id: made.id, title: made.name }
 }
 
-export function patchPerson(id: PersonId, body: UpdatePersonBody): Promise<PersonResponse> {
-  return call(api.people.update, { params: { id }, body })
+export function patchPerson(
+  id: PersonId,
+  body: UpdatePersonBody,
+  how?: CallOptions,
+): Promise<PersonResponse> {
+  return call(api.people.update, { params: { id }, body }, how)
 }
 
 export function deletePerson(id: PersonId): Promise<void> {
@@ -167,6 +174,42 @@ export function deletePerson(id: PersonId): Promise<void> {
 }
 
 /** A person's roles as a whole list; the server replaces the set. */
+/** Sends one change to their jobs, and no other of them. */
+export async function changeRole(
+  id: PersonId,
+  change: ListChange<PersonRoleInput & { id: RoleId }>,
+  how?: CallOptions,
+): Promise<PersonResponse> {
+  const { id: itemId, ...role } = change.item
+  const params = { id, itemId }
+  if (change.do === 'add')
+    return call(
+      api.people.addRole,
+      { params: { id }, body: { id: itemId, ...role, at: change.at } },
+      how,
+    )
+  if (change.do === 'set') return call(api.people.updateRole, { params, body: role }, how)
+  return (await call(api.people.removeRole, { params }, how)).person
+}
+
+/** The same of their phone numbers, email addresses and links. */
+export async function changeChannel(
+  id: PersonId,
+  change: ListChange<PersonChannel & { id: string }>,
+  how?: CallOptions,
+): Promise<PersonResponse> {
+  const { id: itemId, ...channel } = change.item
+  const params = { id, itemId }
+  if (change.do === 'add')
+    return call(
+      api.people.addChannel,
+      { params: { id }, body: { id: itemId, ...channel, at: change.at } },
+      how,
+    )
+  if (change.do === 'set') return call(api.people.updateChannel, { params, body: channel }, how)
+  return (await call(api.people.removeChannel, { params }, how)).person
+}
+
 export function putRoles(id: PersonId, roles: PersonRoleInput[]): Promise<PersonResponse> {
   return call(api.people.putRoles, { params: { id }, body: { roles } })
 }

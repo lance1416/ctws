@@ -206,9 +206,7 @@ export type Registry = {
   /** The modules' full lists for the inspector, by name; none when no module has it. */
   listFor: (name: string) => InspectorList | null
   projectMain: RegisteredProjectMain | null
-  personThings: (NonNullable<PersonContribution['Things']> & { moduleId: string })[]
   personLinked: NonNullable<PersonContribution['Linked']>[]
-  personBlocks: NonNullable<PersonContribution['Block']>[]
   projectCard: NonNullable<ProjectContribution['Card']> | null
   projectOutline: ComponentType<{ projectId: ProjectId }> | null
   projectCount: ((project: ProjectResponse) => number) | null
@@ -329,10 +327,6 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
       return found
     },
     personLinked: modules.flatMap((m) => (m.person?.Linked ? [m.person.Linked] : [])),
-    personBlocks: modules.flatMap((m) => (m.person?.Block ? [m.person.Block] : [])),
-    personThings: modules.flatMap((m) =>
-      m.person?.Things ? [{ moduleId: m.id, ...m.person.Things }] : [],
-    ),
     projectMain: (() => {
       const m = modules.find((x) => x.project?.Main)
       return m?.project?.Main ? { moduleId: m.id, moduleLabel: m.label, ...m.project.Main } : null

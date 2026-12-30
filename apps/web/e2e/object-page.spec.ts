@@ -44,11 +44,10 @@ test('a person’s page shows the module’s fields and what they are in', async
 
   // Read from the other end: attendees are stored on the meeting, the recommendation as a link,
   // the project on the person.
-  await expect(page.getByRole('region', { name: 'Meetings' })).toContainText('Second interview')
-  await expect(page.getByRole('region', { name: 'Recommended reading' })).toContainText(
-    'The Design of Everyday Things',
-  )
-  await expect(page.getByRole('link', { name: 'Job hunt' })).toBeVisible()
+  const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
+  for (const name of ['Second interview', 'The Design of Everyday Things'])
+    await expect(list.getByRole('button', { name, exact: true })).toBeVisible()
+  await expect(list.getByRole('link', { name: 'Job hunt', exact: true })).toBeVisible()
 })
 
 test('an organisation only typed on a person is on their page, their panel and a phone', async ({
@@ -57,7 +56,7 @@ test('an organisation only typed on a person is on their page, their panel and a
   const { person, project } = await world(page)
   await page.goto(`/people/${person.id}`)
   const main = page.getByRole('main')
-  await expect(main.getByRole('region', { name: 'Work' })).toContainText('Acme recruiting')
+  await expect(main.getByRole('button', { name: 'Works at: Acme recruiting' })).toBeVisible()
   await expect(main.getByTitle('Acme recruiting')).toBeVisible()
   await page.goto(`/projects/${project.id}?inspect=person:${person.id}`)
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
@@ -75,7 +74,7 @@ test('an organisation only typed on a person is on their page, their panel and a
   expect(res.ok(), await res.text()).toBe(true)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/people/${person.id}`)
-  await expect(main.getByRole('region', { name: 'Work' })).toContainText('Northwind')
+  await expect(main.getByRole('group', { name: 'Worked at' })).toContainText('Northwind')
   await expect(main.getByText('Acme recruiting')).toHaveCount(0)
 })
 
@@ -84,7 +83,10 @@ test('a meeting from a person opens beside them, and its full page is the meetin
 }) => {
   const { person, meeting } = await world(page)
   await page.goto(`/people/${person.id}`)
-  await page.getByRole('link', { name: /Second interview/ }).click()
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: 'Second interview', exact: true })
+    .click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Second interview' })).toBeVisible()
   await inspector.getByRole('button', { name: 'Open full page' }).click()

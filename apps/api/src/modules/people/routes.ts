@@ -1,5 +1,6 @@
 import { api } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
+import { SAVE_HEADER, saveOf } from '../../platform/http/saveOrder'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, todayOf } from '../../shell/auth'
 import {
@@ -90,7 +91,8 @@ export const personRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = a
     }),
 
     on(api.people.update, async (req) => {
-      const updated = await updatePerson(app.db, actorOf(req), req.params.id, req.body)
+      const save = saveOf(req.headers[SAVE_HEADER])
+      const updated = await updatePerson(app.db, actorOf(req), req.params.id, req.body, save)
       return toPersonResponse(updated, todayOf(req))
     }),
 

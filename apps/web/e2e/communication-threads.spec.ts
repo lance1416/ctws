@@ -311,7 +311,7 @@ test('an email logged with To, Cc, Bcc and an address; the address one has is sa
 
   // Tom was Bcc'd: his page says so beside the thread.
   await page.goto(`/people/${tom.id}`)
-  const block = main(page).getByRole('region', { name: 'Communication' })
+  const block = main(page).getByRole('region', { name: 'Connections' })
   await expect(block.locator('li').filter({ hasText: 'Panel line-up' })).toContainText('Bcc')
   // A Bcc is not being in touch: he never was otherwise.
   await expect(main(page).getByRole('heading', { level: 1, name: 'Tom Okafor' })).toBeVisible()

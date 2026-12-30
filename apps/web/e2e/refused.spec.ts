@@ -135,11 +135,11 @@ test('an unlink the server refuses says so, and the link stays', async ({ page }
   })
   await page.goto(`/people/${person.id}`)
   await refuse(page, '**/api/v1/relations/*', 'DELETE')
-  await page.getByRole('button', { name: 'Unlink The C book' }).click()
+  const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
+  await list.getByRole('button', { name: 'More for The C book' }).click()
+  await page.getByRole('menuitem', { name: 'Disconnect' }).click()
   await expect(said(page)).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Recommended reading' })).toContainText(
-    'The C book',
-  )
+  await expect(list).toContainText('The C book')
 })
 
 test('a project rename or recolour the server refuses says so', async ({ page }) => {

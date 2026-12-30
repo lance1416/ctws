@@ -23,8 +23,11 @@ export function useThingValue<V>({
   is: V
   /** The foot's words once it is saved. */
   says: (was: V, next: V) => string
-  /** Writes it, and shows it in what is read already. `keepalive`: the page is going. */
-  send: (next: V, init: { keepalive?: true }) => Promise<unknown>
+  /**
+   * Writes it, and shows it in what is read already. `keepalive`: the page is going. `undone`: what
+   * is taken back, for a value of which only the change is sent.
+   */
+  send: (next: V, init: { keepalive?: true }, undone?: V) => Promise<unknown>
   /** The kinds a change of it is seen on, besides the thing's own. */
   changes?: readonly ObjectType[]
   /** The reads that show it, waited for before it is no longer said to be on its way. */
@@ -33,7 +36,7 @@ export function useThingValue<V>({
   const say = useUndo()
   const meta = { changes: [thing.type, ...changes], awaits }
   const takeBack = useMutation({
-    mutationFn: (was: V) => send(was, {}),
+    mutationFn: ({ was, undone }: { was: V; undone: V }) => send(was, {}, undone),
     meta: { changes: meta.changes, awaits, ownsError: true },
   })
   return useValueInPlace<V>({
@@ -42,7 +45,10 @@ export function useThingValue<V>({
     is,
     write: async (next, going) => {
       await send(next, going ? { keepalive: true } : {})
-      say.offer({ said: says(is, next), undo: () => takeBack.mutateAsync(is) })
+      say.offer({
+        said: says(is, next),
+        undo: () => takeBack.mutateAsync({ was: is, undone: next }),
+      })
     },
     meta,
   })

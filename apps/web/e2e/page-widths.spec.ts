@@ -191,25 +191,13 @@ test('what a narrow and a wide page look like', async ({ page }) => {
     const b = (await l.boundingBox())!
     return { ...b, right: b.x + b.width, bottom: b.y + b.height }
   }
-  const table = main.getByRole('region', { name: 'Communication', exact: true })
-  const row = table.getByRole('listitem').filter({ hasText: SHORT.subject })
-  const title = row.getByText(SHORT.subject)
-  const state = row.getByText(/^Follow up was/).filter({ visible: true })
-  const last = row.getByText('Dec 11, 2020').filter({ visible: true })
+  const list = main.getByRole('region', { name: 'Connections' })
+  const details = main.getByRole('region', { name: 'Details' })
 
-  const contact = main.getByRole('region', { name: 'Contact' })
-
-  // 698: the profile at the left; the state on the second line, at its end.
+  // 698: what they are at the left, everything with them beside it.
   await open(page, at.person, 1034)
-  await expect.poll(async () => (await box(contact)).right < (await box(table)).x).toBe(true)
-  expect((await box(contact)).width).toBeCloseTo(279, 0)
-  expect((await box(state)).y).toBeGreaterThan((await box(title)).y + 12)
-  expect((await box(row)).right - (await box(state)).right).toBeLessThan(30)
-
-  // Wide, the day and its year are one line in their own column.
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await expect.poll(async () => (await box(last)).x > (await box(title)).right).toBe(true)
-  expect((await box(last)).height).toBeLessThan(24)
+  await expect.poll(async () => (await box(details)).right < (await box(list)).x).toBe(true)
+  expect((await box(details)).width).toBeCloseTo(280, 0)
 
   // So they are on Communication, where the state is whole too.
   for (const width of [1440, 1034]) {
@@ -230,7 +218,7 @@ test('what a narrow and a wide page look like', async ({ page }) => {
   )
 })
 
-test('a name that is cut has the actions under it and is whole in its title', async ({ page }) => {
+test('a long name is whole in the head of its page', async ({ page }) => {
   const at = await world(page, LONG)
   const main = page.getByRole('main')
   const name = main.getByRole('heading', { level: 1 })
@@ -239,20 +227,15 @@ test('a name that is cut has the actions under it and is whole in its title', as
     organisation: LONG.organisation,
     project: LONG.project,
   }
-  // An organisation's and a project's name are never cut: they take the lines they need.
-  for (const which of ['organisation', 'project'] as const) {
+  // A name is never cut: it takes the lines it needs.
+  for (const which of ['person', 'organisation', 'project'] as const) {
     await open(page, at[which], 1600)
     await expect(name).toHaveText(whole[which])
     expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), which).toBe(true)
   }
-  await open(page, at.person, 1600)
-  await expect(name).toHaveAttribute('title', whole.person)
-  const action = main.getByRole('button', { name: 'More', exact: true })
-  const [n, a] = [(await name.boundingBox())!, (await action.boundingBox())!]
-  expect(a.y).toBeGreaterThan(n.y + n.height)
   await page.goto(at.person)
-  await expect(main.getByRole('link').getByTitle(LONG.subject)).toBeVisible()
-  await expect(main.getByTitle(LONG.organisation)).toBeVisible()
+  await expect(main.getByText(LONG.subject).first()).toBeVisible()
+  await expect(main.getByTitle(LONG.organisation).first()).toBeVisible()
   await page.goto(at.organisation)
   await expect(main.getByTitle(whole.person).first()).toBeVisible()
 

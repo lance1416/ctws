@@ -4,7 +4,6 @@ export {
   InspectLink,
   NarrowBlocks,
   NarrowHead,
-  NarrowRow,
   OpensBeside,
   PropRow,
   PropRows,
