@@ -97,6 +97,8 @@ test('a link is a plain row at once, and a card in its place when one comes', as
   await expect(card).toContainText('Example Blog')
   await expect(card.locator('img')).toHaveCount(2)
   await expect(card.getByRole('link')).toHaveAttribute('href', NOTES)
+  // Beside the connections the block is too narrow for the picture; on a page of one column it has room.
+  await page.setViewportSize({ width: 700, height: 900 })
   const picture = (await card.locator('img').last().boundingBox())!
   expect([picture.width, picture.height]).toEqual([112, 64])
   const icon = (await card.locator('img').first().boundingBox())!

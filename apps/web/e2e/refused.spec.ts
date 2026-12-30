@@ -14,12 +14,12 @@ async function refuse(page: Page, url: string, method: string) {
   await page.route(url, (r) =>
     r.request().method() === method
       ? r.fulfill({
-          status: 500,
+          status: 409,
           contentType: 'application/problem+json',
           body: JSON.stringify({
             type: 'about:blank',
-            title: 'Internal Server Error',
-            status: 500,
+            title: 'Conflict',
+            status: 409,
             detail: SAID,
           }),
         })
