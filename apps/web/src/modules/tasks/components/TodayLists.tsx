@@ -47,6 +47,7 @@ function TaskList({
   headAction,
   marker,
   action,
+  ticks = false,
 }: {
   title: string
   badge: { icon: ComponentType<{ size?: number; className?: string }>; tint: string }
@@ -57,6 +58,8 @@ function TaskList({
   marker: (t: Listed) => ReactNode
   /** A row's action; `done`, when it is pressed on the row's own page, goes back to the list. */
   action: (t: Listed, done?: () => void) => ReactNode
+  /** The action is one tick, not buttons. */
+  ticks?: boolean
 }) {
   const today = useAccountToday()
   const close = useCloseInspector()
@@ -83,11 +86,12 @@ function TaskList({
       )}
       <ul className="flex flex-col p-1.5">
         {tasks.map((t) => {
+          const ticked = ticks && !t.children
           return (
             <li
               key={t.id}
               data-list-row={t.id}
-              className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-control px-2.5 py-2 hover:bg-hover"
+              className={`grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-control px-2.5 py-2 hover:bg-hover ${ticked ? 'max-lg:grid-cols-[16px_minmax(0,1fr)_auto_auto]' : ''}`}
             >
               <span className="flex">
                 {t.children ? (
@@ -114,22 +118,25 @@ function TaskList({
               {marker(t)}
               <div
                 // Under the name, which keeps the width. On a phone the buttons have a line of
-                // their own, from where the name starts.
-                className={`col-span-2 col-start-2 flex min-w-0 items-center justify-between gap-x-3 gap-y-1 ${t.children ? '' : 'max-lg:flex-col max-lg:items-start'}`}
+                // their own, from where the name starts and as high as a finger needs; a tick
+                // stands at the row's end, beside both lines.
+                className={`col-span-2 col-start-2 flex min-w-0 items-center justify-between gap-x-3 gap-y-1 ${ticked ? 'max-lg:contents' : t.children ? '' : 'max-lg:flex-col max-lg:items-start'}`}
               >
-                <TaskPath
-                  task={{
-                    ...t,
-                    parentId: t.path.at(-1)?.id ?? null,
-                    parentTitle: t.path.at(-1)?.title ?? null,
-                  }}
-                />
+                <span className="col-span-2 col-start-2 row-start-2 flex max-w-full min-w-0">
+                  <TaskPath
+                    task={{
+                      ...t,
+                      parentId: t.path.at(-1)?.id ?? null,
+                      parentTitle: t.path.at(-1)?.title ?? null,
+                    }}
+                  />
+                </span>
                 {t.children ? (
                   <span className="text-meta text-muted tabular-nums">
                     {t.children.done}/{t.children.counted}
                   </span>
                 ) : (
-                  <span className="flex shrink-0 max-lg:has-data-done-button:self-end">
+                  <span className="col-start-4 row-span-2 row-start-1 flex shrink-0 items-center max-lg:min-h-11">
                     {action(t)}
                   </span>
                 )}
@@ -154,6 +161,7 @@ function InProgressList() {
       read={[today]}
       marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} onPhone />}
       action={(t, done) => <DoneAct task={t} done={done} />}
+      ticks
     />
   )
 }

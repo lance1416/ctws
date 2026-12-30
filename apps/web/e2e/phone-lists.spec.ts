@@ -24,6 +24,38 @@ const LONG = 'Fix the crash when a recipe has no picture at all'
 const isWhole = (el: Element) =>
   el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1
 
+/** In a full list: the areas a finger presses that lie over each other, or over a row's project. */
+const overlaps = (page: Page) =>
+  page.locator('[data-list-row]').evaluateAll((rows) => {
+    const area = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      const before = getComputedStyle(el, '::before')
+      const own = before.content !== 'none' && before.position === 'absolute'
+      const w = own ? Math.max(r.width, parseFloat(before.width)) : r.width
+      const h = own ? Math.max(r.height, parseFloat(before.height)) : r.height
+      const [x, y] = [r.x + r.width / 2, r.y + r.height / 2]
+      return { l: x - w / 2, r: x + w / 2, t: y - h / 2, b: y + h / 2 }
+    }
+    const said = (el: Element) => el.getAttribute('aria-label') ?? el.textContent ?? ''
+    const pressed = rows.flatMap((r) => [...r.querySelectorAll('button')])
+    const acts = pressed.filter((b) => b.hasAttribute('aria-label'))
+    const pairs = [
+      ...pressed.flatMap((a, i) => pressed.slice(i + 1).map((b) => [a, b] as const)),
+      ...acts.flatMap((a) =>
+        [...a.closest('li')!.querySelectorAll('[data-row-path]')].map((p) => [a, p] as const),
+      ),
+    ]
+    return pairs
+      .filter(([a, b]) => {
+        const [p, q] = [area(a), area(b)]
+        return (
+          Math.min(p.r, q.r) - Math.max(p.l, q.l) > 0.5 &&
+          Math.min(p.b, q.b) - Math.max(p.t, q.t) > 0.5
+        )
+      })
+      .map(([a, b]) => `${said(a)} over ${said(b)}`)
+  })
+
 const remindOn = async (page: Page, type: string, id: string, onDay: string) => {
   const res = await page.request.put(`/api/v1/reminders/${type}/${id}`, {
     headers: WEB,
@@ -57,8 +89,7 @@ test('the full Overdue list says how late a task is and its project, with button
   const boxes = []
   for (const day of ['today', 'tomorrow', 'next Monday']) {
     const box = await row.getByRole('button', { name: `Plan “${LONG}” for ${day}` }).boundingBox()
-    expect(box!.height, day).toBeGreaterThanOrEqual(44)
-    expect(box!.width, day).toBeGreaterThanOrEqual(44)
+    expect(box!.height, day).toBe(32)
     boxes.push(box!)
   }
   const left = async (what: ReturnType<Page['locator']>) => (await what.boundingBox())!.x
@@ -75,11 +106,47 @@ test('the full Overdue list says how late a task is and its project, with button
   for (const [i, box] of boxes.slice(1).entries())
     expect(box.x - (boxes[i]!.x + boxes[i]!.width)).toBeGreaterThanOrEqual(8)
   expect(await undersized(page)).toEqual([])
+  expect(await overlaps(page)).toEqual([])
   expect(await sidewaysScroll(page)).toEqual({ doc: 0, body: 0 })
 
   await expect(sheet(page).getByRole('button', { name: 'Close' })).toHaveCount(1)
   await sheet(page).getByRole('button', { name: 'Close' }).click()
   await expect(sheet(page)).toHaveCount(0)
+})
+
+test('the tick of a full In progress list stands at the end of its row, beside both lines', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Move to Hackney')
+  await makeTask(page, project, LONG, {
+    status: 'in_progress',
+    dueAt: `${dayOffset(3)}T12:00:00.000Z`,
+  })
+  await makeTask(page, project, 'Pay the rent', { status: 'in_progress' })
+  await page.goto('/today?inspect=list:today-in-progress')
+  const rows = sheet(page).locator('[data-list-row]')
+  await expect(rows).toHaveCount(2)
+  for (const row of await rows.all()) {
+    const all = (await row.boundingBox())!
+    const tick = (await row.locator('[data-done-button]').boundingBox())!
+    const name = (await row.locator('[data-row-title]').boundingBox())!
+    expect(tick.y + tick.height / 2).toBeCloseTo(all.y + all.height / 2, 0)
+    expect(tick.x).toBeGreaterThanOrEqual(name.x + name.width)
+    expect(tick.x + tick.width).toBeGreaterThan(all.x + all.width - 12)
+  }
+  expect(await undersized(page)).toEqual([])
+  expect(await overlaps(page)).toEqual([])
+})
+
+test('the buttons of a full Ready to start list have a finger’s room each', async ({ page }) => {
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Move to Hackney')
+  for (const name of ['Book the dentist', 'Pay the rent']) await makeTask(page, project, name)
+  await page.goto('/today?inspect=list:today-ready')
+  await expect(sheet(page).locator('[data-list-row]')).toHaveCount(2)
+  expect(await undersized(page)).toEqual([])
+  expect(await overlaps(page)).toEqual([])
 })
 
 test('beside the page, a name in the full Overdue list has the width up to how late it is', async ({
