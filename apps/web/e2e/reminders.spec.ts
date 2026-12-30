@@ -193,7 +193,10 @@ test('the key is of what a task’s pane shows, and the task’s again on the wa
   await page.keyboard.press('Escape')
   await expect(dialog('Sign the lease')).toHaveCount(0)
 
-  await beside.getByRole('button', { name: 'Back to Send the contract' }).click()
+  await beside
+    .locator('[data-panel-head]')
+    .getByRole('button', { name: 'Send the contract' })
+    .click()
   await expect(beside).toHaveCount(0)
   await expect(pane).toBeVisible()
   await press()
