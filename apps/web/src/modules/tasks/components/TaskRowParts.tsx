@@ -36,7 +36,8 @@ export const TREE_COL = {
   /** A parent's, empty: its count has the place while there is no column for it. */
   noStatus: 'hidden @[1060px]/tree:flex',
   stage: 'hidden @[900px]/tree:flex',
-  progress: 'hidden @[520px]/tree:flex',
+  progress:
+    'hidden @[520px]/tree:flex @[700px]/tree:col-start-2 @[700px]/tree:row-start-1 @[1060px]/tree:col-start-auto @[1060px]/tree:row-start-auto',
   /** A leaf's, empty, and the column's head. */
   noProgress: 'hidden @[520px]/tree:flex @[700px]/tree:hidden @[1060px]/tree:flex',
   bar: 'hidden @[1060px]/tree:block',
