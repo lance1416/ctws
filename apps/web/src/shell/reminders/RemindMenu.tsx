@@ -87,7 +87,7 @@ function Chip({
             <PLACE_ICON.calendar size={14} aria-hidden="true" className="text-muted" />
             Change…
           </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => writes.dismiss(thing, today)} className={MENU_ITEM}>
+          <DropdownMenu.Item onSelect={() => writes.dismiss(thing)} className={MENU_ITEM}>
             <CloseIcon size={14} aria-hidden="true" className="text-muted" />
             Remove reminder
           </DropdownMenu.Item>

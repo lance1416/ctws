@@ -24,9 +24,9 @@ const lines = (options: Locator) =>
   )
 
 async function onlyTheChosen(options: Locator) {
-  await expect(options.first()).toBeVisible()
+  // The types come with the list: until then there is All alone.
+  await expect(options.nth(1)).toBeVisible()
   const all = await lines(options)
-  expect(all.length).toBeGreaterThan(1)
   expect(all.filter((o) => o.chosen)).toEqual([{ chosen: true, line: '2px', inInk: true }])
   // The line is in the words' ink, so it is as clear on the ground as they are.
   const at = all.findIndex((o) => o.chosen)

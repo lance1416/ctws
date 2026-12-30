@@ -93,9 +93,8 @@ test('a control’s name has the words it shows', async ({ page }) => {
   // Narrow enough for a bar of icons alone.
   await page.setViewportSize({ width: 1200, height: 900 })
   await registerFreshUser(page)
-  const bar = page.getByRole('navigation', { name: 'Modules' })
-  await bar.getByRole('button', { name: 'Show names' }).click()
-  const collapse = page.getByRole('button', { name: 'Collapse', exact: true })
+  await page.getByRole('button', { name: 'Show names' }).click()
+  const collapse = page.getByRole('button', { name: 'Collapse the icon bar' })
   await expect(collapse).toBeVisible()
   await expect(collapse).toContainText('Collapse')
 })

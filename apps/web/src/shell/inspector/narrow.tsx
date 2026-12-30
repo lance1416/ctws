@@ -267,36 +267,37 @@ function useNarrowFor(thing: Inspectable): boolean {
   return thing.type === 'list' || !!registry.relationFor(thing.type).Narrow
 }
 
-/** The occurrence an address names (`?at=`), for a row that links one meeting's day. */
-export function atOf(to: string): string | undefined {
-  const query = to.split('?')[1]
-  return query ? (new URLSearchParams(query).get('at') ?? undefined) : undefined
-}
-
 /**
  * A block's "All N": its full list, opened in the inspector beside the
  * page, which stays put. `list` is its name in the address (`?inspect=list:<list>`).
  */
 export function AllInInspector({
   list,
+  of,
   count,
   className,
 }: {
   list: string
+  /** What it has more of than the block says, in the button's words: "All reminders 7". */
+  of?: string
   count: number
   className: string
 }) {
   const { show } = useInspector()
   return (
     <button type="button" onClick={() => show({ type: 'list', id: list })} className={className}>
-      All {count}
+      All {of && `${of} `}
+      {count}
     </button>
   )
 }
 
-/** Opens a thing in the inspector from a page: a phone's sheet, the desk's column. */
+/** Opens a thing in the inspector, from a page or, with the way back, from what it shows. */
 export function useShowInInspector(): (thing: Inspectable) => void {
-  return useInspector().show
+  const inside = useContext(InspectorContext)
+  const among = useContext(AmongContext)
+  const { show } = useInspector()
+  return (thing) => (inside ? inside.go(thing, among) : show(thing, { among }))
 }
 
 /** Shows a thing in place of the one shown, which now has another address: no way back to that. */

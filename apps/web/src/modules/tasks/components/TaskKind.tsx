@@ -44,5 +44,5 @@ export function ReviewMoreCount() {
   const weeks = useQuery(reviewWeeksQuery(today))
   const week = weeks.data?.find((w) => w.from <= today)
   if (!weeks.data) return null
-  return <span data-count>{week?.finished ?? 0}</span>
+  return <span data-count>{week?.finished ?? 0} finished this week</span>
 }

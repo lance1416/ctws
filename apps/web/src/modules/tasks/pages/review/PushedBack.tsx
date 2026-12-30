@@ -21,6 +21,7 @@ export function PushedBack({ range }: { range: { from: string; to: string } }) {
       tint="bg-warn-bg text-warn-t"
       title="Pushed back"
       count={pushed.data?.length}
+      tasks={pushed.data}
       waiting={pushed.isPending}
       failed={
         pushed.isError ? { said: 'Couldn’t load them', retry: () => void pushed.refetch() } : null

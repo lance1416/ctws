@@ -11,6 +11,7 @@ import {
   serverTask,
   WEB,
   taskMore,
+  headMore,
   pickDay,
 } from './helpers'
 import { addDays } from '@ctws/core/day'
@@ -453,8 +454,7 @@ test('a project on a phone: its tree alone, a row 44 and over, tags under its na
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
 
   // Edit stages is under "…".
-  await page.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Edit stages' }).click()
+  await headMore(page, 'Edit stages')
   await expect(page.getByRole('dialog', { name: /Stages in Job hunt/ })).toBeVisible()
 })
 

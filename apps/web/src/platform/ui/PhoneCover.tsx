@@ -16,6 +16,7 @@ export function PhoneCover({ onPress }: { onPress?: () => void }) {
     <div
       ref={takesTouch}
       aria-hidden="true"
+      data-phone-cover
       onPointerDown={onPress}
       className={`pointer-events-auto fixed inset-0 ${LAYER.menu}`}
     />

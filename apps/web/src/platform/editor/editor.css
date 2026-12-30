@@ -377,11 +377,21 @@
   padding-bottom: 0.5rem !important;
 }
 
+/* Entered, its fences are words, with room between them and the block's edge. */
+.cm-md-codefirst.cm-md-entered {
+  padding-top: 0.75rem !important;
+}
+
+.cm-md-codelast.cm-md-entered {
+  padding-bottom: 0.75rem !important;
+}
+
 .cm-md-codefirst::before,
 .cm-md-codelast::before {
   content: '';
   position: absolute;
-  inset: 0;
+  /* Over the line's own clear edges, where the lines between have theirs. */
+  inset: 0 -1px;
   z-index: -1;
   background: var(--color-chrome);
   border-inline: 1px solid var(--color-line);
@@ -464,6 +474,34 @@
   font-weight: 500;
   color: var(--color-muted);
   background: var(--color-chrome);
+}
+
+/* A diagram, its room its padding as a table's. The editor keeps every space of its text, which in
+   a diagram's labels would be more than mermaid measured. A wide one does not widen the text. */
+.cm-md-diagram {
+  contain: inline-size;
+  padding-block: 0.5rem;
+  white-space: normal;
+  cursor: text;
+}
+
+/* Until it is drawn, and where it cannot be: its source, as any fence. */
+.cm-md-diagram-source {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-container);
+  background: var(--color-chrome);
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+}
+
+.cm-md-diagram-fault {
+  margin-top: 0.25rem;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--color-muted);
 }
 
 /* No room of its own above or below: the blank lines round it are the gap, as for a paragraph;
