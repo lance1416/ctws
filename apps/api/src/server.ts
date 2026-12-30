@@ -5,6 +5,7 @@ import { closeDb, createDb, REQUEST_LIMITS } from './platform/db/client'
 import { parseEnv } from './platform/config'
 import { s3Store, storageConfig } from './platform/storage'
 import { readingConfig } from './modules/reading/config'
+import { connectOldMentions } from './shell/relations'
 import { outsidePreviewer } from './shell/resources'
 import { parseFailAt, runRedesignMigration } from './shell/migration'
 
@@ -33,6 +34,8 @@ await runRedesignMigration(unhurried, {
 })
 const ended = await endSplitSeries(unhurried)
 if (ended > 0) console.log(`repair: ended ${ended} split series at their last meeting`)
+const mentions = await connectOldMentions(unhurried)
+if (mentions > 0) console.log(`repair: connected ${mentions} mentions in people and organisations`)
 await closeDb(unhurried)
 
 await app.listen({ port: env.port, host: '0.0.0.0' })
