@@ -3,22 +3,24 @@ import { avatarInitials, workplaceOf } from '@ctws/core'
 import { useState } from 'react'
 import { sameJson } from '../../../platform/forms/kept'
 import type { InBox } from '../../../platform/forms/ValueBox'
+import { ValueWindow } from '../../../platform/forms/ValueWindow'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { boxed } from '../../../platform/ui/formStyles'
-import { SetWindow } from '../../../platform/ui/SetWindow'
 import { usePeople } from '../../people'
-import { BOX_TRIGGER } from './boxTrigger'
 
 /** As many as the server takes. */
 const MOST = 50
 
 /** Everyone known, found by name, ticked where they are in it: those in it first. */
 export function AttendingBox({
-  describedBy,
-  done,
+  box,
   start,
   onSet,
-}: InBox & { start: PersonId[]; onSet: (next: PersonId[]) => void }) {
+}: {
+  box: InBox
+  start: PersonId[]
+  onSet: (next: PersonId[]) => void
+}) {
   const people = usePeople().data ?? []
   const [chosen, setChosen] = useState(start)
   const [asked, setAsked] = useState('')
@@ -30,16 +32,12 @@ export function AttendingBox({
   ].filter((p) => p.name.toLocaleLowerCase().includes(words))
   const isTooMany = chosen.length > MOST
   return (
-    <SetWindow
+    <ValueWindow
       title="Attending"
-      trigger={
-        <button type="button" aria-describedby={describedBy} className={BOX_TRIGGER}>
-          {chosen.length === 0 ? 'You' : `You and ${chosen.length} more`}
-        </button>
-      }
+      box={box}
       canSet={!isTooMany && !sameJson([...chosen].sort(), [...start].sort())}
       onSet={() => onSet(chosen)}
-      onClose={() => done(true)}
+      onClose={() => box.done(true)}
     >
       <input
         type="search"
@@ -87,6 +85,6 @@ export function AttendingBox({
           A meeting has at most {MOST} people besides you.
         </p>
       )}
-    </SetWindow>
+    </ValueWindow>
   )
 }

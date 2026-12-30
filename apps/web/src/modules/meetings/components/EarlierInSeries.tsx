@@ -151,7 +151,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
             <Link
               to={`/${MEETINGS_ID}/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId, list: 'series' })}`}
               // Its words start where the dates above do.
-              className="flex h-9 max-lg:h-11 items-center justify-between border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink"
+              className="flex h-9 max-lg:h-11 items-center gap-1 border-t border-line px-4 text-ui text-muted hover:bg-hover hover:text-ink"
             >
               All {rows.length} earlier meetings
               <ForwardIcon size={14} aria-hidden="true" />

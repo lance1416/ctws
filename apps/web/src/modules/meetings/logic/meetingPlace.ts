@@ -8,6 +8,10 @@ export function meetingLink(location: string | null): string | null {
   return /^https?:\/\/\S+$/i.test(trimmed) ? trimmed : null
 }
 
+/** A place as it reads: an address without its scheme. */
+export const placeText = (location: string): string =>
+  meetingLink(location)?.replace(/^https?:\/\//i, '') ?? location
+
 /**
  * Where Join goes: the meeting's link, else a location that is one. Only an http(s) address is
  * ever a link; a stored value from before that rule is never put in an `href`.

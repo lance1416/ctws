@@ -682,10 +682,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
     await expect(row('Course')).toContainText('2 earlier')
     await expect(row('Course')).not.toContainText('Every')
     await expect(row('Kick-off')).not.toContainText('earlier')
-    // The icon says it to a screen reader; the words show where there is room.
-    await expect(every.and(page.locator(':visible:not(.sr-only)'))).toHaveCount(
-      viewport.width === 1024 ? 0 : 1,
-    )
+    await expect(every.and(page.locator(':not(.sr-only)'))).toBeVisible()
     // Every number counts meetings, so the filter's is never over the total.
     const filter = main.getByRole('button', { name: /^No notes yet/ })
     await expect(filter).toHaveText('No notes yet3')
@@ -768,4 +765,26 @@ test('each who attends has the last message or meeting before it, which opens be
   await row('Ann').getByRole('link', { name: 'Message Oct 20' }).click()
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('The offer')
   await expect(page).toHaveURL(new RegExp(`/meetings/${m.meetingId}`))
+})
+
+test('a series’ notes are told apart by their day in the Notes sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  const title = 'Weekly review of the search redesign with the whole platform team'
+  const weekly = await meet(page, {
+    title,
+    startsLocal: '2026-10-01T10:00',
+    rrule: 'FREQ=WEEKLY;BYDAY=TH',
+  })
+  const days = ['Oct 15', 'Oct 8']
+  await note(page, weekly.meetingId, '2026-10-08T10:00', 'Agreed the budget.')
+  await note(page, weekly.meetingId, '2026-10-15T10:00', 'Moved the launch.')
+  await page.goto('/notes')
+  const list = page.getByRole('navigation', { name: 'Notes' })
+  for (const day of days) {
+    const row = list.getByRole('link', { name: `${title}, ${day}` })
+    const said = (await row.getByText(day, { exact: true }).boundingBox())!
+    const box = (await row.boundingBox())!
+    expect(said.x + said.width).toBeLessThanOrEqual(box.x + box.width)
+  }
 })
