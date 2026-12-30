@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, serverTasks, WEB } from './helpers'
+import { apiPost, gate, makeProject, registerFreshUser, serverTasks, WEB } from './helpers'
 
 /**
  * What the notes of a repeating meeting's earlier dates left unticked, on its next one: ticked
@@ -101,4 +101,22 @@ test('a line of a meeting’s notes becomes a task of its project, connected to 
   await expect(
     main(page).getByRole('region', { name: 'Connections' }).getByText('Draft the brief'),
   ).toBeVisible()
+})
+
+test('its notes wait for what earlier dates left, and do not move', async ({ page }) => {
+  const { id } = await weekly(page, { '2026-10-05': [`${OPEN}Book the room`] })
+  const earlier = gate()
+  await page.route(/view=earlier/, async (r) => {
+    await earlier.wait
+    await r.continue()
+  })
+  await page.goto(`/meetings/${id}?at=2026-10-12T10:30`)
+  const notes = main(page).getByRole('region', { name: 'Notes', exact: true })
+  await expect(main(page).getByRole('heading', { name: 'Atlas weekly' })).toBeVisible()
+  await expect(main(page).getByText('Earlier in this series')).toBeVisible()
+  const places = await notes.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().y))
+  earlier.open()
+  await expect(block(page)).toBeVisible()
+  const stays = await notes.evaluate((el) => el.getBoundingClientRect().y)
+  expect(places.filter((y) => y !== stays)).toEqual([])
 })
