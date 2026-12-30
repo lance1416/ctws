@@ -52,6 +52,7 @@ export function useTreeKeys({
   focusRow,
   moveTo,
   remind,
+  menu,
   selected,
 }: {
   rows: () => readonly FlatRow[]
@@ -70,6 +71,8 @@ export function useTreeKeys({
   moveTo?: ((id: TaskId) => void) | undefined
   /** Opens Remind me for this row. */
   remind: (id: TaskId) => void
+  /** Opens this row's "…"; none where the rows have none. */
+  menu?: ((id: TaskId) => void) | undefined
   /**
    * The row with the focus, for search: its name, its Move to…, and whether a new row can go
    * beside and under it.
@@ -128,6 +131,7 @@ export function useTreeKeys({
       indent: moves.indent,
       outdent: moves.outdent,
       select: () => select(row.id),
+      ...(menu ? { menu: () => menu(row.id) } : {}),
       ...(moveTo ? { moveTo: () => moveTo(row.id) } : {}),
       // Clamped, not wrapping: a jump from bottom to top loses the person's place.
       next: () => focusRow(rows[index + 1]),

@@ -3,7 +3,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ArchiveIcon } from '../../platform/ui/icons'
 import { useActions } from '../actions'
-import { linksLost } from '../links'
+import { goesWith, goesWords } from '../links'
 import { useRegistry, type Registry } from '../registry'
 import { ThingMenu } from '../thing'
 import { archivedProjectsQuery, deleteProject, projectsQuery } from './api'
@@ -75,17 +75,19 @@ export function ProjectMore({
  * What goes with a project, live or archived, asked of the modules as the question opens; then what
  * stays. Where one of them could not say, everything in it goes.
  */
-async function deleteQuestion(
+export async function deleteQuestion(
   qc: QueryClient,
   registry: Registry,
   p: ProjectResponse,
 ): Promise<string> {
-  const links = await linksLost(qc, { type: 'project', id: p.id })
+  const taken = await goesWith(qc, { type: 'project', id: p.id })
   let goes: string
+  let tasks = false
   try {
     const asked = await Promise.all(registry.projectContents.map((c) => c(qc, p.id)))
     const parts = asked.filter((x): x is string => x !== null)
     const [first] = parts
+    tasks = first !== undefined
     goes =
       first === undefined
         ? ''
@@ -93,5 +95,7 @@ async function deleteQuestion(
   } catch {
     goes = ' Everything in it goes.'
   }
-  return `Delete ${p.name}?${goes}${links} Its meetings, notes, people and reading stay, outside any project.`
+  // With tasks to go, what goes with them is counted here too.
+  const also = goesWords(taken, tasks ? { on: 'it and its tasks' } : {})
+  return `Delete ${p.name}?${goes}${also} Its meetings, notes, people and reading stay, outside any project. This cannot be undone.`
 }

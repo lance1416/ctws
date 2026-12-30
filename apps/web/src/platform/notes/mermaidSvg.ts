@@ -43,15 +43,17 @@ export function purifyDiagram(svg: string): DocumentFragment {
 
 /**
  * Mermaid's own width sits in the `style` attribute the sanitiser drops. Shrink to the pane, but
- * never grow past the viewBox's natural width, or a small diagram's labels outgrow the headings.
+ * not under `least` of the viewBox's natural width, where its words are too small to read, nor grow
+ * past it, or a small diagram's labels outgrow the headings.
  */
-export function sizeDiagram(host: Element): void {
+export function sizeDiagram(host: Element, least: number): void {
   const svg = host.querySelector('svg')
   if (!svg) return
   const natural = svg.getAttribute('viewBox')?.split(/[\s,]+/)[2]
   svg.setAttribute('width', '100%')
   svg.removeAttribute('height')
   svg.style.maxWidth = natural ? `${natural}px` : '100%'
+  svg.style.minWidth = natural ? `${Number(natural) * least}px` : ''
   svg.style.height = 'auto'
 }
 

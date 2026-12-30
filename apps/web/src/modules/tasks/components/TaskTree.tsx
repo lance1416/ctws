@@ -26,7 +26,7 @@ import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { SELECTION_KEYS } from '../logic/keys'
 import { isFinished, REOPEN, type StatusMove } from '../logic/status'
-import { blockLength, flatten, type FlatRow } from '../logic/tree/flatten'
+import { blockLength, flatten, rowsAfter, type FlatRow } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { applyMove } from '../logic/tree/applyMove'
 import { planDrop } from '../logic/tree/drop'
@@ -45,6 +45,7 @@ import { useRowPane, useRowRefs } from './useRowPane'
 import { DERIVED_STATUS, useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
 import { useInlineAdd } from './tree/useInlineAdd'
+import { useRowMenu } from './tree/useRowMenu'
 import { treeMoves, useTreeKeys } from './tree/useTreeKeys'
 import { dragSlot, REFUSED, useTreeMove } from './tree/useTreeMove'
 import { isTaskInAddress, useOwnTask, useTreeParams } from './tree/useTreeParams'
@@ -108,8 +109,6 @@ export function TaskTree({
   // The row being moved to a project, or asked about before it is deleted.
   const [moving, setMoving] = useState<TaskResponse | null>(null)
   const [deleting, setDeleting] = useState<TaskResponse | null>(null)
-  // The inbox's row whose "…" is open.
-  const [menuOf, setMenuOf] = useState<TaskId | null>(null)
   const folds = useCollapsed(projectId)
   const shown = useTreeVisibility(projectId, all)
   const rows = useMemo(
@@ -154,11 +153,7 @@ export function TaskTree({
    */
   const after = useRef<readonly TaskId[]>([])
   const askAbout = (id: TaskId, ask: (task: TaskResponse | null) => void) => {
-    const at = rows.findIndex((r) => r.id === id)
-    // What is under it goes with it.
-    after.current = [...rows.slice(at + blockLength(rows, at)), ...rows.slice(0, at).reverse()].map(
-      (r) => r.id,
-    )
+    after.current = rowsAfter(rows, id)
     ask(byId.get(id) ?? null)
   }
   const goOn = () => {
@@ -237,6 +232,7 @@ export function TaskTree({
     },
   })
 
+  const menu = useRowMenu(handles)
   const remind = useRemind()
   const onKeyDown = useTreeKeys({
     rows: rowsNow,
@@ -260,6 +256,7 @@ export function TaskTree({
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.title })
     },
+    menu: menu.openByKey,
     selected: () => {
       const id = handles.focused()
       const t = id && byId.get(id)
@@ -444,14 +441,13 @@ export function TaskTree({
                     toggleSelected: () => picked.toggle(row.id),
                     moves: () => gripMoves(row),
                     addChild: () => adder.addChild(row),
-                    moveTo: inInbox ? () => askAbout(row.id, setMoving) : undefined,
                   }}
+                  onMenu={() => menu.open(row.id)}
                   {...(decides &&
                     byId.has(row.id) && {
                       inbox: {
                         onMove: () => askAbout(row.id, setMoving),
                         onDelete: () => askAbout(row.id, setDeleting),
-                        onMenu: () => setMenuOf(row.id),
                       },
                       more: (
                         <TaskRowMore
@@ -461,10 +457,7 @@ export function TaskTree({
                           onAddChild={() => adder.addChild(row)}
                           onMove={() => askAbout(row.id, setMoving)}
                           onDelete={() => askAbout(row.id, setDeleting)}
-                          held={{
-                            open: menuOf === row.id,
-                            onOpenChange: (open) => setMenuOf(open ? row.id : null),
-                          }}
+                          held={menu.held(row.id)}
                         />
                       ),
                     })}
@@ -480,6 +473,7 @@ export function TaskTree({
                           onAddChild={() => adder.addChild(row)}
                           onMove={() => askAbout(row.id, setMoving)}
                           onDelete={() => askAbout(row.id, setDeleting)}
+                          held={menu.held(row.id)}
                         />
                       ),
                     })}
@@ -527,7 +521,9 @@ function TreeLoading() {
             </span>
             <span className={TREE_COL.status} />
             <span className={TREE_COL.stage} />
-            <span className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.progress}`} />
+            <span
+              className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.noProgress}`}
+            />
             <span className={`h-2.5 w-12 rounded-small bg-line opacity-60 ${TREE_COL.planned}`} />
             <span className={`h-2.5 w-10 rounded-small bg-line opacity-60 ${TREE_COL.due}`} />
           </div>
@@ -563,7 +559,7 @@ export function TreeHead({
       <span className={`flex ${cell}`}>{name}</span>
       <span className={`${cell} ${TREE_COL.status}`}>Status</span>
       <span className={`${cell} ${TREE_COL.stage}`}>Stage</span>
-      <span className={`${cell} ${TREE_COL.progress}`}>Progress</span>
+      <span className={`${cell} ${TREE_COL.noProgress}`}>Progress</span>
       <span className={`${cell} ${TREE_COL.planned}`}>Planned</span>
       {reminded && <span className={`${cell} ${TREE_COL.remind}`}>Reminder</span>}
       <span className={`${cell} ${TREE_COL.due}`}>Due</span>

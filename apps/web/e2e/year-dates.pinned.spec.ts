@@ -191,7 +191,7 @@ test('the Meetings sidebar says the year of a day in another one', async ({ page
       await row.getByText(day).boundingBox(),
       await row.getByText(title).boundingBox(),
     ]
-    expect(a!.x + a!.width).toBeLessThanOrEqual(b!.x)
+    expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y + 1)
     // The titles stay in one line down the list.
     const starts = await page
       .getByRole('navigation', { name: 'Meetings' })

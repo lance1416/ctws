@@ -4,6 +4,7 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import type { Decoration } from '@codemirror/view'
 import { describe, expect, it } from 'vitest'
 import { focusMoved, livePreview, previewDecorations } from './livePreview'
+import { DiagramWidget } from './widgets'
 
 /** A note with the cursor at `‸` (not `|`, which tables are made of), parsed through. */
 function note(text: string) {
@@ -454,6 +455,31 @@ describe('the live preview', () => {
     const formula = '$$\np = 1 - (1 - r)^n\n$$'
     expect(drawn(`${formula}\n\n‸`)).toContainEqual([formula, 'MathWidget'])
     expect(drawn(`$$\np = 1 - (1 - r)^n‸\n$$`)).not.toContainEqual([formula, 'MathWidget'])
+  })
+
+  it('draws a mermaid fence as its diagram until the cursor enters it', () => {
+    const isDrawn = (text: string) => drawn(text).some(([, what]) => what === 'DiagramWidget')
+    const fence = '```mermaid\ngraph TD; A-->B;\n```'
+    expect(drawn(`${fence}\n\n‸`)).toContainEqual([fence, 'DiagramWidget'])
+    expect(drawn(`${fence}\n\n‸`).some(([, what]) => what === 'CodeHeadWidget')).toBe(false)
+    expect(isDrawn('```mermaid\ngraph TD; A‸-->B;\n```')).toBe(false)
+    expect(isDrawn('```Mermaid\ngraph TD; A-->B;\n```\n\n‸')).toBe(true)
+    expect(isDrawn('```mermaids\ngraph TD; A-->B;\n```\n\n‸')).toBe(false)
+    // Nothing to draw, and a list's own mark, which the block would hide.
+    expect(isDrawn('```mermaid\n```\n\n‸')).toBe(false)
+    expect(isDrawn('- ```mermaid\n  graph TD; A-->B;\n  ```\n\n‸')).toBe(false)
+  })
+
+  it('draws a diagram in a quote or a list from its own words', () => {
+    const source = (text: string) =>
+      previewDecorations(note(text)).flatMap((r) => {
+        const { widget } = r.value.spec as { widget?: object }
+        return widget instanceof DiagramWidget ? [widget.source] : []
+      })
+    expect(source('> ```mermaid\n> graph TD\n>   A-->B\n> ```\n\n‸')).toEqual(['graph TD\n  A-->B'])
+    expect(source('- one\n\n  ```mermaid\n  graph TD\n    A-->B\n  ```\n\n‸')).toEqual([
+      'graph TD\n  A-->B',
+    ])
   })
 
   it('draws inline maths off the line, and never a dollar inside code', () => {

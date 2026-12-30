@@ -149,13 +149,13 @@ export function Modal({
               // search); only a focus that fell to <body> is ours to put back.
               giveBack(opener.current?.())
             }}
-            onOpenAutoFocus={
-              initialFocus &&
-              ((e) => {
-                e.preventDefault()
-                initialFocus.current?.focus()
-              })
-            }
+            onOpenAutoFocus={(e) => {
+              // The box it was asked from has gone: what is there in its place has the focus now.
+              if (!opener.current?.()) opener.current = openerNow()
+              if (!initialFocus) return
+              e.preventDefault()
+              initialFocus.current?.focus()
+            }}
             className={
               full
                 ? 'flex min-h-0 w-full flex-col bg-float'

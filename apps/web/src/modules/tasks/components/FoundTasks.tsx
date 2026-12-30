@@ -18,6 +18,7 @@ import { TaskRow } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
 import { RemindDay, TREE_COL } from './TaskRowParts'
 import { pageHeading } from './TaskTree'
+import { useRowMenu } from './tree/useRowMenu'
 import { useTreeKeys } from './tree/useTreeKeys'
 import { useLinkedTaskInSheet, useOwnTask, useTaskParam } from './tree/useTreeParams'
 import { useRowPane, useRowRefs } from './useRowPane'
@@ -80,6 +81,7 @@ function DeskRows({
     pane.focus.expect(id)
     actions.setStatus(id, to, () => pane.focus.drop(id))
   }
+  const menu = useRowMenu(handles)
   const onKeyDown = useTreeKeys({
     rows: () => rows,
     statusOf: (id) => byId.get(id)?.task.status ?? 'todo',
@@ -102,6 +104,7 @@ function DeskRows({
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.task.title })
     },
+    menu: menu.openByKey,
     selected: () => {
       const id = handles.focused()
       const t = id && byId.get(id)?.task
@@ -148,11 +151,13 @@ function DeskRows({
                 />
               }
               remindOn={reminded ? from.reminders[task.id] : undefined}
+              onMenu={() => menu.open(task.id)}
               more={
                 <TaskRowMore
                   task={task}
                   onOpen={() => setOpenId(task.id)}
                   onMove={() => onMove(task)}
+                  held={menu.held(task.id)}
                 />
               }
             />

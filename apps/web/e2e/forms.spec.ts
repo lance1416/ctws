@@ -322,11 +322,13 @@ test('a value of a meeting not saved is there again after a reload, and leaves a
   await page.getByRole('button', { name: 'Retry saving Name' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Harbour North' })).toBeVisible()
   await expect(line).toHaveCount(0)
-  expect(await read(page, `/meetings/${id}/occurrences/${at.get('at')}`)).toMatchObject({
-    title: 'Harbour North',
-    location: 'Pier 9',
-    note: 'Bring the plans',
-  })
+  await expect
+    .poll(() => read(page, `/meetings/${id}/occurrences/${at.get('at')}`))
+    .toMatchObject({
+      title: 'Harbour North',
+      location: 'Pier 9',
+      note: 'Bring the plans',
+    })
 })
 
 test('a meeting given another time stays on the page, at its new address', async ({ page }) => {

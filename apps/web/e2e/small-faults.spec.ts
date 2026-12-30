@@ -2,13 +2,14 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
   apiPost,
   captureBox,
-  openCapture,
-  registerFreshUser,
   headMore,
   headNew,
   meetingValue,
+  openCapture,
+  registerFreshUser,
   renameThing,
   setMeetingTime,
+  WEB,
 } from './helpers'
 
 const LONG_NAME = 'Featherstonehaugh, Cholmondeley and Marjoribanks Partnership International'
@@ -210,7 +211,7 @@ test('a task made on a meeting’s page starts in the meeting’s project', asyn
     projectId: project.id,
   })
   await page.goto(`/meetings/${made.meetingId}`)
-  await page.getByRole('main').getByRole('button', { name: 'New task' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Task', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Job search')).toBeVisible()
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Send the portfolio')
@@ -230,8 +231,8 @@ test('Shift+click picks rows and selects no text', async ({ page }) => {
     await apiPost(page, '/tasks', { title, projectId: project.id })
   await page.goto(`/projects/${project.id}`)
   const rows = page.getByRole('main').locator('li[data-depth]')
-  await rows.filter({ hasText: 'Buy seeds' }).click({ modifiers: ['Shift'] })
-  await rows.filter({ hasText: 'Mow the lawn' }).click({ modifiers: ['Shift'] })
+  await rows.getByText('Buy seeds').click({ modifiers: ['Shift'] })
+  await rows.getByText('Mow the lawn').click({ modifiers: ['Shift'] })
   await expect(page.getByText('2 selected')).toBeVisible()
   expect(await page.evaluate(() => getSelection()!.toString())).toBe('')
 })
@@ -283,7 +284,7 @@ for (const width of [390, 320])
     })
   })
 
-test('deleting a project says how many links go, and how many say why', async ({ page }) => {
+test('deleting a project says how many connections go, and how many say why', async ({ page }) => {
   await registerFreshUser(page)
   const acme = await apiPost(page, '/organisations', { name: 'Acme' })
   const project = await apiPost(page, '/projects', { name: 'Job hunt' })
@@ -297,11 +298,13 @@ test('deleting a project says how many links go, and how many say why', async ({
   await page.goto(`/projects/${project.id}`)
   await headMore(page, /^Delete /)
   await expect(page.getByRole('alertdialog')).toContainText(
-    'Its 1 link goes, with its line of why. Its meetings',
+    'Its 1 connection (1 with a reason) goes. Its meetings',
   )
 })
 
-test('deleting a meeting says how many links go, one alone and a series', async ({ page }) => {
+test('deleting a meeting says how many connections go, one alone and a series', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const project = await apiPost(page, '/projects', { name: 'Job hunt' })
   const meeting = async (title: string, more: object) => {
@@ -327,13 +330,40 @@ test('deleting a meeting says how many links go, one alone and a series', async 
   await page.goto(`${one.path}?${one.at}`)
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Delete Kickoff…' }).click()
-  await expect(ask).toContainText('The meeting goes. Its 1 link goes, with its line of why.')
+  await expect(ask).toContainText('The meeting goes. Its 1 connection (1 with a reason) goes.')
 
   const series = await meeting('Standup', { rrule: 'FREQ=WEEKLY;UNTIL=20200201T000000Z' })
   await page.goto(`${series.path}?${series.at}`)
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Delete the whole series…' }).click()
-  await expect(ask).toContainText('Its 1 link goes, with its line of why.')
+  await expect(ask).toContainText('Its 1 connection (1 with a reason) goes. This cannot be undone.')
+})
+
+test('deleting a person names all that goes with them', async ({ page }) => {
+  await registerFreshUser(page)
+  const acme = await apiPost(page, '/organisations', { name: 'Acme' })
+  const person = await apiPost(page, '/people', { name: 'Priya Shah' })
+  const at = { type: 'person', id: person.id as string }
+  const put = (path: string, data: object) =>
+    page.request.put(`/api/v1${path}`, { headers: WEB, data })
+  const role = await put(`/people/${at.id}/roles`, {
+    roles: [{ organisationId: acme.id, title: 'Partner' }],
+  })
+  expect(role.ok()).toBe(true)
+  await apiPost(page, '/resources', { owner: at, url: 'https://example.com/cv' })
+  expect((await put(`/reminders/person/${at.id}`, { onDay: '2099-01-01' })).ok()).toBe(true)
+  await apiPost(page, '/meetings', {
+    title: 'Kickoff',
+    startsLocal: '2020-01-06T10:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 30,
+    attendeeIds: [person.id],
+  })
+  await page.goto(`/people/${at.id}`)
+  await headMore(page, /^Delete Priya Shah/)
+  await expect(page.getByRole('alertdialog')).toContainText(
+    'Their 1 web link, 1 reminder, 1 role and place in 1 meeting go.',
+  )
 })
 
 test('New reading on a project adds to the project, and keeps a line begun before', async ({

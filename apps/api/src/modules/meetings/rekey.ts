@@ -110,6 +110,8 @@ function keepingEnd(
 /** What is kept under a series' dates, as it is after a change. */
 export type Kept = Readonly<{
   exceptions: Exception[]
+  /** The exceptions whose date is gone. */
+  lost: Exception[]
   notes: { id: string; occurrenceId: LocalTime | null }[]
 }>
 
@@ -138,6 +140,7 @@ export function rekey(
   }
   const taken = new Set(notes.flatMap((n) => (n.occurrenceId && target(n.occurrenceId)) || []))
   return {
+    lost: exceptions.filter((e) => target(e.recurrenceId) === null),
     exceptions: exceptions.flatMap((e) => {
       const to = target(e.recurrenceId)
       if (!to) return []

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
+import { apiPost, gate, makeProject, registerFreshUser, WEB } from './helpers'
 
 const main = (page: Page) => page.getByRole('main')
 const details = (page: Page) => main(page).getByRole('region', { name: 'Details' })
@@ -239,6 +239,60 @@ test('what the server does not take is said at the one that was changed', async 
     .getByRole('button', { name: /^Retry/ })
     .click()
   await expect(row(page, 'Work email').getByRole('link')).toHaveText('nair@example.com')
+})
+
+/** Adds an address to write to, of no label. */
+async function addEmail(page: Page, address: string) {
+  await add(page, 'Phone, email or link')
+  const more = box(page, 'Phone, email or link')
+  await more.getByRole('textbox', { name: 'Email' }).fill(address)
+  await more.getByRole('button', { name: 'Set' }).click()
+  await expect(more).toHaveCount(0)
+}
+const addresses = async (page: Page, id: string) =>
+  (await read(page, id)).channels.map((c: { value: string }) => c.value)
+
+test('addresses added while the first is on its way are all kept', async ({ page }) => {
+  const { id } = await priya(page)
+  const held = gate()
+  let sent = 0
+  await page.route('**/api/v1/people/*/channels', async (r) => {
+    if (sent++ === 0) await held.wait
+    await r.fallback()
+  })
+  const made = ['one@example.com', 'two@example.com', 'three@example.com']
+  for (const address of made) await addEmail(page, address)
+  for (const name of made) await expect(details(page).getByRole('link', { name })).toBeVisible()
+  held.open()
+  await expect.poll(() => addresses(page, id)).toEqual(['priya@example.com', ...made])
+  await expect(details(page).getByRole('alert')).toHaveCount(0)
+})
+
+test('an address that was not saved is said until it is, whatever else is added', async ({
+  page,
+}) => {
+  const { id } = await priya(page)
+  let isDown = true
+  await page.route('**/api/v1/people/*/channels', (r) =>
+    isDown && r.request().postData()?.includes('one@')
+      ? r.fulfill({ status: 500, json: {} })
+      : r.fallback(),
+  )
+  await addEmail(page, 'one@example.com')
+  const said = details(page).getByText('Not saved: one@example.com')
+  await expect(said).toBeVisible()
+  await addEmail(page, 'two@example.com')
+  await expect.poll(() => addresses(page, id)).toEqual(['priya@example.com', 'two@example.com'])
+  await expect(said).toBeVisible()
+  isDown = false
+  await row(page, 'Email')
+    .filter({ hasText: 'Not saved' })
+    .getByRole('button', { name: /^Retry/ })
+    .click()
+  await expect
+    .poll(() => addresses(page, id))
+    .toEqual(['priya@example.com', 'two@example.com', 'one@example.com'])
+  await expect(said).toHaveCount(0)
 })
 
 test('on a phone they are called, texted and written to from under the name', async ({ page }) => {

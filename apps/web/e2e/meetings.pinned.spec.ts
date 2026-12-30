@@ -6,6 +6,7 @@ import {
   changeWhich,
   meetingNotes,
   meetingValue,
+  pickOne,
   setMeetingTime,
 } from './helpers'
 import { PHONE } from './targets'
@@ -127,12 +128,16 @@ test('the overview says what is coming and which held have no notes, a press fro
   await registerFreshUser(page)
   const retro = await meet(page, { title: 'Retro', startsLocal: '2026-10-20T10:00' })
   await meet(page, { title: 'Design review', startsLocal: '2026-10-23T15:00' })
+  await meet(page, { title: 'Standup', startsLocal: '2026-10-22T17:00' })
   await meet(page, { title: 'Kick-off', startsLocal: '2025-09-22T10:00' })
   await page.goto('/meetings')
   const main = page.getByRole('main')
   await expect(main.getByRole('button', { name: 'New meeting' })).toBeVisible()
   const coming = main.getByRole('region', { name: 'Coming', exact: true })
-  await expect(coming.locator('[data-meeting]')).toHaveText([/Fri, Oct 23.*15:00.*Design review/])
+  await expect(coming.locator('[data-meeting]')).toHaveText([
+    /Today.*17:00.*Standup/,
+    /Fri, Oct 23.*15:00.*Design review/,
+  ])
 
   const noNotes = main.getByRole('button', { name: /^No notes yet/ })
   await expect(noNotes).toHaveText('No notes yet2')
@@ -345,10 +350,14 @@ for (const size of [{ width: 1440, height: 900 }, PHONE])
           ['day', 'meeting', 'at'].every((old) => !url.searchParams.has(old)),
       )
       const pane = page.getByRole('complementary', { name: 'Inspector' })
-      await pane.getByRole('button', { name: 'More' }).click()
+      const more = pane.getByRole('button', { name: 'More', exact: true })
+      const item = (name: string | RegExp) =>
+        size === PHONE
+          ? page.getByRole('dialog').getByRole('button', { name })
+          : page.getByRole('menuitem', { name })
+      await more.click()
       // Nothing here ends the series from a meeting already held.
-      await expect(page.getByRole('menuitem')).toHaveText([
-        /^Remind me…/,
+      await expect(item(/^(Cancel|End|Delete)/)).toHaveText([
         'Cancel this one…',
         'Delete the whole series…',
       ])
@@ -356,12 +365,12 @@ for (const size of [{ width: 1440, height: 900 }, PHONE])
 
       // The whole series says how many held meetings go; kept, all are there.
       const ask = page.getByRole('alertdialog')
-      await page.getByRole('menuitem', { name: 'Delete the whole series…' }).click()
+      await item('Delete the whole series…').click()
       await expect(ask).toContainText('The series goes, with the 3 meetings already held.')
       await ask.getByRole('button', { name: 'Keep it' }).click()
 
-      await pane.getByRole('button', { name: 'More' }).click()
-      await page.getByRole('menuitem', { name: 'Cancel this one…' }).click()
+      await more.click()
+      await item('Cancel this one…').click()
       await ask.getByRole('button', { name: 'Cancel this one' }).click()
       await expect(pane).toHaveCount(0)
       const undo = page.getByRole('button', { name: 'Undo' })
@@ -396,6 +405,57 @@ test('a meeting that has begun does not end its series there; one to come does',
     if (count === 0) await page.waitForLoadState('networkidle')
     await expect(end).toHaveCount(count)
   }
+})
+
+test('"Change which?" says what the change takes from the dates changed on their own', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const m = await meet(page, {
+    title: 'Weekly sync',
+    startsLocal: '2026-10-01T10:00',
+    rrule: 'FREQ=WEEKLY;BYDAY=TH',
+  })
+  const at = (day: string) => `/api/v1/meetings/${m.meetingId}/occurrences/${day}T10:00`
+  const moved = await page.request.patch(at('2026-10-29'), {
+    headers: WEB,
+    data: { startsLocal: '2026-10-29T15:00' },
+  })
+  expect(moved.ok(), await moved.text()).toBe(true)
+  expect((await page.request.delete(at('2026-11-05'), { headers: WEB })).ok()).toBe(true)
+
+  await page.goto(`/meetings/${m.meetingId}?at=2026-10-22T10:00`)
+  await meetingValue(page, 'Repeat').getByRole('button').click()
+  const window = page.getByRole('dialog', { name: 'Repeat', exact: true })
+  await pickOne(window, 'Repeats', 'Every other Thursday')
+  await window.getByRole('button', { name: 'Set', exact: true }).click()
+  const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
+  // From the 22nd on, the 29th is no longer one of them, and November 5 still is.
+  await expect(
+    ask.getByText('1 moved date goes back to the series.', { exact: true }),
+  ).toBeVisible()
+  // From the 1st, the other way round.
+  await ask.getByRole('radio', { name: 'The whole series' }).check()
+  await expect(
+    ask.getByText('1 cancelled date is not kept. Undo does not bring them back.'),
+  ).toBeVisible()
+  await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+
+  // Not counted, it says so, and the change can be made.
+  await page.route('**/api/v1/meetings/*/lost', (r) => r.fulfill({ status: 503, body: '' }))
+  await setMeetingTime(page, '11:00')
+  await ask.getByRole('radio', { name: 'The whole series' }).check()
+  await expect(ask.getByText(/Couldn’t check the dates/)).toBeVisible({ timeout: 15_000 })
+  await expect(ask.getByRole('button', { name: 'Change', exact: true })).toBeEnabled()
+  await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.unroute('**/api/v1/meetings/*/lost')
+
+  // A new time is the series' own: what was moved alone keeps its place.
+  await setMeetingTime(page, '11:00')
+  await expect(ask.getByRole('radio', { name: 'Only this one' })).toBeChecked()
+  await ask.getByRole('radio', { name: 'The whole series' }).check()
+  await expect(ask.getByRole('button', { name: 'Change', exact: true })).toBeEnabled()
+  await expect(ask.getByText(/goes back|not kept/)).toHaveCount(0)
 })
 
 test('one occurrence cancelled from More can be taken back', async ({ page }) => {
@@ -547,7 +607,8 @@ test('each heading over the notes goes to its own, whatever is written in it', a
   const notes = page.getByRole('region', { name: 'Notes', exact: true })
   await meetingNotes(page)
   const names = ['Math a_1', 'Footnote', 'A & B', 'pic after', 'Twice', 'Twice']
-  const lines = [/^Math/, /^Footnote/, /^A /, /after$/, /^Twice/, /^Twice/]
+  // The cursor's line is as it is written, its marks with it.
+  const lines = [/^#* ?Math/, /^#* ?Footnote/, /^#* ?A /, /after$/, /^#* ?Twice/, /^#* ?Twice/]
   const offered = page.getByRole('menuitem')
   for (let i = names.length - 1; i >= 0; i--) {
     await notes.getByRole('button', { name: 'Go to a heading' }).click()
@@ -616,7 +677,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
     const main = page.getByRole('main')
     const row = (name: string) => main.locator('[data-meeting]').filter({ hasText: name })
     const every = row('Weekly sync').getByText('Every week', { exact: true })
-    await expect(row('Weekly sync')).toContainText('Oct 22')
+    await expect(row('Weekly sync')).toContainText('Today')
     await expect(row('Weekly sync')).toContainText('3 earlier')
     await expect(row('Course')).toContainText('2 earlier')
     await expect(row('Course')).not.toContainText('Every')

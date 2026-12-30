@@ -7,9 +7,11 @@ import {
   makeReading,
   makeTask,
   registerFreshUser,
+  renameThing,
   serverTask,
   WEB,
   taskMore,
+  headMore,
   pickDay,
 } from './helpers'
 import { addDays } from '@ctws/core/day'
@@ -452,8 +454,7 @@ test('a project on a phone: its tree alone, a row 44 and over, tags under its na
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
 
   // Edit stages is under "…".
-  await page.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Edit stages' }).click()
+  await headMore(page, 'Edit stages')
   await expect(page.getByRole('dialog', { name: /Stages in Job hunt/ })).toBeVisible()
 })
 
@@ -501,7 +502,7 @@ test('a mention clicked in the sheet takes its place, ‹ back to what mentioned
   await expect(page).toHaveURL(/inspect=task/)
 })
 
-test('a repeating meeting asks "Change which?" from the foot, Edit over Cancel', async ({
+test('a repeating meeting asks "Change which?" from the foot, Change over Cancel', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -514,18 +515,19 @@ test('a repeating meeting asks "Change which?" from the foot, Edit over Cancel',
     rrule: 'FREQ=DAILY',
   })
   await page.goto(`/meetings/${made.meetingId}?at=${day}T09:30`)
-  await page.getByRole('main').getByRole('button', { name: 'Edit', exact: true }).click()
+  await renameThing(page, 'Standup, renamed')
   const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
-  const edit = ask.getByRole('button', { name: 'Edit', exact: true })
+  const change = ask.getByRole('button', { name: 'Change', exact: true })
   const cancel = ask.getByRole('button', { name: 'Cancel', exact: true })
-  const [e, c] = [(await edit.boundingBox())!, (await cancel.boundingBox())!]
+  const [e, c] = [(await change.boundingBox())!, (await cancel.boundingBox())!]
   // One over the other, each the sheet's width.
   expect(e.y).toBeLessThan(c.y)
   expect(e.width).toBe(c.width)
   expect(e.width).toBeGreaterThan(PHONE.width - 48)
   await ask.getByRole('radio', { name: /The whole series/ }).check()
-  await edit.click()
-  await expect(page).toHaveURL(/\/edit/)
+  await change.click()
+  await expect(ask).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Standup, renamed')
 })
 
 test('offline, a tap on the greyed Save says why from the foot', async ({ page }) => {

@@ -239,7 +239,7 @@ export function OpensBeside({
   const { show } = useInspector()
   if (inside)
     return (
-      <InspectLink thing={thing} to={to} className={className}>
+      <InspectLink thing={thing} to={to} title={rest.title} className={className}>
         {children}
       </InspectLink>
     )
@@ -265,12 +265,6 @@ export function OpensBeside({
 function useNarrowFor(thing: Inspectable): boolean {
   const registry = useRegistry()
   return thing.type === 'list' || !!registry.relationFor(thing.type).Narrow
-}
-
-/** The occurrence an address names (`?at=`), for a row that links one meeting's day. */
-export function atOf(to: string): string | undefined {
-  const query = to.split('?')[1]
-  return query ? (new URLSearchParams(query).get('at') ?? undefined) : undefined
 }
 
 /**

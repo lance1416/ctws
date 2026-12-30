@@ -104,6 +104,8 @@ import {
   successorBody,
   updateOccurrenceBody,
   updateSeriesBody,
+  lostBody,
+  lostResponse,
 } from './meeting'
 import {
   birthdaysResponse,
@@ -1146,6 +1148,18 @@ export const api = {
       ok: 201,
       response: meetingOccurrence,
       location: occurrenceAt,
+      refusals: [404, 422],
+    }),
+    lost: endpoint({
+      method: 'POST',
+      path: '/meetings/:id/lost',
+      summary:
+        'How many dates moved or cancelled on their own a change to a series would lose. Nothing ' +
+        'is changed. The body is the one the change would be sent with.',
+      params: meetingParams,
+      body: lostBody,
+      ok: 200,
+      response: lostResponse,
       refusals: [404, 422],
     }),
     rejoin: endpoint({

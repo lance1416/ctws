@@ -89,7 +89,9 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
             key={g.name || 'others'}
             className="flex items-center justify-between gap-2 text-ui text-ink"
           >
-            <span className="truncate">{g.name || 'Others'}</span>
+            <span title={g.name || undefined} className="truncate">
+              {g.name || 'Others'}
+            </span>
             <span className="text-meta text-muted tabular-nums">{g.members.length}</span>
           </li>
         ))}
@@ -144,7 +146,11 @@ function Attends({
         >
           <span className="truncate">{a.name}</span>
         </ThingName>
-        {title && <span className="max-w-full truncate text-meta text-muted">{title}</span>}
+        {title && (
+          <span title={title} className="max-w-full truncate text-meta text-muted">
+            {title}
+          </span>
+        )}
         {last && <LastContact last={last} />}
       </div>
     </li>
@@ -229,7 +235,9 @@ function EveryAttendee({
                 ) : (
                   <KIND_ICON.person size={16} aria-hidden="true" className="text-muted" />
                 )}
-                <span className="flex-1 truncate">{g.name || 'Others'}</span>
+                <span title={g.name || undefined} className="flex-1 truncate">
+                  {g.name || 'Others'}
+                </span>
                 <span className="text-meta font-normal text-muted tabular-nums">
                   {g.members.length}
                 </span>
