@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { BlockFailed } from '../../platform/ui/Block'
 import { DetailHead, DetailPane } from '../../platform/ui/DetailPane'
 
@@ -7,6 +8,7 @@ export function UnreadPane({
   what,
   onRetry,
   onClose,
+  under,
 }: {
   /** The pane's own name, as when the thing is in it. */
   label: string
@@ -14,9 +16,11 @@ export function UnreadPane({
   what: string
   onRetry: () => void
   onClose: () => void
+  /** As the thing's own pane is to the inspector. */
+  under: ComponentProps<typeof DetailPane>['under']
 }) {
   return (
-    <DetailPane label={label} onClose={onClose}>
+    <DetailPane label={label} onClose={onClose} {...(under ? { under } : {})}>
       <DetailHead kind={null} onClose={onClose} />
       <BlockFailed what={what} onRetry={onRetry} />
     </DetailPane>

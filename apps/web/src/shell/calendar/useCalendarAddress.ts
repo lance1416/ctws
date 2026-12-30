@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router-dom'
 import { dayIn } from '../../platform/time/dates'
+import { INSPECT } from '../layout/inspectorAddress'
 
 /**
  * What the calendar shows, in the address so that a reload and Back keep it: the day chosen
@@ -10,7 +11,8 @@ export function useCalendarAddress(today: string) {
   const day = dayIn(params.get('day'))
   /** A day of the month shown. */
   const cursor = dayIn(`${params.get('month')}-01`) ?? day ?? today
-  const go = (to: { day?: string | null; cursor?: string }) =>
+  /** `alone`: the day's panel lies over the grid, where the inspector would be. */
+  const go = (to: { day?: string | null; cursor?: string; alone?: boolean }) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev)
@@ -20,6 +22,7 @@ export function useCalendarAddress(today: string) {
         else next.delete('day')
         if (month === (chosen ?? today).slice(0, 7)) next.delete('month')
         else next.set('month', month)
+        if (to.alone) next.delete(INSPECT)
         return next
       },
       // Drawn before the next press, which steps from the month shown.

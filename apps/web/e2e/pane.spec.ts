@@ -185,7 +185,7 @@ for (const [how, leave] of Object.entries(LEAVINGS))
         .toBe('Pick three movers')
     })
 
-test('what a name in the pane opens is over it; closed, the pane is there again', async ({
+test('what a name in the pane opens takes its place, with the way back; Close closes both', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -205,13 +205,20 @@ test('what a name in the pane opens is over it; closed, the pane is there again'
   await paneOf(page).locator('[data-blocked-by]').getByRole('link', { name: 'Book a van' }).click()
   await expect(beside.getByRole('textbox', { name: 'Title' })).toHaveValue('Book a van')
   await expect.poll(() => isOver(beside)).toBe(true)
-  await beside.getByRole('button', { name: 'Close' }).click()
+  await expect(paneOf(page)).toHaveCount(0)
+  await beside.locator('[data-panel-head]').getByRole('button', { name: 'Move' }).click()
   await expect(beside).toHaveCount(0)
   await expect(paneOf(page).getByRole('textbox', { name: 'Title' })).toHaveValue('Move')
   await expect.poll(() => isOver(paneOf(page))).toBe(true)
+  await paneOf(page).locator('[data-blocked-by]').getByRole('link', { name: 'Book a van' }).click()
+  await beside.getByRole('button', { name: 'Close' }).click()
+  await expect(beside).toHaveCount(0)
+  await expect(paneOf(page)).toHaveCount(0)
 })
 
-test('a pane opened while the inspector is open is over it', async ({ page }) => {
+test('a pane opened from the page while the inspector is open takes its place', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
   const [move, van] = [await makeTask(page, pid, 'Move'), await makeTask(page, pid, 'Book a van')]
@@ -220,11 +227,9 @@ test('a pane opened while the inspector is open is over it', async ({ page }) =>
   await expect(beside.getByRole('textbox', { name: 'Title' })).toHaveValue('Book a van')
   await openRow(page, 'Move')
   await expect(page).toHaveURL(new RegExp(`task=${move}`))
-  // Its own Close is the one pressed; Esc on the page then closes the inspector.
-  await paneOf(page).getByRole('button', { name: 'Close' }).click()
-  await expect(paneOf(page)).toHaveCount(0)
-  await expect(beside).toBeVisible()
+  await expect(beside).toHaveCount(0)
   await page.keyboard.press('Escape')
+  await expect(paneOf(page)).toHaveCount(0)
   await expect(beside).toHaveCount(0)
 })
 

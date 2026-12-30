@@ -1,6 +1,8 @@
+import { useContext } from 'react'
 import { OBJECT_TYPES, type ObjectType } from '@ctws/contracts'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { wake } from '../../platform/ui/behindPanel'
+import { InPane, underNow } from '../../platform/ui/onTop'
 import { openerNow } from '../../platform/ui/opener'
 import type { ListAct } from '../inspector/narrow'
 
@@ -40,7 +42,12 @@ let opener: HTMLElement | null = null
  * next, and its action (Remove from Job hunt), which the opened page offers too, as one opened
  * from a list in the inspector does.
  */
-type From = { act?: ListAct | undefined; among?: readonly Inspected[] | undefined }
+type From = {
+  act?: ListAct | undefined
+  among?: readonly Inspected[] | undefined
+  /** Opened from a pane, by what is drawn outside it. */
+  isInPane?: boolean
+}
 let openedWith: (From & { key: string }) | null = null
 
 const isFrom = (thing: Inspected) =>
@@ -63,10 +70,13 @@ export function useInspector(): {
   /** What it shows, changed from inside it: the address keeps only the one shown. */
   swap: (thing: Inspected) => void
   close: () => void
+  /** Back to the pane it was opened from. */
+  uncover: () => void
 } {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const open = parseInspect(params.get(INSPECT))
+  const inPane = useContext(InPane) !== null
   const withParams = (edit: (next: URLSearchParams) => void, replace = false) => {
     const next = new URLSearchParams(window.location.search)
     edit(next)
@@ -76,15 +86,31 @@ export function useInspector(): {
   return {
     open,
     show: (thing, from) => {
+      // From inside a pane it takes the pane's place, with the way back; from the page, the pane
+      // goes: one panel at a time.
+      const under = underNow()
+      const isInPane = inPane || from?.isInPane
+      if (isInPane && under?.thing === formatInspect(thing)) return
       const pressed = openerNow()()
       opener = pressed instanceof HTMLElement ? pressed : null
       openedWith = from
         ? { key: formatInspect(thing), act: from.act, among: from.among && eachOnce(from.among) }
         : null
-      withParams((next) => next.set(INSPECT, formatInspect(thing)))
+      withParams((next) => {
+        if (!isInPane) under?.leave?.(next)
+        next.set(INSPECT, formatInspect(thing))
+      })
     },
     swap: (thing) => withParams((next) => next.set(INSPECT, formatInspect(thing)), true),
+    uncover: () => withParams((next) => next.delete(INSPECT)),
     close: () => {
+      const under = underNow()
+      if (under?.leave) {
+        wake()
+        opener = null
+        under.close()
+        return
+      }
       withParams((next) => next.delete(INSPECT))
       wake()
       // The page stays where it was scrolled to.

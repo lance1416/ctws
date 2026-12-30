@@ -2,7 +2,7 @@ import { idFrom, taskId, type TaskResponse, type TaskId } from '@ctws/contracts'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useIsShown } from '../../../../platform/ui/InOrder'
-import { useInspectFromLink } from '../../../../shell/inspector'
+import { INSPECT, useInspectFromLink } from '../../../../shell/inspector'
 import { useForgetRecent } from '../../../../shell/search'
 import { isFinished } from '../../logic/status'
 import { ancestorsOf } from '../../logic/tree/ancestors'
@@ -84,10 +84,17 @@ export function useLinkedTaskInSheet() {
   useInspectFromLink(id ? { type: 'task', id } : null, LINK_PARAMS)
 }
 
+/** Something opened from the page takes the open task's place. */
+export const leaveTask = (address: URLSearchParams) => address.delete('task')
+
 /** Whether a task is open now, though the page may not be drawn again since the last press. */
 export const isTaskInAddress = () => new URLSearchParams(window.location.search).has('task')
 
-/** The open task, `?task=<id>`, on a project page: the tree's and the board's alike. */
+/**
+ * The open task, `?task=<id>`, on a project page: the tree's and the board's alike. Opened or closed
+ * from the page it is the one panel there, so the inspector goes; put right in place, `replace`, as
+ * its task has left the list, what was opened from it stays.
+ */
 export function useTaskParam() {
   const [params, setParams] = useSearchParams()
   const setOpenId = (id: TaskId | null, { replace = false }: { replace?: boolean } = {}) =>
@@ -96,6 +103,7 @@ export function useTaskParam() {
         const next = new URLSearchParams(prev)
         if (id) next.set('task', id)
         else next.delete('task')
+        if (id || !replace) next.delete(INSPECT)
         return next
       },
       { replace },

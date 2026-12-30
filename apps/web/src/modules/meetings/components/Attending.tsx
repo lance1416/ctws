@@ -12,7 +12,7 @@ import { useHoldsBelow } from '../../../platform/ui/InOrder'
 import { ICON_BUTTON, LINK } from '../../../platform/ui/buttonStyles'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { TurnChip, turnState } from '../../../shell/turns'
-import { ThingName, useCloseIfOpen, useIsInPanel, useIsInspecting } from '../../../shell/inspector'
+import { ThingName, useCloseIfOpen, useIsInPanel } from '../../../shell/inspector'
 import { OrganisationMark } from '../../organisations'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { usePeople } from '../../people'
@@ -59,7 +59,6 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
   const lastWith = (a: Attendee) => contacts?.find((c) => c.personId === a.id)?.last
   const [all, setAll] = useState(false)
   const panel = useIsInPanel()
-  const isInspecting = useIsInspecting()
   const closeInspector = useCloseIfOpen()
   const attendees: Attendee[] = [
     ...m.attendees.map((a) => ({ ...a, person: people.data?.find((p) => p.id === a.id) })),
@@ -118,8 +117,7 @@ export function Attending({ meeting: m }: { meeting: MeetingOccurrence }) {
         All {count}
         <ForwardIcon size={12} aria-hidden="true" />
       </button>
-      {/* What a row opens takes the list's place; closed, the list is back. */}
-      {all && !isInspecting && (
+      {all && (
         <EveryAttendee
           attendees={attendees}
           initials={initials}

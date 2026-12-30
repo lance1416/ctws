@@ -139,15 +139,17 @@ function DeskCalendar() {
   })
   const opens = (entry: Placed) => Boolean(registry.relationFor(entry.type).Narrow)
   // Previous and next go along its day.
-  const opener = (entry: Placed) =>
+  const openerIn = (isInPane: boolean) => (entry: Placed) =>
     opens(entry)
       ? () =>
           inspector.show(thingOf(entry), {
             among: squareLines(dayParts(byDay.get(entry.day) ?? []))
               .filter(opens)
               .map(thingOf),
+            isInPane,
           })
       : null
+  const opener = openerIn(false)
 
   const squares = monthSquares(cursor)
   // The Tab stop: the day the arrows are on, or this month's first when it is on another month.
@@ -169,10 +171,15 @@ function DeskCalendar() {
       document.querySelector<HTMLElement>(`[data-day="${next}"] [data-day-number]`)?.focus(),
     )
   }
+  // The month stays as it is.
+  const leaveDay = (address: URLSearchParams) => {
+    address.delete('day')
+    if (month !== today.slice(0, 7)) address.set('month', month)
+  }
   // Over the grid, closing hands focus back to the square that opened it.
   const closeDay = () => {
     const was = chosen
-    go({ day: null })
+    go({ day: null, alone: true })
     requestAnimationFrame(() =>
       document.querySelector<HTMLElement>(`[data-day="${was}"] [data-day-number]`)?.focus(),
     )
@@ -184,7 +191,7 @@ function DeskCalendar() {
       parts={dayParts(byDay.get(chosen) ?? [])}
       isReading={results.some((r) => r.isPending)}
       failed={results.some((r) => r.isError)}
-      opener={opener}
+      opener={openerIn(!resident)}
       {...(resident ? {} : { onClose: closeDay })}
     />
   )
@@ -216,7 +223,7 @@ function DeskCalendar() {
             type="button"
             onClick={() => {
               setFocused(today)
-              go({ day: today, cursor: today })
+              go({ day: today, cursor: today, alone: !resident })
             }}
             className={`${BUTTON.secondary} h-8`}
           >
@@ -282,7 +289,7 @@ function DeskCalendar() {
                   today={today}
                   onPick={() => {
                     setFocused(day)
-                    go({ day })
+                    go({ day, alone: !resident })
                   }}
                   opener={opener}
                 />
@@ -301,7 +308,11 @@ function DeskCalendar() {
       </div>
 
       {!resident && panel && (
-        <DetailPane label={longDay(chosen, today)} onClose={closeDay}>
+        <DetailPane
+          label={longDay(chosen, today)}
+          onClose={closeDay}
+          under={{ title: longDay(chosen, today), leave: leaveDay }}
+        >
           {panel}
         </DetailPane>
       )}
