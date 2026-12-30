@@ -251,12 +251,13 @@ for (const [name, part] of Object.entries(DRAWN))
       failed++
       return r.fulfill({ status: 500, body: '' })
     })
-    // Asked once more after a failure, and then told.
+    await comeBack(page)
+    // Failed, asked once more, and not again: the page has been told.
     await expect(async () => {
-      await comeBack(page)
-      expect(failed).toBeGreaterThan(1)
+      const were = failed
+      await page.waitForTimeout(1_500)
+      expect([were > 1, failed]).toEqual([true, were])
     }).toPass()
-    await page.waitForLoadState('networkidle')
     await expect(shown).toBeVisible()
     await expect(main.getByText('Couldn’t load')).toHaveCount(0)
   })
