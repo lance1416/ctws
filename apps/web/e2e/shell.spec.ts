@@ -83,10 +83,19 @@ test('a server that cannot be reached says so instead of showing the login page'
   )
   await page.goto('/today')
 
-  await expect(page.getByRole('alert')).toContainText('Can’t reach the server')
+  await expect(page.getByRole('alert')).toContainText('Can’t reach the server.')
+  await expect(page.getByRole('alert')).toContainText(
+    'This page opens by itself when the server answers.',
+  )
   // Not the login page: the session is still good, and saying otherwise is the defect.
   expect(new URL(page.url()).pathname).not.toBe('/login')
   await expect(page.getByRole('link', { name: 'Create an account' })).toHaveCount(0)
+
+  // It answers again: the page asked for opens, with nothing pressed.
+  await page.unroute('**/api/v1/auth/me')
+  await expect(page.getByRole('main')).toBeVisible()
+  await expect(page).toHaveURL(/\/today$/)
+  await expect(page.getByText('Can’t reach the server')).toHaveCount(0)
 })
 
 // An account from before themes were kept takes the one the browser shows: one write, then none.

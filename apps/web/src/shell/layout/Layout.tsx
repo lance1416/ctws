@@ -41,6 +41,7 @@ import { SETTINGS_PATH, SettingsSidebar } from '../settings'
 import { RemindProvider, useRemind } from '../reminders/remind'
 import { SubjectProvider, useLinkSubject, useSubject } from './subject'
 import { TopBar } from './TopBar'
+import { Unreached } from './Unreached'
 import { TrailKeeper } from './useTrail'
 import { PageTitle } from './PageTitle'
 import { SkipLink } from './SkipLink'
@@ -105,15 +106,7 @@ export function Layout() {
     )
   // A server that is down is not a signed-out visitor, so this is not a redirect to /login. Only a
   // first load that failed means there is no app to show; a later failed check keeps the page.
-  if (me.isLoadingError) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-ground p-6">
-        <p role="alert" className="max-w-prose text-ui text-stop-t">
-          Can’t reach the server. Your session is fine -- try again once it is back.
-        </p>
-      </div>
-    )
-  }
+  if (me.isLoadingError) return <Unreached onBack={() => void me.refetch()} />
   // A session that ended under the page comes back to it once signed in again; signing out does not.
   if (!me.data) {
     // Signing out still lands on the sign-in page, wherever it was done.

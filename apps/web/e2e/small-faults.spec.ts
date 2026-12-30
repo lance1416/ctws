@@ -435,8 +435,8 @@ test('what was sent and held goes on naming someone deleted, in grey and with no
   await expect(page.getByText('Chloe Byrne')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Femi Doyle' })).toBeVisible()
   await expect(toHer).toHaveCount(0)
-  // Nothing its timeline has words for: no head over an empty month.
-  await expect(page.getByRole('region', { name: 'Timeline' })).toHaveCount(0)
+  // Its timeline has a line under the month's name, not the name alone.
+  await expect(page.getByRole('region', { name: 'Timeline' })).toContainText('Added')
 
   // Who recommended it, and the change that said so.
   await page.goto(`/reading/${book.id}`)

@@ -1,6 +1,7 @@
 import { LAYER } from './layers'
 
-const LOOK = `${LAYER.menu} max-h-80 min-w-36 rounded-container bg-float p-1 shadow-float`
+// As tall as the window lets it be: it scrolls only where it does not fit.
+const LOOK = `${LAYER.menu} max-h-(--radix-dropdown-menu-content-available-height) min-w-36 rounded-container bg-float p-1 shadow-float`
 
 /** The look of every menu, its layer included: a float, 8 radius, the float's shadow. */
 export const MENU_SURFACE = `${LOOK} overflow-y-auto`

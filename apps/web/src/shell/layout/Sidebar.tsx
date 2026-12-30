@@ -29,6 +29,7 @@ export function Sidebar({ place }: { place: Place }) {
   const Count = kind?.Count
   const List = kind?.List
   const creator = registry.creates.find((c) => c.kind === place.kind)
+  const makes = creator && (creator.says ?? `New ${creator.label.toLocaleLowerCase()}`)
   return (
     <aside
       aria-label={place.label}
@@ -41,8 +42,8 @@ export function Sidebar({ place }: { place: Place }) {
             <button
               type="button"
               onClick={() => openNew(creator, { opens: true })}
-              aria-label={`New ${creator.label.toLocaleLowerCase()}`}
-              title={`New ${creator.label.toLocaleLowerCase()}  N ${creator.key.toUpperCase()}`}
+              aria-label={makes}
+              title={`${makes}  N ${creator.key.toUpperCase()}`}
               className={ICON_BUTTON}
             >
               <NewIcon size={16} aria-hidden="true" />

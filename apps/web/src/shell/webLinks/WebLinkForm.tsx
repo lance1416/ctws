@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '../../platform/ui/Button'
 import { textbox } from '../../platform/ui/formStyles'
 import { AlertIcon } from '../../platform/ui/icons'
+import { AddressLabel, NameLabel } from './LinkFields'
 
 /** Said of words that are no address, wherever one is typed. */
 export const NOT_AN_ADDRESS = 'Use a web address, like github.com/acme.'
@@ -82,33 +83,36 @@ export function WebLinkForm({
       }}
       className="flex flex-col gap-2 px-3 py-2.5"
     >
-      <input
-        autoFocus
-        type="url"
-        inputMode="url"
-        value={url}
-        onChange={(e) => {
-          setUrl(e.target.value)
-          setRefused(false)
-          onTyped?.()
-        }}
-        placeholder="Paste a link"
-        aria-label="Address"
-        aria-invalid={said ? true : undefined}
-        aria-describedby={said || notice ? why : undefined}
-        className={`w-full bg-panel ${textbox}`}
-      />
-      <div className="flex items-center gap-2">
+      <label className="flex flex-col gap-1.5">
+        <AddressLabel />
         <input
-          value={name}
+          autoFocus
+          type="url"
+          inputMode="url"
+          value={url}
           onChange={(e) => {
-            setName(e.target.value)
+            setUrl(e.target.value)
+            setRefused(false)
             onTyped?.()
           }}
-          placeholder="Name (optional)"
-          aria-label="Name (optional)"
-          className={`min-w-0 flex-1 bg-panel ${textbox}`}
+          placeholder="https://"
+          aria-invalid={said ? true : undefined}
+          aria-describedby={said || notice ? why : undefined}
+          className={`w-full bg-panel ${textbox}`}
         />
+      </label>
+      <div className="flex items-end gap-2">
+        <label className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <NameLabel />
+          <input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value)
+              onTyped?.()
+            }}
+            className={`w-full bg-panel ${textbox}`}
+          />
+        </label>
         <Button look="secondary" onClick={onCancel}>
           Cancel
         </Button>
