@@ -4,13 +4,15 @@ import { useLocation } from 'react-router-dom'
 import { askBeforeGoing } from '../http/leaving'
 import { isOffline, offlineRefusal, useOnline } from '../http/online'
 import { refusalText } from '../http/retry'
-import { sameJson } from './kept'
+import { keptDraft } from '../ui/drafts'
+import { type FormSpec, sameJson } from './kept'
 import {
   forgetForm,
   formSeen,
   formShown,
   formState,
   isSignedOut,
+  type KeptForm,
   saveForm,
   subscribeToForms,
   unsavedValues,
@@ -21,6 +23,9 @@ import { formError } from './useKeptForm'
 const SLOW_MS = 400
 
 type Kept<V> = { value: V }
+const VALUE: FormSpec<Kept<unknown>> = {
+  fields: [{ label: '', keys: ['value'], says: () => '', at: '' }],
+}
 
 export type ValueInPlace<V> = {
   /** What to show: the one on its way, or what the server has. */
@@ -30,14 +35,21 @@ export type ValueInPlace<V> = {
    * things at once, or of a whole list, goes on from it and so keeps what was refused.
    */
   start: V
+  /** What the server had when `start` was written: a long text's box hands it to `save`. */
+  from: V
   /** On its way for long enough to say so: "Saving…" after the value. */
   saving: boolean
-  /** `going`: the page is, so the write must outlive it. */
-  save: (next: V, going?: boolean) => void
+  /**
+   * `going`: the page is, so the write must outlive it. `from`: what the server had when `next` was
+   * begun, where that is not what it has now.
+   */
+  save: (next: V, going?: boolean, from?: V) => void
   /** What was written and is not saved, for `NotSaved` under the value. */
   notSaved: {
     words: V
     why: string | null
+    /** Nothing was written: it was changed somewhere else too, and is shown as it is there. */
+    elsewhere?: boolean
     offline: boolean
     onRetry: (() => void) | null
     onClose: () => void
@@ -54,6 +66,7 @@ export function useValueInPlace<V>({
   name,
   is,
   write,
+  read,
   meta,
 }: {
   /** Its own among all values and forms: `organisation:<id>:website`. */
@@ -64,12 +77,17 @@ export function useValueInPlace<V>({
   is: V
   /** Sends it, and shows it wherever else it is read. `was` is what the server had before it. */
   write: (next: V, going: boolean, was: V) => Promise<unknown>
+  /**
+   * A long text as it is now, null once what it is of is gone. Read before it is written: one
+   * changed somewhere else since is not written over until the person has seen it.
+   */
+  read?: () => Promise<{ value: V } | null>
   meta: NonNullable<Register['mutationMeta']>
 }): ValueInPlace<V> {
   const qc = useQueryClient()
   const online = useOnline()
   const { pathname, search, state: carried } = useLocation()
-  const { busy, error } = useSyncExternalStore(subscribeToForms, () => formState(key))
+  const { busy, error, elsewhere } = useSyncExternalStore(subscribeToForms, () => formState(key))
   const written = useSyncExternalStore(subscribeToForms, () => unsavedValues(key) as Kept<V> | null)
   useEffect(() => formShown(key, () => {}), [key])
   useEffect(() => formSeen(key, true), [key])
@@ -84,20 +102,35 @@ export function useValueInPlace<V>({
   useEffect(() => (isLeft ? askBeforeGoing(() => true) : undefined), [isLeft])
 
   const saving = useSlow(busy)
+  const there = elsewhere ? (elsewhere.now as Kept<V>) : null
+  const from = left
+    ? (there ?? keptDraft<KeptForm<Kept<V>>>(key)?.opened ?? { value: is }).value
+    : is
 
-  const save = (next: V, going = false) => {
+  const save = (next: V, going = false, begun?: V) => {
     if (!busy && sameJson(next, is)) {
       if (written) forgetForm(key)
       return
     }
     const waits = formState(key).busy
+    // Not saved for another reason, what was sent before is not on the server to go on from.
+    const was = begun === undefined || (left && !there) ? from : begun
     void saveForm<Kept<V>, unknown>(qc, {
       key,
       name,
       back: { to: `${pathname}${search}`, state: carried },
-      spec: null,
+      spec: read ? (VALUE as FormSpec<Kept<V>>) : null,
       values: { value: next },
-      opened: { value: is },
+      opened: { value: read ? was : is },
+      // Nothing can be asked of a page that is going: what it last read is what there is.
+      read:
+        read &&
+        (() =>
+          going
+            ? Promise.resolve({ value: is })
+            : isOffline()
+              ? Promise.reject(offlineRefusal())
+              : read()),
       // Offline it is not shown anywhere first, to be taken back a moment later.
       write: ({ opened }) =>
         isOffline() ? Promise.reject(offlineRefusal()) : write(next, going, opened.value),
@@ -108,15 +141,17 @@ export function useValueInPlace<V>({
   }
 
   const { why, canRetry } = whyNot(error, online)
-  const shown = busy && written ? written.value : is
+  const shown = busy && written ? written.value : there ? there.value : is
   return {
     shown,
     start: left ? left.value : shown,
+    from: left ? from : shown,
     saving,
     save,
     notSaved: left && {
       words: left.value,
       why,
+      elsewhere: there !== null,
       offline: !online,
       onRetry: canRetry ? () => save(left.value) : null,
       onClose: () => forgetForm(key),

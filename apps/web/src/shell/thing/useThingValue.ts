@@ -23,6 +23,7 @@ export function useThingValue<V>({
   says,
   send,
   undo = (was) => send(was, {}),
+  read,
   changes = [],
   awaits,
 }: {
@@ -36,6 +37,8 @@ export function useThingValue<V>({
   send: (next: V, init: { keepalive?: true }) => Promise<unknown>
   /** Takes a change back, where that is more than sending what it was. */
   undo?: (was: V, next: V) => Promise<unknown>
+  /** A long text as it is now: `useValueInPlace`. */
+  read?: Parameters<typeof useValueInPlace<V>>[0]['read']
   /** The kinds a change of it is seen on, besides the thing's own. */
   changes?: readonly ObjectType[]
   /** The reads that show it, waited for before it is no longer said to be on its way. */
@@ -51,6 +54,7 @@ export function useThingValue<V>({
     key: `${thing.type}:${thing.id}:${id}`,
     name: thing.title,
     is,
+    ...(read ? { read } : {}),
     write: async (next, going, was) => {
       await send(next, going ? { keepalive: true } : {})
       say.offer({ said: says(was, next), undo: () => takeBack.mutateAsync({ was, next }) })

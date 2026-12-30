@@ -72,6 +72,10 @@ export function createProject(body: CreateProjectBody): Promise<ProjectResponse>
   return call(api.projects.create, { body })
 }
 
+/** A project as it is now. */
+export const readProject = (id: ProjectId): Promise<ProjectResponse> =>
+  call(api.projects.get, { params: { id } })
+
 export function deleteProject(id: ProjectId): Promise<void> {
   return call(api.projects.remove, { params: { id } })
 }
