@@ -146,6 +146,13 @@ test('Today on a phone: sections, the circle finishes, the swipes move and finis
     for (let i = 1; i <= 10; i++) await page.mouse.move(from + (by * i) / 10, y)
     await page.mouse.up()
   }
+  // Opened, it shuts on a press anywhere else.
+  const front = page.locator('[data-phone-row]').filter({ hasText: 'Book the van' })
+  const at = () => front.locator('.touch-pan-y').evaluate((el) => el.style.transform)
+  await swipe('Book the van', -200)
+  await expect.poll(at).not.toBe('translateX(0px)')
+  await page.getByRole('heading', { level: 1, name: 'Today' }).click()
+  await expect.poll(at).toBe('translateX(0px)')
   await swipe('Book the van', -200)
   await planned.getByRole('button', { name: 'Move “Book the van” to tomorrow' }).click()
   await expect(planned.getByText('Book the van')).toHaveCount(0)
@@ -281,27 +288,24 @@ test.describe('with your clock in London', () => {
       'href',
       'tel:+8613912345678',
     )
-    await expect(page.getByRole('link', { name: 'Message' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Text' })).toHaveAttribute(
       'href',
       'sms:+8613912345678',
     )
     // No address to write to: Email is greyed and goes nowhere.
     await expect(page.getByRole('link', { name: 'Email' })).toHaveCount(0)
 
-    const card = page.getByRole('list', { name: 'Profile' })
-    await expect(card).toContainText('17:24 in Shanghai')
-    await expect(card).toContainText('7 hours ahead of you')
-    const more = page.getByRole('region', { name: 'More about 王磊' })
-    await expect(more).toContainText('Shanghai, China')
-    await expect(more).toContainText('Met at the Beijing meetup.')
+    const details = page.getByRole('main').getByRole('region', { name: 'Details' })
+    await expect(details.getByRole('group', { name: 'Time zone' })).toContainText(
+      '17:24, 7 hours ahead',
+    )
+    await expect(details).toContainText('Shanghai, China')
+    await expect(details).toContainText('Met at the Beijing meetup.')
 
-    // "…" holds Remind me and Delete, and only those.
-    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).first().click()
     const sheet = page.getByRole('dialog', { name: '王磊' })
-    await expect(sheet.getByRole('button')).toHaveCount(3)
-    await expect(sheet.getByRole('button', { name: 'Close' })).toBeVisible()
     await expect(sheet.getByRole('button', { name: 'Remind me…' })).toBeVisible()
-    await expect(sheet.getByRole('button', { name: 'Delete 王磊' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: /^Delete/ })).toBeVisible()
   })
 })
 
@@ -471,40 +475,6 @@ test('on a phone a finished parent says how many it holds, and opens them', asyn
     .poll(async () => (await serverTasks(page, pid)).map((t) => t.status))
     .toEqual(['todo', 'todo'])
   await expect(rows.filter({ hasText: 'Pack the kitchen' })).toContainText('0/1')
-})
-
-test('a person on a project: Remove is a swipe away, and in their sheet, asked first', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const jh = await makeProject(page, 'Job hunt')
-  for (const [given, family] of [
-    ['Mira', 'Chen'],
-    ['Priya', 'Nair'],
-  ])
-    await apiPost(page, '/people', { givenName: given, familyName: family, projectIds: [jh] })
-  await page.goto(`/projects/${jh}`)
-  const people = page.getByRole('region', { name: 'People' })
-  await expect(people.locator('[data-linked]')).toHaveCount(2)
-  for (const row of await people.locator('[data-linked]').all())
-    expect((await row.boundingBox())!.height, 'a linked row').toBeGreaterThanOrEqual(44)
-
-  // Reached as it is, without the swipe: reaching it opens the row.
-  const remove = people.getByRole('button', { name: 'Remove Mira Chen from project' })
-  await remove.focus()
-  await expect(remove).toBeInViewport()
-  expect((await remove.boundingBox())!.height, 'the swiped Remove').toBeGreaterThanOrEqual(44)
-  await remove.press('Enter')
-  await expect(people.locator('[data-linked]')).toHaveCount(1)
-
-  // Opened from the block, the sheet offers it at its foot, and asks first.
-  await people.getByText('Priya Nair').click()
-  const sheet = page.getByRole('complementary', { name: 'Inspector' })
-  await sheet.getByRole('button', { name: 'Remove from Job hunt' }).click()
-  const ask = page.getByRole('alertdialog', { name: 'Remove Priya Nair from Job hunt' })
-  await ask.getByRole('button', { name: 'Remove from Job hunt' }).click()
-  await expect(sheet).toHaveCount(0)
-  await expect(people.locator('[data-linked]')).toHaveCount(0)
 })
 
 test('a mention clicked in the sheet takes its place, ‹ back to what mentioned it', async ({
@@ -720,4 +690,19 @@ test('Today keeps each block to five on a phone, the rest behind All N', async (
   await expect(sheet.getByRole('listitem')).toHaveCount(7)
   await sheet.getByRole('button', { name: 'Late 7', exact: true }).click()
   await expect(sheet.getByRole('button', { name: /^Back to Overdue/ })).toBeVisible()
+})
+
+test('the capture sheet: Enter adds, and the way to the Inbox puts the sheet away', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await tabs(page).getByRole('button', { name: 'Capture' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Capture' })
+  const box = sheet.getByRole('textbox', { name: 'Capture' })
+  await box.fill('Call the letting agent')
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  await sheet.getByRole('link', { name: 'Inbox' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Call the letting agent').first()).toBeVisible()
 })

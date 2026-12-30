@@ -9,7 +9,6 @@ import {
   registerFreshUser,
   WEB,
 } from './helpers'
-import { dayOffset } from './days'
 
 /**
  * An edit is not thrown away by a stray key. Escape, the scrim, the close button and leaving the
@@ -61,33 +60,6 @@ test('a person whose phone is stored in an older spelling is left untouched with
   await expect(page.getByRole('textbox', { name: 'Phone number' })).toHaveValue('138 0000 0000')
   await page.getByRole('link', { name: 'Cancel' }).click()
   await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
-})
-
-test('leaving an edited meeting asks, and Keep editing keeps the edit', async ({ page }) => {
-  // A meeting is edited on a page, guarded as a person's is.
-  await registerFreshUser(page)
-  const m = await apiPost<{ meetingId: string; recurrenceId: string }>(page, '/meetings', {
-    title: 'Weekly',
-    startsLocal: `${dayOffset(5)}T18:00`,
-    timeZone: 'America/Toronto',
-    durationMinutes: 60,
-  })
-  const occurrence = new URLSearchParams({ at: m.recurrenceId })
-  await page.goto(`/meetings/${m.meetingId}/edit?${occurrence}&scope=all`)
-  const main = page.getByRole('main')
-  const title = page.getByLabel('Title', { exact: true })
-  await title.fill('Weekly sync')
-  await main.getByRole('button', { name: 'Cancel', exact: true }).click()
-
-  await expect(asked(main)).toBeVisible()
-  await page.getByRole('button', { name: 'Keep editing' }).click()
-  await expect(page).toHaveURL(new RegExp(`/meetings/${m.meetingId}/edit`))
-  await expect(title).toHaveValue('Weekly sync')
-
-  // Discard is the way out when that is what was meant.
-  await main.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await page.getByRole('button', { name: 'Discard changes' }).click()
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Weekly')
 })
 
 test('leaving an edited reading item asks, and Keep editing keeps the edit', async ({ page }) => {

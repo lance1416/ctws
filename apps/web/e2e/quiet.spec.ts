@@ -513,41 +513,25 @@ test('a parent row says how far its leaves are, in its own column', async ({ pag
 
 // ----------------------------------------------------------------- a project can be edited
 
-test('a project is renamed on its edit page, the inbox included', async ({ page }) => {
+test('the inbox can be renamed too', async ({ page }) => {
   await registerFreshUser(page)
   const { projects } = await (await page.request.get('/api/v1/projects')).json()
   const inbox = projects.find((p: { isInbox: boolean }) => p.isInbox)
   await page.goto(`/projects/${inbox.id}`)
 
-  // The inbox was stuck being called "Inbox" in an otherwise Chinese app: its More edits it too.
-  await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Edit project' }).click()
+  await page.getByRole('heading', { level: 1 }).getByRole('button').click()
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('收件箱')
-  await page.getByRole('button', { name: /^Save/ }).click()
+  await page.keyboard.press('Enter')
 
   await expect(page.getByRole('heading', { level: 1, name: '收件箱' })).toBeVisible()
   // The sidebar says so too, from the same cache entry.
   await expect(page.locator('nav').getByRole('link', { name: '收件箱' })).toBeVisible()
-  const after = await (await page.request.get('/api/v1/projects')).json()
-  expect(after.projects.find((p: { id: string }) => p.id === inbox.id).name).toBe('收件箱')
-})
-
-test('a project colour is picked on its edit page, named in words', async ({ page }) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, '改版')
-  const before = await (await page.request.get('/api/v1/projects')).json()
-  expect(before.projects.find((p: { id: string }) => p.id === pid).color).not.toBe('pink')
-
-  await page.goto(`/projects/${pid}/edit`)
-  // Each colour is a radio named by its word, so the swatch is never the only sign (WCAG 1.4.1).
-  await page.getByTitle('Pink').click()
-  await expect(page.getByRole('radio', { name: 'Pink' })).toBeChecked()
-  const written = page.waitForResponse(
-    (r) => r.request().method() === 'PATCH' && r.url().includes(`/projects/${pid}`),
-  )
-  await page.getByRole('button', { name: /^Save/ }).click()
-  expect((await written).request().postDataJSON()).toMatchObject({ color: 'pink' })
-  await expect(page.getByRole('heading', { level: 1, name: '改版' })).toBeVisible()
+  await expect
+    .poll(async () => {
+      const after = await (await page.request.get('/api/v1/projects')).json()
+      return after.projects.find((p: { id: string }) => p.id === inbox.id).name
+    })
+    .toBe('收件箱')
 })
 
 test('a finished task opens from the review, to be read', async ({ page }) => {

@@ -411,8 +411,8 @@ export function Capture() {
       )}
       {landed && !add.error && (
         <p role="status" className="truncate text-muted">
-          Added to{' '}
-          <Link to={landed.to} className={LINK}>
+          Added to {/* The phone's sheet covers the page: going there puts it away. */}
+          <Link to={landed.to} onClick={() => phone && setOpen(false)} className={LINK}>
             {landed.name}
           </Link>
         </p>
@@ -423,7 +423,7 @@ export function Capture() {
   if (phone)
     return open ? (
       <CaptureSheet
-        line={line_}
+        line={{ ...line_, onKeyDown }}
         days={days}
         kind={kind}
         setKind={(k) => {

@@ -19,6 +19,7 @@ import { BlockFailed } from '../../../platform/ui/Block'
 import { dragAnnouncements, type DragPlace } from '../../../platform/ui/dragWords'
 import type { GripAct } from '../../../platform/ui/GripMenu'
 import { CollapseIcon } from '../../../platform/ui/icons'
+import { useAccountToday } from '../../../shell/auth'
 import { useCloseIfOpen } from '../../../shell/inspector'
 import { useProjects } from '../../../shell/projects'
 import { projectTasksQuery } from '../api'
@@ -38,7 +39,8 @@ import { MoveTask } from './MoveTask'
 import { TaskDetail } from './TaskDetail'
 import { TaskRow } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
-import { titleStart, TREE_BOX, TREE_COL, REMIND_ROW, TREE_ROW } from './TaskRowParts'
+import { TreeRowMore } from './TreeRowMore'
+import { MORE_ROOM, titleStart, TREE_BOX, TREE_COL, REMIND_ROW, TREE_ROW } from './TaskRowParts'
 import { useRowPane, useRowRefs } from './useRowPane'
 import { DERIVED_STATUS, useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
@@ -87,6 +89,7 @@ export function TaskTree({
 }) {
   const qc = useQueryClient()
   const allProjects = useProjects()
+  const today = useAccountToday()
   // Only the inbox dates its rows: quick capture makes it the one list that grows undecided.
   const inInbox = allProjects.data?.find((p) => p.id === projectId)?.isInbox === true
   // The cache holds exactly what the server returns; the rows are derived, never cached.
@@ -146,8 +149,8 @@ export function TaskTree({
   const openTask = pane.openTask
   const decides = inInbox && !among
   /**
-   * Asks where a row goes, or whether it does. Gone from the inbox, it leaves the focus to the next
-   * line; the last one, to the one before.
+   * Asks where a row goes, or whether it does. Gone, it leaves the focus to the next line; the last
+   * one, to the one before.
    */
   const after = useRef<readonly TaskId[]>([])
   const askAbout = (id: TaskId, ask: (task: TaskResponse | null) => void) => {
@@ -159,7 +162,6 @@ export function TaskTree({
     ask(byId.get(id) ?? null)
   }
   const goOn = () => {
-    if (!decides) return
     // Once the question has closed, and handed back a focus that is no longer there.
     setTimeout(() => {
       const next = after.current.map(handles.get).find((el) => el !== null) ?? pageHeading()
@@ -281,6 +283,13 @@ export function TaskTree({
     ]
   }
 
+  /** Up and down for its "…", from the rows as they are when it is pressed. */
+  const rowMoves = (id: TaskId) => {
+    const can = treeMoves(rows, id, run)
+    const go = (way: 'up' | 'down') => () => treeMoves(rowsNow(), id, run)?.[way]?.()
+    return can && { up: can.up && go('up'), down: can.down && go('down') }
+  }
+
   const stageOf = (id: StageId | null) => {
     const stage = id === null ? undefined : stages.get(id)
     return stage ? { name: stage.name, quiet: stage.collapsed } : null
@@ -354,7 +363,8 @@ export function TaskTree({
       task={moving}
       height={rows.find((r) => r.id === moving.id)?.subtreeHeight ?? 1}
       onClose={() => setMoving(null)}
-      onMoved={goOn}
+      // Moved in its own tree, it is still there: only the inbox loses it.
+      {...(decides && { onMoved: goOn })}
     />
   )
 
@@ -403,7 +413,7 @@ export function TaskTree({
         >
           <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
             {decides && (rows.length > 0 ? <InboxHead /> : <InboxEmpty />)}
-            {!among && !decides && <TreeHead name="Name" />}
+            {!among && !decides && <TreeHead name="Name" room={MORE_ROOM} />}
             <ul data-task-tree className="flex flex-col">
               {/* One flat list with the input keyed beside the rows, not inside the one it follows:
                 when a created row lands the input moves after it instead of being rebuilt, and an
@@ -458,14 +468,18 @@ export function TaskTree({
                         />
                       ),
                     })}
-                  {...(among &&
+                  {...(!decides &&
                     byId.has(row.id) && {
                       more: (
-                        <TaskRowMore
+                        <TreeRowMore
                           task={byId.get(row.id)!}
+                          isParent={row.hasChildren}
+                          today={today}
+                          moves={rowMoves(row.id)}
                           onOpen={() => setOpenId(row.id)}
                           onAddChild={() => adder.addChild(row)}
-                          onMove={() => setMoving(byId.get(row.id) ?? null)}
+                          onMove={() => askAbout(row.id, setMoving)}
+                          onDelete={() => askAbout(row.id, setDeleting)}
                         />
                       ),
                     })}
@@ -503,10 +517,10 @@ function TreeLoading() {
       aria-busy="true"
       className={`${TREE_BOX} overflow-hidden rounded-container border border-line bg-panel`}
     >
-      <TreeHead name="Name" />
+      <TreeHead name="Name" room={MORE_ROOM} />
       <div className="flex flex-col py-1">
         {[62, 48, 55, 40].map((width, i) => (
-          <div key={i} className={TREE_ROW}>
+          <div key={i} className={`${TREE_ROW} ${MORE_ROOM}`}>
             <span className="flex items-center gap-2.5">
               <span className="size-4 shrink-0 rounded-full bg-line" />
               <span className="h-2.5 rounded-small bg-line" style={{ width: `${width}%` }} />

@@ -6,6 +6,7 @@ import { useComposing } from '../../platform/keyboard/composition'
 import { BUTTON, OFFER } from '../../platform/ui/buttonStyles'
 import { NewIcon } from '../../platform/ui/icons'
 import { NotSaved } from '../../platform/ui/NotSaved'
+import { giveBack } from '../../platform/ui/opener'
 import { Saving } from '../thing'
 
 /** As the server keeps it. */
@@ -13,7 +14,10 @@ const LONGEST = 500
 const TEXT = 'text-prose leading-5.5 wrap-anywhere whitespace-pre-line text-ink'
 const PLACE = '-mx-1.5 rounded-control border px-1.25'
 
-/** What a project is for, under its name: a press writes it there; with none, an offer to add it. */
+/**
+ * What a project is for: a press writes it there; with none, an offer to add it, which is drawn
+ * elsewhere than the words will be.
+ */
 export function ProjectPurpose({ value }: { value: ValueInPlace<string | null> }) {
   const why = useId()
   const [editing, setEditing] = useState(false)
@@ -38,7 +42,10 @@ export function ProjectPurpose({ value }: { value: ValueInPlace<string | null> }
   }, [value.shown, whole, editing])
   const describedBy = value.notSaved ? why : undefined
   return (
-    <div data-project-purpose className="flex max-w-reading min-w-0 flex-col items-start">
+    <div
+      data-project-purpose
+      className={`flex max-w-reading min-w-0 flex-col items-start ${editing ? 'w-full' : ''}`}
+    >
       {editing ? (
         <PurposeBox
           label="Purpose"
@@ -48,6 +55,11 @@ export function ProjectPurpose({ value }: { value: ValueInPlace<string | null> }
           done={(refocus) => {
             back.current = refocus
             setEditing(false)
+            // Added, it is drawn in its own place: the focus goes on to it there.
+            if (refocus && value.shown === null)
+              setTimeout(() =>
+                giveBack(document.querySelector<HTMLElement>('[data-project-purpose] button')),
+              )
           }}
         />
       ) : value.shown === null ? (

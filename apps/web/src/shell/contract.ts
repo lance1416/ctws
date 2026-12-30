@@ -3,7 +3,6 @@ import {
   type LinkCandidate,
   type ObjectType,
   type ProjectResponse,
-  type PersonId,
   type ProjectId,
   type Repeat,
   type TaskId,
@@ -99,18 +98,6 @@ export type ProjectContribution = {
     prefetch?: (qc: QueryClient, projectId: ProjectId) => void
   }
   /**
-   * This module's own things in a project, for their block on its page: the meetings
-   * coming up, the people on it, its reading. The shell puts them with what is linked to the
-   * project by hand, and the block's + makes a new one in the project.
-   */
-  Things?: {
-    kind: ObjectType
-    /** A hook: called once per page, in registry order. */
-    useThings: (projectId: ProjectId) => OwnThings
-    /** Starts what `useThings` will read, when the project's page is opened. */
-    prefetch?: (qc: QueryClient, projectId: ProjectId, today: string) => void
-  }
-  /**
    * A project's card on the overview, at most one module's: `Moved` beside
    * its name, `Facts` under it, and `useOrder`, a hook called once a page, the cards' order.
    */
@@ -124,11 +111,6 @@ export type ProjectContribution = {
    * to on its page. At most one module gives one.
    */
   Outline?: ComponentType<{ projectId: ProjectId }>
-  /**
-   * The project's rows as its narrow page in the inspector has them: the top level
-   * only, and a way to the whole tree. At most one module gives them.
-   */
-  Narrow?: ComponentType<{ projectId: ProjectId }>
   /**
    * How many of this module's things wait in a project, beside its name in the rail. At most one
    * module gives one; zero is shown as nothing.
@@ -192,22 +174,6 @@ type ProjectView = {
 }
 
 export type PersonContribution = {
-  /**
-   * A block of the module's own, across the page above the others: Communication's threads with
-   * them, a row each.
-   */
-  Block?: ComponentType<{ personId: PersonId; name: string }>
-  /**
-   * This module's own things with a person, for their block on the person's page: the meetings
-   * they are in, the reading they recommended. The shell puts them with what is linked by hand.
-   */
-  Things?: {
-    kind: ObjectType
-    /** A hook: called once per page, in registry order. */
-    useThings: (personId: PersonId) => OwnThings
-    /** Starts what `useThings` will read, when the person's page is opened. */
-    prefetch?: (qc: QueryClient, personId: PersonId, today: string) => void
-  }
   /**
    * How a linked thing of this module's kind is drawn on a person's page: a task
    * with its status and when it is due, not the sentence that linked it; and its block's count in
@@ -631,5 +597,7 @@ export type InspectorList = {
   /** The inspector's eyebrow while it is open: where the list is from ("Today"). */
   label: string
   icon: IconComponent
+  /** On a phone the sheet's bar has its name, in place of a head of its own. */
+  isNamedInBar?: true
   Body: ComponentType<{ arg: string }>
 }

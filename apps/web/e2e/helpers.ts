@@ -294,6 +294,15 @@ export async function taskMore(page: Page, action: string): Promise<void> {
 /** A project page's New: "New N" on a desk, a "+" named New on a phone. */
 export const headNew = (page: Page): Locator => page.getByRole('button', { name: /^New( N)?$/ })
 
+/** Opens the "…" of the page's head and presses one of its actions: a sheet's on a phone. */
+export async function headMore(page: Page, action: string | RegExp): Promise<void> {
+  await page.getByRole('button', { name: 'More', exact: true }).first().click()
+  await page
+    .getByRole('menuitem', { name: action })
+    .or(page.getByRole('dialog').getByRole('button', { name: action }))
+    .click()
+}
+
 /** Opens the new-task dialog from a project's page, through its head's New. */
 export async function openNewTask(page: Page): Promise<void> {
   await headNew(page).click()
@@ -1239,4 +1248,52 @@ export async function serverSaysNow(page: Page, now: string): Promise<void> {
 export async function editCircles(page: Page): Promise<void> {
   await page.getByRole('main').getByRole('button', { name: 'Circle', exact: true }).click()
   await page.getByRole('button', { name: 'Edit circles' }).click()
+}
+
+/** Where a meeting's page or its inspector shows `label`: its value, and what changes it. */
+export const meetingValue = (scope: Page | Locator, label: string): Locator =>
+  scope.getByRole('group', { name: label, exact: true })
+
+/** The notes of the meeting on the page, the cursor in them once their editor is there. */
+export async function meetingNotes(page: Page): Promise<Locator> {
+  const notes = page.getByRole('region', { name: 'Notes', exact: true })
+  await notes.locator('[data-markdown-editor] .cm-content').waitFor()
+  const field = notes.getByRole('textbox', { name: 'Notes', exact: true })
+  await field.focus()
+  return field
+}
+
+/** Answers which of a repeating meeting's dates a change is for. */
+export async function changeWhich(page: Page, which: string): Promise<void> {
+  const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
+  await ask.getByRole('radio', { name: which }).check()
+  await ask.getByRole('button', { name: 'Change', exact: true }).click()
+  await expect(ask).toHaveCount(0)
+}
+
+/** Writes another name over the one in the head of the thing on the page. */
+export async function renameThing(page: Page, name: string): Promise<void> {
+  const main = page.getByRole('main')
+  await main.getByRole('heading', { level: 1 }).getByRole('button').click()
+  const box = main.getByRole('textbox', { name: 'Name', exact: true })
+  await box.fill(name)
+  await box.press('Enter')
+}
+
+/** Sets when the meeting on the page starts, on its own clock. */
+export async function setMeetingTime(scope: Page | Locator, clock: string): Promise<void> {
+  await meetingValue(scope, 'Time').getByRole('button').click()
+  const page = 'page' in scope ? scope.page() : scope
+  const window = page.getByRole('dialog', { name: 'Time', exact: true })
+  await window.getByLabel('Start time').fill(clock)
+  await window.getByLabel('Start time').press('Tab')
+  await window.getByRole('button', { name: 'Set', exact: true }).click()
+}
+
+/** Moves the meeting on the page to another day. */
+export async function setMeetingDay(page: Page, day: string): Promise<void> {
+  await meetingValue(page, 'Day').getByRole('button').click()
+  const box = page.getByLabel('Day, typed')
+  await box.fill(day)
+  await box.press('Enter')
 }

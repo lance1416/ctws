@@ -11,7 +11,7 @@ import {
 } from '../../shell/links'
 import { instantOf } from '../../platform/zone'
 import { partsOf } from './parts'
-import { lastMeetingWith, nextMeetingAbout } from './next'
+import { comingMeetingWith, lastMeetingWith, nextMeetingAbout } from './next'
 import { meetings } from './tables'
 
 /** What a text is looked for in: its name, and, for a search, its note and its place. */
@@ -65,4 +65,5 @@ export const meetingLinkable: Linkable = {
   },
   nextAbout: nextMeetingAbout,
   lastAbout: lastMeetingWith,
+  comingWith: comingMeetingWith,
 }

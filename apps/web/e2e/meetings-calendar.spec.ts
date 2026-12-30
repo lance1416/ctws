@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { dayOffset, MONTHS } from './days'
-import { registerFreshUser, apiPost, fillStart } from './helpers'
+import { registerFreshUser, apiPost, changeWhich, meetingValue, setMeetingTime } from './helpers'
 
 /**
  * The API suite has the recurrence and zone arithmetic. This file has what only a browser shows: a
@@ -22,10 +22,9 @@ const arrange = (page: Page, data: Record<string, unknown>) =>
 
 const inLondon = (page: Page) => registerFreshUser(page, '/')
 
-/** The edit page of one occurrence, its change reaching as far as `scope`. */
-const edit = (page: Page, m: { meetingId: string }, at: string, scope: string) =>
-  page.goto(`/meetings/${m.meetingId}/edit?${new URLSearchParams({ at, scope })}`)
-const save = (page: Page) => page.getByRole('button', { name: /^Save/ }).click()
+/** The page of one occurrence. */
+const open = (page: Page, m: { meetingId: string }, at: string) =>
+  page.goto(`/meetings/${m.meetingId}?${new URLSearchParams({ at })}`)
 
 const WEEKLY_IN_TORONTO = {
   title: '周会',
@@ -71,10 +70,10 @@ test('a square makes nothing; a meeting is made from the chosen day', async ({ p
 test('a move of one week of a series leaves the others', async ({ page }) => {
   await inLondon(page)
   const m = await arrange(page, WEEKLY_IN_TORONTO)
-  await edit(page, m, '2026-10-27T09:00', 'one')
-  await fillStart(page, '2026-10-27', '15:00')
-  await save(page)
-  await expect(page).not.toHaveURL(/\/edit/)
+  await open(page, m, '2026-10-27T09:00')
+  await setMeetingTime(page, '15:00')
+  await changeWhich(page, 'Only this one')
+  await expect(meetingValue(page, 'Time')).toContainText('19:00 to 20:00')
   await page.goto('/calendar')
   await openOctober(page)
 
@@ -116,11 +115,12 @@ test('the people in the room come out of the people module', async ({ page }) =>
   await inLondon(page)
   await apiPost(page, '/people', { name: '陈颖' })
   const m = await arrange(page, { ...WEEKLY_IN_TORONTO, rrule: null })
-  await edit(page, m, '2026-10-20T09:00', 'all')
-  await page.getByRole('button', { name: 'Add Attendees' }).click()
-  await page.getByRole('menuitem', { name: '陈颖' }).click()
-  await save(page)
-  await expect(page.getByRole('complementary', { name: 'Profile' })).toContainText('陈颖')
+  await open(page, m, '2026-10-20T09:00')
+  await page.getByRole('button', { name: 'Add person' }).click()
+  const window = page.getByRole('dialog', { name: 'Attending', exact: true })
+  await window.getByRole('checkbox', { name: '陈颖' }).check()
+  await window.getByRole('button', { name: 'Set', exact: true }).click()
+  await expect(meetingValue(page, 'Attending').getByRole('link', { name: '陈颖' })).toBeVisible()
 })
 
 /**
@@ -198,16 +198,24 @@ test('a meeting clicked on the grid opens that occurrence in the inspector, and 
   await expect(inspector(page)).toContainText('Tue, Oct 27')
 })
 
-test('each meeting of a series keeps its own draft', async ({ page }) => {
+test('a time not saved stays with its own meeting of the series', async ({ page }) => {
   await inLondon(page)
   const m = await arrange(page, { ...WEEKLY_IN_TORONTO, title: 'Sync' })
-  const title = page.getByRole('textbox', { name: 'Title' })
-  await edit(page, m, '2026-10-20T09:00', 'following')
-  await title.fill('Sync, moved')
-  await page.reload()
-  await expect(title).toHaveValue('Sync, moved')
-  await edit(page, m, '2026-11-03T09:00', 'following')
-  await expect(title).toHaveValue('Sync')
-  await edit(page, m, '2026-10-20T09:00', 'following')
-  await expect(title).toHaveValue('Sync, moved')
+  await page.route(`**/api/v1/meetings/${m.meetingId}/occurrences/*`, (r) =>
+    r.request().method() === 'PATCH'
+      ? r.fulfill({ status: 503, json: { title: 'Down' } })
+      : r.fallback(),
+  )
+  const line = page.getByRole('main').getByText('Not saved: 16:00, 1h')
+  await open(page, m, '2026-10-27T09:00')
+  await setMeetingTime(page, '16:00')
+  await changeWhich(page, 'Only this one')
+  await expect(line).toBeVisible()
+  await page.locator('a[href="/meetings"]').first().click()
+  await expect(page).toHaveURL(/\/meetings$/)
+  await open(page, m, '2026-11-03T09:00')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Sync')
+  await expect(line).toHaveCount(0)
+  await open(page, m, '2026-10-27T09:00')
+  await expect(line).toBeVisible()
 })

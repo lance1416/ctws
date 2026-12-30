@@ -16,22 +16,23 @@ import {
   useParams,
   useSearchParams,
 } from 'react-router-dom'
-import { problemText } from '../../../platform/http/api'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { NEW_NOTE } from '../../../platform/notes/noteDrafts'
 import { shortDay, ymd } from '../../../platform/time/dates'
-import { DangerAction, DangerZone } from '../../../platform/ui/DangerZone'
+import { UNDERLINE } from '../../../platform/ui/buttonStyles'
 import { KIND_ICON } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
+import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { DeletedNotice, useDestroy } from '../../../shell/detail'
-import { useLinksLost } from '../../../shell/links'
+import { DeletedNotice } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
-import { useNoteDrafts, useUnsavedNote } from '../../../shell/notes'
+import { useUnsavedNote } from '../../../shell/notes'
+import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
-import { deleteNote, noteKeys, notesQuery } from '../api'
+import { notesQuery } from '../api'
+import { NoteConnections } from '../components/NoteConnections'
 import { NoteEditor } from '../components/NoteEditor'
 import { hungIn } from '../logic/hung'
 import { NOTES_ID } from '../logic/id'
@@ -122,11 +123,14 @@ export function Note() {
           setSeat({ n: seat.n, made })
           navigate(`/${NOTES_ID}/${made}`, { replace: true, state: OWN_TURN })
         }}
-        above={
+        where={
           note ? (
-            <HungOn note={note} />
+            <>
+              <HungOn note={note} />
+              <NoteConnections id={note.id} />
+            </>
           ) : on ? (
-            <OnThing to={registry.relationFor(on.type).to(on.id)} type={on.type}>
+            <OnThing to={registry.relationFor(on.type).to(on.id)} type={on.type} id={on.id}>
               {typeof carried?.on === 'string'
                 ? carried.on
                 : `the ${registry.relationFor(on.type).kind.toLocaleLowerCase()}`}
@@ -135,13 +139,7 @@ export function Note() {
             <p className="text-meta text-muted max-lg:hidden">On its own</p>
           )
         }
-        below={
-          found && (
-            <DangerZone>
-              <DeleteNote note={found} onDeleted={() => navigate(`/${NOTES_ID}`)} />
-            </DangerZone>
-          )
-        }
+        onDeleted={found && (() => navigate(`/${NOTES_ID}`))}
       />
     </div>
   )
@@ -163,6 +161,7 @@ function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
     <OnThing
       to={anchorTo(a)}
       type={a.type}
+      id={a.id}
       after={note.heldAt && `, ${shortDay(ymd(new Date(note.heldAt), zone), today)}`}
     >
       {a.title ?? 'something gone'}
@@ -173,62 +172,36 @@ function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
 function OnThing({
   to,
   type,
+  id,
   after,
   children,
 }: {
   to: string
   type: ObjectType
+  id: string
   after?: ReactNode
   children: ReactNode
 }) {
   const Icon = KIND_ICON[type]
+  const phone = usePhone()
+  const projects = useEveryProject().data
+  const project = phone && type === 'project' ? projects?.find((p) => p.id === id) : undefined
   return (
     // Running text, so what follows sits against the name.
-    <p className="text-meta text-muted">
+    <p className="min-w-0 text-meta text-muted">
       On{' '}
       <Link
         to={to}
-        className="inline-flex items-center gap-1 align-bottom text-ink hover:underline max-lg:tap"
+        className="inline-flex max-w-full items-center gap-1 align-bottom text-ink max-lg:tap"
       >
-        <Icon size={12} aria-hidden="true" className={KIND_TEXT[type]} />
-        {children}
+        {project ? (
+          <ProjectSquare project={project} />
+        ) : (
+          <Icon size={12} aria-hidden="true" className={`shrink-0 ${KIND_TEXT[type]}`} />
+        )}
+        <span className={`truncate ${UNDERLINE}`}>{children}</span>
       </Link>
       {after}
     </p>
-  )
-}
-
-function DeleteNote({ note, onDeleted }: { note: NoteResponse; onDeleted: () => void }) {
-  const titleOf = useNoteTitle()
-  const drafts = useNoteDrafts()
-  const drop = useDestroy({
-    type: 'note',
-    id: note.id,
-    remove: () => deleteNote(note.id).then(() => drafts.deleted(note.id)),
-    awaits: [noteKeys.all],
-    onDone: onDeleted,
-  })
-  const links = useLinksLost('note')
-  return (
-    <>
-      <DangerAction
-        label={`Delete ${titleOf(note)}`}
-        confirmLabel="Confirm deleting this note"
-        message={
-          links.lost === null
-            ? null
-            : `Delete ${titleOf(note)}? The note goes.${links.lost} What it hangs on stays.`
-        }
-        onAsk={() => links.ask(note.id)}
-        confirm={`Delete ${titleOf(note)}`}
-        busy={drop.isPending}
-        onConfirm={() => drop.mutate()}
-      />
-      {drop.isError && (
-        <p role="alert" className="text-ui text-stop-t">
-          {problemText(drop.error)}
-        </p>
-      )}
-    </>
   )
 }

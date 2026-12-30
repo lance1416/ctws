@@ -68,9 +68,6 @@ export function useEveryProject(): {
   }
 }
 
-export const readProject = (id: ProjectId): Promise<ProjectResponse> =>
-  call(api.projects.get, { params: { id } })
-
 export function createProject(body: CreateProjectBody): Promise<ProjectResponse> {
   return call(api.projects.create, { body })
 }

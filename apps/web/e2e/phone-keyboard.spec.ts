@@ -80,7 +80,7 @@ const PLACES: Record<string, (page: Page, body: string) => Promise<Locator>> = {
         anchor: { type: 'meeting', id: made.meetingId, occurrenceId: at },
       })
     await page.goto(`/meetings/${made.meetingId}?at=${at}&write=1`)
-    return page.getByRole('textbox', { name: 'Notes for this meeting' })
+    return page.getByRole('textbox', { name: 'Notes', exact: true })
   },
   'a message': async (page) => {
     await page.goto('/communication')

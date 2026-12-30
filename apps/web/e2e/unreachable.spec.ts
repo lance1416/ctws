@@ -1,14 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import {
-  accountZone,
-  apiPost,
-  dayInZone,
-  makeProject,
-  makeReading,
-  PASSWORD,
-  registerFreshUser,
-} from './helpers'
-import { addDays } from '@ctws/core/day'
+import { apiPost, makeProject, makeReading, PASSWORD, registerFreshUser } from './helpers'
 
 /**
  * The server cannot be reached while the browser has a connection: each form says so in words, not
@@ -17,7 +8,7 @@ import { addDays } from '@ctws/core/day'
  */
 const UNREACHABLE = 'Can’t reach the server. Try again.'
 
-type Made = { project: string; person: string; book: string; meeting: string }
+type Made = { project: string; person: string; book: string }
 type Form = {
   at: (made: Made) => string
   field: (page: Page) => Locator
@@ -35,11 +26,6 @@ const FORMS: Record<string, Form> = {
     at: () => '/projects/new',
     field: (page) => page.getByRole('textbox', { name: /^Name/ }).first(),
     submit: press(/^Create/),
-  },
-  'a project’s edit': {
-    at: (m) => `/projects/${m.project}/edit`,
-    field: (page) => page.getByRole('textbox', { name: /^Name/ }).first(),
-    submit: press(/^Save/),
   },
   'a new person': {
     at: () => '/people/new',
@@ -61,30 +47,16 @@ const FORMS: Record<string, Form> = {
     field: (page) => page.getByRole('textbox', { name: /^Title/ }).first(),
     submit: press(/^Save/),
   },
-  'a meeting’s edit': {
-    at: (m) => `/meetings/${m.meeting}/edit`,
-    field: (page) => page.getByRole('textbox', { name: /^(Title|Name)/ }).first(),
-    submit: press(/^Save/),
-  },
 }
 
 for (const why of ['nothing answers', 'only the proxy answers'] as const)
   for (const [name, form] of Object.entries(FORMS))
     test(`${name}, when ${why}`, async ({ page }) => {
       await registerFreshUser(page)
-      const zone = await accountZone(page)
       const made: Made = {
         project: await makeProject(page, 'Atlas'),
         person: (await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })).id,
         book: await makeReading(page, { kind: 'book', title: 'Dune' }),
-        meeting: (
-          await apiPost<{ meetingId: string }>(page, '/meetings', {
-            title: 'Standup',
-            startsLocal: `${addDays(dayInZone(zone), 1)}T09:30`,
-            timeZone: zone,
-            durationMinutes: 30,
-          })
-        ).meetingId,
       }
       await page.goto(form.at(made))
       let writes = 0

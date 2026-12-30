@@ -4,7 +4,7 @@ import type { KeyTable } from '../../../platform/keyboard/keyTable'
 export const THREAD_KEYS: KeyTable<'reply' | 'edit'> = {
   title: 'On a thread',
   rows: [
-    { keys: 'R', does: 'Reply to the latest message', presses: { r: 'reply' } },
+    { keys: 'R', does: 'Reply, or log a call', presses: { r: 'reply' } },
     { keys: 'E', does: 'Edit the latest message', presses: { e: 'edit' } },
   ],
 }

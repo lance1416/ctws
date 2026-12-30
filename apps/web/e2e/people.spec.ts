@@ -18,7 +18,7 @@ import {
  */
 const add = (page: Page, data: Record<string, unknown>) => apiPost(page, '/people', data)
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'People' })
-const contact = (page: Page) => page.getByRole('region', { name: 'Contact' })
+const contact = (page: Page) => page.getByRole('main').getByRole('region', { name: 'Details' })
 
 /** Their edit page, its form drawn. */
 async function edit(page: Page, id: string) {
@@ -120,53 +120,7 @@ test('the sidebar lists everyone under the letter they are filed under, in pinyi
   await expect(li).toHaveAttribute('aria-current', 'page')
 })
 
-test('a project page carries its people, in its People block', async ({ page }) => {
-  await registerFreshUser(page, '/')
-  const pid = await makeProject(page, '找工作')
-  await add(page, {
-    name: '某招聘',
-    projectIds: [pid],
-    channels: [{ kind: 'email', value: 'r@acme.test' }],
-  })
-  await add(page, { name: '不相干的人' })
-  await page.goto(`/projects/${pid}`)
-
-  const people = page.getByRole('region', { name: 'People' })
-  await expect(people).toContainText('某招聘')
-  await expect(people).not.toContainText('不相干的人')
-  // A person in a list is their avatar and their name.
-  await expect(people.locator('[data-linked]').first()).toContainText('某')
-})
-
-test('a project’s People + puts someone on it, and Remove takes them off', async ({ page }) => {
-  await registerFreshUser(page, '/')
-  const pid = await makeProject(page, 'Job hunt')
-  const priya = await add(page, { name: 'Priya Nair' })
-  await page.goto(`/projects/${pid}`)
-  const people = page.getByRole('region', { name: 'People' })
-
-  // The + finds someone already written down, and choosing them is the whole act.
-  await people.getByRole('button', { name: 'Add a person' }).click()
-  const picker = page.getByRole('dialog', { name: 'Add a person' })
-  await picker.getByRole('combobox').fill('priya')
-  await picker.getByRole('option').filter({ hasText: 'Priya Nair' }).click()
-  await expect(picker).toHaveCount(0)
-  await expect(people).toContainText('Priya Nair')
-
-  // Their page's head shows the project, and only shows it.
-  await page.goto(`/people/${priya.id as string}`)
-  await expect(page.getByRole('main').locator(`a[href="/projects/${pid}"]`)).toBeVisible()
-
-  // Taken off the project, they are still written down.
-  await page.goto(`/projects/${pid}`)
-  await people.getByRole('button', { name: 'Remove Priya Nair from project' }).click()
-  await expect(people).not.toContainText('Priya Nair')
-  await page.goto(`/people/${priya.id as string}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'Priya Nair' })).toBeVisible()
-  await expect(page.getByRole('main').locator(`a[href="/projects/${pid}"]`)).toHaveCount(0)
-})
-
-test('Remove takes off someone on a project and linked to it too, and Undo brings both back', async ({
+test('Disconnect takes off someone on a project and linked to it too, and Undo brings both back', async ({
   page,
 }) => {
   await registerFreshUser(page, '/')
@@ -192,40 +146,17 @@ test('Remove takes off someone on a project and linked to it too, and Undo bring
   }
 
   await page.goto(`/projects/${pid}`)
-  const people = page.getByRole('region', { name: 'People' })
-  await people.getByRole('button', { name: 'Remove Priya Nair from project' }).click()
+  const people = page
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('group', { name: 'People' })
+  await people.getByRole('button', { name: 'More for Priya Nair' }).click()
+  await page.getByRole('menuitem', { name: 'Disconnect' }).click()
   await expect.poll(held).toEqual({ on: [], why: [] })
-  await expect(people).not.toContainText('Priya Nair')
+  await expect(people).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(held).toEqual({ on: [pid], why: ['my recruiter'] })
   await expect(people.getByText('Priya Nair')).toHaveCount(1)
-})
-
-test('the picker’s last row writes someone new down, on the project', async ({ page }) => {
-  await registerFreshUser(page, '/')
-  const pid = await makeProject(page, '找工作')
-  await page.goto(`/projects/${pid}`)
-  await page
-    .getByRole('region', { name: 'People' })
-    .getByRole('button', { name: 'Add a person' })
-    .click()
-  const picker = page.getByRole('dialog', { name: 'Add a person' })
-  await picker.getByRole('combobox').fill('李雯')
-  await picker.getByRole('option', { name: 'New person “李雯”' }).click()
-
-  // New person is its own page, the name typed already in its parts.
-  await expect(page).toHaveURL(new RegExp(`/people/new\\?project=${pid}$`))
-  await expect(page.getByRole('textbox', { name: 'Family name', exact: true })).toHaveValue('李')
-  await expect(page.getByRole('textbox', { name: 'Given name', exact: true })).toHaveValue('雯')
-  const made = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/people',
-  )
-  await page.getByRole('button', { name: /^Create person/ }).click()
-  expect((await made).request().postDataJSON()).toMatchObject({ projectIds: [pid] })
-  // Made from the project, it goes back there.
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
-  await expect(page.getByRole('region', { name: 'People' })).toContainText('李雯')
 })
 
 test('search reaches a person by their address, from the shell box', async ({ page }) => {
@@ -273,7 +204,7 @@ test('after one save, the page reads what was just written', async ({ page }) =>
     hometown: 'Chengdu',
   })
   await expect(page.getByRole('region', { name: 'Notes' })).toContainText('Met at the meetup')
-  await expect(page.getByRole('region', { name: 'Places' })).toContainText('Chengdu')
+  await expect(page.getByRole('group', { name: 'Lives in' })).toContainText('Chengdu')
 })
 
 test('leaving an edit for another person asks first, and then shows them', async ({ page }) => {
@@ -347,10 +278,12 @@ test('a new person can have a birthday and a circle, sent in one request', async
 })
 
 /**
- * A long address is cut on the person's page, never widening the profile or the page: measured
+ * A long address goes on to the next line, never widening the values or the page: measured
  * once the page has settled (two reads the same), not on whichever frame happens to come first.
  */
-test('a very long link is cut, and the profile does not widen at all', async ({ page }) => {
+test('a very long link is whole on the page, and the values do not widen at all', async ({
+  page,
+}) => {
   await registerFreshUser(page, '/people')
   const short = await add(page, {
     name: '短的',
@@ -367,7 +300,7 @@ test('a very long link is cut, and the profile does not widen at all', async ({ 
     ],
   })
   await page.setViewportSize({ width: 1280, height: 900 })
-  const profile = page.getByRole('complementary', { name: 'Profile' })
+  const profile = page.getByRole('main').getByRole('region', { name: 'Details' })
   /** The profile's width once two reads 100 ms apart agree: the layout has stopped moving. */
   const settledWidth = async () => {
     let last = -1
@@ -393,17 +326,16 @@ test('a very long link is cut, and the profile does not widen at all', async ({ 
   await expect(link).toContainText('sites.google.com')
   expect(await settledWidth()).toBe(narrow)
   expect(await overflow()).toBeLessThanOrEqual(0)
-  // The address itself is the one cut, and its right edge stays inside the profile.
+  // The address itself is whole, and its right edge stays inside them.
   const cut = await link.evaluate((a) => ({
     overflows: a.scrollWidth > a.clientWidth,
     right: Math.round(a.getBoundingClientRect().right),
-    edge: Math.round(a.closest('aside')!.getBoundingClientRect().right),
+    edge: Math.round(a.closest('section')!.getBoundingClientRect().right),
   }))
-  expect(cut.overflows).toBe(true)
+  expect(cut.overflows).toBe(false)
   expect(cut.right).toBeLessThanOrEqual(cut.edge)
 
-  // In a narrow window, a horizontal scrollbar is the first sign of a break. On a phone the link is
-  // under "More about".
+  // In a narrow window, a horizontal scrollbar is the first sign of a break.
   await page.setViewportSize({ width: 420, height: 900 })
   await expect(page.getByRole('main').locator('[data-channel="url"]')).toBeVisible()
   await expect.poll(overflow).toBeLessThanOrEqual(0)
@@ -423,8 +355,7 @@ test('a person has a page at their address, and Back leaves it', async ({ page }
 test('Delete is at the foot of the edit page, after the form, and asks first', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, { name: '陈颖' })
-  await page.goto(`/people/${made.id}`)
-  await page.getByRole('link', { name: 'Edit' }).click()
+  await page.goto(`/people/${made.id}/edit`)
   await expect(page).toHaveURL(new RegExp(`/people/${made.id}/edit$`))
   const remove = page.getByRole('button', { name: /^Delete / })
   const after = await remove.evaluate((el) => {
@@ -450,9 +381,15 @@ test('addresses group by kind, not by the order they were written', async ({ pag
     ],
   })
   await page.goto(`/people/${made.id}`)
-  await expect(contact(page).locator('dt')).toHaveText(['Email', 'Email', 'Phone', 'Link', 'Link'])
+  await expect(contact(page).getByRole('group', { name: /^(Email|Phone|Link)$/ })).toHaveText([
+    /^Email/,
+    /^Email/,
+    /^Phone/,
+    /^Link/,
+    /^Link/,
+  ])
   // Within a kind, the one written first stays first; a link shows host and path.
-  await expect(contact(page).locator('dd a')).toHaveText([
+  await expect(contact(page).locator('a[data-channel]')).toHaveText([
     'first@acme.test',
     'second@acme.test',
     '+86 139 0000 1234',
@@ -597,7 +534,9 @@ test('a city box suggests after a few letters, and saves the standard name', asy
     city: 'Oxford, England, United Kingdom',
   })
   // Their page says the city and the country.
-  await expect(page.getByRole('region', { name: 'Places' })).toContainText('Oxford, United Kingdom')
+  await expect(page.getByRole('group', { name: 'Lives in' })).toContainText(
+    'Oxford, United Kingdom',
+  )
 })
 
 test('the city box says its list is open only while it is', async ({ page }) => {
@@ -795,9 +734,7 @@ test('a long people list has a filter at its top, which says when it finds nobod
   await expect(list.locator('[data-person-row]')).toHaveCount(14)
 })
 
-test('a person in nine projects shows five squares and “+4”, which lists all nine', async ({
-  page,
-}) => {
+test('a person in nine projects has all nine in their connections', async ({ page }) => {
   await registerFreshUser(page)
   const ids: string[] = []
   for (let i = 1; i <= 9; i++)
@@ -808,16 +745,12 @@ test('a person in nine projects shows five squares and “+4”, which lists all
   })
   await page.goto(`/people/${morgan.id}`)
   await expect(page.getByRole('heading', { level: 1, name: 'Morgan Lee' })).toBeVisible()
-  const head = page.getByRole('main').locator('a[href^="/projects/"][title^="Project "]')
-  await expect(head).toHaveCount(5)
-  const more = page.getByRole('button', { name: '4 more projects' })
-  await expect(more).toHaveText('+4')
-
-  await more.click()
-  const inspector = page.getByRole('complementary', { name: 'Inspector' })
-  await expect(inspector.getByRole('heading', { name: 'Projects' })).toBeVisible()
-  await expect(inspector.getByRole('listitem')).toHaveCount(9)
-  await expect(inspector.getByRole('listitem').first()).toContainText('0')
+  const projects = page
+    .getByRole('main')
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('group', { name: 'Projects' })
+  await projects.getByRole('button', { name: /^All 9/ }).click()
+  await expect(projects.getByRole('listitem')).toHaveCount(9)
 })
 
 test('a circle’s list stays beside a person through Edit', async ({ page }) => {
@@ -831,8 +764,8 @@ test('a circle’s list stays beside a person through Edit', async ({ page }) =>
   const { id } = await apiPost(page, '/people', { givenName: 'Ann', circleIds: [circle] })
   await apiPost(page, '/people', { givenName: 'Bea' })
   await page.goto(`/people/${id}?circle=${circle}`)
-  await page.getByRole('main').getByRole('link', { name: 'Edit' }).click()
-  await expect(page).toHaveURL(`/people/${id}/edit?circle=${circle}`)
+  await expect(page.locator('[data-person-row]')).toHaveCount(1)
+  await page.goto(`/people/${id}/edit?circle=${circle}`)
   await expect(page.locator('[data-person-row]')).toHaveCount(1)
 })
 

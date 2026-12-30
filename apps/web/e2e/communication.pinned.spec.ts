@@ -125,11 +125,12 @@ test('a project lists who is waiting for a reply in it', async ({ page }) => {
   })
   await page.goto(`/projects/${jobs.id as string}`)
   // A follow-up day gone by is said as a nudge.
-  const block = page.getByRole('region', { name: 'Awaiting reply' })
-  await expect(block).toContainText('Onsite dates')
-  await expect(block).toContainText('PN')
-  await expect(block).toContainText('Yesterday')
-  await expect(block).not.toContainText('Elsewhere')
+  const messages = page
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('group', { name: 'Messages' })
+  await expect(messages.getByRole('listitem')).toHaveCount(1)
+  await expect(messages).toContainText('Onsite dates')
+  await expect(messages).toContainText('Follow up was Oct 21')
 })
 
 test('an organisation’s row says what is next', async ({ page }) => {
@@ -304,3 +305,108 @@ test('a call says who calls next, one of the two at a time', async ({ page }) =>
   await page.goto('/')
   await expect(page.getByRole('region', { name: 'Awaiting reply' })).not.toContainText('Wise')
 })
+
+for (const width of [1440, 390])
+  test(`at ${width} a call to give back is logged as a call, not a reply`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const femi = await apiPost(page, '/people', { givenName: 'Femi', familyName: 'Doyle' })
+    const got = await send(page, {
+      direction: 'received',
+      channel: 'call',
+      parties: [{ type: 'person', id: femi.id }],
+      occurredAt: '2026-10-19T15:00:00.000Z',
+      turn: 'me',
+      followUpOn: '2026-10-22',
+    })
+    await page.goto('/today')
+    const row = page.locator(`[data-follow-up="${got.id as string}"]`).filter({ visible: true })
+    const log = row.getByRole('button', { name: 'Log a call about Call with Femi' })
+    await expect(log).toHaveText('Log a call')
+    // The two ways on share a line.
+    const [a, b] = [
+      (await log.boundingBox())!,
+      (await row
+        .getByRole('button', { name: 'Call back about Call with Femi Monday' })
+        .boundingBox())!,
+    ]
+    expect(b.y).toBe(a.y)
+    await log.click()
+    const form = page.getByRole('dialog', { name: 'Log a message' })
+    await expect(form.getByRole('radio', { name: 'Call', exact: true })).toBeChecked()
+    await expect(form.getByRole('radio', { name: 'Sent' })).toBeChecked()
+    await expect(form).toContainText('Femi Doyle')
+    await form
+      .getByRole('button', { name: width === 390 ? 'Cancel' : 'Close' })
+      .filter({ visible: true })
+      .click()
+    await expect(form).toHaveCount(0)
+
+    await page.goto(`/communication/${got.id as string}`)
+    const foot = page.locator('[data-reply-bar]')
+    await expect(foot.getByRole('button', { name: /^Log a call/ })).toBeVisible()
+    await expect(foot.getByRole('button', { name: /^Reply/ })).toHaveCount(0)
+    const heights = await foot
+      .getByRole('button')
+      .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))
+    expect(heights).toHaveLength(width === 390 ? 1 : 3)
+    expect(new Set(heights).size).toBe(1)
+    // The same name in the latest message's "…" and in the list of actions.
+    await page.getByRole('button', { name: 'More for the latest message' }).click()
+    const item =
+      width === 390
+        ? page.getByRole('dialog', { name: 'Message' }).getByRole('button', { name: 'Log a call' })
+        : page.getByRole('menuitem', { name: /^Log a call/ })
+    await expect(item).toBeVisible()
+    if (width === 390) await item.click()
+    else {
+      await page.keyboard.press('Escape')
+      await expect(item).toHaveCount(0)
+      await page.keyboard.press('Control+k')
+      await expect(page.getByRole('combobox')).toBeFocused()
+      await page.keyboard.type('>log a call')
+      await expect(page.getByRole('option', { name: /^Log a call/ })).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('combobox')).toHaveCount(0)
+      await page.keyboard.press('r')
+    }
+    await expect(form.getByRole('radio', { name: 'Call', exact: true })).toBeChecked()
+  })
+
+for (const width of [1440, 390])
+  test(`at ${width} the form opened from a row of Today lies over the rows after it`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const priya = await apiPost(page, '/people', { givenName: 'Priya', familyName: 'Nair' })
+    for (const n of [1, 2, 3, 4])
+      await send(page, {
+        direction: 'received',
+        parties: [{ type: 'person', id: priya.id, role: 'from' }],
+        subject: `Onsite ${n}`,
+        occurredAt: `2026-10-1${n}T09:00:00.000Z`,
+        turn: 'me',
+        followUpOn: '2026-10-22',
+      })
+    await page.goto('/today')
+    const rows = page.locator('[data-follow-up]').filter({ visible: true })
+    await expect(rows).toHaveCount(4)
+    await rows
+      .first()
+      .getByRole('button', { name: /^Reply to/ })
+      .click()
+    const form = page.getByRole('dialog', { name: 'Log a message' })
+    await expect(form).toBeVisible()
+    const covered = await form.evaluate((el) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect()
+      const by = new Set<string>()
+      for (let x = left + 8; x < right; x += 24)
+        for (let y = top + 8; y < bottom; y += 12) {
+          const at = document.elementFromPoint(x, y)
+          if (at?.closest('main') && !el.contains(at)) by.add(at.textContent ?? '')
+        }
+      return [...by]
+    })
+    expect(covered).toEqual([])
+  })

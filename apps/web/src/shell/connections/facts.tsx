@@ -26,8 +26,7 @@ export type Clock = { today: string; timeZone: string }
 /** A connected thing's mark: its kind's own, a project's square, else the kind's icon. */
 export function ConnectionMark({ thing }: { thing: Connection }) {
   const { Mark } = useRegistry().relationFor(thing.type)
-  if (thing.type === 'project')
-    return <ProjectSquare project={{ name: thing.title, isInbox: false, ...thing }} />
+  if (thing.type === 'project') return <ProjectSquare project={{ name: thing.title, ...thing }} />
   return Mark ? <Mark thing={thing} /> : <KindBadge type={thing.type} />
 }
 

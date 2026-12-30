@@ -159,7 +159,6 @@ for (const [length, names] of [
       await beside('main', 6, `the project with a panel at ${width}`)
     }
     for (const [thing, rows] of [
-      [`project:${at.project}`, 5],
       [`organisation:${at.firm}`, 2],
       [`meeting:${at.meeting}`, 1],
     ] as const)
@@ -170,17 +169,8 @@ for (const [length, names] of [
         await beside('[aria-label="Inspector"]', rows, `${thing} at ${width}`)
       }
 
-    // And where one is picked, and in search.
-    await page.setViewportSize({ width: 1440, height: 1000 })
-    await page.goto(`/projects/${at.project}`)
-    await main
-      .getByRole('region', { name: 'Organisations', exact: true })
-      .getByRole('button')
-      .first()
-      .click()
+    // And in search.
     const found = page.locator('[data-search-result]')
-    await expect(found.getByText(names.thing).first()).toBeVisible()
-    await beside('[role="listbox"]', 1, 'the picker')
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 1000 })
       await page.goto(`/people/${at.own}`)

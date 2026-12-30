@@ -384,9 +384,8 @@ test('a person deleted here leaves Recent at once', async ({ page }) => {
   const { id } = made
   await page.goto(`/people/${id}`)
   await expect(page.getByRole('heading', { level: 1, name: '陈颖' })).toBeVisible()
-  // Delete is on their edit page.
-  await page.getByRole('link', { name: 'Edit' }).click()
-  await page.getByRole('button', { name: /^Delete / }).click()
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: /^Delete/ }).click()
   await page
     .getByRole('alertdialog', { name: 'Delete 陈颖' })
     .getByRole('button', { name: /^Delete/ })

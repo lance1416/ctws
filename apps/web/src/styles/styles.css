@@ -464,7 +464,9 @@ kbd {
     z-index: -1;
   }
 }
-:is(.flex-wrap, .max-lg\:flex-wrap):has(> .max-lg\:tap) {
+/* Not while a pane or a form is open from within the row: a stack of its own would hold that under
+   what comes after the row. */
+:is(.flex-wrap, .max-lg\:flex-wrap):has(> .max-lg\:tap):not(:has([role='dialog'])) {
   @apply taps;
 }
 

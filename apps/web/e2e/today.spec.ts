@@ -244,32 +244,39 @@ test('the now line moves with the clock, and Join goes once the meeting is over'
   await expect(line.getByRole('link', { name: 'Join' })).toHaveCount(0)
 })
 
-test('meetings too close to draw apart are one node that lists them, by key as well', async ({
-  page,
-}) => {
+test('every name under the line can be read: three lines, then "+N more"', async ({ page }) => {
   await registerFreshUser(page)
   const zone = await accountZone(page)
-  for (const [title, at] of [
-    ['Standup one', '13:00'],
-    ['Standup two', '13:10'],
-    ['Standup three', '13:20'],
-  ] as const)
-    await meetingToday(page, title, at, zone)
+  const titles = ['one', 'two', 'three', 'four', 'five'].map((n) => `Standup number ${n}`)
+  for (const [i, title] of titles.slice(0, 3).entries())
+    await meetingToday(page, title, `13:${i}0`, zone)
   await page.reload()
 
-  const cluster = page.getByRole('button', { name: '3 meetings, 13:00–13:50' })
-  const list = page.getByRole('list', { name: '3 meetings' })
+  const line = page.getByRole('region', { name: 'Timeline of the day' })
+  const apart = async () => {
+    const boxes: { y: number; height: number }[] = []
+    for (const title of titles.slice(0, 3))
+      boxes.push((await line.getByRole('link', { name: title }).boundingBox())!)
+    return boxes.every((a, i) =>
+      boxes.slice(i + 1).every((b) => a.y + a.height <= b.y || b.y + b.height <= a.y),
+    )
+  }
+  await expect.poll(apart).toBe(true)
+  await expect(line.getByRole('button', { name: / more, / })).toHaveCount(0)
+
+  for (const [i, title] of titles.slice(3).entries())
+    await meetingToday(page, title, `13:${i + 3}0`, zone)
+  await page.reload()
+  const more = line.getByRole('button', { name: /^\d more, / })
+  const list = page.getByRole('list', { name: /^\d more$/ })
   await expect(list).toHaveCount(0)
-  // Reached like any control, opened with Enter, and each meeting is a link of its own.
-  await cluster.focus()
+  // Reached like any control, opened with Enter, and each meeting there is a link of its own.
+  await more.focus()
   await page.keyboard.press('Enter')
-  await expect(cluster).toHaveAttribute('aria-expanded', 'true')
-  for (const title of ['Standup one', 'Standup two', 'Standup three'])
-    await expect(list.getByRole('link', { name: title })).toBeVisible()
-  await expect(list).toContainText('13:10')
+  await expect(more).toHaveAttribute('aria-expanded', 'true')
+  await expect(list.getByRole('link', { name: titles[4]! })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(list).toHaveCount(0)
-  await expect(cluster).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('the timeline says so when the meetings cannot be read, instead of a free day', async ({
