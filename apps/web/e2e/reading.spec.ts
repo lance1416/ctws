@@ -199,7 +199,7 @@ test('a reading item is deleted from the foot of its edit page, after one questi
   await remove.click()
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this item' })
   await expect(ask).toContainText(
-    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is linked to, stay.',
+    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is linked to, stay. This cannot be undone.',
   )
   expect(deletes).toHaveLength(0)
   await ask.getByRole('button', { name: /^Delete/ }).click()

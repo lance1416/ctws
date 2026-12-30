@@ -20,6 +20,7 @@ import {
   type Linkable,
 } from '../../shell/links'
 import { visibleTasks } from './queries'
+import { subtreeGraves } from './service'
 import { tasks } from './tables'
 
 /** Live tasks this workspace can see where `where` holds, each with its project's name. */
@@ -82,6 +83,8 @@ const COLUMNS = {
 /** Tasks by id or by title, each with the project it is in. */
 export const taskLinkable: Linkable = {
   type: 'task',
+  takes: async (q, workspaceId, id) =>
+    (await subtreeGraves(q, workspaceId, [id as TaskId])).filter((g) => g.id !== id),
   // Counted as `taskRows` finds them: visible in a visible project.
   count: async (q, workspaceId, text, also, notes) => {
     const [row] = await q

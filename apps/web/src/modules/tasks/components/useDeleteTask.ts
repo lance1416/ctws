@@ -1,7 +1,7 @@
 import type { TaskId, TaskResponse } from '@ctws/contracts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { linksLost } from '../../../shell/links'
+import { type Goes, goesWith, goesWords } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
 import { useForgetRecent } from '../../../shell/search'
 import { deleteTask, projectTasksQuery, taskKeys } from '../api'
@@ -23,11 +23,11 @@ export function useDeleteTask(
 ) {
   const qc = useQueryClient()
   const [descendants, setDescendants] = useState<number | null>(null)
-  const [links, setLinks] = useState('')
-  const under = useRef<TaskId[]>([])
+  const [goes, setGoes] = useState<Goes | null>(null)
+  const doomed = useRef<TaskId[]>([])
   const ask = async () => {
     setDescendants(null)
-    setLinks(await linksLost(qc, { type: 'task', id: task.id }))
+    setGoes(await goesWith(qc, { type: 'task', id: task.id }))
     try {
       const all = await qc.fetchQuery({ ...projectTasksQuery(task.projectId), staleTime: 0 })
       const below: TaskId[] = []
@@ -37,7 +37,7 @@ export function useDeleteTask(
         frontier = kids.map((t) => t.id)
         below.push(...frontier)
       }
-      under.current = below
+      doomed.current = below
       setDescendants(below.length)
     } catch {
       // Without the count the person would be confirming blind; say so and let them cancel.
@@ -58,20 +58,27 @@ export function useDeleteTask(
     onSuccess: () => {
       forget('task', task.id)
       // What was written in them and not saved goes with them, unsaid: they were deleted here.
-      for (const id of [task.id, ...under.current]) forgetTask(drafts, id)
+      for (const id of [task.id, ...doomed.current]) forgetTask(drafts, id)
       onDeleted?.()
     },
   })
-  const message =
-    descendants === null
-      ? null
-      : task.repeat
-        ? // The next in the series takes over the links, so nothing is said of them.
-          `Delete “${task.title}”? It repeats ${lower(repeatName(task.repeat, today))}. Delete this one, or stop the series too?`
-        : descendants < 0
-          ? `Delete “${task.title}” and all its subtasks?${links} This cannot be undone.`
-          : descendants === 0
-            ? `Delete “${task.title}”?${links} This cannot be undone.`
-            : `Delete “${task.title}” and its ${descendants} subtasks?${links} This cannot be undone.`
-  return { message, ask, remove }
+  return { message: goes && descendants !== null ? question() : null, ask, remove }
+
+  function question() {
+    const under = descendants!
+    const taken = goesWords(goes!, under > 0 ? { on: 'it and its subtasks' } : {})
+    const subtasks = under === 1 ? 'its subtask' : `its ${under} subtasks`
+    if (!task.repeat) {
+      const what = under < 0 ? ' and all its subtasks' : under === 0 ? '' : ` and ${subtasks}`
+      return `Delete “${task.title}”${what}?${taken} This cannot be undone.`
+    }
+    const also =
+      under === 0 ? '' : under === 1 ? ' Its subtask goes too.' : ` Its ${under} subtasks go too.`
+    // The next one is made with a copy of what is linked and saved on this one, not its reminder.
+    const kept =
+      task.nextId === null && goes !== 'uncounted' && goes!.savedLinks + goes!.connections > 0
+        ? ' With “Delete this one”, the next one keeps a copy of its web links and connections.'
+        : ''
+    return `Delete “${task.title}”? It repeats ${lower(repeatName(task.repeat, today))}.${under < 0 ? ' Its subtasks go too.' : also}${taken}${kept} Delete this one, or stop the series too? This cannot be undone.`
+  }
 }
