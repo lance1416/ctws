@@ -34,7 +34,17 @@ import { localDay } from '../../platform/db/time'
 import { groupBy } from '../../platform/values'
 import { afterCursor, type TimelineSpan } from '../../shell/events'
 import { projectScope } from '../../shell/projects'
-import { dueOn, isLast, owed, type Said, saidBy, waits } from './last'
+import {
+  dueOn,
+  heardIn,
+  isLast,
+  owed,
+  rowCameIn,
+  rowWentOut,
+  type Said,
+  saidBy,
+  waits,
+} from './last'
 import { type Communication, communicationParties, communications } from './tables'
 
 /** A party as it is stored. A person or organisation has an id; an address has none. */
@@ -365,7 +375,7 @@ const inTouchSince = (now: Date, timezone: string): SQL =>
 
 /** Whether the row `t` is a message that makes it my turn today, as `isMyTurn` has it. */
 const isMine = (now: Date, timezone: string): SQL => sql`(not t.waits
-  and (t.turn = 'me' or (t.turn is null and t.direction = 'received'
+  and (t.turn = 'me' or (t.turn is null and ${rowCameIn('t')}
     and (t.occurred_at at time zone ${timezone})::date
       >= ${localDay(now, timezone)} - ${YOUR_TURN_DAYS}::int))
   and ${isLast('t')})`
@@ -445,16 +455,16 @@ export async function organisationsInTouch(
       (select min(t.follow_up_on)::text from touched t
         where t.organisation_id = l.organisation_id and t.waits) as "followUpOn",
       (select (${today} - min((t.occurred_at at time zone ${timezone})::date))::int from touched t
-        where t.organisation_id = l.organisation_id and t.direction = 'sent' and not t.waits
+        where t.organisation_id = l.organisation_id and ${rowWentOut('t')} and not t.waits
           and ${ASKS}
           and not exists (
             select 1 from communications a
-            where a.thread_id = t.thread_id and a.direction = 'received'
+            where a.thread_id = t.thread_id and ${heardIn('a')}
               and (a.occurred_at, a.id) > (t.occurred_at, t.id)
           )
           and not exists (
             select 1 from touched r
-            where r.organisation_id = t.organisation_id and r.direction = 'received'
+            where r.organisation_id = t.organisation_id and ${heardIn('r')}
               and r.occurred_at > t.occurred_at
           )) as "unansweredDays",
       case when m.organisation_id is not null then
@@ -540,18 +550,18 @@ export async function pendingWith(
     ),
     pending as (
       select organisation_id, min(follow_up_on) filter (where waits)::text as follow_up_on,
-             max(occurred_at) filter (where direction = 'received') as heard
+             max(occurred_at) filter (where ${heardIn('met')}) as heard
       from met group by organisation_id
     ),
     unanswered as (
       select t.organisation_id,
              (${localDay(now, timezone)} - min((t.occurred_at at time zone ${timezone})::date))::int as days
       from met t join pending p on p.organisation_id = t.organisation_id
-      where t.direction = 'sent' and not t.waits and ${ASKS} and t.occurred_at >= ${inTouchSince(now, timezone)}
+      where ${rowWentOut('t')} and not t.waits and ${ASKS} and t.occurred_at >= ${inTouchSince(now, timezone)}
         and (p.heard is null or t.occurred_at >= p.heard)
         and not exists (
           select 1 from communications a
-          where a.thread_id = t.thread_id and a.direction = 'received'
+          where a.thread_id = t.thread_id and ${heardIn('a')}
             and (a.occurred_at, a.id) > (t.occurred_at, t.id)
         )
       group by t.organisation_id

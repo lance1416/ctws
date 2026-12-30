@@ -125,7 +125,14 @@ function draftOf(what: LogWhat, now: string): Draft {
       // What I owe is mine to send, a call of my own included.
       const direction = wayOf(
         m.channel,
-        m.turn === 'me' ? 'sent' : m.turn === 'them' ? 'received' : flip(m.direction),
+        m.turn === 'me'
+          ? 'sent'
+          : m.turn === 'them'
+            ? 'received'
+            : // Met in person went neither way: what follows is mine to send.
+              m.channel === 'in_person'
+              ? 'sent'
+              : flip(m.direction),
       )
       return {
         ...blank,
