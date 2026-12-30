@@ -13,7 +13,12 @@ export function ProjectNamed({ standing }: { standing: ProjectStanding }) {
   const phone = usePhone()
   const said = (
     <>
-      {project && <ProjectSquare project={project} />}
+      {/* On the narrowest phone the name has its room. */}
+      {project && (
+        <span className="flex shrink-0 max-[340px]:hidden">
+          <ProjectSquare project={project} />
+        </span>
+      )}
       <span title={standing.projectName} className={`truncate ${phone ? '' : UNDERLINE}`}>
         {standing.projectName}
       </span>

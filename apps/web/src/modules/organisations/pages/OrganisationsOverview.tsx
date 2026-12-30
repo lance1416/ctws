@@ -227,9 +227,9 @@ function Chip({
  * The table's columns; on a phone a card's two. With a pane open beside the page the table has less
  * room, and gives up the stage.
  */
-/** On a phone the project keeps 56 beside the 36 the lines stand in: its square and some letters. */
+/** On a phone the project's name keeps 56, after its square and the 36 the lines stand in. */
 const COLS =
-  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem] max-lg:grid-cols-[minmax(5.75rem,1fr)_minmax(0,auto)] lg:@max-[820px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem]'
+  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem] max-lg:grid-cols-[minmax(min(7.5rem,100%-10.75rem),1fr)_minmax(0,auto)] lg:@max-[820px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem]'
 const STAGE = 'lg:@max-[820px]/table:hidden'
 const HEADS = [
   ['Organisation'],
