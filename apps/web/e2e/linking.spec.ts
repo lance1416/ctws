@@ -124,7 +124,7 @@ test('an edge can be taken off again, and the one a module owns cannot', async (
 
   await page.goto(`/people/${person.id}`)
   const gone = page.waitForResponse(
-    (r) => r.request().method() === 'DELETE' && /\/api\/v1\/relations\/[^/]+$/.test(r.url()),
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/connections/disconnect'),
   )
   const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
   await list.getByRole('button', { name: 'More for The Design of Everyday Things' }).click()

@@ -412,11 +412,11 @@ test('a person’s page says that what is connected could not be read', async ({
   await breaks(page, connections)
   await page.goto(`/people/${id}`)
   const main = page.getByRole('main')
-  await expect(main.getByText('Couldn’t load connections.')).toBeVisible({ timeout: 15_000 })
+  await expect(main.getByText('Couldn’t load the connections.')).toBeVisible({ timeout: 15_000 })
   await expect(main.getByText('Nothing yet')).toHaveCount(0)
   await page.unroute(connections)
   await main.getByRole('button', { name: 'Try again' }).first().click()
-  await expect(main.getByText('Couldn’t load connections.')).toHaveCount(0)
+  await expect(main.getByText('Couldn’t load the connections.')).toHaveCount(0)
   await expect(main.getByText('Nothing yet')).toBeVisible()
 })
 

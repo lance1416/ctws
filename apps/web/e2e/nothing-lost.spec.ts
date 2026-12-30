@@ -115,7 +115,7 @@ test('a disconnect that failed says so though the page was left', async ({ page 
   await page.getByRole('link', { name: 'People', exact: true }).first().click()
   await expect(page).toHaveURL(/\/people$/)
   answer()
-  await expect(page.getByText(/Couldn’t save/)).toBeVisible()
+  await expect(page.getByText('Couldn’t disconnect Staff Engineer.')).toBeVisible()
 })
 
 test('a connection on its way closes only its own window', async ({ page }) => {
