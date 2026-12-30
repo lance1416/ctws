@@ -48,8 +48,6 @@ function fieldWords(r: FieldReason, row: Named, of: Named): string | null {
     case 'party':
       // The message names the other: said from whichever end is not the message.
       return stood(r.partyRole, [row.type === 'communication' ? of.title : row.title])
-    case 'thread':
-      return 'In the same thread'
     case 'note-on':
       return row.type === 'note' ? 'Written about it' : 'Written on it'
   }

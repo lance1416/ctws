@@ -30,6 +30,8 @@ export type Linkable = {
    * the ids of the rows of the one `id` is of. What is related to any of them is its.
    */
   same?: (q: Queryable, workspaceId: WorkspaceId, id: string) => Promise<string[]>
+  /** Each of `same` is deleted by itself: a delete takes only what is on the one. */
+  endsAlone?: true
   /**
    * The module's objects by id or by text, in one batch, named with the facts their kind shows.
    * What the workspace cannot see is left out, and the shell drops the edges that pointed at it.

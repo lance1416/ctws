@@ -29,7 +29,7 @@ const partyRole = z.enum(PARTY_ROLES).nullable()
 const edgeRow = z.object({
   id: z.string(),
   type: z.enum(['project', 'communication', 'person', 'organisation']),
-  field: z.enum(['project', 'thread', 'party']),
+  field: z.enum(['project', 'party']),
   partyRole,
 })
 
@@ -87,10 +87,6 @@ export const communicationConnections: ConnectionSource = {
             select c.project_id::text as id, 'project' as type, 'project' as field,
               null as "partyRole"
             from communications c where ${live} and c.id = ${own} and c.project_id is not null
-            union all
-            select o.id::text, 'communication', 'thread', null
-            from communications c join communications o on o.thread_id = c.thread_id
-            where ${live} and c.id = ${own}
             union all
             select p.party_id::text, p.party_type, 'party', p.role
             from communications c join communication_parties p on p.communication_id = c.id

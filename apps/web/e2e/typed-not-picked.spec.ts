@@ -45,7 +45,7 @@ test('an address typed on Cc and not picked is on the message', async ({ page })
   // Left, its list does not lie over the subject.
   await expect(pane.getByRole('option')).toHaveCount(0)
   await pane.getByRole('textbox', { name: 'Subject' }).fill('Contract')
-  await pane.getByRole('button', { name: /^Log message/ }).click()
+  await pane.getByRole('button', { name: /^Save/ }).click()
   await expect(pane).toHaveCount(0)
   expect(stood(await logged(page))).toEqual([
     ['to', 'lena@example.com'],
@@ -97,7 +97,7 @@ for (const how of ['the button', 'Ctrl Enter', 'another field first'] as const)
         await pane.getByRole('textbox', { name: 'Subject' }).click()
         await expect(pane.getByText('example.com/c2.pdf')).toBeVisible()
       }
-      await pane.getByRole('button', { name: /^Log message/ }).click()
+      await pane.getByRole('button', { name: /^Save/ }).click()
     }
     await expect(pane).toHaveCount(0)
     expect((await logged(page)).attachments).toEqual(['https://example.com/c2.pdf'])

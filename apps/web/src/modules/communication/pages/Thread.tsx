@@ -38,7 +38,7 @@ import { Connections } from '../../../shell/connections'
 import { DayPickButton } from '../../../shell/dates'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
 import { ThingName } from '../../../shell/inspector'
-import { useLinksLost } from '../../../shell/links'
+import { goesWords, useGoes } from '../../../shell/links'
 import { useSubjectOf } from '../../../shell/layout'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { ThingHead, ThingMenu, useThingValue, Values, type ValueField } from '../../../shell/thing'
@@ -145,7 +145,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const [removing, setRemoving] = useState<CommunicationResponse | null>(null)
   const [sheet, setSheet] = useState<CommunicationResponse | null>(null)
   const turn = useTurnDay(data)
-  const links = useLinksLost('communication')
+  const { ask, goes } = useGoes('communication')
   const latest = messages.at(-1)!
   const actions: MessageActions = {
     latest: latest.id,
@@ -154,7 +154,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     addTo: setAdding,
     moveOut: messages.length > 1 ? moves.out : undefined,
     remove: (m) => {
-      links.ask(m.id)
+      ask(m.id)
       setRemoving(m)
     },
   }
@@ -337,14 +337,14 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       )}
       {removing && (
         <DeleteConfirm
-          label="Delete this message"
-          message={
-            messages.length === 1
-              ? `Delete this message? It is the last in its thread, so the thread goes too.${links.lost ?? ''} The people it was with stay.`
-              : `Delete this message?${links.lost ?? ''} The rest of the thread stays.`
-          }
-          confirm="Delete"
-          busy={links.lost === null || drop.isPending}
+          label="Delete message"
+          message={`Delete this message?${
+            messages.length === 1 ? ' It is the last in its thread, so the thread goes too.' : ''
+          }${goes ? goesWords(goes) : ''} ${
+            messages.length === 1 ? 'The people it was with stay.' : 'The rest of the thread stays.'
+          } This cannot be undone.`}
+          confirm="Delete message"
+          busy={goes === null || drop.isPending}
           onConfirm={() => drop.mutate()}
           onCancel={() => setRemoving(null)}
         />
@@ -524,7 +524,7 @@ function Waiting({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>> })
         {turn.step === 'follow-up' ? 'Waiting' : 'Your turn'} since {day(turn.since)},{' '}
         {turn.days === 1 ? '1 day' : `${turn.days} days`}
       </span>
-      <span className="flex items-center gap-2 max-lg:grid max-lg:w-full max-lg:grid-cols-2 max-lg:*:justify-center">
+      <span className="flex items-center gap-2 max-lg:grid max-lg:w-full max-lg:grid-cols-2 max-lg:*:min-h-11 max-lg:*:justify-center">
         <DayPickButton
           label={`${STEP_VERB[turn.step]} later`}
           text="Later"

@@ -25,7 +25,7 @@ test('a sent one waits five days by default, and the follow-up day says how near
   await form.getByRole('switch', { name: /Waiting for a reply/ }).check()
   // Five days on from Thursday the 22nd.
   await expect(form).toContainText(/Follow up on Tue, Oct 27/)
-  await form.getByRole('button', { name: /^Log message/ }).click()
+  await form.getByRole('button', { name: /^Save/ }).click()
   await expect(form).toHaveCount(0)
 
   await page.goto('/communication')
@@ -95,7 +95,7 @@ test('on its day it is on Today; Follow up Mon moves it, and the reply closes it
   const reply = page.getByRole('dialog', { name: 'Log a message' })
   await expect(reply.getByRole('textbox', { name: 'Subject' })).toHaveValue('Re: Referral form')
   await reply.getByRole('textbox', { name: 'What was said' }).fill('Sent it over.')
-  await reply.getByRole('button', { name: /^Log message/ }).click()
+  await reply.getByRole('button', { name: /^Save/ }).click()
   await expect(reply).toHaveCount(0)
   await expect(page.locator('[data-nothing-today]')).toContainText('Follow up')
 
@@ -209,17 +209,13 @@ for (const width of [1440, 390])
       await expect(awaitingAside(page)).toContainText('Answer by Sat')
       await expect(awaitingAside(page)).not.toContainText('Your turn')
     } else {
-      // The day moves from the state under the title, and from "…".
+      // The day moves from its row under the messages.
       await row.click()
-      await page.getByRole('button', { name: 'Answer by Sat, change the day' }).click()
+      await page.getByRole('button', { name: 'Answer by day, change' }).click()
       const days = page.getByRole('dialog', { name: 'Answer by' })
       await days.locator('[data-cell]').filter({ hasText: /^27/ }).click()
       await expect(days).toHaveCount(0)
       await expect(page.getByText('Answer by Tue')).toBeVisible()
-      await page.getByRole('button', { name: 'More for the latest message' }).click()
-      await page.getByRole('button', { name: 'Change the day…' }).click()
-      await expect(days).toBeVisible()
-      await page.keyboard.press('Escape')
     }
 
     // Its day has come: Today has it, and the reply is mine to send.
@@ -242,7 +238,7 @@ for (const width of [1440, 390])
     await due.getByRole('button', { name: 'Reply to Onsite schedule' }).click()
     const reply = page.getByRole('dialog', { name: 'Log a message' })
     await reply.getByRole('textbox', { name: 'What was said' }).fill('Friday at 10 is fine.')
-    await reply.getByRole('button', { name: /^Log/ }).filter({ visible: true }).click()
+    await reply.getByRole('button', { name: /^Save/ }).filter({ visible: true }).click()
     await expect(reply).toHaveCount(0)
     await expect(due).toHaveCount(0)
   })
@@ -292,14 +288,14 @@ test('a call says who calls next, one of the two at a time', async ({ page }) =>
   await mine.check()
   await expect(theirs).not.toBeChecked()
   await expect(form).toContainText('Call back on Thu, Oct 29')
-  await form.getByRole('button', { name: /^Log message/ }).click()
+  await form.getByRole('button', { name: /^Save/ }).click()
   await expect(form).toHaveCount(0)
 
   await page.goto('/communication')
   const row = page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Wise' })
   await expect(row).toContainText('Call back Oct 29')
   await row.click()
-  await expect(page.getByRole('region', { name: 'About' })).toContainText('Call backThu, Oct 29')
+  await expect(page.getByRole('region', { name: 'Details' })).toContainText('Call backThu, Oct 29')
   await expect(page.getByText(/^Your turn since Oct 22/)).toBeVisible()
   // It waits on me, not on them.
   await page.goto('/')
@@ -343,19 +339,20 @@ for (const width of [1440, 390])
     await expect(form).toHaveCount(0)
 
     await page.goto(`/communication/${got.id as string}`)
-    const foot = page.locator('[data-reply-bar]')
-    await expect(foot.getByRole('button', { name: /^Log a call/ })).toBeVisible()
-    await expect(foot.getByRole('button', { name: /^Reply/ })).toHaveCount(0)
-    const heights = await foot
-      .getByRole('button')
-      .evaluateAll((all) => all.map((b) => b.getBoundingClientRect().height))
-    expect(heights).toHaveLength(width === 390 ? 1 : 3)
-    expect(new Set(heights).size).toBe(1)
-    // The same name in the latest message's "…" and in the list of actions.
-    await page.getByRole('button', { name: 'More for the latest message' }).click()
+    const main = page.getByRole('main')
+    await expect(main.getByRole('button', { name: /^Log a call/ })).toBeVisible()
+    await expect(main.getByRole('button', { name: /^Reply/ })).toHaveCount(0)
+    // No bar of its own: the app’s bar stays.
+    if (width === 390)
+      await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+    // The same name in the message’s "…" and in the list of actions.
+    await main
+      .getByRole('button', { name: /^More for / })
+      .last()
+      .click()
     const item =
       width === 390
-        ? page.getByRole('dialog', { name: 'Message' }).getByRole('button', { name: 'Log a call' })
+        ? page.getByRole('menuitem', { name: 'Log a call' })
         : page.getByRole('menuitem', { name: /^Log a call/ })
     await expect(item).toBeVisible()
     if (width === 390) await item.click()

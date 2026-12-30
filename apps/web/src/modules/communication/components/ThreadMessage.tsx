@@ -134,7 +134,7 @@ function MessageMenu({
             className={`${MENU_ITEM} text-stop-t`}
           >
             <RemoveIcon size={14} aria-hidden="true" />
-            Delete
+            Delete message…
           </DropdownMenu.Item>
         </MenuContent>
       </DropdownMenu.Portal>
@@ -342,7 +342,7 @@ export function MessageSheet({
     ...(actions.moveOut
       ? [{ label: 'Move out of this thread', Icon: MoveOutIcon, run: actions.moveOut }]
       : []),
-    { label: 'Delete', Icon: RemoveIcon, run: actions.remove },
+    { label: 'Delete message…', Icon: RemoveIcon, run: actions.remove },
   ]
   return (
     <BottomSheet title="Message" about={messageName(m)} onClose={onClose}>
@@ -356,7 +356,7 @@ export function MessageSheet({
                 run(m)
               }}
               className={`flex min-h-12 w-full items-center gap-3 rounded-control px-3 text-left text-prose hover:bg-hover ${
-                label === 'Delete' ? 'text-stop-t' : 'text-ink'
+                label === 'Delete message…' ? 'text-stop-t' : 'text-ink'
               }`}
             >
               <Icon size={18} aria-hidden="true" />

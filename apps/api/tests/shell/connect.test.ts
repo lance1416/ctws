@@ -350,7 +350,6 @@ describe('undo takes no step on trust', () => {
       [{ ...put, field: 'project', holder: pack, value: home }, 422],
       [{ ...put, field: 'parent', holder: pack, value: van }, 422],
       [{ ...put, field: 'party', holder: said, value: mira }, 422],
-      [{ ...put, field: 'thread', holder: said, value: said }, 422],
       [{ ...put, field: 'attending', holder: mira, value: met }, 422],
       [{ ...put, field: 'member', holder: mira, value: org }, 422],
       [{ do: 'take', field: 'project', holder: pack, value: home }, 422],

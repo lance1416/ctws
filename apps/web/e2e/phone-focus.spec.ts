@@ -350,10 +350,11 @@ test('a message’s sheet, and the form it opens, give the focus back to its “
   const read = await page.request.get('/api/v1/communication/threads', { headers: WEB })
   const { threads } = (await read.json()) as { threads: { id: string }[] }
   const path = `/communication/threads/${threads[0]!.id}`
-  const more = named(page, 'More for the latest message')
-  await comesBack(page, path, [more])
-  await comesBack(page, path, [more, named(page, 'Delete')])
-  await comesBack(page, path, [more, named(page, 'Add to another thread…')], ['by Esc'])
+  const more = named(page, 'More for The keys')
+  // A menu has no button that closes it.
+  await comesBack(page, path, [more], ['by Esc', 'by a tap beside it', 'by a finger beside it'])
+  await comesBack(page, path, [more, item(page, 'Delete message…')])
+  await comesBack(page, path, [more, item(page, 'Add to another thread…')], ['by Esc'])
 })
 
 test('Pick a date under a row gives the focus back; a day picked, the row after has it', async ({

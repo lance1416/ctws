@@ -214,7 +214,7 @@ test('a message logged and a role ended show on the overview without a reload', 
   await form.getByRole('combobox', { name: 'To' }).fill('morrow')
   await form.getByRole('option', { name: 'Morrow Legal' }).click()
   await form.getByRole('textbox', { name: 'Subject' }).fill('Fees')
-  await form.getByRole('button', { name: /^Log message/ }).click()
+  await form.getByRole('button', { name: /^Save/ }).click()
   await expect(form).toHaveCount(0)
   await expect(row('Morrow Legal')).toContainText('Sent')
   await expect(touchChip(page)).toHaveText(/30 days\s*2$/)

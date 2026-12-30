@@ -553,7 +553,7 @@ test('a message that failed once closed says so, and Open gives the words back',
   await expect(foot(page)).toContainText('Couldn’t save the new message')
   await foot(page).getByRole('button', { name: 'Open' }).click()
   await expect(box(page, 'Subject')).toHaveValue('Lease')
-  await pane.getByRole('button', { name: /^Log message/ }).click()
+  await pane.getByRole('button', { name: /^Save/ }).click()
   await expect(pane).toHaveCount(0)
   // The line of what was not saved is gone; the foot says it is logged.
   await expect(foot(page)).toHaveCount(1)
