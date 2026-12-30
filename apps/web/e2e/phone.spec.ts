@@ -529,7 +529,7 @@ test('a repeating meeting asks "Change which?" from the foot, Change over Cancel
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Standup, renamed')
 })
 
-test('offline, a tap on the greyed Log says why from the foot', async ({ page }) => {
+test('offline, a tap on the greyed Save says why from the foot', async ({ page }) => {
   await registerFreshUser(page)
   await page.goto('/communication')
   await page
@@ -541,7 +541,7 @@ test('offline, a tap on the greyed Log says why from the foot', async ({ page })
   await expect(bar).toBeVisible()
   await page.context().setOffline(true)
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
-  const save = bar.getByRole('button', { name: 'Log', exact: true })
+  const save = bar.getByRole('button', { name: 'Save', exact: true })
   await expect(save).toHaveAttribute('aria-disabled', 'true')
   const writes: string[] = []
   page.on('request', (r) => {
