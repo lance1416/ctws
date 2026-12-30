@@ -1,15 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { dayOffset } from './days'
-import {
-  apiPost,
-  makeProject,
-  makeTask,
-  openNewTask,
-  registerFreshUser,
-  openRow,
-  taskNotes,
-  taskMore,
-} from './helpers'
+import { apiPost, makeProject, makeTask, openNewTask, registerFreshUser, openRow, taskNotes, taskMore, renameThing } from './helpers'
 
 /** The same thing in the same place, drawn the same way, across the panes and dialogs. */
 
@@ -83,14 +74,9 @@ test('every edit has Cancel left, Save right, both at the top', async ({ page })
   expect((await save.boundingBox())!.y, 'People: Save above the fields').toBeLessThan(
     (await page.getByLabel('Given name', { exact: true }).boundingBox())!.y,
   )
-  // A meeting's and a reading item's form end with them instead.
+  // A reading item's form ends with them instead.
   const main = page.getByRole('main')
   for (const [name, path, first] of [
-    [
-      'Meetings',
-      `/meetings/${w.meeting.meetingId}/edit?${new URLSearchParams({ at: w.meeting.recurrenceId, scope: 'all' })}`,
-      main.locator('input, textarea').first(),
-    ],
     ['Reading', `/reading/${w.book.id}/edit`, main.getByLabel('Title', { exact: true })],
   ] as const) {
     await page.goto(path)
@@ -171,7 +157,7 @@ const token = (page: Page, name: string) =>
 const edge = (l: Locator) => l.evaluate((el) => getComputedStyle(el).borderTopColor)
 
 /** A meeting a week or so out; `at` opens it on its page, `over` in the inspector over the Calendar. */
-async function meetingIn(page: Page, rrule: string | null, at: 'page' | 'edit' | 'over') {
+async function meetingIn(page: Page, rrule: string | null, at: 'page' | 'over') {
   await registerFreshUser(page)
   const m = await apiPost<{ meetingId: string; recurrenceId: string }>(page, '/meetings', {
     title: 'Weekly',
@@ -190,11 +176,7 @@ async function meetingIn(page: Page, rrule: string | null, at: 'page' | 'edit' |
     await page.goto(`/calendar?inspect=meeting:${m.meetingId}@${m.recurrenceId}`)
     return page.getByRole('complementary', { name: 'Inspector' })
   }
-  await page.goto(
-    at === 'page'
-      ? `/meetings/${m.meetingId}?${occurrence}`
-      : `/meetings/${m.meetingId}/edit?${occurrence}&scope=all`,
-  )
+  await page.goto(`/meetings/${m.meetingId}?${occurrence}`)
   return page.getByRole('main')
 }
 
@@ -212,13 +194,12 @@ test('cancelling one of a series asks like delete: a red answer, Keep it to leav
   await expect(ask.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
 })
 
-test('a meeting is deleted from its edit page with Delete this meeting, or Keep it to leave', async ({
-  page,
-}) => {
-  const main = await meetingIn(page, null, 'edit')
-  await main.getByRole('button', { name: 'Delete this meeting' }).click()
+test('a meeting is deleted from its menu by its name, or Keep it to leave', async ({ page }) => {
+  const main = await meetingIn(page, null, 'page')
+  await main.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete Weekly…' }).click()
   const ask = page.getByRole('alertdialog')
-  const confirm = ask.getByRole('button', { name: 'Delete this meeting' })
+  const confirm = ask.getByRole('button', { name: 'Delete Weekly' })
   await expect(confirm).toBeEnabled()
   expect(await edge(confirm)).toBe(await token(page, 'stop'))
   await leftOf(ask.getByRole('button', { name: 'Keep it' }), confirm)
@@ -226,21 +207,26 @@ test('a meeting is deleted from its edit page with Delete this meeting, or Keep 
   await expect(ask.getByRole('button', { name: 'Cancel', exact: true })).toHaveCount(0)
 })
 
-test('editing a series asks which occurrences at Edit, before any form opens', async ({ page }) => {
+test('a change to a series asks which of its meetings once it is written, before it is saved', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const main = await meetingIn(page, 'FREQ=WEEKLY;BYDAY=MO', 'page')
-  const edit = main.getByRole('button', { name: 'Edit', exact: true })
-  const e = (await edit.boundingBox())!
-  await edit.click()
+  let writes = 0
+  page.on('request', (r) => {
+    if (r.method() !== 'GET') writes++
+  })
+  await renameThing(page, 'Weekly sync')
   const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
   await expect(ask).toBeVisible()
-  // Hung under the Edit that raised it, in view, and asked before a field can be changed.
-  const a = (await ask.boundingBox())!
-  expect(a.y).toBeGreaterThanOrEqual(e.y + e.height)
-  expect(a.y - (e.y + e.height)).toBeLessThanOrEqual(16)
-  for (const radio of await ask.getByRole('radio').all()) await expect(radio).toBeInViewport()
-  await expect(ask.getByRole('button', { name: 'Edit', exact: true })).toBeInViewport()
-  await expect(page.getByLabel('Title', { exact: true })).toHaveCount(0)
+  await leftOf(
+    ask.getByRole('button', { name: 'Cancel', exact: true }),
+    ask.getByRole('button', { name: 'Change', exact: true }),
+  )
+  await page.keyboard.press('Escape')
+  await expect(ask).toHaveCount(0)
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Weekly')
+  expect(writes).toBe(0)
 })
 
 test("panes write days the app's way, never in a wire format like 2026-10-19", async ({ page }) => {

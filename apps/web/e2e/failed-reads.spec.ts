@@ -1,15 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import {
-  accountZone,
-  apiPost,
-  comeBack,
-  dayInZone,
-  editorText,
-  makeProject,
-  makeTask,
-  registerFreshUser,
-  WEB,
-} from './helpers'
+import { accountZone, apiPost, comeBack, dayInZone, editorText, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
 
 /**
  * A read that fails says nothing of the thing it asks for: what is open stays as it was, and is
@@ -256,7 +246,7 @@ for (const [where, viewport] of [
   ['a desk', { width: 1440, height: 900 }],
   ['a phone', PHONE],
 ] as const)
-  test(`a meeting’s page, its form and a project’s say what could not be read, on ${where}`, async ({
+  test(`a meeting’s page and a project’s say what could not be read, on ${where}`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport)
@@ -275,12 +265,6 @@ for (const [where, viewport] of [
         /\/meetings\/[^/?]+\/occurrences\//,
         'Couldn’t load the meeting.',
         main.getByRole('heading', { level: 1, name: 'Weekly sync' }),
-      ],
-      [
-        `/meetings/${meetingId}/edit?${at}`,
-        /\/meetings\/[^/?]+\/occurrences\//,
-        'Couldn’t load the meeting.',
-        main.getByRole('textbox', { name: 'Title', exact: true }),
       ],
       [
         `/projects/${pid}`,

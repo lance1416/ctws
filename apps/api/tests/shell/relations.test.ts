@@ -13,8 +13,8 @@ afterEach(async () => {
   for (const stop of cleanups.splice(0)) await stop()
 })
 
-async function setup() {
-  const ctx = await appWithUser()
+async function setup(clock?: () => Date) {
+  const ctx = await appWithUser(undefined, clock ? { clock } : {})
   cleanups.push(ctx.stop)
   const projectId = await createProject(ctx, 'Job hunt')
   const task = await createTask(ctx, projectId, 'Prepare the system design round')
@@ -107,7 +107,8 @@ describe('relations made by hand', () => {
   })
 
   it('can have its note changed and be removed', async () => {
-    const { ctx, task, mira } = await setup()
+    let now = new Date('2026-06-10T12:00:00Z')
+    const { ctx, task, mira } = await setup(() => now)
     const { id } = (
       await relate(ctx, { type: 'task', id: task }, { type: 'person', id: mira.id })
     ).json()
@@ -122,6 +123,7 @@ describe('relations made by hand', () => {
       'Can review the CV',
     )
 
+    now = new Date('2026-06-10T12:05:00Z')
     const gone = await ctx.app.inject({
       method: 'DELETE',
       url: `/api/v1/relations/${id}`,

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser, fillStart, WEB } from './helpers'
+import { apiPost, registerFreshUser, fillStart, WEB, meetingValue } from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -95,7 +95,7 @@ test('a meeting from a person opens beside them, and its full page is the meetin
   )
   // The way back: the person is among those attending, a link to their page.
   await expect(
-    page.getByRole('complementary', { name: 'Profile' }).getByRole('link', { name: /Ying Chen/ }),
+    meetingValue(page, 'Attending').getByRole('link', { name: /Ying Chen/ }),
   ).toHaveAttribute('href', `/people/${person.id}`)
 })
 

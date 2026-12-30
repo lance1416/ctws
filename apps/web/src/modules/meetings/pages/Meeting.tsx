@@ -1,22 +1,17 @@
 import { PageHeadWaiting } from '../../../platform/ui/PageHeadWaiting'
 import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
-import { useRef } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { UnsavedAsk } from '../../../platform/ui/UnsavedAsk'
-import { useFormGuard } from '../../../platform/forms/useKeptForm'
 import { problemText } from '../../../platform/http/api'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
-import { DangerZone } from '../../../platform/ui/DangerZone'
 import { useAccountToday } from '../../../shell/auth'
 import { DeletedNotice } from '../../../shell/detail'
-import { useSubjectOf } from '../../../shell/layout'
+import { PhoneBar, useSubjectOf } from '../../../shell/layout'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { useRegistry } from '../../../shell/registry'
 import {
-  type EditScope,
   cancelledQuery,
   existsQuery,
   meetingKeys,
@@ -25,11 +20,8 @@ import {
   seriesNotesQuery,
   seriesQuery,
 } from '../api'
-import { DeleteMeeting } from '../components/DeleteMeeting'
 import { occurrenceTo } from '../components/EarlierInSeries'
-import { MeetingForm } from '../components/MeetingForm'
-import { useMeetingEdit } from '../components/useMeetingEdit'
-import { MEETINGS_ID } from '../logic/id'
+import { MEETINGS_ID, occurrencePath } from '../logic/id'
 import { MeetingPage } from './MeetingPage'
 
 /**
@@ -79,19 +71,7 @@ function useAddressed() {
 /** `/meetings/:id`: one occurrence's page, or what happened to it. */
 export function Meeting() {
   const addressed = useAddressed()
-  const {
-    id,
-    isId,
-    at,
-    meeting: m,
-    gone,
-    cancelled,
-    settled,
-    exists,
-    reading,
-    unread,
-    params,
-  } = addressed
+  const { id, isId, at, meeting: m, gone, params } = addressed
   useForgetWhenGone('meeting', id, gone && at === null)
   useSubjectOf(
     m ? { type: 'meeting', id: m.meetingId, title: m.title, projectId: m.projectId } : null,
@@ -108,21 +88,41 @@ export function Meeting() {
       : null,
   )
   if (!isId) return <Navigate to={`/${MEETINGS_ID}`} replace />
-  // Cancelled from its More menu, it can be taken back from here.
+  if (m && !gone)
+    return (
+      <MeetingPage
+        key={`${m.meetingId}@${m.recurrenceId}`}
+        meeting={m}
+        writing={params.get('write') === '1'}
+      />
+    )
+  return (
+    <>
+      <PhoneBar />
+      <NotThere {...addressed} />
+    </>
+  )
+}
+
+/** In the place of a meeting: what became of it, or that it is still being read. */
+function NotThere({
+  id,
+  at,
+  gone,
+  cancelled,
+  settled,
+  exists,
+  reading,
+  unread,
+}: ReturnType<typeof useAddressed>) {
   if (!settled) return null
+  // Cancelled from its More menu, it can be taken back from here.
   if (cancelled && at) return <Cancelled id={id} at={at} />
   if (unread) return unread
   // A date can leave a series that goes on: a new rule or time, or the series ended before it.
   if (gone && at !== null && exists) return <NoMeeting id={id} at={at} />
   if (gone) return <DeletedNotice type="meeting" id={id} />
-  if (!m) return reading ? <PageHeadWaiting /> : null
-  return (
-    <MeetingPage
-      key={`${m.meetingId}@${m.recurrenceId}`}
-      meeting={m}
-      writing={params.get('write') === '1'}
-    />
-  )
+  return reading ? <PageHeadWaiting /> : null
 }
 
 /** The note written on one date of a series, when there is one: the way to it from its page. */
@@ -193,74 +193,9 @@ function Cancelled({ id, at }: { id: string; at: string }) {
   )
 }
 
-const SCOPES: readonly EditScope[] = ['one', 'following', 'all']
-
-/**
- * `/meetings/:id/edit`: the form, reaching as far as was chosen when Edit was pressed;
- * deleting the whole series at its foot.
- */
-export function MeetingEdit() {
-  const { id, isId, meeting: m, gone, unread, params } = useAddressed()
-  const navigate = useNavigate()
-  const asked = params.get('scope') as EditScope | null
-  const scope: EditScope = m?.rrule && asked && SCOPES.includes(asked) ? asked : 'all'
-  if (!isId) return <Navigate to={`/${MEETINGS_ID}`} replace />
-  if (unread) return unread
-  if (gone) return <DeletedNotice type="meeting" id={id} />
-  if (!m) return null
-  return <EditForm key={m.recurrenceId} meeting={m} scope={scope} navigate={navigate} />
-}
-
-const REACH: Record<EditScope, string> = {
-  one: 'Only this one',
-  following: 'This one and every one after',
-  all: 'The whole series',
-}
-
-function EditForm({
-  meeting: m,
-  scope,
-  navigate,
-}: {
-  meeting: MeetingOccurrence
-  scope: EditScope
-  navigate: ReturnType<typeof useNavigate>
-}) {
-  const back = () => navigate(occurrenceTo(m))
-  const qc = useQueryClient()
-  const gone = useRef(false)
-  const edit = useMeetingEdit(m, {
-    scope,
-    // Gone at once to where it now is, before the occurrence it left reads as gone and takes this
-    // form with it.
-    moved: (to) => {
-      if (to.meetingId === m.meetingId && to.recurrenceId === m.recurrenceId) return
-      gone.current = true
-      qc.setQueryData(meetingKeys.occurrence(to.meetingId, to.recurrenceId), to)
-      navigate(occurrenceTo(to), { replace: true })
-    },
-    saved: () => {
-      if (!gone.current) back()
-    },
-  })
-  const guard = useFormGuard(edit.saving)
-  return (
-    // As tall as the page, so Delete sits at its foot under the last field.
-    <div className="flex min-h-full max-w-3xl shrink-0 flex-col gap-4">
-      <div data-form-head className="flex flex-col gap-1">
-        <h1 tabIndex={-1} className="text-title wrap-anywhere focus:outline-none">
-          Edit {m.title}
-        </h1>
-        {m.rrule && <p className="text-ui text-muted">Changing: {REACH[scope]}</p>}
-      </div>
-      <UnsavedAsk guard={guard} />
-      {/* A phone's form page is the page itself, no card inside it. */}
-      <div className="rounded-container border border-line bg-panel p-4 max-lg:border-0 max-lg:bg-transparent max-lg:p-0">
-        <MeetingForm meeting={m} edit={edit} onCancel={() => guard.leave(back)} />
-      </div>
-      <DangerZone>
-        <DeleteMeeting meeting={m} onDeleted={() => navigate(`/${MEETINGS_ID}`)} />
-      </DangerZone>
-    </div>
-  )
+/** `/meetings/:id/edit`, as it was kept somewhere: its page, where it is changed now. */
+export function MeetingEditGone() {
+  const { id = '' } = useParams()
+  const at = useSearchParams()[0].get('at')
+  return <Navigate to={occurrencePath(id, at)} replace />
 }

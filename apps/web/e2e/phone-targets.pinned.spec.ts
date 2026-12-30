@@ -1,13 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import {
-  apiPost,
-  makeProject,
-  makeTask,
-  projectActivityAt,
-  registerFreshUser,
-  WEB,
-  taskMore,
-} from './helpers'
+import { apiPost, makeProject, makeTask, projectActivityAt, registerFreshUser, WEB, taskMore } from './helpers'
 import { covered, PHONE, undersized } from './targets'
 
 /**
@@ -219,7 +211,6 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
     ['a meeting', `/meetings/${a.screen}?at=2026-10-22T14:00`],
     ['a series', `/meetings/${a.sync}?at=2026-10-22T10:00`],
     ['a crowded meeting', `/meetings/${a.crowded}?at=2026-10-23T10:00`],
-    ['a meeting, edited', `/meetings/${a.screen}/edit`],
     ['Organisations', '/organisations'],
     ['an organisation', `/organisations/${a.stripe}`],
     ['Communication', '/communication'],

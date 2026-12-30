@@ -53,6 +53,7 @@ export const meetingKeys = {
   calendar: (range: DayRange) => ['meetings', 'calendar', range.from, range.to] as const,
   with: (personId: PersonId) => ['meetings', 'with', personId] as const,
   before: (meetingId: MeetingId, day: string) => ['meetings', 'before', meetingId, day] as const,
+  end: (meetingId: MeetingId) => ['meetings', 'end', meetingId] as const,
   notes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId] as const,
   /** Apart from `all`: a message changes these too, and nothing else of meetings. */
   contacts: ['meeting-contacts'] as const,
@@ -90,6 +91,22 @@ export const earlierQuery = (meetingId: MeetingId, day: string) =>
         signal,
       )
       return pages.flatMap((p) => p.occurrences)
+    },
+  })
+
+/**
+ * Where a series ends as a whole, for a part of one changed from a date on: its last part's last
+ * day, null for never. A part's own rule ends where the next one starts.
+ */
+export const seriesEndQuery = (meetingId: MeetingId) =>
+  queryOptions({
+    queryKey: meetingKeys.end(meetingId),
+    queryFn: async ({ signal }) => {
+      const read = (id: MeetingId) => call(api.meetings.series, { params: { id } }, { signal })
+      const own = await read(meetingId)
+      const id = own.parts.at(-1)
+      const last = id && id !== meetingId ? await read(id) : own
+      return last.rrule ? ruleEndDay(last.rrule) : last.startsLocal.slice(0, 10)
     },
   })
 
@@ -390,8 +407,12 @@ export function createMeeting(body: CreateMeetingBody): Promise<MeetingOccurrenc
 }
 
 /** Changes the whole series. */
-export function patchSeries(id: MeetingId, body: UpdateSeriesBody): Promise<MeetingSeries> {
-  return call(api.meetings.update, { params: { id }, body })
+export function patchSeries(
+  id: MeetingId,
+  body: UpdateSeriesBody,
+  options?: CallOptions,
+): Promise<MeetingSeries> {
+  return call(api.meetings.update, { params: { id }, body }, options)
 }
 
 /** Moves one occurrence or changes its length. */
@@ -411,6 +432,13 @@ export function continueSeries(
 ): Promise<MeetingOccurrence> {
   return call(api.meetings.continueAs, { params: { id }, body: { from, ...body } })
 }
+
+/** Takes back `continueSeries`, by the series it made: the occurrence, as it was before. */
+export const rejoinSeries = (id: MeetingId): Promise<MeetingOccurrence> =>
+  call(api.meetings.rejoin, { params: { id } })
+
+export const readSeries = (id: MeetingId): Promise<MeetingSeries> =>
+  call(api.meetings.series, { params: { id } })
 
 /** Cancels the series, one occurrence, or every occurrence from one on. */
 export function cancelMeeting(

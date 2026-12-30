@@ -11,6 +11,16 @@ import { NotFound } from '../../platform/errors'
 /** `desc` on a boolean puts true first. */
 const LIST_ORDER = [desc(projects.isInbox), asc(projects.rank), asc(projects.id)]
 
+/** The project where things are that have none of their own. */
+export async function inboxId(q: Queryable, workspaceId: WorkspaceId): Promise<ProjectId> {
+  const [row] = await q
+    .select({ id: projects.id })
+    .from(projects)
+    .where(within(scoped(projects, workspaceId), eq(projects.isInbox, true)))
+  if (!row) throw new NotFound('Project')
+  return row.id
+}
+
 /**
  * A module's raw SQL that joins the relation `projects` under `alias` confines it with this. What
  * it may read there is `id`, `name`, `rank`, `archived_at` and `is_inbox`.

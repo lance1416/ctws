@@ -17,7 +17,10 @@ import { createProject, createMeeting, createPerson } from '../../helpers/builde
 
 const cleanups: (() => Promise<void>)[] = []
 
-const setup = (email = 'p@example.com') => setupWith(cleanups, email)
+const setup = (email = 'p@example.com', now?: Date) =>
+  setupWith(cleanups, email, now ? { clock: () => now } : {})
+/** Before the first of `WEEKLY`. */
+const BEFORE = new Date('2026-10-01T12:00:00Z')
 afterEach(async () => {
   for (const stop of cleanups.splice(0)) await stop()
 })
@@ -556,14 +559,14 @@ describe('editing from one occurrence on', () => {
   })
 
   it('cancels the whole series from its first occurrence on', async () => {
-    const ctx = await setup()
+    const ctx = await setup('p@example.com', BEFORE)
     const series = await arrange(ctx)
     expect((await cancelFrom(ctx, series.meetingId, WEEKLY.startsLocal)).statusCode).toBe(204)
     expect((await cancel(ctx, series.meetingId)).statusCode).toBe(404)
   })
 
   it('cancels everything from one occurrence on, and keeps what came before', async () => {
-    const ctx = await setup()
+    const ctx = await setup('p@example.com', BEFORE)
     const series = await arrange(ctx)
     const res = await cancelFrom(ctx, series.meetingId, '2026-11-03T09:00')
     expect(res.statusCode, res.body).toBe(204)

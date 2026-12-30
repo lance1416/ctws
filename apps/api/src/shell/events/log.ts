@@ -1,10 +1,12 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { ObjectType } from '@ctws/contracts'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { v7 as uuidv7 } from 'uuid'
 import type { Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
+import { TAKEN_BACK_MS } from './standing'
 import { events } from './tables'
+import { sameMatter, undoes, undoneTypes } from './undoes'
 
 /** The thing an event is about. */
 export type Subject = { type: ObjectType; id: string }
@@ -29,10 +31,61 @@ export function eventLog(q: Tx, ctx: Actor) {
     payload: e.payload,
     occurredAt: ctx.now,
   })
+
+  /**
+   * Leaves out the events that take back the newest of their kind, soon after it, and deletes
+   * those: a change and its Undo are as if neither had happened.
+   */
+  async function standingOf(list: readonly LogEvent[]): Promise<LogEvent[]> {
+    const asked = list.map(undoneTypes)
+    const types = [...new Set(asked.flat())]
+    if (types.length === 0) return [...list]
+    const recent = await q
+      .select({
+        id: events.id,
+        objectType: events.objectType,
+        objectId: events.objectId,
+        type: events.type,
+        payload: events.payload,
+      })
+      .from(events)
+      .where(
+        and(
+          eq(events.workspaceId, ctx.workspaceId),
+          inArray(events.objectId, [
+            ...new Set(list.flatMap((e, i) => (asked[i]!.length > 0 ? [e.subject.id] : []))),
+          ]),
+          inArray(events.type, types),
+          gte(events.occurredAt, new Date(ctx.now.getTime() - TAKEN_BACK_MS)),
+        ),
+      )
+      .orderBy(desc(events.occurredAt), desc(events.id))
+    const gone = new Set<string>()
+    const kept = list.filter((e, i) => {
+      if (asked[i]!.length === 0) return true
+      const last = recent.find(
+        (r) =>
+          !gone.has(r.id) &&
+          r.objectType === e.subject.type &&
+          r.objectId === e.subject.id &&
+          sameMatter(e, r),
+      )
+      if (!last || !undoes(e, last)) return true
+      gone.add(last.id)
+      return false
+    })
+    if (gone.size > 0) await q.delete(events).where(inArray(events.id, [...gone]))
+    return kept
+  }
+
+  const appendAll = async (list: readonly LogEvent[]): Promise<void> => {
+    const kept = await standingOf(list)
+    if (kept.length > 0) await q.insert(events).values(kept.map(row))
+  }
+
   return {
-    async append(subject: Subject, type: string, payload: unknown): Promise<void> {
-      await q.insert(events).values(row({ subject, type, payload }))
-    },
+    append: (subject: Subject, type: string, payload: unknown): Promise<void> =>
+      appendAll([{ subject, type, payload }]),
     /**
      * One change made a little at a time, as writing saved as it goes: within `minutes` of the
      * thing's last event, if that was the same type, that one is carried on to `to` instead of
@@ -83,8 +136,6 @@ export function eventLog(q: Tx, ctx: Actor) {
         .where(eq(events.id, last.id))
     },
     /** Several events in one insert, in the order given. */
-    async appendAll(list: readonly LogEvent[]): Promise<void> {
-      if (list.length > 0) await q.insert(events).values(list.map(row))
-    },
+    appendAll,
   }
 }

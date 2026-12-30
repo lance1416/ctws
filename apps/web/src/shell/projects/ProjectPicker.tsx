@@ -26,10 +26,13 @@ export function ProjectPicker({
   value,
   onPick,
   none,
+  ...inPlace
 }: {
   value: ProjectId | null
   onPick: (id: ProjectId | null) => void
   none: string
+  startOpen?: boolean
+  onClose?: () => void
 }) {
   const choices = useLiveChoices()
   const shelved = useEveryProject().data?.find((p) => p.id === value && p.archivedAt)
@@ -51,6 +54,7 @@ export function ProjectPicker({
           : []),
       ]}
       onPick={onPick}
+      {...inPlace}
     />
   )
 }

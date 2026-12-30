@@ -8,7 +8,14 @@ import { isForm } from './trail'
 import { useCameFrom } from './useTrail'
 
 /** Pages that draw their own way back, beside their own buttons (a person's, a project's, a note's, a day's). */
-const OWN_BACK = new Set(['/people', '/projects', '/organisations', '/notes', '/today'])
+const OWN_BACK = new Set([
+  '/people',
+  '/projects',
+  '/organisations',
+  '/meetings',
+  '/notes',
+  '/today',
+])
 
 type WayBack = {
   to: string

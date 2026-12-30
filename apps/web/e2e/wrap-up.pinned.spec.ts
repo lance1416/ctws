@@ -1,18 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import {
-  apiPost,
-  comeBack,
-  comeBackAndRead,
-  gate,
-  makeProject,
-  makeReading,
-  makeTask,
-  projectActivityAt,
-  registerFreshUser,
-  tasksMadeAt,
-  WEB,
-  WRAPS,
-} from './helpers'
+import { apiPost, comeBack, comeBackAndRead, gate, makeProject, makeReading, makeTask, projectActivityAt, registerFreshUser, tasksMadeAt, WEB, WRAPS } from './helpers'
 import { undersized } from './targets'
 
 /**
@@ -273,6 +260,99 @@ for (const [where, size] of [
         expect(Math.abs(box.height - before[i]!.height), `block ${i}, its height`).toBeLessThan(1)
       })
     })
+
+/** The word drawn at a point of the window, in a text box or in the page. */
+const wordAt = (page: Page, x: number, y: number) =>
+  page.evaluate(
+    ([x, y]) => {
+      const at = document.caretPositionFromPoint(x!, y!)
+      const node = at?.offsetNode
+      const text = node instanceof HTMLTextAreaElement ? node.value : (node?.textContent ?? '')
+      const before = /\S*$/.exec(text.slice(0, at?.offset))![0]
+      return before + /^\S*/.exec(text.slice(at?.offset))![0]
+    },
+    [x, y],
+  )
+
+for (const width of [1440, 390])
+  for (const where of ['in the middle of', 'at the end of'] as const)
+    test(`the page stays where it is ${where} a long note as the editor comes, at ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await registerFreshUser(page, '/')
+      // Every word its own, in lines of many lengths: their heights are only guessed at first.
+      let n = 0
+      const words = (many: number) => Array.from({ length: many }, () => `word${++n}`).join(' ')
+      const body = Array.from({ length: 60 }, (_, i) => words(3 + ((i * 17) % 60))).join('\n\n')
+      const res = await page.request.put(`/api/v1/notes/days/2026-10-22`, {
+        headers: WEB,
+        data: { body },
+      })
+      expect(res.ok(), await res.text()).toBe(true)
+      const editor = gate()
+      await page.route(/MarkdownEditor/, async (route) => {
+        await editor.wait
+        await route.continue()
+      })
+      await page.goto(PAGE)
+      await settled(page)
+      const note = block(page, width < 1024 ? 'Notes' : NOTE)
+      const stand = note.locator('textarea')
+      await expect(stand).toBeVisible()
+      // The middle of the box near the top of the window, or its end 400 down.
+      await stand.evaluate((el, where) => {
+        let box = el.parentElement!
+        while (!/auto|scroll/.test(getComputedStyle(box).overflowY) && box.parentElement)
+          box = box.parentElement
+        const { top, bottom, height } = el.getBoundingClientRect()
+        const to = where === 'in the middle of' ? top + height / 2 : bottom - 400
+        box.scrollBy({ top: to - Math.max(0, box.getBoundingClientRect().top) + 5 })
+      }, where)
+      const left = (await stand.boundingBox())!.x + 30
+      const seen = async () => {
+        const { y, height } = (await note.boundingBox())!
+        const words: string[] = []
+        if (where === 'in the middle of')
+          for (const y of [200, 420, 640]) words.push(await wordAt(page, left, y))
+        return { end: y + height, words }
+      }
+      const before = await seen()
+      for (const w of before.words) expect(w).toMatch(/^(word\d+)?$/)
+      editor.open()
+      await expect(note.locator('.cm-content')).toBeAttached()
+      // Until it has measured what it drew.
+      await page.waitForTimeout(700)
+      const after = await seen()
+      expect(after.words).toEqual(before.words)
+      if (where === 'at the end of') expect(Math.abs(after.end - before.end)).toBeLessThan(1)
+    })
+
+test('the @ list opens under its word in the box shown while the editor loads', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 2400 })
+  await registerFreshUser(page, '/')
+  await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
+  const res = await page.request.put(`/api/v1/notes/days/2026-10-22`, {
+    headers: WEB,
+    data: { body: WRAPS },
+  })
+  expect(res.ok(), await res.text()).toBe(true)
+  await page.route(/MarkdownEditor/, () => {})
+  await page.goto(PAGE)
+  const stand = block(page, 'Notes').locator('textarea')
+  await stand.evaluate((el: HTMLTextAreaElement) =>
+    el.setSelectionRange(el.value.length, el.value.length),
+  )
+  await stand.pressSequentially(' @Mira')
+  const list = page.getByRole('listbox', { name: 'Mention' })
+  await expect(list.getByRole('option', { name: /Mira Chen/ })).toBeVisible()
+  // The word is on the box's last line.
+  const box = (await stand.boundingBox())!
+  const under = (await list.boundingBox())!.y - (box.y + box.height)
+  expect(Math.abs(under)).toBeLessThan(12)
+})
 
 test('on a phone long names are cut inside the card, and the days have a line of their own', async ({
   page,

@@ -15,10 +15,10 @@ describe('headingsOf', () => {
     expect(words(body)).toEqual(['H1 one bold a', 'code and more'])
   })
 
-  it('knows the line each is on, none in a code fence', () => {
+  it('knows where each starts, none in a code fence', () => {
     expect(headingsOf('a\r\n# One\n\n```\n# not\n```\n#### deep\n# One')).toEqual([
-      { words: 'One', line: 2 },
-      { words: 'One', line: 8 },
+      { words: 'One', offset: 2 },
+      { words: 'One', offset: 33 },
     ])
   })
 
