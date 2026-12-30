@@ -60,7 +60,7 @@ import {
   ZoneInPlace,
 } from '../components/PersonWindows'
 import { byKind, channelHref, channelLabel, channelName } from '../logic/channels'
-import { heldWords, type Job, jobsOf } from '../logic/jobs'
+import { heldWords, inOrder, type Job, jobsOf } from '../logic/jobs'
 import { GENDER_CHOICES, LEAD_LABELS } from '../logic/labels'
 import { theirTime } from '../logic/localTime'
 import { birthdayText, draftOf } from '../logic/personForm'
@@ -257,7 +257,6 @@ export function usePersonValues(p: PersonResponse): Field[] {
       ),
     }
   }
-  const isNow = (j: Job) => j.to === null
   // Written on them before there were jobs: a name, with no page of its own.
   const typed = jobs.items.length === 0 ? workplaceOf(p) : null
 
@@ -287,8 +286,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
     // By kind, email first, as written within a kind.
     ...byKind(ways.items).map(wayField),
     ...ways.unsaved.map((c) => notThere(wayField(c))),
-    ...jobs.items.filter(isNow).map(jobField),
-    ...jobs.items.filter((j) => !isNow(j)).map(jobField),
+    ...inOrder(jobs.items).map(jobField),
     ...jobs.unsaved.map((j) => notThere(jobField(j))),
     {
       id: 'circles',

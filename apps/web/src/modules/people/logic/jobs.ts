@@ -1,4 +1,5 @@
 import type { OrganisationId, PersonResponse, RoleId } from '@ctws/contracts'
+import { currentRole } from '@ctws/core'
 import { MONTHS } from '../../../platform/time/dates'
 
 /** Someone's job, now or before. */
@@ -22,6 +23,15 @@ export const jobsOf = (person: PersonResponse): Job[] =>
     from,
     to,
   }))
+
+/** The job a list names them by, then the others they have now, then those they had. */
+export function inOrder<J extends { from: string | null; to: string | null }>(
+  jobs: readonly J[],
+): J[] {
+  const main = currentRole(jobs)
+  const at = (j: J) => (j === main ? 0 : j.to === null ? 1 : 2)
+  return [...jobs].sort((a, b) => at(a) - at(b))
+}
 
 /** "Mar 2026", from `YYYY-MM`. */
 const monthYear = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`
