@@ -46,7 +46,10 @@ export function clearOfRow(view: EditorView) {
           // As if the page had not been moved up over the keyboard: then the most is hidden.
           room: to.getBoundingClientRect().bottom - (row.top - moved) + GAP_PX,
           own: given?.to === to ? given.own : parseFloat(getComputedStyle(to).paddingBottom) || 0,
-          under: caret.bottom + GAP_PX - Math.min(row.top, boxOf('[data-toast]')?.top ?? row.top),
+          under:
+            footOrCaret(view, caret.bottom) +
+            GAP_PX -
+            Math.min(row.top, boxOf('[data-toast]')?.top ?? row.top),
           above: Math.max(start, bar ?? 0) + GAP_PX - caret.top,
         }
       },
@@ -62,4 +65,16 @@ export function clearOfRow(view: EditorView) {
       },
     })
   return { keep, end }
+}
+
+/** How near under the last line a writing box's own Done counts as part of it. */
+const FOOT_PX = 100
+
+/** The foot of the writing box's own buttons, where they are just under the line written on. */
+function footOrCaret(view: EditorView, caret: number) {
+  const foot = view.dom
+    .closest('[data-writing]')
+    ?.querySelector('[data-writing-foot]')
+    ?.getBoundingClientRect().bottom
+  return foot !== undefined && foot - caret < FOOT_PX ? Math.max(caret, foot) : caret
 }

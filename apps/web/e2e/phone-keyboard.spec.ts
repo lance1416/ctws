@@ -115,6 +115,22 @@ for (const [where, open] of Object.entries(PLACES))
     await writtenInSight(page, text, 260)
   })
 
+test('a meeting’s Done stays clear of the row while its last line is written', async ({ page }) => {
+  await registerFreshUser(page)
+  const text = await PLACES['a meeting’s notes']!(page, '')
+  await text.tap()
+  await keyboard(page, SHOWS)
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Enter')
+  await page.keyboard.type('the end')
+  const done = page.getByRole('button', { name: 'Done', exact: true })
+  await expect
+    .poll(async () => {
+      const b = (await done.boundingBox())!
+      return b.y + b.height <= (await row(page).boundingBox())!.y
+    })
+    .toBe(true)
+})
+
 test('a line tapped low on the page comes above the row as the keyboard opens', async ({
   page,
 }) => {

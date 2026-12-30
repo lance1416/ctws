@@ -232,7 +232,7 @@ function Writer({
       ]),
   })
   return (
-    <div className="flex flex-col gap-2 px-4 py-3">
+    <div data-writing className="flex flex-col gap-2 px-4 py-3">
       {/* In a block: no box of its own, as tall as what is written. */}
       <MarkdownField
         value={state.text.body}
@@ -244,7 +244,7 @@ function Writer({
         className="min-h-40"
         fallback={{ rows: 10, className: `${standIn} min-h-40` }}
       />
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div data-writing-foot className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-meta text-muted" aria-live="polite">
           {savingWords(state)}
         </span>
