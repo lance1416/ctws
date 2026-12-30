@@ -28,7 +28,7 @@ async function seedRead(page: Page, body: string) {
   const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira' })
   const { threadId } = await apiPost<{ threadId: string }>(page, '/communication', {
     direction: 'received',
-    channel: 'message',
+    channel: 'email',
     subject: '读一下',
     body,
     parties: [{ type: 'person', id: mira.id, role: 'from' }],
@@ -317,7 +317,9 @@ for (const { where, seed, block } of VIEWS)
     expect(alerts).toEqual([])
     await expect(notes.locator('script')).toHaveCount(0)
     await expect(notes.locator('iframe')).toHaveCount(0)
-    await expect(notes.locator('img')).toHaveCount(0)
+    // CodeMirror sets an empty picture of its own, with no address, beside what it draws in a line.
+    await expect(notes.locator('img:not(.cm-widgetBuffer)')).toHaveCount(0)
+    await expect(notes.locator('img[src], img[srcset]')).toHaveCount(0)
     await expect(notes.locator('style')).toHaveCount(0)
     await expect(notes.locator('[onclick], [onerror], [onload]')).toHaveCount(0)
     await expect(notes.locator('a[href^="javascript:"]')).toHaveCount(0)

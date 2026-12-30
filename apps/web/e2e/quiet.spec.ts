@@ -435,7 +435,7 @@ test('a code fence is highlighted, and an unlabelled one is left alone', async (
   // A message is read, not written in.
   const { threadId } = await apiPost<{ threadId: string }>(page, '/communication', {
     direction: 'received',
-    channel: 'message',
+    channel: 'email',
     body: note,
     parties: [{ type: 'person', id: mira.id, role: 'from' }],
   })

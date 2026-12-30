@@ -700,7 +700,7 @@ test('the editor’s code is fetched where a note is written, not where one is r
   const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira' })
   const { threadId } = await apiPost<{ threadId: string }>(page, '/communication', {
     direction: 'received',
-    channel: 'message',
+    channel: 'email',
     body: '**Read** only.',
     parties: [{ type: 'person', id: mira.id, role: 'from' }],
   })
