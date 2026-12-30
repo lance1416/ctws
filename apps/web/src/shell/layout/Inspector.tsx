@@ -23,6 +23,7 @@ import { KIND_TEXT } from '../../platform/ui/kinds'
 import { InSheet, usePhone } from '../../platform/ui/phone'
 import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
 import { useEscFromPage } from '../../platform/ui/escFromPage'
+import { isFocusFree } from '../../platform/ui/focusFree'
 import { LAYER } from '../../platform/ui/layers'
 import { useIsOnTop } from '../../platform/ui/onTop'
 import { usePullToClose } from '../../platform/ui/BottomSheet'
@@ -79,7 +80,11 @@ export function Inspector() {
   const shown = open ? formatInspect(open) : null
   const ours = useRef<string | null>(null)
   useEffect(() => {
-    if (shown === ours.current) return
+    if (shown === ours.current) {
+      // Gone on from here: a list's head went with the list, and the focus it was given with it.
+      if (shown && isFocusFree(null)) head.current?.focus()
+      return
+    }
     ours.current = shown
     setBehind([])
     if (shown) head.current?.focus()

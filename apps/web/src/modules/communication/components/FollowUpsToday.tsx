@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { dueLine, shortDay, ymd } from '../../../platform/time/dates'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
@@ -23,9 +24,9 @@ import { PartyMark, partyName } from './Parties'
 export function FollowUpsToday({ today }: { today: string }) {
   const followUps = useQuery(followUpsQuery())
   const rows = followUps.data ?? []
-  const none = followUps.isSuccess && rows.length === 0
+  const none = followUps.data !== undefined && rows.length === 0
   useSaysEmpty(none)
-  if (followUps.isError)
+  if (isUnread(followUps))
     return (
       <Block badge={FOLLOW_UP_BADGE} title="Follow up">
         <BlockFailed what="follow-ups" onRetry={() => void followUps.refetch()} />
@@ -137,7 +138,7 @@ const ALL_ROW =
 export function FollowUpsPhone({ today }: { today: string }) {
   const followUps = useQuery(followUpsQuery())
   const rows = followUps.data ?? []
-  useSaysEmpty(followUps.isSuccess && rows.length === 0)
+  useSaysEmpty(followUps.data !== undefined && rows.length === 0)
   if (rows.length === 0) return null
   return (
     <PhoneSection

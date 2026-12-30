@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { monthDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
@@ -26,7 +27,7 @@ export function UpcomingBirthdays() {
       badge={{ icon: CakeIcon, tint: 'bg-person-bg text-person' }}
       title="Birthdays"
       empty={
-        view.isSuccess && rows.length === 0
+        view.data !== undefined && rows.length === 0
           ? 'No birthdays yet. They come from the pages of people.'
           : null
       }
@@ -35,9 +36,9 @@ export function UpcomingBirthdays() {
       }
       keepsSize
     >
-      {view.isError ? (
+      {isUnread(view) ? (
         <BlockFailed what="birthdays" onRetry={() => void view.refetch()} />
-      ) : !view.isSuccess ? (
+      ) : view.data === undefined ? (
         <SkeletonRows rows={3} />
       ) : (
         <ul ref={list} className="flex min-h-0 flex-1 flex-col overflow-hidden p-1.5">

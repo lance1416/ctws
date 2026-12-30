@@ -1,6 +1,7 @@
 import { messageName } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { useAccountToday } from '../../../shell/auth'
@@ -32,7 +33,7 @@ export function AwaitingReply() {
       kind="communication"
       title="Awaiting reply"
       count={rows.length > 0 ? rows.length : undefined}
-      empty={awaiting.isSuccess && rows.length === 0 ? 'Nobody owes you a reply.' : null}
+      empty={awaiting.data !== undefined && rows.length === 0 ? 'Nobody owes you a reply.' : null}
       actions={
         rows.length > fits && (
           <AllOfThem to={`/${COMMUNICATION_ID}?awaiting=1`} count={rows.length} />
@@ -40,9 +41,9 @@ export function AwaitingReply() {
       }
       keepsSize
     >
-      {awaiting.isError ? (
+      {isUnread(awaiting) ? (
         <BlockFailed what="messages" onRetry={() => void awaiting.refetch()} />
-      ) : !awaiting.isSuccess ? (
+      ) : awaiting.data === undefined ? (
         <SkeletonRows rows={2} />
       ) : (
         <>

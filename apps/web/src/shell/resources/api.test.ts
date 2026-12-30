@@ -1,5 +1,19 @@
-import { describe, expect, it } from 'vitest'
-import { followable } from './api'
+import { QueryClient } from '@tanstack/react-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { followable, type ResourceOwner, resourcesQuery } from './api'
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('resourcesQuery', () => {
+  it('asks by kind and id, whatever else the thing carries', async () => {
+    const asked = vi.fn(async (_url: string) => Response.json({ resources: [] }))
+    vi.stubGlobal('fetch', asked)
+    const id = '0190a000-0000-7000-8000-000000000001'
+    const thing = { type: 'project', id, title: 'Atlas' } as unknown as ResourceOwner
+    expect(await new QueryClient().fetchQuery(resourcesQuery(thing))).toEqual([])
+    expect(asked.mock.calls[0]![0]).toMatch(new RegExp(`/resources\\?type=project&id=${id}$`))
+  })
+})
 
 describe('followable', () => {
   it('follows an http(s) address and nothing else', () => {

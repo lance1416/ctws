@@ -147,7 +147,7 @@ for (const [length, names] of [
         .toPass({ timeout: 4000 })
     const main = page.getByRole('main')
     await page.goto(`/projects/${at.project}`)
-    await expect(main.getByText(all[0]!).first()).toBeVisible()
+    await expect(main.getByText(all[0]!, { exact: true }).first()).toBeVisible()
     for (const width of [1600, 1440, 1280, 1100]) {
       await page.setViewportSize({ width, height: 1000 })
       await beside('main', 6, `the project at ${width}`)
