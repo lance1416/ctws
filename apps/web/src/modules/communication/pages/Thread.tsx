@@ -57,6 +57,7 @@ import { PartyMark, partyName, StateChip } from '../components/Parties'
 import {
   FoldedMessage,
   MessageSheet,
+  changesOf,
   MoreMessages,
   OpenMessage,
   useDay,
@@ -143,11 +144,11 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const actions: MessageActions = {
     latest: latest.id,
     asked,
-    people: (m, row) => {
+    ask: (m, box, row = null) => {
       open([m.id])
-      setAsked({ id: m.id, row })
+      setAsked({ id: m.id, box, row })
     },
-    closePeople: () => setAsked(null),
+    close: () => setAsked(null),
     reply: (m) => setWriting({ kind: 'reply', to: m, threadTitle: title }),
     edit: (m) => setWriting({ kind: 'edit', message: m }),
     addTo: setAdding,
@@ -181,12 +182,9 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         keys: 'E',
         run: () => actions.edit(latest),
       },
-      {
-        id: 'message.people',
-        label: 'Change who is on it…',
-        icon: KIND_ICON.person,
-        run: () => actions.people(latest, null),
-      },
+      ...changesOf(latest, actions)
+        .flat()
+        .map(({ id, label, Icon, run }) => ({ id: `message.${id}`, label, icon: Icon, run })),
       {
         id: 'message.addTo',
         label: 'Add to another thread…',
@@ -451,7 +449,12 @@ function ThreadValues({
               {p.type === 'address' ? (
                 <span className="truncate font-mono">{partyName(p)}</span>
               ) : (
-                <ThingName type={p.type} id={p.id} title={partyName(p)} className={UNDERLINE}>
+                <ThingName
+                  type={p.type}
+                  id={p.id}
+                  title={partyName(p)}
+                  className={`${UNDERLINE} max-lg:tap`}
+                >
                   {partyName(p)}
                 </ThingName>
               )}
@@ -471,7 +474,7 @@ function ThreadValues({
               type="project"
               id={project.id}
               title={project.name}
-              className="inline-flex min-w-0 items-center gap-2"
+              className="inline-flex min-w-0 items-center gap-2 max-lg:tap"
             >
               <ProjectSquare project={project} />
               <span className={`truncate ${UNDERLINE}`}>{project.name}</span>
@@ -522,7 +525,7 @@ function useTurnDay(data: ThreadResponse, title: string) {
     id: 'follow-up',
     is: waits?.followUpOn ?? null,
     says: () => `${STEP_NAME[step]} day changed`,
-    send: (followUpOn) => patchMessage(waiting!.id, { followUpOn }),
+    send: (followUpOn, how) => patchMessage(waiting!.id, { followUpOn }, how),
     awaits: [communicationKeys.all],
   })
   if (!waits || !waiting) return null
