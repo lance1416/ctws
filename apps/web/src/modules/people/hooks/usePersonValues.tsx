@@ -477,7 +477,7 @@ function useSet<T>(
     ...ofPerson(p),
     id,
     is: of(p),
-    read: async () => of(await readPerson(p.id)),
+    readNow: async () => of(await readPerson(p.id)),
     says,
     send: async (all, how) => listed(qc, await send(all, how)),
     ...(keyOf && { keyOf }),

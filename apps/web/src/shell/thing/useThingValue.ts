@@ -68,13 +68,13 @@ export function useThingValue<V>({
  * own change alone, from what they are by then: one made after it stays.
  */
 export function useThingSet<T>({
-  read,
+  readNow,
   send,
   keyOf,
   ...value
-}: Omit<Parameters<typeof useThingValue<T[]>>[0], 'undo'> & {
+}: Omit<Parameters<typeof useThingValue<T[]>>[0], 'undo' | 'read'> & {
   /** What the server has of them now. */
-  read: () => Promise<readonly T[]>
+  readNow: () => Promise<readonly T[]>
   /** What tells two of them apart, where that is not they themselves. */
   keyOf?: (item: T) => unknown
 }): ValueInPlace<T[]> {
@@ -84,7 +84,7 @@ export function useThingSet<T>({
     // A page that is going cannot wait.
     send: (all, how) => (how.keepalive ? send(all, how) : inTurn(turn, () => send(all, how))),
     undo: (was, next) =>
-      inTurn(turn, async () => send(withDifference(await read(), next, was, keyOf), {})),
+      inTurn(turn, async () => send(withDifference(await readNow(), next, was, keyOf), {})),
   })
 }
 
