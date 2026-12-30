@@ -1,8 +1,9 @@
-import type {
-  ProjectId,
-  ReadingItemResponse,
-  ReadingStatus,
-  UpdateReadingItemBody,
+import {
+  type ProjectId,
+  readingIsFinished,
+  type ReadingItemResponse,
+  type ReadingStatus,
+  type UpdateReadingItemBody,
 } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ComponentProps } from 'react'
@@ -10,6 +11,7 @@ import type { ValueInPlace } from '../../../platform/forms/useValueInPlace'
 import { ValueBox } from '../../../platform/forms/ValueBox'
 import { ApiError } from '../../../platform/http/api'
 import { dayPhrase, shortDay, ymd } from '../../../platform/time/dates'
+import { dueTone } from '../../../platform/time/dueTone'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { FlagIcon, KIND_ICON, WebAddressIcon, PLACE_ICON } from '../../../platform/ui/icons'
 import { linkLabel } from '../../../platform/ui/url'
@@ -184,6 +186,7 @@ export function useReadingValues(item: ReadingItemResponse): Field[] {
       label: 'Finish by',
       icon: FlagIcon,
       says: planOn.shown && dayPhrase(planOn.shown, today),
+      due: planOn.shown ? dueTone(planOn.shown, today, readingIsFinished(item.status)) : null,
       saving: planOn.saving,
       notSaved: inWords(planOn, (v) => (v ? dayPhrase(v, today) : 'no day')),
       box: (box) => (

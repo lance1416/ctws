@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
+import { DUE_CHIP, dueTone } from '../../../platform/time/dueTone'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { useAccountToday } from '../../../shell/auth'
@@ -16,8 +17,8 @@ const ROW_PX = 48
 
 /**
  * Awaiting reply on the workbench: every thread that waits, as Communication counts them, those
- * whose follow-up day has come first, in amber; each with who it is with, what it was about and how
- * long it has waited. As many as the place holds, and "All N" is Communication with that filter.
+ * whose follow-up day has come first; each with who it is with, what it was about and how
+ * long it has waited, in the colour of its follow-up day. As many as the place holds, and "All N" is Communication with that filter.
  */
 export function AwaitingReply() {
   const awaiting = useQuery(awaitingQuery())
@@ -68,7 +69,7 @@ export function AwaitingReply() {
                     </span>
                     <span
                       className={`inline-flex h-5.5 items-center rounded-control px-2 text-meta font-medium whitespace-nowrap ${
-                        isDue(m) ? 'bg-warn-bg text-warn-t' : 'bg-hover text-muted'
+                        DUE_CHIP[m.followUpOn ? dueTone(m.followUpOn, today) : 'quiet']
                       }`}
                     >
                       {m.waitingDays === 1 ? '1 day' : `${m.waitingDays} days`}

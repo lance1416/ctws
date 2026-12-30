@@ -160,7 +160,8 @@ export function Modal({
             className={
               full
                 ? 'flex min-h-0 w-full flex-col bg-float'
-                : `group/modal h-fit w-full rounded-container bg-float shadow-float max-lg:has-[[data-phone-form-bar]]:min-h-full max-lg:has-[[data-phone-form-bar]]:max-w-none max-lg:has-[[data-phone-form-bar]]:bg-ground max-lg:has-[[data-phone-form-bar]]:shadow-none ${wide ? 'max-w-[70rem]' : narrow ? 'max-w-lg' : picker ? 'max-w-[23.75rem]' : steps ? 'max-w-xl' : palette ? 'max-w-[58rem]' : 'max-w-reading'}`
+                : // One with a foot ends above the window's edge, and scrolls behind that foot.
+                  `group/modal h-fit w-full rounded-container bg-float shadow-float lg:has-data-window-foot:max-h-full lg:has-data-window-foot:scroll-pb-24 lg:has-data-window-foot:overflow-y-auto max-lg:has-[[data-phone-form-bar]]:min-h-full max-lg:has-[[data-phone-form-bar]]:max-w-none max-lg:has-[[data-phone-form-bar]]:bg-ground max-lg:has-[[data-phone-form-bar]]:shadow-none ${wide ? 'max-w-[70rem]' : narrow ? 'max-w-lg' : picker ? 'max-w-[23.75rem]' : steps ? 'max-w-xl' : palette ? 'max-w-[58rem]' : 'max-w-reading'}`
             }
           >
             {palette || picker || steps ? (

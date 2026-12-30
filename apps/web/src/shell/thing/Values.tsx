@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } fr
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
 import { isStillIn } from '../../platform/forms/useSaveOnce'
+import { DUE_VALUE, type DueTone } from '../../platform/time/dueTone'
 import { Address } from '../../platform/ui/Address'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { ICON_BUTTON, LINK, OFFER } from '../../platform/ui/buttonStyles'
@@ -29,8 +30,8 @@ export type ValueField = {
   shows?: ReactNode
   /** A value that is an address opens on a press; the pencil at the row's end changes it. */
   href?: string | null
-  /** Its day has gone by: the value is red. */
-  late?: boolean
+  /** How near the day it is due by is. */
+  due?: DueTone | null
   saving: boolean
   /** What was written and is not saved, in words. */
   notSaved: InWords | null
@@ -240,7 +241,7 @@ function namesOf(labels: readonly string[]): string {
 }
 
 function ValueRow({
-  field: { id, label, says, chips, under = [], shows, href, late, saving, notSaved, box },
+  field: { id, label, says, chips, under = [], shows, href, due, saving, notSaved, box },
   isEditing,
   onEdit,
   onDone,
@@ -276,7 +277,7 @@ function ValueRow({
             <Address>{says}</Address>
           </a>
         ) : (
-          <span className={`flex min-w-0 flex-col wrap-anywhere ${late ? 'text-stop-t' : ''}`}>
+          <span className={`flex min-w-0 flex-col wrap-anywhere ${due ? DUE_VALUE[due] : ''}`}>
             {chips ? (
               <span className="flex flex-wrap gap-1">
                 {chips.map((chip) => (

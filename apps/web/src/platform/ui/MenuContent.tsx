@@ -1,5 +1,5 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
 import { buttonOf, giveBack } from './opener'
 import { usePhone } from './phone'
 import { PhoneCover } from './PhoneCover'
@@ -31,6 +31,31 @@ function useBeside(gap: number) {
   return { box, beside }
 }
 
+/** What a menu's list scrolls in: the menu itself, or a part of it. */
+function scrollerOf(item: Element, menu: Element): Element | null {
+  for (let el = item.parentElement; el; el = el === menu ? null : el.parentElement)
+    if (el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto') return el
+  return null
+}
+
+/**
+ * A list too long for its menu opens at the item it is on: in the middle, and where the arrow keys
+ * go from. How tall the menu may be is known only once it is placed, and changes with the window.
+ */
+function openAtChosen(menu: HTMLElement | null) {
+  if (!menu) return
+  let isOpened = false
+  const sized = new ResizeObserver(() => {
+    const chosen = menu.querySelector<HTMLElement>('[role=menuitemradio][aria-checked=true]')
+    if (isOpened || !chosen || !scrollerOf(chosen, menu)) return
+    isOpened = true
+    chosen.scrollIntoView({ block: 'center' })
+    if (menu.contains(document.activeElement)) chosen.focus({ preventScroll: true })
+  })
+  sized.observe(menu)
+  return () => sized.disconnect()
+}
+
 /**
  * What a menu's button opens: below it, above it where there is no room, or beside it. The focus goes back to the button a moment after the menu closes, but
  * not from what has taken it since: the menu opened again, or what its item opened. On a desk a
@@ -46,13 +71,20 @@ export function MenuContent({
   const phone = usePhone()
   const outside = useRef(false)
   const { box, beside } = useBeside(sideOffset)
+  const opened = useCallback(
+    (el: HTMLDivElement | null) => {
+      box.current = el
+      return openAtChosen(el)
+    },
+    [box],
+  )
   const menu = (
     <DropdownMenu.Content
       collisionPadding={kept()}
       sideOffset={sideOffset}
       {...rest}
       {...(beside && { side: beside, align: 'start' })}
-      ref={box}
+      ref={opened}
       onInteractOutside={(e) => {
         onInteractOutside?.(e)
         outside.current = true
@@ -76,5 +108,12 @@ export function MenuContent({
 
 /** What a menu's own row opens, beside it. */
 export function SubMenuContent(props: ComponentProps<typeof DropdownMenu.SubContent>) {
-  return <DropdownMenu.SubContent sideOffset={4} collisionPadding={kept()} {...props} />
+  return (
+    <DropdownMenu.SubContent
+      sideOffset={4}
+      collisionPadding={kept()}
+      {...props}
+      ref={openAtChosen}
+    />
+  )
 }

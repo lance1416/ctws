@@ -3,6 +3,7 @@ import { clockTime } from '@ctws/core/clock'
 import { addDays } from '@ctws/core/day'
 import type { ReactNode } from 'react'
 import { nearDay, shortDay, weekdayDay, weekdayOf, ymd } from '../../platform/time/dates'
+import { DUE_CHIP, dueTone } from '../../platform/time/dueTone'
 import { howOften, lasted } from '../../platform/time/lengths'
 import {
   DurationIcon,
@@ -181,7 +182,7 @@ export function endChips(thing: Connection, { today, timeZone }: Clock): ReactNo
   return state && <TurnChip state={state} low />
 }
 
-/** A task's deadline: red once missed, amber within the week, grey after and once it is over. */
+/** A task's deadline: in the colour of every due day, grey once it is over. */
 export function dueOf(
   task: Pick<Extract<Connection, { type: 'task' }>, 'dueAt' | 'status'>,
   today: string,
@@ -190,13 +191,12 @@ export function dueOf(
   if (!task.dueAt) return null
   const day = ymd(new Date(task.dueAt), timeZone)
   const isOver = task.status === 'done' || task.status === 'cancelled'
-  if (isOver || day > addDays(today, 7))
-    return { text: shortDay(day, today), tone: 'bg-hover text-muted' }
-  if (day < today) return { text: shortDay(day, today), tone: 'bg-stop-bg text-stop-t' }
+  const tone = DUE_CHIP[dueTone(day, today, isOver)]
+  if (isOver || day < today) return { text: shortDay(day, today), tone }
   return {
     text:
       nearDay(day, today) ??
       (day <= addDays(today, 6) ? weekdayOf(day, true) : shortDay(day, today)),
-    tone: 'bg-warn-bg text-warn-t',
+    tone,
   }
 }

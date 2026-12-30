@@ -203,6 +203,7 @@ export const FORMAT_ICON = {
   task: ListChecks,
   mention: AtSign,
   link: Link,
+  makeTask: Plus,
   undo: Undo2,
 } as const satisfies Record<string, IconComponent>
 /** A note pinned to the top of the list: one switch, on and off. */

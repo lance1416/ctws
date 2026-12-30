@@ -13,6 +13,7 @@ import { useSaveGate } from '../../../platform/http/online'
 import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { weekdayDay } from '../../../platform/time/dates'
+import { dueTone } from '../../../platform/time/dueTone'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON, GATED, UNDERLINE } from '../../../platform/ui/buttonStyles'
@@ -510,7 +511,7 @@ function ThreadValues({
             label: STEP_NAME[turn.step],
             icon: AwaitingIcon,
             says: weekdayDay(turn.value.shown!, today),
-            late: turn.value.shown! < today,
+            due: dueTone(turn.value.shown!, today),
             saving: turn.value.saving,
             notSaved: inWords(turn.value, (v) => weekdayDay(v!, today)),
             box: (box) => (

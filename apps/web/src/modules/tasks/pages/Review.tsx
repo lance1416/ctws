@@ -27,6 +27,7 @@ import {
 } from '../../../shell/projects'
 import { useAccountToday } from '../../../shell/auth'
 import { AmongContext, OpensBeside, ThingName } from '../../../shell/inspector'
+import { PhoneHead } from '../../../shell/layout'
 import { useAlsoThisWeek } from '../../../shell/review'
 import { pushedQuery, reviewQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
@@ -68,13 +69,17 @@ export function Review() {
   const [params] = useSearchParams()
   const phone = usePhone()
   // A phone has no sidebar: the weeks are a page of their own, "‹ Weeks" from the week.
-  if (phone && params.get('list') === 'weeks')
+  if (phone && params.get('list') === 'weeks') {
+    // To the week it was opened from.
+    const week = params.get('week')
+    const to = week ? `/review?${new URLSearchParams({ week })}` : '/review'
     return (
       <>
-        <h1 className="text-title text-ink">Weeks</h1>
+        <PhoneHead title="Weeks" back={{ to, label: 'Review' }} />
         <ReviewWeeks />
       </>
     )
+  }
   // The Done view is gone: its address is the review, as the retired pages' are.
   if (params.has('view')) return <Navigate to="/review" replace />
   return <Week />
