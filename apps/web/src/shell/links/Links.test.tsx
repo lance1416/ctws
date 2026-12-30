@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { registry } from '../../app/registry'
 import { RegistryProvider } from '../registry'
 import { linksQuery } from './api'
-import { LinkList } from './Links'
+import { LinkedChips } from './Links'
 
 /**
  * The panel turns a type and id from the server into a link only through the registry, so these
@@ -57,7 +57,7 @@ function render(of: { type: 'person'; id: string }, data?: RelationsResponse['gr
     <QueryClientProvider client={client}>
       <RegistryProvider value={registry}>
         <MemoryRouter>
-          <LinkList of={of} />
+          <LinkedChips of={of} />
         </MemoryRouter>
       </RegistryProvider>
     </QueryClientProvider>,
@@ -67,13 +67,6 @@ function render(of: { type: 'person'; id: string }, data?: RelationsResponse['gr
 const of = { type: 'person', id: 'c1' } as const
 
 describe('what one thing is connected to', () => {
-  it('names each group and counts what is in it', () => {
-    const html = render(of, groups)
-    expect(html).toContain('Meetings')
-    expect(html).toContain('Projects')
-    expect(html).toContain('aria-label="Meetings"')
-  })
-
   it('routes a row through the module that owns its type, not through a path of its own', () => {
     const html = render(of, groups)
     // The meetings module says where a meeting lives; the shell must not guess.
@@ -82,24 +75,15 @@ describe('what one thing is connected to', () => {
     expect(html).toContain('href="/projects/p1"')
   })
 
-  it('shows the sentence that mentioned it, and no unlink for a mention', () => {
+  it('unlinks one made by hand, not a mention', () => {
     const html = render(of, groups)
-    expect(html).toContain('Prep for the second interview with Mira.')
+    expect(html).toContain('Second interview')
     expect(html).not.toContain('Unlink Second interview')
-    // One made by hand with no note has nothing to say, and can be unlinked.
-    const projectRow = /data-linked="p1".*?<\/a>/.exec(html)![0]
-    expect(projectRow).toContain('Job hunt')
     expect(html).toContain('Unlink Job hunt')
-    // The meeting's own module says when it is, in figures (`meetingWhen` has the wording).
-    const meetingRow = /data-linked="m1".*?<\/a>/.exec(html)![0]
-    expect(meetingRow).toContain('font-mono')
   })
 
-  it('says so when there is nothing, rather than drawing an empty frame', () => {
-    expect(render(of, [])).toContain('Nothing linked yet')
-  })
-
-  it('renders nothing at all while it is still loading', () => {
-    expect(render(of)).toBe('')
+  it('says so when there is nothing, and not while it is still loading', () => {
+    expect(render(of, [])).toContain('None yet')
+    expect(render(of)).not.toContain('None yet')
   })
 })

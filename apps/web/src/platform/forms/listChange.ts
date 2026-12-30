@@ -49,3 +49,20 @@ const DONE = { add: 'added', set: 'changed', remove: 'removed' } as const
 /** "Job added", "Work email changed". */
 export const changeSaid = <T extends Item>(change: ListChange<T>, name: string) =>
   `${name} ${DONE[change.do]}`
+
+/**
+ * The list as it is now with what differs from `was` to `next` done to it: what another change put
+ * in or took out stays so.
+ */
+export function withDifference<T>(
+  now: readonly T[],
+  was: readonly T[],
+  next: readonly T[],
+  keyOf: (item: T) => unknown = (item) => item,
+): T[] {
+  const [there, before, after] = [now, was, next].map((list) => new Set(list.map(keyOf)))
+  return [
+    ...now.filter((x) => after!.has(keyOf(x)) || !before!.has(keyOf(x))),
+    ...next.filter((x) => !before!.has(keyOf(x)) && !there!.has(keyOf(x))),
+  ]
+}

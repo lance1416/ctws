@@ -1,5 +1,6 @@
 import {
   idFrom,
+  MAX_NOTE,
   type CreateOrganisationBody,
   type OrganisationId,
   organisationId,
@@ -20,9 +21,11 @@ import type { Save } from '../../platform/http/saveOrder'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
 import { syncMentions } from '../../shell/relations'
+import { reminderOf } from '../../shell/reminders'
 import { markOf } from '../../shell/saves'
 import { bury, fold } from '../../shell/tombstones'
-import { MergeIntoItself } from './errors'
+import { asOne, reminderLeftOut } from './asOne'
+import { MergeIntoItself, NotesTooLong } from './errors'
 import {
   assertOrganisationsVisible,
   getOrganisation,
@@ -136,9 +139,28 @@ export async function deleteOrganisation(db: Db, ctx: Actor, id: OrganisationId)
   })
 }
 
+/** What the one that goes says of itself, written on the one that stays; its note as `fold` left it. */
+async function bringDetails(
+  tx: Tx,
+  ctx: Actor,
+  goneId: OrganisationId,
+  keptId: OrganisationId,
+  leftOut: string | null,
+): Promise<void> {
+  const gone = await getOrganisation(tx, ctx.workspaceId, goneId)
+  const kept = await getOrganisation(tx, ctx.workspaceId, keptId)
+  const one = asOne(kept, gone, leftOut)
+  if (one.note !== kept.note && (one.note ?? '').length > MAX_NOTE) throw new NotesTooLong(MAX_NOTE)
+  await tx
+    .update(organisations)
+    .set({ ...one, updatedAt: editedAt(ctx.now, organisations.updatedAt) })
+    .where(eq(organisations.id, keptId))
+  await syncMentions(tx, ctx, subject(keptId), 'note', one.note)
+}
+
 /**
- * Folds one organisation into another: its roles, the exchanges it was party to and all that was
- * kept on it move across, and it is deleted. A role that would then repeat one at the target is
+ * Folds one organisation into another: what it says of itself, its roles, the exchanges it was party
+ * to and all that was kept on it move across, and it is deleted. A role that would then repeat one at the target is
  * kept too: two roles at the same company are two roles.
  */
 export async function mergeOrganisation(
@@ -156,9 +178,12 @@ export async function mergeOrganisation(
       .update(personRoles)
       .set({ organisationId: kept.id })
       .where(eq(personRoles.organisationId, gone.id))
-    // Its note goes with it, and what that mentions.
-    await syncMentions(tx, ctx, subject(gone.id), 'note', null)
+    const leftOut = reminderLeftOut(
+      await reminderOf(tx, ctx.workspaceId, subject(kept.id)),
+      await reminderOf(tx, ctx.workspaceId, subject(gone.id)),
+    )
     await fold(tx, ctx, 'organisation', gone.id, kept.id)
+    await bringDetails(tx, ctx, gone.id, kept.id, leftOut)
     // The exchanges it was party to are the kept one's now; one that already named both keeps
     // the one row, with the stronger of the two roles so that no email loses its From.
     const strength = (role: SQL) =>

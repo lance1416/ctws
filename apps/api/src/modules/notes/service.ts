@@ -18,6 +18,7 @@ import type { Save } from '../../platform/http/saveOrder'
 import {
   addDays,
   dayNoteTitle,
+  firstLine,
   openItems,
   tickItem,
   type OpenItem,
@@ -378,7 +379,7 @@ async function removeNote(tx: Tx, ctx: Actor, id: NoteId): Promise<Note> {
       // A day's note is its date's, with the year: what is left of it is read in later years too.
       title: current.day
         ? dayNoteTitle(current.day, '')
-        : (current.title ?? current.body.split('\n')[0]!.slice(0, 80)),
+        : (current.title ?? firstLine(current.body)?.slice(0, 80) ?? ''),
       place: { parentType: current.anchorType, parentId: current.anchorId },
     },
   ])

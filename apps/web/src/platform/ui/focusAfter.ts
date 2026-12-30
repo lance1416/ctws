@@ -1,3 +1,5 @@
+import { isFocusFree } from './focusFree'
+
 /**
  * For a row that is about to leave its list: puts the focus on the row that takes its place, on the
  * last when it was the last, or on the head of the list's block when none is left; on Today's line of
@@ -19,6 +21,17 @@ export function focusAfter(row: HTMLElement | null, on = 'a[href], button'): () 
       (title?.isConnected ? title : null)
     to?.focus()
     if (head && to === head) whenGone(head)
+  }
+}
+
+/**
+ * The same for a row that goes once a save is answered: not from what the person has gone on to by
+ * then, the Undo of it or a field.
+ */
+export function focusAfterSaved(row: HTMLElement | null, on?: string): () => void {
+  const go = focusAfter(row, on)
+  return () => {
+    if (isFocusFree(null) || row?.contains(document.activeElement)) go()
   }
 }
 

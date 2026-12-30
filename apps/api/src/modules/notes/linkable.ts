@@ -1,5 +1,5 @@
 import { idFrom, noteId, type WorkspaceId } from '@ctws/contracts'
-import { dayNoteTitle } from '@ctws/core'
+import { dayNoteTitle, firstLine } from '@ctws/core'
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
 import { LIKE_ESCAPE, likePattern, textMatches, writtenMatches } from '../../platform/db/sql'
@@ -177,7 +177,7 @@ export const noteLinkable: Linkable = {
       type: 'note',
       id: r.id,
       // An untitled note is named by its first line, its Markdown left out.
-      title: r.title ?? firstLine(r.body),
+      title: r.title ?? (firstLine(r.body)?.slice(0, 80) || '(empty note)'),
       ...(deep && !r.named ? { excerpt: excerptFor([r.body], deep) } : {}),
     }))
   },
@@ -242,10 +242,3 @@ const startsLine = (text: string): SQL =>
 /** `Oct 19` from `2026-10-19`, as the web says a day. */
 const monthDay = (day: string) =>
   `${MONTHS[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`
-
-/** A note's first line without its Markdown: a heading's or a list's marks left out. */
-const firstLine = (body: string) =>
-  (body.split('\n').find((l) => l.trim() !== '') ?? '')
-    .replace(/^#+\s*|^[-*>]\s*|[*_`]/g, '')
-    .trim()
-    .slice(0, 80) || '(empty note)'

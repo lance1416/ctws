@@ -1,6 +1,7 @@
 import { api, type CalendarEntry, type LinkCandidate, type WorkspaceId } from '@ctws/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import type { Queryable } from '../../platform/db/client'
+import type { Actor } from '../../platform/db/scope'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, todayOf } from '../auth/authenticated'
@@ -81,6 +82,18 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
   app,
   { registry },
 ) => {
+  const put = async (
+    ctx: Actor,
+    thing: Parameters<typeof setReminder>[2],
+    set: Parameters<typeof setReminder>[3],
+  ) => {
+    const [done] = await app.db.transaction(async (tx) => {
+      if (!(await exists(registry, tx, ctx.workspaceId, thing))) throw new NotFound('Object')
+      return named(registry, tx, ctx.workspaceId, [await setReminder(tx, ctx, thing, set)])
+    })
+    return toResponse(done!)
+  }
+
   serve(app, [
     on(api.reminders.list, async (req) => {
       const { workspaceId } = currentUser(req)
@@ -109,19 +122,18 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     }),
 
     on(api.reminders.set, async (req) => {
-      const ctx = actorOf(req)
       // Today is fine, a day gone by is not: a reminder is for a day still to come.
       if (req.body.onDay < todayOf(req)) throw new ReminderInThePast()
-      const done = await app.db.transaction(async (tx) => {
-        if (!(await exists(registry, tx, ctx.workspaceId, req.params))) throw new NotFound('Object')
-        const row = await setReminder(tx, ctx, req.params, {
-          onDay: req.body.onDay,
-          why: req.body.why ?? null,
-        })
-        return named(registry, tx, ctx.workspaceId, [row])
-      })
-      return toResponse(done[0]!)
+      return put(actorOf(req), req.params, { onDay: req.body.onDay, why: req.body.why ?? null })
     }),
+
+    on(api.reminders.restore, async (req) =>
+      put(actorOf(req), req.params, {
+        onDay: req.body.onDay,
+        why: req.body.why ?? null,
+        createdAt: new Date(req.body.createdAt),
+      }),
+    ),
 
     on(api.reminders.dismiss, async (req) => {
       await dismissReminder(app.db, currentUser(req).workspaceId, req.params)

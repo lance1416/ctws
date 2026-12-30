@@ -29,6 +29,7 @@ import { Reach } from '../components/Reach'
 import { useNarrowed } from '../hooks/useNarrowed'
 import { usePersonNotes } from '../hooks/usePersonNotes'
 import { usePersonName, usePersonValues } from '../hooks/usePersonValues'
+import { inOrder } from '../logic/jobs'
 
 /** A birthday this near shows on the head, as the overview's block counts near. */
 const SOON_DAYS = 30
@@ -151,7 +152,7 @@ function PersonHead({
   useHoldsBelow(isFirstRead(read))
   const touch = read.data
   const thing = { type: 'person' as const, id: p.id, title: p.name }
-  const now = p.roles.filter((r) => r.to === null)
+  const now = inOrder(p.roles).filter((r) => r.to === null)
   // Written on them before there were roles: a name, with no page of its own.
   const typed = p.roles.length === 0 ? workplaceOf(p) : null
   const soon = p.birthday && p.birthday.next.inDays <= SOON_DAYS ? p.birthday : null
