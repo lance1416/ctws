@@ -1,19 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import {
-  accountZone,
-  apiPost,
-  cutLine,
-  editorText,
-  comeBack,
-  hideTab,
-  LEAVINGS,
-  makeProject,
-  makeTask,
-  type Ending,
-  registerFreshUser,
-  TASK_NOTES,
-  WEB,
-} from './helpers'
+import { accountZone, apiPost, cutLine, editorText, comeBack, hideTab, LEAVINGS, makeProject, makeTask, type Ending, registerFreshUser, TASK_NOTES, WEB, meetingNotes } from './helpers'
 
 /**
  * Tabs that each began the note of one meeting occurrence, of one day, or a task's: it is one note, with the
@@ -37,8 +23,7 @@ const PLACES: Record<
     })
     return async (tab: Page, line = '') => {
       await tab.goto(`${line}/meetings/${meetingId}?at=${START}`)
-      await tab.getByRole('button', { name: 'Write the notes' }).click()
-      return tab.getByRole('textbox', { name: 'Notes for this meeting' })
+      return meetingNotes(tab)
     }
   },
   'a day’s note':

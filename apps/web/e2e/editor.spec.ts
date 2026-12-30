@@ -1,23 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
-import {
-  apiPost,
-  editorText,
-  fillSignUp,
-  freshEmail,
-  hideTab,
-  holdFirstSave,
-  LEAVINGS,
-  makeProject,
-  makeTask,
-  navLink,
-  PASSWORD,
-  pressSignOut,
-  registerFreshUser,
-  slowLine,
-  WEB,
-  openRow,
-  taskNotes,
-} from './helpers'
+import { apiPost, editorText, fillSignUp, freshEmail, hideTab, holdFirstSave, LEAVINGS, makeProject, makeTask, navLink, PASSWORD, pressSignOut, registerFreshUser, slowLine, WEB, openRow, taskNotes, meetingNotes } from './helpers'
 
 // What is written is checked where it is kept, the note on the server; what shows, in the
 // editor's own lines.
@@ -1757,10 +1739,7 @@ test('an empty editor fills its box, scrolls neither way, and writes from anywhe
     durationMinutes: 30,
   })
   await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-  await page
-    .getByRole('button', { name: /Write|Edit the notes/ })
-    .first()
-    .click()
+  await meetingNotes(page)
   const minutes = page.locator('[data-markdown-editor]')
   await minutes.locator('.cm-content').click()
   await fitsWritten(minutes)
@@ -1990,10 +1969,7 @@ test('a long address or a long run of Chinese wraps: no editor scrolls sideways'
     durationMinutes: 30,
   })
   await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-  await page
-    .getByRole('button', { name: /Write|Edit the notes/ })
-    .first()
-    .click()
+  await meetingNotes(page)
   await wraps(page.locator('[data-markdown-editor]'))
 
   const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen' })

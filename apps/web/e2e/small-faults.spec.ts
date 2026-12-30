@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { apiPost, captureBox, openCapture, registerFreshUser } from './helpers'
+import { apiPost, captureBox, openCapture, registerFreshUser, meetingValue, renameThing, setMeetingTime } from './helpers'
 
 const LONG_NAME = 'Featherstonehaugh, Cholmondeley and Marjoribanks Partnership International'
 const LONG_TITLE = 'Senior Associate, Regulatory Affairs and Public Policy'
@@ -118,21 +118,31 @@ test('Esc on the capture box gives the focus back to its button', async ({ page 
   await expect(button).toBeFocused()
 })
 
-test('Esc on a repeating meeting’s question gives the focus back to Edit', async ({ page }) => {
+test('Esc on a repeating meeting’s question gives the focus back to what was changed', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const made = await apiPost<{ meetingId: string }>(page, '/meetings', {
-    title: 'Weekly',
-    startsLocal: '2030-01-07T10:00',
+    title: 'Standup',
+    startsLocal: '2027-01-04T10:00',
     timeZone: 'Europe/London',
     durationMinutes: 30,
-    rrule: 'FREQ=WEEKLY',
+    rrule: 'FREQ=WEEKLY;BYDAY=MO',
   })
   await page.goto(`/meetings/${made.meetingId}`)
-  const edit = page.getByRole('main').getByRole('button', { name: 'Edit', exact: true })
-  await edit.click()
-  await expect(page.getByRole('radio', { name: /Only this one/ })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(edit).toBeFocused()
+  const name = page.getByRole('heading', { level: 1 }).getByRole('button')
+  const time = meetingValue(page, 'Time').getByRole('button')
+  const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
+  for (const [change, back] of [
+    [() => renameThing(page, 'Standup, renamed'), name],
+    [() => setMeetingTime(page, '11:00'), time],
+  ] as const) {
+    await change()
+    await expect(ask.getByRole('radio').first()).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(ask).toHaveCount(0)
+    await expect(back).toBeFocused()
+  }
 })
 
 test('Esc on a resource being edited gives the focus back to its "…"', async ({ page }) => {
@@ -307,8 +317,9 @@ test('deleting a meeting says how many links go, one alone and a series', async 
   }
   const ask = page.getByRole('alertdialog')
   const one = await meeting('Kickoff', {})
-  await page.goto(`${one.path}/edit?${one.at}&scope=all`)
-  await page.getByRole('button', { name: 'Delete this meeting' }).click()
+  await page.goto(`${one.path}?${one.at}`)
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete Kickoff…' }).click()
   await expect(ask).toContainText('The meeting goes. Its 1 link goes, with its line of why.')
 
   const series = await meeting('Standup', { rrule: 'FREQ=WEEKLY;UNTIL=20200201T000000Z' })

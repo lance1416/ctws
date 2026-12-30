@@ -1,16 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import {
-  accountZone,
-  apiPost,
-  asksBeforeGoing,
-  makeProject,
-  makeTask,
-  navLink,
-  openRow,
-  registerFreshUser,
-  taskNotes,
-  WEB,
-} from './helpers'
+import { accountZone, apiPost, asksBeforeGoing, makeProject, makeTask, navLink, openRow, registerFreshUser, taskNotes, WEB } from './helpers'
 
 /**
  * A text longer than a note may be, as two joined can be: it is not sent, it stays in the page, it
@@ -42,8 +31,7 @@ const PLACES = {
       anchor: { type: 'meeting', id: meetingId, occurrenceId: START },
     })
     await page.goto(`/meetings/${meetingId}?at=${START}`)
-    await page.getByRole('button', { name: 'Edit the notes' }).click()
-    return { name: 'Notes for this meeting', url: `/notes/${id}`, field: 'body' }
+    return { name: 'Notes', url: `/notes/${id}`, field: 'body' }
   },
   'a day’s note': async (page: Page) => {
     await page.goto('/today/wrap-up')

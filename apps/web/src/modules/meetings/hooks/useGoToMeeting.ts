@@ -18,9 +18,13 @@ export function useGoToMeeting(): (from: MeetingOccurrence, to: MeetingOccurrenc
   return (from, to) => {
     if (!to) return
     qc.setQueryData(meetingKeys.occurrence(to.meetingId, to.recurrenceId), to)
-    if (to.meetingId === from.meetingId && to.recurrenceId === from.recurrenceId) return
+    const params = new URLSearchParams(window.location.search)
+    if (to.meetingId === from.meetingId && to.recurrenceId === from.recurrenceId) {
+      // An address without a date is the series' next: moved, this one may not be that.
+      if (panel || params.has('at') || to.startsLocal === from.startsLocal) return
+    }
     if (panel) {
-      const open = new URLSearchParams(window.location.search).get('inspect')
+      const open = params.get('inspect')
       if (open?.includes(from.meetingId))
         swap({ type: 'meeting', id: to.meetingId, at: to.recurrenceId })
     } else if (window.location.pathname.endsWith(`/${from.meetingId}`)) {

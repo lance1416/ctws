@@ -54,6 +54,8 @@ export function MeetingPage({
   const phone = usePhone()
   const panel = useIsInPanel()
   const { name, first, rest, description, question } = useMeetingValues(m)
+  // Its day and time, then how that repeats; on a phone the place comes with them.
+  const inOrder = [...first.slice(0, 2), ...rest.slice(0, 1), ...first.slice(2), ...rest.slice(1)]
   const thing = { type: 'meeting' as const, id: m.meetingId, title: m.title }
   const owner = { type: 'meeting' as const, id: m.meetingId }
   const hasResources = (useQuery(resourcesQuery(owner)).data?.length ?? 0) > 0
@@ -100,7 +102,7 @@ export function MeetingPage({
     return (
       <div className="flex flex-col">
         {head}
-        <Values fields={[...first, ...rest]} {...more} />
+        <Values fields={inOrder} {...more} />
         {notes}
         <EarlierInSeries meeting={m} />
         {connections}
@@ -128,7 +130,7 @@ export function MeetingPage({
         // By the page's own width: a form open beside it leaves room for one column.
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/meeting:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/meeting:grid-cols-[20rem_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
-            <Values fields={[...first, ...rest]} {...more} />
+            <Values fields={inOrder} {...more} />
             {resources}
           </div>
           <div className="flex min-w-0 flex-col gap-4">

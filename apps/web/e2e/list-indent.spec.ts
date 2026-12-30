@@ -1,13 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import {
-  apiPost,
-  makeProject,
-  makeTask,
-  openRow,
-  registerFreshUser,
-  taskNotes,
-  WEB,
-} from './helpers'
+import { apiPost, makeProject, makeTask, openRow, registerFreshUser, taskNotes, WEB, meetingNotes } from './helpers'
 
 /**
  * A list as it is written: every row of an item, wrapped or continued, starts where its words do,
@@ -320,8 +312,7 @@ test('the same in full screen, in a meeting’s notes and in a message', async (
     durationMinutes: 30,
   })
   await page.goto(`/meetings/${made.meetingId}?at=2026-09-11T10:30`)
-  await page.getByRole('button', { name: 'Write the notes' }).click()
-  await page.getByRole('textbox', { name: 'Notes for this meeting' }).fill(body)
+  await (await meetingNotes(page)).fill(body)
   await inPlace(page.locator('[data-markdown-editor]'))
 
   const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira Chen' })

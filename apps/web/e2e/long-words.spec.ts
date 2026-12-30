@@ -1,13 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import {
-  accountZone,
-  apiPost,
-  dayInZone,
-  makeProject,
-  makeTask,
-  registerFreshUser,
-  WEB,
-} from './helpers'
+import { accountZone, apiPost, dayInZone, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
 
 /** Names longer than their place: cut with "…" and whole in the title, or on more lines. */
 
@@ -152,16 +144,19 @@ test('one word longer than its place goes on to the next line', async ({ page })
     durationMinutes: 30,
   })
   for (const width of [1440, 1280, 390])
-    for (const at of [
-      `/people/${person}/edit`,
-      `/reading/${item}/edit`,
-      `/meetings/${meeting}/edit?at=${dayInZone(zone)}T10:00&scope=one`,
-    ]) {
+    for (const at of [`/people/${person}/edit`, `/reading/${item}/edit`]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(at, { waitUntil: 'networkidle' })
       await expect(page.locator('[data-form-head]')).toContainText(WORD.slice(0, 60))
       await expect.poll(() => spilt(page), `${at} at ${width}`).toEqual([])
     }
+  for (const width of [1440, 1280, 390]) {
+    const at = `/meetings/${meeting}?at=${dayInZone(zone)}T10:00`
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(at, { waitUntil: 'networkidle' })
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(WORD.slice(0, 60))
+    await expect.poll(() => spilt(page), `${at} at ${width}`).toEqual([])
+  }
   // What is asked before it is deleted.
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })

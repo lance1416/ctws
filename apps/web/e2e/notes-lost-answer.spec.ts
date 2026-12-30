@@ -1,18 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import {
-  accountZone,
-  apiPost,
-  comeBack,
-  cutLine,
-  editorText,
-  makeProject,
-  makeTask,
-  hideTab,
-  LEAVINGS,
-  registerFreshUser,
-  TASK_NOTES,
-  WEB,
-} from './helpers'
+import { accountZone, apiPost, comeBack, cutLine, editorText, makeProject, makeTask, hideTab, LEAVINGS, registerFreshUser, TASK_NOTES, WEB, meetingNotes } from './helpers'
 
 /**
  * A save of a text that was there already, whose answer is slow or lost, while words come into it
@@ -49,8 +36,7 @@ const PLACES: Record<string, (page: Page, body: string) => Promise<Place>> = {
       at: `/notes/${id}`,
       open: async (tab, line) => {
         await tab.goto(`${line}/meetings/${meetingId}?at=${START}`)
-        await tab.getByRole('button', { name: 'Edit the notes' }).click()
-        return tab.getByRole('textbox', { name: 'Notes for this meeting' })
+        return meetingNotes(tab)
       },
     }
   },
