@@ -165,3 +165,33 @@ test('the tag says only Task until the task has another name, and opens it', asy
   await page.getByRole('menuitem', { name: 'Download .md' }).click()
   expect(await readFile(await (await file).path(), 'utf8')).toMatch(/Ask Sam .*Ask Sam/)
 })
+
+test('the words of a tag stand on the line’s, and the line is no higher for it', async ({
+  page,
+}) => {
+  await openNote(page)
+  await editor(page).getByText('Ask Sam').click()
+  const line = editor(page).locator('.cm-line').filter({ hasText: 'Ask Sam' })
+  const without = (await line.boundingBox())!.height
+  await page.keyboard.press('ControlOrMeta+Shift+Enter')
+  const tag = line.locator('button[data-mention="task"]')
+  await expect(tag).toBeVisible()
+  expect((await line.boundingBox())!.height).toBe(without)
+  // Where a letter put next to each ends: its baseline.
+  const apart = await tag.evaluate((el) => {
+    const at = (beside: Element) => {
+      const mark = document.createElement('span')
+      mark.style.cssText = 'display:inline-block;width:1px;height:0'
+      beside.append(mark)
+      const { bottom } = mark.getBoundingClientRect()
+      mark.remove()
+      return bottom
+    }
+    const copy = el.closest('.cm-line')!.cloneNode(true) as HTMLElement
+    el.closest('.cm-content')!.parentElement!.append(copy)
+    const off = at(copy.querySelector('button [aria-hidden="true"]:not(svg)')!) - at(copy)
+    copy.remove()
+    return Math.abs(off)
+  })
+  expect(apart).toBeLessThanOrEqual(0.5)
+})

@@ -18,11 +18,12 @@ export function MentionChip({ type, id, words, line }: Mention) {
   const icon = <Icon size={12} aria-hidden="true" className="shrink-0" />
   const name = words.replace(/^@/, '')
   return (
+    // Its words stand on the line's: it is placed by the space it starts with, not its icon.
     <button
       type="button"
       data-mention={type}
       onClick={() => (go ? go({ type, id }) : show({ type, id }))}
-      className={`mx-0.5 inline-flex h-5.5 max-w-full items-center gap-1.25 rounded-control px-1.5 align-[-0.3em] text-meta font-medium hover:underline ${KIND_TINT[type]} ${KIND_ON_TINT[type]}`}
+      className={`mx-0.5 inline-flex h-5.5 max-w-full items-center gap-1.25 rounded-control px-1.5 before:-mr-1.25 before:w-0 before:whitespace-pre before:content-['_'] text-meta font-medium hover:underline ${KIND_TINT[type]} ${KIND_ON_TINT[type]}`}
     >
       {MentionMark ? <MentionMark id={id} fallback={icon} /> : icon}
       {TagName && line !== undefined ? (
