@@ -260,11 +260,17 @@ test('no area’s sidebar has a search beside the one on its list', async ({ pag
     await apiPost(page, '/notes', { title: `Note ${i}`, body: 'x' })
     await apiPost(page, '/reading', { kind: 'book', title: `Book ${i}` })
   }
-  for (const area of ['tasks', 'projects', 'people', 'reading', 'notes']) {
+  for (const area of ['projects', 'people', 'reading', 'notes']) {
     await page.goto(`/${area}`)
     await expect(page.getByRole('main').getByRole('searchbox')).toHaveCount(1)
     await expect(page.getByRole('searchbox', { name: /^Filter/ })).toHaveCount(0)
   }
+  // The Tasks page lists tasks and its sidebar projects: both can be searched.
+  await page.goto('/tasks')
+  await page.getByRole('searchbox', { name: 'Filter projects' }).fill('project 3')
+  await expect(
+    page.getByRole('navigation', { name: 'Tasks' }).getByRole('link', { name: /^Project/ }),
+  ).toHaveCount(1)
   await page.goto('/projects/new')
   await expect(page.getByRole('searchbox', { name: 'Filter projects' })).toBeVisible()
 })

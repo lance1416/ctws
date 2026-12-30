@@ -13,12 +13,12 @@ export const matches = (name: string, typed: string) =>
 /**
  * What a sidebar's own box is given. An area's page has the whole list and its own search, so the
  * sidebar has no box there, nor is it narrowed by a word left in one: opening a thing brings an
- * empty box back.
+ * empty box back. A sidebar of other things than its page lists keeps its box: `ofPage` false.
  */
-export function useSidebarFilter() {
+export function useSidebarFilter({ ofPage = true } = {}) {
   const { pathname } = useLocation()
   const [typed, setTyped] = useState('')
-  const isOnList = placeOf(pathname)?.to === pathname.replace(/\/$/, '')
+  const isOnList = ofPage && placeOf(pathname)?.to === pathname.replace(/\/$/, '')
   if (isOnList && typed) setTyped('')
   return {
     typed: isOnList ? '' : typed,

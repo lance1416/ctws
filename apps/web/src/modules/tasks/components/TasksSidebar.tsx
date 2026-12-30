@@ -17,7 +17,7 @@ export function TasksSidebar() {
   const [params] = useSearchParams()
   const onPage = useMatch(`/${TASKS_ID}`)
   const picked = onPage && params.get('project')
-  const { typed, setTyped, isOffered } = useSidebarFilter()
+  const { typed, setTyped, isOffered } = useSidebarFilter({ ofPage: false })
   const shown = projects.filter((p) => matches(p.name, typed))
   const row = (p: ProjectResponse) => {
     const open = openTasksOf(p)
