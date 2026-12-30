@@ -226,7 +226,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const connections = <Connections of={thing} />
   const talk = (
     <>
-      {turn && <Waiting turn={turn} />}
+      {turn && <WaitingTurn turn={turn} />}
       <ol aria-label="Messages" className="flex flex-col gap-2">
         {folds.map((f) => {
           if ('open' in f)
@@ -494,7 +494,7 @@ function useTurnDay(data: ThreadResponse) {
 }
 
 /** How long it has waited on them or on me, with the ways to move the day. */
-function Waiting({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>> }) {
+function WaitingTurn({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>> }) {
   const today = useAccountToday()
   const day = useDay()
   const save = useSaveGate()
