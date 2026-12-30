@@ -41,20 +41,23 @@ export function Subtasks({
                 item={{ ...task, projectName: '', done: isFinished(task.status) }}
                 here={task.projectId}
                 mark={
-                  under ? (
-                    // Its own subtasks' to change.
-                    <span className="flex size-7 shrink-0 items-center justify-center">
-                      <ProgressSquare status={task.status} children={under} />
-                    </span>
-                  ) : (
-                    <StatusButton
-                      status={task.status}
-                      title={task.title}
-                      size={16}
-                      inTabs
-                      onClick={() => onStatus(task.id, toggleDoneTarget(task.status))}
-                    />
-                  )
+                  // Its sign is in line with the words above it.
+                  <span className="-ml-1.5 flex shrink-0">
+                    {under ? (
+                      // Its own subtasks' to change.
+                      <span className="flex size-7 shrink-0 items-center justify-center">
+                        <ProgressSquare status={task.status} children={under} />
+                      </span>
+                    ) : (
+                      <StatusButton
+                        status={task.status}
+                        title={task.title}
+                        size={16}
+                        inTabs
+                        onClick={() => onStatus(task.id, toggleDoneTarget(task.status))}
+                      />
+                    )}
+                  </span>
                 }
               />
             ))}
