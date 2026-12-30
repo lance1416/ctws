@@ -1,5 +1,19 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { accountZone, apiPost, comeBack, comeBackAndRead, editorText, gate, makeProject, makeTask, openRow, registerFreshUser, taskNotes, WEB, meetingNotes } from './helpers'
+import {
+  accountZone,
+  apiPost,
+  comeBack,
+  comeBackAndRead,
+  editorText,
+  gate,
+  makeProject,
+  makeTask,
+  openRow,
+  registerFreshUser,
+  taskNotes,
+  WEB,
+  meetingNotes,
+} from './helpers'
 
 /**
  * A text open here and changed in another tab or on another device: a note's page, a meeting's

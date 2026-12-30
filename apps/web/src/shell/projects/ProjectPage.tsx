@@ -1,26 +1,28 @@
-import { idFrom, projectId, type ProjectId } from '@ctws/contracts'
+import { idFrom, projectId, type ProjectId, type ProjectResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useRef, type CSSProperties } from 'react'
-import { useParams } from 'react-router-dom'
+import { type RefObject, useEffect, useRef, useState } from 'react'
+import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
-import { splitColumns, useColumns } from '../../platform/ui/columns'
+import { BlockFailed } from '../../platform/ui/Block'
+import { type IconComponent, OpenLinkIcon, TreeIcon } from '../../platform/ui/icons'
+import { usePhone } from '../../platform/ui/phone'
 import { useViewParam } from '../../platform/ui/ViewTabs'
-import { DeletedNotice } from '../detail/DeletedNotice'
 import { useActions } from '../actions'
-import { OpenLinkIcon, TreeIcon } from '../../platform/ui/icons'
+import { Connections } from '../connections'
+import { connectionsQuery } from '../connections/api'
+import { DeletedNotice } from '../detail/DeletedNotice'
 import type { Crumbs } from '../layout/page'
 import { useSubjectOf } from '../layout/subject'
 import { useRegistry } from '../registry'
+import { ResourcesBlock } from '../resources'
 import { followable, pinnedOf, resourceName, resourcesQuery } from '../resources/api'
 import { useGoOut } from '../resources/away'
 import { useForgetWhenGone, useRecordRecent } from '../search/recent'
+import { MentionedWithoutAt } from '../unlinked'
 import { useEveryProject } from './api'
 import { digitHandlers, PROJECT_KEYS } from './keys'
 import { PROJECT_MAIN, ProjectHead } from './ProjectHead'
-import { MentionedWithoutAt } from '../unlinked'
-import { ProjectLinked } from './ProjectLinked'
-import { PhoneProject } from './PhoneProject'
-import { usePhone } from '../../platform/ui/phone'
+import { viewOf } from './viewOf'
 
 /** The project the address names, live or archived: an archived project still has its page. */
 function useOpenProject() {
@@ -39,12 +41,11 @@ export function useProjectCrumbs(): Crumbs {
 }
 
 /**
- * A project's page; delete is on its edit page. A project is worked in, so it has a page; other
- * records open as a pane over their list.
+ * A project's page: what it is, its tasks, then everything connected to it. A project is worked in,
+ * so its name opens this page wherever it is said, never a panel.
  */
 export function ProjectPage() {
   const { id, project, gone } = useOpenProject()
-  const phone = usePhone()
   useForgetWhenGone('project', id ?? null, gone)
   useSubjectOf(id && project ? { type: 'project', id, title: project.name } : null)
   useRecordRecent(
@@ -58,21 +59,157 @@ export function ProjectPage() {
   if (gone) return <DeletedNotice type="project" id={id} />
   // Keyed by the project: what was half-done on one (a rename, a delete question) does not carry
   // over to the next, which the router draws in the same element.
-  return phone ? <PhoneProject key={id} id={id} /> : <OpenProject key={id} id={id} />
+  return <OpenProject key={id} id={id} />
+}
+
+/** `/projects/:id/edit`, where there was a form once: it is changed on its page. */
+export function EditProject() {
+  const { id } = useParams()
+  const [params] = useSearchParams()
+  return <Navigate to={`/projects/${id}${viewOf(params)}`} replace />
 }
 
 function OpenProject({ id }: { id: ProjectId }) {
-  const registry = useRegistry()
-  const main = registry.projectMain
-  const [asked, pickView] = useViewParam(main?.views ?? [])
-  // The inbox is a list to empty: its tree, whatever the address asks.
-  const project = useEveryProject().data?.find((p) => p.id === id)
-  const inbox = project?.isInbox === true
-  const goOut = useGoOut()
-  const view = inbox ? (main?.views[0].id ?? asked) : asked
-  const pinned = pinnedOf(useQuery(resourcesQuery({ type: 'project', id })).data ?? [])
+  const phone = usePhone()
+  const main = useRegistry().projectMain
   const views = main?.views ?? []
-  const next = inbox ? undefined : views[(views.findIndex((v) => v.id === view) + 1) % views.length]
+  const [asked, pickView] = useViewParam(views)
+  const projects = useEveryProject()
+  const project = projects.data?.find((p) => p.id === id)
+  // The inbox is a list to empty: its tree, whatever the address asks. A phone has the tree alone.
+  const oneView = phone || project?.isInbox === true
+  const view = oneView ? (main?.views[0].id ?? asked) : asked
+  useProjectActions({
+    id,
+    name: project?.name ?? '',
+    next: oneView ? undefined : views[(views.findIndex((v) => v.id === view) + 1) % views.length],
+    view,
+    pickView,
+  })
+  // A wide view (the board) is the whole page, what is connected left to the tree: under a board
+  // the page would scroll and its columns too, two scrolls at once.
+  const wide = views.find((v) => v.id === view)?.wide === true
+  const connected = useRef<HTMLDivElement>(null)
+  const [going, setGoing] = useState(false)
+  useEffect(() => {
+    if (!going || !connected.current) return
+    setGoing(false)
+    connected.current.scrollIntoView({ block: 'start' })
+    connected.current.querySelector('h2')?.focus({ preventScroll: true })
+  }, [going, wide])
+  const PhoneMain = phone ? main?.Phone : undefined
+
+  if (!project)
+    return projects.unread ? (
+      <BlockFailed what="project" onRetry={projects.retry} />
+    ) : (
+      <HeadWaiting />
+    )
+  return (
+    <div className="@container/project flex min-w-0 flex-1 flex-col gap-4">
+      <ProjectHead
+        project={project}
+        seenAs={oneView || views.length < 2 ? undefined : { views, view, onView: pickView }}
+        onConnections={() => {
+          if (wide && main) pickView(main.views[0].id)
+          setGoing(true)
+        }}
+      />
+      {main && (
+        // Named for a screen reader; on screen the tree's own column names head it.
+        <section
+          id={PROJECT_MAIN}
+          aria-labelledby="project-main"
+          data-panel={main.moduleLabel}
+          className="min-w-0"
+        >
+          <h2 id="project-main" className="sr-only">
+            {main.moduleLabel}
+          </h2>
+          {PhoneMain ? <PhoneMain projectId={id} /> : <main.Component projectId={id} view={view} />}
+        </section>
+      )}
+      {!wide && <Under project={project} connected={connected} />}
+    </div>
+  )
+}
+
+/**
+ * Under a project's tasks: its resources, and everything connected to it. The inbox asks for
+ * nothing to be connected: it has the two only with something in them.
+ */
+function Under({
+  project,
+  connected,
+}: {
+  project: ProjectResponse
+  connected: RefObject<HTMLDivElement | null>
+}) {
+  const phone = usePhone()
+  const thing = { type: 'project' as const, id: project.id, title: project.name }
+  const all = useQuery(connectionsQuery(thing))
+  const pages = useQuery(resourcesQuery(thing))
+  const connections = (!project.isInbox || (all.data?.total ?? 0) > 0) && (
+    // Clear of the line of the head that stays.
+    <div ref={connected} className="scroll-mt-20">
+      <Connections of={thing} />
+    </div>
+  )
+  const resources = (!project.isInbox || (pages.data?.length ?? 0) > 0) && (
+    <ResourcesBlock
+      owner={{ type: 'project', id: project.id }}
+      title={project.name}
+      projectId={project.id}
+    />
+  )
+  const unlinked = <MentionedWithoutAt of={thing} />
+  if (phone)
+    return (
+      <>
+        {connections}
+        {resources}
+        {unlinked}
+      </>
+    )
+  return (
+    <div
+      className={`grid grid-cols-[minmax(0,1fr)] items-start gap-4 ${resources ? '@min-[640px]/project:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/project:grid-cols-[20rem_minmax(0,1fr)]' : ''}`}
+    >
+      {resources}
+      <div className="flex min-w-0 flex-col gap-4">
+        {connections}
+        {unlinked}
+      </div>
+    </div>
+  )
+}
+
+/** Still being read: the head's own room, so the page does not move when it arrives. */
+function HeadWaiting() {
+  return (
+    <div aria-busy="true" className="flex min-w-0 items-start gap-4">
+      <span className="size-14 shrink-0 rounded-container bg-hover" />
+      <span className="mt-2 h-5 w-48 rounded-small bg-hover" />
+    </div>
+  )
+}
+
+/** The page's keys, and its rows in Ctrl K: its other view, and each pinned resource by its digit. */
+function useProjectActions({
+  id,
+  name,
+  next,
+  view,
+  pickView,
+}: {
+  id: ProjectId
+  name: string
+  next: { id: string; label: string; icon?: IconComponent } | undefined
+  view: string
+  pickView: (id: string) => void
+}) {
+  const goOut = useGoOut()
+  const pinned = pinnedOf(useQuery(resourcesQuery({ type: 'project', id })).data ?? [])
   const switchView = () => {
     if (next) pickView(next.id)
   }
@@ -83,7 +220,7 @@ function OpenProject({ id }: { id: ProjectId }) {
     goOut({
       url,
       name: resourceName(r),
-      from: { type: 'project', id, title: project?.name ?? '', projectId: id },
+      from: { type: 'project', id, title: name, projectId: id },
     })
     window.open(url, '_blank', 'noopener,noreferrer')
   }
@@ -98,7 +235,7 @@ function OpenProject({ id }: { id: ProjectId }) {
               id: 'project.view',
               label: `Switch to ${next.label.toLocaleLowerCase()}`,
               icon: next.icon ?? TreeIcon,
-              on: project?.name ?? 'This project',
+              on: name || 'This project',
               keys: 'B',
               run: switchView,
             },
@@ -121,48 +258,4 @@ function OpenProject({ id }: { id: ProjectId }) {
       }),
     ],
   }))
-  // Across the page's columns: the tree takes half, its blocks the rest, or
-  // they go under it when there is no column to spare.
-  const page = useRef<HTMLDivElement>(null)
-  const columns = useColumns(page)
-  // A wide view (the board) is the whole main area, the blocks left to the tree: under a board
-  // the page would scroll and its columns too, two scrolls at once.
-  const wide = views.find((v) => v.id === view)?.wide === true
-  const { main: mainColumns, side } =
-    wide || inbox ? { main: columns, side: columns } : splitColumns(columns)
-
-  return (
-    <div ref={page} className="flex min-w-0 flex-1 flex-col">
-      <section aria-label="Project at a glance" className="mb-4 min-w-0">
-        <ProjectHead id={id} views={views} view={view} onView={pickView} />
-      </section>
-
-      <div
-        data-project-columns={columns}
-        className="grid min-w-0 grid-cols-1 items-start gap-3 lg:grid-cols-[repeat(var(--columns),minmax(0,1fr))]"
-        style={{ '--columns': columns, '--main': mainColumns } as CSSProperties}
-      >
-        {main && (
-          // Named for a screen reader; on screen the tree's own column names head it.
-          <section
-            id={PROJECT_MAIN}
-            aria-labelledby="project-main"
-            data-panel={main.moduleLabel}
-            className="min-w-0 lg:col-span-(--main)"
-          >
-            <h2 id="project-main" className="sr-only">
-              {main.moduleLabel}
-            </h2>
-            <main.Component projectId={id} view={view} />
-          </section>
-        )}
-        {!wide && <ProjectLinked projectId={id} columns={side} beside={mainColumns < columns} />}
-      </div>
-      {!wide && (
-        <div className="mt-3 empty:hidden">
-          <MentionedWithoutAt of={{ type: 'project', id }} />
-        </div>
-      )}
-    </div>
-  )
 }

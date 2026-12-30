@@ -5,11 +5,10 @@ import { useState } from 'react'
 import { problemText } from '../../../platform/http/api'
 import { useSaveGate } from '../../../platform/http/online'
 import { GATED } from '../../../platform/ui/buttonStyles'
-import { ReplyIcon } from '../../../platform/ui/icons'
 import { useAccountToday } from '../../../shell/auth'
 import { DayPickButton } from '../../../shell/dates'
 import { communicationKeys, patchMessage } from '../api'
-import { nextMonday, STEP_VERB, stepOf, type Step } from '../logic/followUp'
+import { nextMonday, replyAs, STEP_VERB, stepOf, type Step } from '../logic/followUp'
 import { LogMessage } from './LogMessage'
 
 const SMALL = `inline-flex h-7 max-lg:tap items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover ${GATED}`
@@ -50,20 +49,22 @@ export function AwaitingActions({
   const move = useFollowUpOn(message)
   // Both save: offline they are greyed and say why.
   const save = useSaveGate()
-  const verb = STEP_VERB[stepOf(message.turn, message.channel)]
+  const step = stepOf(message.turn, message.channel)
+  const verb = STEP_VERB[step]
+  const { label, Icon } = replyAs(message)
   // "Follow up on Onsite dates later", "Answer Onsite dates later".
-  const about = `${ABOUT[stepOf(message.turn, message.channel)]} ${messageName(message)}`
+  const about = `${ABOUT[step]} ${messageName(message)}`
   return (
     <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
       <button
         type="button"
         onClick={save.gate(() => setReplying(true))}
         {...save.props}
-        aria-label={`Reply to ${messageName(message)}`}
+        aria-label={`${label} ${step === 'call-back' ? 'about' : 'to'} ${messageName(message)}`}
         className={SMALL}
       >
-        <ReplyIcon size={12} aria-hidden="true" className="text-communication" />
-        Reply
+        <Icon size={12} aria-hidden="true" className="text-communication" />
+        {label}
       </button>
       {later === 'pick' ? (
         <DayPickButton

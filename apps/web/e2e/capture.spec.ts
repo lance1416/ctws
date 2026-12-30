@@ -8,6 +8,7 @@ import {
   submitCreate,
   captureBox,
   openCapture,
+  headMore,
 } from './helpers'
 
 test('capture from any page lands in the inbox', async ({ page }) => {
@@ -42,13 +43,16 @@ test('the inbox is the overview’s last card, and the one project with no delet
   ).toHaveText(/Inbox/)
   await expect(cards.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
 
-  // It is at the foot of an ordinary project's edit page. The inbox has none, because capture has
-  // to land somewhere; the server refuses it too.
-  await page.goto(`/projects/${aaa}/edit`)
-  await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(1)
-  await page.goto(`/projects/${inbox}/edit`)
-  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Inbox')
-  await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(0)
+  // An ordinary project's "…" has it last. The inbox's has none, because capture has to land
+  // somewhere; the server refuses it too.
+  const more = page.getByRole('button', { name: 'More', exact: true })
+  await page.goto(`/projects/${aaa}`)
+  await more.click()
+  await expect(page.getByRole('menuitem').last()).toHaveText('Delete aaa…')
+  await page.goto(`/projects/${inbox}`)
+  await more.click()
+  await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: /^Delete/ })).toHaveCount(0)
 })
 
 test('capture still finds the inbox after it is renamed', async ({ page }) => {
@@ -255,14 +259,15 @@ test('a failed project fetch tells the capture box user why it is disabled', asy
   await expect(page.getByRole('status')).toContainText('Inbox unavailable')
 })
 
-test('a project is deleted from its edit page, and the overview loses it', async ({ page }) => {
+test('a project is deleted from its page, and the overview loses it', async ({ page }) => {
   await registerFreshUser(page)
   await newProject(page, '待删除')
-  await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('menuitem', { name: 'Edit project' }).click()
-  await page.getByRole('button', { name: /^Delete / }).click()
+  await headMore(page, /^Delete /)
   // The first press only asks; the confirmation is the step that actually deletes.
-  await page.getByRole('button', { name: /^Delete/ }).click()
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /^Delete/ })
+    .click()
 
   // The page it was on is gone, so it ends on the overview, which no longer has it.
   await expect(page).toHaveURL(/\/projects$/)

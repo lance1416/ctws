@@ -37,7 +37,6 @@ import { AllTasks } from './pages/AllTasks'
 import { OpenTask } from './pages/OpenTask'
 import { TasksSidebar } from './components/TasksSidebar'
 import { TaskNarrow } from './components/TaskNarrow'
-import { ProjectNarrowTasks } from './components/ProjectNarrowTasks'
 import { ReviewWeeks } from './pages/ReviewWeeks'
 import { Today } from './pages/Today'
 import { useFinishedOn } from './hooks/useFinishedOn'
@@ -168,7 +167,6 @@ export const taskModule: WorkspaceModule = {
     },
     Card: { Moved: ProjectMoved, Facts: ProjectCardFacts, useOrder: useProjectOrder },
     Outline: ProjectOutline,
-    Narrow: ProjectNarrowTasks,
     count: openTasksOf,
     counts: ['task'],
     Parents: { has: hasParentTasks, Step: MoveUnderParent },

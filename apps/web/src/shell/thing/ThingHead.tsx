@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import { ValueBox } from '../../platform/forms/ValueBox'
-import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
+import { BUTTON, KEY_ON_INK, PHONE_MAIN } from '../../platform/ui/buttonStyles'
 import type { IconComponent } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { NotSaved } from '../../platform/ui/NotSaved'
@@ -46,6 +46,7 @@ export function ThingHead({
   mark,
   smallMark,
   name,
+  beside,
   state,
   main,
   mainMenu,
@@ -58,6 +59,8 @@ export function ThingHead({
   /** Its mark at 24, on the line that stays. */
   smallMark: ReactNode
   name: ValueInPlace<string>
+  /** Right after the name: how many it holds. */
+  beside?: ReactNode
   /** The first of its facts, beside the name on the line that stays. */
   state?: ReactNode
   main?: MainAction | undefined
@@ -81,11 +84,7 @@ export function ThingHead({
   const panelMain = usePanelMain()
   useNarrowName(name.shown)
   const short = main && Icon && (
-    <Main
-      main={main}
-      label={main.label}
-      className="flex min-h-11 items-center gap-2 rounded-control px-2 text-prose font-medium text-ink active:bg-hover"
-    >
+    <Main main={main} label={main.label} className={PHONE_MAIN}>
       <Icon size={18} aria-hidden="true" />
       {main.short}
     </Main>
@@ -157,7 +156,14 @@ export function ThingHead({
       >
         <span className="shrink-0">{mark}</span>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <Name name={name} />
+          {beside ? (
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
+              <Name name={name} />
+              {beside}
+            </div>
+          ) : (
+            <Name name={name} />
+          )}
           {under}
           <div className="flex flex-wrap items-center gap-1.5 empty:hidden">{children}</div>
         </div>

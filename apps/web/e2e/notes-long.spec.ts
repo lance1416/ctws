@@ -1,5 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
-import { accountZone, apiPost, asksBeforeGoing, makeProject, makeTask, navLink, openRow, registerFreshUser, taskNotes, WEB } from './helpers'
+import {
+  accountZone,
+  apiPost,
+  asksBeforeGoing,
+  makeProject,
+  makeTask,
+  navLink,
+  openRow,
+  registerFreshUser,
+  taskNotes,
+  WEB,
+} from './helpers'
 
 /**
  * A text longer than a note may be, as two joined can be: it is not sent, it stays in the page, it

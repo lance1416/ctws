@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { accountZone, apiPost, dayInZone, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
+import {
+  accountZone,
+  apiPost,
+  dayInZone,
+  makeProject,
+  makeTask,
+  registerFreshUser,
+  WEB,
+} from './helpers'
 
 /** Names longer than their place: cut with "…" and whole in the title, or on more lines. */
 

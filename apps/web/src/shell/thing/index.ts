@@ -1,6 +1,7 @@
 /** The parts every thing's page is built from: its head, its "…", its values. */
 export { ThingHead } from './ThingHead'
 export { ThingMenu } from './ThingMenu'
+export { useCopyLink } from './useCopyLink'
 export { Saving, Values } from './Values'
 export { NotesInPlace } from './NotesInPlace'
 export { type HeldNotes, useHeldNotes } from './useHeldNotes'

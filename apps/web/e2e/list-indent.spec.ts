@@ -1,5 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeTask, openRow, registerFreshUser, taskNotes, WEB, meetingNotes } from './helpers'
+import {
+  apiPost,
+  makeProject,
+  makeTask,
+  openRow,
+  registerFreshUser,
+  taskNotes,
+  WEB,
+  meetingNotes,
+} from './helpers'
 
 /**
  * A list as it is written: every row of an item, wrapped or continued, starts where its words do,
