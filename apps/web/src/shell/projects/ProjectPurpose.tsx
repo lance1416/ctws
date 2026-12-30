@@ -7,7 +7,7 @@ import { BUTTON, OFFER } from '../../platform/ui/buttonStyles'
 import { NewIcon } from '../../platform/ui/icons'
 import { NotSaved } from '../../platform/ui/NotSaved'
 import { giveBack } from '../../platform/ui/opener'
-import { Saving } from '../thing'
+import { Saving, textOrNone } from '../thing'
 
 /** As the server keeps it. */
 const LONGEST = 500
@@ -129,12 +129,11 @@ export function PurposeBox({
 }) {
   const composing = useComposing()
   const [text, setText] = useState(start ?? '')
-  const written = text.trim() || null
-  const finish = useSaveOnce<string | null>({
-    now: written,
-    from,
-    isSame: (next, was) => next === was,
-    onSave,
+  const finish = useSaveOnce({
+    now: text,
+    from: from ?? '',
+    isSame: (next, was) => next.trim() === was.trim(),
+    onSave: (next, going, was) => onSave(textOrNone(next), going, textOrNone(was)),
   })
   return (
     <textarea
@@ -149,7 +148,7 @@ export function PurposeBox({
       onChange={(e) => setText(e.target.value)}
       onBlur={(e) => {
         if (isStillIn(e.currentTarget)) return
-        finish(written)
+        finish(text)
         done(false)
       }}
       {...composing.bind}
@@ -157,7 +156,7 @@ export function PurposeBox({
         if (composing.composingNow(e)) return
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault()
-          finish(written)
+          finish(text)
           done(true)
         } else if (e.key === 'Escape') {
           e.preventDefault()

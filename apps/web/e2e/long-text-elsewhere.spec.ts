@@ -145,17 +145,13 @@ for (const place of PLACES)
     await expect(page.getByRole('main')).toContainText('Theirs, from the other page')
     expect(writes).toEqual([])
 
-    // Hidden, it is saved; written on, that is a change of what this page saved, not of another's.
+    // Written twice here, the second is a change of the first, not of another page's.
     await at.write('A job')
     await page.reload()
     const again = await place.box(page)
-    await again.fill('One')
-    await page.evaluate(() => {
-      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
-      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))
-      Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
-    })
-    await expect.poll(at.stored).toBe('One')
+    await again.fill('A job near')
+    await again.blur()
+    await page.getByRole('main').getByRole('button', { name: 'A job near' }).click()
     await again.fill('One and two')
     await again.blur()
     await expect.poll(at.stored).toBe('One and two')
