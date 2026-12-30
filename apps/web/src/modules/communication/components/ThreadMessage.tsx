@@ -1,7 +1,7 @@
 import type { CommunicationResponse, NamedParty } from '@ctws/contracts'
 import { messageName } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, type ReactNode, useRef } from 'react'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
@@ -148,6 +148,9 @@ function MessageMenu({
   const about = m.subject ?? 'this message'
   const keyed = m.id === actions.latest
   const reply = replyAs(keyed ? m : undefined)
+  // The text opens once the menu has gone: until then its item has the focus, and the box asks for
+  // it only when nothing does.
+  const editing = useRef(false)
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
@@ -158,13 +161,23 @@ function MessageMenu({
         )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <MenuContent align="end" sideOffset={4} className={`${MENU_SURFACE} w-64`}>
+        <MenuContent
+          align="end"
+          sideOffset={4}
+          className={`${MENU_SURFACE} w-64`}
+          onCloseAutoFocus={(e) => {
+            if (!editing.current) return
+            editing.current = false
+            e.preventDefault()
+            actions.edit(m)
+          }}
+        >
           <DropdownMenu.Item onSelect={() => actions.reply(m)} className={MENU_ITEM}>
             <reply.Icon size={14} aria-hidden="true" />
             <span className="flex-1">{reply.label}</span>
             {keyed && <kbd className={`${KEY} max-lg:hidden`}>R</kbd>}
           </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => actions.edit(m)} className={MENU_ITEM}>
+          <DropdownMenu.Item onSelect={() => (editing.current = true)} className={MENU_ITEM}>
             <EditIcon size={14} aria-hidden="true" />
             <span className="flex-1">Edit</span>
             {keyed && <kbd className={`${KEY} max-lg:hidden`}>E</kbd>}

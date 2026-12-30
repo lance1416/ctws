@@ -1564,3 +1564,43 @@ test('a new date does not say the wait ended where an earlier message waits agai
   await expect(page.getByText('Date changed', { exact: true })).toBeVisible()
   await expect(page.getByText(/wait has ended/)).toHaveCount(0)
 })
+
+test('a text left by going Back does not write over one changed meanwhile', async ({ page }) => {
+  const { portfolio } = await world(page)
+  await page.goto('/communication')
+  await page
+    .getByRole('navigation', { name: 'Communication' })
+    .getByRole('link', { name: /Portfolio review/ })
+    .click()
+  await page.getByRole('button', { name: /^More for / }).click()
+  await page.getByRole('menuitem', { name: /^Edit/ }).click()
+  const text = page.getByRole('textbox', { name: 'What was said' })
+  await expect(text).toBeFocused()
+  await patch(page, `/communication/${portfolio.id}`, { body: 'From the other tab.' })
+  await text.fill('Mine.')
+  await page.goBack()
+  await expect(page).toHaveURL(/\/communication$/)
+  await page.goForward()
+  await expect(page.getByText(/Not saved: Mine\./)).toBeVisible()
+  const now = await get<{ body: string }>(page, `/communication/${portfolio.id}`)
+  expect(now.body).toBe('From the other tab.')
+})
+
+test('on a phone, "Edit" leaves the text ready for typing: by the menu and a long press', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { portfolio, onsite } = await world(page)
+  await page.goto(`/communication/${portfolio.id}`)
+  const text = page.getByRole('textbox', { name: 'What was said' })
+  await page.getByRole('button', { name: /^More for / }).click()
+  await page.getByRole('menuitem', { name: /^Edit/ }).click()
+  await expect(text).toBeFocused()
+
+  await page.goto(`/communication/${onsite.at(-1)!.id}`)
+  await page
+    .getByText('Could we move to Wednesday?')
+    .dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true })
+  await page.getByRole('dialog').getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(text).toBeFocused()
+})

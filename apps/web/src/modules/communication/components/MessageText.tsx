@@ -2,6 +2,7 @@ import type { CommunicationResponse } from '@ctws/contracts'
 import { messageName } from '@ctws/core'
 import { useEffect, useRef, useState } from 'react'
 import { orGone } from '../../../platform/forms/saves'
+import { useSaveOnce } from '../../../platform/forms/useSaveOnce'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { standIn } from '../../../platform/ui/formStyles'
 import { NotSaved } from '../../../platform/ui/NotSaved'
@@ -78,15 +79,15 @@ function Writing({
   onClose: () => void
 }) {
   const [typed, setTyped] = useState(text.start)
-  // What it was as it was opened, which what is typed goes on from.
-  const [from] = useState(text.from)
-  const now = useRef({ typed, save: text.save })
-  now.current = { typed, save: text.save }
-  const left = useRef(false)
+  // Saved as it is left, as it goes from the page, and as the page itself goes.
+  const finish = useSaveOnce({
+    now: typed,
+    from: text.from,
+    isSame: (next, was) => next.trim() === was.trim(),
+    onSave: (next, going, was) => text.save(next.trim(), going, was.trim()),
+  })
   const leave = () => {
-    if (left.current) return
-    left.current = true
-    now.current.save(now.current.typed, false, from)
+    finish(typed)
     onClose()
   }
   const box = useRef<HTMLDivElement>(null)
@@ -100,17 +101,6 @@ function Writing({
     document.addEventListener('click', press)
     return () => document.removeEventListener('click', press)
   })
-  // The page closed or left while it is open: what is typed is sent all the same.
-  useEffect(() => {
-    const going = () => {
-      if (!left.current) now.current.save(now.current.typed, true, from)
-    }
-    window.addEventListener('pagehide', going)
-    return () => {
-      window.removeEventListener('pagehide', going)
-      going()
-    }
-  }, [from])
   return (
     <div
       ref={box}
