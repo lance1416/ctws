@@ -73,7 +73,7 @@ export function Modal({
   }, [])
 
   const guard = useCloseGuard(unsaved, onClose)
-  // On a phone a picker or search takes the whole screen, over a sheet it came from.
+  // On a phone a picker, search or a form takes the whole screen, over a sheet it came from.
   const full = usePhone() && (picker || steps || (palette && !narrow))
 
   return (
@@ -95,7 +95,7 @@ export function Modal({
           className={
             full
               ? 'fixed inset-0 z-40 flex bg-float pt-[env(safe-area-inset-top)] has-[[data-phone-form-bar]]:overflow-y-auto has-[[data-phone-form-bar]]:pt-[calc(3.5rem+env(safe-area-inset-top))]'
-              : `fixed inset-0 ${LAYER.pane} flex justify-center overflow-y-auto bg-scrim px-4 ${wide ? 'pt-[calc(8vh-1.25rem)] pb-[8vh]' : 'py-[8vh]'} max-lg:pt-4 max-lg:has-[[data-phone-form-bar]]:bg-ground max-lg:has-[[data-phone-form-bar]]:px-0 max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-0`
+              : `fixed inset-0 ${LAYER.pane} flex justify-center overflow-y-auto bg-scrim px-4 ${wide ? 'pt-[calc(8vh-1.25rem)] pb-[8vh]' : 'py-[8vh]'} max-lg:pt-4 max-lg:has-[[data-phone-form-bar]]:z-40 max-lg:has-[[data-phone-form-bar]]:bg-ground max-lg:has-[[data-phone-form-bar]]:px-0 max-lg:has-[[data-phone-form-bar]]:pt-16 max-lg:has-[[data-phone-form-bar]]:pb-0`
           }
         >
           <Dialog.Content
