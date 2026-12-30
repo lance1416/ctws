@@ -34,9 +34,13 @@ test('a book can be connected to the person who recommended it, with a line of w
   await page.keyboard.press('l')
   await choose(page, 'Ying Chen', 'Everyday', 'The Design of Everyday Things')
 
-  // The one optional line; Enter sends it, and would send without it too.
+  // Nothing is said for them; then the one optional line, and Enter sends it.
+  const how = connect(page, 'Ying Chen').getByRole('radio')
+  await expect(how).toHaveCount(2)
+  await expect(how.first()).toBeFocused()
+  await expect(how.first()).not.toBeChecked()
+  await page.getByRole('radio', { name: 'Ying Chen recommended it' }).check()
   const why = page.getByRole('textbox', { name: /^Reason/ })
-  await expect(why).toBeFocused()
   const made = page.waitForResponse(
     (r) => r.request().method() === 'POST' && /\/api\/v1\/connections$/.test(r.url()),
   )
@@ -399,6 +403,9 @@ for (const width of [1440, 390]) {
       await linked.getByRole('button', { name: /^Connect/ }).click()
       const window = connect(page, 'Prepare the interview')
       await choose(page, 'Prepare the interview', title, title)
+      // It is in a project already.
+      if (title === 'Find a lawyer')
+        await window.getByRole('radio', { name: /Leave it there and connect it/ }).check()
       // By mouse and by finger, not by Enter alone.
       await window.getByRole('button', { name: /^Connect/ }).click()
       await expect(window).toHaveCount(0)

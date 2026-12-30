@@ -279,6 +279,7 @@ for (const width of [1440, 390]) {
       const window = await openConnect(page)
       await window.getByRole('searchbox').fill('Chloe Byrne')
       await window.getByRole('button', { name: 'New person “Chloe Byrne”' }).click()
+      await window.getByRole('radio', { name: 'Works at Monzo' }).check()
       await window.getByRole('textbox', { name: /^Role/ }).fill('Recruiter')
       await window
         .getByRole('button', { name: /^Connect/ })

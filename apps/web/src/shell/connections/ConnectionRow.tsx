@@ -27,11 +27,10 @@ import { useDisconnect } from './useDisconnect'
 import { peopleLine, viasOf, whyLines } from './why'
 
 /**
- * Six columns where the list is wide; where it is narrow the fact goes beside the name and the
- * chip beside the reason, each as wide as it is: a long chip takes nothing from the name.
- * What spans the chip’s column adds nothing to its width: contained.
+ * Six columns where the list is wide. Where it is narrow the name has the whole width, why it is
+ * there goes under it, and its facts under that, one after another.
  */
-const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_name_fact_more'_'mark_why_chip_chip_more'_'mark_under_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_minmax(max-content,0fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_minmax(8rem,max-content)_auto]`
+const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_more'_'mark_why_more'_'mark_facts_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_minmax(8rem,max-content)_auto]`
 
 /** What a row opens: a meeting, on its day. */
 export const thingOf = (row: Connection): Inspectable =>
@@ -50,8 +49,6 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
   const who = peopleLine(row)
   const why = [...(who ? [who] : []), ...whyLines(row, of)]
   const under = underLine(row, of.type === 'project' ? of.id : null)
-  // Where it is narrow, why it is there and the line under its name are one.
-  const isOneLine = under !== null
   const fact = middleFact(row, clock)
   const held = row.type === 'meeting' ? row.earlier : 0
   const chips = endChips(row, clock)
@@ -71,7 +68,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       </span>
       <span
         // With no line under it, it stands in the middle of the row.
-        className={`flex min-w-0 [grid-area:name] @max-[619px]/connections:contain-inline-size ${under ? '' : '@min-[620px]/connections:[grid-row-end:under-end]'} ${under || why.length > 0 ? '' : '@max-[619px]/connections:[grid-row-end:under-end]'}`}
+        className={`flex min-w-0 [grid-area:name] ${under ? '' : '@min-[620px]/connections:[grid-row-end:under-end]'}`}
       >
         {/* A project is a place to work in: it opens its own page. */}
         {row.type === 'project' ? (
@@ -84,49 +81,51 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
           </OpensBeside>
         )}
       </span>
-      {under && (
+      {why.length > 0 && (
         <span
-          className={`flex min-w-0 flex-wrap items-center gap-x-3 text-meta text-muted [grid-area:under] @max-[619px]/connections:contain-inline-size ${chips ? '@max-[619px]/connections:[grid-area:why]' : ''}`}
+          // As far as nothing stands beside it.
+          className={`flex min-w-0 flex-col text-meta text-muted [grid-area:why] @min-[620px]/connections:text-ui ${fact || chips ? '' : '@min-[620px]/connections:[grid-column:why-start/chip-end]'} ${!fact && chips ? '@min-[620px]/connections:[grid-column:why-start/fact-end]' : ''}`}
         >
-          {isOneLine &&
-            why.map((line) => (
-              <span
-                key={line}
-                className="line-clamp-2 wrap-anywhere @min-[620px]/connections:hidden"
-              >
-                {line}
-              </span>
-            ))}
-          {under}
+          {why.map((line) => (
+            <span key={line} className="line-clamp-2 wrap-anywhere">
+              {line}
+            </span>
+          ))}
         </span>
       )}
-      <span
-        // As far as nothing stands beside it.
-        className={`flex min-w-0 flex-col text-ui text-muted [grid-row:why] @max-[619px]/connections:contain-inline-size ${isOneLine ? '@max-[619px]/connections:hidden' : '@max-[619px]/connections:text-meta'} ${chips ? '[grid-column:why]' : '[grid-column:why-start/chip-end]'} ${fact ? '@min-[620px]/connections:[grid-column:why]' : chips ? '@min-[620px]/connections:[grid-column:why-start/fact-end]' : ''}`}
-      >
-        {why.map((line) => (
-          <span key={line} className="line-clamp-2 wrap-anywhere">
-            {line}
-          </span>
-        ))}
-      </span>
-      <span
-        className={`justify-self-end text-meta text-muted tabular-nums [grid-area:fact] ${under || chips || why.length > 0 ? '' : '@max-[619px]/connections:[grid-row-end:under-end]'} @min-[620px]/connections:justify-self-start`}
-      >
-        {fact}
-        {held > 0 && at && relation.earlierTo && (
-          <Link
-            to={relation.earlierTo(row.id, at)}
-            aria-label={`${held} earlier, ${row.title}`}
-            className={`relative ${LAYER.raised} ml-2 whitespace-nowrap ${UNDERLINE} max-lg:tap @max-[420px]/connections:ml-auto @max-[420px]/connections:block @max-[420px]/connections:w-max @min-[620px]/connections:ml-0 @min-[620px]/connections:block @min-[620px]/connections:w-max`}
-          >
-            {held} earlier
-          </Link>
-        )}
-      </span>
-      <span className="flex min-w-0 flex-wrap items-center justify-end gap-1 [grid-area:chip] @min-[620px]/connections:justify-start">
-        {chips}
-      </span>
+      {(fact || chips || under) && (
+        <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted [grid-area:facts] @min-[620px]/connections:contents">
+          {fact && (
+            <span className="tabular-nums [grid-area:fact] @max-[619px]/connections:contents">
+              <span className={row.type === 'meeting' ? '@max-[619px]/connections:-order-3' : ''}>
+                {fact}
+              </span>
+              {held > 0 && at && relation.earlierTo && (
+                <Link
+                  to={relation.earlierTo(row.id, at)}
+                  aria-label={`${held} earlier, ${row.title}`}
+                  className={`relative ${LAYER.raised} whitespace-nowrap @max-[619px]/connections:-order-1 ${UNDERLINE} max-lg:tap @min-[620px]/connections:block @min-[620px]/connections:w-max`}
+                >
+                  {held} earlier
+                </Link>
+              )}
+            </span>
+          )}
+          {chips && (
+            <span
+              // A task's state comes before how far it is.
+              className={`flex min-w-0 flex-wrap items-center gap-1 [grid-area:chip] ${row.type === 'task' ? '@max-[619px]/connections:order-first' : ''}`}
+            >
+              {chips}
+            </span>
+          )}
+          {under && (
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 [grid-area:under] @max-[619px]/connections:contents">
+              {under}
+            </span>
+          )}
+        </span>
+      )}
       <span className="relative flex items-center gap-1 [grid-area:more]">
         {row.type === 'project' && (
           // The keyboard has the name itself, and the first line of the menu.
