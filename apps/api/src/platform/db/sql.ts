@@ -100,6 +100,16 @@ export function wordsMatch(markdown: SQL, query: string, orStored = false): SQL 
   return only(holds.slice(0, 1), sql`(${has(query)} or ${only(holds.slice(1), reads)})`)
 }
 
+/** Whether one of these columns says `query`: as it is stored, an address too, or as it is read. */
+export const saysMatch = (columns: readonly string[], query: string): SQL =>
+  // One plain word reads as it is stored.
+  /^[a-z0-9]*$/i.test(query)
+    ? textMatches(columns, query)
+    : sql`(${sql.join(
+        columns.map((c) => wordsMatch(sql.join(c.split('.').map(ident), sql`.`), query, true)),
+        sql` or `,
+      )})`
+
 /** `wordsMatch` for any of these columns. */
 export const writtenMatches = (columns: readonly string[], query: string): SQL =>
   sql`(${sql.join(
