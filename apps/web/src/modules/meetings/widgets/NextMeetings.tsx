@@ -4,6 +4,7 @@ import type { MeetingOccurrence } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { shortDay, weekdayOf, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
@@ -59,14 +60,14 @@ export function NextMeetings() {
     <Block
       kind="meeting"
       title="Next meetings"
-      empty={meetings.isSuccess && !next ? 'No meetings in the next 14 days.' : null}
+      empty={meetings.data !== undefined && !next ? 'No meetings in the next 14 days.' : null}
       offer={<Offer kind="meeting" label="New meeting" />}
       actions={after.length > fits && <AllOfThem to="/meetings" count={coming.length} />}
       keepsSize
     >
-      {meetings.isError ? (
+      {isUnread(meetings) ? (
         <BlockFailed what="meetings" onRetry={() => void meetings.refetch()} />
-      ) : !meetings.isSuccess || !next ? (
+      ) : !next ? (
         <SkeletonRows rows={2} />
       ) : (
         <AmongContext.Provider

@@ -44,6 +44,7 @@ export function useReadingTitle(item: ReadingItemResponse): {
     name: {
       shown: label(title.shown),
       start: label(title.start),
+      from: label(title.from),
       saving: title.saving,
       save: (typed, going) => {
         // Left as it was, a page's own title is not one that was typed.

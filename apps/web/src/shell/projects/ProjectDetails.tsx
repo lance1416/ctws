@@ -39,9 +39,10 @@ export function PhoneProjectDetails({
             box: (box: InBox) => (
               <PurposeBox
                 {...box}
-                start={null}
-                onSave={(next, going) => {
-                  purpose.save(next, going)
+                start={purpose.start}
+                from={purpose.from}
+                onSave={(next, going, from) => {
+                  purpose.save(next, going, from)
                   added('data-project-purpose')
                 }}
               />

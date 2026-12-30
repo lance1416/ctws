@@ -15,6 +15,7 @@ import {
 } from '@tanstack/react-query'
 import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { call } from '../../../platform/http/api'
 import { isOffline, OFFLINE_WHY } from '../../../platform/http/online'
 import { refusalText } from '../../../platform/http/retry'
@@ -78,7 +79,7 @@ export function FromEarlier({
   if (isReading) return <Waiting />
   return (
     <>
-      {open.isLoadingError ? (
+      {isUnread(open) ? (
         <PageCard title="From earlier">
           <BlockFailed what="earlier items" onRetry={() => void open.refetch()} />
         </PageCard>
