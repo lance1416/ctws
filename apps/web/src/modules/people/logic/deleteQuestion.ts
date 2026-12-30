@@ -4,5 +4,5 @@ import { type Goes, goesWords } from '../../../shell/links'
 /** What goes with a person, and what stays. */
 export function deleteQuestion(p: Pick<PersonResponse, 'name' | 'roles'>, goes: Goes): string {
   const also = goesWords(goes, { whose: 'Their', roles: p.roles.length })
-  return `Delete ${p.name}? Their contact details, birthday and profile notes go.${also} Notes about them, messages with them, and the meetings and tasks linked to them stay. This cannot be undone.`
+  return `Delete ${p.name}? Their contact details, birthday and profile notes go.${also} Notes about them, messages with them, and the meetings and tasks connected to them stay. This cannot be undone.`
 }

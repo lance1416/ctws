@@ -60,7 +60,7 @@ export function NoteMenu({
           {filing && (
             <>
               <DropdownMenu.Label className="px-2 pt-1 pb-0.5 text-meta text-muted">
-                Move to folder
+                Move to…
               </DropdownMenu.Label>
               <MoveToFolder note={note} />
               <DropdownMenu.Separator className="my-1 h-px bg-line" />

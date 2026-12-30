@@ -20,7 +20,7 @@ const cardsIn = (page: Page, status: string) => column(page, status).locator('[d
 const head = (page: Page, status: string, name: string | RegExp) =>
   column(page, status).getByRole('button', { name })
 
-/** What dnd-kit tells a screen reader through a drag; the Resources block's region stays empty. */
+/** What dnd-kit tells a screen reader through a drag; the Web links block's region stays empty. */
 const heard = (page: Page) => page.locator('[id^="DndLiveRegion"]').filter({ hasText: /./ })
 
 async function openBoard(page: Page, projectId: string) {

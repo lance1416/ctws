@@ -8,9 +8,9 @@ import { useValueInPlace, type ValueInPlace } from '../../../platform/forms/useV
 import { ValueBox } from '../../../platform/forms/ValueBox'
 import { weekdayDay } from '../../../platform/time/dates'
 import {
-  DurationIcon,
+  TimeIcon,
   KIND_ICON,
-  LinkIcon,
+  WebAddressIcon,
   PLACE_ICON,
   PlacesIcon,
   RepeatIcon,
@@ -192,7 +192,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
       {
         id: 'time',
         label: 'Time',
-        icon: DurationIcon,
+        icon: TimeIcon,
         // On its way, by the clock it was set on; the others follow once it is saved.
         says: time.shown.clock === clock ? span(zone) : time.shown.clock,
         under: [`${lasted(time.shown.durationMinutes)}, ${zone}`, ...otherClocks],
@@ -223,7 +223,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
             {
               id: 'link',
               label: 'Link',
-              icon: LinkIcon,
+              icon: WebAddressIcon,
               says: link.shown ? placeText(link.shown) : null,
               href: meetingLink(link.shown),
               saving: link.saving,

@@ -12,7 +12,7 @@ import { type QueryClient, queryOptions } from '@tanstack/react-query'
 import { call } from '../../platform/http/api'
 import type { Endpoint } from '../links/api'
 import { listPages } from '../lists'
-import { resourceKeys } from '../resources/api'
+import { webLinkKeys } from '../webLinks/api'
 
 export const connectionKeys = {
   all: ['connections'] as const,
@@ -23,8 +23,8 @@ export const connectionKeys = {
   pair: (a: Endpoint, b: Endpoint) => ['connections', 'pair', a.type, a.id, b.type, b.id] as const,
 }
 
-/** What a connection made or taken away is waited for in: it can be an address among Resources. */
-export const JOINED = [connectionKeys.all, resourceKeys.all]
+/** What a connection made or taken away is waited for in: it can be an address among Web links. */
+export const JOINED = [connectionKeys.all, webLinkKeys.all]
 
 /** What a page shows as values of its own is not said again among its connections. */
 const askedOf = ({ type, id }: Endpoint) => ({ type, id, own: 'without' as const })

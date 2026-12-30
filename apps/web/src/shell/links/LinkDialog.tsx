@@ -31,7 +31,7 @@ export function LinkDialog({
     meta: { changes: OBJECT_TYPES, awaits: [linkKeys.all], ownsError: true },
     onSuccess: (_, { to }) => {
       onClose()
-      note(`Linked to “${to.title}”`)
+      note(`Connected to “${to.title}”`)
     },
   })
   return (
@@ -40,11 +40,11 @@ export function LinkDialog({
       pick={{
         // The endpoint only: the query is strict, and the subject carries its title too.
         of: { type: of.type, id: of.id },
-        title: title ? `Link to ${title}` : 'Link to',
+        title: title ? `Connect to ${title}` : 'Connect to',
         onPick: (to, why) => make.mutate({ to, why }),
         busy: make.isPending,
         // Never the server's own words: they name fields, not what happened.
-        error: make.isError ? 'Couldn’t link those. Try again.' : null,
+        error: make.isError ? 'Couldn’t connect those. Try again.' : null,
       }}
     />
   )

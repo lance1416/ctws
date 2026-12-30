@@ -9,7 +9,7 @@ import { PHONE } from './targets'
 const LATE = {
   'its connections': /\/api\/v1\/.*\bconnections\b/,
   'its timeline': /\/api\/v1\/.*\btimeline\b/,
-  'its resources': /\/api\/v1\/.*\bresources\b/,
+  'its web links': /\/api\/v1\/.*\bresources\b/,
   'its notes': /\/api\/v1\/.*\bnotes\b/,
   'its tasks': /\/api\/v1\/.*\btasks\b/,
   'the projects': /\/api\/v1\/projects(\?|$)/,

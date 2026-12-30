@@ -16,14 +16,14 @@ export function SettingsPage({
   children,
 }: {
   title: string
-  about: string
+  about: string | undefined
   children: ReactNode
 }) {
   return (
     <div className="flex max-w-[720px] flex-col gap-4">
       <div className="flex flex-col gap-1 pb-1">
         <h1 className="text-title text-ink">{title}</h1>
-        <p className="text-ui text-muted max-lg:hidden">{about}</p>
+        {about && <p className="text-ui text-muted max-lg:hidden">{about}</p>}
       </div>
       {children}
     </div>

@@ -120,8 +120,8 @@ export const channelBox = (id: string, at: number) => `${id}-${at}`
 
 /**
  * The ways to reach someone: each row its kind, the value (a phone's country in a box of its own)
- * and a label, every box under its name; "Another way" adds a row, as Another name and Another role
- * do. On a phone each stands on a line of its own.
+ * and a label, every box under its name; "Add a way to reach them" adds a row.
+ * On a phone each stands on a line of its own.
  */
 export function ChannelsEditor({
   id,
@@ -134,7 +134,7 @@ export function ChannelsEditor({
   /** Create or Save was pressed: every row says what is wrong with it, left or not. */
   asked: boolean
 }) {
-  // The row Another way just added: its box takes the typing.
+  // The row Add a way to reach them just added: its box takes the typing.
   const [added, setAdded] = useState<number | null>(null)
   const ids = useId()
   return (
@@ -241,7 +241,7 @@ export function ChannelsEditor({
         className="inline-flex items-center gap-1.5 self-start rounded-control px-1 py-0.5 text-ui text-muted hover:text-ink max-lg:tap"
       >
         <NewIcon size={14} aria-hidden="true" />
-        Another way
+        Add a way to reach them
       </button>
     </>
   )

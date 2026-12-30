@@ -13,7 +13,7 @@ import { PINNED_AT } from './pinned'
 
 /**
  * The workbench, on the server pinned at Thursday, October 22, 2026,
- * 00:30 UTC (01:30 in London): what is in hand, the launcher, the next meetings, who owes a reply,
+ * 00:30 UTC (01:30 in London): what is in hand, the pinned links, the next meetings, who owes a reply,
  * birthdays, reading and the week, in a fixed arrangement where nothing scrolls.
  */
 test.use({ timezoneId: 'Europe/London' })
@@ -86,7 +86,7 @@ test.describe('on a MacBook Air', () => {
     await typical(page)
     await page.goto('/')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Thursday, October 22')
-    await expect(place(page, 'launcher').getByText('CV master')).toBeVisible()
+    await expect(place(page, 'pinnedLinks').getByText('CV master')).toBeVisible()
     await expect(page.locator('[data-workbench-columns]')).toHaveAttribute(
       'data-workbench-columns',
       '3',
@@ -160,17 +160,17 @@ test.describe('on a 27-inch screen', () => {
       '6',
     )
     const top = async (name: string) => (await place(page, name).boundingBox())!
-    const [now, launcher, meetings, awaiting] = [
+    const [now, pinnedLinks, meetings, awaiting] = [
       await top('now'),
-      await top('launcher'),
+      await top('pinnedLinks'),
       await top('meetings'),
       await top('awaiting'),
     ]
-    expect(now.x).toBeLessThan(launcher.x)
-    expect(launcher.x).toBeLessThan(meetings.x)
+    expect(now.x).toBeLessThan(pinnedLinks.x)
+    expect(pinnedLinks.x).toBeLessThan(meetings.x)
     expect(meetings.x).toBeLessThan(awaiting.x)
-    expect(new Set([now.y, launcher.y, meetings.y, awaiting.y]).size).toBe(1)
-    expect(launcher.height).toBe(276)
+    expect(new Set([now.y, pinnedLinks.y, meetings.y, awaiting.y]).size).toBe(1)
+    expect(pinnedLinks.height).toBe(276)
     // Everything fits, and to the page's foot: it does not scroll.
     expect(await page.locator('main').evaluate((m) => m.scrollHeight <= m.clientHeight + 1)).toBe(
       true,
@@ -186,7 +186,7 @@ test.describe('on a 27-inch screen', () => {
   })
 })
 
-test('a launcher link opens by its digit, in a new tab', async ({ page, baseURL }) => {
+test('a pinned link opens by its digit, in a new tab', async ({ page, baseURL }) => {
   await registerFreshUser(page)
   const p = await makeProject(page, 'Job hunt')
   for (const [i, path] of ['/first', '/second'].entries()) {
@@ -201,22 +201,24 @@ test('a launcher link opens by its digit, in a new tab', async ({ page, baseURL 
     })
   }
   await page.goto('/')
-  await expect(place(page, 'launcher').locator('[data-launcher]')).toHaveCount(2)
+  await expect(place(page, 'pinnedLinks').locator('[data-pinned-link]')).toHaveCount(2)
   const opened = page.context().waitForEvent('page')
   await page.keyboard.press('2')
   const tab = await opened
   await tab.waitForLoadState()
   expect(tab.url()).toBe(`${baseURL}/second`)
   await tab.close()
-  // Opened from the launcher, it is offered back on Now.
+  // Opened from the pinned links, it is offered back on Now.
   await expect(page.locator('[data-back-from]')).toContainText('Link 2')
 })
 
-test('pin a link from the launcher, on a project, at its first free digit', async ({ page }) => {
+test('pin a link from the block of pinned links, on a project, at its first free digit', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   await makeProject(page, 'Moving flat')
   await page.goto('/')
-  await place(page, 'launcher').getByRole('button', { name: 'Pin a link' }).click()
+  await place(page, 'pinnedLinks').getByRole('button', { name: 'Pin a link' }).click()
   const form = page.getByRole('dialog', { name: 'Pin a link' })
   await form
     .getByRole('textbox', { name: 'Address' })
@@ -225,7 +227,7 @@ test('pin a link from the launcher, on a project, at its first free digit', asyn
   await pickOne(form, 'Projects', 'Moving flat')
   await form.getByRole('button', { name: 'Pin', exact: true }).click()
   await expect(form).toHaveCount(0)
-  await expect(place(page, 'launcher').locator('[data-launcher="1"]')).toContainText('Budget')
+  await expect(place(page, 'pinnedLinks').locator('[data-pinned-link="1"]')).toContainText('Budget')
 })
 
 test('N L hangs a link where you are: the inspector’s task, this project, or one picked', async ({
@@ -236,14 +238,14 @@ test('N L hangs a link where you are: the inspector’s task, this project, or o
   await makeProject(page, 'Moving flat')
   const task = await makeTask(page, jh, 'Write the cover letter')
   const form = page.getByRole('dialog', { name: 'Pin a link' })
-  const resources = async (type: string, id: string) =>
+  const webLinks = async (type: string, id: string) =>
     (
       (await (
         await page.request.get(`/api/v1/resources?type=${type}&id=${id}`, { headers: WEB })
       ).json()) as { resources: { url: string; pinnedRank: number | null }[] }
     ).resources
 
-  // A task in the inspector: added to its Resources.
+  // A task in the inspector: added to its Web links.
   await page.goto(`/projects/${jh}?inspect=task:${task}`)
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toBeVisible()
   await page.keyboard.press('n')
@@ -252,7 +254,7 @@ test('N L hangs a link where you are: the inspector’s task, this project, or o
   await form.getByRole('textbox', { name: 'Address' }).fill('https://github.com/x/y')
   await form.getByRole('button', { name: 'Add', exact: true }).click()
   await expect(form).toHaveCount(0)
-  expect((await resources('task', task)).map((r) => r.url)).toEqual(['https://github.com/x/y'])
+  expect((await webLinks('task', task)).map((r) => r.url)).toEqual(['https://github.com/x/y'])
 
   // The project's page, nothing inspected: pinned in its head at the first free digit.
   await page.goto(`/projects/${jh}`)
@@ -272,7 +274,7 @@ test('N L hangs a link where you are: the inspector’s task, this project, or o
   )
   await form.getByRole('button', { name: 'Pin', exact: true }).click()
   await expect(form).toHaveCount(0)
-  expect((await resources('project', jh)).map((r) => r.pinnedRank)).toEqual([1])
+  expect((await webLinks('project', jh)).map((r) => r.pinnedRank)).toEqual([1])
 
   // Anywhere else: which project, asked.
   await page.goto('/people')
@@ -286,8 +288,8 @@ test('N L hangs a link where you are: the inspector’s task, this project, or o
   await expect(form).toHaveCount(0)
 })
 
-test.describe('coming back from a resource', () => {
-  /** Opens the task's resource from its pane, and comes back to the tab. */
+test.describe('coming back from a web link', () => {
+  /** Opens the task's web link from its pane, and comes back to the tab. */
   async function goAndComeBack(page: Page, name: string) {
     const opened = page.context().waitForEvent('page')
     await page.getByRole('link', { name }).click()
@@ -336,7 +338,7 @@ test.describe('coming back from a resource', () => {
     expect((await serverTask(page, p, 'Prepare the system design round')).status).toBe('done')
   })
 
-  test('Still on it puts it away until a resource is opened again', async ({ page, baseURL }) => {
+  test('Still on it puts it away until a web link is opened again', async ({ page, baseURL }) => {
     await registerFreshUser(page)
     const p = await makeProject(page, 'Job hunt')
     const task = await makeTask(page, p, 'Write the cover letter', { status: 'in_progress' })
@@ -352,11 +354,11 @@ test.describe('coming back from a resource', () => {
     await card.getByRole('button', { name: 'Still on it' }).click()
     await expect(card).toHaveCount(0)
     await page.reload()
-    await expect(place(page, 'launcher')).toBeVisible()
+    await expect(place(page, 'pinnedLinks')).toBeVisible()
     await expect(card).toHaveCount(0)
   })
 
-  test('a resource opened more than a day ago is not asked about', async ({ page }) => {
+  test('a web link opened more than a day ago is not asked about', async ({ page }) => {
     await registerFreshUser(page)
     const p = await makeProject(page, 'Job hunt')
     const task = await makeTask(page, p, 'Old task')
@@ -375,7 +377,7 @@ test.describe('coming back from a resource', () => {
       },
     })
     await page.reload()
-    await expect(place(page, 'launcher')).toBeVisible()
+    await expect(place(page, 'pinnedLinks')).toBeVisible()
     await expect(page.locator('[data-back-from]')).toHaveCount(0)
   })
 })

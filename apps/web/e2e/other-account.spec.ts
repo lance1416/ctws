@@ -90,7 +90,10 @@ test('a row’s Done and its Undo: the row is back, with nothing to try again', 
   for (const title of [WORDS, 'Second'])
     await makeTask(page, project, title, { status: 'in_progress' })
   await page.goto('/today')
-  const done = (title: string) => page.getByRole('button', { name: `Mark “${title}” done` })
+  const done = (title: string) =>
+    page
+      .getByRole('button', { name: `Mark “${title}” done` })
+      .and(page.locator('[data-done-button]'))
   await done('Second').click()
   await expect(foot(page)).toContainText('Done')
   const answers = await signInElsewhere(page)
@@ -121,7 +124,7 @@ test('a new order: it goes back, and says so', async ({ page }) => {
       name,
     })
   await page.goto(`/organisations/${id}`)
-  const links = page.locator('[data-resource-link]')
+  const links = page.locator('[data-web-link]')
   await expect(links).toHaveCount(2)
   const answers = await signInElsewhere(page)
   const moved = gate()

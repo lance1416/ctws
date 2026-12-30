@@ -4,7 +4,7 @@ import { makeProject, openCapture, registerFreshUser, serverTask, WEB } from './
 
 /**
  * The capture box reads a task's days and a project out of the line: tinted where they stand,
- * shown beside Lands in, and gone from the title once added. A tint clicked is words again; a
+ * shown beside Goes to, and gone from the title once added. A tint clicked is words again; a
  * place picked by hand wins over one read. What was made is read back from the server.
  */
 
@@ -15,7 +15,7 @@ const inboxOf = async (page: Page): Promise<string> => {
 }
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Capture' })
 const read = (page: Page, kind: string) => dialog(page).locator(`mark[data-read="${kind}"]`)
-const landsIn = (page: Page) => dialog(page).getByRole('button', { name: 'Lands in' })
+const landsIn = (page: Page) => dialog(page).getByRole('button', { name: 'Goes to' })
 
 test('a day and a #project are read, shown and left out of the title', async ({ page }) => {
   await registerFreshUser(page)

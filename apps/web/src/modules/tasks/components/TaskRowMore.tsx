@@ -5,11 +5,11 @@ import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
   CollapseIcon,
   FlagIcon,
-  KIND_ICON,
   MoreIcon,
   NewIcon,
   OpenFullIcon,
-  RemoveIcon,
+  DeleteIcon,
+  MoveToIcon,
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
@@ -17,8 +17,6 @@ import { usePhone } from '../../../platform/ui/phone'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { RemindItem } from '../../../shell/reminders'
 import { StatusItems } from './StatusPicker'
-
-const ProjectIcon = KIND_ICON.project
 
 /** A row's "…": what its hover controls and keys do, for a press. */
 export function TaskRowMore({
@@ -104,7 +102,7 @@ export function TaskRowMore({
             </DropdownMenu.Item>
           )}
           <DropdownMenu.Item onSelect={onMove} className={MENU_ITEM}>
-            <ProjectIcon size={14} aria-hidden="true" className="text-muted" />
+            <MoveToIcon size={14} aria-hidden="true" className="text-muted" />
             Move to…
           </DropdownMenu.Item>
           {onDelete && (
@@ -112,7 +110,7 @@ export function TaskRowMore({
               onSelect={onDelete}
               className={MENU_ITEM.replace('text-ink', 'text-stop-t')}
             >
-              <RemoveIcon size={14} aria-hidden="true" />
+              <DeleteIcon size={14} aria-hidden="true" />
               Delete…
             </DropdownMenu.Item>
           )}

@@ -171,7 +171,7 @@ test('the view is in the address, and B switches it', async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/projects/${id}$`))
 })
 
-test('a pinned resource is a chip with its digit, and the digit opens it', async ({ page }) => {
+test('a pinned web link is a chip with its digit, and the digit opens it', async ({ page }) => {
   await registerFreshUser(page)
   const id = await makeProject(page, 'Job hunt')
   // Outside addresses answer from here: the test is about which one opens, not the web.
@@ -181,7 +181,7 @@ test('a pinned resource is a chip with its digit, and the digit opens it', async
       r.fulfill({ contentType: 'text/html', body: '<title>outside</title>' }),
     )
   await page.goto(`/projects/${id}`)
-  const pinned = main(page).locator('[data-pinned-resources]')
+  const pinned = main(page).locator('[data-pinned-web-links]')
   // With none pinned, only the offer.
   await expect(pinned.locator('[data-pinned]')).toHaveCount(0)
 
@@ -508,8 +508,8 @@ test('the inbox is a tree to empty: Move to… takes a line to a project', async
   await expect(page.getByRole('dialog').filter({ hasText: 'Move “另一句” to' })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.keyboard.press('?')
-  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toContainText(
-    'Move to a project, in the inbox',
+  await expect(page.getByRole('dialog', { name: 'Shortcuts' })).toContainText(
+    'Move to…, in the Inbox',
   )
 })
 

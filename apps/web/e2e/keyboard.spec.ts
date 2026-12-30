@@ -205,7 +205,7 @@ test('the ? overlay lists the keys, closes on Escape and on a click outside', as
   await registerFreshUser(page)
 
   await page.keyboard.press('?')
-  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  const dialog = page.getByRole('dialog', { name: 'Shortcuts' })
   await expect(dialog).toBeVisible()
   // Each key as its own cap, not merely "a dialog appeared"; letters as capitals.
   for (const key of [
@@ -285,14 +285,14 @@ test('the single-key shortcuts can be turned off, and stay off after a reload', 
 
   // The switch lives in the overlay, which also has a button: with the keys off, `?` must not be
   // the only way back to the setting that turned them off.
-  await page.getByRole('button', { name: 'Keys', exact: true }).click()
+  await page.getByRole('button', { name: 'Shortcuts', exact: true }).click()
   const toggle = page.getByRole('switch', { name: /Single-key shortcuts/ })
   await expect(toggle).toBeChecked()
   await toggle.uncheck()
   await page.keyboard.press('Escape')
 
   await page.keyboard.press('?')
-  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Shortcuts' })).toHaveCount(0)
   await page.keyboard.press('g')
   await page.keyboard.press('p')
   await expect(page).toHaveURL(new RegExp(`/projects/${url.split('/').pop()!}`))
@@ -328,7 +328,7 @@ test('the single-key shortcuts can be turned off, and stay off after a reload', 
   })
   expect(signedIn.ok()).toBe(true)
   await other.goto('/')
-  await other.getByRole('button', { name: 'Keys', exact: true }).click()
+  await other.getByRole('button', { name: 'Shortcuts', exact: true }).click()
   await expect(other.getByRole('switch', { name: /Single-key shortcuts/ })).not.toBeChecked()
   await elsewhere.close()
 
@@ -336,10 +336,10 @@ test('the single-key shortcuts can be turned off, and stay off after a reload', 
   await page.reload()
   await expect(page.getByRole('listitem')).toHaveCount(3)
   await page.keyboard.press('?')
-  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Shortcuts' })).toHaveCount(0)
 
   // And it can be turned back on again through the same button.
-  await page.getByRole('button', { name: 'Keys', exact: true }).click()
+  await page.getByRole('button', { name: 'Shortcuts', exact: true }).click()
   await page.getByRole('switch', { name: /Single-key shortcuts/ }).check()
   await page.keyboard.press('Escape')
   await page.keyboard.press('c')
@@ -359,7 +359,7 @@ test('the key after G or N is the prefix’s alone, whether or not it names one'
   // `?` alone is the key list; after `g` it names no jump, and does nothing.
   await page.keyboard.press('g')
   await page.keyboard.press('?')
-  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Shortcuts' })).toHaveCount(0)
   await expect(page).toHaveURL(/\/calendar$/)
   // `N` then `T` makes a task from anywhere: the New task dialog, into the inbox.
   await page.keyboard.press('n')

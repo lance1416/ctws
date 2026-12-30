@@ -139,7 +139,7 @@ for (const place of Object.keys(PLACES) as (keyof typeof PLACES)[]) {
       await drawn(page)
       expect(await editorText(field)).toBe('One two')
       await page.unroute(`**/api/v1/notes/${id}`)
-      await page.getByRole('button', { name: 'Retry' }).click()
+      await page.getByRole('button', { name: 'Try again' }).click()
       // Only what was written here is added: the rest is as they made it.
       await expect.poll(() => stored(page, id)).toBe('Theirs two')
       await expect.poll(() => editorText(field)).toBe('Theirs two')
@@ -279,7 +279,7 @@ test('a name being written stays as the text comes in from elsewhere', async ({ 
   await expect.poll(() => editorText(field)).toBe('Theirs')
   await expect(title).toHaveValue('My name')
   await page.unroute(`**/api/v1/notes/${id}`)
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
   const res = await page.request.get(`/api/v1/notes/${id}`)
   expect(await res.json()).toMatchObject({ title: 'My name', body: 'Theirs' })
@@ -366,7 +366,7 @@ test('a meeting’s notes deleted elsewhere stay as they are, and say so at once
   await page.keyboard.type(' two')
   expect((await asked).status()).toBe(404)
   await expect(said).toHaveText('This note was deleted. Your words aren’t saved.')
-  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   expect(await editorText(field)).toBe('One two')
 })
 
@@ -495,7 +495,7 @@ for (const found of [true, false])
   })
 
 // The page names a note as its editor opens, so a create sent again is the same note.
-for (const how of ['more is written', 'Retry is pressed'] as const)
+for (const how of ['more is written', 'Try again is pressed'] as const)
   test(`a new note whose answer is lost is one note when ${how}`, async ({ page }) => {
     await registerFreshUser(page)
     await page.goto('/notes/new')
@@ -506,7 +506,7 @@ for (const how of ['more is written', 'Retry is pressed'] as const)
     save.lose()
     await expect(page.getByRole('alert')).toBeVisible()
     if (how === 'more is written') await page.keyboard.type(' world')
-    else await page.getByRole('button', { name: 'Retry' }).click()
+    else await page.getByRole('button', { name: 'Try again' }).click()
     await expect(page).toHaveURL(/\/notes\/[0-9a-f-]{36}$/)
     await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     expect(await everyNote(page)).toEqual([how === 'more is written' ? 'Hello world' : 'Hello'])
@@ -576,7 +576,7 @@ test('a note deleted elsewhere keeps the words not yet saved here in sight', asy
   await drawn(page)
   expect(await editorText(field)).toBe('One two')
   await expect(field).toBeFocused()
-  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   // Put back as they were, there is nothing to keep.
   for (let i = 0; i < ' two'.length; i++) await page.keyboard.press('Backspace')
   await expect(page.locator('[data-deleted-notice]')).toBeVisible()
@@ -617,16 +617,16 @@ for (const [when, words] of [
     await expect(field).toBeFocused()
     if (words !== 'Task not found') {
       await page.unroute(`**/api/v1/tasks/${id}`)
-      await pane.getByRole('button', { name: 'Retry' }).click()
+      await pane.getByRole('button', { name: 'Try again' }).click()
     }
     await expect(said).toHaveText('Task not found')
-    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
     // Closed, the foot says what became of the words.
     await pane.getByRole('button', { name: 'Close' }).click()
     await expect(pane).toHaveCount(0)
     const foot = page.locator('[data-toast]')
     await expect(foot).toContainText('Task not found')
-    await expect(foot.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+    await expect(foot.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   })
 
 test.describe('on a phone', () => {
@@ -652,7 +652,7 @@ test.describe('on a phone', () => {
     await drawn(page)
     expect(await editorText(field)).toBe('One two')
     await expect(sheet.getByRole('alert')).toHaveText('Task not found')
-    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   })
 })
 

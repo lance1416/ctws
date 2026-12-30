@@ -105,7 +105,7 @@ export function NoteDraftsProvider({ children }: { children: ReactNode }) {
       standing && {
         said: why,
         action: canRetry(standing.state)
-          ? { label: 'Retry', onPress: () => drafts.flush(standing, { again: true }) }
+          ? { label: 'Try again', onPress: () => drafts.flush(standing, { again: true }) }
           : null,
         close: () => drafts.dismiss(standing),
       },

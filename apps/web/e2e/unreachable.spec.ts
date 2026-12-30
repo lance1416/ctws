@@ -90,7 +90,7 @@ test('a delete', async ({ page }) => {
   await ask.getByRole('button', { name: 'Delete Mira Chen' }).click()
   await expect(page.getByText('Couldn’t delete Mira Chen.')).toBeVisible()
   await page.unroute('**/api/v1/**')
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page).toHaveURL(/\/people$/)
 })
 

@@ -154,11 +154,13 @@ test('a day that never reached the server does not hold up the next, nor come ba
   await held.letGo()
   await expect.poll(day).toBe(dayOffset(3))
   await expect(chip).toContainText(monthDay(dayOffset(3)))
-  await expect(page.locator('[data-toast]').getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await expect(page.locator('[data-toast]').getByRole('button', { name: 'Try again' })).toHaveCount(
+    0,
+  )
 })
 
 type Held = { name: string | null; pinnedRank: number | null }
-async function resources(page: Page, type: 'project' | 'organisation', id: string) {
+async function webLinks(page: Page, type: 'project' | 'organisation', id: string) {
   for (const name of ['Careers', 'Contract', 'Pricing'])
     await apiPost(page, '/resources', {
       owner: { type, id },
@@ -172,10 +174,10 @@ async function resources(page: Page, type: 'project' | 'organisation', id: strin
 test('a link moved twice quickly ends two places down', async ({ page }) => {
   await registerFreshUser(page)
   const { id } = await apiPost(page, '/organisations', { name: 'Stripe' })
-  const kept = await resources(page, 'organisation', id)
+  const kept = await webLinks(page, 'organisation', id)
   await page.goto(`/organisations/${id}`)
-  const careers = page.locator('[data-resource-link]').filter({ hasText: 'Careers' })
-  const all = page.locator('[data-resource-link]')
+  const careers = page.locator('[data-web-link]').filter({ hasText: 'Careers' })
+  const all = page.locator('[data-web-link]')
   const held = await holdFirst(page, 'PATCH', /\/resources\/[^/]+$/)
   await careers.focus()
   await page.keyboard.press('Alt+ArrowDown')

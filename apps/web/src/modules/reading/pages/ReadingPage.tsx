@@ -1,6 +1,6 @@
 import { readingId, type ReadingItemResponse } from '@ctws/contracts'
 import { useNavigate } from 'react-router-dom'
-import { KIND_ICON, LinkIcon, OpenLinkIcon } from '../../../platform/ui/icons'
+import { KIND_ICON, WebAddressIcon, OpenLinkIcon } from '../../../platform/ui/icons'
 import { InOrder } from '../../../platform/ui/InOrder'
 import { PickOne } from '../../../platform/ui/inline'
 import { NotSaved } from '../../../platform/ui/NotSaved'
@@ -80,7 +80,7 @@ function ReadingHead({ item }: { item: ReadingItemResponse }) {
   const status = useReadingStatus(item)
   const link = safeLink(item.url)
   const notSaved = inWords(status, (s) => READING_STATUS_LABEL[s])
-  const Icon = item.kind === 'book' ? KIND_ICON.reading : LinkIcon
+  const Icon = item.kind === 'book' ? KIND_ICON.reading : WebAddressIcon
   return (
     <ThingHead
       mark={
@@ -102,7 +102,9 @@ function ReadingHead({ item }: { item: ReadingItemResponse }) {
         </span>
       }
       name={name}
-      main={link ? { label: 'Open', short: 'Open', icon: OpenLinkIcon, href: link } : undefined}
+      main={
+        link ? { label: 'Open website', short: 'Open', icon: OpenLinkIcon, href: link } : undefined
+      }
       menu={<ReadingMore item={item} onDeleted={() => navigate('/reading')} />}
     >
       {byline(item) && (

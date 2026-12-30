@@ -26,7 +26,7 @@ import {
   KIND_ICON,
   MoveOutIcon,
   PLACE_ICON,
-  RemoveIcon,
+  DeleteIcon,
   ReplyIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
@@ -221,7 +221,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       {
         id: 'message.delete',
         label: 'Delete message…',
-        icon: RemoveIcon,
+        icon: DeleteIcon,
         stop: true,
         run: () => actions.remove(latest),
       },

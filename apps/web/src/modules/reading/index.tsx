@@ -51,7 +51,7 @@ export const readingModule: WorkspaceModule = {
       kind: 'reading',
       key: 'r',
       label: 'Reading',
-      // The capture box, as "Add reading" opens it; but made from a person's page it is what they
+      // The capture box, as "New reading" opens it; but made from a person's page it is what they
       // recommended, which the line on the reading page says.
       open: (about) => {
         if (about?.type === 'person') return false

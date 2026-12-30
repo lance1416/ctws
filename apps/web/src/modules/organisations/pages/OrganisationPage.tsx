@@ -13,7 +13,7 @@ import { NewContext } from '../../../shell/creates'
 import { useIsInPanel } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
 import { ReminderChip } from '../../../shell/reminders'
-import { ResourcesBlock } from '../../../shell/resources'
+import { WebLinksBlock } from '../../../shell/webLinks'
 import { NotesInPlace, ThingHead, Values } from '../../../shell/thing'
 import { Timeline } from '../../../shell/timeline'
 import { lastContactsQuery } from '../api'
@@ -51,8 +51,8 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
     />
   )
   const connections = <Connections of={thing} />
-  const resources = (
-    <ResourcesBlock
+  const webLinks = (
+    <WebLinksBlock
       owner={{ type: 'organisation', id: o.id }}
       title={o.name}
       projectId={null}
@@ -67,7 +67,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
         <OrganisationHead organisation={o} name={name} />
         {values}
         {connections}
-        <div className="border-t border-line">{resources}</div>
+        <div className="border-t border-line">{webLinks}</div>
         <div className="border-t border-line p-4">{timeline}</div>
         {unlinked}
       </InOrder>
@@ -79,7 +79,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
         <InOrder className="flex flex-col gap-4">
           {values}
           {connections}
-          {resources}
+          {webLinks}
           {timeline}
           {unlinked}
         </InOrder>
@@ -88,7 +88,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/organisation:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/organisation:grid-cols-[20rem_minmax(0,1fr)]">
           <InOrder className="flex min-w-0 flex-col gap-4">
             {values}
-            {resources}
+            {webLinks}
           </InOrder>
           <InOrder className="flex min-w-0 flex-col gap-5">
             {connections}

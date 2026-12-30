@@ -79,7 +79,11 @@ export function Inspector() {
   const shown = open ? formatInspect(open) : null
   const ours = useRef<string | null>(null)
   useEffect(() => {
-    if (shown === ours.current) return
+    if (shown === ours.current) {
+      // A list and a thing each have a head of their own: the one with the focus may be gone.
+      if (shown && document.activeElement === document.body) head.current?.focus()
+      return
+    }
     ours.current = shown
     setBehind([])
     if (shown) head.current?.focus()
@@ -439,7 +443,7 @@ function viewOf(
   // A list's head is its block's: icon, name, count, the block's action, and close.
   const none = { relation: null, Narrow: undefined, ownHead: true }
   if (name === LINKED_LIST)
-    return { ...none, label: 'Linked', Icon: undefined, list: <LinkedList arg={arg} /> }
+    return { ...none, label: 'Connections', Icon: undefined, list: <LinkedList arg={arg} /> }
   const list = registry.listFor(name)
   if (!list) return { ...none, label: 'Not here any more', Icon: undefined, list: null }
   return {

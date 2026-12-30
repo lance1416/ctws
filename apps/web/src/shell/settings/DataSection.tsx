@@ -19,7 +19,7 @@ export function DataSection() {
   return (
     <SettingsPage
       title="Data"
-      about="What happened to your data when CTWS moved to the new layout."
+      about={r && 'What happened to your data when CTWS moved to the new layout.'}
     >
       <SettingsBlock icon={SETTINGS_ICON.data} title="Your data in the new layout">
         {none ? (

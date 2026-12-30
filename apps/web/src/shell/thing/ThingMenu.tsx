@@ -5,7 +5,7 @@ import { forgetForms } from '../../platform/forms/saves'
 import { refusalText } from '../../platform/http/retry'
 import { ActionMenu, type Action } from '../../platform/ui/ActionMenu'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
-import { CopyLinkIcon, OpenFullIcon, RemindIcon, RemoveIcon } from '../../platform/ui/icons'
+import { CopyLinkIcon, OpenFullIcon, RemindIcon, DeleteIcon } from '../../platform/ui/icons'
 import { useUndo } from '../../platform/ui/undo'
 import { useOpenFull } from '../inspector'
 import type { Subject } from '../layout/subject'
@@ -100,7 +100,7 @@ export function ThingMenu({
             ? [
                 {
                   label: `Delete ${thing.title}…`,
-                  icon: RemoveIcon,
+                  icon: DeleteIcon,
                   danger: true,
                   run: () => void ask(remove.question),
                 },

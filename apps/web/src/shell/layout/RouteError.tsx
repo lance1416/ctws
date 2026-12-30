@@ -69,9 +69,11 @@ export function RouteError() {
               : 'You are offline'}
         </h1>
         <p className="text-ui text-muted">
-          {wasOffline
-            ? 'This page has not been loaded yet. It opens by itself once the connection is back.'
-            : 'This page could not be drawn. Reloading usually fixes it.'}
+          {!wasOffline
+            ? 'This page could not be drawn. Reloading usually fixes it.'
+            : online
+              ? 'This page opens by itself when the server answers.'
+              : 'This page has not been loaded yet. It opens by itself once the connection is back.'}
         </p>
         <div className="mt-1.5 flex gap-2">
           <Button look="secondary" onClick={() => navigate(-1)}>
