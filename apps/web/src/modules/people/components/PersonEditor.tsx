@@ -366,30 +366,36 @@ export function PersonEditor({
             }
           >
             {d.roles.length > 0 && (
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_6rem_6rem_auto] items-start gap-2 max-lg:grid-cols-1 max-lg:gap-6">
-                {['Organisation', 'Role', 'From', 'To'].map((h) => (
-                  <span key={h} aria-hidden="true" className={`${label} max-lg:hidden`}>
-                    {h}
-                  </span>
-                ))}
-                <span className="max-lg:hidden" />
-                {d.roles.map((r, i) => {
-                  const change = (patch: Partial<Role>) =>
-                    set({ roles: d.roles.map((x) => (x.key === r.key ? { ...x, ...patch } : x)) })
-                  return (
-                    <RoleRow
-                      key={r.key}
-                      ids={ids}
-                      at={i + 1}
-                      role={r}
-                      asked={asked}
-                      fresh={added?.to === 'roles' && r.key === added.key}
-                      today={today}
-                      onChange={change}
-                      onRemove={() => set({ roles: d.roles.filter((x) => x.key !== r.key) })}
-                    />
-                  )
-                })}
+              <div className="@container/jobs">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)_6rem_6rem_auto] items-start gap-2 @max-[640px]/jobs:grid-cols-1 @max-[640px]/jobs:gap-6">
+                  {['Organisation', 'Role', 'From', 'To'].map((h) => (
+                    <span
+                      key={h}
+                      aria-hidden="true"
+                      className={`${label} @max-[640px]/jobs:hidden`}
+                    >
+                      {h}
+                    </span>
+                  ))}
+                  <span className="@max-[640px]/jobs:hidden" />
+                  {d.roles.map((r, i) => {
+                    const change = (patch: Partial<Role>) =>
+                      set({ roles: d.roles.map((x) => (x.key === r.key ? { ...x, ...patch } : x)) })
+                    return (
+                      <RoleRow
+                        key={r.key}
+                        ids={ids}
+                        at={i + 1}
+                        role={r}
+                        asked={asked}
+                        fresh={added?.to === 'roles' && r.key === added.key}
+                        today={today}
+                        onChange={change}
+                        onRemove={() => set({ roles: d.roles.filter((x) => x.key !== r.key) })}
+                      />
+                    )
+                  })}
+                </div>
               </div>
             )}
             <AddAnother

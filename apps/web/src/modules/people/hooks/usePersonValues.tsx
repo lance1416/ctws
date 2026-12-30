@@ -15,6 +15,7 @@ import type { ValueInPlace } from '../../../platform/forms/useValueInPlace'
 import type { CallOptions } from '../../../platform/http/api'
 import { dueLine, weekdayDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
+import { Address } from '../../../platform/ui/Address'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { LINK } from '../../../platform/ui/buttonStyles'
 import {
@@ -218,7 +219,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
           {...(c.kind === 'url' ? { target: '_blank', rel: 'noreferrer' } : {})}
           className={`min-w-0 wrap-anywhere max-lg:tap ${LINK} ${c.kind === 'phone' ? 'font-mono' : ''}`}
         >
-          {says}
+          <Address>{says}</Address>
         </a>
       ),
       ...changeInWords(its, wayWords),

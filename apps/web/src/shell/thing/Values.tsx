@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } fr
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
 import { isStillIn } from '../../platform/forms/useSaveOnce'
+import { Address } from '../../platform/ui/Address'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { ICON_BUTTON, LINK, OFFER } from '../../platform/ui/buttonStyles'
 import { EditIcon, NewIcon, type IconComponent } from '../../platform/ui/icons'
@@ -273,7 +274,7 @@ function ValueRow({
             title={href}
             className={`wrap-anywhere max-lg:tap ${LINK}`}
           >
-            {says}
+            <Address>{says}</Address>
           </a>
         ) : (
           <span className={`flex min-w-0 flex-col wrap-anywhere ${late ? 'text-stop-t' : ''}`}>
