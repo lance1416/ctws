@@ -1,7 +1,14 @@
 import type { PersonId } from '@ctws/contracts'
 import { avatarInitials, splitName, workplaceOf } from '@ctws/core'
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+  type ReactNode,
+} from 'react'
 import { sameJson } from '../../../platform/forms/kept'
 import { makeOnce, type MakeOnce } from '../../../platform/forms/saves'
 import type { InBox } from '../../../platform/forms/ValueBox'
@@ -18,6 +25,10 @@ import { peopleKey, quickPerson, usePeople } from '../../people'
 
 /** As many as the server takes. */
 const MOST = 50
+
+/** What the list is tall enough for: a few found, a new one and what went wrong; no more than fit. */
+const FEWEST_ROWS = 3
+const MOST_ROWS = 7
 
 /** Someone not there yet: made by their name once the window is set. */
 type Fresh = { key: string; name: string; make: MakeOnce; isIn: boolean }
@@ -38,7 +49,7 @@ function Someone({
 }) {
   return (
     <li>
-      <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:min-h-11">
+      <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-control px-1.5 text-ui text-ink hover:bg-hover max-lg:min-h-11 max-lg:text-prose">
         <input
           type="checkbox"
           aria-label={name}
@@ -60,7 +71,10 @@ function Someone({
  */
 function useAttendingWindow(start: PersonId[], save: (next: PersonId[]) => void) {
   const known = usePeople().data
-  const people = known ?? []
+  // Those there as it opened: a list read again as one is made neither moves nor doubles a row.
+  const [opened, setOpened] = useState(known)
+  if (!opened && known) setOpened(known)
+  const people = opened ?? []
   const [chosen, setChosen] = useState(start)
   const [fresh, setFresh] = useState<Fresh[]>([])
   const [asked, setAsked] = useState('')
@@ -76,6 +90,10 @@ function useAttendingWindow(start: PersonId[], save: (next: PersonId[]) => void)
   ].filter(isAsked)
   const made = fresh.filter(isAsked)
   const coming = fresh.filter((f) => f.isIn)
+  // Words that are nobody ticked: Set would lose them.
+  const isLoose =
+    typed !== '' && !rows.some((p) => chosen.includes(p.id)) && !made.some((f) => f.isIn)
+  const [isStopped, setStopped] = useState(false)
   const isTooMany = chosen.length + coming.length > MOST
   const set = useMutation({
     mutationFn: async () => {
@@ -93,11 +111,18 @@ function useAttendingWindow(start: PersonId[], save: (next: PersonId[]) => void)
     box.current?.focus()
   }
   // Not before it is known who there is.
-  const canAdd = typed !== '' && known !== undefined
+  const canAdd = typed !== '' && opened !== undefined
   return {
     title: 'Attending',
     canSet: !isTooMany && (coming.length > 0 || !sameJson([...chosen].sort(), [...start].sort())),
-    onSet: () => (coming.length > 0 ? set.mutateAsync() : save(chosen)),
+    onSet: () => {
+      if (isLoose) {
+        setStopped(true)
+        box.current?.focus()
+        return Promise.reject(new Error('Words typed are nobody yet.'))
+      }
+      return coming.length > 0 ? set.mutateAsync() : save(chosen)
+    },
     children: (
       <>
         <input
@@ -107,7 +132,10 @@ function useAttendingWindow(start: PersonId[], save: (next: PersonId[]) => void)
           placeholder="Find a person"
           value={asked}
           {...bind}
-          onChange={(e) => setAsked(e.target.value)}
+          onChange={(e) => {
+            setAsked(e.target.value)
+            setStopped(false)
+          }}
           // Enter while looking for someone is not yet the end of it. With nobody found it is the
           // new one, as in Connect.
           onKeyDown={(e) => {
@@ -117,49 +145,62 @@ function useAttendingWindow(start: PersonId[], save: (next: PersonId[]) => void)
           }}
           className={`${boxed} w-full`}
         />
-        <ul aria-label="People" className="-mx-1.5 flex max-h-64 flex-col overflow-y-auto">
-          {made.map((f) => (
-            <Someone
-              key={f.key}
-              name={f.name}
-              avatar={<Avatar initials={avatarInitials(splitName(f.name))} photo={null} />}
-              isIn={f.isIn}
-              onTick={(isIn) => setFresh(fresh.map((o) => (o === f ? { ...o, isIn } : o)))}
-            />
-          ))}
-          {rows.map((p) => (
-            <Someone
-              key={p.id}
-              name={p.name}
-              avatar={<Avatar initials={avatarInitials(p)} photo={p.avatarId} />}
-              workplace={workplaceOf(p)}
-              isIn={chosen.includes(p.id)}
-              onTick={(isIn) =>
-                setChosen((was) => (isIn ? [...was, p.id] : was.filter((id) => id !== p.id)))
-              }
-            />
-          ))}
-          {rows.length + made.length === 0 && (
-            <li className="px-1.5 py-2 text-ui text-muted">
-              {words ? `Nobody called “${typed}”.` : 'No people yet.'}
-            </li>
+        {/* As tall as it opened, whatever is found: the window, and the box typed in, stay put. */}
+        <div
+          style={
+            { '--rows': Math.min(MOST_ROWS, Math.max(FEWEST_ROWS, people.length)) } as CSSProperties
+          }
+          className="-mx-1.5 flex h-[calc(var(--rows)*2.25rem)] flex-col max-lg:h-[calc(var(--rows)*2.75rem)]"
+        >
+          <ul aria-label="People" className="flex min-h-0 flex-col overflow-y-auto">
+            {made.map((f) => (
+              <Someone
+                key={f.key}
+                name={f.name}
+                avatar={<Avatar initials={avatarInitials(splitName(f.name))} photo={null} />}
+                isIn={f.isIn}
+                onTick={(isIn) => setFresh(fresh.map((o) => (o === f ? { ...o, isIn } : o)))}
+              />
+            ))}
+            {rows.map((p) => (
+              <Someone
+                key={p.id}
+                name={p.name}
+                avatar={<Avatar initials={avatarInitials(p)} photo={p.avatarId} />}
+                workplace={workplaceOf(p)}
+                isIn={chosen.includes(p.id)}
+                onTick={(isIn) =>
+                  setChosen((was) => (isIn ? [...was, p.id] : was.filter((id) => id !== p.id)))
+                }
+              />
+            ))}
+            {rows.length + made.length === 0 && (
+              <li className="px-1.5 py-2 text-ui text-muted">
+                {words ? `Nobody called “${typed}”.` : 'No people yet.'}
+              </li>
+            )}
+          </ul>
+          {canAdd && (
+            <div className="shrink-0">
+              <NewChoice type="person" words={typed} as="div" edge="px-1.5" onPress={addNew} />
+            </div>
           )}
-        </ul>
-        {canAdd && (
-          <div className="-mx-1.5 -mt-3">
-            <NewChoice type="person" words={typed} as="div" edge="px-1.5" onPress={addNew} />
-          </div>
-        )}
-        {isTooMany && (
-          <p role="alert" className="text-meta text-stop-t">
-            A meeting has at most {MOST} people besides you.
-          </p>
-        )}
-        {set.isError && (
-          <p role="alert" className="text-meta text-stop-t">
-            {refusalText(set.error) ?? 'Couldn’t save it. Try again.'}
-          </p>
-        )}
+          {isStopped && isLoose && (
+            <p role="alert" className="shrink-0 px-1.5 text-meta text-stop-t">
+              Pick “{typed}” from the list, or clear it.
+            </p>
+          )}
+          {isTooMany && (
+            <p role="alert" className="shrink-0 px-1.5 text-meta text-stop-t">
+              A meeting has at most {MOST} people besides you.
+            </p>
+          )}
+          {set.isError && (
+            <p role="alert" className="shrink-0 px-1.5 text-meta text-stop-t">
+              {refusalText(set.error) ?? 'Couldn’t save it. Try again.'}
+            </p>
+          )}
+        </div>
       </>
     ),
   }
@@ -194,7 +235,7 @@ export function AddAttending(props: { start: PersonId[]; onSet: (next: PersonId[
     <button
       ref={button}
       type="button"
-      aria-label="Add Attendees"
+      aria-label="Add person"
       onClick={() => setOpen(true)}
       className={ADD_BUTTON}
     >

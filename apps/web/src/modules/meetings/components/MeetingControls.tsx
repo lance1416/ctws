@@ -130,7 +130,7 @@ export function EndsPicker({
   )
 }
 
-export function AttendeesPicker({
+export function AttendingPicker({
   value,
   onChange,
 }: {
@@ -140,7 +140,7 @@ export function AttendeesPicker({
   const people = usePeople().data ?? []
   return (
     <PickMany
-      label="Attendees"
+      label="Attending"
       chosen={value.map((id) => ({
         value: id,
         label: people.find((p) => p.id === id)?.name ?? '',
