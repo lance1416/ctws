@@ -12,6 +12,7 @@ import {
   formSeen,
   formShown,
   formState,
+  leaveForms,
   saveForm,
   unsavedValues,
 } from './saves'
@@ -160,6 +161,30 @@ describe('a value written in place', () => {
     expect(unsavedValues('f')).toBeNull()
     leave()
     expect(failedForms()).toEqual([])
+  })
+
+  it('is sent at once as the page goes, on its way or waiting, and not when it is saved', async () => {
+    let answer = (_: string) => {}
+    const write = () => new Promise<string>((done) => (answer = done))
+    const left: string[] = []
+    const asked = (name: string) => ({
+      write,
+      ...written(name),
+      leave: async () => left.push(name),
+    })
+    const one = save(asked('Yan'))
+    leaveForms()
+    expect(left).toEqual(['Yan'])
+    void save(asked('Yan Chen'))
+    leaveForms()
+    expect(left).toEqual(['Yan', 'Yan Chen'])
+    await vi.waitFor(() => expect(formState('f').busy).toBe(true))
+    answer('saved')
+    await one
+    answer('saved')
+    await vi.waitFor(() => expect(formState('f').busy).toBe(false))
+    leaveForms()
+    expect(left).toHaveLength(2)
   })
 
   for (const [how, first] of [

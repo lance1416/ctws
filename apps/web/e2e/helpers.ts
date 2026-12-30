@@ -1022,25 +1022,39 @@ export type Ending = 'answered' | '504' | 'cut'
 
 /**
  * A line of its own for a tab, to be slow or cut. After `cutReads`, no read of a note or a task
- * comes back; after `holdWrite`, the next write lands and its answer waits for its `end`. Outside
- * the browser: a `page.route` would put the test between a page that goes and its last request.
+ * comes back; after `holdWrite`, the next write lands and its answer waits for its `end`; after
+ * `delayWrite`, the next one is on the way until `deliver`, which gives how it was answered.
+ * Outside the browser: a `page.route` would put the test between a page that goes and its last
+ * request, and drops it now and then.
  */
 export async function cutLine(to: string) {
   let isCut = false
   let held: { landed: () => void; ended: Promise<Ending> } | null = null
+  let delayed: { sent: () => void; go: Promise<void>; answered: (status: number) => void } | null =
+    null
   const server = http.createServer((req, res) => {
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => chunks.push(chunk))
-    req.on('end', () => {
-      const isWritten = /^\/api\/v1\/(notes(\/days)?|tasks)(\/[^/]+)?(\?.*)?$/.test(req.url ?? '')
+    req.on('end', async () => {
+      const isWritten =
+        /^\/api\/v1\/(notes(\/days)?|tasks|projects\/[^/]+\/weeks)(\/[^/]+)?(\?.*)?$/.test(
+          req.url ?? '',
+        )
       const isRead = req.method === 'GET'
       if (isCut && isWritten && isRead) return void req.socket.destroy()
       const hold = isWritten && !isRead ? held : null
       if (hold) held = null
+      const late = isWritten && !isRead ? delayed : null
+      if (late) {
+        delayed = null
+        late.sent()
+        await late.go
+      }
       const passed = http.request(
         new URL(req.url ?? '/', to),
         { method: req.method, headers: req.headers },
         (answer) => {
+          late?.answered(answer.statusCode ?? 502)
           const pass = (ending: Ending = 'answered') => {
             // The page that asked may be gone by now.
             if (res.destroyed || ending !== 'answered') answer.resume()
@@ -1070,6 +1084,19 @@ export async function cutLine(to: string) {
       let end!: (how: Ending) => void
       held = { landed: landed.open, ended: new Promise((r) => (end = r)) }
       return { landed: landed.wait, end }
+    },
+    delayWrite: () => {
+      const [sent, go] = [gate(), gate()]
+      let answered!: (status: number) => void
+      const answer = new Promise<number>((r) => (answered = r))
+      delayed = { sent: sent.open, go: go.wait, answered }
+      return {
+        sent: sent.wait,
+        deliver: () => {
+          go.open()
+          return answer
+        },
+      }
     },
     close: () => {
       server.closeAllConnections()
