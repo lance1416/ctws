@@ -20,7 +20,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm, type UseFormReturn } from 'react-hook-form'
 import { readingBody, readingDefaults, readingForm, type ReadingForm } from '../logic/readingForm'
 import { FormBar, saveOnChord, useDestroy } from '../../../shell/detail'
-import { useLinksLost } from '../../../shell/links'
+import { goesWords, useGoes } from '../../../shell/links'
 import { Field } from '../../../platform/ui/Field'
 import { boxed, field, label } from '../../../platform/ui/formStyles'
 import { Avatar } from '../../../platform/ui/Avatar'
@@ -325,7 +325,7 @@ export function DeleteReading({
     awaits: [readingKeys.all],
     onDone: onDeleted,
   })
-  const links = useLinksLost('reading')
+  const taken = useGoes('reading')
   return (
     <>
       <DangerAction
@@ -333,11 +333,11 @@ export function DeleteReading({
         confirmLabel="Confirm deleting this item"
         // What goes, then what stays.
         message={
-          links.lost === null
+          taken.goes === null
             ? null
-            : `Delete ${readingLabel(item)}? It goes from your reading.${links.lost} Notes about it, and the people, tasks and projects it is linked to, stay.`
+            : `Delete ${readingLabel(item)}? It goes from your reading.${goesWords(taken.goes)} Notes about it, and the people, tasks and projects it is linked to, stay. This cannot be undone.`
         }
-        onAsk={() => links.ask(item.id)}
+        onAsk={() => taken.ask(item.id)}
         busy={drop.isPending}
         onConfirm={() => drop.mutate()}
       />

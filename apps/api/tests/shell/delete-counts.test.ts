@@ -150,6 +150,53 @@ describe('what a delete takes', () => {
     })
   })
 
+  it('counts a task’s with those of its subtasks, a link between two once', async () => {
+    const ctx = await setup()
+    const project = await createProject(ctx, 'Move')
+    const task = await createTask(ctx, project, 'Pack')
+    const sub = await createTask(ctx, project, 'Boxes', task)
+    const under = await createTask(ctx, project, 'Tape', sub)
+    const end = { type: 'task', id: task }
+    await furnish(ctx, end)
+    await save(ctx, { type: 'task', id: sub }, 'https://example.com/sub')
+    await remind(ctx, { type: 'task', id: under })
+    await connect(ctx, end, { type: 'task', id: under }, 'last this')
+    // A task beside it is not counted.
+    const beside = await createTask(ctx, project, 'Labels')
+    await save(ctx, { type: 'task', id: beside }, 'https://example.com/no')
+
+    expect(await goes(ctx, end)).toEqual({
+      ...NOTHING,
+      savedLinks: 3,
+      reminders: 2,
+      connections: 3,
+      connectionsWithWhy: 2,
+    })
+  })
+
+  it('counts a message’s, the last of its thread too', async () => {
+    const ctx = await setup()
+    const sent = await send<{ id: string }>(ctx, 'POST', '/communication', {
+      direction: 'sent',
+      channel: 'call',
+      parties: [{ type: 'address', address: 'b@example.com' }],
+    })
+    const end = { type: 'communication', id: sent.id }
+    await furnish(ctx, end)
+    expect(await goes(ctx, end)).toEqual({ ...NOTHING, ...OWN })
+  })
+
+  it('counts a reading item’s', async () => {
+    const ctx = await setup()
+    const item = await send<{ id: string }>(ctx, 'POST', '/reading', {
+      kind: 'book',
+      title: 'Read',
+    })
+    const end = { type: 'reading', id: item.id }
+    await furnish(ctx, end)
+    expect(await goes(ctx, end)).toEqual({ ...NOTHING, ...OWN })
+  })
+
   it('counts a one-off meeting’s', async () => {
     const ctx = await setup()
     const meeting = await createMeeting(ctx)

@@ -2,5 +2,5 @@
 export { LinkedChips } from './Links'
 export { MarkdownField } from './MarkdownField'
 export type { LineTasks } from './useLineTask'
-export { linksLost, useLinksLost } from './useLinksLost'
 export { type Goes, goesWith, goesWords, useGoes } from './useGoes'
+export { useLinksLost } from './useLinksLost'
