@@ -89,7 +89,7 @@ test('on a phone, More opens at its top from the end of a long page', async ({ p
   expect(was).toBeGreaterThan(300)
   await page.locator('[data-bottom-bar]').getByRole('link', { name: 'More' }).click()
   await expect(page).toHaveURL(/\/more$/)
-  await expect(main(page).getByRole('link', { name: 'Projects' })).toBeInViewport()
+  await expect(main(page).getByRole('button', { name: 'Search everything' })).toBeInViewport()
   expect(await scrolled(page)).toBe(0)
   await page.goBack()
   await expect.poll(async () => Math.abs((await scrolled(page)) - was)).toBeLessThan(2)
