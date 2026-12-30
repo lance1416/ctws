@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 
 /** One of a day's counts opened in place: which they are, or that they did not load. */
@@ -10,10 +11,10 @@ export function DayThings({
 }: {
   /** What did not load: "messages". */
   what: string
-  query: { isError: boolean; isPending: boolean; refetch: () => unknown }
+  query: { data: unknown; error: unknown; isPending: boolean; refetch: () => unknown }
   children: ReactNode
 }) {
-  if (query.isError) return <BlockFailed what={what} onRetry={() => void query.refetch()} />
+  if (isUnread(query)) return <BlockFailed what={what} onRetry={() => void query.refetch()} />
   if (query.isPending) return <SkeletonRows rows={1} />
   return <ul className="divide-y divide-line border-t border-line">{children}</ul>
 }

@@ -298,6 +298,7 @@ export type CalendarContribution = {
   /** A hook: this module's entries for an inclusive day range. */
   useEntries: (range: { from: string; to: string }) => {
     entries: DatedEntry[]
+    /** Nothing to show for a failed read: one that failed later leaves the entries it had. */
     isError: boolean
     /** Nothing read yet: empty is not the answer. Said by a source Today's top line reads. */
     isPending?: boolean

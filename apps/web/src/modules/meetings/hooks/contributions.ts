@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
 import { meetingCalendarQuery } from '../api'
 
 export function useMeetingEntries(range: { from: string; to: string }) {
@@ -6,7 +7,7 @@ export function useMeetingEntries(range: { from: string; to: string }) {
   const result = useQuery({ ...meetingCalendarQuery(range), placeholderData: keepPreviousData })
   return {
     entries: result.data ?? [],
-    isError: result.isError,
+    isError: isUnread(result),
     isPending: result.isPending,
     retry: () => void result.refetch(),
   }

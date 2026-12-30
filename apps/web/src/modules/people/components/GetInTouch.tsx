@@ -57,9 +57,9 @@ type RowOf = { person: GetInTouch; today: string }
 export function GetInTouchToday({ today }: { today: string }) {
   const due = useQuery(getInTouchQuery(today))
   const rows = due.data ?? []
-  const none = due.isSuccess && rows.length === 0
+  const none = due.data !== undefined && rows.length === 0
   useSaysEmpty(none)
-  if (due.isError)
+  if (isUnread(due))
     return (
       <Block badge={BADGE} title={TITLE}>
         <BlockFailed what={WHAT} onRetry={() => void due.refetch()} />
@@ -122,9 +122,9 @@ export const getInTouchList: InspectorList = {
 export function GetInTouchPhone({ today }: { today: string }) {
   const due = useQuery(getInTouchQuery(today))
   const rows = due.data ?? []
-  useSaysEmpty(due.isSuccess && rows.length === 0)
+  useSaysEmpty(due.data !== undefined && rows.length === 0)
   const icon = <KeepInTouchIcon size={14} className="text-person" />
-  if (due.isError)
+  if (isUnread(due))
     return (
       <PhoneSection icon={icon} title={TITLE}>
         <li>

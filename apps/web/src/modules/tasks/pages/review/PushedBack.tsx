@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../../platform/http/gone'
 import { shortDay, ymd } from '../../../../platform/time/dates'
 import { PushedBackIcon } from '../../../../platform/ui/icons'
 import { usePhone } from '../../../../platform/ui/phone'
@@ -24,7 +25,7 @@ export function PushedBack({ range }: { range: { from: string; to: string } }) {
       tasks={pushed.data}
       waiting={pushed.isPending}
       failed={
-        pushed.isError ? { said: 'Couldn’t load them', retry: () => void pushed.refetch() } : null
+        isUnread(pushed) ? { said: 'Couldn’t load them', retry: () => void pushed.refetch() } : null
       }
     >
       {pushed.data?.map((t) => {

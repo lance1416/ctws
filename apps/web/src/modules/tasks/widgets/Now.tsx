@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { GoOnIcon, InProgressIcon, ToDoIcon } from '../../../platform/ui/icons'
@@ -54,7 +55,7 @@ export function NowWidget() {
   const share = nowRows(rows, inProgress.length, startable.length)
   const working = inProgress.slice(0, share.inProgress)
   const next = startable.slice(0, share.ready)
-  const failed = listed.isError || ready.isError
+  const failed = isUnread(listed) || isUnread(ready)
   const total = inProgress.length + startable.length
 
   return (
@@ -73,7 +74,7 @@ export function NowWidget() {
               void ready.refetch()
             }}
           />
-        ) : !listed.isSuccess || !ready.isSuccess ? (
+        ) : !listed.data || !ready.data ? (
           <SkeletonRows rows={4} />
         ) : (
           <div ref={measured} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">

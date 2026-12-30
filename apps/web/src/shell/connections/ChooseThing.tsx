@@ -1,6 +1,7 @@
 import type { FoundThing, LinkCandidate, ObjectType } from '@ctws/contracts'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { type KeyboardEvent, type ReactNode, useContext, useEffect, useRef, useState } from 'react'
+import { isUnread } from '../../platform/http/gone'
 import { useComposing } from '../../platform/keyboard/composition'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
@@ -311,7 +312,7 @@ function WholeKind({
   // Of its own kind, the thing itself is no row, and is not counted.
   const isIn = kind === of.type && (q === '' || items.length < read.length)
   const total = (pages.at(-1)?.groups[0]?.total ?? 0) - (isIn ? 1 : 0)
-  if (list.isLoadingError)
+  if (isUnread(list))
     return (
       <BlockFailed what={plural(kind).toLocaleLowerCase()} onRetry={() => void list.refetch()} />
     )
@@ -391,8 +392,7 @@ function Found({
     const items = g?.items.filter((t) => !(t.type === of.type && t.id === of.id)) ?? []
     return g && items.length > 0 ? [{ ...g, items, read: g.items.length }] : []
   }).sort((a, b) => Number(isNamed(b.items, q)) - Number(isNamed(a.items, q)))
-  if (every.isLoadingError)
-    return <BlockFailed what="results" onRetry={() => void every.refetch()} />
+  if (isUnread(every)) return <BlockFailed what="results" onRetry={() => void every.refetch()} />
   if (shown.length === 0)
     return isLooking ? (
       <span data-looking hidden />

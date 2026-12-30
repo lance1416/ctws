@@ -527,8 +527,11 @@ test('in progress and ready to start show five, and All N opens the rest beside 
   const at = Number((await back.textContent())!.match(/(\d) of 7/)![1])
   await page.keyboard.press('ArrowDown')
   await expect(back).toContainText(`${at + 1} of 7`)
-  await back.click()
+  await page.keyboard.press('ArrowUp')
+  await expect(back).toContainText(`${at} of 7`)
+  await page.keyboard.press('Alt+ArrowLeft')
   await expect(inspector.getByRole('heading', { name: 'In progress' })).toBeVisible()
+  await expect(inspector.getByRole('listitem')).toHaveCount(7)
   await page.keyboard.press('Escape')
 
   const ready = block(page, 'Ready to start')

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { monthDay, weekdayOf } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { Block, BlockFailed } from '../../../platform/ui/Block'
@@ -16,10 +17,10 @@ import { PEOPLE_ID } from '../logic/id'
 export function BirthdaysToday() {
   const view = useQuery(birthdaysQuery())
   const rows = view.data?.card ?? []
-  const none = view.isSuccess && rows.length === 0
+  const none = view.data !== undefined && rows.length === 0
   useSaysEmpty(none)
   const badge = { icon: CakeIcon, tint: 'bg-person-bg text-person' }
-  if (view.isError)
+  if (isUnread(view))
     return (
       <Block badge={badge} title="Birthdays">
         <BlockFailed what="birthdays" onRetry={() => void view.refetch()} />
@@ -59,7 +60,7 @@ export function BirthdaysToday() {
 export function BirthdaysPhone() {
   const view = useQuery(birthdaysQuery())
   const rows = view.data?.card ?? []
-  useSaysEmpty(view.isSuccess && rows.length === 0)
+  useSaysEmpty(view.data !== undefined && rows.length === 0)
   if (rows.length === 0) return null
   return (
     <PhoneSection
