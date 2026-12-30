@@ -255,18 +255,20 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
             </button>
           )}
           <span className="flex-1" />
-          {spoken(m.channel) && (
-            <span className="text-meta text-muted">{messageWay(m.channel, m.direction)}</span>
-          )}
-          <button
-            type="button"
-            title="Change the date and time"
-            aria-label={`${when(m.occurredAt)}, change the date and time`}
-            onClick={() => actions.ask(m, 'when')}
-            className="rounded-control px-1 font-mono text-meta text-muted tabular-nums hover:bg-hover hover:text-ink max-lg:tap"
-          >
-            {when(m.occurredAt)}
-          </button>
+          <span className="flex items-center">
+            {spoken(m.channel) && (
+              <span className="text-meta text-muted">{messageWay(m.channel, m.direction)}</span>
+            )}
+            <button
+              type="button"
+              title="Change the date and time"
+              aria-label={`${when(m.occurredAt)}, change the date and time`}
+              onClick={() => actions.ask(m, 'when')}
+              className="rounded-control px-1 font-mono text-meta text-muted tabular-nums hover:bg-hover hover:text-ink max-lg:tap"
+            >
+              {when(m.occurredAt)}
+            </button>
+          </span>
         </span>
         <MessageMenu m={m} actions={actions} />
       </header>

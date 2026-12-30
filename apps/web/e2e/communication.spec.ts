@@ -302,4 +302,20 @@ test('a call asks who called, and someone met in person only who', async ({ page
   expect(await log('In person', null)).toMatchObject({ channel: 'in_person', direction: 'sent' })
   await expect(message).toContainText(/Met[A-Z]/)
   await expect(message.getByTitle(/^(Sent|Received)$/)).toHaveCount(0)
+
+  // The list says the same, the cup of the one met only once, and the days in one column.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/communication')
+  const rows = page.locator('[data-thread]')
+  const marks = rows
+    .getByTitle(/^(Sent|Received|I called|They called|Met)$/)
+    .filter({ visible: true })
+  await expect(marks).toHaveCount(2)
+  await expect(marks.filter({ hasText: 'I called' })).toHaveCount(1)
+  await expect(marks.filter({ hasText: 'They called' })).toHaveCount(1)
+  const days = await rows
+    .locator('.font-mono:visible')
+    .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().x))
+  expect(days).toHaveLength(3)
+  expect(new Set(days).size).toBe(1)
 })
