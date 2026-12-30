@@ -12,6 +12,7 @@ export function NotSaved({
   words,
   offline,
   why,
+  elsewhere = false,
   onRetry,
   onClose,
 }: {
@@ -22,6 +23,8 @@ export function NotSaved({
   offline: boolean
   /** Why it was refused, in words. */
   why?: string | null
+  /** Changed somewhere else too, and shown over this as it is there: sent again, this replaces it. */
+  elsewhere?: boolean
   /** Null when sending the same again cannot save it. */
   onRetry: (() => void) | null
   onClose: () => void
@@ -32,24 +35,29 @@ export function NotSaved({
   return (
     <div className="flex min-w-0 flex-wrap items-center pl-4 text-ui font-normal">
       <div id={id} role="alert" className="mr-3 min-w-0 text-stop-t">
-        <p className="relative min-w-0 wrap-anywhere">
+        <p className="relative min-w-0 wrap-anywhere whitespace-pre-line">
           <AlertIcon size={12} aria-hidden="true" className="absolute top-1 -left-4" />
           {said}
         </p>
         {why && <p className="wrap-anywhere">{why}</p>}
+        {elsewhere && (
+          <p className="mt-1">
+            This was also changed somewhere else. Save again to keep what you typed.
+          </p>
+        )}
       </div>
       <span className="-ml-2 flex shrink-0 items-center gap-1">
         {onRetry && (
           <button
             type="button"
-            aria-label={`Try again to save ${label}`}
+            aria-label={elsewhere ? `Save again: ${label}` : `Try again to save ${label}`}
             {...(offline ? { 'aria-disabled': true, title: OFFLINE_WHY } : {})}
             onClick={() => {
               if (!offline) onRetry()
             }}
             className={`${BUTTON.inline} ${GATED} shrink-0`}
           >
-            Try again
+            {elsewhere ? 'Save again' : 'Try again'}
           </button>
         )}
         <button

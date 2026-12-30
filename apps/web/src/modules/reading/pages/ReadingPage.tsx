@@ -102,6 +102,7 @@ function ReadingHead({ item }: { item: ReadingItemResponse }) {
         </span>
       }
       name={name}
+      needsName={item.kind === 'book' ? 'A book needs a title.' : undefined}
       main={
         link ? { label: 'Open website', short: 'Open', icon: OpenLinkIcon, href: link } : undefined
       }
