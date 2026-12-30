@@ -98,13 +98,13 @@ test('a link is a plain row at once, and a card in its place when one comes', as
   await expect(card.locator('img')).toHaveCount(2)
   await expect(card.getByRole('link')).toHaveAttribute('href', NOTES)
   const picture = async () => {
-    const box = (await card.locator('img').last().boundingBox())!
-    return [box.width, box.height]
+    const box = await card.locator('img').last().boundingBox()
+    return box && [box.width, box.height]
   }
   // Small beside the connections, where the block is narrow; whole on a page of one column.
-  expect(await picture()).toEqual([64, 40])
+  await expect.poll(picture).toEqual([64, 40])
   await page.setViewportSize({ width: 700, height: 900 })
-  expect(await picture()).toEqual([112, 64])
+  await expect.poll(picture).toEqual([112, 64])
   const icon = (await card.locator('img').first().boundingBox())!
   expect([icon.width, icon.height]).toEqual([16, 16])
   // Every picture is from here, none from the page itself.
