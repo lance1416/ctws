@@ -431,8 +431,19 @@ test('a refused creation is reported at the input, which keeps what was typed', 
 test('a code fence is highlighted, and an unlabelled one is left alone', async ({ page }) => {
   await registerFreshUser(page)
   const note = ['```ts', 'const a = 1', '```', '', '```', 'plain output 42', '```'].join('\n')
-  const person = await apiPost<{ id: string }>(page, '/people', { name: '写 rollup', note })
-  await page.goto(`/people/${person.id}`)
+  const { id } = await apiPost<{ id: string }>(page, '/people', { name: '写 rollup' })
+  await apiPost(page, '/communication', {
+    channel: 'email',
+    direction: 'received',
+    occurredAt: '2026-10-01T10:00:00.000Z',
+    subject: 'The script',
+    body: note,
+    parties: [{ type: 'person', id, role: 'from' }],
+  })
+  const read = await page.request.get('/api/v1/communication/threads', { headers: WEB })
+  const { threads } = (await read.json()) as { threads: { id: string }[] }
+  // A message is read, not written in place: its words go through the reader.
+  await page.goto(`/communication/threads/${threads[0]!.id}`)
   const notes = page.locator('[data-note-md]')
   // highlight.js ran: the keyword is its own element, wearing this app's token rather than a
   // theme's hex (the colour itself is asserted in the unit tests over styles.css).
