@@ -46,9 +46,9 @@ describe('where a page was opened from', () => {
     expect(after(['a', '/meetings/1']).a?.tab).toBe('more')
   })
 
-  it('is under no tab on the page the app starts on, unless More opened it', () => {
+  it('is under no tab on the page the app starts on, from More too', () => {
     const trail = after(['a', '/'], ['b', '/people/2'], ['c', '/more'], ['d', '/'])
-    expect([trail.a?.tab, trail.b?.tab, trail.d?.tab]).toEqual([null, 'people', 'more'])
+    expect([trail.a?.tab, trail.b?.tab, trail.d?.tab]).toEqual([null, 'people', null])
   })
 
   it('goes over the same page at other addresses, and over a form', () => {

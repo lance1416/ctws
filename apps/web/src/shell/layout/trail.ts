@@ -16,7 +16,7 @@ export type Visit = {
   to: string
   /** What the page is called, once it has said so. */
   label: string | null
-  /** The phone's tab it is under: the one it was opened from. None for the desk's starting page. */
+  /** The phone's tab it is under: the one it was opened from. None for the page the app starts on. */
   tab: Tab | null
 }
 
@@ -29,8 +29,6 @@ const MOST = 200
 
 /** The tab a page is always under; null for a page that stays under the one it was opened from. */
 function ownTab(pathname: string, areas: readonly string[]): Tab | null {
-  // Where the app starts: under More only as it is opened from there.
-  if (pathname === '/') return null
   if (pathname === '/today') return 'today'
   if (pathname === '/calendar') return 'calendar'
   if (pathname === '/people') return 'people'
@@ -38,8 +36,7 @@ function ownTab(pathname: string, areas: readonly string[]): Tab | null {
 }
 
 /** Opened from nothing: under its own area's. */
-function areaTab(pathname: string): Tab | null {
-  if (pathname === '/') return null
+function areaTab(pathname: string): Tab {
   const root = pathname.split('/')[1]
   return root === 'today' || root === 'calendar' || root === 'people' ? root : 'more'
 }
@@ -74,7 +71,10 @@ export function arrived(
     pathname,
     to: pathname + search,
     label: same?.label ?? null,
-    tab: ownTab(pathname, areas) ?? same?.tab ?? before?.tab ?? areaTab(pathname),
+    tab:
+      pathname === '/'
+        ? null
+        : (ownTab(pathname, areas) ?? same?.tab ?? before?.tab ?? areaTab(pathname)),
   }
   const kept = Object.entries(trail).filter(([key]) => key !== id)
   return Object.fromEntries([...kept.slice(1 - MOST), [id, visit]])

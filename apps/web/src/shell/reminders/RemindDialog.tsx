@@ -130,7 +130,6 @@ function RemindForm({
           className={`w-full bg-panel ${textbox}`}
         />
       </label>
-      {press && <OpenedBy press={press} onLeave={onClose} />}
       <DialogFooter
         title="Remind me"
         submit="Remind me"
@@ -142,6 +141,7 @@ function RemindForm({
           </span>
         }
       />
+      {press && <OpenedBy press={press} onLeave={onClose} className="border-t border-line pt-3" />}
     </form>
   )
 }
