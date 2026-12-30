@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { onSchemeChange, shownScheme } from '../ui/theme'
 import { diagramFault, drawDiagram, placeDiagram } from './drawDiagram'
+import { Waiting } from '../ui/Waiting'
 
 export default function MermaidDiagram({ source }: { source: string }) {
   const host = useRef<HTMLDivElement | null>(null)
@@ -32,7 +33,7 @@ export default function MermaidDiagram({ source }: { source: string }) {
 
   return (
     <>
-      {state === 'drawing' && <p className="my-3 text-ui text-muted">Drawing…</p>}
+      {state === 'drawing' && <Waiting />}
       {state === 'failed' && (
         <div className="my-3">
           <p className="text-ui text-stop-t">{failure}</p>
