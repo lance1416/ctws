@@ -37,3 +37,10 @@ export const DUE_TEXT: Record<DueTone, string> = {
   soon: 'text-warn-t',
   quiet: 'text-muted',
 }
+
+/** A due day as a sign, drawn. */
+export const DUE_MARK: Record<DueTone, string> = {
+  late: 'fill-stop',
+  soon: 'fill-warn',
+  quiet: 'fill-muted',
+}

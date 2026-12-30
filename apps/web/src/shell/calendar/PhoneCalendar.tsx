@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { longDay, ymd } from '../../platform/time/dates'
+import { DUE_MARK, dueTone } from '../../platform/time/dueTone'
 import { useNow } from '../../platform/time/useNow'
 import { CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { Waiting } from '../../platform/ui/Waiting'
@@ -83,13 +84,29 @@ const MORE = {
   shape: 'M3.25 0.5h1.5v2.75h2.75v1.5h-2.75v2.75h-1.5v-2.75h-2.75v-1.5h2.75z',
 } as const
 
-function Sign({ of }: { of: (typeof DOTS)[number] | typeof NOTED | typeof MORE }) {
+/**
+ * A sign's colour: its kind's own, but a deadline's says how near it is, and a follow-up's when it
+ * is late. `over` when none of them asks for anything any more.
+ */
+function signTone(of: { kind: string; tone: string }, day: string, today: string, over: boolean) {
+  const due = dueTone(day, today, over)
+  if (of.kind === 'due') return DUE_MARK[due]
+  return of.kind === 'follow-up' && due === 'late' ? DUE_MARK.late : of.tone
+}
+
+function Sign({
+  of,
+  tone = of.tone,
+}: {
+  of: (typeof DOTS)[number] | typeof NOTED | typeof MORE
+  tone?: string
+}) {
   return (
     <svg
       data-sign={of.kind}
       data-more={of === MORE || undefined}
       viewBox="0 0 8 8"
-      className={`size-2 ${of.tone}`}
+      className={`size-2 ${tone}`}
     >
       <path d={of.shape} />
     </svg>
@@ -236,7 +253,16 @@ export function PhoneCalendar() {
                   </span>
                   <span aria-hidden="true" className="flex h-2 gap-0.5">
                     {dots.map((d) => (
-                      <Sign key={d.kind} of={d} />
+                      <Sign
+                        key={d.kind}
+                        of={d}
+                        tone={signTone(
+                          d,
+                          day,
+                          today,
+                          entries.every((e) => e.kind !== d.kind || e.done),
+                        )}
+                      />
                     ))}
                   </span>
                 </button>
@@ -269,6 +295,7 @@ export function PhoneCalendar() {
         <CalendarFailed sources={results} />
         <DayList
           parts={parts}
+          today={today}
           isReading={results.some((r) => r.isPending)}
           failed={results.some((r) => r.isError)}
         />
@@ -280,10 +307,12 @@ export function PhoneCalendar() {
 /** The chosen day's things, as a card of rows: the kind's sign in the month, then what it is. */
 function DayList({
   parts,
+  today,
   isReading,
   failed,
 }: {
   parts: ReturnType<typeof dayParts>
+  today: string
   isReading: boolean
   failed: boolean
 }) {
@@ -310,7 +339,7 @@ function DayList({
           <li key={e.key}>
             <Opens entry={e} className="flex min-h-14 items-center gap-3 px-3.5 py-2">
               <span aria-hidden="true" className="w-2 shrink-0">
-                {sign && <Sign of={sign} />}
+                {sign && <Sign of={sign} tone={signTone(sign, e.day, today, e.done)} />}
               </span>
               {/* Due and Reminder share a colour; their marks tell them apart. */}
               <EntryIcon entry={e} />
