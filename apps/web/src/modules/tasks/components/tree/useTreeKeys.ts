@@ -3,7 +3,7 @@ import type { StatusMove } from '../../logic/status'
 import type { KeyboardEvent } from 'react'
 import { useKeyTable } from '../../../../platform/keyboard/keyTable'
 import { statusActions, TREE_KEYS } from '../../logic/keys'
-import { moveOf, remindOf, statusToDo } from '../../logic/toDo'
+import { deleteOf, moveOf, remindOf, statusToDo } from '../../logic/toDo'
 import { NewIcon } from '../../../../platform/ui/icons'
 import { useActions } from '../../../../shell/actions'
 import { blockLength, type FlatRow } from '../../logic/tree/flatten'
@@ -74,10 +74,17 @@ export function useTreeKeys({
   /** Opens this row's "…"; none where the rows have none. */
   menu?: ((id: TaskId) => void) | undefined
   /**
-   * The row with the focus, for search: its name, its Move to…, and whether a new row can go
-   * beside and under it.
+   * The row with the focus, for search: its name, its Move to… and its Delete…, and whether a new
+   * row can go beside and under it.
    */
-  selected: () => { id: TaskId; title: string; moveTo: () => void; grows: boolean } | null
+  selected: () => {
+    id: TaskId
+    title: string
+    moveTo: () => void
+    /** None in a list whose rows' "…" has none. */
+    remove?: () => void
+    grows: boolean
+  } | null
 }) {
   const keys = useKeyTable(TREE_KEYS)
   useActions(() => {
@@ -110,6 +117,7 @@ export function useTreeKeys({
               },
             ]
           : []),
+        ...(it.remove ? [deleteOf(it.remove)] : []),
       ],
     }
   })

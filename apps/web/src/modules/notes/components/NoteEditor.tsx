@@ -27,14 +27,24 @@ import { readableWidth } from '../../../platform/editor/measure'
 import { SourceButton, sourceWords } from '../../../platform/editor/SourceButton'
 import { useNoteChoice } from '../../../shell/auth'
 import { useActions } from '../../../shell/actions'
-import { FileCodeIcon, FileIcon, PinIcon, TreeIcon } from '../../../platform/ui/icons'
+import {
+  CopyLinkIcon,
+  DeleteIcon,
+  FileCodeIcon,
+  FileIcon,
+  MoveToIcon,
+  PinIcon,
+  TreeIcon,
+} from '../../../platform/ui/icons'
 import { useDeleteNote } from '../hooks/useDeleteNote'
 import { LAYER } from '../../../platform/ui/layers'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 import { downloadNote, FolderTag, NoteMenu, PinButton } from './NoteMenu'
+import { FolderSheet } from './FolderSheet'
 import { PhoneNoteBar } from './PhoneNoteBar'
 import { ReminderChip } from '../../../shell/reminders'
+import { useCopyLink } from '../../../shell/thing'
 
 /**
  * A note, written: its title and its Markdown, saved as they rest, in the one editor, which draws
@@ -129,6 +139,9 @@ export function NoteEditor({
   const deletion = useDeleteNote(note, () => onDeleted?.())
   const askDelete =
     note && onDeleted ? () => deletion.ask(title.trim() || titleOf(note)) : undefined
+  // Its "…", which begins with the folders; on a phone, their sheet.
+  const [moving, setMoving] = useState(false)
+  const copyLink = useCopyLink()
   useActions(() => {
     const on = 'This note'
     return {
@@ -164,6 +177,24 @@ export function NoteEditor({
                 on,
                 run: () => shelve.mutate({ id: note.id, pinned: note.pinnedAt === null }),
               },
+              {
+                id: 'note.move',
+                label: 'Move to…',
+                icon: MoveToIcon,
+                on,
+                run: () => setMoving(true),
+              },
+            ]
+          : []),
+        ...(note
+          ? [
+              {
+                id: 'note.copyLink',
+                label: 'Copy link',
+                icon: CopyLinkIcon,
+                on,
+                run: () => void copyLink({ type: 'note', id: note.id }),
+              },
             ]
           : []),
         ...(state.id
@@ -174,6 +205,18 @@ export function NoteEditor({
                 icon: FileIcon,
                 on,
                 run: () => downloadNote(title.trim() || named || '', body),
+              },
+            ]
+          : []),
+        ...(askDelete
+          ? [
+              {
+                id: 'note.delete',
+                label: 'Delete…',
+                icon: DeleteIcon,
+                on,
+                stop: true,
+                run: askDelete,
               },
             ]
           : []),
@@ -243,6 +286,8 @@ export function NoteEditor({
                   source={source}
                   onSource={flipSource}
                   onDelete={askDelete}
+                  open={moving && !phone}
+                  onOpenChange={setMoving}
                 />
               )}
               <SourceButton source={source} onSource={flipSource} />
@@ -275,6 +320,14 @@ export function NoteEditor({
           />
           <SaveFailed state={state} onRetry={() => drafts.flush(draft, { again: true })} />
           {deletion.question}
+          {phone && moving && note && (
+            <FolderSheet
+              at={note.folderId}
+              onPick={(to) => shelve.mutate({ id: note.id, folderId: to })}
+              forNote={note.id}
+              onClose={() => setMoving(false)}
+            />
+          )}
         </div>
       </div>
       <OutlineNav

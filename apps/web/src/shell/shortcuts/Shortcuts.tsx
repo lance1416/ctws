@@ -1,8 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { ObjectType } from '@ctws/contracts'
-import { useActions } from '../actions'
+import { ABOUT, useActions } from '../actions'
 import type { Creator } from '../contract'
 import { useInspector } from '../layout/inspectorAddress'
 import type { Subject } from '../layout/subject'
@@ -24,18 +23,6 @@ import { CHORD_TIMEOUT_MS, JUMP_PREFIX, NEW_PREFIX, PIN_LINK_KEY } from './chord
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { SearchDialog } from '../search/SearchDialog'
 import { ShortcutHelp } from './ShortcutHelp'
-
-/** A kind inside a sentence: "This note". */
-const ABOUT: Record<ObjectType, string> = {
-  task: 'task',
-  reading: 'reading',
-  person: 'person',
-  meeting: 'meeting',
-  project: 'project',
-  organisation: 'organisation',
-  communication: 'message',
-  note: 'note',
-}
 
 /**
  * The document-level keys, and the two overlays they open. The top bar's buttons do the same jobs

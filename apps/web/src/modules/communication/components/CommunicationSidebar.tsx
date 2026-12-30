@@ -92,8 +92,8 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
   const says = waits && on ? followUpLine(on, today) : waits ? null : state?.words
   const tone =
     on !== null && on < today ? 'late' : waits || state?.kind === 'awaiting' ? 'theirs' : 'mine'
-  // Mine and late: its day alone, so the name beside it can be read.
-  const short = !waits && state?.kind === 'late' && row.awaiting?.turn === 'me'
+  // Late: its day alone, so the name beside it can be read.
+  const short = state?.kind === 'late'
   return (
     <li data-thread-row={row.id}>
       <NavLink
