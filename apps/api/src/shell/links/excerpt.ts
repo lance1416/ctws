@@ -1,3 +1,5 @@
+import { wordsOfLine } from '@ctws/core'
+
 /**
  * The words around a search's match in what is written on a thing, for the line under its name:
  * Markdown read as text, on one line, starting close enough before the match for it to show on a
@@ -10,15 +12,26 @@ const ESCAPED = /\\([\\[\]])/g
 
 const unlinked = (text: string) => text.replace(LINKS, '$1').replace(ESCAPED, '$1')
 
-/** Without the marks that lay a line out or weigh a word. */
-const unmarked = (text: string) =>
-  text
-    .replace(/^[ \t]*(```|~~~).*$/gm, '')
-    .replace(
-      /^[ \t]{0,3}(#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+(\[[ xX]\][ \t]+)?|\d{1,9}[.)][ \t]+)/gm,
-      '',
-    )
-    .replace(/\*\*|__|~~|`/g, '')
+const FENCE = /^\s*(?:```|~~~)/
+/** The line under a table's head. */
+const RULE = /^\s*\|?(?:\s*:?-+:?\s*\|)+\s*(?::?-+:?\s*)?$/
+
+/** As it is read, a line of it at a time; code in a block is as it is written. */
+function asRead(text: string): string {
+  let isCode = false
+  return text
+    .split('\n')
+    .map((line) => {
+      if (FENCE.test(line)) {
+        isCode = !isCode
+        return ''
+      }
+      if (isCode) return line
+      if (RULE.test(line)) return ''
+      return wordsOfLine(/^\s*\|/.test(line) ? line.replace(/(?<!\\)\|/g, ' ') : line)
+    })
+    .join('\n')
+}
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
@@ -59,9 +72,9 @@ export function excerptFor(texts: readonly (string | null)[], query: string): st
   const sought = new RegExp(oneLine(query).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'iu')
   for (const text of texts) {
     if (!text) continue
-    const plain = unlinked(text)
-    // Words searched for that are themselves such marks stay as they are written.
-    for (const line of [oneLine(unmarked(plain)), oneLine(plain)]) {
+    // Words searched for that are themselves marks stay as they are written.
+    for (const read of [asRead, unlinked]) {
+      const line = oneLine(read(text))
       const match = sought.exec(line)
       if (match) return around(line, match.index, match[0].length)
     }

@@ -36,7 +36,8 @@ export const relationRoutes: FastifyPluginAsyncZod<{
       const related = await relationsOf(registry, app.db, workspaceId, of, types)
       if (!goes) return related
       return app.db.transaction(async (tx) => {
-        const ids = await idsOf(registry, tx, workspaceId, of)
+        const { endsAlone } = registry.of(of.type)
+        const ids = endsAlone ? [of.id] : await idsOf(registry, tx, workspaceId, of)
         const gone = ids.map((id) => ({ type: of.type, id }))
         // What it takes with it goes with all that is on that too.
         if (of.type === 'project') {

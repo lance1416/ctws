@@ -81,7 +81,7 @@ export function arrived(
 }
 
 /** A form has Cancel, and is not a page to go back to: it was left as it was saved. */
-export const isForm = (pathname: string) => /\/(new|edit)$/.test(pathname)
+export const isForm = (pathname: string) => /\/new$/.test(pathname)
 
 /** A page with this very thing open beside it, or over it on a phone. */
 const shows = (visit: Visit, pathname: string) =>

@@ -68,7 +68,7 @@ describe('where a page was opened from', () => {
         ['b', '/organisations/1'],
         ['c', `/organisations/1?inspect=${inspected}`],
         ['d', '/people/2'],
-        ['e', '/people/2/edit'],
+        ['e', '/people/2?circle=1'],
         ['f', '/people/2'],
       )
     expect(cameFrom(steps('person:2'), 'f')).toMatchObject({

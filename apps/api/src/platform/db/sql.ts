@@ -46,26 +46,62 @@ export function textMatches(columns: readonly string[], query: string): SQL {
  */
 const LINK_ADDRESS = String.raw`\]\([^)[:space:]]*\)`
 
+/** Marks that stand between or in words and are not read: of bold, code, an escape, a link. */
+const MARK = String.raw`(?:[*_~\x60\\[]|\]\([^)[:space:]]*\))*`
+/** The start of a line, up to its words: a quote's, a table's, a heading's, an item's, a box. */
+const LINE_START = String.raw`\n[-:|>[:blank:]]*(?:(?:#{1,6}|[*+]|\d+[.)])[[:blank:]])?[[:blank:]]*(?:\[[ xX]\][[:blank:]])?`
+/** A space as read: also the end of a line, or a side of a table's cell, with the marks at it. */
+const GAP = String.raw`${MARK}(?:${LINE_START}|[[:space:]|])(?:${LINE_START}|[[:space:]|*_~\x60\\[]|\]\([^)[:space:]]*\))*`
+
+/** A letter of a script that puts no spaces between its words, so a mark may stand by any. */
+const LONE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]`
+const RUN = String.raw`(?:(?!${LONE})[\p{L}\p{N}\p{M}])+`
+const PIECES = new RegExp(String.raw`${RUN}|\s+|[\s\S]`, 'gu')
+const RUNS = new RegExp(RUN, 'gu')
+
+/** `query` as a regular expression that finds it whatever marks stand among its words. */
+const asRead = (query: string): string =>
+  (query.trim().match(PIECES) ?? [])
+    .map((piece) =>
+      /^\s/.test(piece) ? null : /^[\p{L}\p{N}\p{M}]/u.test(piece) ? piece : `\\${piece}`,
+    )
+    .reduce<string>((all, piece, i, pieces) => {
+      if (piece === null) return all + GAP
+      return all + (i > 0 && pieces[i - 1] !== null ? MARK : '') + piece
+    }, '')
+
 /**
- * Whether one of these columns of Markdown, its links read as their words, has `query`: an
- * address is never found, and a phrase across a link is. Only a row that has each word of it as
- * stored is read so, which keeps the reading to the few that can answer.
+ * Whether this Markdown has `query` as it is read: a phrase is found through the marks and links
+ * among its words, and an address never is. A word is looked for as stored first, which keeps the
+ * reading to the few rows that can answer.
  */
-export function writtenMatches(columns: readonly string[], query: string): SQL {
-  // Both sides without `[`, so words typed with one are still found.
-  const pattern = likePattern(query.replaceAll('[', ''))
-  // A word with a bracket in it may be stored with a `\` before the bracket.
-  const words = query.split(/\s+/).filter((w) => w !== '' && !/[[\]\\]/.test(w))
-  const clauses = columns.map((column) => {
-    const name = sql.join(column.split('.').map(ident), sql`.`)
-    const holds = words.map((w) => sql`${name} ilike ${likePattern(w)} escape ${LIKE_ESCAPE}`)
-    const read = sql`replace(regexp_replace(${name}, ${LINK_ADDRESS}, '', 'g'), '[', '') ilike ${pattern} escape ${LIKE_ESCAPE}`
-    return holds.length === 0
-      ? read
-      : sql`case when ${sql.join(holds, sql` and `)} then ${read} else false end`
-  })
-  return sql`(${sql.join(clauses, sql` or `)})`
+export function wordsMatch(markdown: SQL, query: string): SQL {
+  // Without `[`, which is a mark here, so words typed with one are still found.
+  const words = query.replaceAll('[', '').trim()
+  const has = (text: string) => sql`${markdown} ilike ${likePattern(text)} escape ${LIKE_ESCAPE}`
+  const read = sql`replace(regexp_replace(${markdown}, ${LINK_ADDRESS}, '', 'g'), '[', '')`
+  const isPhrase = /\s/.test(words)
+  // No address has a space in it, so only a query without one is kept from them by taking them out.
+  const matches =
+    isPhrase || (words.match(PIECES) ?? []).length > 1
+      ? sql`${isPhrase ? markdown : read} ~* ${asRead(words)}`
+      : sql`${read} ilike ${likePattern(words)} escape ${LIKE_ESCAPE}`
+  // The longest are the fewest rows'; each more is one more reading of a row that has them all.
+  const holds = [...new Set(words.match(RUNS) ?? [])]
+    .sort((a, b) => b.length - a.length)
+    .slice(0, 3)
+    .map(has)
+  return holds.length === 0
+    ? matches
+    : sql`case when ${sql.join(holds, sql` and `)} then ${matches} else false end`
 }
+
+/** `wordsMatch` for any of these columns. */
+export const writtenMatches = (columns: readonly string[], query: string): SQL =>
+  sql`(${sql.join(
+    columns.map((c) => wordsMatch(sql.join(c.split('.').map(ident), sql`.`), query)),
+    sql` or `,
+  )})`
 
 /** Any of these ids, sent as one value: a list of thousands costs a query no more to read. */
 export const anyOf = (ids: readonly string[]): SQL => sql`any(${sql.param([...ids])}::uuid[])`

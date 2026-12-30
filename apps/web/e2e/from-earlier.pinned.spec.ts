@@ -122,7 +122,8 @@ test('its notes wait for what earlier dates left, and do not move', async ({ pag
   await page.goto(`/meetings/${id}?at=2026-10-12T10:30`)
   const notes = main(page).getByRole('region', { name: 'Notes', exact: true })
   await expect(main(page).getByRole('heading', { name: 'Atlas weekly' })).toBeVisible()
-  await expect(main(page).getByText('Earlier in this series')).toBeVisible()
+  // What is under them waits too.
+  await expect(main(page).getByText('Earlier in this series')).toBeHidden()
   const places = await notes.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().y))
   earlier.open()
   await expect(block(page)).toBeVisible()

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
 import { isStillIn } from '../../platform/forms/useSaveOnce'
@@ -61,6 +61,8 @@ export function Values({
   adds = [],
   section,
   label = 'Details',
+  opens = null,
+  onOpened,
 }: {
   /** The thing's name. */
   of: string
@@ -69,11 +71,23 @@ export function Values({
   section?: ValueSection
   /** Its name, where a page has two of them. */
   label?: string
+  /** The value whose box is asked for from elsewhere on the page, or from another. */
+  opens?: string | null
+  /** It is open: asked for no more. */
+  onOpened?: () => void
 }) {
   const phone = usePhone()
   const panel = useIsInPanel()
   const card = useRef<HTMLElement>(null)
   const [editing, setEditing] = useState<string | null>(null)
+  const taken = useEffectEvent((id: string) => {
+    setEditing(id)
+    card.current?.querySelector(`[data-change="${id}"]`)?.scrollIntoView({ block: 'nearest' })
+    onOpened?.()
+  })
+  useEffect(() => {
+    if (opens !== null) taken(opens)
+  }, [opens])
   const [choosing, setChoosing] = useState(false)
   const chosen = useRef(false)
   // Its box gone by the keyboard, the focus goes back to the value, or to where it is added.

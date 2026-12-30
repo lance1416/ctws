@@ -58,6 +58,11 @@ export const READING_STATUS_LABEL: Record<ReadingStatus, string> = {
   dropped: 'Dropped',
 }
 
+export const STATUS_CHOICES = (Object.keys(READING_STATUS_LABEL) as ReadingStatus[]).map((s) => ({
+  value: s,
+  label: READING_STATUS_LABEL[s],
+}))
+
 /** What a status's day is called on the page. */
 export const SINCE_WORDS: Record<ReadingStatus, string> = {
   todo: 'Added',

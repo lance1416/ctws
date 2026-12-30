@@ -21,6 +21,7 @@ import { refusalText } from '../../../platform/http/retry'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { AllHere } from '../../../platform/ui/AllHere'
 import { BlockFailed } from '../../../platform/ui/Block'
+import { isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { usePhone } from '../../../platform/ui/phone'
 import { useUndo } from '../../../platform/ui/undo'
 import { Waiting } from '../../../platform/ui/Waiting'
@@ -72,7 +73,9 @@ export function FromEarlier({
   })
   // Read beside it, not after it.
   usePrefetchQuery(seriesNotesQuery(m.meetingId))
-  if (open.isLoading && open.failureCount === 0) return <Waiting />
+  const isReading = isFirstRead(open)
+  useHoldsBelow(isReading)
+  if (isReading) return <Waiting />
   return (
     <>
       {open.isLoadingError ? (

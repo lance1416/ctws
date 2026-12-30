@@ -1,4 +1,4 @@
-import type { Direction, NamedParty, PartyRole, ThreadRow } from '@ctws/contracts'
+import type { Direction, NamedParty, ThreadRow } from '@ctws/contracts'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '../../../platform/ui/Avatar'
@@ -12,11 +12,10 @@ import {
   SentIcon,
 } from '../../../platform/ui/icons'
 import { OrganisationMark } from '../../organisations'
-import { ROLE_NAME } from '../logic/filters'
 import type { RowState } from '../logic/threads'
 
 /** Where a party's own page is; an address has none. */
-export const partyPage = (p: NamedParty) =>
+const partyPage = (p: NamedParty) =>
   p.type === 'person'
     ? `/people/${p.id}`
     : p.type === 'organisation'
@@ -92,19 +91,6 @@ export function partyName(p: NamedParty | null): string {
 export function nameRoom(name: string): { minWidth: string } {
   const ems = [...name].reduce((sum, letter) => sum + (letter >= '\u2e80' ? 1 : 0.5), 0)
   return { minWidth: `min(2.5rem, ${ems}em)` }
-}
-
-/** Where someone stood on a message: To, Cc, From in grey, Bcc in amber. */
-export function RoleTag({ role }: { role: PartyRole }) {
-  return (
-    <span
-      className={`inline-flex h-5 shrink-0 items-center rounded-small px-1.5 text-meta font-medium ${
-        role === 'bcc' ? 'bg-warn-bg text-warn-t' : 'bg-hover text-muted'
-      }`}
-    >
-      {ROLE_NAME[role]}
-    </span>
-  )
 }
 
 /** "Bcc'd": I had it as a blind copy. */

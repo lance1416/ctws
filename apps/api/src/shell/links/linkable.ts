@@ -30,6 +30,8 @@ export type Linkable = {
    * the ids of the rows of the one `id` is of. What is related to any of them is its.
    */
   same?: (q: Queryable, workspaceId: WorkspaceId, id: string) => Promise<string[]>
+  /** Each of `same` is deleted by itself: a delete takes only what is on the one. */
+  endsAlone?: true
   /**
    * For a kind whose things take others with them when deleted (a task its subtasks), those
    * others of one of them.
