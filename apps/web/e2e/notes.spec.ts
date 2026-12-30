@@ -7,6 +7,7 @@ import {
   sidewaysScroll,
   navLink,
   editorText,
+  gate,
   apiPost,
   openRow,
   taskNotes,
@@ -243,6 +244,30 @@ test('a press on a diagram shows its source, and it is drawn again in its place'
   const height = await ready.evaluate((el) => Math.round((el as HTMLElement).offsetHeight))
   expect([...new Set(await seen())]).toEqual([`ready ${height}`])
   expect(Math.abs((await after.boundingBox())!.y - drawnAt)).toBeLessThanOrEqual(1)
+})
+
+test('a page opens at its top, its notes’ editor there before what is over them', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const note = Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`).join('\n\n')
+  const person = await apiPost<{ id: string }>(page, '/people', { name: '读一下', note })
+  // The head has not been read, so the notes under it wait, not shown, as their editor comes.
+  const head = gate()
+  await page.route(`**/api/v1/people/${person.id}/touch`, async (route) => {
+    await head.wait
+    await route.continue()
+  })
+  await page.goto(`/people/${person.id}`)
+  const lines = page.locator('.cm-line')
+  await expect(lines.first()).toBeAttached()
+  await expect(lines.first()).toBeHidden()
+  head.open()
+  await expect(lines.first()).toBeVisible()
+  // For as long as the editor holds a place it has taken over.
+  await page.waitForTimeout(700)
+  await expect(page.getByRole('heading', { level: 1, name: '读一下' })).toBeInViewport()
+  expect(await page.getByRole('main').evaluate((el) => el.scrollTop)).toBe(0)
 })
 
 test('the arrows go into a diagram, as into a table', async ({ page }) => {

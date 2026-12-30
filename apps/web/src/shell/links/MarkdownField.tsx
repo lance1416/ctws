@@ -200,6 +200,8 @@ function selectedIn(box: HTMLTextAreaElement, stored: string): Selected {
 
 /** What stays in its place as `box` goes; nothing while its first line shows, which stays by itself. */
 function heldIn(box: HTMLTextAreaElement, stored: string): Held | null {
+  // Not drawn, as in a part of the page that waits for the one over it: it has no place to keep.
+  if (box.getClientRects().length === 0) return null
   const { top, bottom } = box.getBoundingClientRect()
   const sight = sightOf(box).top
   if (bottom <= sight) return { bottom }
