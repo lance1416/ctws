@@ -99,3 +99,22 @@ test('Now on the workbench has how many are late, all of them, and opens them', 
   await now.getByRole('link', { name: '2 late' }).click()
   await expect(page).toHaveURL(/\/tasks\?due=late$/)
 })
+
+test('a late task on Today outside its late list says so in its row; the line does not deny it', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Flat')
+  // Given a later day, and in progress: on the page, in another list.
+  await makeTask(page, project, 'Pay the deposit', {
+    dueAt: '2020-01-06T10:00:00Z',
+    scheduledOn: '2199-01-01',
+    status: 'in_progress',
+  })
+  await page.goto('/today')
+  await expect(page.getByRole('region', { name: 'In progress' })).toContainText('Pay the deposit')
+  const line = page.locator('[data-today-line]')
+  await expect(line).toContainText('No meetings in the next 7 days')
+  await page.waitForLoadState('networkidle')
+  await expect(line).not.toContainText(/late/i)
+})

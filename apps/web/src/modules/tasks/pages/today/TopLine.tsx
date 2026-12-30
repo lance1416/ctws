@@ -7,11 +7,12 @@ import { focusBlock } from '../../../../platform/ui/focusAfter'
 import { FlagIcon, KIND_ICON, RetryIcon } from '../../../../platform/ui/icons'
 import { OpensBeside } from '../../../../shell/inspector'
 import { useRegistry } from '../../../../shell/registry'
-import { LATE_TASKS } from '../../hooks/useLate'
+import { LATE_TASKS, useLateCount } from '../../hooks/useLate'
 
 /**
- * Over everything on Today: how much is late, null while that is not known, or what is late and
- * waits for the day it is planned for; and the next meeting of the week to come.
+ * Over everything on Today: how much its late list has, null while that is not known, or what is late
+ * and waits for the day it is planned for; and the next meeting of the week to come. A late task in
+ * another list says so there.
  */
 export function TopLine({
   late,
@@ -24,6 +25,7 @@ export function TopLine({
   now: Date
   zone: string
 }) {
+  const all = useLateCount()
   return (
     <div
       data-today-line
@@ -39,7 +41,7 @@ export function TopLine({
           {late} late
         </button>
       )}
-      {late === 0 && later === 0 && <span className="shrink-0 text-muted">No late tasks</span>}
+      {late === 0 && all === 0 && <span className="shrink-0 text-muted">No late tasks</span>}
       {late === 0 && later !== null && later > 0 && (
         <Link to={LATE_TASKS} className={`text-ink ${UNDERLINE} max-lg:tap`}>
           {later === 1 ? '1 late task is' : `${later} late tasks are`} planned for later

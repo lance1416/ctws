@@ -8,6 +8,7 @@ import { NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { webLinkKeys, type WebLinkOwner } from './api'
 import { PhoneCover } from '../../platform/ui/PhoneCover'
+import { AddressLabel, NameLabel } from './LinkFields'
 import { WebLinkIcon } from './WebLinkIcon'
 import { typedUrl } from './WebLinkForm'
 
@@ -99,29 +100,35 @@ export function WebLinkAdd({
           // The reason is said under the field, in our words, not by the browser's bubble.
           noValidate
           aria-label={LABEL}
-          className={`absolute top-full left-0 ${LAYER.menu} mt-1.5 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-container bg-float p-3 shadow-float`}
+          className={`absolute top-full left-0 ${LAYER.menu} mt-1.5 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-1.5 rounded-container bg-float p-3 shadow-float`}
         >
+          <label htmlFor={`${why}-address`} className="flex">
+            <AddressLabel />
+          </label>
           <input
+            id={`${why}-address`}
             ref={address}
             type="url"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://"
-            aria-label="Address"
             aria-invalid={save.isError || refused ? true : undefined}
             aria-describedby={save.isError ? failure : refused ? why : undefined}
             className={`w-full bg-panel ${textbox}`}
           />
           {refused && (
-            <p id={why} className="-mt-1 text-meta text-stop-t">
+            <p id={why} className="text-meta text-stop-t">
               Use a web address, like github.com/acme.
             </p>
           )}
+          <label htmlFor={`${why}-name`} className="flex">
+            <NameLabel />
+          </label>
           <input
+            id={`${why}-name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={recognised ? recognised.label : 'Name (optional)'}
-            aria-label="Name (optional)"
+            placeholder={recognised?.label}
             className={`w-full bg-panel ${textbox}`}
           />
           <div className="flex items-center gap-2">
