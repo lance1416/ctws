@@ -45,8 +45,7 @@ export function goesWords(
     on?: string
   } = {},
 ): string {
-  if (goes === 'uncounted')
-    return ` ${whose} web links, reminder and connections go too.`
+  if (goes === 'uncounted') return ` ${whose} web links, reminder and connections go too.`
   const { savedLinks, reminders, connections, connectionsWithWhy, meetings, messages } = goes
   const places = listed(
     [
