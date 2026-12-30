@@ -141,6 +141,39 @@ test('a reminder that cannot be read is said so, and is not replaced by an empty
   expect(await kept(page, 'task', id)).toEqual({ onDay: dayOffset(4), why: 'Ask Lena first' })
 })
 
+test('a thing opened over a task’s pane and closed leaves the key the task’s', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const [id, lease] = [
+    await makeTask(page, pid, 'Send the contract'),
+    await makeTask(page, pid, 'Sign the lease'),
+  ]
+  const waits = await page.request.put(`/api/v1/tasks/${id}/dependencies/${lease}`, {
+    headers: WEB,
+  })
+  expect(waits.status()).toBe(204)
+  await openTaskPane(page, pid, 'Send the contract')
+  const pane = page.getByRole('dialog', { name: 'Task details' })
+  await pane.locator('[data-blocked-by]').getByRole('link', { name: 'Sign the lease' }).click()
+  const beside = page.getByRole('complementary', { name: 'Inspector' })
+  const dialog = (title: string) => page.getByRole('dialog', { name: `Remind me about ${title}` })
+  const press = async () => {
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await page.keyboard.press('r')
+  }
+  await expect(beside.locator('[data-detail-title]')).toHaveValue('Sign the lease')
+  await press()
+  await expect(dialog('Sign the lease')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog('Sign the lease')).toHaveCount(0)
+
+  await beside.getByRole('button', { name: 'Close' }).click()
+  await expect(beside).toHaveCount(0)
+  await expect(pane).toBeVisible()
+  await press()
+  await expect(dialog('Send the contract')).toBeVisible()
+})
+
 test('Later and Dismiss put the focus on the next row, and at the end on the line', async ({
   page,
 }) => {
