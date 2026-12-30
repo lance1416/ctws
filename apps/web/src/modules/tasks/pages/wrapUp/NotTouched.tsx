@@ -85,10 +85,7 @@ export function NotTouched({
                     {dayPhrase(t.scheduledOn, today)}
                   </span>
                 ) : (
-                  // The picker is 44 to press and drawn smaller: the line keeps the height it shows.
-                  <span className="max-lg:-my-2.5">
-                    <PlanButtons task={t} day={today} onMove={planFor} late={false} />
-                  </span>
+                  <PlanButtons task={t} day={today} onMove={planFor} late={false} />
                 )
               }
             />
