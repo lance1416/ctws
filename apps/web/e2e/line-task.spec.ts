@@ -125,7 +125,7 @@ test('one that failed is tried again as the same task', async ({ page }) => {
   })
   await editor(page).getByText('Ask Sam').click()
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await expect(editor(page)).toContainText(/Ask Sam.*Ask Sam/)
   expect(await names(page)).toEqual(['Ask Sam'])
 })

@@ -139,7 +139,7 @@ export function NoteRow({
               {own && (
                 <DropdownMenu.Sub>
                   <DropdownMenu.SubTrigger className={`${MENU_ITEM} data-[state=open]:bg-hover`}>
-                    Move to a folder…
+                    Move to…
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
                     <DropdownMenu.SubContent sideOffset={4} className={MENU_SURFACE_HELD}>

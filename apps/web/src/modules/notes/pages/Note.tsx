@@ -136,7 +136,7 @@ export function Note() {
                 : `the ${registry.relationFor(on.type).kind.toLocaleLowerCase()}`}
             </OnThing>
           ) : (
-            <p className="text-meta text-muted max-lg:hidden">On its own</p>
+            <p className="text-meta text-muted max-lg:hidden">Not connected</p>
           )
         }
         onDeleted={found && (() => navigate(`/${NOTES_ID}`))}
@@ -156,7 +156,7 @@ function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
   const today = useAccountToday()
   const zone = useTimeZone()
   const a = note.anchor
-  if (!a) return <p className="text-meta text-muted max-lg:hidden">On its own</p>
+  if (!a) return <p className="text-meta text-muted max-lg:hidden">Not connected</p>
   return (
     <OnThing
       to={anchorTo(a)}

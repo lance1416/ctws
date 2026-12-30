@@ -38,7 +38,7 @@ export function ReadingMore({
       }
       remove={{
         question: async () =>
-          `Delete ${label}? It goes from your reading.${goesWords(await goesWith(qc, { type: 'reading', id: item.id }))} Notes about it, and the people, tasks and projects it is linked to, stay. This cannot be undone.`,
+          `Delete ${label}? It goes from your reading.${goesWords(await goesWith(qc, { type: 'reading', id: item.id }))} Notes about it, and the people, tasks and projects it is connected to, stay. This cannot be undone.`,
         run: () => deleteReadingItem(item.id),
         onDeleted,
       }}

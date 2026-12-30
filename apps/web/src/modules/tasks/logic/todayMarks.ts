@@ -22,10 +22,10 @@ export function dueMark(dueAt: string | null, today: string, timeZone: string): 
 }
 
 /**
- * "Carried from Sun": the day a plan was for, a weekday within the week, else its date. Without
+ * "Not done on Sun": the day a plan was for, a weekday within the week, else its date. Without
  * `year` where a row has no room for one.
  */
-export function carriedFrom(planned: string, today: string, { year = true } = {}): string {
+export function notDoneOn(planned: string, today: string, { year = true } = {}): string {
   const date = year ? shortDay(planned, today) : monthDay(planned)
-  return `Carried from ${planned >= addDays(today, -6) ? weekdayOf(planned, true) : date}`
+  return `Not done on ${planned >= addDays(today, -6) ? weekdayOf(planned, true) : date}`
 }

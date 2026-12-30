@@ -2,7 +2,14 @@ import type { ProjectColor, ProjectResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import { saidOf, useThingValue } from '../thing'
-import { archivedProjectsQuery, projectKeys, projectsQuery, updateProject } from './api'
+import { orGone } from '../../platform/forms/saves'
+import {
+  archivedProjectsQuery,
+  projectKeys,
+  projectsQuery,
+  readProject,
+  updateProject,
+} from './api'
 
 /** What a project's square shows. */
 export type Look = { color: ProjectColor; initials: string }
@@ -38,6 +45,10 @@ export function useProjectValues(project: ProjectResponse) {
       project.purpose,
       (purpose) => ({ purpose }),
       saidOf('Purpose'),
+      async () => {
+        const now = await orGone(readProject(project.id))
+        return now && { value: now.purpose }
+      },
     ),
     endDate: useOne(
       project,
@@ -57,6 +68,7 @@ function useOne<V>(
   is: V,
   patch: (value: V) => Partial<Values>,
   says: (was: V, next: V) => string,
+  read?: () => Promise<{ value: V } | null>,
 ): ValueInPlace<V> {
   const qc = useQueryClient()
   return useThingValue<V>({
@@ -64,6 +76,7 @@ function useOne<V>(
     id,
     is,
     says,
+    ...(read ? { read } : {}),
     send: async (next, init) => {
       await updateProject(project.id, patch(next), init)
       for (const { queryKey } of [projectsQuery(), archivedProjectsQuery()])

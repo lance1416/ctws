@@ -11,13 +11,13 @@ import { ValueBox } from '../../../platform/forms/ValueBox'
 import { ApiError } from '../../../platform/http/api'
 import { dayPhrase, shortDay, ymd } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
-import { FlagIcon, KIND_ICON, LinkIcon, PLACE_ICON } from '../../../platform/ui/icons'
+import { FlagIcon, KIND_ICON, WebAddressIcon, PLACE_ICON } from '../../../platform/ui/icons'
 import { linkLabel } from '../../../platform/ui/url'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DayMenu } from '../../../shell/dates'
 import { ThingName } from '../../../shell/inspector'
 import { ProjectPicker, ProjectSquare, useEveryProject } from '../../../shell/projects'
-import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
+import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/webLinks'
 import { inWords, saidOf, textOrNone, useThingValue, type Values } from '../../../shell/thing'
 import { patchReadingItem, readingKeys } from '../api'
 import { RecommenderBox } from '../components/RecommenderBox'
@@ -44,6 +44,7 @@ export function useReadingTitle(item: ReadingItemResponse): {
     name: {
       shown: label(title.shown),
       start: label(title.start),
+      from: label(title.from),
       saving: title.saving,
       save: (typed, going) => {
         // Left as it was, a page's own title is not one that was typed.
@@ -130,7 +131,7 @@ export function useReadingValues(item: ReadingItemResponse): Field[] {
       : {
           id: 'url',
           label: 'Link',
-          icon: LinkIcon,
+          icon: WebAddressIcon,
           says: url.shown && linkLabel(url.shown),
           href: safeLink(url.shown),
           saving: url.saving,

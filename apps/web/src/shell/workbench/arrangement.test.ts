@@ -18,7 +18,7 @@ describe('the workbench arrangement', () => {
         'now',
         'meetings',
         'awaiting',
-        'launcher',
+        'pinnedLinks',
         'birthdays',
         'week',
         'reading',
@@ -34,7 +34,7 @@ describe('the workbench arrangement', () => {
       expect(area(columns!), `${columns} columns`).toBe(columns! * rows!)
   })
 
-  it('gives the launcher’s row its own height, and the others a share', () => {
+  it('gives the row of pinned links its own height, and the others a share', () => {
     expect(arrangement(3).grid.gridTemplateRows).toBe(
       'minmax(242px, 1fr) minmax(242px, 1fr) 276px minmax(242px, 1fr)',
     )

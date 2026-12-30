@@ -10,21 +10,26 @@ import { useLeaving } from '../http/leaving'
  */
 export function useSaveOnce<V>({
   now,
+  from = now,
   isSame,
   onSave,
 }: {
   /** What is in the box. */
   now: V
+  /** What the server had as the box was opened, where that is not what the box opened on. */
+  from?: V
   isSame: (next: V, was: V) => boolean
-  /** `going`: the page is. */
-  onSave: (next: V, going: boolean) => void
+  /** `going`: the page is. `was`: what the server had, or is to have, before it. */
+  onSave: (next: V, going: boolean, was: V) => void
 }): (last: V | null) => void {
   const sent = useRef(now)
+  const was = useRef(from)
   const finished = useRef(false)
   const save = (next: V, going = false) => {
     if (finished.current || isSame(next, sent.current)) return
-    sent.current = next
-    onSave(next, going)
+    const before = was.current
+    sent.current = was.current = next
+    onSave(next, going, before)
   }
   const leave = useRef(() => {})
   leave.current = () => save(now)

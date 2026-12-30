@@ -12,7 +12,7 @@ import { call } from '../../../platform/http/api'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { BUTTON, KEY_ON_INK } from '../../../platform/ui/buttonStyles'
 import { area, field, label } from '../../../platform/ui/formStyles'
-import { DoneIcon, KIND_ICON, PlacesIcon, type IconComponent } from '../../../platform/ui/icons'
+import { KIND_ICON, PlacesIcon, type IconComponent } from '../../../platform/ui/icons'
 import { PickCity } from '../../../shell/cities'
 import { createOrganisation, organisationKeys, overviewQuery, patchOrganisation } from '../api'
 import { siteTyped } from '../logic/website'
@@ -251,7 +251,6 @@ export function OrganisationEditor({
           Cancel
         </Link>
         <button type="submit" disabled={busy} className={BUTTON.primary}>
-          <DoneIcon size={16} aria-hidden="true" />
           Create organisation
           <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
         </button>

@@ -72,7 +72,7 @@ test('picked rows moved to another project go as a tree, and Undo puts all of it
   await openTree(page, from)
   // In no order, and a child with its parent.
   await pick(page, 'last', 'one', 'parent', 'two')
-  await pickOne(page, 'Move to project', 'To')
+  await pickOne(page, 'Move to…', 'To')
   await expect.poll(() => outline(page, from)).toEqual(['first'])
   await expect
     .poll(() => outline(page, to))
@@ -144,7 +144,7 @@ for (const width of [1440, 390])
     await expect(page.getByRole('heading', { name: /^Planned for today/ })).toBeFocused()
   })
 
-test('Move all to… that fails part way goes on from there with Retry', async ({ page }) => {
+test('Move all to… that fails part way goes on from there with Try again', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
   const titles = Array.from({ length: 6 }, (_, i) => `late ${i}`)
@@ -167,7 +167,7 @@ test('Move all to… that fails part way goes on from there with Retry', async (
   await expect(overdue.getByRole('heading', { name: 'Overdue' })).toBeFocused()
   expect((await plans()).filter((d) => d === dayOffset(1))).toHaveLength(2)
   await page.unroute('**/api/v1/tasks/*')
-  await foot(page).getByRole('button', { name: 'Retry' }).click()
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
   await expect.poll(plans).toEqual(titles.map(() => dayOffset(1)))
   await expect(foot(page)).toContainText('6 tasks planned for tomorrow')
   await undo(page)
@@ -195,11 +195,11 @@ test('Undo of several leaves what was changed since, and says how many', async (
   await page.request.delete(`/api/v1/tasks/${ids[3]}`, { headers: WEB })
   await undo(page)
   await expect(foot(page)).toContainText('2 put back, 2 changed since')
-  await expect(foot(page).getByRole('button', { name: /Undo|Retry/ })).toHaveCount(0)
+  await expect(foot(page).getByRole('button', { name: /Undo|Try again/ })).toHaveCount(0)
   expect(await statuses()).toEqual(['todo', 'cancelled', 'todo'])
 })
 
-test('an Undo of several that fails part way goes on with Retry', async ({ page }) => {
+test('an Undo of several that fails part way goes on with Try again', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
   const titles = ['a', 'b', 'c']
@@ -219,7 +219,7 @@ test('an Undo of several that fails part way goes on with Retry', async ({ page 
   await undo(page)
   await expect(foot(page)).toContainText('2 of 3 tasks couldn’t be saved')
   await page.unroute('**/api/v1/tasks/*')
-  await foot(page).getByRole('button', { name: 'Retry' }).click()
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
   await expect.poll(statuses).toEqual(['todo', 'todo', 'todo'])
   await expect(foot(page)).toHaveCount(0)
 })
@@ -251,7 +251,7 @@ test('what a group action said goes with the next one, and Esc clears the select
   await refused()
 
   // A menu closes first, and a key typed in a field is the field's.
-  await bar.getByRole('button', { name: 'Move to project' }).click()
+  await bar.getByRole('button', { name: 'Move to…' }).click()
   await page.keyboard.press('Escape')
   await expect(bar).toContainText('selected')
   await page.locator('h1').click()

@@ -40,6 +40,7 @@ export function DayField({
   mode = 'day',
   placeholder,
   accent,
+  means,
   className = '',
   clearable = true,
   bare = false,
@@ -55,6 +56,8 @@ export function DayField({
   placeholder?: string
   /** The fill of the chosen day in the grid. */
   accent?: string
+  /** What the day is for, in a line over its calendar. */
+  means?: string
   className?: string
   clearable?: boolean
   /**
@@ -230,6 +233,7 @@ export function DayField({
           ref={calendar}
           className={`fixed top-0 left-0 ${LAYER.menu} max-h-(--room) overflow-y-auto w-80 rounded-container bg-float p-2 shadow-float`}
         >
+          {means && <p className="mb-2 px-1 text-meta text-muted">{means}</p>}
           {mode === 'month' ? (
             <MonthGrid
               year={Number(shown.slice(0, 4))}

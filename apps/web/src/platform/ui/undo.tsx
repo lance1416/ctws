@@ -47,13 +47,13 @@ type Standing = {
   close: () => void
 }
 
-const COULD_NOT_SAVE = 'Couldn’t save. Try again'
+const COULD_NOT_SAVE = 'Couldn’t save'
 
 const UndoContext = createContext<Say | null>(null)
 
 /**
  * The foot of the window for writes that answer before the server does: "Done. Undo" after one
- * that can be taken back, "Couldn't save. Try again" after one that failed. Only the last write
+ * that can be taken back, "Couldn’t save", with Try again, after one that failed. Only the last write
  * can be undone, by its Undo while the line shows, or by Ctrl Z, until the next write, where
  * nothing is being typed in.
  */
@@ -163,7 +163,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       }),
     [mutations],
   )
-  // Undo and Retry are a write of whoever made the change, never the next account's.
+  // Undo and Try again are a write of whoever made the change, never the next account's.
   useEffect(() => heldForAccount(gone), [gone])
   return (
     <UndoContext.Provider value={say}>
@@ -208,7 +208,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
             key={shown.n}
             onGone={gone}
             action={{
-              label: 'Retry',
+              label: 'Try again',
               onPress: () => {
                 // Offline, trying again could only fail: it says so, and nothing on the page moves.
                 if (navigator.onLine === false)

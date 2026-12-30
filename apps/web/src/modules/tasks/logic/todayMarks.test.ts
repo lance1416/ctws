@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carriedFrom, dueMark } from './todayMarks'
+import { notDoneOn, dueMark } from './todayMarks'
 
 // Thursday, October 22, 2026, in London.
 const TODAY = '2026-10-22'
@@ -29,10 +29,10 @@ describe('what a Today row says about its deadline', () => {
     expect(dueMark('2026-10-21T12:00:00.000Z', TODAY, ZONE)?.text).toBe('1 day late')
   })
 
-  it('says where a carried plan came from', () => {
-    expect(carriedFrom('2026-10-18', TODAY)).toBe('Carried from Sun')
-    expect(carriedFrom('2026-10-12', TODAY)).toBe('Carried from Oct 12')
-    expect(carriedFrom('2025-12-20', TODAY)).toBe('Carried from Dec 20, 2025')
-    expect(carriedFrom('2025-12-20', TODAY, { year: false })).toBe('Carried from Dec 20')
+  it('says the day a carried plan was for', () => {
+    expect(notDoneOn('2026-10-18', TODAY)).toBe('Not done on Sun')
+    expect(notDoneOn('2026-10-12', TODAY)).toBe('Not done on Oct 12')
+    expect(notDoneOn('2025-12-20', TODAY)).toBe('Not done on Dec 20, 2025')
+    expect(notDoneOn('2025-12-20', TODAY, { year: false })).toBe('Not done on Dec 20')
   })
 })

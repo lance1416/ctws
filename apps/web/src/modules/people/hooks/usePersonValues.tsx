@@ -93,6 +93,7 @@ export function usePersonName(p: PersonResponse): {
     name: {
       shown: inOne(parts.shown),
       start: inOne(parts.start),
+      from: inOne(parts.from),
       saving: parts.saving,
       save: (typed, going) => {
         // As it was, its parts stay as they were given.

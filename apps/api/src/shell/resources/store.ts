@@ -83,14 +83,14 @@ export const toResourceResponse = (
 /** Only a project pins resources in its head. */
 class OnlyProjectsPin extends DomainError {
   constructor() {
-    super('unprocessable', { detail: 'only a project pins resources in its head' })
+    super('unprocessable', { detail: 'only a project pins web links in its head' })
   }
 }
 
 /** The address is another of the same thing's resources. */
 class AlreadyThere extends DomainError {
   constructor() {
-    super('conflict', { detail: 'that address is already one of its resources' })
+    super('conflict', { detail: 'that address is already one of its web links' })
   }
 }
 
@@ -104,7 +104,7 @@ class KeyTaken extends DomainError {
 /** A drag named a neighbour that is not one of the same thing's resources. */
 class NotANeighbour extends DomainError {
   constructor() {
-    super('unprocessable', { detail: 'the neighbour is not one of the same thing’s resources' })
+    super('unprocessable', { detail: 'the neighbour is not one of the same thing’s web links' })
   }
 }
 

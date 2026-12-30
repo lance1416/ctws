@@ -8,10 +8,10 @@ import { LAYER } from '../../platform/ui/layers'
 import { ProjectSquare, useEveryProject } from '../projects'
 import { useRegistry } from '../registry'
 import { agoWords, type Away, cameBack, closeNote, useAway, useReturned, useSettle } from './away'
-import { ResourceIcon } from './ResourceIcon'
+import { WebLinkIcon } from './WebLinkIcon'
 
 /**
- * "Mark done" for the thing a resource was opened from, where its kind can be finished (a task):
+ * "Mark done" for the thing a web link was opened from, where its kind can be finished (a task):
  * finishing it settles the return.
  */
 function useFinish(away: Away | null) {
@@ -26,11 +26,11 @@ function useFinish(away: Away | null) {
   return finish && away ? done : null
 }
 
-/** The resource's name with its service's icon. */
-function Resource({ away }: { away: Away }) {
+/** The web link's name with its service's icon. */
+function WebLink({ away }: { away: Away }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-ink">
-      <ResourceIcon url={away.url} />
+      <WebLinkIcon url={away.url} />
       <span className="truncate">{away.name}</span>
     </span>
   )
@@ -55,7 +55,7 @@ export function BackFromCard() {
       <ReturnedIcon size={20} aria-hidden="true" className="text-warn-t" />
       <span className="flex min-w-0 items-center gap-2 text-ui">
         <span className="shrink-0 text-muted">Back from</span>
-        <Resource away={away} />
+        <WebLink away={away} />
       </span>
       <span className="text-meta text-muted">{agoWords(away, now)}</span>
       <span />
@@ -89,7 +89,7 @@ export function BackFromCard() {
 }
 
 /**
- * Back from, at the foot: coming back to the tab after opening a resource
+ * Back from, at the foot: coming back to the tab after opening a web link
  * from CTWS, a note says where from and what it was for, with Mark done. Closing it leaves the
  * workbench's card.
  */
@@ -113,7 +113,7 @@ export function BackFromNote() {
     >
       <ReturnedIcon size={16} aria-hidden="true" className="shrink-0 text-warn" />
       <span className="shrink-0 text-muted">Back from</span>
-      <Resource away={away} />
+      <WebLink away={away} />
       <span className="shrink-0 text-muted">for</span>
       <span className="min-w-0 truncate font-medium text-ink">{away.from.title}</span>
       {done && (

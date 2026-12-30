@@ -7,7 +7,7 @@ import { refusalText } from '../../../platform/http/retry'
 import { weekdayDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
-import { CancelIcon, RemoveIcon, StopRepeatIcon } from '../../../platform/ui/icons'
+import { CancelIcon, DeleteIcon, StopRepeatIcon } from '../../../platform/ui/icons'
 import { useUndo } from '../../../platform/ui/undo'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { goesWords, useGoes } from '../../../shell/links'
@@ -130,7 +130,7 @@ export function MeetingMore({
           [
             {
               label: repeats ? 'Delete the whole series…' : `Delete ${m.title}…`,
-              icon: RemoveIcon,
+              icon: DeleteIcon,
               danger: true,
               run: start('all'),
             },

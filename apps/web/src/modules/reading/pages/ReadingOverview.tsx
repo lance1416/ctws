@@ -2,7 +2,7 @@ import { idFrom, personId } from '@ctws/contracts'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
-import { ByStatusIcon, KIND_ICON, LinkIcon } from '../../../platform/ui/icons'
+import { ByStatusIcon, KIND_ICON, WebAddressIcon } from '../../../platform/ui/icons'
 import { openCapture } from '../../../shell/capture'
 import { MORE_PATH, ModuleEmpty } from '../../../shell/layout'
 import {
@@ -49,7 +49,7 @@ export function ReadingOverview() {
 
   const add = () => openCapture('reading')
   const first = items.data?.pages[0]
-  if (first?.all === 0 && !by) return <ModuleEmpty kind="reading" onNew={add} says="Add reading" />
+  if (first?.all === 0 && !by) return <ModuleEmpty kind="reading" onNew={add} />
 
   const clear = () => change({ q: null, status: null, kind: null, project: null })
   const filtered = isFiltered(listed)
@@ -61,7 +61,7 @@ export function ReadingOverview() {
       total={first?.all}
       words={['item', 'items']}
       back={{ to: MORE_PATH, label: 'More' }}
-      action={{ label: 'Add reading', onPress: add }}
+      action={{ label: 'New reading', onPress: add }}
       search={{ label: 'Find something to read', ...text }}
       filters={
         <>
@@ -98,7 +98,7 @@ export function ReadingOverview() {
                 choices={(['book', 'link'] as const).map((k) => ({
                   value: k,
                   label: READING_KIND_NAME[k],
-                  icon: k === 'book' ? KIND_ICON.reading : LinkIcon,
+                  icon: k === 'book' ? KIND_ICON.reading : WebAddressIcon,
                   ...(counts && { count: counts[k] }),
                 }))}
                 onPick={(kind) => {

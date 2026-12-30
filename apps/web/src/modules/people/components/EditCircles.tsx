@@ -9,7 +9,7 @@ import { moveBy, moveTo } from '../../../platform/ui/moved'
 import { boxed } from '../../../platform/ui/formStyles'
 import { GripMenu, upAndDown } from '../../../platform/ui/GripMenu'
 import { dragAnnouncements, movedWords, STEP_INSTRUCTIONS } from '../../../platform/ui/dragWords'
-import { CirclesIcon, KIND_ICON, NewIcon, RemoveIcon } from '../../../platform/ui/icons'
+import { CirclesIcon, KIND_ICON, NewIcon, DeleteIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { circlesQuery, peopleKeys, putCircles, setCircleTouch } from '../api'
 import { useTouchEvery } from '../hooks/useTouchEvery'
@@ -264,7 +264,7 @@ function CircleRow({
             deleting ? 'text-stop' : 'text-muted hover:text-ink'
           }`}
         >
-          <RemoveIcon size={14} aria-hidden="true" />
+          <DeleteIcon size={14} aria-hidden="true" />
         </button>
       </div>
       <CircleRhythm circle={circle} />
@@ -281,14 +281,15 @@ function CircleRow({
           <p className="text-ink">
             Delete {circle.name}?{/* Nobody in it: the question alone. */}
             {circle.count > 0 &&
-              ` The ${peopleWord(circle.count)} in it ${circle.count === 1 ? 'stays' : 'stay'}; they just leave this circle.`}
+              ` The ${peopleWord(circle.count)} in it ${circle.count === 1 ? 'stays' : 'stay'}; they just leave this circle.`}{' '}
+            This cannot be undone.
           </p>
           <div className="mt-2 flex justify-end gap-2">
             <Button look="secondary" onClick={onCancel}>
               Cancel
             </Button>
             <Button look="destructive" onClick={onDelete}>
-              <RemoveIcon size={14} aria-hidden="true" />
+              <DeleteIcon size={14} aria-hidden="true" />
               Delete {circle.name}
             </Button>
           </div>

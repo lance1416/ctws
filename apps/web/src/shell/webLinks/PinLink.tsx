@@ -18,14 +18,14 @@ import { KIND_ICON } from '../../platform/ui/icons'
 import { Modal } from '../../platform/ui/Modal'
 import { useInspector } from '../layout/inspectorAddress'
 import { ProjectPicker, ProjectSquare, useEveryProject } from '../projects'
-import { addResource, pinOnProject, resourceKeys } from './api'
-import { ResourceIcon } from './ResourceIcon'
+import { addWebLink, pinOnProject, webLinkKeys } from './api'
+import { WebLinkIcon } from './WebLinkIcon'
 
 const DRAFT = 'link:new'
 type Draft = { url: string; name: string; project: ProjectId | null }
 
 /**
- * N L, pin a link, hung where you are. A task open in the inspector takes it in its Resources
+ * N L, pin a link, hung where you are. A task open in the inspector takes it in its Web links
  * (Add); a project's page, with nothing in the inspector, pins it in its head at the first free
  * digit (Pin); anywhere else it asks which project to pin it on. Esc closes and keeps what was
  * typed.
@@ -35,7 +35,7 @@ export function PinLink({
   pick = false,
 }: {
   onClose: () => void
-  /** Always asks for the project: the workbench's launcher, which pins on one whatever is open. */
+  /** Always asks for the project: the workbench's pinned links, which pin on one whatever is open. */
   pick?: boolean
 }) {
   const inspected = useInspector().open
@@ -69,15 +69,15 @@ export function PinLink({
       : null
   const save = useMutation({
     mutationFn: async () => {
-      const resource = { url: typed, name: name.trim() || null }
-      if (task) return addResource({ type: 'task', id: task }, resource)
-      const made = await pinOnProject(project!, resource)
+      const webLink = { url: typed, name: name.trim() || null }
+      if (task) return addWebLink({ type: 'task', id: task }, webLink)
+      const made = await pinOnProject(project!, webLink)
       if (!made) throw new Error('Nine are pinned on that project, one for each digit')
       return made
     },
     meta: {
       changes: [owner?.type ?? 'project'],
-      awaits: owner ? [resourceKeys.of(owner), resourceKeys.pinned] : [],
+      awaits: owner ? [webLinkKeys.of(owner), webLinkKeys.pinned] : [],
       ownsError: true,
     },
     onSuccess: () => {
@@ -128,7 +128,7 @@ export function PinLink({
               title={recognised.source || recognised.label}
               className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center"
             >
-              <ResourceIcon url={typed} size={16} />
+              <WebLinkIcon url={typed} size={16} />
             </span>
           )}
           <input

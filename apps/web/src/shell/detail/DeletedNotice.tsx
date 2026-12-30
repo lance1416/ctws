@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, call } from '../../platform/http/api'
 import { BUTTON } from '../../platform/ui/buttonStyles'
-import { RemoveIcon } from '../../platform/ui/icons'
+import { DeleteIcon } from '../../platform/ui/icons'
 import { shortDay } from '../../platform/time/dates'
 import { useAccountToday, useTimeZone } from '../auth/useMe'
 import { ymd } from '../../platform/time/dates'
@@ -58,7 +58,7 @@ export function DeletedNotice({ type, id }: { type: ObjectType; id: string }) {
       className="flex max-w-xl flex-col items-start gap-2 rounded-container border border-line bg-panel p-5"
     >
       <span className="inline-grid size-8 place-items-center rounded-control bg-hover text-muted">
-        <RemoveIcon size={16} aria-hidden="true" />
+        <DeleteIcon size={16} aria-hidden="true" />
       </span>
       <h2 className="text-subject text-ink">
         {failed

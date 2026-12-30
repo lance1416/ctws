@@ -38,9 +38,9 @@ test('the inbox has its own columns and nothing that a project has', async ({ pa
   await expect(head).toContainText('Tasks without a project.')
   await expect(head.locator('[data-total]')).toHaveText('2')
   await expect(head.getByRole('button', { name: /^New task/ })).toBeVisible()
-  await expect(page.locator('[data-pinned-resources]')).toHaveCount(0)
+  await expect(page.locator('[data-pinned-web-links]')).toHaveCount(0)
   // Nothing is linked to it, so no block asks for something.
-  for (const kind of ['Connections', 'Resources'])
+  for (const kind of ['Connections', 'Web links'])
     await expect(page.getByRole('main').getByRole('region', { name: kind })).toHaveCount(0)
   // When it was captured is a column's to say, once.
   await expect(page.locator('[data-row-age]')).toHaveCount(0)
