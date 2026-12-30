@@ -4,7 +4,6 @@ export {
   InspectLink,
   NarrowBlocks,
   NarrowHead,
-  NarrowRow,
   OpensBeside,
   PropRow,
   PropRows,
@@ -17,6 +16,7 @@ export {
   useOpenFull,
   usePanelMain,
   useShowInInspector,
+  useSwapInInspector,
 } from './narrow'
 export { ThingName } from './ThingName'
 export { useCloseIfOpen, useCloseInspector } from './close'

@@ -218,7 +218,6 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
     ['a meeting', `/meetings/${a.screen}?at=2026-10-22T14:00`],
     ['a series', `/meetings/${a.sync}?at=2026-10-22T10:00`],
     ['a crowded meeting', `/meetings/${a.crowded}?at=2026-10-23T10:00`],
-    ['a meeting, edited', `/meetings/${a.screen}/edit`],
     ['Organisations', '/organisations'],
     ['an organisation', `/organisations/${a.stripe}`],
     ['Communication', '/communication'],

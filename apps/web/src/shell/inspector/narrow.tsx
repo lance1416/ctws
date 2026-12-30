@@ -348,3 +348,8 @@ export function AllInInspector({
 export function useShowInInspector(): (thing: Inspectable) => void {
   return useInspector().show
 }
+
+/** Shows a thing in place of the one shown, which now has another address: no way back to that. */
+export function useSwapInInspector(): (thing: Inspectable) => void {
+  return useInspector().swap
+}
