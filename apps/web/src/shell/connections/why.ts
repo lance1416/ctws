@@ -51,7 +51,7 @@ function fieldWords(r: FieldReason, row: Named, of: Named): string | null {
     case 'thread':
       return 'In the same thread'
     case 'note-on':
-      return row.type === 'note' ? 'Written about it' : 'What the note is about'
+      return row.type === 'note' ? 'Written about it' : 'Written on it'
   }
 }
 

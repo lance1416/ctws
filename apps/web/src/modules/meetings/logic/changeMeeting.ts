@@ -1,4 +1,4 @@
-import type { MeetingOccurrence, UpdateSeriesBody } from '@ctws/contracts'
+import type { LostBody, MeetingOccurrence, PersonId, UpdateSeriesBody } from '@ctws/contracts'
 import type { CallOptions } from '../../../platform/http/api'
 import { inTurn } from '../../../platform/http/inTurn'
 import {
@@ -25,6 +25,24 @@ function before(m: MeetingOccurrence, patch: UpdateSeriesBody): UpdateSeriesBody
   return Object.fromEntries(
     Object.keys(patch).map((key) => [key, was[key as keyof typeof was]]),
   ) as UpdateSeriesBody
+}
+
+/** Whether a change moves the dates of a series, and so may lose those changed on their own. */
+const movesDates = (patch: UpdateSeriesBody) =>
+  patch.startsLocal !== undefined || patch.rrule !== undefined || patch.timeZone !== undefined
+
+/** The change as the server is asked what it would lose; null where it can lose nothing. */
+export function lostBodyOf(
+  m: MeetingOccurrence,
+  change: Partial<MeetingForm>,
+  scope: EditScope,
+): LostBody | null {
+  const patch = seriesPatch({ ...meetingValues(m), ...change }, m)
+  if (scope === 'one' || !movesDates(patch)) return null
+  if (scope === 'following') return { ...patch, from: m.recurrenceId }
+  return patch.startsLocal !== undefined || patch.rrule !== undefined
+    ? { ...patch, at: m.recurrenceId }
+    : patch
 }
 
 /**
@@ -97,16 +115,23 @@ const waiting = new Map<string, Map<string, FieldsChange>>()
  */
 const became = new Map<string, MeetingOccurrence | null>()
 
-/**
- * Changes a meeting once the changes before are answered, from what they made of it: a day and a
- * time are one field to the server, and each would else be sent with the other as it was.
- */
-export async function changeInTurn(
+/** Those who come and those who go between two lists of who is there: anyone else stays as they are. */
+export const peopleChange =
+  (next: readonly PersonId[], was: readonly PersonId[]): FieldsChange =>
+  ({ attendeeIds: now }) => ({
+    attendeeIds: [
+      ...now.filter((id) => next.includes(id) || !was.includes(id)),
+      ...next.filter((id) => !was.includes(id) && !now.includes(id)),
+    ],
+  })
+
+/** Runs once the changes before are answered, on what they made of the meeting. */
+async function inMeetingsTurn<T extends { now: MeetingOccurrence | null }>(
   m: MeetingOccurrence,
   id: string,
   change: FieldsChange,
-  scope: EditScope,
-): Promise<Changed & { from: MeetingOccurrence }> {
+  run: (from: MeetingOccurrence) => Promise<T>,
+): Promise<T & { from: MeetingOccurrence }> {
   const name = nameOf(m)
   const others = waiting.get(name) ?? new Map<string, FieldsChange>()
   waiting.set(name, others.set(id, change))
@@ -114,7 +139,7 @@ export async function changeInTurn(
     return await inTurn('meetings', async () => {
       const from = became.has(name) ? became.get(name) : m
       if (!from) throw new Error('What the change before it made of the meeting is not known.')
-      const done = await changeMeeting(from, change(meetingValues(from)), scope)
+      const done = await run(from)
       became.set(name, done.now)
       became.set(nameOf(from), done.now)
       return { ...done, from }
@@ -124,6 +149,39 @@ export async function changeInTurn(
     if (others.size === 0) waiting.delete(name)
     if (waiting.size === 0) became.clear()
   }
+}
+
+type InTurn = Changed & { from: MeetingOccurrence; scope: EditScope }
+
+/**
+ * Changes a meeting after the changes before it: a day and a time are one field to the server, and
+ * each would else be sent with the other as it was.
+ */
+export const changeInTurn = (
+  m: MeetingOccurrence,
+  id: string,
+  change: FieldsChange,
+  scope: EditScope,
+): Promise<InTurn> =>
+  inMeetingsTurn(m, id, change, async (from) => ({
+    ...(await changeMeeting(from, change(meetingValues(from)), scope)),
+    scope,
+  }))
+
+/**
+ * Takes a change back, after those made since: with none, all of it goes back as it was; with some,
+ * only what `back` says of it does, and they stay.
+ */
+export function takeBackInTurn(done: InTurn, id: string, back: FieldsChange) {
+  const m = done.now ?? done.from
+  // One from a date on made a series of its own, which is all there is of it.
+  const scope = done.scope === 'following' ? 'all' : done.scope
+  return inMeetingsTurn(m, `undo ${id}`, back, async (from) => ({
+    now:
+      from === m
+        ? await done.takeBack()
+        : (await changeMeeting(from, back(meetingValues(from)), scope)).now,
+  }))
 }
 
 /**

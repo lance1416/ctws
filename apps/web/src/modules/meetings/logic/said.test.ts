@@ -7,7 +7,13 @@ describe('said', () => {
       said(
         '## Next steps\n- [ ] Practise **system design**\n- [x] Send `CV.pdf`\n1. Ask *when*\n> ~~No~~ _yes_',
       ),
-    ).toBe('Practise system design\nSend CV.pdf\nAsk when\nNo yes')
+    ).toBe('Practise system design,\nSend CV.pdf,\nAsk when\nNo yes')
+  })
+
+  it('keeps the items of a list apart', () => {
+    expect(said('- Ask Mira\n\n- Book the room.\n- Send them\n\nThen lunch')).toBe(
+      'Ask Mira,\nBook the room.\nSend them\nThen lunch',
+    )
   })
 
   it('leaves what only looks like a mark', () => {
