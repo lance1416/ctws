@@ -417,7 +417,7 @@ for (const [where, viewport] of [
     ).toHaveCount(0)
   })
 
-test('emptied, a link keeps its address and a book its title', async ({ page }) => {
+test('emptied, a link keeps its address and a book its title, and says so', async ({ page }) => {
   await registerFreshUser(page)
   const writes: string[] = []
   page.on('request', (r) => r.method() === 'PATCH' && writes.push(r.url()))
@@ -432,5 +432,12 @@ test('emptied, a link keeps its address and a book its title', async ({ page }) 
   await page.goto(`/reading/${book.id}`)
   await renameThing(page, '')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Emma')
+  const needs = page.getByRole('main').getByRole('alert')
+  await expect(needs).toHaveText('A book needs a title.')
+  const name = page.getByRole('heading', { level: 1 }).getByRole('button')
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAccessibleDescription('A book needs a title.')
+  await name.click()
+  await expect(needs).toHaveCount(0)
   expect(writes.filter((url) => url.includes('/reading/'))).toEqual([])
 })

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { isStillIn, useSaveOnce } from '../../platform/forms/useSaveOnce'
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
-import { useLeaving } from '../../platform/http/leaving'
 import { useComposing } from '../../platform/keyboard/composition'
 import { BUTTON, OFFER } from '../../platform/ui/buttonStyles'
 import { NewIcon } from '../../platform/ui/icons'
@@ -51,6 +51,7 @@ export function ProjectPurpose({ value }: { value: ValueInPlace<string | null> }
           label="Purpose"
           describedBy={describedBy}
           start={value.start}
+          from={value.from}
           onSave={value.save}
           done={(refocus) => {
             back.current = refocus
@@ -119,26 +120,21 @@ export function PurposeBox({
   describedBy,
   done,
   start,
+  from,
   onSave,
 }: InBox & {
   start: string | null
-  onSave: (next: string | null, going?: boolean) => void
+  from: string | null
+  onSave: ValueInPlace<string | null>['save']
 }) {
   const composing = useComposing()
   const [text, setText] = useState(start ?? '')
-  // Once: leaving the box after Enter, or its going from the page, is not a second save.
-  const left = useRef(false)
-  const save = (going = false) => {
-    const next = text.trim() || null
-    if (left.current || next === start) return
-    left.current = true
-    onSave(next, going)
-  }
-  const leaving = useRef(() => {})
-  leaving.current = () => save()
-  useEffect(() => () => leaving.current(), [])
-  useLeaving((going) => {
-    if (going) save(true)
+  const written = text.trim() || null
+  const finish = useSaveOnce<string | null>({
+    now: written,
+    from,
+    isSame: (next, was) => next === was,
+    onSave,
   })
   return (
     <textarea
@@ -151,8 +147,9 @@ export function PurposeBox({
       autoFocus
       onFocus={(e) => e.currentTarget.setSelectionRange(text.length, text.length)}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        save()
+      onBlur={(e) => {
+        if (isStillIn(e.currentTarget)) return
+        finish(written)
         done(false)
       }}
       {...composing.bind}
@@ -160,12 +157,12 @@ export function PurposeBox({
         if (composing.composingNow(e)) return
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault()
-          save()
+          finish(written)
           done(true)
         } else if (e.key === 'Escape') {
           e.preventDefault()
           e.stopPropagation()
-          left.current = true
+          finish(null)
           done(true)
         }
       }}

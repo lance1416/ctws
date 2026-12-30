@@ -101,6 +101,7 @@ function ReadingHead({ item }: { item: ReadingItemResponse }) {
         </span>
       }
       name={name}
+      needsName={item.kind === 'book' ? 'A book needs a title.' : undefined}
       main={link ? { label: 'Open', short: 'Open', icon: OpenLinkIcon, href: link } : undefined}
       menu={<ReadingMore item={item} onDeleted={() => navigate('/reading')} />}
     >
