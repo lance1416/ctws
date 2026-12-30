@@ -148,11 +148,16 @@ test('deleting one keeps the series; Delete and stop ends it', async ({ page }) 
     data: { onDay: '2026-11-01' },
   })
   expect(reminded.ok()).toBe(true)
+  const saved = await page.request.post('/api/v1/resources', {
+    headers: WEB,
+    data: { owner: { type: 'task', id }, url: 'https://example.com/lease' },
+  })
+  expect(saved.ok()).toBe(true)
   await taskMore(page).click()
   await page.getByRole('menuitem', { name: 'Delete…' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
   await expect(ask).toContainText(
-    'Delete “交房租”? It repeats monthly on the 1st. Its 1 reminder goes. Delete this one, or stop the series too? This cannot be undone.',
+    'Delete “交房租”? It repeats monthly on the 1st. Its 1 web link and 1 reminder go. With “Delete this one”, a copy of the web link goes to the next one. Delete this one, or stop the series too? This cannot be undone.',
   )
   // Cancel first, so a held Enter backs out.
   await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused()
@@ -161,6 +166,10 @@ test('deleting one keeps the series; Delete and stop ends it', async ({ page }) 
   await expect.poll(async () => (await named(page, pid, '交房租')).length).toBe(1)
   const [next] = await named(page, pid, '交房租')
   expect(next!.status).toBe('todo')
+  const copied = await page.request.get(`/api/v1/resources?type=task&id=${next!.id}`, {
+    headers: WEB,
+  })
+  expect(await copied.text()).toContain('https://example.com/lease')
   expect(next!.repeat).toEqual(MONTHLY)
 
   // The deleted one's inspector has closed before the next one is opened.
