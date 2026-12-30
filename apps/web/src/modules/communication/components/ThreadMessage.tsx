@@ -225,11 +225,9 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
       aria-label={`${nameOf(who)}, ${when(m.occurredAt)}`}
       className="rounded-[10px] border border-line bg-panel px-4 py-3.5 max-lg:px-3.5"
     >
-      <header className={`flex items-center gap-2.5 ${email ? '' : 'max-lg:flex-wrap'}`}>
+      <header className="flex items-center gap-2.5 max-lg:flex-wrap">
         <Sender m={m} size={28} />
-        <span
-          className={`contents ${email ? '' : 'max-lg:flex max-lg:min-w-0 max-lg:flex-1 max-lg:items-center max-lg:gap-2.5'}`}
-        >
+        <span className="contents max-lg:flex max-lg:min-w-0 max-lg:flex-1 max-lg:items-center max-lg:gap-2.5">
           <span
             title={who && who !== 'you' && isDeleted(who) ? 'Deleted' : undefined}
             className={`truncate text-head ${inkOf(who)}`}
@@ -240,9 +238,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
           {m.meAs === 'bcc' && <BccdTag />}
         </span>
         {/* On a phone the channel and the time are a row of their own: the name needs the first. */}
-        <span
-          className={`contents ${email ? '' : 'max-lg:order-last max-lg:flex max-lg:basis-full max-lg:items-center'}`}
-        >
+        <span className="contents max-lg:order-last max-lg:flex max-lg:basis-full max-lg:items-center">
           {!email && (
             <button
               type="button"
