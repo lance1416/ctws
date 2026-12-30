@@ -1,4 +1,4 @@
-import type { MeetingOccurrence, PersonId, UpdateSeriesBody } from '@ctws/contracts'
+import type { LostBody, MeetingOccurrence, PersonId, UpdateSeriesBody } from '@ctws/contracts'
 import type { CallOptions } from '../../../platform/http/api'
 import { inTurn } from '../../../platform/http/inTurn'
 import {
@@ -25,6 +25,24 @@ function before(m: MeetingOccurrence, patch: UpdateSeriesBody): UpdateSeriesBody
   return Object.fromEntries(
     Object.keys(patch).map((key) => [key, was[key as keyof typeof was]]),
   ) as UpdateSeriesBody
+}
+
+/** Whether a change moves the dates of a series, and so may lose those changed on their own. */
+const movesDates = (patch: UpdateSeriesBody) =>
+  patch.startsLocal !== undefined || patch.rrule !== undefined || patch.timeZone !== undefined
+
+/** The change as the server is asked what it would lose; null where it can lose nothing. */
+export function lostBodyOf(
+  m: MeetingOccurrence,
+  change: Partial<MeetingForm>,
+  scope: EditScope,
+): LostBody | null {
+  const patch = seriesPatch({ ...meetingValues(m), ...change }, m)
+  if (scope === 'one' || !movesDates(patch)) return null
+  if (scope === 'following') return { ...patch, from: m.recurrenceId }
+  return patch.startsLocal !== undefined || patch.rrule !== undefined
+    ? { ...patch, at: m.recurrenceId }
+    : patch
 }
 
 /**

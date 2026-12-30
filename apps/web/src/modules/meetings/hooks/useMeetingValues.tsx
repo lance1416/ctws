@@ -365,6 +365,7 @@ function useOne<V>(
     if (going) return keep()
     ask({
       canBeOne: typeof canBeOne === 'function' ? canBeOne(next) : canBeOne,
+      change: change(next, is),
       pick: (reach) => {
         scope.current = reach
         value.save(next)

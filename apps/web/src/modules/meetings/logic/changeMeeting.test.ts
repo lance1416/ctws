@@ -7,6 +7,7 @@ import {
   changeInTurn,
   changeMeeting,
   type FieldsChange,
+  lostBodyOf,
   peopleChange,
   takeBackInTurn,
 } from './changeMeeting'
@@ -115,6 +116,21 @@ describe('a changed meeting', () => {
     await done.takeBack()
     expect(rejoinSeries).not.toHaveBeenCalled()
     expect(patchSeries).toHaveBeenLastCalledWith(SERIES, { title: 'Standup' })
+  })
+})
+
+describe('what a change is asked to lose', () => {
+  const later = { startsLocal: '2026-10-20T11:00' }
+
+  it('is nothing for one date, or where no date moves', () => {
+    expect(lostBodyOf(third, later, 'one')).toBeNull()
+    expect(lostBodyOf(third, { title: 'Sync' }, 'all')).toBeNull()
+  })
+
+  it('is what will be written, from the date on or by it', () => {
+    expect(lostBodyOf(third, later, 'all')).toEqual({ ...later, at: third.recurrenceId })
+    expect(lostBodyOf(third, later, 'following')).toEqual({ ...later, from: third.recurrenceId })
+    expect(lostBodyOf(third, { timeZone: 'Asia/Tokyo' }, 'all')).toEqual({ timeZone: 'Asia/Tokyo' })
   })
 })
 

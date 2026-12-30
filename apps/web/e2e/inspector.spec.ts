@@ -23,13 +23,13 @@ test("Mira's meeting opens beside her page; an attendee takes its place; back, r
   await page.goto(`/people/${mira.id}`)
 
   await page
-    .getByRole('region', { name: 'Meetings' })
+    .getByRole('group', { name: 'Meetings' })
     .getByRole('link', { name: /Stripe/ })
     .click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Stripe: first screen' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/people/${mira.id}\\?inspect=meeting`))
-  await expect(inspector.getByRole('link', { name: 'Join Stripe: first screen' })).toBeVisible()
+  await expect(inspector.getByRole('link', { name: 'Join' })).toBeVisible()
 
   await inspector.getByRole('button', { name: 'Priya Nair' }).click()
   await expect(inspector.getByRole('heading', { name: 'Priya Nair' })).toBeVisible()
@@ -62,7 +62,7 @@ test('Esc closes it and focus goes back to what opened it', async ({ page }) => 
     attendeeIds: [mira.id],
   })
   await page.goto(`/people/${mira.id}`)
-  const row = page.getByRole('region', { name: 'Meetings' }).getByRole('link', { name: /Coffee/ })
+  const row = page.getByRole('group', { name: 'Meetings' }).getByRole('link', { name: /Coffee/ })
   await row.click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Coffee' })).toBeVisible()

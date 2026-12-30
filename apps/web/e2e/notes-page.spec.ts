@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, editorText, registerFreshUser, WEB } from './helpers'
+import { apiPost, editorText, meetingNotes, registerFreshUser, WEB } from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -44,7 +44,9 @@ test('a note hung on a meeting says it is on the meeting, and is that meeting’
   await main.getByRole('link', { name: 'Weekly sync' }).click()
   await expect(page).toHaveURL(new RegExp(`/meetings/${m.meetingId}\\?`))
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Weekly sync')
-  await expect(main.locator('[data-note-body]')).toContainText('Ship the importer by Friday.')
+  await expect
+    .poll(async () => editorText(await meetingNotes(page)))
+    .toBe('Ship the importer by Friday.')
 })
 
 test('a note deleted from its page is gone from the list, and the rest stay', async ({ page }) => {
@@ -118,5 +120,6 @@ test('an untitled note’s Title box says what it is called, its first line', as
   const title = page.getByRole('textbox', { name: 'Title' })
   await expect(title).toHaveValue('')
   await expect(title).toHaveAttribute('placeholder', 'Updates')
-  await expect(page.getByRole('main').getByRole('button', { name: 'Delete Updates' })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Delete Updates…' })).toBeVisible()
 })

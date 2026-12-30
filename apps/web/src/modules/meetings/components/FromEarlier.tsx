@@ -13,7 +13,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { call } from '../../../platform/http/api'
 import { isOffline, OFFLINE_WHY } from '../../../platform/http/online'
@@ -28,6 +28,7 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useIsInPanel } from '../../../shell/inspector'
 import { meetingKeys, seriesNotesQuery } from '../api'
 import { occurrencePath } from '../logic/id'
+import { PageCard } from './PageCard'
 
 type Group = EarlierResponse['groups'][number]
 type Item = Group['items'][number]
@@ -75,9 +76,9 @@ export function FromEarlier({
   return (
     <>
       {open.isLoadingError ? (
-        <Card>
+        <PageCard title="From earlier">
           <BlockFailed what="earlier items" onRetry={() => void open.refetch()} />
-        </Card>
+        </PageCard>
       ) : (
         <Open groups={open.data ?? []} />
       )}
@@ -126,7 +127,7 @@ function Open({ groups }: { groups: readonly Group[] }) {
   if (total === 0) return null
   const short = (phone || panel) && !all && total > SHOWN
   return (
-    <Card count={total}>
+    <PageCard title="From earlier" count={total}>
       <div className="flex flex-col py-1.5">
         {(short ? firstOf(groups, SHOWN) : groups).map((g) => {
           const day = shortDay(
@@ -172,31 +173,7 @@ function Open({ groups }: { groups: readonly Group[] }) {
         })}
       </div>
       {short && <AllHere count={total} words="items" onPress={() => setAll(true)} />}
-    </Card>
-  )
-}
-
-/** The page's card, its head as the connections'. In the inspector a part of the one column. */
-function Card({ count, children }: { count?: number; children: ReactNode }) {
-  const head = useId()
-  const panel = useIsInPanel()
-  return (
-    <section
-      aria-labelledby={head}
-      className={`min-w-0 [--edge:1rem] ${panel ? 'border-t border-line' : 'overflow-hidden rounded-container border border-line bg-panel'}`}
-    >
-      <div className="flex min-h-11 items-center gap-2 border-b border-line px-4">
-        <h2 id={head} tabIndex={-1} className="text-head text-ink focus:outline-none">
-          From earlier
-        </h2>
-        {count !== undefined && (
-          <span data-count className="text-meta text-muted tabular-nums">
-            {count}
-          </span>
-        )}
-      </div>
-      {children}
-    </section>
+    </PageCard>
   )
 }
 

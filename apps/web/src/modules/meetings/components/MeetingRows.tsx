@@ -51,11 +51,12 @@ export function MeetingRows({
   const today = useAccountToday()
   const zone = useTimeZone()
   const Row = phone ? MeetingCard : MeetingLine
+  const dayWords = (day: string) => (day === today ? 'Today' : weekdayDay(day, today))
   return rows.map((m) => (
     <Row
       key={`${m.meetingId}@${m.recurrenceId}`}
       meeting={m}
-      day={weekdayDay(dayOf(m, zone), today)}
+      day={dayWords(dayOf(m, zone))}
       time={clockTime(new Date(m.startsAt), zone)}
       toWrite={toWrite}
     />

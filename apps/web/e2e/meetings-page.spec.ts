@@ -122,9 +122,8 @@ test('a repeating meeting is one row in the sidebar, and its page says how it re
   const coming = sidebar(page).getByRole('region', { name: 'Coming' })
   await expect(coming.locator('[data-meeting-row]')).toHaveCount(1)
   await coming.getByRole('link', { name: /Standup/ }).click()
-  // It says that it repeats, in the words the picker offers.
   await expect(title(page)).toHaveText('Standup')
-  await expect(page.getByRole('main')).toContainText('Daily')
+  await expect(page.getByRole('main')).toContainText('Every day')
 })
 
 test('a repeat can be given an end date, and the series really stops there', async ({ page }) => {
@@ -229,7 +228,7 @@ test('the overview lists what is coming on your clock, and a meeting names its p
   await expect(row).toContainText('14:00')
   await row.click()
   await expect(page).toHaveURL(new RegExp(`/meetings/${made.meetingId}\\?at=`))
-  await expect(page.getByRole('main').getByRole('link', { name: '找工作' })).toHaveAttribute(
+  await expect(meetingValue(page, 'Project').getByRole('link', { name: '找工作' })).toHaveAttribute(
     'href',
     `/projects/${project.id}`,
   )
@@ -444,8 +443,10 @@ test('a held Enter on Delete the whole series does not also delete it', async ({
   await page.getByRole('menuitem', { name: 'Delete the whole series…' }).focus()
   // Key repeat: the second Enter lands on whatever took focus when the question opened.
   await page.keyboard.press('Enter')
+  await expect(page.getByRole('alertdialog').getByRole('button', { name: 'Keep it' })).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect(title(page)).toHaveText('Keep me')
   expect(await heldOn(page, day)).toEqual([['Keep me', `${day}T09:00`]])
 })
 
@@ -469,7 +470,7 @@ test('renaming a series keeps the week that was moved on its own', async ({ page
   await changeWhich(page, 'The whole series')
   await expect(title(page)).toHaveText('Sync, renamed')
 
-  expect(await heldOn(page, later)).toEqual([['Sync, renamed', `${later}T15:00`]])
+  await expect.poll(() => heldOn(page, later)).toEqual([['Sync, renamed', `${later}T15:00`]])
 })
 
 test('renaming the first half of a split series keeps its moved week and its end', async ({
@@ -500,7 +501,7 @@ test('renaming the first half of a split series keeps its moved week and its end
   await changeWhich(page, 'The whole series')
   await expect(title(page)).toHaveText('Sync, renamed')
 
-  expect(await heldOn(page, moved)).toEqual([['Sync, renamed', `${moved}T15:00`]])
+  await expect.poll(() => heldOn(page, moved)).toEqual([['Sync, renamed', `${moved}T15:00`]])
   expect(await heldOn(page, split)).toEqual([['Sync, later', `${split}T09:00`]])
 })
 
