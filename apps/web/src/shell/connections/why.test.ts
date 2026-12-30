@@ -47,8 +47,8 @@ describe('why a thing is connected', () => {
     ])
   })
 
-  it('is "Connected" only when nothing else says why', () => {
-    expect(lines('project', linked(null))).toEqual(['Connected'])
+  it('is not said of one connected by hand without words, or in the project', () => {
+    expect(lines('project', linked(null))).toEqual([])
     expect(lines('project', linked(null), via('task', 'Apply'))).toEqual(['Has the task “Apply”'])
     expect(lines('project', via('task', 'Apply'), via('task', 'Call')).join()).toBe(
       'Has 2 tasks connected here',

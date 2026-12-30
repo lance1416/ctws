@@ -229,7 +229,7 @@ function HowForm({
             className="mx-5 rounded-control bg-hover px-3 py-2 text-ui text-ink max-lg:mx-4"
           >
             {of.title} and {chosen.title} are connected already:{' '}
-            {whyLines({ ...chosen, reasons: pair.reasons }, of).join(', ')}
+            {whyLines({ ...chosen, reasons: pair.reasons }, of).join(', ') || 'Connected'}
           </p>
         )}
         {!isThere && isTaken && field.holds && (
