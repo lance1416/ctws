@@ -65,7 +65,7 @@ function datedParts(t: string): { month: number; day: number; year: number | nul
  * Why `text` is not a day, for the field to say instead of reading it: the day that does
  * not exist, named ("There is no April 31."), or the ways a day can be written.
  */
-export function whyNotADay(text: string, today: string): string {
+export function whyNotADay(text: string, today: string, toward: Toward): string {
   const t = text.trim().toLocaleLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ')
   const parts = datedParts(t)
   if (parts && parts.month >= 1 && parts.month <= 12 && parts.day >= 1) {
@@ -77,7 +77,7 @@ export function whyNotADay(text: string, today: string): string {
       return `There is no ${said}.`
   }
   if (parts && (parts.month < 1 || parts.month > 12)) return `There is no month ${parts.month}.`
-  return 'Not a day. Try Oct 29, 29/10, tomorrow or fri.'
+  return `Not a day. Try Oct 29, 29/10, ${toward === 'past' ? 'yesterday' : 'tomorrow'} or fri.`
 }
 
 /**

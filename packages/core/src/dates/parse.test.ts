@@ -114,13 +114,18 @@ it('knows the length of every month', () => {
 
 describe('whyNotADay', () => {
   it('names a day that does not exist', () => {
-    expect(whyNotADay('31/4', TODAY)).toBe('There is no April 31.')
-    expect(whyNotADay('apr 31', TODAY)).toBe('There is no April 31.')
-    expect(whyNotADay('2027-02-29', TODAY)).toBe('There is no February 29 in 2027.')
-    expect(whyNotADay('3/13', TODAY)).toBe('There is no month 13.')
+    expect(whyNotADay('31/4', TODAY, 'coming')).toBe('There is no April 31.')
+    expect(whyNotADay('apr 31', TODAY, 'coming')).toBe('There is no April 31.')
+    expect(whyNotADay('2027-02-29', TODAY, 'coming')).toBe('There is no February 29 in 2027.')
+    expect(whyNotADay('3/13', TODAY, 'coming')).toBe('There is no month 13.')
   })
 
   it('says how a day can be written when the words are not one', () => {
-    expect(whyNotADay('soon', TODAY)).toBe('Not a day. Try Oct 29, 29/10, tomorrow or fri.')
+    expect(whyNotADay('soon', TODAY, 'coming')).toBe(
+      'Not a day. Try Oct 29, 29/10, tomorrow or fri.',
+    )
+    expect(whyNotADay('soon', TODAY, 'past')).toBe(
+      'Not a day. Try Oct 29, 29/10, yesterday or fri.',
+    )
   })
 })

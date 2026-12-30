@@ -83,7 +83,7 @@ export function DayField({
   const typedNow = text.trim()
   // Why it was not read: the day that does not exist, named; never "I".
   const reason =
-    mode === 'month' ? 'Not a month. Try Mar 2023 or 03/2023.' : whyNotADay(typedNow, today)
+    mode === 'month' ? 'Not a month. Try Mar 2023 or 03/2023.' : whyNotADay(typedNow, today, toward)
   const setRefused = (next: boolean) => {
     setRefusedTo(next)
     onRefusal?.(next ? reason : null)

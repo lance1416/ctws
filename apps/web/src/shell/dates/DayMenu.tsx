@@ -268,7 +268,7 @@ function Menu({
       {refused && (
         <p id={why} role="alert" className="mt-1 flex items-start gap-1 text-meta text-stop-t">
           <AlertIcon size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
-          {whyNotADay(text.trim(), today)}
+          {whyNotADay(text.trim(), today, 'coming')}
         </p>
       )}
       <div className="my-2 flex gap-1 max-lg:mb-4">
