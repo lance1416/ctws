@@ -28,7 +28,7 @@ import {
 import { useAccountToday } from '../../../shell/auth'
 import { AmongContext, OpensBeside, ThingName } from '../../../shell/inspector'
 import { useAlsoThisWeek } from '../../../shell/review'
-import { reviewQuery } from '../api'
+import { pushedQuery, reviewQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { Waiting } from '../../../platform/ui/Waiting'
@@ -80,6 +80,21 @@ export function Review() {
   return <Week />
 }
 
+/**
+ * Whether nothing at all is known of the week: no project's task, and nothing in the brief beside
+ * it. Not before all of that is read: "nothing happened" is said once it is sure.
+ */
+function useQuietWeek(data: ReviewResponse | undefined): boolean {
+  const empty = data !== undefined && data.projects.length === 0 && data.stagesMoved.length === 0
+  const range = data && { from: data.from, to: data.to }
+  const also = useAlsoThisWeek(empty && range ? range : null)
+  const pushed = useQuery({
+    ...pushedQuery(range ?? { from: '', to: '' }),
+    enabled: empty,
+  })
+  return empty && !!also.rows?.every(({ count }) => count === 0) && pushed.data?.length === 0
+}
+
 function Week() {
   const phone = usePhone()
   const [params] = useSearchParams()
@@ -95,6 +110,7 @@ function Week() {
   /** The line written on it that week, null for none; undefined while that is not known. */
   const lineOf = (id: ProjectId) => lines.data && (lines.data[id] ?? null)
   const moved = new Set(data?.projects.map((p) => p.projectId))
+  const quiet = useQuietWeek(data)
   const still = (live.data ?? []).filter((p) => !p.isInbox && !moved.has(p.id))
 
   return (
@@ -154,9 +170,7 @@ function Week() {
           {data.projects.map((p) => (
             <PhoneLane key={p.projectId} project={p} week={monday} line={lineOf(p.projectId)} />
           ))}
-          {data.projects.length === 0 && (
-            <p className="px-1 text-ui text-muted">Nothing happened {weekSaid}</p>
-          )}
+          {quiet && <p className="px-1 text-ui text-muted">Nothing happened {weekSaid}</p>}
           <Brief
             stages={data.stagesMoved}
             range={{ from: data.from, to: data.to }}
@@ -200,7 +214,7 @@ function Week() {
               {data.projects.map((p) => (
                 <Lane key={p.projectId} project={p} week={monday} line={lineOf(p.projectId)} />
               ))}
-              {data.projects.length === 0 && (
+              {quiet && (
                 <div role="row">
                   <p role="cell" className="px-3.5 py-3 text-ui text-muted">
                     Nothing happened {weekSaid}

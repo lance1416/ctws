@@ -11,9 +11,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { makeOnce } from '../../../../platform/forms/saves'
 import { useRefresh } from '../../../../shell/registry'
-import { useUndo } from '../../../../platform/ui/undo'
-import { createTask, deleteTask, patchTask, projectTasksQuery, taskKeys } from '../../api'
-import { lostWords, ownBefore } from '../../logic/tree/applyMove'
+import { createTask, patchTask, projectTasksQuery, taskKeys } from '../../api'
+import { useSayAdded } from '../../hooks/useSayAdded'
 import type { FlatRow } from '../../logic/tree/flatten'
 
 /**
@@ -34,7 +33,7 @@ export function useInlineAdd({
 }) {
   const refresh = useRefresh()
   const qc = useQueryClient()
-  const say = useUndo()
+  const sayAdded = useSayAdded()
   // The parent whose children it appends to (null: the root level), and the row whose handle
   // takes focus back when it is cancelled.
   const [adding, setAdding] = useState<{ parentId: TaskId | null; from: TaskId } | null>(null)
@@ -63,8 +62,6 @@ export function useInlineAdd({
     try {
       const { parentId } = adding
       const before = qc.getQueryData(projectTasksQuery(projectId).queryKey)?.tasks ?? []
-      const changed = lostWords(before, parentId, NEW_TASK_STATUS)
-      const lost = ownBefore(before, parentId)
       const made = await makeOnce(asked.current)(
         'task',
         (id) => createTask({ id: idFrom(taskId, id), projectId, title, parentId }),
@@ -74,18 +71,7 @@ export function useInlineAdd({
       // Only this list is waited for: the next Enter must not wait on unrelated refetches.
       await refresh(['task'], [taskKeys.list(projectId)])
       setError(null)
-      let isGone = false
-      if (changed && lost)
-        say.offer({
-          said: `Added. ${changed}`,
-          undo: async () => {
-            // Tried again after the second write failed, the first is done.
-            if (!isGone) await deleteTask(made.id)
-            isGone = true
-            await patchTask(lost.id, lost.body)
-            await refresh(['task'], [taskKeys.list(projectId)])
-          },
-        })
+      sayAdded({ id: made.id, projectId, parentId, status: NEW_TASK_STATUS }, before)
       return true
     } catch (e) {
       setError(problemText(e) ?? 'Couldn’t create. Press Enter to try again.')

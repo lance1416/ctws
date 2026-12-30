@@ -1,11 +1,12 @@
 import { Fragment, useContext, useState, type ReactNode } from 'react'
-import type { TaskResponse } from '@ctws/contracts'
+import { MAX_TASK_DEPTH, type TaskResponse } from '@ctws/contracts'
 import { useMutation } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
 import { dayPhrase, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import {
+  CopyLinkIcon,
   FlagIcon,
   LockIcon,
   PLACE_ICON,
@@ -16,11 +17,12 @@ import {
 import { InPanelHead } from '../../../platform/ui/PanelHead'
 import { InSheet } from '../../../platform/ui/phone'
 import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
-import { useActions } from '../../../shell/actions'
+import { type Action, useActions } from '../../../shell/actions'
 import { useTimeZone } from '../../../shell/auth'
 import { DAY_MEANS, DayMenu } from '../../../shell/dates'
 import { ConnectedChips } from '../../../shell/links'
 import { ProjectSquare } from '../../../shell/projects'
+import { useCopyLink } from '../../../shell/thing'
 import { ReminderChip, useRemind } from '../../../shell/reminders'
 import { WebLinksBlock } from '../../../shell/webLinks'
 import { Timeline } from '../../../shell/timeline'
@@ -29,10 +31,11 @@ import { useTaskActions } from '../hooks/useTaskActions'
 import { openHref } from '../logic/crumb'
 import { dueFrom, dueParts, instantPhrase, lateNote } from '../logic/dueDates'
 import { isFinished } from '../logic/status'
-import { deleteOf, moveOf, remindOf, statusToDo } from '../logic/toDo'
+import { addChildOf, deleteOf, moveOf, remindOf, statusToDo } from '../logic/toDo'
 import { treeDue } from '../logic/tree/treeDue'
 import { DependencyRows } from './Dependencies'
-import { Field, FIELDS } from './InspectorField'
+import { CreateTaskDialog } from './CreateTaskDialog'
+import { Field, FIELD_ADD, FIELDS } from './InspectorField'
 import { MoveTask } from './MoveTask'
 import { ProgressSquare } from './ProgressSquare'
 import { RepeatField } from './RepeatField'
@@ -80,6 +83,8 @@ export function TaskPanel({
   const remind = useRemind()
   const [waiting, setWaiting] = useState(false)
   const [moving, setMoving] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const copyLink = useCopyLink()
   const [repeating, setRepeating] = useState(false)
   const stopRepeat = useMutation({
     mutationFn: () => patchTask(task.id, { repeat: null }),
@@ -96,32 +101,45 @@ export function TaskPanel({
     return late ? `${exact}, ${late}` : exact
   })()
 
+  // Its "…", and the same in search. Under a repeating task or at the last level nothing fits.
+  const depth = steps.filter((step) => step.type === 'task').length + 1
+  const canHold = !task.repeat && depth < MAX_TASK_DEPTH
+  const acts: Action[] = [
+    remindOf(() => remind({ type: 'task', id: task.id, title: task.title })),
+    ...(canHold ? [addChildOf(() => setAdding(true))] : []),
+    ...(task.repeat
+      ? [
+          {
+            id: 'task.editRepeat',
+            label: 'Edit repeat',
+            icon: RepeatIcon,
+            run: () => setRepeating(true),
+          },
+          {
+            id: 'task.stopRepeat',
+            label: 'Stop repeating',
+            icon: StopRepeatIcon,
+            run: () => stopRepeat.mutate(),
+          },
+        ]
+      : []),
+    { id: 'task.waitOn', label: 'Waiting on…', icon: LockIcon, run: () => setWaiting(true) },
+    moveOf(() => setMoving(true)),
+    {
+      id: 'task.copyLink',
+      label: 'Copy link',
+      icon: CopyLinkIcon,
+      run: () => void copyLink({ type: 'task', id: task.id }),
+    },
+    deleteOf(onDelete),
+  ]
   useActions(() => ({
     at: 'selected',
     title: task.title,
     actions: [
       // A parent's status is its children's.
       ...(counts ? [] : statusToDo(task.status, (next) => actions.setStatus(task.id, next))),
-      remindOf(() => remind({ type: 'task', id: task.id, title: task.title })),
-      ...(task.repeat
-        ? [
-            {
-              id: 'task.editRepeat',
-              label: 'Edit repeat',
-              icon: RepeatIcon,
-              run: () => setRepeating(true),
-            },
-            {
-              id: 'task.stopRepeat',
-              label: 'Stop repeating',
-              icon: StopRepeatIcon,
-              run: () => stopRepeat.mutate(),
-            },
-          ]
-        : []),
-      { id: 'task.waitOn', label: 'Waiting on…', icon: LockIcon, run: () => setWaiting(true) },
-      moveOf(() => setMoving(true)),
-      deleteOf(onDelete),
+      ...acts,
     ],
   }))
 
@@ -136,21 +154,14 @@ export function TaskPanel({
           {pathname !== `/projects/${task.projectId}` && !inSheet && (
             <Link
               to={openHref(task.projectId, task.id)}
-              aria-label="Open full page"
-              title="Open full page"
+              aria-label="Show in project"
+              title="Show in project"
               className={ICON_BUTTON}
             >
               <TreeIcon size={16} aria-hidden="true" />
             </Link>
           )}
-          <TaskMore
-            task={task}
-            onEditRepeat={() => setRepeating(true)}
-            onStopRepeat={() => stopRepeat.mutate()}
-            onWaitOn={() => setWaiting(true)}
-            onMove={() => setMoving(true)}
-            onDelete={onDelete}
-          />
+          <TaskMore acts={acts} />
         </InPanelHead>
         <TaskTitle
           key={task.id}
@@ -256,6 +267,13 @@ export function TaskPanel({
             onPick={(stageId) => actions.patch(task.id, { stageId })}
           />
         </Field>
+        {canHold && (
+          <Field icon={<TreeIcon size={16} aria-hidden="true" />} name="Subtasks">
+            <button type="button" onClick={() => setAdding(true)} className={FIELD_ADD}>
+              Add a subtask
+            </button>
+          </Field>
+        )}
         <DependencyRows
           taskId={task.id}
           title={task.title}
@@ -282,6 +300,13 @@ export function TaskPanel({
 
           <Timeline of={{ type: 'task', id: task.id }} />
         </>
+      )}
+      {adding && (
+        <CreateTaskDialog
+          projectId={task.projectId}
+          parentId={task.id}
+          onClose={() => setAdding(false)}
+        />
       )}
       {moving && <MoveTask task={task} height={height} onClose={() => setMoving(false)} />}
     </div>

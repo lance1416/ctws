@@ -3,6 +3,10 @@ import type { ReactNode } from 'react'
 /** The inspector's field rows: an icon, a name, then the value, in one grid. */
 export const FIELDS = 'grid grid-cols-[16px_104px_minmax(0,1fr)] items-center gap-x-2.5'
 
+/** In a field, the way to add to it. */
+export const FIELD_ADD =
+  '-mx-1.5 h-8 self-start rounded-control px-1.5 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11 max-lg:min-w-11 max-lg:text-left'
+
 /**
  * One field, a line of its own, read or edited in place. `top` holds the icon and name to the
  * first line of a value that runs to several (a list, a row of choices).

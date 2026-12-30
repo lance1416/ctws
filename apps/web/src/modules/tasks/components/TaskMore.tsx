@@ -1,36 +1,12 @@
-import type { TaskResponse } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import {
-  LockIcon,
-  MoreIcon,
-  DeleteIcon,
-  RepeatIcon,
-  StopRepeatIcon,
-  MoveToIcon,
-} from '../../../platform/ui/icons'
+import { ICON_BUTTON, KEY } from '../../../platform/ui/buttonStyles'
+import { MoreIcon } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
-import { RemindItem } from '../../../shell/reminders'
+import type { Action } from '../../../shell/actions'
 
-/** The inspector's "…" on a task: a reminder, its repeat, what it waits
- * on, where it is, then deleting it. */
-export function TaskMore({
-  task,
-  onEditRepeat,
-  onStopRepeat,
-  onWaitOn,
-  onMove,
-  onDelete,
-}: {
-  task: TaskResponse
-  onEditRepeat: () => void
-  onStopRepeat: () => void
-  /** Names a task it waits on; nothing for one that has them listed, with their own Add. */
-  onWaitOn?: (() => void) | undefined
-  onMove: () => void
-  onDelete: () => void
-}) {
+/** The inspector's "…" on a task: what search offers for it too, from the one list. */
+export function TaskMore({ acts }: { acts: readonly Action[] }) {
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger aria-label="More" title="More" className={`${ICON_BUTTON} shrink-0`}>
@@ -38,36 +14,17 @@ export function TaskMore({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <MenuContent align="end" sideOffset={4} className={MENU_SURFACE}>
-          <RemindItem thing={{ type: 'task', id: task.id, title: task.title }} />
-          {task.repeat && (
-            <>
-              <DropdownMenu.Item onSelect={onEditRepeat} className={MENU_ITEM}>
-                <RepeatIcon size={14} aria-hidden="true" className="text-muted" />
-                Edit repeat
-              </DropdownMenu.Item>
-              <DropdownMenu.Item onSelect={onStopRepeat} className={MENU_ITEM}>
-                <StopRepeatIcon size={14} aria-hidden="true" className="text-muted" />
-                Stop repeating
-              </DropdownMenu.Item>
-            </>
-          )}
-          {onWaitOn && (
-            <DropdownMenu.Item onSelect={onWaitOn} className={MENU_ITEM}>
-              <LockIcon size={14} aria-hidden="true" className="text-muted" />
-              Waiting on…
+          {acts.map(({ id, label, icon: Icon, keys, stop, run }) => (
+            <DropdownMenu.Item
+              key={id}
+              onSelect={run}
+              className={stop ? MENU_ITEM.replace('text-ink', 'text-stop-t') : MENU_ITEM}
+            >
+              <Icon size={14} aria-hidden="true" className={stop ? '' : 'text-muted'} />
+              <span className="flex-1">{label}</span>
+              {keys && <kbd className={`${KEY} max-lg:hidden`}>{keys}</kbd>}
             </DropdownMenu.Item>
-          )}
-          <DropdownMenu.Item onSelect={onMove} className={MENU_ITEM}>
-            <MoveToIcon size={14} aria-hidden="true" className="text-muted" />
-            Move to…
-          </DropdownMenu.Item>
-          <DropdownMenu.Item
-            onSelect={onDelete}
-            className={MENU_ITEM.replace('text-ink', 'text-stop-t')}
-          >
-            <DeleteIcon size={14} aria-hidden="true" />
-            Delete…
-          </DropdownMenu.Item>
+          ))}
         </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

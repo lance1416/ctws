@@ -1,0 +1,36 @@
+import type { ProjectId, TaskId, TaskResponse, TaskStatus } from '@ctws/contracts'
+import { useUndo } from '../../../platform/ui/undo'
+import { useRefresh } from '../../../shell/registry'
+import { deleteTask, patchTask, taskKeys } from '../api'
+import { lostWords, ownBefore } from '../logic/tree/applyMove'
+
+/**
+ * Says what a new subtask took from the task it is under, its plan or its status, and offers all of
+ * it back. `before` is the project's tasks as they were without it. `said` is what is said when it
+ * took nothing; without it, nothing is.
+ */
+export function useSayAdded() {
+  const say = useUndo()
+  const refresh = useRefresh()
+  return (
+    made: { id: TaskId; projectId: ProjectId; parentId: TaskId | null; status: TaskStatus },
+    before: readonly TaskResponse[],
+    said?: string,
+  ) => {
+    const changed = lostWords(before, made.parentId, made.status)
+    const lost = changed ? ownBefore(before, made.parentId) : null
+    const words = changed ? `Added. ${changed}` : said
+    if (!words) return
+    let isGone = false
+    say.offer({
+      said: words,
+      undo: async () => {
+        // Tried again after the second write failed, the first is done.
+        if (!isGone) await deleteTask(made.id)
+        isGone = true
+        if (lost) await patchTask(lost.id, lost.body)
+        await refresh(['task'], [taskKeys.list(made.projectId)])
+      },
+    })
+  }
+}

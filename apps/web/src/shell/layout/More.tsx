@@ -12,7 +12,7 @@ import {
   type IconComponent,
 } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
-import { initialsOf, useMe } from '../auth/useMe'
+import { initialsOf, useAccountToday, useMe } from '../auth/useMe'
 import { ProjectSquare, useProjects } from '../projects'
 import { useRegistry } from '../registry'
 import { SearchDialog } from '../search/SearchDialog'
@@ -32,6 +32,7 @@ export function More() {
   const projects = all.filter((p) => !p.isInbox)
   const waiting = inbox ? (registry.projectCount?.(inbox) ?? 0) : 0
   const me = useMe().data
+  const today = useAccountToday()
   const review = registry.pinned.find((p) => p.to === '/review')
   // In the icon bar's order; People have a tab of their own.
   const at = (to: string) => PLACES.findIndex((p) => p.to === to)
@@ -76,7 +77,7 @@ export function More() {
         <Row to="/" icon={PLACE_ICON.workbench} label="Workbench" />
         {review && (
           <Row
-            to={review.to}
+            to={review.moreTo?.(today) ?? review.to}
             icon={PLACE_ICON.review}
             label={review.label}
             Count={review.MoreCount}

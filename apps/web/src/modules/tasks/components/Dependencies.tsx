@@ -12,13 +12,17 @@ import { BlockFailed } from '../../../platform/ui/Block'
 import { useState } from 'react'
 import { ApiError } from '../../../platform/http/api'
 import { CloseIcon, LockIcon } from '../../../platform/ui/icons'
+import { useRefresh } from '../../../shell/registry'
+import { useUndo } from '../../../platform/ui/undo'
 import { PickThing } from '../../../shell/search'
 import { addDependency, dependenciesQuery, removeDependency } from '../api'
-import { Field } from './InspectorField'
+import { Field, FIELD_ADD } from './InspectorField'
 import { ThingName } from '../../../shell/inspector'
 
 // Both directions, finished blockers too, the only place to remove such an edge. Adding goes
 // through search: a dependency can reach any task in any project.
+
+type Blocker = Pick<DependencyRef, 'id' | 'title'>
 
 // `item`, not `ref`: React reserves that name in JSX.
 function Row({
@@ -90,12 +94,23 @@ export function DependencyRows({
   const lists = useQuery(dependenciesQuery(taskId))
 
   const awaits = [dependenciesQuery(taskId).queryKey]
+  const say = useUndo()
+  const refresh = useRefresh()
+  /** An Undo's write, and the lists read again after it. */
+  const again = async (write: () => Promise<unknown>) => {
+    await write()
+    await refresh(['task'], awaits)
+  }
   const add = useMutation({
-    mutationFn: (blockerId: TaskId) => addDependency(taskId, blockerId),
+    mutationFn: ({ id }: Blocker) => addDependency(taskId, id),
     meta: { changes: ['task'], awaits, ownsError: true },
-    onSuccess: () => {
+    onSuccess: (_, { id, title: of }) => {
       onAdding(false)
       setError(null)
+      say.offer({
+        said: `Waiting on “${of}”`,
+        undo: () => again(() => removeDependency(taskId, id)),
+      })
     },
     // Our own words for a 409, the one refusal a person can act on.
     onError: (e) =>
@@ -106,9 +121,15 @@ export function DependencyRows({
       ),
   })
   const drop = useMutation({
-    mutationFn: (blockerId: TaskId) => removeDependency(taskId, blockerId),
+    mutationFn: ({ id }: Blocker) => removeDependency(taskId, id),
     meta: { changes: ['task'], awaits, ownsError: true },
-    onSuccess: () => setError(null),
+    onSuccess: (_, { id, title: of }) => {
+      setError(null)
+      say.offer({
+        said: `No longer waiting on “${of}”`,
+        undo: () => again(() => addDependency(taskId, id)),
+      })
+    },
     onError: () => setError('Couldn’t stop waiting on that task'),
   })
 
@@ -126,7 +147,7 @@ export function DependencyRows({
           {blockedBy.length > 0 && (
             <ul data-blocked-by className="flex flex-col">
               {blockedBy.map((t) => (
-                <Row key={t.id} item={t} here={projectId} onRemove={() => drop.mutate(t.id)} />
+                <Row key={t.id} item={t} here={projectId} onRemove={() => drop.mutate(t)} />
               ))}
             </ul>
           )}
@@ -137,7 +158,7 @@ export function DependencyRows({
               setError(null)
               onAdding(true)
             }}
-            className="-mx-1.5 h-8 self-start rounded-control px-1.5 text-ui text-muted hover:bg-hover hover:text-ink max-lg:h-11 max-lg:min-w-11 max-lg:text-left"
+            className={FIELD_ADD}
           >
             {blockedBy.length > 0 ? 'Add' : 'Choose a task'}
           </button>
@@ -151,7 +172,7 @@ export function DependencyRows({
               leaveOut={[taskId, ...blockedBy.map((t) => t.id)]}
               busy={add.isPending}
               error={error}
-              onPick={(t) => add.mutate(idFrom(taskIdSchema, t.id))}
+              onPick={(t) => add.mutate({ id: idFrom(taskIdSchema, t.id), title: t.title })}
               onClose={() => {
                 setError(null)
                 onAdding(false)

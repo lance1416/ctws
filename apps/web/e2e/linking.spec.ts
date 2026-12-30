@@ -317,8 +317,8 @@ test('a task connected to a person opens beside them, and its full page is its p
   await expect(inspector).toContainText('准备一面')
   await expect(page).toHaveURL(new RegExp(`/people/${person.id}\\?inspect=task`))
 
-  // Its full page is its project's, with the task's sheet open -- not the list of projects.
-  await inspector.getByRole('link', { name: 'Open full page' }).click()
+  // It has no page of its own: its project's, with the task's sheet open -- not the list of projects.
+  await inspector.getByRole('link', { name: 'Show in project' }).click()
   await expect(page).toHaveURL(
     new RegExp(`/projects/${project.id as string}\\?.*task=${task.id as string}`),
   )

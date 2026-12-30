@@ -3,13 +3,13 @@ import { isUnread } from '../../platform/http/gone'
 import { PinLink } from '../webLinks/PinLink'
 import type { ResourceResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import { useState } from 'react'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { Block, BlockFailed } from '../../platform/ui/Block'
 import { Waiting } from '../../platform/ui/Waiting'
 import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
-import { ExpandIcon, OpenLinkIcon, NewIcon } from '../../platform/ui/icons'
+import { useAllHere } from '../../platform/ui/useAllHere'
+import { OpenLinkIcon, NewIcon } from '../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../projects'
 import { digitHandlers, PINNED_LINKS_SHOWN, WORKBENCH_KEYS } from '../projects/keys'
 import { followable, pinnedEverywhereQuery, webLinkName } from '../webLinks/api'
@@ -32,17 +32,9 @@ export function PinnedLinks({ tall }: { tall: boolean }) {
   const goOut = useGoOut()
   const all = pinned.data ?? []
   // As many as have a digit; "All N" shows the rest here.
-  const [whole, setWhole] = useState(false)
+  const { whole, place, button } = useAllHere(all.length)
   const more = all.length > PINNED_LINKS_SHOWN
   const shown = whole ? all : all.slice(0, PINNED_LINKS_SHOWN)
-  const place = useRef<HTMLDivElement>(null)
-  // Either press takes its own button away: the focus goes to the block's name.
-  const showAll = (next: boolean) => {
-    flushSync(() => setWhole(next))
-    const name = place.current?.querySelector('h2')
-    name?.setAttribute('tabindex', '-1')
-    name?.focus()
-  }
   const open = (r: ResourceResponse) => {
     const project = projects.data?.find((p) => p.id === r.owner.id)
     goOut({
@@ -73,22 +65,7 @@ export function PinnedLinks({ tall }: { tall: boolean }) {
           </>
         }
         // In the head, as the other widgets' "All N" is; this one opens the rest in place.
-        actions={
-          more && (
-            <button
-              type="button"
-              onClick={() => showAll(!whole)}
-              className={
-                whole
-                  ? BUTTON.inline
-                  : 'mr-1.5 inline-flex items-center gap-1 text-meta text-muted hover:text-ink max-lg:tap'
-              }
-            >
-              {whole ? 'Show fewer' : `All ${all.length}`}
-              {!whole && <ExpandIcon size={12} aria-hidden="true" />}
-            </button>
-          )
-        }
+        actions={more && button}
       >
         {isUnread(pinned) ? (
           <BlockFailed what="pinned links" onRetry={() => void pinned.refetch()} />

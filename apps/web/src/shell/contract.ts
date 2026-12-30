@@ -351,6 +351,8 @@ export type ModulePage = {
   Count?: ComponentType
   /** What a phone's More says beside it, where that is not `Count`. */
   MoreCount?: ComponentType
+  /** Where More goes, where what `MoreCount` counts is not at `to`; asked with the account's today. */
+  moreTo?: (today: string) => string
   /** The glyph over the label where a phone shows the page as a tab: paths in a 22px box. */
   icon?: ReactNode
   /**
