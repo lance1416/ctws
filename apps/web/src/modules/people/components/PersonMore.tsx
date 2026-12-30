@@ -70,8 +70,9 @@ function NameParts({ person, onClose }: { person: PersonResponse; onClose: () =>
     ['Family name', family, setFamily],
   ] as const
   // A family name alone is the name they go by.
-  const [first, last] = given.trim() ? [given.trim(), textOrNull(family)] : [family.trim(), null]
-  const next = { givenName: first, middleName: last && textOrNull(middle), familyName: last }
+  const next = given.trim()
+    ? { givenName: given.trim(), middleName: textOrNull(middle), familyName: textOrNull(family) }
+    : { givenName: family.trim(), middleName: null, familyName: null }
   const sortKey = useSortKey()
   return (
     <Modal title="Name in parts" narrow dismissLabel={null} onClose={onClose}>
@@ -80,7 +81,7 @@ function NameParts({ person, onClose }: { person: PersonResponse; onClose: () =>
         className="flex flex-col gap-4 p-5"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!first) return
+          if (!next.givenName) return
           parts.save(next)
           onClose()
         }}
@@ -92,11 +93,11 @@ function NameParts({ person, onClose }: { person: PersonResponse; onClose: () =>
           </label>
         ))}
         <p data-name-preview className="text-meta text-muted">
-          {first
+          {next.givenName
             ? `Shown as ${displayName(next)}.${sortKey ? ` Sorted under ${sortKey(next)}.` : ''}`
             : 'Give them a name.'}
         </p>
-        <DialogFooter submit="Save" disabled={!first} onCancel={onClose} />
+        <DialogFooter submit="Save" disabled={!next.givenName} onCancel={onClose} />
       </form>
     </Modal>
   )

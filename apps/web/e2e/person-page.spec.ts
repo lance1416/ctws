@@ -221,6 +221,30 @@ for (const width of [1440, 1100, 390]) {
       await page.keyboard.press('Enter')
       await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Priya Anjali Nair')
       await expect.poll(async () => (await read(page, id)).givenName).toBe('Priya Anjali')
+
+      // A middle name needs no family name; a family name alone is the name they go by.
+      const reopen = async () => {
+        await page.getByRole('button', { name: 'More', exact: true }).last().click()
+        await page
+          .getByRole('menuitem', { name: 'Name in parts…' })
+          .or(page.getByRole('dialog').getByRole('button', { name: 'Name in parts…' }))
+          .click()
+      }
+      const names = async () => {
+        const p = await read(page, id)
+        return [p.givenName, p.middleName, p.familyName]
+      }
+      await reopen()
+      await parts.getByRole('textbox', { name: 'Middle name' }).fill('Devi')
+      await parts.getByRole('textbox', { name: 'Family name' }).fill('')
+      await page.keyboard.press('Enter')
+      await expect.poll(names).toEqual(['Priya Anjali', 'Devi', null])
+      await reopen()
+      await parts.getByRole('textbox', { name: 'Given name' }).fill('')
+      await parts.getByRole('textbox', { name: 'Middle name' }).fill('')
+      await parts.getByRole('textbox', { name: 'Family name' }).fill('Nair')
+      await page.keyboard.press('Enter')
+      await expect.poll(names).toEqual(['Nair', null, null])
     })
 
     test('notes are written on the page and kept', async ({ page }) => {
