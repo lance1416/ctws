@@ -75,9 +75,9 @@ test('one that cannot be ticked says so, and stays; with none there is no block'
   await expect(block(page)).toHaveCount(0)
 })
 
-test('a phone shows three, then all of them', async ({ page }) => {
+test('a phone and the panel show three, then all of them', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await weekly(page, {
+  const { id } = await weekly(page, {
     '2026-09-28': ['One', 'Two', 'Three'].map((w) => OPEN + w),
     '2026-10-05': ['Four', 'Five'].map((w) => OPEN + w),
   })
@@ -87,6 +87,14 @@ test('a phone shows three, then all of them', async ({ page }) => {
     .getByRole('button', { name: /^All 5/ })
     .click()
   await expect(block(page).getByRole('checkbox')).toHaveCount(5)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/calendar?inspect=meeting:${id}@2026-10-12T10:30`)
+  const beside = page
+    .getByRole('complementary', { name: 'Inspector' })
+    .getByRole('region', { name: 'From earlier' })
+  await expect(beside.getByRole('checkbox')).toHaveCount(3)
+  await beside.getByRole('button', { name: /^All 5/ }).click()
+  await expect(beside.getByRole('checkbox')).toHaveCount(5)
 })
 
 test('a line of a meeting’s notes becomes a task of its project, connected to it', async ({
