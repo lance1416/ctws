@@ -788,3 +788,35 @@ test('a series’ notes are told apart by their day in the Notes sidebar', async
     expect(said.x + said.width).toBeLessThanOrEqual(box.x + box.width)
   }
 })
+
+test('a new Repeat for the earlier part of a series holds up to the later part', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const m = await meet(page, {
+    title: 'Weekly sync',
+    startsLocal: '2026-10-01T10:00',
+    rrule: 'FREQ=WEEKLY;BYDAY=TH',
+  })
+  await apiPost(page, `/meetings/${m.meetingId}/successors`, {
+    from: '2026-10-29T10:00',
+    title: 'Later sync',
+  })
+  await page.goto(`/meetings/${m.meetingId}?at=2026-10-08T10:00`)
+  await meetingValue(page, 'Repeat').getByRole('button').click()
+  const window = page.getByRole('dialog', { name: 'Repeat', exact: true })
+  // The end is the later part's, and is said to be.
+  await expect(window).toContainText('Never')
+  await expect(window).toContainText('To change the end, open a meeting from Oct 29 on.')
+  await pickOne(window, 'Repeats', 'Daily')
+  await window.getByRole('button', { name: 'Set', exact: true }).click()
+  const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
+  await expect(ask).toContainText('Before Oct 29')
+  await expect(ask).toContainText('Since Oct 1, before Oct 29')
+  await changeWhich(page, 'The whole series')
+  await expect(meetingValue(page, 'Repeat')).toContainText('Every day')
+  // The page says the new rule before it is saved.
+  await expect.poll(() => heldOn(page, '2026-10-28')).toEqual([['Weekly sync', '2026-10-28T10:00']])
+  expect(await heldOn(page, '2026-10-29')).toEqual([['Later sync', '2026-10-29T10:00']])
+  expect(await heldOn(page, '2026-10-30')).toEqual([])
+})

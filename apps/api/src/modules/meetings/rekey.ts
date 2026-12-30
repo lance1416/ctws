@@ -3,6 +3,7 @@ import { addDays } from '@ctws/core'
 import type { LocalTime } from '../../platform/zone'
 import {
   canShift,
+  endedBefore,
   type Exception,
   firstFrom,
   isMonthly,
@@ -106,6 +107,36 @@ function keepingEnd(
   }
   return to ? ruleEndingAt(next, `${to}:00`) : next
 }
+
+/**
+ * The rule of a part that another takes over from at `stop`, once a rule is sent for it or its days
+ * are moved from `start`: with a rule it goes up to there, as it did, and it never goes on beside the
+ * next one. A day chosen before the part's end ends it.
+ */
+export function keptBefore(
+  stop: LocalTime | null,
+  old: Series,
+  start: LocalTime,
+  sent: string | null | undefined,
+  next: Pick<Series, 'startsLocal' | 'rrule'>,
+): string | null {
+  if (!stop || !next.rrule) return next.rrule
+  const series = { ...old, ...next }
+  if (!sent) {
+    const last = next.startsLocal === start ? '' : lastKey(series)
+    return last !== null && last < stop ? next.rrule : endingBefore(series, stop)
+  }
+  const [end, was] = [ruleEndDay(sent), ruleEndDay(old.rrule) ?? dateOf(stop)]
+  if (end !== null && end < was) return next.rrule
+  // Without the end that was sent, which is the one the part had.
+  return endingBefore({ ...series, rrule: ruleEndingAt(next.rrule, null) }, stop)
+}
+
+/** Its rule with no date from `stop` on; its first stays, wherever it was put. */
+const endingBefore = (series: Series, stop: LocalTime): string =>
+  series.startsLocal < stop
+    ? endedBefore(series, stop)
+    : ruleEndingAt(series.rrule!, `${series.startsLocal}:00`)
 
 /** What is kept under a series' dates, as it is after a change. */
 export type Kept = Readonly<{
