@@ -22,7 +22,8 @@ export const nameText = z.string().trim().min(1).max(200)
  * one. A note on a person or a meeting is a few paragraphs beside the facts, and gets a tenth.
  */
 export const documentText = z.string().max(100_000)
-export const noteText = z.string().max(10_000)
+export const MAX_NOTE = 10_000
+export const noteText = z.string().max(MAX_NOTE)
 
 /** The years a plan, a deadline or a meeting may fall in. */
 export const EVENT_YEARS = { min: 1970, max: 2200 } as const

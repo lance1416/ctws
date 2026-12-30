@@ -486,7 +486,7 @@ describe('mentions in the notes of a person and an organisation', () => {
     expect(await rowOf(ctx, mira, chloe)).toBeUndefined()
     expect(how((await rowOf(ctx, org, chloe))?.reasons)).toEqual(['mentioned'])
 
-    // Folded into another, its note goes with it, and a text that names it names the other.
+    // Folded into another, its note comes over with what that names, and a text that names it names the other.
     const kept: End = {
       type: 'organisation',
       id: (await createOrganisation(ctx, { name: 'W' })).id,
@@ -498,8 +498,9 @@ describe('mentions in the notes of a person and an organisation', () => {
       headers: ctx.authed,
       payload: { into: kept.id },
     })
-    expect(how((await rowOf(ctx, chloe, kept))?.reasons)).toEqual(['mentioned'])
-    expect(await rowOf(ctx, kept, mira)).toBeUndefined()
+    // Each names the other now.
+    expect(how((await rowOf(ctx, chloe, kept))?.reasons)).toEqual(['mentioned', 'mentioned'])
+    expect(how((await rowOf(ctx, kept, mira))?.reasons)).toEqual(['mentioned'])
     const { rows } = await ctx.db.execute(sql`select note from people where id = ${chloe.id}`)
     expect(rows[0]).toEqual({ note: at(kept) })
   })

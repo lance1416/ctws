@@ -94,19 +94,22 @@ export function NotesInPlace({
           <FindBar editor={editor.current} nonce={finding} onClose={() => setFinding(null)} />
         </div>
       )}
-      <MarkdownField
-        value={notes.text}
-        onChange={notes.change}
-        label="Notes"
-        placeholder={placeholder}
-        handle={editor}
-        {...(lineTasks ? { lineTasks } : {})}
-        onFind={find}
-        autoFocus={autoFocus}
-        {...(onLeave ? { onEscape: onLeave } : {})}
-        className="max-w-reading min-h-12 pt-1"
-        fallback={{ rows: 2, className: `${standIn} min-h-12 max-w-reading pt-1` }}
-      />
+      {/* One measure for the editor and its stand-in: a `ch` is each one's own. */}
+      <div className="max-w-reading">
+        <MarkdownField
+          value={notes.text}
+          onChange={notes.change}
+          label="Notes"
+          placeholder={placeholder}
+          handle={editor}
+          {...(lineTasks ? { lineTasks } : {})}
+          onFind={find}
+          autoFocus={autoFocus}
+          {...(onLeave ? { onEscape: onLeave } : {})}
+          className="min-h-12 pt-1"
+          fallback={{ rows: 2, className: `${standIn} min-h-12 pt-1` }}
+        />
+      </div>
       {writing && (
         <WritingMode
           heading={title}
