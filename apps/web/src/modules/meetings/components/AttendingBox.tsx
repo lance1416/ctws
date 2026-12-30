@@ -114,7 +114,10 @@ function useAttendingWindow(start: PersonId[], save: (next: PersonId[]) => void)
   const canAdd = typed !== '' && opened !== undefined
   return {
     title: 'Attending',
-    canSet: !isTooMany && (coming.length > 0 || !sameJson([...chosen].sort(), [...start].sort())),
+    // With words that are nobody yet too: the press says what is to be done with them.
+    canSet:
+      !isTooMany &&
+      (isLoose || coming.length > 0 || !sameJson([...chosen].sort(), [...start].sort())),
     onSet: () => {
       if (isLoose) {
         setStopped(true)

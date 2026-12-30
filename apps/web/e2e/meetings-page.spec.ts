@@ -1116,6 +1116,11 @@ for (const width of [1440, 390])
     await expect(attending).toContainText('No people yet.')
     const find = attending.getByRole('searchbox', { name: 'Find a person' })
     await find.fill('Nobody Real')
+    // Set makes nobody of words alone, with nobody else ticked either: it says what to do.
+    await attending.getByRole('button', { name: 'Set', exact: true }).click()
+    await expect(attending.getByRole('alert')).toHaveText(
+      'Pick “Nobody Real” from the list, or clear it.',
+    )
     await attending.getByRole('button', { name: 'New person “Nobody Real”' }).click()
     await attending.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expect(attending).toHaveCount(0)
