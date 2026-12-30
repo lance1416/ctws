@@ -12,11 +12,6 @@ async function get<T>(page: Page, path: string): Promise<T> {
   return res.json() as Promise<T>
 }
 
-/**
- * Lena at Acme and her colleague James, each with an email; Tom, Bcc'd once. "Onsite dates" has
- * seven messages, Cc James and an address; "Portfolio review" is one from Lena; one is from an
- * address no one has.
- */
 /** What of a message a change of channel can lose. */
 async function placesOf(page: Page, id: string) {
   const m = (await (await page.request.get(`/api/v1/communication/${id}`)).json()) as {
@@ -35,6 +30,11 @@ async function placesOf(page: Page, id: string) {
   }
 }
 
+/**
+ * Lena at Acme and her colleague James, each with an email; Tom, Bcc'd once. "Onsite dates" has
+ * seven messages, Cc James and an address; "Portfolio review" is one from Lena; one is from an
+ * address no one has.
+ */
 async function world(page: Page) {
   await registerFreshUser(page)
   const acme = await apiPost(page, '/organisations', { name: 'Acme' })
