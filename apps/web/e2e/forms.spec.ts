@@ -1,5 +1,15 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { apiPost, captureBox, openCapture, PASSWORD, registerFreshUser, WEB } from './helpers'
+import {
+  apiPost,
+  captureBox,
+  openCapture,
+  PASSWORD,
+  registerFreshUser,
+  WEB,
+  meetingValue,
+  renameThing,
+  setMeetingTime,
+} from './helpers'
 
 /**
  * What is typed in a form outlives what goes wrong with it: a save that fails, a page left before
@@ -189,49 +199,49 @@ for (const form of FORMS) {
 
 const change = (page: Page, path: string, data: object) =>
   page.request.patch(`/api/v1${path}`, { headers: WEB, data })
+const readingItem = async (page: Page, id: string) =>
+  (await page.request.get(`/api/v1/reading/${id}`, { headers: WEB })).json()
 
 test('an edit leaves alone what was changed elsewhere, and asks about what both changed', async ({
   page,
 }) => {
   await registerFreshUser(page)
-  const { id } = await apiPost(page, '/projects', { name: 'Harbour', color: 'blue' })
-  await page.goto(`/projects/${id}/edit`)
-  await box(page, 'Name').fill('Harbour North')
-  await change(page, `/projects/${id}`, { color: 'red', name: 'Harbour South' })
+  const { id } = await apiPost(page, '/reading', { kind: 'book', title: 'Harbour' })
+  await page.goto(`/reading/${id}/edit`)
+  await box(page, 'Title').fill('Harbour North')
+  await change(page, `/reading/${id}`, { author: 'Ann Lee', title: 'Harbour South' })
   const save = page.getByRole('button', { name: /^Save/ })
   await save.click()
   const both = page.locator('[data-changed-elsewhere]')
   await expect(both).toContainText('This was also changed somewhere else.')
   await expect(both).toContainText('Harbour South')
-  await expect(both).not.toContainText('Colour')
+  await expect(both).not.toContainText('Ann Lee')
   await expect(page).toHaveURL(/\/edit$/)
   await save.click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${id}$`))
-  const saved = await (await page.request.get(`/api/v1/projects/${id}`, { headers: WEB })).json()
-  expect(saved).toMatchObject({ name: 'Harbour North', color: 'red' })
+  await expect(page).toHaveURL(new RegExp(`/reading/${id}$`))
+  expect(await readingItem(page, id)).toMatchObject({ title: 'Harbour North', author: 'Ann Lee' })
 })
 
 test('Use this takes the other value, and saves nothing by itself', async ({ page }) => {
   await registerFreshUser(page)
-  const { id } = await apiPost(page, '/projects', { name: 'Harbour', color: 'blue' })
-  await page.goto(`/projects/${id}/edit`)
-  await box(page, 'Name').fill('Harbour North')
-  await box(page, 'Initials').fill('HN')
-  await change(page, `/projects/${id}`, { name: 'Harbour South', initials: 'HS' })
+  const { id } = await apiPost(page, '/reading', { kind: 'book', title: 'Harbour' })
+  await page.goto(`/reading/${id}/edit`)
+  await box(page, 'Title').fill('Harbour North')
+  await box(page, 'Author').fill('Ann North')
+  await change(page, `/reading/${id}`, { title: 'Harbour South', author: 'Ann South' })
   const save = page.getByRole('button', { name: /^Save/ })
   await save.click()
   const both = page.locator('[data-changed-elsewhere]')
   await expect(both).toContainText('These were also changed somewhere else.')
-  await both.getByRole('button', { name: 'Use this for Name' }).click()
+  await both.getByRole('button', { name: 'Use this for Title' }).click()
   await expect(both).toContainText('This was also changed somewhere else.')
-  await both.getByRole('button', { name: 'Use this for Initials' }).click()
+  await both.getByRole('button', { name: 'Use this for Author' }).click()
   await expect(both).toHaveCount(0)
-  await expect(box(page, 'Name')).toHaveValue('Harbour South')
-  await expect(box(page, 'Initials')).toBeFocused()
+  await expect(box(page, 'Title')).toHaveValue('Harbour South')
+  await expect(box(page, 'Author')).toBeFocused()
   await save.click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${id}$`))
-  const saved = await (await page.request.get(`/api/v1/projects/${id}`, { headers: WEB })).json()
-  expect(saved).toMatchObject({ name: 'Harbour South', initials: 'HS' })
+  await expect(page).toHaveURL(new RegExp(`/reading/${id}$`))
+  expect(await readingItem(page, id)).toMatchObject({ title: 'Harbour South', author: 'Ann South' })
 })
 
 test('a person’s form keeps its rows over a reload, and shows what else was changed', async ({
@@ -288,31 +298,30 @@ const aMeeting = async (page: Page) => {
 const read = async (page: Page, path: string) =>
   (await page.request.get(`/api/v1${path}`, { headers: WEB })).json()
 
-test('a meeting’s edit keeps its words over a reload, and leaves alone what was changed elsewhere', async ({
+test('a value of a meeting not saved is there again after a reload, and leaves alone the others', async ({
   page,
 }) => {
   await registerFreshUser(page)
   const { id, at } = await aMeeting(page)
-  await page.goto(`/meetings/${id}/edit?${at}`)
-  await box(page, 'Title').fill('Harbour North')
-  await box(page, 'Location').fill('Pier 4')
+  await page.goto(`/meetings/${id}?${at}`)
+  let down = true
+  await page.route(`**/api/v1/meetings/${id}`, (r) =>
+    down && r.request().method() === 'PATCH'
+      ? r.fulfill({ status: 503, json: { title: 'Down' } })
+      : r.fallback(),
+  )
+  await renameThing(page, 'Harbour North')
+  const line = page.getByRole('main').getByText('Not saved: Harbour North')
+  await expect(line).toBeVisible()
+  page.on('dialog', (d) => void d.accept())
   await page.reload()
-  await expect(box(page, 'Title')).toHaveValue('Harbour North')
-  await change(page, `/meetings/${id}`, {
-    title: 'Harbour South',
-    location: 'Pier 9',
-    note: 'Bring the plans',
-  })
-  const save = page.getByRole('button', { name: /^Save/ })
-  await save.click()
-  const both = page.locator('[data-changed-elsewhere]')
-  await expect(both).toContainText('These were also changed somewhere else.')
-  await expect(both).toContainText('Harbour South')
-  await expect(both).not.toContainText('Bring the plans')
-  await both.getByRole('button', { name: 'Use this for Location' }).click()
-  await expect(box(page, 'Location')).toHaveValue('Pier 9')
-  await save.click()
-  await expect(page).toHaveURL(new RegExp(`/meetings/${id}\\?`))
+  await expect(line).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbour', exact: true })).toBeVisible()
+  down = false
+  await change(page, `/meetings/${id}`, { location: 'Pier 9', note: 'Bring the plans' })
+  await page.getByRole('button', { name: 'Retry saving Name' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbour North' })).toBeVisible()
+  await expect(line).toHaveCount(0)
   expect(await read(page, `/meetings/${id}/occurrences/${at.get('at')}`)).toMatchObject({
     title: 'Harbour North',
     location: 'Pier 9',
@@ -320,15 +329,14 @@ test('a meeting’s edit keeps its words over a reload, and leaves alone what wa
   })
 })
 
-test('a meeting moved by its edit opens where it went, once', async ({ page }) => {
+test('a meeting given another time stays on the page, at its new address', async ({ page }) => {
   await registerFreshUser(page)
   const { id, at } = await aMeeting(page)
-  await page.goto(`/meetings/${id}/edit?${at}`)
-  await page.getByLabel('Start time').fill('11:15')
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Harbour' })).toBeVisible()
+  await page.goto(`/meetings/${id}?${at}`)
+  await setMeetingTime(page, '11:15')
   await expect(page).toHaveURL(new RegExp(`/meetings/${id}\\?at=2027-03-10T11`))
-  await expect(foot(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbour' })).toBeVisible()
+  await expect(meetingValue(page, 'Time')).toContainText('11:15 to 11:45')
 })
 
 test('a reading’s edit keeps its words over a reload, and sends only what was changed', async ({

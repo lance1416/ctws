@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, logOut, makeProject, registerFreshUser } from './helpers'
+import { apiPost, logOut, makeProject, registerFreshUser, headMore } from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -32,12 +32,15 @@ const said = (page: Page) => page.getByRole('alert').filter({ hasText: SAID })
 test('a project delete the server refuses says so, and the page stays', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '删不掉')
-  await page.goto(`/projects/${pid}/edit`)
+  await page.goto(`/projects/${pid}`)
   await refuse(page, `**/api/v1/projects/${pid}`, 'DELETE')
-  await page.getByRole('button', { name: /^Delete / }).click()
-  await page.getByRole('button', { name: /^Delete/ }).click()
+  await headMore(page, /^Delete /)
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: /^Delete/ })
+    .click()
   await expect(said(page)).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}/edit$`))
+  await expect(page).toHaveURL(new RegExp(`/projects/${pid}$`))
 })
 
 test('a meeting cancel the server refuses says so, and the page stays', async ({ page }) => {
@@ -58,7 +61,7 @@ test('a meeting cancel the server refuses says so, and the page stays', async ({
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Weekly')
 })
 
-test('a meeting delete the server refuses says so, and the edit page stays', async ({ page }) => {
+test('a meeting delete the server refuses says so, and its page stays', async ({ page }) => {
   await registerFreshUser(page)
   const m = await apiPost<{ meetingId: string; recurrenceId: string }>(page, '/meetings', {
     title: 'Weekly',
@@ -66,15 +69,14 @@ test('a meeting delete the server refuses says so, and the edit page stays', asy
     timeZone: 'America/Toronto',
     durationMinutes: 60,
   })
-  await page.goto(
-    `/meetings/${m.meetingId}/edit?${new URLSearchParams({ at: m.recurrenceId, scope: 'all' })}`,
-  )
+  await page.goto(`/meetings/${m.meetingId}?${new URLSearchParams({ at: m.recurrenceId })}`)
   await refuse(page, `**/api/v1/meetings/${m.meetingId}?*`, 'DELETE')
-  await page.getByRole('button', { name: 'Delete this meeting' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete Weekly…' }).click()
   // The question is its own small dialog.
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete this meeting' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete Weekly' }).click()
   await expect(said(page)).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/meetings/${m.meetingId}/edit`))
+  await expect(page).toHaveURL(new RegExp(`/meetings/${m.meetingId}\\?`))
 })
 
 test('a reading status change the server refuses says so', async ({ page }) => {
@@ -133,24 +135,29 @@ test('an unlink the server refuses says so, and the link stays', async ({ page }
   })
   await page.goto(`/people/${person.id}`)
   await refuse(page, '**/api/v1/relations/*', 'DELETE')
-  await page.getByRole('button', { name: 'Unlink The C book' }).click()
+  const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
+  await list.getByRole('button', { name: 'More for The C book' }).click()
+  await page.getByRole('menuitem', { name: 'Disconnect' }).click()
   await expect(said(page)).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Recommended reading' })).toContainText(
-    'The C book',
-  )
+  await expect(list).toContainText('The C book')
 })
 
 test('a project rename or recolour the server refuses says so', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '改版')
-  // Renamed and recoloured on its edit page.
-  await page.goto(`/projects/${pid}/edit`)
+  await page.goto(`/projects/${pid}`)
   await refuse(page, `**/api/v1/projects/${pid}`, 'PATCH')
+  const name = page.getByRole('heading', { level: 1 })
+  await name.getByRole('button').click()
   await page.getByRole('textbox', { name: 'Name', exact: true }).fill('改版二期')
-  await page.getByRole('radio', { name: 'Pink' }).check({ force: true })
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(said(page)).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/projects/${pid}/edit$`))
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('alert').filter({ hasText: 'Not saved: 改版二期' })).toBeVisible()
+  await expect(name).toHaveText('改版')
+  await page.getByRole('button', { name: /^Change the colour/ }).click()
+  const form = page.getByRole('dialog', { name: 'Colour and initials' })
+  await form.getByRole('radio', { name: 'Pink' }).check({ force: true })
+  await form.getByRole('button', { name: 'Set' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Not saved: Pink' })).toBeVisible()
 })
 
 test('a sign-out the server refuses says so', async ({ page }) => {

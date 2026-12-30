@@ -96,6 +96,12 @@
   padding-inline: 0.5rem !important;
 }
 
+/* A line just made a task, for a moment. */
+.cm-md-made {
+  background: var(--color-task-bg);
+  border-radius: var(--radius-small);
+}
+
 /* Headings at the reader's steps. No space of their own: the blank lines around them are the gap,
    as written (the reader adds its own). */
 .cm-md-h1 {

@@ -225,6 +225,8 @@ describe('the fields', () => {
     expect(await rowOf(ctx, project, parent, without)).toBeUndefined()
     expect(await rowOf(ctx, mira, org, without)).toBeUndefined()
     expect(await rowOf(ctx, org, mira, without)).toBeDefined()
+    // A note's page has no values: what it is about is the first of its connections.
+    expect(await rowOf(ctx, hung, mira, without)).toBeDefined()
     const all = (await connections(ctx, meeting)).total
     const left = (await connections(ctx, meeting, without)).total
     expect(all).toBe(3)

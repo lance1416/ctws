@@ -34,13 +34,13 @@ test('the inbox has its own columns and nothing that a project has', async ({ pa
     'Captured',
     '',
   ])
-  const head = page.getByRole('region', { name: 'Project at a glance' })
+  const head = page.getByRole('main')
   await expect(head).toContainText('Tasks without a project.')
   await expect(head.locator('[data-total]')).toHaveText('2')
   await expect(head.getByRole('button', { name: /^New task/ })).toBeVisible()
   await expect(page.locator('[data-pinned-resources]')).toHaveCount(0)
   // Nothing is linked to it, so no block asks for something.
-  for (const kind of ['Meetings', 'People', 'Notes', 'Resources'])
+  for (const kind of ['Connections', 'Resources'])
     await expect(page.getByRole('main').getByRole('region', { name: kind })).toHaveCount(0)
   // When it was captured is a column's to say, once.
   await expect(page.locator('[data-row-age]')).toHaveCount(0)

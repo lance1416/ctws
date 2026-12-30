@@ -13,6 +13,7 @@ import { foldersInTree } from '../logic/shelves'
 import { askNewFolder, askReveal } from '../hooks/sidebarAsk'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { RemindItem } from '../../../shell/reminders'
+import { useCopyLink } from '../../../shell/thing'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 
 /** Hands the browser the note's text as a `.md` file named for it. */
@@ -28,13 +29,14 @@ export function downloadNote(title: string, body: string) {
 /** What "No folder" stands for in the radio group, which takes strings only. */
 const NONE = ''
 
-/** A note's "…": Move to folder, for a note on its own; Download .md, the text as it is written. */
+/** A note's "…": what every thing's has, and its folder, its source and its file. */
 export function NoteMenu({
   note,
   title,
   body,
   source,
   onSource,
+  onDelete,
 }: {
   note: NoteResponse | null
   title: string
@@ -42,8 +44,11 @@ export function NoteMenu({
   /** The note shown as its source, and the switch. */
   source: boolean
   onSource: () => void
+  /** Asks first; none for a note not yet made. */
+  onDelete: (() => void) | undefined
 }) {
   const titleOf = useNoteTitle()
+  const copyLink = useCopyLink()
   const filing = note !== null && note.anchor === null
   return (
     <DropdownMenu.Root modal={false}>
@@ -64,6 +69,14 @@ export function NoteMenu({
           {note && (
             <RemindItem thing={{ type: 'note', id: note.id, title: title || titleOf(note) }} />
           )}
+          {note && (
+            <DropdownMenu.Item
+              onSelect={() => void copyLink({ type: 'note', id: note.id })}
+              className={MENU_ITEM}
+            >
+              Copy link
+            </DropdownMenu.Item>
+          )}
           <DropdownMenu.Item onSelect={onSource} className={MENU_ITEM}>
             {sourceWords(source)}
             <span className="ml-auto pl-4 text-meta text-muted">{SOURCE_KEYS}</span>
@@ -71,6 +84,14 @@ export function NoteMenu({
           <DropdownMenu.Item onSelect={() => downloadNote(title, body)} className={MENU_ITEM}>
             Download .md
           </DropdownMenu.Item>
+          {onDelete && (
+            <>
+              <DropdownMenu.Separator className="my-1 h-px bg-line" />
+              <DropdownMenu.Item onSelect={onDelete} className={`${MENU_ITEM} text-stop-t`}>
+                <span className="truncate">Delete {title}…</span>
+              </DropdownMenu.Item>
+            </>
+          )}
         </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

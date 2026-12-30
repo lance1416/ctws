@@ -1,6 +1,6 @@
 import { ruleEndDay } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { everyWords, followStart, repeatChoices, repeatLabel, withUntil } from './api'
+import { everyWords, followStart, repeatChoices, repeatLabel, seriesWords, withUntil } from './api'
 
 /** A Tuesday, so the weekly choices are named after it. */
 const TUESDAY = '2026-10-20T09:00'
@@ -41,6 +41,10 @@ describe('everyWords', () => {
       'Every 2 weeks',
     )
     expect(everyWords('FREQ=WEEKLY;BYDAY=TU,TH')).toBe('Weekly on Tue, Thu')
+    expect(everyWords('FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH')).toBe('Every 2 weeks on Tue, Thu')
+    expect(seriesWords(withUntil('FREQ=WEEKLY;BYDAY=TU', '2026-12-31'), TODAY)).toBe(
+      'Every week, until Dec 31',
+    )
   })
 })
 

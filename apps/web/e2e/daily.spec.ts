@@ -10,6 +10,7 @@ import {
   WEB,
   openRow,
   taskNotes,
+  headMore,
 } from './helpers'
 import { DAY, dayOffset, dueAgo, shortDay, ymd } from './days'
 
@@ -274,8 +275,8 @@ test('deleting a project with one task in it says that one goes', async ({ page 
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Boat')
   await makeTask(page, pid, 'Paint it')
-  await page.goto(`/projects/${pid}/edit`)
-  await page.getByRole('button', { name: /^Delete / }).click()
+  await page.goto(`/projects/${pid}`)
+  await headMore(page, /^Delete /)
   await expect(page.getByRole('alertdialog', { name: 'Delete Boat' })).toContainText(
     'Its 1 task goes.',
   )
@@ -287,13 +288,12 @@ test('deleting a project asks first, names what is lost, and cancel deletes noth
   await registerFreshUser(page)
   const pid = await makeProject(page, '待删项目')
   for (const t of ['一', '二', '三']) await makeTask(page, pid, t)
-  // At the foot of the project's edit page, the only place it is offered from.
-  await page.goto(`/projects/${pid}/edit`)
+  // In the project's own "…", the only place it is offered from.
+  await page.goto(`/projects/${pid}`)
   const deletes: string[] = []
   page.on('request', (r) => r.method() === 'DELETE' && deletes.push(r.url()))
 
-  const del = page.getByRole('button', { name: /^Delete / })
-  await del.click()
+  await headMore(page, /^Delete /)
   const ask = page.getByRole('alertdialog', { name: 'Delete 待删项目' })
   // What goes, then what stays.
   await expect(ask).toContainText('Delete 待删项目? Its 3 tasks go.')
@@ -308,10 +308,10 @@ test('deleting a project asks first, names what is lost, and cancel deletes noth
   expect(list.projects.map((p: { name: string }) => p.name)).toContain('待删项目')
   expect(await serverTasks(page, pid)).toHaveLength(3)
   // And focus is back on the control that asked, not lost to <body>.
-  await expect(del).toBeFocused()
+  await expect(page.getByRole('button', { name: 'More', exact: true })).toBeFocused()
 
   // Escape is also "no".
-  await del.click()
+  await headMore(page, /^Delete /)
   await expect(ask).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(ask).toHaveCount(0)
@@ -319,7 +319,7 @@ test('deleting a project asks first, names what is lost, and cancel deletes noth
 
   // Only the explicit confirmation deletes, and the server really lost it: the one DELETE sent
   // is this one, so neither Cancel nor Escape sent any.
-  await del.click()
+  await headMore(page, /^Delete /)
   await ask.getByRole('button', { name: 'Delete' }).click()
   // The page it was on cannot survive it, so it ends on the list.
   await expect(page).toHaveURL(/\/projects$/)

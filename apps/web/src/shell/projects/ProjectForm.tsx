@@ -1,38 +1,26 @@
-import {
-  idFrom,
-  projectColors,
-  projectId,
-  type ProjectColor,
-  type ProjectResponse,
-} from '@ctws/contracts'
+import { idFrom, projectId, type ProjectColor } from '@ctws/contracts'
 import { PhoneFormBar } from '../../platform/ui/PhoneFormBar'
 import { initialsOf, leastUsedColor } from '@ctws/core'
-import { useRef, useId, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useRef, useId, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { FormNotices } from '../../platform/forms/FormNotices'
 import { useWrongFields } from '../../platform/forms/useWrongFields'
 import { WrongFields } from '../../platform/forms/WrongFields'
-import { changesOf, type FormSpec } from '../../platform/forms/kept'
-import { orGone } from '../../platform/forms/saves'
+import type { FormSpec } from '../../platform/forms/kept'
 import {
   type FormSaving,
-  type OpenedForm,
   useFormGuard,
   useFormSave,
   useOpenedForm,
 } from '../../platform/forms/useKeptForm'
 import { keyLabel } from '../../platform/keyboard/keys'
-import { BlockFailed } from '../../platform/ui/Block'
 import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
-import { DangerZone } from '../../platform/ui/DangerZone'
 import { boxed, field, label } from '../../platform/ui/formStyles'
 import { DoneIcon, KIND_ICON } from '../../platform/ui/icons'
 import type { Crumbs } from '../layout/page'
-import { createProject, projectKeys, readProject, updateProject, useEveryProject } from './api'
-import { DeleteProject } from './DeleteProject'
-import { squareClass } from './projectColor'
+import { createProject, projectKeys, updateProject, useEveryProject } from './api'
+import { ColourSwatches, colorName } from './ColourSwatches'
 import { ProjectSquare } from './ProjectSquare'
-import { viewOf } from './viewOf'
 
 const ProjectIcon = KIND_ICON.project
 
@@ -44,13 +32,6 @@ type Draft = { name: string; color: ProjectColor | null; initials: string; own: 
 
 const shownInitials = (d: Draft) => (d.own ? d.initials : initialsOf(d.name.trim() || ' ').trim())
 
-const draftOf = (p: ProjectResponse): Draft => ({
-  name: p.name,
-  color: p.color,
-  initials: p.initials,
-  own: true,
-})
-
 /** What the form says, as Create or Save sends it. */
 const bodyOf = (d: Draft) => {
   const name = d.name.trim()
@@ -60,8 +41,6 @@ const bodyOf = (d: Draft) => {
     initials: shownInitials(d) || initialsOf(name),
   }
 }
-
-const colorName = (color: ProjectColor) => color.charAt(0).toUpperCase() + color.slice(1)
 
 const FIELD_ID = { name: 'project-name', color: 'project-color', initials: 'project-initials' }
 const SPEC: FormSpec<Draft> = {
@@ -108,106 +87,27 @@ export function NewProject() {
   })
   return (
     <ProjectForm
-      title="New project"
       draft={draft}
       setDraft={setDraft}
       saving={saving}
       // Counted over every project, archived ones and the inbox too, as the server counts them.
       chosen={leastUsedColor(every.data?.map((p) => p.color) ?? [])}
-      submit="Create project"
-      cancelTo="/projects"
     />
   )
 }
 
-/** The project the address names, live or archived. */
-function useEditedProject() {
-  const { id } = useParams()
-  const every = useEveryProject()
-  const project = id ? every.data?.find((p) => p.id === idFrom(projectId, id)) : undefined
-  return { project, gone: every.isSuccess && !project, unread: every.unread, retry: every.retry }
-}
-
-/** The thing open is the project being edited. */
-export function useEditProjectCrumbs(): Crumbs {
-  const { project } = useEditedProject()
-  return project ? [{ label: 'Projects', to: '/projects' }, { label: project.name }] : []
-}
-
-/**
- * A project's name, colour and initials, and delete at the foot. Changed here, they
- * change everywhere; renaming leaves the initials as they are.
- */
-export function EditProject() {
-  const { project, gone, unread, retry } = useEditedProject()
-  if (gone) return <p className="text-ui text-muted">This project is not here any more.</p>
-  if (project) return <EditOpen key={project.id} project={project} />
-  return unread ? <BlockFailed what="project" onRetry={retry} /> : null
-}
-
-function EditOpen({ project }: { project: ProjectResponse }) {
-  const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const back = `/projects/${project.id}${viewOf(params)}`
-  const form: OpenedForm<Draft> = useOpenedForm(`project:edit:${project.id}`, draftOf(project), {
-    spec: SPEC,
-  })
-  const [draft, setDraft] = useState(form.values)
-  const saving = useFormSave(form, {
-    values: draft,
-    set: (part) => setDraft((was) => ({ ...was, ...part })),
-    spec: SPEC,
-    name: project.name,
-    read: async () => {
-      const now = await orGone(readProject(project.id))
-      return now && draftOf(now)
-    },
-    write: async ({ values, opened }) => {
-      const changes = changesOf(bodyOf(values), bodyOf(opened))
-      if (changes) await updateProject(project.id, changes)
-    },
-    meta: META,
-    saved: () => navigate(back),
-  })
-  return (
-    <ProjectForm
-      title="Edit project"
-      draft={draft}
-      setDraft={setDraft}
-      saving={saving}
-      chosen={project.color}
-      submit="Save"
-      cancelTo={back}
-    >
-      <DangerZone>
-        <DeleteProject id={project.id} />
-      </DangerZone>
-    </ProjectForm>
-  )
-}
-
-/**
- * The form both pages share, laid out as a person's form is.
- */
+/** Laid out as a person's form is. */
 function ProjectForm({
-  title,
   draft,
   setDraft,
   saving,
   chosen,
-  submit,
-  cancelTo,
-  children,
 }: {
-  title: string
   draft: Draft
   setDraft: (next: Draft) => void
   saving: FormSaving
   /** The colour it has while none is picked. */
   chosen: ProjectColor
-  submit: string
-  cancelTo: string
-  children?: ReactNode
 }) {
   const guard = useFormGuard(saving)
   const { busy } = saving
@@ -241,7 +141,12 @@ function ProjectForm({
       }}
       className="flex min-h-full shrink-0 flex-col gap-4"
     >
-      <PhoneFormBar title={title} submit={submit} disabled={busy} cancelTo={cancelTo} />
+      <PhoneFormBar
+        title="New project"
+        submit="Create project"
+        disabled={busy}
+        cancelTo="/projects"
+      />
       <div data-form-head className="flex flex-wrap items-center gap-3">
         <ProjectSquare
           project={{
@@ -253,19 +158,19 @@ function ProjectForm({
           size={34}
         />
         <h1 tabIndex={-1} className="min-w-0 flex-1 text-title focus:outline-none">
-          {title}
+          New project
         </h1>
-        <Link to={cancelTo} className={`${BUTTON.quiet} max-lg:hidden`}>
+        <Link to="/projects" className={`${BUTTON.quiet} max-lg:hidden`}>
           Cancel
         </Link>
         <button type="submit" disabled={busy} className={`${BUTTON.primary} max-lg:hidden`}>
           <DoneIcon size={16} aria-hidden="true" />
-          {submit}
+          Create project
           <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
         </button>
       </div>
       <FormNotices form={saving} guard={guard} />
-      <WrongFields fields={said} not={submit === 'Save' ? 'saved' : 'created'} />
+      <WrongFields fields={said} not="created" />
 
       <section
         aria-labelledby={`${ids}-head`}
@@ -301,17 +206,7 @@ function ProjectForm({
 
           <fieldset id={FIELD_ID.color} className="flex flex-col gap-1.5">
             <legend className={`${label} mb-1.5`}>Colour</legend>
-            <div className="flex flex-wrap gap-2">
-              {projectColors.map((c) => (
-                <Swatch
-                  key={c}
-                  color={c}
-                  name={`${ids}-color`}
-                  checked={c === color}
-                  onPick={() => setDraft({ ...draft, color: c })}
-                />
-              ))}
-            </div>
+            <ColourSwatches color={color} onPick={(c) => setDraft({ ...draft, color: c })} />
           </fieldset>
 
           <div className="flex flex-col gap-1">
@@ -341,39 +236,6 @@ function ProjectForm({
           </div>
         </div>
       </section>
-      {children}
     </form>
-  )
-}
-
-/** One of the eight colours as a radio, named in words so the swatch is not the only sign. */
-function Swatch({
-  color,
-  name,
-  checked,
-  onPick,
-}: {
-  color: ProjectColor
-  name: string
-  checked: boolean
-  onPick: () => void
-}) {
-  const word = colorName(color)
-  return (
-    <label
-      title={word}
-      className={`relative grid size-7 cursor-pointer place-items-center rounded-control text-on-project max-lg:tap ${squareClass(color)} has-[:checked]:outline-2 has-[:checked]:outline-offset-2 has-[:checked]:outline-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-task`}
-    >
-      <input
-        type="radio"
-        name={name}
-        value={color}
-        checked={checked}
-        onChange={onPick}
-        className="sr-only"
-      />
-      <span className="sr-only">{word}</span>
-      {checked && <DoneIcon size={14} aria-hidden="true" />}
-    </label>
   )
 }

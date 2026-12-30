@@ -8,7 +8,7 @@ import {
   type RelationId,
   type UndoStep,
 } from '@ctws/contracts'
-import { queryOptions } from '@tanstack/react-query'
+import { type QueryClient, queryOptions } from '@tanstack/react-query'
 import { call } from '../../platform/http/api'
 import type { Endpoint } from '../links/api'
 import { listPages } from '../lists'
@@ -36,6 +36,10 @@ export const connectionsQuery = (of: Endpoint) =>
     queryFn: ({ signal }): Promise<ConnectionsResponse> =>
       call(api.connections.of, { query: { ...askedOf(of), limit: CONNECTIONS_SHOWN } }, { signal }),
   })
+
+/** Starts what a thing's page lists, before it is drawn. */
+export const prefetchConnections = (qc: QueryClient, of: Endpoint) =>
+  void qc.prefetchQuery(connectionsQuery(of))
 
 /** How many of one kind come at a time. */
 const PAGE = 50

@@ -20,6 +20,8 @@ export function PickOne<T extends string | null>({
   onPick,
   disabled = false,
   placeholder = 'Not set',
+  startOpen = false,
+  onClose,
 }: {
   /** The value's name, for the accessible name: “Status”. */
   label: string
@@ -28,12 +30,21 @@ export function PickOne<T extends string | null>({
   onPick: (next: T) => void
   disabled?: boolean
   placeholder?: string
+  /** Asked for already: its list is open as it comes. */
+  startOpen?: boolean
+  onClose?: () => void
 }) {
   const current = choices.find((c) => c.value === value)
   return (
     // Not modal: a modal menu inside a dialog makes every press land on the dialog's scrim, and
     // `aria-hidden`s the dialog itself.
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root
+      modal={false}
+      defaultOpen={startOpen}
+      onOpenChange={(open) => {
+        if (!open) onClose?.()
+      }}
+    >
       <DropdownMenu.Trigger
         disabled={disabled}
         aria-label={`${label}: ${current?.label ?? placeholder}`}

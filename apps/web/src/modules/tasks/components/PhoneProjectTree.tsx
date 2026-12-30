@@ -1,5 +1,5 @@
 import type { ChildCounts, ProjectId, TaskId, TaskResponse } from '@ctws/contracts'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
@@ -28,8 +28,13 @@ import { ProgressSquare } from './ProgressSquare'
 import { WaitingOn } from './DueLabel'
 import { RULE } from './TaskRow'
 import { TaskRowMore } from './TaskRowMore'
+import { TreeRowMore } from './TreeRowMore'
+import { treeMoves } from './tree/useTreeKeys'
+import { useTreeMove } from './tree/useTreeMove'
 import { useLinkedTaskInSheet, useTaskParam } from './tree/useTreeParams'
 import { foldedWords, hideWords, useTreeVisibility, type DoneGroup } from './tree/useTreeVisibility'
+
+const NONE = new Set<TaskId>()
 
 /** Each level in, as far as the fourth; deeper rows say so with "…" before the name. */
 const LEVEL_PX = 16
@@ -41,9 +46,9 @@ const DUE_TONE: Record<string, string> = {
 }
 
 /**
- * A project's tree on a phone: no board and no dragging. What the desk's columns say (its stage,
+ * A project's tree on a phone: no board and no dragging, which each row's "…" does. What the desk's columns say (its stage,
  * its days, "1/4") goes as tags on a second line. The circle finishes a leaf; its name opens it
- * in the sheet. `among` other projects' trees it is its rows alone, each with a "…".
+ * in the sheet. `among` other projects' trees it is its rows alone.
  */
 export function PhoneProjectTree({
   projectId,
@@ -62,6 +67,21 @@ export function PhoneProjectTree({
   const [moving, setMoving] = useState<TaskResponse | null>(null)
   const [deleting, setDeleting] = useState<TaskResponse | null>(null)
   const decides = useProjects().data?.find((p) => p.id === projectId)?.isInbox === true && !among
+  const qc = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const { run } = useTreeMove({
+    projectId,
+    rows: () => flatten(shown.visible, NONE, all),
+    childless: () => new Set(all.filter((t) => t.repeat).map((t) => t.id)),
+    // Nothing is folded here.
+    folds: { collapsed: NONE, fold: () => {}, unfold: () => {} },
+    onError: setError,
+  })
+  /** From the rows as they are now: a second move may be pressed before the first is drawn. */
+  const move = (id: TaskId, way: 'up' | 'down') => {
+    const now = qc.getQueryData(projectTasksQuery(projectId).queryKey)?.tasks ?? all
+    treeMoves(flatten(shown.visibleOf(now), NONE, now), id, run)?.[way]?.()
+  }
   const openNew = useContext(NewContext)
   const creator = useRegistry().creates.find((c) => c.kind === 'task')
   if (isUnread(tasks)) return <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
@@ -75,7 +95,7 @@ export function PhoneProjectTree({
     isFinished(t.status) ? null : waitingOn(tasks.data?.blockers[t.id])
   const counts = leafCounts(all)
   const stages = new Map((tasks.data?.stages ?? []).map((s) => [s.id, s]))
-  const rows = flatten(shown.visible, new Set<TaskId>(), all)
+  const rows = flatten(shown.visible, NONE, all)
   // Each group's "3 done" after the last row it would show among, as on the desk: at the end of its
   // parent's block, the project's own at the end of the list.
   const doneAfter = new Map<number, { group: DoneGroup; depth: number }[]>()
@@ -91,6 +111,8 @@ export function PhoneProjectTree({
     if (row.hasChildren) sayDone(i + blockLength(rows, i), row.id, row.depth + 1)
   })
   sayDone(rows.length, 'top', 1)
+  // The inbox's rows draw their own line under them.
+  const ruled = !decides && !among
   const doneRows = (at: number) =>
     (doneAfter.get(at) ?? []).map(({ group, depth }) => {
       const open = shown.isOpen(group)
@@ -98,6 +120,7 @@ export function PhoneProjectTree({
         <li
           key={`done:${group}`}
           data-done-group={group}
+          className={ruled && rows.length > 0 ? RULE.over : ''}
           style={{ paddingLeft: 48 + (Math.min(depth, DEEPEST) - 1) * LEVEL_PX }}
         >
           <button
@@ -119,6 +142,11 @@ export function PhoneProjectTree({
     })
   return (
     <div className="flex flex-col gap-2">
+      {error && (
+        <p role="alert" className="text-ui text-stop-t">
+          {error}
+        </p>
+      )}
       <ul
         aria-label="Tasks"
         data-task-tree
@@ -130,7 +158,8 @@ export function PhoneProjectTree({
           </li>
         )}
         {rows.length === 0 && doneRows(0)}
-        {rows.map((row, i) => {
+        {/* One flat list, so a row that moves is the same row, and keeps the focus. */}
+        {rows.flatMap((row, i) => {
           const t = byId.get(row.id)!
           const onDone = () => {
             // Finished here, it stays where it was to be undone, as on a desk; undone, it is
@@ -139,6 +168,7 @@ export function PhoneProjectTree({
             actions.setStatus(t.id, toggleDoneTarget(t.status))
           }
           const onOpen = () => inspect({ type: 'task', id: t.id })
+          const moves = treeMoves(rows, row.id, run)
           return [
             decides ? (
               <InboxPhoneRow
@@ -183,14 +213,29 @@ export function PhoneProjectTree({
                 today={today}
                 onDone={onDone}
                 onOpen={onOpen}
-                more={among && <TaskRowMore task={t} onOpen={onOpen} onMove={() => setMoving(t)} />}
+                more={
+                  <TreeRowMore
+                    task={t}
+                    isParent={row.hasChildren}
+                    today={today}
+                    moves={
+                      moves && {
+                        up: moves.up && (() => move(row.id, 'up')),
+                        down: moves.down && (() => move(row.id, 'down')),
+                      }
+                    }
+                    onOpen={onOpen}
+                    onMove={() => setMoving(t)}
+                    onDelete={() => setDeleting(t)}
+                  />
+                }
               />
             ),
             ...doneRows(i + 1),
           ]
         })}
         {creator && !among && (
-          <li>
+          <li className={ruled && (rows.length > 0 || doneAfter.size > 0) ? RULE.over : ''}>
             <button
               type="button"
               data-tree-new-task
@@ -285,7 +330,7 @@ export function PhoneTaskRow({
       >
         <span
           data-row-title
-          className={`truncate ${counts ? 'text-row-head' : 'text-row'} ${done ? 'text-muted' : 'text-ink'}`}
+          className={`line-clamp-2 wrap-anywhere ${counts ? 'text-row-head' : 'text-row'} ${done ? 'text-muted' : 'text-ink'}`}
         >
           {depth > DEEPEST && <span className="text-muted">… </span>}
           {t.title}

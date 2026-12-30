@@ -6,6 +6,7 @@ import { useRef, useState } from 'react'
 import { isUnread } from '../../../../platform/http/gone'
 import { longDay, ymd } from '../../../../platform/time/dates'
 import { useNow } from '../../../../platform/time/useNow'
+import { useClosedByPressElsewhere } from '../../../../platform/ui/useClosedByPressElsewhere'
 import { BottomSheet } from '../../../../platform/ui/BottomSheet'
 import { BlockFailed, SkeletonRows } from '../../../../platform/ui/Block'
 import { ICON_BUTTON, SWIPE } from '../../../../platform/ui/buttonStyles'
@@ -273,8 +274,9 @@ function PhoneTaskRow({
   const leaf = t.children === null
   const late = t.segment === 'overdue'
   const swipe = useSwipe({ width: openPx(late), open, setOpen, onDone: leaf ? onDone : null })
+  const row = useClosedByPressElsewhere<HTMLLIElement>(open, () => setOpen(false))
   return (
-    <li data-phone-row={t.id} className="relative overflow-hidden">
+    <li ref={row} data-phone-row={t.id} className="relative overflow-hidden">
       {leaf && (
         // What a right swipe uncovers: it is done (the circle says the same to a screen reader).
         <div aria-hidden="true" className={`absolute inset-y-0 left-0 w-full ${SWIPE.done}`}>

@@ -42,8 +42,7 @@ const PLACES = {
       anchor: { type: 'meeting', id: meetingId, occurrenceId: START },
     })
     await page.goto(`/meetings/${meetingId}?at=${START}`)
-    await page.getByRole('button', { name: 'Edit the notes' }).click()
-    return { name: 'Notes for this meeting', url: `/notes/${id}`, field: 'body' }
+    return { name: 'Notes', url: `/notes/${id}`, field: 'body' }
   },
   'a day’s note': async (page: Page) => {
     await page.goto('/today/wrap-up')

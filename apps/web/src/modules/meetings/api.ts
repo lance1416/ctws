@@ -1,5 +1,4 @@
 import {
-  type PersonId,
   api,
   type CreateMeetingBody,
   idFrom,
@@ -51,8 +50,8 @@ export const meetingKeys = {
   series: (meetingId: MeetingId | null, today: string) =>
     ['meetings', 'series', meetingId, today] as const,
   calendar: (range: DayRange) => ['meetings', 'calendar', range.from, range.to] as const,
-  with: (personId: PersonId) => ['meetings', 'with', personId] as const,
   before: (meetingId: MeetingId, day: string) => ['meetings', 'before', meetingId, day] as const,
+  end: (meetingId: MeetingId) => ['meetings', 'end', meetingId] as const,
   notes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId] as const,
   /** Apart from `all`: a message changes these too, and nothing else of meetings. */
   contacts: ['meeting-contacts'] as const,
@@ -90,6 +89,22 @@ export const earlierQuery = (meetingId: MeetingId, day: string) =>
         signal,
       )
       return pages.flatMap((p) => p.occurrences)
+    },
+  })
+
+/**
+ * Where a series ends as a whole, for a part of one changed from a date on: its last part's last
+ * day, null for never. A part's own rule ends where the next one starts.
+ */
+export const seriesEndQuery = (meetingId: MeetingId) =>
+  queryOptions({
+    queryKey: meetingKeys.end(meetingId),
+    queryFn: async ({ signal }) => {
+      const read = (id: MeetingId) => call(api.meetings.series, { params: { id } }, { signal })
+      const own = await read(meetingId)
+      const id = own.parts.at(-1)
+      const last = id && id !== meetingId ? await read(id) : own
+      return last.rrule ? ruleEndDay(last.rrule) : last.startsLocal.slice(0, 10)
     },
   })
 
@@ -148,20 +163,6 @@ export const meetingPagesQuery = (query: AllMeetings) =>
   listPages([...meetingKeys.all, 'pages', query], (page, signal) =>
     call(api.meetings.all, { query: { view: 'all', ...query, ...page } }, { signal }),
   )
-
-/** Every meeting a person is in, each series once: coming, then past. */
-export const meetingsWithQuery = (personId: PersonId) =>
-  queryOptions({
-    queryKey: meetingKeys.with(personId),
-    queryFn: async ({ signal }) => {
-      const pages = await everyPage(
-        (cursor) =>
-          call(api.meetings.all, { query: { view: 'all', with: personId, cursor } }, { signal }),
-        signal,
-      )
-      return pages.flatMap((p) => p.meetings)
-    },
-  })
 
 /** A project's series with a date to come, each once. */
 export const repeatingQuery = (project: ProjectId) => ({
@@ -390,8 +391,12 @@ export function createMeeting(body: CreateMeetingBody): Promise<MeetingOccurrenc
 }
 
 /** Changes the whole series. */
-export function patchSeries(id: MeetingId, body: UpdateSeriesBody): Promise<MeetingSeries> {
-  return call(api.meetings.update, { params: { id }, body })
+export function patchSeries(
+  id: MeetingId,
+  body: UpdateSeriesBody,
+  options?: CallOptions,
+): Promise<MeetingSeries> {
+  return call(api.meetings.update, { params: { id }, body }, options)
 }
 
 /** Moves one occurrence or changes its length. */
@@ -411,6 +416,13 @@ export function continueSeries(
 ): Promise<MeetingOccurrence> {
   return call(api.meetings.continueAs, { params: { id }, body: { from, ...body } })
 }
+
+/** Takes back `continueSeries`, by the series it made: the occurrence, as it was before. */
+export const rejoinSeries = (id: MeetingId): Promise<MeetingOccurrence> =>
+  call(api.meetings.rejoin, { params: { id } })
+
+export const readSeries = (id: MeetingId): Promise<MeetingSeries> =>
+  call(api.meetings.series, { params: { id } })
 
 /** Cancels the series, one occurrence, or every occurrence from one on. */
 export function cancelMeeting(
@@ -500,11 +512,17 @@ function ordinal(d: number): string {
 export function repeatLabel(rule: string | null, startsLocal: string, today: string): string {
   if (!rule) return 'Does not repeat'
   // The ending is said separately, so a named rule is still recognised once it has one.
-  const ends = ruleEndDay(rule)
-  const tail = ends ? `, until ${shortDay(ends, today)}` : ''
   const named = repeatChoices(startsLocal).find((c) => c.value === withUntil(rule, null))
-  if (named) return `${named.label}${tail}`
-  return `${everyWords(rule)}${tail}`
+  return `${named?.label ?? everyWords(rule)}${endingWords(rule, today)}`
+}
+
+/** How a series repeats, beside its day: "Every week, until Dec 31". */
+export const seriesWords = (rule: string, today: string): string =>
+  `${everyWords(rule)}${endingWords(rule, today)}`
+
+function endingWords(rule: string, today: string): string {
+  const ends = ruleEndDay(rule)
+  return ends ? `, until ${shortDay(ends, today)}` : ''
 }
 
 /** How often a rule comes round, with no day and no end: "Every week". */
@@ -520,7 +538,8 @@ export function everyWords(rule: string): string {
       .split(',')
       .map((d) => DAY_NAME[d.trim().toUpperCase()])
       .filter(Boolean)
-    if (named.length > 0) return `Weekly on ${named.join(', ')}`
+    if (named.length > 0)
+      return `${every > 1 ? `Every ${every} weeks` : 'Weekly'} on ${named.join(', ')}`
   }
   return every > 1 ? `Every ${every} ${unit}s` : `Every ${unit}`
 }

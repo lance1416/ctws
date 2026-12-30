@@ -8,14 +8,10 @@ import { useNow } from '../../../platform/time/useNow'
 import { useAccountToday } from '../../../shell/auth'
 import { DayField } from '../../../shell/dates'
 import { followStart, repeatChoices, repeatLabel } from '../api'
+import { lasted } from '../../../platform/time/lengths'
 import { cityAndZone, ZONES } from '../logic/timeZones'
 
-// Bare controls shared by New meeting and the pane's form; label and layout are the caller's.
-
-/** How long a meeting is, as a person says it: `1 h`, `45 min`. */
-export function lengthLabel(minutes: number): string {
-  return minutes >= 60 ? `${minutes / 60} h` : `${minutes} min`
-}
+// Bare controls shared by New meeting and a meeting's page; label and layout are the caller's.
 
 const LENGTHS = [15, 30, 45, 60, 90, 120]
 
@@ -30,7 +26,9 @@ export function LengthPicker({
     <PickOne
       label="Length"
       value={String(value)}
-      choices={LENGTHS.map((m) => ({ value: String(m), label: lengthLabel(m) }))}
+      choices={(LENGTHS.includes(value) ? LENGTHS : [value, ...LENGTHS].sort((a, b) => a - b)).map(
+        (m) => ({ value: String(m), label: lasted(m) }),
+      )}
       onPick={(m) => onPick(Number(m))}
     />
   )
@@ -56,15 +54,12 @@ export function RepeatPicker({
   startsLocal,
   today,
   value,
-  stored = false,
   onPick,
 }: {
   startsLocal: string
   today: string
   /** The rule without its ending, or null for once. */
   value: string | null
-  /** A saved meeting's value, which may be a rule the menu does not offer; it stays a choice. */
-  stored?: boolean
   onPick: (rule: string | null) => void
 }) {
   const choices = repeatChoices(startsLocal)
@@ -73,7 +68,8 @@ export function RepeatPicker({
   useEffect(() => {
     if (moved !== value) onPick(moved)
   }, [moved, value, onPick])
-  const kept = stored && value !== null && !choices.some((c) => c.value === value)
+  // One the menu does not offer stays a choice.
+  const kept = value !== null && !choices.some((c) => c.value === value)
   return (
     <PickOne
       label="Repeats"
@@ -87,10 +83,10 @@ export function RepeatPicker({
   )
 }
 
-/** The day a repeat stops on, or Never. The input is named by the caller: an id or a label. */
 /** Whether a repeat's last day comes before the day it starts on. */
 export const endsEarly = (until: string | null, start: string) => until !== null && until < start
 
+/** The day a repeat stops on, or Never. The input is named by the caller: an id or a label. */
 export function EndsPicker({
   until,
   start,
