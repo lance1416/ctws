@@ -1,5 +1,6 @@
 import {
   type Channel,
+  CHANNELS,
   type CommunicationId,
   type CommunicationThreadId,
   idFrom,
@@ -362,6 +363,16 @@ export async function listBetween(
 const inTouchSince = (now: Date, timezone: string): SQL =>
   sql`(${localDay(now, timezone)} - ${IN_TOUCH_DAYS}::int)::timestamp at time zone ${timezone}`
 
+/** Whether the row `t` is a message that makes it my turn today, as `isMyTurn` has it. */
+const isMine = (now: Date, timezone: string): SQL => sql`(not t.waits
+  and (t.turn = 'me' or (t.turn is null and t.direction = 'received'
+    and (t.occurred_at at time zone ${timezone})::date
+      >= ${localDay(now, timezone)} - ${YOUR_TURN_DAYS}::int))
+  and ${isLast('t')})`
+
+/** What makes it my turn with an organisation: the soonest to answer or call back, or null. */
+const myTurn = z.object({ channel: z.enum(CHANNELS), on: z.string().nullable() }).nullable()
+
 /** A sent message that did not say it is nobody's turn after it, or mine: silence is no answer to it. */
 const ASKS = sql`(t.turn is null or t.turn = 'them')`
 
@@ -375,6 +386,7 @@ const inTouchRow = z.object({
   followUpOn: z.string().nullable(),
   /** Days since the last sent with no reply, when nothing is waiting by a date. */
   unansweredDays: z.number().nullable(),
+  myTurn,
 })
 export type InTouchRow = z.output<typeof inTouchRow>
 
@@ -395,7 +407,7 @@ export async function organisationsInTouch(
     with touched as (
       -- Every exchange, with the organisation it reaches: named directly, or through a person
       -- who currently holds a role there.
-      select c.id, c.thread_id, c.direction, c.occurred_at, c.subject, c.turn, ${dueOn('c')} as follow_up_on,
+      select c.id, c.thread_id, c.direction, c.occurred_at, c.subject, c.turn, c.channel, ${dueOn('c')} as follow_up_on,
              ${waits('c')} as waits, o.organisation_id,
              case when cp.party_type = 'person' then cp.party_id end as person_id
       from communications c
@@ -417,6 +429,11 @@ export async function organisationsInTouch(
     last as (
       select distinct on (organisation_id) organisation_id, id, direction, occurred_at, subject
       from touched order by organisation_id, occurred_at desc, id desc
+    ),
+    mine as (
+      select distinct on (t.organisation_id) t.organisation_id, t.channel, t.follow_up_on
+      from touched t where ${isMine(now, timezone)}
+      order by t.organisation_id, t.follow_up_on nulls last, t.occurred_at desc
     )
     select
       l.organisation_id as "organisationId",
@@ -439,8 +456,11 @@ export async function organisationsInTouch(
             select 1 from touched r
             where r.organisation_id = t.organisation_id and r.direction = 'received'
               and r.occurred_at > t.occurred_at
-          )) as "unansweredDays"
+          )) as "unansweredDays",
+      case when m.organisation_id is not null then
+        json_build_object('channel', m.channel, 'on', m.follow_up_on::text) end as "myTurn"
     from last l
+    left join mine m on m.organisation_id = l.organisation_id
     order by l.occurred_at desc, l.id desc
   `)
   return rowsOf(result, inTouchRow)
@@ -462,8 +482,7 @@ const pendingRow = z.object({
   followUpOn: z.string().nullable(),
   /** Days since a send of the last 30 that nothing from it or in its thread came after. */
   unansweredDays: z.number().nullable(),
-  /** The last message of a thread with it is mine to answer. */
-  yourTurn: z.boolean(),
+  myTurn,
 })
 
 /**
@@ -485,14 +504,14 @@ export async function pendingWith(
     ),
     met as (
       select cp.party_id as organisation_id, c.id, c.thread_id, c.direction, c.occurred_at,
-             c.turn, ${dueOn('c')} as follow_up_on, ${waits('c')} as waits
+             c.turn, c.channel, ${dueOn('c')} as follow_up_on, ${waits('c')} as waits
       from communication_parties cp
       join communications c on c.id = cp.communication_id
       where cp.party_type = 'organisation' and cp.role is distinct from 'bcc'
         and ${scoped(communications, workspaceId, 'c')}
       union all
       select r.organisation_id, c.id, c.thread_id, c.direction, c.occurred_at,
-             c.turn, ${dueOn('c')} as follow_up_on, ${waits('c')} as waits
+             c.turn, c.channel, ${dueOn('c')} as follow_up_on, ${waits('c')} as waits
       from held r
       join communication_parties cp on cp.party_type = 'person' and cp.party_id = r.person_id
       join communications c on c.id = cp.communication_id
@@ -501,7 +520,7 @@ export async function pendingWith(
         and ${heldIn(sql`c.occurred_at`, sql`r.since`, sql`r.until`)}
       union all
       select x.organisation_id, c.id, c.thread_id, c.direction, c.occurred_at,
-             c.turn, ${dueOn('c')} as follow_up_on, ${waits('c')} as waits
+             c.turn, c.channel, ${dueOn('c')} as follow_up_on, ${waits('c')} as waits
       from (
         select to_id as organisation_id, from_id as id from relations
         where workspace_id = ${workspaceId}
@@ -515,13 +534,9 @@ export async function pendingWith(
       where ${scoped(communications, workspaceId, 'c')}
     ),
     mine as (
-      -- As \`isMyTurn\` has it.
-      select distinct t.organisation_id from met t
-      where not t.waits
-        and (t.turn = 'me' or (t.turn is null and t.direction = 'received'
-          and (t.occurred_at at time zone ${timezone})::date
-            >= ${localDay(now, timezone)} - ${YOUR_TURN_DAYS}::int))
-        and ${isLast('t')}
+      select distinct on (t.organisation_id) t.organisation_id, t.channel, t.follow_up_on
+      from met t where ${isMine(now, timezone)}
+      order by t.organisation_id, t.follow_up_on nulls last, t.occurred_at desc
     ),
     pending as (
       select organisation_id, min(follow_up_on) filter (where waits)::text as follow_up_on,
@@ -543,7 +558,8 @@ export async function pendingWith(
     )
     select p.organisation_id as "organisationId",
       p.follow_up_on as "followUpOn", u.days as "unansweredDays",
-      m.organisation_id is not null as "yourTurn"
+      case when m.organisation_id is not null then
+        json_build_object('channel', m.channel, 'on', m.follow_up_on::text) end as "myTurn"
     from pending p
     left join unanswered u on u.organisation_id = p.organisation_id
     -- Joined, not asked for each row: guessed dear, the query is compiled for longer than it runs.

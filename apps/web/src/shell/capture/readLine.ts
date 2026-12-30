@@ -25,16 +25,18 @@ const MONTH =
   '(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec)'
 const ORD = '(?:st|nd|rd|th)?'
 /** A day as it can be written: the words, a weekday, a month and day either way round, or ISO. */
-const DAY = `(?:today|tomorrow|next week|${WEEKDAY}|${MONTH} \\d{1,2}${ORD}(?: \\d{4})?|\\d{1,2}${ORD} ${MONTH}(?: \\d{4})?|\\d{4}-\\d{2}-\\d{2})`
+const DAY = `(?:today|tomorrow|next week|(?:(?:next|this) )?${WEEKDAY}|${MONTH} \\d{1,2}${ORD}(?: \\d{4})?|\\d{1,2}${ORD} ${MONTH}(?: \\d{4})?|\\d{4}-\\d{2}-\\d{2})`
 const TIME = '(\\d{1,2})(?::(\\d{2}))? ?(am|pm)|(\\d{1,2}):(\\d{2})'
 
 /** Where a word ends, so "mon" is not read out of "month". */
 const END = '(?![\\p{L}\\p{N}])'
-const PLAN = new RegExp(`(${DAY})${END}`, 'iuy')
-const DUE = new RegExp(`(?:due|by) (${DAY})(?: at (?:${TIME}))?${END}`, 'iuy')
+/** The small word a day hangs on, which goes with it: "on Saturday", "until the 3 Jan". */
+const HUNG = '(?:(on|from|until|till|before|after|since|for|of|at|to) (?:the )?)?'
+const PLAN = new RegExp(`${HUNG}(${DAY})${END}`, 'iuy')
+const DUE = new RegExp(`(?:due(?: on| by)?|by) (?:the )?(${DAY})(?: at (?:${TIME}))?${END}`, 'iuy')
 const EVERY = new RegExp(
-  `every (?:(other) )?(${WEEKDAY})s?${END}` +
-    `|every (?:(\\d{1,2}) )?(day|week|month|year)s?(?: on the (\\d{1,2})${ORD}| on the (last) day)?( after done)?${END}`,
+  `(?:on )?every (?:(other) )?(${WEEKDAY})s?${END}` +
+    `|(?:on )?every (?:(\\d{1,2}) )?(day|week|month|year)s?(?: on the (\\d{1,2})${ORD}| on the (last) day)?( after done)?${END}`,
   'iuy',
 )
 
@@ -52,9 +54,38 @@ const starts = (line: string, at: number) =>
 /** An address, which is one word whatever is in it. */
 const ADDRESS = /(?:https?:\/\/|www\.)\S+/iuy
 
+/** What may follow a day that ends its phrase: nothing, a mark, a time, or a word that begins another. */
+const TIME_AFTER = '\\d{1,2}(?::\\d{2}| ?[ap]m)'
+const PHRASE_ENDS = new RegExp(
+  `^\\s*(?:$|[^\\p{L}\\p{N}\\s]|(?:at|in|with|and|or|to|until|till|for|by|from|on|if|${TIME_AFTER})${END})`,
+  'iu',
+)
+const LINE_ENDS = new RegExp(`^\\s*(?:$|[^\\p{L}\\p{N}\\s]|(?:at )?${TIME_AFTER}${END})`, 'iu')
+/** Words before a weekday that make it another day, or part of a name: "last Friday", "the Sunday paper". */
+const NAMES_IT =
+  /(?<![\p{L}\p{N}])(?:the|an?|my|our|your|last|past|black|good|easter|ash|palm|shrove|cyber)\s+$/iu
+/** Before "sat", "sun" or "wed", a sentence that uses the word itself. */
+const USES_IT =
+  /(?<![\p{L}\p{N}])(?:in|of|some|more|no|full|i|you|he|she|it|we|they|who|that)\s+$/iu
+/** After "March 10", a measure: it is walked, not planned. */
+const MEASURE =
+  /^\s*(?:k|km|kms|mi|miles?|kilomet\w+|met(?:re|er)s?|steps?|people|times)(?![\p{L}\p{N}])/iu
+
+/** Whether the words from `from` to `to` name a day there, not a thing that only looks like one. */
+function namesDay(line: string, from: number, to: number): boolean {
+  const said = line.slice(from, to)
+  const [before, after] = [line.slice(0, from), line.slice(to)]
+  if (/\d$/.test(said) && MEASURE.test(after)) return false
+  if (!new RegExp(`^${WEEKDAY}$`, 'iu').test(said)) return true
+  if (NAMES_IT.test(before)) return false
+  // "Sat" within a line is Saturday; "sat", or the first word of one, may be the verb.
+  const mayBeWord = /^(?:sat|sun|wed)$/i.test(said) && (/^[a-z]/.test(said) || before.trim() === '')
+  return !mayBeWord || (LINE_ENDS.test(after) && !USES_IT.test(before))
+}
+
 /** The day a written day stands for; a weekday is the first one after today. */
 function dayOf(said: string, today: string): string | null {
-  const word = said.toLowerCase()
+  const word = said.toLowerCase().replace(/^this /, '')
   const weekday = WEEKDAYS.findIndex((w) => w === word || w.slice(0, 3) === word)
   if (weekday !== -1) {
     const now = new Date(`${today}T00:00:00Z`).getUTCDay()
@@ -158,7 +189,14 @@ function matchAt(
     [
       PLAN,
       (m) => {
-        const day = dayOf(m[1]!, today)
+        const [all, hung, said] = m
+        const to = at + all.length
+        // "Carry on tomorrow": before such a word "on" is another's.
+        const isRelative = /^(?:today|tomorrow|next week)$/i.test(said!)
+        if (hung && (hung.toLowerCase() === 'on' ? isRelative : !PHRASE_ENDS.test(line.slice(to))))
+          return null
+        if (!hung && !namesDay(line, at, to)) return null
+        const day = dayOf(said!, today)
         return day ? { kind: 'plan', day } : null
       },
     ],

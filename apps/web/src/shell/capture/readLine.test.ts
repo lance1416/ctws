@@ -81,8 +81,8 @@ describe('readLine', () => {
   it('of two plan days takes the last; the first stays in the title', () => {
     const line = 'Move the call from Mon to Thu'
     const parts = read(line)
-    expect(said(line, parts)).toEqual(['Thu'])
-    expect(titleOf(line, parts)).toBe('Move the call from Mon to')
+    expect(said(line, parts)).toEqual(['to Thu'])
+    expect(titleOf(line, parts)).toBe('Move the call from Mon')
   })
 
   it('reads a weekday ending at a full stop, which can be kept as words', () => {
@@ -91,6 +91,69 @@ describe('readLine', () => {
     expect(said(line, parts)).toEqual(['Monday'])
     const kept = new Set(parts.map((p) => p.key))
     expect(read(line, WED, { kept })).toEqual([])
+  })
+
+  it.each([
+    ['Measure the windows on Saturday', 'Measure the windows', '2026-11-07'],
+    ['Measure the windows On saturday #Atlas', 'Measure the windows', '2026-11-07'],
+    ['Lunch on Monday with Ana', 'Lunch with Ana', '2026-11-09'],
+    ['Away from Friday', 'Away', '2026-11-06'],
+    ['Away until Nov 12', 'Away', '2026-11-12'],
+    ['Slides for tomorrow', 'Slides', '2026-11-05'],
+    ['Move the call to Thursday at 4pm', 'Move the call at 4pm', '2026-11-05'],
+    ['Book a table on the 12 Nov', 'Book a table', '2026-11-12'],
+    ['Call Tom next Tuesday', 'Call Tom', '2026-11-10'],
+    ['Call Tom on next Friday', 'Call Tom', '2026-11-13'],
+    ['Call Tom this Friday', 'Call Tom', '2026-11-06'],
+    // The small word is another's: it stays.
+    ['Report from Monday meeting', 'Report from meeting', '2026-11-09'],
+    ['Carry on tomorrow', 'Carry on', '2026-11-05'],
+    ['Move on from it Friday', 'Move on from it', '2026-11-06'],
+  ])('takes the small word before a day out with it: %s', (line, title, day) => {
+    const parts = read(line)
+    expect(titleOf(line, parts)).toBe(title)
+    expect(datesOf(parts, WED).plan).toBe(day)
+  })
+
+  it('takes it out before a deadline and a repeat too', () => {
+    for (const [line, title] of [
+      ['Send it due on Friday', 'Send it'],
+      ['Send it by next Friday', 'Send it'],
+      ['Water plants on every Monday', 'Water plants'],
+    ] as const)
+      expect(titleOf(line, read(line))).toBe(title)
+    expect(datesOf(read('Send it by next Friday'), WED).due?.day).toBe('2026-11-13')
+  })
+
+  it.each([
+    'Ask who sat next to Ana',
+    'Sat down with Ana',
+    'He sat',
+    'Buy sun cream',
+    'Sun cream for the trip',
+    'Read in the sun',
+    'They wed in May',
+    'March 10 km for charity',
+    'We may go, or march on',
+    'Plan the wedding, Fridays off',
+    'Watch the monkeys on a sunny day',
+    'Write up last Friday',
+    'Buy the Sunday paper',
+    'Look at Black Friday prices',
+    'Send the second monthly report on time',
+  ])('leaves what only looks like a day: %s', (line) => {
+    expect(read(line)).toEqual([])
+    expect(titleOf(line, [])).toBe(line)
+  })
+
+  it.each([
+    ['Dentist sat', '2026-11-07'],
+    ['Dentist sun 10am', '2026-11-08'],
+    ['Dentist on wed', '2026-11-11'],
+    ['Dentist Sat with Tom', '2026-11-07'],
+    ['Sun: dentist', '2026-11-08'],
+  ])('still reads the short one that is a day: %s', (line, day) => {
+    expect(datesOf(read(line), WED).plan).toBe(day)
   })
 
   it('keeps a part kept as words whole: the day inside a kept deadline is not read', () => {

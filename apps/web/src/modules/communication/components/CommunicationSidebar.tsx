@@ -10,8 +10,8 @@ import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout
 import { threadPagesQuery } from '../api'
 import { useFilters } from '../hooks/useFilters'
 import { isFiltered } from '../logic/filters'
-import { followUpLine } from '../logic/followUp'
-import { rowState, titleOf } from '../logic/threads'
+import { followUpLine, turnState } from '../../../shell/turns'
+import { titleOf } from '../logic/threads'
 import { MoreParties, nameRoom, PartyMark, partyName, WayMark } from './Parties'
 import { useLastDay } from './ThreadTable'
 
@@ -88,7 +88,7 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
   const party = row.otherParty.party
   const title = titleOf(row, party)
   const on = row.awaiting?.followUpOn ?? null
-  const state = rowState(row, today)
+  const state = turnState(row, today)
   const says = waits && on ? followUpLine(on, today) : waits ? null : state?.words
   const tone =
     on !== null && on < today ? 'late' : waits || state?.kind === 'awaiting' ? 'theirs' : 'mine'

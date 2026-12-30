@@ -5,13 +5,10 @@ import type { ReactNode } from 'react'
 import { nearDay, shortDay, weekdayDay, weekdayOf, ymd } from '../../platform/time/dates'
 import { howOften, lasted } from '../../platform/time/lengths'
 import {
-  AlertIcon,
-  AwaitingIcon,
   DurationIcon,
   FlagIcon,
   PlacesIcon,
   RepeatIcon,
-  ReplyIcon,
   type IconComponent,
 } from '../../platform/ui/icons'
 import { StageLabel } from '../../platform/ui/StageLabel'
@@ -20,6 +17,7 @@ import { useEveryProject } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
 import { useRegistry } from '../registry'
 import { KindBadge } from '../search/SearchDialog'
+import { TurnChip, turnState } from '../turns'
 
 export type Clock = { today: string; timeZone: string }
 
@@ -170,28 +168,8 @@ export function endChips(thing: Connection, { today, timeZone }: Clock): ReactNo
     )
   }
   if (thing.type !== 'communication') return null
-  if (thing.awaiting) {
-    const { followUpOn } = thing.awaiting
-    return followUpOn !== null && followUpOn < today ? (
-      <span className={`${CHIP} bg-stop-bg text-stop-t`}>
-        <AlertIcon size={12} aria-hidden="true" className="shrink-0" />
-        Follow up was {shortDay(followUpOn, today)}
-      </span>
-    ) : (
-      <span className={`${CHIP} bg-communication-bg text-communication-t`}>
-        <AwaitingIcon size={12} aria-hidden="true" className="shrink-0" />
-        Awaiting reply
-      </span>
-    )
-  }
-  return (
-    thing.yourTurn && (
-      <span className={`${CHIP} bg-hover text-ink`}>
-        <ReplyIcon size={12} aria-hidden="true" className="shrink-0" />
-        Your turn
-      </span>
-    )
-  )
+  const state = turnState(thing, today)
+  return state && <TurnChip state={state} low />
 }
 
 /** A task's deadline: red once missed, amber within the week, grey after and once it is over. */

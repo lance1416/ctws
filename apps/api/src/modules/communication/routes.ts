@@ -1,6 +1,7 @@
 import {
   api,
   type AwaitingRow,
+  type Channel,
   type CommunicationResponse,
   type CommunicationThreadId,
   type LastContact,
@@ -82,17 +83,20 @@ function response(r: CommunicationRow, name: Namer): CommunicationResponse {
 type Pending = {
   followUpOn: string | null
   unansweredDays: number | null
-  yourTurn?: boolean
+  myTurn: { channel: Channel; on: string | null } | null
   meeting?: Extract<LastContact['next'], { kind: 'meeting' }> | undefined
 }
 
 /** What comes next with an organisation (`nextStep`). */
 function nextWith(t: Pending, today: string): LastContact['next'] {
-  if (t.meeting && (t.followUpOn === null || t.meeting.on < t.followUpOn)) return t.meeting
+  const mine = t.myTurn
+  const [soonest] = [t.followUpOn, mine?.on ?? null].filter((d) => d !== null).sort()
+  if (t.meeting && (soonest === undefined || t.meeting.on < soonest)) return t.meeting
+  if (mine && mine.on !== null && mine.on === soonest) return { kind: 'your-turn', ...mine }
   if (t.followUpOn !== null) {
     return { kind: 'follow-up', on: t.followUpOn, late: t.followUpOn < today }
   }
-  if (t.yourTurn) return { kind: 'your-turn' }
+  if (mine) return { kind: 'your-turn', ...mine }
   if (t.unansweredDays !== null && t.unansweredDays >= NO_REPLY_AFTER_DAYS) {
     return { kind: 'no-reply', days: t.unansweredDays }
   }
@@ -336,7 +340,7 @@ export const communicationRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry
         organisationId: id as LastContact['organisationId'],
         next: nextWith(
           {
-            ...(waiting.get(id) ?? { followUpOn: null, unansweredDays: null }),
+            ...(waiting.get(id) ?? { followUpOn: null, unansweredDays: null, myTurn: null }),
             meeting: meetingWith(id),
           },
           today,

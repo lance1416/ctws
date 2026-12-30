@@ -19,7 +19,7 @@ import { ProjectPicker } from '../../../shell/projects'
 import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/webLinks'
 import { inWords, Saving, textOrNone } from '../../../shell/thing'
 import { CHANNEL_NAME } from '../logic/filters'
-import { owes, turnWords, type Owed } from '../logic/followUp'
+import { owes, turnWords, type Owed } from '../../../shell/turns'
 import { TurnSwitch } from './TurnSwitch'
 import type { MessageValues, Next } from './useMessageValues'
 

@@ -225,7 +225,8 @@ describe('whose turn it is', () => {
     await changed(ctx, m.id, { turn: 'nobody' })
     expect(await next()).toEqual([{ kind: 'nothing' }, { kind: 'nothing' }])
     await changed(ctx, m.id, { turn: 'me' })
-    expect(await next()).toEqual([{ kind: 'your-turn' }, { kind: 'nothing' }])
+    const mine = { kind: 'your-turn', channel: 'call', on: '2026-10-17' }
+    expect(await next()).toEqual([mine, mine])
   })
 
   it('reads whatever a version that knows only the wait for a reply has left', async () => {

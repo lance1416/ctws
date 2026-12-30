@@ -2,17 +2,9 @@ import type { Direction, NamedParty, ThreadRow } from '@ctws/contracts'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '../../../platform/ui/Avatar'
-import {
-  AddressIcon,
-  AlertIcon,
-  AwaitingIcon,
-  CHANNEL_ICON,
-  ReceivedIcon,
-  ReplyIcon,
-  SentIcon,
-} from '../../../platform/ui/icons'
+import { AddressIcon, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
 import { OrganisationMark } from '../../organisations'
-import type { RowState } from '../logic/threads'
+import { TurnChip, type TurnState } from '../../../shell/turns'
 
 /** Where a party's own page is; an address has none, nor has one deleted since. */
 const partyPage = (p: Exclude<NamedParty, { type: 'address' }>) =>
@@ -110,26 +102,6 @@ export function BccdTag() {
   )
 }
 
-const STATE_LOOK: Record<RowState['kind'], { icon: typeof AlertIcon; tint: string }> = {
-  late: { icon: AlertIcon, tint: 'bg-stop-bg text-stop-t' },
-  awaiting: { icon: AwaitingIcon, tint: 'bg-communication-bg text-communication-t' },
-  yourTurn: { icon: ReplyIcon, tint: 'bg-hover text-ink' },
-  callBack: { icon: CHANNEL_ICON.call, tint: 'bg-hover text-ink' },
-}
-
-/** How a thread stands, as a chip: late, awaiting a reply, or mine to answer. */
-export function StateChip({ state }: { state: RowState }) {
-  const { icon: Icon, tint } = STATE_LOOK[state.kind]
-  return (
-    <span
-      className={`inline-flex h-6 shrink-0 items-center gap-1 rounded-control px-2 text-meta font-medium whitespace-nowrap ${tint}`}
-    >
-      <Icon size={12} aria-hidden="true" />
-      {state.words}
-    </span>
-  )
-}
-
 /**
  * A row's second line where its table has no room for all its columns: what it is given, then the
  * state at the end, on a line of its own if the two do not fit.
@@ -140,7 +112,7 @@ export function UnderTitle({
   stateClass = '',
   children,
 }: {
-  state: RowState | null
+  state: TurnState | null
   className: string
   /** Where the state has a column before the rest do. */
   stateClass?: string
@@ -151,7 +123,7 @@ export function UnderTitle({
       {children}
       {state && (
         <span className={`ml-auto flex ${stateClass}`}>
-          <StateChip state={state} />
+          <TurnChip state={state} />
         </span>
       )}
     </span>

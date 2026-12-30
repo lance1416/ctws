@@ -1,10 +1,19 @@
 import { messageName } from '@ctws/core'
-import { desc, sql } from 'drizzle-orm'
+import { desc, or, sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
-import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
-import { countWhere, matchingOr, wanted, type Linkable } from '../../shell/links'
+import { likePattern, LIKE_ESCAPE, saysMatch } from '../../platform/db/sql'
+import {
+  countWhere,
+  deepText,
+  excerptFor,
+  matchingOr,
+  matchingWith,
+  wanted,
+  withAlso,
+  type Linkable,
+} from '../../shell/links'
 import { messagesNaming } from './naming'
 import { lastMessageWith, nextFollowUpAbout, turnsIn } from './next'
 import { partiesFound, partyNamer } from './names'
@@ -12,8 +21,14 @@ import { communicationsOf } from './queries'
 import { communications } from './tables'
 import { threadMates } from './thread'
 
-/** What a text is looked for in. */
-const TEXT = ['communications.subject', 'communications.body']
+/** What a text is looked for in: what it is called by, and what it says. */
+const COLUMNS = { text: ['communications.subject'], written: ['communications.body'] }
+
+/** What a picker finds by `text`; every message for none. */
+const picked = (text: string, also: readonly string[] = []): SQL | undefined =>
+  text === ''
+    ? undefined
+    : or(matchingOr(COLUMNS.text, text, communications.id, also), saysMatch(COLUMNS.written, text))
 
 /** The most people or organisations a text is followed to. */
 const NAMED = 500
@@ -43,19 +58,26 @@ export const communicationLinkable: Linkable = {
           or p.label ilike ${pattern} escape ${LIKE_ESCAPE} ${byName})`)
     return rowsOf(result, z.object({ id: z.string() })).map((r) => r.id)
   },
-  count: (q, workspaceId, text, also) =>
+  count: (q, workspaceId, text, also, notes) =>
     countWhere(
       q,
       communications,
-      within(scoped(communications, workspaceId), matchingOr(TEXT, text, communications.id, also)),
+      within(
+        scoped(communications, workspaceId),
+        notes
+          ? withAlso(matchingWith(COLUMNS, text, notes), communications.id, also)
+          : picked(text, also),
+      ),
     ),
   rows: async (q, workspaceId, want) => {
-    const { where, orderBy, limit, offset } = wanted(
+    const deep = deepText(want)
+    const { where, orderBy, limit, offset, named } = wanted(
       want,
       {
         id: communications.id,
         title: communications.subject,
-        text: TEXT,
+        ...COLUMNS,
+        ...(!deep && 'text' in want ? { called: picked(want.text, want.also) } : {}),
       },
       [desc(communications.occurredAt), desc(communications.id)],
     )
@@ -66,6 +88,9 @@ export const communicationLinkable: Linkable = {
         direction: communications.direction,
         channel: communications.channel,
         occurredAt: communications.occurredAt,
+        written: deep
+          ? sql<string | null>`case when ${named} then null else ${communications.body} end`
+          : sql<null>`null`,
       })
       .from(communications)
       .where(within(scoped(communications, workspaceId), where))
@@ -79,6 +104,7 @@ export const communicationLinkable: Linkable = {
       direction: r.direction,
       channel: r.channel,
       occurredAt: r.occurredAt.toISOString(),
+      ...(deep ? { excerpt: excerptFor([r.written], deep) } : {}),
     }))
   },
   // One without a subject goes by what it was and who with: "Call with Lena".

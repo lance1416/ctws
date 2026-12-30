@@ -5,6 +5,7 @@ import { scoped, within } from '../../platform/db/scope'
 import {
   LIKE_ESCAPE,
   likePattern,
+  saysMatch,
   textMatches,
   wordsMatch,
   writtenMatches,
@@ -106,12 +107,8 @@ export const meetingNamed = (text: string, workspaceId: WorkspaceId): SQL =>
     where m.id = ${notes.anchorId} and m.workspace_id = ${workspaceId} and m.deleted_at is null
       and concat_ws(', ', m.title, ${occurrenceDay}) ilike ${likePattern(text)} escape ${LIKE_ESCAPE}))`
 
-/** Whether a note says `text`: as it is stored, an address too, or as it is read. */
-const says = (text: string): SQL =>
-  // One plain word reads as it is stored.
-  /^[a-z0-9]*$/i.test(text)
-    ? textMatches(['notes.body'], text)
-    : wordsMatch(sql`${notes.body}`, text, true)
+/** Whether a note says `text`. */
+const says = (text: string): SQL => saysMatch(['notes.body'], text)
 
 /** What a picker finds by `text`; every note for none. */
 const picked = (text: string, also: readonly string[] = []): SQL | undefined =>

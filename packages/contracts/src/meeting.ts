@@ -19,6 +19,7 @@ import {
   viewQuery,
 } from './common'
 import { calendarEntriesResponse, WINDOW_REFUSED, windowIsBounded } from './calendar'
+import { CHANNELS } from './channel'
 import { pageInfo, pageQuery, LIST_PAGE, listSearch, listTotals } from './page'
 
 /**
@@ -198,6 +199,9 @@ const contactBefore = z.discriminatedUnion('type', [
     at: instant,
     /** How its thread stands today: mine to answer, theirs, or neither. */
     turn: z.enum(['them', 'me']).nullable(),
+    /** That thread's last message's channel, and the day of its turn; null where no turn is said. */
+    channel: z.enum(CHANNELS).nullable(),
+    followUpOn: calendarDate.nullable(),
   }),
   z.object({ type: z.literal('meeting'), id: meetingId, recurrenceId: localTime, at: instant }),
 ])

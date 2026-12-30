@@ -20,6 +20,7 @@ import {
   projectId,
 } from './id'
 import { localTime } from './meeting'
+import { type Channel, CHANNELS } from './channel'
 import { projectStanding } from './organisation'
 import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals, monthCounts } from './page'
 
@@ -30,9 +31,6 @@ import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals, monthCounts } f
  */
 export const DIRECTIONS = ['sent', 'received'] as const
 export type Direction = (typeof DIRECTIONS)[number]
-
-export const CHANNELS = ['email', 'call', 'message', 'in_person', 'other'] as const
-export type Channel = (typeof CHANNELS)[number]
 
 /** Where a party stood on an email. Other channels, and a related organisation, have none. */
 export const PARTY_ROLES = ['from', 'to', 'cc', 'bcc'] as const
@@ -585,8 +583,8 @@ export const assignAddressResponse = z.object({ messages: z.number().int().nonne
 
 /**
  * What comes next with an organisation, said as the overview's "Next" column: the soonest of a
- * day to follow up and a meeting, with no day a message that is mine to answer, then a send left
- * unanswered.
+ * day to follow up, a day to answer or call back by and a meeting; with none, a message that is mine
+ * to answer, then a send left unanswered.
  */
 const nextStep = z.discriminatedUnion('kind', [
   z.object({
@@ -598,7 +596,13 @@ const nextStep = z.discriminatedUnion('kind', [
     /** The day it starts, on your calendar. */
     on: calendarDate,
   }),
-  z.object({ kind: z.literal('your-turn') }),
+  z.object({
+    kind: z.literal('your-turn'),
+    /** What it came by: a call is called back. */
+    channel: z.enum(CHANNELS),
+    /** The day to answer or call back by; null where none was said. */
+    on: calendarDate.nullable(),
+  }),
   z.object({ kind: z.literal('follow-up'), on: calendarDate, late: z.boolean() }),
   z.object({ kind: z.literal('no-reply'), days: z.number().int().nonnegative() }),
   z.object({ kind: z.literal('nothing') }),

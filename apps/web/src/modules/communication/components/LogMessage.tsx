@@ -87,7 +87,7 @@ import {
 } from '../logic/parties'
 import { titleOf } from '../logic/threads'
 import { TurnSwitch } from './TurnSwitch'
-import { owes, turnWords, type Owed } from '../logic/followUp'
+import { owes, turnWords, type Owed } from '../../../shell/turns'
 import { GROUPED, PartyRows } from './PartyRows'
 
 /** Each channel's name, on its button's hover and to a screen reader. */

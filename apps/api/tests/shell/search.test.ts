@@ -181,6 +181,17 @@ describe('a search of what is written (`notes=true`)', () => {
     expect(res.statusCode, res.body).toBeLessThan(300)
     return res.json() as { id: string; meetingId: string }
   }
+  const message = (
+    ctx: Harness,
+    said: { subject: string; body: string | null; occurredAt?: string },
+  ) =>
+    made(ctx, '/api/v1/communication', {
+      direction: 'received',
+      channel: 'email',
+      occurredAt: '2026-10-20T09:00:00Z',
+      parties: [{ type: 'address', address: 'lee@example.org', role: 'from' }],
+      ...said,
+    })
   const items = (body: SearchEverythingResponse, type: string) =>
     body.groups.find((g) => g.type === type)?.items ?? []
   const found = async (ctx: Harness, q: string, more = '') =>
@@ -200,7 +211,14 @@ describe('a search of what is written (`notes=true`)', () => {
       location: 'Juniper House',
     })
     const note = await made(ctx, '/api/v1/notes', { title: 'Prep', body: 'On the mulberry.' })
-    return { task, person, org, meeting, note }
+    const project = await ctx.app.inject({
+      method: 'PATCH',
+      url: `/api/v1/projects/${pid}`,
+      headers: web(ctx),
+      payload: { purpose: 'A job near the quince trees.' },
+    })
+    expect(project.statusCode, project.body).toBe(200)
+    return { pid, task, person, org, meeting, note }
   }
 
   const EACH = [
@@ -209,6 +227,7 @@ describe('a search of what is written (`notes=true`)', () => {
     ['satsuma', 'organisation', 'Stripe', 'Uses satsuma.'],
     ['tamarind', 'meeting', 'Screen', 'Bring a tamarind.'],
     ['juniper', 'meeting', 'Screen', 'Juniper House'],
+    ['quince', 'project', 'Hunt', 'A job near the quince trees.'],
     ['mulberry', 'note', 'Prep', 'On the mulberry.'],
   ] as const
 
@@ -222,6 +241,78 @@ describe('a search of what is written (`notes=true`)', () => {
       ).toEqual([[type, 1, [[title, excerpt]]]])
       const one = await search(ctx, `q=${q}&notes=true&kind=${type}`)
       expect(one.groups[0]!.total).toBe(1)
+    }
+  })
+
+  it('finds a phrase through bold, a link and a mention on each thing, and shows its words', async () => {
+    const ctx = await setup()
+    const pid = await createProject(ctx, 'Hunt')
+    const mira = await createPerson(ctx, { name: 'Mira Chen' })
+    const text = `Ask **Olga** about [the plan](https://example.com/zebra) with [@Mira Chen](ctws://person/${mira.id})`
+    await createTask(ctx, pid, 'Task', undefined, { notes: text })
+    await createPerson(ctx, { name: 'Person', note: text })
+    await made(ctx, '/api/v1/organisations', { name: 'Organisation', note: text })
+    await createMeeting(ctx, { title: 'Meeting', note: text })
+    await made(ctx, '/api/v1/notes', { title: 'Note', body: text })
+    await message(ctx, { subject: 'Message', body: text })
+    const all = [
+      ['communication', 'Message'],
+      ['meeting', 'Meeting'],
+      ['note', 'Note'],
+      ['organisation', 'Organisation'],
+      ['person', 'Person'],
+      ['task', 'Task'],
+    ]
+    for (const [q, excerpt] of [
+      ['ask olga about', 'Ask Olga about the plan with @Mira Chen'],
+      ['about the plan', 'Ask Olga about the plan with @Mira Chen'],
+      ['with @mira chen', '…the plan with @Mira Chen'],
+      ['olga', 'Ask Olga about the plan with @Mira Chen'],
+    ] as const) {
+      const { groups } = await search(ctx, `q=${encodeURIComponent(q)}&notes=true`)
+      expect(groups.map((g) => [g.type, ...g.items.map((i) => i.title)]).sort(), q).toEqual(all)
+      for (const g of groups) {
+        expect(g.total, `${q}: ${g.type}`).toBe(1)
+        expect(g.items[0]!.excerpt, `${q}: ${g.type}`).toBe(excerpt)
+      }
+    }
+    expect((await search(ctx, 'q=ask%20the%20plan&notes=true')).groups).toEqual([])
+  })
+
+  it('puts messages called by the words before those that only say them', async () => {
+    const ctx = await setup()
+    await message(ctx, { subject: 'Kumquat', body: null, occurredAt: '2026-10-01T09:00:00Z' })
+    await message(ctx, { subject: 'Lunch', body: 'A **kumquat** each' })
+    const { groups } = await search(ctx, 'q=kumquat&notes=true')
+    expect(groups.map((g) => [g.type, g.total, g.items.map((i) => [i.title, i.excerpt])])).toEqual([
+      [
+        'communication',
+        2,
+        [
+          ['Kumquat', undefined],
+          ['Lunch', 'A kumquat each'],
+        ],
+      ],
+    ])
+  })
+
+  it('gives a picker the messages found by their words, and those found as they are stored', async () => {
+    const ctx = await setup()
+    await message(ctx, {
+      subject: 'Offer',
+      body: 'Ask **Olga** about [the plan](https://example.com/zebra)',
+    })
+    for (const q of ['ask olga about the plan', 'olga', 'zebra', 'example.com/zebra', '**Olga**']) {
+      const res = await ctx.app.inject({
+        method: 'GET',
+        url: `/api/v1/links?view=candidates&kinds=communication&q=${encodeURIComponent(q)}`,
+        headers: ctx.authed,
+      })
+      expect(res.statusCode, res.body).toBe(200)
+      expect(
+        res.json<{ candidates: { title: string }[] }>().candidates.map((c) => c.title),
+        q,
+      ).toEqual(['Offer'])
     }
   })
 
@@ -253,9 +344,10 @@ describe('a search of what is written (`notes=true`)', () => {
 
   it('does not show what is deleted', async () => {
     const ctx = await setup()
-    const { task, person, org, meeting, note } = await written(ctx)
+    const { pid, task, person, org, meeting, note } = await written(ctx)
     for (const url of [
       `/api/v1/tasks/${task}`,
+      `/api/v1/projects/${pid}`,
       `/api/v1/people/${person.id}`,
       `/api/v1/organisations/${org.id}`,
       `/api/v1/meetings/${meeting.meetingId}`,

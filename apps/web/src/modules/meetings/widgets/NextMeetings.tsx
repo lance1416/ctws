@@ -1,7 +1,7 @@
 import { addDays } from '@ctws/core/day'
 import { clockTime } from '@ctws/core/clock'
 import type { MeetingOccurrence } from '@ctws/contracts'
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
@@ -14,7 +14,7 @@ import { dayColumn } from '../../../platform/ui/columns'
 import { JoinIcon, KIND_ICON, PlacesIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { Offer, useRowsThatFit } from '../../../shell/workbench'
-import { meetingsQuery } from '../api'
+import { meetingPagesQuery, meetingsQuery } from '../api'
 import { AmongContext, OpensBeside } from '../../../shell/inspector'
 import { occurrenceTo } from '../components/EarlierInSeries'
 import { joinLink } from '../logic/meetingPlace'
@@ -35,6 +35,9 @@ export function NextMeetings() {
   const now = useNow()
   const meetings = useQuery(meetingsQuery({ from: today, to: addDays(today, AHEAD_DAYS) }))
   const [later, fits] = useRowsThatFit(ROW_PX, MOST, 0, true)
+  // The link opens the page of meetings, where a repeating one is one row under Coming: its number
+  // is that one.
+  const every = useInfiniteQuery(meetingPagesQuery({})).data?.pages[0]?.coming
   const coming = (meetings.data ?? []).filter((m) => new Date(m.endsAt) > now)
   const [next, ...after] = coming
   const when = (m: MeetingOccurrence) => {
@@ -62,7 +65,9 @@ export function NextMeetings() {
       title="Next meetings"
       empty={meetings.data !== undefined && !next ? 'No meetings in the next 14 days.' : null}
       offer={<Offer kind="meeting" label="New meeting" />}
-      actions={after.length > fits && <AllOfThem to="/meetings" count={coming.length} />}
+      actions={
+        after.length > fits && every !== undefined && <AllOfThem to="/meetings" count={every} />
+      }
       keepsSize
     >
       {isUnread(meetings) ? (

@@ -303,6 +303,11 @@ test('a call says who calls next, one of the two at a time', async ({ page }) =>
   // It waits on me, not on them.
   await page.goto('/')
   await expect(page.getByRole('region', { name: 'Awaiting reply' })).not.toContainText('Wise')
+  // The person's page says it in the same words.
+  await page.goto(`/people/${femi.id as string}`)
+  const listed = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Wise' }).first()
+  await expect(listed).toContainText('Call back Oct 29')
+  await expect(listed).not.toContainText('Awaiting reply')
 })
 
 for (const width of [1440, 390])

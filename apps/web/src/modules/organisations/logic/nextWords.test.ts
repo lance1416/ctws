@@ -17,7 +17,18 @@ describe('what is next with an organisation', () => {
       text: 'No reply, 9 days',
       tone: 'soon',
     })
-    expect(nextWords({ kind: 'your-turn' }, TODAY)).toEqual({ text: 'Your turn', tone: 'soon' })
+    expect(nextWords({ kind: 'your-turn', channel: 'email', on: null }, TODAY)).toEqual({
+      text: 'Your turn',
+      tone: 'soon',
+    })
+    expect(nextWords({ kind: 'your-turn', channel: 'call', on: '2026-10-26' }, TODAY)).toEqual({
+      text: 'Call back Mon',
+      tone: 'soon',
+    })
+    expect(nextWords({ kind: 'your-turn', channel: 'email', on: '2026-10-20' }, TODAY)).toEqual({
+      text: 'Answer was due Oct 20',
+      tone: 'late',
+    })
     expect(nextWords({ kind: 'nothing' }, TODAY)).toBeNull()
   })
 })

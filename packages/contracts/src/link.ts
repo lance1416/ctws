@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { calendarDate, instant } from './common'
-import { CHANNELS } from './communication'
+import { CHANNELS } from './channel'
 import { fileId, objectId } from './id'
 import { objectType } from './object'
 import { TASK_STATUSES } from './task'
