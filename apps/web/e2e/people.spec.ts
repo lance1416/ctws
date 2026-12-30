@@ -4,15 +4,15 @@ import {
   editCircles,
   lunarYear,
   makeProject,
-  patchAnswered,
   pickLunarDay,
   pickOne,
   registerFreshUser,
+  renameThing,
   WEB,
 } from './helpers'
 
 /**
- * A person's page reads them; their edit page writes them. Each way to reach them is a link,
+ * A person's page reads them and changes them; New person writes one down. Each way to reach them is a link,
  * phones are grouped as their country writes them and stored as E.164, and a city is picked from
  * the server's list.
  */
@@ -20,12 +20,16 @@ const add = (page: Page, data: Record<string, unknown>) => apiPost(page, '/peopl
 const sidebar = (page: Page) => page.getByRole('navigation', { name: 'People' })
 const contact = (page: Page) => page.getByRole('main').getByRole('region', { name: 'Details' })
 
-/** Their edit page, its form drawn. */
-async function edit(page: Page, id: string) {
-  await page.goto(`/people/${id}/edit`)
-  await expect(page.getByRole('textbox', { name: 'Given name', exact: true })).toBeVisible()
+/** New person, with a name typed. */
+async function write(page: Page, name = '陈颖') {
+  await page.goto('/people/new')
+  await page.getByRole('textbox', { name: 'Given name', exact: true }).fill(name)
 }
-const save = (page: Page) => page.getByRole('button', { name: /^Save/ })
+const create = (page: Page) => page.getByRole('button', { name: /^Create person/ })
+const created = (page: Page) =>
+  page.waitForRequest(
+    (r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/people',
+  )
 
 test('a person keeps several addresses, and each one is a link', async ({ page }) => {
   await registerFreshUser(page, '/people')
@@ -55,11 +59,10 @@ test('a person keeps several addresses, and each one is a link', async ({ page }
   await expect(contact(page)).toContainText('工作')
 })
 
-test('an edit the server refuses stays open and says why', async ({ page }) => {
+test('a name the server refuses is said with why, and is not lost', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, { name: 'Refused' })
-  await edit(page, made.id)
-  await page.getByRole('textbox', { name: 'Given name', exact: true }).fill('Refused again')
+  await page.goto(`/people/${made.id}`)
   await page.route(`**/api/v1/people/${made.id}`, (r) =>
     r.request().method() === 'PATCH'
       ? r.fulfill({
@@ -74,30 +77,10 @@ test('an edit the server refuses stays open and says why', async ({ page }) => {
         })
       : r.continue(),
   )
-  await save(page).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'That name is too long' })).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/people/${made.id}/edit$`))
-  await expect(page.getByRole('textbox', { name: 'Given name', exact: true })).toHaveValue(
-    'Refused again',
-  )
-})
-
-test('an address removed in the form is really gone', async ({ page }) => {
-  // The failure mode of a replace-the-set write is an orphan nobody can delete.
-  await registerFreshUser(page, '/people')
-  const made = await add(page, {
-    name: '韩梅梅',
-    channels: [
-      { kind: 'email', value: 'old@acme.test' },
-      { kind: 'email', value: 'keep@acme.test' },
-    ],
-  })
-  await edit(page, made.id)
-  await page.getByRole('button', { name: 'Remove email old@acme.test' }).click()
-  await save(page).click()
-  await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
-  await expect(contact(page)).toContainText('keep@acme.test')
-  await expect(contact(page)).not.toContainText('old@acme.test')
+  await renameThing(page, 'Refused again')
+  const said = page.getByRole('alert').filter({ hasText: 'That name is too long' })
+  await expect(said).toContainText('Refused again')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Refused')
 })
 
 test('the sidebar lists everyone under the letter they are filed under, in pinyin order', async ({
@@ -170,9 +153,8 @@ test('search reaches a person by their address, from the shell box', async ({ pa
   ).toHaveCount(1)
 })
 
-test('Cancel drops the changes and writes nothing', async ({ page }) => {
+test('Cancel drops what was typed and writes nothing', async ({ page }) => {
   await registerFreshUser(page, '/people')
-  const made = await add(page, { name: '陈颖' })
   // What the form could write: the person. An account that has not kept a theme yet writes the
   // browser's on a page load, which is not this form's.
   const writes: string[] = []
@@ -180,39 +162,18 @@ test('Cancel drops the changes and writes nothing', async ({ page }) => {
     if (r.method() !== 'GET' && new URL(r.url()).pathname.startsWith('/api/v1/people'))
       writes.push(`${r.method()} ${r.url()}`)
   })
-  await edit(page, made.id)
-  await page.getByRole('textbox', { name: 'Given name', exact: true }).fill('打错了')
+  await write(page)
   await page.getByRole('link', { name: 'Cancel' }).click()
   // Unsaved, so leaving asks first.
   await page.getByRole('button', { name: 'Discard changes' }).click()
-  await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
-  await expect(page.getByRole('heading', { level: 1, name: '陈颖' })).toBeVisible()
+  await expect(page).toHaveURL(/\/people$/)
   expect(writes, 'Cancel 不该写任何东西').toEqual([])
 })
 
-test('after one save, the page reads what was just written', async ({ page }) => {
+test('leaving New person for another person asks first, and then shows them', async ({ page }) => {
   await registerFreshUser(page, '/people')
-  const made = await add(page, { name: '陈颖' })
-  await edit(page, made.id)
-  await page.getByRole('textbox', { name: 'Notes' }).fill('Met at the meetup')
-  await page.getByRole('combobox', { name: 'Hometown' }).fill('Chengdu')
-  const written = patchAnswered(page, 'people/')
-  await save(page).click()
-  // One request carries both changes.
-  expect((await written).request().postDataJSON()).toMatchObject({
-    note: 'Met at the meetup',
-    hometown: 'Chengdu',
-  })
-  await expect(page.getByRole('region', { name: 'Notes' })).toContainText('Met at the meetup')
-  await expect(page.getByRole('group', { name: 'Hometown' })).toContainText('Chengdu')
-})
-
-test('leaving an edit for another person asks first, and then shows them', async ({ page }) => {
-  await registerFreshUser(page, '/people')
-  const ann = await add(page, { name: 'Ann Alpha' })
   await add(page, { name: 'Bea Beta' })
-  await edit(page, ann.id)
-  await page.getByRole('textbox', { name: 'Given name', exact: true }).fill('Ann changed')
+  await write(page)
   await sidebar(page)
     .getByRole('link', { name: /Bea Beta/ })
     .click()
@@ -352,21 +313,6 @@ test('a person has a page at their address, and Back leaves it', async ({ page }
   await expect(page).toHaveURL(/\/people$/)
 })
 
-test('Delete is at the foot of the edit page, after the form, and asks first', async ({ page }) => {
-  await registerFreshUser(page, '/people')
-  const made = await add(page, { name: '陈颖' })
-  await page.goto(`/people/${made.id}/edit`)
-  await expect(page).toHaveURL(new RegExp(`/people/${made.id}/edit$`))
-  const remove = page.getByRole('button', { name: /^Delete / })
-  const after = await remove.evaluate((el) => {
-    const notes = document.querySelector('[aria-label="Notes"]')!
-    return (notes.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-  })
-  expect(after).toBe(true)
-  await remove.click()
-  await expect(page.getByRole('alertdialog', { name: 'Delete 陈颖' })).toBeVisible()
-})
-
 /** Addresses group as email, then phone, then link; written order holds only within a kind. */
 test('addresses group by kind, not by the order they were written', async ({ page }) => {
   await registerFreshUser(page, '/people')
@@ -398,13 +344,11 @@ test('addresses group by kind, not by the order they were written', async ({ pag
   ])
 })
 
-test('a new row of a way to reach them is empty, and every box has its name over it', async ({
+test('a way to reach someone starts empty, and every box has its name over it', async ({
   page,
 }) => {
   await registerFreshUser(page, '/people')
-  const made = await add(page, { name: '陈颖' })
-  await edit(page, made.id)
-  await page.getByRole('button', { name: 'Add a way to reach them' }).click()
+  await write(page)
   const ways = page.getByRole('region', { name: 'Ways to reach them' })
   await expect(ways.getByRole('textbox', { name: 'Email' })).toHaveValue('')
   for (const name of ['Type', 'Email', 'Label'])
@@ -412,17 +356,15 @@ test('a new row of a way to reach them is empty, and every box has its name over
   await pickOne(ways, 'Type', 'Phone')
   await expect(ways.getByRole('textbox', { name: 'Phone number' })).toHaveValue('')
   await expect(ways.getByText('Country', { exact: true })).toBeVisible()
-  // An empty row does not block Save: adding one and changing your mind is common.
-  await save(page).click()
-  await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
+  // An empty row does not block Create.
+  await create(page).click()
+  await expect(page).toHaveURL(/\/people\/[0-9a-f-]{36}$/)
 })
 
 test('a number that is wrong for its country is said so once its box is left', async ({ page }) => {
   await registerFreshUser(page, '/people')
-  const made = await add(page, { name: '陈颖' })
-  await edit(page, made.id)
+  await write(page)
   const ways = page.getByRole('region', { name: 'Ways to reach them' })
-  await page.getByRole('button', { name: 'Add a way to reach them' }).click()
   await pickOne(ways, 'Type', 'Phone')
   const box = ways.getByRole('textbox', { name: 'Phone number' })
 
@@ -437,17 +379,17 @@ test('a number that is wrong for its country is said so once its box is left', a
   await box.fill('')
   await box.pressSequentially('to fill in')
   await expect(ways.getByRole('alert')).toHaveCount(0)
-  // Save says what stands in its way, and puts the caret there.
-  await save(page).click()
+  // Create says what stands in its way, and puts the caret there.
+  await create(page).click()
   const head = page.locator('[data-wrong-fields]')
-  await expect(head).toContainText('Not saved yet:')
+  await expect(head).toContainText('Not created yet:')
   await expect(ways.getByRole('alert')).toHaveText('Use only digits, spaces, dashes and brackets.')
   await expect(box).toBeFocused()
 
   await box.fill('07700900123')
   await expect(head).toHaveCount(0)
-  await save(page).click()
-  await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
+  await create(page).click()
+  await expect(page).toHaveURL(/\/people\/[0-9a-f-]{36}$/)
   await expect(contact(page).getByRole('link', { name: '+44 7700 900123' })).toBeVisible()
 })
 
@@ -456,7 +398,7 @@ test.describe(() => {
   // same on every machine.
   test.use({ locale: 'en-US' })
 
-  // When the phone bundle arrives it lays out the saved numbers in the form, but not what was typed.
+  // When the phone bundle arrives it lays out a saved number in its box, but not what was typed.
   test('a late phone bundle does not rewrite what the person typed', async ({ page }) => {
     await registerFreshUser(page, '/people')
     const made = await add(page, {
@@ -472,28 +414,29 @@ test.describe(() => {
       await held
       await route.continue()
     })
-    await edit(page, made.id)
-    const ways = page.getByRole('region', { name: 'Ways to reach them' })
+    await page.goto(`/people/${made.id}`)
+    const change = contact(page).getByRole('button', { name: 'Change phone' })
+    const box = page.getByRole('dialog', { name: 'Phone' }).getByLabel('Phone number')
+    const country = page.getByRole('button', { name: 'Country: China +86' })
     // Retype a saved number: once typed, it is the person's own text.
-    const box = ways.getByRole('textbox', { name: 'Phone number' }).nth(1)
+    await change.nth(1).click()
     await box.fill('139 0000 1234')
     await box.blur()
 
     release()
-    // Arrived: the saved number is in its two boxes.
-    await expect(ways.getByRole('button', { name: 'Country: China +86' })).toBeVisible()
-    await expect(ways.getByRole('textbox', { name: 'Phone number' }).first()).toHaveValue(
-      '139 0000 1234',
-    )
+    await expect(contact(page).getByRole('link', { name: '+86 139 0000 1234' })).toBeVisible()
+    await expect(box).toHaveValue('139 0000 1234')
+    await page.keyboard.press('Escape')
+    // A saved number is in its two boxes.
+    await change.first().click()
+    await expect(country).toBeVisible()
     await expect(box).toHaveValue('139 0000 1234')
   })
 })
 
 test('a pasted number moves the country, and is saved in its normal form', async ({ page }) => {
   await registerFreshUser(page, '/people')
-  const made = await add(page, { name: '陈颖' })
-  await edit(page, made.id)
-  await page.getByRole('button', { name: 'Add a way to reach them' }).click()
+  await write(page)
   const ways = page.getByRole('region', { name: 'Ways to reach them' })
   await pickOne(ways, 'Type', 'Phone')
 
@@ -502,10 +445,10 @@ test('a pasted number moves the country, and is saved in its normal form', async
   await expect(box).toHaveValue('139 0000 1234')
   await expect(ways.getByRole('button', { name: 'Country: China +86' })).toBeVisible()
 
-  const written = patchAnswered(page, 'people/')
-  await save(page).click()
+  const written = created(page)
+  await create(page).click()
   // Saved as E.164: no spaces, and one reading anywhere in the world.
-  expect((await written).request().postDataJSON()).toMatchObject({
+  expect((await written).postDataJSON()).toMatchObject({
     channels: [{ kind: 'phone', value: '+8613900001234' }],
   })
   // Shown grouped on their page, computed from the saved value.
@@ -518,8 +461,7 @@ test('a pasted number moves the country, and is saved in its normal form', async
  */
 test('a city box suggests after a few letters, and saves the standard name', async ({ page }) => {
   await registerFreshUser(page, '/people')
-  const made = await add(page, { name: '陈颖' })
-  await edit(page, made.id)
+  await write(page)
   const box = page.getByRole('combobox', { name: 'Lives in' })
   await box.fill('oxfo')
   const oxford = page.getByRole('option', { name: 'Oxford, England, United Kingdom' })
@@ -528,9 +470,9 @@ test('a city box suggests after a few letters, and saves the standard name', asy
   // Picked, it reads as the city and the country; the whole name is what is saved.
   await expect(box).toHaveValue('Oxford, United Kingdom')
 
-  const written = patchAnswered(page, 'people/')
-  await save(page).click()
-  expect((await written).request().postDataJSON()).toMatchObject({
+  const written = created(page)
+  await create(page).click()
+  expect((await written).postDataJSON()).toMatchObject({
     city: 'Oxford, England, United Kingdom',
   })
   // Their page says the city and the country.
@@ -541,8 +483,7 @@ test('a city box suggests after a few letters, and saves the standard name', asy
 
 test('the city box says its list is open only while it is', async ({ page }) => {
   await registerFreshUser(page, '/people')
-  const made = await add(page, { name: 'Ying' })
-  await edit(page, made.id)
+  await write(page)
   const box = page.getByRole('combobox', { name: 'Lives in' })
 
   await expect(box).toHaveAttribute('aria-expanded', 'false')
@@ -558,14 +499,13 @@ test('the city box says its list is open only while it is', async ({ page }) => 
 
 test('a misspelt city is flagged but can still be saved', async ({ page }) => {
   await registerFreshUser(page, '/people')
-  const made = await add(page, { name: '陈颖' })
-  await edit(page, made.id)
+  await write(page)
   await page.getByRole('combobox', { name: 'Hometown' }).fill('Oxforrd')
   await expect(page.getByRole('region', { name: 'Places and time' })).toContainText(
     'No city by that name',
   )
   // Not blocked: plenty of real places have fewer than 15,000 people.
-  await expect(save(page)).toBeEnabled()
+  await expect(create(page)).toBeEnabled()
 })
 
 test('a new number starts in the country most used on other people', async ({ page }) => {
@@ -632,34 +572,16 @@ for (const width of [1440, 390])
     await expect(head.getByRole('button')).toHaveText(['Email'])
   })
 
-/**
- * The form writes every address back, so a stored number that fails validation would block Save on
- * any edit, even to the name.
- */
-test('an old stored number gains its country code when the form opens', async ({ page }) => {
+test('an old stored number gains its country code when it is changed', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const made = await add(page, {
     name: '陈颖',
     channels: [{ kind: 'phone', value: '+1 (730) 197-4443' }],
   })
-  await edit(page, made.id)
+  await page.goto(`/people/${made.id}`)
+  await contact(page).getByRole('button', { name: 'Change phone' }).click()
   await expect(page.getByRole('textbox', { name: 'Phone number' })).toHaveValue('(730) 197-4443')
   await expect(page.getByRole('button', { name: 'Country: United States +1' })).toBeVisible()
-})
-
-test('a birthday left untouched is not written with what else was changed', async ({ page }) => {
-  await registerFreshUser(page, '/people')
-  const made = await add(page, { name: '没生日' })
-  await edit(page, made.id)
-  await expect(page.getByRole('radiogroup', { name: 'Which calendar' })).toBeVisible()
-  await page.getByRole('textbox', { name: 'Notes', exact: true }).fill('Met in spring')
-  const saved = patchAnswered(page, `people/${made.id}`)
-  await save(page).click()
-  expect((await saved).request().postDataJSON()).toEqual({ note: 'Met in spring' })
-  const { people } = (await (await page.request.get('/api/v1/people')).json()) as {
-    people: { id: string; birthday: unknown }[]
-  }
-  expect(people.find((p) => p.id === made.id)?.birthday).toBeNull()
 })
 
 test('circles are edited beside the people: renamed, added, and deleted with a question', async ({
@@ -753,7 +675,9 @@ test('a person in nine projects has all nine in their connections', async ({ pag
   await expect(projects.getByRole('listitem')).toHaveCount(9)
 })
 
-test('a circle’s list stays beside a person through Edit', async ({ page }) => {
+test('the old address of a person’s edit is their page, its circle’s list beside it', async ({
+  page,
+}) => {
   await registerFreshUser(page, '/people')
   const put = await page.request.put('/api/v1/people/circles', {
     headers: WEB,
@@ -766,6 +690,7 @@ test('a circle’s list stays beside a person through Edit', async ({ page }) =>
   await page.goto(`/people/${id}?circle=${circle}`)
   await expect(page.locator('[data-person-row]')).toHaveCount(1)
   await page.goto(`/people/${id}/edit?circle=${circle}`)
+  await expect(page).toHaveURL(new RegExp(`/people/${id}\\?circle=${circle}$`))
   await expect(page.locator('[data-person-row]')).toHaveCount(1)
 })
 

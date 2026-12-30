@@ -43,7 +43,7 @@ type Held = {
   text: string
   switched: Kind | null
   projectId: ProjectId | null
-  /** A task in the project to put it under, picked on a phone's Lands in. */
+  /** A task in the project to put it under, picked on a phone's Goes to. */
   parent: { id: TaskId; title: string } | null
   /** The day planned and the deadline, picked by hand. */
   date: string | null
@@ -90,7 +90,7 @@ function startIn(was: Held, projectId: ProjectId, kind: Kind | null): Held {
 const tookBack = (was: Held): Held =>
   was.before && was.text.trim() === '' ? { ...was.before, before: null } : was
 
-/** The event a page's own Add sends to open the box on one kind: "Add reading". */
+/** The event a page's own Add sends to open the box on one kind: "New reading". */
 const OPEN = 'ctws:capture'
 type Asked = {
   kind?: Kind | undefined

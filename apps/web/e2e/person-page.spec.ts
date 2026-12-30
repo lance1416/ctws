@@ -106,6 +106,40 @@ for (const width of [1440, 1100, 390]) {
         .toEqual(expect.arrayContaining(['Monzo', 'Ozone']))
     })
 
+    test('Change the role… on an organisation’s page opens the job on theirs', async ({ page }) => {
+      const { id, monzo } = await priya(page)
+      await page.goto('/people')
+      await page.goto(`/organisations/${monzo}`)
+      const role = box(page, 'Job').getByRole('textbox', { name: 'Role 1', exact: true })
+      const job = row(page, 'Works at')
+
+      await main(page)
+        .getByRole('region', { name: 'Connections' })
+        .getByRole('button', { name: 'More for Priya Nair' })
+        .click()
+      await page
+        .getByRole('menuitem', { name: 'Change the role…' })
+        .or(page.getByRole('dialog').getByRole('button', { name: 'Change the role…' }))
+        .click()
+      await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
+      await expect(role).toHaveValue('Engineer')
+      await expect(box(page, 'Job').locator(':focus')).toHaveCount(1)
+      await role.fill('Head of engineering')
+      await page.keyboard.press('Enter')
+      await expect(job).toContainText('Head of engineering')
+      await expect(job.getByRole('button', { name: 'Change works at' })).toBeFocused()
+
+      // Neither a reload nor the way back opens it again.
+      await page.reload()
+      await expect(job).toBeVisible()
+      await expect(role).toHaveCount(0)
+      await page.goBack()
+      await expect(page).toHaveURL(new RegExp(`/organisations/${monzo}$`))
+      await page.goForward()
+      await expect(job).toBeVisible()
+      await expect(role).toHaveCount(0)
+    })
+
     test('circles, keeping in touch and gender are picked in place', async ({ page }) => {
       const { id } = await priya(page)
       await add(page, 'Circles')
@@ -214,9 +248,36 @@ for (const width of [1440, 1100, 390]) {
         .click()
       const parts = page.getByRole('dialog', { name: 'Name in parts' })
       await parts.getByRole('textbox', { name: 'Given name' }).fill('Priya Anjali')
+      await expect(parts.locator('[data-name-preview]')).toHaveText(
+        'Shown as Priya Anjali Nair. Sorted under N.',
+      )
       await page.keyboard.press('Enter')
       await expect(main(page).getByRole('heading', { level: 1 })).toHaveText('Priya Anjali Nair')
       await expect.poll(async () => (await read(page, id)).givenName).toBe('Priya Anjali')
+
+      // A middle name needs no family name; a family name alone is the name they go by.
+      const reopen = async () => {
+        await page.getByRole('button', { name: 'More', exact: true }).last().click()
+        await page
+          .getByRole('menuitem', { name: 'Name in parts…' })
+          .or(page.getByRole('dialog').getByRole('button', { name: 'Name in parts…' }))
+          .click()
+      }
+      const names = async () => {
+        const p = await read(page, id)
+        return [p.givenName, p.middleName, p.familyName]
+      }
+      await reopen()
+      await parts.getByRole('textbox', { name: 'Middle name' }).fill('Devi')
+      await parts.getByRole('textbox', { name: 'Family name' }).fill('')
+      await page.keyboard.press('Enter')
+      await expect.poll(names).toEqual(['Priya Anjali', 'Devi', null])
+      await reopen()
+      await parts.getByRole('textbox', { name: 'Given name' }).fill('')
+      await parts.getByRole('textbox', { name: 'Middle name' }).fill('')
+      await parts.getByRole('textbox', { name: 'Family name' }).fill('Nair')
+      await page.keyboard.press('Enter')
+      await expect.poll(names).toEqual(['Nair', null, null])
     })
 
     test('notes are written on the page and kept', async ({ page }) => {
@@ -351,4 +412,28 @@ test('the panel has the whole of them, and changes it there', async ({ page }) =
   await expect(panel.getByRole('link', { name: 'nair@example.com' })).toBeVisible()
   await expect(panel.getByRole('region', { name: 'Connections' })).toBeVisible()
   await expect(panel.getByRole('group', { name: 'Works at' })).toContainText('Monzo')
+})
+
+test('from an organisation in the panel, Change the role… goes to their page', async ({ page }) => {
+  const { id, monzo } = await priya(page)
+  await page.goto(`/today?inspect=organisation:${monzo}`)
+  const panel = page.getByRole('complementary', { name: 'Inspector' })
+  await panel.getByRole('button', { name: 'More for Priya Nair' }).click()
+  await page.getByRole('menuitem', { name: 'Change the role…' }).click()
+  await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
+  await expect(box(page, 'Job').getByRole('textbox', { name: 'Role 1', exact: true })).toHaveValue(
+    'Engineer',
+  )
+})
+
+test('the old address of an edit is the page, and Back goes over nothing', async ({ page }) => {
+  const { id } = await priya(page)
+  const book = await apiPost(page, '/reading', { kind: 'book', title: 'Dune' })
+  for (const at of [`/people/${id}`, `/reading/${book.id}`]) {
+    await page.goto('/today')
+    await page.goto(`${at}/edit`)
+    await expect(page).toHaveURL(new RegExp(`${at}$`))
+    await page.goBack()
+    await expect(page).toHaveURL(/\/today$/)
+  }
 })

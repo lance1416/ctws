@@ -142,12 +142,17 @@ test('finishing one makes the next under it, and Undo takes both back', async ({
 })
 
 test('deleting one keeps the series; Delete and stop ends it', async ({ page }) => {
-  const { pid } = await openOne(page, '交房租', { scheduledOn: '2026-11-01', repeat: MONTHLY })
+  const { pid, id } = await openOne(page, '交房租', { scheduledOn: '2026-11-01', repeat: MONTHLY })
+  const reminded = await page.request.put(`/api/v1/reminders/task/${id}`, {
+    headers: WEB,
+    data: { onDay: '2026-11-01' },
+  })
+  expect(reminded.ok()).toBe(true)
   await taskMore(page).click()
   await page.getByRole('menuitem', { name: 'Delete…' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
   await expect(ask).toContainText(
-    'Delete “交房租”? It repeats monthly on the 1st. Delete this one, or stop the series too?',
+    'Delete “交房租”? It repeats monthly on the 1st. Its 1 reminder goes. Delete this one, or stop the series too? This cannot be undone.',
   )
   // Cancel first, so a held Enter backs out.
   await expect(ask.getByRole('button', { name: 'Cancel' })).toBeFocused()

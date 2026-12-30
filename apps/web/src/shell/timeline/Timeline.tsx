@@ -22,6 +22,7 @@ import {
   WebAddressIcon,
   messageIcon,
 } from '../../platform/ui/icons'
+import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { ChangeLine, RelationContribution } from '../contract'
@@ -90,6 +91,7 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
   const [filter, setFilter] = useState<Filter>(FILTERS[0])
   const shown = useId()
   const entries = useQuery(timelineQuery(of, filter))
+  useHoldsBelow(isFirstRead(entries))
   const timeZone = useTimeZone()
   const today = useAccountToday()
   const describeChange = useRegistry().relationFor(of.type).describeChange

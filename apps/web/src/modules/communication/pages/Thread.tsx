@@ -1,4 +1,3 @@
-import { useLongPress } from '../../../platform/ui/useLongPress'
 import {
   communicationThreadId,
   idFrom,
@@ -7,10 +6,9 @@ import {
   type ThreadResponse,
 } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
-import { refusalText } from '../../../platform/http/retry'
 import { useSaveGate } from '../../../platform/http/online'
 import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { keyLabel } from '../../../platform/keyboard/keys'
@@ -18,40 +16,38 @@ import { weekdayDay } from '../../../platform/time/dates'
 import { useDelayed } from '../../../platform/time/useDelayed'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
-import { BottomSheet } from '../../../platform/ui/BottomSheet'
-import {
-  BUTTON,
-  GATED,
-  ICON_BUTTON,
-  KEY_ON_INK,
-  UNDERLINE,
-} from '../../../platform/ui/buttonStyles'
+import { BUTTON, GATED, UNDERLINE } from '../../../platform/ui/buttonStyles'
 import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import {
   AddToThreadIcon,
   AwaitingIcon,
   CHANNEL_ICON,
   EditIcon,
-  MoreIcon,
+  KIND_ICON,
   MoveOutIcon,
+  PLACE_ICON,
   DeleteIcon,
   ReplyIcon,
+  type IconComponent,
 } from '../../../platform/ui/icons'
+import { useLongPress } from '../../../platform/ui/useLongPress'
 import { usePhone } from '../../../platform/ui/phone'
 import { useActions } from '../../../shell/actions'
 import { useAccountToday } from '../../../shell/auth'
-import { DayGrid, DayPickButton, monthOf } from '../../../shell/dates'
+import { Connections } from '../../../shell/connections'
+import { DayPickButton } from '../../../shell/dates'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
-import { useLinksLost } from '../../../shell/links'
-import { PhoneHead, useSubjectOf } from '../../../shell/layout'
+import { ThingName } from '../../../shell/inspector'
+import { goesWords, useGoes } from '../../../shell/links'
+import { useSubjectOf } from '../../../shell/layout'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
+import { ThingHead, ThingMenu, useThingValue, Values, type ValueField } from '../../../shell/thing'
 import { communicationKeys, deleteMessage, patchMessage, renameThread, threadQuery } from '../api'
 import { AddToThread } from '../components/AddToThread'
 import { LogMessage, type LogWhat } from '../components/LogMessage'
-import { PartyMark, partyName, partyPage, RoleTag, StateChip } from '../components/Parties'
+import { PartyMark, partyName, StateChip } from '../components/Parties'
 import {
   FoldedMessage,
-  MessageMenu,
   MessageSheet,
   MoreMessages,
   OpenMessage,
@@ -63,7 +59,6 @@ import { CHANNEL_NAME } from '../logic/filters'
 import { nextMonday, replyAs, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
 import { foldMessages, rowState, titleOf } from '../logic/threads'
-import { ThingName } from '../../../shell/inspector'
 
 /**
  * `/communication/threads/:id`: a thread read whole, oldest first. Its title shows at once, from
@@ -137,11 +132,11 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       void navigate({ search: rest.toString(), hash }, { replace: true, state: arrived })
     }
     const message = at && document.getElementById(`message-${at}`)
-    const foot = document.querySelector('[data-reply-bar]')?.getBoundingClientRect().top
+    const foot = document.querySelector('[data-bottom-bar]')?.getBoundingClientRect().top
     if (
       message &&
       at !== messages[0]!.id &&
-      message.getBoundingClientRect().bottom > (foot ?? window.innerHeight)
+      message.getBoundingClientRect().bottom > (foot || window.innerHeight)
     )
       message.scrollIntoView({ block: 'start' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens.
@@ -149,10 +144,8 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const [adding, setAdding] = useState<CommunicationResponse | null>(null)
   const [removing, setRemoving] = useState<CommunicationResponse | null>(null)
   const [sheet, setSheet] = useState<CommunicationResponse | null>(null)
-  const [moving, setMoving] = useState(false)
   const turn = useTurnDay(data)
-  const save = useSaveGate()
-  const links = useLinksLost('communication')
+  const { ask, goes } = useGoes('communication')
   const latest = messages.at(-1)!
   const actions: MessageActions = {
     latest: latest.id,
@@ -161,7 +154,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     addTo: setAdding,
     moveOut: messages.length > 1 ? moves.out : undefined,
     remove: (m) => {
-      links.ask(m.id)
+      ask(m.id)
       setRemoving(m)
     },
   }
@@ -228,8 +221,17 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         opened,
       )
   const state = rowState(thread, today)
-  const first = thread.otherParty.party
+  const thing = { type: 'communication' as const, id: latest.id, title }
   const Channel = CHANNEL_ICON[thread.channel]
+  const count = messages.length === 1 ? '1 message' : `${messages.length} messages`
+  const name = useThingValue<string>({
+    thing,
+    id: 'title',
+    is: title,
+    says: () => 'Renamed',
+    send: (to) => renameThread(thread.id, to),
+    awaits: [communicationKeys.all],
+  })
   const drop = useDestroy({
     type: 'communication',
     id: removing?.id ?? '',
@@ -238,95 +240,81 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     // The last one takes its thread: the address then says so (DeletedNotice).
     onDone: () => setRemoving(null),
   })
+  const details = <ThreadValues data={data} title={title} turn={turn} />
+  const connections = <Connections of={thing} />
+  const talk = (
+    <>
+      {turn && <Waiting turn={turn} />}
+      <ol aria-label="Messages" className="flex flex-col gap-2">
+        {folds.map((f) => {
+          if ('open' in f)
+            return (
+              <li key={f.open} {...(phone ? press(byId.get(f.open)!) : {})}>
+                <OpenMessage m={byId.get(f.open)!} actions={actions} />
+              </li>
+            )
+          if ('line' in f)
+            return (
+              <li key={f.line} {...(phone ? press(byId.get(f.line)!) : {})}>
+                <FoldedMessage m={byId.get(f.line)!} onOpen={() => open([f.line])} />
+              </li>
+            )
+          return (
+            <li key={`more-${f.more[0]}`}>
+              <MoreMessages
+                messages={f.more.map((id) => byId.get(id)!)}
+                earlier={phone}
+                onOpen={() => open(f.more)}
+              />
+            </li>
+          )
+        })}
+      </ol>
+    </>
+  )
   return (
-    <div className="flex min-h-full flex-1 flex-col">
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18.75rem]">
-        <div className="flex min-w-0 flex-col gap-3">
-          {phone ? (
-            <PhoneHead
-              title={title}
-              actions={
-                <button
-                  type="button"
-                  aria-label="More for the latest message"
-                  onClick={() => setSheet(latest)}
-                  className={`${ICON_BUTTON} size-11`}
-                >
-                  <MoreIcon size={20} aria-hidden="true" />
-                </button>
-              }
-            />
-          ) : (
-            <Head data={data} title={title} actions={actions} />
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {!phone && first && <HeadParty party={first} />}
-            {!phone && thread.otherParty.more + thread.otherParty.moreCc > 0 && (
-              <span className="text-meta text-muted">
-                and {thread.otherParty.more + thread.otherParty.moreCc} more
-              </span>
-            )}
-            {state &&
-              (phone && turn ? (
-                <button
-                  type="button"
-                  aria-label={`${state.words}, change the day`}
-                  onClick={save.gate(() => setMoving(true))}
-                  {...save.props}
-                  className={`tap rounded-control ${GATED}`}
-                >
-                  <StateChip state={state} />
-                </button>
-              ) : (
-                <StateChip state={state} />
-              ))}
-            {!phone && (
-              <span className="inline-flex h-6 items-center gap-1 rounded-control bg-hover px-2 text-meta font-medium text-ink">
-                <Channel size={12} aria-hidden="true" />
-                {CHANNEL_NAME[thread.channel]}
-              </span>
-            )}
-            {phone && (
-              <span className="inline-flex h-6 items-center rounded-control bg-hover px-2 text-meta font-medium text-ink">
-                {messages.length === 1 ? '1 message' : `${messages.length} messages`}
-              </span>
-            )}
+    <div className="@container/thread flex flex-col gap-4">
+      <ThingHead
+        mark={<Mark size={56} />}
+        smallMark={<Mark size={24} />}
+        state={state && <StateChip state={state} />}
+        name={name}
+        main={{
+          label: next.label,
+          short: next.label,
+          icon: next.Icon,
+          keys: keyLabel('R'),
+          run: () => actions.reply(latest),
+        }}
+        menu={
+          <ThingMenu thing={thing} to={`/communication/threads/${thread.id}`} remindKey={null} />
+        }
+      >
+        {state && <StateChip state={state} />}
+        <span className="inline-flex h-6 items-center gap-1 rounded-control bg-hover px-2 text-meta font-medium text-ink">
+          <Channel size={12} aria-hidden="true" />
+          {CHANNEL_NAME[thread.channel]}
+        </span>
+        <span className="inline-flex h-6 items-center rounded-control bg-hover px-2 text-meta font-medium text-ink">
+          {count}
+        </span>
+      </ThingHead>
+      {phone ? (
+        // What was said first, then what the thread is.
+        <>
+          {talk}
+          {details}
+          {connections}
+        </>
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/thread:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/thread:grid-cols-[20rem_minmax(0,1fr)]">
+          {details}
+          <div className="flex min-w-0 flex-col gap-3">
+            {talk}
+            {connections}
           </div>
-          {phone && turn?.move.isError && (
-            <p role="alert" className="text-ui text-stop-t">
-              {problemText(turn.move.error)}
-            </p>
-          )}
-          <ol aria-label="Messages" className="flex flex-col gap-2">
-            {folds.map((f) => {
-              if ('open' in f)
-                return (
-                  <li key={f.open} {...(phone ? press(byId.get(f.open)!) : {})}>
-                    <OpenMessage m={byId.get(f.open)!} actions={actions} />
-                  </li>
-                )
-              if ('line' in f)
-                return (
-                  <li key={f.line} {...(phone ? press(byId.get(f.line)!) : {})}>
-                    <FoldedMessage m={byId.get(f.line)!} onOpen={() => open([f.line])} />
-                  </li>
-                )
-              return (
-                <li key={`more-${f.more[0]}`}>
-                  <MoreMessages
-                    messages={f.more.map((id) => byId.get(id)!)}
-                    earlier={phone}
-                    onOpen={() => open(f.more)}
-                  />
-                </li>
-              )
-            })}
-          </ol>
         </div>
-        {!phone && <ThreadSide data={data} />}
-      </div>
-      <span className="flex-1" />
-      <ReplyBar turn={turn} next={next} onReply={() => actions.reply(latest)} />
+      )}
       {writing && (
         <LogMessage
           what={writing}
@@ -334,27 +322,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           onDone={() => setWriting(null)}
         />
       )}
-      {sheet && (
-        <MessageSheet
-          m={sheet}
-          actions={actions}
-          onDay={turn && sheet.id === latest.id ? save.gate(() => setMoving(true)) : undefined}
-          onClose={() => setSheet(null)}
-        />
-      )}
-      {moving && turn && (
-        <TurnDaySheet
-          title={STEP_NAME[turn.step]}
-          about={title}
-          value={turn.on}
-          today={today}
-          onPick={(day) => {
-            setMoving(false)
-            turn.move.mutate(day)
-          }}
-          onClose={() => setMoving(false)}
-        />
-      )}
+      {sheet && <MessageSheet m={sheet} actions={actions} onClose={() => setSheet(null)} />}
       {adding && (
         <AddToThread
           message={adding}
@@ -369,14 +337,14 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       )}
       {removing && (
         <DeleteConfirm
-          label="Delete this message"
-          message={
-            messages.length === 1
-              ? `Delete this message? It is the last in its thread, so the thread goes too.${links.lost ?? ''} The people it was with stay.`
-              : `Delete this message?${links.lost ?? ''} The rest of the thread stays.`
-          }
-          confirm="Delete"
-          busy={links.lost === null || drop.isPending}
+          label="Delete message"
+          message={`Delete this message?${
+            messages.length === 1 ? ' It is the last in its thread, so the thread goes too.' : ''
+          }${goes ? goesWords(goes) : ''} ${
+            messages.length === 1 ? 'The people it was with stay.' : 'The rest of the thread stays.'
+          } This cannot be undone.`}
+          confirm="Delete message"
+          busy={goes === null || drop.isPending}
           onConfirm={() => drop.mutate()}
           onCancel={() => setRemoving(null)}
         />
@@ -403,106 +371,16 @@ function phoneFolds(ids: readonly string[], opened: ReadonlySet<string>) {
   ]
 }
 
-/** The first one it is with, by mark and name, at the head. */
-function HeadParty({ party }: { party: NamedParty }) {
-  const to = partyPage(party)
-  const inner = (
-    <>
-      <span className="scale-[0.84]">
-        <PartyMark party={party} />
-      </span>
-      <span className={party.type === 'address' ? 'font-mono' : ''}>{partyName(party)}</span>
-    </>
-  )
-  const look =
-    'inline-flex h-6 items-center gap-1 rounded-full border border-line pr-2 pl-0.5 text-meta font-medium text-ink'
-  return to ? (
-    <Link to={to} className={`${look} hover:bg-hover`}>
-      {inner}
-    </Link>
-  ) : (
-    <span className={look}>{inner}</span>
-  )
-}
-
-/** The title, renamed in place with the pencil; the latest message's actions under "…". */
-function Head({
-  data,
-  title,
-  actions,
-}: {
-  data: ThreadResponse
-  title: string
-  actions: MessageActions
-}) {
-  const [editing, setEditing] = useState(false)
-  const [typed, setTyped] = useState(title)
-  const save = useSaveGate()
-  const rename = useMutation({
-    mutationFn: (to: string) => renameThread(data.thread.id, to.trim() === '' ? null : to.trim()),
-    meta: { changes: ['communication'], awaits: [communicationKeys.all], ownsError: true },
-    onSuccess: () => setEditing(false),
-  })
-  const latest = data.messages.at(-1)!
-  if (editing)
-    return (
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          rename.mutate(typed)
-        }}
-        className="flex flex-col gap-1"
-      >
-        <input
-          autoFocus
-          aria-label="Thread title"
-          value={typed}
-          placeholder={data.thread.customTitle ? '' : title}
-          onChange={(e) => setTyped(e.target.value)}
-          onBlur={() => (typed.trim() === title ? setEditing(false) : rename.mutate(typed))}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              setTyped(title)
-              setEditing(false)
-            }
-          }}
-          className="w-full rounded-control border border-line-strong bg-panel px-2 text-title text-ink"
-        />
-        {rename.isError && (
-          <p role="alert" className="text-meta text-stop-t">
-            {refusalText(rename.error) ?? problemText(rename.error)}
-          </p>
-        )}
-      </form>
-    )
+function Mark({ size }: { size: 24 | 56 }) {
   return (
-    <div className="flex items-start gap-1">
-      <h1 tabIndex={-1} className="min-w-0 flex-1 text-title focus:outline-none">
-        {title}
-      </h1>
-      <button
-        type="button"
-        aria-label="Rename the thread"
-        onClick={save.gate(() => {
-          setTyped(title)
-          setEditing(true)
-        })}
-        {...save.props}
-        className={`${ICON_BUTTON} ${GATED}`}
-      >
-        <EditIcon size={16} aria-hidden="true" />
-      </button>
-      <MessageMenu
-        m={latest}
-        actions={actions}
-        trigger={
-          <button type="button" aria-label="More for the latest message" className={ICON_BUTTON}>
-            <MoreIcon size={16} aria-hidden="true" />
-          </button>
-        }
-      />
-    </div>
+    <span
+      aria-hidden="true"
+      className={`inline-grid shrink-0 place-items-center bg-communication-bg text-communication-t ${
+        size === 56 ? 'size-14 rounded-container' : 'size-6 rounded-control'
+      }`}
+    >
+      <KIND_ICON.communication size={size === 56 ? 24 : 14} />
+    </span>
   )
 }
 
@@ -512,8 +390,19 @@ const PEOPLE_ROWS = [
   { label: 'Blind copy', has: (p: NamedParty) => p.role === 'bcc' },
 ] as const
 
-/** People: everyone on it, with the role each had most recently; and About. */
-function ThreadSide({ data }: { data: ThreadResponse }) {
+/**
+ * What the thread is, each name a link. All but the day to follow up come from its messages, and
+ * are changed there.
+ */
+function ThreadValues({
+  data,
+  title,
+  turn,
+}: {
+  data: ThreadResponse
+  title: string
+  turn: ReturnType<typeof useTurnDay>
+}) {
   const { thread, people, messages, startedAt } = data
   const today = useAccountToday()
   const day = useDay()
@@ -522,91 +411,85 @@ function ThreadSide({ data }: { data: ThreadResponse }) {
     (p) =>
       !(p.type === 'organisation' && p.role === null && people.some((o) => o.type === 'person')),
   )
-  return (
-    <aside className="flex flex-col gap-3">
-      <section
-        aria-label="People"
-        className="overflow-hidden rounded-container border border-line bg-panel"
-      >
-        <h2 className="flex h-10 items-center border-b border-line bg-band px-3 text-head text-ink">
-          <span className="flex-1">People</span>
-          <span className="text-meta text-muted tabular-nums">{shown.length}</span>
-        </h2>
-        <dl className="flex flex-col py-1">
-          {PEOPLE_ROWS.flatMap(({ label, has }) =>
-            shown.filter(has).map((p, i) => (
-              <div
-                key={`${label}:${p.type === 'address' ? p.address : p.id}`}
-                className="flex min-h-9 items-center gap-2 px-3"
-              >
-                <dt className="w-20 shrink-0 text-meta text-muted">{i === 0 ? label : ''}</dt>
-                <dd className="flex min-w-0 flex-1 items-center gap-2">
-                  <PartyMark party={p} />
-                  <span
-                    className={`min-w-0 flex-1 truncate text-ui text-ink ${p.type === 'address' ? 'font-mono' : ''}`}
-                  >
-                    {p.type === 'address' ? (
-                      partyName(p)
-                    ) : (
-                      <ThingName type={p.type} id={p.id}>
-                        {partyName(p)}
-                      </ThingName>
-                    )}
-                  </span>
-                  {p.role && <RoleTag role={p.role} />}
-                </dd>
-              </div>
-            )),
-          )}
-        </dl>
-      </section>
-      <section
-        aria-label="About"
-        className="overflow-hidden rounded-container border border-line bg-panel"
-      >
-        <h2 className="flex h-10 items-center border-b border-line bg-band px-3 text-head text-ink">
-          About
-        </h2>
-        <dl className="flex flex-col py-1 text-ui">
-          <Fact label="Project">
-            {project ? (
-              <Link
-                to={`/projects/${project.id}`}
-                className="inline-flex min-w-0 items-center gap-2"
-              >
-                <ProjectSquare project={project} />
-                <span className={`truncate ${UNDERLINE}`}>{project.name}</span>
-              </Link>
-            ) : (
-              <span className="text-muted">None</span>
-            )}
-          </Fact>
-          <Fact label="Messages">{messages.length}</Fact>
-          <Fact label="Started">
-            <span className="font-mono text-meta tabular-nums">{day(startedAt)}</span>
-          </Fact>
-          {thread.awaiting?.followUpOn && (
-            <Fact label={STEP_NAME[stepOf(thread.awaiting.turn, thread.channel)]}>
-              <span
-                className={`font-mono text-meta tabular-nums ${thread.awaiting.followUpOn < today ? 'text-stop-t' : ''}`}
-              >
-                {weekdayDay(thread.awaiting.followUpOn, today)}
+  const read = (
+    id: string,
+    label: string,
+    icon: IconComponent,
+    says: string,
+    shows?: ReactNode,
+  ): ValueField => ({ id, label, icon, says, shows, saving: false, notSaved: null })
+  const fields: ValueField[] = [
+    ...PEOPLE_ROWS.flatMap(({ label, has }) => {
+      const some = shown.filter(has)
+      if (some.length === 0) return []
+      return read(
+        label,
+        label,
+        KIND_ICON.person,
+        some.map(partyName).join(', '),
+        <span className="flex min-w-0 flex-col gap-1">
+          {some.map((p) => (
+            <span
+              key={p.type === 'address' ? p.address : p.id}
+              className="flex min-w-0 items-center gap-2"
+            >
+              <PartyMark party={p} />
+              {p.type === 'address' ? (
+                <span className="truncate font-mono">{partyName(p)}</span>
+              ) : (
+                <ThingName type={p.type} id={p.id} title={partyName(p)} className={UNDERLINE}>
+                  {partyName(p)}
+                </ThingName>
+              )}
+            </span>
+          ))}
+        </span>,
+      )
+    }),
+    ...(project
+      ? [
+          read(
+            'project',
+            'Project',
+            KIND_ICON.project,
+            project.name,
+            <ThingName
+              type="project"
+              id={project.id}
+              title={project.name}
+              className="inline-flex min-w-0 items-center gap-2"
+            >
+              <ProjectSquare project={project} />
+              <span className={`truncate ${UNDERLINE}`}>{project.name}</span>
+            </ThingName>,
+          ),
+        ]
+      : []),
+    read('channel', 'Channel', CHANNEL_ICON[thread.channel], CHANNEL_NAME[thread.channel]),
+    ...(turn?.on
+      ? [
+          read(
+            'follow-up',
+            STEP_NAME[turn.step],
+            AwaitingIcon,
+            weekdayDay(turn.on, today),
+            <>
+              <span className={turn.on < today ? 'text-stop-t' : ''}>
+                {weekdayDay(turn.on, today)}
               </span>
-            </Fact>
-          )}
-        </dl>
-      </section>
-    </aside>
-  )
-}
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-h-8 items-center gap-2 px-3">
-      <dt className="w-20 shrink-0 text-meta text-muted">{label}</dt>
-      <dd className="flex min-w-0 flex-1 items-center text-ink">{children}</dd>
-    </div>
-  )
+              <DayPickButton
+                label={`${STEP_NAME[turn.step]} day, change`}
+                today={today}
+                onPick={(d) => turn.move.mutate(d)}
+              />
+            </>,
+          ),
+        ]
+      : []),
+    read('messages', 'Messages', ReplyIcon, String(messages.length)),
+    read('started', 'Started', PLACE_ICON.calendar, day(startedAt)),
+  ]
+  return <Values of={title} fields={fields} />
 }
 
 /** Whose turn it is, since which message, and what moves its day; null while it waits on nobody. */
@@ -628,110 +511,41 @@ function useTurnDay(data: ThreadResponse) {
   }
 }
 
-/** The days to answer or follow up on, from the foot of a phone. */
-function TurnDaySheet({
-  title,
-  about,
-  value,
-  today,
-  onPick,
-  onClose,
-}: {
-  title: string
-  about: string
-  value: string | null
-  today: string
-  onPick: (day: string) => void
-  onClose: () => void
-}) {
-  const [month, setMonth] = useState(monthOf(value ?? today))
-  return (
-    <BottomSheet title={title} about={about} onClose={onClose}>
-      <div className="px-3 pb-4">
-        <DayGrid month={month} setMonth={setMonth} value={value} today={today} onPick={onPick} />
-      </div>
-    </BottomSheet>
-  )
-}
-
-/**
- * The bar at the foot: how long it has waited on them or on me, Later and Follow up Mon, and
- * Reply, or Log a call. On a phone, that one alone, the width of the screen, over the safe area.
- */
-function ReplyBar({
-  turn,
-  next: { label, Icon },
-  onReply,
-}: {
-  turn: ReturnType<typeof useTurnDay>
-  next: ReturnType<typeof replyAs>
-  onReply: () => void
-}) {
+/** How long it has waited on them or on me, with the ways to move the day. */
+function Waiting({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>> }) {
   const today = useAccountToday()
   const day = useDay()
-  const phone = usePhone()
   const save = useSaveGate()
-  const Turned = turn?.step === 'follow-up' ? AwaitingIcon : ReplyIcon
-  if (phone)
-    return (
-      <div
-        data-reply-bar
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-chrome px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
-      >
+  const Turned = turn.step === 'follow-up' ? AwaitingIcon : ReplyIcon
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-container border border-line bg-panel px-4 py-2 max-lg:px-3.5">
+      <span className="flex min-h-8 flex-1 items-center gap-2 text-ui text-ink max-lg:basis-full">
+        <Turned size={14} aria-hidden="true" className="shrink-0 text-muted" />
+        {turn.step === 'follow-up' ? 'Waiting' : 'Your turn'} since {day(turn.since)},{' '}
+        {turn.days === 1 ? '1 day' : `${turn.days} days`}
+      </span>
+      <span className="flex items-center gap-2 max-lg:grid max-lg:w-full max-lg:grid-cols-2 max-lg:*:min-h-11 max-lg:*:justify-center">
+        <DayPickButton
+          label={`${STEP_VERB[turn.step]} later`}
+          text="Later"
+          today={today}
+          onPick={(d) => turn.move.mutate(d)}
+        />
         <button
           type="button"
-          onClick={onReply}
-          className={`${BUTTON.primary} w-full justify-center`}
+          disabled={turn.move.isPending}
+          onClick={save.gate(() => turn.move.mutate(nextMonday(today)))}
+          {...save.props}
+          className={`${BUTTON.small} max-lg:min-h-11 ${GATED}`}
         >
-          <Icon size={16} aria-hidden="true" />
-          {label}
+          {STEP_VERB[turn.step]} Mon
         </button>
-      </div>
-    )
-  return (
-    <div
-      data-reply-bar
-      className="sticky bottom-0 -mx-5 -mb-5 mt-4 flex min-h-14 items-center gap-2 border-t border-line bg-chrome px-5 py-2.5"
-    >
-      {turn ? (
-        <span className="flex flex-1 items-center gap-2 text-ui text-muted">
-          <Turned size={14} aria-hidden="true" />
-          {turn.step === 'follow-up' ? 'Waiting' : 'Your turn'} since {day(turn.since)},{' '}
-          {turn.days === 1 ? '1 day' : `${turn.days} days`}
-          {turn.move.isError && (
-            <span role="alert" className="text-stop-t">
-              {problemText(turn.move.error)}
-            </span>
-          )}
-        </span>
-      ) : (
-        <span className="flex-1" />
+      </span>
+      {turn.move.isError && (
+        <p role="alert" className="basis-full text-ui text-stop-t">
+          {problemText(turn.move.error)}
+        </p>
       )}
-      {turn && (
-        <>
-          <DayPickButton
-            label={`${STEP_VERB[turn.step]} later`}
-            text="Later"
-            inBar
-            today={today}
-            onPick={(d) => turn.move.mutate(d)}
-          />
-          <button
-            type="button"
-            disabled={turn.move.isPending}
-            onClick={save.gate(() => turn.move.mutate(nextMonday(today)))}
-            {...save.props}
-            className={`${BUTTON.small} ${GATED}`}
-          >
-            {STEP_VERB[turn.step]} Mon
-          </button>
-        </>
-      )}
-      <button type="button" onClick={onReply} className={BUTTON.primary}>
-        <Icon size={16} aria-hidden="true" />
-        {label}
-        <kbd className={`${KEY_ON_INK} max-lg:hidden`}>{keyLabel('R')}</kbd>
-      </button>
     </div>
   )
 }

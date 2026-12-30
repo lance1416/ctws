@@ -73,7 +73,7 @@ test('offline Later is greyed and says why; the form opens, its own button greye
     if (r.method() === 'POST' && r.url().endsWith('/communication')) logged.push(r.url())
   })
   await context.setOffline(true)
-  const log = form.getByRole('button', { name: /^Log message/ })
+  const log = form.getByRole('button', { name: /^Save/ })
   await expect(log).toHaveAttribute('aria-disabled', 'true')
   await expect(log).toHaveAttribute('title', why)
   // Nor by its key: nothing waits to be sent once the connection is back.

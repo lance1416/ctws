@@ -66,6 +66,9 @@ async function withCards(page: Page, cards: Record<string, State>, on = true) {
   return asked
 }
 
+// A list can be read once more as a test ends; its answer has nowhere to go.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
 const hang = (page: Page, type: string, id: string, url: string, name: string | null = null) =>
   apiPost<{ id: string }>(page, '/resources', { owner: { type, id }, url, name })
 const block = (page: Page) => page.getByRole('region', { name: 'Web links', exact: true })
@@ -98,17 +101,33 @@ test('a link is a plain row at once, and a card in its place when one comes', as
   await expect(card.locator('img')).toHaveCount(2)
   await expect(card.getByRole('link')).toHaveAttribute('href', NOTES)
   const picture = async () => {
-    const box = (await card.locator('img').last().boundingBox())!
-    return [box.width, box.height]
+    const box = await card.locator('img').last().boundingBox()
+    return box && [box.width, box.height]
   }
   // Small beside the connections, where the block is narrow; whole on a page of one column.
-  expect(await picture()).toEqual([64, 40])
+  await expect.poll(picture).toEqual([64, 40])
   await page.setViewportSize({ width: 700, height: 900 })
-  expect(await picture()).toEqual([112, 64])
+  await expect.poll(picture).toEqual([112, 64])
   const icon = (await card.locator('img').first().boundingBox())!
   expect([icon.width, icon.height]).toEqual([16, 16])
   // Every picture is from here, none from the page itself.
   expect(asked.outside).toEqual([])
+})
+
+test('links that are read again in vain stay as they were', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const cards: Record<string, State> = { [NOTES]: pending }
+  await withCards(page, cards)
+  await hang(page, 'project', pid, NOTES)
+  const read = page.waitForResponse(/\/api\/v1\/resources\?/)
+  await page.goto(`/projects/${pid}`)
+  await read
+  await page.route(/\/api\/v1\/resources\?/, (r) => r.fulfill({ status: 400, json: {} }))
+  await page.waitForResponse((r) => /\/resources\?/.test(r.url()) && r.status() === 400)
+  await page.waitForResponse((r) => /\/resources\?/.test(r.url()) && r.status() === 400)
+  await expect(row(page, 'example.test/notes')).toBeVisible()
+  await expect(block(page).getByRole('alert')).toHaveCount(0)
 })
 
 test('a link that gets no card stays a plain row, whole, and says nothing is wrong', async ({

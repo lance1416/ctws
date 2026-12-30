@@ -25,6 +25,7 @@ export function ThingMenu({
   ends = [],
   className = '',
   remove,
+  remindKey = 'R',
 }: {
   thing: Subject
   /** Its address, where it is not its kind's own: one date of a meeting. */
@@ -33,6 +34,8 @@ export function ThingMenu({
   /** Groups of the kind's own ways to end it, each under a line, before Delete. */
   ends?: readonly (readonly Action[])[]
   className?: string | undefined
+  /** None where the page uses R for something else: a thread's Reply. */
+  remindKey?: string | undefined | null
   /** Left out where it cannot be deleted, or `ends` has how. */
   remove?: {
     /** What goes and what stays: "Delete Monzo? …"; read as it is asked for where it takes that. */
@@ -83,7 +86,12 @@ export function ThingMenu({
         groups={[
           [
             ...(openFull ? [{ label: 'Open full page', icon: OpenFullIcon, run: openFull }] : []),
-            { label: 'Remind me…', icon: RemindIcon, keys: 'R', run: () => remind(thing) },
+            {
+              label: 'Remind me…',
+              icon: RemindIcon,
+              ...(remindKey && { keys: remindKey }),
+              run: () => remind(thing),
+            },
             { label: 'Copy link', icon: CopyLinkIcon, run: () => void copyLink(thing, to) },
             ...own,
           ],

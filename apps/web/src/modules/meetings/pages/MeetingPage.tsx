@@ -15,6 +15,7 @@ import {
   PLACE_ICON,
   RepeatIcon,
 } from '../../../platform/ui/icons'
+import { InOrder, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
@@ -115,7 +116,7 @@ export function MeetingPage({
   const timeline = <Timeline of={thing} />
   if (panel)
     return (
-      <div className="flex flex-col">
+      <InOrder className="flex flex-col">
         {head}
         <Values fields={inOrder} {...more} />
         {notes}
@@ -124,14 +125,14 @@ export function MeetingPage({
         {webLinks && <div className="border-t border-line">{webLinks}</div>}
         <div className="border-t border-line p-4">{timeline}</div>
         {question}
-      </div>
+      </InOrder>
     )
   return (
-    <div className="@container/meeting flex flex-col gap-4">
+    <InOrder className="@container/meeting flex flex-col gap-4">
       {head}
       {phone ? (
         // When and where, then what was said: both on the first screen.
-        <>
+        <InOrder className="flex flex-col gap-4">
           <Values of={name.shown} fields={whenAndWhere} />
           {notes}
           <Values fields={others} label="More details" {...more} />
@@ -139,24 +140,24 @@ export function MeetingPage({
           {connections}
           {webLinks}
           {timeline}
-        </>
+        </InOrder>
       ) : (
         // By the page's own width: a form open beside it leaves room for one column.
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/meeting:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/meeting:grid-cols-[20rem_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-4">
+          <InOrder className="flex min-w-0 flex-col gap-4">
             <Values fields={inOrder} {...more} />
             {webLinks}
-          </div>
-          <div className="flex min-w-0 flex-col gap-4">
+          </InOrder>
+          <InOrder className="flex min-w-0 flex-col gap-4">
             {notes}
             <EarlierInSeries meeting={m} />
             {connections}
             {timeline}
-          </div>
+          </InOrder>
         </div>
       )}
       {question}
-    </div>
+    </InOrder>
   )
 }
 
@@ -171,7 +172,9 @@ function MeetingHead({
   const panel = useIsInPanel()
   const today = useAccountToday()
   const zone = useTimeZone()
-  const project = useEveryProject().data?.find((p) => p.id === m.projectId)
+  const projects = useEveryProject()
+  const project = projects.data?.find((p) => p.id === m.projectId)
+  useHoldsBelow(m.projectId !== null && !project && !projects.isSuccess && !projects.unread)
   const day = dayOf(m, zone)
   const join = joinLink(m.joinUrl, m.location)
   const Calendar = PLACE_ICON.calendar

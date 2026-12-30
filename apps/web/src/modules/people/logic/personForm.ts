@@ -2,7 +2,6 @@ import type { CircleId, Gender, OrganisationId, PersonResponse } from '@ctws/con
 import { LUNAR_DAYS, LUNAR_MONTHS, splitName } from '@ctws/core'
 import { MONTHS } from '../../../platform/time/dates'
 import type { BirthdayDraft } from '../api'
-import { byKind } from './channels'
 import type { ChannelRow } from './channelRows'
 
 type Alias = { key: number; name: string; label: string }
@@ -43,46 +42,24 @@ export type PersonDraft = {
 export const nextKey = (rows: readonly { key: number }[]) =>
   Math.max(0, ...rows.map((r) => r.key)) + 1
 
-export function draftOf(person: PersonResponse | null): PersonDraft {
-  return {
-    givenName: person?.givenName ?? '',
-    middleName: person?.middleName ?? '',
-    familyName: person?.familyName ?? '',
-    aliases: (person?.aliases ?? []).map((a, i) => ({
-      key: i + 1,
-      name: a.name,
-      label: a.label ?? '',
-    })),
-    roles: (person?.roles ?? []).map((r, i) => ({
-      key: i + 1,
-      organisationId: r.organisationId,
-      organisationName: r.organisationName,
-      title: r.title ?? '',
-      from: r.from,
-      to: r.to,
-    })),
-    city: person?.city ?? '',
-    cityKey: person?.cityKey ?? null,
-    cityZone: person?.timeZoneSource === 'city' ? person.timeZone : null,
-    hometown: person?.hometown ?? '',
-    hometownKey: person?.hometownKey ?? null,
-    manualZone: person?.timeZoneSource === 'manual' ? person.timeZone : null,
-    circleIds: person?.circleIds ?? [],
-    gender: person?.gender ?? null,
-    note: person?.note ?? '',
-    channels: person ? byKind(person.channels) : [{ kind: 'email', value: '', label: null }],
-    birthday: person?.birthday
-      ? {
-          calendar: person.birthday.calendar,
-          year: person.birthday.year,
-          month: person.birthday.month,
-          day: person.birthday.day,
-          leapMonth: person.birthday.leapMonth,
-          hourBranch: person.birthday.hourBranch,
-          remindLead: person.birthday.remindLead,
-        }
-      : null,
-  }
+/** The form as it opens. */
+export const EMPTY: PersonDraft = {
+  givenName: '',
+  middleName: '',
+  familyName: '',
+  aliases: [],
+  roles: [],
+  city: '',
+  cityKey: null,
+  cityZone: null,
+  hometown: '',
+  hometownKey: null,
+  manualZone: null,
+  circleIds: [],
+  gender: null,
+  note: '',
+  channels: [{ kind: 'email', value: '', label: null }],
+  birthday: null,
 }
 
 /** A name typed as one string, in the form's three boxes. */
@@ -115,7 +92,7 @@ export const nameParts = (d: PersonDraft) => ({
   familyName: textOrNull(d.familyName),
 })
 
-/** Who the form says they are, as Create or Save sends it; the roles go as a list of their own. */
+/** Who the form says they are, as Create sends it; the roles go as a list of their own. */
 export function personBody(d: PersonDraft, channels: (rows: ChannelRow[]) => ChannelRow[]) {
   const parts = nameParts(d)
   return {
@@ -138,14 +115,17 @@ export function personBody(d: PersonDraft, channels: (rows: ChannelRow[]) => Cha
     birthday: d.birthday,
   }
 }
-export const TOGETHER = [
-  ['city', 'cityKey'],
-  ['hometown', 'hometownKey'],
-] as const
 
 /** The roles without what only the form needs, to compare them. */
 export const rolesOf = (roles: readonly Role[]) => roles.map(({ key: _, ...r }) => r)
 export const aliasesOf = (aliases: readonly Alias[]) => aliases.map(({ key: _, ...a }) => a)
+
+/** Their birthday as it is changed: without what the server works out from it. */
+export function birthdayOf({ birthday }: PersonResponse): BirthdayDraft | null {
+  if (!birthday) return null
+  const { calendar, year, month, day, leapMonth, hourBranch, remindLead } = birthday
+  return { calendar, year, month, day, leapMonth, hourBranch, remindLead }
+}
 
 export function birthdayText(b: BirthdayDraft | null): string {
   if (!b) return ''

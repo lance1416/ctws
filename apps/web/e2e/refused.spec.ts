@@ -124,29 +124,29 @@ test('a reading status change the server refuses says so', async ({ page }) => {
 test('a person delete the server refuses says so, and the page stays', async ({ page }) => {
   await registerFreshUser(page, '/people')
   const person = await apiPost(page, '/people', { name: 'Ying Chen' })
-  await page.goto(`/people/${person.id}/edit`)
+  await page.goto(`/people/${person.id}`)
   await refuse(page, `**/api/v1/people/${person.id}`, 'DELETE')
-  await page.getByRole('button', { name: /^Delete / }).click()
+  await headMore(page, /^Delete /)
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: /^Delete/ })
     .click()
   await expect(said(page)).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/people/${person.id}/edit$`))
+  await expect(page).toHaveURL(new RegExp(`/people/${person.id}$`))
 })
 
-test('a reading delete the server refuses says so, and the edit page stays', async ({ page }) => {
+test('a reading delete the server refuses says so, and the page stays', async ({ page }) => {
   await registerFreshUser(page)
   const item = await apiPost(page, '/reading', { kind: 'book', title: 'The C book' })
-  await page.goto(`/reading/${item.id}/edit`)
+  await page.goto(`/reading/${item.id}`)
   await refuse(page, `**/api/v1/reading/${item.id}`, 'DELETE')
-  await page.getByRole('button', { name: 'Delete The C book' }).click()
+  await headMore(page, /^Delete /)
   await page
     .getByRole('alertdialog')
     .getByRole('button', { name: /^Delete/ })
     .click()
   await expect(said(page)).toBeVisible()
-  await expect(page).toHaveURL(new RegExp(`/reading/${item.id}/edit$`))
+  await expect(page).toHaveURL(new RegExp(`/reading/${item.id}$`))
 })
 
 test('an unlink the server refuses says so, and the link stays', async ({ page }) => {

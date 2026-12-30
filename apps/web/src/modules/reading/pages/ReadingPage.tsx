@@ -1,6 +1,7 @@
 import { readingId, type ReadingItemResponse } from '@ctws/contracts'
 import { useNavigate } from 'react-router-dom'
 import { KIND_ICON, WebAddressIcon, OpenLinkIcon } from '../../../platform/ui/icons'
+import { InOrder } from '../../../platform/ui/InOrder'
 import { PickOne } from '../../../platform/ui/inline'
 import { NotSaved } from '../../../platform/ui/NotSaved'
 import { Connections, prefetchConnections } from '../../../shell/connections'
@@ -10,10 +11,9 @@ import { ReminderChip } from '../../../shell/reminders'
 import { inWords, Saving, ThingHead, Values } from '../../../shell/thing'
 import { prefetchTimeline, Timeline } from '../../../shell/timeline'
 import { readingQuery } from '../api'
-import { STATUS_CHOICES } from '../components/ReadingForm'
 import { ReadingMore } from '../components/ReadingMore'
 import { useReadingStatus, useReadingTitle, useReadingValues } from '../hooks/useReadingValues'
-import { byline, READING_STATUS_LABEL, readingLabel, safeLink } from '../logic/item'
+import { byline, READING_STATUS_LABEL, readingLabel, safeLink, STATUS_CHOICES } from '../logic/item'
 
 /** What an item's page reads, started as soon as the session is known, all at once. */
 export function prefetchReading({ qc, params }: PrefetchAt): void {
@@ -47,29 +47,29 @@ export function ReadingPage({ item }: { item: ReadingItemResponse }) {
   const timeline = <Timeline of={thing} />
   if (panel)
     return (
-      <div className="flex flex-col">
+      <InOrder className="flex flex-col">
         <ReadingHead item={item} />
         {values}
         {summary}
         {connections}
         <div className="border-t border-line p-4">{timeline}</div>
-      </div>
+      </InOrder>
     )
   return (
-    <div className="@container/reading flex flex-col gap-4">
+    <InOrder className="@container/reading flex flex-col gap-4">
       <ReadingHead item={item} />
       {/* By the page's own width: a form open beside it leaves room for one column. */}
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/reading:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/reading:grid-cols-[20rem_minmax(0,1fr)]">
-        <div className="flex min-w-0 flex-col gap-4">
+        <InOrder className="flex min-w-0 flex-col gap-4">
           {values}
           {summary}
-        </div>
-        <div className="flex min-w-0 flex-col gap-5">
+        </InOrder>
+        <InOrder className="flex min-w-0 flex-col gap-5">
           {connections}
           {timeline}
-        </div>
+        </InOrder>
       </div>
-    </div>
+    </InOrder>
   )
 }
 

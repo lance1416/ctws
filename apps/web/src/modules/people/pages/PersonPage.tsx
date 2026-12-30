@@ -7,10 +7,11 @@ import { keyLabel } from '../../../platform/keyboard/keys'
 import { countdownPhrase, shortDay } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { CakeIcon, CameraIcon, InTouchIcon, KIND_ICON } from '../../../platform/ui/icons'
+import { InOrder, isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday } from '../../../shell/auth'
-import { Connections, prefetchConnections } from '../../../shell/connections'
+import { Connections, prefetchConnections, useAskedJob } from '../../../shell/connections'
 import { NewContext } from '../../../shell/creates'
 import { ThingName, useIsInPanel } from '../../../shell/inspector'
 import type { PrefetchAt } from '../../../shell/layout'
@@ -62,11 +63,15 @@ export function PersonPage({ person: p }: { person: PersonResponse }) {
   const fields = usePersonValues(p)
   const notes = usePersonNotes(p)
   const photo = usePersonPhoto(p)
+  const asked = useAskedJob(p.id)
+  const job = inOrder(p.roles).find((r) => r.organisationId === asked.at)
   const head = <PersonHead person={p} photo={photo} />
   const values = (
     <Values
       of={p.name}
       fields={fields}
+      opens={job ? `job-${job.id}` : null}
+      onOpened={asked.onOpened}
       adds={
         photo && p.avatarId === null
           ? [{ id: 'photo', label: 'Photo', icon: CameraIcon, run: photo.choose }]
@@ -94,42 +99,42 @@ export function PersonPage({ person: p }: { person: PersonResponse }) {
   const unlinked = <MentionedWithoutAt of={thing} />
   if (panel)
     return (
-      <div className="flex flex-col">
+      <InOrder className="flex flex-col">
         {head}
         {values}
         {connections}
         <div className="border-t border-line">{webLinks}</div>
         <div className="border-t border-line p-4">{timeline}</div>
         {unlinked}
-      </div>
+      </InOrder>
     )
   return (
-    <div className="@container/person flex flex-col gap-4">
+    <InOrder className="@container/person flex flex-col gap-4">
       {head}
       {phone ? (
-        <>
+        <InOrder className="flex flex-col gap-4">
           <Reach person={p} />
           {values}
           {connections}
           {webLinks}
           {timeline}
           {unlinked}
-        </>
+        </InOrder>
       ) : (
         // By the page's own width: a form open beside it leaves room for one column.
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/person:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/person:grid-cols-[20rem_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-4">
+          <InOrder className="flex min-w-0 flex-col gap-4">
             {values}
             {webLinks}
-          </div>
-          <div className="flex min-w-0 flex-col gap-5">
+          </InOrder>
+          <InOrder className="flex min-w-0 flex-col gap-5">
             {connections}
             {timeline}
             {unlinked}
-          </div>
+          </InOrder>
         </div>
       )}
-    </div>
+    </InOrder>
   )
 }
 
@@ -147,7 +152,9 @@ function PersonHead({
   const log = useRegistry().creates.find((c) => c.kind === 'communication')
   const today = useAccountToday()
   const { name } = usePersonName(p)
-  const touch = useQuery(personTouchQuery(p.id)).data
+  const read = useQuery(personTouchQuery(p.id))
+  useHoldsBelow(isFirstRead(read))
+  const touch = read.data
   const thing = { type: 'person' as const, id: p.id, title: p.name }
   const now = inOrder(p.roles).filter((r) => r.to === null)
   // Written on them before there were roles: a name, with no page of its own.

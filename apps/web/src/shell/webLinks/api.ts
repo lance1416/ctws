@@ -12,12 +12,15 @@ export const webLinkKeys = {
   pinned: ['webLinks', 'pinned'] as const,
 }
 
-/** A thing's web links, in the order they were put. */
-export const webLinksQuery = (owner: WebLinkOwner) =>
+/**
+ * A thing's web links, in the order they were put. Asked by its kind and id alone: a caller's
+ * thing can carry its title too, which the server refuses.
+ */
+export const webLinksQuery = ({ type, id }: WebLinkOwner) =>
   queryOptions({
-    queryKey: webLinkKeys.of(owner),
+    queryKey: webLinkKeys.of({ type, id }),
     queryFn: async ({ signal }) =>
-      (await call(api.resources.of, { query: owner }, { signal })).resources,
+      (await call(api.resources.of, { query: { type, id } }, { signal })).resources,
   })
 
 /** What the projects still worked on pin in their heads: the pinned links. */

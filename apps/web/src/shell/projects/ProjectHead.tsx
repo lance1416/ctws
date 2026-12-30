@@ -130,8 +130,13 @@ export function ProjectHead({
 function ConnectionCount({ project, onPress }: { project: ProjectResponse; onPress: () => void }) {
   const phone = usePhone()
   const all = useQuery(connectionsQuery({ type: 'project', id: project.id }))
-  // On a phone it is a line of its own: that is there while they are read.
-  if (all.isPending && phone) return <span aria-hidden="true" className="h-5" />
+  // Its room is there while they are read; on a phone that is a line of its own.
+  if (all.isPending)
+    return (
+      <span aria-hidden="true" className="invisible h-5 shrink-0 text-ui">
+        {!phone && '3 connections'}
+      </span>
+    )
   const total = all.data?.total ?? 0
   if (total === 0) return null
   return (

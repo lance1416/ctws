@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, makeProject, makeReading, PASSWORD, registerFreshUser } from './helpers'
+import { apiPost, headMore, PASSWORD, registerFreshUser } from './helpers'
 
 /**
  * The server cannot be reached while the browser has a connection: each form says so in words, not
@@ -8,9 +8,8 @@ import { apiPost, makeProject, makeReading, PASSWORD, registerFreshUser } from '
  */
 const UNREACHABLE = 'Can’t reach the server. Try again.'
 
-type Made = { project: string; person: string; book: string }
 type Form = {
-  at: (made: Made) => string
+  at: string
   field: (page: Page) => Locator
   submit: (page: Page) => Promise<void>
 }
@@ -23,29 +22,19 @@ const press = (name: string | RegExp) => async (page: Page) =>
 
 const FORMS: Record<string, Form> = {
   'a new project': {
-    at: () => '/projects/new',
+    at: '/projects/new',
     field: (page) => page.getByRole('textbox', { name: /^Name/ }).first(),
     submit: press(/^Create/),
   },
   'a new person': {
-    at: () => '/people/new',
+    at: '/people/new',
     field: (page) => page.getByRole('textbox', { name: /First name|Given name/ }).first(),
     submit: press(/^(Create|Add|Save)/),
-  },
-  'a person’s edit': {
-    at: (m) => `/people/${m.person}/edit`,
-    field: (page) => page.getByRole('textbox', { name: /First name|Given name/ }).first(),
-    submit: press(/^Save/),
   },
   'a new organisation': {
-    at: () => '/organisations/new',
+    at: '/organisations/new',
     field: (page) => page.getByRole('textbox', { name: /^Name/ }).first(),
     submit: press(/^(Create|Add|Save)/),
-  },
-  'a reading item’s edit': {
-    at: (m) => `/reading/${m.book}/edit`,
-    field: (page) => page.getByRole('textbox', { name: /^Title/ }).first(),
-    submit: press(/^Save/),
   },
 }
 
@@ -53,12 +42,7 @@ for (const why of ['nothing answers', 'only the proxy answers'] as const)
   for (const [name, form] of Object.entries(FORMS))
     test(`${name}, when ${why}`, async ({ page }) => {
       await registerFreshUser(page)
-      const made: Made = {
-        project: await makeProject(page, 'Atlas'),
-        person: (await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })).id,
-        book: await makeReading(page, { kind: 'book', title: 'Dune' }),
-      }
-      await page.goto(form.at(made))
+      await page.goto(form.at)
       let writes = 0
       await page.route('**/api/v1/**', async (r) => {
         if (r.request().method() === 'GET') return r.fallback()
@@ -76,7 +60,7 @@ for (const why of ['nothing answers', 'only the proxy answers'] as const)
       // Pressed again once it is back.
       await page.unroute('**/api/v1/**')
       await form.submit(page)
-      await expect(page).not.toHaveURL(new RegExp(`${form.at(made)}$`))
+      await expect(page).not.toHaveURL(new RegExp(`${form.at}$`))
       await expect(page.getByText('Zephyr').first()).toBeVisible()
     })
 
@@ -99,15 +83,14 @@ test('signing in', async ({ page }) => {
 test('a delete', async ({ page }) => {
   await registerFreshUser(page)
   const { id } = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
-  await page.goto(`/people/${id}/edit`)
+  await page.goto(`/people/${id}`)
   await noAnswer(page)
-  await page.getByRole('button', { name: 'Delete Mira Chen' }).click()
+  await headMore(page, /^Delete Mira Chen/)
   const ask = page.getByRole('alertdialog')
   await ask.getByRole('button', { name: 'Delete Mira Chen' }).click()
-  await expect(said(page)).toBeVisible()
+  await expect(page.getByText('Couldn’t delete Mira Chen.')).toBeVisible()
   await page.unroute('**/api/v1/**')
-  await page.getByRole('button', { name: 'Delete Mira Chen' }).click()
-  await ask.getByRole('button', { name: 'Delete Mira Chen' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await expect(page).toHaveURL(/\/people$/)
 })
 

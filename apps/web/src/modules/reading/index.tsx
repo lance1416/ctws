@@ -43,7 +43,7 @@ export const readingModule: WorkspaceModule = {
     { index: true, element: <ReadingOverview />, handle: PAGE },
     // One item's page, and its form.
     { path: ':id', element: <ReadingItem />, handle: { ...THING, prefetch: prefetchReading } },
-    { path: ':id/edit', element: <ReadingEdit />, handle: { ...PAGE, title: 'Edit item' } },
+    { path: ':id/edit', element: <ReadingEdit /> },
   ],
   capture: { kind: 'reading', useTarget: useReadingCapture, accepts: isReadingUrl },
   creates: [
@@ -51,7 +51,7 @@ export const readingModule: WorkspaceModule = {
       kind: 'reading',
       key: 'r',
       label: 'Reading',
-      // The capture box, as "Add reading" opens it; but made from a person's page it is what they
+      // The capture box, as "New reading" opens it; but made from a person's page it is what they
       // recommended, which the line on the reading page says.
       open: (about) => {
         if (about?.type === 'person') return false

@@ -89,7 +89,9 @@ export function MarkdownField({ fallback, value, lineTasks = TO_INBOX, ...rest }
   // What the stand-in had selected if it had the focus as the editor arrived, and what was at the
   // top of the page: the editor takes over there, and no word typed or line read is lost.
   const handover = useRef<TakenOver | null>(null)
-  const standIn = <StandIn {...field} box={fallback ?? {}} handover={handover} />
+  // The same for the text box that is drawn anew where the editor could not be had.
+  const cursor = useRef<Cursor | null>(null)
+  const standIn = <StandIn {...field} box={fallback ?? {}} handover={handover} cursor={cursor} />
   return (
     <>
       <StandInOnFailure standIn={standIn}>
@@ -107,6 +109,9 @@ export function MarkdownField({ fallback, value, lineTasks = TO_INBOX, ...rest }
   )
 }
 
+/** What a text box with the focus has selected, in its own words. */
+type Cursor = Parameters<HTMLTextAreaElement['setSelectionRange']>
+
 /** The text box the editor stands on, its mentions as words. */
 function StandIn({
   value,
@@ -116,9 +121,11 @@ function StandIn({
   autoFocus,
   box,
   handover,
+  cursor,
 }: Field & {
   box: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>
   handover: RefObject<TakenOver | null>
+  cursor: RefObject<Cursor | null>
 }) {
   const mentioned = useMentionText(value, onChange)
   const stored = useRef(value)
@@ -127,20 +134,26 @@ function StandIn({
   // As the editor does, and not by `autoFocus`: drawn late, as once a note is read, it takes the
   // focus only if nothing has it.
   useLayoutEffect(() => {
-    if (autoFocus && isFocusFree(area.current)) area.current?.focus()
+    const box = area.current
+    if (cursor.current && box) {
+      box.focus({ preventScroll: true })
+      box.setSelectionRange(...cursor.current)
+    } else if (autoFocus && isFocusFree(box)) box?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as it is drawn.
   }, [])
-  // As it goes, not as it is typed in: the editor has arrived.
+  // As it goes, not as it is typed in: the editor has arrived, or will not.
   useLayoutEffect(() => {
     const box = area.current
     return () => {
       if (!box) return
+      const isIn = document.activeElement === box
+      cursor.current = isIn ? [box.selectionStart, box.selectionEnd, box.selectionDirection] : null
       handover.current = {
-        selected: document.activeElement === box ? selectedIn(box, stored.current) : null,
+        selected: isIn ? selectedIn(box, stored.current) : null,
         held: heldIn(box, stored.current),
       }
     }
-  }, [handover])
+  }, [handover, cursor])
   return (
     <MentionArea
       {...box}

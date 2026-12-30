@@ -1,6 +1,7 @@
 import type { ProjectId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { KEY } from '../../platform/ui/buttonStyles'
+import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
 import {
   followable,
   freeDigit,
@@ -29,6 +30,8 @@ export function PinnedWebLinks({
 }) {
   const owner = { type: 'project', id: projectId } as const
   const all = useQuery(webLinksQuery(owner))
+  // How many lines they take is not known before.
+  useHoldsBelow(isFirstRead(all))
   const goOut = useGoOut()
   const pinned = pinnedOf(all.data ?? [])
   if (!offer && pinned.length === 0) return null

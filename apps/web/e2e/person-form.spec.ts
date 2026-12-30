@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser, WEB } from './helpers'
+import { apiPost, openValue, registerFreshUser, WEB } from './helpers'
 
 /**
  * Writing a person down: every field in one page, the name's preview as it is typed, their place
- * in the sidebar marked New, Ctrl Enter from any field; the same form edits them, and a city chosen
- * by hand moves their zone unless the zone was set by hand.
+ * in the sidebar marked New, Ctrl Enter from any field; and a city moves their zone unless the zone
+ * was set by hand.
  */
 const box = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true })
 
@@ -100,61 +100,51 @@ test('a role that ends before it starts, or has no organisation, is said so befo
 test('the zone follows Lives in, until it is set by hand', async ({ page }) => {
   await registerFreshUser(page)
   const made = await apiPost<{ id: string }>(page, '/people', { name: '王磊' })
-  await page.goto(`/people/${made.id}/edit`)
+  await page.goto(`/people/${made.id}`)
+  const zone = page.getByRole('group', { name: 'Time zone' })
+  const live = async (typed: string, city: RegExp) => {
+    await openValue(page, 'Lives in')
+    await page.getByRole('combobox', { name: 'Lives in' }).fill(typed)
+    await page.getByRole('option', { name: city }).click()
+  }
 
-  const city = page.getByRole('combobox', { name: 'Lives in' })
-  await city.fill('Shenzhen')
-  await page.getByRole('option', { name: /^Shenzhen, Guangdong, China$/ }).click()
-  await expect(page.getByText('Asia/Shanghai')).toBeVisible()
-  await expect(page.getByText('From Lives in')).toBeVisible()
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
+  await live('Shenzhen', /^Shenzhen, Guangdong, China$/)
+  await expect(zone).toContainText('Asia/Shanghai')
+  await expect(zone).toContainText('From Lives in')
   expect(await person(page, made.id)).toMatchObject({
     timeZone: 'Asia/Shanghai',
     timeZoneSource: 'city',
   })
 
   // Set by hand, the zone stays when the city changes.
-  await page.goto(`/people/${made.id}/edit`)
-  await page.getByRole('button', { name: 'Change', exact: true }).click()
+  await openValue(page, 'Time zone')
   await page.getByRole('combobox', { name: 'Time zone' }).fill('Tokyo')
-  await page.getByRole('button', { name: 'Asia/Tokyo' }).click()
-  await city.fill('London')
-  await page.getByRole('option', { name: /^London, England, United Kingdom$/ }).click()
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
-  expect(await person(page, made.id)).toMatchObject({
-    city: 'London, England, United Kingdom',
-    timeZone: 'Asia/Tokyo',
-    timeZoneSource: 'manual',
-  })
-})
-
-for (const how of ['Close', 'Tab'] as const) {
-  test(`a zone typed by hand is kept when the box is left by ${how}`, async ({ page }) => {
-    await registerFreshUser(page)
-    const made = await apiPost<{ id: string }>(page, '/people', { name: '王磊' })
-    await page.goto(`/people/${made.id}/edit`)
-    await page.getByRole('combobox', { name: 'Lives in' }).fill('Shenzhen')
-    await page.getByRole('option', { name: /^Shenzhen, Guangdong, China$/ }).click()
-    await expect(page.getByText('From Lives in')).toBeVisible()
-
-    await page.getByRole('button', { name: 'Change', exact: true }).click()
-    const zone = page.getByRole('combobox', { name: 'Time zone' })
-    await zone.fill('Asia/Tokyo')
-    if (how === 'Close') await page.getByRole('button', { name: 'Close' }).click()
-    else await zone.press('Tab')
-    await expect(zone).toHaveCount(0)
-    await expect(page.getByText('Asia/Tokyo')).toBeVisible()
-    await expect(page.getByText('From Lives in')).toHaveCount(0)
-    await page.getByRole('button', { name: /^Save/ }).click()
-    await expect(page).toHaveURL(new RegExp(`/people/${made.id}$`))
-    expect(await person(page, made.id)).toMatchObject({
+  await page.getByRole('option', { name: 'Asia/Tokyo' }).click()
+  await expect(zone).not.toContainText('From Lives in')
+  await live('London', /^London, England, United Kingdom$/)
+  await expect
+    .poll(() => person(page, made.id))
+    .toMatchObject({
+      city: 'London, England, United Kingdom',
       timeZone: 'Asia/Tokyo',
       timeZoneSource: 'manual',
     })
-  })
-}
+})
+
+test('a zone typed by hand is kept when its box is left', async ({ page }) => {
+  await registerFreshUser(page)
+  const made = await apiPost<{ id: string }>(page, '/people', { name: '王磊' })
+  await page.goto(`/people/${made.id}`)
+  await openValue(page, 'Time zone')
+  const zone = page.getByRole('combobox', { name: 'Time zone' })
+  await zone.fill('Asia/Tokyo')
+  await zone.press('Tab')
+  await expect(zone).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Time zone' })).toContainText('Asia/Tokyo')
+  await expect
+    .poll(() => person(page, made.id))
+    .toMatchObject({ timeZone: 'Asia/Tokyo', timeZoneSource: 'manual' })
+})
 
 test('Tab runs from the first field to Create person', async ({ page }) => {
   await registerFreshUser(page)

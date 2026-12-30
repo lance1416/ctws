@@ -5,11 +5,12 @@ import {
   makeProject,
   makeTask,
   openNewTask,
-  registerFreshUser,
   openRow,
-  taskNotes,
-  taskMore,
+  openValue,
+  registerFreshUser,
   renameThing,
+  taskMore,
+  taskNotes,
 } from './helpers'
 
 /** The same thing in the same place, drawn the same way, across the panes and dialogs. */
@@ -26,8 +27,6 @@ async function panes(page: Page) {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'IQBank')
   await makeTask(page, pid, 'Ship the importer', { notes: 'Parse, then validate.' })
-  const person = await apiPost(page, '/people', { name: 'Ying Chen', org: 'Acme' })
-  const book = await apiPost(page, '/reading', { kind: 'book', title: 'The C book' })
   const meeting = await apiPost<{ meetingId: string; recurrenceId: string }>(page, '/meetings', {
     title: 'Weekly',
     startsLocal: `${dayOffset(1)}T18:00`,
@@ -35,7 +34,7 @@ async function panes(page: Page) {
     durationMinutes: 60,
     projectId: pid,
   })
-  return { pid, person, book, meeting }
+  return { pid, meeting }
 }
 
 test('in the task pane Connections follows the notes, its head lined up with theirs', async ({
@@ -74,29 +73,15 @@ async function leftOf(a: Locator, b: Locator) {
   expect(ra.x + ra.width).toBeLessThanOrEqual(rb.x)
 }
 
-test('every edit has Cancel left, Save right, both at the top', async ({ page }) => {
+test('a form on a page has Cancel left, Create right, both at the top', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const w = await panes(page)
-  // A person is edited on a page, with the same order at its head.
-  await page.goto(`/people/${w.person.id}/edit`)
-  const save = page.getByRole('button', { name: /^Save/ })
-  await leftOf(page.getByRole('link', { name: 'Cancel' }), save)
-  expect((await save.boundingBox())!.y, 'People: Save above the fields').toBeLessThan(
+  await registerFreshUser(page)
+  await page.goto('/people/new')
+  const create = page.getByRole('button', { name: /^Create person/ })
+  await leftOf(page.getByRole('link', { name: 'Cancel' }), create)
+  expect((await create.boundingBox())!.y, 'Create above the fields').toBeLessThan(
     (await page.getByLabel('Given name', { exact: true }).boundingBox())!.y,
   )
-  // A reading item's form ends with them instead.
-  const main = page.getByRole('main')
-  for (const [name, path, first] of [
-    ['Reading', `/reading/${w.book.id}/edit`, main.getByLabel('Title', { exact: true })],
-  ] as const) {
-    await page.goto(path)
-    const saveIt = main.getByRole('button', { name: /^Save/ })
-    await expect(saveIt).toBeVisible()
-    await leftOf(main.getByRole('button', { name: 'Cancel', exact: true }), saveIt)
-    expect((await saveIt.boundingBox())!.y, `${name}: Save under the fields`).toBeGreaterThan(
-      (await first.boundingBox())!.y,
-    )
-  }
 })
 
 test('new-item dialogs: Cancel left, Create right, at the right edge', async ({ page }) => {
@@ -267,13 +252,13 @@ test("panes write days the app's way, never in a wire format like 2026-10-19", a
   await expect(pane).toContainText(`Thu, ${said}`)
   await expect(pane.getByText(wire)).toHaveCount(0)
 
-  // A person's page, and their form, say the birthday in words, never as `YYYY-MM-DD`.
+  // A person's page, and the window that changes it, say the birthday in words, never as `YYYY-MM-DD`.
   await page.goto(`/people/${person.id}`)
   const read = page.getByRole('group', { name: 'Birthday' })
   await expect(read).toContainText('Oct')
   await expect(read.getByText(wire)).toHaveCount(0)
-  await page.goto(`/people/${person.id}/edit`)
-  const form = page.getByRole('region', { name: 'Birthday' })
+  await openValue(page, 'Birthday')
+  const form = page.getByRole('dialog', { name: 'Birthday' })
   await expect(form.getByTestId('birthday-preview')).toContainText('1991')
   await expect(form.getByText(wire)).toHaveCount(0)
 })

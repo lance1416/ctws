@@ -445,7 +445,7 @@ export type CaptureTarget = {
 type CaptureWhere = {
   projectId: ProjectId | null
   date: string | null
-  /** A task in the project to put it under (a phone's Lands in); a reading has none. */
+  /** A task in the project to put it under (a phone's Goes to); a reading has none. */
   parentId?: TaskId | null
   /** A deadline and a repeat read from the line; only a kind that reads days gets them. */
   dueAt?: string | null

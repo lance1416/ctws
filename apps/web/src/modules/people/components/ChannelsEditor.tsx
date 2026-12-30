@@ -120,8 +120,8 @@ export const channelBox = (id: string, at: number) => `${id}-${at}`
 
 /**
  * The ways to reach someone: each row its kind, the value (a phone's country in a box of its own)
- * and a label, every box under its name; "Add a way to reach them" adds a row, as Another name and Another role
- * do. On a phone each stands on a line of its own.
+ * and a label, every box under its name; "Add a way to reach them" adds a row.
+ * On a phone each stands on a line of its own.
  */
 export function ChannelsEditor({
   id,

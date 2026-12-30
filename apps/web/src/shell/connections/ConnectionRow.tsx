@@ -1,6 +1,6 @@
 import type { Connection } from '@ctws/contracts'
 import { type RefObject, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useSaveGate } from '../../platform/http/online'
 import { type Action, ActionMenu } from '../../platform/ui/ActionMenu'
 import { focusAfterSaved } from '../../platform/ui/focusAfter'
@@ -11,6 +11,7 @@ import { usePhone } from '../../platform/ui/phone'
 import { type Inspectable, OpensBeside, useIsOpen } from '../inspector/narrow'
 import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
+import type { AskedJob } from './askedJob'
 import { useConnect } from './ConnectProvider'
 import { type Clock, ConnectionMark, endChips, middleFact, underLine } from './facts'
 import { useDisconnect } from './useDisconnect'
@@ -152,10 +153,10 @@ function RowMenu({
   const registry = useRegistry()
   const connect = useConnect()
   const disconnect = useDisconnect(of)
+  const navigate = useNavigate()
   const { gate } = useSaveGate()
   const vias = viasOf(row)
   const isThrough = vias.length === row.reasons.length
-  const person = row.type === 'person' ? row.id : of.type === 'person' ? of.id : null
   const works = row.reasons.some((r) => r.how === 'field' && r.field === 'works-at')
   const mentionedHere = row.reasons.some((r) => r.how === 'mentioned' && r.outgoing)
   const opens: Action[] = [
@@ -174,8 +175,18 @@ function RowMenu({
           },
         ]
       : []),
-    ...(works && person
-      ? [{ label: 'Change the role…', icon: EditIcon, to: `/people/${person}/edit` }]
+    // On their own page the job is a value, with its own pencil.
+    ...(works && row.type === 'person'
+      ? [
+          {
+            label: 'Change the role…',
+            icon: EditIcon,
+            run: () => {
+              const job: AskedJob = { person: row.id, organisation: of.id }
+              void navigate(to, { state: { job } })
+            },
+          },
+        ]
       : []),
     ...(isThrough
       ? []

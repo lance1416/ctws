@@ -4,13 +4,11 @@ import type { ReactElement } from 'react'
 import { PageHeadWaiting } from '../../../platform/ui/PageHeadWaiting'
 import { idFrom, personId, projectId, type PersonResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { DangerZone } from '../../../platform/ui/DangerZone'
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DeletedNotice } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
 import { useForgetWhenGone, useRecordRecent } from '../../../shell/search'
 import { peopleQuery } from '../api'
-import { DeletePerson } from '../components/DeletePerson'
 import { PersonEditor } from '../components/PersonEditor'
 import { useNarrowed } from '../hooks/useNarrowed'
 import { PersonPage } from './PersonPage'
@@ -73,7 +71,6 @@ export function PersonNew() {
   const named = (useLocation().state as { name?: unknown } | null)?.name
   return (
     <PersonEditor
-      person={null}
       projectId={project ? idFrom(projectId, project) : null}
       typedName={typeof named === 'string' ? named : null}
       cancelTo={project ? `/projects/${project}` : `/people${narrowing}`}
@@ -82,19 +79,8 @@ export function PersonNew() {
   )
 }
 
-/** `/people/:id/edit`: the same form, filled, and delete at its foot. */
+/** `/people/:id/edit`, where there was a form once: they are changed on their page. */
 export function PersonEdit() {
-  const { person, id, gone, unread } = useAddressed()
-  const navigate = useNavigate()
-  const narrowing = useNarrowed()
-  if (gone && id) return <DeletedNotice type="person" id={id} />
-  if (!person) return unread
-  const page = `/people/${person.id}${narrowing}`
-  return (
-    <PersonEditor key={person.id} person={person} cancelTo={page} onSaved={() => navigate(page)}>
-      <DangerZone>
-        <DeletePerson person={person} onDeleted={() => navigate('/people')} />
-      </DangerZone>
-    </PersonEditor>
-  )
+  const { id } = useParams()
+  return <Navigate to={`/people/${id}${useNarrowed()}`} replace />
 }
