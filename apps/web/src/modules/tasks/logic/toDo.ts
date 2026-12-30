@@ -1,5 +1,11 @@
 import type { TaskStatus } from '@ctws/contracts'
-import { GoOnIcon, MarkDoneIcon, MoveToIcon, RemindIcon } from '../../../platform/ui/icons'
+import {
+  DeleteIcon,
+  GoOnIcon,
+  MarkDoneIcon,
+  MoveToIcon,
+  RemindIcon,
+} from '../../../platform/ui/icons'
 import type { Action } from '../../../shell/actions'
 import { statusActions } from './keys'
 import { isFinished, type StatusMove } from './status'
@@ -38,5 +44,13 @@ export const moveOf = (run: () => void, keys?: string): Action => ({
   label: 'Move to…',
   icon: MoveToIcon,
   ...(keys && { keys }),
+  run,
+})
+
+export const deleteOf = (run: () => void): Action => ({
+  id: 'task.delete',
+  label: 'Delete…',
+  icon: DeleteIcon,
+  stop: true,
   run,
 })

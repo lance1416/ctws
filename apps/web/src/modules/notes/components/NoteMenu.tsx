@@ -37,6 +37,8 @@ export function NoteMenu({
   source,
   onSource,
   onDelete,
+  open,
+  onOpenChange,
 }: {
   note: NoteResponse | null
   title: string
@@ -46,12 +48,15 @@ export function NoteMenu({
   onSource: () => void
   /** Asks first; none for a note not yet made. */
   onDelete: (() => void) | undefined
+  /** Search's Move to… opens it too. */
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }) {
   const titleOf = useNoteTitle()
   const copyLink = useCopyLink()
   const filing = note !== null && note.anchor === null
   return (
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger aria-label="More" title="More" className={`${ICON_BUTTON} shrink-0`}>
         <MoreIcon size={16} aria-hidden="true" />
       </DropdownMenu.Trigger>

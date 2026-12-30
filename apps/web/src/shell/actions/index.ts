@@ -1,4 +1,5 @@
 export {
+  ABOUT,
   type Action,
   type ActionGroup,
   ActionsProvider,
