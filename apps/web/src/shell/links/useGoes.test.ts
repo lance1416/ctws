@@ -38,9 +38,11 @@ describe('goesWords', () => {
         }),
         { whose: 'Their', roles: 2 },
       ),
-    ).toBe(' Their 2 web links, 1 reminder, 3 connections (1 with a reason) and 2 jobs go.')
+    ).toBe(
+      ' Their 2 web links, 1 reminder, 3 connections you added (1 with a reason) and 2 jobs go.',
+    )
     expect(goesWords(counts({ savedLinks: 2, connections: 1 }))).toBe(
-      ' Its 2 web links and 1 connection go.',
+      ' Its 2 web links and 1 connection you added go.',
     )
   })
 

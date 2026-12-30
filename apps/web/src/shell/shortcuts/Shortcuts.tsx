@@ -20,6 +20,7 @@ import { useRegistry } from '../registry'
 import { CHORD_TIMEOUT_MS, JUMP_PREFIX, NEW_PREFIX, PIN_LINK_KEY } from './chords'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
 import { SearchDialog } from '../search/SearchDialog'
+import { stepInList } from './listRows'
 import { ShortcutHelp } from './ShortcutHelp'
 
 /**
@@ -80,6 +81,8 @@ export function Shortcuts({
       remind: () => {
         if (about) onRemind(about)
       },
+      nextRow: (e) => stepInList(e, 1),
+      previousRow: (e) => stepInList(e, -1),
       jump: () => expect(JUMP_PREFIX),
       new: () => expect(NEW_PREFIX),
     },

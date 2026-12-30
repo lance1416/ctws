@@ -202,7 +202,7 @@ test('its delete question counts what goes with it', async ({ page }) => {
   await page.goto(`/reading/${id}`)
   await fromMore(page, /^Delete /)
   await expect(page.getByRole('alertdialog')).toContainText(
-    'Delete Dune? It goes from your reading. Its 2 web links, 1 reminder and 2 connections (1 with a reason) go. Notes about it,',
+    'Delete Dune? It goes from your reading. Its 2 web links, 1 reminder and 2 connections you added (1 with a reason) go. Notes about it,',
   )
 })
 

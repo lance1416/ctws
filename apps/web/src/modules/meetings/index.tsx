@@ -5,6 +5,7 @@ import type { WorkspaceModule } from '../../shell/contract'
 import { endSeries, meetingCalendarQuery, meetingKeys, repeatingQuery } from './api'
 import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
+import { describeMeetingChange } from './logic/describeChange'
 import { earlierPath, MEETINGS_ID, occurrencePath } from './logic/id'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { MeetingsHeld } from './components/MeetingsHeld'
@@ -86,6 +87,7 @@ export const meetingModule: WorkspaceModule = {
       to: (id) => `/${MEETINGS_ID}/${id}`,
       earlierTo: (id, at) => earlierPath(id, at),
       Fact: MeetingFact,
+      describeChange: describeMeetingChange,
       Narrow: MeetingNarrow,
       More: MeetingPanelMore,
     },

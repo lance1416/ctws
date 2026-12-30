@@ -88,6 +88,9 @@ const inProject = { projectId: projectId.nullable(), projectName: z.string().nul
 const [task, reading, person, meeting, project, organisation, communication, note] =
   linkCandidate.options
 
+/** How many of the open tasks under one come with it. */
+export const OPEN_BELOW_SHOWN = 3
+
 const connection = z.discriminatedUnion('type', [
   task.extend({
     ...every,
@@ -96,6 +99,11 @@ const connection = z.discriminatedUnion('type', [
     progress: z
       .object({ done: z.number().int().nonnegative(), total: z.number().int().nonnegative() })
       .nullable(),
+    /** The open tasks at the ends of its tree: how many, and the first of them, soonest due first. */
+    openBelow: z.object({
+      total: z.number().int().nonnegative(),
+      items: z.array(task.pick({ id: true, title: true, status: true, dueAt: true })),
+    }),
   }),
   reading.extend(every),
   person.extend({
@@ -192,7 +200,15 @@ export const connectionsResponse = z.object({
   /** Every thing connected, whatever the kind asked for or the search. */
   total: z.number().int().nonnegative(),
   /** In page order. A kind with none is left out; one a search does not find has `total` 0. */
-  groups: z.array(z.object({ type: objectType, ...listTotals, items: z.array(connection) })),
+  groups: z.array(
+    z.object({
+      type: objectType,
+      ...listTotals,
+      /** How many of `total` come last because all that joins them by a field is over. */
+      past: z.number().int().nonnegative(),
+      items: z.array(connection),
+    }),
+  ),
   /** With `kind`. */
   page: pageInfo.nullable(),
 })

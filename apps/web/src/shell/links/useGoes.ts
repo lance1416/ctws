@@ -51,7 +51,8 @@ export function goesWords(
     savedLinks > 0 ? counted(savedLinks, 'web link') : '',
     reminders > 0 ? counted(reminders, 'reminder') : '',
     connections > 0
-      ? counted(connections, 'connection') +
+      ? // A page counts those its own fields make as well.
+        counted(connections, 'connection you added', 'connections you added') +
         (connectionsWithWhy > 0 ? ` (${connectionsWithWhy} with a reason)` : '')
       : '',
     roles > 0 ? counted(roles, 'job') : '',

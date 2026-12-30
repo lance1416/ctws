@@ -58,6 +58,7 @@ export const kindOfConnectionsQuery = (of: Endpoint, kind: ObjectType, q: string
       items,
       total: group?.total ?? 0,
       all: group?.all ?? 0,
+      past: group?.past ?? 0,
       page: read.page ?? { limit: PAGE, nextCursor: null },
     }
   })

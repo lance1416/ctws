@@ -3,7 +3,12 @@ import { shortDay } from '../../../platform/time/dates'
 import { turnState } from '../../../shell/turns'
 
 /** What comes next, in words and in its tone. */
-export type NextStep = { text: string; tone: 'late' | 'soon' | 'later' }
+export type NextStep = {
+  text: string
+  /** The day of a meeting, after its name. */
+  on?: string
+  tone: 'late' | 'soon' | 'later'
+}
 
 const mine = (next: Extract<LastContact['next'], { kind: 'your-turn' }>) => ({
   channel: next.channel,
@@ -15,7 +20,7 @@ const mine = (next: Extract<LastContact['next'], { kind: 'your-turn' }>) => ({
 export function nextWords(next: LastContact['next'], today: string): NextStep | null {
   switch (next.kind) {
     case 'meeting':
-      return { text: `${next.title}, ${shortDay(next.on, today)}`, tone: 'later' }
+      return { text: next.title, on: shortDay(next.on, today), tone: 'later' }
     case 'your-turn':
       return {
         text: turnState(mine(next), today)!.words,

@@ -406,6 +406,42 @@ describe('through a third thing', () => {
     }
   })
 
+  it('says what is open under a task, the soonest due first, and lists that task by it', async () => {
+    const ctx = await setup()
+    const { id } = await createOrganisation(ctx, { name: 'Monzo' })
+    const org: End = { type: 'organisation', id }
+    const project = await createProject(ctx, 'Job hunt')
+    const task = (title: string, parentId?: string) =>
+      createTask(ctx, project, title, parentId as never)
+    const due = (at: string, dueAt: string) => patch(ctx, `/api/v1/tasks/${at}`, { dueAt })
+    const [plain, top] = [await task('Read their blog'), await task('Backend engineer')]
+    await due(plain, '2026-06-20T12:00:00Z')
+    const group = await task('Before the onsite', top)
+    const late = await task('Send the references', group)
+    await due(late, '2026-06-04T12:00:00Z')
+    const [done, two, three, four] = [
+      await task('Apply', top),
+      await task('Book a train', top),
+      await task('Ask about pay', top),
+      await task('Read the brief', top),
+    ]
+    await patch(ctx, `/api/v1/tasks/${done}`, { status: 'done' })
+    for (const x of [plain, top]) await connect(ctx, { from: { type: 'task', id: x }, to: org })
+    const read = await connections(ctx, org)
+    const tasks = read.groups.flatMap((g) => g.items).flatMap((x) => (x.type === 'task' ? [x] : []))
+    expect(tasks.map((t) => t.id)).toEqual([top, plain])
+    expect(tasks[0]!.openBelow).toMatchObject({
+      total: 4,
+      items: [
+        { id: late, title: 'Send the references', status: 'todo' },
+        { id: two, dueAt: null },
+        { id: three },
+      ],
+    })
+    expect(tasks[0]!.openBelow.items.map((t) => t.id)).not.toContain(four)
+    expect(tasks[1]!.openBelow).toEqual({ total: 0, items: [] })
+  })
+
   it('joins an organisation and what its people were in, only while they were there', async () => {
     const ctx = await setup()
     const org: End = {
@@ -835,7 +871,14 @@ describe('people of an organisation', () => {
 
     const { id } = await createPerson(ctx, { name: 'Gil' })
     await connect(ctx, { from: org, to: { type: 'person', id }, as: 'field' })
-    expect(names(await connections(ctx, org))).toEqual(['Cleo', 'Dov', 'Eve', 'Fay', 'Gil'])
+    const more = await connections(ctx, org)
+    expect(names(more)).toEqual(['Cleo', 'Dov', 'Eve', 'Fay', 'Gil'])
+    // Those not shown are counted, and how many of them worked there before.
+    expect(more.groups[0]).toMatchObject({ total: 7, past: 2 })
+    expect((await connections(ctx, org, { ...page, q: 'ada' })).groups[0]).toMatchObject({
+      total: 1,
+      past: 1,
+    })
   })
 
   it('are connected with the role they have there, which Undo takes away', async () => {

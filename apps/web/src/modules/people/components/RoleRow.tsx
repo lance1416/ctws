@@ -56,12 +56,12 @@ export function RoleRow({
       </p>
     )
   return (
-    // On a phone each box has its name over it: where, as what, then from and to on one line; its ×
-    // at the top.
+    // Where there is no room for columns each box has its name over it: where, as what, then from
+    // and to on one line; its × at the top.
     <div
       className={
         onRemove
-          ? 'contents max-lg:relative max-lg:grid max-lg:grid-cols-2 max-lg:items-start max-lg:gap-2'
+          ? 'contents @max-[640px]/jobs:relative @max-[640px]/jobs:grid @max-[640px]/jobs:grid-cols-2 @max-[640px]/jobs:items-start @max-[640px]/jobs:gap-2'
           : 'grid grid-cols-2 items-start gap-x-2 gap-y-3'
       }
     >
@@ -122,7 +122,7 @@ export function RoleRow({
         {why('To')}
       </RoleBox>
       {onRemove && (
-        <span className="flex h-7.5 items-center max-lg:absolute max-lg:-top-4 max-lg:right-0">
+        <span className="flex h-7.5 items-center @max-[640px]/jobs:absolute @max-[640px]/jobs:-top-4 @max-[640px]/jobs:right-0">
           <Remove what={`job ${at}`} onRemove={onRemove} />
         </span>
       )}
@@ -130,7 +130,7 @@ export function RoleRow({
   )
 }
 
-/** A role's box under its name on a phone; on a desk the names stand once, over the columns. */
+/** A role's box under its name; laid out in columns, the names stand once over them. */
 function RoleBox({
   label: name,
   wide = false,
@@ -138,17 +138,17 @@ function RoleBox({
   children,
 }: {
   label: string
-  /** The whole line on a phone. */
+  /** The whole line, where there are no columns. */
   wide?: boolean
-  /** It is the only role shown: laid out as on a phone. */
+  /** It is the only role shown: laid out as where there are no columns. */
   alone: boolean
   children: ReactNode
 }) {
   return (
     <div
-      className={`flex min-w-0 flex-col gap-1 ${wide ? (alone ? 'col-span-2' : 'max-lg:col-span-2') : ''}`}
+      className={`flex min-w-0 flex-col gap-1 ${wide ? (alone ? 'col-span-2' : '@max-[640px]/jobs:col-span-2') : ''}`}
     >
-      <span aria-hidden="true" className={`${label} ${alone ? '' : 'lg:hidden'}`}>
+      <span aria-hidden="true" className={`${label} ${alone ? '' : '@min-[640px]/jobs:hidden'}`}>
         {name}
       </span>
       {children}
@@ -279,7 +279,7 @@ function OrganisationBox({
                 choose(o)
               }}
               onMouseMove={() => setPointed(i)}
-              className={`flex cursor-pointer items-center gap-2 truncate px-3 py-1.5 text-ui ${
+              className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 wrap-anywhere text-ui ${
                 o ? 'text-ink' : 'text-muted'
               } ${i === active ? 'bg-select' : ''}`}
             >

@@ -30,10 +30,10 @@ describe('the question of a task’s delete', () => {
 
   it('says of a repeating one that a copy goes to the next', () => {
     expect(asked({ savedLinks: 2, connections: 1 })).toBe(
-      `${START} Its 2 web links and 1 connection go. With “Delete this one”, a copy of them goes to the next one.${END}`,
+      `${START} Its 2 web links and 1 connection you added go. With “Delete this one”, a copy of them goes to the next one.${END}`,
     )
     expect(asked({ connections: 1 })).toBe(
-      `${START} Its 1 connection goes. With “Delete this one”, a copy of it goes to the next one.${END}`,
+      `${START} Its 1 connection you added goes. With “Delete this one”, a copy of it goes to the next one.${END}`,
     )
   })
 

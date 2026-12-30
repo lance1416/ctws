@@ -228,7 +228,7 @@ function Chip({
  */
 /** On a phone the project's name keeps 56, after its square and the 36 the lines stand in. */
 const COLS =
-  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem] max-lg:grid-cols-[minmax(min(7.5rem,100%-10.625rem),1fr)_minmax(0,auto)] lg:@max-[760px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_8.5rem_5rem]'
+  'grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_7.5rem_minmax(8.5rem,1.1fr)_5rem] max-lg:grid-cols-[minmax(min(7.5rem,100%-10.625rem),1fr)_minmax(0,auto)] lg:@max-[760px]/table:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_minmax(8.5rem,1.1fr)_5rem]'
 const STAGE = 'lg:@max-[760px]/table:hidden'
 const HEADS = [
   ['Organisation'],
@@ -312,7 +312,14 @@ function Row({
       <span role={cell} className="flex min-w-0 max-lg:hidden">
         {next &&
           (next.tone === 'later' ? (
-            <span className="truncate text-meta text-muted">{next.text}</span>
+            // A long name is cut before its day is.
+            <span
+              title={next.on && `${next.text}, ${next.on}`}
+              className="flex min-w-0 gap-1 text-meta text-muted"
+            >
+              <span className="truncate">{next.text}</span>
+              {next.on && <span className="shrink-0">{next.on}</span>}
+            </span>
           ) : (
             <NextChip next={next} />
           ))}

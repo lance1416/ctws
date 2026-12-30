@@ -166,11 +166,14 @@ export function Inspector() {
         {place + 1} of {among.length}
       </span>
     ) : null
+  // One step in the history: Back is the page as it is now, with this beside it.
   const openFull = () => {
-    close()
     if (relation) navigate(relation.to(open.id, params))
   }
   const edit = relation?.edit
+  const openEdit = () => {
+    if (edit) navigate(edit(open.id, open.at, params))
+  }
   // A thing, once its page has named it, can be set to come back on a day; one with its own
   // buttons offers that in its own menu.
   const named =
@@ -289,10 +292,7 @@ export function Inspector() {
           {edit && (
             <button
               type="button"
-              onClick={() => {
-                close()
-                navigate(edit(open.id, open.at, params))
-              }}
+              onClick={openEdit}
               className="min-h-11 px-3 text-ui font-medium text-task-t"
             >
               Edit
@@ -301,6 +301,7 @@ export function Inspector() {
         </div>
         <div
           ref={body}
+          data-keeps-place="inspector"
           className="relative flex min-h-0 flex-1 flex-col overflow-y-auto pb-[env(safe-area-inset-bottom)]"
         >
           <InSheet.Provider value>{content}</InSheet.Provider>
@@ -382,10 +383,7 @@ export function Inspector() {
           {edit && (
             <button
               type="button"
-              onClick={() => {
-                close()
-                navigate(edit(open.id, open.at, params))
-              }}
+              onClick={openEdit}
               aria-label="Edit"
               title="Edit"
               className={ICON_BUTTON}
@@ -404,7 +402,11 @@ export function Inspector() {
           </OpenFullContext.Provider>
         </PanelHead>
       )}
-      <div ref={body} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div
+        ref={body}
+        data-keeps-place="inspector"
+        className="relative flex min-h-0 flex-1 flex-col overflow-y-auto"
+      >
         {content}
       </div>
     </aside>

@@ -16,6 +16,7 @@ import { AmongContext, type Inspectable } from '../inspector/narrow'
 import type { Subject } from '../layout/subject'
 import { moreOf, MoreRows, useAddress } from '../lists'
 import { useRegistry } from '../registry'
+import { isPast } from './why'
 import { connectionsQuery, kindOfConnectionsQuery } from './api'
 import { ConnectionRow, thingOf } from './ConnectionRow'
 import { useConnect } from './ConnectProvider'
@@ -156,11 +157,7 @@ function KindGroup({
         <WholeKind type={group.type} plural={plural} of={of} clock={clock} />
       ) : (
         <>
-          <ul>
-            {group.items.map((row) => (
-              <ConnectionRow key={row.id} row={row} of={of} clock={clock} />
-            ))}
-          </ul>
+          <Rows rows={group.items} past={group.past} of={of} clock={clock} />
           {isMore && (
             <AllHere
               count={group.total}
@@ -171,6 +168,43 @@ function KindGroup({
         </>
       )}
     </div>
+  )
+}
+
+/** Who works there now, then who did before, under a line of their own. */
+function Rows({
+  rows,
+  past,
+  of,
+  clock,
+}: {
+  rows: readonly Connection[]
+  /** How many of them all come last because their job there is over. */
+  past: number
+  of: Subject
+  clock: Clock
+}) {
+  const id = useId()
+  const now = rows.filter((r) => !isPast(r))
+  const before = rows.filter(isPast)
+  const list = (some: readonly Connection[]) =>
+    some.map((row) => <ConnectionRow key={row.id} row={row} of={of} clock={clock} />)
+  return (
+    <>
+      {now.length > 0 && <ul>{list(now)}</ul>}
+      {before.length > 0 && (
+        <>
+          <h4
+            id={id}
+            className="flex min-h-7.5 items-center gap-2 border-t border-line px-(--edge) text-meta text-muted"
+          >
+            Worked there before
+            <span className="tabular-nums">{past}</span>
+          </h4>
+          <ul aria-labelledby={id}>{list(before)}</ul>
+        </>
+      )}
+    </>
   )
 }
 
@@ -217,11 +251,7 @@ function WholeKind({
         </p>
       )}
       <AmongContext.Provider value={openable(rows)}>
-        <ul>
-          {rows.map((row) => (
-            <ConnectionRow key={row.id} row={row} of={of} clock={clock} />
-          ))}
-        </ul>
+        <Rows rows={rows} past={list.data?.pages[0]?.past ?? 0} of={of} clock={clock} />
       </AmongContext.Provider>
       <MoreRows {...moreOf(list, rows.length)} />
     </>
