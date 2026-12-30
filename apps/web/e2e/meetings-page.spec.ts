@@ -353,6 +353,34 @@ test('a value reads the same while the window that changes it is open', async ({
   }
 })
 
+test('nothing under a value moves while its box is open', async ({ page }) => {
+  await registerFreshUser(page)
+  const project = await apiPost<{ id: string }>(page, '/projects', {
+    name: 'Applications to graduate programmes in Europe and in North America',
+  })
+  const made = await meeting(page, {
+    title: 'Review',
+    startsLocal: `${dayOffset(1)}T09:00`,
+    location: 'https://meet.example.com/a-room-with-a-long-name/platform-review',
+    projectId: project.id,
+  })
+  await page.goto(`/meetings/${made.meetingId}`)
+  const under = meetingValue(page, 'Attending')
+  await expect(under.getByText('You', { exact: true })).toBeVisible()
+  for (const name of ['Day', 'Time', 'Where', 'Project']) {
+    const at = (await under.boundingBox())!.y
+    const change = meetingValue(page, name).getByRole('button', {
+      name: new RegExp(`^(Change|${name}:)`),
+    })
+    await change.click()
+    await expect(change).toHaveCount(0)
+    expect((await under.boundingBox())!.y, name).toBe(at)
+    await page.keyboard.press('Escape')
+    await expect(change).toBeVisible()
+    expect((await under.boundingBox())!.y, name).toBe(at)
+  }
+})
+
 test('the people who were not saved are still picked when more are', async ({ page }) => {
   await registerFreshUser(page)
   const [ana, ben] = [
