@@ -156,6 +156,7 @@ async function everyPage(page: Page): Promise<string[]> {
     '/reading',
     '/notes',
     '/review',
+    '/calendar?day=2026-10-20',
     `/projects/${project}`,
     `/tasks/${task}`,
     `/people/${person}`,
@@ -188,7 +189,9 @@ for (const viewport of [{ width: 1440, height: 900 }, PHONE])
         const main = page.getByRole('main')
         const waiting = main.locator('[aria-busy="true"]').filter({ visible: true })
         await expect.soft(waiting.first(), at).toBeVisible()
-        await expect.soft(main, at).not.toContainText(/None yet|Nothing|No (?!project|one)/)
+        // What is drawn and not shown is not said; and "No date" is a filter.
+        const said = /None yet|None for|Nothing|No (?!date|project|one)/
+        await expect.soft(main, at).not.toContainText(said, { useInnerText: true })
         const beside = page.locator('aside, [role=complementary]').filter({ visible: true })
         if ((await beside.count()) > 0)
           await expect.soft(beside.locator('[aria-busy="true"]').first(), at).toBeVisible()

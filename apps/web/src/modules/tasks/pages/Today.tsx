@@ -148,7 +148,7 @@ function DeskToday() {
           {nowClock}
         </span>
       </header>
-      <TopLine late={overdue.length} now={now} zone={timeZone} />
+      <TopLine late={today.data ? overdue.length : null} now={now} zone={timeZone} />
       <WrapUpLine now={nowClock} />
 
       <Timeline

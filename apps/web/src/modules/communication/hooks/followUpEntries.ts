@@ -41,5 +41,10 @@ export function useFollowUpEntries(range: { from: string; to: string }) {
         ]
       : [],
   )
-  return { entries, isError: isUnread(awaiting), retry: () => void awaiting.refetch() }
+  return {
+    entries,
+    isError: isUnread(awaiting),
+    isPending: awaiting.isPending || awaiting.isPlaceholderData,
+    retry: () => void awaiting.refetch(),
+  }
 }

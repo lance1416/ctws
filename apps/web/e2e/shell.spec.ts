@@ -81,10 +81,8 @@ test('a failed project list shows an error, not an empty list', async ({ page })
   await expect.poll(() => pending).toBe(0)
   failing = true
 
-  await page
-    .getByRole('navigation', { name: 'Modules' })
-    .getByRole('link', { name: 'Projects' })
-    .click()
+  // The page anew: what was read before would stay on it.
+  await page.goto('/projects')
 
   const alert = page.getByRole('main').getByRole('alert')
   await expect(alert).toBeVisible()

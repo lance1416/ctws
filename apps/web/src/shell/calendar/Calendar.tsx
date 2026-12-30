@@ -181,6 +181,8 @@ function DeskCalendar() {
       day={chosen}
       today={today}
       parts={dayParts(byDay.get(chosen) ?? [])}
+      isReading={results.some((r) => r.isPending)}
+      failed={results.some((r) => r.isError)}
       opener={opener}
       {...(resident ? {} : { onClose: closeDay })}
     />

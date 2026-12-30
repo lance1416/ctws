@@ -12,6 +12,7 @@ import { CloseIcon, KIND_ICON, MoreIcon, PLACE_ICON, RemindIcon } from '../../pl
 import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { PhoneSection } from '../../platform/ui/PhoneSection'
+import { Waiting } from '../../platform/ui/Waiting'
 import { SwipeRow } from '../../platform/ui/SwipeRow'
 import { DayPickButton } from '../dates/DayPickButton'
 import { AllInInspector, AmongContext, ListHead, useShowInInspector } from '../inspector'
@@ -107,6 +108,7 @@ function RemindersList() {
   return (
     <>
       <ListHead badge={BADGE} title="All reminders" count={all.data?.length} />
+      {all.isPending && <Waiting />}
       {isUnread(all) && <BlockFailed what="reminders" onRetry={() => void all.refetch()} />}
       <AmongContext.Provider value={thingsOf(all.data ?? [])}>
         <ul aria-label="All reminders" className="flex flex-col">

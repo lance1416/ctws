@@ -14,6 +14,7 @@ export function useTaskEntries(range: { from: string; to: string }) {
   return {
     entries: result.data ?? [],
     isError: isUnread(result),
+    isPending: result.isPending || result.isPlaceholderData,
     retry: () => void result.refetch(),
   }
 }
