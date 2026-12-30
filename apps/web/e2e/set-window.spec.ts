@@ -113,3 +113,80 @@ test('Esc closes the calendar first, and the window it is in at the next press',
   await page.keyboard.press('Escape')
   await expect(job).toHaveCount(0)
 })
+
+test('Esc closes what is open over the window first, and what is typed in it stays', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const wise = await apiPost<{ id: string }>(page, '/organisations', { name: 'Wise' })
+  const { id } = await apiPost<{ id: string }>(page, '/people', { givenName: 'Femi' })
+  await page.request.put(`/api/v1/people/${id}/roles`, {
+    headers: WEB,
+    data: { roles: [{ organisationId: wise.id, title: 'Engineer', from: '2024-02' }] },
+  })
+  const options = page.getByRole('option')
+  const calendar = page.locator('[data-calendar-open]')
+  /** The first Esc takes `over` away and leaves the window. */
+  const onlyOver = async (window: Locator, over: Locator) => {
+    await expect(over.first()).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(over).toHaveCount(0)
+    await expect(window).toBeVisible()
+  }
+  const closes = async (window: Locator) => {
+    await page.keyboard.press('Escape')
+    await expect(window).toHaveCount(0)
+  }
+
+  // The organisations that fit.
+  await page.goto(`/people/${id}`)
+  await page.getByRole('button', { name: 'Change works at' }).click()
+  const job = box(page, 'Job')
+  const role = job.getByRole('textbox', { name: 'Role 1', exact: true })
+  await role.fill('Adviser')
+  await job.getByRole('button', { name: /^Organisation of job 1/ }).click()
+  await job.getByRole('combobox', { name: 'Organisation of job 1' }).fill('Wi')
+  await onlyOver(job, options)
+  await expect(role).toHaveValue('Adviser')
+  await closes(job)
+
+  // A menu, and the countries, which are a panel of their own.
+  await page.getByRole('button', { name: 'Add phone, email or link' }).click()
+  const way = box(page, 'Phone, email or link')
+  await way.getByRole('textbox', { name: 'Label' }).fill('Desk')
+  await way.getByRole('button', { name: /^Type/ }).click()
+  await onlyOver(way, page.getByRole('menu'))
+  await way.getByRole('button', { name: /^Type/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Phone' }).click()
+  await way.getByRole('button', { name: /^Country: / }).click()
+  await onlyOver(way, options)
+  await expect(way.getByRole('textbox', { name: 'Label' })).toHaveValue('Desk')
+  await closes(way)
+
+  // The people that fit, with nobody among them too.
+  const m = await apiPost<{ id: string }>(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    parties: [{ type: 'person', id, role: 'to' }],
+    body: 'The route.',
+  })
+  await page.goto(`/communication/${m.id}`)
+  await page.getByRole('button', { name: 'Change To' }).click()
+  const people = box(page, 'People')
+  await people.getByRole('combobox', { name: 'To' }).fill('Zoe')
+  await onlyOver(people, options)
+  await expect(people.getByRole('button', { name: 'Remove Femi' })).toBeVisible()
+  await closes(people)
+
+  // A calendar opened by its button, and paged: Safari gives neither button the focus.
+  await page.getByRole('button', { name: /change the date and time$/ }).click()
+  const when = box(page, 'Date and time')
+  await when.getByRole('textbox', { name: 'When, time' }).fill('07:45')
+  await when.getByRole('button', { name: 'Open the calendar' }).click()
+  await onlyOver(when, calendar)
+  await when.getByRole('button', { name: 'Open the calendar' }).click()
+  await when.getByRole('button', { name: 'Previous month' }).click()
+  await onlyOver(when, calendar)
+  await expect(when.getByRole('textbox', { name: 'When, time' })).toHaveValue('07:45')
+  await closes(when)
+})

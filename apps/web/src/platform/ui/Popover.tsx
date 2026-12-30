@@ -159,9 +159,11 @@ function Panel({
         to.focus()
       }}
       onEscapeKeyDown={(e) => {
-        // A date field's open calendar closes first, by its own Esc.
+        // A date field's open calendar closes first, by its own Esc, and so does a box's list of
+        // matches: a panel that is itself such a list has no other Esc.
         const el = e.target instanceof Element ? e.target : null
-        if (el?.closest('[data-calendar-open]')) e.preventDefault()
+        const isListed = holdsTab && el?.closest('[role="combobox"][aria-expanded="true"]')
+        if (isListed || box.current?.querySelector('[data-calendar-open]')) e.preventDefault()
       }}
       onFocusOutside={(e) => {
         if (tab.current === null) return

@@ -106,8 +106,16 @@ export function DayField({
     const onDown = (e: MouseEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
     }
+    // Safari gives a pressed button no focus: Esc then comes from what is around the field.
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !box.current?.contains(e.target as Node)) setOpen(false)
+    }
     document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey, true)
+    }
   }, [open])
 
   const parse = (typed: string) =>
