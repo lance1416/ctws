@@ -78,8 +78,10 @@ test('a meeting is filled in once: title, time, zone, repeat and the people', as
   await pickOne(dialog(page), 'Length', '1h 30m')
   await pickOne(dialog(page), 'Repeats', 'Daily')
   await pickOne(dialog(page), 'Projects', 'Job hunt')
-  await dialog(page).getByRole('button', { name: 'Add Attendees' }).click()
-  await page.getByRole('menuitem', { name: 'Ying Chen' }).click()
+  await dialog(page).getByRole('button', { name: 'Add person' }).click()
+  const attending = page.getByRole('dialog', { name: 'Attending', exact: true })
+  await attending.getByRole('checkbox', { name: 'Ying Chen' }).check()
+  await attending.getByRole('button', { name: 'Set', exact: true }).click()
 
   const made = page.waitForResponse(
     (r) => r.request().method() === 'POST' && /\/api\/v1\/meetings$/.test(r.url()),
@@ -1090,3 +1092,126 @@ for (const width of [1440, 1024, 390]) {
     await expect(beside).toContainText('They agreed to the change.')
   })
 }
+
+for (const width of [1440, 390])
+  test(`with no people yet, one is made for a new meeting and on its page, at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await registerFreshUser(page)
+    await page.goto('/meetings')
+    await page.getByRole('main').getByRole('button', { name: 'New meeting' }).first().click()
+    const form = page.getByRole('dialog', { name: 'New meeting' })
+    await form.getByLabel('Title').fill('Flat viewing')
+    const plus = form.getByRole('button', { name: 'Add person' })
+    const attending = page.getByRole('dialog', { name: 'Attending', exact: true })
+    const people = () =>
+      page.request
+        .get('/api/v1/people', { headers: WEB })
+        .then(async (r) => ((await r.json()) as { people: { name: string }[] }).people)
+        .then((all) => all.map((p) => p.name).sort())
+
+    // Left with Cancel, nobody is made.
+    await plus.click()
+    await expect(attending).toContainText('No people yet.')
+    const find = attending.getByRole('searchbox', { name: 'Find a person' })
+    await find.fill('Nobody Real')
+    // Set makes nobody of words alone, with nobody else ticked either: it says what to do.
+    await attending.getByRole('button', { name: 'Set', exact: true }).click()
+    await expect(attending.getByRole('alert')).toHaveText(
+      'Pick “Nobody Real” from the list, or clear it.',
+    )
+    await attending.getByRole('button', { name: 'New person “Nobody Real”' }).click()
+    await attending.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(attending).toHaveCount(0)
+    await expect(plus).toBeFocused()
+    expect(await people()).toEqual([])
+
+    // Two at once: by a press, and by Enter where nobody is found.
+    await plus.click()
+    // The box stays where it opened, whatever is found, made or refused.
+    const at = () => find.evaluate((el) => el.getBoundingClientRect().top)
+    const opened = await at()
+    await find.fill('Priya Shah')
+    expect(await at()).toBeCloseTo(opened, 0)
+    await attending.getByRole('button', { name: 'New person “Priya Shah”' }).click()
+    await expect(attending.getByRole('checkbox', { name: 'Priya Shah' })).toBeChecked()
+    await find.fill('Ben Okoro')
+    await find.press('Enter')
+    await expect(attending.getByRole('checkbox', { name: 'Ben Okoro' })).toBeChecked()
+    // Refused, the window says so and keeps them; again, each is made once.
+    let isDown = true
+    await page.route('**/api/v1/people', (r) =>
+      isDown && r.request().method() === 'POST'
+        ? r.fulfill({ status: 503, json: { title: 'Down' } })
+        : r.fallback(),
+    )
+    const set = attending.getByRole('button', { name: 'Set', exact: true })
+    await set.click()
+    await expect(attending.getByRole('alert')).toBeVisible()
+    expect(await at()).toBeCloseTo(opened, 0)
+    isDown = false
+    await set.click()
+    await expect(attending).toHaveCount(0)
+    await expect(form.locator('[data-attending]')).toContainText('Priya Shah')
+    await expect(form.locator('[data-attending]')).toContainText('Ben Okoro')
+    expect(await people()).toEqual(['Ben Okoro', 'Priya Shah'])
+    const made = page.waitForResponse(
+      (r) => r.request().method() === 'POST' && /\/api\/v1\/meetings$/.test(r.url()),
+    )
+    await form.getByRole('button', { name: 'Create', exact: true }).click()
+    const { meetingId } = (await (await made).json()) as { meetingId: string }
+
+    await page.goto(`/meetings/${meetingId}`)
+    const value = meetingValue(page, 'Attending')
+    await value.getByRole('button', { name: /^(Change|Attending)/ }).click()
+    await find.fill('Mira Holt')
+    await attending.getByRole('button', { name: 'New person “Mira Holt”' }).click()
+    await set.click()
+    for (const name of ['Ben Okoro', 'Mira Holt', 'Priya Shah'])
+      await expect(value.getByRole('link', { name })).toBeVisible()
+    expect(await people()).toEqual(['Ben Okoro', 'Mira Holt', 'Priya Shah'])
+  })
+
+test('the window of who attends stays where it opened over a button low on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  for (const name of ['Ana Souza', 'Ben Okoro', 'Ying Chen', 'Mira Holt', 'Tom Reyes'])
+    await apiPost(page, '/people', { name })
+  await page.goto('/meetings')
+  await page.getByRole('main').getByRole('button', { name: 'New meeting' }).first().click()
+  const plus = page.getByRole('dialog', { name: 'New meeting' }).getByRole('button', {
+    name: 'Add person',
+  })
+  await plus.click()
+  const attending = page.getByRole('dialog', { name: 'Attending', exact: true })
+  await expect(attending.getByRole('checkbox')).toHaveCount(5)
+  const find = attending.getByRole('searchbox', { name: 'Find a person' })
+  const box = () => find.evaluate((el) => el.getBoundingClientRect().top)
+  const opened = await box()
+  for (const words of ['Ana', 'Priya Shah', 'a']) {
+    await find.fill(words)
+    await expect(attending.getByRole('button', { name: `New person “${words}”` })).toBeVisible()
+    expect(await box()).toBeCloseTo(opened, 0)
+  }
+  // Words that nobody is ticked for are not lost, and make nobody.
+  await find.fill('')
+  await attending.getByRole('checkbox', { name: 'Ana Souza' }).check()
+  await find.fill('Priya')
+  await attending.getByRole('button', { name: 'Set', exact: true }).click()
+  await expect(attending.getByRole('alert')).toHaveText('Pick “Priya” from the list, or clear it.')
+  await expect(find).toBeFocused()
+  expect(await box()).toBeCloseTo(opened, 0)
+  const all = await page.request.get('/api/v1/people', { headers: WEB })
+  expect(((await all.json()) as { people: unknown[] }).people).toHaveLength(5)
+  await find.fill('a')
+  await expect(attending.getByRole('alert')).toHaveCount(0)
+  await attending.getByRole('button', { name: 'New person “a”' }).click()
+  await expect(attending.getByRole('checkbox')).toHaveCount(6)
+  expect(await box()).toBeCloseTo(opened, 0)
+  await attending.getByRole('button', { name: 'Set', exact: true }).click()
+  await expect(attending).toHaveCount(0)
+  await expect(page.locator('[data-attending]')).toContainText('Ana Souza')
+})

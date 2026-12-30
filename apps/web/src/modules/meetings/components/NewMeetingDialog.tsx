@@ -28,7 +28,7 @@ import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { useMeetingSpec } from './useMeetingSpec'
 import { useNow } from '../../../platform/time/useNow'
 import {
-  AttendeesPicker,
+  AttendingPicker,
   EndsPicker,
   endsEarly,
   LengthPicker,
@@ -282,9 +282,9 @@ export function NewMeetingDialog({
         </div>
 
         <div>
-          <span className={label}>Attendees</span>
-          <div className="mt-1.5" data-attendees>
-            <AttendeesPicker
+          <span className={label}>Attending</span>
+          <div className="mt-1.5" data-attending>
+            <AttendingPicker
               value={values.attendeeIds}
               onChange={(ids) => form.setValue('attendeeIds', ids, dirty)}
             />
