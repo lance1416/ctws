@@ -19,9 +19,9 @@ import { peopleLine, viasOf, whyLines } from './why'
 
 /**
  * Six columns where the list is wide; where it is narrow the fact goes beside the name and the
- * chip beside the reason.
+ * chip beside the reason, each as wide as it is: a long chip takes nothing from the name.
  */
-const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_fact_more'_'mark_why_chip_more'_'mark_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_minmax(8rem,max-content)_auto]`
+const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_name_fact_more'_'mark_why_chip_chip_more'_'mark_under_under_under_more'] grid-cols-[1.75rem_minmax(0,1fr)_minmax(auto,0fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_minmax(8rem,max-content)_auto]`
 
 /** What a row opens: a meeting, on its day. */
 export const thingOf = (row: Connection): Inspectable =>

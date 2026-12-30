@@ -82,23 +82,25 @@ const MARK_TONE = {
 
 /**
  * The fourth column: when it is due, a chip; empty when it is due on no day. Also on the
- * workbench's Now.
+ * workbench's Now, and in the full lists, whose rows have the room for it on a phone too.
  */
 export function DueChip({
   dueAt,
   today,
   timeZone,
+  onPhone = false,
 }: {
   dueAt: string | null
   today: string
   timeZone: string
+  onPhone?: boolean
 }) {
   const mark = dueMark(dueAt, today, timeZone)
   if (!mark) return <span className="max-lg:hidden" />
   return (
     <span
       data-row-mark
-      className={`inline-flex h-5.5 items-center gap-1 justify-self-start rounded-control px-2 text-meta font-medium whitespace-nowrap max-lg:hidden ${MARK_TONE[mark.tone]}`}
+      className={`inline-flex h-5.5 items-center gap-1 justify-self-start rounded-control px-2 text-meta font-medium whitespace-nowrap ${onPhone ? '' : 'max-lg:hidden'} ${MARK_TONE[mark.tone]}`}
     >
       <FlagIcon size={12} aria-hidden="true" />
       {mark.text}

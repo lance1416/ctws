@@ -279,7 +279,7 @@ function OrganisationBox({
                 choose(o)
               }}
               onMouseMove={() => setPointed(i)}
-              className={`flex cursor-pointer items-center gap-2 truncate px-3 py-1.5 text-ui ${
+              className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 text-ui ${
                 o ? 'text-ink' : 'text-muted'
               } ${i === active ? 'bg-select' : ''}`}
             >
@@ -292,7 +292,9 @@ function OrganisationBox({
               ) : (
                 <NewIcon size={14} aria-hidden="true" className="shrink-0" />
               )}
-              {o ? o.name : `Add “${asked}” as a new organisation`}
+              <span className="line-clamp-2 min-w-0 wrap-anywhere">
+                {o ? o.name : `Add “${asked}” as a new organisation`}
+              </span>
             </li>
           ))}
         </ul>

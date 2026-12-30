@@ -7,6 +7,7 @@ import {
   InboxIcon,
   KIND_ICON,
   PLACE_ICON,
+  RemindIcon,
   SETTINGS_ICON,
   WrapUpIcon,
   type IconComponent,
@@ -14,9 +15,12 @@ import {
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { initialsOf, useMe } from '../auth/useMe'
 import { ProjectSquare, useProjects } from '../projects'
+import { OpensBeside } from '../inspector'
 import { useRegistry } from '../registry'
+import { RemindersCount, remindersList } from '../reminders/RemindersToday'
 import { SearchDialog } from '../search/SearchDialog'
 import { SETTINGS_PATH, settingsPath } from '../settings/paths'
+import { INSPECT } from './inspectorAddress'
 import { PhoneHead } from './PhoneHead'
 import { BuildVersion } from './StatusBar'
 import { PLACES } from './places'
@@ -82,6 +86,20 @@ export function More() {
             Count={review.MoreCount}
           />
         )}
+        <li>
+          <OpensBeside
+            thing={{ type: 'list', id: remindersList.name }}
+            to={`?${INSPECT}=list:${remindersList.name}`}
+            className={ROW}
+          >
+            <RemindIcon size={20} aria-hidden="true" className="shrink-0 text-muted" />
+            <span className="min-w-0 flex-1 truncate">Reminders</span>
+            <span className="text-ui text-muted tabular-nums">
+              <RemindersCount />
+            </span>
+            <ForwardIcon size={16} aria-hidden="true" className="text-muted" />
+          </OpensBeside>
+        </li>
         {registry.wrapUp && (
           <Row to={registry.wrapUp.to()} icon={WrapUpIcon} label="Wrap up the day" />
         )}

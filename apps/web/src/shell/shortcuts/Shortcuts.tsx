@@ -4,7 +4,9 @@ import { useNavigate } from 'react-router-dom'
 import type { ObjectType } from '@ctws/contracts'
 import { useActions } from '../actions'
 import type { Creator } from '../contract'
+import { useInspector } from '../layout/inspectorAddress'
 import type { Subject } from '../layout/subject'
+import { remindersList } from '../reminders/RemindersToday'
 import { KIND_WORDS } from '../search/view'
 import { lineTaskNow } from '../../platform/editor/focused'
 import { TASK_KEYS } from '../../platform/editor/noteKeys'
@@ -127,6 +129,7 @@ export function Shortcuts({
   )
 
   const phone = usePhone()
+  const { show } = useInspector()
   useActions(() => {
     if (!about) return null
     const kind = ABOUT[about.type]
@@ -177,6 +180,12 @@ export function Shortcuts({
         icon: NewIcon,
         keys: `${NEW_PREFIX.toUpperCase()} ${PIN_LINK_KEY.toUpperCase()}`,
         run: onPinLink,
+      },
+      {
+        id: 'reminders',
+        label: 'Reminders',
+        icon: RemindIcon,
+        run: () => show({ type: 'list', id: remindersList.name }),
       },
       // A phone has neither.
       ...(phone

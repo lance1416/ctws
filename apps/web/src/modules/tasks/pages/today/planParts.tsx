@@ -40,7 +40,7 @@ export function PlanButtons({
   const toDay = verb === 'Move' ? 'to' : 'for'
   return (
     // The picker's inset given back: its icon ends where the row's other last things end.
-    <span className="-mr-1.5 inline-flex items-center gap-1">
+    <span className="-mr-1.5 inline-flex items-center gap-1 max-lg:gap-2">
       {planDays(day)
         .slice(late ? 0 : 1)
         .map((d) => (
@@ -50,7 +50,7 @@ export function PlanButtons({
             onClick={save.gate(() => onMove(task.id, d.to))}
             {...save.props}
             aria-label={`${verb} “${task.title}” ${toDay} ${d.label === 'Mon' ? 'next Monday' : d.label.toLocaleLowerCase()}`}
-            className={`inline-flex h-6.5 items-center rounded-control border border-line bg-panel px-2 text-meta font-medium text-ink hover:bg-hover max-lg:tap ${GATED}`}
+            className={`inline-flex h-6.5 items-center rounded-control border border-line bg-panel px-2 text-meta font-medium text-ink hover:bg-hover max-lg:h-11 max-lg:min-w-11 max-lg:justify-center max-lg:px-3 max-lg:text-ui ${GATED}`}
           >
             {d.label}
           </button>

@@ -323,8 +323,8 @@ function Row({
       >
         {people > 0 && (
           <>
-            {people}
-            <span className="lg:sr-only">{people === 1 ? ' works there' : ' work there'}</span>
+            {people}{' '}
+            <span className="lg:sr-only">{people === 1 ? 'works there' : 'work there'}</span>
           </>
         )}
       </span>

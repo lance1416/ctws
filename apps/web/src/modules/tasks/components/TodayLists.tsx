@@ -16,6 +16,7 @@ import { offeredReady, todaySegments } from '../logic/today'
 import { DoneButton, DueChip } from '../pages/today/TaskLine'
 import { MoveAllMenu, PlanButtons, ReadyActions } from '../pages/today/planParts'
 import { ProgressSquare } from './ProgressSquare'
+import { RepeatMark } from './RepeatEditor'
 
 /** A Today block's "All N", a row at its foot. */
 export const ALL_ROW =
@@ -30,13 +31,13 @@ export const TODAY_LISTS = {
 
 type Listed = Pick<
   TodayTaskResponse | ReadyTaskResponse,
-  'id' | 'title' | 'status' | 'dueAt' | 'projectId' | 'projectName' | 'path'
+  'id' | 'title' | 'status' | 'dueAt' | 'repeat' | 'projectId' | 'projectName' | 'path'
 > & { children?: TodayTaskResponse['children'] }
 
 /**
- * A block's whole list in the inspector: the block's own head, then every row on two lines. A row
- * opened takes the panel, with "‹ Overdue 3 of 7" back and ↑ ↓ along the list. A row that leaves
- * the list goes at once, and the panel closes when none is left.
+ * A block's whole list in the inspector: the block's own head, then every row on two lines, three on a phone.
+ * A row opened takes the panel, with "‹ Overdue 3 of 7" back and ↑ ↓ along the list. A row that
+ * leaves the list goes at once, and the panel closes when none is left.
  */
 function TaskList({
   title,
@@ -57,6 +58,7 @@ function TaskList({
   /** A row's action; `done`, when it is pressed on the row's own page, goes back to the list. */
   action: (t: Listed, done?: () => void) => ReactNode
 }) {
+  const today = useAccountToday()
   const close = useCloseInspector()
   const go = useInspectorGo()
   const failed = read.filter(isUnread)
@@ -85,6 +87,7 @@ function TaskList({
             <li
               key={t.id}
               data-list-row={t.id}
+              // On a phone its buttons have a line of their own, so the path keeps the width.
               className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-control px-2.5 py-2 hover:bg-hover"
             >
               <span className="flex">
@@ -99,23 +102,35 @@ function TaskList({
                 onClick={() =>
                   go?.({ type: 'task', id: t.id }, among, (thing, back) => {
                     const row = tasks.find((r) => r.id === thing.id)
-                    return row ? action(row, back) : null
+                    return row && !row.children ? action(row, back) : null
                   })
                 }
-                className="min-w-0 truncate text-left text-ui text-ink hover:underline"
+                className="flex min-w-0 items-center gap-1.5 text-left text-ui text-ink hover:underline max-lg:min-h-11 max-lg:text-row"
               >
-                {t.title}
+                <span data-row-title title={t.title} className="line-clamp-2 min-w-0 wrap-anywhere">
+                  {t.title}
+                </span>
+                {t.repeat && <RepeatMark repeat={t.repeat} today={today} />}
               </button>
               {marker(t)}
-              <span />
-              <TaskPath
-                task={{
-                  ...t,
-                  parentId: t.path.at(-1)?.id ?? null,
-                  parentTitle: t.path.at(-1)?.title ?? null,
-                }}
-              />
-              {action(t)}
+              <span className="flex min-w-0 max-lg:col-span-2 max-lg:col-start-2 lg:col-start-2">
+                <TaskPath
+                  task={{
+                    ...t,
+                    parentId: t.path.at(-1)?.id ?? null,
+                    parentTitle: t.path.at(-1)?.title ?? null,
+                  }}
+                />
+              </span>
+              <span className="flex justify-end max-lg:col-span-2 max-lg:col-start-2">
+                {t.children ? (
+                  <span className="text-meta text-muted tabular-nums">
+                    {t.children.done}/{t.children.counted}
+                  </span>
+                ) : (
+                  action(t)
+                )}
+              </span>
             </li>
           )
         })}
@@ -134,8 +149,8 @@ function InProgressList() {
       badge={{ icon: InProgressIcon, tint: 'bg-go-bg text-go' }}
       tasks={todaySegments(today.data ?? []).inProgress}
       read={[today]}
-      marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} />}
-      action={(t, done) => (t.children ? <span /> : <DoneAct task={t} done={done} />)}
+      marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} onPhone />}
+      action={(t, done) => <DoneAct task={t} done={done} />}
     />
   )
 }
@@ -159,8 +174,8 @@ function OverdueList() {
           onMoveAll={(ids, to) => void actions.planAll(ids, to, day)}
         />
       }
-      marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} />}
-      action={(t, done) => (t.children ? <span /> : <PlanAct task={t} day={day} done={done} />)}
+      marker={(t) => <DueChip dueAt={t.dueAt} today={day} timeZone={timeZone} onPhone />}
+      action={(t, done) => <PlanAct task={t} day={day} done={done} />}
     />
   )
 }

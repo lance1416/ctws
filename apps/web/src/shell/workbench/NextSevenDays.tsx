@@ -181,16 +181,23 @@ function Chip({
           }
   const name = named === 'not' ? null : look.name
   const under = named === 'under' && name
+  // A phone's column is a few letters wide: what stands in it alone takes a second line.
+  const alone = named === 'not'
   return (
     <OpensBeside
       thing={thingOf(e)}
       to={e.to}
       title={look.name ? `${look.text} ${look.name}` : e.title}
       data-week-entry={e.kind}
-      className={`flex min-w-0 shrink-0 items-center gap-1.25 rounded-small px-1.5 text-meta font-medium whitespace-nowrap max-lg:tap ${under ? 'h-9' : 'h-5.5'} ${look.tone} hover:text-ink`}
+      className={`flex min-w-0 shrink-0 items-center gap-1.25 rounded-small px-1.5 text-meta font-medium whitespace-nowrap max-lg:tap ${under ? 'h-9' : alone ? 'h-5.5 max-sm:h-auto max-sm:min-h-5.5 max-sm:py-0.75' : 'h-5.5'} ${look.tone} hover:text-ink`}
     >
-      {look.icon}
-      {under ? (
+      {!alone && look.icon}
+      {alone ? (
+        <span className="truncate max-sm:line-clamp-2 max-sm:wrap-anywhere max-sm:whitespace-normal">
+          <span className="mr-1.25 inline-flex align-[-2px]">{look.icon}</span>
+          {look.text}
+        </span>
+      ) : under ? (
         <span className="flex min-w-0 flex-col text-left leading-4">
           <span className="truncate">{look.text}</span>
           <span className="truncate">{name}</span>

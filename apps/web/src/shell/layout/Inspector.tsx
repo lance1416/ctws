@@ -122,6 +122,7 @@ export function Inspector() {
     name: setTitle,
     main,
     back,
+    hasBack: last !== undefined,
     // Opened from a list: its action for this row, offered on the page too.
     act: !open
       ? undefined

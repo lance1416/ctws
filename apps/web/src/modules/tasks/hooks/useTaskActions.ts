@@ -10,9 +10,12 @@ import {
   type UpdateTaskBody,
   type TaskId,
 } from '@ctws/contracts'
+import { nextRepeatDay } from '@ctws/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useGroupAction } from './useGroupAction'
 import { markFresh } from '../logic/freshNext'
+import { repeatBase } from '../logic/repeat'
 import { tasksWord } from '../logic/tasksWord'
 import { isFinished, REOPEN, reopenedTo, type StatusMove } from '../logic/status'
 import { patchTask, type ProjectTasks, ROW_WRITES, taskChanges, taskKeys } from '../api'
@@ -38,6 +41,8 @@ type Held = {
   scheduledOn: string | null
   dueAt: string | null
   stageId?: TaskResponse['stageId']
+  repeat: TaskResponse['repeat']
+  nextId: TaskResponse['nextId']
 }
 
 /**
@@ -70,6 +75,8 @@ export function useTaskActions({
   const qc = useQueryClient()
   const say = useUndo()
   const group = useGroupAction()
+  const today = useAccountToday()
+  const timeZone = useTimeZone()
 
   /** No read on its way overwrites what is shown at once. */
   const still = async (ids: readonly TaskId[]) => {
@@ -227,17 +234,28 @@ export function useTaskActions({
       back.stageId = was.stageId
     return back
   }
-  const statusOf = (id: TaskId): TaskStatus | undefined => held(id)?.status
+  /** The next one of a repeating task, said as it is finished: it comes back on another day. */
+  const comesBack = (task: Held): string => {
+    const base = repeatBase(task, timeZone)
+    if (!task.repeat || !base || task.nextId !== null) return ''
+    const next = nextRepeatDay(task.repeat, { anchor: base.day, today, doneOn: today })
+    if (next === null) return ''
+    const near = nearDay(next, today)?.toLocaleLowerCase()
+    return `. It comes back ${near ?? `on ${weekdayDay(next, today)}`}.`
+  }
 
   const set = (id: TaskId, status: TaskStatus, after?: () => void) => {
     if (refusedOffline(id, { status })) return after?.()
-    const was = statusOf(id)
+    const task = held(id)
+    const was = task?.status
     const finishing = isFinished(status) && was !== undefined && !isFinished(was)
     if (finishing) before.set(id, was === 'in_progress' ? 'in_progress' : 'todo')
     const undo: Undoable | undefined =
       was && was !== status
         ? {
-            said: finishing ? (status === 'done' ? 'Done' : 'Cancelled') : 'Status changed',
+            said: finishing
+              ? `${status === 'done' ? 'Done' : 'Cancelled'}${comesBack(task!)}`
+              : 'Status changed',
             undo: () => {
               before.delete(id)
               return send({ id, body: { status: was } })
