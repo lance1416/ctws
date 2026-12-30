@@ -17,7 +17,7 @@ import { FormNotices } from '../../../platform/forms/FormNotices'
 import { useWrongFields } from '../../../platform/forms/useWrongFields'
 import { WrongFields } from '../../../platform/forms/WrongFields'
 import { useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
-import { DayField, TimeField } from '../../../shell/dates'
+import { DAY_MEANS, DayField, TimeField } from '../../../shell/dates'
 import { ProjectChip, useEveryProject } from '../../../shell/projects'
 import { createTask, patchTask, projectTasksQuery, relateTask } from '../api'
 import {
@@ -319,6 +319,7 @@ export function CreateTaskDialog({
           exact={
             <DayField
               label="Planned"
+              means={DAY_MEANS.planned}
               value={scheduledOn ?? null}
               onChange={(day) => setValue('scheduledOn', day)}
               today={todayYmd}
@@ -345,6 +346,7 @@ export function CreateTaskDialog({
               <DayField
                 key={decided}
                 label="Due, day"
+                means={DAY_MEANS.due}
                 value={dueDay || null}
                 onChange={(day) => {
                   if (day) return dueOn(day, dueTime)

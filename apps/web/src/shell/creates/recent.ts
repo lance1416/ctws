@@ -8,14 +8,7 @@ const SHOWN = 4
  * What can belong to a project, the only kinds a project's New offers: a person or an
  * organisation is made in its own module, from its sidebar's `+` or `N` and a key.
  */
-const OF_A_PROJECT: readonly string[] = [
-  'task',
-  'meeting',
-  'note',
-  'communication',
-  'reading',
-  'resource',
-]
+const OF_A_PROJECT: readonly string[] = ['task', 'meeting', 'note', 'communication', 'reading']
 
 /** The kinds made lately, newest first, per browser. */
 export function recentKinds(): string[] {

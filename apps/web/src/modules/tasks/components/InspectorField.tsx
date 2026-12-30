@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /** The inspector's field rows: an icon, a name, then the value, in one grid. */
-export const FIELDS = 'grid grid-cols-[16px_76px_minmax(0,1fr)] items-center gap-x-2.5'
+export const FIELDS = 'grid grid-cols-[16px_104px_minmax(0,1fr)] items-center gap-x-2.5'
 
 /**
  * One field, a line of its own, read or edited in place. `top` holds the icon and name to the

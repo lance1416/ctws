@@ -35,7 +35,7 @@ export function FolderSheet({
     onClose()
   }
   return (
-    <BottomSheet title="Move to a folder" onClose={onClose}>
+    <BottomSheet title="Move to" onClose={onClose}>
       <ul className="py-1 pb-2">
         {foldersInTree(folders).map(({ folder: f, depth }) => (
           <li key={f.id}>

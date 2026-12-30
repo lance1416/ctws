@@ -33,7 +33,6 @@ import {
   CakeIcon,
   CirclesIcon,
   ContactIcon,
-  DoneIcon,
   KIND_ICON,
   NewIcon,
   PlacesIcon,
@@ -112,7 +111,7 @@ export function PersonEditor({
   const [badDay, setBadDay] = useState(false)
   // Bumped to start the birthday controls afresh, after its day is cleared.
   const [dayKey, setDayKey] = useState(0)
-  // The row Another name or Another role just added: its first box takes the typing.
+  // The row Add a name or Add a role just made: its first box takes the typing.
   const [added, setAdded] = useState<{ to: 'aliases' | 'roles'; key: number } | null>(null)
 
   const parts = nameParts(d)
@@ -339,15 +338,15 @@ export function PersonEditor({
                   />
                 </div>
               ))}
-              <Another
+              <AddAnother
                 onAdd={() => {
                   const key = nextKey(d.aliases)
                   setAdded({ to: 'aliases', key })
                   set({ aliases: [...d.aliases, { key, name: '', label: '' }] })
                 }}
               >
-                Another name
-              </Another>
+                Add a name
+              </AddAnother>
             </div>
           </Block>
 
@@ -393,7 +392,7 @@ export function PersonEditor({
                 })}
               </div>
             )}
-            <Another
+            <AddAnother
               onAdd={() => {
                 const key = nextKey(d.roles)
                 setAdded({ to: 'roles', key })
@@ -412,8 +411,8 @@ export function PersonEditor({
                 })
               }}
             >
-              Another role
-            </Another>
+              Add a role
+            </AddAnother>
           </Block>
 
           <Block title="Places and time" icon={PlacesIcon}>
@@ -525,7 +524,6 @@ export function PersonEditor({
           Cancel
         </Link>
         <button type="submit" disabled={busy} className={BUTTON.primary}>
-          <DoneIcon size={16} aria-hidden="true" />
           Create person
           <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
         </button>
@@ -687,7 +685,7 @@ function Text({
   )
 }
 
-function Another({ onAdd, children }: { onAdd: () => void; children: ReactNode }) {
+function AddAnother({ onAdd, children }: { onAdd: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -723,7 +721,7 @@ function ZoneLine({
   const [changing, setChanging] = useState(false)
   const [typed, setTyped] = useState('')
   const [unknown, setUnknown] = useState(false)
-  // Done, Enter and leaving the box all keep what was typed: a zone it names, or the
+  // Close, Enter and leaving the box all keep what was typed: a zone it names, or the
   // first it matches; nothing typed means "from the city"; words matching no zone stay, and say so.
   const commit = (words: string) => {
     const next = zoneFrom(words)
@@ -768,7 +766,7 @@ function ZoneLine({
       )}
       <button
         type="button"
-        // Done keeps the box's focus, so leaving it does not commit a second time.
+        // Close keeps the box's focus, so leaving it does not commit a second time.
         onMouseDown={(e) => changing && e.preventDefault()}
         onClick={() => {
           if (changing) return void commit(typed)
@@ -777,7 +775,7 @@ function ZoneLine({
         }}
         className={BUTTON.inline}
       >
-        {changing ? 'Done' : 'Change'}
+        {changing ? 'Close' : 'Change'}
       </button>
       {unknown && (
         <p role="alert" className="col-span-2 col-start-2 text-meta text-stop-t">

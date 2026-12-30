@@ -215,14 +215,33 @@ for (const [name, part] of Object.entries(PARTS))
   })
 
 /** A block with something in it, and the read it is drawn from. */
-const DRAWN: Record<string, { at: (person: string) => string; read: RegExp; shows: string }> = {
-  'Reading on the workbench': { at: () => '/', read: /\/api\/v1\/reading/, shows: 'Harbour' },
-  'the pinned links': { at: () => '/', read: /\/api\/v1\/resources/, shows: 'Spec' },
-  'ready to start on Today': { at: () => '/today', read: /view=ready/, shows: 'Paint the hull' },
+const DRAWN: Record<
+  string,
+  { at: (person: string) => string; read: RegExp; shows: string; says: string }
+> = {
+  'Reading on the workbench': {
+    at: () => '/',
+    read: /\/api\/v1\/reading/,
+    shows: 'Harbour',
+    says: 'Couldn’t load the reading.',
+  },
+  'the pinned links': {
+    at: () => '/',
+    read: /\/api\/v1\/resources/,
+    shows: 'Spec',
+    says: 'Couldn’t load the pinned links.',
+  },
+  'ready to start on Today': {
+    at: () => '/today',
+    read: /view=ready/,
+    shows: 'Paint the hull',
+    says: 'Couldn’t load the tasks ready to start.',
+  },
   'a person’s connections': {
     at: (person) => `/people/${person}`,
     read: /\/api\/v1\/connections/,
     shows: 'Atlas',
+    says: 'Couldn’t load the connections.',
   },
 }
 
@@ -251,14 +270,19 @@ for (const [name, part] of Object.entries(DRAWN))
       failed++
       return r.fulfill({ status: 500, body: '' })
     })
-    // Asked once more after a failure, and then told.
+    // A read still on its way as the page is come back to is not asked for again.
     await expect(async () => {
       await comeBack(page)
-      expect(failed).toBeGreaterThan(1)
+      expect(failed).toBeGreaterThan(0)
     }).toPass()
-    await page.waitForLoadState('networkidle')
+    // It is asked for again within a second, if at all: then the page has been told.
+    await expect(async () => {
+      const were = failed
+      await page.waitForTimeout(1_500)
+      expect(failed).toBe(were)
+    }).toPass()
     await expect(shown).toBeVisible()
-    await expect(main.getByText('Couldn’t load')).toHaveCount(0)
+    await expect(main.getByText(part.says)).toHaveCount(0)
   })
 
 test('a read refused for the session having ended goes to signing in, and shows no page', async ({

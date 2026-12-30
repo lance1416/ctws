@@ -41,7 +41,7 @@ export function UserMenu({ onHelp, onLogout }: { onHelp: () => void; onLogout: (
           </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={onHelp} className={MENU_ITEM}>
             <KeyboardIcon size={16} aria-hidden="true" className="text-muted" />
-            <span className="flex-1">Keyboard shortcuts</span>
+            <span className="flex-1">Shortcuts</span>
             <kbd className={KEY}>?</kbd>
           </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={onLogout} className={MENU_ITEM}>

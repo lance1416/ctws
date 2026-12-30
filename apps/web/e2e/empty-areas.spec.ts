@@ -6,7 +6,7 @@ const AREAS = [
   ['/organisations', 'No organisations yet', 'any place you deal with', 'New organisation'],
   ['/meetings', 'No meetings yet', 'with notes for each', 'New meeting'],
   ['/communication', 'No communication yet', 'you want to keep track of', 'Log a message'],
-  ['/reading', 'No reading yet', 'Books and pages', 'Add reading'],
+  ['/reading', 'No reading yet', 'Books and pages', 'New reading'],
   ['/notes', 'No notes yet', 'Text of your own', 'New note'],
   ['/projects', 'No projects yet', 'Work with an end', 'New project'],
 ] as const

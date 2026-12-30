@@ -103,7 +103,7 @@ test('the sidebar lists everyone under the letter they are filed under, in pinyi
   await expect(li).toHaveAttribute('aria-current', 'page')
 })
 
-test('Disconnect takes off someone on a project and linked to it too, and Undo brings both back', async ({
+test('Disconnect takes off someone on a project and connected to it too, and Undo brings both back', async ({
   page,
 }) => {
   await registerFreshUser(page, '/')
@@ -622,7 +622,7 @@ test('circles are edited beside the people: renamed, added, and deleted with a q
   // Deleting asks first, and says who stays.
   await list.getByRole('button', { name: 'Delete Climbing' }).click()
   await expect(pane.getByRole('alert')).toContainText(
-    'Delete Climbing? The 1 person in it stays; they just leave this circle.',
+    'Delete Climbing? The 1 person in it stays; they just leave this circle. This cannot be undone.',
   )
   await pane.getByRole('button', { name: 'Delete Climbing', exact: true }).last().click()
   await expect(list.getByRole('listitem')).toHaveCount(2)
@@ -647,7 +647,7 @@ test('a long people list has a filter at its top, which says when it finds nobod
   const list = page.getByRole('navigation', { name: 'People' })
   const box = page.getByRole('searchbox', { name: 'Filter people' })
   await box.fill('wendy')
-  // Another name finds them too.
+  // Add a name finds them too.
   await expect(list.locator('[data-person-row]')).toHaveCount(1)
   await expect(list).toContainText('李雯')
   await box.fill('zzqq')

@@ -32,7 +32,7 @@ export function ModuleEmpty({
   kind: Kind
   /** What the button does where the module makes things in place rather than in a dialog. */
   onNew?: () => void
-  /** The button's words where the kind is added, not made: "Add reading". */
+  /** The button's words where the kind is not made but written down: "Log a message". */
   says?: string
   /** Where one is made, for a kind the frame's New does not make. */
   to?: string

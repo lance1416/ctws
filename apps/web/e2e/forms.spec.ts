@@ -205,7 +205,7 @@ test('a person’s form keeps its rows over a reload', async ({ page }) => {
   await page.goto('/people/new')
   await box(page, 'Given name').fill('Ying')
   await box(page, 'Email').fill('ying@example.com')
-  await page.getByRole('button', { name: 'Another role' }).click()
+  await page.getByRole('button', { name: 'Add a role' }).click()
   await page.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Harbour Ltd')
   await box(page, 'Notes').fill('Met in spring')
   await page.reload()
@@ -258,7 +258,7 @@ test('a value of a meeting not saved is there again after a reload, and leaves a
   await expect(page.getByRole('heading', { level: 1, name: 'Harbour', exact: true })).toBeVisible()
   down = false
   await change(page, `/meetings/${id}`, { location: 'Pier 9', note: 'Bring the plans' })
-  await page.getByRole('button', { name: 'Retry saving Name' }).click()
+  await page.getByRole('button', { name: 'Try again to save Name' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Harbour North' })).toBeVisible()
   await expect(line).toHaveCount(0)
   await expect

@@ -4,7 +4,7 @@ import type { KeyboardEvent, ReactNode } from 'react'
 import { useSaveGate } from '../../../../platform/http/online'
 import { GATED, ICON_BUTTON } from '../../../../platform/ui/buttonStyles'
 import { usePhone } from '../../../../platform/ui/phone'
-import { DoneIcon, FlagIcon } from '../../../../platform/ui/icons'
+import { MarkDoneIcon, FlagIcon } from '../../../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
 import { ProgressSquare } from '../../components/ProgressSquare'
 import { StatusButton } from '../../components/StatusControls'
@@ -210,7 +210,7 @@ export function DoneButton({
       // row's, where a Start or a carried note ends.
       className={`${ICON_BUTTON} -mr-1.5 ${GATED}`}
     >
-      <DoneIcon size={16} aria-hidden="true" />
+      <MarkDoneIcon size={16} aria-hidden="true" />
     </button>
   )
 }

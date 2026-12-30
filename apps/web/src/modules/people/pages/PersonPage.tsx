@@ -18,7 +18,7 @@ import { ThingName, useIsInPanel } from '../../../shell/inspector'
 import type { PrefetchAt } from '../../../shell/layout'
 import { useRegistry } from '../../../shell/registry'
 import { ReminderChip } from '../../../shell/reminders'
-import { ResourcesBlock } from '../../../shell/resources'
+import { WebLinksBlock } from '../../../shell/webLinks'
 import { NotesInPlace, ThingHead, Values } from '../../../shell/thing'
 import { prefetchTimeline, Timeline } from '../../../shell/timeline'
 import { MentionedWithoutAt } from '../../../shell/unlinked'
@@ -88,8 +88,8 @@ export function PersonPage({ person: p }: { person: PersonResponse }) {
     />
   )
   const connections = <Connections of={thing} />
-  const resources = (
-    <ResourcesBlock
+  const webLinks = (
+    <WebLinksBlock
       owner={{ type: 'person', id: p.id }}
       title={p.name}
       projectId={null}
@@ -104,7 +104,7 @@ export function PersonPage({ person: p }: { person: PersonResponse }) {
         {head}
         {values}
         {connections}
-        <div className="border-t border-line">{resources}</div>
+        <div className="border-t border-line">{webLinks}</div>
         <div className="border-t border-line p-4">{timeline}</div>
         {unlinked}
       </InOrder>
@@ -117,7 +117,7 @@ export function PersonPage({ person: p }: { person: PersonResponse }) {
           <Reach person={p} />
           {values}
           {connections}
-          {resources}
+          {webLinks}
           {timeline}
           {unlinked}
         </InOrder>
@@ -126,7 +126,7 @@ export function PersonPage({ person: p }: { person: PersonResponse }) {
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/person:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/person:grid-cols-[20rem_minmax(0,1fr)]">
           <InOrder className="flex min-w-0 flex-col gap-4">
             {values}
-            {resources}
+            {webLinks}
           </InOrder>
           <InOrder className="flex min-w-0 flex-col gap-5">
             {connections}

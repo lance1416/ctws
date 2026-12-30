@@ -330,7 +330,7 @@ test('what the server does not take is said at the one that was changed', async 
   await expect(row(page, 'Work email').getByRole('link')).toHaveText('priya@example.com')
   await page.unroute(channels)
   await row(page, 'Work email')
-    .getByRole('button', { name: /^Retry/ })
+    .getByRole('button', { name: /^Try again/ })
     .click()
   await expect(row(page, 'Work email').getByRole('link')).toHaveText('nair@example.com')
 })
@@ -381,7 +381,7 @@ test('an address that was not saved is said until it is, whatever else is added'
   isDown = false
   await row(page, 'Email')
     .filter({ hasText: 'Not saved' })
-    .getByRole('button', { name: /^Retry/ })
+    .getByRole('button', { name: /^Try again/ })
     .click()
   await expect
     .poll(() => addresses(page, id))

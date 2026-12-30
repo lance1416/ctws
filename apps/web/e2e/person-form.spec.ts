@@ -36,11 +36,11 @@ test('a person is written down in one page, and filed where the preview said', a
   const sidebar = page.getByRole('navigation', { name: 'People' })
   await expect(sidebar.getByRole('region', { name: 'L' })).toContainText('李雯New')
 
-  await page.getByRole('button', { name: 'Another name' }).click()
+  await page.getByRole('button', { name: 'Add a name' }).click()
   await box(page, 'Label of other name 1').fill('English name')
   await box(page, 'Other name 1').fill('Wendy Li')
   // A role at an organisation nobody has written down yet: it is added on Create.
-  await page.getByRole('button', { name: 'Another role' }).click()
+  await page.getByRole('button', { name: 'Add a role' }).click()
   await page.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Tencent')
   await box(page, 'Role 1').fill('Product manager')
 
@@ -78,7 +78,7 @@ test('a role that ends before it starts, or has no organisation, is said so befo
   const writes: string[] = []
   page.on('request', (r) => r.method() !== 'GET' && writes.push(r.url()))
   await box(page, 'Given name').fill('Mira')
-  await page.getByRole('button', { name: 'Another role' }).click()
+  await page.getByRole('button', { name: 'Add a role' }).click()
   const work = page.getByRole('region', { name: 'Work' })
   await box(page, 'Role 1').fill('Partner')
   const create = page.getByRole('button', { name: 'Create person' })
@@ -225,7 +225,7 @@ test('the organisation and city lists are chosen from with the keyboard', async 
   await page.goto('/people/new')
   await box(page, 'Given name').fill('Ada')
 
-  await page.getByRole('button', { name: 'Another role' }).click()
+  await page.getByRole('button', { name: 'Add a role' }).click()
   const org = page.getByRole('combobox', { name: 'Organisation of role 1' })
   await org.fill('Stri')
   const list = page.getByRole('listbox')
@@ -281,7 +281,7 @@ test('a row added takes the typing, by key or by click', async ({ page }) => {
   await page.goto('/people/new')
   await box(page, 'Given name').fill('Ada')
 
-  await page.getByRole('button', { name: 'Another name' }).focus()
+  await page.getByRole('button', { name: 'Add a name' }).focus()
   await page.keyboard.press('Enter')
   await expect(box(page, 'Label of other name 1')).toBeFocused()
   // Typed into the box, never read as keys: N T opens no new task.
@@ -289,10 +289,10 @@ test('a row added takes the typing, by key or by click', async ({ page }) => {
   await expect(box(page, 'Label of other name 1')).toHaveValue('Countess')
   await expect(page.getByRole('dialog', { name: 'New task' })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Another role' }).click()
+  await page.getByRole('button', { name: 'Add a role' }).click()
   await expect(page.getByRole('combobox', { name: 'Organisation of role 1' })).toBeFocused()
 
-  await page.getByRole('button', { name: 'Another way' }).click()
+  await page.getByRole('button', { name: 'Add a way to reach them' }).click()
   await expect(page.getByRole('textbox', { name: 'Email' }).nth(1)).toBeFocused()
 })
 

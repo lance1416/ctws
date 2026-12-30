@@ -94,9 +94,9 @@ test('a control’s name has the words it shows', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 900 })
   await registerFreshUser(page)
   await page.getByRole('button', { name: 'Show names' }).click()
-  const collapse = page.getByRole('button', { name: 'Collapse the icon bar' })
+  const collapse = page.getByRole('button', { name: 'Icons only' })
   await expect(collapse).toBeVisible()
-  await expect(collapse).toContainText('Collapse')
+  await expect(collapse).toContainText('Icons only')
 })
 
 test('an icon’s tip stays under the pointer, and Esc puts it away', async ({ page }) => {

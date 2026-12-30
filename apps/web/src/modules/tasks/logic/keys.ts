@@ -6,7 +6,7 @@ import { type StatusMove, toggleDoneTarget, toggleStartTarget } from './status'
 type StatusAction = 'start' | 'complete' | 'remind'
 const STATUS_ROWS = [
   { keys: 'S', does: 'Start or pause', presses: { s: 'start' } },
-  { keys: 'X', does: 'Complete or reopen', presses: { x: 'complete' } },
+  { keys: 'X', does: 'Mark done or reopen', presses: { x: 'complete' } },
   { keys: 'R', does: 'Remind me about it', presses: { r: 'remind' } },
 ] as const
 
@@ -98,7 +98,7 @@ export const TREE_KEYS: KeyTable<TreeAction> = {
     ...STATUS_ROWS,
     { keys: 'V', does: 'Select or deselect the row', presses: { v: 'select' } },
     // The inbox's rows only: the picker its rows' Move to… opens.
-    { keys: 'M', does: 'Move to a project, in the inbox', presses: { m: 'moveTo' } },
+    { keys: 'M', does: 'Move to…, in the Inbox', presses: { m: 'moveTo' } },
     { keys: '.', does: 'Open the row’s menu', presses: { '.': 'menu', 'Shift+F10': 'menu' } },
     // Answered from anywhere on the page: SELECTION_KEYS.
     { keys: 'Esc', does: 'Clear the selection', presses: {} },

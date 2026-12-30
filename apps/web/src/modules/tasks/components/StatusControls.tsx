@@ -24,7 +24,7 @@ export function StatusButton({
       type="button"
       tabIndex={-1}
       data-status-button
-      aria-label={inactive ? `Reopen “${title}”` : `Complete “${title}”`}
+      aria-label={inactive ? `Reopen “${title}”` : `Mark “${title}” done`}
       onClick={onClick}
       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-control hover:bg-hover max-lg:tap`}
     >

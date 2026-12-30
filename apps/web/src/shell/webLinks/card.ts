@@ -2,7 +2,7 @@ import { API_BASE, type ResourceResponse } from '@ctws/contracts'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useMe } from '../auth'
-import { hostOf, resourceKeys, rowName, type ResourceOwner } from './api'
+import { hostOf, webLinkKeys, rowName, type WebLinkOwner } from './api'
 
 /** A link's card: the site over the title, with whichever pictures were kept. */
 export type Card = { site: string; title: string; icon: string | null; picture: string | null }
@@ -10,7 +10,7 @@ export type Card = { site: string; title: string; icon: string | null; picture: 
 const fileUrl = (id: string | null) => (id ? `${API_BASE}/files/${id}` : null)
 
 /**
- * The card a resource shows, or null for a plain link: one still being fetched for the first
+ * The card a web link shows, or null for a plain link: one still being fetched for the first
  * time, and one with nothing to show, look the same. A name of its own is the title.
  */
 export function cardOf(r: ResourceResponse): Card | null {
@@ -30,7 +30,7 @@ export const useLinkCards = () => useMe().data?.linkCards ?? false
 const LOOKS = [500, 1000, 2000, 4000, 8000, 16_000]
 
 /** Reads the block again while a card in it is being fetched; then leaves it to the next visit. */
-export function useWaitingCards(owner: ResourceOwner, rows: readonly ResourceResponse[]) {
+export function useWaitingCards(owner: WebLinkOwner, rows: readonly ResourceResponse[]) {
   const qc = useQueryClient()
   const waiting = rows
     .filter((r) => r.previewState === 'pending')
@@ -40,7 +40,7 @@ export function useWaitingCards(owner: ResourceOwner, rows: readonly ResourceRes
   useEffect(() => {
     if (waiting === '') return
     const looks = LOOKS.map((ms) =>
-      setTimeout(() => void qc.invalidateQueries({ queryKey: resourceKeys.of({ type, id }) }), ms),
+      setTimeout(() => void qc.invalidateQueries({ queryKey: webLinkKeys.of({ type, id }) }), ms),
     )
     return () => looks.forEach(clearTimeout)
   }, [qc, type, id, waiting])

@@ -54,7 +54,7 @@ test('R on an inspected task opens the dialog; the task is reminded of and keeps
     'aria-pressed',
     'true',
   )
-  await dialog.getByLabel('Why, in a line (optional)').fill('Ask Lena first')
+  await dialog.getByLabel('Reason (optional)').fill('Ask Lena first')
   await dialog.getByRole('button', { name: 'Remind me' }).click()
   await expect(dialog).toHaveCount(0)
 
@@ -156,7 +156,7 @@ test('a reminder that cannot be read is said so, and is not replaced by an empty
 
   await page.unroute(read)
   await dialog.getByRole('button', { name: 'Try again' }).click()
-  await expect(dialog.getByLabel('Why, in a line (optional)')).toHaveValue('Ask Lena first')
+  await expect(dialog.getByLabel('Reason (optional)')).toHaveValue('Ask Lena first')
   expect(await kept(page, 'task', id)).toEqual({ onDay: dayOffset(4), why: 'Ask Lena first' })
 })
 
@@ -295,7 +295,7 @@ test('R on a focused row reminds of that row, in the tree and on Today; the off 
   await expect(dialog('Book the van')).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await page.getByRole('button', { name: 'Keys', exact: true }).click()
+  await page.getByRole('button', { name: 'Shortcuts', exact: true }).click()
   await page.getByRole('switch', { name: /Single-key shortcuts/ }).uncheck()
   await page.keyboard.press('Escape')
   await row.focus()
@@ -375,7 +375,7 @@ test('on a phone the dialog starts under its bar, the days a press away', async 
   await quick.click()
   await expect(quick).toHaveAttribute('aria-pressed', 'true')
   // A low screen scrolls to its end.
-  const why = dialog.getByLabel('Why, in a line (optional)')
+  const why = dialog.getByLabel('Reason (optional)')
   await why.scrollIntoViewIfNeeded()
   await expect(why).toBeInViewport({ ratio: 1 })
   await bar.getByRole('button', { name: 'Remind me' }).click()

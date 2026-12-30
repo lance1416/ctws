@@ -229,6 +229,7 @@ export function CirclesWindow({
       onSet={() => void set(typed.current)}
       onClose={() => box.done(true)}
     >
+      <p className="text-meta text-muted">Groups of people, for example Family or Work</p>
       <Circles picked={picked} onPick={setPicked} typedRef={typed} />
     </ValueWindow>
   )
@@ -351,7 +352,7 @@ export function OtherNamesWindow({
           className={`${BUTTON.inline} -ml-2 inline-flex items-center gap-1.5 self-start`}
         >
           <NewIcon size={14} aria-hidden="true" />
-          Another name
+          Add a name
         </button>
       )}
     </ValueWindow>

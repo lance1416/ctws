@@ -1,4 +1,4 @@
-import { EditIcon, InStageIcon, NewIcon } from '../../../platform/ui/icons'
+import { EditIcon, ByStageIcon, NewIcon } from '../../../platform/ui/icons'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import type { ChangeLine } from '../../../shell/contract'
 import { ProjectById } from '../components/Standing'
@@ -40,7 +40,7 @@ export function describeOrganisationChange(event: {
       if (!project) return null
       // The stage as its label, the project by its square; said whole for a reader.
       return {
-        mark: <InStageIcon size={14} />,
+        mark: <ByStageIcon size={14} />,
         text: (
           <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
             {stage && before ? (

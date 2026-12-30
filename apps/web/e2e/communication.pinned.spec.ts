@@ -211,7 +211,7 @@ for (const width of [1440, 390])
     } else {
       // The day moves from its row under the messages.
       await row.click()
-      await page.getByRole('button', { name: 'Answer by day, change' }).click()
+      await page.getByRole('button', { name: /^Answer by: / }).click()
       const days = page.getByRole('dialog', { name: 'Answer by' })
       await days.locator('[data-cell]').filter({ hasText: /^27/ }).click()
       await expect(days).toHaveCount(0)
@@ -341,7 +341,7 @@ for (const width of [1440, 390])
     await page.goto(`/communication/${got.id as string}`)
     const main = page.getByRole('main')
     await expect(main.getByRole('button', { name: /^Log a call/ })).toBeVisible()
-    await expect(main.getByRole('button', { name: /^Reply/ })).toHaveCount(0)
+    await expect(main.getByRole('button', { name: /^(Reply|Log a reply)/ })).toHaveCount(0)
     // No bar of its own: the app’s bar stays.
     if (width === 390)
       await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()

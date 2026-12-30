@@ -71,7 +71,7 @@ test('the capture sheet: a link turns it to Reading, Add keeps it open and empty
   await expect(sheet).toBeVisible()
 })
 
-test('Lands in is Move to…, Inbox first, and a project’s parents a step in', async ({ page }) => {
+test('Goes to is Move to…, Inbox first, and a project’s parents a step in', async ({ page }) => {
   await registerFreshUser(page)
   const jh = await makeProject(page, 'Job hunt')
   const amazon = await makeTask(page, jh, 'Amazon')
@@ -81,14 +81,14 @@ test('Lands in is Move to…, Inbox first, and a project’s parents a step in',
   const sheet = page.getByRole('dialog', { name: 'Capture' })
   await sheet.getByRole('textbox', { name: 'Capture' }).fill('Ask about the team')
 
-  await sheet.getByRole('button', { name: /^Lands in/ }).click()
-  const picker = page.getByRole('dialog', { name: 'Lands in' })
+  await sheet.getByRole('button', { name: /^Goes to/ }).click()
+  const picker = page.getByRole('dialog', { name: 'Goes to' })
   await expect(picker.getByRole('option').first()).toContainText('Inbox')
   await picker.getByRole('button', { name: 'Inside “Job hunt”' }).click()
   // A full screen shuts with its ×, the way back beside it.
   await expect(picker.getByRole('button', { name: 'Close' })).toBeVisible()
   await picker.getByRole('option', { name: /Amazon/ }).click()
-  await expect(sheet.getByRole('button', { name: 'Lands in Job hunt, under Amazon' })).toBeVisible()
+  await expect(sheet.getByRole('button', { name: 'Goes to Job hunt, under Amazon' })).toBeVisible()
 
   await sheet.getByRole('button', { name: 'Planned', exact: true }).click()
   const day = page.getByRole('dialog', { name: 'Planned' })
@@ -340,7 +340,7 @@ test('on a phone the inspector is a sheet over the whole screen: ×, ‹ once de
 
   // Something opened in it takes its place, with ‹ back beside ×.
   await sheet
-    .locator('[data-linked]')
+    .locator('[data-connected]')
     .filter({ hasText: 'Priya Nair' })
     .getByText('Priya Nair')
     .click()
@@ -529,7 +529,7 @@ test('a repeating meeting asks "Change which?" from the foot, Change over Cancel
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Standup, renamed')
 })
 
-test('offline, a tap on the greyed Log says why from the foot', async ({ page }) => {
+test('offline, a tap on the greyed Save says why from the foot', async ({ page }) => {
   await registerFreshUser(page)
   await page.goto('/communication')
   await page
@@ -541,7 +541,7 @@ test('offline, a tap on the greyed Log says why from the foot', async ({ page })
   await expect(bar).toBeVisible()
   await page.context().setOffline(true)
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
-  const save = bar.getByRole('button', { name: 'Log', exact: true })
+  const save = bar.getByRole('button', { name: 'Save', exact: true })
   await expect(save).toHaveAttribute('aria-disabled', 'true')
   const writes: string[] = []
   page.on('request', (r) => {
@@ -559,7 +559,7 @@ test('a role on a phone: where with its ×, as what under it, then from and to',
 }) => {
   await registerFreshUser(page)
   await page.goto('/people/new')
-  await page.getByRole('button', { name: 'Another role' }).click()
+  await page.getByRole('button', { name: 'Add a role' }).click()
   const role = page.getByRole('textbox', { name: 'Role 1', exact: true })
   const where = page.getByRole('combobox', { name: 'Organisation of role 1' })
   const remove = page.getByRole('button', { name: 'Remove role 1' })

@@ -76,7 +76,7 @@ test('a link added while the overview is still loading is on it', async ({ page 
   const made = page.waitForResponse(
     (r) => r.request().method() === 'POST' && /\/api\/v1\/reading$/.test(r.url()),
   )
-  await page.getByRole('button', { name: 'Add reading' }).click()
+  await page.getByRole('button', { name: 'New reading' }).click()
   await capture(page).fill('https://typography.invalid/elements')
   await capture(page).press('Enter')
   await made
@@ -104,7 +104,7 @@ test('an untitled link is named by its path beside its site, and by host and pat
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'linear.invalid/now/how-we-redesigned-issues',
   )
-  const open = page.getByRole('main').getByRole('link', { name: 'Open', exact: true })
+  const open = page.getByRole('main').getByRole('link', { name: 'Open website', exact: true })
   await expect(open).toHaveAttribute(
     'href',
     'https://www.linear.invalid/now/how-we-redesigned-issues',
@@ -189,7 +189,7 @@ test('a reading item is deleted from its “…”, after one question', async (
   await headMore(page, /^Delete 设计心理学/)
   const ask = page.getByRole('alertdialog', { name: 'Delete 设计心理学' })
   await expect(ask).toContainText(
-    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is linked to, stay. This cannot be undone.',
+    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is connected to, stay. This cannot be undone.',
   )
   expect(deletes).toHaveLength(0)
   await ask.getByRole('button', { name: /^Delete/ }).click()
@@ -258,11 +258,11 @@ test('the add box is empty for the next title once the server has the last', asy
 
 // ------------------------------------------------------------------ the overview
 
-test('Add reading opens the capture box on Reading', async ({ page }) => {
+test('New reading opens the capture box on Reading', async ({ page }) => {
   await registerFreshUser(page)
   await makeReading(page, { kind: 'book', title: 'Something already there' })
   await page.goto('/reading')
-  await page.getByRole('button', { name: 'Add reading' }).click()
+  await page.getByRole('button', { name: 'New reading' }).click()
   await expect(capture(page)).toBeFocused()
   await expect(page.getByRole('radio', { name: 'Reading' })).toHaveAttribute('aria-checked', 'true')
   // A link pasted there is on the list.
@@ -272,11 +272,11 @@ test('Add reading opens the capture box on Reading', async ({ page }) => {
 })
 
 test('a book title typed in the capture box on Reading is a book to read', async ({ page }) => {
-  // "Add reading" is the overview's only way to add, and a book has no link to paste.
+  // "New reading" is the overview's only way to add, and a book has no link to paste.
   await registerFreshUser(page)
   await makeReading(page, { kind: 'book', title: 'Something already there' })
   await page.goto('/reading')
-  await page.getByRole('button', { name: 'Add reading' }).click()
+  await page.getByRole('button', { name: 'New reading' }).click()
   const posted = page.waitForResponse(
     (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/reading',
   )
@@ -294,7 +294,7 @@ test('an empty Reading is the module empty state, whose button opens the capture
   await expect(page.getByRole('heading', { level: 2, name: 'No reading yet' })).toBeVisible()
   await page
     .getByRole('main')
-    .getByRole('button', { name: /^Add reading/ })
+    .getByRole('button', { name: /^New reading/ })
     .click()
   await expect(capture(page)).toBeFocused()
   await expect(page.getByRole('radio', { name: 'Reading' })).toHaveAttribute('aria-checked', 'true')
@@ -325,7 +325,7 @@ test('a reading item’s page says its status, who recommended it and its projec
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Refactoring notes')
   await expect(main).toContainText('martinfowler.invalid')
   await expect(main.getByRole('button', { name: 'Status: Reading' })).toBeVisible()
-  await expect(main.getByRole('link', { name: 'Open', exact: true })).toHaveAttribute(
+  await expect(main.getByRole('link', { name: 'Open website', exact: true })).toHaveAttribute(
     'href',
     'https://martinfowler.invalid/articles/refactoring',
   )
@@ -350,7 +350,7 @@ test('a reading item’s page says its status, who recommended it and its projec
   await page.goto(`/reading/${book}`)
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Thinking in Systems')
   await expect(main.getByRole('button', { name: 'Status: To read' })).toBeVisible()
-  await expect(main.getByRole('link', { name: 'Open', exact: true })).toHaveCount(0)
+  await expect(main.getByRole('link', { name: 'Open website', exact: true })).toHaveCount(0)
   await expect(value('Author')).toContainText('Donella Meadows')
   await expect(value('Recommended by')).toHaveCount(0)
   await expect(value('Project')).toHaveCount(0)
@@ -403,12 +403,12 @@ for (const [where, viewport] of [
   ['the desk', { width: 1440, height: 900 }],
   ['a phone', { width: 390, height: 844 }],
 ] as const)
-  test(`Add reading offers nothing that does nothing, on ${where}`, async ({ page }) => {
+  test(`New reading offers nothing that does nothing, on ${where}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await registerFreshUser(page)
     await makeReading(page, { kind: 'book', title: 'Something already there' })
     await page.goto('/reading')
-    await page.getByRole('button', { name: 'Add reading' }).click()
+    await page.getByRole('button', { name: 'New reading' }).click()
     const box = page.getByRole('dialog', { name: 'Capture' })
     await expect(box.getByRole('radio', { name: 'Reading' })).toBeVisible()
     await expect(box.getByRole('radio', { name: /^Event/ })).toHaveCount(0)
@@ -417,7 +417,7 @@ for (const [where, viewport] of [
     ).toHaveCount(0)
   })
 
-test('emptied, a link keeps its address and a book its title', async ({ page }) => {
+test('emptied, a link keeps its address and a book its title, and says so', async ({ page }) => {
   await registerFreshUser(page)
   const writes: string[] = []
   page.on('request', (r) => r.method() === 'PATCH' && writes.push(r.url()))
@@ -432,5 +432,12 @@ test('emptied, a link keeps its address and a book its title', async ({ page }) 
   await page.goto(`/reading/${book.id}`)
   await renameThing(page, '')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Emma')
+  const needs = page.getByRole('main').getByRole('alert')
+  await expect(needs).toHaveText('A book needs a title.')
+  const name = page.getByRole('heading', { level: 1 }).getByRole('button')
+  await expect(name).toBeFocused()
+  await expect(name).toHaveAccessibleDescription('A book needs a title.')
+  await name.click()
+  await expect(needs).toHaveCount(0)
   expect(writes.filter((url) => url.includes('/reading/'))).toEqual([])
 })

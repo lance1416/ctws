@@ -57,31 +57,10 @@ test('light and dark colour schemes produce different page backgrounds', async (
 // A failed fetch must say so rather than render an empty list that reads as "no projects".
 // Assert the exact text: a garbled string would still satisfy a bare "an alert exists".
 test('a failed project list shows an error, not an empty list', async ({ page }) => {
-  // Routed from the start, so every read of the list passes through here: signing in reads it
-  // more than once (the rail, then each card on the Workbench), and a read already on its way when
-  // the server starts failing would succeed and leave the page nothing to fail on.
-  let failing = false
-  let pending = 0
-  await page.route('**/api/v1/projects', async (route) => {
-    if (failing)
-      return route.fulfill({
-        status: 500,
-        contentType: 'application/json',
-        body: '{"title":"boom"}',
-      })
-    pending++
-    try {
-      await route.fulfill({ response: await route.fetch() })
-    } finally {
-      pending--
-    }
-  })
   await registerFreshUser(page)
-  await expect(page.locator('#today-heading')).toBeVisible()
-  await expect.poll(() => pending).toBe(0)
-  failing = true
-
-  // The page anew: what was read before would stay on it.
+  await page.route('**/api/v1/projects', (route) =>
+    route.fulfill({ status: 500, contentType: 'application/json', body: '{"title":"boom"}' }),
+  )
   await page.goto('/projects')
 
   const alert = page.getByRole('main').getByRole('alert')
@@ -230,7 +209,13 @@ test('the header reads in order from the keyboard', async ({ page }) => {
       }),
     )
   }
-  expect(reached.slice(0, 5)).toEqual(['People', 'Search', 'Capture', 'Keys', 'Switch to dark'])
+  expect(reached.slice(0, 5)).toEqual([
+    'People',
+    'Search',
+    'Capture',
+    'Shortcuts',
+    'Switch to dark',
+  ])
   expect(reached[5]).toMatch(/^Account/)
 })
 
@@ -361,7 +346,7 @@ test('an overview’s head stays on the screen, its name whole and its button on
     ['/people', 'People', 'New person'],
     ['/organisations', 'Organisations', 'New organisation'],
     ['/meetings', 'Meetings', 'New meeting'],
-    ['/reading', 'Reading', 'Add reading'],
+    ['/reading', 'Reading', 'New reading'],
   ] as const) {
     await page.goto(path)
     const main = page.getByRole('main')

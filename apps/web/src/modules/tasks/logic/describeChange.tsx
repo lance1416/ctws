@@ -5,7 +5,7 @@ import {
   EditIcon,
   FlagIcon,
   GoOnIcon,
-  InStageIcon,
+  ByStageIcon,
   LockIcon,
   NewIcon,
   PLACE_ICON,
@@ -95,13 +95,13 @@ export function describeTaskChange(
       return { mark: <EditIcon size={14} />, text: 'Notes edited' }
     case 'stage_changed': {
       const [from, to] = [text(was), text(now)]
-      const mark = <InStageIcon size={14} />
+      const mark = <ByStageIcon size={14} />
       if (!to) return { mark, text: 'Stage cleared' }
       return { mark, text: from ? `Stage ${from} → ${to}` : `Stage set to ${to}` }
     }
     case 'stage_renamed':
       return {
-        mark: <InStageIcon size={14} />,
+        mark: <ByStageIcon size={14} />,
         text: `Stage renamed ${text(was) ?? ''} → ${text(now) ?? ''}`,
       }
     case 'moved':

@@ -275,7 +275,7 @@ function NameBlock({ me }: { me: MeResponse }) {
               Keep editing
             </button>
             <button type="button" onClick={guard.discard} className={BUTTON.primary}>
-              Discard
+              Discard changes
             </button>
           </div>
         </Modal>

@@ -14,7 +14,7 @@ import {
   ExpandIcon,
   InboxIcon,
   KIND_ICON,
-  LinkIcon,
+  WebAddressIcon,
   NewIcon,
   RepeatIcon,
 } from '../../platform/ui/icons'
@@ -43,7 +43,7 @@ type Held = {
   text: string
   switched: Kind | null
   projectId: ProjectId | null
-  /** A task in the project to put it under, picked on a phone's Lands in. */
+  /** A task in the project to put it under, picked on a phone's Goes to. */
   parent: { id: TaskId; title: string } | null
   /** The day planned and the deadline, picked by hand. */
   date: string | null
@@ -90,7 +90,7 @@ function startIn(was: Held, projectId: ProjectId, kind: Kind | null): Held {
 const tookBack = (was: Held): Held =>
   was.before && was.text.trim() === '' ? { ...was.before, before: null } : was
 
-/** The event a page's own Add sends to open the box on one kind: "Add reading". */
+/** The event a page's own Add sends to open the box on one kind: "New reading". */
 const OPEN = 'ctws:capture'
 type Asked = {
   kind?: Kind | undefined
@@ -333,7 +333,7 @@ export function Capture() {
     projects: projects.data ?? [],
     composing: ime,
     'aria-label': 'Capture',
-    placeholder: 'A thought, or a link',
+    placeholder: 'Capture a task or a link',
   }
   const pickPlace = (to: ProjectId | null) => {
     set({ projectId: to, handPlace: true })
@@ -368,7 +368,7 @@ export function Capture() {
 
   const KindIcon = KIND_ICON[kind]
   // A link guessed into reading says so with the link's own icon.
-  const WhyIcon = kind === 'reading' && !switched ? LinkIcon : KindIcon
+  const WhyIcon = kind === 'reading' && !switched ? WebAddressIcon : KindIcon
   const why =
     kind === 'reading'
       ? switched
@@ -503,11 +503,11 @@ export function Capture() {
           </p>
           {days && <div className="mx-3 mt-2.5 flex flex-wrap gap-2">{days}</div>}
           <div className="mt-2.5 flex items-start gap-2 border-t border-line px-3 py-2.5">
-            <span className="text-meta leading-7.5 whitespace-nowrap text-muted">Lands in</span>
+            <span className="text-meta leading-7.5 whitespace-nowrap text-muted">Goes to</span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-0.75">
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger
-                  aria-label="Lands in"
+                  aria-label="Goes to"
                   // A task lands in a project, grey; only reading's shelf wears its kind.
                   className={`inline-flex h-6 max-w-36 min-w-0 shrink-0 items-center gap-1.5 rounded-control px-2 text-meta font-medium ${
                     kind === 'reading' && !landing

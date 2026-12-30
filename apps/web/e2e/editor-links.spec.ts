@@ -319,7 +319,7 @@ test('the help lists the keys that open a link', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('footer[aria-label="Status"]')).toBeVisible()
   await page.keyboard.press('?')
-  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  const help = page.getByRole('dialog', { name: 'Shortcuts' })
   await expect(help.getByText('Open the link while you write')).toBeVisible()
   await expect(help.getByText('Open the link the cursor is on')).toBeVisible()
 })
