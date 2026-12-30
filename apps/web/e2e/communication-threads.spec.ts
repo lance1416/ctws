@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser, WEB } from './helpers'
+import { apiPost, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
 
 type Message = { id: string; threadId: string }
 
@@ -229,7 +229,7 @@ test('Reply starts the next message in the thread, to whoever it goes back to', 
   await expect(reply.getByRole('textbox', { name: 'Subject' })).toHaveValue('Re: Onsite dates')
   await expect(reply.getByRole('button', { name: 'Remove Lena Fischer' })).toBeVisible()
   await reply.getByRole('textbox', { name: 'What was said' }).fill('Wednesday it is.')
-  await reply.getByRole('button', { name: /^Log message/ }).click()
+  await reply.getByRole('button', { name: /^Save/ }).click()
   await expect(reply).toHaveCount(0)
   await expect(page.getByRole('list', { name: 'Messages' })).toContainText('Wednesday it is.')
   const thread = await get<{ messages: unknown[] }>(
@@ -300,12 +300,12 @@ test('an email logged with To, Cc, Bcc and an address; the address one has is sa
   await f.getByRole('combobox', { name: 'Bcc' }).fill('Tom')
   await page.getByRole('option', { name: /Tom Okafor/ }).click()
   await f.getByRole('textbox', { name: 'Subject' }).fill('Panel line-up')
-  await f.getByRole('button', { name: /^Log message/ }).click()
+  await f.getByRole('button', { name: /^Save/ }).click()
   await expect(f).toHaveCount(0)
 
   // Logged from the overview, it opens on its own thread.
   await expect(page.getByRole('heading', { level: 1, name: 'Panel line-up' })).toBeVisible()
-  const people = main(page).getByRole('region', { name: 'People' })
+  const people = main(page).getByRole('region', { name: 'Details' })
   await expect(people).toContainText('desk@harbour.example')
   await expect(people).toContainText('Tom Okafor')
 
@@ -392,7 +392,7 @@ test('on a phone a reply is logged in one card of rows', async ({ page }) => {
   const [a, b] = [await to.boundingBox(), await toName.boundingBox()]
   expect(Math.abs(a!.y + a!.height / 2 - (b!.y + b!.height / 2))).toBeLessThan(12)
   await f.getByRole('textbox', { name: 'What was said' }).fill('Wednesday works.')
-  await page.getByRole('button', { name: 'Log', exact: true }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(f).toHaveCount(0)
   await expect(page.getByRole('list', { name: 'Messages' })).toContainText('Wednesday works.')
 })
@@ -612,9 +612,9 @@ test('a thread that fails to load is not said to be deleted, and its open form s
       : route.continue(),
   )
   // By the keyboard: the open form lies over the button.
-  await page.getByRole('button', { name: 'Rename the thread' }).press('Enter')
-  await page.getByRole('textbox', { name: 'Thread title' }).fill('Onsite, October')
-  await page.getByRole('textbox', { name: 'Thread title' }).press('Enter')
+  await main(page).getByRole('heading', { level: 1 }).getByRole('button').press('Enter')
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Onsite, October')
+  await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter')
   await expect.poll(() => failed).toBeGreaterThan(1)
   await expect(page.locator('[data-deleted-notice]')).toHaveCount(0)
   await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Half written')
@@ -654,14 +654,14 @@ test('left while it was being logged, a message sent again is not logged twice',
     await route.fetch()
     landed()
   })
-  await f.getByRole('button', { name: /^Log message/ }).click()
+  await f.getByRole('button', { name: /^Save/ }).click()
   await logged
   await page.reload()
   await expect(rows(page).filter({ hasText: 'Sent once' })).toHaveCount(1)
   await start()
   await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Sent once')
   await page.unroute('**/api/v1/communication')
-  await f.getByRole('button', { name: /^Log message/ }).click()
+  await f.getByRole('button', { name: /^Save/ }).click()
   await expect(f).toHaveCount(0)
   await page.goto('/communication')
   await expect(rows(page).filter({ hasText: 'Sent once' })).toHaveCount(1)
@@ -819,7 +819,7 @@ test('a follow-up of a year gone by is whole in every list, and the name keeps i
     await page.setViewportSize({ width, height: 900 })
     await page.goto(path)
     const table = main(page)
-      .getByRole('region', { name: /^(Threads|Communication|All)/ })
+      .getByRole('region', { name: /^(Threads|Communication|All|Connections)/ })
       .last()
     const cell = (await words(table).locator('..').boundingBox())!
     const chip = (await words(table).boundingBox())!
@@ -845,7 +845,9 @@ test('a follow-up of a year gone by is whole in every list, and the name keeps i
     const day = main(page).getByText('Dec 30, 2020').filter({ visible: true }).first()
     expect(
       await day.evaluate((el) => {
-        const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text
+        const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        let text = texts.nextNode() as Text
+        while (!text.data.includes('Dec 30')) text = texts.nextNode() as Text
         const words = document.createRange()
         words.selectNodeContents(text)
         const at = text.data.indexOf('Dec 30')
@@ -1009,7 +1011,7 @@ test('a message that cannot be saved offline says so in the app’s words', asyn
   await expect(dialog.getByRole('alert')).toHaveText(offline)
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await f.getByRole('textbox', { name: 'Subject' }).fill('Kept')
-  const log = f.getByRole('button', { name: /^Log message/ })
+  const log = f.getByRole('button', { name: /^Save/ })
   await expect(log).toHaveAttribute('aria-disabled', 'true')
   await expect(log).toHaveAttribute('title', offline)
   await context.setOffline(false)
@@ -1017,10 +1019,10 @@ test('a message that cannot be saved offline says so in the app’s words', asyn
   await page.route('**/api/v1/communication', (route) =>
     route.request().method() === 'POST' ? route.abort() : route.fallback(),
   )
-  await f.getByRole('button', { name: /^Log message/ }).click()
+  await f.getByRole('button', { name: /^Save/ }).click()
   await expect(f.getByRole('alert')).toHaveText('Couldn’t log it. What you typed is still here.')
   await page.unrouteAll()
-  await f.getByRole('button', { name: /^Log message/ }).click()
+  await f.getByRole('button', { name: /^Save/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Kept' })).toBeVisible()
 })
 
@@ -1153,4 +1155,30 @@ test('on a phone, a message come to by its own address leaves the way back in si
   const later = await call('And one more thing.', { threadId: long.threadId })
   await page.goto(`/communication/${later.id}`)
   await expect(page.getByText('And one more thing.')).toBeInViewport()
+})
+
+test('what is connected to one message of a thread is on its page, with why', async ({ page }) => {
+  const { onsite } = await world(page)
+  const project = await makeProject(page, 'Job search')
+  const task = await makeTask(page, project, 'Bring the portfolio')
+  await apiPost(page, '/relations', {
+    from: { type: 'task', id: task },
+    to: { type: 'communication', id: onsite[0]!.id },
+  })
+  await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
+  await expect(main(page).getByRole('region', { name: 'Connections' })).toContainText(
+    'Bring the portfolio',
+  )
+})
+
+test('on a phone, Reply is in the thread’s head and the app’s bar stays', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { onsite } = await world(page)
+  await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
+  const reply = main(page).getByRole('button', { name: 'Reply', exact: true })
+  await expect(reply).toBeVisible()
+  expect((await reply.boundingBox())!.y).toBeLessThan(150)
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible()
+  await reply.click()
+  await expect(form(page)).toContainText('Reply in Onsite dates')
 })

@@ -95,7 +95,7 @@ test('a message needs someone it was with, and leaving a typed one asks first', 
   await page.keyboard.press('x')
   const form = pane(page)
   await form.getByRole('textbox', { name: 'Subject' }).fill('Half written')
-  await form.getByRole('button', { name: /^Log message/ }).click()
+  await form.getByRole('button', { name: /^Save/ }).click()
   await expect(form.getByRole('alert').filter({ hasText: 'Say who it was to' })).toBeVisible()
   await form.getByRole('button', { name: 'Cancel' }).click()
   await expect(form.getByRole('alert').filter({ hasText: 'Discard the changes?' })).toBeVisible()
@@ -115,7 +115,7 @@ test('Log a message on a person’s page is with them', async ({ page }) => {
   await expect(form.getByRole('button', { name: 'Remove Sarah Whitfield' })).toBeVisible()
   await expect(form.getByRole('button', { name: 'Remove Harbour & Lane LLP' })).toBeVisible()
   await form.getByRole('textbox', { name: 'Subject' }).fill('Coffee next week?')
-  await form.getByRole('button', { name: /^Log message/ }).click()
+  await form.getByRole('button', { name: /^Save/ }).click()
   await expect(form).toHaveCount(0)
   await expect(
     page.getByRole('region', { name: 'Timeline' }).locator('[data-timeline-entry="message"]'),
@@ -139,7 +139,7 @@ test('a call logged without a subject has one name everywhere, and Open goes to 
     'Call with Sarah',
   )
   await form.getByRole('textbox', { name: 'What was said' }).fill('The lease comes on Monday.')
-  await form.getByRole('button', { name: /^Log message/ }).click()
+  await form.getByRole('button', { name: /^Save/ }).click()
   await expect(form).toHaveCount(0)
   await expect(page.getByText('Message logged', { exact: true })).toBeVisible()
 

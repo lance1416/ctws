@@ -54,7 +54,7 @@ const OWN_FIELDS: Record<ObjectType, readonly ConnectionField[]> = {
   task: ['project', 'parent', 'subtask', 'waiting-on'],
   project: [],
   meeting: ['project', 'attending', 'note-on'],
-  communication: ['project', 'party', 'thread'],
+  communication: ['project', 'party'],
   reading: ['project', 'recommended'],
   person: ['works-at'],
   organisation: [],
