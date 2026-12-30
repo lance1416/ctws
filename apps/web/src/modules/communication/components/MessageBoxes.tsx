@@ -116,6 +116,7 @@ export function MessageBoxes({
             <span className="flex items-center gap-1.5">
               <DayField
                 label="When, day"
+                toward="past"
                 value={value.slice(0, 10)}
                 today={today}
                 clearable={false}

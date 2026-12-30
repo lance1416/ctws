@@ -433,6 +433,7 @@ export function LogMessage({
     >
       <DayField
         label="When, day"
+        toward="past"
         value={d.when.slice(0, 10)}
         today={today}
         clearable={false}

@@ -200,6 +200,7 @@ export function NewMeetingDialog({
             {/* The shared date picker, as every date in the app. */}
             <DayField
               label="Date"
+              toward="coming"
               value={day || null}
               today={today}
               clearable={false}

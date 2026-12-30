@@ -1,4 +1,4 @@
-import { parseDay, parseMonth, whyNotADay } from '@ctws/core'
+import { parseDay, parseMonth, type Toward, whyNotADay } from '@ctws/core'
 import { useId, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
@@ -37,6 +37,7 @@ export function DayField({
   today,
   label,
   id,
+  toward,
   mode = 'day',
   placeholder,
   accent,
@@ -52,6 +53,8 @@ export function DayField({
   /** The field's name for assistive technology, and the grid's. */
   label: string
   id?: string
+  /** Which "Oct 29" or "fri" is meant: of what has happened, the latest there was. */
+  toward: Toward
   mode?: 'day' | 'month'
   placeholder?: string
   /** The fill of the chosen day in the grid. */
@@ -120,7 +123,8 @@ export function DayField({
       if (value !== null) onChange(null)
       return
     }
-    const parsed = mode === 'month' ? parseMonth(typed, today) : parseDay(typed, today)
+    const parsed =
+      mode === 'month' ? parseMonth(typed, today, toward) : parseDay(typed, today, toward)
     if (parsed === null) {
       setRefused(true)
       return

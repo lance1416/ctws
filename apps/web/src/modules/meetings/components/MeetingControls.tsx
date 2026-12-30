@@ -106,6 +106,7 @@ export function EndsPicker({
         <DayField
           id={id}
           label="Ends"
+          toward="coming"
           value={until}
           today={today}
           clearable={false}
