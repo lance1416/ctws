@@ -1,8 +1,14 @@
 import type { ObjectType } from '@ctws/contracts'
 import { type QueryKey, useMutation } from '@tanstack/react-query'
-import { changeSaid, type ListChange, reversed } from '../../platform/forms/listChange'
+import {
+  changeSaid,
+  type ListChange,
+  reversed,
+  withDifference,
+} from '../../platform/forms/listChange'
 import { type ListInPlace, useListInPlace } from '../../platform/forms/useListInPlace'
 import { useValueInPlace, type ValueInPlace } from '../../platform/forms/useValueInPlace'
+import { inTurn } from '../../platform/http/inTurn'
 import { useUndo } from '../../platform/ui/undo'
 import type { Subject } from '../layout/subject'
 
@@ -54,6 +60,31 @@ export function useThingValue<V>({
       say.offer({ said: says(was, next), undo: () => takeBack.mutateAsync({ was, next }) })
     },
     meta,
+  })
+}
+
+/**
+ * A value that is several, picked and saved as one: who is on a message. Its Undo takes back its
+ * own change alone, from what they are by then: one made after it stays.
+ */
+export function useThingSet<T>({
+  readNow,
+  send,
+  keyOf,
+  ...value
+}: Omit<Parameters<typeof useThingValue<T[]>>[0], 'undo' | 'read'> & {
+  /** What the server has of them now. */
+  readNow: () => Promise<readonly T[]>
+  /** What tells two of them apart, where that is not they themselves. */
+  keyOf?: (item: T) => unknown
+}): ValueInPlace<T[]> {
+  const turn = `${value.thing.type}:${value.thing.id}:${value.id}`
+  return useThingValue<T[]>({
+    ...value,
+    // A page that is going cannot wait.
+    send: (all, how) => (how.keepalive ? send(all, how) : inTurn(turn, () => send(all, how))),
+    undo: (was, next) =>
+      inTurn(turn, async () => send(withDifference(await readNow(), next, was, keyOf), {})),
   })
 }
 

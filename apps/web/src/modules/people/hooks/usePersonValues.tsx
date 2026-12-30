@@ -11,10 +11,8 @@ import { displayName, splitName, workplaceOf } from '@ctws/core'
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ComponentProps } from 'react'
 import { ChoiceBox } from '../../../platform/forms/ChoiceBox'
-import { withDifference } from '../../../platform/forms/listChange'
 import type { ValueInPlace } from '../../../platform/forms/useValueInPlace'
 import type { CallOptions } from '../../../platform/http/api'
-import { inTurn } from '../../../platform/http/inTurn'
 import { dueLine, weekdayDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { BlockFailed } from '../../../platform/ui/Block'
@@ -38,6 +36,7 @@ import {
   saidOf,
   changeInWords,
   useThingList,
+  useThingSet,
   useThingValue,
   type Values,
 } from '../../../shell/thing'
@@ -454,7 +453,6 @@ function useOne<V>(
   is: V,
   send: (value: V, how: CallOptions) => Promise<PersonResponse>,
   says: (was: V, next: V) => string,
-  undo?: (was: V, next: V) => Promise<PersonResponse>,
 ): ValueInPlace<V> {
   const qc = useQueryClient()
   return useThingValue<V>({
@@ -463,31 +461,25 @@ function useOne<V>(
     is,
     says,
     send: async (next, how) => listed(qc, await send(next, how)),
-    ...(undo ? { undo: async (was: V, next: V) => listed(qc, await undo(was, next)) } : {}),
   })
 }
 
-/**
- * A value that is several, picked and saved as one. Its Undo takes back its own change alone, from
- * what they are by then: one made after it stays.
- */
 function useSet<T>(
   p: PersonResponse,
   id: string,
   of: (p: PersonResponse) => T[],
-  send: (all: T[], how?: CallOptions) => Promise<PersonResponse>,
+  send: (all: T[], how: CallOptions) => Promise<PersonResponse>,
   says: () => string,
   keyOf?: (item: T) => unknown,
 ): ValueInPlace<T[]> {
-  const turn = `${id}:${p.id}`
-  return useOne<T[]>(
-    p,
+  const qc = useQueryClient()
+  return useThingSet<T>({
+    ...ofPerson(p),
     id,
-    of(p),
-    // A page that is going cannot wait.
-    (all, how) => (how.keepalive ? send(all, how) : inTurn(turn, () => send(all, how))),
+    is: of(p),
+    readNow: async () => of(await readPerson(p.id)),
     says,
-    (was, next) =>
-      inTurn(turn, async () => send(withDifference(of(await readPerson(p.id)), next, was, keyOf))),
-  )
+    send: async (all, how) => listed(qc, await send(all, how)),
+    ...(keyOf && { keyOf }),
+  })
 }
