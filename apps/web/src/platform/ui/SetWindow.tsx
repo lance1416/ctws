@@ -4,7 +4,7 @@ import { Popover } from './Popover'
 
 /**
  * Values that hang together, changed at once in a small window under what shows them: Set, or Enter
- * in a field, saves them; Cancel, Esc and a press outside leave them as they were.
+ * in a field, saves them; Cancel, Esc and a press outside leave them as they were. Tab stays in it.
  */
 export function SetWindow({
   title,
@@ -50,6 +50,7 @@ export function SetWindow({
       side={side}
       {...(under && { under })}
       open
+      holdsTab
       setOpen={(open) => {
         if (!open) close()
       }}

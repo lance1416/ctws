@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   type ReactElement,
@@ -16,11 +17,24 @@ import { useUnder } from './useUnder'
 /** What is pressed in it is not pressed in the row it opened from, a swiped one's included. */
 const stop = (e: SyntheticEvent) => e.stopPropagation()
 
+const CONTROLS = 'a[href], button, input, select, textarea, [tabindex], [contenteditable=true]'
+
+/**
+ * The first control in it, or the last. Safari passes over the buttons at Tab, so there the way on
+ * from the last text box is out of the panel, not to what is after it in the panel.
+ */
+function goRound(panel: HTMLElement | null, back: boolean) {
+  const controls = [...(panel?.querySelectorAll<HTMLElement>(CONTROLS) ?? [])].filter(
+    (el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.checkVisibility(),
+  )
+  controls.at(back ? -1 : 0)?.focus()
+}
+
 /**
  * A small panel under the button that opens it, or under the row the button is in, their right
  * edges in line unless `side` says left: drawn over the page, so the block, list or pane it opens from does not cut it off.
  * Esc, a press outside and a second press of the button close it, and the focus goes back to the
- * button; from a press outside, only on a phone.
+ * button; from a press outside, only on a phone. Tab out of it closes it too, unless it `holdsTab`.
  */
 export function Popover({
   title,
@@ -32,6 +46,7 @@ export function Popover({
   setOpen,
   first,
   onClosed,
+  holdsTab = false,
   className = '',
   children,
 }: {
@@ -50,6 +65,8 @@ export function Popover({
   first?: string
   /** Where the focus goes as it closes, when what opened it goes with it; true once it has gone. */
   onClosed?: () => boolean
+  /** What is typed in it could be lost: Tab goes round in it and never closes it. */
+  holdsTab?: boolean
   className?: string
   children: ReactNode
 }) {
@@ -77,6 +94,7 @@ export function Popover({
           first={first}
           openAgain={() => openNow.current}
           onClosed={onClosed}
+          holdsTab={holdsTab}
           className={className}
         >
           <Dialog.Title className={titled ? 'truncate text-ui font-medium text-ink' : 'sr-only'}>
@@ -96,6 +114,7 @@ function Panel({
   first,
   openAgain,
   onClosed,
+  holdsTab,
   className,
   children,
 }: {
@@ -105,12 +124,30 @@ function Panel({
   first: string | undefined
   openAgain: () => boolean
   onClosed: (() => boolean) | undefined
+  holdsTab: boolean
   className: string
   children: ReactNode
 }) {
   const phone = usePhone()
   const outside = useRef(false)
   const box = useUnder<HTMLDivElement>(at, true, { side })
+  /** The way Tab last went, until something else is pressed. */
+  const tab = useRef<'on' | 'back' | null>(null)
+  useEffect(() => {
+    if (!holdsTab) return
+    const onKey = (e: KeyboardEvent) => {
+      tab.current = e.key === 'Tab' ? (e.shiftKey ? 'back' : 'on') : null
+    }
+    const onPress = () => {
+      tab.current = null
+    }
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', onPress, true)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', onPress, true)
+    }
+  }, [holdsTab])
   return (
     <Dialog.Content
       ref={box}
@@ -121,8 +158,13 @@ function Panel({
         e.preventDefault()
         to.focus()
       }}
-      onInteractOutside={() => {
-        outside.current = true
+      onFocusOutside={(e) => {
+        if (tab.current === null) return
+        e.preventDefault()
+        goRound(box.current, tab.current === 'back')
+      }}
+      onInteractOutside={(e) => {
+        if (!e.defaultPrevented) outside.current = true
       }}
       onCloseAutoFocus={(e) => {
         const pressedOutside = outside.current
