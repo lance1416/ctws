@@ -13,6 +13,7 @@ import {
   ReceivedIcon,
   SentIcon,
 } from '../../../platform/ui/icons'
+import { LINK } from '../../../platform/ui/buttonStyles'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { InspectLink, NarrowHead, PropRow, PropRows } from '../../../shell/inspector'
@@ -124,12 +125,11 @@ export function MessageNarrow({ id }: { id: string }) {
           <AwaitingActions message={waiting} later="monday" />
         </div>
       )}
-      <Link
-        to={`/${COMMUNICATION_ID}/threads/${m.threadId}`}
-        className="border-t border-line px-4 py-3 text-meta text-muted hover:text-ink"
-      >
-        Open the thread
-      </Link>
+      <p className="border-t border-line px-4 py-3 text-ui">
+        <Link to={`/${COMMUNICATION_ID}/threads/${m.threadId}`} className={`${LINK} max-lg:tap`}>
+          Open the thread
+        </Link>
+      </p>
     </>
   )
 }
