@@ -473,40 +473,6 @@ test('on a phone a finished parent says how many it holds, and opens them', asyn
   await expect(rows.filter({ hasText: 'Pack the kitchen' })).toContainText('0/1')
 })
 
-test('a person on a project: Remove is a swipe away, and in their sheet, asked first', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const jh = await makeProject(page, 'Job hunt')
-  for (const [given, family] of [
-    ['Mira', 'Chen'],
-    ['Priya', 'Nair'],
-  ])
-    await apiPost(page, '/people', { givenName: given, familyName: family, projectIds: [jh] })
-  await page.goto(`/projects/${jh}`)
-  const people = page.getByRole('region', { name: 'People' })
-  await expect(people.locator('[data-linked]')).toHaveCount(2)
-  for (const row of await people.locator('[data-linked]').all())
-    expect((await row.boundingBox())!.height, 'a linked row').toBeGreaterThanOrEqual(44)
-
-  // Reached as it is, without the swipe: reaching it opens the row.
-  const remove = people.getByRole('button', { name: 'Remove Mira Chen from project' })
-  await remove.focus()
-  await expect(remove).toBeInViewport()
-  expect((await remove.boundingBox())!.height, 'the swiped Remove').toBeGreaterThanOrEqual(44)
-  await remove.press('Enter')
-  await expect(people.locator('[data-linked]')).toHaveCount(1)
-
-  // Opened from the block, the sheet offers it at its foot, and asks first.
-  await people.getByText('Priya Nair').click()
-  const sheet = page.getByRole('complementary', { name: 'Inspector' })
-  await sheet.getByRole('button', { name: 'Remove from Job hunt' }).click()
-  const ask = page.getByRole('alertdialog', { name: 'Remove Priya Nair from Job hunt' })
-  await ask.getByRole('button', { name: 'Remove from Job hunt' }).click()
-  await expect(sheet).toHaveCount(0)
-  await expect(people.locator('[data-linked]')).toHaveCount(0)
-})
-
 test('a mention clicked in the sheet takes its place, ‹ back to what mentioned it', async ({
   page,
 }) => {

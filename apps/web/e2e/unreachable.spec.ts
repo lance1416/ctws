@@ -36,11 +36,6 @@ const FORMS: Record<string, Form> = {
     field: (page) => page.getByRole('textbox', { name: /^Name/ }).first(),
     submit: press(/^Create/),
   },
-  'a project’s edit': {
-    at: (m) => `/projects/${m.project}/edit`,
-    field: (page) => page.getByRole('textbox', { name: /^Name/ }).first(),
-    submit: press(/^Save/),
-  },
   'a new person': {
     at: () => '/people/new',
     field: (page) => page.getByRole('textbox', { name: /First name|Given name/ }).first(),

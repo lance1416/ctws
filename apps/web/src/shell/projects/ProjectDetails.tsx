@@ -8,13 +8,18 @@ import { DayMenu } from '../dates'
 import { Values } from '../thing'
 import { dayWords, ProjectEnd } from './ProjectEnd'
 import { ProjectPurpose, PurposeBox } from './ProjectPurpose'
-import { useProjectValues } from './useProjectValues'
+import type { ProjectValues } from './useProjectValues'
 
 type Value = ValueInPlace<string | null>
 
 /** Under a project's name on a phone: its purpose and its end, or the one row that adds them. */
-export function PhoneProjectDetails({ project }: { project: ProjectResponse }) {
-  const { purpose, endDate } = useProjectValues(project)
+export function PhoneProjectDetails({
+  project,
+  values: { purpose, endDate },
+}: {
+  project: ProjectResponse
+  values: Pick<ProjectValues, 'purpose' | 'endDate'>
+}) {
   const today = useAccountToday()
   const words = (value: Value, say: (v: string | null) => string) =>
     value.notSaved && { ...value.notSaved, words: say(value.notSaved.words) }

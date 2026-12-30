@@ -20,6 +20,10 @@ export type ValueField = {
   icon: IconComponent
   /** As it reads; null when there is none. */
   says: string | null
+  /** More of it, muted under it: how long, and in which zone. */
+  under?: readonly string[]
+  /** It as things, each a link of its own: `says` is then its words. The pencil changes it. */
+  shows?: ReactNode
   /** A value that is an address opens on a press; the pencil at the row's end changes it. */
   href?: string | null
   saving: boolean
@@ -27,6 +31,11 @@ export type ValueField = {
   notSaved: InWords | null
   box: (box: InBox) => ReactNode
 }
+
+/** Something else offered with the empty values: what it does, or the value whose box it opens. */
+type ValueOffer = { id: string; label: string; icon: IconComponent } & (
+  { run: () => void } | { opens: string }
+)
 
 /** A part of the values as wide as they are, with a head of its own: the notes. */
 export type ValueSection = {
@@ -46,11 +55,13 @@ export type ValueSection = {
 export function Values({
   of,
   fields,
+  adds = [],
   section,
 }: {
   /** The thing's name. */
   of: string
   fields: readonly ValueField[]
+  adds?: readonly ValueOffer[]
   section?: ValueSection
 }) {
   const phone = usePhone()
@@ -66,7 +77,10 @@ export function Values({
     if (editing !== null || id === null) return
     back.current = null
     const at = (what: string) => card.current?.querySelector<HTMLElement>(what)
-    ;(at(`[data-change="${id}"]`) ?? at(`[data-add="${id}"]`) ?? at('[data-add]'))?.focus()
+    const change = `[data-change="${id}"]`
+    // Its row may be in the page's other card now.
+    const row = at(change) ?? document.querySelector<HTMLElement>(`main ${change}`)
+    ;(row ?? at(`[data-add="${id}"]`) ?? at('[data-add]'))?.focus()
   })
   // Notes emptied while they are written stay until they are left.
   const [writing, setWriting] = useState(false)
@@ -83,10 +97,12 @@ export function Values({
   const hasRow = (f: ValueField) => f.says !== null || f.notSaved !== null || editing === f.id
   const rows = fields.filter(hasRow)
   const showsSection = section && (section.isFilled || writing || editing === section.id)
+  const open = (id: string) => () => setEditing(id)
   const empty = [
-    ...fields.filter((f) => !hasRow(f)),
-    ...(section && !showsSection ? [section] : []),
-  ].map((f) => ({ id: f.id, label: f.label, icon: f.icon }))
+    ...fields.filter((f) => !hasRow(f)).map((f) => ({ ...f, press: open(f.id) })),
+    ...adds.map((a) => ({ ...a, press: 'run' in a ? a.run : open(a.opens) })),
+    ...(section && !showsSection ? [{ ...section, press: open(section.id) }] : []),
+  ].map(({ id, label, icon, press }) => ({ id, label, icon, press }))
   return (
     <section
       ref={card}
@@ -154,7 +170,7 @@ export function Values({
                 type="button"
                 data-add={f.id}
                 aria-label={`Add ${f.label.toLocaleLowerCase()}`}
-                onClick={() => setEditing(f.id)}
+                onClick={f.press}
                 className={OFFER}
               >
                 <NewIcon size={12} aria-hidden="true" />
@@ -180,7 +196,7 @@ export function Values({
                   onClick={() => {
                     chosen.current = true
                     setChoosing(false)
-                    setEditing(f.id)
+                    f.press()
                   }}
                   className="flex min-h-11 w-full items-center gap-3 px-4 text-left text-prose text-ink active:bg-hover"
                 >
@@ -203,7 +219,7 @@ function namesOf(labels: readonly string[]): string {
 }
 
 function ValueRow({
-  field: { id, label, says, href, saving, notSaved, box },
+  field: { id, label, says, under = [], shows, href, saving, notSaved, box },
   isEditing,
   onEdit,
   onDone,
@@ -229,18 +245,20 @@ function ValueRow({
         <span className="flex min-h-8 min-w-0 items-center pr-1.5 max-lg:min-h-11">
           {box({ label, describedBy, done: onDone })}
         </span>
-      ) : href && says ? (
-        <span className="flex min-w-0 items-center gap-1">
-          <span className="flex min-h-8 min-w-0 flex-1 items-center gap-2 px-2.5 text-ui max-lg:min-h-11">
-            <a
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-              title={href}
-              className={`wrap-anywhere max-lg:tap ${LINK}`}
-            >
-              {says}
-            </a>
+      ) : says !== null && (href || shows) ? (
+        <span className="flex min-w-0 items-start gap-1">
+          <span className="flex min-h-8 min-w-0 flex-1 items-center gap-2 px-2.5 py-1 text-ui max-lg:min-h-11">
+            {shows ?? (
+              <a
+                href={href!}
+                target="_blank"
+                rel="noreferrer"
+                title={href!}
+                className={`wrap-anywhere max-lg:tap ${LINK}`}
+              >
+                {says}
+              </a>
+            )}
             <Saving shown={saving} />
           </span>
           <button
@@ -250,7 +268,7 @@ function ValueRow({
             aria-describedby={describedBy}
             title={change}
             onClick={onEdit}
-            className={ICON_BUTTON}
+            className={`${ICON_BUTTON} mt-0.5 max-lg:mt-0`}
           >
             <EditIcon size={14} aria-hidden="true" />
           </button>
@@ -259,7 +277,11 @@ function ValueRow({
         <button
           type="button"
           data-change={id}
-          aria-label={says === null ? `Add ${label.toLocaleLowerCase()}` : `${label}: ${says}`}
+          aria-label={
+            says === null
+              ? `Add ${label.toLocaleLowerCase()}`
+              : `${label}: ${[says, ...under].join(', ')}`
+          }
           aria-describedby={describedBy}
           title={change}
           onClick={onEdit}
@@ -268,7 +290,14 @@ function ValueRow({
           {says === null ? (
             <span className="text-muted">None</span>
           ) : (
-            <span className="min-w-0 wrap-anywhere">{says}</span>
+            <span className="flex min-w-0 flex-col wrap-anywhere">
+              {says}
+              {under.map((line) => (
+                <span key={line} className="text-meta text-muted">
+                  {line}
+                </span>
+              ))}
+            </span>
           )}
           <Saving shown={saving} />
         </button>
