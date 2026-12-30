@@ -78,7 +78,12 @@ test('on a phone a connection’s name has the whole width, its day and state be
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await registerFreshUser(page)
-  const org = await apiPost(page, '/organisations', { name: 'Wise' })
+  // With details of its own, which stand beside its connections on a desk.
+  const org = await apiPost(page, '/organisations', {
+    name: 'Wise',
+    type: 'Company',
+    website: 'https://wise.com',
+  })
   const tom = await apiPost(page, '/people', { givenName: 'Tom', familyName: 'Okafor' })
   await page.request.put(`/api/v1/people/${tom.id}/roles`, {
     headers: WEB,
