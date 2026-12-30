@@ -28,6 +28,7 @@ import {
   RuleWidget,
   TableWidget,
 } from './widgets'
+import { BLOCK_MATH, INLINE_MATH } from './literal'
 
 /**
  * Markdown drawn as it will read, except where the cursor is: on the lines the selection touches
@@ -38,11 +39,6 @@ import {
  * can be checked without a browser. A state field, not a view plugin: a table or a formula drawn
  * in place of whole lines is a block, and only state may hold those.
  */
-
-/** A `$$ … $$` block, one paragraph of lines. Markdown's own grammar has no maths. */
-const BLOCK_MATH = /^\$\$([\s\S]+?)\$\$$/
-/** `$…$` within a line, not `$$`, not a lone price. */
-const INLINE_MATH = /(?<![$\\])\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\$)/g
 
 /** `<br>`, as a note is read: with attributes it is HTML like any other, and no break. */
 const BR = /<br\s*\/?>/gi

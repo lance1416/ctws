@@ -195,3 +195,38 @@ test('the words of a tag stand on the line’s, and the line is no higher for it
   })
   expect(apart).toBeLessThanOrEqual(0.5)
 })
+
+const CODE = ['```sh', 'pnpm build', '```', 'After the block'].join('\n')
+
+test('a line of code takes no task, link or mark; the line after the block does', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost(page, '/notes', { title: 'Flow', body: CODE })
+  await page.goto(`/notes/${id}`)
+  const text = page.locator('[data-markdown-editor] .cm-content')
+  // Not the text box that stands there until the editor has arrived.
+  await text.getByText('pnpm build').click()
+  // The line of code, then the fence that opens it and the one that closes it.
+  for (const moves of [[], ['ArrowUp'], ['ArrowDown', 'ArrowDown']]) {
+    for (const key of moves) await page.keyboard.press(key)
+    for (const key of ['Shift+Enter', 'b', 'i', 'Shift+k'])
+      await page.keyboard.press(`ControlOrMeta+${key}`)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await page.getByRole('button', { name: 'This line' }).click()
+    await expect(page.getByRole('menuitem')).toHaveText([/Delete line/])
+    await page.keyboard.press('Escape')
+    // Before the next key, or it is the page's.
+    await expect(page.locator('[data-markdown-editor] .cm-content')).toBeFocused()
+  }
+  expect(await names(page)).toEqual([])
+  const body = async () => {
+    const res = await page.request.get(`/api/v1/notes/${id}`, { headers: WEB })
+    return ((await res.json()) as { body: string }).body
+  }
+  expect(await body()).toBe(CODE)
+  await text.getByText('After the block').click()
+  await page.keyboard.press('ControlOrMeta+Shift+Enter')
+  await expect(page.getByText('Task added to Inbox')).toBeVisible()
+  await expect.poll(body).toMatch(/\nAfter the block \[@After the block\]\(ctws:/)
+})

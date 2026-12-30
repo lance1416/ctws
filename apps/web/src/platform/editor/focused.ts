@@ -14,6 +14,8 @@ export type FocusedEditor = {
   act: (action: EditorAction) => void
   /** The caret's line is kept above the phone's row while that shows, and no longer. */
   clearOfRow: (shows: boolean) => void
+  /** Whether the phone's button does anything where the cursor is. */
+  can: (action: EditorAction) => boolean
   /** What makes the cursor's line a task, as the line is now; null where nothing can. */
   lineTask: () => (() => void) | null
   /** Asks for a link where the cursor is, and what that is called there. */
@@ -56,9 +58,9 @@ export function lineChanged(editor: FocusedEditor): void {
   if (focused === editor) heard.forEach((h) => h())
 }
 
-/** Whether the cursor's line can be made a task, as it is written. */
-export const useLineTaskable = (editor: FocusedEditor | null): boolean =>
-  useSyncExternalStore(listen, () => editor !== null && editor.lineTask() !== null)
+/** Whether the button for `action` does anything, as the line is written. */
+export const useCan = (editor: FocusedEditor, action: EditorAction): boolean =>
+  useSyncExternalStore(listen, () => editor.can(action))
 
 /** What makes the line being written a task; null where nothing can. */
 export const lineTaskNow = (): (() => void) | null => focused?.lineTask() ?? null
