@@ -14,7 +14,7 @@ import { NEW_NOTE, savingWords } from '../../../platform/notes/noteDrafts'
 import { useFitText } from '../../../platform/forms/useFitText'
 import { useComposing } from '../../../platform/keyboard/composition'
 import { SaveFailed } from '../../../platform/notes/SaveFailed'
-import { area } from '../../../platform/ui/formStyles'
+import { standIn } from '../../../platform/ui/formStyles'
 import { caretPoint } from '../../../platform/ui/caretPoint'
 import { usePhone } from '../../../platform/ui/phone'
 import { MarkdownField } from '../../../shell/links'
@@ -354,7 +354,10 @@ export function NoteEditor({
             handle={editor}
             onFind={() => setFinding((n) => (n ?? 0) + 1)}
             source={source}
-            fallback={{ rows: 18, className: `${area} min-h-80` }}
+            fallback={{
+              rows: 2,
+              className: `${standIn} min-h-80 ${source ? 'source-stand-in' : ''}`,
+            }}
           />
           <SaveFailed state={state} onRetry={() => drafts.flush(draft, { again: true })} />
           {deletion.question}

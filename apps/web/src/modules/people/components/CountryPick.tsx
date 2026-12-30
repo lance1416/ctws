@@ -150,7 +150,7 @@ function Countries({
         id={listId}
         role="listbox"
         aria-label="Countries"
-        className="mt-1 max-h-72 min-h-0 overflow-y-auto max-lg:max-h-[60dvh]"
+        className="relative mt-1 max-h-[calc(var(--free)-3.5rem)] min-h-0 overflow-y-auto max-lg:max-h-[60dvh]"
       >
         {groups.map((g) => (
           <div key={g.name} role="group" aria-label={g.name}>

@@ -73,6 +73,7 @@ export const loadVim = () =>
     m.Vim.defineAction('put', put)
     m.Vim.mapCommand('p', 'action', 'put', { after: true, isEdit: true }, { isEdit: true })
     m.Vim.mapCommand('P', 'action', 'put', { after: false, isEdit: true }, { isEdit: true })
+    m.Vim.defineAction('deleteAsPut', deleteAsPut)
     m.Vim.defineAction('join', join)
     m.Vim.mapCommand('J', 'action', 'join', {}, { context: 'visual', isEdit: true })
     m.Vim.mapCommand(
@@ -173,6 +174,57 @@ const setRegister: VimAction = (_cm, args, vim) => {
   }
 }
 
+/**
+ * What `.` does after text is put over a selection, as in Vim: as much is taken from the cursor on,
+ * and nothing is put. `p` can put what it took; after `P` it is kept nowhere, as `P` keeps nothing.
+ */
+const deleteAsPut: VimAction = (cm, args, vim) => {
+  const { sel, isLines, isBlock, isKept } = args as unknown as Taken
+  const at = cm.getCursor()
+  const down = sel.to.line - sel.from.line
+  const line = Math.min(at.line + down, cm.lastLine())
+  const ch = isBlock || down === 0 ? at.ch + sel.to.ch - sel.from.ch : sel.to.ch
+  vim.visualMode = true
+  vim.visualLine = isLines
+  vim.visualBlock = isBlock
+  vim.sel = {
+    anchor: at,
+    head: { line, ch: sel.toEnd && !isBlock ? Infinity : ch },
+  }
+  for (const key of isKept ? 'd' : '"_d') ready!.Vim.handleKey(cm, key, 'mapping')
+}
+type Taken = {
+  sel: { from: Place; to: Place; toEnd: boolean }
+  isLines: boolean
+  isBlock: boolean
+  isKept: boolean
+}
+
+/** Has `.` take as much as the selection has, which text is about to be put over. */
+function dotTakes(cm: VimEditor, vim: Parameters<VimAction>[2], isKept: boolean): void {
+  const { anchor, head } = vim.sel
+  const [first, last] =
+    cm.indexFromPos(anchor) <= cm.indexFromPos(head) ? [anchor, head] : [head, anchor]
+  const [left, right] = [Math.min(anchor.ch, head.ch), Math.max(anchor.ch, head.ch)]
+  const { visualBlock: isBlock, visualLine: isLines } = vim
+  const taken: Taken = {
+    sel: {
+      from: { line: first.line, ch: isBlock ? left : first.ch },
+      to: { line: last.line, ch: isBlock ? right : last.ch },
+      toEnd: last.ch >= cm.getLine(last.line).length,
+    },
+    isLines,
+    isBlock,
+    isKept,
+  }
+  vim.lastEditActionCommand = {
+    keys: '',
+    type: 'action',
+    action: 'deleteAsPut',
+    actionArgs: taken,
+  } as unknown as typeof vim.lastEditActionCommand
+}
+
 /** The package's put, once it has the text. */
 type OwnPut = (
   cm: VimEditor,
@@ -191,19 +243,31 @@ const put: VimAction = function (this: Record<string, VimAction>, cm, args, vim)
   const { Vim } = ready!
   const registers = Vim.getRegisterController()
   const register = registers.getRegister(args.registerName)
-  if (args.registerName !== '+' && !register.blockwise && !vim.visualBlock)
-    return this.paste!(cm, args, vim)
-  const times = args.repeat ?? 1
   const over = vim.visualMode
+  // The package keeps what was there for `P` too, which in Vim leaves what was copied.
+  const byPackage = (putIt: () => void) => {
+    const { unnamedRegister } = registers
+    const { linewise, blockwise } = unnamedRegister
+    const copied = unnamedRegister.toString()
+    putIt()
+    if (over && !args.after) unnamedRegister.setText(copied, linewise, blockwise)
+  }
+  if (args.registerName !== '+' && !register.blockwise && !vim.visualBlock) {
+    if (over && register.toString()) dotTakes(cm, vim, Boolean(args.after))
+    byPackage(() => this.paste!(cm, args, vim))
+    return
+  }
+  const times = args.repeat ?? 1
 
   const write = (block: string) => {
     const now = cm.state.vim
     const { blockwise } = register
     // A clipboard answers late: the selection it was asked for may have been given up.
     if (!now || now.visualMode !== over) return
+    if (over && block) dotTakes(cm, now, Boolean(args.after))
     if (!blockwise && !now.visualBlock) {
       const own = this.continuePaste as unknown as OwnPut
-      own.call(this, cm, args, now, block, register)
+      byPackage(() => own.call(this, cm, args, now, block, register))
       return
     }
     // As in Vim, `p` over a selection keeps what was there to put next, and `P` what was copied.

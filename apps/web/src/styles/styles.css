@@ -536,6 +536,14 @@ kbd {
   border-radius: var(--radius-small);
 }
 
+/* A note's source before its editor has come: the type `.cm-src` sets it in. Unlayered, over
+   `text-prose`. */
+.source-stand-in {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-size: 0.875rem;
+}
+
 /* A field on a phone is at least 16px: Safari on an iPhone zooms the page into any field set
    smaller when it takes focus, and leaves it zoomed. Unlayered, so it outranks the type scale's
    utilities on every field, whatever size the desk gives it. */
