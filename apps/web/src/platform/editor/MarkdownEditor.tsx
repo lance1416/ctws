@@ -50,7 +50,14 @@ import { isBeforeKey, isNoteKey, isOpenKey, isTaskKey } from './noteKeys'
 import { ownText } from './ownText'
 import { scrollerOf, sightOf } from './sight'
 import { sourceView } from './sourceView'
-import { type EditorAction, type FocusedEditor, holdFocus, passOn, releaseFocus } from './focused'
+import {
+  type EditorAction,
+  type FocusedEditor,
+  holdFocus,
+  lineChanged,
+  passOn,
+  releaseFocus,
+} from './focused'
 import {
   holdBlock,
   loadVim,
@@ -427,7 +434,8 @@ export default function MarkdownEditor({
       }
       // It takes the focus, and gives it back.
       if (action === 'link') return void linkHere(v)
-      if (action === 'undo') undo(v)
+      if (action === 'makeTask') lineIsTask(v)
+      else if (action === 'undo') undo(v)
       else if (action === 'mention') {
         // An `@` that starts a word, so its list opens.
         const { from } = v.state.selection.main
@@ -495,6 +503,7 @@ export default function MarkdownEditor({
         }
         if (u.docChanged || u.selectionSet) moved.current?.(u.state.selection.main.head)
         if (u.docChanged || u.selectionSet) clear.current?.keep()
+        if (u.docChanged || u.selectionSet) lineChanged(asFocused)
         if (u.selectionSet || u.focusChanged) reportMode(u.view, u.view.hasFocus)
         if (u.docChanged || u.selectionSet || u.geometryChanged || u.focusChanged)
           u.view.requestMeasure({

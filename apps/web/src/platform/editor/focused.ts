@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
-/** What the phone's row over the keyboard does: four marks, `@`, and undo. */
-export type EditorAction = 'heading' | 'list' | 'task' | 'mention' | 'link' | 'undo'
+/** What the phone's row over the keyboard does: marks, `@`, a link, a task of the line, and undo. */
+export type EditorAction = 'heading' | 'list' | 'task' | 'mention' | 'link' | 'makeTask' | 'undo'
 
 /** The editor with the focus, as the page around it reaches it. */
 export type FocusedEditor = {
@@ -25,6 +25,11 @@ export type FocusedEditor = {
 let focused: FocusedEditor | null = null
 const heard = new Set<() => void>()
 
+const listen = (h: () => void) => {
+  heard.add(h)
+  return () => void heard.delete(h)
+}
+
 /** Said by an editor as it takes the focus, and, with the same object, as it lets it go. */
 export function holdFocus(editor: FocusedEditor): void {
   focused = editor
@@ -38,14 +43,17 @@ export function releaseFocus(editor: FocusedEditor): void {
 }
 
 export function useFocusedEditor(): FocusedEditor | null {
-  return useSyncExternalStore(
-    (h) => {
-      heard.add(h)
-      return () => heard.delete(h)
-    },
-    () => focused,
-  )
+  return useSyncExternalStore(listen, () => focused)
 }
+
+/** Said by the focused editor as its text or its cursor changes. */
+export function lineChanged(editor: FocusedEditor): void {
+  if (focused === editor) heard.forEach((h) => h())
+}
+
+/** Whether the cursor's line can be made a task, as it is written. */
+export const useLineTaskable = (editor: FocusedEditor | null): boolean =>
+  useSyncExternalStore(listen, () => editor !== null && editor.lineTask() !== null)
 
 /** What makes the line being written a task; null where nothing can. */
 export const lineTaskNow = (): (() => void) | null => focused?.lineTask() ?? null
