@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import {
   apiPost,
@@ -53,6 +54,9 @@ test('Ctrl Shift Enter makes the line a task, and the foot opens it', async ({ p
     .toMatch(
       /- \[ \] Draft the \*\*brief\*\* \[@Draft the brief\]\(ctws:\/\/task\/[0-9a-f-]{36}\)\n- \[ \] Ask Sam/,
     )
+  // Its words are said once, on the cursor's line too; the task is on its tag.
+  await expect(editor(page).getByRole('button', { name: 'Task: Draft the brief' })).toBeVisible()
+  await expect(editor(page)).not.toContainText('@Draft')
   // The line says its task already: asked again, it makes no second one.
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
   await editor(page).getByText('Ask Sam').click()
@@ -127,6 +131,67 @@ test('one that failed is tried again as the same task', async ({ page }) => {
   await editor(page).getByText('Ask Sam').click()
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(editor(page)).toContainText(/Ask Sam.*Ask Sam/)
+  await expect(editor(page).getByRole('button', { name: 'Task: Ask Sam' })).toBeVisible()
   expect(await names(page)).toEqual(['Ask Sam'])
+})
+
+test('the tag says only Task until the task has another name, and opens it', async ({ page }) => {
+  const id = await openNote(page)
+  await editor(page).getByText('Ask Sam').click()
+  await page.keyboard.press('ControlOrMeta+Shift+Enter')
+  const tag = editor(page).locator('button[data-mention="task"]')
+  await expect(tag).toHaveAccessibleName('Task: Ask Sam')
+  await tag.click()
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText('Ask Sam')
+
+  const body = async () => {
+    const res = await page.request.get(`/api/v1/notes/${id}`, { headers: WEB })
+    return ((await res.json()) as { body: string }).body
+  }
+  const ADDRESS = /ctws:\/\/task\/([0-9a-f-]{36})/
+  await expect.poll(body).toMatch(ADDRESS)
+  const renamed = await page.request.patch(`/api/v1/tasks/${ADDRESS.exec(await body())![1]!}`, {
+    headers: WEB,
+    data: { title: 'Email two references to Priya' },
+  })
+  expect(renamed.ok()).toBe(true)
+  await page.goto(`/notes/${id}`)
+  await expect(tag).toHaveText('Email two references to Priya')
+  await expect(editor(page)).toContainText('Ask Sam')
+
+  // The file keeps the words as they were written.
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+  const file = page.waitForEvent('download')
+  await page.getByRole('menuitem', { name: 'Download .md' }).click()
+  expect(await readFile(await (await file).path(), 'utf8')).toMatch(/Ask Sam .*Ask Sam/)
+})
+
+test('the words of a tag stand on the line’s, and the line is no higher for it', async ({
+  page,
+}) => {
+  await openNote(page)
+  await editor(page).getByText('Ask Sam').click()
+  const line = editor(page).locator('.cm-line').filter({ hasText: 'Ask Sam' })
+  const without = (await line.boundingBox())!.height
+  await page.keyboard.press('ControlOrMeta+Shift+Enter')
+  const tag = line.locator('button[data-mention="task"]')
+  await expect(tag).toBeVisible()
+  expect((await line.boundingBox())!.height).toBe(without)
+  // Where a letter put next to each ends: its baseline.
+  const apart = await tag.evaluate((el) => {
+    const at = (beside: Element) => {
+      const mark = document.createElement('span')
+      mark.style.cssText = 'display:inline-block;width:1px;height:0'
+      beside.append(mark)
+      const { bottom } = mark.getBoundingClientRect()
+      mark.remove()
+      return bottom
+    }
+    const copy = el.closest('.cm-line')!.cloneNode(true) as HTMLElement
+    el.closest('.cm-content')!.parentElement!.append(copy)
+    const off = at(copy.querySelector('button [aria-hidden="true"]:not(svg)')!) - at(copy)
+    copy.remove()
+    return Math.abs(off)
+  })
+  expect(apart).toBeLessThanOrEqual(0.5)
 })

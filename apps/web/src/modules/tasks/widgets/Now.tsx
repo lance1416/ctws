@@ -5,11 +5,12 @@ import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAllHere } from '../../../platform/ui/useAllHere'
-import { GoOnIcon, InProgressIcon, ToDoIcon } from '../../../platform/ui/icons'
+import { FlagIcon, GoOnIcon, InProgressIcon, ToDoIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { BackFromCard } from '../../../shell/webLinks'
 import { Offer, useRowsThatFit } from '../../../shell/workbench'
 import { readyQuery, todayQuery } from '../api'
+import { LATE_TASKS, useLateCount } from '../hooks/useLate'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { nowRows } from '../logic/nowRows'
 import { offeredReady, todaySegments } from '../logic/today'
@@ -32,6 +33,19 @@ const ROW =
 const CAPTION = 'px-3 pb-1.5 text-overline text-muted uppercase'
 
 const opens = (t: { id: string; projectId: string }) => `/projects/${t.projectId}?task=${t.id}`
+
+/** How many are late, to the late tasks. */
+function LateTag({ count }: { count: number }) {
+  return (
+    <Link
+      to={LATE_TASKS}
+      className="inline-flex h-6 items-center gap-1.5 rounded-control bg-stop-bg px-2 font-medium text-stop-t max-lg:tap"
+    >
+      <FlagIcon size={12} aria-hidden="true" />
+      {count} late
+    </Link>
+  )
+}
 
 /**
  * Now on the workbench: coming back from a web link, then the leaves in progress, each with the
@@ -65,12 +79,14 @@ export function NowWidget() {
   const working = inProgress.slice(0, share.inProgress)
   const next = startable.slice(0, share.ready)
   const failed = isUnread(listed) || isUnread(ready)
+  const late = useLateCount()
 
   return (
     <div ref={here.place} className="flex flex-col *:min-h-0 *:flex-1">
       <Block
         badge={{ icon: InProgressIcon, tint: 'bg-go-bg text-go' }}
         title="Now"
+        {...(late ? { count: <LateTag count={late} /> } : {})}
         actions={more && (phone ? here.button : <AllOfThem to="/today" count={total} />)}
       >
         <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">

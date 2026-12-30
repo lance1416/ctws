@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react'
+import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Button } from './Button'
 import { Popover } from './Popover'
 
@@ -23,12 +23,19 @@ export function SetWindow({
   canSet?: boolean
   /** A selector for the field that takes the focus, when that is not the first thing in it. */
   first?: string
-  onSet: () => void
+  /** What takes a while holds the window until it is done; refused, the window stays and says why. */
+  onSet: () => void | Promise<unknown>
   /** Closed, after Set too. */
   onClose: () => void
   className?: string
   children: ReactNode
 }) {
+  const [isSetting, setSetting] = useState(false)
+  // Asked at a press, which can come before the button is drawn as disabled.
+  const setting = useRef(false)
+  const close = () => {
+    if (!setting.current) onClose()
+  }
   return (
     <Popover
       title={title}
@@ -37,7 +44,7 @@ export function SetWindow({
       side="left"
       open
       setOpen={(open) => {
-        if (!open) onClose()
+        if (!open) close()
       }}
       first={first ?? 'form input, form button, form textarea'}
       className={`max-w-[calc(100vw-1.5rem)] p-3 ${className}`}
@@ -49,18 +56,28 @@ export function SetWindow({
           e.stopPropagation()
           // A day or a time that could not be read stays in its box, which says why.
           const isUnread = e.currentTarget.querySelector('[data-unread], [aria-invalid="true"]')
-          if (!canSet || isUnread) return
-          onSet()
-          onClose()
+          if (!canSet || isUnread || setting.current) return
+          const going = onSet()
+          if (!going) return onClose()
+          const settled = () => {
+            setting.current = false
+            setSetting(false)
+          }
+          setting.current = true
+          setSetting(true)
+          going.then(() => {
+            settled()
+            onClose()
+          }, settled)
         }}
         className="mt-2.5 flex flex-col gap-3"
       >
         {children}
         <div className="flex justify-end gap-2">
-          <Button look="quiet" onClick={onClose}>
+          <Button look="quiet" onClick={close} disabled={isSetting}>
             Cancel
           </Button>
-          <Button look="primary" type="submit" disabled={!canSet}>
+          <Button look="primary" type="submit" disabled={!canSet || isSetting}>
             Set
           </Button>
         </div>

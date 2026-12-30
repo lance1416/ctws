@@ -281,13 +281,13 @@ test('Today: one gap between the blocks, however tall the right column is', asyn
   const pid = await makeProject(page, 'IQBank')
   await makeTask(page, pid, 'Review the pricing page', { status: 'in_progress' })
   await makeTask(page, pid, 'Rewrite the CV', { scheduledOn: dayOffset(0) })
-  // A tall right column: enough overdue rows to outgrow In progress and Today together.
+  // A tall right column: enough late rows to outgrow In progress and Today together.
   for (let i = 0; i < 8; i++)
     await makeTask(page, pid, `Overdue ${i}`, { dueAt: `${dayOffset(-2)}T09:00:00.000Z` })
   await page.goto('/today')
   const doing = page.getByRole('region', { name: 'In progress' })
   const today = page.getByRole('region', { name: 'Planned for today' })
-  const overdue = page.getByRole('region', { name: 'Overdue' })
+  const overdue = page.getByRole('region', { name: 'Late', exact: true })
   await expect(overdue.locator('[data-today-row]')).toHaveCount(5)
   const a = (await doing.boundingBox())!
   const b = (await today.boundingBox())!

@@ -8,7 +8,7 @@ import { DayGrid, monthOf } from './grids'
 
 /**
  * A calendar button that opens the shared month grid and gives the day pointed at: for a
- * row that offers a few named days and "another day" (Today's Overdue).
+ * row that offers a few named days and "another day" (Today's Late).
  */
 export function DayPickButton({
   label,

@@ -85,10 +85,10 @@ test('a deadline inside the account’s day counts as today on another UTC date'
   await registerFreshUser(page)
   const project = await apiPost(page, '/projects', { name: 'Time zone' })
   // 00:30 on October 21 in Niue is 11:30 UTC on the 21st: the account's today, the server's
-  // yesterday. A server that built the day's bounds in its own zone would call it overdue.
+  // yesterday. A server that built the day's bounds in its own zone would call it late.
   await task(page, project.id, '今天之内截止', { dueAt: '2026-10-21T11:30:00Z' })
   await page.goto('/today')
   await expect(planned(page).getByText('今天之内截止')).toBeVisible()
   await expect(listed(page, '今天之内截止').locator('[data-row-mark]')).toHaveText('Due today')
-  await expect(page.getByRole('region', { name: 'Overdue' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Late', exact: true })).toHaveCount(0)
 })

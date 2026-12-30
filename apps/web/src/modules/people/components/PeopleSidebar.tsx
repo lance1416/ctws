@@ -1,7 +1,6 @@
 import type { PersonResponse } from '@ctws/contracts'
 import { avatarInitials } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { Avatar } from '../../../platform/ui/Avatar'
@@ -9,7 +8,7 @@ import { BlockFailed } from '../../../platform/ui/Block'
 import { CloseIcon } from '../../../platform/ui/icons'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
 import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
-import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
+import { FilteredEmpty, matches, SidebarFilter, useSidebarFilter } from '../../../shell/layout'
 import { circlesQuery, peopleQuery } from '../api'
 import { narrowingOf } from '../logic/narrowing'
 import { useNewPersonDraft } from '../logic/newPersonDraft'
@@ -34,7 +33,7 @@ export function PeopleSidebar() {
   const circle = params.get('circle')
   const picked = circle ? circles.data?.find((c) => c.id === circle) : undefined
   // A box at the top narrows them by name or another name.
-  const [typed, setTyped] = useState('')
+  const { typed, setTyped, isOffered } = useSidebarFilter()
   const inCircle = (people.data ?? []).filter(
     (p) => !circle || p.circleIds.some((c) => c === circle),
   )
@@ -56,7 +55,7 @@ export function PeopleSidebar() {
   const rail = shown.length > RAIL_FROM && letters.length > 1
   return (
     <>
-      {(inCircle.length > FILTER_FROM || typed) && (
+      {isOffered(inCircle.length) && (
         <SidebarFilter what="people" value={typed} onChange={setTyped} />
       )}
       <div className="relative flex min-h-0 flex-1">

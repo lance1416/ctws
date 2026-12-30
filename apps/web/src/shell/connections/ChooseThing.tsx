@@ -8,7 +8,7 @@ import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { tabKeys } from '../../platform/ui/choiceKeys'
 import { boxed } from '../../platform/ui/formStyles'
-import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
+import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_ON_TINT, KIND_TINT } from '../../platform/ui/kinds'
 import { useMe } from '../auth/useMe'
 import { NewContext } from '../creates'
@@ -24,7 +24,7 @@ import { KIND_WORDS } from '../search/view'
 import { connectedIdsQuery } from './api'
 import type { Chosen } from './ConnectWindow'
 import { usePlural } from './Connections'
-import { wordOf } from './words'
+import { Choice, newOf, NewChoice } from './Choice'
 
 /** The kinds in the order a page lists its connections. */
 const KINDS: readonly ObjectType[] = [
@@ -50,8 +50,6 @@ const MAKES: readonly ObjectType[] = [
 ]
 /** A message is one here, not "communication". */
 const oneOf = (type: ObjectType) => (type === 'communication' ? 'Message' : KIND_WORDS[type].one)
-
-const newOf = (type: ObjectType) => `New ${wordOf(type)}`
 
 type Looked = { typed: string; kind: ObjectType | null }
 
@@ -119,15 +117,13 @@ export function ChooseThing({
   }
 
   const newOnes = (kind === null ? MAKES : [kind]).map((type) => (
-    <Choice
+    <NewChoice
       key={type}
+      type={type}
+      words={words}
       as={kind === null ? 'li' : 'div'}
-      mark={<NewIcon size={16} aria-hidden="true" className="text-muted" />}
       onPress={() => make(type)}
-    >
-      {newOf(type)}
-      {words && ` “${words}”`}
-    </Choice>
+    />
   ))
 
   return (
@@ -488,35 +484,5 @@ function ThingChoice({
     >
       {children}
     </Choice>
-  )
-}
-
-function Choice({
-  mark,
-  fact,
-  onPress,
-  as: As = 'li',
-  children,
-}: {
-  mark: ReactNode
-  fact?: ReactNode
-  onPress: () => void
-  /** Alone over a list, it is no row of one. */
-  as?: 'li' | 'div'
-  children: ReactNode
-}) {
-  return (
-    <As>
-      <button
-        type="button"
-        data-choice
-        onClick={onPress}
-        className="flex min-h-9 w-full items-center gap-2.5 px-5 text-left text-ui text-ink hover:bg-hover focus-visible:bg-hover max-lg:min-h-11 max-lg:px-4 max-lg:text-prose"
-      >
-        <span className="flex w-6 shrink-0 justify-center">{mark}</span>
-        <span className="min-w-0 flex-1 truncate">{children}</span>
-        {fact && <span className="max-w-[45%] min-w-0 truncate text-meta text-muted">{fact}</span>}
-      </button>
-    </As>
   )
 }

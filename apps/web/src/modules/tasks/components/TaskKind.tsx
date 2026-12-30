@@ -31,7 +31,7 @@ export function TaskStatusLine() {
   const { overdue, planned } = todaySegments(today.data ?? [])
   const late = overdue.length
   const parts = [
-    late > 0 && `${late} overdue`,
+    late > 0 && `${late} late`,
     planned.length > 0 && `${planned.length} planned for today`,
   ]
   const line = parts.filter(Boolean).join(', ')

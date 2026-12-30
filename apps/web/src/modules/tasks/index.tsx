@@ -28,7 +28,7 @@ import { todayLists } from './components/TodayLists'
 import { describeTaskChange } from './logic/describeChange'
 import { TASK_KEYS } from './logic/keys'
 import { tasksWord } from './logic/tasksWord'
-import { TaskFact, TaskMark } from './components/TaskFacts'
+import { TaskFact, TaskMark, TaskTagName } from './components/TaskFacts'
 import { ReadyBlock } from './pages/today/ReadyBlock'
 import { WeekBlock } from './pages/today/WeekBlock'
 import { hasParentTasks, openTasksOf } from './logic/openTasks'
@@ -211,6 +211,7 @@ export const taskModule: WorkspaceModule = {
           : taskPage(t.id),
       Mark: TaskMark,
       Fact: TaskFact,
+      TagName: TaskTagName,
       describeChange: describeTaskChange,
       finish: (id) => patchTask(id as TaskId, { status: 'done' }),
       Narrow: TaskNarrow,

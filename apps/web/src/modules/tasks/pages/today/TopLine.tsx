@@ -1,33 +1,52 @@
 import { addDays } from '@ctws/core/day'
 import { clockTime } from '@ctws/core/clock'
 import { weekdayOf, ymd } from '../../../../platform/time/dates'
-import { BUTTON } from '../../../../platform/ui/buttonStyles'
+import { Link } from 'react-router-dom'
+import { BUTTON, UNDERLINE } from '../../../../platform/ui/buttonStyles'
 import { focusBlock } from '../../../../platform/ui/focusAfter'
 import { FlagIcon, KIND_ICON, RetryIcon } from '../../../../platform/ui/icons'
 import { OpensBeside } from '../../../../shell/inspector'
 import { useRegistry } from '../../../../shell/registry'
+import { LATE_TASKS, useLateCount } from '../../hooks/useLate'
 
 /**
- * Over everything on Today: how much is late, null while that is not known, and the next meeting of
- * the week to come.
+ * Over everything on Today: how much its late list has, null while that is not known, or what is late
+ * and waits for the day it is planned for; and the next meeting of the week to come. A late task in
+ * another list says so there.
  */
-export function TopLine({ late, now, zone }: { late: number | null; now: Date; zone: string }) {
+export function TopLine({
+  late,
+  later,
+  now,
+  zone,
+}: {
+  late: number | null
+  later: number | null
+  now: Date
+  zone: string
+}) {
+  const all = useLateCount()
   return (
     <div
       data-today-line
-      className="flex min-h-7 min-w-0 items-center gap-4 text-ui max-lg:min-h-11"
+      className="flex min-h-7 min-w-0 items-center gap-4 text-ui max-lg:min-h-11 max-lg:flex-wrap max-lg:gap-y-0"
     >
       {late !== null && late > 0 && (
         <button
           type="button"
-          onClick={() => focusBlock('Overdue')}
+          onClick={() => focusBlock('Late')}
           className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-control bg-stop-bg px-2 font-medium text-stop-t max-lg:tap"
         >
           <FlagIcon size={14} aria-hidden="true" />
           {late} late
         </button>
       )}
-      {late === 0 && <span className="shrink-0 text-muted">No late tasks</span>}
+      {late === 0 && all === 0 && <span className="shrink-0 text-muted">No late tasks</span>}
+      {late === 0 && later !== null && later > 0 && (
+        <Link to={LATE_TASKS} className={`text-ink ${UNDERLINE} max-lg:tap`}>
+          {later === 1 ? '1 late task is' : `${later} late tasks are`} planned for later
+        </Link>
+      )}
       <NextMeeting now={now} zone={zone} />
     </div>
   )

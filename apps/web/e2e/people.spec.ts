@@ -642,8 +642,8 @@ test('a long people list has a filter at its top, which says when it finds nobod
 }) => {
   await registerFreshUser(page, '/people')
   for (let i = 0; i < 13; i++) await apiPost(page, '/people', { givenName: `Person${i}` })
-  await apiPost(page, '/people', { name: '李雯', aliases: [{ name: 'Wendy Li' }] })
-  await page.reload()
+  const wen = await apiPost(page, '/people', { name: '李雯', aliases: [{ name: 'Wendy Li' }] })
+  await page.goto(`/people/${wen.id}`)
   const list = page.getByRole('navigation', { name: 'People' })
   const box = page.getByRole('searchbox', { name: 'Filter people' })
   await box.fill('wendy')

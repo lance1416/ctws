@@ -50,7 +50,7 @@ test('an empty Today says Nothing yet, and stops saying it when something is pla
   await expect(planned).not.toContainText('Nothing yet')
 })
 
-test('an overdue day opened and left stays the day it was', async ({ page }) => {
+test('a late day opened and left stays the day it was', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'P')
   const dueAt = '2026-10-17T22:59:59.999Z'

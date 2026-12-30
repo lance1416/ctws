@@ -21,7 +21,7 @@ export function Block({
 }: {
   /** The kind the block holds, for its badge; none for a block of its own (a timeline). */
   kind?: Kind
-  /** A badge of its own where the block holds a state, not a kind (Today's Overdue). */
+  /** A badge of its own where the block holds a state, not a kind (Today's Late). */
   badge?: { icon: ComponentType<{ size?: number; className?: string }>; tint: string }
   title: string
   /** How many, in the block's words: "9 open", "3 this week", or just the number. */

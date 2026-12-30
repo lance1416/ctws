@@ -123,7 +123,7 @@ export function useTodayRows({
   const planAll = (ids: readonly TaskId[], to: string) => {
     // The name of their block has the focus then: any row would look picked, though the action was
     // not on it. A tick later, once the lists read again are drawn.
-    const onHead = () => setTimeout(() => focusBlock('Overdue', 'Planned for today'), 0)
+    const onHead = () => setTimeout(() => focusBlock('Late', 'Planned for today'), 0)
     void actions.planAll(ids, to, day, onHead)
   }
   useActions(() => {

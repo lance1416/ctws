@@ -1,4 +1,13 @@
-import { lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Waiting } from '../ui/Waiting'
 import Markdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown'
 import rehypeSanitize from 'rehype-sanitize'
@@ -8,7 +17,7 @@ import remarkMath from 'remark-math'
 import type { PluggableList } from 'unified'
 import { MERMAID_LANG, noteFeatures } from './features'
 import { remarkBr } from './lineBreaks'
-import { MentionContext, mentionOf } from './mention'
+import { MentionContext, mentionOf, taggedLine } from './mention'
 import { OPEN_ARROW } from './openArrow'
 import { noteSchema } from './schema'
 import { isLetter, leads, webAddress } from './webAddress'
@@ -55,23 +64,31 @@ const heading = (Level: 'h1' | 'h2' | 'h3') =>
     return <Level data-line={node?.position?.start.line}>{children}</Level>
   }
 
+/** The note's Markdown, for what is told by the line it is on. */
+const Source = createContext('')
+
 /** A link in a note: a mention drawn as the reader draws them, else a way out of the app. */
 function NoteLink({
   href,
   silent,
+  end,
   children,
 }: {
   href: string | undefined
   /** Whether it has no words of its own to be called by. */
   silent: boolean
+  /** Where it ends in the note. */
+  end: number | undefined
   children: ReactNode
 }) {
   const draw = useContext(MentionContext)
+  const source = useContext(Source)
   const mention = mentionOf(href)
   if (mention) {
     const words = typeof children === 'string' ? children : String(children ?? '')
     // Without a reader to draw it, the words alone: its address goes nowhere outside the app.
-    return draw ? draw({ ...mention, words }) : <span>{children}</span>
+    const line = mention.type === 'task' && end ? taggedLine(source, end) : undefined
+    return draw ? draw({ ...mention, words, line }) : <span>{children}</span>
   }
   if (!href) return <span>{children}</span>
   return (
@@ -161,7 +178,11 @@ const components: Components = {
    */
   a({ node, href, children }) {
     return (
-      <NoteLink href={href} silent={!!node && said(node).trim() === ''}>
+      <NoteLink
+        href={href}
+        silent={!!node && said(node).trim() === ''}
+        end={node?.position?.end.offset}
+      >
         {children}
       </NoteLink>
     )
@@ -225,14 +246,16 @@ export default function NoteMarkdown({ source }: { source: string }): ReactNode 
 
   return (
     <div data-note-md className="max-w-full">
-      <Markdown
-        remarkPlugins={REMARK}
-        rehypePlugins={rehypePlugins}
-        components={components}
-        urlTransform={linkAddress}
-      >
-        {source}
-      </Markdown>
+      <Source value={source}>
+        <Markdown
+          remarkPlugins={REMARK}
+          rehypePlugins={rehypePlugins}
+          components={components}
+          urlTransform={linkAddress}
+        >
+          {source}
+        </Markdown>
+      </Source>
     </div>
   )
 }

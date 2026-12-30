@@ -72,7 +72,7 @@ A task can wait on another. A blocked task says in the list what it is waiting f
 neither blocked nor started is ready to start, and only those are offered as what to do next.
 
 A parent shows the whole subtree rolled up: progress, how many tasks are in progress and how many
-are overdue. Backlog and cancelled tasks are left out of progress — "not counted" and "nothing
+are late. Backlog and cancelled tasks are left out of progress — "not counted" and "nothing
 done" are different answers.
 
 A project's tasks can be read as a tree, as a board by status, or — once anything in it has a
@@ -164,8 +164,8 @@ if it guessed wrong. It sits in the header of every page, and in the middle of t
 Before anything is typed it lists what was opened lately and every place you can go.
 
 **Today** answers what to move next: what is in progress, what is planned for today, what is
-overdue, which messages are due a follow-up, and what is ready to start. A strip across the top
-shows the day's meetings and deadlines against the clock, and how long until the next one. Overdue
+late, which messages are due a follow-up, and what is ready to start. A strip across the top
+shows the day's meetings and deadlines against the clock, and how long until the next one. Late
 work is re-dated in place, without opening anything. Beside it: how much each project moved this
 week, and which one has gone quiet.
 

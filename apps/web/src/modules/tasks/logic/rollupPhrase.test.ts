@@ -16,7 +16,7 @@ describe('rollupPhrase', () => {
       inProgress: 2,
       overdue: 1,
     })
-    expect(rollupPhrase(r)).toBe('42% · 2 in progress · 1 overdue')
+    expect(rollupPhrase(r)).toBe('42% · 2 in progress · 1 late')
   })
 
   it('ROUNDS the percentage, rather than truncating it', () => {
@@ -32,11 +32,11 @@ describe('rollupPhrase', () => {
 
   it('keeps the 0% when something else on the line needs the context', () => {
     expect(rollupPhrase(roll({ progress: 0, inProgress: 1 }))).toBe('0% · 1 in progress')
-    expect(rollupPhrase(roll({ progress: 0, overdue: 2 }))).toBe('0% · 2 overdue')
+    expect(rollupPhrase(roll({ progress: 0, overdue: 2 }))).toBe('0% · 2 late')
   })
 
   it('drops each tail part that has nothing to report', () => {
-    expect(rollupPhrase(roll({ progress: 0.5, overdue: 2 }))).toBe('50% · 2 overdue')
+    expect(rollupPhrase(roll({ progress: 0.5, overdue: 2 }))).toBe('50% · 2 late')
     expect(rollupPhrase(roll({ progress: 0.5, inProgress: 1 }))).toBe('50% · 1 in progress')
   })
 
@@ -46,7 +46,7 @@ describe('rollupPhrase', () => {
   })
 
   it('still speaks when there is no percentage but something is late', () => {
-    expect(rollupPhrase(roll({ progress: null, overdue: 1 }))).toBe('1 overdue')
+    expect(rollupPhrase(roll({ progress: null, overdue: 1 }))).toBe('1 late')
   })
 
   it('is null for a row the rollup knows nothing about', () => {

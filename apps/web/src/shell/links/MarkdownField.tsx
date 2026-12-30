@@ -272,8 +272,8 @@ function useEditorMentions(): { editor: EditorMentions; portals: ReactNode[] } {
         ),
       )
     },
-    draw: (type: ObjectType, id: string, words: string) =>
-      host(<MentionChip type={type} id={id} words={words} />),
+    draw: (type: ObjectType, id: string, words: string, line?: string) =>
+      host(<MentionChip type={type} id={id} words={words} line={line} />),
     release,
     open: (type, id) => (go ? go({ type, id }) : show({ type, id })),
   }

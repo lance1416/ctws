@@ -154,7 +154,7 @@ test('closed and opened again at once, the open month keeps the focus', async ({
   await expect(ada).toBeFocused()
 })
 
-test('an overdue task’s other day, in Today’s block and in its whole list', async ({ page }) => {
+test('a late task’s other day, in Today’s block and in its whole list', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 700 })
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Atlas')
@@ -207,9 +207,7 @@ test('in a low window it opens beside its button: a double press plans nothing',
   expect((await serverTask(page, pid, 'Late 1')).scheduledOn).toBeNull()
 })
 
-test('on a phone, an overdue task’s other day in the whole list, over its sheet', async ({
-  page,
-}) => {
+test('on a phone, a late task’s other day in the whole list, over its sheet', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Atlas')

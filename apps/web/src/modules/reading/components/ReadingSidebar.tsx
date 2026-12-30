@@ -1,12 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { KIND_ICON, WebAddressIcon } from '../../../platform/ui/icons'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
-import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
+import { FilteredEmpty, matches, SidebarFilter, useSidebarFilter } from '../../../shell/layout'
 import { readingQuery, readingTotalQuery } from '../api'
 import { nameBesideSite, READING_STATUS_LABEL, readingLabel } from '../logic/item'
 import { READING_PARTS } from '../logic/listed'
@@ -19,7 +18,7 @@ const ROW = ({ isActive }: { isActive: boolean }) =>
 /** The Reading sidebar's list: every item, in the parts the page has. */
 export function ReadingSidebar() {
   const items = useQuery(readingQuery())
-  const [typed, setTyped] = useState('')
+  const { typed, setTyped, isOffered } = useSidebarFilter()
   const all = items.data ?? []
   const rows = all.filter((i) => matches(readingLabel(i), typed))
   const parts = READING_PARTS.map((status) => ({
@@ -28,9 +27,7 @@ export function ReadingSidebar() {
   }))
   return (
     <>
-      {(all.length > FILTER_FROM || typed) && (
-        <SidebarFilter what="reading" value={typed} onChange={setTyped} />
-      )}
+      {isOffered(all.length) && <SidebarFilter what="reading" value={typed} onChange={setTyped} />}
       <nav
         aria-label="Reading"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"

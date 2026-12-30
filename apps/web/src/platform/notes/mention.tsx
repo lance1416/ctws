@@ -1,9 +1,15 @@
 import { OBJECT_TYPES, type ObjectType } from '@ctws/contracts'
-import { asLinkWords, fromLinkWords } from '@ctws/core'
+import { asLinkWords, fromLinkWords, taskTag } from '@ctws/core'
 import { createContext, type ReactNode } from 'react'
 
 /** A mention in a note: the thing it names, and the words it was written with. */
-export type Mention = { type: ObjectType; id: string; words: string }
+export type Mention = {
+  type: ObjectType
+  id: string
+  words: string
+  /** The words of the line this is the task of, tagged at its end. */
+  line?: string | undefined
+}
 
 /**
  * How a mention is drawn where notes are read: the shell gives one, a chip that opens the
@@ -19,6 +25,14 @@ export function mentionOf(href: string | undefined): Omit<Mention, 'words'> | nu
   if (!m) return null
   const type = OBJECT_TYPES.find((t) => t === m[1]!.toLowerCase())
   return type ? { type, id: m[2]!.toLowerCase() } : null
+}
+
+/** The words of the line a mention ends at `end` in `text`, when it tags the line with its task. */
+export function taggedLine(text: string, end: number): string | undefined {
+  const from = text.lastIndexOf('\n', end - 1) + 1
+  const to = text.indexOf('\n', end)
+  const after = text.slice(end, to < 0 ? undefined : to)
+  return after.trim() === '' ? taskTag(text.slice(from, end))?.line : undefined
 }
 
 /** A mention as notes store it: `[@words](ctws://kind/id)`, a `\` before a bracket in the words. */

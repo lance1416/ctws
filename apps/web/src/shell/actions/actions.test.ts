@@ -43,4 +43,10 @@ describe('named', () => {
     expect(named(source, 'SOURCE sh')).toBe(true)
     expect(named(source, 'open source')).toBe(false)
   })
+
+  it('finds one by its other words too', () => {
+    const late: Action = { ...action('late', 'Late tasks'), also: 'overdue' }
+    expect(named(late, 'overdue')).toBe(true)
+    expect(named(late, 'late')).toBe(true)
+  })
 })

@@ -217,7 +217,7 @@ test('the tree has no breadcrumb; Today says where in its path column', async ({
 
   // Today says where, in its own column: the project's square and the task it is under.
   await page.goto('/today')
-  const path = page.getByRole('region', { name: 'Overdue' }).locator('[data-row-path]')
+  const path = page.getByRole('region', { name: 'Late', exact: true }).locator('[data-row-path]')
   await expect(path).toHaveText(/父任务$/)
 })
 
