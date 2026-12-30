@@ -1,5 +1,6 @@
 import { idFrom, meetingId, type MeetingOccurrence, type PersonId, personId } from '@ctws/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../../platform/http/api'
 import * as api from '../api'
 import { meetingValues } from '../hooks/useMeetingForm'
 import {
@@ -21,12 +22,21 @@ vi.mock(import('../api'), async (original) => ({
   readOccurrence: vi.fn(),
   readSeries: vi.fn(),
   rejoinSeries: vi.fn(),
+  takeBackSeries: vi.fn(),
 }))
-const { continueSeries, patchOccurrence, patchSeries, readMoved, readOccurrence, rejoinSeries } =
-  vi.mocked(api)
+const {
+  continueSeries,
+  patchOccurrence,
+  patchSeries,
+  readMoved,
+  readOccurrence,
+  rejoinSeries,
+  takeBackSeries,
+} = vi.mocked(api)
 
 const SERIES = idFrom(meetingId, '11111111-1111-4111-8111-111111111111')
 const LATER = idFrom(meetingId, '22222222-2222-4222-8222-222222222222')
+const CHANGE = '33333333-3333-4333-8333-333333333333'
 /** The third week of a series that began on October 6. */
 const third: MeetingOccurrence = {
   meetingId: SERIES,
@@ -53,11 +63,12 @@ describe('a changed meeting', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(api.readSeries).mockResolvedValue(series as never)
-    patchSeries.mockResolvedValue({ startsLocal: '2026-10-06T11:00' } as never)
+    patchSeries.mockResolvedValue({ startsLocal: '2026-10-06T11:00', change: CHANGE } as never)
     readMoved.mockResolvedValue({ ...third, startsLocal: '2026-10-20T11:00' })
     readOccurrence.mockResolvedValue(third)
     patchOccurrence.mockResolvedValue(third)
     rejoinSeries.mockResolvedValue(third)
+    takeBackSeries.mockResolvedValue(series as never)
   })
 
   it('writes nothing when nothing differs', async () => {
@@ -77,7 +88,7 @@ describe('a changed meeting', () => {
     })
   })
 
-  it('of the whole series, moved, goes back to the series’ own start and length', async () => {
+  it('of the whole series, moved, is taken back whole', async () => {
     const done = await changeMeeting(
       third,
       { startsLocal: '2026-10-20T11:00', durationMinutes: 60 },
@@ -91,10 +102,30 @@ describe('a changed meeting', () => {
     )
     expect(done.now?.startsLocal).toBe('2026-10-20T11:00')
     await done.takeBack()
+    expect(takeBackSeries).toHaveBeenCalledWith(SERIES, CHANGE)
+    expect(patchSeries).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes back to the series’ own start and length where nothing is kept to undo', async () => {
+    const moved = { startsLocal: '2026-10-20T11:00', durationMinutes: 60 }
+    patchSeries.mockResolvedValueOnce({ startsLocal: '2026-10-06T11:00', change: null } as never)
+    await (await changeMeeting(third, moved, 'all')).takeBack()
+    expect(takeBackSeries).not.toHaveBeenCalled()
     expect(patchSeries).toHaveBeenLastCalledWith(SERIES, series)
   })
 
+  it('writes nothing over a change since, or once it is taken back', async () => {
+    const [gone, changed] = [404, 409].map((status) => new ApiError(status, 'No'))
+    const done = await changeMeeting(third, { startsLocal: '2026-10-20T11:00' }, 'all')
+    takeBackSeries.mockRejectedValueOnce(changed)
+    await expect(done.takeBack()).rejects.toBe(changed)
+    takeBackSeries.mockRejectedValueOnce(gone)
+    expect(await done.takeBack()).toBe(third)
+    expect(patchSeries).toHaveBeenCalledTimes(1)
+  })
+
   it('of the whole series, saved but not read again, is still saved', async () => {
+    patchSeries.mockResolvedValueOnce({ change: null } as never)
     readOccurrence.mockRejectedValueOnce(new Error('offline'))
     const done = await changeMeeting(third, { title: 'Sync' }, 'all')
     expect(done.now).toBeNull()
@@ -103,7 +134,7 @@ describe('a changed meeting', () => {
   })
 
   it('from this one on joins the series again when taken back', async () => {
-    continueSeries.mockResolvedValue({ ...third, meetingId: LATER })
+    continueSeries.mockResolvedValue({ ...third, meetingId: LATER, change: null })
     const done = await changeMeeting(third, { title: 'Sync' }, 'following')
     expect(continueSeries).toHaveBeenCalledWith(SERIES, third.recurrenceId, { title: 'Sync' })
     await done.takeBack()
@@ -112,7 +143,7 @@ describe('a changed meeting', () => {
   })
 
   it('from its first one on is the same series, put back whole', async () => {
-    continueSeries.mockResolvedValue(third)
+    continueSeries.mockResolvedValue({ ...third, change: null })
     const done = await changeMeeting(third, { title: 'Sync' }, 'following')
     await done.takeBack()
     expect(rejoinSeries).not.toHaveBeenCalled()
@@ -154,7 +185,7 @@ describe('two changes of one meeting', () => {
       }
       const startsLocal = patch.startsLocal ?? now.startsLocal
       now = { ...now, ...(patch as object), startsLocal, recurrenceId: startsLocal }
-      return { startsLocal } as never
+      return { startsLocal, change: CHANGE } as never
     })
     readMoved.mockImplementation(async () => now)
     return { go, now: () => now }
@@ -213,7 +244,8 @@ describe('two changes of one meeting', () => {
     go()
     const day = await changeInTurn(dentist, 'day', toThe22nd, 'all')
     await takeBackInTurn(day, 'day', toThe20th)
-    expect(patchSeries).toHaveBeenLastCalledWith(SERIES, { startsLocal: dentist.startsLocal })
+    expect(takeBackSeries).toHaveBeenCalledWith(SERIES, CHANGE)
+    expect(patchSeries).toHaveBeenCalledOnce()
   })
 
   it('go together when the page does', async () => {

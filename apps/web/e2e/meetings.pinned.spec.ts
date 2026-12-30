@@ -436,10 +436,15 @@ test('"Change which?" says what the change takes from the dates changed on their
   ).toBeVisible()
   // From the 1st, the other way round.
   await ask.getByRole('radio', { name: 'The whole series' }).check()
-  await expect(
-    ask.getByText('1 cancelled date is not kept. Undo does not bring them back.'),
-  ).toBeVisible()
-  await ask.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(ask.getByText('1 cancelled date is not kept.', { exact: true })).toBeVisible()
+  // Made, then taken back: the date cancelled on its own is cancelled again.
+  await ask.getByRole('button', { name: 'Change', exact: true }).click()
+  await expect(meetingValue(page, 'Repeat')).toContainText('Every 2 weeks')
+  expect(await heldOn(page, '2026-11-12')).toHaveLength(1)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(meetingValue(page, 'Repeat')).toContainText('Every week')
+  await expect.poll(() => heldOn(page, '2026-11-05')).toEqual([])
+  expect(await heldOn(page, '2026-10-29')).toEqual([['Weekly sync', '2026-10-29T15:00']])
 
   // Not counted, it says so, and the change can be made.
   await page.route('**/api/v1/meetings/*/lost', (r) => r.fulfill({ status: 503, body: '' }))

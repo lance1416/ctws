@@ -235,6 +235,10 @@ export const meetingSeries = z.object({
 })
 export type MeetingSeries = z.infer<typeof meetingSeries>
 
+/** What a change to a whole series is known by, to undo it; null where its fields say it all. */
+export const changedAs = { change: z.uuid().nullable() }
+export const takeBackBody = z.object({ change: z.uuid() })
+
 /** One occurrence of a meeting, as every read returns it. */
 export const meetingOccurrence = z.object({
   /** The series. */

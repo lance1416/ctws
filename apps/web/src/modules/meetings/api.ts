@@ -409,11 +409,14 @@ export function createMeeting(body: CreateMeetingBody): Promise<MeetingOccurrenc
 }
 
 /** Changes the whole series. */
+/** What the change is known by, to take it back; null where its fields say it all. */
+type Known = { change: string | null }
+
 export function patchSeries(
   id: MeetingId,
   body: UpdateSeriesBody,
   options?: CallOptions,
-): Promise<MeetingSeries> {
+): Promise<MeetingSeries & Known> {
   return call(api.meetings.update, { params: { id }, body }, options)
 }
 
@@ -431,7 +434,7 @@ export function continueSeries(
   id: MeetingId,
   from: string,
   body: UpdateSeriesBody,
-): Promise<MeetingOccurrence> {
+): Promise<MeetingOccurrence & Known> {
   return call(api.meetings.continueAs, { params: { id }, body: { from, ...body } })
 }
 
@@ -439,24 +442,19 @@ export function continueSeries(
 export const rejoinSeries = (id: MeetingId): Promise<MeetingOccurrence> =>
   call(api.meetings.rejoin, { params: { id } })
 
+/** Takes back one change of when a whole series falls, with the dates of their own it lost. */
+export const takeBackSeries = (id: MeetingId, change: string): Promise<MeetingSeries> =>
+  call(api.meetings.takeBack, { params: { id }, body: { change } })
+
 export const readSeries = (id: MeetingId): Promise<MeetingSeries> =>
   call(api.meetings.series, { params: { id } })
 
-/**
- * What a change to a series would take from the dates changed on their own, asked before it is
- * made. `isKept`: undone, the series before it is there again with them.
- */
+/** What a change to a series would take from the dates changed on their own, asked before it is made. */
 export const lostQuery = (id: MeetingId, body: LostBody | null) =>
   queryOptions({
     queryKey: [...meetingKeys.all, 'lost', id, body],
     queryFn: body
-      ? async ({ signal }) => {
-          const lost = await call(api.meetings.lost, { params: { id }, body }, { signal })
-          if (lost.moved + lost.cancelled === 0) return { ...lost, isKept: true }
-          // From its first date on it is the same series, changed.
-          const isKept = !!body.from && (await readSeries(id)).startsLocal !== body.from
-          return { ...lost, isKept }
-        }
+      ? ({ signal }) => call(api.meetings.lost, { params: { id }, body }, { signal })
       : skipToken,
     // Another tab may have moved one since.
     gcTime: 0,

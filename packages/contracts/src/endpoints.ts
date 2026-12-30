@@ -92,7 +92,9 @@ import {
   contactsBeforeResponse,
   meetingOccurrence,
   meetingParams,
+  changedAs,
   meetingSeries,
+  takeBackBody,
   meetingListQuery,
   meetingListResponse,
   meetingsQuery,
@@ -1133,7 +1135,7 @@ export const api = {
       params: meetingParams,
       body: updateSeriesBody,
       ok: 200,
-      response: meetingSeries,
+      response: meetingSeries.extend(changedAs),
       refusals: [404, 422],
     }),
     updateOccurrence: endpoint({
@@ -1158,7 +1160,7 @@ export const api = {
       params: meetingParams,
       body: successorBody,
       ok: 201,
-      response: meetingOccurrence,
+      response: meetingOccurrence.extend(changedAs),
       location: occurrenceAt,
       refusals: [404, 422],
     }),
@@ -1183,6 +1185,19 @@ export const api = {
       params: meetingParams,
       ok: 200,
       response: meetingOccurrence,
+      refusals: [404, 409],
+    }),
+    takeBack: endpoint({
+      method: 'POST',
+      path: '/meetings/:id/undo',
+      summary:
+        'Undo one change of when a whole series falls, named as the change was answered, with the ' +
+        'dates moved or cancelled on their own that it lost. Refused once its dates were changed ' +
+        'since; not found once undone.',
+      params: meetingParams,
+      body: takeBackBody,
+      ok: 200,
+      response: meetingSeries,
       refusals: [404, 409],
     }),
     cancel: endpoint({

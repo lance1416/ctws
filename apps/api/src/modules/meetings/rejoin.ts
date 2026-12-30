@@ -1,4 +1,5 @@
-import { idFrom, localTime, type MeetingId, meetingId } from '@ctws/contracts'
+import { isDeepStrictEqual } from 'node:util'
+import { idFrom, localTime, type MeetingId, meetingId, type WorkspaceId } from '@ctws/contracts'
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import type { Db, Tx } from '../../platform/db/client'
@@ -9,19 +10,23 @@ import type { LocalTime } from '../../platform/zone'
 import { fold } from '../../shell/tombstones'
 import { recomputeBounds } from './bounds'
 import { ChangedSinceError } from './errors'
-import { keysMade } from './occurrences'
-import { getOccurrence, lockMeeting, type OccurrenceRow, type SeriesRow } from './queries'
+import { keysMade, type Series } from './occurrences'
+import {
+  getMeeting,
+  getOccurrence,
+  lockMeeting,
+  type OccurrenceRow,
+  type SeriesRow,
+} from './queries'
 import { meetingExceptions, meetings } from './tables'
 
 const heldNote = z.object({
   id: z.string(),
-  occurrenceId: localTime.nullable(),
+  occurrenceId: z.string().nullable(),
   heldAt: z.coerce.date().nullable(),
 })
 
-/** What a change from one occurrence on takes from the series it splits. */
-const asWas = z.object({
-  rrule: z.string(),
+const kept = {
   exceptions: z.array(
     z.object({
       recurrenceId: localTime,
@@ -31,7 +36,26 @@ const asWas = z.object({
     }),
   ),
   notes: z.array(heldNote),
-})
+}
+/** What a change from one occurrence on takes from the series it splits. */
+const asWas = z.object({ rrule: z.string(), ...kept })
+
+const seriesFields = z
+  .object({
+    title: z.string(),
+    startsLocal: localTime,
+    timeZone: z.string(),
+    durationMinutes: z.number(),
+    rrule: z.string().nullable(),
+    location: z.string().nullable(),
+    joinUrl: z.string().nullable(),
+    note: z.string().nullable(),
+  })
+  .partial()
+/** What a change of when a whole series falls takes from it. */
+const wholeAsWas = z.object({ fields: seriesFields, ...kept })
+/** The same as the change left it: undone only while it is still so. */
+const wholeAsLeft = wholeAsWas.pick({ fields: true, exceptions: true })
 
 /** A `created` event of a series that continues another, with what undoing it needs. */
 const madeBySplit = z.object({
@@ -47,6 +71,14 @@ const notesOn = async (tx: Tx, id: MeetingId) =>
     heldNote,
   )
 
+const exceptionsOf = (series: SeriesRow) =>
+  series.exceptions.map(({ recurrenceId, cancelled, startsLocal, durationMinutes }) => ({
+    recurrenceId,
+    cancelled,
+    startsLocal,
+    durationMinutes,
+  }))
+
 /** Read before the split writes anything, and kept with the new series' `created` event. */
 export async function asItWas(
   tx: Tx,
@@ -55,18 +87,134 @@ export async function asItWas(
 ): Promise<z.input<typeof asWas>> {
   return {
     rrule: series.rrule!,
-    exceptions: series.exceptions
-      .filter((e) => e.recurrenceId >= from)
-      .map(({ recurrenceId, cancelled, startsLocal, durationMinutes }) => ({
-        recurrenceId,
-        cancelled,
-        startsLocal,
-        durationMinutes,
-      })),
+    exceptions: exceptionsOf(series).filter((e) => e.recurrenceId >= from),
     notes: (await notesOn(tx, series.id)).filter(
       (n) => n.occurrenceId !== null && n.occurrenceId >= from,
     ),
   }
+}
+
+const DATED = ['startsLocal', 'timeZone', 'durationMinutes', 'rrule'] as const
+
+/** A series' dates, and the other fields a change names. */
+export function wholeAsItIs(
+  series: SeriesRow,
+  changed: readonly string[],
+): z.input<typeof wholeAsLeft> {
+  const names = new Set([...DATED, ...changed])
+  return {
+    fields: Object.fromEntries(
+      Object.keys(seriesFields.shape)
+        .filter((name) => names.has(name))
+        .map((name) => [name, series[name as keyof SeriesRow]]),
+    ),
+    exceptions: exceptionsOf(series).sort((a, b) => (a.recurrenceId < b.recurrenceId ? -1 : 1)),
+  }
+}
+
+/** Read before a change to the whole series writes anything, and kept with its event. */
+export async function wholeAsItWas(
+  tx: Tx,
+  series: SeriesRow,
+  changed: readonly string[],
+): Promise<z.input<typeof wholeAsWas>> {
+  return {
+    ...wholeAsItIs(series, changed),
+    notes: (await notesOn(tx, series.id)).filter((n) => n.occurrenceId !== null),
+  }
+}
+
+/**
+ * Gives the notes a change moved the dates they had. One written since keeps its own, where the
+ * series as it was has that date; else the change is not undone.
+ */
+async function notesBack(
+  tx: Tx,
+  id: MeetingId,
+  before: readonly z.output<typeof heldNote>[],
+  was: Series,
+): Promise<void> {
+  const known = new Map(before.map((n) => [n.id, n]))
+  const notes = await notesOn(tx, id)
+  const written = notes.flatMap((n) =>
+    n.occurrenceId !== null && !known.has(n.id) ? [n.occurrenceId] : [],
+  )
+  const dates = keysMade(was, written)
+  if (written.some((date) => !dates.has(date))) throw new ChangedSinceError()
+  for (const note of notes) {
+    const then = known.get(note.id)
+    if (!then) continue
+    await tx.execute(sql`
+      update notes set occurrence_id = ${then.occurrenceId},
+        held_at = ${then.heldAt?.toISOString() ?? null}::timestamptz
+      where id = ${note.id}`)
+  }
+}
+
+/** The `field_changed` event of a series that keeps what undoing `change` needs. */
+const keptAs = (workspaceId: WorkspaceId, id: MeetingId, change: string) => sql`
+  workspace_id = ${workspaceId} and object_type = 'meeting' and object_id = ${id}
+    and type = 'field_changed' and payload ->> 'change' = ${change}`
+
+/** Whether a change can be undone: one that took back the last leaves no event, nor does that. */
+export const isKept = async (
+  tx: Tx,
+  workspaceId: WorkspaceId,
+  id: MeetingId,
+  change: string,
+): Promise<boolean> =>
+  rowsOf(
+    await tx.execute(sql`select id from events where ${keptAs(workspaceId, id, change)}`),
+    z.object({ id: z.string() }),
+  ).length > 0
+
+/**
+ * Undoes one change of when a whole series falls: its dates, those moved or cancelled on their own
+ * among them, and their notes are as they were. A change to any of that since would be lost, so it
+ * is refused then. Undone already, it is not found.
+ */
+export async function takeBackChange(
+  db: Db,
+  ctx: Actor,
+  id: MeetingId,
+  change: string,
+): Promise<SeriesRow> {
+  const { workspaceId, now } = ctx
+  return db.transaction(async (tx) => {
+    const series = await lockMeeting(tx, workspaceId, id)
+    const [event] = rowsOf(
+      await tx.execute(sql`
+        select payload, occurred_at as at from events
+        where ${keptAs(workspaceId, id, change)}`),
+      z.object({
+        payload: z.object({ before: wholeAsWas, after: wholeAsLeft }),
+        at: z.coerce.date(),
+      }),
+    )
+    if (!event) throw new NotFound('Change')
+    const { before, after } = event.payload
+    const { fields, exceptions, notes } = before
+    if (!isDeepStrictEqual(wholeAsItIs(series, Object.keys(fields)), after)) {
+      throw new ChangedSinceError()
+    }
+
+    await notesBack(tx, id, notes, { ...series, ...fields } as Series)
+    await tx
+      .update(meetings)
+      .set({ ...fields, updatedAt: now } as Partial<typeof meetings.$inferInsert>)
+      .where(within(scoped(meetings, workspaceId), eq(meetings.id, id)))
+    await tx.delete(meetingExceptions).where(eq(meetingExceptions.meetingId, id))
+    if (exceptions.length > 0) {
+      await tx.insert(meetingExceptions).values(exceptions.map((e) => ({ ...e, meetingId: id })))
+    }
+    // A change and its Undo are as if neither had happened.
+    await tx.execute(sql`
+      delete from events where workspace_id = ${workspaceId} and object_type = 'meeting'
+        and object_id = ${id} and type = 'field_changed'
+        and occurred_at = ${event.at.toISOString()}::timestamptz`)
+    await recomputeBounds(tx, id)
+    return getMeeting(tx, workspaceId, id)
+  })
 }
 
 /**
@@ -99,22 +247,7 @@ export async function rejoinSeries(db: Db, ctx: Actor, id: MeetingId): Promise<O
       throw new ChangedSinceError()
     }
 
-    // A note written since keeps its date where the series before has that date.
-    const known = new Map(before.notes.map((n) => [n.id, n]))
-    const written = (await notesOn(tx, id)).flatMap((n) =>
-      n.occurrenceId !== null && !known.has(n.id) ? [n.occurrenceId] : [],
-    )
-    const dates = keysMade({ ...earlier, rrule: before.rrule }, written)
-    if (written.some((date) => !dates.has(date))) throw new ChangedSinceError()
-
-    for (const note of await notesOn(tx, id)) {
-      const was = known.get(note.id)
-      if (!was) continue
-      await tx.execute(sql`
-        update notes set occurrence_id = ${was.occurrenceId},
-          held_at = ${was.heldAt?.toISOString() ?? null}::timestamptz
-        where id = ${note.id}`)
-    }
+    await notesBack(tx, id, before.notes, { ...earlier, rrule: before.rrule })
     await fold(tx, ctx, 'meeting', id, earlier.id)
     await tx.execute(sql`
       insert into meeting_deleted_attendees (meeting_id, person_id)
