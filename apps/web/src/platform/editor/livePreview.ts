@@ -21,6 +21,7 @@ import {
   BulletWidget,
   CheckboxWidget,
   CodeHeadWidget,
+  DiagramWidget,
   EllipsisWidget,
   MathWidget,
   MentionWidget,
@@ -31,7 +32,7 @@ import {
 
 /**
  * Markdown drawn as it will read, except where the cursor is: on the lines the selection touches
- * every mark shows, and a table, a fenced block or a formula shows its whole source once the cursor
+ * every mark shows, and a table, a fenced block, a diagram or a formula shows its whole source once the cursor
  * is anywhere in it. The text itself never changes size, so nothing jumps as the cursor moves.
  *
  * Built from the document and the selection alone (`previewDecorations`), so what is hidden where
@@ -234,7 +235,7 @@ export function previewDecorations(
           else out.push(mark.range(n.from, n.to))
           return
         case 'FencedCode':
-          fence(state, n.node, touches, out)
+          if (!diagram(state, n.node, touches, out)) fence(state, n.node, touches, out)
           return false
         case 'Table': {
           // Whole lines: the grammar's table starts after the first row's `|`.
@@ -441,6 +442,32 @@ function breaks(
     const words = end + rest.length - rest.trimStart().length
     out.push(Decoration.replace({ widget: new BreakWidget() }).range(at, words))
   }
+}
+
+/**
+ * A mermaid fence as its diagram, until entered. False for any other fence, and for one that starts
+ * on a list's own line, whose mark a block in place of whole lines would hide.
+ */
+function diagram(
+  state: EditorState,
+  node: SyntaxNode,
+  touches: Touches,
+  out: Range<Decoration>[],
+): boolean {
+  const info = node.getChild('CodeInfo')
+  // In any case, as the reader has it: ```Mermaid is a diagram too.
+  if (!info || !/^mermaid(?!\S)/i.test(state.sliceDoc(info.from, info.to))) return false
+  const { from } = state.doc.lineAt(node.from)
+  const { to } = state.doc.lineAt(node.to)
+  if (touches(from, to) || !/^[\s>]*$/.test(state.sliceDoc(from, node.from))) return false
+  // In a quote or a list each line's words are a part of their own.
+  const source = node
+    .getChildren('CodeText')
+    .map((part) => state.sliceDoc(part.from, part.to))
+    .join('')
+  if (source.trim() === '') return false
+  out.push(Decoration.replace({ widget: new DiagramWidget(source), block: true }).range(from, to))
+  return true
 }
 
 /** A fenced block: its code in mono; its fences a head with the language and Copy, until entered. */

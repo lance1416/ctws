@@ -466,6 +466,34 @@
   background: var(--color-chrome);
 }
 
+/* A diagram, its room its padding as a table's. The editor keeps every space of its text, which in
+   a diagram's labels would be more than mermaid measured. */
+.cm-md-diagram {
+  padding-block: 0.5rem;
+  overflow-x: auto;
+  white-space: normal;
+  cursor: text;
+}
+
+/* Until it is drawn, and where it cannot be: its source, as any fence. */
+.cm-md-diagram-source {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-container);
+  background: var(--color-chrome);
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+}
+
+.cm-md-diagram-fault {
+  margin-top: 0.25rem;
+  font-size: var(--text-meta);
+  line-height: var(--text-meta--line-height);
+  color: var(--color-muted);
+}
+
 /* No room of its own above or below: the blank lines round it are the gap, as for a paragraph;
    KaTeX's own margin on a display formula goes with it. */
 .cm-md-math-block {
