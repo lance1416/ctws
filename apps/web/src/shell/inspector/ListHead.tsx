@@ -33,7 +33,7 @@ export function ListHead({
       </span>
       <h2
         tabIndex={-1}
-        className="text-ui font-medium whitespace-nowrap text-ink focus:outline-none"
+        className="min-w-0 truncate text-ui font-medium text-ink focus:outline-none"
       >
         {title}
       </h2>

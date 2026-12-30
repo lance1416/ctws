@@ -224,7 +224,7 @@ test('a long stage name is cut in its own place, and its project keeps room for 
     if (width >= 390) await page.goto('/organisations')
     const row = page.locator('[data-organisation]').filter({ hasText: 'Morrow Legal' })
     const stage = (await row.locator('[data-stage-label]').boundingBox())!
-    const project = (await row.getByRole('link', { name: 'Find a lawyer' }).boundingBox())!
+    const project = (await row.getByText('Find a lawyer').first().boundingBox())!
     const day = (await row.getByText('Dec 27, 2024').boundingBox())!
     const at = `at ${width}`
     expect(await row.getByTitle(long).evaluate(cut), at).toBe(true)

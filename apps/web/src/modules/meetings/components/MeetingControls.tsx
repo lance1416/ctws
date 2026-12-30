@@ -8,7 +8,7 @@ import { useNow } from '../../../platform/time/useNow'
 import { useAccountToday } from '../../../shell/auth'
 import { DayField } from '../../../shell/dates'
 import { followStart, repeatChoices, repeatLabel } from '../api'
-import { lengthWords } from '../logic/length'
+import { lasted } from '../../../platform/time/lengths'
 import { cityAndZone, ZONES } from '../logic/timeZones'
 
 // Bare controls shared by New meeting and a meeting's page; label and layout are the caller's.
@@ -27,7 +27,7 @@ export function LengthPicker({
       label="Length"
       value={String(value)}
       choices={(LENGTHS.includes(value) ? LENGTHS : [value, ...LENGTHS].sort((a, b) => a - b)).map(
-        (m) => ({ value: String(m), label: lengthWords(m) }),
+        (m) => ({ value: String(m), label: lasted(m) }),
       )}
       onPick={(m) => onPick(Number(m))}
     />

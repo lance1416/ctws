@@ -19,7 +19,9 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
 const named = (at: Page | Locator, name: string | RegExp) =>
   at.getByRole('button', { name, exact: typeof name === 'string' })
-const item = (page: Page, name: string) => page.getByRole('menuitem', { name })
+/** One of a menu's, or of the sheet a thing's "…" is on a phone. */
+const item = (page: Page, name: string) =>
+  page.getByRole('menuitem', { name }).or(page.getByRole('dialog').getByRole('button', { name }))
 const layers = (page: Page) => page.locator('[role="dialog"], [role="menu"]')
 
 /** A place on the page where there is nothing to press. */
@@ -129,10 +131,7 @@ test('a menu’s button has the focus back, and what the menu opened gives it ba
   ]) {
     await comesBack(page, path, [more], ['by Esc', 'by a tap beside it', 'by a finger beside it'])
     // A picker on a phone is the whole screen: there is no beside it.
-    const remind = path.startsWith('/organisations')
-      ? named(page.getByRole('dialog'), 'Remind me…')
-      : item(page, 'Remind me…')
-    await comesBack(page, path, [more, remind], ['by Esc', 'by its button'])
+    await comesBack(page, path, [more, item(page, 'Remind me…')], ['by Esc', 'by its button'])
   }
   await comesBack(
     page,
@@ -257,11 +256,11 @@ test('a drag beside the menu in a sheet’s bar does not pull the sheet, and its
   page,
 }) => {
   await registerFreshUser(page)
-  const { id } = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
-  await page.goto(`/today?inspect=person:${id}`)
+  const book = await makeReading(page, { kind: 'book', title: 'Dune' })
+  await page.goto(`/today?inspect=reading:${book}`)
   const sheet = page.getByRole('complementary', { name: 'Inspector' })
-  const more = named(sheet, 'More')
-  await more.click()
+  const status = named(sheet, /^Status/)
+  await status.click()
   await isReady(page)
   const top = (await sheet.boundingBox())!.y
   // On the bar: a drag from a link behind the menu would be of that link.
@@ -272,10 +271,10 @@ test('a drag beside the menu in a sheet’s bar does not pull the sheet, and its
   await page.mouse.up()
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(sheet).toBeVisible()
-  await more.click()
-  await item(page, 'Remind me…').click()
-  await expect(page.getByRole('dialog')).toHaveCount(1)
-  await expect(page.locator('aside[aria-label="Inspector"]')).toBeVisible()
+  await status.click()
+  await page.getByRole('menuitemradio').last().click()
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(sheet).toBeVisible()
 })
 
 test('a long press beside a menu, which ends in no click: the button has the focus, and a later press takes it', async ({
@@ -324,7 +323,12 @@ test('a row of a sheet that opens the next: the button of the first has the focu
     [more, named(page, 'Remind me…')],
     ['by Esc', 'by its button'],
   )
-  await comesBack(page, `/people/${mira}`, [named(page, /^Keep in touch/)])
+  await comesBack(
+    page,
+    `/people/${mira}`,
+    [named(page, /^Keep in touch/)],
+    ['by Esc', 'by a tap beside it', 'by a finger beside it'],
+  )
   await comesBack(page, `/people/${mira}/edit`, [named(page, 'Delete Mira Chen')])
 })
 
@@ -469,7 +473,7 @@ test('a tap beside an open small panel closes it, and presses nothing that is be
   })
   expect(pinned.ok()).toBe(true)
   await page.goto(`/projects/${project}`)
-  await named(main, 'Pin a resource').tap()
+  await named(main, 'Pin a link').tap()
   const pin = page.getByRole('textbox', { name: 'Address' })
   await expect(pin).toBeFocused()
   await tapOn(main.getByRole('button', { name: 'Connect', exact: true }), 'quick')

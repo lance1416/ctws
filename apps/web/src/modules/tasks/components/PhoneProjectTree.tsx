@@ -158,7 +158,8 @@ export function PhoneProjectTree({
           </li>
         )}
         {rows.length === 0 && doneRows(0)}
-        {rows.map((row, i) => {
+        {/* One flat list, so a row that moves is the same row, and keeps the focus. */}
+        {rows.flatMap((row, i) => {
           const t = byId.get(row.id)!
           const onDone = () => {
             // Finished here, it stays where it was to be undone, as on a desk; undone, it is

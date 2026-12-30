@@ -269,7 +269,7 @@ test("panes write days the app's way, never in a wire format like 2026-10-19", a
 
   // A person's page, and their form, say the birthday in words, never as `YYYY-MM-DD`.
   await page.goto(`/people/${person.id}`)
-  const read = page.getByRole('region', { name: 'Birthday' })
+  const read = page.getByRole('group', { name: 'Birthday' })
   await expect(read).toContainText('Oct')
   await expect(read.getByText(wire)).toHaveCount(0)
   await page.goto(`/people/${person.id}/edit`)

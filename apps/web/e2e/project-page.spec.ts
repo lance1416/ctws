@@ -110,10 +110,13 @@ for (const width of [1440, 1100, 390])
     await expect(square).toHaveText('JS')
     await expect.poll(project).toMatchObject({ name: 'Job search', color: 'teal', initials: 'JS' })
     if (width === 390) return
-    // The sidebar says so too.
-    await expect(
-      page.getByRole('navigation', { name: 'Projects' }).getByRole('link', { name: /Job search/ }),
-    ).toContainText('JS')
+    // The list beside it, on show where there is room, says so too.
+    if (width === 1440)
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Projects' })
+          .getByRole('link', { name: /Job search/ }),
+      ).toContainText('JS')
     await page.getByRole('button', { name: 'Undo' }).click()
     await expect(square).toHaveText('JH')
   })
@@ -179,12 +182,12 @@ test('a pinned resource is a chip with its digit, and the digit opens it', async
     )
   await page.goto(`/projects/${id}`)
   const pinned = main(page).locator('[data-pinned-resources]')
-  // With none pinned, only the +.
+  // With none pinned, only the offer.
   await expect(pinned.locator('[data-pinned]')).toHaveCount(0)
 
   const pin = async (url: string, name?: string) => {
-    await main(page).getByRole('button', { name: 'Pin a resource' }).click()
-    const form = page.getByRole('form', { name: 'Pin a resource' })
+    await main(page).getByRole('button', { name: 'Pin a link' }).click()
+    const form = page.getByRole('form', { name: 'Pin a link' })
     await form.getByLabel('Address').fill(url)
     if (name) await form.getByLabel('Name (optional)').fill(name)
     return form

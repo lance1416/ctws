@@ -10,7 +10,7 @@ import {
   type PersonId,
   personId,
 } from '@ctws/contracts'
-import { displayName, type NameParts, sortKey, splitName } from '@ctws/core'
+import { carryFrom, displayName, type NameParts, sortKey, splitName } from '@ctws/core'
 import { newId } from '../../platform/db/ids'
 import { lockMessages } from '../../platform/db/locks'
 import { eq, sql } from 'drizzle-orm'
@@ -18,11 +18,14 @@ import { v7 as uuidv7 } from 'uuid'
 import type { Db, Tx } from '../../platform/db/client'
 import { idsToKeep, replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
+import { editedAt } from '../../platform/db/time'
+import type { Save } from '../../platform/http/saveOrder'
 import { cityTimeZone } from '../../shell/cities'
 import { eventLog } from '../../shell/events'
 import { letGo } from '../../shell/files'
 import { madeBefore } from '../../shell/made'
 import { syncMentions } from '../../shell/relations'
+import { markOf } from '../../shell/saves'
 import { bury } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { DomainError } from '../../platform/errors'
@@ -253,16 +256,26 @@ export async function createPerson(
   })
 }
 
+/** Notes written again within this many minutes are one change on the timeline. */
+const SITTING_MIN = 30
+
 export async function updatePerson(
   db: Db,
   { workspaceId, now }: Actor,
   id: PersonId,
-  patch: UpdatePersonBody,
+  { from: writtenFrom, ...patch }: UpdatePersonBody,
+  save: Save | null = null,
 ): Promise<PersonRow> {
   checkBirthday(patch.birthday)
   return db.transaction(async (tx) => {
+    const mark = await markOf(tx, workspaceId, save)
+    if (mark.isLate) return getPerson(tx, workspaceId, id)
     // A foreign id is not found before anything is written.
     const current = await lockPerson(tx, workspaceId, id)
+    if (patch.note !== undefined && writtenFrom) {
+      const joined = carryFrom(current.note ?? '', patch.note ?? '', writtenFrom, mark.of(id).last)
+      patch.note = joined.trim() === '' ? null : joined
+    }
     if (patch.projectIds) await assertProjectsVisible(tx, workspaceId, patch.projectIds)
     if (patch.circleIds) await assertCirclesVisible(tx, workspaceId, patch.circleIds)
 
@@ -288,7 +301,7 @@ export async function updatePerson(
         ...zoneColumns(patch, current),
         ...birthdayColumns(birthday),
         ...(fields.touchEvery !== undefined ? { touchSetAt: now } : {}),
-        updatedAt: now,
+        updatedAt: editedAt(now, people.updatedAt),
       })
       .where(within(scoped(people, workspaceId), eq(people.id, id)))
     if (projectIds) await putProjects(tx, workspaceId, id, projectIds)
@@ -304,7 +317,7 @@ export async function updatePerson(
         to: named2.name,
       })
     }
-    for (const field of ['note', 'hometown', 'city', 'gender'] as const) {
+    for (const field of ['hometown', 'city', 'gender'] as const) {
       const next = fields[field]
       if (next !== undefined && next !== current[field]) {
         await log.append({ type: 'person', id }, 'field_changed', {
@@ -315,8 +328,13 @@ export async function updatePerson(
       }
     }
     if (fields.note !== undefined && fields.note !== current.note) {
+      const change = { from: current.note, to: fields.note }
+      await log.carryOn({ type: 'person', id }, 'field_changed', change, SITTING_MIN, {
+        field: 'note',
+      })
       await syncMentions(tx, { workspaceId, now }, { type: 'person', id }, 'note', fields.note)
     }
+    await mark.written(id)
     return getPerson(tx, workspaceId, id)
   })
 }

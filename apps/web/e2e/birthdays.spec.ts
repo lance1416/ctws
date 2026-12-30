@@ -28,7 +28,7 @@ test('a lunar birthday reads as its day, its lunar date and the age it turns', a
     hourBranch: 6,
   })
   await page.goto(`/people/${id}`)
-  const day = page.getByRole('region', { name: 'Birthday' })
+  const day = page.getByRole('group', { name: 'Birthday' })
   await expect(day).toContainText('九月初三')
   await expect(day).toContainText(/Turns \d+/)
   await expect(day).not.toContainText('羊')
@@ -44,7 +44,7 @@ test('a birthday without a year says so', async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '蒋老师', { calendar: 'lunar', month: 9, day: 3 })
   await page.goto(`/people/${id}`)
-  const day = page.getByRole('region', { name: 'Birthday' })
+  const day = page.getByRole('group', { name: 'Birthday' })
   await expect(day).toContainText('九月初三')
   await expect(day).toContainText('Year not known')
 })
@@ -64,7 +64,7 @@ test('a lunar birthday shows its conversion and fallback as it is written', asyn
   await expect(preview).toContainText('has 29 days')
   await page.getByRole('button', { name: /^Save/ }).click()
   await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
-  await expect(page.getByRole('region', { name: 'Birthday' })).toContainText('十二月')
+  await expect(page.getByRole('group', { name: 'Birthday' })).toContainText('十二月')
 })
 
 test('a day that year does not have makes the preview say which part fails', async ({ page }) => {
