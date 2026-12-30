@@ -14,7 +14,7 @@ import { JoinIcon, KIND_ICON, PlacesIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { Offer, useRowsThatFit } from '../../../shell/workbench'
 import { meetingsQuery } from '../api'
-import { OpensBeside } from '../../../shell/inspector'
+import { AmongContext, OpensBeside } from '../../../shell/inspector'
 import { occurrenceTo } from '../components/EarlierInSeries'
 import { joinLink } from '../logic/meetingPlace'
 
@@ -69,33 +69,42 @@ export function NextMeetings() {
       ) : !meetings.isSuccess || !next ? (
         <SkeletonRows rows={2} />
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-3 py-2.5">
-          <NextOne meeting={next} when={when(next)} dayWidth={dayWidth} />
-          <ul ref={later} className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {after.slice(0, fits).map((m) => {
-              const w = when(m)
-              return (
-                <li key={`${m.meetingId}@${m.recurrenceId}`}>
-                  <OpensBeside
-                    thing={{ type: 'meeting', id: m.meetingId, at: m.recurrenceId }}
-                    to={occurrenceTo(m)}
-                    data-next-meeting={m.meetingId}
-                    className="grid h-7.5 grid-cols-[auto_44px_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2.5 hover:bg-hover max-lg:h-11"
-                  >
-                    <span
-                      style={dayWidth}
-                      className="font-mono text-meta whitespace-nowrap text-muted"
+        <AmongContext.Provider
+          value={[next, ...after.slice(0, fits)].map((m) => ({
+            type: 'meeting',
+            id: m.meetingId,
+            at: m.recurrenceId,
+          }))}
+        >
+          {' '}
+          <div className="flex min-h-0 flex-1 flex-col gap-2.5 px-3 py-2.5">
+            <NextOne meeting={next} when={when(next)} dayWidth={dayWidth} />
+            <ul ref={later} className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {after.slice(0, fits).map((m) => {
+                const w = when(m)
+                return (
+                  <li key={`${m.meetingId}@${m.recurrenceId}`}>
+                    <OpensBeside
+                      thing={{ type: 'meeting', id: m.meetingId, at: m.recurrenceId }}
+                      to={occurrenceTo(m)}
+                      data-next-meeting={m.meetingId}
+                      className="grid h-7.5 grid-cols-[auto_44px_minmax(0,1fr)] items-center gap-x-2.5 rounded-control px-2.5 hover:bg-hover max-lg:h-11"
                     >
-                      {w.day}
-                    </span>
-                    <span className="font-mono text-meta text-muted">{w.time}</span>
-                    <span className="truncate text-ui text-ink">{m.title}</span>
-                  </OpensBeside>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
+                      <span
+                        style={dayWidth}
+                        className="font-mono text-meta whitespace-nowrap text-muted"
+                      >
+                        {w.day}
+                      </span>
+                      <span className="font-mono text-meta text-muted">{w.time}</span>
+                      <span className="truncate text-ui text-ink">{m.title}</span>
+                    </OpensBeside>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        </AmongContext.Provider>
       )}
     </Block>
   )

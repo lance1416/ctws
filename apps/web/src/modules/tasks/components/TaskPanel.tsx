@@ -5,16 +5,16 @@ import { Link, useLocation } from 'react-router-dom'
 import { dayPhrase, ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { DetailHead } from '../../../platform/ui/DetailPane'
 import {
   FlagIcon,
   LockIcon,
-  OpenFullIcon,
   PLACE_ICON,
   RemoveIcon,
   RepeatIcon,
   StopRepeatIcon,
+  TreeIcon,
 } from '../../../platform/ui/icons'
+import { InPanelHead } from '../../../platform/ui/PanelHead'
 import { InSheet } from '../../../platform/ui/phone'
 import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
 import { useActions } from '../../../shell/actions'
@@ -58,13 +58,11 @@ const DUE_CHIP = {
  */
 export function TaskPanel({
   task,
-  onClose,
   onDelete,
   onLeaveNotes,
   act,
 }: {
   task: TaskResponse
-  onClose: () => void
   /** Asks before deleting it, from the "…". */
   onDelete: () => void
   /** Esc in the notes: the keys go back to the panel, which a second Esc closes. */
@@ -133,52 +131,28 @@ export function TaskPanel({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <DetailHead
-          kind={
-            <>
-              {project && <ProjectSquare project={project} />}
-              <span
-                data-detail-path
-                title={steps.map((step) => step.title).join(' / ')}
-                className="truncate text-ui text-muted"
-              >
-                {steps.map(({ type, id, title }, i) => (
-                  <Fragment key={id}>
-                    {i > 0 && ' / '}
-                    <ThingName type={type} id={id}>
-                      {title}
-                    </ThingName>
-                  </Fragment>
-                ))}
-              </span>
-            </>
-          }
-          trailing={
-            <>
-              {/* No page of its own: its full page is its project's, with it open there. Not
-                  offered on that page, where it already is. */}
-              {pathname !== `/projects/${task.projectId}` && !inSheet && (
-                <Link
-                  to={openHref(task.projectId, task.id)}
-                  aria-label="Open full page"
-                  title="Open full page"
-                  className={ICON_BUTTON}
-                >
-                  <OpenFullIcon size={16} aria-hidden="true" />
-                </Link>
-              )}
-              <TaskMore
-                task={task}
-                onEditRepeat={() => setRepeating(true)}
-                onStopRepeat={() => stopRepeat.mutate()}
-                onWaitOn={() => setWaiting(true)}
-                onMove={() => setMoving(true)}
-                onDelete={onDelete}
-              />
-            </>
-          }
-          onClose={onClose}
-        />
+        <InPanelHead>
+          {/* It has no page of its own: this shows it in its project. Not offered on that page,
+              where it already is. */}
+          {pathname !== `/projects/${task.projectId}` && !inSheet && (
+            <Link
+              to={openHref(task.projectId, task.id)}
+              aria-label="Open full page"
+              title="Open full page"
+              className={ICON_BUTTON}
+            >
+              <TreeIcon size={16} aria-hidden="true" />
+            </Link>
+          )}
+          <TaskMore
+            task={task}
+            onEditRepeat={() => setRepeating(true)}
+            onStopRepeat={() => stopRepeat.mutate()}
+            onWaitOn={() => setWaiting(true)}
+            onMove={() => setMoving(true)}
+            onDelete={onDelete}
+          />
+        </InPanelHead>
         <TaskTitle
           mark={
             // The status is said in its field below; here it is the row's mark, for the eye.
@@ -194,6 +168,24 @@ export function TaskPanel({
           settled={isFinished(task.status)}
           onRename={(title) => actions.rename(task.id, title)}
         />
+        {/* Where it is, under its name. */}
+        <div className="mt-1 flex min-w-0 items-center gap-1.5 pl-7">
+          {project && <ProjectSquare project={project} />}
+          <span
+            data-detail-path
+            title={steps.map((step) => step.title).join(' / ')}
+            className="truncate text-ui text-muted"
+          >
+            {steps.map(({ type, id, title }, i) => (
+              <Fragment key={id}>
+                {i > 0 && ' / '}
+                <ThingName type={type} id={id}>
+                  {title}
+                </ThingName>
+              </Fragment>
+            ))}
+          </span>
+        </div>
         <ReminderChip thing={{ type: 'task', id: task.id, title: task.title }} className="mt-2" />
       </div>
 
