@@ -25,10 +25,10 @@ import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { bury } from '../../shell/tombstones'
+import { bury, handOver } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
-import { moveByHand, syncMentions } from '../../shell/relations'
+import { syncMentions } from '../../shell/relations'
 import { partyNamer } from './names'
 import { getCommunication, lockCommunication, stillSaid, type CommunicationRow } from './queries'
 import { type Said, saidBy, storing } from './last'
@@ -455,7 +455,7 @@ export async function renameThread(
 
 /** Deletes a message outright, and its thread with the last one. */
 /**
- * One message goes, and its thread with the last of them. What was connected by hand to it was
+ * One message goes, and its thread with the last of them. What a person had put on it was
  * shown on the whole thread, so it stays there, on the latest of those left.
  */
 export async function deleteCommunication(
@@ -482,7 +482,7 @@ export async function deleteCommunication(
       )
       .orderBy(desc(communications.occurredAt), desc(communications.id))
       .limit(1)
-    if (kept) await moveByHand(tx, ctx, subject(id), subject(kept.id))
+    if (kept) await handOver(tx, ctx, 'communication', id, kept.id)
     await bury(tx, ctx, [
       {
         type: 'communication',

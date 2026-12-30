@@ -8,10 +8,12 @@ export type Reminder = z.infer<typeof reminderResponse>
 export type Set = { onDay: string; why: string | null }
 /** The thing a reminder is of. */
 export type Reminded = { type: ObjectType; id: string }
+export type Own = Set & { on: Reminded }
 
 export const reminderKeys = {
   all: ['reminders'] as const,
   list: ['reminders', 'list'] as const,
+  ofAny: ['reminders', 'of'] as const,
   of: (thing: Reminded) => ['reminders', 'of', thing.type, thing.id] as const,
   calendar: (range: { from: string; to: string }) =>
     ['reminders', 'calendar', range.from, range.to] as const,
@@ -24,13 +26,18 @@ export const remindersQuery = queryOptions({
     (await call(api.reminders.list, { query: { view: 'list' } }, { signal })).reminders,
 })
 
-/** A thing's own reminder, or null. */
+/**
+ * A thing's own reminder, or null, with what it was set on, by which it is changed: a thread's may
+ * be on any of its messages.
+ */
 export const reminderOfQuery = (thing: Reminded) =>
   queryOptions({
     queryKey: reminderKeys.of(thing),
-    queryFn: async ({ signal }): Promise<Set | null> => {
+    queryFn: async ({ signal }): Promise<Own | null> => {
       const { reminder } = await call(api.reminders.of, { params: thing }, { signal })
-      return reminder && { onDay: reminder.onDay, why: reminder.why }
+      if (!reminder) return null
+      const { object, onDay, why } = reminder
+      return { on: { type: object.type, id: object.id }, onDay, why }
     },
   })
 

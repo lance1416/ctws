@@ -5,7 +5,7 @@ import type { Actor } from '../../platform/db/scope'
 import { DomainError, NotFound } from '../../platform/errors'
 import { on, serve } from '../../platform/http/serve'
 import { actorOf, currentUser, todayOf } from '../auth/authenticated'
-import { exists } from '../links/read'
+import { exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import {
   dismissReminder,
@@ -116,7 +116,8 @@ export const reminderRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> =
     on(api.reminders.of, async (req) => {
       const { workspaceId } = currentUser(req)
       if (!(await exists(registry, app.db, workspaceId, req.params))) throw new NotFound('Object')
-      const row = await reminderOf(app.db, workspaceId, req.params)
+      const ids = await idsOf(registry, app.db, workspaceId, req.params)
+      const row = await reminderOf(app.db, workspaceId, req.params, ids)
       const [one] = row ? await named(registry, app.db, workspaceId, [row]) : []
       return { reminder: one ? toResponse(one) : null }
     }),

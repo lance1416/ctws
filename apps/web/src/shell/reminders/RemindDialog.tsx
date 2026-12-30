@@ -47,7 +47,12 @@ export function RemindDialog({
       ) : had.data === undefined ? (
         <div className="h-96" />
       ) : (
-        <RemindForm thing={thing} heading={heading} had={had.data} onClose={onClose} />
+        <RemindForm
+          thing={had.data?.on ?? thing}
+          heading={heading}
+          had={had.data}
+          onClose={onClose}
+        />
       )}
     </Modal>
   )

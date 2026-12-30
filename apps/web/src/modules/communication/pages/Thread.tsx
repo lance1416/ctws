@@ -41,6 +41,7 @@ import { ThingName } from '../../../shell/inspector'
 import { goesWords, useGoes } from '../../../shell/links'
 import { useSubjectOf } from '../../../shell/layout'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
+import { ReminderChip } from '../../../shell/reminders'
 import {
   ThingHead,
   ThingMenu,
@@ -136,6 +137,8 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const [sheet, setSheet] = useState<CommunicationResponse | null>(null)
   const turn = useTurnDay(data, title)
   const { ask, goes } = useGoes('communication')
+  // Of a message whose thread stays, all that is on it stays there too: not to be guessed of.
+  const alsoGoes = goes && (goes !== 'uncounted' || messages.length === 1) ? goesWords(goes) : ''
   const latest = messages.at(-1)!
   const [asked, setAsked] = useState<MessageActions['asked']>(null)
   const actions: MessageActions = {
@@ -306,6 +309,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         <span className="inline-flex h-6 items-center rounded-control bg-hover px-2 text-meta font-medium text-ink">
           {count}
         </span>
+        <ReminderChip thing={thing} />
       </ThingHead>
       {phone ? (
         // What was said first, then what the thread is.
@@ -348,7 +352,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           label="Delete message"
           message={`Delete this message?${
             messages.length === 1 ? ' It is the last in its thread, so the thread goes too.' : ''
-          }${goes ? goesWords(goes, { connectionsStay: messages.length > 1 }) : ''} ${
+          }${alsoGoes} ${
             messages.length === 1 ? 'The people it was with stay.' : 'The rest of the thread stays.'
           } This cannot be undone.`}
           confirm="Delete message"
