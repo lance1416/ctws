@@ -4,5 +4,5 @@
  */
 export const readableWidth = (source: boolean) =>
   source
-    ? 'mx-auto max-w-[45em] text-prose [&_.cm-src_.cm-content]:max-w-[calc(80ch+1rem)]'
+    ? 'mx-auto max-w-[45em] text-prose [&_.cm-src_.cm-content]:max-w-[calc(80ch+1rem)] [&_.source-stand-in]:max-w-[calc(80ch+1rem)]'
     : 'mx-auto max-w-[45em] text-prose'
