@@ -30,6 +30,7 @@ export function ActionMenu({
   about,
   groups,
   className = '',
+  inTree = false,
 }: {
   /** The button's name: "More for Priya Nair". */
   label: string
@@ -37,6 +38,8 @@ export function ActionMenu({
   about: { mark?: ReactNode; title: string; says?: string | null }
   groups: readonly (readonly Action[])[]
   className?: string
+  /** In a list whose rows are one tab stop: on a desk Tab passes it by. */
+  inTree?: boolean
 }) {
   const phone = usePhone()
   const [open, setOpen] = useState(false)
@@ -82,7 +85,12 @@ export function ActionMenu({
     )
   return (
     <DropdownMenu.Root modal={false}>
-      <DropdownMenu.Trigger aria-label={label} title="More" className={button}>
+      <DropdownMenu.Trigger
+        aria-label={label}
+        title="More"
+        className={button}
+        {...(inTree && { tabIndex: -1 })}
+      >
         <MoreIcon size={16} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

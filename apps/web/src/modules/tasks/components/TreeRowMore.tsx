@@ -57,6 +57,7 @@ export function TreeRowMore({
       onPointerDown={(e) => e.stopPropagation()}
     >
       <ActionMenu
+        inTree
         label={`More for “${t.title}”`}
         about={{ mark: <StatusMark status={t.status} size={20} />, title: t.title }}
         groups={[
