@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useComposing } from '../../platform/keyboard/composition'
 import { BUTTON, KEY, KEY_ON_INK, PHONE_MAIN } from '../../platform/ui/buttonStyles'
 import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
@@ -54,6 +55,7 @@ export function NewMenu({
   const [typed, setTyped] = useState('')
   const [at, setAt] = useState(0)
   const box = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const phone = usePhone()
@@ -63,7 +65,8 @@ export function NewMenu({
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => {
-      if (!box.current || box.current.contains(e.target as Node)) return
+      const at = e.target as Node
+      if (!box.current || box.current.contains(at) || menu.current?.contains(at)) return
       setOpen(false)
       // The press takes the focus off the page once it is told.
       if (phone) setTimeout(() => giveBack(trigger.current))
@@ -100,6 +103,72 @@ export function NewMenu({
     }
   }
 
+  // The bar New is in on a phone lies under the tab bar: opened in it, the cover would too.
+  const panel = open && (
+    <>
+      <PhoneCover
+        onPress={() => {
+          setOpen(false)
+          // Once the panel has gone, and the focus with it.
+          setTimeout(() => giveBack(trigger.current))
+        }}
+      />
+      <div
+        ref={menu}
+        role="menu"
+        aria-label={`New in ${projectName}`}
+        onKeyDown={onKeyDown}
+        className={`absolute top-full right-0 ${LAYER.menu} mt-1.5 flex w-95 flex-col rounded-container bg-float pb-1.5 shadow-float max-lg:fixed max-lg:inset-x-4 max-lg:top-16 max-lg:w-auto`}
+      >
+        <label className="flex h-11 items-center gap-2.5 border-b border-line px-3 text-muted">
+          <NewIcon size={16} aria-hidden="true" />
+          <input
+            ref={input}
+            {...composing.bind}
+            value={typed}
+            onChange={(e) => {
+              setTyped(e.target.value)
+              setAt(0)
+            }}
+            placeholder={`New in ${projectName}`}
+            aria-label="What to make"
+            data-bare
+            className="min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
+          />
+        </label>
+        {!typed && shown.length > 0 && (
+          <div className="px-4 pt-2 pb-1 text-overline text-muted uppercase">Recent</div>
+        )}
+        {shown.map((creator, i) => {
+          const Icon = KIND_ICON[creator.kind]
+          return (
+            <button
+              key={creator.kind}
+              type="button"
+              role="menuitem"
+              onClick={() => pick(creator)}
+              onMouseEnter={() => setAt(i)}
+              className={`mx-1.5 grid h-9 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-control px-2 text-ui text-ink ${
+                i === at ? 'bg-select' : 'hover:bg-hover'
+              }`}
+            >
+              <Icon size={16} aria-hidden="true" className={KIND_TEXT[creator.kind]} />
+              <span className="text-left">{creator.label}</span>
+              <kbd className={`${KEY} max-lg:hidden`}>N {creator.key.toUpperCase()}</kbd>
+            </button>
+          )
+        })}
+        {typed && shown.length === 0 && (
+          <p className="px-4 py-2 text-ui text-muted">Nothing called “{typed.trim()}”.</p>
+        )}
+        {hidden.length > 0 && (
+          <p className="px-4 pt-2 pb-1 text-meta text-muted">
+            Type to find the rest: {hidden.map((c) => c.label.toLocaleLowerCase()).join(', ')}
+          </p>
+        )}
+      </div>
+    </>
+  )
   return (
     <div ref={box} className={`relative ${className}`}>
       <button
@@ -114,70 +183,7 @@ export function NewMenu({
         New
         {!compact && <kbd className={KEY_ON_INK}>N</kbd>}
       </button>
-      {open && (
-        <PhoneCover
-          onPress={() => {
-            setOpen(false)
-            // Once the panel has gone, and the focus with it.
-            setTimeout(() => giveBack(trigger.current))
-          }}
-        />
-      )}
-      {open && (
-        <div
-          role="menu"
-          aria-label={`New in ${projectName}`}
-          onKeyDown={onKeyDown}
-          className={`absolute top-full right-0 ${LAYER.menu} mt-1.5 flex w-95 flex-col rounded-container bg-float pb-1.5 shadow-float max-lg:fixed max-lg:inset-x-4 max-lg:top-16 max-lg:w-auto`}
-        >
-          <label className="flex h-11 items-center gap-2.5 border-b border-line px-3 text-muted">
-            <NewIcon size={16} aria-hidden="true" />
-            <input
-              ref={input}
-              {...composing.bind}
-              value={typed}
-              onChange={(e) => {
-                setTyped(e.target.value)
-                setAt(0)
-              }}
-              placeholder={`New in ${projectName}`}
-              aria-label="What to make"
-              data-bare
-              className="min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
-            />
-          </label>
-          {!typed && shown.length > 0 && (
-            <div className="px-4 pt-2 pb-1 text-overline text-muted uppercase">Recent</div>
-          )}
-          {shown.map((creator, i) => {
-            const Icon = KIND_ICON[creator.kind]
-            return (
-              <button
-                key={creator.kind}
-                type="button"
-                role="menuitem"
-                onClick={() => pick(creator)}
-                onMouseEnter={() => setAt(i)}
-                className={`mx-1.5 grid h-9 grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-control px-2 text-ui text-ink ${
-                  i === at ? 'bg-select' : 'hover:bg-hover'
-                }`}
-              >
-                <Icon size={16} aria-hidden="true" className={KIND_TEXT[creator.kind]} />
-                <span className="text-left">{creator.label}</span>
-                <kbd className={`${KEY} max-lg:hidden`}>N {creator.key.toUpperCase()}</kbd>
-              </button>
-            )
-          })}
-          {typed && shown.length === 0 && (
-            <p className="px-4 py-2 text-ui text-muted">Nothing called “{typed.trim()}”.</p>
-          )}
-          {hidden.length > 0 && (
-            <p className="px-4 pt-2 pb-1 text-meta text-muted">
-              Type to find the rest: {hidden.map((c) => c.label.toLocaleLowerCase()).join(', ')}
-            </p>
-          )}
-        </div>
-      )}
+      {phone ? createPortal(panel, document.body) : panel}
     </div>
   )
 }
