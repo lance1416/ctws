@@ -70,6 +70,21 @@ describe('a row', () => {
   })
 })
 
+describe('the name of a thread', () => {
+  it('stays when an answer is dated before what it answers', async () => {
+    const { ctx, sarah } = await setup(cleanups)
+    const to = [person(sarah, 'to')]
+    const first = await say(ctx, { parties: to, subject: 'Keys', occurredAt: at(3) })
+    await say(ctx, {
+      parties: to,
+      subject: 'Re: Keys',
+      threadId: first.threadId,
+      occurredAt: at(2),
+    })
+    expect((await threads(ctx)).threads.map((t) => t.title)).toEqual(['Keys'])
+  })
+})
+
 describe('"Your turn"', () => {
   // It is 2026-10-22 for each account below: the 8th is 14 days before, the 7th 15.
   it.each([

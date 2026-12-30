@@ -224,8 +224,10 @@ test('a follow-up in the sidebar is whole, and the party gives way to it', async
     .locator('[data-thread-row]')
     .filter({ hasText: 'Long' })
   const cut = (el: Element) => el.scrollWidth > el.clientWidth
-  const followUp = row.getByText(/^Follow up/)
+  // Late: its day alone, and the whole words to a screen reader.
+  const followUp = row.getByText(/^Was due/)
   await expect(followUp).toBeVisible()
+  await expect(row.getByText(/^Follow up was/)).toHaveCount(1)
   expect(await followUp.evaluate(cut)).toBe(false)
   expect(await row.getByText(address, { exact: true }).evaluate(cut)).toBe(true)
   const link = (await row.getByRole('link').boundingBox())!

@@ -27,7 +27,11 @@ type Way = {
 export type Next = { turn: Turn | null; followUpOn: string | null }
 
 /** What one message says of itself, each changed by itself, saved at once, with Undo. */
-export function useMessageValues(m: CommunicationResponse) {
+export function useMessageValues(
+  m: CommunicationResponse,
+  /** When the one before it was, for the latest of a thread: only the latest one waits. */
+  before: string | null,
+) {
   const thing = { type: 'communication' as const, id: m.id, title: messageName(m) }
   const zone = useTimeZone()
   const today = useAccountToday()
@@ -94,7 +98,10 @@ export function useMessageValues(m: CommunicationResponse) {
     thing,
     id: 'when',
     is: m.occurredAt,
-    says: () => 'Date changed',
+    says: (_, to) =>
+      before && to < before && (m.turn === 'them' || m.turn === 'me')
+        ? 'Date changed. Not the latest message now: its wait is off'
+        : 'Date changed',
     send: (to, how) => send({ occurredAt: to }, how),
     awaits,
   })

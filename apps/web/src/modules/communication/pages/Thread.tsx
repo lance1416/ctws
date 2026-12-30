@@ -143,6 +143,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const [asked, setAsked] = useState<MessageActions['asked']>(null)
   const actions: MessageActions = {
     latest: latest.id,
+    beforeLatest: messages.at(-2)?.occurredAt ?? null,
     asked,
     ask: (m, box, row = null) => {
       open([m.id])

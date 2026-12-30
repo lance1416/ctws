@@ -119,6 +119,8 @@ export function changesOf(m: CommunicationResponse, actions: MessageActions) {
 export type MessageActions = {
   /** The message the page's own keys act on: its menu alone shows them. */
   latest: string
+  /** When the message before the latest was; null where the latest is alone. */
+  beforeLatest: string | null
   reply: (m: CommunicationResponse) => void
   edit: (m: CommunicationResponse) => void
   /** Opens the window that changes something of it; `row` of who it was with. */
@@ -208,7 +210,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
   const who = senderOf(m)
   const email = m.channel === 'email'
   const Channel = CHANNEL_ICON[m.channel]
-  const values = useMessageValues(m)
+  const values = useMessageValues(m, m.id === actions.latest ? actions.beforeLatest : null)
   const asked = actions.asked?.id === m.id ? actions.asked : null
   return (
     <article
