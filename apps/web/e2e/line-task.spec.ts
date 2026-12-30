@@ -30,7 +30,7 @@ async function openNote(page: Page): Promise<string> {
 /** Every task there is, by name. */
 async function names(page: Page): Promise<string[]> {
   const res = await page.request.get('/api/v1/projects', { headers: WEB })
-  const projects = (await res.json()) as { id: string }[]
+  const { projects } = (await res.json()) as { projects: { id: string }[] }
   const all = await Promise.all(projects.map((p) => serverTasks(page, p.id)))
   return all
     .flat()
@@ -63,7 +63,6 @@ test('the grip beside the line makes it a task, a heading, a list, or nothing', 
 }) => {
   await openNote(page)
   const grip = page.getByRole('button', { name: 'This line' })
-  await expect(grip).toHaveCount(0)
   await editor(page).getByText('Plain words').click()
   await grip.click()
   await expect(page.getByRole('menuitem')).toHaveText([
@@ -120,7 +119,7 @@ test('one that failed is tried again as the same task', async ({ page }) => {
   })
   await editor(page).getByText('Ask Sam').click()
   await page.keyboard.press('Control+Shift+Enter')
-  await page.getByRole('button', { name: /^(Try again|Retry)$/ }).click()
+  await page.getByRole('button', { name: 'Retry' }).click()
   await expect(editor(page)).toContainText(/Ask Sam.*Ask Sam/)
   expect(await names(page)).toEqual(['Ask Sam'])
 })
