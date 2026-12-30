@@ -152,10 +152,10 @@ test('what was not touched is planned on, can be undone, and comes back when it 
     r.request().method() === 'PATCH' ? r.fulfill({ status: 503, body: '' }) : r.fallback(),
   )
   await page.getByRole('button', { name: 'Plan “Email the supervisor” for next Monday' }).click()
-  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
   await expect(page.locator('[data-day-task]', { hasText: 'Email the supervisor' })).toBeVisible()
   await page.unroute(`**/api/v1/tasks/${left.email}`)
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await expect.poll(() => plan(left.email)).toBe('2026-10-26')
 
   const head = page.getByRole('button', { name: /planned and not touched/ })
@@ -837,7 +837,7 @@ test('a day’s note emptied in another tab keeps the words not yet saved here',
   await comeBackToDay(page)
   await expect(field).toHaveText('One two')
   await page.unroute(DAY_API)
-  await note.getByRole('button', { name: 'Retry' }).click()
+  await note.getByRole('button', { name: 'Try again' }).click()
   await expect(note.getByText('Saved')).toBeVisible()
   expect(await noteOf(page, DAY)).toMatchObject({ body: 'One two' })
 })

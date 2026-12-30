@@ -140,7 +140,7 @@ test('a task opens beside the page and closes again; done in a filter it leaves,
 
   await chip(page, /^Late/).click()
   await expect(rows(page)).toHaveCount(2)
-  await main(page).getByRole('button', { name: 'Complete “Send the references”' }).click()
+  await main(page).getByRole('button', { name: 'Mark “Send the references” done' }).click()
   await expect(rows(page)).toHaveText([/Sign the lease/])
   await expect(total(page)).toHaveText('4')
   await page.locator('[data-toast]').getByRole('button', { name: 'Undo' }).click()

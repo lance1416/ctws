@@ -121,7 +121,7 @@ test('finishing one makes the next under it, and Undo takes both back', async ({
   const rows = page.getByRole('listitem').filter({ hasText: '交房租' })
   await expect(rows).toHaveCount(1)
   const saved = taskPatched(page)
-  await page.getByRole('button', { name: 'Complete “交房租”' }).click()
+  await page.getByRole('button', { name: 'Mark “交房租” done' }).click()
   await saved
   // The next one appears, tinted for a moment.
   await expect(rows).toHaveCount(2)

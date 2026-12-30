@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { apiPost, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
 
 /**
- * A resource's card. The server fetches cards only from public addresses, so here its answers are
+ * A web link's card. The server fetches cards only from public addresses, so here its answers are
  * given the cards it would have; nothing outside is asked for.
  */
 
@@ -30,7 +30,7 @@ const done = (preview: Partial<Preview> = {}): State => ({
 })
 const pending: State = { previewState: 'pending', preview: null }
 
-/** The server's answers about resources, each with the card `cards` gives its address. */
+/** The server's answers about web links, each with the card `cards` gives its address. */
 async function withCards(page: Page, cards: Record<string, State>, on = true) {
   await page.route('**/api/v1/auth/me', async (route) => {
     const res = await route.fetch()
@@ -68,9 +68,9 @@ async function withCards(page: Page, cards: Record<string, State>, on = true) {
 
 const hang = (page: Page, type: string, id: string, url: string, name: string | null = null) =>
   apiPost<{ id: string }>(page, '/resources', { owner: { type, id }, url, name })
-const block = (page: Page) => page.getByRole('region', { name: 'Resources', exact: true })
+const block = (page: Page) => page.getByRole('region', { name: 'Web links', exact: true })
 const row = (page: Page, text: string) =>
-  block(page).locator('[data-resource]').filter({ hasText: text })
+  block(page).locator('[data-web-link-row]').filter({ hasText: text })
 const NOTES = 'https://example.test/notes'
 const heightOf = async (page: Page, text: string) => (await row(page, text).boundingBox())!.height
 
@@ -80,8 +80,8 @@ test('a link is a plain row at once, and a card in its place when one comes', as
   const cards: Record<string, State> = { [NOTES]: pending }
   const asked = await withCards(page, cards)
   await page.goto(`/projects/${pid}`)
-  await block(page).getByRole('button', { name: 'Add a resource' }).click()
-  const form = page.getByRole('form', { name: 'Add a resource' })
+  await block(page).getByRole('button', { name: 'Add a web link' }).click()
+  const form = page.getByRole('form', { name: 'Add a web link' })
   await form.getByLabel('Address').fill('example.test/notes')
   await form.getByRole('button', { name: 'Add' }).click()
   await expect(form).toHaveCount(0)
@@ -171,7 +171,7 @@ test('its own name is the title, a long one is cut at two lines, and pins keep t
     row(page, 'Spec').getByRole('img', { name: 'Pinned to the header, key 1' }),
   ).toBeVisible()
   // The head keeps the icon and the name, no card.
-  const head = page.locator('[data-pinned-resources]')
+  const head = page.locator('[data-pinned-web-links]')
   await expect(head.locator('[data-pinned="1"]')).toContainText('Spec')
   await expect(head.locator('img')).toHaveCount(0)
 

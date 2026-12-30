@@ -38,7 +38,7 @@ async function panes(page: Page) {
   return { pid, person, book, meeting }
 }
 
-test('in the task pane Linked follows the notes, its head lined up with theirs', async ({
+test('in the task pane Connections follows the notes, its head lined up with theirs', async ({
   page,
 }) => {
   const w = await panes(page)
@@ -47,11 +47,11 @@ test('in the task pane Linked follows the notes, its head lined up with theirs',
   const pane = page.getByRole('dialog', { name: 'Task details' })
   await taskNotes(page)
   const notes = (await pane.locator('[data-markdown-editor]').boundingBox())!
-  const region = pane.getByRole('region', { name: 'Linked' })
+  const region = pane.getByRole('region', { name: 'Connections' })
   const linked = (await region.boundingBox())!
   expect(linked.y).toBeGreaterThan(notes.y + notes.height)
-  await expect(region.getByRole('button', { name: 'Link something' })).toBeVisible()
-  expect(await textLeft(region.getByText('Linked', { exact: true }))).toBe(
+  await expect(region.getByRole('button', { name: 'Connect' })).toBeVisible()
+  expect(await textLeft(region.getByText('Connections', { exact: true }))).toBe(
     await textLeft(pane.getByText('Notes', { exact: true }).first()),
   )
 })

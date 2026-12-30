@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hostPath } from './api'
-import { typedUrl } from './ResourceForm'
+import { typedUrl } from './WebLinkForm'
 
 describe('typedUrl', () => {
   it('takes an address without its scheme as https', () => {

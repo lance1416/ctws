@@ -11,7 +11,7 @@ const away: Away = {
 const after = (ms: number) => new Date(OPENED + ms)
 const MIN = 60_000
 
-describe('a resource opened from CTWS', () => {
+describe('a web link opened from CTWS', () => {
   it('is offered back for a day, and no longer', () => {
     expect(stillOffered(away, after(0))).toBe(true)
     // A page's clock read a little before the click still offers it.

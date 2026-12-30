@@ -32,7 +32,7 @@ test('the block that cannot be read says so and is read again', async ({ page })
   await expect(row(page)).toContainText('Tom Okafor')
 })
 
-test('a Later that cannot be saved brings the row back, with Retry', async ({ page }) => {
+test('a Later that cannot be saved brings the row back, with Try again', async ({ page }) => {
   await tomIsDue(page)
   await page.reload()
   const LATER = /\/touch-later$/
@@ -50,9 +50,9 @@ test('a Later that cannot be saved brings the row back, with Retry', async ({ pa
   await expect(row(page)).toHaveCount(0)
   letGo()
   await expect(row(page)).toContainText('Tom Okafor')
-  await expect(foot(page)).toContainText('Couldn’t save. Try again')
+  await expect(foot(page)).toContainText('Couldn’t save')
   await page.unroute(LATER)
-  await foot(page).getByRole('button', { name: 'Retry' }).click()
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
   await expect(row(page)).toHaveCount(0)
   await expect(foot(page)).toContainText('Moved to')
 })
@@ -137,7 +137,7 @@ test('of two quick choices the last is kept, for a person and for a circle', asy
   await expect(family).toHaveText('Every year')
 })
 
-test('a rhythm that cannot be saved goes back, with Retry; offline it is kept to send again', async ({
+test('a rhythm that cannot be saved goes back, with Try again; offline it is kept to send again', async ({
   page,
   context,
 }) => {
@@ -154,7 +154,7 @@ test('a rhythm that cannot be saved goes back, with Retry; offline it is kept to
   await expect(keep).toContainText('Not saved: Every month')
   await expect(keep.getByRole('button', { name: 'Keep in touch: Off' })).toBeVisible()
   await page.unroute(PERSON)
-  await keep.getByRole('button', { name: /^Retry/ }).click()
+  await keep.getByRole('button', { name: /^Try again/ }).click()
   await expect(keep.getByRole('button', { name: /^Keep in touch: Every month/ })).toBeVisible()
   await expect(keep).toContainText('Next')
 

@@ -1,5 +1,5 @@
 import { resourceLook } from '@ctws/core'
-import { PinLink } from '../resources/PinLink'
+import { PinLink } from '../webLinks/PinLink'
 import type { ResourceResponse } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
@@ -10,30 +10,30 @@ import { Waiting } from '../../platform/ui/Waiting'
 import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { ExpandIcon, LauncherIcon, NewIcon } from '../../platform/ui/icons'
 import { ProjectSquare, useEveryProject } from '../projects'
-import { digitHandlers, LAUNCHER_LINKS, WORKBENCH_KEYS } from '../projects/keys'
-import { followable, pinnedEverywhereQuery, resourceName } from '../resources/api'
-import { useGoOut } from '../resources/away'
-import { ResourceIcon } from '../resources/ResourceIcon'
+import { digitHandlers, PINNED_LINKS_SHOWN, WORKBENCH_KEYS } from '../projects/keys'
+import { followable, pinnedEverywhereQuery, webLinkName } from '../webLinks/api'
+import { useGoOut } from '../webLinks/away'
+import { WebLinkIcon } from '../webLinks/WebLinkIcon'
 
-/** Where a resource is from, under its name: the service's word, GitHub, or the site. */
+/** Where a web link is from, under its name: the service's word, GitHub, or the site. */
 function sourceOf(r: ResourceResponse): string {
   const look = resourceLook(r.url)
   return r.name === null || look.service.startsWith('github') ? look.source : look.label
 }
 
 /**
- * The launcher: what the projects still worked on pin in their heads, each with the digit that
+ * The pinned links: what the projects still worked on pin in their heads, each with the digit that
  * opens it; then a cell to pin another link.
  */
-export function Launcher({ tall }: { tall: boolean }) {
+export function PinnedLinks({ tall }: { tall: boolean }) {
   const pinned = useQuery(pinnedEverywhereQuery())
   const projects = useEveryProject()
   const goOut = useGoOut()
   const all = pinned.data ?? []
   // As many as have a digit; "All N" shows the rest here.
   const [whole, setWhole] = useState(false)
-  const more = all.length > LAUNCHER_LINKS
-  const shown = whole ? all : all.slice(0, LAUNCHER_LINKS)
+  const more = all.length > PINNED_LINKS_SHOWN
+  const shown = whole ? all : all.slice(0, PINNED_LINKS_SHOWN)
   const place = useRef<HTMLDivElement>(null)
   // Either press takes its own button away: the focus goes to the block's name.
   const showAll = (next: boolean) => {
@@ -46,13 +46,13 @@ export function Launcher({ tall }: { tall: boolean }) {
     const project = projects.data?.find((p) => p.id === r.owner.id)
     goOut({
       url: r.url,
-      name: resourceName(r),
+      name: webLinkName(r),
       from: { type: 'project', id: r.owner.id, title: project?.name ?? '', projectId: r.owner.id },
     })
   }
   useDocumentKeys(WORKBENCH_KEYS, {
     ...digitHandlers((digit) => {
-      const r = digit <= LAUNCHER_LINKS ? shown[digit - 1] : undefined
+      const r = digit <= PINNED_LINKS_SHOWN ? shown[digit - 1] : undefined
       const url = followable(r?.url ?? '')
       if (!r || !url) return
       open(r)
@@ -109,7 +109,7 @@ export function Launcher({ tall }: { tall: boolean }) {
           >
             {shown.map((r, i) => {
               const project = projects.data?.find((p) => p.id === r.owner.id)
-              const digit = i < LAUNCHER_LINKS && (
+              const digit = i < PINNED_LINKS_SHOWN && (
                 <span aria-hidden="true" className={KEY}>
                   {i + 1}
                 </span>
@@ -126,7 +126,7 @@ export function Launcher({ tall }: { tall: boolean }) {
                     href={followable(r.url)}
                     target="_blank"
                     rel="noreferrer noopener"
-                    data-launcher={i + 1}
+                    data-pinned-link={i + 1}
                     onClick={() => open(r)}
                     className={`flex min-w-0 flex-1 rounded-container border border-line text-ui text-ink hover:border-line-strong hover:bg-hover ${
                       tall ? 'flex-col gap-2 p-3' : 'items-center gap-2.5 px-2.5 py-2'
@@ -135,17 +135,17 @@ export function Launcher({ tall }: { tall: boolean }) {
                     {tall ? (
                       <>
                         <span className="flex items-center justify-between">
-                          <ResourceIcon url={r.url} size={16} />
+                          <WebLinkIcon url={r.url} size={16} />
                           {digit}
                         </span>
-                        <span className="truncate font-medium">{resourceName(r)}</span>
+                        <span className="truncate font-medium">{webLinkName(r)}</span>
                         {where}
                       </>
                     ) : (
                       <>
-                        <ResourceIcon url={r.url} size={16} />
+                        <WebLinkIcon url={r.url} size={16} />
                         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="truncate font-medium">{resourceName(r)}</span>
+                          <span className="truncate font-medium">{webLinkName(r)}</span>
                           {where}
                         </span>
                         {digit}
@@ -166,7 +166,7 @@ export function Launcher({ tall }: { tall: boolean }) {
 }
 
 /**
- * The launcher's last cell: pin a link in a project's head, at the first digit free there. It asks
+ * The last cell of the pinned links: pin a link in a project's head, at the first digit free there. It asks
  * in a small dialog: the address, a name if wanted, and the project to pin it on.
  */
 function PinALink({ className }: { className: string }) {

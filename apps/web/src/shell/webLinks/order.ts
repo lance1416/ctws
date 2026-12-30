@@ -4,7 +4,7 @@ type Id = ResourceResponse['id']
 type Row = Pick<ResourceResponse, 'id' | 'pinnedRank'>
 
 /**
- * The resource at `from` moved to `to`: the rows in their new order, the pinned ones numbered
+ * The web link at `from` moved to `to`: the rows in their new order, the pinned ones numbered
  * again in that order, and the neighbour the server is told it now sits beside. Null when it does
  * not move.
  */

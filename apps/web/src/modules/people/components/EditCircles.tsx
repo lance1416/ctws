@@ -281,7 +281,8 @@ function CircleRow({
           <p className="text-ink">
             Delete {circle.name}?{/* Nobody in it: the question alone. */}
             {circle.count > 0 &&
-              ` The ${peopleWord(circle.count)} in it ${circle.count === 1 ? 'stays' : 'stay'}; they just leave this circle.`}
+              ` The ${peopleWord(circle.count)} in it ${circle.count === 1 ? 'stays' : 'stay'}; they just leave this circle.`}{' '}
+            This cannot be undone.
           </p>
           <div className="mt-2 flex justify-end gap-2">
             <Button look="secondary" onClick={onCancel}>

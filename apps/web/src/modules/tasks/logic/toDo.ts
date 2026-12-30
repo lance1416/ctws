@@ -10,7 +10,7 @@ export function statusToDo(status: TaskStatus, set: (next: StatusMove) => void):
   return [
     {
       id: 'task.complete',
-      label: isFinished(status) ? 'Reopen' : 'Complete',
+      label: isFinished(status) ? 'Reopen' : 'Mark done',
       icon: DoneIcon,
       keys: 'X',
       run: complete,

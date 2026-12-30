@@ -18,7 +18,7 @@ export function SaveFailed({ state, onRetry }: { state: DraftState; onRetry: () 
       </p>
       {canRetry(state) && (
         <button type="button" onClick={onRetry} className={BUTTON.inline}>
-          Retry
+          Try again
         </button>
       )}
     </div>

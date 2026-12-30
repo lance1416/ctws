@@ -28,10 +28,10 @@ export function typedUrl(text: string): string | null {
 }
 
 /**
- * The two fields of a resource, opened in its block: to add one at the top, or to change one in
+ * The two fields of a web link, opened in its block: to add one at the top, or to change one in
  * its row. The name is the page's own when left empty.
  */
-export function ResourceForm({
+export function WebLinkForm({
   label,
   verb,
   url: givenUrl = '',
@@ -43,7 +43,7 @@ export function ResourceForm({
   onSave,
   onCancel,
 }: {
-  /** The form's name, for a reader: "Add a resource", "Edit Repository". */
+  /** The form's name, for a reader: "Add a web link", "Edit Repository". */
   label: string
   verb: 'Add' | 'Save'
   url?: string
@@ -55,7 +55,7 @@ export function ResourceForm({
   notice?: ReactNode
   /** Anything typed: what was said about the last try no longer holds. */
   onTyped?: () => void
-  onSave: (resource: { url: string; name: string | null }) => void
+  onSave: (webLink: { url: string; name: string | null }) => void
   onCancel: () => void
 }) {
   const [url, setUrl] = useState(givenUrl)

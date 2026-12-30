@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { apiPost, makeProject, makeTask, registerFreshUser, openRow } from './helpers'
 import { dayOffset } from './days'
 
-const picker = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Link to' })
+const picker = (page: Page) => page.getByRole('dialog').filter({ hasText: 'Connect to' })
 
 /** What L opens: finds a thing and connects it to the one shown. */
 const connect = (page: Page, to: string) => page.getByRole('dialog', { name: `Connect to ${to}` })
@@ -23,7 +23,7 @@ async function world(page: Page) {
   return { person, book }
 }
 
-test('a book can be linked to the person who recommended it, with a line of why', async ({
+test('a book can be connected to the person who recommended it, with a line of why', async ({
   page,
 }) => {
   const { person, book } = await world(page)
@@ -132,7 +132,7 @@ test('an edge can be taken off again, and the one a module owns cannot', async (
   await gone
   await expect(list).not.toContainText('The Design of Everyday Things')
 
-  // A task's project is a NOT NULL column its own module keeps. Unlinking it would mean a task
+  // A task's project is a NOT NULL column its own module keeps. Disconnecting it would mean a task
   // belonging to nothing, so the row shows and the control does not.
   await page.goto(`/projects/${project.id}`)
   await expect(page.getByRole('main')).toContainText('Rewrite the CV')
@@ -171,7 +171,7 @@ test('the picker offers every kind of thing, and never the object itself', async
   await expect(window.getByRole('button', { name: /Ying Chen/ })).toHaveCount(0)
 })
 
-test('a task can be linked to a person, and both ends show the link', async ({ page }) => {
+test('a task can be connected to a person, and both ends show it', async ({ page }) => {
   const { person } = await world(page)
   const project = await apiPost(page, '/projects', { name: '找工作' })
   await apiPost(page, '/tasks', { title: '准备一面', projectId: project.id })
@@ -179,9 +179,9 @@ test('a task can be linked to a person, and both ends show the link', async ({ p
   await openRow(page, '准备一面')
   const pane = page.getByRole('dialog', { name: 'Task details' })
   await expect(pane).toBeVisible()
-  await expect(pane.getByRole('region', { name: 'Linked' })).toContainText('None yet')
+  await expect(pane.getByRole('region', { name: 'Connections' })).toContainText('None yet')
 
-  await pane.getByRole('button', { name: 'Link something' }).click()
+  await pane.getByRole('button', { name: 'Connect' }).click()
   await picker(page).getByRole('combobox', { name: 'Search' }).fill('Ying')
   await picker(page)
     .getByRole('option', { name: /Ying Chen/ })
@@ -190,7 +190,7 @@ test('a task can be linked to a person, and both ends show the link', async ({ p
   await page.getByRole('textbox', { name: 'Why' }).press('Enter')
 
   // A chip of the person's kind, by name.
-  await expect(pane.getByRole('region', { name: 'Linked' }).getByRole('link')).toHaveText(
+  await expect(pane.getByRole('region', { name: 'Connections' }).getByRole('link')).toHaveText(
     'Ying Chen',
   )
 
@@ -206,13 +206,13 @@ test('L with a task open beside the project links the task, not the project', as
   await page.goto(`/projects/${project.id as string}`)
   await openRow(page, '准备一面')
   const pane = page.getByRole('dialog', { name: 'Task details' })
-  await expect(pane.getByRole('region', { name: 'Linked' })).toContainText('None yet')
+  await expect(pane.getByRole('region', { name: 'Connections' })).toContainText('None yet')
 
   await page.keyboard.press('l')
   // The window says what it connects: the task, by name.
   await choose(page, '准备一面', 'Ying', 'Ying Chen')
   await page.getByRole('textbox', { name: /^Why/ }).press('Enter')
-  await expect(pane.getByRole('region', { name: 'Linked' }).getByRole('link')).toHaveText(
+  await expect(pane.getByRole('region', { name: 'Connections' }).getByRole('link')).toHaveText(
     'Ying Chen',
   )
   // The project took nothing.
@@ -226,8 +226,8 @@ test('L with a task open beside the project links the task, not the project', as
   expect(JSON.stringify(await links.json())).not.toContain(person.id as string)
 
   // The pane's own `+` names the task too.
-  await pane.getByRole('button', { name: 'Link something' }).click()
-  await expect(picker(page).getByRole('heading', { name: 'Link to 准备一面' })).toBeVisible()
+  await pane.getByRole('button', { name: 'Connect' }).click()
+  await expect(picker(page).getByRole('heading', { name: 'Connect to 准备一面' })).toBeVisible()
 })
 
 test('a task whose notes mention someone shows them by name, never the mention’s Markdown', async ({
@@ -244,12 +244,12 @@ test('a task whose notes mention someone shows them by name, never the mention�
   await openRow(page, 'Prepare the system design round')
   const linked = page
     .getByRole('dialog', { name: 'Task details' })
-    .getByRole('region', { name: 'Linked' })
+    .getByRole('region', { name: 'Connections' })
   // The name, whole; the sentence and its address stay out of the chip.
   await expect(linked.getByRole('link')).toHaveText('Ying Chen')
   await expect(linked).not.toContainText('ctws://')
   // A mention goes with its sentence: no × to unlink it here.
-  await expect(linked.getByRole('button', { name: /^Unlink/ })).toHaveCount(0)
+  await expect(linked.getByRole('button', { name: /^Disconnect/ })).toHaveCount(0)
   // In the notes, the mention is the person's chip, not a link; it opens them beside.
   const chip = page.getByRole('dialog', { name: 'Task details' }).locator('[data-mention="person"]')
   await expect(chip).toHaveText('Ying Chen')
@@ -295,7 +295,7 @@ test('opening a task puts it in the address, and a reload opens it again', async
   await expect(page.getByRole('dialog', { name: 'Task details' })).toBeVisible()
 })
 
-test('a task linked to a person opens beside them, and its full page is its project', async ({
+test('a task connected to a person opens beside them, and its full page is its project', async ({
   page,
 }) => {
   const { person } = await world(page)
@@ -376,7 +376,7 @@ test('the task pages still answer on their own addresses', async ({ page }) => {
 })
 
 for (const width of [1440, 390]) {
-  test(`at ${width}, a task shows each kind it is linked to, and says what was linked`, async ({
+  test(`at ${width}, a task shows each kind it is connected to, and says what was connected`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
@@ -392,9 +392,9 @@ for (const width of [1440, 390]) {
       parties: [{ type: 'address', address: 'desk@acme.example', role: 'from' }],
     })
     await page.goto(`/projects/${project}?task=${task}`)
-    const linked = page.getByRole('region', { name: 'Linked' })
+    const linked = page.getByRole('region', { name: 'Connections' })
     for (const title of ['Interview prep', 'Onsite schedule', 'Find a lawyer']) {
-      await linked.getByRole('button', { name: 'Link something' }).click()
+      await linked.getByRole('button', { name: 'Connect' }).click()
       await picker(page).getByRole('combobox', { name: 'Search' }).fill(title)
       await picker(page)
         .getByRole('option', { name: new RegExp(title) })
@@ -402,8 +402,8 @@ for (const width of [1440, 390]) {
       // By mouse and by finger, not by Enter alone.
       await picker(page).getByRole('button', { name: 'Link', exact: true }).click()
       await expect(picker(page)).toHaveCount(0)
-      await expect(page.locator('[data-toast]')).toHaveText(`Linked to “${title}”`)
-      await expect(linked.locator('[data-linked]').filter({ hasText: title })).toBeVisible()
+      await expect(page.locator('[data-toast]')).toHaveText(`Connected to “${title}”`)
+      await expect(linked.locator('[data-connected]').filter({ hasText: title })).toBeVisible()
     }
     await expect(linked).not.toContainText('None yet')
   })

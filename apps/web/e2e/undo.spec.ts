@@ -115,14 +115,14 @@ test('a save that fails puts the row back and offers to try again, then Undo', a
       : route.fallback(),
   )
   await page.getByRole('button', { name: 'Mark “存不上” done' }).click()
-  await expect(foot(page)).toContainText('Couldn’t save. Try again')
+  await expect(foot(page)).toContainText('Couldn’t save')
   const inProgress = page.getByRole('region', { name: 'In progress', exact: true })
   await expect(inProgress).toContainText('存不上')
   expect((await serverTask(page, pid, '存不上')).status).toBe('in_progress')
 
   refuse = false
   const saved = taskPatched(page)
-  await foot(page).getByRole('button', { name: 'Retry' }).click()
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
   await saved
   expect((await serverTask(page, pid, '存不上')).status).toBe('done')
 
@@ -162,7 +162,7 @@ test('a status changed while offline is not shown, tried or sent later', async (
   expect((await serverTask(page, pid, '先别存')).status).toBe('todo')
 })
 
-test('Retry while offline says so and leaves the page as it is', async ({ page }) => {
+test('Try again while offline says so and leaves the page as it is', async ({ page }) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, '断网')
   await makeTask(page, pid, '再试', { status: 'in_progress' })
@@ -173,14 +173,14 @@ test('Retry while offline says so and leaves the page as it is', async ({ page }
       : route.fallback(),
   )
   await page.getByRole('button', { name: 'Mark “再试” done' }).click()
-  await expect(foot(page)).toContainText('Couldn’t save. Try again')
+  await expect(foot(page)).toContainText('Couldn’t save')
 
   await page.context().setOffline(true)
   let sent = false
   page.on('request', (r) => {
     if (r.method() === 'PATCH') sent = true
   })
-  await foot(page).getByRole('button', { name: 'Retry' }).click()
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
   await expect(foot(page)).toContainText('Offline. Nothing can be saved')
   const inProgress = page.getByRole('region', { name: 'In progress', exact: true })
   await expect(inProgress).toContainText('再试')

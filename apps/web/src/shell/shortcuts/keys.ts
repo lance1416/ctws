@@ -46,7 +46,7 @@ export function anywhereKeys(
       })),
       {
         keys: `${NEW_PREFIX.toUpperCase()} ${PIN_LINK_KEY.toUpperCase()}`,
-        does: 'Resource (a link)',
+        does: 'Web link',
         presses: { [NEW_PREFIX]: 'new' as const },
       },
     ],

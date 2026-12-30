@@ -23,7 +23,7 @@ import { ThingName, useIsInPanel } from '../../../shell/inspector'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { useRegistry } from '../../../shell/registry'
 import { ReminderChip } from '../../../shell/reminders'
-import { ResourcesBlock, resourcesQuery } from '../../../shell/resources'
+import { WebLinksBlock, webLinksQuery } from '../../../shell/webLinks'
 import { ThingHead, Values } from '../../../shell/thing'
 import { Timeline } from '../../../shell/timeline'
 import { everyWords } from '../api'
@@ -63,14 +63,14 @@ export function MeetingPage({
   const others = [...first.filter((f) => !isRead(f)), ...rest]
   const thing = { type: 'meeting' as const, id: m.meetingId, title: m.title }
   const owner = { type: 'meeting' as const, id: m.meetingId }
-  const hasResources = (useQuery(resourcesQuery(owner)).data?.length ?? 0) > 0
+  const hasWebLinks = (useQuery(webLinksQuery(owner)).data?.length ?? 0) > 0
   // Counted, so that a second press opens its form again.
   const [adding, setAdding] = useState(0)
   const more = {
     of: name.shown,
     adds: [
       { id: 'person', label: 'Person', icon: KIND_ICON.person, opens: 'attending' },
-      { id: 'resource', label: 'Resource', icon: LinkIcon, run: () => setAdding((n) => n + 1) },
+      { id: 'webLink', label: 'Web link', icon: LinkIcon, run: () => setAdding((n) => n + 1) },
     ],
     section: {
       id: 'description',
@@ -87,8 +87,8 @@ export function MeetingPage({
     </FromEarlier>
   )
   const connections = <Connections of={thing} also={<NewTask meeting={m} />} />
-  const resources = (hasResources || adding > 0) && (
-    <ResourcesBlock
+  const webLinks = (hasWebLinks || adding > 0) && (
+    <WebLinksBlock
       key={adding}
       owner={owner}
       title={m.title}
@@ -96,7 +96,7 @@ export function MeetingPage({
       flat={panel}
       startAdding={adding > 0}
       onEmpty={() => setAdding(0)}
-      // A series' resources are on every one of its meetings.
+      // A series' web links are on every one of its meetings.
       note={
         m.rrule && (
           <p className="flex gap-1.5 px-1 text-meta text-muted">
@@ -115,7 +115,7 @@ export function MeetingPage({
         {notes}
         <EarlierInSeries meeting={m} />
         {connections}
-        {resources && <div className="border-t border-line">{resources}</div>}
+        {webLinks && <div className="border-t border-line">{webLinks}</div>}
         <div className="border-t border-line p-4">
           <Timeline of={thing} filters />
         </div>
@@ -133,14 +133,14 @@ export function MeetingPage({
           <Values fields={others} label="More details" {...more} />
           <EarlierInSeries meeting={m} />
           {connections}
-          {resources}
+          {webLinks}
         </>
       ) : (
         // By the page's own width: a form open beside it leaves room for one column.
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/meeting:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/meeting:grid-cols-[20rem_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
             <Values fields={inOrder} {...more} />
-            {resources}
+            {webLinks}
           </div>
           <div className="flex min-w-0 flex-col gap-4">
             {notes}

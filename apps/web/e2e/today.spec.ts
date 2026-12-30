@@ -368,7 +368,7 @@ test('In progress finishes with its check; the status mark finishes too, and say
   await page.getByRole('button', { name: 'Mark “做完它” done' }).click()
   await expect(block(page, 'In progress')).toHaveCount(0)
   expect((await serverTask(page, pid, '做完它')).status).toBe('done')
-  await page.getByRole('button', { name: 'Complete “也做完”' }).click()
+  await page.getByRole('button', { name: 'Mark “也做完” done' }).click()
   await expect(rowOf(block(page, 'Planned for today'), '也做完')).toHaveCount(0)
 })
 

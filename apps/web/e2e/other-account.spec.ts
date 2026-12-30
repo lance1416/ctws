@@ -121,7 +121,7 @@ test('a new order: it goes back, and says so', async ({ page }) => {
       name,
     })
   await page.goto(`/organisations/${id}`)
-  const links = page.locator('[data-resource-link]')
+  const links = page.locator('[data-web-link]')
   await expect(links).toHaveCount(2)
   const answers = await signInElsewhere(page)
   const moved = gate()

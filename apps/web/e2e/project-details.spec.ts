@@ -91,7 +91,7 @@ test('what is not saved goes back, and stays to be sent again', async ({ page })
   await expect(page.getByRole('alert')).toContainText('Not saved: A job near home')
   await expect(page.getByRole('button', { name: 'Add a purpose' })).toBeVisible()
   await page.unroute(`**/api/v1/projects/${id}`)
-  await page.getByRole('button', { name: 'Retry saving Purpose' }).click()
+  await page.getByRole('button', { name: 'Try again to save Purpose' }).click()
   await expect(page.getByRole('button', { name: 'Purpose: A job near home' })).toBeVisible()
 })
 

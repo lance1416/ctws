@@ -14,9 +14,9 @@ import { DeletedNotice } from '../detail/DeletedNotice'
 import type { Crumbs } from '../layout/page'
 import { useSubjectOf } from '../layout/subject'
 import { useRegistry } from '../registry'
-import { ResourcesBlock } from '../resources'
-import { followable, pinnedOf, resourceName, resourcesQuery } from '../resources/api'
-import { useGoOut } from '../resources/away'
+import { WebLinksBlock } from '../webLinks'
+import { followable, pinnedOf, webLinkName, webLinksQuery } from '../webLinks/api'
+import { useGoOut } from '../webLinks/away'
 import { useForgetWhenGone, useRecordRecent } from '../search/recent'
 import { MentionedWithoutAt } from '../unlinked'
 import { useEveryProject } from './api'
@@ -135,7 +135,7 @@ function OpenProject({ id }: { id: ProjectId }) {
 }
 
 /**
- * Under a project's tasks: its resources, and everything connected to it. The inbox asks for
+ * Under a project's tasks: its web links, and everything connected to it. The inbox asks for
  * nothing to be connected: it has the two only with something in them.
  */
 function Under({
@@ -148,15 +148,15 @@ function Under({
   const phone = usePhone()
   const thing = { type: 'project' as const, id: project.id, title: project.name }
   const all = useQuery(connectionsQuery(thing))
-  const pages = useQuery(resourcesQuery(thing))
+  const pages = useQuery(webLinksQuery(thing))
   const connections = (!project.isInbox || (all.data?.total ?? 0) > 0) && (
     // Clear of the line of the head that stays.
     <div ref={connected} className="scroll-mt-20">
       <Connections of={thing} />
     </div>
   )
-  const resources = (!project.isInbox || (pages.data?.length ?? 0) > 0) && (
-    <ResourcesBlock
+  const webLinks = (!project.isInbox || (pages.data?.length ?? 0) > 0) && (
+    <WebLinksBlock
       owner={{ type: 'project', id: project.id }}
       title={project.name}
       projectId={project.id}
@@ -167,15 +167,15 @@ function Under({
     return (
       <>
         {connections}
-        {resources}
+        {webLinks}
         {unlinked}
       </>
     )
   return (
     <div
-      className={`grid grid-cols-[minmax(0,1fr)] items-start gap-4 ${resources ? '@min-[640px]/project:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/project:grid-cols-[20rem_minmax(0,1fr)]' : ''}`}
+      className={`grid grid-cols-[minmax(0,1fr)] items-start gap-4 ${webLinks ? '@min-[640px]/project:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/project:grid-cols-[20rem_minmax(0,1fr)]' : ''}`}
     >
-      {resources}
+      {webLinks}
       <div className="flex min-w-0 flex-col gap-4">
         {connections}
         {unlinked}
@@ -194,7 +194,7 @@ function HeadWaiting() {
   )
 }
 
-/** The page's keys, and its rows in Ctrl K: its other view, and each pinned resource by its digit. */
+/** The page's keys, and its rows in Ctrl K: its other view, and each pinned web link by its digit. */
 function useProjectActions({
   id,
   name,
@@ -209,7 +209,7 @@ function useProjectActions({
   pickView: (id: string) => void
 }) {
   const goOut = useGoOut()
-  const pinned = pinnedOf(useQuery(resourcesQuery({ type: 'project', id })).data ?? [])
+  const pinned = pinnedOf(useQuery(webLinksQuery({ type: 'project', id })).data ?? [])
   const switchView = () => {
     if (next) pickView(next.id)
   }
@@ -219,7 +219,7 @@ function useProjectActions({
     if (!r || !url) return
     goOut({
       url,
-      name: resourceName(r),
+      name: webLinkName(r),
       from: { type: 'project', id, title: name, projectId: id },
     })
     window.open(url, '_blank', 'noopener,noreferrer')
@@ -246,8 +246,8 @@ function useProjectActions({
         return digit !== null && digit <= 9 && followable(r.url)
           ? [
               {
-                id: `resource.open:${r.id}`,
-                label: `Open ${resourceName(r)}`,
+                id: `webLink.open:${r.id}`,
+                label: `Open ${webLinkName(r)}`,
                 icon: OpenLinkIcon,
                 on: 'Pinned here',
                 keys: String(digit),

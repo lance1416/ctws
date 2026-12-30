@@ -380,15 +380,15 @@ export function PersonEditor({
                   />
                 </div>
               ))}
-              <Another
+              <AddAnother
                 onAdd={() => {
                   const key = nextKey(d.aliases)
                   setAdded({ to: 'aliases', key })
                   set({ aliases: [...d.aliases, { key, name: '', label: '' }] })
                 }}
               >
-                Another name
-              </Another>
+                Add a name
+              </AddAnother>
             </div>
           </Block>
 
@@ -434,7 +434,7 @@ export function PersonEditor({
                 })}
               </div>
             )}
-            <Another
+            <AddAnother
               onAdd={() => {
                 const key = nextKey(d.roles)
                 setAdded({ to: 'roles', key })
@@ -453,8 +453,8 @@ export function PersonEditor({
                 })
               }}
             >
-              Another role
-            </Another>
+              Add a role
+            </AddAnother>
           </Block>
 
           <Block title="Places and time" icon={PlacesIcon}>
@@ -770,7 +770,7 @@ function Text({
   )
 }
 
-function Another({ onAdd, children }: { onAdd: () => void; children: ReactNode }) {
+function AddAnother({ onAdd, children }: { onAdd: () => void; children: ReactNode }) {
   return (
     <button
       type="button"
@@ -806,7 +806,7 @@ function ZoneLine({
   const [changing, setChanging] = useState(false)
   const [typed, setTyped] = useState('')
   const [unknown, setUnknown] = useState(false)
-  // Done, Enter and leaving the box all keep what was typed: a zone it names, or the
+  // Close, Enter and leaving the box all keep what was typed: a zone it names, or the
   // first it matches; nothing typed means "from the city"; words matching no zone stay, and say so.
   const commit = (words: string) => {
     const next = zoneFrom(words)
@@ -851,7 +851,7 @@ function ZoneLine({
       )}
       <button
         type="button"
-        // Done keeps the box's focus, so leaving it does not commit a second time.
+        // Close keeps the box's focus, so leaving it does not commit a second time.
         onMouseDown={(e) => changing && e.preventDefault()}
         onClick={() => {
           if (changing) return void commit(typed)
@@ -860,7 +860,7 @@ function ZoneLine({
         }}
         className={BUTTON.inline}
       >
-        {changing ? 'Done' : 'Change'}
+        {changing ? 'Close' : 'Change'}
       </button>
       {unknown && (
         <p role="alert" className="col-span-2 col-start-2 text-meta text-stop-t">

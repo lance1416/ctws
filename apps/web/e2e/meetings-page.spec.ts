@@ -282,7 +282,7 @@ test('a value the server refuses says so under it, and is there to try again', a
   const line = page.getByRole('main').getByText('Not saved: Pier 4')
   await expect(line).toBeVisible()
   down = false
-  await page.getByRole('button', { name: 'Retry saving Where' }).click()
+  await page.getByRole('button', { name: 'Try again to save Where' }).click()
   await expect(meetingValue(page, 'Where')).toContainText('Pier 4')
   await expect(line).toHaveCount(0)
 })
@@ -780,7 +780,9 @@ for (const [how, leave] of Object.entries(LEAVINGS))
     expect(await kept()).toEqual(['One'])
   })
 
-test('notes left before their save fails are said, kept, and saved by Retry', async ({ page }) => {
+test('notes left before their save fails are said, kept, and saved by Try again', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   let down = true
   await page.route(/\/api\/v1\/notes$/, (route) =>
@@ -796,7 +798,7 @@ test('notes left before their save fails are said, kept, and saved by Retry', as
   await page.goBack()
   await expect(page.locator('[data-markdown-editor] .cm-content')).toHaveText('One')
   down = false
-  await page.getByRole('button', { name: 'Retry' }).first().click()
+  await page.getByRole('button', { name: 'Try again' }).first().click()
   await expect.poll(kept).toEqual(['One'])
 })
 
@@ -854,7 +856,7 @@ test('notes that will not be saved by themselves say so where they are written',
   await expect(main.getByRole('alert')).toContainText('Not taken today')
   await expect(page.locator('[data-markdown-editor] .cm-content')).toHaveText('One')
   down = false
-  await main.getByRole('button', { name: 'Retry' }).click()
+  await main.getByRole('button', { name: 'Try again' }).click()
   await expect.poll(kept).toEqual(['One'])
   await expect(main.getByRole('alert')).toHaveCount(0)
 })

@@ -68,7 +68,7 @@ function Row({
 
 /**
  * What it waits on, always there as the other fields are, and what it holds up, when there is
- * something. Each change is written the moment it is made. Blocks is the other task's to change.
+ * something: that is the other task's to change. Each change is written the moment it is made.
  */
 export function DependencyRows({
   taskId,
@@ -166,7 +166,7 @@ export function DependencyRows({
         </div>
       </Field>
       {blocks.length > 0 && (
-        <Field icon={lock} name="Blocks" top>
+        <Field icon={lock} name="Waiting for this" top>
           {/* No remove on this side: the edge belongs to the other task, which is not open. */}
           <ul data-blocks className="flex min-w-0 flex-1 flex-col">
             {blocks.map((t) => (

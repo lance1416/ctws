@@ -221,7 +221,7 @@ export type RelationContribution = {
     today: string,
   ) => ChangeLine | null
   /**
-   * Finishing one, for a kind that can be finished: "Mark done" on coming back from a resource
+   * Finishing one, for a kind that can be finished: "Mark done" on coming back from a web link
    * opened from it.
    */
   finish?: (id: string) => Promise<unknown>
@@ -315,7 +315,7 @@ export type CalendarContribution = {
 
 /**
  * The places on the workbench a module fills. The shell owns the arrangement,
- * the launcher, the next seven days and the widgets not built yet.
+ * the pinned links, the next seven days and the widgets not built yet.
  */
 export type WorkbenchPlace = 'now' | 'meetings' | 'awaiting' | 'birthdays' | 'reading'
 

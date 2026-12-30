@@ -73,7 +73,7 @@ test('a link added while the overview is still loading is on it', async ({ page 
   const made = page.waitForResponse(
     (r) => r.request().method() === 'POST' && /\/api\/v1\/reading$/.test(r.url()),
   )
-  await page.getByRole('button', { name: 'Add reading' }).click()
+  await page.getByRole('button', { name: 'New reading' }).click()
   await capture(page).fill('https://typography.invalid/elements')
   await capture(page).press('Enter')
   await made
@@ -199,7 +199,7 @@ test('a reading item is deleted from the foot of its edit page, after one questi
   await remove.click()
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this item' })
   await expect(ask).toContainText(
-    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is linked to, stay.',
+    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is connected to, stay. This cannot be undone.',
   )
   expect(deletes).toHaveLength(0)
   await ask.getByRole('button', { name: /^Delete/ }).click()
@@ -287,11 +287,11 @@ test('the add box is empty for the next title once the server has the last', asy
 
 // ------------------------------------------------------------------ the overview
 
-test('Add reading opens the capture box on Reading', async ({ page }) => {
+test('New reading opens the capture box on Reading', async ({ page }) => {
   await registerFreshUser(page)
   await makeReading(page, { kind: 'book', title: 'Something already there' })
   await page.goto('/reading')
-  await page.getByRole('button', { name: 'Add reading' }).click()
+  await page.getByRole('button', { name: 'New reading' }).click()
   await expect(capture(page)).toBeFocused()
   await expect(page.getByRole('radio', { name: 'Reading' })).toHaveAttribute('aria-checked', 'true')
   // A link pasted there is on the list.
@@ -301,11 +301,11 @@ test('Add reading opens the capture box on Reading', async ({ page }) => {
 })
 
 test('a book title typed in the capture box on Reading is a book to read', async ({ page }) => {
-  // "Add reading" is the overview's only way to add, and a book has no link to paste.
+  // "New reading" is the overview's only way to add, and a book has no link to paste.
   await registerFreshUser(page)
   await makeReading(page, { kind: 'book', title: 'Something already there' })
   await page.goto('/reading')
-  await page.getByRole('button', { name: 'Add reading' }).click()
+  await page.getByRole('button', { name: 'New reading' }).click()
   const posted = page.waitForResponse(
     (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/reading',
   )
@@ -323,7 +323,7 @@ test('an empty Reading is the module empty state, whose button opens the capture
   await expect(page.getByRole('heading', { level: 2, name: 'No reading yet' })).toBeVisible()
   await page
     .getByRole('main')
-    .getByRole('button', { name: /^Add reading/ })
+    .getByRole('button', { name: /^New reading/ })
     .click()
   await expect(capture(page)).toBeFocused()
   await expect(page.getByRole('radio', { name: 'Reading' })).toHaveAttribute('aria-checked', 'true')
@@ -437,12 +437,12 @@ for (const [where, viewport] of [
   ['the desk', { width: 1440, height: 900 }],
   ['a phone', { width: 390, height: 844 }],
 ] as const)
-  test(`Add reading offers nothing that does nothing, on ${where}`, async ({ page }) => {
+  test(`New reading offers nothing that does nothing, on ${where}`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await registerFreshUser(page)
     await makeReading(page, { kind: 'book', title: 'Something already there' })
     await page.goto('/reading')
-    await page.getByRole('button', { name: 'Add reading' }).click()
+    await page.getByRole('button', { name: 'New reading' }).click()
     const box = page.getByRole('dialog', { name: 'Capture' })
     await expect(box.getByRole('radio', { name: 'Reading' })).toBeVisible()
     await expect(box.getByRole('radio', { name: /^Event/ })).toHaveCount(0)

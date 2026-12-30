@@ -93,7 +93,7 @@ test('with a task’s row in focus its own actions come first, under its name', 
   await openSearch(page)
   const own = group(page, 'Book the room').getByRole('option')
   await expect(own).toHaveText([
-    /^Complete/,
+    /^Mark done/,
     /^Start/,
     /^Remind me…/,
     /^Move to…/,

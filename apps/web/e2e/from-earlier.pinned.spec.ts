@@ -71,7 +71,7 @@ test('one that cannot be ticked says so, and stays; with none there is no block'
   await expect(page.getByText(/^Couldn’t save/)).toBeVisible()
   await expect(box).not.toBeChecked()
   await page.unroute('**/tick')
-  await page.getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('button', { name: 'Try again' }).click()
   await expect(block(page)).toHaveCount(0)
 })
 

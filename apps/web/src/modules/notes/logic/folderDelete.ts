@@ -28,5 +28,5 @@ export function deleteQuestion(
     taken.add(name)
     if (name !== f.name) renamed.push(` ${f.name} becomes ${name}.`)
   }
-  return `Delete ${folder.name}? The folder goes; its ${what.join(' and ')} ${stays}, one level up.${renamed.join('')}`
+  return `Delete ${folder.name}? The folder goes; its ${what.join(' and ')} ${stays}, one level up.${renamed.join('')} This cannot be undone.`
 }

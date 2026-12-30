@@ -49,7 +49,7 @@ export function ReadingOverview() {
 
   const add = () => openCapture('reading')
   const first = items.data?.pages[0]
-  if (first?.all === 0 && !by) return <ModuleEmpty kind="reading" onNew={add} says="Add reading" />
+  if (first?.all === 0 && !by) return <ModuleEmpty kind="reading" onNew={add} />
 
   const clear = () => change({ q: null, status: null, kind: null, project: null })
   const filtered = isFiltered(listed)
@@ -61,7 +61,7 @@ export function ReadingOverview() {
       total={first?.all}
       words={['item', 'items']}
       back={{ to: MORE_PATH, label: 'More' }}
-      action={{ label: 'Add reading', onPress: add }}
+      action={{ label: 'New reading', onPress: add }}
       search={{ label: 'Find something to read', ...text }}
       filters={
         <>

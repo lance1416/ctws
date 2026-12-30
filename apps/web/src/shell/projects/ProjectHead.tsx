@@ -11,7 +11,7 @@ import { useRegistry } from '../registry'
 import { ReminderChip } from '../reminders'
 import { ThingHead } from '../thing'
 import { ArchivedLine } from './ArchivedLine'
-import { PinnedResources } from './PinnedResources'
+import { PinnedWebLinks } from './PinnedWebLinks'
 import { PhoneProjectDetails } from './ProjectDetails'
 import { ProjectEnd } from './ProjectEnd'
 import { LatestLine } from './ProjectLine'
@@ -28,7 +28,7 @@ type View = { id: string; label: string; icon?: IconComponent }
 
 /**
  * The head of a project: its square, which a press recolours; its name; what it is for; then in one
- * line the day it should end by, its pinned resources and how much is connected to it. The inbox
+ * line the day it should end by, its pinned web links and how much is connected to it. The inbox
  * has a name alone.
  */
 export function ProjectHead({
@@ -103,7 +103,7 @@ export function ProjectHead({
         {!inbox && !phone && (
           <>
             <ProjectEnd value={values.endDate} archived={isArchived} />
-            <PinnedResources projectId={project.id} name={project.name} />
+            <PinnedWebLinks projectId={project.id} name={project.name} />
           </>
         )}
         <ConnectionCount project={project} onPress={onConnections} />
@@ -117,8 +117,8 @@ export function ProjectHead({
       {!inbox && phone && (
         <>
           <PhoneProjectDetails project={project} values={values} />
-          {/* With none, Resources is where one is added and pinned. */}
-          <PinnedResources projectId={project.id} name={project.name} offer={false} />
+          {/* With none, Web links are where one is added and pinned. */}
+          <PinnedWebLinks projectId={project.id} name={project.name} offer={false} />
         </>
       )}
       <LatestLine latest={project.latestLine} />

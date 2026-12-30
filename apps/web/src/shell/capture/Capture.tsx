@@ -333,7 +333,7 @@ export function Capture() {
     projects: projects.data ?? [],
     composing: ime,
     'aria-label': 'Capture',
-    placeholder: 'A thought, or a link',
+    placeholder: 'Capture a task or a link',
   }
   const pickPlace = (to: ProjectId | null) => {
     set({ projectId: to, handPlace: true })
@@ -503,11 +503,11 @@ export function Capture() {
           </p>
           {days && <div className="mx-3 mt-2.5 flex flex-wrap gap-2">{days}</div>}
           <div className="mt-2.5 flex items-start gap-2 border-t border-line px-3 py-2.5">
-            <span className="text-meta leading-7.5 whitespace-nowrap text-muted">Lands in</span>
+            <span className="text-meta leading-7.5 whitespace-nowrap text-muted">Goes to</span>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-0.75">
               <DropdownMenu.Root>
                 <DropdownMenu.Trigger
-                  aria-label="Lands in"
+                  aria-label="Goes to"
                   // A task lands in a project, grey; only reading's shelf wears its kind.
                   className={`inline-flex h-6 max-w-36 min-w-0 shrink-0 items-center gap-1.5 rounded-control px-2 text-meta font-medium ${
                     kind === 'reading' && !landing

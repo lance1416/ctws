@@ -106,7 +106,7 @@ for (const [place, open] of Object.entries(PLACES))
       .getByRole('alert')
       .or(page.getByRole('dialog').getByRole('alert'))
     await expect(said).toHaveText('Too long to save. Remove 2 characters.')
-    await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0)
     await inSightBesideTheWords(page)
     expect(await length()).toBe(MOST - 1)
     // The count is of what is there now, before any pause.
@@ -142,7 +142,7 @@ test('left for another page, a text too long is said at the foot and is there on
   await navLink(page, 'Today').click()
   const foot = page.locator('[data-toast]')
   await expect(foot).toContainText('Too long to save. Remove 2 characters.')
-  await expect(foot.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await expect(foot.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`${url}$`))
   await expect(page.getByRole('main').getByRole('alert')).toHaveText(
@@ -198,7 +198,7 @@ for (const why of ['its save failed', 'there is no connection'] as const)
     // Saved, nothing is asked.
     if (why === 'its save failed') {
       await page.unroute(save)
-      await page.getByRole('button', { name: 'Retry' }).click()
+      await page.getByRole('button', { name: 'Try again' }).click()
     } else await page.context().setOffline(false)
     await expect(page.getByText('Saved', { exact: true })).toBeVisible()
     await page.reload()

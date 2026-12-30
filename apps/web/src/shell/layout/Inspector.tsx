@@ -439,7 +439,7 @@ function viewOf(
   // A list's head is its block's: icon, name, count, the block's action, and close.
   const none = { relation: null, Narrow: undefined, ownHead: true }
   if (name === LINKED_LIST)
-    return { ...none, label: 'Linked', Icon: undefined, list: <LinkedList arg={arg} /> }
+    return { ...none, label: 'Connections', Icon: undefined, list: <LinkedList arg={arg} /> }
   const list = registry.listFor(name)
   if (!list) return { ...none, label: 'Not here any more', Icon: undefined, list: null }
   return {

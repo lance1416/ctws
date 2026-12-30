@@ -6,24 +6,24 @@ import { BUTTON, ICON_BUTTON, OFFER } from '../../platform/ui/buttonStyles'
 import { textbox } from '../../platform/ui/formStyles'
 import { NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
-import { resourceKeys, type ResourceOwner } from './api'
+import { webLinkKeys, type WebLinkOwner } from './api'
 import { PhoneCover } from '../../platform/ui/PhoneCover'
-import { ResourceIcon } from './ResourceIcon'
-import { typedUrl } from './ResourceForm'
+import { WebLinkIcon } from './WebLinkIcon'
+import { typedUrl } from './WebLinkForm'
 
 const LABEL = 'Pin a link'
 
 /** Pins an address in a thing's head: a button that opens a small float. */
-export function ResourceAdd({
+export function WebLinkAdd({
   owner,
   unavailable = null,
   write,
   first = false,
 }: {
-  owner: ResourceOwner
+  owner: WebLinkOwner
   /** Why it cannot take another now, said on the + it greys out; null when it can. */
   unavailable?: string | null
-  write: (resource: { url: string; name: string | null }) => Promise<unknown>
+  write: (webLink: { url: string; name: string | null }) => Promise<unknown>
   /** The first there is: an offer in words, where the next ones need only a "+". */
   first?: boolean
 }) {
@@ -35,8 +35,8 @@ export function ResourceAdd({
   const failure = useId()
   const save = useMutation({
     mutationFn: (followed: string) => write({ url: followed, name: name.trim() || null }),
-    // A resource is its owner's: what reads the owner (its timeline) reads it too.
-    meta: { changes: [owner.type], awaits: [resourceKeys.of(owner)], ownsError: true },
+    // A web link is its owner's: what reads the owner (its timeline) reads it too.
+    meta: { changes: [owner.type], awaits: [webLinkKeys.of(owner)], ownsError: true },
     onSuccess: () => {
       setOpen(false)
       setUrl('')
@@ -130,7 +130,7 @@ export function ResourceAdd({
                 data-recognised
                 className="flex min-w-0 items-center gap-1.5 text-meta text-muted"
               >
-                <ResourceIcon url={followed ?? ''} />
+                <WebLinkIcon url={followed ?? ''} />
                 <span className="truncate">{recognised.source || recognised.label}</span>
               </span>
             )}

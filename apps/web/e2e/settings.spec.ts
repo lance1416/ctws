@@ -104,7 +104,7 @@ test('leaving with changes unsaved asks first', async ({ page }) => {
     .click()
   await page
     .getByRole('dialog', { name: 'Discard your changes?' })
-    .getByRole('button', { name: 'Discard' })
+    .getByRole('button', { name: 'Discard changes' })
     .click()
   await expect(page).toHaveURL(/\/settings\/account$/)
 })

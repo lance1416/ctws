@@ -121,7 +121,7 @@ test('a deadline in another year is whole in Now and on Today', async ({ page })
       const [a, b] = [await mark.boundingBox(), await row.locator(next).last().boundingBox()]
       expect(a!.x + a!.width, `${path} at ${width}`).toBeLessThanOrEqual(b!.x)
     }
-    await onOneLine(page.getByText('Carried from Oct 12, 2026'))
+    await onOneLine(page.getByText('Not done on Oct 12, 2026'))
   }
   // A phone's row has the deadline beside the title, and where it is carried from, without the
   // year, whole on the line under both. The project's name gives way to it.
@@ -138,7 +138,7 @@ test('a deadline in another year is whole in Now and on Today', async ({ page })
       expect(Math.abs(mark.y + mark.height / 2 - (name.y + name.height / 2))).toBeLessThan(1.5)
     }
     const hint = page.locator('[data-phone-row] [data-date-hint="carried"]')
-    await expect(hint).toHaveText('Carried from Oct 12')
+    await expect(hint).toHaveText('Not done on Oct 12')
     await onOneLine(hint, hint)
     const row = page.locator('[data-phone-row]').filter({ hasText: 'Send the form' })
     const [at, box] = [(await hint.boundingBox())!, (await row.boundingBox())!]

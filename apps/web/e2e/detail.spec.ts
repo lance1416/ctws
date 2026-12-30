@@ -110,7 +110,7 @@ test('a refused save says why', async ({ page }) => {
   await expect(said).toContainText('Not saved: 写方案 v2')
   await expect(said).toContainText('That name is too long')
   // The same again would be refused again.
-  await expect(page.getByRole('button', { name: 'Retry saving Title' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Try again to save Title' })).toHaveCount(0)
 })
 
 test('dragging a row does not open the detail', async ({ page }) => {

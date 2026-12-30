@@ -103,8 +103,8 @@ test('the outline and the note’s actions are one sheet: a heading a tap away, 
   await expect.poll(async () => (await serverNote(page, note.id)).pinnedAt).not.toBeNull()
 
   await page.getByRole('button', { name: 'More' }).click()
-  await page.getByRole('button', { name: 'Move to a folder…' }).click()
-  const folders = page.getByRole('dialog', { name: 'Move to a folder' })
+  await page.getByRole('button', { name: 'Move to…' }).click()
+  const folders = page.getByRole('dialog', { name: 'Move to' })
   await folders.getByRole('button', { name: 'New folder…' }).click()
   await folders.getByRole('textbox', { name: 'New folder' }).fill('Job hunt prep')
   await page.keyboard.press('Enter')
@@ -166,7 +166,7 @@ test('a folder goes into another, and out again, from the "…" of its list', as
   }
   const moveTo = async (name: string) => {
     await page.getByRole('button', { name: 'More for Talks' }).tap()
-    await page.getByRole('button', { name: 'Move to a folder…' }).tap()
+    await page.getByRole('button', { name: 'Move to…' }).tap()
     await expect(page.getByRole('button', { name: 'Talks', exact: true })).toBeDisabled()
     await page.getByRole('dialog').getByRole('button', { name }).tap()
   }
@@ -190,7 +190,7 @@ test('folders with no notes yet are listed, and one can be opened and moved', as
   await expect(list.getByRole('link')).toHaveText(['Talks', 'Work', 'Offers'])
   await list.getByRole('link', { name: 'Talks' }).tap()
   await page.getByRole('button', { name: 'More for Talks' }).tap()
-  await page.getByRole('button', { name: 'Move to a folder…' }).tap()
+  await page.getByRole('button', { name: 'Move to…' }).tap()
   await page.getByRole('dialog').getByRole('button', { name: 'Work' }).tap()
   await expect
     .poll(async () => {

@@ -335,7 +335,7 @@ export function DeleteReading({
         message={
           links.lost === null
             ? null
-            : `Delete ${readingLabel(item)}? It goes from your reading.${links.lost} Notes about it, and the people, tasks and projects it is linked to, stay.`
+            : `Delete ${readingLabel(item)}? It goes from your reading.${links.lost} Notes about it, and the people, tasks and projects it is connected to, stay. This cannot be undone.`
         }
         onAsk={() => links.ask(item.id)}
         busy={drop.isPending}

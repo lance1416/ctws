@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { registry } from '../../app/registry'
 import { RegistryProvider } from '../registry'
 import { linksQuery } from './api'
-import { LinkedChips } from './Links'
+import { ConnectedChips } from './Links'
 
 /**
  * The panel turns a type and id from the server into a link only through the registry, so these
@@ -57,7 +57,7 @@ function render(of: { type: 'person'; id: string }, data?: RelationsResponse['gr
     <QueryClientProvider client={client}>
       <RegistryProvider value={registry}>
         <MemoryRouter>
-          <LinkedChips of={of} />
+          <ConnectedChips of={of} />
         </MemoryRouter>
       </RegistryProvider>
     </QueryClientProvider>,
@@ -75,11 +75,11 @@ describe('what one thing is connected to', () => {
     expect(html).toContain('href="/projects/p1"')
   })
 
-  it('unlinks one made by hand, not a mention', () => {
+  it('disconnects one made by hand, not a mention', () => {
     const html = render(of, groups)
     expect(html).toContain('Second interview')
-    expect(html).not.toContain('Unlink Second interview')
-    expect(html).toContain('Unlink Job hunt')
+    expect(html).not.toContain('Disconnect Second interview')
+    expect(html).toContain('Disconnect Job hunt')
   })
 
   it('says so when there is nothing, and not while it is still loading', () => {

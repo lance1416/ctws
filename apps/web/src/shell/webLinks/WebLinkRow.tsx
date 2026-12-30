@@ -22,7 +22,7 @@ import { MenuContent } from '../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { followable, hostPath, rowName } from './api'
 import { cardOf, type Card } from './card'
-import { ResourceIcon } from './ResourceIcon'
+import { WebLinkIcon } from './WebLinkIcon'
 
 const GREYED = 'data-[disabled]:opacity-50'
 
@@ -40,13 +40,13 @@ const CARD_FADES_FOR_ONE =
 const NINE = 'Nine are pinned, one for each digit'
 
 /**
- * One resource: its card, or its service in a tile, its name, and where it points under it; a project's
+ * One web link: its card, or its service in a tile, its name, and where it points under it; a project's
  * pinned one shows its digit, an unpinned one offers Pin on hover. The grip and the "…" show on
  * hover or focus. The link itself takes the keys: Enter opens it, P pins it, Alt and an arrow
  * move it.
  */
-export function ResourceRow({
-  resource: r,
+export function WebLinkRow({
+  webLink: r,
   hit = false,
   lifted = false,
   first,
@@ -61,7 +61,7 @@ export function ResourceRow({
   onDelete,
   onStep,
 }: {
-  resource: ResourceResponse
+  webLink: ResourceResponse
   /** It is the one an address just added already was. */
   hit?: boolean
   /** It is being dragged: its place shows as a dashed slot. */
@@ -69,7 +69,7 @@ export function ResourceRow({
   /** Its place, at an end of the list or both: it cannot move past it. */
   first: boolean
   last: boolean
-  /** It belongs to a project, whose resources pin to its head. */
+  /** It belongs to a project, whose web links pin to its head. */
   pins: boolean
   /** All nine digits are taken. */
   pinFull: boolean
@@ -107,13 +107,13 @@ export function ResourceRow({
   return (
     <li
       ref={setNodeRef}
-      data-resource={r.id}
+      data-web-link-row={r.id}
       {...(hit ? { 'data-hit': '' } : {})}
       style={{
         transform: transform ? `translate3d(0, ${transform.y}px, 0)` : undefined,
         transition,
       }}
-      className={`group relative flex min-h-15 items-center gap-2.5 py-2.5 pr-2 pl-5 has-[[data-resource-link]:focus-visible]:outline-2 has-[[data-resource-link]:focus-visible]:-outline-offset-2 has-[[data-resource-link]:focus-visible]:outline-task ${
+      className={`group relative flex min-h-15 items-center gap-2.5 py-2.5 pr-2 pl-5 has-[[data-web-link]:focus-visible]:outline-2 has-[[data-web-link]:focus-visible]:-outline-offset-2 has-[[data-web-link]:focus-visible]:outline-task ${
         lifted
           ? 'border border-dashed border-line-strong *:invisible'
           : `border-b border-line last:border-b-0 ${hit ? 'bg-warn-bg' : 'hover:bg-hover'}`
@@ -133,7 +133,7 @@ export function ResourceRow({
         href={followable(r.url)}
         target="_blank"
         rel="noopener noreferrer"
-        data-resource-link
+        data-web-link
         onClick={onFollow}
         onKeyDown={(e) => {
           if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
@@ -152,7 +152,7 @@ export function ResourceRow({
         }}
         className={`flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none ${fades}`}
       >
-        <ResourceFace resource={r} />
+        <WebLinkFace webLink={r} />
       </a>
       {pins && pinned && (
         <span
@@ -271,14 +271,14 @@ export function ResourceRow({
   )
 }
 
-/** A resource as a row shows it: its card, or its service in a tile, its name, where it points. */
-function ResourceFace({ resource: r }: { resource: ResourceResponse }) {
+/** A web link as a row shows it: its card, or its service in a tile, its name, where it points. */
+function WebLinkFace({ webLink: r }: { webLink: ResourceResponse }) {
   const card = cardOf(r)
   if (card) return <CardFace card={card} />
   return (
     <>
       <span className="grid size-7 shrink-0 place-items-center rounded-control bg-band">
-        <ResourceIcon url={r.url} />
+        <WebLinkIcon url={r.url} />
       </span>
       <span className="flex min-w-0 flex-col">
         <span title={rowName(r)} className="truncate text-ui text-ink">
@@ -345,10 +345,10 @@ function Picture({
 }
 
 /** The row in the drag's hand: lifted off the list, a little turned. */
-export function LiftedResource({ resource: r }: { resource: ResourceResponse }) {
+export function LiftedWebLink({ webLink: r }: { webLink: ResourceResponse }) {
   return (
     <div className="flex min-h-15 -rotate-1 items-center gap-2.5 rounded-control bg-float py-2.5 pr-3 pl-5 shadow-float">
-      <ResourceFace resource={r} />
+      <WebLinkFace webLink={r} />
       <span aria-hidden="true" className="flex-1" />
       {r.pinnedRank !== null && (
         <span className="flex shrink-0 items-center gap-1.5 text-muted">

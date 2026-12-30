@@ -173,7 +173,7 @@ export function Shortcuts({
       })),
       {
         id: 'new.link',
-        label: 'New resource (a link)',
+        label: 'New web link',
         icon: NewIcon,
         keys: `${NEW_PREFIX.toUpperCase()} ${PIN_LINK_KEY.toUpperCase()}`,
         run: onPinLink,
@@ -191,7 +191,7 @@ export function Shortcuts({
             },
             {
               id: 'help',
-              label: 'Keyboard shortcuts',
+              label: 'Shortcuts',
               icon: KeyboardIcon,
               keys: '?',
               run: () => setHelp(true),

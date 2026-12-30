@@ -3,27 +3,27 @@ import { api, type ResourceResponse } from '@ctws/contracts'
 import { queryOptions } from '@tanstack/react-query'
 import { call, create } from '../../platform/http/api'
 
-/** The thing a resource hangs on. */
-export type ResourceOwner = ResourceResponse['owner']
+/** The thing a web link hangs on. */
+export type WebLinkOwner = ResourceResponse['owner']
 
-export const resourceKeys = {
-  all: ['resources'] as const,
-  of: (owner: ResourceOwner) => ['resources', owner.type, owner.id] as const,
-  pinned: ['resources', 'pinned'] as const,
+export const webLinkKeys = {
+  all: ['webLinks'] as const,
+  of: (owner: WebLinkOwner) => ['webLinks', owner.type, owner.id] as const,
+  pinned: ['webLinks', 'pinned'] as const,
 }
 
-/** A thing's resources, in the order they were put. */
-export const resourcesQuery = (owner: ResourceOwner) =>
+/** A thing's web links, in the order they were put. */
+export const webLinksQuery = (owner: WebLinkOwner) =>
   queryOptions({
-    queryKey: resourceKeys.of(owner),
+    queryKey: webLinkKeys.of(owner),
     queryFn: async ({ signal }) =>
       (await call(api.resources.of, { query: owner }, { signal })).resources,
   })
 
-/** What the projects still worked on pin in their heads: the launcher's links. */
+/** What the projects still worked on pin in their heads: the pinned links. */
 export const pinnedEverywhereQuery = () =>
   queryOptions({
-    queryKey: resourceKeys.pinned,
+    queryKey: webLinkKeys.pinned,
     queryFn: async ({ signal }) => (await call(api.resources.pinned, {}, { signal })).resources,
   })
 
@@ -34,15 +34,15 @@ export const pinnedEverywhereQuery = () =>
 export const followable = (url: string): string | undefined =>
   /^https?:\/\//i.test(url) ? url : undefined
 
-/** What a resource is called: its own name, else what its address says it is. */
-export const resourceName = (r: Pick<ResourceResponse, 'name' | 'url'>) =>
+/** What a web link is called: its own name, else what its address says it is. */
+export const webLinkName = (r: Pick<ResourceResponse, 'name' | 'url'>) =>
   r.name ?? resourceLook(r.url).label
 
-/** A project's pinned resources, by their digit. */
+/** A project's pinned web links, by their digit. */
 export const pinnedOf = (all: readonly ResourceResponse[]): ResourceResponse[] =>
   all.filter((r) => r.pinnedRank !== null).sort((a, b) => (a.pinnedRank ?? 0) - (b.pinnedRank ?? 0))
 
-/** The first digit, 1 to 9, that no resource of the project holds; null once all nine are. */
+/** The first digit, 1 to 9, that no web link of the project holds; null once all nine are. */
 export function freeDigit(all: readonly ResourceResponse[]): number | null {
   for (let digit = 1; digit <= 9; digit++)
     if (!all.some((r) => r.pinnedRank === digit)) return digit
@@ -50,48 +50,48 @@ export function freeDigit(all: readonly ResourceResponse[]): number | null {
 }
 
 /** Hangs an address on the owner; one it already has is that one, `existing`. */
-export const addResource = (owner: ResourceOwner, resource: { url: string; name: string | null }) =>
-  create(api.resources.create, { body: { owner, ...resource } })
+export const addWebLink = (owner: WebLinkOwner, webLink: { url: string; name: string | null }) =>
+  create(api.resources.create, { body: { owner, ...webLink } })
 
 /** Hangs an address on the owner, then pins it at `digit`. */
-export async function pinResource(
-  owner: ResourceOwner,
-  resource: { url: string; name: string | null },
+export async function pinWebLink(
+  owner: WebLinkOwner,
+  webLink: { url: string; name: string | null },
   digit: number,
 ): Promise<ResourceResponse> {
-  const made = await addResource(owner, resource)
+  const made = await addWebLink(owner, webLink)
   return call(api.resources.update, { params: { id: made.data.id }, body: { pinnedRank: digit } })
 }
 
 /** Hangs an address on a project and pins it at the first digit free there; null when none is. */
 export async function pinOnProject(
-  projectId: ResourceOwner['id'],
-  resource: { url: string; name: string | null },
+  projectId: WebLinkOwner['id'],
+  webLink: { url: string; name: string | null },
 ): Promise<ResourceResponse | null> {
   const owner = { type: 'project', id: projectId } as const
   const theirs = (await call(api.resources.of, { query: owner })).resources
   const digit = freeDigit(theirs)
-  return digit === null ? null : pinResource(owner, resource, digit)
+  return digit === null ? null : pinWebLink(owner, webLink, digit)
 }
 
-/** A resource's address or name changed, or its pin. */
-export const updateResource = (
+/** A web link's address or name changed, or its pin. */
+export const updateWebLink = (
   id: ResourceResponse['id'],
   body: { url?: string; name?: string | null; pinnedRank?: number | null },
 ) => call(api.resources.update, { params: { id }, body })
 
-/** Puts a resource just before `beforeId`, or just after `afterId`, among its owner's. */
-export const moveResource = (
+/** Puts a web link just before `beforeId`, or just after `afterId`, among its owner's. */
+export const moveWebLink = (
   id: ResourceResponse['id'],
   to: { beforeId: ResourceResponse['id'] } | { afterId: ResourceResponse['id'] },
 ) => call(api.resources.update, { params: { id }, body: to })
 
-/** Asks for a resource's card to be fetched again, from the page it points at. */
+/** Asks for a web link's card to be fetched again, from the page it points at. */
 export const refreshPreview = (id: ResourceResponse['id']) =>
   call(api.resources.refreshPreview, { params: { id } })
 
-/** Takes the resource off its owner; the page it points at is not touched. */
-export const removeResource = (id: ResourceResponse['id']) =>
+/** Takes the web link off its owner; the page it points at is not touched. */
+export const removeWebLink = (id: ResourceResponse['id']) =>
   call(api.resources.remove, { params: { id } })
 
 /**
@@ -112,7 +112,7 @@ export function hostPath(url: string): string {
 export const hostOf = (url: string): string => hostPath(url).split('/')[0]!
 
 /**
- * What a row of the Resources block is called: its own name, else its page's title, else where it
+ * What a row of the Web links block is called: its own name, else its page's title, else where it
  * points.
  */
 export const rowName = (r: Pick<ResourceResponse, 'name' | 'url' | 'preview'>) =>

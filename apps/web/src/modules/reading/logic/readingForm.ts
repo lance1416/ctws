@@ -8,7 +8,7 @@ import {
   type UpdateReadingItemBody,
 } from '@ctws/contracts'
 import { z } from 'zod'
-import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
+import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/webLinks'
 
 /**
  * The edit form's fields as typed. The kind is not editable: a link never

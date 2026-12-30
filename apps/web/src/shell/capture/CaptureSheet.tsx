@@ -82,11 +82,11 @@ export function CaptureSheet({
         </div>
         {days && <div className="flex flex-wrap gap-2">{days}</div>}
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-ui whitespace-nowrap text-muted">Lands in</span>
+          <span className="text-ui whitespace-nowrap text-muted">Goes to</span>
           <button
             type="button"
             onClick={() => setWhere(true)}
-            aria-label={`Lands in ${project?.name ?? landingName}${landing.parent ? `, under ${landing.parent.title}` : ''}`}
+            aria-label={`Goes to ${project?.name ?? landingName}${landing.parent ? `, under ${landing.parent.title}` : ''}`}
             className={`${chip} ${kind === 'reading' && !project ? 'bg-reading-bg text-reading-t' : 'bg-project-bg text-project-t'}`}
           >
             {project ? (
@@ -116,7 +116,7 @@ export function CaptureSheet({
       {where && (
         <MoveToProject
           of={null}
-          title="Lands in"
+          title="Goes to"
           first={inbox?.id ?? null}
           busy={false}
           error={null}

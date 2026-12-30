@@ -109,11 +109,11 @@ export const SEARCH_KEYS: KeyTable<'next' | 'previous' | 'open' | 'beside' | 'ta
       },
     },
     { keys: 'Tab', does: 'Next kind', presses: { Tab: 'tab', 'Shift+Tab': 'back' } },
-    { keys: '/', does: 'Scope to a kind', presses: {} },
+    { keys: '/', does: 'Show one kind', presses: {} },
     { keys: '>', does: 'Actions only', presses: {} },
     {
       keys: 'Ctrl+Enter',
-      does: 'Open beside, in the inspector',
+      does: 'Open in a panel',
       presses: { 'Ctrl+Enter': 'beside', 'Meta+Enter': 'beside' },
     },
     { keys: 'Enter', does: 'Go to the result', presses: { Enter: 'open', 'Shift+Enter': 'open' } },
@@ -574,7 +574,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
     legends.push([
       'Enter',
       current.kind === 'scope'
-        ? 'Scope to it'
+        ? 'Show this kind'
         : current.kind === 'new'
           ? (pick?.makes?.label ?? '')
           : pick
@@ -586,13 +586,13 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 : 'Open',
     ])
     if (!pick && (current.kind === 'hit' || current.kind === 'recent'))
-      legends.push([keyLabel('Ctrl Enter'), 'Open beside'])
+      legends.push([keyLabel('Ctrl Enter'), 'Open in a panel'])
     if (intoOf(current)) legends.push(['→', 'Inside'])
   } else if (nothing && canNew) legends.push(['Enter', newLabel])
   if (!pick && scope === null && !acting && tabs.length > 2) legends.push(['Tab', 'Next kind'])
   if (scope !== null && nothing && !pick?.only) legends.push(['Tab', 'Search every kind'])
   if (!pick && scope === null && !acting && !scoping) legends.push(['>', 'Actions only'])
-  if (scope === null && !acting && !scoping) legends.push(['/', 'Scope to a kind'])
+  if (scope === null && !acting && !scoping) legends.push(['/', 'Show one kind'])
 
   return (
     // `initialFocus`, not `autoFocus`: Radix moves focus itself on open, and would land on Close.
@@ -769,11 +769,6 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 </button>
               )
             })}
-            {8 - totals.size > 0 && (
-              <span className="inline-flex h-7 items-center px-2.5 text-meta text-muted whitespace-nowrap">
-                {8 - totals.size} more kinds with nothing
-              </span>
-            )}
           </div>
         )}
 
@@ -899,8 +894,8 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                   }
                 }}
                 {...composing.bind}
-                aria-label="Why"
-                placeholder="Why, in a line (optional)"
+                aria-label="Reason"
+                placeholder="Reason (optional)"
                 data-bare
                 className="min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
               />

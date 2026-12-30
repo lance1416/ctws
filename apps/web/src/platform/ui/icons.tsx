@@ -159,10 +159,10 @@ export const FoldStageIcon = PanelLeftOpen
 export const FollowUpIcon = Send
 export const MoreIcon = Ellipsis
 /**
- * A resource by the service its address names: the shape says what kind of place it is, and it
+ * A web link by the service its address names: the shape says what kind of place it is, and it
  * stays grey, so it is never read as a state or a kind.
  */
-export const RESOURCE_ICON = {
+export const WEB_LINK_ICON = {
   'github-pr': GitPullRequest,
   'github-issue': GitPullRequest,
   github: GitPullRequest,
@@ -198,7 +198,7 @@ export const FORMAT_ICON = {
 } as const satisfies Record<string, IconComponent>
 /** A note pinned to the top of the list: one switch, on and off. */
 export const PinIcon = Pin
-/** Taking a resource out of its project's head. */
+/** Taking a web link out of its project's head. */
 export const UnpinIcon = PinOff
 /** A folder of notes; a closed one is a project's. */
 export const NoteFolderIcon = FolderOpen
@@ -260,7 +260,7 @@ export const FileIcon = FileText
 export const PurposeIcon = Target
 
 /**
- * The workbench: the launcher's badge, going on to a page, coming back from a resource and
+ * The workbench: going on to a page, coming back from a web link and
  * finishing what it was for, and the two widgets not built yet.
  */
 export const LauncherIcon = ArrowUpRight

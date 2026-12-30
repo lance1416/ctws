@@ -32,7 +32,7 @@ import { ProgressSquare } from '../../components/ProgressSquare'
 import { AllInInspector, useShowInInspector } from '../../../../shell/inspector'
 import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
 import { useTaskActions } from '../../hooks/useTaskActions'
-import { carriedFrom, dueMark } from '../../logic/todayMarks'
+import { notDoneOn, dueMark } from '../../logic/todayMarks'
 import { todaySegments } from '../../logic/today'
 import { keyOf, NothingIn, Telling, useEmpties } from './emptyBlocks'
 import { WrapUpLine } from '../wrapUp/WrapUpEntry'
@@ -330,7 +330,7 @@ function PhoneTaskRow({
                 className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-muted"
               >
                 <CarriedIcon size={12} aria-hidden="true" />
-                {carriedFrom(t.scheduledOn!, day, { year: false })}
+                {notDoneOn(t.scheduledOn!, day, { year: false })}
               </span>
             )}
           </span>
