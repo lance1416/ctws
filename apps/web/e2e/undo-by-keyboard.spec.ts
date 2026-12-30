@@ -42,3 +42,27 @@ test('Ctrl Z still takes back a change whose line has gone, and says so', async 
   await expect.poll(() => day('Book the van')).toBeNull()
   await expect(foot(page)).toContainText('Taken back: Plan changed')
 })
+
+test('a row that goes once it is saved takes no focus from its Undo', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Moving flat')
+  for (const title of ['Book the van', 'Pack the books']) await makeTask(page, pid, title)
+  await page.reload()
+  let answer!: () => void
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/v1/tasks/*', async (route) => {
+    if (route.request().method() === 'PATCH') await held
+    await route.continue()
+  })
+  const ready = page.getByRole('region', { name: 'Ready to start' })
+  await ready.getByRole('button', { name: 'Plan “Book the van” for today' }).click()
+  const undo = foot(page).getByRole('button', { name: 'Undo' })
+  await undo.focus()
+  answer()
+  await expect
+    .poll(async () => (await serverTask(page, pid, 'Book the van')).scheduledOn)
+    .not.toBeNull()
+  await page.waitForLoadState('networkidle')
+  await expect(ready.getByText('Book the van')).toHaveCount(0)
+  await expect(undo).toBeFocused()
+})

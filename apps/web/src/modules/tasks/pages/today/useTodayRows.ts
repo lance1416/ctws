@@ -1,7 +1,7 @@
 import type { TaskId, TodayTaskResponse } from '@ctws/contracts'
 import { isFinished, REOPEN, type StatusMove } from '../../logic/status'
 import { useState, type KeyboardEvent } from 'react'
-import { focusAfter, focusBlock } from '../../../../platform/ui/focusAfter'
+import { focusAfterSaved, focusBlock } from '../../../../platform/ui/focusAfter'
 import { useKeyTable } from '../../../../platform/keyboard/keyTable'
 import { useRegistry } from '../../../../shell/registry'
 import { useRowPane, useRowRefs } from '../../components/useRowPane'
@@ -117,7 +117,7 @@ export function useTodayRows({
   }
   /** To another day, off the list it is on: the focus goes to the row that takes its place. */
   const replan = (id: TaskId, to: string) => {
-    const next = focusAfter(titles.get(id)?.closest('li') ?? null, '[data-today-row]')
+    const next = focusAfterSaved(titles.get(id)?.closest('li') ?? null, '[data-today-row]')
     actions.patch(id, { scheduledOn: to }, next)
   }
   const planAll = (ids: readonly TaskId[], to: string) => {
