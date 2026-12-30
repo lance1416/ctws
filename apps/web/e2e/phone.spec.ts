@@ -529,19 +529,23 @@ test('a repeating meeting asks "Change which?" from the foot, Change over Cancel
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Standup, renamed')
 })
 
-test('offline, a tap on the greyed Create says why from the foot', async ({ page }) => {
+test('offline, a tap on the greyed Log says why from the foot', async ({ page }) => {
   await registerFreshUser(page)
-  await page.goto('/people/new')
-  await page.getByRole('textbox', { name: 'Given name', exact: true }).fill('Mira')
+  await page.goto('/communication')
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^Log a message/ })
+    .first()
+    .click()
   const bar = page.locator('[data-phone-form-bar]')
   await expect(bar).toBeVisible()
   await page.context().setOffline(true)
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
-  const save = bar.getByRole('button', { name: /^Create/ })
+  const save = bar.getByRole('button', { name: 'Log', exact: true })
   await expect(save).toHaveAttribute('aria-disabled', 'true')
   const writes: string[] = []
   page.on('request', (r) => {
-    if (r.method() === 'POST' && r.url().endsWith('/people')) writes.push(r.url())
+    if (r.method() === 'POST' && r.url().endsWith('/communication')) writes.push(r.url())
   })
   // aria-disabled: a tap the browser still delivers, which the actionability check would refuse.
   await save.click({ force: true })
