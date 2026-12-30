@@ -144,6 +144,9 @@ export const birthdayPreviewQuery = (draft: BirthdayDraft) =>
     queryFn: ({ signal }) => previewBirthday(draft, signal),
   })
 
+export const readPerson = (id: PersonId): Promise<PersonResponse> =>
+  call(api.people.get, { params: { id } })
+
 export function createPerson(body: CreatePersonBody): Promise<PersonResponse> {
   return call(api.people.create, { body })
 }
