@@ -345,7 +345,12 @@ for (const viewport of [WIDTHS[1]!, PHONE])
     const last = main(page).locator('[data-organisation]').filter({ hasText: 'Zeta' })
     await expect(last).toBeVisible()
     const was = (await last.boundingBox())!.y
+    // The sort, too, is where it stays once it is there.
+    const sort = main(page).getByRole('button', { name: /^Sort/ })
+    const early = await sort.boundingBox({ timeout: 300 }).catch(() => null)
     await expect(main(page).getByRole('button', { name: /^Law firms/ })).toBeVisible()
     await page.waitForLoadState('networkidle')
     expect((await last.boundingBox())!.y).toBe(was)
+    const stays = (await sort.boundingBox())!
+    expect(early?.x ?? stays.x).toBe(stays.x)
   })

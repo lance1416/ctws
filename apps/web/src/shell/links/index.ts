@@ -2,4 +2,5 @@
 export { useKindBlocks } from './KindBlocks'
 export { LinkedChips } from './Links'
 export { MarkdownField } from './MarkdownField'
+export type { LineTasks } from './useLineTask'
 export { linksLost, useLinksLost } from './useLinksLost'

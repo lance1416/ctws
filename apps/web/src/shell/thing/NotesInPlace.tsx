@@ -8,7 +8,7 @@ import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { area } from '../../platform/ui/formStyles'
 import { FullScreenIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { useNoteChoices } from '../auth'
-import { MarkdownField } from '../links'
+import { type LineTasks, MarkdownField } from '../links'
 import type { HeldNotes } from './useHeldNotes'
 
 const PLACEHOLDER = 'Write, or type @ to mention someone'
@@ -21,6 +21,7 @@ export function NotesInPlace({
   title,
   notes,
   onLeave,
+  lineTasks,
   autoFocus = false,
   about,
   placeholder = PLACEHOLDER,
@@ -30,6 +31,8 @@ export function NotesInPlace({
   /** Whose they are, over them when they fill the window. */
   title: string
   notes: HeldNotes
+  /** Where a line made a task goes; the Inbox unless said. */
+  lineTasks?: LineTasks
   /** Esc in them. */
   onLeave?: () => void
   /** Just asked for: the cursor goes in them. */
@@ -98,6 +101,7 @@ export function NotesInPlace({
         label="Notes"
         placeholder={placeholder}
         handle={editor}
+        {...(lineTasks ? { lineTasks } : {})}
         onFind={find}
         autoFocus={autoFocus}
         {...(onLeave ? { onEscape: onLeave } : {})}
@@ -120,7 +124,14 @@ export function NotesInPlace({
           problem={saveFailedText(notes.state)}
           onChange={notes.change}
           onClose={() => fill(false)}
-          field={(f) => <MarkdownField {...f} autoFocus className="min-h-[60vh]" />}
+          field={(f) => (
+            <MarkdownField
+              {...f}
+              {...(lineTasks ? { lineTasks } : {})}
+              autoFocus
+              className="min-h-[60vh]"
+            />
+          )}
           choices={choices}
         />
       )}

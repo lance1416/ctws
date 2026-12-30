@@ -77,6 +77,7 @@ function Held({
     <NotesInPlace
       title={`${m.title}, ${day}`}
       notes={held}
+      lineTasks={{ projectId: m.projectId, from: { type: 'meeting', id: m.meetingId } }}
       about={phone ? shortDay(on, today) : day}
       placeholder="Write what was said"
       autoFocus={writing}
