@@ -2,13 +2,16 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   apiPost,
   captureBox,
+  headMore,
   holdFirstRead,
   makeProject,
   makeReading,
   makeTask,
   openCapture,
+  openValue,
   patchAnswered,
   registerFreshUser,
+  renameThing,
   slowReads,
   WEB,
 } from './helpers'
@@ -172,9 +175,7 @@ test('a project page carries its tasks and what is read for it', async ({ page }
   )
 })
 
-test('a reading item is deleted from the foot of its edit page, after one question', async ({
-  page,
-}) => {
+test('a reading item is deleted from its “…”, after one question', async ({ page }) => {
   await registerFreshUser(page)
   const id = await makeReading(
     page,
@@ -185,51 +186,23 @@ test('a reading item is deleted from the foot of its edit page, after one questi
   const deletes: string[] = []
   page.on('request', (r) => r.method() === 'DELETE' && deletes.push(r.url()))
 
-  await page.goto(`/reading/${id}/edit`)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Edit 设计心理学')
-
-  const remove = page.getByRole('button', { name: 'Delete 设计心理学' })
-  // The last thing on the page: the form, and its Save, are above it.
-  const [box, save] = await Promise.all([
-    remove.boundingBox(),
-    page.getByRole('button', { name: /^Save/ }).boundingBox(),
-  ])
-  expect(box!.y).toBeGreaterThan(save!.y)
-
-  await remove.click()
-  const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this item' })
+  await headMore(page, /^Delete 设计心理学/)
+  const ask = page.getByRole('alertdialog', { name: 'Delete 设计心理学' })
   await expect(ask).toContainText(
-    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is linked to, stay.',
+    'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is linked to, stay. This cannot be undone.',
   )
   expect(deletes).toHaveLength(0)
   await ask.getByRole('button', { name: /^Delete/ }).click()
   await expect(page).toHaveURL(/\/reading$/)
-  await expect(page.getByText('设计心理学')).toHaveCount(0)
+  await expect(page.getByRole('main').getByText('设计心理学')).toHaveCount(0)
   expect(deletes).toHaveLength(1)
 })
 
-test('a reading item is edited on its edit page and its page says the new title', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const item = await apiPost(page, '/reading', {
-    kind: 'link',
-    url: 'https://www.linear.invalid/now/how-we-redesigned-issues',
-  })
-  await page.goto(`/reading/${item.id}/edit`)
-  await page.getByLabel('Title', { exact: true }).fill('Linear 怎么重做 issue')
-  await page.getByRole('button', { name: /^Save/ }).click()
-
-  await expect(page).toHaveURL(new RegExp(`/reading/${item.id}$`))
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Linear 怎么重做 issue')
-})
-
-test('a reading edit the server refuses stays open and says why', async ({ page }) => {
+test('a title the server refuses is said with why, and is not lost', async ({ page }) => {
   await registerFreshUser(page)
   const made = await apiPost(page, '/reading', { kind: 'book', title: 'Refused book' })
   const id = made.id
-  await page.goto(`/reading/${id}/edit`)
-  await page.getByLabel('Title', { exact: true }).fill('Refused again')
+  await page.goto(`/reading/${id}`)
   await page.route(`**/api/v1/reading/${id}`, (r) =>
     r.request().method() === 'PATCH'
       ? r.fulfill({
@@ -244,11 +217,9 @@ test('a reading edit the server refuses stays open and says why', async ({ page 
         })
       : r.continue(),
   )
-  await page.getByRole('button', { name: /^Save/ }).click()
-  const form = page.getByRole('form', { name: 'Edit reading item' })
-  await expect(form.getByRole('alert')).toContainText('That title is too long')
-  await expect(page).toHaveURL(new RegExp(`/reading/${id}/edit$`))
-  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Refused again')
+  await renameThing(page, 'Refused again')
+  const said = page.getByRole('alert').filter({ hasText: 'That title is too long' })
+  await expect(said).toContainText('Refused again')
 })
 
 /**
@@ -399,22 +370,19 @@ test('starting a book from its page puts Started reading on its timeline', async
   await expect(timeline).toContainText('Started reading')
 })
 
-test('who recommended it is picked on the edit page, shown with their face, and cleared', async ({
+test('who recommended it is picked on its page, shown with their face, and cleared', async ({
   page,
 }) => {
   await registerFreshUser(page)
   const mira = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
   const id = await makeReading(page, { kind: 'book', title: 'Thinking in Systems' })
-  await page.goto(`/reading/${id}/edit`)
+  await page.goto(`/reading/${id}`)
 
   // People only, one of them.
-  await page.getByRole('button', { name: 'Recommended by: Nobody' }).click()
+  await openValue(page, 'Recommended by')
   const picker = page.getByRole('dialog')
   await picker.getByRole('combobox').fill('Mira')
   await picker.getByRole('option', { name: /Mira Chen/ }).click()
-  await expect(page.getByRole('button', { name: 'Recommended by: Mira Chen' })).toBeVisible()
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page).toHaveURL(new RegExp(`/reading/${id}$`))
 
   // On its page: an avatar and a name, the way to the person; the timeline says so.
   const by = page.locator(`[data-recommended-by="${mira.id}"]`)
@@ -423,10 +391,8 @@ test('who recommended it is picked on the edit page, shown with their face, and 
     'Recommended by Mira Chen',
   )
 
-  await page.goto(`/reading/${id}/edit`)
-  await page.getByRole('button', { name: 'Clear who recommended it' }).click()
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page).toHaveURL(new RegExp(`/reading/${id}$`))
+  await openValue(page, 'Recommended by')
+  await page.getByRole('menuitemradio', { name: 'Nobody' }).click()
   await expect(by).toHaveCount(0)
   // Taken back at once, it is no change.
   await expect(page.getByRole('region', { name: 'Timeline' })).toContainText('Added')
@@ -451,30 +417,20 @@ for (const [where, viewport] of [
     ).toHaveCount(0)
   })
 
-test('a link keeps an address, and a book a title: what is missing is said at its box', async ({
-  page,
-}) => {
+test('emptied, a link keeps its address and a book its title', async ({ page }) => {
   await registerFreshUser(page)
+  const writes: string[] = []
+  page.on('request', (r) => r.method() === 'PATCH' && writes.push(r.url()))
   const { id } = await apiPost(page, '/reading', { kind: 'link', url: 'https://example.com/a' })
-  await page.goto(`/reading/${id}/edit`)
-  const link = page.getByRole('textbox', { name: 'Link' })
-  await link.fill('not an address')
-  await link.press('Enter')
-  await expect(page.getByRole('alert')).toHaveText('Use a web address, like github.com/acme.')
-  await link.fill('')
-  await link.press('Enter')
-  await expect(link).toHaveAttribute('aria-invalid', 'true')
-  await link.fill('example.com/b')
-  await link.press('Enter')
-  await expect(page).toHaveURL(new RegExp(`/reading/${id}$`))
-  const now = (await (await page.request.get(`/api/v1/reading/${id}`)).json()) as { url: string }
-  expect(now.url).toBe('https://example.com/b')
+  await page.goto(`/reading/${id}`)
+  await openValue(page, 'Link')
+  await page.getByRole('textbox', { name: 'Link' }).fill('')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('group', { name: 'Link' })).toContainText('example.com/a')
 
   const book = await apiPost(page, '/reading', { kind: 'book', title: 'Emma' })
-  await page.goto(`/reading/${book.id}/edit`)
-  const title = page.getByRole('textbox', { name: 'Title' })
-  await title.fill('')
-  await title.press('Enter')
-  await expect(page.getByRole('alert')).toHaveText('A book needs a title.')
-  await expect(title).toBeFocused()
+  await page.goto(`/reading/${book.id}`)
+  await renameThing(page, '')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Emma')
+  expect(writes.filter((url) => url.includes('/reading/'))).toEqual([])
 })

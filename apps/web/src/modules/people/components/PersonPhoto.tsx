@@ -3,7 +3,6 @@ import { avatarInitials } from '@ctws/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { call } from '../../../platform/http/api'
 import { Avatar } from '../../../platform/ui/Avatar'
-import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { CameraIcon } from '../../../platform/ui/icons'
 import { useMe } from '../../../shell/auth'
 import { usePhotoPicker, type PhotoWrites } from '../../../shell/photos'
@@ -31,24 +30,18 @@ export function usePersonPhoto(person: PersonResponse) {
 
 /**
  * The photo at the head of a person's page: hovering it offers Change photo, and an image dropped
- * on it is taken too. Without file storage on the server it is only the photo. `removable` adds
- * Remove beside it, as the edit page has.
+ * on it is taken too. Without file storage on the server it is only the photo.
  */
 export function PersonPhoto({
   person,
   picker,
-  initials = avatarInitials(person),
   size = 56,
-  removable = false,
 }: {
   person: PersonResponse
   picker: ReturnType<typeof usePersonPhoto>
-  /** The letters while there is no photo, when the page works them out as a name is typed. */
-  initials?: string | null
   size?: 40 | 56
-  removable?: boolean
 }) {
-  const avatar = <Avatar initials={initials} photo={person.avatarId} size={size} />
+  const avatar = <Avatar initials={avatarInitials(person)} photo={person.avatarId} size={size} />
   if (!picker) return avatar
   return (
     <div className="flex shrink-0 items-center gap-3">
@@ -69,11 +62,6 @@ export function PersonPhoto({
           {size === 56 && 'Change photo'}
         </span>
       </button>
-      {removable && person.avatarId && (
-        <button type="button" onClick={() => void picker.remove()} className={BUTTON.secondary}>
-          Remove photo
-        </button>
-      )}
       {picker.problem && (
         <p role="alert" className="text-meta text-stop-t">
           {picker.problem}

@@ -62,7 +62,7 @@ export const peopleModule: WorkspaceModule = {
     // Before `:id`, which would take `new` for an id.
     { path: 'new', element: <PersonNew />, handle: { ...PAGE, title: 'New person' } },
     { path: ':id', element: <Person />, handle: { ...THING, prefetch: prefetchPerson } },
-    { path: ':id/edit', element: <PersonEdit />, handle: { ...PAGE, title: 'Edit person' } },
+    { path: ':id/edit', element: <PersonEdit /> },
   ],
   calendar: {
     label: 'Birthdays',

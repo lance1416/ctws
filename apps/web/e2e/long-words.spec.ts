@@ -141,7 +141,7 @@ test('one word longer than its place goes on to the next line', async ({ page })
       await expect(page.getByRole('main').getByText(WORD.slice(0, 60)).first()).toBeAttached()
       await expect.poll(() => spilt(page), `${at} at ${width}`).toEqual([])
     }
-  // The pages that change them, and the others whose head is "Edit" and the name.
+  // And what else is named so.
   const zone = await accountZone(page)
   const { id: item } = await apiPost(page, '/reading', { kind: 'book', title: WORD })
   const { meetingId: meeting } = await apiPost(page, '/meetings', {
@@ -151,19 +151,12 @@ test('one word longer than its place goes on to the next line', async ({ page })
     durationMinutes: 30,
   })
   for (const width of [1440, 1280, 390])
-    for (const at of [`/people/${person}/edit`, `/reading/${item}/edit`]) {
+    for (const at of [`/reading/${item}`, `/meetings/${meeting}?at=${dayInZone(zone)}T10:00`]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(at, { waitUntil: 'networkidle' })
-      await expect(page.locator('[data-form-head]')).toContainText(WORD.slice(0, 60))
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(WORD.slice(0, 60))
       await expect.poll(() => spilt(page), `${at} at ${width}`).toEqual([])
     }
-  for (const width of [1440, 1280, 390]) {
-    const at = `/meetings/${meeting}?at=${dayInZone(zone)}T10:00`
-    await page.setViewportSize({ width, height: 900 })
-    await page.goto(at, { waitUntil: 'networkidle' })
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(WORD.slice(0, 60))
-    await expect.poll(() => spilt(page), `${at} at ${width}`).toEqual([])
-  }
   // What is asked before it is deleted.
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })

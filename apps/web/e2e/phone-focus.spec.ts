@@ -332,7 +332,7 @@ test('a row of a sheet that opens the next: the button of the first has the focu
     [named(page, /^Keep in touch/)],
     ['by Esc', 'by a tap beside it', 'by a finger beside it'],
   )
-  await comesBack(page, `/people/${mira}/edit`, [named(page, 'Delete Mira Chen')])
+  await comesBack(page, `/people/${mira}`, [more, named(page, 'Delete Mira Chen…')])
 })
 
 test('a message’s sheet, and the form it opens, give the focus back to its “…”', async ({

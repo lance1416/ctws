@@ -32,8 +32,19 @@ test('deleting a parent states how many descendants go, cancel deletes nothing, 
   const root = await makeTask(page, pid, '大块')
   const kid1 = await makeTask(page, pid, '子一', {}, root)
   await makeTask(page, pid, '子二', {}, root)
-  await makeTask(page, pid, '孙一', {}, kid1)
+  const grandchild = await makeTask(page, pid, '孙一', {}, kid1)
   await makeTask(page, pid, '旁观者')
+  // What is on a subtask goes with it, and the question counts it.
+  const saved = await page.request.post('/api/v1/resources', {
+    headers: WEB,
+    data: { owner: { type: 'task', id: kid1 }, url: 'https://example.com/plan' },
+  })
+  expect(saved.ok()).toBe(true)
+  const reminded = await page.request.put(`/api/v1/reminders/task/${grandchild}`, {
+    headers: WEB,
+    data: { onDay: '2099-01-01' },
+  })
+  expect(reminded.ok()).toBe(true)
   await page.goto(`/projects/${pid}`)
   await page.getByRole('listitem').first().waitFor()
 
@@ -44,7 +55,9 @@ test('deleting a parent states how many descendants go, cancel deletes nothing, 
   await taskMore(page, 'Delete…')
   const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this task' })
   // Two children and one grandchild: three, not two (direct children only) and not four.
-  await expect(ask).toContainText('Delete “大块” and its 3 subtasks? This cannot be undone.')
+  await expect(ask).toContainText(
+    'Delete “大块” and its 3 subtasks? 1 web link and 1 reminder on it and its subtasks go too. This cannot be undone.',
+  )
   expect(deletes).toHaveLength(0) // the first click only asks
 
   // Cancel: nothing was deleted, on the server or on the screen, and the panel is still there.
