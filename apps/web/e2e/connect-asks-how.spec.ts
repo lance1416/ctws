@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { apiPost, registerFreshUser, sidewaysScroll, WEB } from './helpers'
 
 const main = (page: Page) => page.getByRole('main')
@@ -111,6 +111,11 @@ test('on a phone a connection’s name has the whole width, its day and state be
     from: { type: 'meeting', id: meetingId },
     to: { type: 'organisation', id: org.id },
   })
+  const book = await apiPost(page, '/reading', { kind: 'book', title: 'Staff Engineer' })
+  await apiPost(page, '/relations', {
+    from: { type: 'reading', id: book.id },
+    to: { type: 'organisation', id: org.id },
+  })
   await page.goto(`/organisations/${org.id}`)
   const messages = kind(page, 'Messages')
   // A call has a name and a call’s icon, not “(no subject)”.
@@ -126,6 +131,18 @@ test('on a phone a connection’s name has the whole width, its day and state be
   expect(at.width).toBeGreaterThan(240)
   expect(day.y).toBeGreaterThan(at.y + at.height - 1)
   expect(state.y).toBeGreaterThan(at.y + at.height - 1)
+
+  // One with nothing to say but its name is level with its mark.
+  const alone = kind(page, 'Reading').getByRole('listitem')
+  const middle = async (of: Locator) => {
+    const box = (await of.boundingBox())!
+    return box.y + box.height / 2
+  }
+  expect(
+    Math.abs(
+      (await middle(alone.getByRole('link', { name: 'Staff Engineer' }))) - (await middle(alone)),
+    ),
+  ).toBeLessThanOrEqual(2)
 
   const run = kind(page, 'Meetings').getByRole('listitem')
   for (const said of ['every week', '1h 15m', 'Victoria Park, main gate'])
