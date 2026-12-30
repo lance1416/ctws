@@ -26,7 +26,7 @@ import {
   type EditScope,
   followStart,
   meetingKeys,
-  repeatLabel,
+  seriesWords,
   seriesEndQuery,
   withUntil,
 } from '../api'
@@ -36,7 +36,7 @@ import { RepeatBox } from '../components/RepeatBox'
 import { TimeBox } from '../components/TimeBox'
 import { changeMeeting } from '../logic/changeMeeting'
 import { dayOf } from '../logic/dayOf'
-import { lengthWords } from '../logic/length'
+import { lasted } from '../../../platform/time/lengths'
 import { meetingLink } from '../logic/meetingPlace'
 import { useGoToMeeting } from './useGoToMeeting'
 import { type MeetingForm, meetingValues } from './useMeetingForm'
@@ -154,7 +154,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
     id === null ? 'no project' : (projects?.find((p) => p.id === id)?.name ?? 'another project')
   const of = projects?.find((p) => p.id === project.shown)
   const everyWhile = ({ rule, until }: Pick<MeetingForm, 'rule' | 'until'>) =>
-    repeatLabel(rule && withUntil(rule, until), is.startsLocal, today)
+    rule === null ? 'Does not repeat' : seriesWords(withUntil(rule, until), today)
 
   return {
     name,
@@ -186,9 +186,9 @@ export function useMeetingValues(m: MeetingOccurrence): {
         icon: DurationIcon,
         // On its way, by the clock it was set on; the others follow once it is saved.
         says: time.shown.clock === clock ? span(zone) : time.shown.clock,
-        under: [`${lengthWords(time.shown.durationMinutes)}, ${zone}`, ...otherClocks],
+        under: [`${lasted(time.shown.durationMinutes)}, ${zone}`, ...otherClocks],
         saving: time.saving,
-        notSaved: inWords(time, (v) => `${v.clock}, ${lengthWords(v.durationMinutes)}`),
+        notSaved: inWords(time, (v) => `${v.clock}, ${lasted(v.durationMinutes)}`),
         box: (box) => <TimeBox {...box} start={time.shown} onSet={time.save} />,
       },
       {
@@ -241,7 +241,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
           repeat.shown.rule === null
             ? null
             : sameJson(repeat.shown, repeats)
-              ? repeatLabel(withUntil(repeat.shown.rule, ends ?? null), is.startsLocal, today)
+              ? seriesWords(withUntil(repeat.shown.rule, ends ?? null), today)
               : everyWhile(repeat.shown),
         saving: repeat.saving,
         notSaved: inWords(repeat, everyWhile),

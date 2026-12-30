@@ -7,17 +7,14 @@ import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { inTurn } from '../../../platform/http/inTurn'
 import { problemText } from '../../../platform/http/api'
-import { DeleteConfirm } from '../../../platform/ui/DeleteConfirm'
 import { KIND_ICON, MoreIcon, WrapUpIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
 import { isOwnPress } from '../../../platform/ui/ownPress'
 import { useAccountToday } from '../../../shell/auth'
-import { useDestroy } from '../../../shell/detail'
-import { useLinksLost } from '../../../shell/links'
-import { useNoteDrafts } from '../../../shell/notes'
-import { deleteNote, noteKeys, notesQuery, patchNote } from '../api'
+import { notesQuery, patchNote } from '../api'
+import { useDeleteNote } from '../hooks/useDeleteNote'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { NOTES_ID } from '../logic/id'
 import type { DayNote } from '../logic/shelves'
@@ -52,19 +49,10 @@ export function NoteRow({
   const own = note.anchor === null
   const drag = useDraggable({ id: `${place}:${note.id}`, data: { note: note.id }, disabled: !own })
   const shelve = useShelveNote()
-  const drafts = useNoteDrafts()
   const rename = useRenameNote()
-  const drop = useDestroy({
-    type: 'note',
-    id: note.id,
-    remove: () => deleteNote(note.id).then(() => drafts.deleted(note.id)),
-    awaits: [noteKeys.all],
-    onDone: onDeleted,
-  })
-  const links = useLinksLost('note')
+  const deletion = useDeleteNote(note, onDeleted)
   const [menu, setMenu] = useState(false)
   const [renaming, setRenaming] = useState(false)
-  const [asking, setAsking] = useState(false)
   const title = titleOf(note)
 
   if (renaming)
@@ -147,10 +135,7 @@ export function NoteRow({
               </DropdownMenu.Item>
               <DropdownMenu.Separator className="my-1 h-px bg-line" />
               <DropdownMenu.Item
-                onSelect={() => {
-                  links.ask(note.id)
-                  setAsking(true)
-                }}
+                onSelect={() => deletion.ask(title)}
                 className={`${MENU_ITEM} text-stop-t`}
               >
                 Delete…
@@ -159,16 +144,7 @@ export function NoteRow({
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </div>
-      {asking && (
-        <DeleteConfirm
-          label={`Delete ${title}`}
-          message={`Delete ${title}? The note goes, with everything written in it.${links.lost ?? ''} The people and things it mentions stay.`}
-          confirm={`Delete ${title}`}
-          busy={links.lost === null || drop.isPending}
-          onConfirm={() => drop.mutate(undefined, { onSettled: () => setAsking(false) })}
-          onCancel={() => setAsking(false)}
-        />
-      )}
+      {deletion.question}
     </li>
   )
 }

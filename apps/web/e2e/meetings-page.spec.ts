@@ -75,7 +75,7 @@ test('a meeting is filled in once: title, time, zone, repeat and the people', as
   await fillStart(dialog(page), dayOffset(1))
   await dialog(page).getByLabel('Start time').fill('21:00')
   await pickOne(dialog(page), 'Time zone', /Toronto/)
-  await pickOne(dialog(page), 'Length', '1.5 h')
+  await pickOne(dialog(page), 'Length', '1h 30m')
   await pickOne(dialog(page), 'Repeats', 'Daily')
   await pickOne(dialog(page), 'Projects', 'Job hunt')
   await dialog(page).getByRole('button', { name: 'Add Attendees' }).click()
