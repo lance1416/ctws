@@ -21,7 +21,7 @@ async function add(page: Page, label: string) {
 }
 
 /** Something in the page's "…", a sheet on a phone. */
-async function fromMore(page: Page, name: string) {
+async function fromMore(page: Page, name: string | RegExp) {
   await page.getByRole('button', { name: 'More', exact: true }).last().click()
   await page
     .getByRole('menuitem', { name })
@@ -131,7 +131,7 @@ for (const width of [1440, 1100, 390]) {
       await page.keyboard.press('Enter')
       await expect(link.getByRole('link', { name: 'example.com/b' })).toBeVisible()
       await expect(link.getByRole('alert')).toHaveCount(0)
-      expect((await read(page, id)).url).toBe('https://example.com/b')
+      await expect.poll(async () => (await read(page, id)).url).toBe('https://example.com/b')
 
       // Named here, and then by its page again.
       await main(page).getByRole('button', { name: 'example.com/b', exact: true }).click()
@@ -165,7 +165,7 @@ test('a reading item is deleted from its “…”, after one question', async (
   await registerFreshUser(page)
   const id = await makeReading(page, { kind: 'book', title: '设计心理学' })
   await page.goto(`/reading/${id}`)
-  await fromMore(page, 'Delete…')
+  await fromMore(page, /^Delete /)
   const ask = page.getByRole('alertdialog')
   await expect(ask).toContainText(
     'Delete 设计心理学? It goes from your reading. Notes about it, and the people, tasks and projects it is linked to, stay. This cannot be undone.',
