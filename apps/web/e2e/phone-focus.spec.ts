@@ -162,14 +162,14 @@ test('a tap beside an open menu closes it, and presses nothing that is behind it
   const project = await makeProject(page, 'Moving flat')
   await makeTask(page, project, 'Book the van')
   const main = page.getByRole('main')
-  const more = named(main, 'More')
+  const make = named(main, 'New')
   const sheet = page.getByRole('complementary', { name: 'Inspector' })
   const status = named(sheet, /^Status/)
   const inSheet = 'a button of the sheet it is in'
   for (const [what, menu, behind] of [
-    ['a link', more, page.getByRole('link', { name: 'Today' }).last()],
-    ['the button of another menu', more, named(main, 'New')],
-    ['its own button', more, more],
+    ['a link', make, page.getByRole('link', { name: 'Today' }).last()],
+    ['the button of another layer', make, named(main, 'More')],
+    ['its own button', make, make],
     [inSheet, status, named(sheet, /^Close/)],
   ] as const)
     for (const finger of browserName === 'chromium' ? ['quick', 'slow'] : ['quick']) {
@@ -194,7 +194,7 @@ test('a tap beside an open menu closes it, and presses nothing that is behind it
       await behind.tap()
       if (what === 'a link') await expect(page, said).toHaveURL(/today$/)
       else if (what === inSheet) await expect(sheet, said).toHaveCount(0)
-      else await expect(page.getByRole('menu'), said).toHaveCount(1)
+      else await expect(layers(page), said).toHaveCount(1)
     }
 })
 
@@ -282,22 +282,22 @@ test('a long press beside a menu, which ends in no click: the button has the foc
 }) => {
   await registerFreshUser(page)
   const id = await makeProject(page, 'Moving flat')
-  const more = named(page.getByRole('main'), 'More')
+  const make = named(page.getByRole('main'), 'New')
   const cdp = await page.context().newCDPSession(page)
   for (const later of ['a tap', 'a mouse'] as const) {
     await page.goto(`/projects/${id}`)
-    await more.tap()
+    await make.tap()
     await isReady(page)
     const [x, y] = await placeBeside(page)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
     await expect(layers(page)).toHaveCount(0)
     // The browser takes a long press for itself: the page is told that the touch is over.
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
-    await expect(more, `before ${later}`).toBeFocused()
+    await expect(make, `before ${later}`).toBeFocused()
     await page.evaluate(() => new Promise((done) => setTimeout(done)))
     if (later === 'a tap') await page.touchscreen.tap(x, y)
     else await page.mouse.click(x, y)
-    await expect(more, `after ${later}`).not.toBeFocused()
+    await expect(make, `after ${later}`).not.toBeFocused()
   }
 })
 
@@ -476,7 +476,7 @@ test('a tap beside an open small panel closes it, and presses nothing that is be
   await named(main, 'Pin a link').tap()
   const pin = page.getByRole('textbox', { name: 'Address' })
   await expect(pin).toBeFocused()
-  await tapOn(main.getByRole('button', { name: 'Connect', exact: true }), 'quick')
+  await tapOn(named(main, 'More'), 'quick')
   await expect(pin).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
