@@ -298,7 +298,7 @@ test('deleting a project says how many connections go, and how many say why', as
   await page.goto(`/projects/${project.id}`)
   await headMore(page, /^Delete /)
   await expect(page.getByRole('alertdialog')).toContainText(
-    'Its 1 connection (1 with a reason) goes. Its meetings',
+    'Its 1 connection you added (1 with a reason) goes. Its meetings',
   )
 })
 
@@ -330,13 +330,13 @@ test('deleting a meeting says how many connections go, one alone and a series', 
   await page.goto(`${one.path}?${one.at}`)
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Delete Kickoff…' }).click()
-  await expect(ask).toContainText('The meeting goes. Its 1 connection (1 with a reason) goes.')
+  await expect(ask).toContainText('The meeting goes. Its 1 connection you added (1 with a reason) goes.')
 
   const series = await meeting('Standup', { rrule: 'FREQ=WEEKLY;UNTIL=20200201T000000Z' })
   await page.goto(`${series.path}?${series.at}`)
   await page.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Delete the whole series…' }).click()
-  await expect(ask).toContainText('Its 1 connection (1 with a reason) goes. This cannot be undone.')
+  await expect(ask).toContainText('Its 1 connection you added (1 with a reason) goes. This cannot be undone.')
 })
 
 test('deleting a person names all that goes with them', async ({ page }) => {
@@ -466,6 +466,6 @@ test('deleting a message of a thread keeps what is on it, until it is the last',
 
   await remove(last.id)
   await expect(ask).toContainText(
-    'so the thread goes too. Its 1 web link, 1 reminder and 1 connection go.',
+    'so the thread goes too. Its 1 web link, 1 reminder and 1 connection you added go.',
   )
 })

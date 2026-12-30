@@ -45,7 +45,8 @@ export function goesWords(
     on?: string
   } = {},
 ): string {
-  if (goes === 'uncounted') return ` ${whose} web links, reminder and connections go too.`
+  if (goes === 'uncounted')
+    return ` ${whose} web links, reminder and connections go too.`
   const { savedLinks, reminders, connections, connectionsWithWhy, meetings, messages } = goes
   const places = listed(
     [
@@ -57,7 +58,8 @@ export function goesWords(
     savedLinks > 0 ? counted(savedLinks, 'web link') : '',
     reminders > 0 ? counted(reminders, 'reminder') : '',
     connections > 0
-      ? counted(connections, 'connection') +
+      ? // A page counts those its own fields make as well.
+        counted(connections, 'connection you added', 'connections you added') +
         (connectionsWithWhy > 0 ? ` (${connectionsWithWhy} with a reason)` : '')
       : '',
     roles > 0 ? counted(roles, 'job') : '',

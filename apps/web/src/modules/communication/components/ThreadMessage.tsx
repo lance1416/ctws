@@ -27,21 +27,18 @@ import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
 import { CHANNEL_NAME } from '../logic/filters'
 import { replyAs } from '../logic/followUp'
+import { isRelated } from '../logic/parties'
 import { MessageBoxes, type Box } from './MessageBoxes'
 import { MessagePeople, type PeopleAsked } from './MessagePeople'
 import { useMessageValues } from './useMessageValues'
 import { BccdTag, PartyMark, WayMark } from './Parties'
-
-/** An organisation that came along with a person: not one the message was to or from. */
-const related = (p: NamedParty, all: readonly NamedParty[]) =>
-  p.type === 'organisation' && p.role === null && all.some((o) => o.type === 'person')
 
 /** Who wrote it: I did, for one sent; for one received, its From, else the first party. */
 function senderOf(m: CommunicationResponse): NamedParty | 'you' {
   if (m.direction === 'sent') return 'you'
   return (
     m.parties.find((p) => p.role === 'from') ??
-    m.parties.find((p) => !related(p, m.parties)) ??
+    m.parties.find((p) => !isRelated(p, m.parties)) ??
     'you'
   )
 }

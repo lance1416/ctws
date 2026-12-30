@@ -68,6 +68,7 @@ import { CHANNEL_NAME } from '../logic/filters'
 import { nextMonday, replyAs, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
 import { foldMessages, rowState, titleOf } from '../logic/threads'
+import { isRelated } from '../logic/parties'
 
 /**
  * `/communication/threads/:id`: a thread read whole, oldest first. Its title shows at once, from
@@ -397,9 +398,15 @@ function Mark({ size }: { size: 24 | 56 }) {
 }
 
 const PEOPLE_ROWS = [
-  { label: 'With', has: (p: NamedParty) => p.role !== 'cc' && p.role !== 'bcc' },
+  {
+    label: 'With',
+    has: (p: NamedParty, all: readonly NamedParty[]) =>
+      p.role !== 'cc' && p.role !== 'bcc' && !isRelated(p, all),
+  },
   { label: 'Copied', has: (p: NamedParty) => p.role === 'cc' },
   { label: 'Blind copy', has: (p: NamedParty) => p.role === 'bcc' },
+  // As the form that logs one says them.
+  { label: 'Also', has: isRelated },
 ] as const
 
 /**
@@ -419,10 +426,6 @@ function ThreadValues({
   const today = useAccountToday()
   const day = useDay()
   const project = useEveryProject().data?.find((p) => p.id === thread.projectId)
-  const shown = people.filter(
-    (p) =>
-      !(p.type === 'organisation' && p.role === null && people.some((o) => o.type === 'person')),
-  )
   const read = (
     id: string,
     label: string,
@@ -432,7 +435,7 @@ function ThreadValues({
   ): ValueField => ({ id, label, icon, says, shows, saving: false, notSaved: null })
   const fields: ValueField[] = [
     ...PEOPLE_ROWS.flatMap(({ label, has }) => {
-      const some = shown.filter(has)
+      const some = people.filter((p) => has(p, people))
       if (some.length === 0) return []
       return read(
         label,

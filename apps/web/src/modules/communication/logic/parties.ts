@@ -20,7 +20,7 @@ export type FormParty =
 export type PartyRow = PartyRole | 'with'
 
 /** An organisation that came along with a person: no role, a person beside it. */
-export const isRelated = (p: FormParty, all: readonly FormParty[]) =>
+export const isRelated = <P extends FormParty | NamedParty>(p: P, all: readonly P[]) =>
   p.type === 'organisation' && p.role === null && all.some((o) => o.type === 'person')
 
 export function fromNamed(p: NamedParty): FormParty {
