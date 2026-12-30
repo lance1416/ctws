@@ -70,7 +70,11 @@ export function MeetingMore({
     },
     onError: (e, scope) => {
       setAsking(null)
-      say.failed(() => end.mutate(scope), refusalText(e))
+      say.failed(
+        () => end.mutate(scope),
+        refusalText(e),
+        `Couldn’t ${scope === 'all' ? 'delete' : 'cancel'} ${m.title}.`,
+      )
     },
   })
   const date = weekdayDay(day, today)

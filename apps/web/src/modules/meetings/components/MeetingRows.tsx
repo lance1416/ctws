@@ -33,6 +33,8 @@ export const MEETING_HEADS = [
   ['With', MIDDLE],
   ['Project', WIDE],
 ] as const
+/** The same, with a name for Write's column. */
+export const MEETING_HEADS_TO_WRITE = [...MEETING_HEADS, ['Notes', undefined, true]] as const
 
 const MONO = 'font-mono text-meta whitespace-nowrap tabular-nums'
 
@@ -105,18 +107,25 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
   const rest = leftOut(m, toWrite)
   const project = useEveryProject().data?.find((p) => p.id === m.projectId)
   return (
-    <li
+    <div
+      role="row"
       data-meeting={m.meetingId}
       className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 last:border-b-0 hover:bg-hover ${toWrite ? MEETING_COLS_TO_WRITE : MEETING_COLS}`}
     >
-      <span className={`${MONO} ${m.part === 'coming' ? 'text-meeting-t' : 'text-muted'}`}>
+      <span
+        role="cell"
+        className={`${MONO} ${m.part === 'coming' ? 'text-meeting-t' : 'text-muted'}`}
+      >
         {day}
       </span>
-      <span className="flex min-w-0 items-baseline gap-2 text-meta whitespace-nowrap text-muted">
+      <span
+        role="cell"
+        className="flex min-w-0 items-baseline gap-2 text-meta whitespace-nowrap text-muted"
+      >
         <span className={MONO}>{time}</span>
         {lasted(m.durationMinutes)}
       </span>
-      <span className="flex min-w-0 items-center gap-2">
+      <span role="rowheader" className="flex min-w-0 items-center gap-2">
         {/* The whole row opens the meeting; its project and Write, above it, themselves. */}
         <Link
           to={occurrenceTo(m)}
@@ -150,9 +159,13 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
           </OneLine>
         )}
       </span>
-      <OneLine className={`text-ui text-muted ${WIDEST}`}>{m.location ?? ''}</OneLine>
-      <OneLine className={`text-ui text-ink ${MIDDLE}`}>{withWords(m)}</OneLine>
-      <span className={`flex min-w-0 items-center gap-2 text-ui ${WIDE}`}>
+      <span role="cell" className={`flex min-w-0 ${WIDEST}`}>
+        <OneLine className="text-ui text-muted">{m.location ?? ''}</OneLine>
+      </span>
+      <span role="cell" className={`flex min-w-0 ${MIDDLE}`}>
+        <OneLine className="text-ui text-ink">{withWords(m)}</OneLine>
+      </span>
+      <span role="cell" className={`flex min-w-0 items-center gap-2 text-ui ${WIDE}`}>
         {project && (
           <>
             <ProjectSquare project={project} />
@@ -166,11 +179,11 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
         )}
       </span>
       {toWrite && (
-        <span className="flex justify-end">
+        <span role="cell" className="flex justify-end">
           <Write meeting={m} day={day} />
         </span>
       )}
-    </li>
+    </div>
   )
 }
 

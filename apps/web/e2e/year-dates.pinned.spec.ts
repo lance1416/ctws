@@ -149,16 +149,18 @@ test('a deadline in another year is whole in Now and on Today', async ({ page })
   }
 })
 
-test('a short timeline, with no months over it, says the year of its days', async ({ page }) => {
+test('a timeline’s day has its year in the month over it, in a panel too', async ({ page }) => {
   await registerFreshUser(page)
   const { id } = await apiPost(page, '/people', { name: 'Ying Chen' })
   await inJanuary(page)
-  await page.goto(`/people?inspect=person:${id as string}`)
-  const day = page.getByRole('complementary', { name: 'Inspector' }).locator('time')
-  await onOneLine(day.getByText('Oct 22, 2026').or(day.filter({ hasText: 'Oct 22, 2026' })), day)
-  // Under a month's name, which has it, the day alone.
-  await page.goto(`/people/${id as string}`)
-  await expect(page.getByRole('main').locator('time').first()).toHaveText('Oct 22')
+  for (const [at, where] of [
+    [`/people?inspect=person:${id as string}`, page.getByLabel('Inspector')],
+    [`/people/${id as string}`, page.getByRole('main')],
+  ] as const) {
+    await page.goto(at)
+    const month = where.getByRole('region', { name: 'October 2026' })
+    await expect(month.locator('time').first()).toHaveText('Oct 22')
+  }
 })
 
 test('the Meetings sidebar says the year of a day in another one', async ({ page }) => {

@@ -79,7 +79,7 @@ export function usePhotoPicker(writes: PhotoWrites) {
       const { undoToken } = await writes.remove()
       say.offer({ said: 'Photo removed', undo: () => writes.restore(undoToken) })
     } catch (e) {
-      say.failed(() => void remove(), refusalText(e))
+      say.failed(() => void remove(), refusalText(e), 'Couldn’t remove the photo.')
     }
   }
 

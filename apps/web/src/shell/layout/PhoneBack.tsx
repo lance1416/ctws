@@ -14,6 +14,7 @@ const OWN_BACK = new Set([
   '/organisations',
   '/meetings',
   '/notes',
+  '/reading',
   '/today',
 ])
 
