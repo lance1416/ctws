@@ -26,7 +26,7 @@ type Way = {
 }
 
 /** Said with Undo, which brings back the date and so the wait. */
-export const WAIT_ENDED = 'Date changed. The wait has ended'
+const WAIT_ENDED = 'Date changed. The wait has ended'
 
 export type Next = { turn: Turn | null; followUpOn: string | null }
 

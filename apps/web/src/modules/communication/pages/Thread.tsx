@@ -1,5 +1,3 @@
-import { useUndo } from '../../../platform/ui/undo'
-import { useMutation } from '@tanstack/react-query'
 import {
   communicationThreadId,
   idFrom,
@@ -52,15 +50,7 @@ import {
   Values,
   type ValueField,
 } from '../../../shell/thing'
-import {
-  communicationKeys,
-  deleteMessage,
-  patchMessage,
-  waitEnded,
-  renameThread,
-  threadQuery,
-} from '../api'
-import { WAIT_ENDED } from '../components/useMessageValues'
+import { communicationKeys, deleteMessage, patchMessage, renameThread, threadQuery } from '../api'
 import { AddToThread } from '../components/AddToThread'
 import { LogMessage, type LogWhat } from '../components/LogMessage'
 import { PartyMark, partyName, StateChip } from '../components/Parties'
@@ -121,10 +111,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   // sight. Over the first is the page’s own head, with the way back.
   const at = hash.startsWith('#message-') ? hash.slice('#message-'.length) : null
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(at ? [at] : []))
-  const [writing, setWriting] = useState<LogWhat | null>(() => {
-    const m = messages.find((x) => x.id === params.get('edit'))
-    return m ? { kind: 'edit', message: m } : null
-  })
+  const [writing, setWriting] = useState<LogWhat | null>(null)
   useEffect(() => {
     // `?edit=` is spent once read; the message it is at stays in the address.
     if (params.has('edit')) {
@@ -150,12 +137,10 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   // Of a message whose thread stays, all that is on it stays there too: not to be guessed of.
   const alsoGoes = goes && (goes !== 'uncounted' || messages.length === 1) ? goesWords(goes) : ''
   const latest = messages.at(-1)!
-  const [asked, setAsked] = useState<MessageActions['asked']>(null)
-  const say = useUndo()
-  const dateBack = useMutation({
-    mutationFn: ({ id, at }: { id: CommunicationResponse['id']; at: string }) =>
-      patchMessage(id, { occurredAt: at }),
-    meta: { changes: ['communication'], awaits: [communicationKeys.all], ownsError: true },
+  // `?edit=` asks for that message’s text to be opened.
+  const [asked, setAsked] = useState<MessageActions['asked']>(() => {
+    const m = messages.find((x) => x.id === params.get('edit'))
+    return m ? { id: m.id, box: 'text', row: null } : null
   })
   const actions: MessageActions = {
     latest: latest.id,
@@ -167,7 +152,10 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     },
     close: () => setAsked(null),
     reply: (m) => setWriting({ kind: 'reply', to: m, threadTitle: title }),
-    edit: (m) => setWriting({ kind: 'edit', message: m }),
+    edit: (m) => {
+      open([m.id])
+      setAsked({ id: m.id, box: 'text', row: null })
+    },
     addTo: setAdding,
     moveOut: messages.length > 1 ? moves.out : undefined,
     remove: (m) => {
@@ -347,17 +335,6 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       {writing && (
         <LogMessage
           what={writing}
-          onDating={(id, was) =>
-            data.thread.awaiting
-              ? async () => {
-                  if (!(await waitEnded(data.thread.id))) return
-                  say.offer({
-                    said: WAIT_ENDED,
-                    undo: () => dateBack.mutateAsync({ id, at: was }),
-                  })
-                }
-              : null
-          }
           onClose={() => setWriting(null)}
           onDone={() => setWriting(null)}
         />

@@ -187,11 +187,12 @@ test('E on a thread edits its latest, and only that message’s menu shows the k
   await page.goto(`/communication/threads/${onsite[0]!.threadId}`)
   const messages = page.getByRole('list', { name: 'Messages' })
   await expect(messages).toBeVisible()
+  // E opens the latest one’s text where it is.
   await page.keyboard.press('e')
-  const edit = page.getByRole('dialog', { name: 'Edit message' })
-  await expect(edit).toContainText('Could we move to Wednesday?')
+  const text = page.getByRole('textbox', { name: 'What was said' })
+  await expect(text).toContainText('Could we move to Wednesday?')
   await page.keyboard.press('Escape')
-  await expect(edit).toHaveCount(0)
+  await expect(text).toHaveCount(0)
 
   const keys = page.getByRole('menuitem', { name: /^Reply/ }).locator('kbd')
   await messages.getByRole('button', { name: 'More for Re: Onsite dates' }).last().click()
@@ -440,12 +441,21 @@ test('rows of other filters are not shown while the ones asked for are on their 
   await expect(rows(page).filter({ hasText: 'Portfolio review' })).toHaveCount(1)
 })
 
-/** The form that edits one message, reached from its own address. */
-async function editing(page: Page, m: Message) {
-  await page.goto(`/communication/${m.id}?edit=1`)
-  const f = page.getByRole('dialog', { name: 'Edit message' })
-  await expect(f).toBeVisible()
-  return f
+/** Chooses from a message’s "…". */
+async function choose(page: Page, m: Message, item: RegExp) {
+  await page.goto(`/communication/threads/${m.threadId}`)
+  await page
+    .locator(`#message-${m.id}`)
+    .getByRole('button', { name: /^More for / })
+    .click()
+  await page.getByRole('menuitem', { name: item }).click()
+}
+
+async function setSubject(page: Page, m: Message, subject: string) {
+  await choose(page, m, /^Change the subject/)
+  const box = page.getByRole('dialog', { name: 'Subject' })
+  await box.getByRole('textbox', { name: 'Subject' }).fill(subject)
+  await box.getByRole('button', { name: 'Set' }).click()
 }
 
 const patch = async (page: Page, path: string, data: object) => {
@@ -474,10 +484,9 @@ test('a typo corrected in a reply of the same minute leaves the order and the st
     threadId: sent.threadId,
     parties: [{ type: 'person', id: lena.id, role: 'from' }],
   })
-  const f = await editing(page, reply)
-  await f.getByRole('textbox', { name: 'Subject' }).fill('Re: Parking')
-  await f.getByRole('button', { name: /^Save/ }).click()
-  await expect(f).toHaveCount(0)
+  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH')
+  await setSubject(page, reply, 'Re: Parking')
+  await saved
   const { thread, messages } = await get<{
     thread: { awaiting: unknown; yourTurn: boolean }
     messages: { id: string; subject: string; occurredAt: string }[]
@@ -489,32 +498,40 @@ test('a typo corrected in a reply of the same minute leaves the order and the st
   expect(thread.awaiting).toBeNull()
 })
 
-test('an edit keeps what another tab changed meanwhile, saved at once or taken up later', async ({
-  page,
-}) => {
+test('a text changed in another tab meanwhile is not written over', async ({ page }) => {
   const { portfolio } = await world(page)
-  const f = await editing(page, portfolio)
+  const now = async () => (await get<{ body: string }>(page, `/communication/${portfolio.id}`)).body
+  await page.goto(`/communication/${portfolio.id}?edit=1`)
+  const text = page.getByRole('textbox', { name: 'What was said' })
+  await expect(text).toBeFocused()
   await patch(page, `/communication/${portfolio.id}`, { body: 'From the other tab.' })
-  await f.getByRole('textbox', { name: 'Subject' }).fill('Portfolio, second look')
-  await f.getByRole('button', { name: /^Save/ }).click()
-  await expect(f).toHaveCount(0)
-  const now = () => get<{ subject: string; body: string }>(page, `/communication/${portfolio.id}`)
-  expect(await now()).toMatchObject({
-    subject: 'Portfolio, second look',
-    body: 'From the other tab.',
-  })
+  await text.fill('Mine.')
+  await page.getByRole('heading', { name: 'Connections' }).click()
+  await expect(text).toHaveCount(0)
+  await expect(page.getByText(/Mine\./)).toBeVisible()
+  await expect(page.getByRole('button', { name: `Save again: What was said` })).toBeVisible()
+  expect(await now()).toBe('From the other tab.')
+  await page.getByRole('button', { name: `Save again: What was said` }).click()
+  await expect.poll(now).toBe('Mine.')
+  // Undo gives back what it was written over.
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect.poll(now).toBe('From the other tab.')
+})
 
-  // Put away with Esc, then taken up again after a change elsewhere.
-  await editing(page, portfolio)
-  await f.getByRole('textbox', { name: 'Subject' }).fill('Portfolio, third look')
-  await page.keyboard.press('Escape')
-  await expect(f).toHaveCount(0)
-  await patch(page, `/communication/${portfolio.id}`, { body: 'Changed again.' })
-  await editing(page, portfolio)
-  await expect(f.getByRole('textbox', { name: 'Subject' })).toHaveValue('Portfolio, third look')
-  await f.getByRole('button', { name: /^Save/ }).click()
-  await expect(f).toHaveCount(0)
-  expect(await now()).toMatchObject({ subject: 'Portfolio, third look', body: 'Changed again.' })
+test('a text is saved as it is left, and by the page closing', async ({ page }) => {
+  const { portfolio } = await world(page)
+  const now = async () => (await get<{ body: string }>(page, `/communication/${portfolio.id}`)).body
+  await choose(page, portfolio, /^Edit/)
+  const text = page.getByRole('textbox', { name: 'What was said' })
+  await text.fill('Pressed away from.')
+  await page.getByRole('heading', { level: 1 }).click()
+  await expect(text).toHaveCount(0)
+  await expect.poll(now).toBe('Pressed away from.')
+  // A press in it opens it again.
+  await page.getByText('Pressed away from.').click()
+  await text.fill('Sent as the page goes.')
+  await page.goto('about:blank')
+  await expect.poll(now).toBe('Sent as the page goes.')
 })
 
 test('a received email from before roles is corrected without saying who it was from', async ({
@@ -528,12 +545,9 @@ test('a received email from before roles is corrected without saying who it was 
     for (const m of thread.messages) for (const p of m.parties) p.role = null
     await route.fulfill({ response: res, json: thread })
   })
-  const f = await editing(page, portfolio)
-  await f.getByRole('textbox', { name: 'Subject' }).fill('Portfolio reviewed')
   const sent = page.waitForRequest((r) => r.method() === 'PATCH')
-  await f.getByRole('button', { name: /^Save/ }).click()
+  await setSubject(page, portfolio, 'Portfolio reviewed')
   expect((await sent).postDataJSON()).toEqual({ subject: 'Portfolio reviewed' })
-  await expect(f).toHaveCount(0)
 })
 
 for (const width of [390, 320])
@@ -963,7 +977,7 @@ test('a long address stays inside its dialogs and its hint on a phone', async ({
   }
 })
 
-test('Edit lists who has no role on an old email, to be given one or taken off', async ({
+test('who it was with lists who has no role on an old email, to be given one or taken off', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -989,7 +1003,8 @@ test('Edit lists who has no role on an old email, to be given one or taken off',
     const text = (await res.text()).replaceAll('"role":"from"', '"role":null')
     await route.fulfill({ response: res, body: text })
   })
-  const f = await editing(page, old)
+  await choose(page, old, /^Change who is on it/)
+  const f = page.getByRole('dialog', { name: 'People' })
   const bareRow = f.getByRole('list', { name: 'With' })
   await expect(bareRow.getByRole('listitem')).toHaveCount(3)
   await bareRow.getByRole('button', { name: 'Remove Cleo Hale' }).click()
@@ -1000,7 +1015,7 @@ test('Edit lists who has no role on an old email, to be given one or taken off',
   await bareRow.getByRole('button', { name: 'To: Ada Hale' }).click()
   await expect(bareRow).toHaveCount(0)
   const saved = page.waitForResponse((r) => r.request().method() === 'PATCH')
-  await f.getByRole('button', { name: /^Save/ }).click()
+  await f.getByRole('button', { name: 'Set' }).click()
   await saved
   bare = false
   await expect(f).toHaveCount(0)
@@ -1509,18 +1524,6 @@ test('a new date that ends the wait says so, and Undo brings back both', async (
   await page
     .getByRole('dialog', { name: 'Date and time' })
     .getByRole('button', { name: 'Set' })
-    .click()
-  await undone()
-
-  await main(page)
-    .getByRole('button', { name: /^More for / })
-    .last()
-    .click()
-  await page.getByRole('menuitem', { name: /^Edit/ }).click()
-  await day('Edit message')
-  await page
-    .getByRole('dialog', { name: 'Edit message' })
-    .getByRole('button', { name: /^Save/ })
     .click()
   await undone()
 })

@@ -2,7 +2,6 @@ import type { CommunicationResponse, NamedParty } from '@ctws/contracts'
 import { messageName } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Fragment, type ReactNode } from 'react'
-import { NoteBody } from '../../../platform/notes/NoteBody'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
@@ -28,6 +27,7 @@ import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/
 import { CHANNEL_NAME } from '../logic/filters'
 import { replyAs } from '../logic/followUp'
 import { MessageBoxes, type Box } from './MessageBoxes'
+import { MessageText } from './MessageText'
 import { MessagePeople, type PeopleAsked } from './MessagePeople'
 import { useMessageValues } from './useMessageValues'
 import { BccdTag, PartyMark, WayMark } from './Parties'
@@ -84,7 +84,8 @@ const takesBcc = (m: CommunicationResponse) =>
 
 /** What changes a message, in groups: its "…", a long press and the list of actions have it. */
 export function changesOf(m: CommunicationResponse, actions: MessageActions) {
-  const ask = (box: Box | 'people', row?: PeopleAsked['row']) => () => actions.ask(m, box, row)
+  const ask = (box: Box | 'people' | 'text', row?: PeopleAsked['row']) => () =>
+    actions.ask(m, box, row)
   return [
     [
       { id: 'subject', label: 'Change the subject…', Icon: EditIcon, run: ask('subject') },
@@ -124,9 +125,9 @@ export type MessageActions = {
   reply: (m: CommunicationResponse) => void
   edit: (m: CommunicationResponse) => void
   /** Opens the window that changes something of it; `row` of who it was with. */
-  ask: (m: CommunicationResponse, box: Box | 'people', row?: PeopleAsked['row']) => void
+  ask: (m: CommunicationResponse, box: Box | 'people' | 'text', row?: PeopleAsked['row']) => void
   /** The window asked for, and of which message. */
-  asked: { id: string; box: Box | 'people'; row: PeopleAsked['row'] } | null
+  asked: { id: string; box: Box | 'people' | 'text'; row: PeopleAsked['row'] } | null
   close: () => void
   addTo: (m: CommunicationResponse) => void
   /** Absent when the message is alone in its thread. */
@@ -264,14 +265,15 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
       <MessageBoxes
         m={m}
         values={values}
-        asked={asked && asked.box !== 'people' ? asked.box : null}
+        asked={asked && asked.box !== 'people' && asked.box !== 'text' ? asked.box : null}
         onClose={actions.close}
       />
-      {m.body && (
-        <div className="mt-3 pl-9.5 text-prose text-ink max-lg:pl-0">
-          <NoteBody source={m.body} />
-        </div>
-      )}
+      <MessageText
+        m={m}
+        open={asked?.box === 'text'}
+        onOpen={() => actions.edit(m)}
+        onClose={actions.close}
+      />
       {values.links.shown.length > 0 && (
         <ul aria-label="Attached" className="mt-3 flex flex-wrap gap-1.5 pl-9.5 max-lg:pl-0">
           {values.links.shown.map((url) => (

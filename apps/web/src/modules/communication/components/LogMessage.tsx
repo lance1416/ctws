@@ -179,10 +179,7 @@ export function LogMessage({
   onClose,
   onDone,
   onMade,
-  onDating,
 }: {
-  /** A saved message is about to be dated anew: what to do once it is, or null. */
-  onDating?: (id: CommunicationResponse['id'], was: string) => (() => Promise<void>) | null
   what: LogWhat
   onClose: () => void
   /** As one is made, though the form is gone by then. */
@@ -251,14 +248,7 @@ export function LogMessage({
       if (what.kind === 'edit') {
         const changes = changedFields(values, opened, occurredAt)
         if (Object.keys(changes).length === 0) return what.message
-        // Read before the change: afterwards the order has moved.
-        const dated =
-          changes.occurredAt === undefined
-            ? null
-            : onDating?.(what.message.id, what.message.occurredAt)
-        const saved = await patchMessage(what.message.id, changes)
-        await dated?.()
-        return saved
+        return patchMessage(what.message.id, changes)
       }
       // Left at now, the server's now is sent: the box holds minutes, and a message logged now
       // must sort after what happened earlier in the same minute.

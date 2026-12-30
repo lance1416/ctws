@@ -192,15 +192,18 @@ for (const width of [1440, 390])
       subject: 'Onsite schedule',
       occurredAt: '2026-10-21T09:00:00.000Z',
     })
-    await page.goto(`/communication/${got.id as string}?edit=1`)
-    const form = page.getByRole('dialog', { name: 'Edit message' })
+    await page.goto(`/communication/${got.id as string}`)
+    await page.getByRole('button', { name: /^More for / }).click()
+    await page.getByRole('menuitem', { name: /^Change what is next/ }).click()
+    const form = page.getByRole('dialog', { name: 'What is next' })
     const mine = form.getByRole('switch', { name: 'I must answer' })
     await expect(mine).not.toBeChecked()
     await mine.check()
     // Two days on from Thursday the 22nd.
     await expect(form).toContainText('Answer by Sat, Oct 24')
-    await form.getByRole('button', { name: 'Save' }).filter({ visible: true }).click()
-    await expect(form).toHaveCount(0)
+    const saved = page.waitForResponse((r) => r.request().method() === 'PATCH')
+    await form.getByRole('button', { name: 'Set' }).click()
+    await saved
 
     await page.goto('/communication')
     const row = page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Onsite' })
