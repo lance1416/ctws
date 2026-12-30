@@ -25,6 +25,7 @@ import {
   useListText,
 } from '../../../shell/lists'
 import { foldersQuery, notePagesQuery } from '../api'
+import { FolderCards } from '../components/FolderCards'
 import { FolderMore } from '../components/FolderMore'
 import { NOTE_COLS, NOTE_HEADS, NoteRows } from '../components/NoteRows'
 import { carriesFiles, MARKDOWN_ACCEPT, useImportNotes } from '../hooks/useImportNotes'
@@ -87,7 +88,9 @@ export function NotesOverview() {
   const lit = filesOver ? 'rounded-container outline-1 outline-offset-4 outline-task' : ''
 
   const first = notes.data?.pages[0]
-  if (first?.all === 0)
+  // A phone has no sidebar: folders with nothing in them yet are found here, or nowhere.
+  const onlyFolders = first?.all === 0 && phone && folders.data?.length !== 0
+  if (first?.all === 0 && !onlyFolders)
     return (
       <div {...dropHere} className={lit}>
         <ModuleEmpty kind="note" also={!phone && importButton} />
@@ -98,6 +101,7 @@ export function NotesOverview() {
 
   const clear = () => change({ q: null, folder: null, pinned: null, onThing: null })
   const filtered = isFiltered(listed)
+  const showsFolders = onlyFolders && !filtered && text.text === ''
   const rows = notes.data?.pages.flatMap((p) => p.notes) ?? []
   const months = new Map(first?.months.map((m) => [m.month, m.count]))
   const groups =
@@ -156,26 +160,40 @@ export function NotesOverview() {
             : null
         }
       >
-        <ListTable label="Notes" cols={NOTE_COLS} heads={NOTE_HEADS}>
+        <ListTable
+          label={showsFolders ? 'Folders' : 'Notes'}
+          cols={NOTE_COLS}
+          heads={NOTE_HEADS}
+          rows={
+            !isUnread(notes) &&
+            rows.length > 0 &&
+            groups.map(({ head, rows: of }) => (
+              <ListGroup
+                key={head ?? ''}
+                head={head && monthTitle(head)}
+                count={head === undefined ? undefined : months.get(head)}
+              >
+                <NoteRows rows={of} />
+              </ListGroup>
+            ))
+          }
+        >
           {isUnread(notes) ? (
             <BlockFailed what="notes" onRetry={() => void notes.refetch()} />
           ) : notes.isPending ? (
             <SkeletonRows />
+          ) : showsFolders ? (
+            isUnread(folders) ? (
+              <BlockFailed what="folders" onRetry={() => void folders.refetch()} />
+            ) : folders.data ? (
+              <FolderCards folders={folders.data} />
+            ) : (
+              <SkeletonRows />
+            )
           ) : rows.length === 0 ? (
             <NoneFound onClear={clear}>{noneWords('note', text.text, filtered)}</NoneFound>
           ) : (
-            <>
-              {groups.map(({ head, rows: of }) => (
-                <ListGroup
-                  key={head ?? ''}
-                  head={head && monthTitle(head)}
-                  count={head === undefined ? undefined : months.get(head)}
-                >
-                  <NoteRows rows={of} />
-                </ListGroup>
-              ))}
-              <MoreRows {...moreOf(notes, rows.length)} />
-            </>
+            <MoreRows {...moreOf(notes, rows.length)} />
           )}
         </ListTable>
       </AreaPage>

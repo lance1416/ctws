@@ -130,7 +130,29 @@ export function ReadingOverview() {
         </div>
       )}
       {first?.all !== 0 && (
-        <ListTable label="Reading" cols={READING_COLS} heads={READING_HEADS}>
+        <ListTable
+          label="Reading"
+          cols={READING_COLS}
+          heads={READING_HEADS}
+          rows={
+            !isUnread(items) &&
+            rows.length > 0 &&
+            READING_PARTS.map((status) => {
+              const of = rows.filter((i) => i.status === status)
+              return (
+                of.length > 0 && (
+                  <ListGroup
+                    key={status}
+                    head={READING_STATUS_LABEL[status]}
+                    count={first?.groups[status]}
+                  >
+                    <ReadingRows rows={of} />
+                  </ListGroup>
+                )
+              )
+            })
+          }
+        >
           {isUnread(items) ? (
             <BlockFailed what="reading" onRetry={() => void items.refetch()} />
           ) : items.isPending ? (
@@ -138,23 +160,7 @@ export function ReadingOverview() {
           ) : rows.length === 0 ? (
             <NoneFound onClear={clear}>{noneWords('item', text.text, filtered)}</NoneFound>
           ) : (
-            <>
-              {READING_PARTS.map((status) => {
-                const of = rows.filter((i) => i.status === status)
-                return (
-                  of.length > 0 && (
-                    <ListGroup
-                      key={status}
-                      head={READING_STATUS_LABEL[status]}
-                      count={first?.groups[status]}
-                    >
-                      <ReadingRows rows={of} />
-                    </ListGroup>
-                  )
-                )
-              })}
-              <MoreRows {...moreOf(items, rows.length)} />
-            </>
+            <MoreRows {...moreOf(items, rows.length)} />
           )}
         </ListTable>
       )}

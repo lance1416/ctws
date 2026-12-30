@@ -224,7 +224,7 @@ export type OwnThings = {
   join?: Join
 }
 
-export type Join = {
+type Join = {
   add: (id: string) => void
   remove: (id: string) => void
   make: (name: string) => void

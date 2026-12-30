@@ -51,11 +51,12 @@ function NoteLine({ note: n, folder }: RowProps) {
   const a = n.anchor
   const Icon = a && KIND_ICON[a.type]
   return (
-    <li
+    <div
+      role="row"
       data-note={n.id}
       className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 last:border-b-0 hover:bg-hover ${NOTE_COLS}`}
     >
-      <span className="flex min-w-0 items-center gap-2.5">
+      <span role="rowheader" className="flex min-w-0 items-center gap-2.5">
         <NoteMark note={n} />
         {/* The whole row opens the note; what it is on or in, above it, itself. */}
         <Link
@@ -66,7 +67,7 @@ function NoteLine({ note: n, folder }: RowProps) {
         </Link>
         <Pinned note={n} />
       </span>
-      <span className="flex min-w-0 items-center gap-1.5 text-ui text-muted">
+      <span role="cell" className="flex min-w-0 items-center gap-1.5 text-ui text-muted">
         {a && Icon ? (
           <>
             <Icon size={14} aria-hidden="true" className={`shrink-0 ${KIND_TEXT[a.type]}`} />
@@ -92,8 +93,10 @@ function NoteLine({ note: n, folder }: RowProps) {
           )
         )}
       </span>
-      <span className={DAY}>{dayOf(n.updatedAt)}</span>
-    </li>
+      <span role="cell" className={DAY}>
+        {dayOf(n.updatedAt)}
+      </span>
+    </div>
   )
 }
 

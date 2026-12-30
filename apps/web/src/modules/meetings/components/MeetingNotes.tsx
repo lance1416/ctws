@@ -1,7 +1,9 @@
 import type { MeetingOccurrence, NoteResponse } from '@ctws/contracts'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useEffectEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { isGone } from '../../../platform/http/gone'
 import { shortDay, weekdayDay } from '../../../platform/time/dates'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { ICON_BUTTON } from '../../../platform/ui/buttonStyles'
@@ -14,7 +16,7 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useIsInPanel } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
 import { NotesInPlace, useHeldNotes } from '../../../shell/thing'
-import { seriesNotesQuery, writeOccurrenceNote } from '../api'
+import { seriesNotesQuery, stillThereQuery, writeOccurrenceNote } from '../api'
 import { dayOf } from '../logic/dayOf'
 import { headingsOf, type NoteHeading } from '../logic/headings'
 
@@ -72,6 +74,15 @@ function Held({
         ...was.filter((n) => n.id !== saved.id),
       ]),
   })
+  // It was in the list and is not: deleted elsewhere, once the server says so.
+  const { id, sending } = held.state
+  const hasLeft = id !== null && note === null && !sending
+  const there = useQuery({ ...stillThereQuery(id!), enabled: hasLeft })
+  const isDeleted = hasLeft && isGone(there.error)
+  const onDeleted = useEffectEvent(held.deletedElsewhere)
+  useEffect(() => {
+    if (isDeleted) onDeleted()
+  }, [isDeleted])
   const heads = headingsOf(held.text)
   return (
     <NotesInPlace

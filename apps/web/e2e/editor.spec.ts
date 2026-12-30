@@ -2070,12 +2070,14 @@ test('a note deleted elsewhere says so, with no Retry that could not work', asyn
   expect((await page.request.delete(`/api/v1/notes/${id}`, { headers: WEB })).ok()).toBe(true)
   await page.keyboard.type('Too late')
   const main = page.getByRole('main')
-  await expect(main.getByRole('alert')).toContainText('Note not found')
+  await expect(main.getByRole('alert')).toContainText(
+    'This note was deleted. Your words aren’t saved.',
+  )
   await expect(content).toHaveText('Too late')
   await expect(main.getByRole('button', { name: 'Retry' })).toHaveCount(0)
   // Left, the foot of the window says what became of the words.
   await navLink(page, 'Today').click()
-  await expect(foot(page)).toContainText('Note not found')
+  await expect(foot(page)).toContainText('This note was deleted. Your words aren’t saved.')
   await expect(foot(page).getByRole('button', { name: 'Retry' })).toHaveCount(0)
   await foot(page).getByRole('button', { name: 'Close' }).click()
   await expect(foot(page)).toHaveCount(0)

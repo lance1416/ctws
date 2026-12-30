@@ -13,6 +13,7 @@ import { useCloseWhenCovered, useInertBehind } from './behindPanel'
 import { useEscFromPage } from './escFromPage'
 import { CloseIcon } from './icons'
 import { LAYER } from './layers'
+import { useIsOnTop } from './onTop'
 import { giveBack, openerNow } from './opener'
 import { InSheet, usePhone } from './phone'
 
@@ -33,10 +34,11 @@ export function DetailPane({
 }) {
   const panel = useRef<HTMLDivElement>(null)
   const phone = usePhone()
-  useEscFromPage(phone ? null : onClose)
+  const isOnTop = useIsOnTop(label)
+  useEscFromPage(phone || !isOnTop ? null : onClose)
   useCloseWhenCovered(panel, phone ? null : onClose)
   // Before the focus goes back: nothing inert takes it.
-  useInertBehind(panel, phone, 'nav')
+  useInertBehind(panel, phone && isOnTop, 'nav')
 
   // What opened it has the focus back once it is gone, unless its page has put it somewhere.
   const [opener] = useState(() => openerNow())
@@ -106,7 +108,7 @@ export function DetailPane({
         // in from the edges and above the tab bar.
         style={{ top: phone ? top + 12 : top }}
         // A flex column so `DangerZone` (`mt-auto`) sits on the pane's floor.
-        className={`fixed ${LAYER.pane} flex flex-col overflow-y-auto bg-float p-5 text-ink shadow-float focus:outline-none ${
+        className={`fixed ${phone || isOnTop ? LAYER.pane : LAYER.covered} flex flex-col overflow-y-auto bg-float p-5 text-ink shadow-float focus:outline-none ${
           phone
             ? 'right-3 bottom-19 w-[calc(100%-1.5rem)] max-w-md rounded-container'
             : 'right-0 bottom-6 w-inspector'

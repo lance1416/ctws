@@ -29,7 +29,8 @@ export type ValueField = {
   saving: boolean
   /** What was written and is not saved, in words. */
   notSaved: InWords | null
-  box: (box: InBox) => ReactNode
+  /** Left out for a value that is not changed here: no pencil, and never offered. */
+  box?: (box: InBox) => ReactNode
 }
 
 /** Something else offered with the empty values: what it does, or the value whose box it opens. */
@@ -102,7 +103,7 @@ export function Values({
   const showsSection = section && (section.isFilled || writing || editing === section.id)
   const open = (id: string) => () => setEditing(id)
   const empty = [
-    ...fields.filter((f) => !hasRow(f)).map((f) => ({ ...f, press: open(f.id) })),
+    ...fields.filter((f) => !hasRow(f) && f.box).map((f) => ({ ...f, press: open(f.id) })),
     ...adds.map((a) => ({ ...a, press: 'run' in a ? a.run : open(a.opens) })),
     ...(section && !showsSection ? [{ ...section, press: open(section.id) }] : []),
   ].map(({ id, label, icon, press }) => ({ id, label, icon, press }))
@@ -244,7 +245,11 @@ function ValueRow({
       <span className="flex min-h-8 items-center text-meta text-muted max-lg:min-h-11">
         {label}
       </span>
-      {isEditing ? (
+      {!box ? (
+        <span className="flex min-h-8 min-w-0 items-center gap-2 px-2.5 py-1 text-ui text-ink max-lg:min-h-11">
+          {shows ?? says}
+        </span>
+      ) : isEditing ? (
         <span className="flex min-h-8 min-w-0 items-center pr-1.5 max-lg:min-h-11">
           {box({ label, describedBy, done: onDone })}
         </span>

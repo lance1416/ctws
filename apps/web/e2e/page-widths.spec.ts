@@ -231,7 +231,11 @@ test('a long name is whole in the head of its page', async ({ page }) => {
   for (const which of ['person', 'organisation', 'project'] as const) {
     await open(page, at[which], 1600)
     await expect(name).toHaveText(whole[which])
-    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), which).toBe(true)
+    // The name is a button, a little wider than its words on either side.
+    expect(
+      await name.getByRole('button').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      which,
+    ).toBe(true)
   }
   await page.goto(at.person)
   await expect(main.getByText(LONG.subject).first()).toBeVisible()

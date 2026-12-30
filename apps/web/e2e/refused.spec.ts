@@ -157,7 +157,7 @@ test('an unlink the server refuses says so, and the link stays', async ({ page }
     note: 'recommends',
   })
   await page.goto(`/people/${person.id}`)
-  await refuse(page, '**/api/v1/relations/*', 'DELETE')
+  await refuse(page, '**/api/v1/connections/disconnect', 'POST')
   const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
   await list.getByRole('button', { name: 'More for The C book' }).click()
   await page.getByRole('menuitem', { name: 'Disconnect' }).click()

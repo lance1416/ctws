@@ -24,6 +24,8 @@ import { KIND_TEXT } from '../../platform/ui/kinds'
 import { InSheet, usePhone } from '../../platform/ui/phone'
 import { useCloseWhenCovered, useInertBehind } from '../../platform/ui/behindPanel'
 import { useEscFromPage } from '../../platform/ui/escFromPage'
+import { LAYER } from '../../platform/ui/layers'
+import { useIsOnTop } from '../../platform/ui/onTop'
 import { usePullToClose } from '../../platform/ui/BottomSheet'
 import { InspectorContext, type ListAct, OpenFullContext } from '../inspector/narrow'
 import { LINKED_LIST, LinkedList } from '../inspector/LinkedList'
@@ -139,11 +141,14 @@ export function Inspector() {
   }
 
   // On a phone too: Tab past the sheet's last control leaves the focus on <body>.
-  useEscFromPage(open ? close : null)
+  const isOnTop = useIsOnTop(shown)
+  useEscFromPage(open && isOnTop ? close : null)
   useCloseWhenCovered(beside, open && !phone ? close : null)
-  useInertBehind(sheet, open !== null && phone)
+  useInertBehind(sheet, open !== null && phone && isOnTop)
   useInspectedOf(
-    open && open.type !== 'list' && title ? { type: open.type, id: open.id, title } : null,
+    open && isOnTop && open.type !== 'list' && title
+      ? { type: open.type, id: open.id, title }
+      : null,
   )
 
   if (!open) return null
@@ -224,7 +229,7 @@ export function Inspector() {
         aria-label="Inspector"
         onKeyDownCapture={onArrows}
         onKeyDown={onKeyDown}
-        className="fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 z-40 flex flex-col rounded-t-phone-sheet bg-float shadow-float"
+        className={`fixed inset-x-0 top-[env(safe-area-inset-top)] bottom-0 ${isOnTop ? LAYER.cover : 'z-15'} flex flex-col rounded-t-phone-sheet bg-float shadow-float`}
       >
         <div
           ref={head}
@@ -312,7 +317,7 @@ export function Inspector() {
       aria-label="Inspector"
       onKeyDownCapture={onArrows}
       onKeyDown={onKeyDown}
-      // Under a `DetailPane`: a form open over the page is above it.
+      // Under a `DetailPane` opened after it, and over one it was opened from.
       className="absolute inset-y-0 right-0 z-15 flex w-inspector flex-col bg-float shadow-float"
     >
       {view.ownHead ? (
