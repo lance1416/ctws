@@ -16,9 +16,8 @@ const scrolled = (page: Page) => main(page).evaluate((el) => el.scrollTop)
 /** So much connected to it that its page is longer than the window. */
 async function crowd(page: Page, to: { type: string; id: string }) {
   for (let i = 0; i < 24; i++) {
-    const title = `Book ${String(i).padStart(2, '0')}`
-    const book = await apiPost(page, '/reading', { kind: 'book', title })
-    await apiPost(page, '/relations', { from: { type: 'reading', id: book.id }, to })
+    const id = await makeProject(page, `Plan ${String(i).padStart(2, '0')}`)
+    await apiPost(page, '/relations', { from: { type: 'project', id }, to })
   }
 }
 
@@ -50,20 +49,23 @@ for (const width of [1440, 1100, 390])
         await registerFreshUser(page)
         const { id, at } = await make(page)
         await crowd(page, { type, id })
-        await page.goto(at)
-        const books = main(page).getByRole('link', { name: /^Book \d\d$/ })
-        await expect(books.first()).toBeVisible()
-        const last = books.last()
+        const whole = `${at}?connections=project`
+        await page.goto(whole)
+        // By its place in the list: the menu of a row opens the same page.
+        const plans = main(page)
+          .locator('[data-connection]')
+          .getByRole('link', { name: /^Plan \d\d$/ })
+        await expect(plans).toHaveCount(24)
+        const last = plans.last()
         await last.scrollIntoViewIfNeeded()
         const was = await scrolled(page)
         expect(was).toBeGreaterThan(100)
         await last.click()
-        await expect(page).toHaveURL(/\/reading\/[0-9a-f-]+$/)
-        await expect(page).not.toHaveURL(new RegExp(`${at}$`))
+        await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/)
         expect(await scrolled(page)).toBe(0)
 
         await page.goBack()
-        await expect(page).toHaveURL(new RegExp(`${at}$`))
+        await expect(page).toHaveURL(whole)
         await expect.poll(async () => Math.abs((await scrolled(page)) - was)).toBeLessThan(2)
         await expect(last).toBeInViewport()
         await expect(last).toBeFocused()
@@ -73,6 +75,24 @@ for (const width of [1440, 1100, 390])
         await expect.poll(() => scrolled(page)).toBe(0)
       })
   })
+
+test('on a phone, More opens at its top from the end of a long page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 })
+  await registerFreshUser(page)
+  const id = await makeProject(page, 'Job hunt')
+  await crowd(page, { type: 'project', id })
+  await page.goto(`/projects/${id}?connections=project`)
+  await expect(main(page).locator('[data-connection]')).toHaveCount(24)
+  await main(page).evaluate((el) => el.scrollTo(0, el.scrollHeight))
+  const was = await scrolled(page)
+  expect(was).toBeGreaterThan(300)
+  await page.locator('[data-bottom-bar]').getByRole('link', { name: 'More' }).click()
+  await expect(page).toHaveURL(/\/more$/)
+  await expect(main(page).getByRole('link', { name: 'Projects' })).toBeInViewport()
+  expect(await scrolled(page)).toBe(0)
+  await page.goBack()
+  await expect.poll(async () => Math.abs((await scrolled(page)) - was)).toBeLessThan(2)
+})
 
 test.describe('beside a page', () => {
   test.use({ viewport: { width: 1440, height: 700 } })
@@ -125,11 +145,12 @@ test.describe('by the keyboard', () => {
     await apiPost(page, '/communication', {
       direction: 'received',
       channel: 'email',
-      parties: [{ name: 'Sarah', role: 'from' }],
+      parties: [{ type: 'address', address: 'sarah@example.com', role: 'from' }],
       subject: 'Onsite dates',
     })
     await meetingToday(page, 'Standup', '09:00', await accountZone(page))
     await page.goto('/')
+    await navLink(page, 'Today').waitFor()
     for (const [key, area, name] of [
       ['p', 'projects', /Job hunt/],
       ['o', 'organisations', /Monzo/],
@@ -180,6 +201,7 @@ test.describe('by the keyboard', () => {
     await makeTask(page, job, 'Book a train')
     await makeTask(page, flat, 'Pack the books')
     await page.goto('/today')
+    await main(page).locator('[data-today-row]').waitFor()
     await go(page, 'k', /\/tasks$/)
     const row = main(page).locator('[data-handle-id]')
     await expect(row).toHaveCount(3)
