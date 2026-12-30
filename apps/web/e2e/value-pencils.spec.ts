@@ -91,6 +91,7 @@ for (const width of [1440, 1100, 390])
       const { id } = await apiPost(page, '/communication', {
         direction: 'received',
         channel: 'call',
+        occurredAt: '2025-10-07T10:00:00.000Z',
         parties: [{ type: 'person', id: tom.id, role: null }],
       })
       await page.goto(`/communication/${id}`)
@@ -102,6 +103,26 @@ for (const width of [1440, 1100, 390])
       const name = message.getByText('Aleksandra Whitfield', { exact: true }).first()
       expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
       expect((await sidewaysScroll(page)).doc).toBeLessThanOrEqual(0)
+      if (!isPhone) return
+      // Each has 44 px for a finger that are its own, also where the time goes under the channel.
+      for (const narrow of [390, 320]) {
+        await page.setViewportSize({ width: narrow, height: 844 })
+        for (const button of [channel, time])
+          await expect
+            .poll(() =>
+              button.evaluate((el) => {
+                const box = el.getBoundingClientRect()
+                const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+                return [
+                  [0, -21],
+                  [0, 21],
+                  [-21, 0],
+                  [21, 0],
+                ].map(([dx, dy]) => el.contains(document.elementFromPoint(x + dx!, y + dy!)))
+              }),
+            )
+            .toEqual([true, true, true, true])
+      }
     })
 
     test('the day to follow up has a pencil beside its thread', async ({ page }) => {

@@ -237,8 +237,9 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
           {!spoken(m.channel) && <WayMark channel={m.channel} direction={m.direction} />}
           {m.meAs === 'bcc' && <BccdTag />}
         </span>
-        {/* On a phone the channel and the time are a row of their own: the name needs the first. */}
-        <span className="contents max-lg:order-last max-lg:flex max-lg:flex-wrap max-lg:basis-full max-lg:items-center max-lg:gap-y-1">
+        {/* On a phone the channel and the time are a row of their own: the name needs the first.
+            Where the time goes under the channel, each keeps its room for a finger. */}
+        <span className="contents max-lg:order-last max-lg:flex max-lg:flex-wrap max-lg:basis-full max-lg:items-center max-lg:gap-y-6">
           {!email && (
             <button
               type="button"
