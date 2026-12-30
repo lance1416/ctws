@@ -146,6 +146,13 @@ test('Today on a phone: sections, the circle finishes, the swipes move and finis
     for (let i = 1; i <= 10; i++) await page.mouse.move(from + (by * i) / 10, y)
     await page.mouse.up()
   }
+  // Opened, it shuts on a press anywhere else.
+  const front = page.locator('[data-phone-row]').filter({ hasText: 'Book the van' })
+  const at = () => front.locator('.touch-pan-y').evaluate((el) => el.style.transform)
+  await swipe('Book the van', -200)
+  await expect.poll(at).not.toBe('translateX(0px)')
+  await page.getByRole('heading', { level: 1, name: 'Today' }).click()
+  await expect.poll(at).toBe('translateX(0px)')
   await swipe('Book the van', -200)
   await planned.getByRole('button', { name: 'Move “Book the van” to tomorrow' }).click()
   await expect(planned.getByText('Book the van')).toHaveCount(0)
@@ -686,4 +693,19 @@ test('Today keeps each block to five on a phone, the rest behind All N', async (
   await expect(sheet.getByRole('listitem')).toHaveCount(7)
   await sheet.getByRole('button', { name: 'Late 7', exact: true }).click()
   await expect(sheet.getByRole('button', { name: /^Back to Overdue/ })).toBeVisible()
+})
+
+test('the capture sheet: Enter adds, and the way to the Inbox puts the sheet away', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await tabs(page).getByRole('button', { name: 'Capture' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Capture' })
+  const box = sheet.getByRole('textbox', { name: 'Capture' })
+  await box.fill('Call the letting agent')
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  await sheet.getByRole('link', { name: 'Inbox' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Call the letting agent').first()).toBeVisible()
 })

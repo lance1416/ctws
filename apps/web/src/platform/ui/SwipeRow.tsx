@@ -1,6 +1,7 @@
 import { Children, useRef, useState, type ReactNode } from 'react'
 import { isOwnPress } from './ownPress'
 import { usePhone } from './phone'
+import { useClosedByPressElsewhere } from './useClosedByPressElsewhere'
 
 const ACTION_PX = 84
 
@@ -14,13 +15,14 @@ export function SwipeRow({ actions, children }: { actions: ReactNode; children: 
   const [open, setOpen] = useState(false)
   const [dx, setDx] = useState<number | null>(null)
   const start = useRef<{ x: number; y: number; sideways: boolean | null } | null>(null)
+  const row = useClosedByPressElsewhere<HTMLDivElement>(open, () => setOpen(false))
   const count = Children.toArray(actions).length
   if (!phone || count === 0) return <>{children}</>
   const width = count * ACTION_PX
   const rest = open ? -width : 0
   const x = dx ?? rest
   return (
-    <div className="relative overflow-hidden">
+    <div ref={row} className="relative overflow-hidden">
       <div
         style={{
           transform: `translateX(${x}px)`,
