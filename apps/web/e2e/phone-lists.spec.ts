@@ -64,7 +64,7 @@ const remindOn = async (page: Page, type: string, id: string, onDay: string) => 
   expect(res.ok(), await res.text()).toBe(true)
 }
 
-test('the full Overdue list says how late a task is and its project, with buttons a finger finds', async ({
+test('the full Late list says how late a task is and its project, with buttons a finger finds', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -149,14 +149,14 @@ test('the buttons of a full Ready to start list have a finger’s room each', as
   expect(await overlaps(page)).toEqual([])
 })
 
-test('beside the page, a name in the full Overdue list has the width up to how late it is', async ({
+test('beside the page, a name in the full Late list has the width up to how late it is', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await registerFreshUser(page)
   const project = await makeProject(page, 'Move to Hackney')
   await makeTask(page, project, LONG, { dueAt: dueAgo(10) })
-  await page.goto('/today?inspect=list:today-overdue')
+  await page.goto('/today?inspect=list:today-late')
   const row = sheet(page).locator('[data-list-row]')
   expect(await row.locator('[data-row-title]').evaluate(isWhole)).toBe(true)
   const late = (await row.getByText('10 days late').boundingBox())!

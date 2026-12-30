@@ -25,7 +25,7 @@ export const ALL_ROW =
 /** A Today block's "All N" names its full list by these. */
 export const TODAY_LISTS = {
   inProgress: 'today-in-progress',
-  overdue: 'today-overdue',
+  late: 'today-late',
   ready: 'today-ready',
 } as const
 
@@ -36,7 +36,7 @@ type Listed = Pick<
 
 /**
  * A block's whole list in the inspector: the block's own head, then every row on two lines, three on a phone.
- * A row opened takes the panel, with "‹ Overdue 3 of 7" back and ↑ ↓ along the list. A row that
+ * A row opened takes the panel, with "‹ Late 3 of 7" back and ↑ ↓ along the list. A row that
  * leaves the list goes at once, and the panel closes when none is left.
  */
 function TaskList({
@@ -166,7 +166,7 @@ function InProgressList() {
   )
 }
 
-function OverdueList() {
+function LateList() {
   const day = useAccountToday()
   const timeZone = useTimeZone()
   const today = useQuery(todayQuery(day))
@@ -174,7 +174,7 @@ function OverdueList() {
   const overdue = todaySegments(today.data ?? []).overdue
   return (
     <TaskList
-      title="Overdue"
+      title="Late"
       badge={{ icon: FlagIcon, tint: 'bg-stop-bg text-stop' }}
       tasks={overdue}
       read={[today]}
@@ -247,6 +247,6 @@ function PlanAct({
 /** Today's full lists, for the inspector. */
 export const todayLists: InspectorList[] = [
   { name: TODAY_LISTS.inProgress, label: 'Today', icon: PLACE_ICON.today, Body: InProgressList },
-  { name: TODAY_LISTS.overdue, label: 'Today', icon: PLACE_ICON.today, Body: OverdueList },
+  { name: TODAY_LISTS.late, label: 'Today', icon: PLACE_ICON.today, Body: LateList },
   { name: TODAY_LISTS.ready, label: 'Today', icon: PLACE_ICON.today, Body: ReadyList },
 ]

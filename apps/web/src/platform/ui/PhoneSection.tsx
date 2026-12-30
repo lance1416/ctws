@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 /**
  * One of a phone page's sections: its name and count above, the rows in a card under
- * it. `tone` colours the head where the section is a warning (Overdue).
+ * it. `tone` colours the head where the section is a warning (Late).
  */
 export function PhoneSection({
   icon,

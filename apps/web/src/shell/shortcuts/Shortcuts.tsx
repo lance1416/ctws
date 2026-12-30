@@ -11,6 +11,7 @@ import { lineTaskNow } from '../../platform/editor/focused'
 import { TASK_KEYS } from '../../platform/editor/noteKeys'
 import { usePhone } from '../../platform/ui/phone'
 import {
+  FlagIcon,
   KeyboardIcon,
   KIND_ICON,
   LinkIcon,
@@ -176,6 +177,13 @@ export function Shortcuts({
         label: 'Reminders',
         icon: RemindIcon,
         run: () => show({ type: 'list', id: remindersList.name }),
+      },
+      {
+        id: 'late',
+        label: 'Late tasks',
+        also: 'overdue',
+        icon: FlagIcon,
+        run: () => navigate('/tasks?due=late'),
       },
       // A phone has neither.
       ...(phone

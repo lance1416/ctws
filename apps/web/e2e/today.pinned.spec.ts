@@ -42,9 +42,7 @@ test('the marks say due today, tomorrow, how late, and where a plan was carried 
   await expect(row(page, 'In progress', '明天截止').locator('[data-row-mark]')).toHaveText(
     'Tomorrow',
   )
-  await expect(row(page, 'Overdue', '七天前截止').locator('[data-row-mark]')).toHaveText(
-    '7 days late',
-  )
+  await expect(row(page, 'Late', '七天前截止').locator('[data-row-mark]')).toHaveText('7 days late')
   await expect(row(page, 'Planned for today', '顺延的')).toContainText('Not done on Sun')
 })
 
@@ -57,18 +55,18 @@ test('a late task given a day keeps its deadline, waits for that day, and is lat
   const due = '2026-10-15T11:00:00Z'
   await task(page, project.id, '交申请', { dueAt: due })
   await task(page, project.id, '交材料', { dueAt: due })
-  // Given yesterday, and not done: back in Overdue, not carried like a plain plan.
+  // Given yesterday, and not done: back in Late, not carried like a plain plan.
   await task(page, project.id, '交照片', { dueAt: due, scheduledOn: '2026-10-21' })
   await page.goto('/today')
 
-  await expect(row(page, 'Overdue', '交照片').locator('[data-row-mark]')).toHaveText('7 days late')
-  await expect(row(page, 'Overdue', '交照片')).not.toContainText('Carried')
+  await expect(row(page, 'Late', '交照片').locator('[data-row-mark]')).toHaveText('7 days late')
+  await expect(row(page, 'Late', '交照片')).not.toContainText('Carried')
 
-  await row(page, 'Overdue', '交申请')
+  await row(page, 'Late', '交申请')
     .getByRole('button', { name: /for tomorrow$/ })
     .click()
-  await expect(row(page, 'Overdue', '交申请')).toHaveCount(0)
-  await row(page, 'Overdue', '交材料')
+  await expect(row(page, 'Late', '交申请')).toHaveCount(0)
+  await row(page, 'Late', '交材料')
     .getByRole('button', { name: /for today$/ })
     .click()
   // On its day it is today's plan, and still says how late it is.
@@ -94,7 +92,7 @@ test('a late task given a day keeps its deadline, waits for that day, and is lat
   ])
 })
 
-test('a parent by its deadline: a row of today’s or overdue, with its progress square', async ({
+test('a parent by its deadline: a row of today’s or late, with its progress square', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -129,8 +127,8 @@ test('a parent by its deadline: a row of today’s or overdue, with its progress
     }),
   ).toBeVisible()
 
-  // Missed, it is overdue like a leaf, but it has no plan to be given a day.
-  const flatRow = row(page, 'Overdue', 'Flat deposit')
+  // Missed, it is late like a leaf, but it has no plan to be given a day.
+  const flatRow = row(page, 'Late', 'Flat deposit')
   await expect(flatRow.locator('[data-row-mark]')).toHaveText('1 day late')
   await expect(flatRow.locator('[data-row-children]')).toHaveText('0/1')
   await expect(flatRow.getByRole('button', { name: /^Plan “Flat deposit”/ })).toHaveCount(0)

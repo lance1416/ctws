@@ -283,7 +283,7 @@ export type TodayBlock = {
   order: number
   /** Draws nothing when it has nothing, and says so with `useSaysEmpty`. */
   Block: ComponentType<{ today: string }>
-  /** What it is on a phone's Today, after Overdue; without one it is not on a phone. */
+  /** What it is on a phone's Today, after Late; without one it is not on a phone. */
   Phone?: ComponentType<{ today: string }>
   /** Starts what the block will read, when Today is opened. */
   prefetch: (qc: QueryClient, today: string) => void

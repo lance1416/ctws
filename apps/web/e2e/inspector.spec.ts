@@ -146,7 +146,7 @@ test('/meetings/new names no meeting, and goes to the meetings', async ({ page }
   await expect(page).toHaveURL(/\/meetings$/)
 })
 
-/** Opens the fourth of seven overdue tasks from Today's list of them, in the inspector. */
+/** Opens the fourth of seven late tasks from Today's list of them, in the inspector. */
 /** On the row at `n` of seven, the latest first: its name, and on the desk its place. */
 async function isAt(inspector: Locator, n: number) {
   await expect(inspector.getByLabel('Title', { exact: true })).toHaveValue(`Late ${8 - n}`)
@@ -154,12 +154,12 @@ async function isAt(inspector: Locator, n: number) {
     await expect(inspector.getByText(`${n} of 7`)).toBeVisible()
 }
 
-async function fourthOverdue(page: Page) {
+async function fourthLate(page: Page) {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Job hunt')
   for (let i = 1; i <= 7; i++) await makeTask(page, pid, `Late ${i}`, { dueAt: dueAgo(i) })
   await page.reload()
-  const block = page.getByRole('region', { name: 'Overdue' })
+  const block = page.getByRole('region', { name: 'Late', exact: true })
   await block.getByRole('button', { name: 'All 7' }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await inspector.getByRole('button', { name: 'Late 4', exact: true }).click()
@@ -197,7 +197,7 @@ for (const width of [1440, 390])
   for (const [name, openLayer] of Object.entries(LAYERS))
     test(`at ${width} the arrows belong to ${name} while it is open`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
-      const inspector = await fourthOverdue(page)
+      const inspector = await fourthLate(page)
       const layer = await openLayer(page)
       await expect(layer).toBeVisible()
       // Each key, and which of a menu's items it goes to.
@@ -225,11 +225,11 @@ for (const width of [1440, 390])
       await page.keyboard.press('ArrowUp')
       await isAt(inspector, 4)
       await page.keyboard.press('Alt+ArrowLeft')
-      await expect(inspector.getByRole('heading', { name: 'Overdue' })).toBeVisible()
+      await expect(inspector.getByRole('heading', { name: 'Late', exact: true })).toBeVisible()
     })
 
 test('in a field of the inspector the arrows move in its text', async ({ page }) => {
-  const inspector = await fourthOverdue(page)
+  const inspector = await fourthLate(page)
   await inspector.getByRole('textbox', { name: 'Title' }).click()
   for (const key of ['ArrowDown', 'ArrowUp', 'Alt+ArrowLeft']) {
     await page.keyboard.press(key)

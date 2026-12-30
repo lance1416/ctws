@@ -180,3 +180,11 @@ test('Delete… of the row in focus asks about that task', async ({ page }) => {
   await options(page).filter({ hasText: 'Book the room' }).or(options(page).first()).first().click()
   await expect(page.getByRole('alertdialog')).toContainText('Book the room')
 })
+
+test('the late tasks are found by “overdue” too', async ({ page }) => {
+  await registerFreshUser(page)
+  await openSearch(page)
+  await page.keyboard.type('overdue')
+  await options(page).filter({ hasText: 'Late tasks' }).click()
+  await expect(page).toHaveURL(/\/tasks\?due=late$/)
+})

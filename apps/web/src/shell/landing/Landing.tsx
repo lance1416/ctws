@@ -98,9 +98,9 @@ export function Landing() {
               <h2 className={HEADING}>Start the day knowing what to move next.</h2>
             </div>
             <p className={`${PROSE} mt-3 lg:col-span-5 lg:col-start-8 lg:mt-0`}>
-              What is in progress, what is planned, what is overdue, which messages are due a
-              follow-up and what is ready to start. Overdue work is re-dated where it stands,
-              without opening anything.
+              What is in progress, what is planned, what is late, which messages are due a follow-up
+              and what is ready to start. Late work is re-dated where it stands, without opening
+              anything.
             </p>
           </div>
           <Shot

@@ -108,7 +108,7 @@ test('what is planned for a later day is not ready to start, on Today or the wor
   await expect(ready).toContainText('No day')
   // What is offered to plan is the same list.
   await expect(block(page, 'Planned for today').locator('[data-plan-row]')).toHaveCount(2)
-  await expect(block(page, 'Overdue')).toHaveCount(0)
+  await expect(block(page, 'Late')).toHaveCount(0)
   await page.goto('/')
   await expect(page.getByRole('button', { name: /^Start “/ })).toHaveCount(2)
   await expect(page.getByRole('main')).not.toContainText('Later')
@@ -240,7 +240,7 @@ test.describe('on a phone', () => {
       'Pick a date',
     ])
     await page.getByRole('button', { name: 'Move “Measure the window” to today' }).click()
-    await expect(block(page, 'Overdue')).toHaveCount(0)
+    await expect(block(page, 'Late')).toHaveCount(0)
     await expect(block(page, 'Planned for today')).toContainText('Measure the window')
     expect((await serverTask(page, pid, 'Measure the window')).scheduledOn).toBe(dayOffset(0))
   })
