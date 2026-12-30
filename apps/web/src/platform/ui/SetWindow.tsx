@@ -48,8 +48,11 @@ export function SetWindow({
           e.preventDefault()
           e.stopPropagation()
           // A day or a time that could not be read stays in its box, which says why.
-          const isUnread = e.currentTarget.querySelector('[data-unread], [aria-invalid="true"]')
-          if (!canSet || isUnread) return
+          const unread = e.currentTarget.querySelector<HTMLElement>(
+            '[data-unread], [aria-invalid="true"]',
+          )
+          if (unread) return unread.focus()
+          if (!canSet) return
           onSet()
           onClose()
         }}

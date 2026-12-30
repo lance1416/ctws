@@ -63,7 +63,7 @@ import { byKind, channelHref, channelLabel, channelName } from '../logic/channel
 import { heldWords, inOrder, type Job, jobsOf } from '../logic/jobs'
 import { GENDER_CHOICES, LEAD_LABELS } from '../logic/labels'
 import { theirTime } from '../logic/localTime'
-import { birthdayText, draftOf } from '../logic/personForm'
+import { birthdayOf, birthdayText } from '../logic/personForm'
 import { cityAndCountry } from '../logic/places'
 import { EVERY, rhythmChoices } from '../logic/rhythm'
 import { usePhone } from './usePhone'
@@ -154,7 +154,7 @@ export function usePersonValues(p: PersonResponse): Field[] {
   const birthday = useOne<BirthdayDraft | null>(
     p,
     'birthday',
-    draftOf(p).birthday,
+    birthdayOf(p),
     (next, how) => patchPerson(p.id, { birthday: next }, how),
     (was, next) => saidOf('Birthday')(was && birthdayText(was), next && birthdayText(next)),
   )

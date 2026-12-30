@@ -133,7 +133,6 @@ export function DetailPane({
         // On a desk it is the page's right edge, down to the status bar; on a phone, a sheet 12px
         // in from the edges and above the tab bar.
         style={{ top: phone ? top + 12 : top }}
-        // A flex column so `DangerZone` (`mt-auto`) sits on the pane's floor.
         className={`fixed ${phone || isOnTop ? LAYER.pane : LAYER.covered} flex flex-col ${head ? 'overflow-hidden' : 'overflow-y-auto p-5'} bg-float text-ink shadow-float focus:outline-none ${
           phone
             ? 'right-3 bottom-19 w-[calc(100%-1.5rem)] max-w-md rounded-container'

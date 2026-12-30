@@ -6,6 +6,7 @@ import {
   makeTask,
   openCapture,
   openTaskPane,
+  openValue,
   registerFreshUser,
 } from './helpers'
 
@@ -62,7 +63,8 @@ for (const size of [
     await zone.pressSequentially('eu')
     await whole(page.getByRole('listbox'))
 
-    await page.goto(`/people/${ada.id}/edit`)
+    await page.goto(`/people/${ada.id}`)
+    await openValue(page, 'Hometown')
     const hometown = page.getByRole('combobox', { name: 'Hometown' })
     await hometown.evaluate((el) => el.scrollIntoView({ block: 'end' }))
     await hometown.pressSequentially('San')

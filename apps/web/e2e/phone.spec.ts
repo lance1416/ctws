@@ -4,7 +4,6 @@ import {
   apiPost,
   dayInZone,
   makeProject,
-  makeReading,
   makeTask,
   registerFreshUser,
   renameThing,
@@ -530,24 +529,24 @@ test('a repeating meeting asks "Change which?" from the foot, Change over Cancel
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Standup, renamed')
 })
 
-test('offline, a tap on the greyed Save says why from the foot', async ({ page }) => {
+test('offline, a tap on the greyed Create says why from the foot', async ({ page }) => {
   await registerFreshUser(page)
-  const id = await makeReading(page, { kind: 'book', title: 'Dune' })
-  await page.goto(`/reading/${id}/edit`)
+  await page.goto('/people/new')
+  await page.getByRole('textbox', { name: 'Given name', exact: true }).fill('Mira')
   const bar = page.locator('[data-phone-form-bar]')
   await expect(bar).toBeVisible()
   await page.context().setOffline(true)
   await page.evaluate(() => window.dispatchEvent(new Event('offline')))
-  const save = bar.getByRole('button', { name: 'Save' })
+  const save = bar.getByRole('button', { name: /^Create/ })
   await expect(save).toHaveAttribute('aria-disabled', 'true')
-  const saved = { patched: false }
+  const writes: string[] = []
   page.on('request', (r) => {
-    if (r.method() === 'PATCH') saved.patched = true
+    if (r.method() === 'POST' && r.url().endsWith('/people')) writes.push(r.url())
   })
   // aria-disabled: a tap the browser still delivers, which the actionability check would refuse.
   await save.click({ force: true })
   await expect(page.getByRole('dialog', { name: 'Not now' })).toContainText(/Nothing can be saved/)
-  expect(saved.patched).toBe(false)
+  expect(writes).toEqual([])
   await page.context().setOffline(false)
 })
 
@@ -555,19 +554,10 @@ test('a role on a phone: where with its ×, as what under it, then from and to',
   page,
 }) => {
   await registerFreshUser(page)
-  const org = await apiPost<{ id: string }>(page, '/organisations', { name: 'Amazon' })
-  const person = await apiPost<{ id: string }>(page, '/people', {
-    givenName: 'Mira',
-    familyName: 'Chen',
-  })
-  const put = await page.request.put(`/api/v1/people/${person.id}/roles`, {
-    headers: WEB,
-    data: { roles: [{ organisationId: org.id, title: 'Recruiter', from: '2024-01' }] },
-  })
-  expect(put.ok()).toBe(true)
-  await page.goto(`/people/${person.id}/edit`)
+  await page.goto('/people/new')
+  await page.getByRole('button', { name: 'Another role' }).click()
   const role = page.getByRole('textbox', { name: 'Role 1', exact: true })
-  const where = page.getByRole('button', { name: /^Organisation of role 1/ })
+  const where = page.getByRole('combobox', { name: 'Organisation of role 1' })
   const remove = page.getByRole('button', { name: 'Remove role 1' })
   const from = page.getByLabel('Role 1 from')
   const [w, r, x, f] = [

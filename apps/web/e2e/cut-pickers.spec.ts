@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser } from './helpers'
+import { apiPost, openValue, registerFreshUser } from './helpers'
 import { PHONE } from './targets'
 
 /**
@@ -103,8 +103,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768
         Intl.supportedValuesOf('timeZone').filter((z) => z.toLowerCase().includes('america'))
           .length,
     )
-    await page.goto(`/people/${lena.id}/edit`)
-    await page.getByRole('button', { name: 'Change', exact: true }).click()
+    await page.goto(`/people/${lena.id}`)
+    await openValue(page, 'Time zone')
     await page.getByRole('combobox', { name: 'Time zone' }).fill('america')
     await expect(page.getByRole('option')).toHaveCount(12)
     await expect(last(page)).toHaveText(`${zones - 12} more. Type more letters.`)

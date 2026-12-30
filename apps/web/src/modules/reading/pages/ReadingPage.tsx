@@ -10,10 +10,9 @@ import { ReminderChip } from '../../../shell/reminders'
 import { inWords, Saving, ThingHead, Values } from '../../../shell/thing'
 import { prefetchTimeline, Timeline } from '../../../shell/timeline'
 import { readingQuery } from '../api'
-import { STATUS_CHOICES } from '../components/ReadingForm'
 import { ReadingMore } from '../components/ReadingMore'
 import { useReadingStatus, useReadingTitle, useReadingValues } from '../hooks/useReadingValues'
-import { byline, READING_STATUS_LABEL, readingLabel, safeLink } from '../logic/item'
+import { byline, READING_STATUS_LABEL, readingLabel, safeLink, STATUS_CHOICES } from '../logic/item'
 
 /** What an item's page reads, started as soon as the session is known, all at once. */
 export function prefetchReading({ qc, params }: PrefetchAt): void {

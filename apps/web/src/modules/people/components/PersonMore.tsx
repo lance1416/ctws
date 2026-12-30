@@ -1,4 +1,5 @@
 import type { PersonResponse } from '@ctws/contracts'
+import { displayName } from '@ctws/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { DialogFooter } from '../../../platform/ui/DialogFooter'
@@ -11,6 +12,7 @@ import { useNoteDrafts } from '../../../shell/notes'
 import { ThingMenu } from '../../../shell/thing'
 import { deletePerson } from '../api'
 import { usePeople } from '../hooks/usePeople'
+import { useSortKey } from '../hooks/useSortKey'
 import { forgetNotes } from '../hooks/usePersonNotes'
 import { usePersonName } from '../hooks/usePersonValues'
 import { deleteQuestion } from '../logic/deleteQuestion'
@@ -67,6 +69,10 @@ function NameParts({ person, onClose }: { person: PersonResponse; onClose: () =>
     ['Middle name', middle, setMiddle],
     ['Family name', family, setFamily],
   ] as const
+  // A family name alone is the name they go by.
+  const [first, last] = given.trim() ? [given.trim(), textOrNull(family)] : [family.trim(), null]
+  const next = { givenName: first, middleName: last && textOrNull(middle), familyName: last }
+  const sortKey = useSortKey()
   return (
     <Modal title="Name in parts" narrow dismissLabel={null} onClose={onClose}>
       <form
@@ -74,12 +80,8 @@ function NameParts({ person, onClose }: { person: PersonResponse; onClose: () =>
         className="flex flex-col gap-4 p-5"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!given.trim()) return
-          parts.save({
-            givenName: given.trim(),
-            middleName: textOrNull(middle),
-            familyName: textOrNull(family),
-          })
+          if (!first) return
+          parts.save(next)
           onClose()
         }}
       >
@@ -89,7 +91,12 @@ function NameParts({ person, onClose }: { person: PersonResponse; onClose: () =>
             <input value={value} onChange={(e) => set(e.target.value)} className={field} />
           </label>
         ))}
-        <DialogFooter submit="Save" disabled={!given.trim()} onCancel={onClose} />
+        <p data-name-preview className="text-meta text-muted">
+          {first
+            ? `Shown as ${displayName(next)}.${sortKey ? ` Sorted under ${sortKey(next)}.` : ''}`
+            : 'Give them a name.'}
+        </p>
+        <DialogFooter submit="Save" disabled={!first} onCancel={onClose} />
       </form>
     </Modal>
   )

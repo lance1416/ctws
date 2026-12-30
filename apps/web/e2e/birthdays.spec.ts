@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { dayOffset } from './days'
-import { lunarYear, pickLunarDay, registerFreshUser, WEB, apiPost } from './helpers'
+import { lunarYear, openValue, pickLunarDay, registerFreshUser, WEB, apiPost } from './helpers'
 
 async function person(page: Page, name: string, birthday?: unknown, circle?: string) {
   const res = await apiPost(page, '/people', {
@@ -11,13 +11,29 @@ async function person(page: Page, name: string, birthday?: unknown, circle?: str
   return res.id
 }
 
+const birthdayOf = async (page: Page, id: string) =>
+  (await (await page.request.get(`/api/v1/people/${id}`, { headers: WEB })).json()).birthday
+
+/** The window of their birthday, on their page. */
+const inWindow = (page: Page) => page.getByRole('dialog', { name: 'Birthday' })
+async function openBirthday(page: Page, id: string) {
+  await page.goto(`/people/${id}`)
+  await openValue(page, 'Birthday')
+  await expect(inWindow(page)).toBeVisible()
+}
+const set = (page: Page) => inWindow(page).getByRole('button', { name: 'Set', exact: true })
+async function save(page: Page) {
+  await set(page).click()
+  await expect(inWindow(page)).toHaveCount(0)
+}
+
 /** The month and day `n` days from today, in the runner's zone -- which is the account's. */
 function monthDay(offset: number): { month: number; day: number } {
   const [, m, d] = dayOffset(offset).split('-').map(Number) as [number, number, number]
   return { month: m, day: d }
 }
 
-// What else a day means (the zodiac, the sign, the hour) is shown only in the form's preview.
+// What else a day means (the zodiac, the sign, the hour) is shown only where it is changed.
 test('a lunar birthday reads as its day, its lunar date and the age it turns', async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '周楠', {
@@ -33,7 +49,7 @@ test('a lunar birthday reads as its day, its lunar date and the age it turns', a
   await expect(day).toContainText(/Turns \d+/)
   await expect(day).not.toContainText('羊')
 
-  await page.goto(`/people/${id}/edit`)
+  await openBirthday(page, id)
   const preview = page.getByTestId('birthday-preview')
   await expect(preview).toContainText('午时')
   await expect(preview).toContainText('羊')
@@ -52,7 +68,7 @@ test('a birthday without a year says so', async ({ page }) => {
 test('a lunar birthday shows its conversion and fallback as it is written', async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '外婆')
-  await page.goto(`/people/${id}/edit`)
+  await openBirthday(page, id)
   // The year moves the lunar grid to that year's months, through the server's conversion.
   await lunarYear(page, '1944')
   await pickLunarDay(page, '十二月', '三十')
@@ -62,15 +78,14 @@ test('a lunar birthday shows its conversion and fallback as it is written', asyn
   await expect(preview).toContainText('Feb 12, 1945')
   await expect(preview).toContainText('猴')
   await expect(preview).toContainText('has 29 days')
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
+  await save(page)
   await expect(page.getByRole('group', { name: 'Birthday' })).toContainText('十二月')
 })
 
 test('a day that year does not have makes the preview say which part fails', async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '赵姨')
-  await page.goto(`/people/${id}/edit`)
+  await openBirthday(page, id)
   // The grid offers only days that exist; a day can stop existing when the year changes under it.
   await lunarYear(page, '1944')
   await pickLunarDay(page, '十二月', '三十')
@@ -78,13 +93,10 @@ test('a day that year does not have makes the preview say which part fails', asy
   await expect(page.getByTestId('birthday-preview')).toContainText(
     '十二月 has 29 days in 1993, so there is no 三十.',
   )
-  // The server would refuse it, so Save says so; the year it happened in brings it back.
-  await page.getByRole('button', { name: /^Save/ }).click()
-  const wrong = page.locator('[data-wrong-fields]')
-  await expect(wrong).toHaveText('Not saved yet:Birthday')
-  await expect(page).toHaveURL(/\/edit$/)
+  // The server would refuse it, so it cannot be set; the year it happened in brings it back.
+  await expect(set(page)).toBeDisabled()
   await page.getByRole('textbox', { name: 'Year' }).fill('1944')
-  await expect(wrong).toHaveCount(0)
+  await expect(set(page)).toBeEnabled()
 })
 
 // Pressed key by key: `fill` puts all four digits in at once, which no one's fingers do.
@@ -93,8 +105,8 @@ test('the birth year is typed key by key, and the calendar and the year are one'
 }) => {
   await registerFreshUser(page)
   const id = await person(page, '周楠')
-  await page.goto(`/people/${id}/edit`)
-  const block = page.getByRole('region', { name: 'Birthday' })
+  await openBirthday(page, id)
+  const block = inWindow(page)
   await page.getByRole('checkbox', { name: 'Year not known' }).uncheck()
   const year = block.getByRole('textbox', { name: 'Year' })
   await year.press('ArrowRight')
@@ -121,9 +133,8 @@ test('the birth year is typed key by key, and the calendar and the year are one'
   await block.getByRole('button', { name: 'Choose a year' }).click()
   await page.getByRole('menuitemradio', { name: '1990' }).click()
   await expect(page.getByTestId('birthday-preview')).toContainText('Dec 15, 1990')
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
-  await page.goto(`/people/${id}/edit`)
+  await save(page)
+  await openBirthday(page, id)
   await expect(year).toHaveValue('1990')
   await expect(block.locator('[data-cell="1990-12-15"]')).toHaveAttribute('aria-pressed', 'true')
 })
@@ -137,7 +148,7 @@ for (const calendar of ['solar', 'lunar'] as const) {
   const open = async (page: Page) => {
     await registerFreshUser(page)
     const id = await person(page, '周楠', { calendar, year: 1988, month: 12, day: 15 })
-    await page.goto(`/people/${id}/edit`)
+    await openBirthday(page, id)
     const year = page.getByRole('textbox', { name: 'Year' })
     await expect(year).toHaveValue('1988')
     await page.getByRole('button', { name: next, exact: true }).click()
@@ -145,11 +156,8 @@ for (const calendar of ['solar', 'lunar'] as const) {
     return { id, year }
   }
   const savedYear = async (page: Page, id: string) => {
-    await page.getByRole('button', { name: /^Save/ }).click()
-    await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
-    const res = await page.request.get(`/api/v1/people/${id}`, { headers: WEB })
-    const { birthday } = (await res.json()) as { birthday: Record<string, unknown> }
-    return birthday
+    await save(page)
+    return () => birthdayOf(page, id)
   }
 
   test(`the year shown after paging is taken when picked: ${calendar}`, async ({ page }) => {
@@ -157,7 +165,9 @@ for (const calendar of ['solar', 'lunar'] as const) {
     await page.getByRole('button', { name: 'Choose a year' }).click()
     await page.getByRole('menuitemradio', { name: '1989' }).click()
     await expect(page.getByTestId('birthday-preview')).toContainText(moved)
-    expect(await savedYear(page, id)).toMatchObject({ calendar, year: 1989, month: 12, day: 15 })
+    await expect
+      .poll(await savedYear(page, id))
+      .toMatchObject({ calendar, year: 1989, month: 12, day: 15 })
   })
 
   test(`the year shown after paging is taken when typed: ${calendar}`, async ({ page }) => {
@@ -165,13 +175,16 @@ for (const calendar of ['solar', 'lunar'] as const) {
     await year.press('ControlOrMeta+a')
     await page.keyboard.type('1989')
     await expect(page.getByTestId('birthday-preview')).toContainText(moved)
-    expect(await savedYear(page, id)).toMatchObject({ calendar, year: 1989, month: 12, day: 15 })
+    await expect
+      .poll(await savedYear(page, id))
+      .toMatchObject({ calendar, year: 1989, month: 12, day: 15 })
   })
 
   test(`paging alone leaves the birthday where it was: ${calendar}`, async ({ page }) => {
     const { id } = await open(page)
-    await page.getByRole('textbox', { name: 'Given name' }).fill('楠楠')
-    expect(await savedYear(page, id)).toMatchObject({ calendar, year: 1988, month: 12, day: 15 })
+    await expect
+      .poll(await savedYear(page, id))
+      .toMatchObject({ calendar, year: 1988, month: 12, day: 15 })
   })
 }
 
@@ -187,7 +200,7 @@ for (const { calendar, page: unit, from, out } of [
   test(`a ${calendar} birthday's paging stops with the year ${from.year}`, async ({ page }) => {
     await registerFreshUser(page)
     const id = await person(page, '周楠', { calendar, ...from, day: 5 })
-    await page.goto(`/people/${id}/edit`)
+    await openBirthday(page, id)
     const further = page.getByRole('button', { name: `${on} ${unit}`, exact: true })
     await further.click()
     await expect(page.getByRole('button', { name: /^Month/ })).toContainText(
@@ -214,7 +227,7 @@ test('a request refused for its form is not read out in the preview', async ({ p
       body: JSON.stringify({ type: 'about:blank', title: 'Bad Request', status: 400, detail: raw }),
     }),
   )
-  await page.goto(`/people/${id}/edit`)
+  await openBirthday(page, id)
   await expect(page.getByTestId('birthday-preview')).toHaveText('That is not a date')
 })
 
@@ -222,7 +235,7 @@ for (const by of ['a press', 'the keyboard'])
   test(`the list of years opens on the year it is on, by ${by}`, async ({ page }) => {
     await registerFreshUser(page)
     const id = await person(page, '周楠', { calendar: 'solar', year: 1960, month: 12, day: 15 })
-    await page.goto(`/people/${id}/edit`)
+    await openBirthday(page, id)
     const choose = page.getByRole('button', { name: 'Choose a year' })
     if (by === 'a press') await choose.click()
     else await choose.press('Enter')
@@ -240,7 +253,7 @@ test('a year no birth can have stays typed, edged red, and says which it takes',
 }) => {
   await registerFreshUser(page)
   const id = await person(page, '周楠', { calendar: 'solar', year: 1988, month: 12, day: 15 })
-  await page.goto(`/people/${id}/edit`)
+  await openBirthday(page, id)
   const year = page.getByRole('textbox', { name: 'Year' })
   const box = page.locator('[data-field]').filter({ has: year })
   const said = page.getByText('Enter a year from 1850 to 2200')
@@ -278,7 +291,7 @@ for (const calendar of ['solar', 'lunar'] as const)
     page.on('request', (r) => {
       if (r.method() !== 'GET' && r.url().includes('/people')) writes.push(r.url())
     })
-    await page.goto(`/people/${id}/edit`)
+    await openBirthday(page, id)
     const year = page.getByRole('textbox', { name: 'Year' })
     const said = page.getByText('Enter a year from 1850 to 2200')
     const type = async (text: string) => {
@@ -288,39 +301,33 @@ for (const calendar of ['solar', 'lunar'] as const)
     const kept = async () => {
       await expect(said).toBeVisible()
       await expect(year).toBeFocused()
-      await expect(page).toHaveURL(/\/edit$/)
+      await expect(inWindow(page)).toBeVisible()
       expect(writes).toEqual([])
     }
 
-    // Straight from the box, by the button and by the form's keys, at either end.
+    // Straight from the box, by the button and by Enter, at either end.
     await type('1700')
-    await page.getByRole('button', { name: /^Save/ }).click()
+    await set(page).click()
     await kept()
     await expect(year).toHaveValue('1700')
     await type('2201')
-    await page.keyboard.press('ControlOrMeta+Enter')
-    await kept()
-    // From another field, the focus goes back to the year.
-    await page.getByRole('textbox', { name: 'Given name' }).focus()
-    await page.keyboard.press('ControlOrMeta+Enter')
+    await page.keyboard.press('Enter')
     await kept()
 
     // Not known is an answer: it saves.
     await page.getByRole('checkbox', { name: 'Year not known' }).check()
     await expect(said).toHaveCount(0)
-    await page.getByRole('button', { name: /^Save/ }).click()
-    await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
-    const { birthday } = await (
-      await page.request.get(`/api/v1/people/${id}`, { headers: WEB })
-    ).json()
-    expect(birthday).toMatchObject({ calendar, year: null, month: 10, day: 15 })
+    await save(page)
+    await expect
+      .poll(() => birthdayOf(page, id))
+      .toMatchObject({ calendar, year: null, month: 10, day: 15 })
   })
 
 test('a lunar birthday opens on its month, with its day marked', async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '外婆', { calendar: 'lunar', year: 1944, month: 12, day: 30 })
-  await page.goto(`/people/${id}/edit`)
-  const block = page.getByRole('region', { name: 'Birthday' })
+  await openBirthday(page, id)
+  const block = inWindow(page)
   await expect(block.locator('[data-cell="十二月三十"]')).toHaveAttribute('aria-pressed', 'true')
   // February 1945, and still lunar 1944.
   await expect(block.getByRole('textbox', { name: 'Year' })).toHaveValue('1944')
