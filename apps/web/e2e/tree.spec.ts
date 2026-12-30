@@ -370,7 +370,7 @@ test('Alt+Down past a collapsed sibling lands after it', async ({ page }) => {
     ['cc', null],
   ])
   const rows = page.getByRole('listitem')
-  await page.getByRole('button', { name: 'Collapse' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Collapse' }).click()
   await expect(rows).toHaveText([/aa/, /bb/, /cc/])
 
   await handle(page, 'aa').focus()
@@ -397,7 +397,7 @@ test('Alt+Right under a collapsed row opens it and keeps the moved row visible',
     ['bb', null],
   ])
   const rows = page.getByRole('listitem')
-  await page.getByRole('button', { name: 'Collapse' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Collapse' }).click()
   await expect(rows).toHaveText([/aa/, /bb/])
 
   await handle(page, 'bb').focus()
@@ -424,7 +424,7 @@ test('dragging a row right under a collapsed row opens it and keeps the row visi
     ['bb', null],
   ])
   const rows = page.getByRole('listitem')
-  await page.getByRole('button', { name: 'Collapse' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Collapse' }).click()
   await expect(rows).toHaveText([/aa/, /bb/])
 
   const box = await handle(page, 'bb').boundingBox()
@@ -472,7 +472,7 @@ test('collapsing hides the descendants and the fold survives a reload', async ({
   const rows = page.getByRole('listitem')
   await expect(rows).toHaveCount(2)
 
-  await page.getByRole('button', { name: 'Collapse' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Collapse' }).click()
   await expect(rows).toHaveCount(1)
 
   await page.goto(url)
@@ -498,7 +498,9 @@ test('a stale collapsed id on a leaf draws no chevron', async ({ page }) => {
 
   await page.goto(url)
   await expect(page.getByRole('listitem').filter({ hasText: 'leaf' })).toBeVisible()
-  await expect(page.getByRole('button', { name: /Expand|Collapse/ })).toHaveCount(0)
+  await expect(page.getByRole('main').getByRole('button', { name: /Expand|Collapse/ })).toHaveCount(
+    0,
+  )
 })
 
 // Not reachable from the keyboard (Alt+arrows can only produce clamped, legal depths), so this
@@ -630,7 +632,7 @@ test('a refused move puts the fold it opened back', async ({ page }) => {
     ['bb', null],
   ])
   const rows = page.getByRole('listitem')
-  await page.getByRole('button', { name: 'Collapse' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Collapse' }).click()
   await expect(rows).toHaveText([/aa/, /bb/])
 
   // The drop unfolds `aa` so the moved row lands somewhere visible. The server then refuses it.

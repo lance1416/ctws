@@ -12,6 +12,7 @@ const NOTHING = '\u0000nothing'
 export function ChoiceBox<T extends string | null>({
   label,
   describedBy,
+  reads,
   done,
   value,
   choices,
@@ -22,9 +23,9 @@ export function ChoiceBox<T extends string | null>({
       <DropdownMenu.Trigger
         aria-label={label}
         aria-describedby={describedBy}
-        className="flex min-h-8 min-w-0 items-center px-2.5 text-ui text-ink max-lg:min-h-11"
+        className="flex min-h-8 min-w-0 items-center px-2.5 py-1 text-left text-ui text-ink max-lg:min-h-11"
       >
-        {choices.find((c) => c.value === value)?.label ?? label}
+        {reads}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <MenuContent align="start" sideOffset={4} aria-label={label} className={MENU_SURFACE}>

@@ -27,7 +27,7 @@ export function RecommenderBox({
   if (picking || !had)
     return (
       <>
-        <span className="px-2.5 text-ui text-ink">{had?.name ?? box.label}</span>
+        <span className="px-2.5 text-ui text-ink">{box.reads}</span>
         <PickThing
           of={{ type: 'reading', id: item.id }}
           title={`Who recommended “${item.title}”?`}
