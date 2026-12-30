@@ -35,12 +35,13 @@ import { addChildOf, deleteOf, moveOf, remindOf, statusToDo } from '../logic/toD
 import { treeDue } from '../logic/tree/treeDue'
 import { DependencyRows } from './Dependencies'
 import { CreateTaskDialog } from './CreateTaskDialog'
-import { Field, FIELD_ADD, FIELDS } from './InspectorField'
+import { Field, FIELDS } from './InspectorField'
 import { MoveTask } from './MoveTask'
 import { ProgressSquare } from './ProgressSquare'
 import { RepeatField } from './RepeatField'
 import { StageDot, StagePicker } from './StageField'
 import { StatusPicker } from './StatusPicker'
+import { Subtasks } from './Subtasks'
 import { TaskMore } from './TaskMore'
 import { TaskNotes } from './TaskNotes'
 import { TaskTitle } from './TaskTitle'
@@ -75,7 +76,7 @@ export function TaskPanel({
   const timeZone = useTimeZone()
   const now = useNow()
   const today = ymd(now, timeZone)
-  const { project, steps, counts, stages, height } = useTaskPlace(task)
+  const { project, steps, counts, subtasks, stages, height } = useTaskPlace(task)
   const { pathname } = useLocation()
 
   // As a row's changes: shown at once, with Undo, or Retry when the save fails.
@@ -267,13 +268,12 @@ export function TaskPanel({
             onPick={(stageId) => actions.patch(task.id, { stageId })}
           />
         </Field>
-        {canHold && (
-          <Field icon={<TreeIcon size={16} aria-hidden="true" />} name="Subtasks">
-            <button type="button" onClick={() => setAdding(true)} className={FIELD_ADD}>
-              Add a subtask
-            </button>
-          </Field>
-        )}
+        <Subtasks
+          counts={counts}
+          subtasks={subtasks}
+          onStatus={actions.setStatus}
+          onAdd={canHold ? () => setAdding(true) : null}
+        />
         <DependencyRows
           taskId={task.id}
           title={task.title}

@@ -11,18 +11,21 @@ export function StatusButton({
   title,
   onClick,
   size = 20,
+  inTabs = false,
 }: {
   status: TaskStatus
   title: string
   onClick: () => void
   /** 16 in a row whose first column is 16 wide, as on Today. */
   size?: 16 | 20
+  /** A tab stop, where no row's key does the same. */
+  inTabs?: boolean
 }) {
   const inactive = isFinished(status)
   return (
     <button
       type="button"
-      tabIndex={-1}
+      {...(inTabs ? {} : { tabIndex: -1 })}
       data-status-button
       aria-label={inactive ? `Reopen “${title}”` : `Mark “${title}” done`}
       onClick={onClick}

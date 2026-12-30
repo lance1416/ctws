@@ -9,7 +9,7 @@ import {
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { isGone, isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { ApiError } from '../../../platform/http/api'
 import { CloseIcon, LockIcon } from '../../../platform/ui/icons'
 import { useRefresh } from '../../../shell/registry'
@@ -24,19 +24,23 @@ import { ThingName } from '../../../shell/inspector'
 
 type Blocker = Pick<DependencyRef, 'id' | 'title'>
 
-// `item`, not `ref`: React reserves that name in JSX.
-function Row({
+/** Another task in a field of this one's: its name, which opens it. `item`, not `ref`, which React keeps. */
+export function OtherTask({
   item: task,
   here,
+  mark,
   onRemove,
 }: {
-  item: DependencyRef
+  item: Pick<DependencyRef, 'id' | 'title' | 'projectId' | 'projectName' | 'done'>
   /** The project the open task is in. */
   here: string
+  /** Its status, before its name. */
+  mark?: ReactNode
   onRemove?: (() => void) | undefined
 }) {
   return (
     <li className="flex min-h-8 min-w-0 items-center gap-2 text-ui max-lg:min-h-11">
+      {mark}
       <ThingName
         type="task"
         id={task.id}
@@ -147,7 +151,7 @@ export function DependencyRows({
           {blockedBy.length > 0 && (
             <ul data-blocked-by className="flex flex-col">
               {blockedBy.map((t) => (
-                <Row key={t.id} item={t} here={projectId} onRemove={() => drop.mutate(t)} />
+                <OtherTask key={t.id} item={t} here={projectId} onRemove={() => drop.mutate(t)} />
               ))}
             </ul>
           )}
@@ -191,7 +195,7 @@ export function DependencyRows({
           {/* No remove on this side: the edge belongs to the other task, which is not open. */}
           <ul data-blocks className="flex min-w-0 flex-1 flex-col">
             {blocks.map((t) => (
-              <Row key={t.id} item={t} here={projectId} />
+              <OtherTask key={t.id} item={t} here={projectId} />
             ))}
           </ul>
         </Field>
