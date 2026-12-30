@@ -161,14 +161,14 @@ test('on a phone a connection’s name has the whole width, its day and state be
         ].map((l) => l.boundingBox()),
       )
       const end = more!.x
-      return (
-        line!.width >= 480 &&
-        when!.y < own!.y + own!.height &&
-        end - (when!.x + when!.width) < 24 &&
-        end - (wait!.x + wait!.width) < 32
-      )
+      return {
+        middling: line!.width >= 480 && line!.width < 620,
+        dayBesideName: when!.y < own!.y + own!.height,
+        dayToEnd: end - (when!.x + when!.width) < 24,
+        stateToEnd: end - (wait!.x + wait!.width) < 32,
+      }
     })
-    .toBe(true)
+    .toEqual({ middling: true, dayBesideName: true, dayToEnd: true, stateToEnd: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await run.getByRole('link', { name: /\d+ earlier, Club run/ }).click()
   await expect(page).toHaveURL(new RegExp(`/meetings/${meetingId}`))
