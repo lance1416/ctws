@@ -45,7 +45,7 @@ export function Description({ value, opened }: { value: ValueInPlace<string>; op
   )
 }
 
-/** It while it is written: Enter begins a line; leaving it saves, Esc puts back what it was. */
+/** It while it is written: Enter begins a line; leaving it or Esc saves, with Undo. */
 function Box({
   start,
   from,
@@ -84,7 +84,7 @@ function Box({
         if (e.key !== 'Escape' || composing.composingNow(e)) return
         e.preventDefault()
         e.stopPropagation()
-        finish(null)
+        finish(text)
         done()
       }}
       className={`${PLACE} field-sizing-content resize-none border-line-strong bg-panel`}

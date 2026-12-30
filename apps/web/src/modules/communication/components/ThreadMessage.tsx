@@ -1,5 +1,5 @@
-import type { CommunicationResponse, NamedParty } from '@ctws/contracts'
-import { messageName } from '@ctws/core'
+import { type CommunicationResponse, type NamedParty, spoken } from '@ctws/contracts'
+import { messageName, messageWay } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { Fragment, type ReactNode, useRef } from 'react'
 import { shortDay, ymd } from '../../../platform/time/dates'
@@ -172,7 +172,7 @@ function MessageMenu({
           </DropdownMenu.Item>
           <DropdownMenu.Item onSelect={() => (editing.current = true)} className={MENU_ITEM}>
             <EditIcon size={14} aria-hidden="true" />
-            <span className="flex-1">Edit</span>
+            <span className="flex-1">Change the text…</span>
             {keyed && <kbd className={`${KEY} max-lg:hidden`}>E</kbd>}
           </DropdownMenu.Item>
           {changesOf(m, actions).map((group) => (
@@ -225,24 +225,21 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
       aria-label={`${nameOf(who)}, ${when(m.occurredAt)}`}
       className="rounded-[10px] border border-line bg-panel px-4 py-3.5 max-lg:px-3.5"
     >
-      <header className={`flex items-center gap-2.5 ${email ? '' : 'max-lg:flex-wrap'}`}>
+      <header className="flex items-center gap-2.5 max-lg:flex-wrap">
         <Sender m={m} size={28} />
-        <span
-          className={`contents ${email ? '' : 'max-lg:flex max-lg:min-w-0 max-lg:flex-1 max-lg:items-center max-lg:gap-2.5'}`}
-        >
+        <span className="contents max-lg:flex max-lg:min-w-0 max-lg:flex-1 max-lg:items-center max-lg:gap-2.5">
           <span
             title={who && who !== 'you' && isDeleted(who) ? 'Deleted' : undefined}
             className={`truncate text-head ${inkOf(who)}`}
           >
             {nameOf(who)}
           </span>
-          <WayMark direction={m.direction} />
+          {!spoken(m.channel) && <WayMark channel={m.channel} direction={m.direction} />}
           {m.meAs === 'bcc' && <BccdTag />}
         </span>
-        {/* On a phone the channel and the time are a row of their own: the name needs the first. */}
-        <span
-          className={`contents ${email ? '' : 'max-lg:order-last max-lg:flex max-lg:basis-full max-lg:items-center'}`}
-        >
+        {/* On a phone the channel and the time are a row of their own: the name needs the first.
+            Where the time goes under the channel, each keeps its room for a finger. */}
+        <span className="contents max-lg:order-last max-lg:flex max-lg:flex-wrap max-lg:basis-full max-lg:items-center max-lg:gap-y-6">
           {!email && (
             <button
               type="button"
@@ -252,18 +249,25 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
             >
               <Channel size={12} aria-hidden="true" />
               {CHANNEL_NAME[m.channel]}
+              <EditIcon size={12} aria-hidden="true" className="text-muted" />
             </button>
           )}
           <span className="flex-1" />
-          <button
-            type="button"
-            title="Change the date and time"
-            aria-label={`${when(m.occurredAt)}, change the date and time`}
-            onClick={() => actions.ask(m, 'when')}
-            className="rounded-control px-1 font-mono text-meta text-muted tabular-nums hover:bg-hover hover:text-ink max-lg:tap"
-          >
-            {when(m.occurredAt)}
-          </button>
+          <span className="flex shrink-0 items-center whitespace-nowrap">
+            {spoken(m.channel) && (
+              <span className="text-meta text-muted">{messageWay(m.channel, m.direction)}</span>
+            )}
+            <button
+              type="button"
+              title="Change the date and time"
+              aria-label={`${when(m.occurredAt)}, change the date and time`}
+              onClick={() => actions.ask(m, 'when')}
+              className="inline-flex items-center gap-1 rounded-control px-1 font-mono text-meta text-muted tabular-nums hover:bg-hover hover:text-ink max-lg:tap"
+            >
+              {when(m.occurredAt)}
+              <EditIcon size={12} aria-hidden="true" />
+            </button>
+          </span>
         </span>
         <MessageMenu m={m} actions={actions} />
       </header>
@@ -352,7 +356,7 @@ export function FoldedMessage({ m, onOpen }: { m: CommunicationResponse; onOpen:
       <Sender m={m} size={24} />
       <span className={`flex shrink-0 items-center gap-1.5 text-ui font-medium ${inkOf(who)}`}>
         {nameOf(who)}
-        <WayMark direction={m.direction} />
+        <WayMark channel={m.channel} direction={m.direction} />
       </span>
       <span className="min-w-0 flex-1 truncate text-right text-ui text-muted max-lg:order-last max-lg:basis-full max-lg:text-left">
         {excerpt(m)}
@@ -425,7 +429,7 @@ export function MessageSheet({
 }) {
   const rows = [
     { ...replyAs(m.id === actions.latest ? m : undefined), run: actions.reply },
-    { label: 'Edit', Icon: EditIcon, run: actions.edit },
+    { label: 'Change the text…', Icon: EditIcon, run: actions.edit },
     ...changesOf(m, actions)
       .flat()
       .map(({ label, Icon, run }) => ({ label, Icon, run })),

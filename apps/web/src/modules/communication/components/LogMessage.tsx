@@ -1,4 +1,5 @@
 import {
+  DIRECTIONS,
   CHANNELS,
   communicationId,
   idFrom,
@@ -13,7 +14,7 @@ import {
   type MeAs,
   type ProjectId,
 } from '@ctws/contracts'
-import { turnDay, messageName, untitledMessage } from '@ctws/core'
+import { turnDay, messageWay, untitledMessage } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -21,7 +22,6 @@ import { FormNotices } from '../../../platform/forms/FormNotices'
 import type { FormSpec } from '../../../platform/forms/kept'
 import { useWrongFields } from '../../../platform/forms/useWrongFields'
 import { WrongFields } from '../../../platform/forms/WrongFields'
-import { orGone } from '../../../platform/forms/saves'
 import { useFormGuard, useFormSave, useOpenedForm } from '../../../platform/forms/useKeptForm'
 import { OFFLINE_WHY, useSaveGate } from '../../../platform/http/online'
 import { keyLabel } from '../../../platform/keyboard/keys'
@@ -57,22 +57,8 @@ import { useOrganisations } from '../../organisations'
 import { touchKey, usePeople } from '../../people'
 import { LAYER } from '../../../platform/ui/layers'
 import { usePhone } from '../../../platform/ui/phone'
-import {
-  communicationKeys,
-  logMessage,
-  logReply,
-  patchMessage,
-  readMessage,
-  suggestionQuery,
-} from '../api'
-import {
-  changedFields,
-  changesRoles,
-  sentMeAs,
-  sentTurn,
-  toFields,
-  type Draft,
-} from '../logic/draft'
+import { communicationKeys, logMessage, logReply, patchMessage, suggestionQuery } from '../api'
+import { sentMeAs, sentTurn, toFields, type Draft } from '../logic/draft'
 import { CHANNEL_NAME, ROLE_NAME } from '../logic/filters'
 import { COMMUNICATION_ID } from '../logic/id'
 import {
@@ -99,15 +85,18 @@ export const CHANNEL_WORDS: Record<Channel, string> = {
   other: 'Other',
 }
 
-/** What the form writes: a new message, a reply in a thread, or an edit of one. */
+/** What the form writes: a new message, or a reply in a thread. */
 export type LogWhat =
   | { kind: 'new'; parties: FormParty[]; projectId: ProjectId | null; subject: string }
   | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
-  | { kind: 'edit'; message: CommunicationResponse }
+
+/** Met in person, there is no way to pick: it is kept as sent, so it is not mine to answer. */
+const wayOf = (channel: Channel, direction: Direction): Direction =>
+  channel === 'in_person' ? 'sent' : direction
 
 const flip = (d: Direction): Direction => (d === 'sent' ? 'received' : 'sent')
 
-function draftOf(what: LogWhat, now: string, zone: string): Draft {
+function draftOf(what: LogWhat, now: string): Draft {
   const meAs: MeAs = 'to'
   const blank = {
     meAs,
@@ -134,8 +123,10 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
     case 'reply': {
       const m = what.to
       // What I owe is mine to send, a call of my own included.
-      const direction =
-        m.turn === 'me' ? 'sent' : m.turn === 'them' ? 'received' : flip(m.direction)
+      const direction = wayOf(
+        m.channel,
+        m.turn === 'me' ? 'sent' : m.turn === 'them' ? 'received' : flip(m.direction),
+      )
       return {
         ...blank,
         direction,
@@ -148,23 +139,6 @@ function draftOf(what: LogWhat, now: string, zone: string): Draft {
         projectId: m.projectId,
       }
     }
-    case 'edit': {
-      const m = what.message
-      return {
-        ...blank,
-        direction: m.direction,
-        channel: m.channel,
-        parties: m.parties.map(fromNamed),
-        meAs: m.meAs ?? 'to',
-        subject: m.subject ?? '',
-        when: toDayTimeInput(m.occurredAt, zone),
-        body: m.body ?? '',
-        attachments: m.attachments,
-        projectId: m.projectId,
-        turn: m.turn,
-        followUpOn: m.followUpOn,
-      }
-    }
   }
 }
 
@@ -173,7 +147,7 @@ const sentence = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}.`
 
 /**
  * Log a message, beside the page it is logged from. Ctrl Enter logs it from any field. The same
- * form logs the reply to a waiting one, with whom fixed, and edits one.
+ * form logs the reply to a waiting one, with whom fixed.
  */
 export function LogMessage({
   what,
@@ -196,7 +170,7 @@ export function LogMessage({
   const now = toDayTimeInput(at.toISOString(), zone)
   const composing = useComposing()
   const spec = messageSpec(ids, today, useEveryProject().data ?? [])
-  const form = useOpenedForm(keptKey(what), draftOf(what, now, zone), { spec })
+  const form = useOpenedForm(keptKey(what), draftOf(what, now), { spec })
   const [d, setDraft] = useState(form.values)
   const set = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }))
   const people = usePeople().data
@@ -232,25 +206,14 @@ export function LogMessage({
     values: d,
     set,
     spec,
-    name: what.kind === 'edit' ? messageName(what.message) : 'the new message',
+    name: 'the new message',
     back: {
       draw: (close) => (
         <LogMessage what={what} onClose={close} onDone={close} {...(onMade ? { onMade } : {})} />
       ),
     },
-    ...(what.kind === 'edit' && {
-      read: async () => {
-        const message = await orGone(readMessage(what.message.id))
-        return message && draftOf({ kind: 'edit', message }, now, zone)
-      },
-    }),
     write: async ({ values, opened, make }) => {
       const occurredAt = (when: string) => fromDayTimeInput(when, zone)
-      if (what.kind === 'edit') {
-        const changes = changedFields(values, opened, occurredAt)
-        if (Object.keys(changes).length === 0) return what.message
-        return patchMessage(what.message.id, changes)
-      }
       // Left at now, the server's now is sent: the box holds minutes, and a message logged now
       // must sort after what happened earlier in the same minute.
       const at = values.when === opened.when ? null : occurredAt(values.when)
@@ -279,11 +242,10 @@ export function LogMessage({
       awaits: [communicationKeys.all, touchKey],
     },
     saved: (saved) => {
-      if (what.kind !== 'edit')
-        say.tell('Message logged', {
-          label: 'Open',
-          onPress: () => navigate(`/${COMMUNICATION_ID}/${saved.id}`),
-        })
+      say.tell('Message logged', {
+        label: 'Open',
+        onPress: () => navigate(`/${COMMUNICATION_ID}/${saved.id}`),
+      })
       onDone(saved)
     },
   })
@@ -297,21 +259,17 @@ export function LogMessage({
       onClose()
     })
 
-  // An edit that leaves who it was with alone is not asked for roles: one recorded before there
-  // were any has none.
   const problemOf = (d: Draft) =>
-    what.kind === 'edit' && !changesRoles(d, saving.opened)
-      ? null
-      : d.parties.length === 0
-        ? d.channel === 'email' && d.direction === 'received'
-          ? 'Say who it was from.'
-          : d.channel === 'email'
-            ? 'Say who it was to.'
-            : 'Say who it was with.'
-        : (() => {
-            const p = partyProblem({ ...d, meAs: sentMeAs(d) })
-            return p ? sentence(p.message) : null
-          })()
+    d.parties.length === 0
+      ? d.channel === 'email' && d.direction === 'received'
+        ? 'Say who it was from.'
+        : d.channel === 'email'
+          ? 'Say who it was to.'
+          : 'Say who it was with.'
+      : (() => {
+          const p = partyProblem({ ...d, meAs: sentMeAs(d) })
+          return p ? sentence(p.message) : null
+        })()
   const { parties: settled, unknown } = settleTyped(d.typed, d.parties, known)
   const problem = unknown
     ? `Pick “${unknown.words}” from the list${
@@ -341,20 +299,21 @@ export function LogMessage({
     saving.send(next)
   }
 
-  const title = what.kind === 'edit' ? 'Edit message' : 'Log a message'
+  const title = 'Log a message'
   const phone = usePhone()
   const suggestion = useSuggestion(
     what.kind === 'new' && !d.thread && d.notNow !== d.subject.trim() ? d : null,
   )
   const dayOf = (turn: Owed, channel: Channel) => turnDay(turn, channel, at, zone)
   const setWay = (patch: { direction?: Direction; channel?: Channel }) => {
-    const direction = patch.direction ?? d.direction
     const channel = patch.channel ?? d.channel
+    const direction = wayOf(channel, patch.direction ?? d.direction)
     // A day nobody chose goes with the channel: a call back is later than an answer.
     const { turn } = d
     const given = owes(turn) && d.followUpOn === dayOf(turn, d.channel)
     set({
-      ...patch,
+      channel,
+      direction,
       ...(given && { followUpOn: dayOf(turn, channel) }),
       parties: reRole(d.parties, direction, channel),
       typed: reRow(d.typed, direction, channel),
@@ -588,7 +547,7 @@ export function LogMessage({
             onCancel={cancel}
           />
         )}
-        <WrongFields fields={unsent} not={what.kind === 'edit' ? 'saved' : 'logged'} />
+        <WrongFields fields={unsent} not="logged" />
         {what.kind === 'reply' && (
           <span className="inline-flex h-6 items-center gap-1.5 self-start rounded-control bg-communication-bg px-2 text-meta font-medium text-communication-t">
             <ReplyIcon size={12} aria-hidden="true" />
@@ -611,16 +570,6 @@ export function LogMessage({
 
         <div id={`${ids}-with`} className="flex flex-wrap items-center gap-2">
           <Segmented
-            label="Direction"
-            picks
-            current={d.direction}
-            onPick={(id) => setWay({ direction: id as Direction })}
-            segments={[
-              { id: 'sent', label: 'Sent' },
-              { id: 'received', label: 'Received' },
-            ]}
-          />
-          <Segmented
             label="Channel"
             picks
             current={d.channel}
@@ -630,6 +579,15 @@ export function LogMessage({
               label: CHANNEL_NAME[c],
             }))}
           />
+          {d.channel !== 'in_person' && (
+            <Segmented
+              label="Direction"
+              picks
+              current={d.direction}
+              onPick={(id) => setWay({ direction: id as Direction })}
+              segments={DIRECTIONS.map((id) => ({ id, label: messageWay(d.channel, id) }))}
+            />
+          )}
         </div>
 
         <div id={`${ids}-parties`}>
@@ -755,9 +713,7 @@ export function LogMessage({
 
         {saving.error && (
           <p role="alert" className="text-ui text-stop-t">
-            {saving.again
-              ? `Couldn’t ${what.kind === 'edit' ? 'save' : 'log'} it. What you typed is still here.`
-              : saving.error}
+            {saving.again ? 'Couldn’t log it. What you typed is still here.' : saving.error}
           </p>
         )}
 
@@ -844,7 +800,7 @@ const messageSpec = (
       keys: ['direction', 'channel', 'parties', 'meAs', 'typed'],
       says: (d) =>
         [
-          `${d.direction === 'sent' ? 'Sent' : 'Received'}, ${CHANNEL_NAME[d.channel]}`,
+          `${messageWay(d.channel, d.direction)}, ${CHANNEL_NAME[d.channel]}`,
           ...d.parties.map(formPartyName),
         ].join('\n'),
       at: `${ids}-with`,
@@ -886,7 +842,7 @@ const messageSpec = (
 const keptKey = (what: LogWhat) =>
   what.kind === 'new'
     ? `message:new:${what.projectId ?? ''}:${what.parties.map((p) => partyKey(p)).join(',')}${what.subject && `:${what.subject}`}`
-    : `message:${what.kind}:${what.kind === 'reply' ? what.to.id : what.message.id}`
+    : `message:reply:${what.to.id}`
 
 /**
  * "Add to «Onsite dates»? Same subject, with Lena Fischer.": the latest thread with one of these

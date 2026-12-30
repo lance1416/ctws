@@ -1067,7 +1067,8 @@ for (const width of [1440, 1024, 390]) {
     const box = main.getByRole('textbox', { name: 'Description' })
     await expect(box).toBeFocused()
     await box.fill('Bring the signed copy.\nAsk about the notice period.')
-    await box.blur()
+    // Esc saves it, as leaving it does.
+    await box.press('Escape')
     await changeWhich(page, 'The whole series')
 
     const about = main.getByRole('region', { name: 'Description' })

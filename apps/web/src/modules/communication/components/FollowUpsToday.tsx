@@ -7,6 +7,7 @@ import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
 import { FollowUpIcon } from '../../../platform/ui/icons'
 import type { AwaitingRow } from '@ctws/contracts'
+import { messageWay } from '@ctws/core'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { InspectorList } from '../../../shell/contract'
 import { AllInInspector, ListHead } from '../../../shell/inspector'
@@ -74,7 +75,7 @@ function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: strin
           <span className="flex flex-wrap gap-x-2.5 text-meta text-muted max-lg:text-row-sub">
             {who && <span>{partyName(who)}</span>}
             <span className="whitespace-nowrap">
-              {m.direction === 'sent' ? 'Sent' : 'Received'} {shortDay(sent, today)}
+              {messageWay(m.channel, m.direction)} {shortDay(sent, today)}
             </span>
           </span>
         </span>

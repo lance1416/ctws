@@ -79,7 +79,12 @@ function ThreadLine({ row, withCol }: { row: ThreadRow; withCol: boolean }) {
   const Channel = CHANNEL_ICON[row.channel]
   const lastAt = (
     <span className="inline-flex items-center gap-1.5">
-      <WayMark direction={row.direction} />
+      {/* Met in person, the channel's column has the cup already; its room stays, so the days line up. */}
+      <span
+        className={`inline-flex ${row.channel === 'in_person' ? '@min-[840px]/table:invisible' : ''}`}
+      >
+        <WayMark channel={row.channel} direction={row.direction} />
+      </span>
       <span className="font-mono text-meta whitespace-nowrap text-muted tabular-nums">{last}</span>
     </span>
   )

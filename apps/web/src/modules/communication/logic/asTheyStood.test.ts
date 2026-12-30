@@ -37,3 +37,13 @@ describe('those on a message as a change is taken back', () => {
     expect(roles(asTheyStood([at('ann', 'to')], [at('ann')], 'sent', 'call'))).toEqual(['ann null'])
   })
 })
+
+describe('a received email that named no sender', () => {
+  it('is given none as a change is taken back', () => {
+    const were = [at('ann'), at('ben')]
+    expect(roles(asTheyStood([at('ann'), at('ben')], were, 'received', 'email'))).toEqual([
+      'ann to',
+      'ben to',
+    ])
+  })
+})

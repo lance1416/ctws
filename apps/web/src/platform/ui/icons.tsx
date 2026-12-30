@@ -88,6 +88,8 @@ import {
   Paperclip,
   Pencil,
   Phone,
+  PhoneIncoming,
+  PhoneOutgoing,
   Pin,
   PinOff,
   Plus,
@@ -263,6 +265,8 @@ export const DurationIcon = Timer
 export const TimeIcon = Clock
 export const CirclesIcon = UsersRound
 /** How the last exchange with someone went: a message sent, one received. */
+/** Who called, on a call. */
+export const CALLED_ICON = { sent: PhoneOutgoing, received: PhoneIncoming } as const
 export const SentIcon = Send
 export const ReceivedIcon = Mailbox
 /** A person's profile, section by section: how to reach them, where they are. */
