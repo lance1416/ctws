@@ -1,8 +1,8 @@
-import { useId, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { AskedLink } from '../../platform/editor/askedLink'
 import { DialogFooter } from '../../platform/ui/DialogFooter'
-import { textbox } from '../../platform/ui/formStyles'
 import { Modal } from '../../platform/ui/Modal'
+import { LinkFields } from '../webLinks/LinkFields'
 import { NOT_AN_ADDRESS, typedUrl } from '../webLinks/WebLinkForm'
 
 /** What was typed as an address a note's link can open: a web address, or one to write to. */
@@ -26,7 +26,6 @@ export function AskLink({
   const [address, setAddress] = useState(known.address)
   const [name, setName] = useState(known.name)
   const [refused, setRefused] = useState(false)
-  const why = useId()
   const title = known.address ? 'Edit link' : 'Add a link'
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -42,31 +41,16 @@ export function AskLink({
   return (
     <Modal title={title} onClose={onClose} picker>
       <form onSubmit={submit} noValidate aria-label={title} className="flex flex-col gap-2.5 p-3">
-        <input
-          type="url"
-          autoFocus
-          value={address}
-          onChange={(e) => {
-            setAddress(e.target.value)
+        <LinkFields
+          title={title}
+          url={address}
+          setUrl={(next) => {
+            setAddress(next)
             setRefused(false)
           }}
-          placeholder="Paste a link"
-          aria-label="Address"
-          aria-invalid={refused || undefined}
-          aria-describedby={refused ? why : undefined}
-          className={`w-full bg-panel ${textbox}`}
-        />
-        {refused && (
-          <p id={why} role="alert" className="text-meta text-stop-t">
-            {NOT_AN_ADDRESS}
-          </p>
-        )}
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Name (optional)"
-          aria-label="Name (optional)"
-          className={`w-full bg-panel ${textbox}`}
+          name={name}
+          setName={setName}
+          refused={refused ? NOT_AN_ADDRESS : null}
         />
         <DialogFooter
           title={title}
