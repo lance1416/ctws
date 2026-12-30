@@ -1863,12 +1863,14 @@ export const api = {
     merge: endpoint({
       method: 'POST',
       path: '/organisations/:id/merge',
-      summary: 'Fold this organisation into another: its roles and relations move, and it goes.',
+      summary:
+        'Fold this organisation into another: its details, roles and relations move, and it goes. ' +
+        'Refused when the two notes are too long for one.',
       params: organisationParams,
       body: mergeOrganisationBody,
       ok: 200,
       response: organisationResponse,
-      refusals: [404],
+      refusals: [404, 422],
     }),
     remove: endpoint({
       method: 'DELETE',

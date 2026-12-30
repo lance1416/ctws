@@ -15,6 +15,7 @@ import { BlockFailed } from '../../platform/ui/Block'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { call } from '../../platform/http/api'
+import { refusalText } from '../../platform/http/retry'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { boxed, label } from '../../platform/ui/formStyles'
 import {
@@ -521,6 +522,11 @@ function Merges({ items }: { items: MigrationItem[] }) {
       title="Organisations to merge"
       says="Made from the company names you had"
     >
+      <p className="border-b border-line px-3.5 py-2.5 text-meta text-muted">
+        Merging moves the people, messages, links, notes and reminder to the one that stays. Its own
+        details stay, and a different website, city or reminder is added to its note. The list of
+        changes made to the others goes.
+      </p>
       <ul>
         {items.map((item) => (
           <MergeRow key={item.key} item={item} />
@@ -533,13 +539,17 @@ function Merges({ items }: { items: MigrationItem[] }) {
 function MergeRow({ item }: { item: MigrationItem }) {
   const check = useCheck()
   const group = item.group ?? []
+  // Those that went before one failed: they are not there to merge again.
+  const [merged, setMerged] = useState<readonly string[]>([])
   const merge = useMutation({
     mutationFn: async () => {
-      for (const other of group.filter((g) => g.id !== item.id))
+      for (const { id } of group.filter((g) => g.id !== item.id && !merged.includes(g.id))) {
         await call(api.organisations.merge, {
-          params: { id: idFrom(organisationId, other.id) },
+          params: { id: idFrom(organisationId, id) },
           body: { into: idFrom(organisationId, item.id!) },
         })
+        setMerged((was) => [...was, id])
+      }
     },
     meta: { changes: ['organisation', 'person'] },
     onSuccess: () => check.mutate({ key: item.key, checked: true }),
@@ -589,7 +599,10 @@ function MergeRow({ item }: { item: MigrationItem }) {
       )}
       {merge.isError && (
         <p role="alert" className="w-full text-meta text-stop-t">
-          Couldn’t merge them. Nothing was moved.
+          {refusalText(merge.error) ??
+            (merged.length > 0
+              ? 'Couldn’t merge all of them. Merge again for the rest.'
+              : 'Couldn’t merge them. Nothing was moved.')}
         </p>
       )}
     </li>
