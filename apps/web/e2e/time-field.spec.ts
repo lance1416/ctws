@@ -41,11 +41,7 @@ for (const width of [1440, 390]) {
     page.on('request', (r) => {
       if (r.method() === 'POST' && r.url().endsWith('/communications')) sent += 1
     })
-    await page
-      .getByRole('button', { name: /^Log( message)?/ })
-      .filter({ visible: true })
-      .last()
-      .click()
+    await page.getByRole('button', { name: /^Save/ }).filter({ visible: true }).last().click()
     await expect(page.locator('[data-wrong-fields]')).toContainText('When time')
     expect(sent).toBe(0)
     await time.fill('1630')
