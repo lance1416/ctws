@@ -180,7 +180,7 @@ export function Shortcuts({
         : [
             {
               id: 'sidebar',
-              label: 'Hide or show the side panel',
+              label: 'Hide or show the left column',
               icon: SidePanelIcon,
               keys: '[',
               run: onSidebar,

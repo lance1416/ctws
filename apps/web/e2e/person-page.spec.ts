@@ -243,10 +243,10 @@ for (const width of [1440, 1100, 390]) {
 
       await page.getByRole('button', { name: 'More', exact: true }).last().click()
       await page
-        .getByRole('menuitem', { name: 'Name in parts…' })
-        .or(page.getByRole('dialog').getByRole('button', { name: 'Name in parts…' }))
+        .getByRole('menuitem', { name: 'First and last name…' })
+        .or(page.getByRole('dialog').getByRole('button', { name: 'First and last name…' }))
         .click()
-      const parts = page.getByRole('dialog', { name: 'Name in parts' })
+      const parts = page.getByRole('dialog', { name: 'First and last name' })
       await parts.getByRole('textbox', { name: 'Given name' }).fill('Priya Anjali')
       await expect(parts.locator('[data-name-preview]')).toHaveText(
         'Shown as Priya Anjali Nair. Sorted under N.',
@@ -259,8 +259,8 @@ for (const width of [1440, 1100, 390]) {
       const reopen = async () => {
         await page.getByRole('button', { name: 'More', exact: true }).last().click()
         await page
-          .getByRole('menuitem', { name: 'Name in parts…' })
-          .or(page.getByRole('dialog').getByRole('button', { name: 'Name in parts…' }))
+          .getByRole('menuitem', { name: 'First and last name…' })
+          .or(page.getByRole('dialog').getByRole('button', { name: 'First and last name…' }))
           .click()
       }
       const names = async () => {

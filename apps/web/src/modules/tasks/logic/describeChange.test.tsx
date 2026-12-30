@@ -32,7 +32,7 @@ describe('describeTaskChange', () => {
       say('due_changed', { from: '2026-10-22T11:00:00.000Z', to: '2026-10-22T17:30:00.000Z' }),
     ).toBe('Due Oct 22, 12:00 → 18:30')
     expect(say('due_changed', { from: '2026-10-22T11:00:00.000Z', to: null })).toBe(
-      'Deadline cleared',
+      'Due day cleared',
     )
     // Into another year, the years are said: the day alone could read as unchanged.
     expect(say('scheduled_changed', { from: '2026-12-15', to: '2027-12-15' })).toBe(

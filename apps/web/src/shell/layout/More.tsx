@@ -105,7 +105,7 @@ export function More() {
         )}
       </Group>
 
-      <Group title="Everything else">
+      <Group title="Lists">
         {kinds.map((k) => {
           const look = iconOf(k.label)
           return (

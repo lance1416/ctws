@@ -84,7 +84,7 @@ export function describeTaskChange(
       return { mark: <StatusMark status={now} size={14} />, text: BECAME[now] }
     }
     case 'due_changed':
-      return { mark: <FlagIcon size={14} />, text: span('Due', 'Deadline cleared') }
+      return { mark: <FlagIcon size={14} />, text: span('Due', 'Due day cleared') }
     case 'scheduled_changed':
       return { mark: <PLACE_ICON.calendar size={14} />, text: span('Planned', 'Plan cleared') }
     case 'title_changed': {

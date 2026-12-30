@@ -202,15 +202,16 @@ test('More: search on top, the pages, every other kind, the projects, the accoun
   await expect(main.getByRole('region', { name: 'Pages' }).getByRole('link')).toHaveText([
     /^Workbench/,
     /^Review/,
+    /^Reminders/,
     'Wrap up the day',
   ])
-  const kinds = main.getByRole('region', { name: 'Everything else' }).getByRole('link')
+  const kinds = main.getByRole('region', { name: 'Lists' }).getByRole('link')
   await expect(kinds).toHaveText([
     /^Tasks\s*2/,
     /^Projects/,
     /^Organisations/,
     /^Meetings/,
-    /^Communication\s*1 awaiting/,
+    /^Communication\s*1 awaiting reply/,
     /^Reading/,
     /^Notes/,
   ])

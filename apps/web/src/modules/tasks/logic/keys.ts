@@ -89,7 +89,7 @@ export const TREE_KEYS: KeyTable<TreeAction> = {
     },
     {
       keys: 'Alt+← Alt+→',
-      does: 'Outdent or indent',
+      does: 'Move one level out or in',
       presses: {
         ...pressesWith('ArrowLeft', 'outdent', ALT_ANY),
         ...pressesWith('ArrowRight', 'indent', ALT_ANY),

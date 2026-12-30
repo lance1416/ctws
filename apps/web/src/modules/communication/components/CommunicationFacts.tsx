@@ -8,7 +8,7 @@ export function ThreadCount() {
   return <span data-count>{totals.all.toLocaleString('en-US')}</span>
 }
 
-/** What a phone's More says beside Communication: "12 awaiting" when any wait, then the total. */
+/** What a phone's More says beside Communication: "12 awaiting reply" when any wait, then the total. */
 export function ThreadMoreCount() {
   const totals = useQuery(threadTotalsQuery()).data
   if (!totals) return null
@@ -16,7 +16,7 @@ export function ThreadMoreCount() {
     <span className="inline-flex items-center gap-2">
       {totals.counts.awaiting > 0 && (
         <span className="inline-flex h-6 items-center rounded-control bg-warn-bg px-2 text-meta font-medium text-warn-t">
-          {totals.counts.awaiting} awaiting
+          {totals.counts.awaiting} awaiting reply
         </span>
       )}
       <ThreadCount />

@@ -293,7 +293,7 @@ export function useTaskActions({
                 back.stageId !== undefined
                   ? 'Stage changed'
                   : body.scheduledOn === undefined
-                    ? 'Deadline changed'
+                    ? 'Due day changed'
                     : 'Plan changed',
               undo: () => send({ id, body: back }),
             }
