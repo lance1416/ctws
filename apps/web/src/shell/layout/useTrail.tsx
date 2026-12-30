@@ -48,7 +48,7 @@ export function useCameFrom(): { to: string; label: string; steps: number } | nu
   return { to: from.visit.to, label: from.visit.label, steps: from.steps }
 }
 
-/** The phone's tab that is lit. */
-export function useTab(): Tab {
-  return useTrailNow()[useVisitId()]?.tab ?? 'more'
+/** The phone's tab that is lit, if any. */
+export function useTab(): Tab | null {
+  return useTrailNow()[useVisitId()]?.tab ?? null
 }

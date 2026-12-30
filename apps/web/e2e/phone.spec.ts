@@ -708,3 +708,18 @@ test('the capture sheet: Enter adds, and the way to the Inbox puts the sheet awa
   await expect(sheet).toHaveCount(0)
   await expect(page.getByText('Call the letting agent').first()).toBeVisible()
 })
+
+test('no tab is chosen on the page the app starts on; opened from More, More is', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await page.goto('/')
+  await expect(tabs(page).getByRole('link')).toHaveText(['Today', 'Calendar', 'People', 'More'])
+  const chosen = tabs(page).locator('[aria-current]')
+  await expect(chosen).toHaveCount(0)
+  await tabs(page).getByRole('link', { name: 'More' }).click()
+  await expect(chosen).toHaveText('More')
+  await page.getByRole('main').getByRole('link', { name: 'Workbench' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(chosen).toHaveText('More')
+})

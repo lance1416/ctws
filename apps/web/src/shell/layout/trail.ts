@@ -16,8 +16,8 @@ export type Visit = {
   to: string
   /** What the page is called, once it has said so. */
   label: string | null
-  /** The phone's tab it is under: the one it was opened from. */
-  tab: Tab
+  /** The phone's tab it is under: the one it was opened from. None for the desk's starting page. */
+  tab: Tab | null
 }
 
 export type Trail = Readonly<Record<string, Visit>>
@@ -29,6 +29,8 @@ const MOST = 200
 
 /** The tab a page is always under; null for a page that stays under the one it was opened from. */
 function ownTab(pathname: string, areas: readonly string[]): Tab | null {
+  // Where the app starts: under More only as it is opened from there.
+  if (pathname === '/') return null
   if (pathname === '/today') return 'today'
   if (pathname === '/calendar') return 'calendar'
   if (pathname === '/people') return 'people'
@@ -36,7 +38,8 @@ function ownTab(pathname: string, areas: readonly string[]): Tab | null {
 }
 
 /** Opened from nothing: under its own area's. */
-function areaTab(pathname: string): Tab {
+function areaTab(pathname: string): Tab | null {
+  if (pathname === '/') return null
   const root = pathname.split('/')[1]
   return root === 'today' || root === 'calendar' || root === 'people' ? root : 'more'
 }
