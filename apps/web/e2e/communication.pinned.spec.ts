@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Locator, test, type Page } from '@playwright/test'
 import { apiPost, registerFreshUser, WEB } from './helpers'
 
 // On the server pinned at Thursday, October 22, 2026, 00:30 UTC: every day below comes from
@@ -272,6 +272,40 @@ test('on a phone a follow-up’s name has the row to itself, its day under it', 
   ]
   expect(tag.y).toBeGreaterThanOrEqual(n.y + n.height)
   expect(Math.abs(tag.x - n.x)).toBeLessThan(9)
+})
+
+test('a day typed for when it was said is the latest such day, not one to come', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const femi = await apiPost(page, '/people', { givenName: 'Femi', familyName: 'Doyle' })
+  await page.goto(`/people/${femi.id as string}`)
+  await page.getByRole('heading', { level: 1, name: 'Femi Doyle' }).waitFor()
+  await page.keyboard.press('n')
+  await page.keyboard.press('x')
+  const form = page.getByRole('dialog', { name: 'Log a message' })
+  await form.getByRole('textbox', { name: 'Subject' }).fill('Keys')
+  const typed = async (day: Locator, said: string, read: string) => {
+    await day.fill(said)
+    await day.press('Tab')
+    await expect(day).toHaveValue(read)
+  }
+  const day = form.getByLabel('When, day')
+  await typed(day, '29 Dec', 'Dec 29, 2025')
+  await typed(day, 'fri', 'Oct 16')
+  await typed(day, 'last thursday', 'Oct 15')
+  await typed(day, '21 Oct', 'Oct 21')
+  await form.getByRole('button', { name: /^Save/ }).click()
+  await expect(form).toHaveCount(0)
+
+  await page.goto('/communication')
+  await page.getByRole('main').locator('[data-thread]').filter({ hasText: 'Keys' }).click()
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /change the date and time$/ })
+    .click()
+  const box = page.getByRole('dialog', { name: 'Date and time' })
+  await typed(box.getByLabel('When, day'), '23 Oct', 'Oct 23, 2025')
 })
 
 test('a call says who calls next, one of the two at a time', async ({ page }) => {

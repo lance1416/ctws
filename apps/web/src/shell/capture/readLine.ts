@@ -91,7 +91,7 @@ function dayOf(said: string, today: string): string | null {
     const now = new Date(`${today}T00:00:00Z`).getUTCDay()
     return addDays(today, (weekday - now + 7) % 7 || 7)
   }
-  return parseDay(said, today)
+  return parseDay(said, today, 'coming')
 }
 
 /** "4pm", "4:30 pm", "16:00" as `HH:MM`; null for a time no clock shows. */

@@ -6,15 +6,15 @@ const TODAY = '2026-10-21'
 
 describe('parseDay', () => {
   it("reads the ways the requirement lists, and today's words", () => {
-    expect(parseDay('Oct 29', TODAY)).toBe('2026-10-29')
-    expect(parseDay('29 Oct', TODAY)).toBe('2026-10-29')
-    expect(parseDay('29/10', TODAY)).toBe('2026-10-29')
-    expect(parseDay('2026-10-29', TODAY)).toBe('2026-10-29')
-    expect(parseDay('tomorrow', TODAY)).toBe('2026-10-22')
-    expect(parseDay('fri', TODAY)).toBe('2026-10-23')
-    expect(parseDay('today', TODAY)).toBe(TODAY)
-    expect(parseDay('next week', TODAY)).toBe('2026-10-26')
-    expect(parseDay('in 3 days', TODAY)).toBe('2026-10-24')
+    expect(parseDay('Oct 29', TODAY, 'coming')).toBe('2026-10-29')
+    expect(parseDay('29 Oct', TODAY, 'coming')).toBe('2026-10-29')
+    expect(parseDay('29/10', TODAY, 'coming')).toBe('2026-10-29')
+    expect(parseDay('2026-10-29', TODAY, 'coming')).toBe('2026-10-29')
+    expect(parseDay('tomorrow', TODAY, 'coming')).toBe('2026-10-22')
+    expect(parseDay('fri', TODAY, 'coming')).toBe('2026-10-23')
+    expect(parseDay('today', TODAY, 'coming')).toBe(TODAY)
+    expect(parseDay('next week', TODAY, 'coming')).toBe('2026-10-26')
+    expect(parseDay('in 3 days', TODAY, 'coming')).toBe('2026-10-24')
   })
 
   const NAMES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
@@ -30,40 +30,79 @@ describe('parseDay', () => {
       NAMES.forEach((name, i) => {
         const coming = i >= now ? WEEK[i] : NEXT[i]
         for (const said of [name, `this ${name}`, name.slice(0, 3)])
-          expect(parseDay(said, today), said).toBe(coming)
-        expect(parseDay(`Next ${name}`, today), `next ${name}`).toBe(NEXT[i])
+          expect(parseDay(said, today, 'coming'), said).toBe(coming)
+        expect(parseDay(`Next ${name}`, today, 'coming'), `next ${name}`).toBe(NEXT[i])
       })
     },
   )
 
+  it.each(NAMES.map((name, i) => [name, WEEK[i]!, i] as const))(
+    'on a %s, takes a weekday that was as the latest one, and "last" as one before today',
+    (_, today, now) => {
+      const before = NAMES.map((_, i) => `2026-12-${21 + i}`)
+      NAMES.forEach((name, i) => {
+        for (const said of [name, `this ${name}`, name.slice(0, 3)])
+          expect(parseDay(said, today, 'past'), said).toBe(i <= now ? WEEK[i] : before[i])
+        for (const toward of ['past', 'coming'] as const) {
+          expect(parseDay(`last ${name}`, today, toward)).toBe(i < now ? WEEK[i] : before[i])
+          expect(parseDay(`next ${name}`, today, toward)).toBe(NEXT[i])
+        }
+      })
+    },
+  )
+
+  it('puts a day that was on the latest such day, over the turn of the year too', () => {
+    for (const said of ['29 Dec', 'Dec 29', '29/12', 'December 29th'])
+      expect([
+        parseDay(said, '2026-12-29', 'past'),
+        parseDay(said, '2026-12-30', 'past'),
+        parseDay(said, '2027-01-02', 'past'),
+        parseDay(said, '2026-12-28', 'past'),
+        parseDay(said, '2026-12-30', 'coming'),
+      ]).toEqual(['2026-12-29', '2026-12-29', '2026-12-29', '2025-12-29', '2027-12-29'])
+    expect(parseDay('2 Jan', '2026-12-30', 'past')).toBe('2026-01-02')
+    expect(parseDay('2 Jan', '2027-01-02', 'past')).toBe('2027-01-02')
+    expect(parseDay('29 Feb', TODAY, 'past')).toBe('2024-02-29')
+    expect(parseDay('29 Feb', '2028-02-29', 'past')).toBe('2028-02-29')
+    // Said whole, or by today, it is that day.
+    expect(parseDay('Dec 29 2027', '2026-12-30', 'past')).toBe('2027-12-29')
+    expect(parseDay('yesterday', '2027-01-01', 'past')).toBe('2026-12-31')
+    expect(parseDay('tomorrow', '2026-12-31', 'past')).toBe('2027-01-01')
+    expect(parseDay('31 Apr', TODAY, 'past')).toBeNull()
+  })
+
   it('puts a month and day without a year on the next such day', () => {
-    expect(parseDay('Jan 5', TODAY)).toBe('2027-01-05')
-    expect(parseDay('5/1', TODAY)).toBe('2027-01-05')
-    expect(parseDay('Oct 21', TODAY)).toBe('2026-10-21')
-    expect(parseDay('29 Feb', TODAY)).toBe('2028-02-29')
-    expect(parseDay('Mar 3 2024', TODAY)).toBe('2024-03-03')
-    expect(parseDay('3/3/24', TODAY)).toBe('2024-03-03')
+    expect(parseDay('Jan 5', TODAY, 'coming')).toBe('2027-01-05')
+    expect(parseDay('5/1', TODAY, 'coming')).toBe('2027-01-05')
+    expect(parseDay('Oct 21', TODAY, 'coming')).toBe('2026-10-21')
+    expect(parseDay('29 Feb', TODAY, 'coming')).toBe('2028-02-29')
+    expect(parseDay('Mar 3 2024', TODAY, 'coming')).toBe('2024-03-03')
+    expect(parseDay('3/3/24', TODAY, 'coming')).toBe('2024-03-03')
   })
 
   it('refuses words that are not a day, and days that do not exist', () => {
-    expect(parseDay('', TODAY)).toBeNull()
-    expect(parseDay('soon', TODAY)).toBeNull()
-    expect(parseDay('31/4', TODAY)).toBeNull()
-    expect(parseDay('2027-02-29', TODAY)).toBeNull()
-    expect(parseDay('Foo 3', TODAY)).toBeNull()
-    expect(parseDay('13/13', TODAY)).toBeNull()
+    expect(parseDay('', TODAY, 'coming')).toBeNull()
+    expect(parseDay('soon', TODAY, 'coming')).toBeNull()
+    expect(parseDay('31/4', TODAY, 'coming')).toBeNull()
+    expect(parseDay('2027-02-29', TODAY, 'coming')).toBeNull()
+    expect(parseDay('Foo 3', TODAY, 'coming')).toBeNull()
+    expect(parseDay('13/13', TODAY, 'coming')).toBeNull()
   })
 })
 
 describe('parseMonth', () => {
   it('reads a month with or without its year', () => {
-    expect(parseMonth('Mar 2023', TODAY)).toBe('2023-03')
-    expect(parseMonth('2023-03', TODAY)).toBe('2023-03')
-    expect(parseMonth('03/2023', TODAY)).toBe('2023-03')
-    expect(parseMonth('March', TODAY)).toBe('2026-03')
-    expect(parseMonth('now', TODAY)).toBe('2026-10')
-    expect(parseMonth('13/2023', TODAY)).toBeNull()
-    expect(parseMonth('Mar 3', TODAY)).toBeNull()
+    expect(parseMonth('Mar 2023', TODAY, 'coming')).toBe('2023-03')
+    expect(parseMonth('2023-03', TODAY, 'coming')).toBe('2023-03')
+    expect(parseMonth('03/2023', TODAY, 'coming')).toBe('2023-03')
+    expect(parseMonth('March', TODAY, 'past')).toBe('2026-03')
+    expect(parseMonth('Oct', TODAY, 'past')).toBe('2026-10')
+    expect(parseMonth('Nov', TODAY, 'past')).toBe('2025-11')
+    expect(parseMonth('March', TODAY, 'coming')).toBe('2027-03')
+    expect(parseMonth('Oct', TODAY, 'coming')).toBe('2026-10')
+    expect(parseMonth('now', TODAY, 'coming')).toBe('2026-10')
+    expect(parseMonth('13/2023', TODAY, 'coming')).toBeNull()
+    expect(parseMonth('Mar 3', TODAY, 'coming')).toBeNull()
   })
 })
 

@@ -89,6 +89,7 @@ export function RoleRow({
           mode="month"
           bare
           label={`Job ${at} from`}
+          toward="past"
           value={role.from}
           today={today}
           onChange={(from) => onChange({ from })}
@@ -113,6 +114,7 @@ export function RoleRow({
             mode="month"
             bare
             label={`Job ${at} to`}
+            toward="past"
             placeholder="Now"
             value={role.to}
             today={today}
