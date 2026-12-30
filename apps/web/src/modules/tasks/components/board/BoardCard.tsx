@@ -1,6 +1,7 @@
 import type { TaskId } from '@ctws/contracts'
 import { useDraggable } from '@dnd-kit/core'
 import { nearDay, shortDay } from '../../../../platform/time/dates'
+import { DUE_CHIP } from '../../../../platform/time/dueTone'
 import { FlagIcon, PLACE_ICON } from '../../../../platform/ui/icons'
 import { waitingOn } from '../../logic/blockedLabel'
 import type { BoardCard as Card } from '../../logic/board/boardColumns'
@@ -13,11 +14,6 @@ import { WaitingBadge } from '../TaskRowParts'
 /** A date on a card: the deadline, the plan, a follow-up. */
 export const CHIP =
   'inline-flex h-5.5 shrink-0 items-center gap-1.25 rounded-control px-2 text-meta font-medium whitespace-nowrap tabular-nums'
-export const DUE_TONE = {
-  soon: 'bg-warn-bg text-warn-t',
-  late: 'bg-stop-bg text-stop-t',
-  quiet: 'bg-hover text-muted',
-} as const
 
 /**
  * A leaf's card on the board. A click or Enter opens it in the inspector; the pointer drags it to
@@ -154,7 +150,7 @@ export function DateChip({
   const due = treeDue({ ...task }, today, timeZone)
   if (due)
     return (
-      <span data-board-due={due.tone} className={`${CHIP} ${DUE_TONE[due.tone]}`}>
+      <span data-board-due={due.tone} className={`${CHIP} ${DUE_CHIP[due.tone]}`}>
         <span className="sr-only">Due </span>
         <FlagIcon size={12} aria-hidden="true" className="shrink-0" />
         {due.text}

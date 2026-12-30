@@ -4,6 +4,7 @@ import { KIND_ICON, WebAddressIcon } from '../../../platform/ui/icons'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { usePhone } from '../../../platform/ui/phone'
 import { shortDay } from '../../../platform/time/dates'
+import { DUE_TEXT, dueTone } from '../../../platform/time/dueTone'
 import { useAccountToday, useDayOf } from '../../../shell/auth'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { byline, nameBesideSite } from '../logic/item'
@@ -34,11 +35,11 @@ export function ReadingRows({ rows }: { rows: readonly ReadingItemResponse[] }) 
   return rows.map((item) => <Row key={item.id} item={item} />)
 }
 
-/** The day it is to be finished by, late once that has gone with it still to read. */
+/** The day it is to be finished by, in the colour of every due day while it is still to read. */
 function useFinishBy({ planOn, status }: ReadingItemResponse) {
   const today = useAccountToday()
-  const late = planOn !== null && planOn < today && !readingIsFinished(status)
-  return { day: planOn && shortDay(planOn, today), tone: late ? 'text-stop-t' : 'text-muted' }
+  const tone = planOn === null ? 'quiet' : dueTone(planOn, today, readingIsFinished(status))
+  return { day: planOn && shortDay(planOn, today), tone: DUE_TEXT[tone] }
 }
 
 function KindMark({ kind }: Pick<ReadingItemResponse, 'kind'>) {

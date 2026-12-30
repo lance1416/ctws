@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { longDay, monthDay, ymd } from '../../platform/time/dates'
+import { DUE_CHIP, dueTone } from '../../platform/time/dueTone'
 import { useNow } from '../../platform/time/useNow'
 import { BUTTON, CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { DetailPane } from '../../platform/ui/DetailPane'
@@ -416,7 +417,7 @@ function Square({
 }
 
 /**
- * How a line looks, by what its date is to the thing: late is red, due today amber, a deadline
+ * How a line looks, by what its date is to the thing: late is red, due today or tomorrow amber, a deadline
  * met struck through and quiet.
  */
 function lineLook(entry: Placed, today: string): { tone: string; icon: ReactNode } {
@@ -430,19 +431,13 @@ function lineLook(entry: Placed, today: string): { tone: string; icon: ReactNode
       }
     case 'follow-up':
       return {
-        tone: late
-          ? 'bg-stop-bg text-stop-t'
-          : `${KIND_TINT.communication} ${KIND_ON_TINT.communication}`,
+        tone: late ? DUE_CHIP.late : `${KIND_TINT.communication} ${KIND_ON_TINT.communication}`,
         icon: icon(KIND_ICON.communication),
       }
     case 'due':
       if (entry.done) return { tone: 'text-muted line-through', icon: icon(DoneIcon) }
       return {
-        tone: late
-          ? 'bg-stop-bg text-stop-t'
-          : entry.day === today
-            ? 'bg-warn-bg text-warn-t'
-            : 'bg-hover text-muted',
+        tone: DUE_CHIP[dueTone(entry.day, today)],
         icon: icon(FlagIcon),
       }
     case 'birthday':

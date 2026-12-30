@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { movementQuery } from '../api'
 import { byRecency, isQuiet, movedOn } from '../logic/movement'
 import { nearDay, shortDay, ymd } from '../../../platform/time/dates'
+import { DUE_TEXT, dueTone } from '../../../platform/time/dueTone'
 import { FlagIcon } from '../../../platform/ui/icons'
 import { useNow } from '../../../platform/time/useNow'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
@@ -70,9 +71,7 @@ export function ProjectCardFacts({ project: p }: { project: ProjectResponse }) {
         </Fact>
         <Fact name="Next due" icon={<FlagIcon size={16} className="text-muted" />}>
           {m?.nextDueOn ? (
-            <span
-              className={`font-mono text-meta ${m.nextDueOn === today ? 'text-warn-t' : 'text-ink'}`}
-            >
+            <span className={`font-mono text-meta ${DUE_TEXT[dueTone(m.nextDueOn, today)]}`}>
               {nearDay(m.nextDueOn, today) ?? shortDay(m.nextDueOn, today)}
             </span>
           ) : (
