@@ -6,7 +6,13 @@ import {
   type NoteId,
 } from '@ctws/contracts'
 import { lineWords } from '@ctws/core'
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useMutation,
+  usePrefetchQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { type ReactNode, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { call } from '../../../platform/http/api'
@@ -17,9 +23,10 @@ import { AllHere } from '../../../platform/ui/AllHere'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { usePhone } from '../../../platform/ui/phone'
 import { useUndo } from '../../../platform/ui/undo'
+import { Waiting } from '../../../platform/ui/Waiting'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useIsInPanel } from '../../../shell/inspector'
-import { meetingKeys } from '../api'
+import { meetingKeys, seriesNotesQuery } from '../api'
 import { occurrencePath } from '../logic/id'
 
 type Group = EarlierResponse['groups'][number]
@@ -48,9 +55,38 @@ const keyOf = (noteId: NoteId, item: Item) => `${noteId}:${item.line}`
 /**
  * What the notes of a repeating meeting's earlier dates left unticked, the latest first. A tick
  * here is a tick in that date's notes; nothing is copied into this one's. Not there with nothing
- * left.
+ * left. Its own notes, `children`, are under it, and wait for it: come later, it would push them
+ * from under the finger.
  */
-export function FromEarlier({ meeting: m }: { meeting: MeetingOccurrence }) {
+export function FromEarlier({
+  meeting: m,
+  children,
+}: {
+  meeting: MeetingOccurrence
+  children: ReactNode
+}) {
+  const open = useQuery({
+    ...leftOpenQuery(m.meetingId, m.recurrenceId),
+    enabled: m.rrule !== null,
+  })
+  // Read beside it, not after it.
+  usePrefetchQuery(seriesNotesQuery(m.meetingId))
+  if (open.isLoading && open.failureCount === 0) return <Waiting />
+  return (
+    <>
+      {open.isLoadingError ? (
+        <Card>
+          <BlockFailed what="earlier items" onRetry={() => void open.refetch()} />
+        </Card>
+      ) : (
+        <Open groups={open.data ?? []} />
+      )}
+      {children}
+    </>
+  )
+}
+
+function Open({ groups }: { groups: readonly Group[] }) {
   const qc = useQueryClient()
   const say = useUndo()
   const phone = usePhone()
@@ -58,10 +94,6 @@ export function FromEarlier({ meeting: m }: { meeting: MeetingOccurrence }) {
   const zone = useTimeZone()
   const [all, setAll] = useState(false)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
-  const open = useQuery({
-    ...leftOpenQuery(m.meetingId, m.recurrenceId),
-    enabled: m.rrule !== null,
-  })
   const mark = (key: string, on: boolean) =>
     setTicked((was) => new Set(on ? [...was, key] : [...was].filter((k) => k !== key)))
   // The dates' own notes are read again with it.
@@ -89,13 +121,6 @@ export function FromEarlier({ meeting: m }: { meeting: MeetingOccurrence }) {
     tick.mutate(asked)
   }
 
-  if (open.isLoadingError)
-    return (
-      <Card>
-        <BlockFailed what="earlier items" onRetry={() => void open.refetch()} />
-      </Card>
-    )
-  const groups = open.data ?? []
   const total = groups.reduce((n, g) => n + g.items.length, 0)
   if (total === 0) return null
   const short = phone && !all && total > ON_PHONE
