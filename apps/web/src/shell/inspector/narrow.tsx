@@ -289,7 +289,7 @@ export function OpensBeside({
   const { show } = useInspector()
   if (inside)
     return (
-      <InspectLink thing={thing} to={to} className={className}>
+      <InspectLink thing={thing} to={to} title={rest.title} className={className}>
         {children}
       </InspectLink>
     )
