@@ -22,7 +22,7 @@ export function PageHeadWaiting({
   }, [])
   if (!shown) return null
   return (
-    <div aria-busy="true" className="flex items-center gap-x-4">
+    <div aria-busy="true" className="flex items-start gap-x-4">
       <span
         className={`size-14 shrink-0 bg-hover ${round ? 'rounded-full' : 'rounded-container'}`}
       />
