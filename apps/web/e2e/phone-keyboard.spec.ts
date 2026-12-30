@@ -169,6 +169,24 @@ test('the tab bar is away while the row is over the keyboard, and comes back', a
   await expect(tabs).toBeVisible()
 })
 
+test('past the end of the page Safari shows the row’s ground, and the page’s own after it', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const text = await PLACES['a note']!(page, LINES)
+  const ground = (of: Locator) => of.evaluate((el) => getComputedStyle(el).backgroundColor)
+  const body = page.locator('body')
+  const own = await ground(body)
+  await text.tap()
+  await keyboard(page, SHOWS)
+  await expect(row(page)).toBeVisible()
+  const rows = await ground(row(page))
+  expect(rows).not.toBe(own)
+  await expect.poll(() => ground(body)).toBe(rows)
+  await keyboard(page, WINDOW.height)
+  await expect.poll(() => ground(body)).toBe(own)
+})
+
 for (const late of [false, true])
   test(`one press of a key is one edit on an iPhone${late ? ', its own edit coming late' : ''}`, async ({
     page,
