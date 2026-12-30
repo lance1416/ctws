@@ -147,6 +147,29 @@ test('on a phone a connection’s name has the whole width, its day and state be
   const run = kind(page, 'Meetings').getByRole('listitem')
   for (const said of ['every week', '1h 15m', 'Victoria Park, main gate'])
     await expect(run.getByText(said)).toBeVisible()
+  // On a desk its day and state stand at the end of the row.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect
+    .poll(async () => {
+      const [line, own, when, wait, more] = await Promise.all(
+        [
+          row,
+          name,
+          row.getByText('Jan 14', { exact: true }),
+          row.getByText(/Follow up was/),
+          row.getByRole('button', { name: /^More for/ }),
+        ].map((l) => l.boundingBox()),
+      )
+      const end = more!.x
+      return (
+        line!.width >= 480 &&
+        when!.y < own!.y + own!.height &&
+        end - (when!.x + when!.width) < 24 &&
+        end - (wait!.x + wait!.width) < 32
+      )
+    })
+    .toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
   await run.getByRole('link', { name: /\d+ earlier, Club run/ }).click()
   await expect(page).toHaveURL(new RegExp(`/meetings/${meetingId}`))
   expect((await sidewaysScroll(page)).doc).toBeLessThanOrEqual(0)

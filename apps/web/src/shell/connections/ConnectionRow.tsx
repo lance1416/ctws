@@ -27,10 +27,12 @@ import { useDisconnect } from './useDisconnect'
 import { peopleLine, viasOf, whyLines } from './why'
 
 /**
- * Six columns where the list is wide. Where it is narrow the name has the whole width, why it is
- * there goes under it, and its facts under that, one after another.
+ * Six columns where the list is wide. In a middling one the fact goes beside the name and the chip
+ * under it, each as wide as it is: a long chip takes nothing from the name, contained. Where it is
+ * narrow the name has the whole width, why it is there goes under it, and its facts under that, one
+ * after another.
  */
-const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_more'_'mark_why_more'_'mark_facts_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_minmax(8rem,max-content)_auto]`
+const GRID = `grid content-center items-center gap-x-3 [grid-template-areas:'mark_name_more'_'mark_why_more'_'mark_facts_more'] grid-cols-[1.75rem_minmax(0,1fr)_auto] @min-[480px]/connections:[grid-template-areas:'mark_name_name_fact_more'_'mark_why_chip_chip_more'_'mark_under_chip_chip_more'] @min-[480px]/connections:grid-cols-[1.75rem_minmax(0,1fr)_minmax(max-content,0fr)_auto_auto] @min-[620px]/connections:[grid-template-areas:'mark_name_why_fact_chip_more'_'mark_under_why_fact_chip_more'] @min-[620px]/connections:grid-cols-[1.75rem_minmax(0,1.25fr)_minmax(0,1fr)_7.75rem_minmax(8rem,max-content)_auto]`
 
 /** What a row opens: a meeting, on its day. */
 export const thingOf = (row: Connection): Inspectable =>
@@ -68,7 +70,7 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       </span>
       <span
         // With nothing under it, it stands in the middle of the row.
-        className={`flex min-w-0 [grid-area:name] ${under ? '' : '@min-[620px]/connections:[grid-row-end:under-end]'} ${why.length > 0 || fact || chips || under ? '' : '@max-[619px]/connections:[grid-row-end:facts-end]'}`}
+        className={`flex min-w-0 [grid-area:name] @min-[480px]/connections:contain-inline-size @min-[620px]/connections:contain-none ${under ? '' : '@min-[620px]/connections:[grid-row-end:under-end]'} ${why.length > 0 || under || chips ? '' : `@min-[480px]/connections:[grid-row-end:under-end] ${fact ? '' : '@max-[479px]/connections:[grid-row-end:facts-end]'}`}`}
       >
         {/* A project is a place to work in: it opens its own page. */}
         {row.type === 'project' ? (
@@ -94,17 +96,19 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
         </span>
       )}
       {(fact || chips || under) && (
-        <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted [grid-area:facts] @min-[620px]/connections:contents">
+        <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted [grid-area:facts] @min-[480px]/connections:contents">
           {fact && (
-            <span className="tabular-nums [grid-area:fact] @max-[619px]/connections:contents">
-              <span className={row.type === 'meeting' ? '@max-[619px]/connections:-order-3' : ''}>
+            <span
+              className={`justify-self-end tabular-nums [grid-area:fact] @max-[479px]/connections:contents @min-[620px]/connections:justify-self-start ${under || chips || why.length > 0 ? '' : '@min-[480px]/connections:[grid-row-end:under-end]'}`}
+            >
+              <span className={row.type === 'meeting' ? '@max-[479px]/connections:-order-3' : ''}>
                 {fact}
               </span>
               {held > 0 && at && relation.earlierTo && (
                 <Link
                   to={relation.earlierTo(row.id, at)}
                   aria-label={`${held} earlier, ${row.title}`}
-                  className={`relative ${LAYER.raised} whitespace-nowrap @max-[619px]/connections:-order-1 ${UNDERLINE} max-lg:tap @min-[620px]/connections:block @min-[620px]/connections:w-max`}
+                  className={`relative ${LAYER.raised} whitespace-nowrap @min-[480px]/connections:ml-2 @min-[620px]/connections:ml-0 @max-[479px]/connections:-order-1 ${UNDERLINE} max-lg:tap @min-[620px]/connections:block @min-[620px]/connections:w-max`}
                 >
                   {held} earlier
                 </Link>
@@ -114,13 +118,13 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
           {chips && (
             <span
               // A task's state comes before how far it is.
-              className={`flex min-w-0 flex-wrap items-center gap-1 [grid-area:chip] ${row.type === 'task' ? '@max-[619px]/connections:order-first' : ''}`}
+              className={`flex min-w-0 flex-wrap items-center gap-1 [grid-area:chip] @min-[480px]/connections:justify-end @min-[620px]/connections:justify-start ${row.type === 'task' ? '@max-[479px]/connections:order-first' : ''}`}
             >
               {chips}
             </span>
           )}
           {under && (
-            <span className="flex min-w-0 flex-wrap items-center gap-x-3 [grid-area:under] @max-[619px]/connections:contents">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-3 [grid-area:under] @max-[479px]/connections:contents">
               {under}
             </span>
           )}
