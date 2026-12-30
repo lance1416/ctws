@@ -7,7 +7,7 @@ import { FlagIcon, GoOnIcon, KIND_ICON, PLACE_ICON, RemindIcon } from '../../pla
 import { KIND_ON_TINT, KIND_TINT } from '../../platform/ui/kinds'
 import { useAccountToday } from '../auth'
 import type { ShownEntry } from '../contract'
-import { OpensBeside } from '../inspector'
+import { AmongContext, OpensBeside } from '../inspector'
 import { useRegistry } from '../registry'
 import { FixedPlaces } from './fit'
 
@@ -81,56 +81,68 @@ export function NextSevenDays() {
       {failed ? (
         <BlockFailed what="week" onRetry={() => results.forEach((r) => r.isError && r.retry())} />
       ) : (
-        <ol
-          ref={columns}
-          className="grid min-h-0 flex-1 grid-cols-7 gap-1 p-2 max-sm:grid-cols-4 lg:grid-rows-[minmax(0,1fr)]"
+        <AmongContext.Provider
+          value={days
+            .flatMap((day) => entries.filter((e) => e.day === day).sort(byDay))
+            .map(thingOf)}
         >
-          {days.map((day) => {
-            const on = entries.filter((e) => e.day === day).sort(byDay)
-            const isToday = day === today
-            // Names under the times while everything still fits so; else times alone.
-            const two = !oneLine && room >= on.length * TALL_CHIP_PX
-            const holds = room ? Math.floor(room / (two ? TALL_CHIP_PX : CHIP_PX)) : PER_DAY
-            // What is not held takes a line to say so.
-            const kept = on.length > holds ? Math.max(0, room ? holds - 1 : holds) : on.length
-            return (
-              <li
-                key={day}
-                data-week-day={day}
-                className={`taps flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-container px-2 py-2.5 ${isToday ? 'bg-select' : ''}`}
-              >
-                <span
-                  className={`font-mono text-meta ${isToday ? 'font-medium text-ink' : 'text-muted'}`}
+          <ol
+            ref={columns}
+            className="grid min-h-0 flex-1 grid-cols-7 gap-1 p-2 max-sm:grid-cols-4 lg:grid-rows-[minmax(0,1fr)]"
+          >
+            {days.map((day) => {
+              const on = entries.filter((e) => e.day === day).sort(byDay)
+              const isToday = day === today
+              // Names under the times while everything still fits so; else times alone.
+              const two = !oneLine && room >= on.length * TALL_CHIP_PX
+              const holds = room ? Math.floor(room / (two ? TALL_CHIP_PX : CHIP_PX)) : PER_DAY
+              // What is not held takes a line to say so.
+              const kept = on.length > holds ? Math.max(0, room ? holds - 1 : holds) : on.length
+              return (
+                <li
+                  key={day}
+                  data-week-day={day}
+                  className={`taps flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-container px-2 py-2.5 ${isToday ? 'bg-select' : ''}`}
                 >
-                  {weekdayOf(day, true)}
-                </span>
-                <span
-                  className={`text-prose tabular-nums text-ink ${isToday ? 'font-medium' : ''}`}
-                >
-                  {Number(day.slice(8))}
-                </span>
-                {on.slice(0, kept).map((e) => (
-                  <Chip
-                    key={e.key}
-                    entry={e}
-                    soon={day <= addDays(today, 1)}
-                    named={oneLine ? 'beside' : two ? 'under' : 'not'}
-                  />
-                ))}
-                {on.length > kept && (
-                  <Link
-                    to={`/calendar?day=${day}`}
-                    className="px-1.5 text-meta text-muted hover:text-ink max-lg:tap"
-                  >{`+${on.length - kept} more`}</Link>
-                )}
-              </li>
-            )
-          })}
-        </ol>
+                  <span
+                    className={`font-mono text-meta ${isToday ? 'font-medium text-ink' : 'text-muted'}`}
+                  >
+                    {weekdayOf(day, true)}
+                  </span>
+                  <span
+                    className={`text-prose tabular-nums text-ink ${isToday ? 'font-medium' : ''}`}
+                  >
+                    {Number(day.slice(8))}
+                  </span>
+                  {on.slice(0, kept).map((e) => (
+                    <Chip
+                      key={e.key}
+                      entry={e}
+                      soon={day <= addDays(today, 1)}
+                      named={oneLine ? 'beside' : two ? 'under' : 'not'}
+                    />
+                  ))}
+                  {on.length > kept && (
+                    <Link
+                      to={`/calendar?day=${day}`}
+                      className="px-1.5 text-meta text-muted hover:text-ink max-lg:tap"
+                    >{`+${on.length - kept} more`}</Link>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
+        </AmongContext.Provider>
       )}
     </Block>
   )
 }
+
+const thingOf = (e: ShownEntry) => ({
+  type: e.type,
+  id: e.id,
+  ...(e.recurrenceId ? { at: e.recurrenceId } : {}),
+})
 
 /**
  * One thing on a day: a meeting's time, a deadline's or a reminder's name, or "Follow up", "Answer", "Call back"; with room, the name of
@@ -171,7 +183,7 @@ function Chip({
   const under = named === 'under' && name
   return (
     <OpensBeside
-      thing={{ type: e.type, id: e.id, ...(e.recurrenceId ? { at: e.recurrenceId } : {}) }}
+      thing={thingOf(e)}
       to={e.to}
       title={look.name ? `${look.text} ${look.name}` : e.title}
       data-week-entry={e.kind}

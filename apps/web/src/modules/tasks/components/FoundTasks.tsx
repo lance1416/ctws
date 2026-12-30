@@ -159,9 +159,7 @@ function DeskRows({
           )
         })}
       </ul>
-      {pane.openTask && (
-        <TaskDetail key={pane.openTask.id} task={pane.openTask} onClose={pane.close} />
-      )}
+      {pane.openTask && <TaskDetail task={pane.openTask} steps={pane.steps} onClose={pane.close} />}
     </>
   )
 }

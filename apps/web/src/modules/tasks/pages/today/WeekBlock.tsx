@@ -7,7 +7,7 @@ import { ProjectSquare, useProjects } from '../../../../shell/projects'
 import { useSaysEmpty } from '../../../../shell/rows'
 import { movementQuery } from '../../api'
 import { hasMovement, isQuiet } from '../../logic/movement'
-import { ThingName } from '../../../../shell/inspector'
+import { AmongContext, ThingName } from '../../../../shell/inspector'
 
 /**
  * This week, per project: what each project finished this week, as a bar against the busiest and a
@@ -41,41 +41,48 @@ export function WeekBlock({ today }: { today: string }) {
       count={<span className="font-normal">Closed per project</span>}
     >
       {/* The square in a cell as wide as the block's badge, under it; the name under the block's. */}
-      <ul className="grid grid-cols-[24px_96px_minmax(0,1fr)_28px] items-center gap-x-2 gap-y-2.5 px-3 py-2.5 max-lg:gap-y-0 max-lg:py-1">
-        {lines.map(({ m, project }) => (
-          <li key={m.projectId} data-week-row={m.projectId} className="contents">
-            <span className="justify-self-center">
-              <ProjectSquare project={project} />
-            </span>
-            <ThingName
-              type="project"
-              id={project.id}
-              title={project.name}
-              className={`text-ui ${LINK} max-lg:flex max-lg:min-h-11 max-lg:items-center`}
-            >
-              <span className="block truncate">{project.name}</span>
-            </ThingName>
-            {isQuiet(m) ? (
-              <span
-                data-stagnant={m.projectId}
-                className="inline-flex h-5.5 items-center justify-self-start rounded-control bg-warn-bg px-2 text-meta font-medium whitespace-nowrap text-warn-t"
+      <AmongContext.Provider
+        value={lines.map(({ project }) => ({ type: 'project', id: project.id }))}
+      >
+        <ul className="grid grid-cols-[24px_96px_minmax(0,1fr)_28px] items-center gap-x-2 gap-y-2.5 px-3 py-2.5 max-lg:gap-y-0 max-lg:py-1">
+          {lines.map(({ m, project }) => (
+            <li key={m.projectId} data-week-row={m.projectId} className="contents">
+              <span className="justify-self-center">
+                <ProjectSquare project={project} />
+              </span>
+              <ThingName
+                type="project"
+                id={project.id}
+                title={project.name}
+                className={`text-ui ${LINK} max-lg:flex max-lg:min-h-11 max-lg:items-center`}
               >
-                Quiet for {m.quietDays} days
+                <span className="block truncate">{project.name}</span>
+              </ThingName>
+              {isQuiet(m) ? (
+                <span
+                  data-stagnant={m.projectId}
+                  className="inline-flex h-5.5 items-center justify-self-start rounded-control bg-warn-bg px-2 text-meta font-medium whitespace-nowrap text-warn-t"
+                >
+                  Quiet for {m.quietDays} days
+                </span>
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className="flex h-1.5 overflow-hidden rounded-full bg-line"
+                >
+                  <span className="bg-go" style={{ width: `${(m.doneThisWeek / most) * 100}%` }} />
+                </span>
+              )}
+              <span
+                className={`justify-self-end text-ui tabular-nums ${m.doneThisWeek === 0 ? 'text-muted' : 'text-ink'}`}
+                aria-label={`${m.doneThisWeek} closed this week`}
+              >
+                {m.doneThisWeek}
               </span>
-            ) : (
-              <span aria-hidden="true" className="flex h-1.5 overflow-hidden rounded-full bg-line">
-                <span className="bg-go" style={{ width: `${(m.doneThisWeek / most) * 100}%` }} />
-              </span>
-            )}
-            <span
-              className={`justify-self-end text-ui tabular-nums ${m.doneThisWeek === 0 ? 'text-muted' : 'text-ink'}`}
-              aria-label={`${m.doneThisWeek} closed this week`}
-            >
-              {m.doneThisWeek}
-            </span>
-          </li>
-        ))}
-      </ul>
+            </li>
+          ))}
+        </ul>
+      </AmongContext.Provider>
     </Block>
   )
 }

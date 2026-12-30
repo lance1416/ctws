@@ -14,7 +14,7 @@ import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { PhoneSection } from '../../platform/ui/PhoneSection'
 import { SwipeRow } from '../../platform/ui/SwipeRow'
 import { DayPickButton } from '../dates/DayPickButton'
-import { AllInInspector, ListHead, useShowInInspector } from '../inspector'
+import { AllInInspector, AmongContext, ListHead, useShowInInspector } from '../inspector'
 import { useAccountToday } from '../auth'
 import type { InspectorList } from '../contract'
 import { useRegistry } from '../registry'
@@ -61,6 +61,10 @@ const allOf = ({ count, shown }: { count: number; shown: readonly Reminder[] }) 
     />
   )
 
+/** What they are of, for previous and next along them. */
+const thingsOf = (reminders: readonly Reminder[]) =>
+  reminders.map(({ object }) => ({ type: object.type, id: object.id }))
+
 const keyOf = (r: Reminder) => `${r.object.type}:${r.object.id}`
 
 /**
@@ -83,11 +87,13 @@ export function RemindersToday({ today }: { today: string }) {
   return (
     <Block badge={BADGE} title="Reminders" count={due.length || NONE_TODAY}>
       {shown.length > 0 && (
-        <ul aria-label="Reminders" className="flex flex-col">
-          {shown.map((r) => (
-            <ReminderRow key={keyOf(r)} reminder={r} today={today} />
-          ))}
-        </ul>
+        <AmongContext.Provider value={thingsOf(shown)}>
+          <ul aria-label="Reminders" className="flex flex-col">
+            {shown.map((r) => (
+              <ReminderRow key={keyOf(r)} reminder={r} today={today} />
+            ))}
+          </ul>
+        </AmongContext.Provider>
       )}
       {allOf(reminders)}
     </Block>
@@ -102,11 +108,13 @@ function RemindersList() {
     <>
       <ListHead badge={BADGE} title="All reminders" count={all.data?.length} />
       {isUnread(all) && <BlockFailed what="reminders" onRetry={() => void all.refetch()} />}
-      <ul aria-label="All reminders" className="flex flex-col">
-        {all.data?.map((r) => (
-          <ReminderRow key={keyOf(r)} reminder={r} today={today} stays />
-        ))}
-      </ul>
+      <AmongContext.Provider value={thingsOf(all.data ?? [])}>
+        <ul aria-label="All reminders" className="flex flex-col">
+          {all.data?.map((r) => (
+            <ReminderRow key={keyOf(r)} reminder={r} today={today} stays />
+          ))}
+        </ul>
+      </AmongContext.Provider>
     </>
   )
 }

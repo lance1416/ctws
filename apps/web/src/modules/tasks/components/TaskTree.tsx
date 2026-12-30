@@ -498,7 +498,7 @@ export function TaskTree({
       {deleting && (
         <DeleteFromRow task={deleting} onClose={() => setDeleting(null)} onDeleted={goOn} />
       )}
-      {openTask && <TaskDetail key={openTask.id} task={openTask} onClose={pane.close} />}
+      {openTask && <TaskDetail task={openTask} steps={pane.steps} onClose={pane.close} />}
     </>
   )
 }
