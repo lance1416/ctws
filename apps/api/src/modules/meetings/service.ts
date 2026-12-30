@@ -17,9 +17,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { moveByHand } from '../../shell/relations'
-import { moveResources } from '../../shell/resources'
-import { bury } from '../../shell/tombstones'
+import { bury, handOver } from '../../shell/tombstones'
 import { assertProjectsVisible } from '../../shell/projects'
 import { assertPeopleVisible } from '../people'
 import { recomputeBounds } from './bounds'
@@ -468,9 +466,7 @@ async function cancelAll({ tx, workspaceId, now, series }: Cancel) {
   const others = (await partsOf(tx, workspaceId, series.id)).filter((id) => id !== series.id)
   const kept = others.at(-1)
   if (kept) {
-    const from = subject(series.id)
-    await moveByHand(tx, { workspaceId, now }, from, subject(kept))
-    await moveResources(tx, { workspaceId, now }, from, subject(kept))
+    await handOver(tx, { workspaceId, now }, 'meeting', series.id, kept)
     await closeGap(tx, workspaceId, series.id)
   }
   await bury(tx, { workspaceId, now }, [

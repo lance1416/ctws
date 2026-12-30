@@ -7,7 +7,7 @@ import { type Endpoint, exists, idsOf } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import type { ProjectGraves } from '../projects'
 import { forgetAddresses } from '../resources'
-import { goesWith } from './goes'
+import { goesWith, NOTHING_GOES } from './goes'
 import { relationsOf } from './read'
 import {
   addRelation,
@@ -37,8 +37,9 @@ export const relationRoutes: FastifyPluginAsyncZod<{
       if (!goes) return related
       return app.db.transaction(async (tx) => {
         const { endsAlone } = registry.of(of.type)
-        const same = await idsOf(registry, tx, workspaceId, of)
-        const ids = endsAlone ? [of.id] : same
+        const ids = await idsOf(registry, tx, workspaceId, of)
+        // All that is on it stays, on another of them.
+        if (endsAlone && ids.length > 1) return { ...related, goes: NOTHING_GOES }
         const gone = ids.map((id) => ({ type: of.type, id }))
         // What it takes with it goes with all that is on that too.
         if (of.type === 'project') {
@@ -46,9 +47,7 @@ export const relationRoutes: FastifyPluginAsyncZod<{
         }
         gone.push(...((await registry.of(of.type).takes?.(tx, workspaceId, of.id)) ?? []))
         const thing = { type: of.type, ids }
-        const counts = await goesWith(registry, tx, workspaceId, thing, gone)
-        const stay = endsAlone && same.length > 1 ? { connections: 0, connectionsWithWhy: 0 } : {}
-        return { ...related, goes: { ...counts, ...stay } }
+        return { ...related, goes: await goesWith(registry, tx, workspaceId, thing, gone) }
       })
     }),
 

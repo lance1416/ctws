@@ -11,7 +11,7 @@ import { MENU_ITEM, MENU_SURFACE } from '../../platform/ui/menuSurface'
 import { useAccountToday } from '../auth'
 import { useOpenFull } from '../inspector'
 import type { Subject } from '../layout/subject'
-import { reminderOfQuery, type Set } from './api'
+import { type Own, reminderOfQuery } from './api'
 import { useRemind } from './remind'
 import { useReminderWrites } from './writes'
 
@@ -66,7 +66,7 @@ function Chip({
   className,
 }: {
   thing: Subject
-  reminder: Set
+  reminder: Own
   className: string
 }) {
   const today = useAccountToday()
@@ -91,7 +91,7 @@ function Chip({
             <PLACE_ICON.calendar size={14} aria-hidden="true" className="text-muted" />
             Change…
           </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => writes.dismiss(thing)} className={MENU_ITEM}>
+          <DropdownMenu.Item onSelect={() => writes.dismiss(r.on)} className={MENU_ITEM}>
             <CloseIcon size={14} aria-hidden="true" className="text-muted" />
             Remove reminder
           </DropdownMenu.Item>

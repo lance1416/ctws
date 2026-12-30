@@ -5,4 +5,4 @@ export { unconnected } from './connected'
 export { outsidePreviewer, previewPending, refetchFor, type Previewer } from './preview'
 
 // For modules: what a resource says on another module's rows, and copying one thing's to another.
-export { copyResources, forgetAddresses, moveResources, pullRequestsOf } from './store'
+export { copyResources, forgetAddresses, pullRequestsOf } from './store'

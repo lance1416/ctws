@@ -629,6 +629,54 @@ it('what is connected to a message stays with its thread when the message is del
   )
 })
 
+it('the web links and the reminder of a message stay with its thread when it is deleted', async () => {
+  const ctx = await setup()
+  const first = await message(ctx, { subject: 'Lease' })
+  const { rows } = await ctx.db.execute(
+    sql`select thread_id::text as id from communications where id = ${first}`,
+  )
+  const threadId = rows[0]!.id as string
+  const last = await message(ctx, { threadId, occurredAt: '2026-06-09T11:00:00Z' })
+  const call = async (method: 'GET' | 'PUT', url: string, payload?: object) =>
+    (
+      await ctx.app.inject({
+        method,
+        url: `/api/v1${url}`,
+        headers: ctx.authed,
+        ...(payload && { payload }),
+      })
+    ).json()
+  const remind = (id: string, onDay: string, why?: string) =>
+    call('PUT', `/reminders/communication/${id}`, { onDay, ...(why && { why }) })
+  const reminder = async (id: string) =>
+    (await call('GET', `/reminders/communication/${id}`)).reminder
+  const goes = async (id: string) =>
+    (await call('GET', `/relations?type=communication&id=${id}&goes=true`)).goes
+  await ctx.db.execute(sql`
+    insert into resources (id, workspace_id, owner_type, owner_id, url, rank)
+    select gen_random_uuid(), workspace_id, 'communication', id, 'https://example.com/plan', 'm'
+    from communications where thread_id = ${threadId}`)
+
+  // Found from each of its messages; the sooner of two is the thread's.
+  await remind(first, '2026-06-20', 'Sign it')
+  expect(await reminder(last)).toMatchObject({ object: { id: first }, onDay: '2026-06-20' })
+  await remind(last, '2026-06-25', 'Ask')
+  expect(await reminder(last)).toMatchObject({ object: { id: first }, why: 'Sign it' })
+
+  expect(await goes(first)).toMatchObject({ savedLinks: 0, reminders: 0 })
+  await remove(ctx, first)
+  expect(await reminder(last)).toMatchObject({
+    object: { id: last },
+    onDay: '2026-06-20',
+    why: 'Sign it',
+  })
+  expect((await call('GET', '/reminders?view=list')).reminders).toHaveLength(1)
+  // An address both had is there once.
+  expect(await goes(last)).toMatchObject({ savedLinks: 1, reminders: 1 })
+  await remove(ctx, last)
+  expect((await call('GET', '/reminders?view=list')).reminders).toEqual([])
+})
+
 it('a message in a project’s list is connected and disconnected alone, a thread whole', async () => {
   const ctx = await setup()
   const home: End = { type: 'project', id: await createProject(ctx, 'Home') }

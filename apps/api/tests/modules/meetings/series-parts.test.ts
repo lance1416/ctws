@@ -25,7 +25,7 @@ afterEach(async () => {
 
 const call = (
   ctx: Harness,
-  method: 'POST' | 'PATCH' | 'DELETE' | 'GET',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'GET',
   url: string,
   payload?: object,
 ) =>
@@ -38,7 +38,7 @@ const call = (
 
 const send = async <T = unknown>(
   ctx: Harness,
-  method: 'POST' | 'PATCH' | 'DELETE' | 'GET',
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'GET',
   url: string,
   payload?: object,
 ): Promise<T> => {
@@ -238,7 +238,12 @@ describe('a series changed from one date on', () => {
   it('keeps what the first part held when the first part is the one deleted', async () => {
     const ctx = await setup()
     const { old, later, task } = await splitSeries(ctx)
+    await send(ctx, 'PUT', `/reminders/meeting/${old}`, { onDay: '2099-01-01' })
+    const reminder = async () =>
+      (await send<{ reminder: unknown }>(ctx, 'GET', `/reminders/meeting/${later}`)).reminder
+    expect(await reminder()).toMatchObject({ onDay: '2099-01-01', object: { id: old } })
     await send(ctx, 'DELETE', `/meetings/${old}`)
+    expect(await reminder()).toMatchObject({ onDay: '2099-01-01', object: { id: later } })
     expect(await partsOf(ctx, later)).toEqual([later])
     expect((await resources(ctx, later)).map((r) => r.url)).toEqual(['https://example.com/agenda'])
     expect((await linked(ctx, 'meeting', later)).map((i) => i.id)).toEqual([task])

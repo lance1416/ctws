@@ -44,8 +44,21 @@ export async function reminderOf(
   q: Queryable,
   workspaceId: WorkspaceId,
   thing: Thing,
+  /** Every id of the one thing it is: the soonest of theirs is its. */
+  ids: readonly string[] = [thing.id],
 ): Promise<ReminderRow | null> {
-  const [row] = await q.select().from(reminders).where(at(workspaceId, thing))
+  const [row] = await q
+    .select()
+    .from(reminders)
+    .where(
+      and(
+        eq(reminders.workspaceId, workspaceId),
+        eq(reminders.objectType, thing.type),
+        inArray(reminders.objectId, [...ids]),
+      ),
+    )
+    .orderBy(asc(reminders.onDay), asc(reminders.createdAt))
+    .limit(1)
   return row ?? null
 }
 

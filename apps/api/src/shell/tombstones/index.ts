@@ -1,2 +1,2 @@
-export { bury, fold, getTombstone, type Grave } from './store'
+export { bury, fold, getTombstone, handOver, type Grave } from './store'
 export { tombstoneRoutes } from './routes'
