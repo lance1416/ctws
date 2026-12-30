@@ -159,7 +159,7 @@ export function Shortcuts({
     actions: [
       ...registry.creates.map((c) => ({
         id: `new.${c.kind}`,
-        label: `New ${KIND_WORDS[c.kind].one.toLocaleLowerCase()}`,
+        label: c.says ?? `New ${KIND_WORDS[c.kind].one.toLocaleLowerCase()}`,
         icon: NewIcon,
         keys: `${NEW_PREFIX.toUpperCase()} ${c.key.toUpperCase()}`,
         run: () => onNew(c),

@@ -242,6 +242,7 @@ test("a person's head shows its reminder, which is changed and removed from ther
   await page.getByRole('menuitem', { name: /Remind me/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Remind me about Lena Fischer' })
   await dialog.locator(`[data-cell="${dayOffset(3)}"]`).click()
+  await dialog.getByRole('textbox', { name: 'Reason (optional)' }).fill('Ask about the keys')
   await dialog.getByRole('button', { name: 'Remind me' }).click()
 
   const chip = page.locator('[data-reminder-chip]')
@@ -250,6 +251,13 @@ test("a person's head shows its reminder, which is changed and removed from ther
   await page.getByRole('menuitem', { name: 'Remove reminder' }).click()
   await expect(chip).toHaveCount(0)
   await expect.poll(() => kept(page, 'person', lena.id)).toBeNull()
+
+  await expect(foot(page)).toContainText('Reminder removed')
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(chip).toHaveText(`Reminder on ${shortDay(dayOffset(3))}`)
+  await expect
+    .poll(() => kept(page, 'person', lena.id))
+    .toEqual({ onDay: dayOffset(3), why: 'Ask about the keys' })
 })
 
 test('a reading item reminded of stays in the reading list; deleting a task takes its reminder', async ({
