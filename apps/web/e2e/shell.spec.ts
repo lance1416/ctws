@@ -293,9 +293,12 @@ test('on a phone, a page ends above the tab bar, so its last control can be pres
   await expect(timeline).toBeVisible()
   await expect(timeline.locator('[aria-busy="true"]')).toHaveCount(0)
   const last = page.getByRole('main').getByRole('button').last()
-  const words = (await last.textContent())!
-  await last.scrollIntoViewIfNeeded()
-  expect(await topmostAt(page, (await last.boundingBox())!)).toBe(words)
+  // Which is last is known once every part is drawn.
+  await expect(async () => {
+    const words = (await last.textContent())!
+    await last.scrollIntoViewIfNeeded()
+    expect(await topmostAt(page, (await last.boundingBox())!)).toBe(words)
+  }).toPass()
 })
 
 test('on a phone, a dialog ends above the tab bar too', async ({ page }) => {

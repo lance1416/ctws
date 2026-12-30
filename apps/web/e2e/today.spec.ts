@@ -560,6 +560,10 @@ test('in progress and ready to start show five, and All N opens the rest beside 
   const back = inspector.getByRole('button', { name: /^In progress/ })
   await expect(back).toContainText(/\d of 7/)
   const at = Number((await back.textContent())!.match(/(\d) of 7/)![1])
+  // The row pressed is gone, and the keys are the panel's once it has the focus.
+  await expect
+    .poll(() => inspector.evaluate((el) => el.contains(document.activeElement)))
+    .toBe(true)
   await page.keyboard.press('ArrowDown')
   await expect(back).toContainText(`${at + 1} of 7`)
   await page.keyboard.press('ArrowUp')
