@@ -25,30 +25,57 @@ function* lines(body: string): Generator<{ at: number; line: string; code: boole
   }
 }
 
-/** The checklist items of `body` not yet ticked, in order. */
-export function openItems(body: string): OpenItem[] {
+/** The checklist items of `body`, ticked or not, in order. */
+function items(body: string, ticked: boolean): OpenItem[] {
   const out: OpenItem[] = []
   for (const { at, line, code } of lines(body)) {
     if (code) continue
     const m = ITEM.exec(line)
-    if (m && m[2] === ' ') out.push({ line: at, text: m[4]! })
+    if (m && (m[2] !== ' ') === ticked) out.push({ line: at, text: m[4]! })
   }
   return out
 }
 
+/** The checklist items of `body` not yet ticked, in order. */
+export const openItems = (body: string): OpenItem[] => items(body, false)
+
 /**
- * `body` with one item ticked: the unticked one at `line` when its words are still `text`, else
- * the one unticked item with those words, wherever an edit since has moved it. Null when there is
- * no such item, or more than one and none of them at `line`: guessing could tick the wrong one.
+ * The line `item` is on now: its own when its words are still there, else the one with those
+ * words, wherever an edit since has moved it. Null when there is no such item, or more than one
+ * and none of them at its line: guessing could take the wrong one.
  */
-export function tickItem(body: string, item: OpenItem): string | null {
-  const open = openItems(body).filter((o) => o.text === item.text)
-  const target = open.find((o) => o.line === item.line) ?? (open.length === 1 ? open[0] : null)
-  if (!target) return null
-  const all = body.split('\n')
-  all[target.line] = all[target.line]!.replace(
-    ITEM,
-    (_, a: string, _box, b: string, words: string) => `${a}x${b}${words}`,
+function lineOf(among: readonly OpenItem[], item: OpenItem): number | null {
+  const same = among.filter((o) => o.text === item.text)
+  const found = same.find((o) => o.line === item.line) ?? (same.length === 1 ? same[0] : null)
+  return found?.line ?? null
+}
+
+/** `body` with its line `at` changed. */
+const withLine = (body: string, at: number, change: (line: string) => string) =>
+  body
+    .split('\n')
+    .map((line, i) => (i === at ? change(line) : line))
+    .join('\n')
+
+/** `body` with one open item ticked, or a ticked one open again. Null when it is not found. */
+export function tickItem(body: string, item: OpenItem, done = true): string | null {
+  const at = lineOf(items(body, !done), item)
+  if (at === null) return null
+  return withLine(body, at, (line) =>
+    line.replace(
+      ITEM,
+      (_, a: string, _box, b: string, words: string) => `${a}${done ? 'x' : ' '}${b}${words}`,
+    ),
   )
-  return all.join('\n')
+}
+
+/**
+ * `body` with `link`, the mention of the task made of an open item, after its words. As it was when
+ * the item has it already; null when the item is not found.
+ */
+export function mentionAfterItem(body: string, item: OpenItem, link: string): string | null {
+  const text = `${item.text} ${link}`
+  if (lineOf(openItems(body), { ...item, text }) !== null) return body
+  const at = lineOf(openItems(body), item)
+  return at === null ? null : withLine(body, at, (line) => `${line.trimEnd()} ${link}`)
 }

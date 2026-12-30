@@ -9,7 +9,7 @@ import {
   viewQuery,
   writtenFrom,
 } from './common'
-import { meetingId, noteFolderId, noteId, objectId } from './id'
+import { meetingId, noteFolderId, noteId, objectId, taskId } from './id'
 import { localTime } from './meeting'
 import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals, monthCounts } from './page'
 
@@ -220,5 +220,11 @@ export const earlierResponse = z.object({
 
 export type EarlierResponse = z.infer<typeof earlierResponse>
 
-/** Tick one item of a note's checklist, as it was read: its line, and its words to be sure. */
-export const tickItemBody = openItem.strict()
+/**
+ * Tick one item of a note's checklist, as it was read: its line, and its words to be sure. `done:
+ * false` takes the tick away.
+ */
+export const tickItemBody = openItem.extend({ done: z.boolean().optional() }).strict()
+
+/** An open item, as it was read, and the task that was made of it. */
+export const itemTaskBody = openItem.extend({ taskId, title: titleText }).strict()

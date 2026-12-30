@@ -48,10 +48,13 @@ const TAG =
 export function MeetingPage({
   meeting: m,
   writing = false,
+  line,
 }: {
   meeting: MeetingOccurrence
   /** Opened to write its notes: the cursor is in them. */
   writing?: boolean
+  /** Opened at one line of its notes, from 0. */
+  line?: number | undefined
 }) {
   const phone = usePhone()
   const panel = useIsInPanel()
@@ -89,7 +92,7 @@ export function MeetingPage({
   const head = <MeetingHead meeting={m} name={name} />
   const notes = (
     <FromEarlier meeting={m}>
-      <MeetingNotes meeting={m} writing={writing} />
+      <MeetingNotes meeting={m} writing={writing} line={line} />
     </FromEarlier>
   )
   const connections = <Connections of={thing} also={<NewTask meeting={m} />} />

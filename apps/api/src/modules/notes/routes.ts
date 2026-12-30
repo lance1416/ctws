@@ -15,6 +15,7 @@ import {
   deleteNote,
   earlierItems,
   putDayNote,
+  mentionItemTask,
   tickNoteItem,
   updateNote,
 } from './service'
@@ -146,6 +147,12 @@ export const noteRoutes: FastifyPluginAsyncZod<{ registry: LinkRegistry }> = asy
     on(api.notes.tickItem, async (req) => {
       const ctx = actorOf(req)
       const row = await tickNoteItem(registry, app.db, ctx, req.params.id, req.body)
+      return (await respond(registry, app.db, ctx.workspaceId, [row]))[0]!
+    }),
+
+    on(api.notes.itemTask, async (req) => {
+      const ctx = actorOf(req)
+      const row = await mentionItemTask(registry, app.db, ctx, req.params.id, req.body)
       return (await respond(registry, app.db, ctx.workspaceId, [row]))[0]!
     }),
 

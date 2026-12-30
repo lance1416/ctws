@@ -3,7 +3,14 @@ import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
 import { BUTTON } from '../../../platform/ui/buttonStyles'
 import { useAccountToday } from '../../../shell/auth'
@@ -21,7 +28,7 @@ import {
   seriesQuery,
 } from '../api'
 import { occurrenceTo } from '../components/EarlierInSeries'
-import { MEETINGS_ID, occurrencePath } from '../logic/id'
+import { type AtLine, MEETINGS_ID, occurrencePath } from '../logic/id'
 import { MeetingPage } from './MeetingPage'
 
 /**
@@ -72,6 +79,7 @@ function useAddressed() {
 export function Meeting() {
   const addressed = useAddressed()
   const { id, isId, at, meeting: m, gone, params } = addressed
+  const opened = useLocation().state as AtLine | null
   useForgetWhenGone('meeting', id, gone && at === null)
   useSubjectOf(
     m ? { type: 'meeting', id: m.meetingId, title: m.title, projectId: m.projectId } : null,
@@ -94,6 +102,7 @@ export function Meeting() {
         key={`${m.meetingId}@${m.recurrenceId}`}
         meeting={m}
         writing={params.get('write') === '1'}
+        line={opened?.line}
       />
     )
   return (

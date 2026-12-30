@@ -45,7 +45,7 @@ test('what earlier dates left open is there, and a tick ticks it in their notes'
     '2026-10-05': [`${OPEN}Ask **Sam** about the API`, `${OPEN}Book the room`],
   })
   await expect(block(page).locator('[data-count]')).toHaveText('3')
-  await expect(block(page).getByRole('link')).toHaveText(['Oct 5', 'Sep 28'])
+  await expect(block(page).getByRole('heading', { level: 3 })).toHaveText(['Oct 5', 'Sep 28'])
   await expect(block(page).getByRole('checkbox')).toHaveCount(3)
   await block(page).getByRole('checkbox', { name: 'Ask Sam about the API' }).waitFor()
   await block(page).getByRole('checkbox', { name: 'Book the room' }).click()
@@ -57,6 +57,63 @@ test('what earlier dates left open is there, and a tick ticks it in their notes'
   )
   // Its day opens those notes.
   await block(page).getByRole('link', { name: 'Oct 5' }).click()
+  await expect(page).toHaveURL(/at=2026-10-05/)
+})
+
+test('only the box ticks, and Undo opens it again; the words open those notes at their line', async ({
+  page,
+}) => {
+  const filler = Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`)
+  const { notes } = await weekly(page, {
+    '2026-10-05': [...filler, `${OPEN}Book the room`, ...filler],
+  })
+  const body = async () => {
+    const res = await page.request.get(`/api/v1/notes/${notes['2026-10-05']}`, { headers: WEB })
+    return ((await res.json()) as { body: string }).body
+  }
+  const box = block(page).getByRole('checkbox', { name: 'Book the room' })
+  await box.click()
+  const foot = page.locator('[data-toast]')
+  await expect(foot).toContainText('Marked “Book the room” done')
+  await expect(block(page)).toHaveCount(0)
+  expect(await body()).toContain('- [x] Book the room')
+  await foot.getByRole('button', { name: 'Undo' }).click()
+  await expect(box).not.toBeChecked()
+  expect(await body()).toContain('- [ ] Book the room')
+
+  await block(page).getByRole('link', { name: 'Book the room' }).click()
+  await expect(page).toHaveURL(/at=2026-10-05/)
+  expect(await body()).toContain('- [ ] Book the room')
+  await expect(main(page).locator('.cm-line', { hasText: 'Book the room' })).toBeInViewport()
+  await expect(main(page).locator('.cm-content')).toBeFocused()
+})
+
+test('an item becomes a task from its “…”, and is said to be one in its notes', async ({
+  page,
+}) => {
+  const { projectId, notes } = await weekly(page, { '2026-10-05': [`${OPEN}Book the room`] })
+  const more = block(page).getByRole('button', { name: 'More for Book the room' })
+  await more.click()
+  await expect(page.getByRole('menuitem')).toHaveText(['Make a task', 'Open the notes of Oct 5'])
+  await page.getByRole('menuitem', { name: 'Make a task' }).click()
+  await expect(page.locator('[data-toast]')).toContainText('Task added to Atlas')
+  const tasks = await serverTasks(page, projectId)
+  expect(tasks.map((t) => t.title)).toEqual(['Book the room'])
+  await expect
+    .poll(async () => {
+      const res = await page.request.get(`/api/v1/notes/${notes['2026-10-05']}`, { headers: WEB })
+      return ((await res.json()) as { body: string }).body
+    })
+    .toBe(`- [ ] Book the room [@Book the room](ctws://task/${tasks[0]!.id})`)
+  // Still open there, and no second one is made of it.
+  await expect(block(page).getByRole('checkbox', { name: 'Book the room' })).not.toBeChecked()
+  await expect(async () => {
+    await more.click()
+    await expect(page.getByRole('menuitem')).toHaveText(['Open the notes of Oct 5'], {
+      timeout: 500,
+    })
+  }).toPass()
+  await page.getByRole('menuitem').click()
   await expect(page).toHaveURL(/at=2026-10-05/)
 })
 

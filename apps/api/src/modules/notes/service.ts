@@ -7,6 +7,7 @@ import {
   type NoteAnchor,
   type NoteId,
   noteId,
+  type TaskId,
   type UpdateNoteBody,
   type WrittenFrom,
   type WorkspaceId,
@@ -20,6 +21,8 @@ import {
   dayNoteTitle,
   firstLine,
   openItems,
+  mentionAfterItem,
+  mentionLink,
   tickItem,
   type OpenItem,
   carryFrom,
@@ -530,19 +533,40 @@ export async function earlierItems(
   })
 }
 
-/** Ticks one item of a note, as an edit of its body would; refused when it cannot be found. */
-export async function tickNoteItem(
+/** Ticks one item of a note, or opens it again. */
+export const tickNoteItem = (
   registry: LinkRegistry,
   db: Db,
   ctx: Actor,
   id: NoteId,
-  item: OpenItem,
+  { done = true, ...item }: OpenItem & { done?: boolean | undefined },
+): Promise<Note> => changeItem(registry, db, ctx, id, (body) => tickItem(body, item, done))
+
+/** Puts the mention of the task made of an item after its words. */
+export const mentionItemTask = (
+  registry: LinkRegistry,
+  db: Db,
+  ctx: Actor,
+  id: NoteId,
+  { taskId, title, ...item }: OpenItem & { taskId: TaskId; title: string },
+): Promise<Note> =>
+  changeItem(registry, db, ctx, id, (body) =>
+    mentionAfterItem(body, item, mentionLink('task', taskId, title)),
+  )
+
+/** Changes an item's line, as an edit of the body would; refused when it cannot be found. */
+async function changeItem(
+  registry: LinkRegistry,
+  db: Db,
+  ctx: Actor,
+  id: NoteId,
+  change: (body: string) => string | null,
 ): Promise<Note> {
   return db.transaction(async (tx) => {
     // Held, so that the tick goes in the words as they are when it is written.
     const row = await madeNote(tx, ctx.workspaceId, id, { held: true })
     if (!row) throw new NotFound('Note')
-    const body = tickItem(row.body, item)
+    const body = change(row.body)
     if (body === null) throw new ItemMovedError()
     return editNote(registry, tx, ctx, id, { body })
   })

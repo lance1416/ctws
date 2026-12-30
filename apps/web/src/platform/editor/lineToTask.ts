@@ -12,7 +12,7 @@ export type MakeTask = (
   done: (isMade: boolean) => void,
 ) => void
 
-/** How long the line of a task just made is tinted. */
+/** How long a line is tinted. */
 const TINT_MS = 1500
 
 /** The lines whose task is being made, by a place in each, wherever the text around it goes. */
@@ -58,6 +58,14 @@ const tinted = StateField.define<DecorationSet>({
 
 export const lineToTask = [waiting, tinted]
 
+/** Tints the line at `at` for a moment: the one that was asked for. */
+export function tintLine(view: EditorView, at: number) {
+  view.dispatch({ effects: tint.of(at) })
+  setTimeout(() => {
+    if (view.dom.isConnected) view.dispatch({ effects: tint.of(null) })
+  }, TINT_MS)
+}
+
 /** The title of the task the cursor's line would become; null where it would become none. */
 export function taskOfLine(state: EditorState): string | null {
   const { ranges, main } = state.selection
@@ -98,12 +106,10 @@ export function makeLineTask(
     }
     view.dispatch({
       changes: { from: to, insert },
-      effects: [waited.of(id), tint.of(to)],
+      effects: waited.of(id),
       userEvent: 'input.task',
     })
-    setTimeout(() => {
-      if (view.dom.isConnected) view.dispatch({ effects: tint.of(null) })
-    }, TINT_MS)
+    tintLine(view, to)
   })
   return true
 }

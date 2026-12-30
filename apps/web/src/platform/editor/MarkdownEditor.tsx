@@ -44,9 +44,9 @@ import { follow, lineGone } from './follow'
 import { lateKey } from './lateKey'
 import { LineGrip } from './LineGrip'
 import { followLinks } from './links'
-import { lineToTask, makeLineTask, type MakeTask, taskOfLine } from './lineToTask'
+import { lineToTask, makeLineTask, type MakeTask, taskOfLine, tintLine } from './lineToTask'
 import { livePreview, stepIntoBlock } from './livePreview'
-import { isNoteKey, isOpenKey, isTaskKey } from './noteKeys'
+import { isBeforeKey, isNoteKey, isOpenKey, isTaskKey } from './noteKeys'
 import { ownText } from './ownText'
 import { scrollerOf, sightOf } from './sight'
 import { sourceView } from './sourceView'
@@ -100,6 +100,8 @@ export type TakenOver = { selected: Selected | null; held: Held | null }
 export type EditorHandle = {
   /** The cursor to `offset` in the text, scrolled to near the top, the editor focused. */
   goTo: (offset: number) => void
+  /** The cursor to the start of the text, as Enter in the title above goes on to it. */
+  enter: () => void
   /** Ctrl F's bar: finds the words, steps through them, and is done. */
   find: (query: string) => Found
   findStep: (step: 1 | -1) => Found
@@ -270,6 +272,8 @@ export default function MarkdownEditor({
   onCursor,
   onFind,
   onEscape,
+  onBefore,
+  startLine,
   takeOver,
   source = false,
   makeTask,
@@ -293,6 +297,10 @@ export default function MarkdownEditor({
   onFind?: () => void
   /** Esc, where it puts the editor away (a meeting's notes); the `@` list's own Esc comes first. */
   onEscape?: () => void
+  /** Backspace or ↑ with the cursor at the very start: to what is above the text. */
+  onBefore?: () => void
+  /** The line it opens on, from 0: the cursor in it, and in sight. */
+  startLine?: number | undefined
   /** From the box it replaces: its selection, when it had the focus, and what stays in its place. */
   takeOver?: RefObject<TakenOver | null>
   /** The note as it is kept, every mark shown, nothing drawn; else the live preview. */
@@ -336,6 +344,16 @@ export default function MarkdownEditor({
     },
   }
 
+  const before = useRef(onBefore)
+  before.current = onBefore
+  const leaveUp = (e: KeyboardEvent, v: EditorView) => {
+    const { ranges, main } = v.state.selection
+    if (!before.current || !isBeforeKey(e) || ranges.length > 1 || !main.empty || main.head > 0)
+      return false
+    e.preventDefault()
+    before.current()
+    return true
+  }
   const makes = useRef(makeTask)
   makes.current = makeTask
   const latest = useRef(value)
@@ -409,6 +427,8 @@ export default function MarkdownEditor({
   useLayoutEffect(() => {
     const extensions = [
       vimSlot.of([]),
+      // After vim's keys, before the editor's own.
+      EditorView.domEventHandlers({ keydown: leaveUp }),
       // The selection drawn by the editor, in the app's select colour: vim hides the browser's
       // own, and VISUAL would show nothing.
       drawSelection(),
@@ -492,7 +512,7 @@ export default function MarkdownEditor({
     // What the stand-in left, taken once: let go a moment later, as a remount in React's strict
     // mode comes straight after and takes it too.
     const given = takeOver?.current?.selected ?? null
-    const held = takeOver?.current?.held ?? null
+    const held = startLine === undefined ? (takeOver?.current?.held ?? null) : null
     arriving.current = given !== null
     const arrived = setTimeout(() => (arriving.current = false), ARRIVING_MS)
     if (takeOver?.current) setTimeout(() => (takeOver.current = null))
@@ -523,12 +543,24 @@ export default function MarkdownEditor({
           })
           created.focus()
         },
+        enter: () => {
+          created.dispatch({ selection: { anchor: 0 }, scrollIntoView: true })
+          created.focus()
+        },
         find: (query) => find(created, query),
         findStep: (step) => findStep(created, step),
         findDone: () => findDone(created),
         act: asFocused.act,
         inSight: () => firstInSight(created),
       }
+    if (startLine !== undefined) {
+      const at = created.state.doc.line(Math.min(startLine + 1, created.state.doc.lines)).to
+      created.dispatch({
+        selection: { anchor: at },
+        effects: EditorView.scrollIntoView(at, { y: 'center' }),
+      })
+      tintLine(created, at)
+    }
     // Arrived late (its code is fetched on first use), it takes the focus only if nothing has it
     // since: a menu opened meanwhile stays open.
     if ((autoFocus || given !== null) && isFocusFree(host.current)) {

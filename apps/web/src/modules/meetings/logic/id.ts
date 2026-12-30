@@ -5,6 +5,9 @@ export const MEETINGS_ID = 'meetings'
 export const occurrencePath = (id: string, at: string | null) =>
   `/${MEETINGS_ID}/${id}${at ? `?${new URLSearchParams({ at })}` : ''}`
 
+/** Handed to an occurrence's page: the line of its notes to open at, from 0. */
+export type AtLine = { line?: number }
+
 export const EARLIER = '#earlier'
 
 /** One occurrence with the rest of its series: in the sidebar, or on its page where that is away. */
