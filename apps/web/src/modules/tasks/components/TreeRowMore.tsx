@@ -30,6 +30,7 @@ export function TreeRowMore({
   onAddChild,
   onMove,
   onDelete,
+  held,
 }: {
   task: TaskResponse
   isParent: boolean
@@ -41,6 +42,7 @@ export function TreeRowMore({
   onAddChild?: () => void
   onMove: () => void
   onDelete: () => void
+  held?: { open: boolean; onOpenChange: (open: boolean) => void }
 }) {
   const box = useRef<HTMLSpanElement>(null)
   const [planning, setPlanning] = useState(false)
@@ -58,6 +60,7 @@ export function TreeRowMore({
     >
       <ActionMenu
         inTree
+        held={held}
         label={`More for “${t.title}”`}
         about={{ mark: <StatusMark status={t.status} size={20} />, title: t.title }}
         groups={[

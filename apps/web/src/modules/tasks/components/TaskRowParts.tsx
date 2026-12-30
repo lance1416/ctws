@@ -10,8 +10,7 @@ export const opensOnClick = (e: MouseEvent) => !(e.target as HTMLElement).closes
 
 /**
  * The tree's columns: name, status, stage, progress, planned, due, the due day flush with the tree's
- * right edge. The row's hover controls sit at the end of its name; where nothing hovers they always
- * show. The columns go by the tree's own width, not the window's: 1060 and over, all of them; under
+ * right edge. The row's hover controls and its "…" have the right end to themselves. The columns go by the tree's own width, not the window's: 1060 and over, all of them; under
  * that, narrower ones, the progress as its count; under 900, no stage (the detail and the board have
  * it); under 800, the planned day goes under the name; under 700, no status either (the mark says
  * it); under 520 the name alone, the due day under it too. Fixed widths and top-aligned, so a
@@ -24,8 +23,8 @@ export const TREE_ROW =
 export const REMIND_ROW =
   'grid min-h-9 grid-cols-[minmax(0,1fr)] items-start gap-x-3 px-3 @[520px]/tree:grid-cols-[minmax(0,1fr)_68px_112px] @[700px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_112px] @[800px]/tree:grid-cols-[minmax(0,1fr)_112px_68px_96px_112px] @[900px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_96px_112px] @[1060px]/tree:grid-cols-[minmax(0,1fr)_112px_108px_68px_104px_104px_112px]'
 
-/** Room at a row's right end for its "…", which its column heads leave too. */
-export const MORE_ROOM = 'pr-11'
+/** Room at a row's right end for its hover controls and its "…", which its column heads leave too. */
+export const MORE_ROOM = 'pr-25'
 
 /** The tree's block, which the columns measure. */
 export const TREE_BOX = '@container/tree'

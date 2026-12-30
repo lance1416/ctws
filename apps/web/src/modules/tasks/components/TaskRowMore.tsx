@@ -12,6 +12,7 @@ import {
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
+import { usePhone } from '../../../platform/ui/phone'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { RemindItem } from '../../../shell/reminders'
 import { StatusItems } from './StatusPicker'
@@ -40,6 +41,7 @@ export function TaskRowMore({
   /** Opened by a press held on the row or a right click too. */
   held?: { open: boolean; onOpenChange: (open: boolean) => void } | undefined
 }) {
+  const phone = usePhone()
   return (
     <DropdownMenu.Root
       modal={false}
@@ -48,6 +50,8 @@ export function TaskRowMore({
       <DropdownMenu.Trigger
         aria-label={`More for “${task.title}”`}
         title="More"
+        // Its row's "." opens it: the rows of a list are one tab stop.
+        {...(!phone && { tabIndex: -1 })}
         className={`${ICON_BUTTON} shrink-0 max-lg:size-11`}
       >
         <MoreIcon size={16} aria-hidden="true" />

@@ -45,6 +45,7 @@ import { useRowPane, useRowRefs } from './useRowPane'
 import { DERIVED_STATUS, useBulkSelection } from './tree/useBulkSelection'
 import { useCollapsed } from './tree/useCollapsed'
 import { useInlineAdd } from './tree/useInlineAdd'
+import { useRowMenu } from './tree/useRowMenu'
 import { treeMoves, useTreeKeys } from './tree/useTreeKeys'
 import { dragSlot, REFUSED, useTreeMove } from './tree/useTreeMove'
 import { isTaskInAddress, useOwnTask, useTreeParams } from './tree/useTreeParams'
@@ -108,8 +109,6 @@ export function TaskTree({
   // The row being moved to a project, or asked about before it is deleted.
   const [moving, setMoving] = useState<TaskResponse | null>(null)
   const [deleting, setDeleting] = useState<TaskResponse | null>(null)
-  // The inbox's row whose "…" is open.
-  const [menuOf, setMenuOf] = useState<TaskId | null>(null)
   const folds = useCollapsed(projectId)
   const shown = useTreeVisibility(projectId, all)
   const rows = useMemo(
@@ -233,6 +232,7 @@ export function TaskTree({
     },
   })
 
+  const menu = useRowMenu(handles)
   const remind = useRemind()
   const onKeyDown = useTreeKeys({
     rows: rowsNow,
@@ -256,6 +256,7 @@ export function TaskTree({
       const t = byId.get(id)
       if (t) remind({ type: 'task', id, title: t.title })
     },
+    menu: menu.openByKey,
     selected: () => {
       const id = handles.focused()
       const t = id && byId.get(id)
@@ -440,14 +441,13 @@ export function TaskTree({
                     toggleSelected: () => picked.toggle(row.id),
                     moves: () => gripMoves(row),
                     addChild: () => adder.addChild(row),
-                    moveTo: inInbox ? () => askAbout(row.id, setMoving) : undefined,
                   }}
+                  onMenu={() => menu.open(row.id)}
                   {...(decides &&
                     byId.has(row.id) && {
                       inbox: {
                         onMove: () => askAbout(row.id, setMoving),
                         onDelete: () => askAbout(row.id, setDeleting),
-                        onMenu: () => setMenuOf(row.id),
                       },
                       more: (
                         <TaskRowMore
@@ -457,10 +457,7 @@ export function TaskTree({
                           onAddChild={() => adder.addChild(row)}
                           onMove={() => askAbout(row.id, setMoving)}
                           onDelete={() => askAbout(row.id, setDeleting)}
-                          held={{
-                            open: menuOf === row.id,
-                            onOpenChange: (open) => setMenuOf(open ? row.id : null),
-                          }}
+                          held={menu.held(row.id)}
                         />
                       ),
                     })}
@@ -476,6 +473,7 @@ export function TaskTree({
                           onAddChild={() => adder.addChild(row)}
                           onMove={() => askAbout(row.id, setMoving)}
                           onDelete={() => askAbout(row.id, setDeleting)}
+                          held={menu.held(row.id)}
                         />
                       ),
                     })}

@@ -31,6 +31,7 @@ export function ActionMenu({
   groups,
   className = '',
   inTree = false,
+  held,
 }: {
   /** The button's name: "More for Priya Nair". */
   label: string
@@ -40,9 +41,12 @@ export function ActionMenu({
   className?: string
   /** In a list whose rows are one tab stop: on a desk Tab passes it by. */
   inTree?: boolean
+  /** Opened by a key on its row, or a right click, too. */
+  held?: { open: boolean; onOpenChange: (open: boolean) => void } | undefined
 }) {
   const phone = usePhone()
-  const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false)
+  const [open, setOpen] = held ? [held.open, held.onOpenChange] : [own, setOwn]
   const end = useContext(MenuEndContext)
   const shown = [...groups, end ? [end] : []].filter((g) => g.length > 0)
   const button = `${ICON_BUTTON} ${className}`
@@ -84,7 +88,7 @@ export function ActionMenu({
       </>
     )
   return (
-    <DropdownMenu.Root modal={false}>
+    <DropdownMenu.Root modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenu.Trigger
         aria-label={label}
         title="More"

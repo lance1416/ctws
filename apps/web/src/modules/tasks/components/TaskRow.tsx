@@ -61,10 +61,12 @@ type Props = {
   under?: ReactNode
   /** Its "…", where the list has them: at the right end. */
   more?: ReactNode
+  /** Opens it: a right click on the row. */
+  onMenu?: (() => void) | undefined
   /** The day of its reminder, on a list that has a column for it. */
   remindOn?: string | undefined
   /** In the inbox: its columns are what is decided about the line. */
-  inbox?: { onMove: () => void; onDelete: () => void; onMenu: () => void } | undefined
+  inbox?: { onMove: () => void; onDelete: () => void } | undefined
 }
 
 /** What a row's parts ask the tree to do. Shift+click toggles the selection; a click opens. */
@@ -79,8 +81,6 @@ type RowActions = {
   moves?: () => readonly GripAct[]
   /** None where a new row would have no place. */
   addChild?: (() => void) | undefined
-  /** The inbox's rows: picks a project to move it to. */
-  moveTo?: (() => void) | undefined
 }
 
 const HANDLE =
@@ -105,6 +105,7 @@ export function TaskRow({
   on,
   under,
   more,
+  onMenu,
   remindOn,
   inbox,
 }: Props) {
@@ -134,6 +135,36 @@ export function TaskRow({
       ? capturedLabel(task.createdAt, timeZone, now)
       : null
 
+  // The row's own small actions, before its "…", their place kept free on every row: over the name
+  // or the days they took the presses meant for the row. Where nothing hovers they always show.
+  const acts = (
+    <span
+      data-row-acts
+      className="flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+    >
+      {/* A parent takes its status from its subtasks: there is nothing to start. */}
+      {!counts && (
+        <StartButton
+          status={status}
+          title={title}
+          onClick={() => on.setStatus(toggleStartTarget(status))}
+        />
+      )}
+      {/* The pointer's way to add a subtask; the keyboard has Alt+Enter. A repeating task holds none. */}
+      {on.addChild && !task?.repeat && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Add a subtask to “${title}”`}
+          onClick={on.addChild}
+          className="flex h-8 w-7 shrink-0 items-center justify-center rounded-control text-muted hover:text-ink"
+        >
+          <NewIcon size={16} />
+        </button>
+      )}
+    </span>
+  )
+
   return (
     <li
       ref={setNodeRef}
@@ -153,10 +184,10 @@ export function TaskRow({
       }}
       // A click on the row opens the detail; the fold, the handle and the controls are buttons
       // with their own jobs. A drag's end is not a click: the sensor stops it.
-      {...(inbox && {
+      {...(onMenu && {
         onContextMenu: (e: MouseEvent) => {
           e.preventDefault()
-          inbox.onMenu()
+          onMenu()
         },
       })}
       onClick={(e) => {
@@ -303,52 +334,21 @@ export function TaskRow({
         )}
         {/* The select layer is drawn; this says it. A list item cannot carry aria-selected. */}
         {selected && <span className="sr-only">Selected</span>}
-        {/* The row's own small actions, at the end of its name: over the days they took the clicks
-            meant for one. Out of the flow, so a row is as tall and a title as wide without them;
-            their ground covers what they lie on. Where nothing hovers they are always there, and the
-            title keeps clear. */}
-        <span
-          data-row-acts
-          className="absolute -top-1.5 right-0 flex h-8 items-center bg-panel opacity-0 shadow-[inset_0_0_0_100vmax_var(--color-hover)] group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:-my-1.5 [@media(hover:none)]:ml-auto [@media(hover:none)]:bg-transparent [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none"
-        >
-          {on.moveTo && !inbox && (
-            // The pointer's way; the keyboard moves it from the inspector's edit, as any task.
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={`Move “${title}” to…`}
-              onClick={on.moveTo}
-              className="h-7 shrink-0 rounded-control px-2 text-meta text-muted hover:bg-hover hover:text-ink"
-            >
-              Move to…
-            </button>
-          )}
-          {/* A parent takes its status from its subtasks: there is nothing to start. */}
-          {!counts && (
-            <StartButton
-              status={status}
-              title={title}
-              onClick={() => on.setStatus(toggleStartTarget(status))}
-            />
-          )}
-          {/* The pointer's way to add a subtask; the keyboard has Alt+Enter. A repeating task holds
-              none. */}
-          {on.addChild && !task?.repeat && (
-            <button
-              type="button"
-              tabIndex={-1}
-              aria-label={`Add a subtask to “${title}”`}
-              onClick={on.addChild}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-muted hover:text-ink"
-            >
-              <NewIcon size={16} />
-            </button>
-          )}
-        </span>
       </span>
 
       {inbox && task ? (
-        <InboxCells task={task} counts={counts} today={today} {...inbox} more={more} />
+        <InboxCells
+          task={task}
+          counts={counts}
+          today={today}
+          {...inbox}
+          more={
+            <>
+              {acts}
+              {more}
+            </>
+          }
+        />
       ) : (
         <>
           <span data-row-status className={`min-w-0 ${TREE_COL.status}`}>
@@ -410,7 +410,10 @@ export function TaskRow({
           >
             {due && <DueLabel due={due} />}
           </span>
-          {more && <span className="absolute top-0.5 right-1.5 flex h-8 items-center">{more}</span>}
+          <span className="absolute top-0.5 right-1.5 flex h-8 items-center">
+            {acts}
+            {more}
+          </span>
         </>
       )}
     </li>
