@@ -235,6 +235,13 @@ function ValueRow({
   onDone: (refocus: boolean) => void
 }) {
   const why = useId()
+  // The height it had as it read: nothing under it moves while its box is open.
+  const row = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState<number>()
+  const edit = () => {
+    setHeight(row.current?.offsetHeight)
+    onEdit()
+  }
   const change = `Change ${label.toLocaleLowerCase()}`
   const describedBy = notSaved ? why : undefined
   const opens = href || shows
@@ -279,8 +286,10 @@ function ValueRow({
         )))
   return (
     <div
+      ref={row}
       role="group"
       aria-label={label}
+      style={isEditing ? { minHeight: height } : undefined}
       className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-start gap-x-1"
     >
       <span className="flex min-h-8 items-start pt-2 text-meta text-muted max-lg:min-h-11 max-lg:items-center max-lg:pt-0">
@@ -319,7 +328,7 @@ function ValueRow({
             aria-label={change}
             aria-describedby={describedBy}
             title={change}
-            onClick={onEdit}
+            onClick={edit}
             className={`${ICON_BUTTON} mt-0.5 max-lg:mt-0`}
           >
             <EditIcon size={14} aria-hidden="true" />
@@ -336,8 +345,8 @@ function ValueRow({
           }
           aria-describedby={describedBy}
           title={change}
-          onClick={onEdit}
-          className="mr-1.5 flex min-h-8 min-w-0 cursor-text items-center gap-2 rounded-control border border-transparent px-2.5 py-1 text-left text-ui text-ink hover:not-focus-visible:border-line-strong max-lg:min-h-11"
+          onClick={edit}
+          className="mr-1.5 flex min-h-8 min-w-0 cursor-text items-center gap-2 rounded-control px-2.5 py-1 text-left text-ui text-ink inset-ring-line-strong hover:not-focus-visible:inset-ring max-lg:min-h-11"
         >
           {reads ?? <span className="text-muted">None</span>}
           <Saving shown={saving} />

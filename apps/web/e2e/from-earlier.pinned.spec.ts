@@ -102,6 +102,7 @@ test('a line of a meeting’s notes becomes a task of its project, connected to 
 }) => {
   const { projectId } = await weekly(page, { '2026-10-12': [`${OPEN}Draft the brief`] })
   const notes = main(page).getByRole('textbox', { name: 'Notes', exact: true })
+  await expect(main(page).locator('.cm-content')).toBeVisible()
   await notes.getByText('Draft the brief').click()
   await page.keyboard.press('ControlOrMeta+Shift+Enter')
   await expect(page.getByText('Task added to Atlas')).toBeVisible()
