@@ -25,15 +25,12 @@ const HOLDS: Partial<Record<Kind, string>> = {
 export function ModuleEmpty({
   kind,
   onNew,
-  says,
   to,
   also,
 }: {
   kind: Kind
   /** What the button does where the module makes things in place rather than in a dialog. */
   onNew?: () => void
-  /** The button's words where the kind is not made but written down: "Log a message". */
-  says?: string
   /** Where one is made, for a kind the frame's New does not make. */
   to?: string
   /** Another way in beside it, such as bringing things in from files. */
@@ -64,7 +61,7 @@ export function ModuleEmpty({
             className={`${BUTTON.primary} h-7 px-2.5 text-meta`}
           >
             <NewIcon size={14} aria-hidden="true" />
-            {says ?? `New ${creator.label.toLocaleLowerCase()}`}
+            {creator.says ?? `New ${creator.label.toLocaleLowerCase()}`}
             <kbd className={`${KEY_ON_INK} max-lg:hidden`}>N {creator.key.toUpperCase()}</kbd>
           </button>
         )}

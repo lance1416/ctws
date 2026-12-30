@@ -25,7 +25,7 @@ import { connect, JOINED, endOf, pairQuery, sayWhy } from './api'
 import type { Chosen } from './ConnectWindow'
 import { useTakeBack } from './useDisconnect'
 import { whyLines } from './why'
-import { wordOf } from './words'
+import { alreadyConnectedTo, connectedTo, wordOf } from './words'
 
 /** The contract's most for a line of why. */
 const MOST = 1000
@@ -106,8 +106,13 @@ function HowForm({
     (chosen.id === null && isJob(of.type, chosen.type)
       ? ({ field: 'works-at', state: 'free', holds: null } as const)
       : null)
-  // What it holds is moved only when asked to.
-  const [how, setHow] = useState<How>(field?.state === 'free' ? 'field' : 'link')
+  // Nothing is chosen for them: a job that is not one must not be saved by accident.
+  const [how, setHow] = useState<How | null>(null)
+  const [isUnsaid, setUnsaid] = useState(false)
+  const choose = (next: How) => {
+    setHow(next)
+    setUnsaid(false)
+  }
   const [name, setName] = useState(chosen.title)
   // Kept for the tab: a session that ends under the window does not lose them.
   const draft = `connect:${of.id}:${chosen.id ?? `${chosen.type}:${chosen.title}`}`
@@ -118,15 +123,7 @@ function HowForm({
   }
   // Where they start to work there, the line is what they are there, and is kept with the job.
   const isRole = !isThere && field?.field === 'works-at' && how === 'field'
-  const [role, setRole] = useState(() => keptDraft<string>(`${draft}:role`) ?? '')
-  const typeRole = (next: string) => {
-    setRole(next)
-    keepDraft(`${draft}:role`, next === '' ? null : next)
-  }
-  const letGo = () => {
-    forgetDraft(draft)
-    forgetDraft(`${draft}:role`)
-  }
+  const letGo = () => forgetDraft(draft)
   const isHere = useRef(false)
   useEffect(() => {
     isHere.current = true
@@ -136,7 +133,8 @@ function HowForm({
   }, [])
   const isNew = chosen.id === null
   const first = useRef<HTMLInputElement>(null)
-  useEffect(() => first.current?.focus(), [])
+  const choices = useRef<HTMLFieldSetElement>(null)
+  useEffect(() => (first.current ?? choices.current?.querySelector('input'))?.focus(), [])
 
   const write = useMutation({
     mutationFn: async (): Promise<{ title: string; undo: (() => Promise<unknown>) | null }> => {
@@ -164,9 +162,9 @@ function HowForm({
       const { undo } = await connect({
         from: endOf(of),
         to: endOf(to),
-        ...(isRole ? { jobTitle: role.trim() || null } : note ? { why: note } : {}),
+        ...(isRole ? { jobTitle: note } : note ? { why: note } : {}),
         ...(field && !isThere
-          ? { as: how, ...(isTaken && how === 'field' ? { move: true } : {}) }
+          ? { as: how ?? 'link', ...(isTaken && how === 'field' ? { move: true } : {}) }
           : {}),
       })
       return { title: to.title, undo: undo.length > 0 ? () => takeBack(undo) : null }
@@ -175,9 +173,9 @@ function HowForm({
     onSuccess: ({ title, undo }) => {
       letGo()
       onClose()
-      const said = isThere ? `Reason saved for ${title}` : `Connected to ${title}`
+      const said = isThere ? `Reason saved for “${title}”` : connectedTo(title)
       if (undo) say.offer({ said, undo })
-      else say.note(isThere ? `Already connected to ${title}` : said)
+      else say.note(isThere ? alreadyConnectedTo(title) : said)
     },
     // The window says it, while it is there.
     onError: (error) => {
@@ -193,8 +191,16 @@ function HowForm({
   const isTaken = field?.state === 'taken'
   const { project, other } = sides(of, chosen)
   const nothing = (isNew && name.trim() === '') || (isThere && why.trim() === (linked?.note ?? ''))
+  const asksHow = !isThere && field !== null && field.state !== 'here'
+  const isTooLong = isRole && why.trim().length > MOST_ROLE
   const press = gate(() => {
-    if (!nothing && !write.isPending) write.mutate()
+    if (nothing || write.isPending || isTooLong) return
+    if (asksHow && how === null) {
+      setUnsaid(true)
+      choices.current?.querySelector('input')?.focus()
+      return
+    }
+    write.mutate()
   })
 
   return (
@@ -239,26 +245,35 @@ function HowForm({
             <span>{takenWords(field.field, field.holds.title, other.type)}</span>
           </p>
         )}
-        {!isThere && field && field.state !== 'here' && (
-          <fieldset className="flex flex-col gap-1 px-5 max-lg:px-4">
+        {asksHow && (
+          <fieldset
+            ref={choices}
+            aria-describedby={isUnsaid ? `${ids}-unsaid` : undefined}
+            className="flex flex-col gap-1 px-5 max-lg:px-4"
+          >
             <legend className="mb-1 text-ui font-medium text-ink">How</legend>
             <HowChoice
               name={`${ids}-how`}
               isChosen={how === 'field'}
-              onChoose={() => setHow('field')}
+              onChoose={() => choose('field')}
             >
               {isTaken ? `Move it to ${project.title}` : fieldChoice(field.field, of, chosen)}
             </HowChoice>
             <HowChoice
               name={`${ids}-how`}
               isChosen={how === 'link'}
-              onChoose={() => setHow('link')}
+              onChoose={() => choose('link')}
               under={
                 isTaken && field.field === 'project' ? 'It shows on both projects.' : undefined
               }
             >
-              {isTaken ? 'Leave it there and connect it' : 'Connected'}
+              {isTaken ? 'Leave it there and connect it' : 'Connected in another way'}
             </HowChoice>
+            {isUnsaid && (
+              <p id={`${ids}-unsaid`} role="alert" className="text-ui text-stop-t">
+                Choose how they are connected
+              </p>
+            )}
           </fieldset>
         )}
         <div className="flex flex-col gap-1.5 px-5 max-lg:px-4">
@@ -267,11 +282,12 @@ function HowForm({
           </label>
           <input
             id={`${ids}-why`}
-            ref={isNew ? undefined : first}
-            value={isRole ? role : why}
+            ref={isNew || asksHow ? undefined : first}
+            value={why}
             maxLength={isRole ? MOST_ROLE : MOST}
             {...bind}
-            onChange={(e) => (isRole ? typeRole : typeWhy)(e.target.value)}
+            onChange={(e) => typeWhy(e.target.value)}
+            aria-invalid={isTooLong || undefined}
             aria-describedby={`${ids}-hint`}
             placeholder={isRole ? 'For example: recruiter' : 'For example: client'}
             className={FIELD}
@@ -280,6 +296,11 @@ function HowForm({
             Shows on the page of {of.title} and on the page of{' '}
             {isNew ? name.trim() || `the new ${wordOf(chosen.type)}` : chosen.title}.
           </p>
+          {isTooLong && (
+            <p role="alert" className="text-ui text-stop-t">
+              A role has at most {MOST_ROLE} characters
+            </p>
+          )}
         </div>
         {write.isError && (
           <p role="alert" className="px-5 text-ui text-stop-t max-lg:px-4">
@@ -398,6 +419,7 @@ const isJob = (a: ObjectType, b: ObjectType) =>
 /** The special connection two kinds can have, in a sentence of its own. */
 function fieldChoice(field: ConnectionField, of: Side, chosen: Side): string {
   const person = of.type === 'person' ? of : chosen
+  const organisation = of.type === 'organisation' ? of : chosen
   const { project } = sides(of, chosen)
   switch (field) {
     case 'project':
@@ -406,7 +428,7 @@ function fieldChoice(field: ConnectionField, of: Side, chosen: Side): string {
     case 'attending':
       return `${person.title} attends it`
     case 'works-at':
-      return `${person.title} works there`
+      return `Works at ${organisation.title}`
     case 'recommended':
       return `${person.title} recommended it`
     case 'party':

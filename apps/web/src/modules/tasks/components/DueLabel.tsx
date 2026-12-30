@@ -1,15 +1,12 @@
+import { DUE_CHIP, DUE_TEXT } from '../../../platform/time/dueTone'
 import { FlagIcon, LockIcon } from '../../../platform/ui/icons'
 import type { Waiting } from '../logic/blockedLabel'
 import type { TreeDue } from '../logic/tree/treeDue'
 
-const DUE_TONE = {
-  soon: 'h-5 rounded-control bg-warn-bg px-2 font-medium text-warn-t',
-  late: 'h-5 rounded-control bg-stop-bg px-2 font-medium text-stop-t',
-  quiet: 'h-5 text-muted',
-} as const
+const CHIP = 'rounded-control px-2 font-medium'
 
 /**
- * The Due column: within the week a flag on amber, missed one on red, further off grey words.
+ * The Due column: a flag on red once missed, on amber today and tomorrow, later grey words.
  * `named` writes "Due" too, with the flag on any day, where no column says it.
  */
 export function DueLabel({
@@ -25,10 +22,10 @@ export function DueLabel({
     <span
       // The copy under the title, for a tree too narrow for the column, is the column's twin.
       {...{ [under ? 'data-row-due-under' : 'data-row-due']: due.tone }}
-      className={`inline-flex min-w-0 items-center gap-1 text-meta whitespace-nowrap tabular-nums ${DUE_TONE[due.tone]}`}
+      className={`inline-flex min-w-0 items-center gap-1 text-meta whitespace-nowrap tabular-nums h-5 ${due.tone === 'quiet' ? DUE_TEXT.quiet : `${CHIP} ${DUE_CHIP[due.tone]}`}`}
     >
       {!named && <span className="sr-only">Due </span>}
-      {(named || due.tone === 'soon' || due.tone === 'late') && (
+      {(named || due.tone !== 'quiet') && (
         <FlagIcon size={12} aria-hidden="true" className="shrink-0" />
       )}
       {named && 'Due '}

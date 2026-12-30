@@ -21,7 +21,7 @@ import {
 } from '../relations/store'
 import { forgetAddresses } from '../resources'
 import { fieldBetween, isTaken, pairOf, type Reader, wholesOf } from './read'
-import type { ConnectionFieldSource, Whole, Writer } from './source'
+import { type ConnectionFieldSource, named, type Whole, type Writer } from './source'
 
 /** Who writes, with all that a read needs: every answer says how the two stand afterwards. */
 export type Writing = Reader & Writer
@@ -129,7 +129,8 @@ export async function connect(w: Writing, tx: Tx, body: ConnectBody): Promise<Co
     const { relation } = await addRelation(tx, w.ctx, { from, to, note: why })
     undo.unshift({ do: 'unlink', relationId: relation.id })
   }
-  return { ...(await pairOf(w, tx, from, to)), already, undo }
+  const [there] = await named(w.registry, tx, w.workspaceId, to.type, [to.id])
+  return { ...(await pairOf(w, tx, from, to)), title: there!.title, already, undo }
 }
 
 /** The one of the two asked about that a whole is of. */

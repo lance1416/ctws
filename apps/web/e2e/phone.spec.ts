@@ -341,9 +341,8 @@ test('on a phone the inspector is a sheet over the whole screen: ×, ‹ once de
 
   // Something opened in it takes its place, with ‹ back beside ×.
   await sheet
-    .locator('[data-connected]')
-    .filter({ hasText: 'Priya Nair' })
-    .getByText('Priya Nair')
+    .getByRole('region', { name: 'Connections' })
+    .getByRole('button', { name: 'Priya Nair', exact: true })
     .click()
   const back = sheet.getByRole('button', { name: /^Back to/ })
   await expect(back).toBeVisible()
@@ -643,6 +642,24 @@ test('the review on a phone: ‹ Weeks to the list of weeks, a week back to it; 
   await expect(page.getByRole('heading', { level: 1, name: 'Weeks' })).toBeVisible()
   await page.getByRole('navigation', { name: 'Weeks' }).getByRole('button').first().click()
   await expect(page.getByRole('heading', { level: 1, name: /^Week of / })).toBeVisible()
+
+  // Or back without choosing one, to the week that was open.
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  await page.getByRole('button', { name: 'Previous week' }).click()
+  const week = page.getByRole('heading', { level: 1, name: /^Week of / })
+  const before = await week.innerText()
+  await page.getByRole('link', { name: 'Weeks' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Review' }).click()
+  await expect(week).toHaveText(before)
+})
+
+test('the report of the move on a phone goes back to Data, where it is opened', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await page.goto('/migration')
+  await page.getByRole('main').getByRole('link', { name: 'Data' }).click()
+  await expect(page).toHaveURL(/\/settings\/data$/)
 })
 
 test('a task in the inbox is not offered the Inbox to move back to', async ({ page }) => {

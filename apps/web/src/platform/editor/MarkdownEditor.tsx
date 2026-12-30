@@ -50,7 +50,15 @@ import { isBeforeKey, isNoteKey, isOpenKey, isTaskKey } from './noteKeys'
 import { ownText } from './ownText'
 import { scrollerOf, sightOf } from './sight'
 import { sourceView } from './sourceView'
-import { type EditorAction, type FocusedEditor, holdFocus, passOn, releaseFocus } from './focused'
+import {
+  type EditorAction,
+  type FocusedEditor,
+  holdFocus,
+  type LineLink,
+  lineChanged,
+  passOn,
+  releaseFocus,
+} from './focused'
 import {
   holdBlock,
   loadVim,
@@ -371,6 +379,10 @@ export default function MarkdownEditor({
     })
     return true
   }
+  const linkOf = (v: EditorView): LineLink => ({
+    label: linkPlace(v.state).address ? 'Edit link…' : 'Add a link…',
+    run: () => void linkHere(v),
+  })
   const latest = useRef(value)
   latest.current = value
   const lineIsTask = (v: EditorView) =>
@@ -415,6 +427,7 @@ export default function MarkdownEditor({
       if (!v || !makes.current || taskOfLine(v.state) === null) return null
       return () => void lineIsTask(v)
     },
+    link: () => view.current && linkOf(view.current),
     act: function act(action) {
       const v = view.current
       if (!v) return
@@ -427,7 +440,8 @@ export default function MarkdownEditor({
       }
       // It takes the focus, and gives it back.
       if (action === 'link') return void linkHere(v)
-      if (action === 'undo') undo(v)
+      if (action === 'makeTask') lineIsTask(v)
+      else if (action === 'undo') undo(v)
       else if (action === 'mention') {
         // An `@` that starts a word, so its list opens.
         const { from } = v.state.selection.main
@@ -495,6 +509,7 @@ export default function MarkdownEditor({
         }
         if (u.docChanged || u.selectionSet) moved.current?.(u.state.selection.main.head)
         if (u.docChanged || u.selectionSet) clear.current?.keep()
+        if (u.docChanged || u.selectionSet) lineChanged(asFocused)
         if (u.selectionSet || u.focusChanged) reportMode(u.view, u.view.hasFocus)
         if (u.docChanged || u.selectionSet || u.geometryChanged || u.focusChanged)
           u.view.requestMeasure({
@@ -777,6 +792,7 @@ export default function MarkdownEditor({
           !!makeTask && view.current !== null && taskOfLine(view.current.state) !== null
         }
         onMake={on(lineIsTask)}
+        link={() => view.current && linkOf(view.current)}
         onHeading={on(LINE_ACTIONS.heading)}
         onList={on(LINE_ACTIONS.list)}
         onDelete={on(deleteLine)}
@@ -843,6 +859,8 @@ const HOLD_MS = 2000
  * presses or moves the cursor. Returns the way to let go.
  */
 function holdLine(view: EditorView, head: number, top: number): () => void {
+  // At once, and not with the next frame: a key typed before that would let go of it.
+  scrollerOf(view.dom)?.scrollBy({ top: lineTop(view, head) - top })
   return hold(view, () => lineTop(view, head), top)
 }
 

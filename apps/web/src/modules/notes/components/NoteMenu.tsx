@@ -15,7 +15,7 @@ import {
   MoveToIcon,
   PinIcon,
 } from '../../../platform/ui/icons'
-import { MenuContent } from '../../../platform/ui/MenuContent'
+import { MenuContent, SubMenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE, MENU_SURFACE_HELD } from '../../../platform/ui/menuSurface'
 import { foldersQuery } from '../api'
 import { fileNameOf } from '../logic/download'
@@ -133,9 +133,9 @@ export function MoveToItem({ note }: { note: NoteResponse }) {
         <CollapseIcon size={12} aria-hidden="true" className="ml-auto text-muted" />
       </DropdownMenu.SubTrigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.SubContent sideOffset={4} className={MENU_SURFACE_HELD}>
+        <SubMenuContent className={MENU_SURFACE_HELD}>
           <MoveToFolder note={note} />
-        </DropdownMenu.SubContent>
+        </SubMenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Sub>
   )

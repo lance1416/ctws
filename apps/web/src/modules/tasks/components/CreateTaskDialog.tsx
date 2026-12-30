@@ -275,8 +275,7 @@ export function CreateTaskDialog({
               setValue('parentId', null)
             }}
           />
-          {/* On a phone a field like the others, named above it. */}
-          <span aria-hidden="true" className={`${label} mt-2 lg:hidden`}>
+          <span aria-hidden="true" className={`${label} mt-2`}>
             Title
           </span>
           <input
@@ -289,7 +288,7 @@ export function CreateTaskDialog({
             aria-label="Title"
             aria-invalid={problem ? true : undefined}
             aria-describedby={problem ? `${TITLE_ID}-why` : undefined}
-            className="mt-0.5 w-full rounded-control bg-transparent py-0.5 text-subject text-ink max-lg:mt-1 max-lg:h-11 max-lg:border max-lg:border-line-strong max-lg:bg-panel max-lg:px-2.5 max-lg:text-ui"
+            className="mt-1.5 w-full rounded-control bg-transparent py-0.5 text-subject text-ink max-lg:mt-1 max-lg:h-11 max-lg:border max-lg:border-line-strong max-lg:bg-panel max-lg:px-2.5 max-lg:text-ui"
           />
           {problem && (
             <p id={`${TITLE_ID}-why`} role="alert" className="mt-1 text-meta text-stop-t">

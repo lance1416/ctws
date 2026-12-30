@@ -8,7 +8,9 @@ export type Reminder = z.infer<typeof reminderResponse>
 export type Set = { onDay: string; why: string | null }
 /** The thing a reminder is of. */
 export type Reminded = { type: ObjectType; id: string }
-export type Own = Set & { on: Reminded }
+/** A reminder as it was, to put back. */
+export type Kept = Set & { createdAt: string }
+export type Own = Kept & { on: Reminded }
 
 export const reminderKeys = {
   all: ['reminders'] as const,
@@ -36,8 +38,8 @@ export const reminderOfQuery = (thing: Reminded) =>
     queryFn: async ({ signal }): Promise<Own | null> => {
       const { reminder } = await call(api.reminders.of, { params: thing }, { signal })
       if (!reminder) return null
-      const { object, onDay, why } = reminder
-      return { on: { type: object.type, id: object.id }, onDay, why }
+      const { object, onDay, why, createdAt } = reminder
+      return { on: { type: object.type, id: object.id }, onDay, why, createdAt }
     },
   })
 
@@ -55,9 +57,9 @@ export const setReminder = (thing: Reminded, body: Set) =>
   call(api.reminders.set, { params: thing, body })
 
 /** Puts a dismissed reminder back as it was. */
-export const restoreReminder = ({ object, onDay, why, createdAt }: Reminder) =>
+export const restoreReminder = (thing: Reminded, { onDay, why, createdAt }: Kept) =>
   call(api.reminders.restore, {
-    params: { type: object.type, id: object.id },
+    params: { type: thing.type, id: thing.id },
     body: { onDay, why, createdAt },
   })
 

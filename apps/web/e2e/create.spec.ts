@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   makeProject,
   newProject,
+  openNewTask,
   openProject,
   registerFreshUser,
   seedTasks,
@@ -398,4 +399,52 @@ test('the New task box is empty for the next title once the server has the last'
   await posted
   await box.pressSequentially('second', { delay: 20 })
   await expect(box).toHaveValue('second')
+})
+
+for (const height of [900, 768])
+  test(`at ${height} high, a new thing's buttons show whole while its fields scroll`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: height === 900 ? 1440 : 1366, height })
+    await registerFreshUser(page)
+    const pid = await makeProject(page, 'Moving')
+    const foot = (await page.locator('footer[data-foot]').boundingBox())!.y
+    for (const [at, name] of [
+      [`/projects/${pid}`, 'New task'],
+      ['/meetings', 'New meeting'],
+    ] as const) {
+      await page.goto(at)
+      if (name === 'New task') await openNewTask(page)
+      else await page.getByRole('main').getByRole('button', { name }).first().click()
+      const form = page.getByRole('dialog', { name })
+      const create = form.getByRole('button', { name: 'Create', exact: true })
+      const cancel = form.getByRole('button', { name: 'Cancel', exact: true })
+      const shown = async () => {
+        for (const button of [cancel, create]) {
+          const box = (await button.boundingBox())!
+          expect(box.y + box.height).toBeLessThan(foot)
+          await button.click({ trial: true })
+        }
+      }
+      const whole = (await create.boundingBox())!
+      await shown()
+      // To the last field and back: the buttons stay, and the field with the focus is over them.
+      const last = form.locator('textarea, input').last()
+      await last.focus()
+      const box = (await last.boundingBox())!
+      expect(box.y + box.height).toBeLessThanOrEqual((await create.boundingBox())!.y)
+      expect((await create.boundingBox())!.y).toBeCloseTo(whole.y, 0)
+      await cancel.click()
+      await expect(form).toHaveCount(0)
+    }
+  })
+
+test('the title of a new task is named above its box', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Moving')
+  await page.goto(`/projects/${pid}`)
+  await openNewTask(page)
+  const form = page.getByRole('dialog', { name: 'New task' })
+  await expect(form.getByText('Title', { exact: true })).toBeVisible()
+  await expect(form.getByRole('textbox', { name: 'Title' })).toHaveAccessibleName('Title')
 })

@@ -4,6 +4,7 @@ import { useContext } from 'react'
 import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { shortDay, ymd } from '../../../platform/time/dates'
+import { DUE_CHIP } from '../../../platform/time/dueTone'
 import { UNDERLINE } from '../../../platform/ui/buttonStyles'
 import { LAYER } from '../../../platform/ui/layers'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
@@ -259,7 +260,8 @@ function Row({
   const today = useAccountToday()
   const next = contact ? nextWords(contact.next, today) : null
   // On a phone, the line of when and how many is there for either.
-  const first = Boolean(contact?.lastContact) || (next && next.tone !== 'later') || people > 0
+  const isSaidOnPhone = next !== null && (next.mine === true || next.tone !== 'quiet')
+  const first = Boolean(contact?.lastContact) || isSaidOnPhone || people > 0
   // The project's line stands off that one; the first line needs no gap of its own.
   const under = first && standing ? 'max-lg:mt-1.5' : ''
   // A phone's card is a list's; a desk's row, a table's.
@@ -306,12 +308,12 @@ function Row({
         className={`flex items-center gap-2 text-meta text-muted max-lg:ml-9 ${cardLine(first)}`}
       >
         {contact?.lastContact && <ContactDay at={contact.lastContact} />}
-        {/* On a phone what is late or near is said beside it. */}
-        {next && next.tone !== 'later' && <NextChip next={next} className="lg:hidden" />}
+        {/* On a phone what is late, near or mine to do is said beside it. */}
+        {next && isSaidOnPhone && <NextChip next={next} className="lg:hidden" />}
       </span>
       <span role={cell} className="flex min-w-0 max-lg:hidden">
         {next &&
-          (next.tone === 'later' ? (
+          (next.tone === 'quiet' ? (
             // A long name is cut before its day is.
             <span
               title={next.on && `${next.text}, ${next.on}`}
@@ -339,12 +341,12 @@ function Row({
   )
 }
 
-/** What comes next, in its tone: red once late, amber when a reply has not come. */
+/** What comes next, in the colour of its day; amber when a reply has not come. */
 function NextChip({ next, className = '' }: { next: NextStep; className?: string }) {
   return (
     <span
       className={`inline-flex h-6 items-center rounded-control px-2 text-meta font-medium whitespace-nowrap ${
-        next.tone === 'late' ? 'bg-stop-bg text-stop-t' : 'bg-warn-bg text-warn-t'
+        DUE_CHIP[next.tone]
       } ${className}`}
     >
       {next.text}

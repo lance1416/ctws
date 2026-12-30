@@ -23,6 +23,7 @@ import { refusalText } from '../../../../platform/http/retry'
 import { useMutation } from '@tanstack/react-query'
 import { useId, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { shortDay, ymd } from '../../../../platform/time/dates'
+import { DUE_CHIP } from '../../../../platform/time/dueTone'
 import { meetingWhen } from '../../../../platform/time/meetingWhen'
 import { useNow } from '../../../../platform/time/useNow'
 import { ICON_BUTTON } from '../../../../platform/ui/buttonStyles'
@@ -636,7 +637,7 @@ function FollowUpChip({
           : `Awaiting a reply, follow up ${shortDay(on, today)}`
       }
       className={`${CHIP} ${
-        said.late ? 'bg-warn-bg text-warn-t' : 'bg-communication-bg text-communication-t'
+        said.late ? DUE_CHIP.late : 'bg-communication-bg text-communication-t'
       }`}
     >
       <span className="sr-only">{STEP_NAME[step]} </span>

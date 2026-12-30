@@ -50,8 +50,8 @@ export function RemindMore({ thing, className = '' }: { thing: Subject; classNam
 }
 
 /**
- * The thing's reminder in its head, after its other tags: the day it comes up. Pressed, it says
- * the day and the line, and changes or removes it.
+ * The thing's reminder in its head, after its other tags: the day it comes up and what it is about,
+ * cut where it does not fit. Pressed, it says both in full, and changes or removes it.
  */
 export function ReminderChip({ thing, className = '' }: { thing: Subject; className?: string }) {
   const read = useQuery(reminderOfQuery(thing))
@@ -76,22 +76,28 @@ function Chip({
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger
         data-reminder-chip
-        className={`inline-flex h-5.5 shrink-0 items-center gap-1 rounded-control bg-warn-bg px-2 text-meta font-medium text-warn-t hover:brightness-95 max-lg:tap ${className}`}
+        className={`inline-flex h-5.5 max-w-[min(100%,18rem)] min-w-0 shrink-0 items-center gap-1 rounded-control bg-warn-bg px-2 text-meta font-medium text-warn-t hover:brightness-95 max-lg:tap ${className}`}
       >
-        <RemindIcon size={12} aria-hidden="true" />
-        Reminder on {shortDay(r.onDay, today)}
+        <RemindIcon size={12} aria-hidden="true" className="shrink-0" />
+        <span className="truncate">
+          Reminder on {shortDay(r.onDay, today)}
+          {r.why && `: ${r.why}`}
+        </span>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <MenuContent align="start" sideOffset={4} className={`${MENU_SURFACE} w-64`}>
           <DropdownMenu.Label className="flex flex-col gap-0.5 border-b border-line px-2 pt-1.5 pb-2.5 mb-1">
             <span className="text-ui font-medium text-ink">{weekdayDay(r.onDay, today)}</span>
-            {r.why && <span className="text-meta text-muted">{r.why}</span>}
+            {r.why && <span className="text-meta wrap-anywhere text-muted">{r.why}</span>}
           </DropdownMenu.Label>
           <DropdownMenu.Item onSelect={() => remind(thing)} className={MENU_ITEM}>
             <PLACE_ICON.calendar size={14} aria-hidden="true" className="text-muted" />
             Change…
           </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => writes.dismiss(r.on)} className={MENU_ITEM}>
+          <DropdownMenu.Item
+            onSelect={() => writes.dismiss(r.on, r, 'Reminder removed')}
+            className={MENU_ITEM}
+          >
             <CloseIcon size={14} aria-hidden="true" className="text-muted" />
             Remove reminder
           </DropdownMenu.Item>

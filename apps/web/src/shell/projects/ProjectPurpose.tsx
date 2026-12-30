@@ -4,7 +4,7 @@ import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
 import { useComposing } from '../../platform/keyboard/composition'
 import { BUTTON, OFFER } from '../../platform/ui/buttonStyles'
-import { NewIcon } from '../../platform/ui/icons'
+import { EditIcon, NewIcon } from '../../platform/ui/icons'
 import { NotSaved } from '../../platform/ui/NotSaved'
 import { giveBack } from '../../platform/ui/opener'
 import { Saving, textOrNone } from '../thing'
@@ -82,12 +82,13 @@ export function ProjectPurpose({ value }: { value: ValueInPlace<string | null> }
             onClick={() => setEditing(true)}
             title="Change the purpose"
             aria-describedby={describedBy}
-            className={`${PLACE} max-w-full cursor-text border-transparent text-left hover:border-line-strong focus-visible:border-line-strong`}
+            className={`${PLACE} flex max-w-full cursor-text items-start gap-2 border-transparent text-left hover:border-line-strong focus-visible:border-line-strong`}
           >
             <span className="sr-only">Purpose: </span>
             <span ref={text} className={`${TEXT} ${whole ? 'block' : 'line-clamp-3'}`}>
               {value.shown}
             </span>
+            <EditIcon size={14} aria-hidden="true" className="mt-1 shrink-0 text-muted" />
           </button>
           {(isCut || whole) && (
             <button

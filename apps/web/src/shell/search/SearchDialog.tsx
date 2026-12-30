@@ -18,7 +18,7 @@ import { refusalText } from '../../platform/http/retry'
 import { useComposing } from '../../platform/keyboard/composition'
 import { keyLabel } from '../../platform/keyboard/keys'
 import { pressesWith, useKeyTable, type KeyTable } from '../../platform/keyboard/keyTable'
-import { BUTTON, KEY, KEY_ON_INK } from '../../platform/ui/buttonStyles'
+import { KEY } from '../../platform/ui/buttonStyles'
 import {
   ActionIcon,
   ForwardIcon,
@@ -147,12 +147,9 @@ const placeRow = (p: (typeof PLACES)[number]): Row => ({
   icon: <p.icon size={16} aria-hidden="true" className={p.kind ? KIND_TEXT[p.kind] : ''} />,
 })
 
-/**
- * The search box as Link's picker: the same box, narrower, the rows drawn the same, and the line
- * of why asked at its foot once a row is chosen.
- */
+/** The search box as a picker: the same box, narrower, the rows drawn the same. */
 export type Pick = {
-  /** The thing being linked from: the answer leaves it out. Null for one not made yet. */
+  /** The thing it is picked for: the answer leaves it out. Null for one not made yet. */
   of: Endpoint | null
   /** Offered first among what the words find (the capture's Inbox). */
   first?: string | null
@@ -164,13 +161,10 @@ export type Pick = {
   title: string
   /** Offer this kind only, when the block it opened from holds one kind. */
   only?: ObjectType | undefined
-  /** The chosen thing, with its line of why if one was written. */
-  onPick: (thing: LinkCandidate, why: string | null) => void
+  onPick: (thing: LinkCandidate) => void
   busy?: boolean
   /** Why the last pick did not take, said at the foot. */
   error?: string | null
-  /** False for a pick that is the whole act (a move): no line of why is asked. */
-  asksWhy?: boolean
   /** Things not to offer, though they would match: where it already is. */
   leaveOut?: readonly string[]
   /** The list's last row makes one under the words typed: "New person “priya”". */
@@ -207,9 +201,6 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const debounced = useDebouncedValue(query.trim(), pick ? undefined : SEARCH_PAUSE_MS)
   // The highlighted row, for the words it was chosen under: new words start again at the top.
   const [picked, setPicked] = useState({ at: 0, under: '' })
-  // As a picker: the row chosen, while its line of why is written.
-  const [chosen, setChosen] = useState<LinkCandidate | null>(null)
-  const [why, setWhy] = useState('')
   // As a picker: the thing gone into, while its next step is shown.
   const [inside, setInside] = useState<LinkCandidate | null>(null)
   const phone = usePhone()
@@ -217,7 +208,6 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const inspector = useInspector()
   const openNew = useContext(NewContext)
   const box = useRef<HTMLInputElement>(null)
-  const whyBox = useRef<HTMLInputElement>(null)
   const base = useId()
   const listId = `${base}-results`
   const optionId = (i: number) => `${base}-option-${i}`
@@ -429,9 +419,6 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
     document.getElementById(optionId(at))?.scrollIntoView({ block: 'nearest' })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- optionId is fixed by useId; only a move of the selection scrolls.
   }, [at])
-  useEffect(() => {
-    if (chosen) whyBox.current?.focus()
-  }, [chosen])
 
   const settled = typing === debounced
   // How many match, said once the typing stops: the server's totals.
@@ -479,7 +466,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const creator = registry.creates.find((c) => c.kind === newKind)
   const canNew =
     !pick && !acting && (newKind === 'task' ? inbox.target !== null : creator !== undefined)
-  const newLabel = `New ${KIND_WORDS[newKind].one.toLocaleLowerCase()}`
+  const newLabel = creator?.says ?? `New ${KIND_WORDS[newKind].one.toLocaleLowerCase()}`
   // Set at the press: a second Enter can come before the first is drawn as on its way.
   const sent = useRef(false)
   const [make] = useState(() => makeOnce({ ids: {} }))
@@ -539,12 +526,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
     }
     if (pick) {
       if (row.kind !== 'hit') return
-      if (pick.asksWhy === false) {
-        if (!pick.busy) pick.onPick(hitsById.get(row.id)!, null)
-        return
-      }
-      setWhy('')
-      setChosen(hitsById.get(row.id)!)
+      if (!pick.busy) pick.onPick(hitsById.get(row.id)!)
       return
     }
     onClose()
@@ -637,7 +619,6 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
               const only = !pick && !acting && scope === null && typed.startsWith('>')
               if (only) setActing(true)
               setQuery(only ? typed.slice(1).trimStart() : typed)
-              setChosen(null)
               if (making.isError) making.reset()
             }}
             role="combobox"
@@ -842,9 +823,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 row={row}
                 words={row.kind === 'action' ? typing : debounced}
                 id={optionId(run.start + j)}
-                selected={
-                  chosen ? row.kind === 'hit' && row.id === chosen.id : run.start + j === at
-                }
+                selected={run.start + j === at}
                 compact={pick !== undefined}
                 // Under its kind's heading a result need not say the kind again.
                 headed={label !== null && row.kind === 'hit'}
@@ -854,7 +833,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
                 onChoose={() => open(row, false)}
                 {...(intoOf(row) ? { onInto: () => goInto(intoOf(row)!) } : {})}
                 onHover={() => {
-                  if (!chosen && run.start + j !== at) setActive(run.start + j)
+                  if (run.start + j !== at) setActive(run.start + j)
                 }}
               />
             ))
@@ -880,61 +859,20 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
           )}
         </ul>
 
-        {pick && chosen ? (
-          <div className="flex flex-col border-t border-line">
-            <div className="flex h-12 items-center gap-2 pr-2 pl-3.5 max-lg:h-15">
-              <input
-                ref={whyBox}
-                value={why}
-                onChange={(e) => setWhy(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !composing.composingNow(e) && !pick.busy) {
-                    e.preventDefault()
-                    pick.onPick(chosen, why.trim() || null)
-                  }
-                }}
-                {...composing.bind}
-                aria-label="Reason"
-                placeholder="Reason (optional)"
-                data-bare
-                className="min-w-0 flex-1 bg-transparent text-ui text-ink placeholder:text-muted"
-              />
-              <button
-                type="button"
-                disabled={pick.busy}
-                onClick={() => pick.onPick(chosen, why.trim() || null)}
-                className={BUTTON.primary}
-              >
-                Connect
-                <kbd aria-hidden="true" className={`${KEY_ON_INK} max-lg:hidden`}>
-                  Enter
-                </kbd>
-              </button>
-            </div>
-            {pick.error && (
-              <p role="alert" className="px-3.5 pb-2.5 text-ui text-stop-t">
-                {pick.error}
-              </p>
-            )}
+        {/* Why the pick did not take: a refused move. */}
+        {pick?.error && (
+          <p role="alert" className="border-t border-line px-3.5 py-2.5 text-ui text-stop-t">
+            {pick.error}
+          </p>
+        )}
+        {legends.length > 0 && (
+          <div className="flex h-10 items-center gap-4 border-t border-line px-4 text-meta text-muted max-lg:hidden">
+            {legends.map(([k, does]) => (
+              <Legend key={`${k}:${does}`} keys={k}>
+                {does}
+              </Legend>
+            ))}
           </div>
-        ) : (
-          <>
-            {/* A pick that is the whole act says here why it did not take (a refused move). */}
-            {pick?.error && (
-              <p role="alert" className="border-t border-line px-3.5 py-2.5 text-ui text-stop-t">
-                {pick.error}
-              </p>
-            )}
-            {legends.length > 0 && (
-              <div className="flex h-10 items-center gap-4 border-t border-line px-4 text-meta text-muted max-lg:hidden">
-                {legends.map(([k, does]) => (
-                  <Legend key={`${k}:${does}`} keys={k}>
-                    {does}
-                  </Legend>
-                ))}
-              </div>
-            )}
-          </>
         )}
       </div>
     </Modal>

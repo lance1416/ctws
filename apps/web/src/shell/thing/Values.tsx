@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } fr
 import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
 import type { InBox } from '../../platform/forms/ValueBox'
 import { isStillIn } from '../../platform/forms/useSaveOnce'
+import { DUE_VALUE, type DueTone } from '../../platform/time/dueTone'
 import { Address } from '../../platform/ui/Address'
 import { BottomSheet } from '../../platform/ui/BottomSheet'
 import { ICON_BUTTON, LINK, OFFER } from '../../platform/ui/buttonStyles'
@@ -29,12 +30,12 @@ export type ValueField = {
   shows?: ReactNode
   /** A value that is an address opens on a press; the pencil at the row's end changes it. */
   href?: string | null
-  /** Its day has gone by: the value is red. */
-  late?: boolean
+  /** How near the day it is due by is. */
+  due?: DueTone | null
   saving: boolean
   /** What was written and is not saved, in words. */
   notSaved: InWords | null
-  /** Left out for a value that is not changed here: no pencil, and never offered. */
+  /** Left out for a value that is not changed here: it has no pencil, and is never offered. */
   box?: (box: InBox) => ReactNode
 }
 
@@ -151,7 +152,6 @@ export function Values({
       )}
       {section && showsSection && (
         <div
-          data-thing-notes
           onFocus={() => {
             isIn.current = true
             setWriting(true)
@@ -241,7 +241,7 @@ function namesOf(labels: readonly string[]): string {
 }
 
 function ValueRow({
-  field: { id, label, says, chips, under = [], shows, href, late, saving, notSaved, box },
+  field: { id, label, says, chips, under = [], shows, href, due, saving, notSaved, box },
   isEditing,
   onEdit,
   onDone,
@@ -277,7 +277,7 @@ function ValueRow({
             <Address>{says}</Address>
           </a>
         ) : (
-          <span className={`flex min-w-0 flex-col wrap-anywhere ${late ? 'text-stop-t' : ''}`}>
+          <span className={`flex min-w-0 flex-col wrap-anywhere ${due ? DUE_VALUE[due] : ''}`}>
             {chips ? (
               <span className="flex flex-wrap gap-1">
                 {chips.map((chip) => (
@@ -322,14 +322,11 @@ function ValueRow({
             label,
             describedBy,
             // The pencil is gone, not its room: the value keeps its lines.
-            reads:
-              reads && opens ? (
-                <span className="flex min-w-0 flex-1 items-center pr-6.5 max-lg:pr-10.5">
-                  {reads}
-                </span>
-              ) : (
-                reads
-              ),
+            reads: reads && (
+              <span className="flex min-w-0 flex-1 items-center pr-6.5 max-lg:pr-10.5">
+                {reads}
+              </span>
+            ),
             done: onDone,
           })}
         </span>
@@ -363,10 +360,16 @@ function ValueRow({
           aria-describedby={describedBy}
           title={change}
           onClick={edit}
-          className="mr-1.5 flex min-h-8 min-w-0 cursor-text items-center gap-2 rounded-control px-2.5 py-1 text-left text-ui text-ink inset-ring-line-strong hover:not-focus-visible:inset-ring max-lg:min-h-11"
+          className="flex min-w-0 cursor-text items-start gap-1 rounded-control text-left text-ui text-ink inset-ring-line-strong hover:not-focus-visible:inset-ring"
         >
-          {reads ?? <span className="text-muted">None</span>}
-          <Saving shown={saving} />
+          <span className="flex min-h-8 min-w-0 flex-1 items-center gap-2 px-2.5 py-1 max-lg:min-h-11">
+            {reads ?? <span className="text-muted">None</span>}
+            <Saving shown={saving} />
+          </span>
+          {/* Where a link's own pencil is. */}
+          <span className="mt-0.5 grid size-7 shrink-0 place-items-center text-muted max-lg:mt-0 max-lg:size-11">
+            <EditIcon size={14} aria-hidden="true" />
+          </span>
         </button>
       )}
       {notSaved && (

@@ -26,7 +26,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { bury, handOver, namesOfDeleted } from '../../shell/tombstones'
+import { bury, handOver, leaveMessages, namesOfDeleted } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
@@ -441,7 +441,12 @@ export async function updateCommunication(
         patch.parties &&
         channel === 'email' &&
         direction === 'received' &&
-        parties!.every((p) => p.type === 'organisation' || p.role === 'to' || p.role === 'cc')
+        parties!.every(
+          (p) =>
+            p.role === 'to' ||
+            p.role === 'cc' ||
+            (!p.role && p.type === 'organisation' && parties!.some((o) => o.type === 'person')),
+        )
       const judged = problem?.path === 'parties' ? !noSender && !restored : true
       const asks = parties || set.direction || set.channel
       if (problem && judged && (problem.path === 'meAs' || asks)) {
@@ -502,7 +507,10 @@ export async function updateCommunication(
         .set({ ...set, updatedAt: ctx.now })
         .where(eq(communications.id, id))
     }
-    if (parties) await putParties(tx, id, parties, channel === 'email' ? undefined : roles)
+    if (parties) {
+      await putParties(tx, id, parties, channel === 'email' ? undefined : roles)
+      await leaveMessages(tx, ctx, subject(id))
+    }
     if (to !== from) {
       await dropIfEmpty(tx, ctx, from)
       await touchThread(tx, ctx, to)

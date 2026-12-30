@@ -29,7 +29,7 @@ import { WebAddressIcon, NewIcon } from '../../platform/ui/icons'
 import { useHoldsBelow } from '../../platform/ui/InOrder'
 import { connect, JOINED } from '../connections/api'
 import { useTakeBack } from '../connections/useDisconnect'
-import { wordOf } from '../connections/words'
+import { alreadyConnectedTo, connectedTo } from '../connections/words'
 import {
   addWebLink,
   followable,
@@ -128,11 +128,10 @@ export function WebLinksBlock({
     mutationFn: ({ thing, name }: Pasted & { thing: Thing }) =>
       connect({ from: owner, to: thing, as: 'link', ...(name ? { why: name } : {}) }),
     meta: { changes: OBJECT_TYPES, awaits: JOINED, ownsError: true },
-    onSuccess: ({ already, undo }, { thing }) => {
+    onSuccess: ({ already, undo, title }) => {
       setAdding(false)
-      const kind = wordOf(thing.type)
-      if (already && undo.length === 0) return say.note(`That ${kind} is connected already`)
-      say.offer({ said: `Connected to that ${kind}`, undo: () => takeBack(undo) })
+      if (already && undo.length === 0) return say.note(alreadyConnectedTo(title))
+      say.offer({ said: connectedTo(title), undo: () => takeBack(undo) })
     },
     onError: (error, { thing: _, ...r }) => {
       if (error instanceof ApiError && error.status === 404) add.mutate(r)

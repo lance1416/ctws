@@ -152,7 +152,7 @@ export function NoteRow({
                 className={MENU_ITEM}
               >
                 <FileIcon size={14} aria-hidden="true" className="text-muted" />
-                Download as .md
+                Download .md
               </DropdownMenu.Item>
               <DropdownMenu.Separator className="my-1 h-px bg-line" />
               <DropdownMenu.Item

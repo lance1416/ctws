@@ -425,13 +425,18 @@ test('what was sent and held goes on naming someone deleted, in grey and with no
   await people.getByRole('button', { name: 'Set', exact: true }).click()
   await expect(message.getByRole('link', { name: 'Femi Doyle' })).toHaveCount(0)
   await expect(message).toBeVisible()
+  // Nobody still here is on it: nobody's turn, until Undo.
+  await expect(page.getByRole('main').getByText('Your turn')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(message.getByRole('link', { name: 'Femi Doyle' })).toBeVisible()
+  await expect(page.getByRole('main').getByText('Your turn').first()).toBeVisible()
 
   await page.goto(`/meetings/${met.meetingId}?at=${met.recurrenceId}`)
   await expect(page.getByText('Chloe Byrne')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Femi Doyle' })).toBeVisible()
   await expect(toHer).toHaveCount(0)
-  // Nothing its timeline has words for: no head over an empty month.
-  await expect(page.getByRole('region', { name: 'Timeline' })).toHaveCount(0)
+  // Its timeline has a line under the month's name, not the name alone.
+  await expect(page.getByRole('region', { name: 'Timeline' })).toContainText('Added')
 
   // Who recommended it, and the change that said so.
   await page.goto(`/reading/${book.id}`)

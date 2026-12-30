@@ -38,8 +38,11 @@ describe('the facts of a connection', () => {
       tone: expect.stringContaining('stop'),
     })
     expect(due('2026-10-20', 'done')).toMatchObject({ tone: expect.stringContaining('muted') })
-    expect(due('2026-10-23')).toMatchObject({ text: 'Tomorrow' })
-    expect(due('2026-10-25')).toMatchObject({ text: 'Sun' })
+    expect(due('2026-10-23')).toMatchObject({
+      text: 'Tomorrow',
+      tone: expect.stringContaining('warn'),
+    })
+    expect(due('2026-10-25')).toMatchObject({ text: 'Sun', tone: expect.stringContaining('muted') })
     expect(due('2026-12-01')).toMatchObject({
       text: 'Dec 1',
       tone: expect.stringContaining('muted'),

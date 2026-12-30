@@ -29,7 +29,7 @@ export function useDisconnect(of: Subject) {
       say.offer({
         said: left
           ? `Disconnected. ${row.title} is still listed: ${whyLines({ ...row, reasons }, of).join(', ')}`
-          : `Disconnected from ${row.title}`,
+          : `Disconnected from “${row.title}”`,
         undo: () => takeBack(undo),
       })
     },
