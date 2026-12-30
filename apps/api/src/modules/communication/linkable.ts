@@ -5,6 +5,7 @@ import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
 import { likePattern, LIKE_ESCAPE } from '../../platform/db/sql'
 import { countWhere, matchingOr, wanted, type Linkable } from '../../shell/links'
+import { messagesNaming } from './naming'
 import { lastMessageWith, nextFollowUpAbout, turnsIn } from './next'
 import { partyNamer } from './names'
 import { communicationsOf } from './queries'
@@ -98,5 +99,6 @@ export const communicationLinkable: Linkable = {
   },
   nextAbout: nextFollowUpAbout,
   lastAbout: lastMessageWith,
+  namedIn: messagesNaming,
   turnsIn,
 }

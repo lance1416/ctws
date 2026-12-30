@@ -67,7 +67,7 @@ test('a note is the one editor at 16/24, and the row over the keyboard writes it
   await expect(row.getByRole('button')).toHaveText(['', '', '', '', '', ''])
   await row.getByRole('button', { name: 'Heading' }).click()
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('## Plan')
-  await row.getByRole('button', { name: 'Task' }).click()
+  await row.getByRole('button', { name: 'Check box' }).click()
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('- [ ] Plan')
   await row.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('## Plan')
@@ -175,4 +175,28 @@ test('a folder goes into another, and out again, from the "…" of its list', as
   await expect.poll(parentOf).toBe(work.id)
   await moveTo('No folder')
   await expect.poll(parentOf).toBeNull()
+})
+
+test('folders with no notes yet are listed, and one can be opened and moved', async ({ page }) => {
+  await registerFreshUser(page)
+  type Kept = { id: string; parentId: string | null }
+  await page.goto('/notes')
+  await expect(page.getByRole('heading', { name: 'No notes yet' })).toBeVisible()
+  const talks = await apiPost<Kept>(page, '/notes/folders', { name: 'Talks' })
+  const work = await apiPost<Kept>(page, '/notes/folders', { name: 'Work' })
+  await apiPost(page, '/notes/folders', { name: 'Offers', parentId: work.id })
+  await page.goto('/notes')
+  const list = page.getByRole('main').getByRole('region', { name: 'Folders', exact: true })
+  await expect(list.getByRole('link')).toHaveText(['Talks', 'Work', 'Offers'])
+  await list.getByRole('link', { name: 'Talks' }).tap()
+  await page.getByRole('button', { name: 'More for Talks' }).tap()
+  await page.getByRole('button', { name: 'Move to a folder…' }).tap()
+  await page.getByRole('dialog').getByRole('button', { name: 'Work' }).tap()
+  await expect
+    .poll(async () => {
+      const res = await page.request.get('/api/v1/notes/folders')
+      const { folders } = (await res.json()) as { folders: Kept[] }
+      return folders.find((f) => f.id === talks.id)?.parentId
+    })
+    .toBe(work.id)
 })

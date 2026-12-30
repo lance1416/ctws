@@ -7,9 +7,11 @@ import {
   makeReading,
   makeTask,
   registerFreshUser,
+  renameThing,
   serverTask,
   WEB,
   taskMore,
+  headMore,
   pickDay,
 } from './helpers'
 import { addDays } from '@ctws/core/day'
@@ -146,6 +148,13 @@ test('Today on a phone: sections, the circle finishes, the swipes move and finis
     for (let i = 1; i <= 10; i++) await page.mouse.move(from + (by * i) / 10, y)
     await page.mouse.up()
   }
+  // Opened, it shuts on a press anywhere else.
+  const front = page.locator('[data-phone-row]').filter({ hasText: 'Book the van' })
+  const at = () => front.locator('.touch-pan-y').evaluate((el) => el.style.transform)
+  await swipe('Book the van', -200)
+  await expect.poll(at).not.toBe('translateX(0px)')
+  await page.getByRole('heading', { level: 1, name: 'Today' }).click()
+  await expect.poll(at).toBe('translateX(0px)')
   await swipe('Book the van', -200)
   await planned.getByRole('button', { name: 'Move “Book the van” to tomorrow' }).click()
   await expect(planned.getByText('Book the van')).toHaveCount(0)
@@ -281,27 +290,24 @@ test.describe('with your clock in London', () => {
       'href',
       'tel:+8613912345678',
     )
-    await expect(page.getByRole('link', { name: 'Message' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Text' })).toHaveAttribute(
       'href',
       'sms:+8613912345678',
     )
     // No address to write to: Email is greyed and goes nowhere.
     await expect(page.getByRole('link', { name: 'Email' })).toHaveCount(0)
 
-    const card = page.getByRole('list', { name: 'Profile' })
-    await expect(card).toContainText('17:24 in Shanghai')
-    await expect(card).toContainText('7 hours ahead of you')
-    const more = page.getByRole('region', { name: 'More about 王磊' })
-    await expect(more).toContainText('Shanghai, China')
-    await expect(more).toContainText('Met at the Beijing meetup.')
+    const details = page.getByRole('main').getByRole('region', { name: 'Details' })
+    await expect(details.getByRole('group', { name: 'Time zone' })).toContainText(
+      '17:24, 7 hours ahead',
+    )
+    await expect(details).toContainText('Shanghai, China')
+    await expect(details).toContainText('Met at the Beijing meetup.')
 
-    // "…" holds Remind me and Delete, and only those.
-    await page.getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('button', { name: 'More', exact: true }).first().click()
     const sheet = page.getByRole('dialog', { name: '王磊' })
-    await expect(sheet.getByRole('button')).toHaveCount(3)
-    await expect(sheet.getByRole('button', { name: 'Close' })).toBeVisible()
     await expect(sheet.getByRole('button', { name: 'Remind me…' })).toBeVisible()
-    await expect(sheet.getByRole('button', { name: 'Delete 王磊' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: /^Delete/ })).toBeVisible()
   })
 })
 
@@ -448,8 +454,7 @@ test('a project on a phone: its tree alone, a row 44 and over, tags under its na
   await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
 
   // Edit stages is under "…".
-  await page.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Edit stages' }).click()
+  await headMore(page, 'Edit stages')
   await expect(page.getByRole('dialog', { name: /Stages in Job hunt/ })).toBeVisible()
 })
 
@@ -497,7 +502,7 @@ test('a mention clicked in the sheet takes its place, ‹ back to what mentioned
   await expect(page).toHaveURL(/inspect=task/)
 })
 
-test('a repeating meeting asks "Change which?" from the foot, Edit over Cancel', async ({
+test('a repeating meeting asks "Change which?" from the foot, Change over Cancel', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -510,18 +515,19 @@ test('a repeating meeting asks "Change which?" from the foot, Edit over Cancel',
     rrule: 'FREQ=DAILY',
   })
   await page.goto(`/meetings/${made.meetingId}?at=${day}T09:30`)
-  await page.getByRole('main').getByRole('button', { name: 'Edit', exact: true }).click()
+  await renameThing(page, 'Standup, renamed')
   const ask = page.getByRole('dialog', { name: 'This meeting repeats. Change which?' })
-  const edit = ask.getByRole('button', { name: 'Edit', exact: true })
+  const change = ask.getByRole('button', { name: 'Change', exact: true })
   const cancel = ask.getByRole('button', { name: 'Cancel', exact: true })
-  const [e, c] = [(await edit.boundingBox())!, (await cancel.boundingBox())!]
+  const [e, c] = [(await change.boundingBox())!, (await cancel.boundingBox())!]
   // One over the other, each the sheet's width.
   expect(e.y).toBeLessThan(c.y)
   expect(e.width).toBe(c.width)
   expect(e.width).toBeGreaterThan(PHONE.width - 48)
   await ask.getByRole('radio', { name: /The whole series/ }).check()
-  await edit.click()
-  await expect(page).toHaveURL(/\/edit/)
+  await change.click()
+  await expect(ask).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Standup, renamed')
 })
 
 test('offline, a tap on the greyed Save says why from the foot', async ({ page }) => {
@@ -686,4 +692,19 @@ test('Today keeps each block to five on a phone, the rest behind All N', async (
   await expect(sheet.getByRole('listitem')).toHaveCount(7)
   await sheet.getByRole('button', { name: 'Late 7', exact: true }).click()
   await expect(sheet.getByRole('button', { name: /^Back to Overdue/ })).toBeVisible()
+})
+
+test('the capture sheet: Enter adds, and the way to the Inbox puts the sheet away', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await tabs(page).getByRole('button', { name: 'Capture' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Capture' })
+  const box = sheet.getByRole('textbox', { name: 'Capture' })
+  await box.fill('Call the letting agent')
+  await box.press('Enter')
+  await expect(box).toHaveValue('')
+  await sheet.getByRole('link', { name: 'Inbox' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByText('Call the letting agent').first()).toBeVisible()
 })

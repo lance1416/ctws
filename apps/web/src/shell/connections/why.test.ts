@@ -1,6 +1,6 @@
-import type { ConnectionReason } from '@ctws/contracts'
+import type { Connection, ConnectionReason } from '@ctws/contracts'
 import { describe, expect, it } from 'vitest'
-import { whyLines } from './why'
+import { peopleLine, whyLines } from './why'
 
 const MONZO = { type: 'organisation', title: 'Monzo' } as const
 const job = (over: object) =>
@@ -47,8 +47,8 @@ describe('why a thing is connected', () => {
     ])
   })
 
-  it('is "Connected" only when nothing else says why', () => {
-    expect(lines('project', linked(null))).toEqual(['Connected'])
+  it('is not said of one connected by hand without words, or in the project', () => {
+    expect(lines('project', linked(null))).toEqual([])
     expect(lines('project', linked(null), via('task', 'Apply'))).toEqual(['Has the task “Apply”'])
     expect(lines('project', via('task', 'Apply'), via('task', 'Call')).join()).toBe(
       'Has 2 tasks connected here',
@@ -66,5 +66,40 @@ describe('why a thing is connected', () => {
         via('person', 'Chloe Byrne', { partyRole: 'from', past: true }),
       ),
     ).toEqual(['From Chloe Byrne, who worked there then, Cc Priya Nair'])
+  })
+})
+
+describe('who a meeting or a message was with', () => {
+  const names = (...all: string[]) => all.map((name) => ({ id: null, name }))
+  const message = (over: object) =>
+    ({
+      type: 'communication',
+      channel: 'email',
+      direction: 'received',
+      parties: names('Chloe Byrne'),
+      reasons: [linked(null)],
+      ...over,
+    }) as unknown as Connection
+
+  it('is From, To or With, two names and how many more', () => {
+    expect(peopleLine(message({}))).toBe('From Chloe Byrne')
+    expect(peopleLine(message({ direction: 'sent', parties: names('A', 'B', 'C') }))).toBe(
+      'To A, B and 1 other',
+    )
+    expect(peopleLine(message({ channel: 'call', parties: names('A', 'B', 'C', 'D') }))).toBe(
+      'With A, B and 2 others',
+    )
+    expect(
+      peopleLine({
+        type: 'meeting',
+        attendees: names('Mira Chen'),
+        reasons: [linked(null)],
+      } as unknown as Connection),
+    ).toBe('With Mira Chen')
+  })
+
+  it('is not said twice, nor of nobody', () => {
+    expect(peopleLine(message({ reasons: [via('person', 'Chloe Byrne')] }))).toBeNull()
+    expect(peopleLine(message({ parties: [] }))).toBeNull()
   })
 })

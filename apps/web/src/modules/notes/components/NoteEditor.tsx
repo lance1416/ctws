@@ -26,6 +26,8 @@ import { SourceButton, sourceWords } from '../../../platform/editor/SourceButton
 import { useNoteChoice } from '../../../shell/auth'
 import { useActions } from '../../../shell/actions'
 import { FileCodeIcon, FileIcon, PinIcon, TreeIcon } from '../../../platform/ui/icons'
+import { useDeleteNote } from '../hooks/useDeleteNote'
+import { LAYER } from '../../../platform/ui/layers'
 import { useShelveNote } from '../hooks/useShelveNote'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 import { downloadNote, FolderTag, NoteMenu, PinButton } from './NoteMenu'
@@ -35,8 +37,8 @@ import { ReminderChip } from '../../../shell/reminders'
 /**
  * A note, written: its title and its Markdown, saved as they rest, in the one editor, which draws
  * the note as it will read except on the cursor's line, or shows its source. A note not yet made is
- * made by its first words, and `onMade` says where it now lives. `above` and `below` are the
- * page's, on either side of it.
+ * made by its first words, and `onMade` says where it now lives. `where` says what
+ * it is on, over its title, or under it on a phone.
  */
 export function NoteEditor({
   note,
@@ -44,8 +46,8 @@ export function NoteEditor({
   folderId = null,
   on = null,
   name = null,
-  above,
-  below,
+  where,
+  onDeleted,
 }: {
   note: NoteResponse | null
   onMade?: (made: NoteId) => void
@@ -55,8 +57,9 @@ export function NoteEditor({
   on?: Hung | null
   /** The title of a note not yet made, typed already. */
   name?: string | null
-  above?: ReactNode
-  below?: ReactNode
+  where: ReactNode
+  /** Where to go once it is deleted; none while there is nothing there to delete. */
+  onDeleted: (() => void) | undefined
 }) {
   const titleOf = useNoteTitle()
   const qc = useQueryClient()
@@ -119,6 +122,9 @@ export function NoteEditor({
   const flipSource = () => setSource(!source)
   useNoteKeys({ outline: headings.length > 0 ? outline.toggle : undefined, source: flipSource })
   const shelve = useShelveNote()
+  const deletion = useDeleteNote(note, () => onDeleted?.())
+  const askDelete =
+    note && onDeleted ? () => deletion.ask(title.trim() || titleOf(note)) : undefined
   useActions(() => {
     const on = 'This note'
     return {
@@ -175,9 +181,10 @@ export function NoteEditor({
   return (
     // On a desk the page takes the main area's edges back: the outline runs down its right side.
     <div ref={outline.frame} className="relative flex flex-1 lg:-m-5">
-      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:px-10 lg:py-5">
+      {/* At its end, room for the line at the foot of the window. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-4 lg:px-10 lg:pt-5 lg:pb-16">
         <div className={`flex w-full flex-col gap-3 ${readable ? readableWidth(source) : ''}`}>
-          {above}
+          {!phone && <div className="flex min-w-0 items-center gap-4">{where}</div>}
           <PhoneNoteBar
             note={note}
             headings={headings}
@@ -186,10 +193,12 @@ export function NoteEditor({
             body={body}
             source={source}
             onSource={flipSource}
+            onDelete={askDelete}
           />
           {/* The title's size on the row too: on a phone a field is sized against its parent
-              (styles.css, 16 at least), and this keeps it the title's 26. */}
-          <div className="flex items-start gap-2 text-title">
+              (styles.css, 16 at least), and this keeps it the title's 26. It lies over the squares round
+              the links under it. */}
+          <div className={`relative ${LAYER.raised} flex items-start gap-2 text-title`}>
             <input
               ref={titleBox}
               aria-label="Title"
@@ -220,16 +229,18 @@ export function NoteEditor({
                   body={body}
                   source={source}
                   onSource={flipSource}
+                  onDelete={askDelete}
                 />
               )}
               <SourceButton source={source} onSource={flipSource} />
               {headings.length > 0 && <OutlineButton outline={outline} keys={OUTLINE_KEYS} />}
             </span>
           </div>
-          <div className="-mt-1 flex min-h-5.5 items-center gap-2">
+          <div className="-mt-1 flex min-h-5.5 items-center gap-2 max-lg:flex-wrap max-lg:gap-x-4">
+            {phone && where}
             <FolderTag folderId={note?.folderId ?? folderId} noteId={note?.id ?? null} />
             {note && <ReminderChip thing={{ type: 'note', id: note.id, title: titleOf(note) }} />}
-            <p className="text-meta text-muted" aria-live="polite">
+            <p className="text-meta text-muted max-lg:ml-auto" aria-live="polite">
               {savingWords(state)}
             </p>
           </div>
@@ -250,7 +261,7 @@ export function NoteEditor({
             fallback={{ rows: 18, className: `${area} min-h-80` }}
           />
           <SaveFailed state={state} onRetry={() => drafts.flush(draft, { again: true })} />
-          {below}
+          {deletion.question}
         </div>
       </div>
       <OutlineNav

@@ -28,8 +28,8 @@ test('a book can be linked to the person who recommended it, with a line of why'
 }) => {
   const { person, book } = await world(page)
   await page.goto(`/people/${person.id}`)
-  const recommended = page.getByRole('region', { name: 'Recommended reading' })
-  await expect(recommended).toContainText('None from Ying yet')
+  const recommended = page.getByRole('main').getByRole('region', { name: 'Connections' })
+  await expect(recommended).not.toContainText('The Design of Everyday Things')
 
   // L links anything to the thing whose page this is.
   await page.getByRole('heading', { level: 1, name: 'Ying Chen' }).click()
@@ -66,7 +66,7 @@ test('the edge reads from both ends, written once', async ({ page }) => {
 
   // The book's module has no page of its own, so the edge is read on the person.
   await page.goto(`/people/${person.id}`)
-  const row = page.getByRole('region', { name: 'Recommended reading' })
+  const row = page.getByRole('main').getByRole('region', { name: 'Connections' })
   await expect(row).toContainText('The Design of Everyday Things')
   // Its line of why, read on this end as on the other.
   await expect(row).toContainText('recommends')
@@ -94,19 +94,22 @@ test('an edge is taken off from either end, whichever way it was written', async
   })
 
   await page.goto(`/people/${person.id}`)
+  const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
+  const disconnect = async (name: string) => {
+    await list.getByRole('button', { name: `More for ${name}` }).click()
+    await page.getByRole('menuitem', { name: 'Disconnect' }).click()
+    await expect(list.getByRole('link', { name, exact: true })).toHaveCount(0)
+  }
   // Incoming: this one was written from the meeting's end.
-  await page.getByRole('button', { name: 'Unlink Second interview' }).click()
-  const meetings = page.getByRole('region', { name: 'Meetings' })
-  await expect(meetings).toContainText('None with Ying yet')
+  await disconnect('Second interview')
   // Outgoing: the recommendation was written here.
-  await page.getByRole('button', { name: 'Unlink The Design of Everyday Things' }).click()
-  const recommended = page.getByRole('region', { name: 'Recommended reading' })
-  await expect(recommended).toContainText('None from Ying yet')
+  await disconnect('The Design of Everyday Things')
 
   // And they are gone on the server, not just out of this render.
   await page.reload()
-  await expect(meetings).toContainText('None with Ying yet')
-  await expect(recommended).toContainText('None from Ying yet')
+  await expect(list.getByRole('button', { name: 'Connect' })).toBeVisible()
+  await expect(list).not.toContainText('Second interview')
+  await expect(list).not.toContainText('The Design of Everyday Things')
 })
 
 test('an edge can be taken off again, and the one a module owns cannot', async ({ page }) => {
@@ -121,19 +124,21 @@ test('an edge can be taken off again, and the one a module owns cannot', async (
 
   await page.goto(`/people/${person.id}`)
   const gone = page.waitForResponse(
-    (r) => r.request().method() === 'DELETE' && /\/api\/v1\/relations\/[^/]+$/.test(r.url()),
+    (r) => r.request().method() === 'POST' && r.url().endsWith('/connections/disconnect'),
   )
-  await page.getByRole('button', { name: 'Unlink The Design of Everyday Things' }).click()
+  const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
+  await list.getByRole('button', { name: 'More for The Design of Everyday Things' }).click()
+  await page.getByRole('menuitem', { name: 'Disconnect' }).click()
   await gone
-  await expect(page.getByRole('region', { name: 'Recommended reading' })).toContainText(
-    'None from Ying yet',
-  )
+  await expect(list).not.toContainText('The Design of Everyday Things')
 
   // A task's project is a NOT NULL column its own module keeps. Unlinking it would mean a task
   // belonging to nothing, so the row shows and the control does not.
   await page.goto(`/projects/${project.id}`)
-  await expect(page.getByRole('region', { name: 'Tasks' })).toContainText('Rewrite the CV')
-  await expect(page.getByRole('button', { name: /^Unlink/ })).toHaveCount(0)
+  await expect(page.getByRole('main')).toContainText('Rewrite the CV')
+  await expect(
+    page.getByRole('main').getByRole('region', { name: 'Connections' }),
+  ).not.toContainText('Rewrite the CV')
 })
 
 test('the picker offers every kind of thing, and never the object itself', async ({ page }) => {
@@ -191,7 +196,7 @@ test('a task can be linked to a person, and both ends show the link', async ({ p
 
   // The person's side shows it too, in their Tasks: a link is read from both ends.
   await page.goto(`/people/${person.id}`)
-  await expect(page.getByRole('region', { name: 'Tasks' })).toContainText('准备一面')
+  await expect(page.getByRole('group', { name: 'Tasks' })).toContainText('准备一面')
 })
 
 test('L with a task open beside the project links the task, not the project', async ({ page }) => {
@@ -254,7 +259,7 @@ test('a task whose notes mention someone shows them by name, never the mention�
   // The person's side: the task in their Tasks, by itself; the sentence on their timeline, the
   // name said plainly.
   await page.goto(`/people/${person.id as string}`)
-  const tasks = page.getByRole('region', { name: 'Tasks' })
+  const tasks = page.getByRole('group', { name: 'Tasks' })
   await expect(tasks).toContainText('Prepare the system design round')
   await expect(tasks).not.toContainText('which questions')
   const timeline = page.getByRole('region', { name: 'Timeline' })
@@ -303,8 +308,8 @@ test('a task linked to a person opens beside them, and its full page is its proj
   })
   await page.goto(`/people/${person.id}`)
   await page
-    .getByRole('region', { name: 'Tasks' })
-    .getByRole('link', { name: /准备一面/ })
+    .getByRole('group', { name: 'Tasks' })
+    .getByRole('link', { name: '准备一面', exact: true })
     .click()
 
   // In the inspector, the person's page staying put.
@@ -412,7 +417,7 @@ test('linking the same two again with a new why writes it', async ({ page }) => 
     note: 'recommends',
   })
   await page.goto(`/people/${person.id}`)
-  const recommended = page.getByRole('region', { name: 'Recommended reading' })
+  const recommended = page.getByRole('main').getByRole('region', { name: 'Connections' })
   await expect(recommended).toContainText('recommends')
   await page.keyboard.press('l')
   await choose(page, 'Ying Chen', 'Everyday', 'The Design of Everyday Things')

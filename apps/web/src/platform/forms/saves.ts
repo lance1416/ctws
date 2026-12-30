@@ -47,8 +47,10 @@ type Held = {
   ids: Record<string, string>
   /** What was last sent and is not saved: what a value written in place says of itself. */
   values: unknown
-  /** Written while a save was on its way: sent after it. */
-  next: (() => Promise<void>) | null
+  /** Written while a save was on its way: sent after it, as a change of what that one left. */
+  next: ((left: unknown) => Promise<void>) | null
+  /** Sends what was last written, on its way or waiting its turn, so that it outlives the page. */
+  leave: (() => Promise<unknown>) | null
   /** The server has it: nothing of it is kept while the page's lists catch up. */
   landed: boolean
   /** What was shown of the fields changed elsewhere. */
@@ -69,14 +71,19 @@ export const isSignedOut = (error: unknown) => error instanceof ApiError && erro
 const held = new Map<string, Held>()
 const listeners = new Set<() => void>()
 let count = 0
+let turn = 0
 let failures: readonly { key: string; name: string; back: WayBack; why: string | null }[] = []
 
 function changed(): void {
+  turn++
   failures = [...held]
     .flatMap(([key, h]) => (h.failed ? [{ key, ...h.failed }] : []))
     .sort((a, b) => b.at - a.at)
   for (const listener of listeners) listener()
 }
+
+/** Another number after each change of any of them. */
+export const formsTurn = () => turn
 
 export const subscribeToForms = (listener: () => void) => {
   listeners.add(listener)
@@ -97,6 +104,7 @@ const of = (key: string): Held => {
     state: IDLE,
     values: kept?.values ?? null,
     next: null,
+    leave: null,
     landed: false,
     ids: kept?.ids ?? {},
     seen: null,
@@ -113,6 +121,12 @@ export const formState = (key: string): FormState => held.get(key)?.state ?? IDL
 
 /** What was sent of it, or kept by the tab, and is not saved; null when nothing is. */
 export const unsavedValues = (key: string): unknown => of(key).values
+
+/** The keys that go on from `whose` and hold what is written and not saved, in the order written. */
+export const unsavedUnder = (whose: string): string[] => {
+  const keys = [...held.keys(), ...draftKeys(whose)].filter((k) => k.startsWith(`${whose}:`))
+  return [...new Set(keys)].filter((k) => unsavedValues(k) !== null)
+}
 
 /** Keeps a form's words for the tab, with the ids of what it has asked to be made. */
 export function keepForm<V>(key: string, words: { values: V; opened: V } | null): void {
@@ -239,6 +253,8 @@ export type FormSave<V, S> = {
    * is, and one written while another is on its way is sent after it.
    */
   stays?: boolean
+  /** Such a value written in a request that outlives the page; null when `write` does. */
+  leave?: (() => Promise<unknown>) | null
   meta: NonNullable<Register['mutationMeta']>
 }
 
@@ -254,12 +270,14 @@ export async function saveForm<V extends object, S>(
   const h = of(key)
   if (h.state.busy) {
     if (!stays) return
+    h.leave = form.leave ?? null
     keepForm(key, { values, opened })
     h.values = values
-    h.next = () => saveForm(qc, form)
+    h.next = (left) => saveForm(qc, { ...form, opened: left as V })
     return changed()
   }
   h.landed = false
+  h.leave = form.leave ?? null
   keepForm(key, { values, opened })
   h.asked = { name, back, stays }
   h.values = values
@@ -271,17 +289,17 @@ export async function saveForm<V extends object, S>(
   const keepIds = () => {
     if (!isGone()) keepForm(key, keptDraft<KeptForm<V>>(key) ?? { values, opened })
   }
-  /** Only the last that was written counts, however the one before it went. */
-  const goesOn = () => {
+  /** Of one value only the last that was written counts, however the one before it went. */
+  const goesOn = (left: V) => {
     const { next } = h
     if (!next) return false
     h.next = null
     h.state = IDLE
-    void next()
+    void next(left)
     return true
   }
   const failed = (state: Partial<FormState>) => {
-    if (isGone() || goesOn()) return
+    if (isGone() || goesOn(opened)) return
     h.state = { ...IDLE, ...state }
     const { error } = h.state
     // Refused as another account's, no form of this page can be saved: that is what is said.
@@ -302,8 +320,11 @@ export async function saveForm<V extends object, S>(
           if (now && fields.length > 0) throw new AlsoChanged(fields, now)
           const saved = await write({ values, opened, make: makeOnce(h, keepIds) })
           if (!isGone()) {
-            forgetDraft(key)
-            h.landed = true
+            // What waits is kept still.
+            if (!h.next) {
+              forgetDraft(key)
+              h.landed = true
+            }
             h.seen = null
             h.ids = {}
           }
@@ -313,7 +334,7 @@ export async function saveForm<V extends object, S>(
         meta: { ...meta, ownsError: true },
       })
       .execute(undefined)
-    if (isGone() || goesOn()) return
+    if (isGone() || goesOn(values)) return
     h.values = null
     const onScreen = h.onScreen as ((saved: S) => void) | null
     if (!onScreen) held.delete(key)
@@ -326,6 +347,14 @@ export async function saveForm<V extends object, S>(
     h.seen = Object.assign({ ...(h.seen ?? opened) }, ...fields.map((f) => partOf(now, f)))
     failed({ elsewhere: { labels: fields.map((f) => f.label), now } })
   }
+}
+
+/**
+ * The page is going: a value written in place that is not known to be saved goes now, whether its
+ * save is on its way or waits its turn. If the page stays after all, its save goes on as before.
+ */
+export function leaveForms(): void {
+  for (const { state, leave } of held.values()) if (state.busy) leave?.().catch(() => {})
 }
 
 /** A thing as it is now, null once it is not there. */

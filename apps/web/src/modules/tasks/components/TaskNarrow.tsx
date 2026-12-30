@@ -37,7 +37,7 @@ export function TaskNarrow({ id }: { id: string }) {
     return task.isError ? <BlockFailed what="task" onRetry={() => void task.refetch()} /> : null
   return (
     <div className="flex flex-1 flex-col p-5">
-      <TaskDetailBody task={task.data} onClose={close} act={act} onDeleted={deleted} />
+      <TaskDetailBody task={task.data} act={act} onDeleted={deleted} />
     </div>
   )
 }

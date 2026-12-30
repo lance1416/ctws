@@ -146,20 +146,23 @@ test('an open calendar moves today past midnight', async ({ page }) => {
   await expect(mark(today)).toHaveCount(0)
 })
 
-test('Today asks for the reminders of the new day past midnight', async ({ page }) => {
+test('a reminder comes up on Today as its day begins', async ({ page }) => {
   await registerFreshUser(page, '/')
   const zone = await accountZone(page)
   const [y, m, d] = dayInZone(zone).split('-').map(Number) as [number, number, number]
   await page.clock.install({ time: new TZDate(y, m - 1, d, 23, 59, 58, 0, zone) })
-  let asked = 0
-  page.on('request', (r) => {
-    if (r.url().includes('/reminders?view=due')) asked++
+  const { id } = await apiPost(page, '/people', { name: 'Lena Fischer' })
+  const set = await page.request.put(`/api/v1/reminders/person/${id}`, {
+    headers: WEB,
+    data: { onDay: dayAfter(dayInZone(zone)), why: null },
   })
+  expect(set.ok()).toBe(true)
   await page.goto('/today')
-  await expect(page.locator('[data-nothing-today]').getByText('Reminders')).toBeVisible()
-  const before = asked
+  const reminders = page.getByRole('region', { name: 'Reminders', exact: true })
+  await expect(reminders.getByRole('button', { name: 'All reminders 1' })).toBeVisible()
+  await expect(reminders.locator('[data-reminder]')).toHaveCount(0)
   await page.clock.runFor(5_000)
-  await expect.poll(() => asked).toBeGreaterThan(before)
+  await expect(reminders.locator('[data-reminder]')).toContainText('Lena Fischer')
 })
 
 test('clicking a deadline on the grid opens its task beside the grid', async ({ page }) => {

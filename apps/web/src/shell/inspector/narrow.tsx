@@ -169,56 +169,6 @@ export type NarrowBlockOf = {
   body: ReactNode
 }
 
-/**
- * A narrow page's blocks: no card borders, a rule between one and the next, a head
- * of its name and count; the empty ones after, a line each; the timeline under them all.
- */
-export function NarrowBlocks({ blocks }: { blocks: readonly (NarrowBlockOf | null | false)[] }) {
-  const shown = blocks.filter((b): b is NarrowBlockOf => !!b)
-  const full = shown.filter((b) => !b.empty && !b.last)
-  const empty = shown.filter((b) => b.empty)
-  const last = shown.filter((b) => b.last && !b.empty)
-  const block = (b: NarrowBlockOf) => (
-    <section
-      key={b.key}
-      aria-label={b.title}
-      className="flex flex-col gap-1.5 border-t border-line px-4 py-3"
-    >
-      <h3 className="flex items-center gap-2 text-ui font-medium text-ink">
-        {b.title}
-        {b.count !== undefined && (
-          <span className="text-meta font-normal text-muted tabular-nums">{b.count}</span>
-        )}
-      </h3>
-      {b.body}
-      {b.all && (
-        <Link
-          to={b.all.to}
-          className="pl-7 text-meta text-muted hover:text-ink max-lg:flex max-lg:min-h-11 max-lg:items-center"
-        >
-          {b.all.label}
-        </Link>
-      )}
-    </section>
-  )
-  return (
-    <div className="flex flex-col">
-      {full.map(block)}
-      {empty.map((b) => (
-        <section
-          key={b.key}
-          aria-label={b.title}
-          className="flex items-center gap-2 border-t border-line px-4 py-2.5 text-ui"
-        >
-          <h3 className="font-medium text-ink">{b.title}</h3>
-          <span className="text-meta text-muted">{b.empty}</span>
-        </section>
-      ))}
-      {last.map(block)}
-    </div>
-  )
-}
-
 /** One row of a narrow block: a mark, the name, one fact; three columns at most. */
 export function NarrowRow({
   mark,
@@ -289,7 +239,7 @@ export function OpensBeside({
   const { show } = useInspector()
   if (inside)
     return (
-      <InspectLink thing={thing} to={to} className={className}>
+      <InspectLink thing={thing} to={to} title={rest.title} className={className}>
         {children}
       </InspectLink>
     )
@@ -317,36 +267,37 @@ function useNarrowFor(thing: Inspectable): boolean {
   return thing.type === 'list' || !!registry.relationFor(thing.type).Narrow
 }
 
-/** The occurrence an address names (`?at=`), for a row that links one meeting's day. */
-export function atOf(to: string): string | undefined {
-  const query = to.split('?')[1]
-  return query ? (new URLSearchParams(query).get('at') ?? undefined) : undefined
-}
-
 /**
  * A block's "All N": its full list, opened in the inspector beside the
  * page, which stays put. `list` is its name in the address (`?inspect=list:<list>`).
  */
 export function AllInInspector({
   list,
+  of,
   count,
   className,
 }: {
   list: string
+  /** What it has more of than the block says, in the button's words: "All reminders 7". */
+  of?: string
   count: number
   className: string
 }) {
   const { show } = useInspector()
   return (
     <button type="button" onClick={() => show({ type: 'list', id: list })} className={className}>
-      All {count}
+      All {of && `${of} `}
+      {count}
     </button>
   )
 }
 
-/** Opens a thing in the inspector from a page: a phone's sheet, the desk's column. */
+/** Opens a thing in the inspector, from a page or, with the way back, from what it shows. */
 export function useShowInInspector(): (thing: Inspectable) => void {
-  return useInspector().show
+  const inside = useContext(InspectorContext)
+  const among = useContext(AmongContext)
+  const { show } = useInspector()
+  return (thing) => (inside ? inside.go(thing, among) : show(thing, { among }))
 }
 
 /** Shows a thing in place of the one shown, which now has another address: no way back to that. */

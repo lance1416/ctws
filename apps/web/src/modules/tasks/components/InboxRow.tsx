@@ -19,12 +19,12 @@ import { ProgressSquare } from './ProgressSquare'
 
 /**
  * The inbox's columns, each a decision about the line but the last: a project, a day to do it, a
- * day it is due, when it was captured, then delete and "…". Under 860 the day it was captured has
- * no room.
+ * day it is due, when it was captured, then its small actions, delete and "…". Under 920 the day
+ * it was captured has no room.
  */
 export const INBOX_ROW =
-  'grid min-h-9 grid-cols-[minmax(0,1fr)_96px_96px_112px_60px] items-start gap-x-3 px-3 @[860px]/tree:grid-cols-[minmax(0,1fr)_104px_112px_128px_88px_60px]'
-const CAPTURED = 'hidden @[860px]/tree:flex'
+  'grid min-h-9 grid-cols-[minmax(0,1fr)_96px_96px_112px_116px] items-start gap-x-3 px-3 @[920px]/tree:grid-cols-[minmax(0,1fr)_104px_112px_128px_88px_116px]'
+const CAPTURED = 'hidden @[920px]/tree:flex'
 
 export function InboxHead() {
   const cell = 'flex h-8 items-center'

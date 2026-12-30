@@ -26,7 +26,7 @@ import {
 import { drawSelection, EditorView, keymap, placeholder as placeholderText } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { undo } from '@codemirror/commands'
+import { deleteLine, undo } from '@codemirror/commands'
 import {
   editorKeys,
   history,
@@ -42,9 +42,11 @@ import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
 import { follow, lineGone } from './follow'
 import { lateKey } from './lateKey'
+import { LineGrip } from './LineGrip'
 import { followLinks } from './links'
+import { lineToTask, makeLineTask, type MakeTask, taskOfLine } from './lineToTask'
 import { livePreview, stepIntoBlock } from './livePreview'
-import { isNoteKey, isOpenKey } from './noteKeys'
+import { isNoteKey, isOpenKey, isTaskKey } from './noteKeys'
 import { ownText } from './ownText'
 import { scrollerOf, sightOf } from './sight'
 import { sourceView } from './sourceView'
@@ -270,6 +272,7 @@ export default function MarkdownEditor({
   onEscape,
   takeOver,
   source = false,
+  makeTask,
 }: {
   /** Its lines ended by LF alone, as the editor counts them. */
   value: string
@@ -294,6 +297,8 @@ export default function MarkdownEditor({
   takeOver?: RefObject<TakenOver | null>
   /** The note as it is kept, every mark shown, nothing drawn; else the live preview. */
   source?: boolean
+  /** What makes a line a task, where one can be made. */
+  makeTask?: MakeTask | null
 }) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -331,6 +336,19 @@ export default function MarkdownEditor({
     },
   }
 
+  const makes = useRef(makeTask)
+  makes.current = makeTask
+  const latest = useRef(value)
+  latest.current = value
+  const lineIsTask = (v: EditorView) =>
+    !!makes.current &&
+    makeLineTask(v, makes.current, (was, text) => {
+      // Written in since, in another box, that is what counts.
+      if (latest.current === was) changed.current(text)
+    })
+  /** The line the cursor is on, for the grip beside it: its top in the box, and how tall it is. */
+  const [line, setLine] = useState<{ top: number; height: number } | null>(null)
+
   /** While the phone's row shows: what keeps the caret's line above it. */
   const clear = useRef<ReturnType<typeof clearOfRow> | null>(null)
 
@@ -358,6 +376,11 @@ export default function MarkdownEditor({
         clear.current?.end()
         clear.current = null
       }
+    },
+    lineTask: () => {
+      const v = view.current
+      if (!v || !makes.current || taskOfLine(v.state) === null) return null
+      return () => void lineIsTask(v)
     },
     act: function act(action) {
       const v = view.current
@@ -393,6 +416,7 @@ export default function MarkdownEditor({
       history(),
       keymap.of([
         findKey,
+        { key: 'Shift-Mod-Enter', run: lineIsTask },
         {
           key: 'Escape',
           // With vim's keys on, vim has been asked first, below.
@@ -421,6 +445,7 @@ export default function MarkdownEditor({
       followLinks,
       EditorView.lineWrapping,
       ownText,
+      lineToTask,
       EditorView.scrollMargins.of(underTheFoot),
       labelSlot.of(labelled(label)),
       EditorView.updateListener.of((u) => {
@@ -433,6 +458,13 @@ export default function MarkdownEditor({
         if (u.docChanged || u.selectionSet) moved.current?.(u.state.selection.main.head)
         if (u.docChanged || u.selectionSet) clear.current?.keep()
         if (u.selectionSet || u.focusChanged) reportMode(u.view, u.view.hasFocus)
+        if (u.docChanged || u.selectionSet || u.geometryChanged || u.focusChanged)
+          u.view.requestMeasure({
+            key: setLine,
+            read: () => gripPlace(u.view),
+            write: (at) =>
+              setLine((was) => (was?.top === at?.top && was?.height === at?.height ? was : at)),
+          })
         if (u.focusChanged) (u.view.hasFocus ? holdFocus : releaseFocus)(asFocused)
       }),
     ]
@@ -570,6 +602,7 @@ export default function MarkdownEditor({
                   return true
                 }
                 if (isOpenKey(e)) return openAtCursor(editor)
+                if (isTaskKey(e)) return lineIsTask(editor)
                 if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
                   passOn(e)
                   return true
@@ -672,7 +705,7 @@ export default function MarkdownEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run for a new value only.
   }, [value])
 
-  return (
+  const box = (
     <div
       ref={host}
       data-markdown-editor
@@ -680,13 +713,51 @@ export default function MarkdownEditor({
       className={className}
     />
   )
+  // A field's box has no room beside its text: the key and search make a task there.
+  if (boxed) return box
+  const on = (run: (v: EditorView) => unknown) => () => {
+    if (view.current) run(view.current)
+  }
+  return (
+    <div className="relative">
+      {box}
+      <LineGrip
+        at={line}
+        canMake={() =>
+          !!makeTask && view.current !== null && taskOfLine(view.current.state) !== null
+        }
+        onMake={on(lineIsTask)}
+        onHeading={on(LINE_ACTIONS.heading)}
+        onList={on(LINE_ACTIONS.list)}
+        onDelete={on(deleteLine)}
+        onClosed={on((v) => v.focus())}
+      />
+    </div>
+  )
 }
+
+/** Where the cursor's line is in the editor's box, while it is written in. */
+function gripPlace(view: EditorView): { top: number; height: number } | null {
+  if (!view.hasFocus) return null
+  const { head } = view.state.selection.main
+  // From the top of its box, room over the text and all.
+  const box = view.dom.parentElement?.getBoundingClientRect()
+  if (!box || !view.coordsAtPos(head)) return null
+  return {
+    top: Math.round(lineTop(view, head) - box.top),
+    height: Math.round(view.defaultLineHeight),
+  }
+}
+
+/** Between the caret's words and the line at the foot of the window. */
+const OVER_FOOT_PX = 8
 
 /** The caret's line is kept above the line at the foot of the window (Toast) while that shows. */
 function underTheFoot(view: EditorView): { bottom: number } | null {
   const foot = document.querySelector('[data-toast]')
   const box = foot && scrollerOf(view.dom)?.getBoundingClientRect()
-  return box ? { bottom: Math.max(0, box.bottom - foot.getBoundingClientRect().top) } : null
+  if (!box) return null
+  return { bottom: Math.max(0, box.bottom - foot.getBoundingClientRect().top + OVER_FOOT_PX) }
 }
 
 /** Where in the text the top of what shows of the editor is. */

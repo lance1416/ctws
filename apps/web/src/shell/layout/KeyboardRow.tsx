@@ -10,7 +10,7 @@ import { usePhone } from '../../platform/ui/phone'
 const BUTTONS: readonly { action: EditorAction; label: string }[] = [
   { action: 'heading', label: 'Heading' },
   { action: 'list', label: 'List' },
-  { action: 'task', label: 'Task' },
+  { action: 'task', label: 'Check box' },
   { action: 'mention', label: 'Mention' },
   { action: 'link', label: 'Link' },
 ]

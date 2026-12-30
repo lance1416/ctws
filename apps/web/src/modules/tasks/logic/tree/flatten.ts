@@ -30,6 +30,15 @@ export function blockLength(rows: readonly FlatRow<string>[], index: number): nu
   return end - index
 }
 
+/** Where the focus may go once a row and what is under it have gone: the next lines, then back up. */
+export function rowsAfter<Id extends string>(rows: readonly FlatRow<Id>[], id: Id): Id[] {
+  const at = rows.findIndex((r) => r.id === id)
+  if (at < 0) return []
+  return [...rows.slice(at + blockLength(rows, at)), ...rows.slice(0, at).reverse()].map(
+    (r) => r.id,
+  )
+}
+
 /**
  * `whole` is the list `nodes` was picked from, when some of it is left out (finished rows): what a
  * row has under it is read there, so a parent with every child left out is still a parent.

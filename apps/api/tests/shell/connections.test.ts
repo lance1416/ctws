@@ -225,6 +225,8 @@ describe('the fields', () => {
     expect(await rowOf(ctx, project, parent, without)).toBeUndefined()
     expect(await rowOf(ctx, mira, org, without)).toBeUndefined()
     expect(await rowOf(ctx, org, mira, without)).toBeDefined()
+    // A note's page has no values: what it is about is the first of its connections.
+    expect(await rowOf(ctx, hung, mira, without)).toBeDefined()
     const all = (await connections(ctx, meeting)).total
     const left = (await connections(ctx, meeting, without)).total
     expect(all).toBe(3)
@@ -571,6 +573,48 @@ describe('a project', () => {
     expect(of('meeting')).toMatchObject({ total: 7 })
     expect(of('meeting')!.items).toHaveLength(5)
     expect(of('communication')).toMatchObject({ total: 2 })
+  })
+})
+
+describe('a message in the list', () => {
+  it('names who it is from, or everyone it went to, by its direction', async () => {
+    const ctx = await setup()
+    const project: End = { type: 'project', id: await createProject(ctx, 'Atlas') }
+    const [ann, bo, cy] = await Promise.all(
+      ['Ann', 'Bo', 'Cy'].map(async (name) => (await createPerson(ctx, { name })).id),
+    )
+    const as = (id: string | undefined, role?: string) => ({ type: 'person', id, role })
+    const names = async (body: object) => {
+      const id = await message(ctx, { channel: 'email', ...body, projectId: project.id })
+      const row = await rowOf(ctx, project, { type: 'communication', id })
+      return row?.type === 'communication' ? row.parties : null
+    }
+    const address = { type: 'address', address: 'dee@x.test', role: 'to' }
+    expect(
+      await names({
+        direction: 'received',
+        parties: [as(bo, 'to'), as(ann, 'from'), as(cy, 'cc')],
+      }),
+    ).toEqual([{ id: ann, name: 'Ann' }])
+    expect(
+      await names({
+        direction: 'sent',
+        parties: [as(ann, 'to'), as(bo, 'to'), address, as(cy, 'cc')],
+      }),
+    ).toEqual([
+      { id: ann, name: 'Ann' },
+      { id: bo, name: 'Bo' },
+      { id: null, name: 'dee@x.test' },
+    ])
+    expect(await names({ direction: 'sent', parties: [as(cy, 'bcc'), as(bo, 'to')] })).toEqual([
+      { id: bo, name: 'Bo' },
+    ])
+    expect(
+      await names({ direction: 'received', channel: 'call', parties: [as(ann), as(bo)] }),
+    ).toEqual([
+      { id: ann, name: 'Ann' },
+      { id: bo, name: 'Bo' },
+    ])
   })
 })
 

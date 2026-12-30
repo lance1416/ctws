@@ -1,8 +1,8 @@
 import {
-  type PersonId,
   api,
   type CreateMeetingBody,
   idFrom,
+  type LostBody,
   meetingId,
   type ProjectId,
   type MeetingListQuery,
@@ -51,10 +51,10 @@ export const meetingKeys = {
   series: (meetingId: MeetingId | null, today: string) =>
     ['meetings', 'series', meetingId, today] as const,
   calendar: (range: DayRange) => ['meetings', 'calendar', range.from, range.to] as const,
-  with: (personId: PersonId) => ['meetings', 'with', personId] as const,
   before: (meetingId: MeetingId, day: string) => ['meetings', 'before', meetingId, day] as const,
   end: (meetingId: MeetingId) => ['meetings', 'end', meetingId] as const,
   notes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId] as const,
+  note: (id: NoteId) => ['meetings', 'note', id] as const,
   /** Apart from `all`: a message changes these too, and nothing else of meetings. */
   contacts: ['meeting-contacts'] as const,
   wholeNotes: (meetingId: MeetingId) => ['meetings', 'notes', meetingId, 'whole'] as const,
@@ -126,6 +126,14 @@ export const seriesNotesQuery = (meetingId: MeetingId) =>
     queryFn: ({ signal }) => notesOn(meetingId, signal),
   })
 
+/** An occurrence's note that has left its list: deleted (404), or only hung elsewhere. */
+export const stillThereQuery = (id: NoteId) =>
+  queryOptions({
+    queryKey: meetingKeys.note(id),
+    queryFn: ({ signal }) => call(api.notes.get, { params: { id } }, { signal }),
+    staleTime: 0,
+  })
+
 /** The notes of every part of the series. */
 export const wholeNotesQuery = (meetingId: MeetingId) =>
   queryOptions({
@@ -165,20 +173,6 @@ export const meetingPagesQuery = (query: AllMeetings) =>
   listPages([...meetingKeys.all, 'pages', query], (page, signal) =>
     call(api.meetings.all, { query: { view: 'all', ...query, ...page } }, { signal }),
   )
-
-/** Every meeting a person is in, each series once: coming, then past. */
-export const meetingsWithQuery = (personId: PersonId) =>
-  queryOptions({
-    queryKey: meetingKeys.with(personId),
-    queryFn: async ({ signal }) => {
-      const pages = await everyPage(
-        (cursor) =>
-          call(api.meetings.all, { query: { view: 'all', with: personId, cursor } }, { signal }),
-        signal,
-      )
-      return pages.flatMap((p) => p.meetings)
-    },
-  })
 
 /** A project's series with a date to come, each once. */
 export const repeatingQuery = (project: ProjectId) => ({
@@ -440,6 +434,26 @@ export const rejoinSeries = (id: MeetingId): Promise<MeetingOccurrence> =>
 export const readSeries = (id: MeetingId): Promise<MeetingSeries> =>
   call(api.meetings.series, { params: { id } })
 
+/**
+ * What a change to a series would take from the dates changed on their own, asked before it is
+ * made. `isKept`: undone, the series before it is there again with them.
+ */
+export const lostQuery = (id: MeetingId, body: LostBody | null) =>
+  queryOptions({
+    queryKey: [...meetingKeys.all, 'lost', id, body],
+    queryFn: body
+      ? async ({ signal }) => {
+          const lost = await call(api.meetings.lost, { params: { id }, body }, { signal })
+          if (lost.moved + lost.cancelled === 0) return { ...lost, isKept: true }
+          // From its first date on it is the same series, changed.
+          const isKept = !!body.from && (await readSeries(id)).startsLocal !== body.from
+          return { ...lost, isKept }
+        }
+      : skipToken,
+    // Another tab may have moved one since.
+    gcTime: 0,
+  })
+
 /** Cancels the series, one occurrence, or every occurrence from one on. */
 export function cancelMeeting(
   id: MeetingId,
@@ -528,11 +542,17 @@ function ordinal(d: number): string {
 export function repeatLabel(rule: string | null, startsLocal: string, today: string): string {
   if (!rule) return 'Does not repeat'
   // The ending is said separately, so a named rule is still recognised once it has one.
-  const ends = ruleEndDay(rule)
-  const tail = ends ? `, until ${shortDay(ends, today)}` : ''
   const named = repeatChoices(startsLocal).find((c) => c.value === withUntil(rule, null))
-  if (named) return `${named.label}${tail}`
-  return `${everyWords(rule)}${tail}`
+  return `${named?.label ?? everyWords(rule)}${endingWords(rule, today)}`
+}
+
+/** How a series repeats, beside its day: "Every week, until Dec 31". */
+export const seriesWords = (rule: string, today: string): string =>
+  `${everyWords(rule)}${endingWords(rule, today)}`
+
+function endingWords(rule: string, today: string): string {
+  const ends = ruleEndDay(rule)
+  return ends ? `, until ${shortDay(ends, today)}` : ''
 }
 
 /** How often a rule comes round, with no day and no end: "Every week". */
@@ -548,7 +568,8 @@ export function everyWords(rule: string): string {
       .split(',')
       .map((d) => DAY_NAME[d.trim().toUpperCase()])
       .filter(Boolean)
-    if (named.length > 0) return `Weekly on ${named.join(', ')}`
+    if (named.length > 0)
+      return `${every > 1 ? `Every ${every} weeks` : 'Weekly'} on ${named.join(', ')}`
   }
   return every > 1 ? `Every ${every} ${unit}s` : `Every ${unit}`
 }

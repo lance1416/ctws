@@ -28,7 +28,7 @@ test('a lunar birthday reads as its day, its lunar date and the age it turns', a
     hourBranch: 6,
   })
   await page.goto(`/people/${id}`)
-  const day = page.getByRole('region', { name: 'Birthday' })
+  const day = page.getByRole('group', { name: 'Birthday' })
   await expect(day).toContainText('九月初三')
   await expect(day).toContainText(/Turns \d+/)
   await expect(day).not.toContainText('羊')
@@ -44,7 +44,7 @@ test('a birthday without a year says so', async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '蒋老师', { calendar: 'lunar', month: 9, day: 3 })
   await page.goto(`/people/${id}`)
-  const day = page.getByRole('region', { name: 'Birthday' })
+  const day = page.getByRole('group', { name: 'Birthday' })
   await expect(day).toContainText('九月初三')
   await expect(day).toContainText('Year not known')
 })
@@ -64,7 +64,7 @@ test('a lunar birthday shows its conversion and fallback as it is written', asyn
   await expect(preview).toContainText('has 29 days')
   await page.getByRole('button', { name: /^Save/ }).click()
   await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
-  await expect(page.getByRole('region', { name: 'Birthday' })).toContainText('十二月')
+  await expect(page.getByRole('group', { name: 'Birthday' })).toContainText('十二月')
 })
 
 test('a day that year does not have makes the preview say which part fails', async ({ page }) => {
@@ -337,7 +337,7 @@ test('with no year known, February has its 29th', async ({ page }) => {
   await expect(block).toContainText('Every year onFeb 29')
 })
 
-test("a person's notes are Markdown, through the same pipeline as task notes", async ({ page }) => {
+test("a person's notes are Markdown, drawn as they read", async ({ page }) => {
   await registerFreshUser(page)
   const id = await person(page, '周楠')
   await page.request.patch(`/api/v1/people/${id}`, {
@@ -355,12 +355,11 @@ test("a person's notes are Markdown, through the same pipeline as task notes", a
   })
   await page.goto(`/people/${id}`)
   const notes = page.getByRole('region', { name: 'Notes' })
-  // Wait for the renderer: the fallback is the raw text, and asserting on it tests the wrong frame.
-  await expect(notes.locator('[data-note-md]')).toBeVisible()
-  await expect(notes.locator('strong')).toHaveText('冷萃')
-  await expect(notes.locator('h3')).toHaveText('怎么认识的')
-  await expect(notes.locator('li')).toHaveCount(2)
-  await expect(notes.locator('code')).toHaveText('pg_trgm')
+  // Drawn as they read, away from the cursor: the marks are not there.
+  await expect(notes).toContainText('爱喝冷萃。')
+  await expect(notes).toContainText('怎么认识的')
+  await expect(notes).not.toContainText('###')
+  await expect(notes).not.toContainText('`')
 })
 
 test('birthdays in the next 30 days are a filter, and the whole list goes by birthday too', async ({

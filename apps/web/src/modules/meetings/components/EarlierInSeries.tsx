@@ -3,16 +3,18 @@ import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { shortDay, ymd } from '../../../platform/time/dates'
-import { Block, BlockFailed } from '../../../platform/ui/Block'
+import { BlockFailed } from '../../../platform/ui/Block'
 import { dayColumn } from '../../../platform/ui/columns'
 import { boxed } from '../../../platform/ui/formStyles'
-import { ForwardIcon, KIND_ICON, RepeatIcon } from '../../../platform/ui/icons'
+import { ForwardIcon, KIND_ICON } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
+import { useIsInPanel } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
 import { earlierQuery, occurrenceQuery, wholeNotesQuery } from '../api'
 import { said } from '../logic/said'
 import { dayOf } from '../logic/dayOf'
 import { EARLIER, MEETINGS_ID } from '../logic/id'
+import { PageCard } from './PageCard'
 
 /** The block shows this many before "All N earlier meetings". */
 const SHOWN = 3
@@ -76,6 +78,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
   const earlier = useQuery(earlierQuery(m.meetingId, dayOf(m, zone)))
   const notes = useQuery(wholeNotesQuery(m.meetingId))
   const today = useAccountToday()
+  const panel = useIsInPanel()
   const [asked, setAsked] = useState('')
   const rows = earlier.data ?? []
   const block = useRef<HTMLDivElement>(null)
@@ -114,19 +117,14 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
       placeholder="Search these notes"
       value={asked}
       onChange={(e) => setAsked(e.target.value)}
-      // On a phone a line of its own under the name, the width of the block.
-      className={`${boxed} h-7 w-56 max-lg:mr-1.5 max-lg:w-full`}
+      // On a phone and in the inspector a line of its own, the width of the block.
+      className={`${boxed} h-7 max-lg:w-full ${panel ? 'w-full' : 'w-56'}`}
     />
   )
   return (
-    <div ref={block} className="flex scroll-mt-4 flex-col gap-4">
+    <div ref={block} className={`flex scroll-mt-4 flex-col ${panel ? '' : 'gap-4'}`}>
       {hasEarlier && (
-        <Block
-          badge={{ icon: RepeatIcon, tint: 'bg-hover text-muted' }}
-          title="Earlier in this series"
-          count={rows.length}
-          actions={search}
-        >
+        <PageCard title="Earlier in this series" count={rows.length} actions={search}>
           {earlier.isError ? (
             <BlockFailed what="earlier meetings" onRetry={() => void earlier.refetch()} />
           ) : (
@@ -159,15 +157,10 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
               <ForwardIcon size={14} aria-hidden="true" />
             </Link>
           )}
-        </Block>
+        </PageCard>
       )}
       {others.length > 0 && (foundOthers.length > 0 || !hasEarlier) && (
-        <Block
-          kind="note"
-          title="Other notes"
-          count={others.length}
-          actions={!hasEarlier && search}
-        >
+        <PageCard title="Other notes" count={others.length} actions={!hasEarlier && search}>
           <ol className={LIST}>
             {foundOthers.map((n) => (
               <Row
@@ -183,7 +176,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
             ))}
             {foundOthers.length === 0 && none}
           </ol>
-        </Block>
+        </PageCard>
       )}
     </div>
   )

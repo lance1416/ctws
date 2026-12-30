@@ -26,7 +26,7 @@ import {
   useProjects,
 } from '../../../shell/projects'
 import { useAccountToday } from '../../../shell/auth'
-import { OpensBeside, ThingName } from '../../../shell/inspector'
+import { AmongContext, OpensBeside, ThingName } from '../../../shell/inspector'
 import { useAlsoThisWeek } from '../../../shell/review'
 import { reviewQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
@@ -167,7 +167,7 @@ function Week() {
               className="flex flex-col gap-2 rounded-phone border border-line bg-panel p-3.5"
             >
               <h2 className="text-ui font-medium text-muted">No movement</h2>
-              <ul className="flex flex-col gap-2">
+              <ul className="taps flex flex-col gap-2">
                 {still.map((p) => (
                   <Still key={p.id} project={p} week={monday} line={lineOf(p.id)} />
                 ))}
@@ -249,7 +249,7 @@ function PhoneLane({ project: p, week, line }: LaneProps) {
       data-review-lane={p.projectName}
       className="flex flex-col gap-3 rounded-phone border border-line bg-panel p-3.5"
     >
-      <div className="group flex flex-col">
+      <div className="group taps flex flex-col">
         <h2 className="flex items-center gap-2 text-prose font-medium text-ink">
           {project && <ProjectSquare project={project} />}
           <ThingName
@@ -379,28 +379,39 @@ function Cell({
   const [all, setAll] = useState(false)
   const shown = all ? lines : lines.slice(0, PER_CELL)
   return (
-    <ul data-review-cell={label} className="flex min-w-0 flex-col gap-1 max-lg:gap-0">
-      {shown.map((line) =>
-        line.kind === 'task' ? (
-          <li key={line.task.id}>
-            <Item id={line.task.id} title={line.task.title} status={status} projectId={projectId} />
+    <AmongContext.Provider
+      value={shown
+        .flatMap((line) => (line.kind === 'task' ? [line.task] : line.tasks))
+        .map((t) => ({ type: 'task', id: t.id }))}
+    >
+      <ul data-review-cell={label} className="flex min-w-0 flex-col gap-1 max-lg:gap-0">
+        {shown.map((line) =>
+          line.kind === 'task' ? (
+            <li key={line.task.id}>
+              <Item
+                id={line.task.id}
+                title={line.task.title}
+                status={status}
+                projectId={projectId}
+              />
+            </li>
+          ) : (
+            <Parent key={line.parent.id} line={line} status={status} projectId={projectId} />
+          ),
+        )}
+        {lines.length > shown.length && (
+          <li>
+            <button
+              type="button"
+              onClick={() => setAll(true)}
+              className="pl-6 text-meta text-muted hover:text-ink max-lg:min-h-11 max-lg:w-full max-lg:text-left"
+            >
+              {`${lines.length - shown.length} more`}
+            </button>
           </li>
-        ) : (
-          <Parent key={line.parent.id} line={line} status={status} projectId={projectId} />
-        ),
-      )}
-      {lines.length > shown.length && (
-        <li>
-          <button
-            type="button"
-            onClick={() => setAll(true)}
-            className="pl-6 text-meta text-muted hover:text-ink max-lg:min-h-11 max-lg:w-full max-lg:text-left"
-          >
-            {`${lines.length - shown.length} more`}
-          </button>
-        </li>
-      )}
-    </ul>
+        )}
+      </ul>
+    </AmongContext.Provider>
   )
 }
 
@@ -502,7 +513,12 @@ function Brief({
     >
       {/* On a phone, not drawn when none moved; the desk keeps its 0. */}
       {(stages.length > 0 || !phone) && (
-        <BriefSection icon={ByStageIcon} title="Stages moved" count={stages.length}>
+        <BriefSection
+          icon={ByStageIcon}
+          title="Stages moved"
+          count={stages.length}
+          tasks={stages.map((s) => ({ id: s.taskId }))}
+        >
           {stages.map((s) => (
             <BriefTask
               key={`${s.taskId}:${s.at}`}

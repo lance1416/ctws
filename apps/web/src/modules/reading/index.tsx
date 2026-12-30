@@ -1,15 +1,14 @@
 import type { ProjectId } from '@ctws/contracts'
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
+import { ReadingPanelMore } from './components/ReadingMore'
 import { ReadingNarrow } from './components/ReadingNarrow'
 import { KIND_ICON } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import { FinishedThatDay } from './components/FinishedThatDay'
 import type { WorkspaceModule } from '../../shell/contract'
 import { openCapture, openCaptureIn } from '../../shell/capture'
-import { useRecommendedBy } from './hooks/personThings'
-import { useProjectReading } from './hooks/projectThings'
-import { quickReading, readingCalendarQuery, readingKeys, readingQuery } from './api'
+import { quickReading, readingCalendarQuery, readingKeys } from './api'
 import { UnfiledLine } from './components/ReadingKind'
 import { ReadingNow } from './widgets/ReadingNow'
 import { useReadingCapture, useReadingEntries } from './hooks/contributions'
@@ -19,6 +18,7 @@ import { READING_ID } from './logic/id'
 import { isReadingUrl } from './logic/readingUrl'
 import { ReadingCount, ReadingSidebar } from './components/ReadingSidebar'
 import { ReadingEdit, ReadingItem } from './pages/ReadingItem'
+import { prefetchReading } from './pages/ReadingPage'
 const ReadingOverview = lazyPage(() =>
   import('./pages/ReadingOverview').then((m) => m.ReadingOverview),
 )
@@ -42,7 +42,7 @@ export const readingModule: WorkspaceModule = {
   routes: [
     { index: true, element: <ReadingOverview />, handle: PAGE },
     // One item's page, and its form.
-    { path: ':id', element: <ReadingItem />, handle: THING },
+    { path: ':id', element: <ReadingItem />, handle: { ...THING, prefetch: prefetchReading } },
     { path: ':id/edit', element: <ReadingEdit />, handle: { ...PAGE, title: 'Edit item' } },
   ],
   capture: { kind: 'reading', useTarget: useReadingCapture, accepts: isReadingUrl },
@@ -92,21 +92,6 @@ export const readingModule: WorkspaceModule = {
     },
   ],
   widgets: [{ place: 'reading', Component: ReadingNow }],
-  // A project's page lists its reading.
-  project: {
-    Things: {
-      kind: 'reading',
-      useThings: useProjectReading,
-      prefetch: (qc) => void qc.prefetchQuery(readingQuery()),
-    },
-  },
-  person: {
-    Things: {
-      kind: 'reading',
-      useThings: useRecommendedBy,
-      prefetch: (qc) => void qc.prefetchQuery(readingQuery()),
-    },
-  },
   relations: [
     {
       type: 'reading',
@@ -116,7 +101,7 @@ export const readingModule: WorkspaceModule = {
       Fact: ReadingFact,
       describeChange: describeReadingChange,
       Narrow: ReadingNarrow,
-      edit: (id) => `/${READING_ID}/${id}/edit`,
+      More: ReadingPanelMore,
     },
   ],
   // An item names its project.

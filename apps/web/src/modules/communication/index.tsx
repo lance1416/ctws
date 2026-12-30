@@ -6,15 +6,13 @@ import { KIND_TEXT } from '../../platform/ui/kinds'
 import type { WorkspaceModule } from '../../shell/contract'
 import { ReceivedThatDay, SentThatDay } from './components/DayMessages'
 import { THREAD_KEYS } from './logic/keys'
-import { awaitingQuery, communicationKeys, followUpsQuery } from './api'
+import { communicationKeys, followUpsQuery } from './api'
 import { ThreadCount, ThreadMoreCount } from './components/CommunicationFacts'
 import { CommunicationSidebar } from './components/CommunicationSidebar'
 import { FollowUpsPhone, FollowUpsToday } from './components/FollowUpsToday'
 import { MessageFact, MessageMark } from './components/MessageFacts'
 import { NewMessage } from './components/NewMessage'
-import { PersonThreads } from './components/PersonThreads'
 import { useFollowUpEntries } from './hooks/followUpEntries'
-import { useProjectAwaiting } from './hooks/projectThings'
 import { COMMUNICATION_ID } from './logic/id'
 import { AwaitingReply } from './widgets/AwaitingReply'
 import { followUpLists } from './components/FollowUpsToday'
@@ -100,15 +98,6 @@ export const communicationModule: WorkspaceModule = {
       label: (e.step ?? 'Follow up').toLocaleLowerCase(),
     }),
   },
-  // A project's page lists who is waiting for a reply in it.
-  project: {
-    Things: {
-      kind: 'communication',
-      useThings: useProjectAwaiting,
-      prefetch: (qc) => void qc.prefetchQuery(awaitingQuery()),
-    },
-  },
-  person: { Block: PersonThreads },
   lists: followUpLists,
   relations: [
     {

@@ -1,6 +1,7 @@
 import { idFrom, taskId, type TaskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Steps } from '../../../platform/ui/PanelHead'
 import { isGone } from '../../../platform/http/gone'
 import { stillThereQuery, taskQuery } from '../api'
 import { useHasUnsavedNotes } from './useTaskNotes'
@@ -119,6 +120,26 @@ export function useIsDeleted(id: TaskId): boolean {
   return isDeleted
 }
 
+/** To the rows drawn before and after the open one, the ones its list shows now. */
+function useSteps(
+  rows: RowRefs,
+  open: TaskId | null,
+  setOpenId: (id: TaskId, options: { replace: true }) => void,
+): Steps | null {
+  const [order, setOrder] = useState<readonly TaskId[]>([])
+  // Known only once they are drawn, and changed by any draw; set only when it has changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the rows are read from the page, which no value says has changed.
+  useLayoutEffect(() => {
+    if (!open) return
+    const now = [...new Set(rows.ids())]
+    if (now.length !== order.length || now.some((id, i) => id !== order[i])) setOrder(now)
+  })
+  const at = open ? order.indexOf(open) : -1
+  if (at < 0) return null
+  const to = (id: TaskId | undefined) => (id ? () => setOpenId(id, { replace: true }) : null)
+  return { previous: to(order[at - 1]), next: to(order[at + 1]) }
+}
+
 /**
  * A list of tasks and the pane one of them is open in. The pane's task is looked up in the list on
  * each render, so one that has left it (deleted, moved, finished off the page) closes its pane;
@@ -160,6 +181,7 @@ export function useRowPane<T extends { id: TaskId }>({
   return {
     focus,
     openTask,
+    steps: useSteps(rows, openTask ? openId : null, setOpenId),
     /** Back to the row it was opened from, once the pane is gone; else the first, else the heading. */
     close: () => {
       const id = openId

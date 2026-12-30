@@ -115,6 +115,7 @@ test('on a phone the whole entry is the press, but for what else it names', asyn
   const s = await sarahs(page)
   await page.goto(`/people/${s.sarah.id}`)
   const message = entry(page, 'message')
+  await message.scrollIntoViewIfNeeded()
   const said = (await message.getByText('Signed and attached.').boundingBox())!
   await page.mouse.click(said.x + said.width / 2, said.y + said.height / 2)
   await expect(page).toHaveURL(new RegExp(`inspect=communication(%3A|:)${s.message.id}`))

@@ -222,25 +222,27 @@ test('a person is in touch as their circles say, until they have a rhythm of the
   }
 
   await page.goto(`/people/${id}`)
-  const keep = page.getByRole('region', { name: 'Keep in touch' })
-  await expect(keep).toContainText('from Family')
+  const keep = page.getByRole('group', { name: 'Keep in touch' })
+  await expect(keep).toContainText('From Family')
   await expect(keep).toContainText('Tue, Oct 27')
-  await keep.getByRole('button', { name: 'How often: Every week' }).click()
+  await keep.getByRole('button', { name: /^Keep in touch: Every week/ }).click()
   await page.getByRole('menuitemradio', { name: 'Every 3 months' }).click()
-  await expect(keep.getByRole('button', { name: 'How often: Every 3 months' })).toBeVisible()
-  await expect(keep).not.toContainText('from')
+  await expect(keep.getByRole('button', { name: /^Keep in touch: Every 3 months/ })).toBeVisible()
+  await expect(keep).not.toContainText('From')
   await expect(keep).toContainText('Wed, Jan 20, 2027')
 
   // Their own Off silences every circle: no next day.
-  await keep.getByRole('button', { name: /^How often/ }).click()
+  await keep.getByRole('button', { name: /^Keep in touch/ }).click()
   await page.getByRole('menuitemradio', { name: 'Off, even for circles' }).click()
-  await expect(keep.getByRole('button', { name: 'How often: Off, even for circles' })).toBeVisible()
+  await expect(
+    keep.getByRole('button', { name: /^Keep in touch: Off, even for circles/ }),
+  ).toBeVisible()
   await expect(keep).not.toContainText('Next')
 
   // Back to what the circles say.
-  await keep.getByRole('button', { name: /^How often/ }).click()
+  await keep.getByRole('button', { name: /^Keep in touch/ }).click()
   await page.getByRole('menuitemradio', { name: 'From circles: Every week' }).click()
-  await expect(keep).toContainText('from Family')
+  await expect(keep).toContainText('From Family')
 })
 
 test('someone with no rhythm has the section with Off; a Bcc is not being in touch', async ({
@@ -249,11 +251,11 @@ test('someone with no rhythm has the section with Off; a Bcc is not being in tou
   await registerFreshUser(page)
   const id = await someone(page, 'Tom Okafor', null)
   await page.goto(`/people/${id}`)
-  const keep = page.getByRole('region', { name: 'Keep in touch' })
-  await keep.getByRole('button', { name: 'How often: Off' }).click()
+  const keep = page.getByRole('group', { name: 'Keep in touch' })
+  await keep.getByRole('button', { name: 'Keep in touch: Off' }).click()
   const menu = page.getByRole('menuitemradio')
   await expect(menu).toHaveText([
-    'Off',
+    /^Off/,
     'Every week',
     'Every 2 weeks',
     'Every month',
@@ -263,7 +265,7 @@ test('someone with no rhythm has the section with Off; a Bcc is not being in tou
   ])
   await menu.filter({ hasText: 'Every month' }).click()
   // Never in touch: counted from the day it was set.
-  await expect(keep).toContainText('Next Nov 22')
+  await expect(keep).toContainText('Next Sun, Nov 22')
 
   await wrote(page, id, '2026-09-03')
   await wrote(page, id, '2026-10-20', 'bcc')
@@ -276,7 +278,7 @@ test('a meeting held with them is being in touch, at once', async ({ page }) => 
   await registerFreshUser(page)
   const id = await someone(page, 'Tom Okafor', '1m', '2026-09-03')
   await page.goto(`/people/${id}`)
-  const keep = page.getByRole('region', { name: 'Keep in touch' })
+  const keep = page.getByRole('group', { name: 'Keep in touch' })
   await expect(keep).toContainText('Due Oct 3')
   await page.keyboard.press('n')
   await page.keyboard.press('m')
@@ -286,46 +288,7 @@ test('a meeting held with them is being in touch, at once', async ({ page }) => 
   await form.getByRole('button', { name: /^Create/ }).click()
   await expect(form).toHaveCount(0)
   await expect(page.getByText('Last in touch Oct 20')).toBeVisible()
-  await expect(keep).toContainText('Next Nov 20')
-})
-
-test('with nothing else to say of them, one bar over the blocks, which take the whole width', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await registerFreshUser(page)
-  const put = await page.request.put('/api/v1/people/circles', {
-    headers: WEB,
-    data: { circles: [{ name: 'Family' }] },
-  })
-  const { circles } = (await put.json()) as { circles: { id: string }[] }
-  await page.request.patch(`/api/v1/people/circles/${circles[0]!.id}`, {
-    headers: WEB,
-    data: { touchEvery: '1w' },
-  })
-  const { id } = await apiPost(page, '/people', { name: 'Zoe Marsh', circleIds: [circles[0]!.id] })
-  await wrote(page, id, '2026-10-20')
-  await page.goto(`/people/${id}`)
-  const keep = page.getByRole('region', { name: 'Keep in touch' })
-  await expect(keep).toContainText('from Family')
-  await expect(keep).toContainText('Next Oct 27')
-  await expect(page.getByRole('complementary', { name: 'Profile' })).toHaveCount(0)
-  const bar = (await keep.boundingBox())!
-  const block = page.getByRole('region', { name: 'Communication', exact: true })
-  const first = (await block.boundingBox())!
-  expect(first.x).toBe(bar.x)
-  expect(first.y).toBeGreaterThan(bar.y + bar.height)
-  expect(first.width).toBe(bar.width)
-  await keep.getByRole('button', { name: 'How often: Every week' }).click()
-  await page.getByRole('menuitemradio', { name: 'Every 3 months' }).click()
-  await expect(keep).toContainText('Next Jan 20')
-
-  // With anything else to say of them it is a section of their profile.
-  await page.request.patch(`/api/v1/people/${id}`, { headers: WEB, data: { city: 'London' } })
-  await page.reload()
-  const profile = page.getByRole('complementary', { name: 'Profile' })
-  await expect(profile.getByRole('region', { name: 'Keep in touch' })).toBeVisible()
-  await expect(keep).toHaveCount(1)
+  await expect(keep).toContainText('Next Fri, Nov 20')
 })
 
 test('a row pressed stays where it is as the person opens beside, with how often to change there', async ({
@@ -350,9 +313,9 @@ test('a row pressed stays where it is as the person opens beside, with how often
     .poll(async () => Math.abs((await tom.boundingBox())!.y - before.y))
     .toBeLessThanOrEqual(1)
 
-  const keep = beside.getByRole('region', { name: 'Keep in touch' })
+  const keep = beside.getByRole('group', { name: 'Keep in touch' })
   await expect(keep).toContainText('Due Oct 3')
-  await keep.getByRole('button', { name: 'How often: Every month' }).click()
+  await keep.getByRole('button', { name: /^Keep in touch: Every month/ }).click()
   await page.getByRole('menuitemradio', { name: 'Every 3 months' }).click()
   await expect(keep).toContainText('Thu, Dec 3')
   await expect(row(page, 'Tom Okafor')).toHaveCount(0)
@@ -387,7 +350,7 @@ test('near the end of the page too, a row pressed stays where it is, and the pag
       .toBeLessThanOrEqual(1)
   await still()
   // The next press moves nothing either, and another row's page opens as still.
-  await beside.getByRole('heading').first().click()
+  await beside.getByText('Last in touch Oct 6').click()
   await still()
   const nina = row(page, 'Nina Roth').getByRole('link')
   const at = (await nina.boundingBox())!
@@ -537,15 +500,15 @@ test.describe('on a phone', () => {
 
     await row(page, 'Tom Okafor').getByRole('link', { name: 'Tom Okafor' }).click()
     await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
-    const card = page.getByRole('list', { name: 'Profile' })
-    await expect(card).toContainText('Last in touch Sep 3')
+    const main = page.getByRole('main')
+    await expect(main).toContainText('Last in touch Sep 3')
+    const card = main.getByRole('group', { name: 'Keep in touch' })
     await expect(card).toContainText('Due Oct 3')
     await card.getByRole('button', { name: /^Keep in touch/ }).click()
-    const list = page.getByRole('dialog', { name: 'Keep in touch' })
-    await list.getByRole('radio', { name: 'Every 3 months' }).click()
-    await expect(list).toHaveCount(0)
+    await page.getByRole('menuitemradio', { name: 'Every 3 months' }).click()
+    await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(card).toContainText('Every 3 months')
-    await expect(card).toContainText('Next Dec 3')
+    await expect(card).toContainText('Next Thu, Dec 3')
   })
 
   test('a swipe uncovers Log: the whole-screen form, to them; logged, they leave', async ({

@@ -206,7 +206,7 @@ test('a time not saved stays with its own meeting of the series', async ({ page 
       ? r.fulfill({ status: 503, json: { title: 'Down' } })
       : r.fallback(),
   )
-  const line = page.getByRole('main').getByText('Not saved: 16:00, 1 h')
+  const line = page.getByRole('main').getByText('Not saved: 16:00, 1h')
   await open(page, m, '2026-10-27T09:00')
   await setMeetingTime(page, '16:00')
   await changeWhich(page, 'Only this one')

@@ -8,12 +8,13 @@ const STOOD = { from: 'From', to: 'To', cc: 'Cc', bcc: 'Bcc' } as const
 
 /**
  * Why a thing is among another's connections, a line for each reason there is: a job, "Attending",
- * the words written on it, "Has the task “Pack”". `of` is the thing whose page it is.
+ * the words written on it, "Has the task “Pack”". None where the list itself says it, or where it was
+ * connected by hand without words. `of` is the thing whose page it is.
  */
 export function whyLines(row: Pick<Connection, 'type' | 'title' | 'reasons'>, of: Named): string[] {
   const lines: string[] = []
-  const say = (line: string) => {
-    if (!lines.includes(line)) lines.push(line)
+  const say = (line: string | null) => {
+    if (line !== null && !lines.includes(line)) lines.push(line)
   }
   for (const r of row.reasons) {
     if (r.how === 'field') say(fieldWords(r, row, of))
@@ -21,15 +22,15 @@ export function whyLines(row: Pick<Connection, 'type' | 'title' | 'reasons'>, of
     if (r.how === 'mentioned') say(r.outgoing ? 'Mentioned in the notes here' : 'Mentioned')
   }
   for (const line of throughWords(row)) say(line)
-  // Joined by hand with no words of its own: said only when nothing else says why.
-  return lines.length > 0 ? lines : ['Connected']
+  return lines
 }
 
-function fieldWords(r: FieldReason, row: Named, of: Named): string {
+function fieldWords(r: FieldReason, row: Named, of: Named): string | null {
   switch (r.field) {
     case 'project':
     case 'member':
-      return 'In the project'
+      // The list is the project's, or the group is Projects: that says it.
+      return null
     case 'parent':
       return 'The task above'
     case 'subtask':
@@ -50,7 +51,7 @@ function fieldWords(r: FieldReason, row: Named, of: Named): string {
     case 'thread':
       return 'In the same thread'
     case 'note-on':
-      return row.type === 'note' ? 'Written about it' : 'What the note is about'
+      return row.type === 'note' ? 'Written about it' : 'Written on it'
   }
 }
 
@@ -105,6 +106,33 @@ function throughWords(row: Pick<Connection, 'type' | 'reasons'>): string[] {
   if (met && people.length > 0) lines.push(people.join(', '))
   else lines.push(...people)
   return lines
+}
+
+/** Names shown of those who were at a meeting or on a message; the others are counted. */
+const NAMED = 2
+
+/**
+ * Who a meeting was with, or a message from or to, where why it is here does not name anyone: "From
+ * Chloe Byrne", "With Mira Chen, Tom Okafor and 3 others". Null for the rest.
+ */
+export function peopleLine(row: Connection): string | null {
+  if (row.type !== 'meeting' && row.type !== 'communication') return null
+  const isNamed = row.reasons.some(
+    (r) =>
+      (r.how === 'field' && (r.field === 'party' || r.field === 'attending')) ||
+      (r.how === 'through' && r.via.type === 'person'),
+  )
+  const all = row.type === 'meeting' ? row.attendees : row.parties
+  if (isNamed || all.length === 0) return null
+  const role =
+    row.type === 'meeting' || row.channel === 'call' || row.channel === 'in_person'
+      ? null
+      : row.direction === 'received'
+        ? 'from'
+        : 'to'
+  const more = all.length - NAMED
+  const names = all.slice(0, NAMED).map((p) => p.name)
+  return stood(role, names) + (more > 0 ? ` and ${more} ${more === 1 ? 'other' : 'others'}` : '')
 }
 
 /** The third things a row is there through, to open: it has no Disconnect of its own. */

@@ -87,10 +87,9 @@ test('a name cut with "…" is whole in its title, wherever it is', async ({ pag
     await page.goto(at, { waitUntil: 'networkidle' })
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     if (at.includes('inspect'))
-      await expect(page.getByLabel('Inspector').getByRole('heading', { level: 2 })).toHaveAttribute(
-        'title',
-        /^Aleksandra/,
-      )
+      await expect(
+        page.getByLabel('Inspector').getByRole('heading', { level: 2 }).first(),
+      ).toHaveText(/^Aleksandra/)
     await expect.poll(() => spilt(page), at).toEqual([])
     await expect(page.getByRole('main').getByTitle(NAME).first()).toBeVisible()
   }
@@ -224,7 +223,7 @@ test('a long stage name is cut in its own place, and its project keeps room for 
     if (width >= 390) await page.goto('/organisations')
     const row = page.locator('[data-organisation]').filter({ hasText: 'Morrow Legal' })
     const stage = (await row.locator('[data-stage-label]').boundingBox())!
-    const project = (await row.getByRole('link', { name: 'Find a lawyer' }).boundingBox())!
+    const project = (await row.getByText('Find a lawyer').first().boundingBox())!
     const day = (await row.getByText('Dec 27, 2024').boundingBox())!
     const at = `at ${width}`
     expect(await row.getByTitle(long).evaluate(cut), at).toBe(true)

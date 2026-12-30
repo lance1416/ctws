@@ -11,6 +11,7 @@ import { downloadNote } from './NoteMenu'
 import { sourceWords } from '../../../platform/editor/SourceButton'
 import { BarBack } from '../../../shell/layout'
 import { useRemind } from '../../../shell/reminders'
+import { useCopyLink } from '../../../shell/thing'
 import { useNoteTitle } from '../hooks/useNoteTitle'
 
 const ROW =
@@ -31,6 +32,7 @@ export function PhoneNoteBar({
   body,
   source,
   onSource,
+  onDelete,
 }: {
   note: NoteResponse | null
   headings: readonly Heading[]
@@ -40,14 +42,18 @@ export function PhoneNoteBar({
   /** The note shown as its source, and the switch, here only in the sheet. */
   source: boolean
   onSource: () => void
+  /** Asks first; none for a note not yet made. */
+  onDelete: (() => void) | undefined
 }) {
+  const copyLink = useCopyLink()
   const titleOf = useNoteTitle()
   const [sheet, setSheet] = useState<'actions' | 'folders' | null>(null)
   const shelve = useShelveNote()
   const remind = useRemind()
   const own = note !== null && note.anchor === null
   return (
-    <div className="-mt-1 flex min-h-11 items-center gap-1 lg:hidden">
+    // Over the square round the link above it: "On Job hunt".
+    <div className="relative -mt-1 flex min-h-11 items-center gap-1 lg:hidden">
       <BarBack />
       {headings.length > 0 && (
         <button
@@ -140,6 +146,20 @@ export function PhoneNoteBar({
                 </button>
               </li>
             )}
+            {note && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSheet(null)
+                    void copyLink({ type: 'note', id: note.id })
+                  }}
+                  className={ROW}
+                >
+                  Copy link
+                </button>
+              </li>
+            )}
             <li>
               <button
                 type="button"
@@ -152,6 +172,20 @@ export function PhoneNoteBar({
                 Download as .md
               </button>
             </li>
+            {onDelete && (
+              <li className="mt-1 border-t border-line pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSheet(null)
+                    onDelete()
+                  }}
+                  className={`${ROW} text-stop-t`}
+                >
+                  <span className="truncate">Delete {title}…</span>
+                </button>
+              </li>
+            )}
           </ul>
         </BottomSheet>
       )}

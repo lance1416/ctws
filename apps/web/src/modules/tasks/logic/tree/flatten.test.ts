@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flatten, type TaskNode } from './flatten'
+import { flatten, rowsAfter, type TaskNode } from './flatten'
 
 const node = (id: string, parentId: string | null, rank: string): TaskNode<string> => ({
   id,
@@ -200,5 +200,17 @@ describe('flatten', () => {
       ['root', true, 3],
       ['leaf', false, 1],
     ])
+  })
+})
+
+describe('rowsAfter', () => {
+  it('is the lines after it and all under it, then the ones before, nearest first', () => {
+    const rows = flatten(
+      [node('a', null, 'a'), node('b', null, 'b'), node('b1', 'b', 'a'), node('c', null, 'c')],
+      new Set(),
+    )
+    expect(rowsAfter(rows, 'b')).toEqual(['c', 'a'])
+    expect(rowsAfter(rows, 'c')).toEqual(['b1', 'b', 'a'])
+    expect(rowsAfter(rows, 'gone')).toEqual([])
   })
 })

@@ -9,6 +9,7 @@ import {
   noteText,
   patchOf,
   viewQuery,
+  writtenFrom,
 } from './common'
 import { LIST_PAGE, pageInfo, pageQuery, listSearch, listTotals } from './page'
 
@@ -189,7 +190,11 @@ export const createPersonBody = z
   })
 export type CreatePersonBody = z.infer<typeof createPersonBody>
 
-export const updatePersonBody = patchOf(personFields)
+export const updatePersonBody = patchOf({
+  ...personFields,
+  /** As a task's: with it, only what `note` changed is changed, and what others wrote since stays. */
+  from: writtenFrom,
+})
 export type UpdatePersonBody = z.infer<typeof updatePersonBody>
 
 export const personResponse = z.object({

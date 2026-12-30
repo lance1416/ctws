@@ -1,7 +1,7 @@
 import { ApiError, isOtherAccount, OutdatedPageError } from '../http/api'
 import { isOffline, NoAnswerError } from '../http/online'
 import { refusalText } from '../http/retry'
-import { type DraftState, overBy, TooLongError } from './noteDrafts'
+import { type DraftState, NoteDeletedError, overBy, TooLongError } from './noteDrafts'
 import { BUTTON } from '../ui/buttonStyles'
 
 /**
@@ -31,6 +31,7 @@ export function SaveFailed({ state, onRetry }: { state: DraftState; onRetry: () 
  */
 export const canRetry = ({ id, error }: DraftState): boolean =>
   !(error instanceof TooLongError) &&
+  !(error instanceof NoteDeletedError) &&
   !(id !== null && error instanceof ApiError && error.status === 404)
 
 /**
@@ -49,12 +50,13 @@ export function saveFailedAway(state: DraftState): string | null {
 }
 
 /**
- * Why a note was not saved: by how much it is too long, the server's own refusal, or offline, else
- * that it was not. Null when it is no longer too long: it is about to be sent.
+ * Why a note was not saved: it was deleted, by how much it is too long, the server's own refusal, or
+ * offline, else that it was not. Null when it is no longer too long: it is about to be sent.
  */
 export function saveFailedText(state: DraftState): string | null {
   const { error } = state
   if (!error) return null
+  if (error instanceof NoteDeletedError) return 'This note was deleted. Your words aren’t saved.'
   if (!(error instanceof TooLongError)) return refusalText(error) ?? 'Couldn’t save the note.'
   const over = overBy(state)
   if (over === 0) return null

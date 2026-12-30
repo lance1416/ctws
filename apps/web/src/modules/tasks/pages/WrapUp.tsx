@@ -156,7 +156,7 @@ function DayWrapUp({
         />
       )}
       {pane.openTask && opened.data && (
-        <TaskDetail key={opened.data.id} task={opened.data} onClose={pane.close} />
+        <TaskDetail task={opened.data} steps={pane.steps} onClose={pane.close} />
       )}
     </div>
   )

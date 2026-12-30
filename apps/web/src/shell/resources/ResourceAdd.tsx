@@ -2,7 +2,7 @@ import { resourceLook } from '@ctws/core'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { refusalText } from '../../platform/http/retry'
-import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
+import { BUTTON, ICON_BUTTON, OFFER } from '../../platform/ui/buttonStyles'
 import { textbox } from '../../platform/ui/formStyles'
 import { NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
@@ -11,29 +11,20 @@ import { PhoneCover } from '../../platform/ui/PhoneCover'
 import { ResourceIcon } from './ResourceIcon'
 import { typedUrl } from './ResourceForm'
 
-/**
- * Hang an address on a thing: a "+" that opens a small float, as the capture box is drawn. `verb`
- * names its button: Pin in a project's head, Add in a thing's Resources.
- */
+const LABEL = 'Pin a link'
+
+/** Pins an address in a thing's head: a button that opens a small float. */
 export function ResourceAdd({
   owner,
-  verb,
-  label,
   unavailable = null,
   write,
   first = false,
 }: {
   owner: ResourceOwner
-  verb: 'Pin' | 'Add'
-  /** The + button's name, and the form's. */
-  label: string
   /** Why it cannot take another now, said on the + it greys out; null when it can. */
   unavailable?: string | null
   write: (resource: { url: string; name: string | null }) => Promise<unknown>
-  /**
-   * First in its row: the + gives its own inset back to the left, so what shows of it starts on
-   * the content's edge, not the button's.
-   */
+  /** The first there is: an offer in words, where the next ones need only a "+". */
   first?: boolean
 }) {
   const [open, setOpen] = useState(false)
@@ -80,7 +71,8 @@ export function ResourceAdd({
   return (
     <div
       ref={box}
-      className={`relative ${first ? '-ml-2' : ''}`}
+      // On a phone the float hangs from the whole row, so it is on the screen wherever the button is.
+      className="lg:relative"
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || !open) return
         e.preventDefault()
@@ -92,12 +84,13 @@ export function ResourceAdd({
         type="button"
         onClick={() => setOpen(!open)}
         disabled={unavailable !== null}
-        aria-label={label}
+        aria-label={LABEL}
         aria-expanded={open}
-        title={unavailable ?? label}
-        className={ICON_BUTTON}
+        title={unavailable ?? (first ? undefined : LABEL)}
+        className={first ? OFFER : ICON_BUTTON}
       >
-        <NewIcon size={16} aria-hidden="true" />
+        <NewIcon size={first ? 12 : 16} aria-hidden="true" />
+        {first && LABEL}
       </button>
       {open && <PhoneCover onPress={() => setOpen(false)} />}
       {open && (
@@ -105,8 +98,8 @@ export function ResourceAdd({
           onSubmit={submit}
           // The reason is said under the field, in our words, not by the browser's bubble.
           noValidate
-          aria-label={label}
-          className={`absolute top-full ${verb === 'Pin' ? 'left-0' : 'right-0'} ${LAYER.menu} mt-1.5 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-container bg-float p-3 shadow-float`}
+          aria-label={LABEL}
+          className={`absolute top-full left-0 ${LAYER.menu} mt-1.5 flex w-96 max-w-[calc(100vw-2rem)] flex-col gap-2.5 rounded-container bg-float p-3 shadow-float`}
         >
           <input
             ref={address}
@@ -147,13 +140,12 @@ export function ResourceAdd({
               disabled={!recognised || save.isPending}
               className={`${BUTTON.primary} h-7 px-3 text-meta`}
             >
-              {verb}
+              Pin
             </button>
           </div>
           {save.isError && (
             <p id={failure} role="alert" className="text-meta text-stop-t">
-              {refusalText(save.error) ??
-                `Couldn’t ${verb.toLocaleLowerCase()} it. What you typed is still here.`}
+              {refusalText(save.error) ?? 'Couldn’t pin it. What you typed is still here.'}
             </p>
           )}
         </form>

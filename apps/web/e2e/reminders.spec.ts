@@ -64,9 +64,10 @@ test('R on an inspected task opens the dialog; the task is reminded of and keeps
   const tasks = await page.request.get(`/api/v1/tasks/${id}`, { headers: WEB })
   expect(((await tasks.json()) as { status: string }).status).toBe('in_progress')
 
-  // Not due yet, so not in Today; on its day in the calendar.
+  // Not due yet, so on Today only behind All reminders; on its day in the calendar.
   await page.goto('/today')
-  await expect(page.locator('[data-nothing-today]')).toContainText('Reminders')
+  await expect(reminders(page)).toContainText('None for today')
+  await expect(row(page, 'Send the contract')).toHaveCount(0)
   await page.goto(`/calendar?day=${dayOffset(1)}`)
   await expect(
     page
@@ -141,6 +142,39 @@ test('a reminder that cannot be read is said so, and is not replaced by an empty
   expect(await kept(page, 'task', id)).toEqual({ onDay: dayOffset(4), why: 'Ask Lena first' })
 })
 
+test('a thing opened over a task’s pane and closed leaves the key the task’s', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const [id, lease] = [
+    await makeTask(page, pid, 'Send the contract'),
+    await makeTask(page, pid, 'Sign the lease'),
+  ]
+  const waits = await page.request.put(`/api/v1/tasks/${id}/dependencies/${lease}`, {
+    headers: WEB,
+  })
+  expect(waits.status()).toBe(204)
+  await openTaskPane(page, pid, 'Send the contract')
+  const pane = page.getByRole('dialog', { name: 'Task details' })
+  await pane.locator('[data-blocked-by]').getByRole('link', { name: 'Sign the lease' }).click()
+  const beside = page.getByRole('complementary', { name: 'Inspector' })
+  const dialog = (title: string) => page.getByRole('dialog', { name: `Remind me about ${title}` })
+  const press = async () => {
+    await page.locator('body').click({ position: { x: 1, y: 1 } })
+    await page.keyboard.press('r')
+  }
+  await expect(beside.locator('[data-detail-title]')).toHaveValue('Sign the lease')
+  await press()
+  await expect(dialog('Sign the lease')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog('Sign the lease')).toHaveCount(0)
+
+  await beside.getByRole('button', { name: 'Close' }).click()
+  await expect(beside).toHaveCount(0)
+  await expect(pane).toBeVisible()
+  await press()
+  await expect(dialog('Send the contract')).toBeVisible()
+})
+
 test('Later and Dismiss put the focus on the next row, and at the end on the line', async ({
   page,
 }) => {
@@ -169,7 +203,8 @@ test('Later and Dismiss put the focus on the next row, and at the end on the lin
 
   await row(page, names[1]!).getByRole('button', { name: 'Dismiss', exact: true }).press('Enter')
   await expect(rows).toHaveCount(0)
-  await expect(page.locator('[data-nothing-today]')).toBeFocused()
+  // The block stays, with the way to the one set for later.
+  await expect(reminders(page).getByRole('heading', { name: 'Reminders' })).toBeFocused()
 })
 
 test("a person's head shows its reminder, which is changed and removed from there", async ({
@@ -208,7 +243,7 @@ test('a reading item reminded of stays in the reading list; deleting a task take
   await expect(row(page, 'The Mythical Man-Month')).toBeVisible()
   await expect(row(page, 'Book the van')).toBeVisible()
   await page.goto('/reading')
-  await expect(page.getByRole('main').getByRole('region', { name: 'To read' })).toContainText(
+  await expect(page.getByRole('main').getByRole('rowgroup', { name: 'To read' })).toContainText(
     'The Mythical Man-Month',
   )
 
@@ -250,7 +285,31 @@ test('R on a focused row reminds of that row, in the tree and on Today; the off 
   await expect(page.getByRole('dialog', { name: /^Remind me about/ })).toHaveCount(0)
 })
 
-test('Reminders shows five, then All N opens every one beside Today', async ({ page }) => {
+for (const width of [1440, 390])
+  test(`reminders for later days are all reached from Today and the Workbench, ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const lena = await apiPost(page, '/people', { name: 'Lena Fischer' })
+    const ada = await apiPost(page, '/people', { name: 'Ada Price' })
+    await remindOn(page, 'person', lena.id, dayOffset(60), 'Her birthday plans')
+    await remindOn(page, 'person', ada.id, dayOffset(3))
+
+    await page.goto('/')
+    await expect(page.locator('[data-week-entry="reminder"]')).toHaveText('Ada Price')
+
+    await page.goto('/today')
+    await expect(reminders(page)).toContainText('None for today')
+    await reminders(page).getByRole('button', { name: 'All reminders 2' }).click()
+    const list = page.getByRole('list', { name: 'All reminders' }).locator('[data-reminder]')
+    await expect(list).toHaveCount(2)
+    await expect(list.nth(0)).toContainText('Ada Price')
+    await expect(list.nth(1)).toContainText('Lena Fischer')
+    await expect(list.nth(1)).toContainText('Her birthday plans')
+  })
+
+test('Reminders shows five, then All reminders opens every one beside Today', async ({ page }) => {
   await registerFreshUser(page)
   for (const name of ['Ada', 'Bo', 'Cai', 'Dee', 'Eli', 'Fen']) {
     const p = await apiPost(page, '/people', { name })
@@ -258,7 +317,7 @@ test('Reminders shows five, then All N opens every one beside Today', async ({ p
   }
   await page.goto('/today')
   await expect(reminders(page).locator('[data-reminder]')).toHaveCount(5)
-  await reminders(page).getByRole('button', { name: 'All 6' }).click()
+  await reminders(page).getByRole('button', { name: 'All reminders 6' }).click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.locator('[data-reminder]')).toHaveCount(6)
 
@@ -271,6 +330,14 @@ test('Reminders shows five, then All N opens every one beside Today', async ({ p
   await expect(inspector.locator('[data-reminder]')).toHaveCount(5)
   await expect(reminders(page).getByRole('button', { name: /^All / })).toHaveCount(0)
   await expect(foot(page).getByRole('button', { name: 'Undo' })).toBeVisible()
+
+  // Set for a later day, one leaves the block and stays in the full list.
+  const ada = inspector.locator('[data-reminder]').filter({ hasText: 'Ada' })
+  await ada.getByRole('button', { name: /^Later/ }).click()
+  await page.locator(`[data-cell="${dayOffset(2)}"]`).click()
+  await expect(reminders(page).locator('[data-reminder]')).toHaveCount(4)
+  await expect(inspector.locator('[data-reminder]')).toHaveCount(5)
+  await expect(inspector.locator('[data-reminder]').last()).toContainText('Ada')
 })
 
 test('on a phone the dialog starts under its bar, the days a press away', async ({ page }) => {

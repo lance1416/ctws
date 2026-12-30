@@ -58,7 +58,7 @@ const OWN_FIELDS: Record<ObjectType, readonly ConnectionField[]> = {
   reading: ['project', 'recommended'],
   person: ['works-at'],
   organisation: [],
-  note: ['note-on'],
+  note: [],
 }
 
 const isOwn = (of: ObjectType, far: ObjectType, field: ConnectionField) =>

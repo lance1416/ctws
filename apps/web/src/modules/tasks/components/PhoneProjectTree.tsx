@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { CollapseIcon, FlagIcon, NewIcon } from '../../../platform/ui/icons'
+import { giveBack } from '../../../platform/ui/opener'
 import { StageLabel } from '../../../platform/ui/StageLabel'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
@@ -15,13 +16,13 @@ import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { type Waiting, waitingOn } from '../logic/blockedLabel'
 import { isFinished, toggleDoneTarget } from '../logic/status'
-import { blockLength, flatten } from '../logic/tree/flatten'
+import { blockLength, flatten, rowsAfter } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { treeDue } from '../logic/tree/treeDue'
 import { EditStages } from './board/EditStages'
 import { DeleteFromRow } from './DeleteTaskQuestion'
 import { InboxPhoneRow } from './InboxRow'
-import { InboxEmpty } from './TaskTree'
+import { InboxEmpty, pageHeading } from './TaskTree'
 import { MoveTask } from './MoveTask'
 import { PlannedDay } from './PlannedDay'
 import { ProgressSquare } from './ProgressSquare'
@@ -82,6 +83,21 @@ export function PhoneProjectTree({
     const now = qc.getQueryData(projectTasksQuery(projectId).queryKey)?.tasks ?? all
     treeMoves(flatten(shown.visibleOf(now), NONE, now), id, run)?.[way]?.()
   }
+  /** Where the focus goes once a row is deleted: the next line's name, or the one before. */
+  const after = useRef<readonly TaskId[]>([])
+  const list = useRef<HTMLUListElement>(null)
+  const askDelete = (t: TaskResponse) => {
+    after.current = rowsAfter(flatten(shown.visible, NONE, all), t.id)
+    setDeleting(t)
+  }
+  const goOn = () =>
+    // Once the sheet has closed, and handed back a focus that is no longer there.
+    setTimeout(() => {
+      const next = after.current
+        .map((id) => list.current?.querySelector<HTMLElement>(`[data-handle-id="${id}"]`))
+        .find((el) => el != null)
+      giveBack(next ?? pageHeading())
+    })
   const openNew = useContext(NewContext)
   const creator = useRegistry().creates.find((c) => c.kind === 'task')
   if (isUnread(tasks)) return <BlockFailed what="tasks" onRetry={() => void tasks.refetch()} />
@@ -148,6 +164,7 @@ export function PhoneProjectTree({
         </p>
       )}
       <ul
+        ref={list}
         aria-label="Tasks"
         data-task-tree
         className={among ? undefined : 'overflow-hidden rounded-phone border border-line bg-panel'}
@@ -158,7 +175,8 @@ export function PhoneProjectTree({
           </li>
         )}
         {rows.length === 0 && doneRows(0)}
-        {rows.map((row, i) => {
+        {/* One flat list, so a row that moves is the same row, and keeps the focus. */}
+        {rows.flatMap((row, i) => {
           const t = byId.get(row.id)!
           const onDone = () => {
             // Finished here, it stays where it was to be undone, as on a desk; undone, it is
@@ -180,7 +198,7 @@ export function PhoneProjectTree({
                 onDone={onDone}
                 onOpen={onOpen}
                 onMove={() => setMoving(t)}
-                onDelete={() => setDeleting(t)}
+                onDelete={() => askDelete(t)}
                 menu={({ onDue, ...held }) => (
                   <TaskRowMore
                     task={t}
@@ -195,7 +213,7 @@ export function PhoneProjectTree({
                     }
                     onDue={onDue}
                     onMove={() => setMoving(t)}
-                    onDelete={() => setDeleting(t)}
+                    onDelete={() => askDelete(t)}
                     held={held}
                   />
                 )}
@@ -225,7 +243,7 @@ export function PhoneProjectTree({
                     }
                     onOpen={onOpen}
                     onMove={() => setMoving(t)}
-                    onDelete={() => setDeleting(t)}
+                    onDelete={() => askDelete(t)}
                   />
                 }
               />
@@ -247,7 +265,9 @@ export function PhoneProjectTree({
           </li>
         )}
       </ul>
-      {deleting && <DeleteFromRow task={deleting} onClose={() => setDeleting(null)} />}
+      {deleting && (
+        <DeleteFromRow task={deleting} onClose={() => setDeleting(null)} onDeleted={goOn} />
+      )}
       {moving && (
         <MoveTask
           task={moving}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, navLink, registerFreshUser, sidewaysScroll, WEB } from './helpers'
+import { apiPost, gate, navLink, registerFreshUser, sidewaysScroll, WEB } from './helpers'
 import { PHONE, undersized } from './targets'
 
 /**
@@ -349,3 +349,25 @@ for (const viewport of [WIDTHS[1]!, PHONE])
     await page.waitForLoadState('networkidle')
     expect((await last.boundingBox())!.y).toBe(was)
   })
+
+test('the sort of Organisations is not drawn where the types push it away, on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize(PHONE)
+  await registerFreshUser(page)
+  for (const type of ['Law firm', 'Accountant', 'Charity'])
+    await apiPost(page, '/organisations', { name: `A ${type}`, type })
+  const types = gate()
+  await page.route(/view=overview/, async (r) => {
+    await types.wait
+    await r.continue()
+  })
+  await page.goto('/organisations')
+  await expect(main(page).locator('[data-total]').filter({ visible: true })).toHaveText('3')
+  const sort = main(page).getByRole('button', { name: /^Sort/ })
+  const places = await sort.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().x))
+  types.open()
+  await expect(main(page).getByRole('button', { name: /^Law firms/ })).toBeVisible()
+  const stays = await sort.evaluate((el) => el.getBoundingClientRect().x)
+  expect(places.filter((x) => x !== stays)).toEqual([])
+})

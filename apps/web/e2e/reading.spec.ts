@@ -22,7 +22,7 @@ import {
 const capture = (page: Page) => captureBox(page)
 /** One part of the overview's list. */
 const part = (page: Page, name: string) =>
-  page.getByRole('main').getByRole('region', { name, exact: true })
+  page.getByRole('main').getByRole('rowgroup', { name, exact: true })
 const toRead = (page: Page) => part(page, 'To read')
 /** One part of the Reading sidebar's list: Reading, To read, Finished or Dropped. */
 const sidebarPart = (page: Page, name: string) =>
@@ -101,7 +101,7 @@ test('an untitled link is named by its path beside its site, and by host and pat
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'linear.invalid/now/how-we-redesigned-issues',
   )
-  const open = page.getByRole('main').getByRole('link', { name: 'Open link' })
+  const open = page.getByRole('main').getByRole('link', { name: 'Open', exact: true })
   await expect(open).toHaveAttribute(
     'href',
     'https://www.linear.invalid/now/how-we-redesigned-issues',
@@ -185,8 +185,7 @@ test('a reading item is deleted from the foot of its edit page, after one questi
   const deletes: string[] = []
   page.on('request', (r) => r.method() === 'DELETE' && deletes.push(r.url()))
 
-  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click()
-  await expect(page).toHaveURL(new RegExp(`/reading/${id}/edit$`))
+  await page.goto(`/reading/${id}/edit`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Edit 设计心理学')
 
   const remove = page.getByRole('button', { name: 'Delete 设计心理学' })
@@ -217,9 +216,7 @@ test('a reading item is edited on its edit page and its page says the new title'
     kind: 'link',
     url: 'https://www.linear.invalid/now/how-we-redesigned-issues',
   })
-  await page.goto(`/reading/${item.id}`)
-
-  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click()
+  await page.goto(`/reading/${item.id}/edit`)
   await page.getByLabel('Title', { exact: true }).fill('Linear 怎么重做 issue')
   await page.getByRole('button', { name: /^Save/ }).click()
 
@@ -334,7 +331,7 @@ test('an empty Reading is the module empty state, whose button opens the capture
 
 // ------------------------------------------------------------------ an item's page
 
-test('a reading item’s page says its status, who recommended it and its project; Open link is for a link', async ({
+test('a reading item’s page says its status, who recommended it and its project; Open is for a link', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -357,26 +354,23 @@ test('a reading item’s page says its status, who recommended it and its projec
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Refactoring notes')
   await expect(main).toContainText('martinfowler.invalid')
   await expect(main.getByRole('button', { name: 'Status: Reading' })).toBeVisible()
-  await expect(main.getByRole('link', { name: 'Open link' })).toHaveAttribute(
+  await expect(main.getByRole('link', { name: 'Open', exact: true })).toHaveAttribute(
     'href',
     'https://martinfowler.invalid/articles/refactoring',
   )
-  const profile = page.getByRole('complementary', { name: 'Profile' })
-  await expect(profile.getByRole('region', { name: 'About' })).toContainText('Finish by')
-  await expect(profile.getByRole('region', { name: 'About' })).toContainText('May 28, 2030')
-  await expect(profile.getByRole('region', { name: 'About' })).toContainText('Started')
-  const recommended = profile.getByRole('region', { name: 'Recommended by' })
-  await expect(recommended.getByRole('link', { name: 'Ying Chen' })).toHaveAttribute(
+  const value = (name: string) => main.getByRole('group', { name, exact: true })
+  await expect(value('Finish by')).toContainText('May 28, 2030')
+  await expect(value('Reading since')).toBeVisible()
+  await expect(value('Recommended by').getByRole('link', { name: 'Ying Chen' })).toHaveAttribute(
     'href',
     `/people/${person.id}`,
   )
-  const inProject = profile.getByRole('region', { name: 'In project' })
-  await expect(inProject.getByRole('link', { name: /CTWS/ })).toHaveAttribute(
+  await expect(value('Project').getByRole('link', { name: /CTWS/ })).toHaveAttribute(
     'href',
     `/projects/${projectId}`,
   )
 
-  // A book has nowhere to open: no Open link, and its author where a link has its address.
+  // A book has nowhere to open: no Open, and its author where a link has its address.
   const book = await makeReading(
     page,
     { kind: 'book', title: 'Thinking in Systems' },
@@ -385,10 +379,10 @@ test('a reading item’s page says its status, who recommended it and its projec
   await page.goto(`/reading/${book}`)
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Thinking in Systems')
   await expect(main.getByRole('button', { name: 'Status: To read' })).toBeVisible()
-  await expect(main.getByRole('link', { name: 'Open link' })).toHaveCount(0)
-  await expect(profile.getByRole('region', { name: 'About' })).toContainText('Donella Meadows')
-  await expect(profile.getByRole('region', { name: 'Recommended by' })).toHaveCount(0)
-  await expect(profile.getByRole('region', { name: 'In project' })).toHaveCount(0)
+  await expect(main.getByRole('link', { name: 'Open', exact: true })).toHaveCount(0)
+  await expect(value('Author')).toContainText('Donella Meadows')
+  await expect(value('Recommended by')).toHaveCount(0)
+  await expect(value('Project')).toHaveCount(0)
 })
 
 test('starting a book from its page puts Started reading on its timeline', async ({ page }) => {
@@ -429,14 +423,14 @@ test('who recommended it is picked on the edit page, shown with their face, and 
     'Recommended by Mira Chen',
   )
 
-  await page.getByRole('main').getByRole('link', { name: 'Edit', exact: true }).click()
+  await page.goto(`/reading/${id}/edit`)
   await page.getByRole('button', { name: 'Clear who recommended it' }).click()
   await page.getByRole('button', { name: /^Save/ }).click()
   await expect(page).toHaveURL(new RegExp(`/reading/${id}$`))
   await expect(by).toHaveCount(0)
-  await expect(page.locator('[data-timeline-entry="change"]').first()).toContainText(
-    'No longer recommended by Mira Chen',
-  )
+  // Taken back at once, it is no change.
+  await expect(page.getByRole('region', { name: 'Timeline' })).toContainText('Added')
+  await expect(page.getByRole('region', { name: 'Timeline' })).not.toContainText('Mira Chen')
 })
 
 for (const [where, viewport] of [

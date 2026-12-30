@@ -114,20 +114,20 @@ test('of two quick choices the last is kept, for a person and for a circle', asy
     for (const every of ['Every 3 months', 'Every year']) {
       await box.click()
       await page.getByRole('menuitemradio', { name: every }).click()
-      await expect(box).toHaveText(every)
+      await expect(box).toContainText(every)
     }
     // A save that does not wait for the first is with the server by now.
     await page.evaluate(() => fetch('/api/v1/people'))
     chosen[of].open()
     await expect.poll(() => sent[of]).toBe(2)
-    await expect(box).toHaveText('Every year')
+    await expect(box).toContainText('Every year')
     await page.waitForLoadState('networkidle')
     await page.reload()
   }
   await page.goto(`/people/${id}`)
-  const own = page.getByRole('button', { name: /^How often/ })
+  const own = page.getByRole('group', { name: 'Keep in touch' }).getByRole('button')
   await twice(own, 'person')
-  await expect(own).toHaveText('Every year')
+  await expect(own).toContainText('Every year')
 
   await page.goto('/people')
   await editCircles(page)
@@ -137,39 +137,37 @@ test('of two quick choices the last is kept, for a person and for a circle', asy
   await expect(family).toHaveText('Every year')
 })
 
-test('a rhythm that cannot be saved goes back, with Retry; offline its list is greyed', async ({
+test('a rhythm that cannot be saved goes back, with Retry; offline it is kept to send again', async ({
   page,
   context,
 }) => {
   await registerFreshUser(page)
   const { id } = await apiPost(page, '/people', { name: 'Tom Okafor' })
   await page.goto(`/people/${id}`)
-  const keep = page.getByRole('region', { name: 'Keep in touch' })
+  const keep = page.getByRole('group', { name: 'Keep in touch' })
   const PERSON = new RegExp(`/people/${id}$`)
   await page.route(PERSON, (r) =>
     r.request().method() === 'PATCH' ? r.fulfill({ status: 500, json: {} }) : r.fallback(),
   )
-  await keep.getByRole('button', { name: 'How often: Off' }).click()
+  await keep.getByRole('button', { name: 'Keep in touch: Off' }).click()
   await page.getByRole('menuitemradio', { name: 'Every month' }).click()
-  await expect(foot(page)).toContainText('Couldn’t save. Try again')
-  await expect(keep.getByRole('button', { name: 'How often: Off' })).toBeVisible()
+  await expect(keep).toContainText('Not saved: Every month')
+  await expect(keep.getByRole('button', { name: 'Keep in touch: Off' })).toBeVisible()
   await page.unroute(PERSON)
-  await foot(page).getByRole('button', { name: 'Retry' }).click()
-  const pick = keep.getByRole('button', { name: 'How often: Every month' })
-  await expect(pick).toBeVisible()
+  await keep.getByRole('button', { name: /^Retry/ }).click()
+  await expect(keep.getByRole('button', { name: /^Keep in touch: Every month/ })).toBeVisible()
   await expect(keep).toContainText('Next')
 
   await context.setOffline(true)
-  await expect(pick).toHaveAttribute(
-    'title',
-    'Offline. Nothing can be saved until the connection is back.',
-  )
-  await pick.click({ force: true })
-  await pick.press('Enter')
-  await expect(page.getByRole('menu')).toHaveCount(0)
+  await keep.getByRole('button', { name: /^Keep in touch/ }).click()
+  await page.getByRole('menuitemradio', { name: 'Every year' }).click()
+  await expect(keep).toContainText('Not saved, you’re offline: Every year')
+  await context.setOffline(false)
 })
 
-test('a long name is one line, whole in its title', async ({ page }) => {
+test('a long name is one line, whole in its title; on its own page it is whole', async ({
+  page,
+}) => {
   const LONG = 'Professor Aleksandra Konstantinopoulou-Whitfield de Vasconcelos e Albuquerque'
   const CLUB = 'Climbing and bouldering on Thursdays with everyone'
   await registerFreshUser(page)
@@ -195,7 +193,7 @@ test('a long name is one line, whole in its title', async ({ page }) => {
     expect(at.x + at.width).toBeLessThanOrEqual(list.x + list.width - 12)
     expect(at.height).toBeLessThan(24)
     await page.goto(`/people/${id}`)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveAttribute('title', LONG)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(LONG)
   }
 
   await page.setViewportSize({ width: 1440, height: 900 })

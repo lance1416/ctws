@@ -1,20 +1,24 @@
 import type { OrganisationResponse } from '@ctws/contracts'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCloseInspector } from '../../../shell/inspector'
+import { type Goes, goesWith, goesWords } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
 import { ThingMenu } from '../../../shell/thing'
 import { deleteOrganisation, organisationsQuery } from '../api'
 import { forgetNotes } from '../hooks/useOrganisationNotes'
 
 /** What goes with an organisation, and what stays. */
-function deleteQuestion(o: Pick<OrganisationResponse, 'name' | 'roleCount'>): string {
+export function deleteQuestion(
+  o: Pick<OrganisationResponse, 'name' | 'roleCount'>,
+  goes: Goes,
+): string {
   const roles =
     o.roleCount === 0
       ? ''
       : o.roleCount === 1
         ? ' 1 person loses a role there.'
         : ` ${o.roleCount} people lose a role there.`
-  return `Delete ${o.name}? Its notes, resources and connections go, and the reasons written on them.${roles} The people, projects, tasks, meetings and messages themselves stay. This cannot be undone.`
+  return `Delete ${o.name}? Its details and profile notes go.${goesWords(goes)}${roles} The people, notes, projects, tasks, meetings and messages themselves stay. This cannot be undone.`
 }
 
 /** The "…" of an organisation. */
@@ -28,12 +32,14 @@ export function OrganisationMore({
   className?: string | undefined
 }) {
   const drafts = useNoteDrafts()
+  const qc = useQueryClient()
   return (
     <ThingMenu
       thing={{ type: 'organisation', id: o.id, title: o.name }}
       className={className}
       remove={{
-        question: deleteQuestion(o),
+        question: async () =>
+          deleteQuestion(o, await goesWith(qc, { type: 'organisation', id: o.id })),
         run: () => deleteOrganisation(o.id),
         onDeleted: () => {
           forgetNotes(drafts, o.id)

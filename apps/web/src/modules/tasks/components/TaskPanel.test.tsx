@@ -71,12 +71,7 @@ describe('TaskPanel', () => {
         <RegistryProvider value={registry}>
           <MemoryRouter>
             <RemindProvider>
-              <TaskPanel
-                task={task}
-                onLeaveNotes={() => {}}
-                onClose={() => {}}
-                onDelete={() => {}}
-              />
+              <TaskPanel task={task} onLeaveNotes={() => {}} onDelete={() => {}} />
             </RemindProvider>
           </MemoryRouter>
         </RegistryProvider>
@@ -94,7 +89,6 @@ describe('TaskPanel', () => {
               <TaskPanel
                 task={{ ...task, status, dueAt: '2020-01-01T12:00:00Z' }}
                 onLeaveNotes={() => {}}
-                onClose={() => {}}
                 onDelete={() => {}}
               />
             </RemindProvider>
@@ -115,7 +109,6 @@ describe('TaskPanel', () => {
               <TaskPanel
                 task={{ ...task, status: 'todo', completedAt: null, dueAt: '2020-01-01T12:00:00Z' }}
                 onLeaveNotes={() => {}}
-                onClose={() => {}}
                 onDelete={() => {}}
               />
             </RemindProvider>

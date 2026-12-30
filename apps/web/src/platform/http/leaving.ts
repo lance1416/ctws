@@ -13,6 +13,30 @@ export function askBeforeGoing(wouldLose: () => boolean): () => void {
   return () => window.removeEventListener('beforeunload', ask)
 }
 
+/** What takes the words still being typed as the page goes, and what sends after them. */
+const [taking, sending] = [new Set<() => void>(), new Set<() => void>()]
+// One listener for both, so their order is not that in which they were added.
+function onPageHide() {
+  for (const run of [...taking, ...sending])
+    try {
+      run()
+    } catch (error) {
+      // The others still have words to send.
+      reportError(error)
+    }
+}
+function atGoing(all: Set<() => void>, run: () => void): () => void {
+  window.addEventListener('pagehide', onPageHide)
+  all.add(run)
+  return () => void all.delete(run)
+}
+
+/**
+ * Has `send` run as the page goes, after what is still being typed (`useLeaving`) was taken. Until
+ * what is returned is called.
+ */
+export const onGoing = (send: () => void): (() => void) => atGoing(sending, send)
+
 /**
  * Runs `save` when the page may not come back: it is hidden (another tab, another app), or it is
  * going (`going`: closed, reloaded, left for another site), when nothing waiting its turn will
@@ -22,13 +46,13 @@ export function useLeaving(save: (going: boolean) => void) {
   const onHidden = useEffectEvent(() => {
     if (document.visibilityState === 'hidden') save(false)
   })
-  const onGoing = useEffectEvent(() => save(true))
+  const going = useEffectEvent(() => save(true))
   useEffect(() => {
     document.addEventListener('visibilitychange', onHidden)
-    window.addEventListener('pagehide', onGoing)
+    const stop = atGoing(taking, () => going())
     return () => {
       document.removeEventListener('visibilitychange', onHidden)
-      window.removeEventListener('pagehide', onGoing)
+      stop()
     }
   }, [])
 }

@@ -1,4 +1,5 @@
 import { OBJECT_TYPES, type ObjectType } from '@ctws/contracts'
+import { codeIn } from './code'
 
 /**
  * An @-mention in Markdown text: an ordinary link whose address names a thing by type
@@ -65,15 +66,21 @@ export const sentencesOf = (text: string): string[] => text.split(SENTENCE_END)
 
 /**
  * Every mention in `text`, in order, each with the sentence it is in. The same thing mentioned in
- * two sentences is two mentions; mentioned twice in one sentence, one.
+ * two sentences is two mentions; mentioned twice in one sentence, one. In code it is only text.
  */
 export function mentionsIn(text: string | null | undefined): Mention[] {
   if (!text) return []
   const out: Mention[] = []
   const seen = new Set<string>()
+  const code = codeIn(text)
+  let passed = 0
+  let from = 0
   for (const sentence of sentencesOf(text)) {
     const excerpt = sentence.trim().slice(0, EXCERPT_MAX)
     for (const m of sentence.matchAll(MENTION)) {
+      const at = from + m.index
+      while (passed < code.length && code[passed]!.end <= at) passed += 1
+      if (passed < code.length && code[passed]!.start <= at) continue
       const type = m[1] as ObjectType
       const id = m[2]!.toLowerCase()
       const key = `${type}:${id}:${excerpt}`
@@ -81,6 +88,7 @@ export function mentionsIn(text: string | null | undefined): Mention[] {
       seen.add(key)
       out.push({ type, id, excerpt })
     }
+    from += sentence.length
   }
   return out
 }

@@ -22,6 +22,13 @@ function usePersonPhotoWrites(id: PersonResponse['id']): PhotoWrites {
   }
 }
 
+/** Changing a person's photo; null where the server has nowhere to keep one. */
+export function usePersonPhoto(person: PersonResponse) {
+  const on = useMe().data?.photos ?? false
+  const picker = usePhotoPicker(usePersonPhotoWrites(person.id))
+  return on ? picker : null
+}
+
 /**
  * The photo at the head of a person's page: hovering it offers Change photo, and an image dropped
  * on it is taken too. Without file storage on the server it is only the photo. `removable` adds
@@ -29,18 +36,20 @@ function usePersonPhotoWrites(id: PersonResponse['id']): PhotoWrites {
  */
 export function PersonPhoto({
   person,
+  picker,
   initials = avatarInitials(person),
+  size = 56,
   removable = false,
 }: {
   person: PersonResponse
+  picker: ReturnType<typeof usePersonPhoto>
   /** The letters while there is no photo, when the page works them out as a name is typed. */
   initials?: string | null
+  size?: 40 | 56
   removable?: boolean
 }) {
-  const on = useMe().data?.photos ?? false
-  const picker = usePhotoPicker(usePersonPhotoWrites(person.id))
-  const avatar = <Avatar initials={initials} photo={person.avatarId} size={56} />
-  if (!on) return avatar
+  const avatar = <Avatar initials={initials} photo={person.avatarId} size={size} />
+  if (!picker) return avatar
   return (
     <div className="flex shrink-0 items-center gap-3">
       <button
@@ -57,7 +66,7 @@ export function PersonPhoto({
           className="absolute inset-0 hidden flex-col items-center justify-center rounded-full bg-black/50 text-meta leading-tight text-white group-hover/photo:flex group-focus-visible/photo:flex"
         >
           <CameraIcon size={14} />
-          Change photo
+          {size === 56 && 'Change photo'}
         </span>
       </button>
       {removable && person.avatarId && (

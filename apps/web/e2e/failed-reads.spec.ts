@@ -161,7 +161,7 @@ const PARTS: Record<
   },
   'reminders on a phone': {
     at: '/today',
-    read: /\/reminders\?view=due/,
+    read: /\/reminders\?view=list/,
     phone: true,
     says: 'Couldn’t load the reminders.',
   },
@@ -405,17 +405,19 @@ test('a report of the move that could not be read is not said to be missing', as
   await expect(page.getByText('There is no report of a move to show.')).toBeVisible()
 })
 
-test('a person’s page says that their threads could not be read', async ({ page }) => {
+test('a person’s page says that what is connected could not be read', async ({ page }) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/people', { givenName: 'Ana' })
-  const threads = /\/communication\/[^?]*\?.*person/i
-  await breaks(page, threads)
+  const connections = /\/api\/v1\/connections/
+  await breaks(page, connections)
   await page.goto(`/people/${id}`)
   const main = page.getByRole('main')
-  await expect(main.getByText('Couldn’t load the threads.')).toBeVisible({ timeout: 15_000 })
-  await page.unroute(threads)
+  await expect(main.getByText('Couldn’t load the connections.')).toBeVisible({ timeout: 15_000 })
+  await expect(main.getByText('Nothing yet')).toHaveCount(0)
+  await page.unroute(connections)
   await main.getByRole('button', { name: 'Try again' }).first().click()
-  await expect(main.getByText('Couldn’t load the threads.')).toHaveCount(0)
+  await expect(main.getByText('Couldn’t load the connections.')).toHaveCount(0)
+  await expect(main.getByText('Nothing yet')).toBeVisible()
 })
 
 test('a note’s page says its note could not be read, and reads it again', async ({ page }) => {
@@ -436,12 +438,12 @@ test('links that cannot be read are not said to be none, on a page and beside on
 }) => {
   await registerFreshUser(page)
   const { id } = await apiPost(page, '/people', { givenName: 'Ana' })
-  const links = /\/api\/v1\/(links|relations)/
+  const links = /\/api\/v1\/connections/
   await breaks(page, links)
   await page.goto(`/people?inspect=person:${id}`)
   const beside = page.getByRole('complementary').filter({ hasText: 'Ana' })
   await expect(beside.getByText(/^Couldn’t load the /).first()).toBeVisible({ timeout: 15_000 })
-  await expect(beside.getByText('None yet')).toHaveCount(0)
+  await expect(beside.getByText('Nothing yet')).toHaveCount(0)
 })
 
 for (const [area, what] of [

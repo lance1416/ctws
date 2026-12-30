@@ -87,30 +87,12 @@ function Chip({
             <PLACE_ICON.calendar size={14} aria-hidden="true" className="text-muted" />
             Change…
           </DropdownMenu.Item>
-          <DropdownMenu.Item onSelect={() => writes.dismiss(thing, today)} className={MENU_ITEM}>
+          <DropdownMenu.Item onSelect={() => writes.dismiss(thing)} className={MENU_ITEM}>
             <CloseIcon size={14} aria-hidden="true" className="text-muted" />
             Remove reminder
           </DropdownMenu.Item>
         </MenuContent>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
-  )
-}
-
-/** "Remind me…" as a row of a phone's "…" sheet, which closes as the dialog opens. */
-export function RemindSheetRow({ thing, onPicked }: { thing: Subject; onPicked: () => void }) {
-  const remind = useRemind()
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        onPicked()
-        remind(thing)
-      }}
-      className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-prose text-ink active:bg-hover"
-    >
-      <RemindIcon size={18} aria-hidden="true" className="text-muted" />
-      Remind me…
-    </button>
   )
 }

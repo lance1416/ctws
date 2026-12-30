@@ -1,7 +1,16 @@
-import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
+import { idFrom, meetingId, type MeetingOccurrence, type PersonId, personId } from '@ctws/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api'
-import { changeMeeting } from './changeMeeting'
+import { meetingValues } from '../hooks/useMeetingForm'
+import {
+  changeAtOnce,
+  changeInTurn,
+  changeMeeting,
+  type FieldsChange,
+  lostBodyOf,
+  peopleChange,
+  takeBackInTurn,
+} from './changeMeeting'
 
 vi.mock(import('../api'), async (original) => ({
   ...(await original()),
@@ -107,5 +116,131 @@ describe('a changed meeting', () => {
     await done.takeBack()
     expect(rejoinSeries).not.toHaveBeenCalled()
     expect(patchSeries).toHaveBeenLastCalledWith(SERIES, { title: 'Standup' })
+  })
+})
+
+describe('what a change is asked to lose', () => {
+  const later = { startsLocal: '2026-10-20T11:00' }
+
+  it('is nothing for one date, or where no date moves', () => {
+    expect(lostBodyOf(third, later, 'one')).toBeNull()
+    expect(lostBodyOf(third, { title: 'Sync' }, 'all')).toBeNull()
+  })
+
+  it('is what will be written, from the date on or by it', () => {
+    expect(lostBodyOf(third, later, 'all')).toEqual({ ...later, at: third.recurrenceId })
+    expect(lostBodyOf(third, later, 'following')).toEqual({ ...later, from: third.recurrenceId })
+    expect(lostBodyOf(third, { timeZone: 'Asia/Tokyo' }, 'all')).toEqual({ timeZone: 'Asia/Tokyo' })
+  })
+})
+
+describe('two changes of one meeting', () => {
+  const dentist: MeetingOccurrence = { ...third, title: 'Dentist', rrule: null }
+  const toThe22nd: FieldsChange = (now) => ({
+    startsLocal: `2026-10-22${now.startsLocal.slice(10)}`,
+  })
+  const atTwo: FieldsChange = (now) => ({ startsLocal: `${now.startsLocal.slice(0, 10)}T14:00` })
+  /** The server's meeting, moved by each patch, its first answer held until it is let go. */
+  const server = (first: 'saved' | 'refused') => {
+    let go = () => {}
+    const held = new Promise<void>((done) => (go = done))
+    let now = dentist
+    let n = 0
+    patchSeries.mockImplementation(async (_, patch) => {
+      if (n++ === 0) {
+        await held
+        if (first === 'refused') throw new Error('refused')
+      }
+      const startsLocal = patch.startsLocal ?? now.startsLocal
+      now = { ...now, ...(patch as object), startsLocal, recurrenceId: startsLocal }
+      return { startsLocal } as never
+    })
+    readMoved.mockImplementation(async () => now)
+    return { go, now: () => now }
+  }
+  beforeEach(() => vi.clearAllMocks())
+
+  it('are both kept, the second made of what the first left', async () => {
+    const { go, now } = server('saved')
+    const day = changeInTurn(dentist, 'day', toThe22nd, 'all')
+    const time = changeInTurn(dentist, 'time', atTwo, 'all')
+    await vi.waitFor(() => expect(patchSeries).toHaveBeenCalledOnce())
+    go()
+    await day
+    expect((await time).from.startsLocal).toBe('2026-10-22T09:30')
+    expect(now().startsLocal).toBe('2026-10-22T14:00')
+  })
+
+  it('leave the day as it was when the first was refused', async () => {
+    const { go, now } = server('refused')
+    const day = changeInTurn(dentist, 'day', toThe22nd, 'all')
+    const time = changeInTurn(dentist, 'time', atTwo, 'all')
+    go()
+    await expect(day).rejects.toThrow('refused')
+    await time
+    expect(now().startsLocal).toBe('2026-10-20T14:00')
+  })
+
+  it('are not sent over a meeting that could not be read after the first', async () => {
+    const { go } = server('saved')
+    readMoved.mockRejectedValue(new Error('gone'))
+    const day = changeInTurn(dentist, 'day', toThe22nd, 'all')
+    const time = changeInTurn(dentist, 'time', atTwo, 'all')
+    go()
+    expect((await day).now).toBeNull()
+    await expect(time).rejects.toThrow()
+    expect(patchSeries).toHaveBeenCalledOnce()
+  })
+
+  const toThe20th: FieldsChange = (now) => ({
+    startsLocal: `2026-10-20${now.startsLocal.slice(10)}`,
+  })
+
+  it('stay apart as one is taken back while the other is on its way', async () => {
+    const { go, now } = server('saved')
+    go()
+    const day = await changeInTurn(dentist, 'day', toThe22nd, 'all')
+    const time = changeInTurn(day.now!, 'time', atTwo, 'all')
+    const undone = await takeBackInTurn(day, 'day', toThe20th)
+    await time
+    expect(now().startsLocal).toBe('2026-10-20T14:00')
+    expect(undone.now!.startsLocal).toBe('2026-10-20T14:00')
+  })
+
+  it('are taken back whole when nothing was changed since', async () => {
+    const { go } = server('saved')
+    go()
+    const day = await changeInTurn(dentist, 'day', toThe22nd, 'all')
+    await takeBackInTurn(day, 'day', toThe20th)
+    expect(patchSeries).toHaveBeenLastCalledWith(SERIES, { startsLocal: dentist.startsLocal })
+  })
+
+  it('go together when the page does', async () => {
+    const { go } = server('saved')
+    const day = changeInTurn(dentist, 'day', toThe22nd, 'all')
+    await vi.waitFor(() => expect(patchSeries).toHaveBeenCalledOnce())
+    await changeAtOnce(dentist, 'time', atTwo, 'all')
+    expect(patchSeries).toHaveBeenLastCalledWith(
+      SERIES,
+      expect.objectContaining({ startsLocal: '2026-10-22T14:00' }),
+      { keepalive: true },
+    )
+    go()
+    await day
+  })
+})
+
+describe('a change of who comes', () => {
+  const [ana, ben, cy] = [1, 2, 3].map((n) =>
+    idFrom(personId, `${n}0000000-0000-4000-8000-000000000000`),
+  ) as [PersonId, PersonId, PersonId]
+  const after = (now: PersonId[], change: FieldsChange) =>
+    change({ ...meetingValues(third), attendeeIds: now }).attendeeIds
+
+  it('leaves those another change added or removed', () => {
+    expect(after([ana, cy], peopleChange([ana, ben], [ana]))).toEqual([ana, cy, ben])
+    // Taken back.
+    expect(after([ana, ben, cy], peopleChange([ana], [ana, ben]))).toEqual([ana, cy])
+    expect(after([], peopleChange([ana, ben], [ana]))).toEqual([ben])
   })
 })

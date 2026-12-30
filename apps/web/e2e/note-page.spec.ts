@@ -338,3 +338,37 @@ test('Readable in the source stops a line at eighty characters', async ({ page }
   expect(rows[0]).toBe(rows[1])
   expect(rows[2]).toBeGreaterThan(rows[1]!)
 })
+
+for (const at of ['desk', 'phone'] as const)
+  test(`on a ${at}, what a note is connected to is a press away, with why`, async ({ page }) => {
+    await page.setViewportSize(
+      at === 'desk' ? { width: 1440, height: 900 } : { width: 390, height: 844 },
+    )
+    await registerFreshUser(page)
+    const project = await apiPost<{ id: string }>(page, '/projects', { name: 'Job hunt' })
+    const lena = await apiPost<{ id: string }>(page, '/people', { name: 'Lena Fischer' })
+    const note = await apiPost<{ id: string }>(page, '/notes', {
+      title: 'Referral plan',
+      body: `Ask [@Lena Fischer](ctws://person/${lena.id}).`,
+      anchor: { type: 'project', id: project.id },
+    })
+    await page.goto(`/notes/${note.id}`)
+    const main = page.getByRole('main')
+    await expect(main).toContainText(/On\s*(JH)?Job hunt/)
+    const text = page.locator('[data-markdown-editor]')
+    const before = await text.boundingBox()
+    await main.getByRole('button', { name: '2 connections' }).click()
+
+    const panel = page.getByRole('complementary', { name: 'Inspector' })
+    await expect(panel).toContainText('Referral plan')
+    const list = panel.getByRole('region', { name: 'Connections' })
+    await expect(list.getByRole('group', { name: 'Projects' })).toContainText('Job hunt')
+    await expect(list.getByRole('group', { name: 'People' })).toContainText('Lena Fischer')
+    await expect(list.getByRole('group', { name: 'People' })).toContainText('Mentioned')
+    await expect(list.getByRole('button', { name: 'Connect', exact: false })).toBeVisible()
+    // Over the page: the text is where it was.
+    expect(await text.boundingBox()).toEqual(before)
+
+    await panel.getByRole('button', { name: 'Close' }).click()
+    await expect(panel).toHaveCount(0)
+  })

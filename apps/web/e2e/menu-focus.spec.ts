@@ -35,7 +35,6 @@ test('a menu closed and opened again at once keeps the focus', async ({ page }) 
   await expect(more).toBeVisible()
   await busy(page)
   await keeps(page, more)
-  await keeps(page, page.getByRole('button', { name: /^How often/ }))
 })
 
 test('closed by a press in a field, a menu leaves the focus there, and gives it back the next time', async ({
@@ -72,7 +71,7 @@ test('on a phone, a sheet that closes gives the focus back to the button that op
   })
   const sheet = page.locator('[data-bottom-sheet]')
   for (const [at, name] of [
-    [`/people/${id}`, /How often|Keep in touch/],
+    [`/people/${id}`, /^Add a detail/],
     ['/today', /^Capture/],
     ['/communication', /^Filter/],
   ] as const) {

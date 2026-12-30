@@ -8,7 +8,7 @@ import {
   type RelationId,
   type UndoStep,
 } from '@ctws/contracts'
-import { queryOptions } from '@tanstack/react-query'
+import { type QueryClient, queryOptions } from '@tanstack/react-query'
 import { call } from '../../platform/http/api'
 import type { Endpoint } from '../links/api'
 import { listPages } from '../lists'
@@ -37,6 +37,10 @@ export const connectionsQuery = (of: Endpoint) =>
       call(api.connections.of, { query: { ...askedOf(of), limit: CONNECTIONS_SHOWN } }, { signal }),
   })
 
+/** Starts what a thing's page lists, before it is drawn. */
+export const prefetchConnections = (qc: QueryClient, of: Endpoint) =>
+  void qc.prefetchQuery(connectionsQuery(of))
+
 /** How many of one kind come at a time. */
 const PAGE = 50
 
@@ -58,7 +62,10 @@ export const kindOfConnectionsQuery = (of: Endpoint, kind: ObjectType, q: string
     }
   })
 
-/** The ids of what is connected to a thing, as its own values too; of many of a kind, the latest. */
+/**
+ * The ids of what a field or a link connects to a thing; of many of a kind, the latest. One that only
+ * a text or a third thing connects can still be connected.
+ */
 export const connectedIdsQuery = ({ type, id }: Endpoint) =>
   queryOptions({
     queryKey: connectionKeys.ids({ type, id }),
@@ -71,7 +78,10 @@ export const connectedIdsQuery = ({ type, id }: Endpoint) =>
           return (await call(api.connections.of, { query }, { signal })).groups[0]?.items ?? []
         }),
       )
-      return all.flat().map((c) => c.id)
+      return all
+        .flat()
+        .filter((c) => c.reasons.some((r) => r.how === 'field' || r.how === 'linked'))
+        .map((c) => c.id)
     },
   })
 

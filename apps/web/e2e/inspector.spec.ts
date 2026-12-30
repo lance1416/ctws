@@ -23,13 +23,13 @@ test("Mira's meeting opens beside her page; an attendee takes its place; back, r
   await page.goto(`/people/${mira.id}`)
 
   await page
-    .getByRole('region', { name: 'Meetings' })
+    .getByRole('group', { name: 'Meetings' })
     .getByRole('link', { name: /Stripe/ })
     .click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Stripe: first screen' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/people/${mira.id}\\?inspect=meeting`))
-  await expect(inspector.getByRole('link', { name: 'Join Stripe: first screen' })).toBeVisible()
+  await expect(inspector.getByRole('link', { name: 'Join' })).toBeVisible()
 
   await inspector.getByRole('button', { name: 'Priya Nair' }).click()
   await expect(inspector.getByRole('heading', { name: 'Priya Nair' })).toBeVisible()
@@ -62,7 +62,7 @@ test('Esc closes it and focus goes back to what opened it', async ({ page }) => 
     attendeeIds: [mira.id],
   })
   await page.goto(`/people/${mira.id}`)
-  const row = page.getByRole('region', { name: 'Meetings' }).getByRole('link', { name: /Coffee/ })
+  const row = page.getByRole('group', { name: 'Meetings' }).getByRole('link', { name: /Coffee/ })
   await row.click()
   const inspector = page.getByRole('complementary', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Coffee' })).toBeVisible()
@@ -139,32 +139,6 @@ test('a message’s Edit takes it to its page with the editor open', async ({ pa
 test('/meetings/new names no meeting, and goes to the meetings', async ({ page }) => {
   await registerFreshUser(page, '/meetings/new')
   await expect(page).toHaveURL(/\/meetings$/)
-})
-
-test('a block past five says All N, which lists the whole of it beside the page', async ({
-  page,
-}) => {
-  await registerFreshUser(page, '/')
-  const mira = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
-  for (let i = 1; i <= 7; i++)
-    await apiPost(page, '/meetings', {
-      title: `Catch-up ${i}`,
-      startsLocal: `${dayOffset(i)}T10:00`,
-      timeZone: 'Europe/London',
-      durationMinutes: 30,
-      attendeeIds: [mira.id],
-    })
-  await page.goto(`/people/${mira.id}`)
-  const meetings = page.getByRole('region', { name: 'Meetings' })
-  await expect(meetings.getByRole('link', { name: /Catch-up/ })).toHaveCount(5)
-  await meetings.getByRole('button', { name: 'All 7' }).click()
-  const inspector = page.getByRole('complementary', { name: 'Inspector' })
-  await expect(inspector.getByRole('heading', { name: 'Meetings' })).toBeVisible()
-  await expect(inspector.getByRole('listitem')).toHaveCount(7)
-  await expect(page).toHaveURL(new RegExp(`/people/${mira.id}\\?inspect=list`))
-  // Reloaded, it is still the list.
-  await page.reload()
-  await expect(inspector.getByRole('listitem')).toHaveCount(7)
 })
 
 /** Opens the fourth of seven overdue tasks from Today's list of them, in the inspector. */

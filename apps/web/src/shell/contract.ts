@@ -3,12 +3,11 @@ import {
   type LinkCandidate,
   type ObjectType,
   type ProjectResponse,
-  type PersonId,
   type ProjectId,
   type Repeat,
   type TaskId,
 } from '@ctws/contracts'
-import type { MutationKey, QueryClient, QueryKey, UseQueryOptions } from '@tanstack/react-query'
+import type { QueryClient, QueryKey, UseQueryOptions } from '@tanstack/react-query'
 import type { ComponentType, ReactNode } from 'react'
 import type { RouteObject } from 'react-router-dom'
 import type { MakeOnce } from '../platform/forms/saves'
@@ -99,18 +98,6 @@ export type ProjectContribution = {
     prefetch?: (qc: QueryClient, projectId: ProjectId) => void
   }
   /**
-   * This module's own things in a project, for their block on its page: the meetings
-   * coming up, the people on it, its reading. The shell puts them with what is linked to the
-   * project by hand, and the block's + makes a new one in the project.
-   */
-  Things?: {
-    kind: ObjectType
-    /** A hook: called once per page, in registry order. */
-    useThings: (projectId: ProjectId) => OwnThings
-    /** Starts what `useThings` will read, when the project's page is opened. */
-    prefetch?: (qc: QueryClient, projectId: ProjectId, today: string) => void
-  }
-  /**
    * A project's card on the overview, at most one module's: `Moved` beside
    * its name, `Facts` under it, and `useOrder`, a hook called once a page, the cards' order.
    */
@@ -188,22 +175,6 @@ type ProjectView = {
 
 export type PersonContribution = {
   /**
-   * A block of the module's own, across the page above the others: Communication's threads with
-   * them, a row each.
-   */
-  Block?: ComponentType<{ personId: PersonId; name: string }>
-  /**
-   * This module's own things with a person, for their block on the person's page: the meetings
-   * they are in, the reading they recommended. The shell puts them with what is linked by hand.
-   */
-  Things?: {
-    kind: ObjectType
-    /** A hook: called once per page, in registry order. */
-    useThings: (personId: PersonId) => OwnThings
-    /** Starts what `useThings` will read, when the person's page is opened. */
-    prefetch?: (qc: QueryClient, personId: PersonId, today: string) => void
-  }
-  /**
    * How a linked thing of this module's kind is drawn on a person's page: a task
    * with its status and when it is due, not the sentence that linked it; and its block's count in
    * the module's words ("3 open").
@@ -213,55 +184,6 @@ export type PersonContribution = {
     Row: ComponentType<{ thing: LinkCandidate }>
     count?: (things: readonly LinkCandidate[]) => ReactNode
   }
-}
-
-/** One of a module's things in a project, as its block lists it. */
-type OwnThing = {
-  id: string
-  title: string
-  /** Where it opens, when not the kind's own address (a meeting's next occurrence). */
-  to?: string
-  /** A word or two in the row's first column: "Thu 14:00". */
-  lead?: string | null
-  /** Its `lead` is a time still to come: a narrow page says it in the kind's colour. */
-  upcoming?: boolean
-  /** A person's initials: their avatar stands in the first column instead. */
-  initials?: string | null
-  /** Their photo, shown in place of the initials. */
-  avatarId?: string | null
-  /** A mark in the first column instead: a book's or a link's. */
-  mark?: ReactNode
-  /** Who it is with, their mark after the lead's words (a message: its day, then them). */
-  withMark?: ReactNode
-  /** A word or two at the row's end. */
-  fact?: string | null
-  /** A second line under the title: a meeting's place, a book's author. */
-  sub?: ReactNode
-  /** What the row ends with instead of `fact`: a duration and a project, a status. */
-  trail?: ReactNode
-}
-
-export type OwnThings = {
-  things: OwnThing[]
-  isPending: boolean
-  isError: boolean
-  retry: () => void
-  /**
-   * Things that join a project rather than being made in it: the block's + finds one to
-   * `add`, or `make`s one under the name typed; each row can `remove` it from the project.
-   */
-  join?: Join
-}
-
-export type Join = {
-  add: (id: string) => void
-  remove: (id: string) => void
-  make: (name: string) => void
-  /** An add or a remove is on its way; `key` is its mutation's, to ask again from elsewhere. */
-  busy: boolean
-  key: MutationKey
-  /** Why the last add or remove did not take. */
-  error: string | null
 }
 
 export type RelationContribution = {
@@ -315,8 +237,11 @@ export type RelationContribution = {
   edit?: (id: string, at: string | undefined, params: URLSearchParams) => string
   /** The inspector's "…" for one of this kind, where a reminder is not all it offers. */
   More?: ComponentType<{ id: string; at?: string | undefined; className?: string | undefined }>
-  /** Its narrow page has a head of its own (a task's pane); the inspector's goes. */
-  ownHead?: boolean
+  /**
+   * Its narrow page puts its own open and "…" in the inspector's head (`InPanelHead`), as they act
+   * on what it holds open; the inspector's go.
+   */
+  ownButtons?: true
 }
 
 /**
@@ -626,5 +551,7 @@ export type InspectorList = {
   /** The inspector's eyebrow while it is open: where the list is from ("Today"). */
   label: string
   icon: IconComponent
+  /** On a phone the sheet's bar has its name, in place of a head of its own. */
+  isNamedInBar?: true
   Body: ComponentType<{ arg: string }>
 }
