@@ -167,7 +167,7 @@ test("a meeting series' resources are on every meeting in it", async ({ page }) 
   const at = (local: string) =>
     page.goto(`/meetings/${m.meetingId}?${new URLSearchParams({ at: local })}`)
   await at('2026-10-05T10:00')
-  await block(page).getByRole('button', { name: 'Add a resource' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Add resource', exact: true }).click()
   const form = page.getByRole('form', { name: 'Add a resource' })
   await form.getByLabel('Address').fill('https://docs.google.com/document/d/agenda/edit')
   await form.getByLabel('Name (optional)').fill('Agenda')

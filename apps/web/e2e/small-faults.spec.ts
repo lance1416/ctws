@@ -210,7 +210,7 @@ test('a task made on a meeting’s page starts in the meeting’s project', asyn
     projectId: project.id,
   })
   await page.goto(`/meetings/${made.meetingId}`)
-  await page.getByRole('main').getByRole('button', { name: 'New task' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Task', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByText('Job search')).toBeVisible()
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Send the portfolio')

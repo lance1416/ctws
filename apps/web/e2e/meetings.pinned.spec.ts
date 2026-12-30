@@ -345,10 +345,14 @@ for (const size of [{ width: 1440, height: 900 }, PHONE])
           ['day', 'meeting', 'at'].every((old) => !url.searchParams.has(old)),
       )
       const pane = page.getByRole('complementary', { name: 'Inspector' })
-      await pane.getByRole('button', { name: 'More' }).click()
+      const more = pane.getByRole('button', { name: 'More', exact: true })
+      const item = (name: string | RegExp) =>
+        size === PHONE
+          ? page.getByRole('dialog').getByRole('button', { name })
+          : page.getByRole('menuitem', { name })
+      await more.click()
       // Nothing here ends the series from a meeting already held.
-      await expect(page.getByRole('menuitem')).toHaveText([
-        /^Remind me…/,
+      await expect(item(/^(Cancel|End|Delete)/)).toHaveText([
         'Cancel this one…',
         'Delete the whole series…',
       ])
@@ -356,12 +360,12 @@ for (const size of [{ width: 1440, height: 900 }, PHONE])
 
       // The whole series says how many held meetings go; kept, all are there.
       const ask = page.getByRole('alertdialog')
-      await page.getByRole('menuitem', { name: 'Delete the whole series…' }).click()
+      await item('Delete the whole series…').click()
       await expect(ask).toContainText('The series goes, with the 3 meetings already held.')
       await ask.getByRole('button', { name: 'Keep it' }).click()
 
-      await pane.getByRole('button', { name: 'More' }).click()
-      await page.getByRole('menuitem', { name: 'Cancel this one…' }).click()
+      await more.click()
+      await item('Cancel this one…').click()
       await ask.getByRole('button', { name: 'Cancel this one' }).click()
       await expect(pane).toHaveCount(0)
       const undo = page.getByRole('button', { name: 'Undo' })
@@ -547,7 +551,8 @@ test('each heading over the notes goes to its own, whatever is written in it', a
   const notes = page.getByRole('region', { name: 'Notes', exact: true })
   await meetingNotes(page)
   const names = ['Math a_1', 'Footnote', 'A & B', 'pic after', 'Twice', 'Twice']
-  const lines = [/^Math/, /^Footnote/, /^A /, /after$/, /^Twice/, /^Twice/]
+  // The cursor's line is as it is written, its marks with it.
+  const lines = [/^#* ?Math/, /^#* ?Footnote/, /^#* ?A /, /after$/, /^#* ?Twice/, /^#* ?Twice/]
   const offered = page.getByRole('menuitem')
   for (let i = names.length - 1; i >= 0; i--) {
     await notes.getByRole('button', { name: 'Go to a heading' }).click()
