@@ -112,6 +112,24 @@ test('a reminder come due is in Today; Later moves it, Dismiss takes it and Undo
     .toEqual({ onDay: dayOffset(0), why: 'Her birthday plans' })
 })
 
+test('one of an earlier day, dismissed, is put back by Undo as it was', async ({ page }) => {
+  await registerFreshUser(page)
+  const lena = await apiPost(page, '/people', { name: 'Lena Fischer' })
+  await apiPost(page, `/reminders/person/${lena.id}/restore`, {
+    onDay: dayOffset(-3),
+    why: 'Her birthday plans',
+    createdAt: `${dayOffset(-5)}T09:00:00.000Z`,
+  })
+  await page.goto('/today')
+  await row(page, 'Lena Fischer').getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(row(page, 'Lena Fischer')).toHaveCount(0)
+  await foot(page).getByRole('button', { name: 'Undo' }).click()
+  await expect(row(page, 'Lena Fischer')).toContainText(`Set for ${shortDay(dayOffset(-3))}`)
+  await expect
+    .poll(() => kept(page, 'person', lena.id))
+    .toEqual({ onDay: dayOffset(-3), why: 'Her birthday plans' })
+})
+
 test('a reminder that cannot be read is said so, and is not replaced by an empty one', async ({
   page,
 }) => {
