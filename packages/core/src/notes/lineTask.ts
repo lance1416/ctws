@@ -10,14 +10,18 @@ const MADE = /\s*\[@((?:\\.|[^[\]\\])+)\]\(ctws:\/\/task\/[0-9a-fA-F-]{36}\)\s*$
 const words = (line: string) =>
   linkWords(line.replace(BEFORE, '')).replace(AROUND, '$2').replace(/\s+/g, ' ').trim()
 
+/** A line's words, without its list mark or box, and without the mention of the task made of it. */
+export function lineWords(line: string): string {
+  const made = MADE.exec(line)
+  const before = made && words(line.slice(0, made.index))
+  return before && before === fromLinkWords(made[1]!) ? before : words(line)
+}
+
 /**
  * The title of the task a line of Markdown becomes: its words, without its list mark or box. Null
  * for a line with none, and for one that has become a task: it ends with that task's mention.
  */
 export function lineTask(line: string): string | null {
   const title = words(line)
-  if (title === '' || !/[\p{L}\p{N}]/u.test(title)) return null
-  const made = MADE.exec(line)
-  if (made && words(line.slice(0, made.index)) === fromLinkWords(made[1]!)) return null
-  return title
+  return /[\p{L}\p{N}]/u.test(title) && lineWords(line) === title ? title : null
 }
