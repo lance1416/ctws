@@ -132,10 +132,15 @@ test('what is typed is kept: lists go on, Ctrl B bolds, Ctrl Shift K links', asy
   await page.keyboard.press('End')
   await page.keyboard.type(' and ')
   await page.keyboard.press('ControlOrMeta+Shift+k')
-  await page.keyboard.type('docs')
   // The editor's press, not search's.
+  await expect(page.getByRole('dialog', { name: 'Add a link' })).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Search' })).toHaveCount(0)
-  await expect.poll(() => stored(page, id)).toBe('- one\n- two\n\n**soon** and [docs]()')
+  await page.getByRole('textbox', { name: 'Address' }).fill('example.com/docs')
+  await page.getByRole('textbox', { name: 'Name (optional)' }).fill('docs')
+  await page.keyboard.press('Enter')
+  await expect
+    .poll(() => stored(page, id))
+    .toBe('- one\n- two\n\n**soon** and [docs](https://example.com/docs)')
 })
 
 const MENTION = '[@Mira Chen](ctws://person/0199f0d6-0000-7000-8000-000000000001)'

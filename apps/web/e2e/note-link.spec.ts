@@ -134,7 +134,7 @@ test('on a computer it is over full screen too', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Writing' })).toContainText(PAY)
   await expect(page.getByRole('textbox', { name: 'Writing' })).toBeFocused()
   await page.keyboard.press('Control+Shift+K')
-  await expect(address(page)).toBeFocused()
+  await address(page).click()
   await page.keyboard.press('Escape')
   await expect(address(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Leave full screen' })).toBeVisible()

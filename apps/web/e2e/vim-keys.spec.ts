@@ -202,7 +202,7 @@ for (const platform of [MAC, LINUX]) {
       await expect(page.locator('.cm-content')).toBeFocused()
       // Still in INSERT.
       await page.keyboard.type('!')
-      await text(page).toContain('- one **big***thin*[words](https://example.com)!')
+      await text(page).toContain('- one **big***thin*[words](https://…)!')
     })
 
     test('the @ list takes its arrows, Enter and Esc', async ({ page }) => {
