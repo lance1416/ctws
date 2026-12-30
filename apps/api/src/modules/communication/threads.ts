@@ -29,7 +29,7 @@ import { scoped, within } from '../../platform/db/scope'
 import { z } from 'zod'
 import { rowsOf } from '../../platform/db/raw'
 import { daysBetween } from './days'
-import { cameIn, dueOn, isLast, type Said, waits } from './last'
+import { cameIn, dueOn, isLast, rowCameIn, rowWentOut, type Said, waits } from './last'
 import type { Namer } from './names'
 import { isParty, type CommunicationRow, type StoredParty, type ThreadSummary } from './queries'
 import { communications, communicationThreads } from './tables'
@@ -95,7 +95,7 @@ function matching(
     filter.with && isParty(filter.with),
     filter.as && sql`p.role = ${filter.as}`,
     filter.channel && sql`m.channel = ${filter.channel}`,
-    filter.direction && sql`m.direction = ${filter.direction}`,
+    filter.direction && (filter.direction === 'sent' ? rowWentOut('m') : rowCameIn('m')),
     filter.projectId && sql`m.project_id = ${filter.projectId}`,
     filter.from && sql`m.occurred_at >= ${dayStarts(filter.from)}`,
     filter.to && sql`m.occurred_at < ${dayStarts(addDays(filter.to, 1))}`,

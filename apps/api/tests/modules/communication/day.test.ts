@@ -43,4 +43,28 @@ describe('a day of messages', () => {
     const counts = await call(ctx, 'GET', '/review/counts?from=2026-10-14&to=2026-10-14')
     expect(counts.json().counts).toMatchObject({ messagesSent: 1, messagesReceived: 1 })
   })
+
+  it('counts a contact in person as met, neither sent nor received', async () => {
+    const { ctx } = await setup(cleanups)
+    const lena = await createPerson(ctx, { name: 'Lena Fischer' })
+    for (const [direction, hour] of [
+      ['sent', '08'],
+      ['received', '09'],
+    ] as const) {
+      await say(ctx, {
+        direction,
+        channel: 'in_person',
+        occurredAt: `2026-10-14T${hour}:00:00Z`,
+        parties: [{ type: 'person', id: lena.id }],
+      })
+    }
+    const res = await call(ctx, 'GET', '/communication?view=day&day=2026-10-14')
+    expect((res.json() as DayMessagesResponse).messages).toHaveLength(2)
+    const counts = await call(ctx, 'GET', '/review/counts?from=2026-10-14&to=2026-10-14')
+    expect(counts.json().counts).toMatchObject({
+      messagesSent: 0,
+      messagesReceived: 0,
+      messagesMet: 2,
+    })
+  })
 })

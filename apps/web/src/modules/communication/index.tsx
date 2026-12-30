@@ -1,10 +1,10 @@
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
 import { MessageNarrow } from './components/MessageNarrow'
-import { ReceivedIcon, SentIcon } from '../../platform/ui/icons'
+import { CHANNEL_ICON, ReceivedIcon, SentIcon } from '../../platform/ui/icons'
 import { KIND_TEXT } from '../../platform/ui/kinds'
 import type { WorkspaceModule } from '../../shell/contract'
-import { ReceivedThatDay, SentThatDay } from './components/DayMessages'
+import { MetThatDay, ReceivedThatDay, SentThatDay } from './components/DayMessages'
 import { THREAD_KEYS } from './logic/keys'
 import { communicationKeys, followUpsQuery } from './api'
 import { ThreadCount, ThreadMoreCount } from './components/CommunicationFacts'
@@ -74,6 +74,13 @@ export const communicationModule: WorkspaceModule = {
       icon: ReceivedIcon,
       order: 40,
       day: { tone: KIND_TEXT.communication, List: ReceivedThatDay },
+    },
+    {
+      key: 'messagesMet',
+      label: 'Met in person',
+      icon: CHANNEL_ICON.in_person,
+      order: 45,
+      day: { tone: KIND_TEXT.communication, List: MetThatDay },
     },
   ],
   today: [

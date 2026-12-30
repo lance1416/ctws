@@ -2,16 +2,17 @@ import type {
   CommunicationOverviewResponse,
   CommunicationResponse,
   LastContactsResponse,
+  TimelineEntry,
 } from '@ctws/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMeeting } from '../../helpers/builders'
 import { connections } from '../../helpers/connections'
 import type { Harness } from '../../helpers/harness'
-import { at, call, ok, person, say, setup, thread } from './helpers'
+import { at, call, ok, person, say, setup, thread, threads, titles } from './helpers'
 
 /**
- * A contact in person went neither way: the direction its row keeps gives no turn and no "no
- * reply". Today is October 22nd 2026.
+ * A contact in person went neither way, whatever direction its row keeps: no turn, no "no
+ * reply", and it is neither sent nor received. Today is October 22nd 2026.
  */
 const cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -131,5 +132,77 @@ describe('a contact in person', () => {
     })
     expect(res.statusCode, res.body).toBe(201)
     expect((res.json() as CommunicationResponse).direction).toBe('sent')
+  })
+
+  it.each(DIRECTIONS)('kept as %s, is under neither Sent nor Received', async (direction) => {
+    const { ctx, sarah } = await setup(cleanups)
+    await say(ctx, {
+      direction,
+      channel: 'in_person',
+      subject: 'Onsite',
+      parties: [person(sarah)],
+      occurredAt: at(21),
+    })
+    await say(ctx, { subject: 'Dates', parties: [person(sarah, 'to')], occurredAt: at(20) })
+    expect(titles(await threads(ctx))).toEqual(['Onsite', 'Dates'])
+    expect(titles(await threads(ctx, 'channel=in_person'))).toEqual(['Onsite'])
+    expect(titles(await threads(ctx, 'direction=sent'))).toEqual(['Dates'])
+    expect(titles(await threads(ctx, 'direction=received'))).toEqual([])
+  })
+
+  it.each(DIRECTIONS)('kept as %s, is how one was last in touch: met', async (direction) => {
+    const { ctx, harbour, sarah } = await setup(cleanups)
+    const m = await say(ctx, {
+      direction,
+      channel: 'in_person',
+      parties: [person(sarah)],
+      occurredAt: at(21),
+    })
+    const { contacts } = await ok<LastContactsResponse>(ctx, '/communication?view=last-contacts')
+    expect(contacts.find((c) => c.organisationId === harbour.id)?.lastContact).toEqual({
+      kind: 'met',
+      occurredAt: at(21),
+      communicationId: m.id,
+    })
+    const { recent } = await ok<{ recent: unknown[] }>(ctx, '/people?view=touch')
+    expect(recent).toEqual([{ personId: sarah.id, kind: 'met', at: at(21) }])
+  })
+
+  it.each(DIRECTIONS)('kept as %s, is no reply to an email', async (direction) => {
+    const { ctx, sarah } = await setup(cleanups)
+    const asked = await say(ctx, { parties: [person(sarah, 'to')], occurredAt: at(9) })
+    const met = await say(ctx, {
+      direction,
+      channel: 'in_person',
+      parties: [person(sarah)],
+      occurredAt: at(10),
+      threadId: asked.threadId,
+    })
+    const repliedAt = async () => {
+      const { entries } = await ok<{ entries: TimelineEntry[] }>(
+        ctx,
+        `/timeline?type=person&id=${sarah.id}`,
+      )
+      return new Map(
+        entries.flatMap((e) =>
+          e.kind === 'message' ? [[e.message.id, e.message.answeredAt] as const] : [],
+        ),
+      )
+    }
+    // Neither the meeting nor the email before it reads as replied to.
+    expect(await repliedAt()).toEqual(
+      new Map([
+        [asked.id, null],
+        [met.id, null],
+      ]),
+    )
+    await say(ctx, {
+      direction: 'received',
+      parties: [person(sarah, 'from')],
+      occurredAt: at(12),
+      threadId: asked.threadId,
+    })
+    expect((await repliedAt()).get(asked.id)).toBe(at(12))
+    expect((await repliedAt()).get(met.id)).toBeNull()
   })
 })

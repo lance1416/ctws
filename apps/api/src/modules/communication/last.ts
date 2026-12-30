@@ -43,9 +43,8 @@ export const dueOn = (alias: string): SQL => {
 }
 
 /*
- * Which way a message went, where that says whose turn it is or whether a reply is missing. A
- * contact in person went neither way, whatever direction its row keeps: earlier versions kept
- * either, and still do.
+ * Which way a message went. Ask these, not `direction`: a contact in person went neither way,
+ * whatever its row keeps, and earlier versions kept either, and still do.
  */
 type Way = { direction: Direction; channel: Channel }
 

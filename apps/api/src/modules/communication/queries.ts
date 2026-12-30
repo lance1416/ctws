@@ -44,6 +44,7 @@ import {
   type Said,
   saidBy,
   waits,
+  wentOut,
 } from './last'
 import { type Communication, communicationParties, communications } from './tables'
 
@@ -136,19 +137,19 @@ export async function stillSaid(
   return new Set(found.map((r) => r.id))
 }
 
-/** When the first received message after each sent one, in its thread, came. */
+/** When the first message to come in after each sent one, in its thread, came. */
 async function answersTo(
   q: Queryable,
   workspaceId: WorkspaceId,
   rows: readonly Communication[],
 ): Promise<Map<string, Date>> {
-  const sent = rows.filter((r) => r.direction === 'sent').map((r) => r.id)
+  const sent = rows.filter(wentOut).map((r) => r.id)
   if (sent.length === 0) return new Map()
   // Looked up thread by thread: a join would be free to read every message.
   const result = await q.execute(sql`
     select c.id::text as id, (
       select r.occurred_at from communications r
-      where r.thread_id = c.thread_id and r.direction = 'received'
+      where r.thread_id = c.thread_id and ${rowCameIn('r')}
         and (r.occurred_at, r.id) > (c.occurred_at, c.id)
       order by r.occurred_at, r.id
       limit 1) as at
