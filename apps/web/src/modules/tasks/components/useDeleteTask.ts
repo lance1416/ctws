@@ -1,11 +1,14 @@
 import type { TaskId, TaskResponse } from '@ctws/contracts'
+import { nextRepeatDay } from '@ctws/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { type Goes, goesWith, goesWords } from '../../../shell/links'
+import { useTimeZone } from '../../../shell/auth'
+import { type Goes, goesWith } from '../../../shell/links'
 import { useNoteDrafts } from '../../../shell/notes'
 import { useForgetRecent } from '../../../shell/search'
 import { deleteTask, projectTasksQuery, taskKeys } from '../api'
-import { repeatName } from '../logic/repeat'
+import { deleteQuestion } from '../logic/deleteQuestion'
+import { repeatBase, repeatName } from '../logic/repeat'
 import { WRITE_AWAITS } from '../api'
 import { forgetTask } from './taskDrafts'
 
@@ -22,6 +25,7 @@ export function useDeleteTask(
   onDeleted?: () => void,
 ) {
   const qc = useQueryClient()
+  const zone = useTimeZone()
   const [descendants, setDescendants] = useState<number | null>(null)
   const [goes, setGoes] = useState<Goes | null>(null)
   const doomed = useRef<TaskId[]>([])
@@ -62,21 +66,17 @@ export function useDeleteTask(
       onDeleted?.()
     },
   })
-  return { message: goes && descendants !== null ? question() : null, ask, remove }
-
-  function question() {
-    const under = descendants!
-    const taken = goesWords(goes!, under > 0 ? { on: 'it and its subtasks' } : {})
-    const subtasks = under === 1 ? 'its subtask' : `its ${under} subtasks`
-    if (!task.repeat) {
-      const what = under < 0 ? ' and all its subtasks' : under === 0 ? '' : ` and ${subtasks}`
-      return `Delete “${task.title}”${what}?${taken} This cannot be undone.`
-    }
-    // The next one is made with a copy of what is linked and saved on this one, not its reminder.
-    const kept =
-      task.nextId === null && goes !== 'uncounted' && goes!.savedLinks + goes!.connections > 0
-        ? ' With “Delete this one”, the next one keeps a copy of its web links and connections.'
-        : ''
-    return `Delete “${task.title}”? It repeats ${lower(repeatName(task.repeat, today))}.${taken}${kept} Delete this one, or stop the series too? This cannot be undone.`
+  const series = () => {
+    if (!task.repeat) return null
+    const anchor = repeatBase(task, zone)?.day
+    // As the server makes it: none where one was made already, or the rule has run out.
+    const nextFollows =
+      task.nextId === null &&
+      anchor !== undefined &&
+      nextRepeatDay(task.repeat, { anchor, today, doneOn: today }) !== null
+    return { said: lower(repeatName(task.repeat, today)), nextFollows }
   }
+  const message =
+    goes && descendants !== null ? deleteQuestion(task.title, goes, descendants, series()) : null
+  return { message, ask, remove }
 }
