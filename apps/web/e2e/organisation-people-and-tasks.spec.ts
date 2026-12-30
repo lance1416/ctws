@@ -120,7 +120,8 @@ for (const width of [1440, 1100, 390])
           }
         return [...rows.values()]
       })
-      for (const line of lines.slice(0, -1)) expect(line).toMatch(/@$/)
+      // Broken after the @ or before a dot of the name, never in a word or the domain.
+      expect(lines.join('\n').replace(/@\n|\n(?=\.[^@]*@)/g, '')).not.toContain('\n')
 
       await page.goto('/people/new')
       await main(page).getByRole('button', { name: 'Add a job' }).click()
@@ -139,13 +140,13 @@ for (const width of [1440, 1100, 390])
 
 test('a meeting’s timeline says when it was added, under its month', async ({ page }) => {
   await registerFreshUser(page)
-  const { id } = await apiPost(page, '/meetings', {
+  const { meetingId } = await apiPost(page, '/meetings', {
     title: 'Contract review',
     startsLocal: '2026-09-11T10:30',
     timeZone: 'UTC',
     durationMinutes: 30,
   })
-  await page.goto(`/meetings/${id}`)
+  await page.goto(`/meetings/${meetingId}?at=2026-09-11T10:30`)
   const timeline = main(page).getByRole('region', { name: 'Timeline' })
   await expect(timeline.getByRole('listitem')).toHaveCount(1)
   await expect(timeline.getByRole('listitem')).toContainText('Added')
