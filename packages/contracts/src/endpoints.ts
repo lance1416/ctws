@@ -199,6 +199,7 @@ import {
   remindersListQuery,
   remindersResponse,
   reminderResponse,
+  restoreReminderBody,
   setReminderBody,
 } from './reminder'
 import { checkMigrationItemBody, migrationItemParams, migrationReportResponse } from './migration'
@@ -675,6 +676,16 @@ export const api = {
       summary: "Take a thing's reminder away; the thing itself is not touched.",
       params: reminderParams,
       ok: 204,
+    }),
+    restore: endpoint({
+      method: 'POST',
+      path: '/reminders/:type/:id/restore',
+      summary: 'Undo dismissing a reminder: it is back as it was, also when its day has gone by.',
+      params: reminderParams,
+      body: restoreReminderBody,
+      ok: 200,
+      response: reminderResponse,
+      refusals: [404],
     }),
   },
   files: {

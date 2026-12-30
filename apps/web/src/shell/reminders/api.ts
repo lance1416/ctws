@@ -47,5 +47,12 @@ export const reminderEntriesQuery = (range: { from: string; to: string }) =>
 export const setReminder = (thing: Reminded, body: Set) =>
   call(api.reminders.set, { params: thing, body })
 
+/** Puts a dismissed reminder back as it was. */
+export const restoreReminder = ({ object, onDay, why, createdAt }: Reminder) =>
+  call(api.reminders.restore, {
+    params: { type: object.type, id: object.id },
+    body: { onDay, why, createdAt },
+  })
+
 /** Takes a thing's reminder away. */
 export const dismissReminder = (thing: Reminded) => call(api.reminders.dismiss, { params: thing })

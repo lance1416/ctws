@@ -107,6 +107,7 @@ export function MeetingPage({
       }
     />
   )
+  const timeline = <Timeline of={thing} />
   if (panel)
     return (
       <div className="flex flex-col">
@@ -116,9 +117,7 @@ export function MeetingPage({
         <EarlierInSeries meeting={m} />
         {connections}
         {resources && <div className="border-t border-line">{resources}</div>}
-        <div className="border-t border-line p-4">
-          <Timeline of={thing} filters />
-        </div>
+        <div className="border-t border-line p-4">{timeline}</div>
         {question}
       </div>
     )
@@ -134,6 +133,7 @@ export function MeetingPage({
           <EarlierInSeries meeting={m} />
           {connections}
           {resources}
+          {timeline}
         </>
       ) : (
         // By the page's own width: a form open beside it leaves room for one column.
@@ -146,6 +146,7 @@ export function MeetingPage({
             {notes}
             <EarlierInSeries meeting={m} />
             {connections}
+            {timeline}
           </div>
         </div>
       )}
