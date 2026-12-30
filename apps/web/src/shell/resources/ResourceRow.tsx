@@ -157,7 +157,8 @@ export function ResourceRow({
         className={
           over
             ? 'flex items-center gap-2.5 lg:absolute lg:top-1/2 lg:right-2 lg:-translate-y-1/2'
-            : 'contents'
+            : // A card's too, where the block is narrow, under its pin: its words keep the room.
+              'contents rounded-control lg:@max-[360px]:absolute lg:@max-[360px]:right-2 lg:@max-[360px]:bottom-1 lg:@max-[360px]:flex lg:@max-[360px]:items-center lg:@max-[360px]:group-focus-within:bg-panel lg:@max-[360px]:group-hover:bg-panel'
         }
       >
         {pins && !pinned && (
