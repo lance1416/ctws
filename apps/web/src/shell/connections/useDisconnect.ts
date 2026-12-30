@@ -33,7 +33,12 @@ export function useDisconnect(of: Subject) {
         undo: () => takeBack(undo),
       })
     },
-    onError: (error, asked) => say.failed(() => off.mutate(asked), refusalText(error)),
+    onError: (error, asked) =>
+      say.failed(
+        () => off.mutate(asked),
+        refusalText(error),
+        `Couldn’t disconnect ${asked.row.title}.`,
+      ),
   })
   /** `gone` runs once the row has left the list. */
   return (row: Connection, gone: () => void) => off.mutate({ row, gone })
