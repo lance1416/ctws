@@ -24,7 +24,7 @@ export function TopLine({ late, now, zone }: { late: number; now: Date; zone: st
           {late} late
         </button>
       ) : (
-        <span className="shrink-0 text-muted">Nothing late</span>
+        <span className="shrink-0 text-muted">No late tasks</span>
       )}
       <NextMeeting now={now} zone={zone} />
     </div>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser, fillStart, WEB } from './helpers'
+import { apiPost, registerFreshUser, fillStart, WEB, headNew } from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -109,86 +109,61 @@ test('the address of a person who is gone says so instead of showing nothing', a
   await expect(page).toHaveURL(/\/people$/)
 })
 
-test('the project’s blocks sit beside the tree where the page has columns, under it where not', async ({
+test('under a project’s tasks, its resources are beside what is connected; on a phone after it', async ({
   page,
 }) => {
   const { project } = await world(page)
   const tree = page.locator('[data-panel="Tasks"]')
-  const people = page.getByRole('region', { name: 'People' })
+  const resources = page.getByRole('region', { name: 'Resources' })
+  const connections = page.getByRole('region', { name: 'Connections' })
   const box = (l: typeof tree) => l.evaluate((el) => el.getBoundingClientRect().toJSON())
 
-  // The 27-inch screen: the tree takes half the columns, the blocks the rest,
-  // each column starting level with the tree.
-  await page.setViewportSize({ width: 2560, height: 1310 })
-  await page.goto(`/projects/${project.id}`)
-  await expect(people).toContainText('Ying Chen')
-  const wideTree = await box(tree)
-  const side = await box(page.locator('[data-project-side]').first())
-  expect(side.x).toBeGreaterThanOrEqual(wideTree.x + wideTree.width)
-  expect(Math.abs(side.y - wideTree.y)).toBeLessThan(4)
+  for (const width of [2560, 1440, 1100]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/projects/${project.id}`)
+    await expect(connections).toContainText('Ying Chen')
+    const [t, r, c] = await Promise.all([tree, resources, connections].map(box))
+    expect(t.width, 'the tasks have the page').toBeCloseTo(c.right - r.left, 0)
+    expect(r.top).toBeGreaterThanOrEqual(t.bottom)
+    expect(Math.abs(r.top - c.top)).toBeLessThan(2)
+    expect(c.left).toBeGreaterThan(r.right)
+    expect(c.width).toBeGreaterThan(r.width)
+  }
 
-  // With no column to spare, under the tree, two across, starting at its left edge.
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await expect(page.locator('[data-project-under]')).toBeVisible()
-  const narrowTree = await box(tree)
-  const under = await box(page.locator('[data-project-under]'))
-  expect(under.y).toBeGreaterThanOrEqual(narrowTree.y + narrowTree.height)
-  expect(Math.round(under.x)).toBe(Math.round(narrowTree.x))
-
-  // On a phone, one column, still under the tree.
-  await page.setViewportSize({ width: 375, height: 800 })
+  await page.setViewportSize({ width: 390, height: 844 })
   await expect
-    .poll(async () => (await box(people)).y - ((await box(tree)).y + (await box(tree)).height))
-    .toBeGreaterThan(-4)
+    .poll(async () => {
+      const [t, r, c] = await Promise.all([tree, resources, connections].map(box))
+      return c.top >= t.bottom && r.top >= c.bottom
+    })
+    .toBe(true)
 })
 
-test('a project’s blocks: what is in it first, the empty ones as their heads, each + its own', async ({
-  page,
-}) => {
+test('what is made from a project’s New stays on the page, connected to it', async ({ page }) => {
   const { project } = await world(page)
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto(`/projects/${project.id}`)
-  const blocks = page.locator('[data-project-under] > section')
-  await expect(page.getByRole('region', { name: 'Meetings' })).toContainText('Second interview')
-  // What is in it first, then the empty ones as their heads. A block still reading keeps its
-  // place, so this is once all are in.
-  const order = () => blocks.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))
-  await expect.poll(async () => (await order()).slice(0, 2)).toEqual(['Meetings', 'People'])
-  const names = await order()
-  const reading = page.getByRole('region', { name: 'Reading' })
-  await expect(reading).toContainText('None yet')
-  expect(names.indexOf('Reading')).toBeGreaterThan(1)
+  const connections = page.getByRole('region', { name: 'Connections' })
+  const kind = (name: string) => connections.getByRole('group', { name })
+  await expect(kind('Meetings')).toContainText('Second interview')
+  // Meetings before people.
+  const kinds = connections.locator('[data-kind-group]')
+  expect(await kinds.evaluateAll((els) => els.map((el) => el.dataset.kindGroup))).toEqual([
+    'meeting',
+    'person',
+  ])
 
-  // A block whose + links rather than makes names one of its kind; people and organisations are
-  // found first and put on the project.
-  await expect(
-    page.getByRole('region', { name: 'Organisations' }).getByRole('button', {
-      name: 'Add an organisation',
-    }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('region', { name: 'People' }).getByRole('button', { name: 'Add a person' }),
-  ).toBeVisible()
-  await expect(
-    page.getByRole('region', { name: 'Notes' }).getByRole('button', { name: 'Link a note' }),
-  ).toBeVisible()
-
-  // The Meetings block's + makes a meeting, in this project.
-  await page
-    .getByRole('region', { name: 'Meetings' })
-    .getByRole('button', { name: 'New meeting' })
-    .click()
+  await headNew(page).click()
+  await page.getByRole('menuitem', { name: /^Meeting/ }).click()
   const dialog = page.getByRole('dialog', { name: 'New meeting' })
-  await expect(dialog).toBeVisible()
   await expect(dialog).toContainText('Job hunt')
-  // Made from the page's block, it stays on the page and shows in that block.
   await dialog.getByLabel('Title').fill('Onsite')
   await fillStart(dialog, dayOffset(1))
   await dialog.getByLabel('Start time').fill('10:00')
   await dialog.getByRole('button', { name: 'Create' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(new RegExp(`/projects/${project.id as string}$`))
-  await expect(page.getByRole('region', { name: 'Meetings' })).toContainText('Onsite')
+  await expect(kind('Meetings')).toContainText('Onsite')
 
   // N P on the page: New person is a page of its own, and the person it makes is the project's.
   await page.keyboard.press('n')
@@ -199,5 +174,5 @@ test('a project’s blocks: what is in it first, the empty ones as their heads, 
   await page.getByRole('button', { name: /^Create person/ }).click()
   // Made from the project, it goes back there.
   await expect(page).toHaveURL(new RegExp(`/projects/${project.id as string}$`))
-  await expect(page.getByRole('region', { name: 'People' })).toContainText('Priya Nair')
+  await expect(kind('People')).toContainText('Priya Nair')
 })

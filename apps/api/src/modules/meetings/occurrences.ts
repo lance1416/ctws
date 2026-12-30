@@ -187,6 +187,31 @@ function ruleOf(series: Series): Rule | null {
   return expandable(rule) ? rule : null
 }
 
+/**
+ * The same rule begun later, by whole periods, at or before `from` (a naive date): `rrule` walks
+ * from the first date however far off the window is, so an old series cost more each year. As it
+ * is when it has a count, or repeats in a way the editor does not make.
+ */
+function begunNear(rule: Rule, from: Date): Rule {
+  const o = rule.origOptions
+  const start = rule.options.dtstart
+  if (o.count != null || shapeProblem(o) || start >= from) return rule
+  const { freq, interval } = rule.options
+  let dtstart: Date
+  if (freq === RRule.MONTHLY) {
+    dtstart = new Date(start)
+    // The date is the rule's own, so the start may be on any day of the month.
+    dtstart.setUTCFullYear(from.getUTCFullYear(), from.getUTCMonth(), 1)
+    if (dtstart <= start) return rule
+  } else {
+    const period = interval * (freq === RRule.WEEKLY ? 7 : 1) * DAY_MS
+    const periods = Math.floor((from.getTime() - start.getTime()) / period)
+    if (periods === 0) return rule
+    dtstart = new Date(start.getTime() + periods * period)
+  }
+  return new RRule({ ...o, dtstart })
+}
+
 /** An override or cancellation of one occurrence, keyed by its RECURRENCE-ID. */
 export type Exception = {
   recurrenceId: LocalTime
@@ -236,7 +261,12 @@ export function occurrencesIn(
   const toNaiveTime = asNaive(localOf(new Date(window.to.getTime() + DAY_MS), series.timeZone))
 
   // The fourth argument stops the walk; `len` is how many have been collected so far.
-  const naive = rule.between(fromNaiveTime, toNaiveTime, true, (_, len) => len < HARD_LIMIT)
+  const naive = begunNear(rule, fromNaiveTime).between(
+    fromNaiveTime,
+    toNaiveTime,
+    true,
+    (_, len) => len < HARD_LIMIT,
+  )
   const out: Occurrence[] = []
   for (const at of naive) {
     const one = made(fromNaive(at))

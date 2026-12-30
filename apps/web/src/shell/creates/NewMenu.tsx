@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useComposing } from '../../platform/keyboard/composition'
-import { BUTTON, KEY, KEY_ON_INK, ICON_BUTTON } from '../../platform/ui/buttonStyles'
+import { BUTTON, KEY, KEY_ON_INK, PHONE_MAIN } from '../../platform/ui/buttonStyles'
 import { KIND_ICON, NewIcon } from '../../platform/ui/icons'
 import { LAYER } from '../../platform/ui/layers'
 import { giveBack } from '../../platform/ui/opener'
@@ -44,7 +44,7 @@ export function NewMenu({
 }: {
   projectName: string
   className?: string
-  /** A "+" in a phone's title bar, not the desk's ink New with its key. */
+  /** In a phone's bar: words alone, not the desk's ink New with its key. */
   compact?: boolean
 }) {
   const composing = useComposing()
@@ -108,18 +108,11 @@ export function NewMenu({
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label={compact ? 'New' : undefined}
-        className={compact ? `${ICON_BUTTON} size-11` : BUTTON.primary}
+        className={compact ? PHONE_MAIN : BUTTON.primary}
       >
-        {compact ? (
-          <NewIcon size={22} aria-hidden="true" />
-        ) : (
-          <>
-            <NewIcon size={16} aria-hidden="true" />
-            New
-            <kbd className={KEY_ON_INK}>N</kbd>
-          </>
-        )}
+        <NewIcon size={compact ? 18 : 16} aria-hidden="true" />
+        New
+        {!compact && <kbd className={KEY_ON_INK}>N</kbd>}
       </button>
       {open && (
         <PhoneCover

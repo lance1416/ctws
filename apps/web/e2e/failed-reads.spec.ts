@@ -324,7 +324,6 @@ const FROM_LISTS = {
   organisation: { path: '/organisations', body: { name: 'Monzo' }, name: 'Monzo' },
   note: { path: '/notes', body: { title: 'Prep', body: 'Words' }, name: 'Prep' },
   reading: { path: '/reading', body: { kind: 'book', title: 'Dune' }, name: 'Dune' },
-  project: { path: '/projects', body: { name: 'Harbour' }, name: 'Harbour' },
 }
 
 for (const [kind, { path, body, name }] of Object.entries(FROM_LISTS))
@@ -343,25 +342,6 @@ for (const [kind, { path, body, name }] of Object.entries(FROM_LISTS))
     await inspector.getByRole('button', { name: 'Try again' }).click()
     await expect(inspector.getByRole('heading', { name, exact: true })).toBeVisible()
   })
-
-test('a project in the inspector does not say that nothing is open when its tasks fail', async ({
-  page,
-}) => {
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'Harbour')
-  await makeTask(page, pid, 'Pick a mover')
-  const tasks = /\/api\/v1\/tasks\?projectId=/
-  await breaks(page, tasks)
-  await page.goto(`/today?inspect=project:${pid}`)
-  const block = page
-    .getByRole('complementary', { name: 'Inspector' })
-    .getByRole('region', { name: 'Tasks' })
-  await expect(block.getByRole('alert')).toHaveText('Couldn’t load the tasks.', { timeout: 15_000 })
-  await expect(block.getByText('Nothing open')).toHaveCount(0)
-  await page.unroute(tasks)
-  await block.getByRole('button', { name: 'Try again' }).click()
-  await expect(block.getByText('Pick a mover')).toBeVisible()
-})
 
 test('a meeting opened over the calendar says that it could not be read', async ({ page }) => {
   await registerFreshUser(page)

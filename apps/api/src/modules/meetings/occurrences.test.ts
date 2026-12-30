@@ -488,3 +488,35 @@ describe('what one request may cost', () => {
     expect(got[363]!.startsLocal).toBe('2027-10-18T09:00')
   })
 })
+
+describe('a window years after the start', () => {
+  const START = '2020-01-31T09:00'
+  it.each([
+    'FREQ=DAILY',
+    'FREQ=DAILY;INTERVAL=5',
+    'FREQ=WEEKLY',
+    'FREQ=WEEKLY;INTERVAL=2;BYDAY=FR,SU',
+    'FREQ=WEEKLY;INTERVAL=3;WKST=SU;BYDAY=FR,SU',
+    'FREQ=MONTHLY;BYMONTHDAY=31',
+    'FREQ=MONTHLY',
+    'FREQ=WEEKLY;BYDAY=FR;UNTIL=20240315T090000',
+    'FREQ=DAILY;COUNT=900',
+  ])('has the dates a walk from the start gives: %s', (rrule) => {
+    const series = {
+      startsLocal: START,
+      timeZone: 'America/Toronto',
+      durationMinutes: 30,
+      rrule,
+    }
+    const all = occurrencesIn(series, [], {
+      from: new Date('2020-01-01T00:00:00Z'),
+      to: new Date('2024-07-01T00:00:00Z'),
+    })
+    for (const day of ['2020-02-01', '2022-05-30', '2024-02-29', '2024-03-10', '2024-03-15']) {
+      const from = new Date(`${day}T14:00:00Z`)
+      const to = new Date(from.getTime() + 80 * 86_400_000)
+      const within = all.filter((o) => o.endsAt > from && o.startsAt < to)
+      expect(occurrencesIn(series, [], { from, to })).toEqual(within)
+    }
+  })
+})

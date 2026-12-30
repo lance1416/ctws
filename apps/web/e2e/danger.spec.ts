@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
+import { apiPost, registerFreshUser, WEB } from './helpers'
 import { dayOffset } from './days'
 
 /**
@@ -62,29 +62,11 @@ test('on a meeting’s edit page, Delete this meeting comes after the last field
   const m = await measure(zone, 'main')
   // The main area's floor: the window's, less the status bar under it on a desk.
   const floor = await page.locator('main').evaluate((el) => el.getBoundingClientRect().bottom)
-  // On the floor of the main area, inside its own 20px of padding, as a project's edit page has it.
+  // On the floor of the main area, inside its own 20px of padding.
   expect(floor - m.bottom).toBeLessThanOrEqual(21)
   // Last: everything on the page is above it.
   expect(m.contentBottom).toBeLessThanOrEqual(m.top + 0.5)
   // No fill of its own: it belongs to the page, and the rule sets it apart from the form.
-  expect(m.fills).toEqual([CLEAR, CLEAR])
-  expect(m.rule).toBeGreaterThan(0)
-})
-
-test('on a short page, Delete project sits at the bottom of the screen', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await registerFreshUser(page)
-  const pid = await makeProject(page, 'Job hunt')
-  await page.goto(`/projects/${pid}/edit`)
-  const zone = page.locator('main [data-stop-zone]')
-  await expect(zone.getByRole('button', { name: /^Delete / })).toBeVisible()
-
-  const m = await measure(zone, 'main')
-  // The main area's floor: the window's, less the status bar under it on a desk.
-  const floor = await page.locator('main').evaluate((el) => el.getBoundingClientRect().bottom)
-  // On the floor of the main area, inside its own 20px of padding.
-  expect(floor - m.bottom).toBeLessThanOrEqual(21)
-  expect(m.contentBottom).toBeLessThanOrEqual(m.top + 0.5)
   expect(m.fills).toEqual([CLEAR, CLEAR])
   expect(m.rule).toBeGreaterThan(0)
 })

@@ -1,13 +1,34 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Link } from 'react-router-dom'
 import { BlockFailed } from '../../../../platform/ui/Block'
 import { BUTTON } from '../../../../platform/ui/buttonStyles'
 import { FlagIcon, JoinIcon, KIND_ICON } from '../../../../platform/ui/icons'
 import { LAYER } from '../../../../platform/ui/layers'
-import { clockOf as clock, dayTimeline, lengthOf, type TimedItem } from './dayLine'
+import {
+  clockOf as clock,
+  dayTimeline,
+  lengthOf,
+  placeNames,
+  USUAL_PX,
+  type TimedItem,
+} from './dayLine'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const pct = (share: number) => `${(share * 100).toFixed(3)}%`
+
+/** Where the first line of names begins under the track, and how high each is. */
+const NAMES_TOP = 44
+const LANE_PX = 22
+/** How wide "+12 more" is. */
+const MORE_PX = 72
 
 /**
  * The day on one line: the hours from 08 to 20, the past hatched, a line at now, the stretch free
@@ -26,9 +47,11 @@ export function Timeline({
   failed: boolean
   onRetry: () => void
 }) {
-  // Its own width, for what is too close to read apart there.
+  // Its own width, and each name's: where a name stands depends on both.
   const holder = useRef<HTMLDivElement>(null)
   const width = useWidth(holder)
+  const names = useRef(new Map<string, HTMLElement>())
+  const widths = useNameWidths(names, items, nowMinutes)
   if (failed)
     return (
       <section
@@ -39,13 +62,24 @@ export function Timeline({
       </section>
     )
   const line = dayTimeline(items, nowMinutes, width)
-  const Meeting = KIND_ICON.meeting
+  const across = width ?? USUAL_PX
+  const { placed, more, lanes } = placeNames(
+    line.nodes.map(({ key, item, at }) => ({
+      key,
+      at: at * across,
+      // Before it is measured, by its letters.
+      width: Math.min(across, widths[key] ?? 60 + item.title.length * 7),
+    })),
+    across,
+    MORE_PX,
+  )
+  const axis = NAMES_TOP + Math.max(lanes, 0) * LANE_PX + 4
   return (
     <section
       aria-label="Timeline of the day"
       className="rounded-container border border-line bg-panel px-4 pt-3 pb-2.5"
     >
-      <div ref={holder} className="relative h-16.5">
+      <div ref={holder} className="relative" style={{ height: axis + 18 }}>
         {/* The track rounds what lies flush on it; the hours gone are square inside it. */}
         <div className="absolute inset-x-0 top-0 h-10 overflow-hidden rounded-container bg-hover">
           {line.now !== null && (
@@ -67,90 +101,31 @@ export function Timeline({
             </span>
           </div>
         )}
-        {line.nodes.map((node) => {
-          const first = node.items[0]!
-          const many = node.items.length > 1
-          // Deadlines alone are flags, however many share the moment; a meeting among them makes
-          // the node a meeting's.
-          if (node.items.every((i) => i.kind === 'due'))
-            return (
-              <div key={node.key} data-timeline-due>
-                <div className="absolute top-0 h-10 w-0.5 bg-warn" style={{ left: pct(node.at) }} />
-                <div
-                  className={`absolute top-0 flex h-10 min-w-0 items-center gap-1.5 text-warn-t ${many ? '' : 'overflow-hidden'} ${node.before === null ? 'pl-2' : 'justify-end pr-2'}`}
-                  style={
-                    node.before === null
-                      ? { left: pct(node.at), width: pct(node.room - node.at) }
-                      : { left: pct(node.before), width: pct(node.at - node.before) }
-                  }
-                >
-                  <FlagIcon size={14} aria-hidden="true" className="shrink-0" />
-                  {many ? (
-                    <Cluster items={node.items} nowMinutes={nowMinutes} />
-                  ) : (
-                    <Opens to={first.to} className="flex min-w-6 flex-col">
-                      <span className="truncate text-meta font-medium group-hover/opens:underline">
-                        {first.title}
-                      </span>
-                      <span className="font-mono text-meta">{clock(first.start)}</span>
-                    </Opens>
-                  )}
-                </div>
-              </div>
-            )
-          const joinable = !many && first.joinUrl && (first.end ?? first.start) > nowMinutes
-          return (
-            <div key={node.key} data-timeline-meeting>
-              <div
-                className="absolute top-0 grid h-10 min-w-6 place-items-center rounded-control bg-meet-solid text-on-meet"
-                style={{ left: pct(node.at), width: pct(node.until - node.at) }}
-              >
-                {/* A node of several says how many beside it, not in it. */}
-                <Meeting size={14} aria-hidden="true" />
-              </div>
-              <div
-                className={`absolute top-0 flex h-10 min-w-0 items-center gap-2.5 ${many ? '' : 'overflow-hidden'} ${node.before === null ? 'pl-2' : 'justify-end pr-2'}`}
-                // After the node, which is never narrower than its icon (min-w-6).
-                style={
-                  node.before === null
-                    ? {
-                        left: `max(${pct(node.until)}, calc(${pct(node.at)} + 1.5rem))`,
-                        width: pct(Math.max(node.room - node.until, 0.06)),
-                      }
-                    : { left: pct(node.before), width: pct(node.at - node.before) }
-                }
-              >
-                {many ? (
-                  <Cluster items={node.items} nowMinutes={nowMinutes} />
-                ) : (
-                  // Before its mark, they may lie over a longer meeting's.
-                  <Opens
-                    to={first.to}
-                    className={`flex min-w-6 flex-col ${node.before === null ? '' : 'rounded-control bg-hover px-1'}`}
-                  >
-                    <span className="truncate text-meta font-medium text-meeting-t group-hover/opens:underline">
-                      {first.title}
-                    </span>
-                    <span className="truncate font-mono text-meta text-muted">
-                      {clock(first.start)}
-                    </span>
-                  </Opens>
-                )}
-                {joinable && (
-                  <a
-                    href={first.joinUrl!}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className={`${BUTTON.small} h-6.5 shrink-0 px-2 text-meta`}
-                  >
-                    <JoinIcon size={14} aria-hidden="true" />
-                    Join
-                  </a>
-                )}
-              </div>
-            </div>
-          )
-        })}
+        {line.nodes.map(({ key, item, at, until }) => (
+          <Thing
+            key={key}
+            item={item}
+            at={at}
+            until={until}
+            nowMinutes={nowMinutes}
+            place={placed.get(key)}
+            nameRef={(el) => {
+              if (el) names.current.set(key, el)
+              else names.current.delete(key)
+            }}
+          />
+        ))}
+        {more && (
+          <div
+            className="absolute flex h-6 items-center"
+            style={{ left: more.left, top: NAMES_TOP + (lanes - 1) * LANE_PX }}
+          >
+            <Cluster
+              items={more.keys.map((key) => line.nodes.find((n) => n.key === key)!.item)}
+              nowMinutes={nowMinutes}
+            />
+          </div>
+        )}
         {line.now !== null && (
           <div
             data-now-line
@@ -165,10 +140,10 @@ export function Timeline({
             key={t.hour}
             data-hour
             aria-hidden="true"
-            className={`absolute top-12 font-mono text-meta text-muted ${
+            className={`absolute font-mono text-meta text-muted ${
               t.at === 0 ? '' : t.at === 1 ? '-translate-x-full' : '-translate-x-1/2'
             }`}
-            style={{ left: pct(t.at) }}
+            style={{ left: pct(t.at), top: axis }}
           >
             {pad(t.hour)}
           </span>
@@ -177,14 +152,121 @@ export function Timeline({
           <span
             data-now-time
             aria-hidden="true"
-            className="absolute top-12 -translate-x-1/2 bg-panel px-1 font-mono text-meta font-medium text-ink"
-            style={{ left: pct(line.now) }}
+            className="absolute -translate-x-1/2 bg-panel px-1 font-mono text-meta font-medium text-ink"
+            style={{ left: pct(line.now), top: axis }}
           >
             {clock(nowMinutes)}
           </span>
         )}
       </div>
     </section>
+  )
+}
+
+/**
+ * One thing: its mark on the line, and under it its time and name, on the line given with a hair
+ * back to the mark. A press on either opens it.
+ */
+function Thing({
+  item,
+  at,
+  until,
+  nowMinutes,
+  place,
+  nameRef,
+}: {
+  item: TimedItem
+  at: number
+  until: number
+  nowMinutes: number
+  /** Where its name stands; none where it is gathered behind "+N more". */
+  place: { lane: number; left: number } | undefined
+  nameRef: (el: HTMLElement | null) => void
+}) {
+  const meeting = item.kind === 'meeting'
+  const Meeting = KIND_ICON.meeting
+  const joinable = meeting && item.joinUrl && (item.end ?? item.start) > nowMinutes
+  const top = NAMES_TOP + (place?.lane ?? 0) * LANE_PX
+  return (
+    <div {...(meeting ? { 'data-timeline-meeting': true } : { 'data-timeline-due': true })}>
+      <Mark
+        to={item.to}
+        className={
+          meeting
+            ? 'absolute top-0 grid h-10 min-w-6 place-items-center rounded-control bg-meet-solid text-on-meet'
+            : 'absolute top-0 flex h-10 w-6 items-center gap-0.5 border-l-2 border-warn pl-0.5 text-warn-t'
+        }
+        style={{
+          left: pct(at),
+          ...(meeting && { width: pct(until - at) }),
+        }}
+      >
+        {meeting ? (
+          <Meeting size={14} aria-hidden="true" />
+        ) : (
+          <FlagIcon size={14} aria-hidden="true" />
+        )}
+      </Mark>
+      {place && (
+        <span
+          aria-hidden="true"
+          className={`absolute top-10 w-px ${meeting ? 'bg-line-strong' : 'bg-warn'}`}
+          style={{ left: `calc(${pct(at)} + 4px)`, height: top - 40 }}
+        />
+      )}
+      <div
+        ref={nameRef}
+        className={`absolute flex h-6 w-max max-w-full items-center gap-1.5 bg-panel pr-0.5 whitespace-nowrap ${place ? '' : 'invisible'}`}
+        style={{ left: place?.left ?? 0, top }}
+      >
+        <Opens to={item.to} className="flex min-w-0 items-center gap-1.5">
+          <span className={`font-mono text-meta ${meeting ? 'text-muted' : 'text-warn-t'}`}>
+            {clock(item.start)}
+          </span>
+          <span
+            className={`truncate text-meta font-medium group-hover/opens:underline ${meeting ? 'text-meeting-t' : 'text-warn-t'}`}
+          >
+            {item.title}
+          </span>
+        </Opens>
+        {joinable && (
+          <a
+            href={item.joinUrl!}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={`${BUTTON.small} h-6 shrink-0 px-1.5 text-meta`}
+          >
+            <JoinIcon size={12} aria-hidden="true" />
+            Join
+          </a>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** A thing's mark: it opens the thing to a pointer; the name under it is what a keyboard finds. */
+function Mark({
+  to,
+  className,
+  style,
+  children,
+}: {
+  to: string | undefined
+  className: string
+  style: CSSProperties
+  children: ReactNode
+}) {
+  if (!to)
+    return (
+      <div className={className} style={style}>
+        {children}
+      </div>
+    )
+  return (
+    <Link to={to} tabIndex={-1} aria-hidden="true" className={className} style={style}>
+      {children}
+    </Link>
   )
 }
 
@@ -206,19 +288,8 @@ function Opens({
   )
 }
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
-
-/** What a node of several holds, by kind: "3 meetings", "2 deadlines", "1 meeting and 1 deadline". */
-function clusterName(items: TimedItem[]): string {
-  const meetings = items.filter((i) => i.kind === 'meeting').length
-  const deadlines = items.length - meetings
-  if (deadlines === 0) return plural(meetings, 'meeting')
-  if (meetings === 0) return plural(deadlines, 'deadline')
-  return `${plural(meetings, 'meeting')} and ${plural(deadlines, 'deadline')}`
-}
-
 /**
- * Things too close to draw apart: how many, and when, which list them on hover and on a press, so a
+ * The things whose names have no room: how many, which lists them on hover and on a press, so a
  * keyboard and a screen reader reach each one too (WCAG 2.1.1, 1.4.13). Esc and a press elsewhere
  * put the list away.
  */
@@ -235,11 +306,9 @@ function Cluster({ items, nowMinutes }: { items: TimedItem[]; nowMinutes: number
     document.addEventListener('mousedown', onDown)
     return () => document.removeEventListener('mousedown', onDown)
   }, [pressed])
-  const name = clusterName(items)
   const last = Math.max(...items.map((i) => i.end ?? i.start))
   const [from, to] = [clock(items[0]!.start), clock(last)]
-  const span = from === to ? from : `${from}–${to}`
-  const tone = items.some((i) => i.kind === 'meeting') ? 'text-meeting-t' : 'text-warn-t'
+  const name = `${items.length} more`
   return (
     <span
       ref={box}
@@ -258,12 +327,11 @@ function Cluster({ items, nowMinutes }: { items: TimedItem[]; nowMinutes: number
         type="button"
         data-timeline-cluster
         aria-expanded={open}
-        aria-label={`${name}, ${span}`}
+        aria-label={`${name}, ${from}–${to}`}
         onClick={() => setPressed(!pressed)}
-        className="flex min-w-0 flex-col rounded-control text-left"
+        className="h-6 rounded-control bg-hover px-1.5 text-meta font-medium whitespace-nowrap text-ink"
       >
-        <span className={`truncate text-meta font-medium ${tone}`}>{name}</span>
-        <span className="truncate font-mono text-meta text-muted">{span}</span>
+        +{name}
       </button>
       {open && (
         <ul
@@ -323,4 +391,29 @@ function useWidth(ref: RefObject<HTMLElement | null>): number | undefined {
     return () => watch.disconnect()
   }, [ref])
   return width
+}
+
+/** Each name's width, measured as it is drawn and again once the letters are loaded. */
+function useNameWidths(
+  names: RefObject<Map<string, HTMLElement>>,
+  /** What changes what a name says, and so its width. */
+  items: TimedItem[],
+  nowMinutes: number,
+): Record<string, number> {
+  const [widths, setWidths] = useState<Record<string, number>>({})
+  const [loaded, setLoaded] = useState(false)
+  useEffect(() => {
+    void document.fonts?.ready.then(() => setLoaded(true))
+  }, [])
+  useLayoutEffect(() => {
+    const next: Record<string, number> = {}
+    for (const [key, el] of names.current) if (el.offsetWidth) next[key] = el.offsetWidth
+    setWidths((was) =>
+      Object.keys(next).length === Object.keys(was).length &&
+      Object.entries(next).every(([key, w]) => was[key] === w)
+        ? was
+        : next,
+    )
+  }, [names, items, nowMinutes, loaded])
+  return widths
 }

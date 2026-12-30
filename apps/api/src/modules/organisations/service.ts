@@ -1,4 +1,5 @@
 import {
+  idFrom,
   type CreateOrganisationBody,
   type OrganisationId,
   organisationId,
@@ -12,7 +13,7 @@ import { eq, inArray, sql, type SQL } from 'drizzle-orm'
 import type { Db, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { lockMessages } from '../../platform/db/locks'
-import { replaceRows } from '../../platform/db/replace'
+import { idsToKeep, replaceRows } from '../../platform/db/replace'
 import { type Actor, scoped, within } from '../../platform/db/scope'
 import { editedAt } from '../../platform/db/time'
 import type { Save } from '../../platform/http/saveOrder'
@@ -224,15 +225,15 @@ export async function putRoles(
   })
   const wasAt = new Map(before.map((r) => [r.organisationId, r]))
   // Each line names the organisation, as it is called now: "Staff engineer at Stripe".
-  const ids = [...new Set(roles.map((r) => r.organisationId))]
+  const at = [...new Set(roles.map((r) => r.organisationId))]
   const named = new Map(
-    ids.length === 0
+    at.length === 0
       ? []
       : (
           await tx
             .select({ id: organisations.id, name: organisations.name })
             .from(organisations)
-            .where(within(scoped(organisations, ctx.workspaceId), inArray(organisations.id, ids)))
+            .where(within(scoped(organisations, ctx.workspaceId), inArray(organisations.id, at)))
         ).map((o) => [o.id, o.name]),
   )
   const nowAt = new Map(
@@ -271,12 +272,27 @@ export async function putRoles(
       })
     }
   }
+  const asRole = (r: PersonRoleInput) =>
+    JSON.stringify([r.organisationId, r.title ?? null, r.from ?? null, r.to ?? null])
+  const ids = await idsToKeep<PersonRoleInput>(
+    tx,
+    personRoles,
+    before.map((r) => ({
+      id: r.id,
+      organisationId: r.organisationId,
+      title: r.title,
+      from: monthOf(r.fromMonth),
+      to: monthOf(r.toMonth),
+    })),
+    roles,
+    (a, b) => asRole(a) === asRole(b),
+  )
   await replaceRows(
     tx,
     personRoles,
     within(scoped(personRoles, ctx.workspaceId), eq(personRoles.personId, personId)),
     roles.map((r, rank) => ({
-      id: newId(roleId),
+      id: idFrom(roleId, ids[rank]!),
       workspaceId: ctx.workspaceId,
       personId,
       organisationId: r.organisationId,

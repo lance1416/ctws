@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { forgetForms } from '../../platform/forms/saves'
 import { refusalText } from '../../platform/http/retry'
 import { ActionMenu, type Action } from '../../platform/ui/ActionMenu'
-import { copyText } from '../../platform/ui/copyText'
 import { DeleteConfirm } from '../../platform/ui/DeleteConfirm'
 import { CopyLinkIcon, OpenFullIcon, RemindIcon, RemoveIcon } from '../../platform/ui/icons'
 import { useUndo } from '../../platform/ui/undo'
@@ -13,6 +12,7 @@ import type { Subject } from '../layout/subject'
 import { useRegistry } from '../registry'
 import { useRemind } from '../reminders'
 import { useForgetRecent } from '../search'
+import { useCopyLink } from './useCopyLink'
 
 /**
  * The "…" of a thing's page, the same on every kind: a reminder, its link, what the kind has of its
@@ -43,6 +43,7 @@ export function ThingMenu({
 }) {
   const remind = useRemind()
   const openFull = useOpenFull()
+  const copyLink = useCopyLink()
   const say = useUndo()
   const forget = useForgetRecent()
   const relation = useRegistry().relationFor(thing.type)
@@ -73,10 +74,6 @@ export function ThingMenu({
       say.failed(() => void ask(question), refusalText(e), 'Couldn’t read what goes with it.')
     }
   }
-  const copy = async () => {
-    const copied = await copyText(new URL(to, window.location.origin).href)
-    say.note(copied ? 'Link copied' : 'Couldn’t copy the link')
-  }
   return (
     <>
       <ActionMenu
@@ -87,7 +84,7 @@ export function ThingMenu({
           [
             ...(openFull ? [{ label: 'Open full page', icon: OpenFullIcon, run: openFull }] : []),
             { label: 'Remind me…', icon: RemindIcon, keys: 'R', run: () => remind(thing) },
-            { label: 'Copy link', icon: CopyLinkIcon, run: () => void copy() },
+            { label: 'Copy link', icon: CopyLinkIcon, run: () => void copyLink(thing, to) },
             ...own,
           ],
           ...ends,

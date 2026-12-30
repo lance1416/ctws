@@ -228,12 +228,6 @@ test('what a narrow and a wide page look like', async ({ page }) => {
   expect((await box(log)).x).toBeGreaterThanOrEqual(
     (await box(main.getByRole('heading', { level: 1 }))).right,
   )
-  // A project's blocks go by the same widths.
-  await open(page, at.project, 1440)
-  const awaiting = main.getByRole('region', { name: 'Awaiting reply' })
-  const theirs = main.getByRole('region', { name: 'People' })
-  await expect(theirs).toBeVisible()
-  await expect.poll(async () => (await box(awaiting)).y === (await box(theirs)).y).toBe(true)
 })
 
 test('a name that is cut has the actions under it and is whole in its title', async ({ page }) => {
@@ -245,34 +239,17 @@ test('a name that is cut has the actions under it and is whole in its title', as
     organisation: LONG.organisation,
     project: LONG.project,
   }
-  // An organisation's name is never cut: it takes the lines it needs.
-  await open(page, at.organisation, 1600)
-  await expect(name).toHaveText(whole.organisation)
-  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-  for (const which of ['person', 'project'] as const) {
+  // An organisation's and a project's name are never cut: they take the lines they need.
+  for (const which of ['organisation', 'project'] as const) {
     await open(page, at[which], 1600)
-    await expect(name).toHaveAttribute('title', whole[which])
-    const action = main.getByRole('button', { name: 'More', exact: true })
-    const [n, a] = [(await name.boundingBox())!, (await action.boundingBox())!]
-    expect(a.y, which).toBeGreaterThan(n.y + n.height)
+    await expect(name).toHaveText(whole[which])
+    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), which).toBe(true)
   }
-  // On the project: the person in People and the subject awaiting a reply.
-  await expect(main.getByTitle(whole.person)).toBeVisible()
-  await expect(main.getByTitle(LONG.subject)).toBeVisible()
-  // In People the name and where they work have the row to its end, the name the more of it, until
-  // the row's ✕ is shown.
-  const theirs = main.getByRole('region', { name: 'People' }).getByRole('listitem')
-  const off = theirs.getByRole('button', { name: /^Remove/ })
-  const [person, firm] = [theirs.getByTitle(whole.person), theirs.getByTitle(whole.organisation)]
-  const [r, n, f] = await Promise.all(
-    [theirs, person, firm].map(async (l) => (await l.boundingBox())!),
-  )
-  expect(r!.x + r!.width - f!.x - f!.width).toBeLessThanOrEqual(16)
-  expect(n!.width).toBeGreaterThan(r!.width / 2)
-  await theirs.hover()
-  await expect(off).toHaveCSS('opacity', '1')
-  const [end, x] = [(await firm.boundingBox())!, (await off.boundingBox())!]
-  expect(x.x).toBeGreaterThanOrEqual(end.x + end.width)
+  await open(page, at.person, 1600)
+  await expect(name).toHaveAttribute('title', whole.person)
+  const action = main.getByRole('button', { name: 'More', exact: true })
+  const [n, a] = [(await name.boundingBox())!, (await action.boundingBox())!]
+  expect(a.y).toBeGreaterThan(n.y + n.height)
   await page.goto(at.person)
   await expect(main.getByRole('link').getByTitle(LONG.subject)).toBeVisible()
   await expect(main.getByTitle(LONG.organisation)).toBeVisible()

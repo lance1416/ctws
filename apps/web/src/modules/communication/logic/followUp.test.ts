@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { followUpChip, followUpLine, followUpTone, nextMonday, stepLine, stepOf } from './followUp'
+import {
+  followUpChip,
+  followUpLine,
+  followUpTone,
+  nextMonday,
+  replyAs,
+  stepLine,
+  stepOf,
+} from './followUp'
 
 // Thursday 22 October 2026.
 const TODAY = '2026-10-22'
@@ -34,6 +42,18 @@ describe('a follow-up day', () => {
     expect(stepLine('answer', '2026-10-20', TODAY)).toBe('Answer was due Oct 20')
     expect(stepLine('call-back', '2026-10-29', TODAY)).toBe('Call back Oct 29')
     expect(stepLine('call-back', '2026-10-20', TODAY)).toBe('Call back was due Oct 20')
+  })
+
+  it('is met by a call to log when I owe a call, else by a reply', () => {
+    expect(replyAs({ turn: 'me', channel: 'call' }).label).toBe('Log a call')
+    for (const last of [
+      { turn: 'them', channel: 'call' },
+      { turn: null, channel: 'call' },
+      { turn: 'me', channel: 'email' },
+      { turn: 'me', channel: 'in_person' },
+      undefined,
+    ] as const)
+      expect(replyAs(last).label).toBe('Reply')
   })
 
   it('moves to the next Monday, a week on when today is one', () => {
