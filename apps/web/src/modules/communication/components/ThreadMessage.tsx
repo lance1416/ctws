@@ -252,6 +252,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
             >
               <Channel size={12} aria-hidden="true" />
               {CHANNEL_NAME[m.channel]}
+              <EditIcon size={12} aria-hidden="true" className="text-muted" />
             </button>
           )}
           <span className="flex-1" />
@@ -260,9 +261,10 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
             title="Change the date and time"
             aria-label={`${when(m.occurredAt)}, change the date and time`}
             onClick={() => actions.ask(m, 'when')}
-            className="rounded-control px-1 font-mono text-meta text-muted tabular-nums hover:bg-hover hover:text-ink max-lg:tap"
+            className="inline-flex shrink-0 items-center gap-1 rounded-control px-1 font-mono text-meta text-muted tabular-nums hover:bg-hover hover:text-ink max-lg:tap"
           >
             {when(m.occurredAt)}
+            <EditIcon size={12} aria-hidden="true" />
           </button>
         </span>
         <MessageMenu m={m} actions={actions} />

@@ -80,6 +80,30 @@ for (const width of [1440, 1100, 390])
       }
     })
 
+    test('the way and the time of a message have a pencil, and the name keeps its room', async ({
+      page,
+    }) => {
+      await registerFreshUser(page)
+      const tom = await apiPost(page, '/people', {
+        givenName: 'Aleksandra',
+        familyName: 'Whitfield',
+      })
+      const { id } = await apiPost(page, '/communication', {
+        direction: 'received',
+        channel: 'call',
+        parties: [{ type: 'person', id: tom.id, role: null }],
+      })
+      await page.goto(`/communication/${id}`)
+      const message = page.getByRole('main').getByRole('article').first()
+      const channel = message.getByRole('button', { name: 'Channel: Call, change' })
+      const time = message.getByRole('button', { name: /change the date and time$/ })
+      await expect(channel.locator('svg')).toHaveCount(2)
+      await expect(time.locator('svg')).toHaveCount(1)
+      const name = message.getByText('Aleksandra Whitfield', { exact: true }).first()
+      expect(await name.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      expect((await sidewaysScroll(page)).doc).toBeLessThanOrEqual(0)
+    })
+
     test('each value of a task has a pencil', async ({ page }) => {
       await registerFreshUser(page)
       const project = await makeProject(page, 'Job hunt')
