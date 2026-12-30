@@ -193,6 +193,9 @@ describe('logging an exchange', () => {
     // Sent back as it is, as Undo of a change to it does; with a sender named, as ever.
     expect((await patch({ parties: [person(james, 'to')] })).statusCode).toBe(200)
     expect((await patch({ parties: [person(james, 'from')] })).statusCode).toBe(200)
+    // An organisation alone with no place would read as the sender.
+    const firm = await createOrganisation(ctx, { name: 'Alone Ltd' })
+    expect((await patch({ parties: [organisation(firm.id)] })).statusCode).toBe(422)
   })
 })
 

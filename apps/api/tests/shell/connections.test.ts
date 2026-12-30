@@ -819,7 +819,7 @@ describe('a message in the list', () => {
         direction: 'received',
         parties: [as(bo, 'to'), as(ann, 'from'), as(cy, 'cc')],
       }),
-    ).toEqual([{ id: ann, name: 'Ann' }])
+    ).toEqual([{ id: ann, name: 'Ann', from: true }])
     expect(
       await names({
         direction: 'sent',

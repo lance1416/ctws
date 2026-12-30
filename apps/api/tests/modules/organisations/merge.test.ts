@@ -82,6 +82,24 @@ describe('merging organisations', () => {
     expect(reminder!.reminder).toMatchObject({ onDay: '2027-03-01', why: 'renewal' })
   })
 
+  it('keeps the From of an email that is a call as the two are merged', async () => {
+    const { ctx, gone, kept } = await setup()
+    const made = await send(ctx, 'POST', '/communication', {
+      direction: 'received',
+      channel: 'email',
+      parties: [
+        { type: 'organisation', id: gone.id, role: 'from' },
+        { type: 'organisation', id: kept.id, role: 'cc' },
+      ],
+    })
+    await send(ctx, 'PATCH', `/communication/${made!.id}`, { channel: 'call' })
+
+    await merge(ctx, gone.id, kept.id)
+
+    const after = await send(ctx, 'PATCH', `/communication/${made!.id}`, { channel: 'email' })
+    expect(after!.parties).toMatchObject([{ id: kept.id, role: 'from' }])
+  })
+
   it('keeps the sooner of two reminders, and the line one of them has', async () => {
     const { ctx, gone, kept } = await setup()
     await send(ctx, 'PUT', `/reminders/organisation/${gone.id}`, {

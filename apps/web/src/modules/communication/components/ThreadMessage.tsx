@@ -217,6 +217,8 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
   const who = senderOf(m)
   const email = m.channel === 'email'
   const Channel = CHANNEL_ICON[m.channel]
+  const head = useRef<HTMLElement>(null)
+  const dateButton = useRef<HTMLButtonElement>(null)
   const values = useMessageValues(m, actions.waits)
   const asked = actions.asked?.id === m.id ? actions.asked : null
   return (
@@ -225,7 +227,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
       aria-label={`${nameOf(who)}, ${when(m.occurredAt)}`}
       className="rounded-[10px] border border-line bg-panel px-4 py-3.5 max-lg:px-3.5"
     >
-      <header className="flex items-center gap-2.5 max-lg:flex-wrap">
+      <header ref={head} className="flex items-center gap-2.5 max-lg:flex-wrap">
         <Sender m={m} size={28} />
         <span className="contents max-lg:flex max-lg:min-w-0 max-lg:flex-1 max-lg:items-center max-lg:gap-2.5">
           <span
@@ -258,6 +260,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
               <span className="text-meta text-muted">{messageWay(m.channel, m.direction)}</span>
             )}
             <button
+              ref={dateButton}
               type="button"
               title="Change the date and time"
               aria-label={`${when(m.occurredAt)}, change the date and time`}
@@ -281,6 +284,7 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
         m={m}
         values={values}
         asked={asked && asked.box !== 'people' && asked.box !== 'text' ? asked.box : null}
+        under={{ when: dateButton, next: head }}
         onClose={actions.close}
       />
       <MessageText

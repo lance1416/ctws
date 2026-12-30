@@ -6,7 +6,7 @@ import {
   type CommunicationResponse,
 } from '@ctws/contracts'
 import { turnDay } from '@ctws/core'
-import { useState, type ReactNode } from 'react'
+import { useState, type ReactNode, type RefObject } from 'react'
 import { fromDayTimeInput, toDayTimeInput, weekdayDay } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { field } from '../../../platform/ui/formStyles'
@@ -31,10 +31,13 @@ export function MessageBoxes({
   values,
   asked,
   onClose,
+  under,
 }: {
   m: CommunicationResponse
   values: MessageValues
   asked: Box | null
+  /** What the date's window and the next's open under, right edges in line: where each is asked. */
+  under: { when: RefObject<HTMLElement | null>; next: RefObject<HTMLElement | null> }
   onClose: () => void
 }) {
   const today = useAccountToday()
@@ -104,6 +107,7 @@ export function MessageBoxes({
       {asked === 'when' && (
         <Choice
           title="Date and time"
+          under={under.when}
           start={toDayTimeInput(when.start, zone)}
           onSet={(v) => {
             // Left as it was, its seconds are kept.
@@ -136,7 +140,9 @@ export function MessageBoxes({
           )}
         </Choice>
       )}
-      {asked === 'next' && <NextWindow m={m} next={next} zone={zone} onClose={onClose} />}
+      {asked === 'next' && (
+        <NextWindow m={m} next={next} zone={zone} under={under.next} onClose={onClose} />
+      )}
     </>
   )
 }
@@ -144,6 +150,7 @@ export function MessageBoxes({
 /** One value in a window: kept until Set. */
 function Choice<V>({
   title,
+  under,
   start,
   canSet = () => true,
   onSet,
@@ -151,6 +158,7 @@ function Choice<V>({
   children,
 }: {
   title: string
+  under?: RefObject<HTMLElement | null>
   start: V
   canSet?: (value: V) => boolean
   onSet: (value: V) => void
@@ -163,6 +171,7 @@ function Choice<V>({
       title={title}
       // Under the message's head, not under a button.
       trigger={<span aria-hidden="true" className="block h-0" />}
+      {...(under && { under, side: 'right' as const })}
       canSet={canSet(value)}
       onSet={() => onSet(value)}
       onClose={onClose}
@@ -248,11 +257,13 @@ function NextWindow({
   m,
   next,
   zone,
+  under,
   onClose,
 }: {
   m: CommunicationResponse
   next: MessageValues['next']
   zone: string
+  under: RefObject<HTMLElement | null>
   onClose: () => void
 }) {
   const today = useAccountToday()
@@ -262,7 +273,7 @@ function NextWindow({
     : [m.direction === 'sent' ? 'them' : 'me']
   const start: Next = turnFits(next.start.turn, m) ? next.start : { turn: null, followUpOn: null }
   return (
-    <Choice title="What is next" start={start} onSet={next.save} onClose={onClose}>
+    <Choice title="What is next" under={under} start={start} onSet={next.save} onClose={onClose}>
       {(value, set) => (
         <ul className="flex flex-col gap-3">
           {turns.map((which) => {

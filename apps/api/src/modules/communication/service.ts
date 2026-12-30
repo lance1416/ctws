@@ -441,7 +441,12 @@ export async function updateCommunication(
         patch.parties &&
         channel === 'email' &&
         direction === 'received' &&
-        parties!.every((p) => p.type === 'organisation' || p.role === 'to' || p.role === 'cc')
+        parties!.every(
+          (p) =>
+            p.role === 'to' ||
+            p.role === 'cc' ||
+            (!p.role && p.type === 'organisation' && parties!.some((o) => o.type === 'person')),
+        )
       const judged = problem?.path === 'parties' ? !noSender && !restored : true
       const asks = parties || set.direction || set.channel
       if (problem && judged && (problem.path === 'meAs' || asks)) {
