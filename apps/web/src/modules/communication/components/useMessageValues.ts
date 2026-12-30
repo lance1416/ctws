@@ -13,13 +13,10 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useEveryProject } from '../../../shell/projects'
 import { saidOf, useThingSet, useThingValue } from '../../../shell/thing'
 import { communicationKeys, patchMessage, readMessage, waitEnded } from '../api'
-import { asTheyStood } from '../logic/asTheyStood'
 import { CHANNEL_NAME } from '../logic/filters'
-import { fromNamed, reRole, toBody, type FormParty } from '../logic/parties'
 
 type Way = {
   channel: Channel
-  parties: FormParty[]
   meAs: MeAs | null
   turn: Turn | null
   followUpOn: string | null
@@ -53,38 +50,15 @@ export function useMessageValues(
     send: (to, how) => send({ subject: to }, how),
     awaits,
   })
-  // With all that the server lets go of as the channel changes, so that Undo brings it back.
+  // With all that the server lets go of as the channel changes, so that Undo brings it back. Who
+  // stood where is the server's to keep: none is sent.
   const channel = useThingValue<Way>({
     thing,
     id: 'channel',
-    is: {
-      channel: m.channel,
-      parties: m.parties.map(fromNamed),
-      meAs: m.meAs,
-      turn: m.turn,
-      followUpOn: m.followUpOn,
-    },
+    is: { channel: m.channel, meAs: m.meAs, turn: m.turn, followUpOn: m.followUpOn },
     says: (_, to) => `Channel: ${CHANNEL_NAME[to.channel]}`,
-    // Only an email has roles: becoming one, those on it are given theirs.
-    send: (to, how) =>
-      send(
-        {
-          channel: to.channel,
-          ...(to.channel === 'email' && {
-            parties: reRole(to.parties, m.direction, to.channel).map(toBody),
-          }),
-        },
-        how,
-      ),
-    undo: async ({ parties, ...was }) => {
-      const now = await readMessage(m.id)
-      return send({
-        ...was,
-        parties: asTheyStood(now.parties.map(fromNamed), parties, now.direction, was.channel).map(
-          toBody,
-        ),
-      })
-    },
+    send: (to, how) => send({ channel: to.channel }, how),
+    undo: (was) => send(was),
     awaits,
   })
   const project = useThingValue<ProjectId | null>({

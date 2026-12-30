@@ -51,7 +51,7 @@ export const STEP_NAME: Record<Step, string> = {
   'get-back': 'Get back by',
 }
 
-/** The same as what a button does: "Answer Mon". */
+/** The same in a word before a day: "Answer Mon". */
 export const STEP_VERB: Record<Step, string> = {
   ...STEP_NAME,
   answer: 'Answer',
@@ -76,7 +76,7 @@ export function stepLine(step: Step, on: string, today: string): string {
   return `${STEP_NAME[step]} ${on <= addDays(today, 6) ? weekdayOf(on, true) : shortDay(on, today)}`
 }
 
-/** The Monday after today: the day "Follow up Mon" moves a follow-up to. */
+/** The Monday after today: the day "Move to Mon" moves a follow-up to. */
 export function nextMonday(today: string): string {
   let day = addDays(today, 1)
   while (weekdayOf(day, true) !== 'Mon') day = addDays(day, 1)

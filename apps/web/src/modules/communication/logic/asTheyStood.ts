@@ -10,9 +10,9 @@ export const asTheyStood = (
   were: readonly FormParty[],
   direction: Direction,
   channel: Channel,
-): FormParty[] =>
+): FormParty[] => {
   // The places last: one email has one From, and always a To, whoever came or went since.
-  reRole(
+  const placed = reRole(
     now.map((p) => {
       const old = were.find((o) => sameParty(o, p))
       return old ? { ...p, role: old.role } : p
@@ -20,3 +20,7 @@ export const asTheyStood = (
     direction,
     channel,
   )
+  // Where nobody was in From, nobody is made the sender.
+  if (were.some((p) => p.role === 'from')) return placed
+  return placed.map((p) => (p.role === 'from' ? { ...p, role: 'to' as const } : p))
+}

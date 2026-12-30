@@ -191,7 +191,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       },
       {
         id: 'message.edit',
-        label: 'Edit message',
+        label: 'Change the text…',
         icon: EditIcon,
         keys: 'E',
         run: () => actions.edit(latest),
@@ -576,19 +576,21 @@ function WaitingTurn({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>
       <span className="flex items-center gap-2 max-lg:grid max-lg:w-full max-lg:grid-cols-2 max-lg:*:min-h-11 max-lg:*:justify-center">
         <DayPickButton
           label={`${STEP_VERB[turn.step]} later`}
-          text="Later"
+          text="Later…"
           inBar
           today={today}
           onPick={turn.value.save}
         />
-        <button
-          type="button"
-          onClick={save.gate(() => turn.value.save(nextMonday(today)))}
-          {...save.props}
-          className={`${BUTTON.small} max-lg:min-h-11 ${GATED}`}
-        >
-          {STEP_VERB[turn.step]} Mon
-        </button>
+        {turn.value.shown !== nextMonday(today) && (
+          <button
+            type="button"
+            onClick={save.gate(() => turn.value.save(nextMonday(today)))}
+            {...save.props}
+            className={`${BUTTON.small} max-lg:min-h-11 ${GATED}`}
+          >
+            Move to Mon
+          </button>
+        )}
       </span>
     </div>
   )
