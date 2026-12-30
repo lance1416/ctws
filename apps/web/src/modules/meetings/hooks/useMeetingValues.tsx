@@ -43,7 +43,7 @@ import {
 } from '../logic/changeMeeting'
 import { dayOf } from '../logic/dayOf'
 import { lasted } from '../../../platform/time/lengths'
-import { meetingLink } from '../logic/meetingPlace'
+import { meetingLink, placeText } from '../logic/meetingPlace'
 import { useGoToMeeting } from './useGoToMeeting'
 import { type MeetingForm, meetingValues } from './useMeetingForm'
 import { type AskScope, useScope } from './useScope'
@@ -51,7 +51,6 @@ import { type AskScope, useScope } from './useScope'
 type Fields = ComponentProps<typeof Values>['fields']
 
 /** An address as it reads: without its scheme. */
-const linkText = (url: string) => url.replace(/^https?:\/\//i, '')
 const cityOf = (zone: string) => zone.split('/').pop()!.replace(/_/g, ' ')
 
 /**
@@ -205,7 +204,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
         id: 'where',
         label: 'Where',
         icon: PlacesIcon,
-        says: where.shown ? (meetingLink(where.shown) ? linkText(where.shown) : where.shown) : null,
+        says: where.shown ? placeText(where.shown) : null,
         href: meetingLink(where.shown),
         saving: where.saving,
         notSaved: inWords(where, (v) => v || 'no place'),
@@ -225,7 +224,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
               id: 'link',
               label: 'Link',
               icon: LinkIcon,
-              says: link.shown ? linkText(link.shown) : null,
+              says: link.shown ? placeText(link.shown) : null,
               href: meetingLink(link.shown),
               saving: link.saving,
               notSaved: inWords(link, (v) => v || 'no link'),
@@ -271,7 +270,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
         icon: KIND_ICON.project,
         says: project.shown && nameOfProject(project.shown),
         shows: of && (
-          <span className="flex min-w-0 items-center gap-2">
+          <span className="flex min-w-0 items-start gap-2">
             <ProjectSquare project={of} />
             <ThingName type="project" id={of.id}>
               {of.name}
