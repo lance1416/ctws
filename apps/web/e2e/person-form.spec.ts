@@ -97,6 +97,44 @@ test('a role that ends before it starts, or has no organisation, is said so befo
   expect(writes).toEqual([])
 })
 
+test('a month typed closes its calendar at Tab; one not typed is gone to with Tab, and closes behind it', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  await page.goto('/people/new')
+  await page.getByRole('button', { name: 'Add a job' }).click()
+  const work = page.getByRole('region', { name: 'Work' })
+  const from = work.getByRole('textbox', { name: 'Job 1 from' })
+  const calendar = work.locator('[data-calendar-open]')
+  await from.click()
+  await expect(calendar).toBeVisible()
+  // It shows the year typed, then goes, and Tab goes on to what comes after the field.
+  await from.fill('Mar 2022')
+  await expect(calendar).toContainText('2022')
+  await from.press('Tab')
+  await expect(calendar).toHaveCount(0)
+  await expect(from).toHaveValue('Mar 2022')
+  await expect(work.getByRole('button', { name: 'Job 1 to: now. Set an end' })).toBeFocused()
+
+  await from.focus()
+  await from.press('ArrowDown')
+  await from.press('Tab')
+  await expect(calendar.getByRole('button', { name: 'Previous year' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(calendar).toContainText('2021')
+  await calendar.getByRole('button').last().focus()
+  await page.keyboard.press('Tab')
+  await expect(calendar).toHaveCount(0)
+  await expect(from).toHaveValue('Mar 2022')
+
+  // Back from the field, it closes too.
+  await from.focus()
+  await from.press('ArrowDown')
+  await expect(calendar).toBeVisible()
+  await from.press('Shift+Tab')
+  await expect(calendar).toHaveCount(0)
+})
+
 test('the zone follows Lives in, until it is set by hand', async ({ page }) => {
   await registerFreshUser(page)
   const made = await apiPost<{ id: string }>(page, '/people', { name: '王磊' })
