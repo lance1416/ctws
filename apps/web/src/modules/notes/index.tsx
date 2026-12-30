@@ -1,6 +1,7 @@
 import { dayNoteTitle } from '@ctws/core'
 import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
+import { noteConnectionsList } from './components/NoteConnections'
 import { NoteNarrow } from './components/NoteNarrow'
 import { KIND_ICON } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
@@ -72,6 +73,7 @@ export const notesModule: WorkspaceModule = {
       edit: (id) => `/${NOTES_ID}/${id}`,
     },
   ],
+  lists: [noteConnectionsList],
   // What a note hangs on is named on it.
   reads: [
     {

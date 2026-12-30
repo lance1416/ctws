@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 import { FindBar } from '../../platform/editor/FindBar'
 import type { EditorHandle } from '../../platform/editor/MarkdownEditor'
 import { NoteBody } from '../../platform/notes/NoteBody'
@@ -8,7 +8,7 @@ import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { area } from '../../platform/ui/formStyles'
 import { FullScreenIcon, PLACE_ICON } from '../../platform/ui/icons'
 import { useNoteChoices } from '../auth'
-import { MarkdownField } from '../links'
+import { type LineTasks, MarkdownField } from '../links'
 import type { HeldNotes } from './useHeldNotes'
 
 const PLACEHOLDER = 'Write, or type @ to mention someone'
@@ -21,16 +21,27 @@ export function NotesInPlace({
   title,
   notes,
   onLeave,
+  lineTasks,
   autoFocus = false,
+  about,
+  placeholder = PLACEHOLDER,
+  actions,
   className = '',
 }: {
   /** Whose they are, over them when they fill the window. */
   title: string
   notes: HeldNotes
+  /** Where a line made a task goes; the Inbox unless said. */
+  lineTasks?: LineTasks
   /** Esc in them. */
   onLeave?: () => void
   /** Just asked for: the cursor goes in them. */
   autoFocus?: boolean
+  /** After "Notes", muted: which day's they are. */
+  about?: ReactNode
+  placeholder?: string
+  /** Before the buttons of its head; `goTo` puts the cursor at a place in the text. */
+  actions?: (goTo: (offset: number) => void) => ReactNode
   className?: string
 }) {
   const head = useId()
@@ -50,29 +61,33 @@ export function NotesInPlace({
         <h3 id={head} className="text-ui font-medium text-ink">
           Notes
         </h3>
-        <span aria-live="polite" className="flex-1 text-meta text-muted italic">
+        {about && <span className="min-w-0 truncate text-meta text-muted">{about}</span>}
+        <span aria-live="polite" className="flex-1 text-meta whitespace-nowrap text-muted italic">
           {notes.says}
         </span>
-        {notes.text.trim() !== '' && (
+        <div className="flex items-center gap-2 max-lg:gap-0">
+          {actions?.((offset) => editor.current?.goTo(offset))}
+          {notes.text.trim() !== '' && (
+            <button
+              type="button"
+              onClick={find}
+              aria-label="Find in the notes"
+              title="Find"
+              className={ICON_BUTTON}
+            >
+              <PLACE_ICON.search size={16} aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
-            onClick={find}
-            aria-label="Find in the notes"
-            title="Find"
-            className={ICON_BUTTON}
+            onClick={() => fill(true)}
+            aria-label="Full screen"
+            title="Full screen"
+            className={`${ICON_BUTTON} -mr-1.5`}
           >
-            <PLACE_ICON.search size={16} aria-hidden="true" />
+            <FullScreenIcon size={16} aria-hidden="true" />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => fill(true)}
-          aria-label="Full screen"
-          title="Full screen"
-          className={`${ICON_BUTTON} -mr-1.5`}
-        >
-          <FullScreenIcon size={16} aria-hidden="true" />
-        </button>
+        </div>
       </div>
       <SaveFailed state={notes.state} onRetry={notes.retry} />
       {finding !== null && (
@@ -84,8 +99,9 @@ export function NotesInPlace({
         value={notes.text}
         onChange={notes.change}
         label="Notes"
-        placeholder={PLACEHOLDER}
+        placeholder={placeholder}
         handle={editor}
+        {...(lineTasks ? { lineTasks } : {})}
         onFind={find}
         autoFocus={autoFocus}
         {...(onLeave ? { onEscape: onLeave } : {})}
@@ -93,7 +109,7 @@ export function NotesInPlace({
         reading={
           <div className="min-h-12 max-w-reading pt-1 text-prose text-ink">
             {notes.text.trim() === '' ? (
-              <p className="text-muted">{PLACEHOLDER}</p>
+              <p className="text-muted">{placeholder}</p>
             ) : (
               <NoteBody source={notes.text} />
             )}
@@ -108,7 +124,14 @@ export function NotesInPlace({
           problem={saveFailedText(notes.state)}
           onChange={notes.change}
           onClose={() => fill(false)}
-          field={(f) => <MarkdownField {...f} autoFocus className="min-h-[60vh]" />}
+          field={(f) => (
+            <MarkdownField
+              {...f}
+              {...(lineTasks ? { lineTasks } : {})}
+              autoFocus
+              className="min-h-[60vh]"
+            />
+          )}
           choices={choices}
         />
       )}

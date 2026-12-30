@@ -64,7 +64,7 @@ for (const viewport of WIDTHS) {
     await expect(rows.filter({ hasText: 'Course' })).toContainText('May 6, 2020')
     await expect(region(page, 'Past').getByRole('heading')).toHaveText(['May 20201', 'March 20191'])
     const longAgo = rows.filter({ hasText: 'Long ago' })
-    await expect(longAgo.getByText('1 h 30 min')).toBeVisible()
+    await expect(longAgo.getByText('1h 30m')).toBeVisible()
     await expect(longAgo.getByText(place).and(page.locator(':visible'))).toHaveCount(1)
     // The place is cut, not the title.
     const title = longAgo.getByRole('link', { name: 'Long ago' })

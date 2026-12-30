@@ -23,7 +23,7 @@ import {
   useListText,
 } from '../../../shell/lists'
 import { useRegistry } from '../../../shell/registry'
-import { lastContactsQuery, organisationsQuery, overviewQuery } from '../api'
+import { type Contact, lastContactsQuery, organisationsQuery, overviewQuery } from '../api'
 import { ofType } from '../components/OrganisationsSidebar'
 import { OrganisationMark } from '../components/OrganisationMark'
 import { ProjectNamed, StageOf } from '../components/Standing'
@@ -77,7 +77,7 @@ export function OrganisationsOverview() {
         (matches(o.name, text.text) || (o.type !== null && matches(o.type, text.text))),
     )
     .sort(byFile)
-  const at = (o: OrganisationResponse) => contacts?.get(o.id)?.lastContact.occurredAt ?? ''
+  const at = (o: OrganisationResponse) => contacts?.get(o.id)?.lastContact?.occurredAt ?? ''
   if (sort === 'contact') rows.sort((a, b) => at(b).localeCompare(at(a)))
   // What comes later would move the rows under a finger: a type's button above them, a card's
   // second line. So the list waits for both, unless one of them fails.
@@ -137,11 +137,14 @@ export function OrganisationsOverview() {
         </>
       }
       sort={
-        <SortMenu
-          current={sort}
-          choices={SORTS}
-          onPick={(id) => change({ sort: id === 'name' ? null : id })}
-        />
+        // After the types on a phone's one line, which would push it from under the finger.
+        isIn(overview) && (
+          <SortMenu
+            current={sort}
+            choices={SORTS}
+            onPick={(id) => change({ sort: id === 'name' ? null : id })}
+          />
+        )
       }
       narrowed={
         filtered || text.text !== ''
@@ -247,8 +250,8 @@ function Row({
   narrowing,
 }: {
   organisation: OrganisationResponse
-  /** The last exchange with it, when there was one. */
-  contact: LastContact | undefined
+  /** The last exchange with it and what comes next, when there is either. */
+  contact: Contact | undefined
   /** How the list is narrowed, as a query: its page's sidebar goes on with it. */
   narrowing: string
 }) {
@@ -257,7 +260,7 @@ function Row({
   const today = useAccountToday()
   const next = contact ? nextWords(contact.next, today) : null
   // On a phone, the line of when and how many is there for either.
-  const first = contact !== undefined || people > 0
+  const first = Boolean(contact?.lastContact) || (next && next.tone !== 'later') || people > 0
   // The project's line stands off that one; the first line needs no gap of its own.
   const under = first && standing ? 'max-lg:mt-1.5' : ''
   // A phone's card is a list's; a desk's row, a table's.
@@ -303,7 +306,7 @@ function Row({
         role={cell}
         className={`flex items-center gap-2 text-meta text-muted max-lg:ml-9 ${cardLine(first)}`}
       >
-        {contact && <ContactDay at={contact.lastContact} />}
+        {contact?.lastContact && <ContactDay at={contact.lastContact} />}
         {/* On a phone what is late or near is said beside it. */}
         {next && next.tone !== 'later' && <NextChip next={next} className="lg:hidden" />}
       </span>

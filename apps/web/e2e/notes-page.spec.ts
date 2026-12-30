@@ -55,10 +55,13 @@ test('a note deleted from its page is gone from the list, and the rest stay', as
   await expect(rows(page)).toHaveCount(2)
 
   await row(page, doomed.id).click()
-  // The button says what it deletes.
-  await page.getByRole('button', { name: 'Delete Delete me' }).click()
-  const ask = page.getByRole('alertdialog', { name: 'Confirm deleting this note' })
-  await expect(ask).toContainText('Delete Delete me? The note goes. What it hangs on stays.')
+  // The line says what it deletes.
+  await page.getByRole('main').getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete Delete me…' }).click()
+  const ask = page.getByRole('alertdialog', { name: 'Delete Delete me' })
+  await expect(ask).toContainText(
+    'Delete Delete me? The note goes, with everything written in it. The people and things it mentions stay.',
+  )
   await ask.getByRole('button', { name: 'Delete Delete me' }).click()
 
   await expect(page).toHaveURL(/\/notes$/)

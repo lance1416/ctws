@@ -38,6 +38,7 @@ import { recentList } from '../search/recent'
 import { KIND_ORDER, KIND_WORDS } from '../search/view'
 import { MentionChip } from './MentionChip'
 import { MentionArea, useMentionText } from './MentionArea'
+import { type LineTasks, useLineTask } from './useLineTask'
 
 /** The editor's code, fetched where writing starts and nowhere a note is only read. */
 const MarkdownEditor = lazy(() => import('../../platform/editor/MarkdownEditor'))
@@ -66,22 +67,27 @@ type Field = {
   onEscape?: () => void
   /** The note as it is kept, nothing drawn: a whole page's choice. */
   source?: boolean
+  /** Where a line made a task goes; the Inbox unless said. */
+  lineTasks?: LineTasks
   /** Shown while the editor loads, in place of a box to type in: the note, drawn as it reads. */
   reading?: ReactNode
   /** The stand-in text box's own look, while the editor loads or where it could not. */
   fallback?: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'>
 }
 
+const TO_INBOX: LineTasks = { projectId: null }
+
 /**
  * Where markdown is written: the one editor, fetched on first use. Until it has arrived, and if
  * it never does (offline, a deploy between), the text box
  * the app had stands in: the same text, saved the same way, so nothing written is lost.
  */
-export function MarkdownField({ fallback, reading, value, ...rest }: Field) {
+export function MarkdownField({ fallback, reading, value, lineTasks = TO_INBOX, ...rest }: Field) {
   // A pasted or imported text may end its lines with CR LF. The text box and the editor count a
   // line end as one: given it as one, their places are places in the text.
   const field = { ...rest, value: useMemo(() => value.replace(/\r\n?/g, '\n'), [value]) }
   const mentions = useEditorMentions()
+  const makeTask = useLineTask(lineTasks, (id) => mentions.editor.open('task', id))
   // What the stand-in had selected if it had the focus as the editor arrived, and what was at the
   // top of the page: the editor takes over there, and no word typed or line read is lost.
   const handover = useRef<TakenOver | null>(null)
@@ -90,7 +96,12 @@ export function MarkdownField({ fallback, reading, value, ...rest }: Field) {
     <>
       <StandInOnFailure standIn={standIn}>
         <Suspense fallback={reading ?? standIn}>
-          <MarkdownEditor {...field} mentions={mentions.editor} takeOver={handover} />
+          <MarkdownEditor
+            {...field}
+            mentions={mentions.editor}
+            makeTask={makeTask}
+            takeOver={handover}
+          />
         </Suspense>
       </StandInOnFailure>
       {mentions.portals}

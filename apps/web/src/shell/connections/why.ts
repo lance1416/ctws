@@ -8,12 +8,13 @@ const STOOD = { from: 'From', to: 'To', cc: 'Cc', bcc: 'Bcc' } as const
 
 /**
  * Why a thing is among another's connections, a line for each reason there is: a job, "Attending",
- * the words written on it, "Has the task “Pack”". `of` is the thing whose page it is.
+ * the words written on it, "Has the task “Pack”". None where the list itself says it, or where it was
+ * connected by hand without words. `of` is the thing whose page it is.
  */
 export function whyLines(row: Pick<Connection, 'type' | 'title' | 'reasons'>, of: Named): string[] {
   const lines: string[] = []
-  const say = (line: string) => {
-    if (!lines.includes(line)) lines.push(line)
+  const say = (line: string | null) => {
+    if (line !== null && !lines.includes(line)) lines.push(line)
   }
   for (const r of row.reasons) {
     if (r.how === 'field') say(fieldWords(r, row, of))
@@ -21,15 +22,15 @@ export function whyLines(row: Pick<Connection, 'type' | 'title' | 'reasons'>, of
     if (r.how === 'mentioned') say(r.outgoing ? 'Mentioned in the notes here' : 'Mentioned')
   }
   for (const line of throughWords(row)) say(line)
-  // Joined by hand with no words of its own: said only when nothing else says why.
-  return lines.length > 0 ? lines : ['Connected']
+  return lines
 }
 
-function fieldWords(r: FieldReason, row: Named, of: Named): string {
+function fieldWords(r: FieldReason, row: Named, of: Named): string | null {
   switch (r.field) {
     case 'project':
     case 'member':
-      return 'In the project'
+      // The list is the project's, or the group is Projects: that says it.
+      return null
     case 'parent':
       return 'The task above'
     case 'subtask':

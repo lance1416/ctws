@@ -94,6 +94,17 @@ export type Linkable = {
     whom: Whom,
   ) => Promise<Map<string, Exchange>>
   /**
+   * For a module whose things are held on a day, the soonest of its own still to begin with each
+   * of these people or organisations, by the rule of `lastAbout`. None, not a key.
+   */
+  comingWith?: (
+    q: Queryable,
+    workspaceId: WorkspaceId,
+    about: readonly string[],
+    now: Date,
+    whom: Whom,
+  ) => Promise<Map<string, Coming>>
+  /**
    * For a module whose things are exchanges in threads, whose turn it is today in each of these
    * threads, by its id. Nobody's, not a key.
    */
@@ -129,6 +140,9 @@ export type Linkable = {
  * time, by the months of the account's calendar.
  */
 export type Whom = { type: 'person' } | { type: 'organisation'; timezone: string }
+
+/** An occurrence of a meeting still to begin. */
+export type Coming = { meetingId: MeetingId; recurrenceId: string; title: string; startsAt: Date }
 
 /** An exchange, and where it is: the message, or the occurrence of the meeting. */
 export type Exchange = LastExchange & {

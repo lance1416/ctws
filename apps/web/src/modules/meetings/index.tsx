@@ -2,8 +2,6 @@ import { lazyPage } from '../../platform/ui/lazyPage'
 import { thingPage, topPage } from '../../shell/layout'
 import { KIND_ICON } from '../../platform/ui/icons'
 import type { WorkspaceModule } from '../../shell/contract'
-import { prefetchMeetingsWith, useMeetingsWith } from './hooks/personThings'
-import { prefetchProjectMeetings, useProjectMeetings } from './hooks/projectThings'
 import { endSeries, meetingCalendarQuery, meetingKeys, repeatingQuery } from './api'
 import { MeetingCount, NextMeetingLine } from './components/MeetingsKind'
 import { useMeetingEntries } from './hooks/contributions'
@@ -15,7 +13,7 @@ import { MeetingPanelMore } from './components/MeetingPanelMore'
 import { MeetingFact } from './components/MeetingFact'
 import { NewMeeting } from './components/NewMeeting'
 import { MeetingsSidebar } from './components/MeetingsSidebar'
-import { Meeting, MeetingEdit } from './pages/Meeting'
+import { Meeting, MeetingEditGone } from './pages/Meeting'
 import { NextMeetings } from './widgets/NextMeetings'
 const MeetingsOverview = lazyPage(() =>
   import('./pages/MeetingsOverview').then((m) => m.MeetingsOverview),
@@ -44,7 +42,7 @@ export const meetingModule: WorkspaceModule = {
     { index: true, element: <MeetingsOverview />, handle: PAGE },
     // One occurrence's page, `?at=` naming which; the series' next one without it.
     { path: ':id', element: <Meeting />, handle: THING },
-    { path: ':id/edit', element: <MeetingEdit />, handle: { ...PAGE, title: 'Edit meeting' } },
+    { path: ':id/edit', element: <MeetingEditGone /> },
   ],
   creates: [
     { kind: 'meeting', key: 'm', label: 'Meeting', Dialog: NewMeeting, joins: ['organisation'] },
@@ -79,21 +77,7 @@ export const meetingModule: WorkspaceModule = {
     },
   ],
   widgets: [{ place: 'meetings', Component: NextMeetings }],
-  project: {
-    Things: {
-      kind: 'meeting',
-      useThings: useProjectMeetings,
-      prefetch: (qc, _, today) => prefetchProjectMeetings(qc, today),
-    },
-    Repeats: { query: repeatingQuery, end: endSeries },
-  },
-  person: {
-    Things: {
-      kind: 'meeting',
-      useThings: useMeetingsWith,
-      prefetch: prefetchMeetingsWith,
-    },
-  },
+  project: { Repeats: { query: repeatingQuery, end: endSeries } },
   relations: [
     {
       type: 'meeting',
@@ -104,8 +88,6 @@ export const meetingModule: WorkspaceModule = {
       Fact: MeetingFact,
       Narrow: MeetingNarrow,
       More: MeetingPanelMore,
-      // Its own page at the occurrence shown, whose Edit asks which ones a change touches.
-      edit: (id, at) => `/${MEETINGS_ID}/${id}${at ? `?${new URLSearchParams({ at })}` : ''}`,
     },
   ],
   // An occurrence names its attendees and its project.

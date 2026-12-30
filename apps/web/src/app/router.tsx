@@ -8,9 +8,9 @@ import { SECTIONS, SETTINGS_PATH, settingsPath } from '../shell/settings'
 import {
   archivedProjectsQuery,
   prefetchProject,
+  EditProject,
   ProjectPage,
   projectsQuery,
-  useEditProjectCrumbs,
   useNewProjectCrumbs,
   useProjectCrumbs,
 } from '../shell/projects'
@@ -28,9 +28,6 @@ const MigrationReport = lazyPage(() =>
 const Calendar = lazyPage(() => import('../shell/calendar/Calendar').then((m) => m.Calendar))
 const Projects = lazyPage(() => import('../shell/projects/Projects').then((m) => m.Projects))
 const NewProject = lazyPage(() => import('../shell/projects/ProjectForm').then((m) => m.NewProject))
-const EditProject = lazyPage(() =>
-  import('../shell/projects/ProjectForm').then((m) => m.EditProject),
-)
 
 /**
  * A page that says what it will ask for gets a loader that starts it once the session is known:
@@ -129,7 +126,6 @@ export const router = createBrowserRouter(
                 {
                   path: '/projects/:id/edit',
                   element: <EditProject />,
-                  handle: { useCrumbs: useEditProjectCrumbs } satisfies PageHandle,
                 },
                 {
                   path: '/projects/:id',

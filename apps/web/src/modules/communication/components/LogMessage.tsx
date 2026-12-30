@@ -477,6 +477,7 @@ export function LogMessage({
       value={d.body}
       onChange={(body) => set({ body })}
       label="What was said"
+      lineTasks={{ projectId: d.projectId }}
       boxed={!phone}
       className={look}
       fallback={{ id: `${ids}-body`, rows: 4, className: look }}
@@ -581,7 +582,9 @@ export function LogMessage({
           send()
         }}
         onKeyDown={(e) => {
-          if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || composing.composingNow(e)) return
+          // With Shift it makes a line of what was said a task.
+          if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.shiftKey) return
+          if (composing.composingNow(e)) return
           e.preventDefault()
           send()
         }}

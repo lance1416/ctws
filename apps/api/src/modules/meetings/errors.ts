@@ -16,6 +16,25 @@ export class OnceOnlyError extends DomainError {
   }
 }
 
+/** Meetings that took place would be cancelled, and nobody said they know. */
+export class AlreadyHeldError extends DomainError {
+  constructor(held: number) {
+    super('conflict', {
+      detail:
+        held === 0
+          ? 'None of these meetings has taken place yet. Nothing was cancelled.'
+          : `${held} of these meetings already took place. Nothing was cancelled.`,
+    })
+  }
+}
+
+/** A change from one occurrence on that something else was built on. */
+export class ChangedSinceError extends DomainError {
+  constructor() {
+    super('conflict', { detail: 'The meeting was changed since, so this cannot be undone' })
+  }
+}
+
 /**
  * One occurrence cancelled from its More menu: not there, but not gone either, since it
  * can be taken back. Named, so its page can say so rather than call it deleted.

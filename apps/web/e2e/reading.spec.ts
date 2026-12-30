@@ -150,9 +150,7 @@ test('search reaches both modules from one box', async ({ page }) => {
   await expect(dialog.getByRole('option').filter({ hasText: '配色的书' })).toHaveCount(1)
 })
 
-test('a project page carries both modules, each with its own block and numbers', async ({
-  page,
-}) => {
+test('a project page carries its tasks and what is read for it', async ({ page }) => {
   await registerFreshUser(page)
   const projectId = await makeProject(page, 'CTWS')
   await makeTask(page, projectId, '配色重做')
@@ -163,13 +161,10 @@ test('a project page carries both modules, each with its own block and numbers',
   )
   await page.goto(`/projects/${projectId}`)
 
-  // The task module's tree and the reading module's block, on one shell project.
+  // The task module's tree, and what is connected, on one shell project.
   await expect(page.getByRole('main').getByText('配色重做')).toBeVisible()
   await expect(page.getByText('一篇相关的文章')).toBeVisible()
-  // The reading module's number is its block's count, beside the tasks.
-  await expect(page.getByRole('region', { name: 'Reading' }).locator('[data-count]')).toHaveText(
-    '1',
-  )
+  await expect(page.getByRole('group', { name: 'Reading' }).getByRole('listitem')).toHaveCount(1)
   // The row does not repeat the name of the project you are standing in -- the same rule the
   // dependency pane keeps, and the same reason the task tree shows no breadcrumb.
   await expect(page.getByRole('listitem').filter({ hasText: '一篇相关的文章' })).not.toContainText(

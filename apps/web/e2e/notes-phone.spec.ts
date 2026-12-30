@@ -67,7 +67,7 @@ test('a note is the one editor at 16/24, and the row over the keyboard writes it
   await expect(row.getByRole('button')).toHaveText(['', '', '', '', '', ''])
   await row.getByRole('button', { name: 'Heading' }).click()
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('## Plan')
-  await row.getByRole('button', { name: 'Task' }).click()
+  await row.getByRole('button', { name: 'Check box' }).click()
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('- [ ] Plan')
   await row.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(async () => (await serverNote(page, note.id)).body).toBe('## Plan')

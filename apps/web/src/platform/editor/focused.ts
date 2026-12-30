@@ -11,6 +11,8 @@ export type FocusedEditor = {
   act: (action: EditorAction) => void
   /** The caret's line is kept above the phone's row while that shows, and no longer. */
   clearOfRow: (shows: boolean) => void
+  /** What makes the cursor's line a task, as the line is now; null where nothing can. */
+  lineTask: () => (() => void) | null
 }
 
 /**
@@ -44,6 +46,9 @@ export function useFocusedEditor(): FocusedEditor | null {
     () => focused,
   )
 }
+
+/** What makes the line being written a task; null where nothing can. */
+export const lineTaskNow = (): (() => void) | null => focused?.lineTask() ?? null
 
 /** The focused editor's Esc, done: true when it was the editor's, and the layer stays. */
 export function escapeInEditor(): boolean {

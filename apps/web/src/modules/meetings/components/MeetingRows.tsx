@@ -8,7 +8,7 @@ import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { dayOf } from '../logic/dayOf'
-import { lengthWords } from '../logic/length'
+import { lasted } from '../../../platform/time/lengths'
 import { everyWords } from '../api'
 import { earlierPath } from '../logic/id'
 import { occurrenceTo } from './EarlierInSeries'
@@ -122,7 +122,7 @@ function MeetingLine({ meeting: m, day, time, toWrite }: RowProps) {
         className="flex min-w-0 items-baseline gap-2 text-meta whitespace-nowrap text-muted"
       >
         <span className={MONO}>{time}</span>
-        {lengthWords(m.durationMinutes)}
+        {lasted(m.durationMinutes)}
       </span>
       <span role="rowheader" className="flex min-w-0 items-center gap-2">
         {/* The whole row opens the meeting; its project and Write, above it, themselves. */}
@@ -241,7 +241,7 @@ function MeetingCard({ meeting: m, day, time, toWrite }: RowProps) {
             {i === 0 && (
               <span className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
                 <span className={MONO}>{time}</span>
-                {lengthWords(m.durationMinutes)}
+                {lasted(m.durationMinutes)}
               </span>
             )}
           </span>

@@ -280,7 +280,7 @@ describe('a series changed from one date on', () => {
   it('ends the later parts too when the series is ended from an earlier one', async () => {
     const ctx = await setup()
     const { old, later } = await splitSeries(ctx)
-    await send(ctx, 'DELETE', `/meetings/${old}/occurrences?from=2026-12-14T08:30`)
+    await send(ctx, 'DELETE', `/meetings/${old}/occurrences?from=2026-12-14T08:30&held=1`)
     expect(await dates(ctx, old)).toEqual(['2026-12-07T08:30'])
     expect((await call(ctx, 'GET', `/meetings/${later}`)).statusCode).toBe(404)
     expect((await resources(ctx, old)).map((r) => r.url)).toEqual(['https://example.com/agenda'])

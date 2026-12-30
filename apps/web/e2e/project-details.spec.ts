@@ -34,7 +34,7 @@ test('a purpose is added, changed and taken away under the name', async ({ page 
   await expect(purpose).toBeFocused()
   await purpose.click()
   await box.fill('')
-  await page.getByRole('heading', { name: 'Job hunt', level: 1 }).click()
+  await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Add a purpose' })).toBeVisible()
   await expect.poll(() => saved(page, id)).toMatchObject({ purpose: null })
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click()

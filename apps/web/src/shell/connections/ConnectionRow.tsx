@@ -39,6 +39,8 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
   const isOpen = useIsOpen(thing)
   const why = whyLines(row, of)
   const under = underLine(row, of.type === 'project' ? of.id : null)
+  // Where it is narrow a meeting's people, how long and where are one line.
+  const isOneLine = row.type === 'meeting'
   const fact = middleFact(row, clock)
   const held = row.type === 'meeting' ? row.earlier : 0
   const chips = endChips(row, clock)
@@ -73,12 +75,18 @@ export function ConnectionRow({ row, of, clock }: { row: Connection; of: Subject
       </span>
       {under && (
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 text-meta text-muted [grid-area:under]">
+          {isOneLine &&
+            why.map((line) => (
+              <span key={line} className="wrap-anywhere @min-[620px]/connections:hidden">
+                {line}
+              </span>
+            ))}
           {under}
         </span>
       )}
       <span
         // As far as nothing stands beside it.
-        className={`flex min-w-0 flex-col text-ui text-muted [grid-row:why] @max-[619px]/connections:text-meta ${chips ? '[grid-column:why]' : '[grid-column:why-start/chip-end]'} ${fact ? '@min-[620px]/connections:[grid-column:why]' : chips ? '@min-[620px]/connections:[grid-column:why-start/fact-end]' : ''}`}
+        className={`flex min-w-0 flex-col text-ui text-muted [grid-row:why] ${isOneLine ? '@max-[619px]/connections:hidden' : '@max-[619px]/connections:text-meta'} ${chips ? '[grid-column:why]' : '[grid-column:why-start/chip-end]'} ${fact ? '@min-[620px]/connections:[grid-column:why]' : chips ? '@min-[620px]/connections:[grid-column:why-start/fact-end]' : ''}`}
       >
         {why.map((line) => (
           <span key={line} className="line-clamp-2 wrap-anywhere">

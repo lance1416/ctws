@@ -6,8 +6,17 @@ import { useActions } from '../actions'
 import type { Creator } from '../contract'
 import type { Subject } from '../layout/subject'
 import { KIND_WORDS } from '../search/view'
+import { lineTaskNow } from '../../platform/editor/focused'
+import { TASK_KEYS } from '../../platform/editor/noteKeys'
 import { usePhone } from '../../platform/ui/phone'
-import { KeyboardIcon, LinkIcon, NewIcon, RemindIcon, SidePanelIcon } from '../../platform/ui/icons'
+import {
+  KeyboardIcon,
+  KIND_ICON,
+  LinkIcon,
+  NewIcon,
+  RemindIcon,
+  SidePanelIcon,
+} from '../../platform/ui/icons'
 import { useRegistry } from '../registry'
 import { CHORD_TIMEOUT_MS, JUMP_PREFIX, NEW_PREFIX, PIN_LINK_KEY } from './chords'
 import { useDocumentKeys } from '../../platform/keyboard/keyTable'
@@ -136,6 +145,18 @@ export function Shortcuts({
           run: () => onRemind(about),
         },
         { id: 'link', label: 'Connect…', icon: LinkIcon, on, keys: 'L', run: onLink },
+      ],
+    }
+  })
+  useActions(() => {
+    const run = lineTaskNow()
+    if (!run) return null
+    const on = 'This line'
+    return {
+      at: 'page',
+      title: 'On this line',
+      actions: [
+        { id: 'line.task', label: 'Make a task', icon: KIND_ICON.task, on, keys: TASK_KEYS, run },
       ],
     }
   })

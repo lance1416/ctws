@@ -1,45 +1,76 @@
-import type { ProjectResponse, UpdateProjectBody } from '@ctws/contracts'
-import { useMutation } from '@tanstack/react-query'
-import { useValueInPlace, type ValueInPlace } from '../../platform/forms/useValueInPlace'
-import { useUndo } from '../../platform/ui/undo'
-import { projectKeys, updateProject } from './api'
+import type { ProjectColor, ProjectResponse } from '@ctws/contracts'
+import { useQueryClient } from '@tanstack/react-query'
+import type { ValueInPlace } from '../../platform/forms/useValueInPlace'
+import { saidOf, useThingValue } from '../thing'
+import { archivedProjectsQuery, projectKeys, projectsQuery, updateProject } from './api'
 
-/** What a project is for and the day it should end by, each changed where it is read, with Undo. */
+/** What a project's square shows. */
+export type Look = { color: ProjectColor; initials: string }
+
+type Values = Pick<ProjectResponse, 'name' | 'color' | 'initials' | 'purpose' | 'endDate'>
+
+/** What a project's head says of it, each value changed there and saved at once, with Undo. */
 export function useProjectValues(project: ProjectResponse) {
   return {
-    purpose: useOne(project, 'purpose', 'Purpose'),
-    endDate: useOne(project, 'endDate', 'End date'),
+    /** Renamed, it keeps its initials. */
+    name: useOne(
+      project,
+      'name',
+      project.name,
+      (name) => ({ name }),
+      () => 'Renamed',
+    ),
+    look: useOne<Look>(
+      project,
+      'look',
+      { color: project.color, initials: project.initials },
+      (look) => look,
+      (was, next) =>
+        was.initials === next.initials
+          ? 'Colour changed'
+          : was.color === next.color
+            ? 'Initials changed'
+            : 'Colour and initials changed',
+    ),
+    purpose: useOne(
+      project,
+      'purpose',
+      project.purpose,
+      (purpose) => ({ purpose }),
+      saidOf('Purpose'),
+    ),
+    endDate: useOne(
+      project,
+      'endDate',
+      project.endDate,
+      (endDate) => ({ endDate }),
+      saidOf('End date'),
+    ),
   }
 }
 
-function useOne(
+export type ProjectValues = ReturnType<typeof useProjectValues>
+
+function useOne<V>(
   project: ProjectResponse,
-  field: 'purpose' | 'endDate',
-  label: string,
-): ValueInPlace<string | null> {
-  const say = useUndo()
-  const is = project[field]
-  const send = (value: string | null, going = false) =>
-    updateProject(
-      project.id,
-      { [field]: value } as UpdateProjectBody,
-      going ? { keepalive: true } : {},
-    )
-  const takeBack = useMutation({
-    mutationFn: (value: string | null) => send(value),
-    meta: { changes: ['project'], awaits: [projectKeys.all], ownsError: true },
-  })
-  return useValueInPlace<string | null>({
-    key: `project:${project.id}:${field}`,
-    name: project.name,
+  id: string,
+  is: V,
+  patch: (value: V) => Partial<Values>,
+  says: (was: V, next: V) => string,
+): ValueInPlace<V> {
+  const qc = useQueryClient()
+  return useThingValue<V>({
+    thing: { type: 'project', id: project.id, title: project.name },
+    id,
     is,
-    write: async (next, going) => {
-      await send(next, going)
-      say.offer({
-        said: `${label} ${next === null ? 'removed' : is === null ? 'added' : 'changed'}`,
-        undo: () => takeBack.mutateAsync(is),
-      })
+    says,
+    send: async (next, init) => {
+      await updateProject(project.id, patch(next), init)
+      for (const { queryKey } of [projectsQuery(), archivedProjectsQuery()])
+        qc.setQueryData<ProjectResponse[]>(queryKey, (all) =>
+          all?.map((p) => (p.id === project.id ? { ...p, ...patch(next) } : p)),
+        )
     },
-    meta: { changes: ['project'], awaits: [projectKeys.all] },
+    awaits: [projectKeys.all],
   })
 }

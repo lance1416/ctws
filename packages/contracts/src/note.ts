@@ -218,5 +218,7 @@ export const earlierResponse = z.object({
   ),
 })
 
+export type EarlierResponse = z.infer<typeof earlierResponse>
+
 /** Tick one item of a note's checklist, as it was read: its line, and its words to be sure. */
 export const tickItemBody = openItem.strict()
