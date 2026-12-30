@@ -59,5 +59,8 @@ describe('goesWords', () => {
     expect(goesWords('uncounted', { whose: 'Their' })).toBe(
       ' Their web links, reminder and connections go too.',
     )
+    expect(goesWords('uncounted', { connectionsStay: true })).toBe(
+      ' Its web links and reminder go too.',
+    )
   })
 })

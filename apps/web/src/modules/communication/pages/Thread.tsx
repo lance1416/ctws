@@ -350,7 +350,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           label="Delete message"
           message={`Delete this message?${
             messages.length === 1 ? ' It is the last in its thread, so the thread goes too.' : ''
-          }${goes ? goesWords(goes) : ''} ${
+          }${goes ? goesWords(goes, { connectionsStay: messages.length > 1 }) : ''} ${
             messages.length === 1 ? 'The people it was with stay.' : 'The rest of the thread stays.'
           } This cannot be undone.`}
           confirm="Delete message"
