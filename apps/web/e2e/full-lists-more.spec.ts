@@ -233,6 +233,38 @@ test('the meetings sidebar has them all, however far off, and finds one', async 
   const side = page.getByRole('navigation', { name: 'Meetings' })
   await expect(side.locator('[data-meeting-row]')).toHaveCount(9)
   await expect(page.locator('[data-sidebar-count]')).toHaveText('9')
-  await page.getByRole('searchbox', { name: 'Filter meetings' }).fill('visit 3')
+  // The page has the search; the sidebar's own is there once a meeting is open.
+  const box = page.getByRole('searchbox', { name: 'Filter meetings' })
+  await expect(page.getByRole('searchbox')).toHaveCount(1)
+  await side.getByText('Visit 5').click()
+  await box.fill('visit 3')
   await expect(side.locator('[data-meeting-row]')).toHaveText([/Visit 3/])
+  // Back on the list no word that is not shown narrows the sidebar, nor when one is opened again.
+  await page
+    .getByRole('navigation', { name: 'Location' })
+    .getByRole('link', { name: 'Meetings' })
+    .click()
+  await expect(page).toHaveURL(/\/meetings$/)
+  await expect(box).toHaveCount(0)
+  await expect(side.locator('[data-meeting-row]')).toHaveCount(9)
+  await side.getByText('Visit 5').click()
+  await expect(box).toHaveValue('')
+})
+
+test('no area’s sidebar has a search beside the one on its list', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await registerFreshUser(page)
+  for (let i = 0; i < 9; i++) {
+    await apiPost(page, '/projects', { name: `Project ${i}` })
+    await apiPost(page, '/people', { givenName: `Person${i}` })
+    await apiPost(page, '/notes', { title: `Note ${i}`, body: 'x' })
+    await apiPost(page, '/reading', { kind: 'book', title: `Book ${i}` })
+  }
+  for (const area of ['tasks', 'projects', 'people', 'reading', 'notes']) {
+    await page.goto(`/${area}`)
+    await expect(page.getByRole('main').getByRole('searchbox')).toHaveCount(1)
+    await expect(page.getByRole('searchbox', { name: /^Filter/ })).toHaveCount(0)
+  }
+  await page.goto('/projects/new')
+  await expect(page.getByRole('searchbox', { name: 'Filter projects' })).toBeVisible()
 })

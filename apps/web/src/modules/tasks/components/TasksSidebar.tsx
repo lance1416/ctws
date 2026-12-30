@@ -1,9 +1,8 @@
 import type { ProjectResponse } from '@ctws/contracts'
-import { useState } from 'react'
 import { Link, useMatch, useSearchParams } from 'react-router-dom'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
-import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
+import { FilteredEmpty, matches, SidebarFilter, useSidebarFilter } from '../../../shell/layout'
 import { ProjectSquare, useProjects } from '../../../shell/projects'
 import { TASKS_ID } from '../logic/id'
 import { openTasksOf } from '../logic/openTasks'
@@ -18,7 +17,7 @@ export function TasksSidebar() {
   const [params] = useSearchParams()
   const onPage = useMatch(`/${TASKS_ID}`)
   const picked = onPage && params.get('project')
-  const [typed, setTyped] = useState('')
+  const { typed, setTyped, isOffered } = useSidebarFilter()
   const shown = projects.filter((p) => matches(p.name, typed))
   const row = (p: ProjectResponse) => {
     const open = openTasksOf(p)
@@ -43,7 +42,7 @@ export function TasksSidebar() {
   }
   return (
     <>
-      {(projects.length > FILTER_FROM || typed) && (
+      {isOffered(projects.length) && (
         <SidebarFilter what="projects" value={typed} onChange={setTyped} />
       )}
       <nav

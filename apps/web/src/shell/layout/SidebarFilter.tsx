@@ -1,11 +1,32 @@
+import { useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { CloseIcon, PLACE_ICON } from '../../platform/ui/icons'
+import { placeOf } from './places'
 
 /** A sidebar long enough to need it gets the box: past this many rows. */
-export const FILTER_FROM = 8
+const FILTER_FROM = 8
 
 /** Whether a name holds what was typed, as the sidebar filters: case and spaces aside. */
 export const matches = (name: string, typed: string) =>
   name.toLocaleLowerCase().includes(typed.trim().toLocaleLowerCase())
+
+/**
+ * What a sidebar's own box is given. An area's page has the whole list and its own search, so the
+ * sidebar has no box there, nor is it narrowed by a word left in one: opening a thing brings an
+ * empty box back.
+ */
+export function useSidebarFilter() {
+  const { pathname } = useLocation()
+  const [typed, setTyped] = useState('')
+  const isOnList = placeOf(pathname)?.to === pathname.replace(/\/$/, '')
+  if (isOnList && typed) setTyped('')
+  return {
+    typed: isOnList ? '' : typed,
+    setTyped,
+    /** Whether the box is there, over a list of `count`. */
+    isOffered: (count: number) => !isOnList && (count > FILTER_FROM || typed !== ''),
+  }
+}
 
 /**
  * The box at the top of a long sidebar: what is typed narrows the list to the names that hold it;

@@ -3,7 +3,6 @@ import { clockTime } from '@ctws/core/clock'
 import { addDays } from '@ctws/core/day'
 import { linkWords } from '@ctws/core'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { MONTHS, shortDay, weekdayOf } from '../../../platform/time/dates'
@@ -14,7 +13,7 @@ import { dayColumn } from '../../../platform/ui/columns'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
+import { FilteredEmpty, SidebarFilter, useSidebarFilter } from '../../../shell/layout'
 import { earlierQuery, meetingPagesQuery, seriesQuery, wholeNotesQuery } from '../api'
 import { dayOf } from '../logic/dayOf'
 import { MEETINGS_ID } from '../logic/id'
@@ -47,7 +46,7 @@ type At = Pick<MeetingListRow, 'meetingId' | 'recurrenceId' | 'startsAt' | 'titl
 function Everything() {
   const zone = useTimeZone()
   const today = useAccountToday()
-  const [typed, setTyped] = useState('')
+  const { typed, setTyped, isOffered } = useSidebarFilter()
   const text = typed.trim()
   const { id } = useParams()
   const meetings = useInfiniteQuery(meetingPagesQuery(text ? { q: text } : {}))
@@ -65,7 +64,7 @@ function Everything() {
   const isOpen = (m: At) => m.meetingId === id
   return (
     <>
-      {((first?.all ?? 0) > FILTER_FROM || typed) && (
+      {isOffered(first?.all ?? 0) && (
         <SidebarFilter what="meetings" value={typed} onChange={setTyped} />
       )}
       <nav

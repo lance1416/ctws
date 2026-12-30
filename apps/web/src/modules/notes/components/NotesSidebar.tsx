@@ -23,7 +23,7 @@ import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { giveBack } from '../../../platform/ui/opener'
 import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { useAccountToday } from '../../../shell/auth'
-import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
+import { FilteredEmpty, SidebarFilter, useSidebarFilter } from '../../../shell/layout'
 import { foldersQuery, notesQuery } from '../api'
 import { answered, askNewFolder, dropNewFolder, useSidebarAsk } from '../hooks/sidebarAsk'
 import { useFolderActions } from '../hooks/useFolderActions'
@@ -61,7 +61,7 @@ export function NotesSidebar() {
   const actions = useFolderActions()
   const shelve = useShelveNote()
   const ask = useSidebarAsk()
-  const [typed, setTyped] = useState('')
+  const { typed, setTyped, isOffered } = useSidebarFilter()
   // Opened or closed here and now, over what the account keeps: the chain over the open note
   // opens itself, and a hand that closes one of its folders is listened to.
   const [opened, setOpened] = useState<ReadonlySet<NoteFolderId>>(new Set())
@@ -279,9 +279,7 @@ export function NotesSidebar() {
 
   return (
     <>
-      {(all.length > FILTER_FROM || filtering) && (
-        <SidebarFilter what="notes" value={typed} onChange={setTyped} />
-      )}
+      {isOffered(all.length) && <SidebarFilter what="notes" value={typed} onChange={setTyped} />}
       <DndContext
         sensors={sensors}
         collisionDetection={pointerWithin}

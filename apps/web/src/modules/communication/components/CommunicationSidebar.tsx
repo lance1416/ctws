@@ -1,12 +1,11 @@
 import type { ThreadRow } from '@ctws/contracts'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { Link, NavLink, useMatch, useSearchParams } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { useAccountToday } from '../../../shell/auth'
-import { FILTER_FROM, FilteredEmpty, SidebarFilter } from '../../../shell/layout'
+import { FilteredEmpty, SidebarFilter, useSidebarFilter } from '../../../shell/layout'
 import { threadPagesQuery } from '../api'
 import { useFilters } from '../hooks/useFilters'
 import { isFiltered } from '../logic/filters'
@@ -27,7 +26,7 @@ const ROW = ({ isActive }: { isActive: boolean }) =>
  */
 export function CommunicationSidebar() {
   const { filters, text, query } = useFilters()
-  const [typed, setTyped] = useState('')
+  const { typed, setTyped, isOffered } = useSidebarFilter()
   const own = typed.trim()
   const threads = useInfiniteQuery(threadPagesQuery(own ? { ...query, q: own } : query))
   const [params] = useSearchParams()
@@ -37,7 +36,7 @@ export function CommunicationSidebar() {
   if (own) all.set('q', own)
   return (
     <>
-      {((first?.all ?? 0) > FILTER_FROM || typed) && (
+      {isOffered(first?.all ?? 0) && (
         <SidebarFilter what="threads" value={typed} onChange={setTyped} />
       )}
       <nav
