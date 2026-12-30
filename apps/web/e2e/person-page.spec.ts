@@ -67,10 +67,10 @@ for (const width of [1440, 1100, 390]) {
       await add(page, 'Phone, email or link')
       const more = box(page, 'Phone, email or link')
       await more.getByRole('textbox', { name: 'Email' }).fill('not an address')
-      await expect(more.getByRole('button', { name: 'Set' })).toBeDisabled()
+      await expect(more.getByRole('button', { name: 'Set', exact: true })).toBeDisabled()
       await more.getByRole('textbox', { name: 'Email' }).fill('home@example.com')
       await more.getByRole('textbox', { name: 'Label' }).fill('Home')
-      await more.getByRole('button', { name: 'Set' }).click()
+      await more.getByRole('button', { name: 'Set', exact: true }).click()
       await expect(row(page, 'Home email')).toBeVisible()
 
       await row(page, 'Home email').getByRole('button', { name: 'Change home email' }).click()
@@ -90,14 +90,14 @@ for (const width of [1440, 1100, 390]) {
       await box(page, 'Job')
         .getByRole('textbox', { name: 'Role 1', exact: true })
         .fill('Head of engineering')
-      await box(page, 'Job').getByRole('button', { name: 'Set' }).click()
+      await box(page, 'Job').getByRole('button', { name: 'Set', exact: true }).click()
       await expect(job).toContainText('Head of engineering')
 
       await add(page, 'Another job')
       const more = box(page, 'Another job')
       await more.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Ozone')
       await more.getByRole('textbox', { name: 'Role 1', exact: true }).fill('Adviser')
-      await more.getByRole('button', { name: 'Set' }).click()
+      await more.getByRole('button', { name: 'Set', exact: true }).click()
       await expect(row(page, 'Works at').filter({ hasText: 'Ozone' })).toContainText('Adviser')
       await expect
         .poll(async () =>
@@ -110,7 +110,7 @@ for (const width of [1440, 1100, 390]) {
       const { id } = await priya(page)
       await add(page, 'Circles')
       await box(page, 'Circles').getByRole('button', { name: 'Climbing' }).click()
-      await box(page, 'Circles').getByRole('button', { name: 'Set' }).click()
+      await box(page, 'Circles').getByRole('button', { name: 'Set', exact: true }).click()
       await expect(row(page, 'Circles')).toContainText('Climbing')
 
       await row(page, 'Keep in touch').getByRole('button').click()
@@ -136,7 +136,7 @@ for (const width of [1440, 1100, 390]) {
       await add(page, 'Birthday')
       const day = box(page, 'Birthday')
       await day.locator('[data-cell]').getByText('9', { exact: true }).first().click()
-      await day.getByRole('button', { name: 'Set' }).click()
+      await day.getByRole('button', { name: 'Set', exact: true }).click()
       await expect(row(page, 'Birthday')).toContainText(/ 9$|9/)
 
       await add(page, 'Time zone')

@@ -40,6 +40,9 @@ for (const width of [1440, 1100, 390]) {
       await page.goto(`/reading/${id}`)
       await expect(row(page, 'Added')).toBeVisible()
       await expect(row(page, 'Added').getByRole('button')).toHaveCount(0)
+      // One way back, in the page's own bar.
+      if (isPhone(page))
+        await expect(page.getByRole('link', { name: 'Reading', exact: true })).toHaveCount(1)
 
       await add(page, 'Author')
       await page.getByRole('textbox', { name: 'Author' }).fill('Will Larson')

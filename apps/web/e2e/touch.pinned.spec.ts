@@ -255,7 +255,7 @@ test('someone with no rhythm has the section with Off; a Bcc is not being in tou
   await keep.getByRole('button', { name: 'Keep in touch: Off' }).click()
   const menu = page.getByRole('menuitemradio')
   await expect(menu).toHaveText([
-    'Off',
+    /^Off/,
     'Every week',
     'Every 2 weeks',
     'Every month',
@@ -350,7 +350,7 @@ test('near the end of the page too, a row pressed stays where it is, and the pag
       .toBeLessThanOrEqual(1)
   await still()
   // The next press moves nothing either, and another row's page opens as still.
-  await beside.getByRole('heading').first().click()
+  await beside.getByText('Last in touch Oct 6').click()
   await still()
   const nina = row(page, 'Nina Roth').getByRole('link')
   const at = (await nina.boundingBox())!

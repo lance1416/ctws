@@ -53,7 +53,9 @@ export function DeleteFromRow({
   const remove = (series: 'keep' | 'stop') =>
     void doomed.remove
       .mutateAsync(series)
-      .catch((e: unknown) => say.failed(() => remove(series), refusalText(e)))
+      .catch((e: unknown) =>
+        say.failed(() => remove(series), refusalText(e), `Couldn’t delete “${task.title}”.`),
+      )
   return (
     <DeleteTaskQuestion
       task={task}
