@@ -26,7 +26,7 @@ import { projectTasksQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { SELECTION_KEYS } from '../logic/keys'
 import { isFinished, REOPEN, type StatusMove } from '../logic/status'
-import { blockLength, flatten, type FlatRow } from '../logic/tree/flatten'
+import { blockLength, flatten, rowsAfter, type FlatRow } from '../logic/tree/flatten'
 import { leafCounts } from '../logic/tree/leafCounts'
 import { applyMove } from '../logic/tree/applyMove'
 import { planDrop } from '../logic/tree/drop'
@@ -154,11 +154,7 @@ export function TaskTree({
    */
   const after = useRef<readonly TaskId[]>([])
   const askAbout = (id: TaskId, ask: (task: TaskResponse | null) => void) => {
-    const at = rows.findIndex((r) => r.id === id)
-    // What is under it goes with it.
-    after.current = [...rows.slice(at + blockLength(rows, at)), ...rows.slice(0, at).reverse()].map(
-      (r) => r.id,
-    )
+    after.current = rowsAfter(rows, id)
     ask(byId.get(id) ?? null)
   }
   const goOn = () => {
