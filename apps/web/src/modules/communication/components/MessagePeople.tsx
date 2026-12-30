@@ -26,6 +26,7 @@ import {
   reRole,
   reRow,
   settleTyped,
+  stillHere,
   toBody,
   type FormParty,
   type PartyRow,
@@ -94,8 +95,9 @@ export function MessagePeople({
           ? asTheyStood(parties, was.parties, was.direction, m.channel)
           : parties
         ).map(toBody),
-        ...(turned && {
-          direction: was.direction,
+        ...(turned && { direction: was.direction }),
+        // With nobody still here on it, it became nobody's turn.
+        ...((turned || stillHere(next.parties).length === 0) && {
           turn: was.turn,
           followUpOn: was.followUpOn,
         }),

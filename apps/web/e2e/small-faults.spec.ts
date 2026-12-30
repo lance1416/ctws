@@ -425,6 +425,11 @@ test('what was sent and held goes on naming someone deleted, in grey and with no
   await people.getByRole('button', { name: 'Set', exact: true }).click()
   await expect(message.getByRole('link', { name: 'Femi Doyle' })).toHaveCount(0)
   await expect(message).toBeVisible()
+  // Nobody still here is on it: nobody's turn, until Undo.
+  await expect(page.getByRole('main').getByText('Your turn')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(message.getByRole('link', { name: 'Femi Doyle' })).toBeVisible()
+  await expect(page.getByRole('main').getByText('Your turn').first()).toBeVisible()
 
   await page.goto(`/meetings/${met.meetingId}?at=${met.recurrenceId}`)
   await expect(page.getByText('Chloe Byrne')).toBeVisible()
