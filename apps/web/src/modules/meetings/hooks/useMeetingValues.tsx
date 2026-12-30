@@ -168,7 +168,9 @@ export function useMeetingValues(m: MeetingOccurrence): {
     id === null ? 'no project' : (projects?.find((p) => p.id === id)?.name ?? 'another project')
   const of = projects?.find((p) => p.id === project.shown)
   const everyWhile = ({ rule, until }: Pick<MeetingForm, 'rule' | 'until'>) =>
-    rule === null ? 'Does not repeat' : seriesWords(withUntil(rule, until), today)
+    rule === null
+      ? 'Does not repeat'
+      : seriesWords(withUntil(rule, ends?.next ? ends.day : until), today)
 
   return {
     name,
@@ -255,7 +257,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
           repeat.shown.rule === null
             ? null
             : sameJson(repeat.shown, repeats)
-              ? seriesWords(withUntil(repeat.shown.rule, ends ?? null), today)
+              ? seriesWords(withUntil(repeat.shown.rule, ends?.day ?? null), today)
               : everyWhile(repeat.shown),
         saving: repeat.saving,
         notSaved: inWords(repeat, everyWhile),
@@ -264,6 +266,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
             box={box}
             startsLocal={is.startsLocal}
             start={repeat.start}
+            goesOn={ends?.next ? { from: ends.next, ends: ends.day } : undefined}
             onSet={repeat.save}
           />
         ),

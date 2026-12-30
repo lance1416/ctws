@@ -26,9 +26,9 @@ import { instantOf, type LocalTime } from '../../platform/zone'
 import { rowsOf } from '../../platform/db/raw'
 import { z } from 'zod'
 import { endedBefore, keysMade, ruleProblem, type Series, seriesBounds } from './occurrences'
-import { closeGap, partsOf } from './parts'
+import { closeGap, nextPartFrom, partsOf } from './parts'
 import { asItWas } from './rejoin'
-import { type Edited, type Plan, plan, rekey } from './rekey'
+import { type Edited, keptBefore, type Plan, plan, rekey } from './rekey'
 import {
   assertOccurs,
   expand,
@@ -60,6 +60,8 @@ type Edit = {
   at?: LocalTime | undefined
   attendeeIds: PersonId[] | undefined
   projectId: ProjectId | null | undefined
+  /** Where the next part of the series takes over; null for the last part. */
+  stop: LocalTime | null
 }
 
 type Cancel = {
@@ -234,13 +236,13 @@ async function editOne({ tx, workspaceId, now, series, fields, recurrenceId }: E
 }
 
 /** The series that takes over at `from`, and where each date from there on goes. */
-function followingAs(series: SeriesRow, from: LocalTime, fields: Fields) {
+function followingAs(series: SeriesRow, from: LocalTime, fields: Fields, stop: LocalTime | null) {
   const edited = editedOf(series, from, fields.startsLocal)
   const sent = 'rrule' in fields ? (fields.rrule ?? null) : undefined
   const { startsLocal, rrule, moved } = plan(series, sent, edited, from)
   const next: Series = {
     startsLocal,
-    rrule,
+    rrule: keptBefore(stop, series, from, sent, { startsLocal, rrule }),
     timeZone: fields.timeZone ?? series.timeZone,
     durationMinutes: fields.durationMinutes ?? series.durationMinutes,
   }
@@ -263,7 +265,7 @@ async function editFollowing(e: Edit) {
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
 
   const nextId = newId(meetingId)
-  const { next, moved } = followingAs(series, recurrenceId, fields)
+  const { next, moved } = followingAs(series, recurrenceId, fields, e.stop)
   const carried = projectId !== undefined ? projectId : series.projectId
   await tx.insert(meetings).values({
     id: nextId,
@@ -301,7 +303,12 @@ async function editFollowing(e: Edit) {
 }
 
 /** A whole series as a change leaves it, and where each of its dates goes. */
-function wholeAs(series: SeriesRow, at: LocalTime | undefined, fields: Fields) {
+function wholeAs(
+  series: SeriesRow,
+  at: LocalTime | undefined,
+  fields: Fields,
+  stop: LocalTime | null,
+) {
   const when = at ?? series.startsLocal
   const to = fields.startsLocal
   const edited = at
@@ -312,9 +319,11 @@ function wholeAs(series: SeriesRow, at: LocalTime | undefined, fields: Fields) {
   // Without `at` the time sent is the series' own start and the rule stays as it is.
   const sent = at || fields.rrule !== undefined ? fields.rrule : series.rrule
   const planned = plan(series, sent, edited, series.startsLocal)
+  const startsLocal = at ? planned.startsLocal : (to ?? series.startsLocal)
+  const { rrule } = planned
   const next: Series = {
-    startsLocal: at ? planned.startsLocal : (to ?? series.startsLocal),
-    rrule: planned.rrule,
+    startsLocal,
+    rrule: keptBefore(stop, series, series.startsLocal, fields.rrule, { startsLocal, rrule }),
     timeZone: fields.timeZone ?? series.timeZone,
     durationMinutes: fields.durationMinutes ?? series.durationMinutes,
   }
@@ -330,7 +339,7 @@ const renamesDates = (fields: Fields) =>
 
 async function editAll(e: Edit) {
   const { tx, workspaceId, now, series, at, attendeeIds, projectId } = e
-  const { next: after, moved } = wholeAs(series, at, e.fields)
+  const { next: after, moved } = wholeAs(series, at, e.fields, e.stop)
   const { startsLocal, rrule } = after
   const fields: Fields = {
     ...e.fields,
@@ -546,7 +555,8 @@ export async function updateSeries(
     await assertVisible(tx, workspaceId, patch)
     const { attendeeIds, projectId, at, ...fields } = patch
     if (at !== undefined) assertOccurs(series, at)
-    const edit = { tx, workspaceId, now, series, fields, at, attendeeIds, projectId }
+    const stop = await nextPartFrom(tx, workspaceId, id)
+    const edit = { tx, workspaceId, now, series, fields, at, attendeeIds, projectId, stop }
     await editAll({ ...edit, recurrenceId: undefined })
     await recomputeBounds(tx, id)
     return getMeeting(tx, workspaceId, id)
@@ -566,7 +576,8 @@ export async function updateOccurrence(
 ): Promise<OccurrenceRow> {
   return db.transaction(async (tx) => {
     const series = await lockMeeting(tx, workspaceId, id)
-    const edit = { tx, workspaceId, now, series, fields, recurrenceId }
+    // Neither changes a rule, which alone could run on past the next part.
+    const edit = { tx, workspaceId, now, series, fields, recurrenceId, stop: null }
     if (series.rrule) {
       const moved = await editOne({ ...edit, attendeeIds: undefined, projectId: undefined })
       await recomputeBounds(tx, id)
@@ -604,6 +615,7 @@ export async function continueSeries(
       recurrenceId: from,
       attendeeIds,
       projectId,
+      stop: await nextPartFrom(tx, workspaceId, id),
     }
     // From the first occurrence on is the whole series, changed where it is: a split there would
     // leave the old one with nothing left to happen.
@@ -635,7 +647,10 @@ export async function lostBy(
   if (shown !== undefined) assertOccurs(series, shown)
   // From its first date on is the whole series, as `continueSeries` has it.
   const from = since === undefined || since === series.startsLocal ? null : since
-  const { next, moved } = from ? followingAs(series, from, fields) : wholeAs(series, shown, fields)
+  const stop = await nextPartFrom(q, workspaceId, id)
+  const { next, moved } = from
+    ? followingAs(series, from, fields, stop)
+    : wholeAs(series, shown, fields, stop)
   const typed = shown === undefined ? undefined : { at: shown, fields }
   const { lost } = rekey(series, next, moved, exceptionsReached({ series, from, typed }), [])
   return {
