@@ -1,6 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { apiPost, registerFreshUser, WEB } from './helpers'
-import { dayOffset } from './days'
 
 /**
  * The delete (or cancel) zone sits below everything else and never above the floor: pushed to the
@@ -42,22 +41,13 @@ function measure(zone: Locator, surface: string) {
 
 const CLEAR = 'rgba(0, 0, 0, 0)'
 
-test('on a meeting’s edit page, Delete this meeting comes after the last field, unfilled', async ({
-  page,
-}) => {
+test('on a short edit page, the delete comes after the last field, unfilled', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await registerFreshUser(page)
-  const meeting = await apiPost<{ meetingId: string; recurrenceId: string }>(page, '/meetings', {
-    title: 'Weekly',
-    startsLocal: `${dayOffset(5)}T18:00`,
-    timeZone: 'America/Toronto',
-    durationMinutes: 60,
-  })
-  await page.goto(
-    `/meetings/${meeting.meetingId}/edit?${new URLSearchParams({ at: meeting.recurrenceId, scope: 'all' })}`,
-  )
+  const book = await apiPost<{ id: string }>(page, '/reading', { kind: 'book', title: 'Dune' })
+  await page.goto(`/reading/${book.id}/edit`)
   const zone = page.locator('main [data-stop-zone]')
-  await expect(zone.getByRole('button', { name: 'Delete this meeting' })).toBeVisible()
+  await expect(zone.getByRole('button', { name: /^Delete / })).toBeVisible()
 
   const m = await measure(zone, 'main')
   // The main area's floor: the window's, less the status bar under it on a desk.

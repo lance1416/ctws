@@ -15,7 +15,7 @@ import { MeetingPanelMore } from './components/MeetingPanelMore'
 import { MeetingFact } from './components/MeetingFact'
 import { NewMeeting } from './components/NewMeeting'
 import { MeetingsSidebar } from './components/MeetingsSidebar'
-import { Meeting, MeetingEdit } from './pages/Meeting'
+import { Meeting, MeetingEditGone } from './pages/Meeting'
 import { NextMeetings } from './widgets/NextMeetings'
 const MeetingsOverview = lazyPage(() =>
   import('./pages/MeetingsOverview').then((m) => m.MeetingsOverview),
@@ -44,7 +44,7 @@ export const meetingModule: WorkspaceModule = {
     { index: true, element: <MeetingsOverview />, handle: PAGE },
     // One occurrence's page, `?at=` naming which; the series' next one without it.
     { path: ':id', element: <Meeting />, handle: THING },
-    { path: ':id/edit', element: <MeetingEdit />, handle: { ...PAGE, title: 'Edit meeting' } },
+    { path: ':id/edit', element: <MeetingEditGone /> },
   ],
   creates: [
     { kind: 'meeting', key: 'm', label: 'Meeting', Dialog: NewMeeting, joins: ['organisation'] },
@@ -104,8 +104,6 @@ export const meetingModule: WorkspaceModule = {
       Fact: MeetingFact,
       Narrow: MeetingNarrow,
       More: MeetingPanelMore,
-      // Its own page at the occurrence shown, whose Edit asks which ones a change touches.
-      edit: (id, at) => `/${MEETINGS_ID}/${id}${at ? `?${new URLSearchParams({ at })}` : ''}`,
     },
   ],
   // An occurrence names its attendees and its project.

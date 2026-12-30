@@ -77,7 +77,7 @@ test('Today: while one side block is still read, the side is one bar, no block s
   await expect(waiting).toHaveCount(0)
 })
 
-test('a meeting whose notes are still read says nothing of them, nor Write, till they are in', async ({
+test('a meeting whose notes are still read says nothing of them till they are in', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
@@ -97,10 +97,10 @@ test('a meeting whose notes are still read says nothing of them, nor Write, till
   await page.goto(`/meetings/${made.meetingId}?at=2026-10-20T14:00`)
   await expect(page.getByRole('heading', { level: 1, name: 'Weekly sync' })).toBeVisible()
   await expect(page.locator('main [aria-busy="true"]')).toHaveCount(1)
-  await expect(page.getByText('Nothing written for this one yet.')).toBeHidden()
-  await expect(page.getByRole('button', { name: 'Write the notes' })).toBeHidden()
+  const notes = page.getByRole('region', { name: 'Notes', exact: true })
+  await expect(notes).toBeHidden()
   release()
-  await expect(page.getByRole('button', { name: 'Write the notes' })).toBeVisible()
+  await expect(notes).toContainText('Write what was said')
   await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0)
 })
 

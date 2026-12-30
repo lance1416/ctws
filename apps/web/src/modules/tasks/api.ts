@@ -212,9 +212,10 @@ export function createTask(body: CreateTaskForm): Promise<TaskResponse> {
   return call(api.tasks.create, { body })
 }
 
-/** Relates a new task to the thing it was made from: a person, an organisation. */
+/** Relates a new task to the thing it was made from: a person, an organisation, a meeting. */
 export function relateTask(id: TaskId, to: { type: ObjectType; id: string }): Promise<unknown> {
-  return call(api.relations.create, { body: { from: { type: 'task', id }, to } })
+  const note = to.type === 'meeting' ? 'Made in this meeting' : null
+  return call(api.relations.create, { body: { from: { type: 'task', id }, to, note } })
 }
 
 export function patchTask(

@@ -125,5 +125,9 @@ describe('the meeting form', () => {
       location: 'Room 4',
     })
     expect(seriesPatch({ ...meetingValues(both), joinUrl: '' }, both)).toEqual({ joinUrl: null })
+    // No address: sent as it is, to be refused, and the link stays.
+    expect(seriesPatch({ ...meetingValues(both), joinUrl: 'ask Lena' }, both)).toEqual({
+      joinUrl: 'ask Lena',
+    })
   })
 })

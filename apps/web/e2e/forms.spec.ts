@@ -1,5 +1,15 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import { apiPost, captureBox, openCapture, PASSWORD, registerFreshUser, WEB } from './helpers'
+import {
+  apiPost,
+  captureBox,
+  openCapture,
+  PASSWORD,
+  registerFreshUser,
+  WEB,
+  meetingValue,
+  renameThing,
+  setMeetingTime,
+} from './helpers'
 
 /**
  * What is typed in a form outlives what goes wrong with it: a save that fails, a page left before
@@ -288,31 +298,30 @@ const aMeeting = async (page: Page) => {
 const read = async (page: Page, path: string) =>
   (await page.request.get(`/api/v1${path}`, { headers: WEB })).json()
 
-test('a meeting’s edit keeps its words over a reload, and leaves alone what was changed elsewhere', async ({
+test('a value of a meeting not saved is there again after a reload, and leaves alone the others', async ({
   page,
 }) => {
   await registerFreshUser(page)
   const { id, at } = await aMeeting(page)
-  await page.goto(`/meetings/${id}/edit?${at}`)
-  await box(page, 'Title').fill('Harbour North')
-  await box(page, 'Location').fill('Pier 4')
+  await page.goto(`/meetings/${id}?${at}`)
+  let down = true
+  await page.route(`**/api/v1/meetings/${id}`, (r) =>
+    down && r.request().method() === 'PATCH'
+      ? r.fulfill({ status: 503, json: { title: 'Down' } })
+      : r.fallback(),
+  )
+  await renameThing(page, 'Harbour North')
+  const line = page.getByRole('main').getByText('Not saved: Harbour North')
+  await expect(line).toBeVisible()
+  page.on('dialog', (d) => void d.accept())
   await page.reload()
-  await expect(box(page, 'Title')).toHaveValue('Harbour North')
-  await change(page, `/meetings/${id}`, {
-    title: 'Harbour South',
-    location: 'Pier 9',
-    note: 'Bring the plans',
-  })
-  const save = page.getByRole('button', { name: /^Save/ })
-  await save.click()
-  const both = page.locator('[data-changed-elsewhere]')
-  await expect(both).toContainText('These were also changed somewhere else.')
-  await expect(both).toContainText('Harbour South')
-  await expect(both).not.toContainText('Bring the plans')
-  await both.getByRole('button', { name: 'Use this for Location' }).click()
-  await expect(box(page, 'Location')).toHaveValue('Pier 9')
-  await save.click()
-  await expect(page).toHaveURL(new RegExp(`/meetings/${id}\\?`))
+  await expect(line).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbour', exact: true })).toBeVisible()
+  down = false
+  await change(page, `/meetings/${id}`, { location: 'Pier 9', note: 'Bring the plans' })
+  await page.getByRole('button', { name: 'Retry saving Name' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbour North' })).toBeVisible()
+  await expect(line).toHaveCount(0)
   expect(await read(page, `/meetings/${id}/occurrences/${at.get('at')}`)).toMatchObject({
     title: 'Harbour North',
     location: 'Pier 9',
@@ -320,15 +329,14 @@ test('a meeting’s edit keeps its words over a reload, and leaves alone what wa
   })
 })
 
-test('a meeting moved by its edit opens where it went, once', async ({ page }) => {
+test('a meeting given another time stays on the page, at its new address', async ({ page }) => {
   await registerFreshUser(page)
   const { id, at } = await aMeeting(page)
-  await page.goto(`/meetings/${id}/edit?${at}`)
-  await page.getByLabel('Start time').fill('11:15')
-  await page.getByRole('button', { name: /^Save/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: 'Harbour' })).toBeVisible()
+  await page.goto(`/meetings/${id}?${at}`)
+  await setMeetingTime(page, '11:15')
   await expect(page).toHaveURL(new RegExp(`/meetings/${id}\\?at=2027-03-10T11`))
-  await expect(foot(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: 'Harbour' })).toBeVisible()
+  await expect(meetingValue(page, 'Time')).toContainText('11:15 to 11:45')
 })
 
 test('a reading’s edit keeps its words over a reload, and sends only what was changed', async ({
