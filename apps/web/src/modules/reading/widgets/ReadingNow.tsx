@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { useRowsThatFit } from '../../../shell/workbench'
@@ -42,16 +43,16 @@ export function ReadingNow() {
     <Block
       kind="reading"
       title="Reading"
-      empty={items.isSuccess && all === 0 ? 'Nothing you’re reading.' : null}
+      empty={items.data !== undefined && all === 0 ? 'Nothing you’re reading.' : null}
       actions={
-        items.isSuccess &&
+        items.data !== undefined &&
         shown.length + next.length < all && <AllOfThem to={`/${READING_ID}`} count={all} />
       }
       keepsSize
     >
-      {items.isError ? (
+      {isUnread(items) ? (
         <BlockFailed what="reading" onRetry={() => void items.refetch()} />
-      ) : !items.isSuccess ? (
+      ) : items.data === undefined ? (
         <SkeletonRows rows={2} />
       ) : (
         <div ref={measured} className="flex min-h-0 flex-1 flex-col overflow-hidden p-1.5">

@@ -1,13 +1,18 @@
 import type { CommunicationResponse, NamedParty } from '@ctws/contracts'
 import { messageName } from '@ctws/core'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
-import { type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { NoteBody } from '../../../platform/notes/NoteBody'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { Avatar } from '../../../platform/ui/Avatar'
 import { BottomSheet } from '../../../platform/ui/BottomSheet'
 import { ICON_BUTTON, KEY } from '../../../platform/ui/buttonStyles'
 import {
+  LinkIcon,
+  CloseIcon,
+  AwaitingIcon,
+  NewIcon,
+  KIND_ICON,
   AddToThreadIcon,
   AttachmentIcon,
   CHANNEL_ICON,
@@ -15,15 +20,17 @@ import {
   FoldedIcon,
   MoreIcon,
   MoveOutIcon,
-  RemoveIcon,
+  DeleteIcon,
 } from '../../../platform/ui/icons'
 import { MenuContent } from '../../../platform/ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../../../platform/ui/menuSurface'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
-import { messageParties } from '../../../shell/timeline'
 import { CHANNEL_NAME } from '../logic/filters'
 import { replyAs } from '../logic/followUp'
-import { BccdTag, PartyMark, PartyTag, WayMark } from './Parties'
+import { MessageBoxes, type Box } from './MessageBoxes'
+import { MessagePeople, type PeopleAsked } from './MessagePeople'
+import { useMessageValues } from './useMessageValues'
+import { BccdTag, PartyMark, WayMark } from './Parties'
 
 /** An organisation that came along with a person: not one the message was to or from. */
 const related = (p: NamedParty, all: readonly NamedParty[]) =>
@@ -71,12 +78,54 @@ function Sender({ m, size }: { m: CommunicationResponse; size: 24 | 28 }) {
 const nameOf = (who: NamedParty | 'you') =>
   who === 'you' ? 'You' : who.type === 'address' ? who.address : who.name
 
+/** An email of mine with nobody on its Bcc. */
+const takesBcc = (m: CommunicationResponse) =>
+  m.channel === 'email' && m.direction === 'sent' && !m.parties.some((p) => p.role === 'bcc')
+
+/** What changes a message, in groups: its "…", a long press and the list of actions have it. */
+export function changesOf(m: CommunicationResponse, actions: MessageActions) {
+  const ask = (box: Box | 'people', row?: PeopleAsked['row']) => () => actions.ask(m, box, row)
+  return [
+    [
+      { id: 'subject', label: 'Change the subject…', Icon: EditIcon, run: ask('subject') },
+      { id: 'people', label: 'Change who is on it…', Icon: KIND_ICON.person, run: ask('people') },
+      {
+        id: 'channel',
+        label: 'Change the channel…',
+        Icon: CHANNEL_ICON[m.channel],
+        run: ask('channel'),
+      },
+      {
+        id: 'project',
+        label: m.projectId ? 'Change the project…' : 'Add to a project…',
+        Icon: KIND_ICON.project,
+        run: ask('project'),
+      },
+      // Only the latest of a thread says what comes next.
+      ...(m.id === actions.latest
+        ? [{ id: 'next', label: 'Change what is next…', Icon: AwaitingIcon, run: ask('next') }]
+        : []),
+    ],
+    [
+      ...(takesBcc(m)
+        ? [{ id: 'bcc', label: 'Add Bcc…', Icon: NewIcon, run: ask('people', 'bcc') }]
+        : []),
+      { id: 'link', label: 'Add a web link…', Icon: LinkIcon, run: ask('link') },
+    ],
+  ]
+}
+
 /** What a message's menu does. */
 export type MessageActions = {
   /** The message the page's own keys act on: its menu alone shows them. */
   latest: string
   reply: (m: CommunicationResponse) => void
   edit: (m: CommunicationResponse) => void
+  /** Opens the window that changes something of it; `row` of who it was with. */
+  ask: (m: CommunicationResponse, box: Box | 'people', row?: PeopleAsked['row']) => void
+  /** The window asked for, and of which message. */
+  asked: { id: string; box: Box | 'people'; row: PeopleAsked['row'] } | null
+  close: () => void
   addTo: (m: CommunicationResponse) => void
   /** Absent when the message is alone in its thread. */
   moveOut?: ((m: CommunicationResponse) => void) | undefined
@@ -117,6 +166,17 @@ function MessageMenu({
             <span className="flex-1">Edit</span>
             {keyed && <kbd className={`${KEY} max-lg:hidden`}>E</kbd>}
           </DropdownMenu.Item>
+          {changesOf(m, actions).map((group) => (
+            <Fragment key={group[0]!.id}>
+              <DropdownMenu.Separator className="my-1 h-px bg-line" />
+              {group.map(({ id, label, Icon, run }) => (
+                <DropdownMenu.Item key={id} onSelect={run} className={MENU_ITEM}>
+                  <Icon size={14} aria-hidden="true" />
+                  {label}
+                </DropdownMenu.Item>
+              ))}
+            </Fragment>
+          ))}
           <DropdownMenu.Separator className="my-1 h-px bg-line" />
           <DropdownMenu.Item onSelect={() => actions.addTo(m)} className={MENU_ITEM}>
             <AddToThreadIcon size={14} aria-hidden="true" />
@@ -133,7 +193,7 @@ function MessageMenu({
             onSelect={() => actions.remove(m)}
             className={`${MENU_ITEM} text-stop-t`}
           >
-            <RemoveIcon size={14} aria-hidden="true" />
+            <DeleteIcon size={14} aria-hidden="true" />
             Delete message…
           </DropdownMenu.Item>
         </MenuContent>
@@ -148,10 +208,8 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
   const who = senderOf(m)
   const email = m.channel === 'email'
   const Channel = CHANNEL_ICON[m.channel]
-  // The one it is from is its head.
-  const rows = messageParties(m.channel, m.parties)
-    .map((r) => ({ ...r, people: r.people.filter((p) => p !== who) }))
-    .filter((r) => r.people.length > 0)
+  const values = useMessageValues(m)
+  const asked = actions.asked?.id === m.id ? actions.asked : null
   return (
     <article
       id={`message-${m.id}`}
@@ -172,56 +230,71 @@ export function OpenMessage({ m, actions }: { m: CommunicationResponse; actions:
           className={`contents ${email ? '' : 'max-lg:order-last max-lg:flex max-lg:basis-full max-lg:items-center'}`}
         >
           {!email && (
-            <span className="inline-flex h-5.5 items-center gap-1 rounded-control border border-line px-1.5 text-meta text-ink">
+            <button
+              type="button"
+              aria-label={`Channel: ${CHANNEL_NAME[m.channel]}, change`}
+              onClick={() => actions.ask(m, 'channel')}
+              className="inline-flex h-5.5 items-center gap-1 rounded-control border border-line px-1.5 text-meta text-ink hover:bg-hover max-lg:tap"
+            >
               <Channel size={12} aria-hidden="true" />
               {CHANNEL_NAME[m.channel]}
-            </span>
+            </button>
           )}
           <span className="flex-1" />
-          <span className="font-mono text-meta text-muted tabular-nums">{when(m.occurredAt)}</span>
+          <button
+            type="button"
+            title="Change the date and time"
+            aria-label={`${when(m.occurredAt)}, change the date and time`}
+            onClick={() => actions.ask(m, 'when')}
+            className="rounded-control px-1 font-mono text-meta text-muted tabular-nums hover:bg-hover hover:text-ink max-lg:tap"
+          >
+            {when(m.occurredAt)}
+          </button>
         </span>
         <MessageMenu m={m} actions={actions} />
       </header>
-      {rows.length > 0 && (
-        <dl className="mt-2 flex flex-col gap-1.5 pl-9.5 max-lg:pl-0">
-          {rows.map(({ word, people }) => (
-            <div key={word} className="flex items-start gap-3">
-              <dt className="w-8 shrink-0 pt-0.75 text-meta text-muted">{word}</dt>
-              <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
-                {people.map((p) => (
-                  <PartyTag key={p.type === 'address' ? p.address : p.id} party={p} />
-                ))}
-                {word === 'Bcc' && (
-                  <>
-                    <span className="inline-flex h-5 items-center rounded-small bg-warn-bg px-1.5 text-meta font-medium text-warn-t">
-                      Bcc
-                    </span>
-                    <span className="text-meta text-muted">Only in your record</span>
-                  </>
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
+      <MessagePeople
+        m={m}
+        sender={who}
+        asked={asked?.box === 'people' ? asked : null}
+        onAsked={(to) => (to ? actions.ask(m, 'people', to.row) : actions.close())}
+      />
+      <MessageBoxes
+        m={m}
+        values={values}
+        asked={asked && asked.box !== 'people' ? asked.box : null}
+        onClose={actions.close}
+      />
       {m.body && (
         <div className="mt-3 pl-9.5 text-prose text-ink max-lg:pl-0">
           <NoteBody source={m.body} />
         </div>
       )}
-      {m.attachments.length > 0 && (
+      {values.links.shown.length > 0 && (
         <ul aria-label="Attached" className="mt-3 flex flex-wrap gap-1.5 pl-9.5 max-lg:pl-0">
-          {m.attachments.map((url) => (
-            <li key={url}>
+          {values.links.shown.map((url) => (
+            <li
+              key={url}
+              className="inline-flex h-7 max-w-full items-center rounded-control border border-line"
+            >
               <a
                 href={url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-7 max-w-72 items-center gap-1.5 rounded-control border border-line px-2 text-meta text-ink hover:bg-hover"
+                className="inline-flex h-full max-w-72 min-w-0 items-center gap-1.5 rounded-control px-2 text-meta text-ink hover:bg-hover"
               >
                 <AttachmentIcon size={12} aria-hidden="true" />
                 <span className="truncate">{attachmentName(url)}</span>
               </a>
+              <button
+                type="button"
+                aria-label={`Remove ${attachmentName(url)}`}
+                title="Remove"
+                onClick={() => values.links.save(values.links.shown.filter((a) => a !== url))}
+                className={`${ICON_BUTTON} size-6 max-lg:-my-2.5`}
+              >
+                <CloseIcon size={12} aria-hidden="true" />
+              </button>
             </li>
           ))}
         </ul>
@@ -338,11 +411,14 @@ export function MessageSheet({
   const rows = [
     { ...replyAs(m.id === actions.latest ? m : undefined), run: actions.reply },
     { label: 'Edit', Icon: EditIcon, run: actions.edit },
+    ...changesOf(m, actions)
+      .flat()
+      .map(({ label, Icon, run }) => ({ label, Icon, run })),
     { label: 'Add to another thread…', Icon: AddToThreadIcon, run: actions.addTo },
     ...(actions.moveOut
       ? [{ label: 'Move out of this thread', Icon: MoveOutIcon, run: actions.moveOut }]
       : []),
-    { label: 'Delete message…', Icon: RemoveIcon, run: actions.remove },
+    { label: 'Delete message…', Icon: DeleteIcon, run: actions.remove },
   ]
   return (
     <BottomSheet title="Message" about={messageName(m)} onClose={onClose}>

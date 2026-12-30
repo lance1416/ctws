@@ -2,6 +2,7 @@ import type { ProjectResponse } from '@ctws/contracts'
 import { useState } from 'react'
 import { Link, useMatch, useSearchParams } from 'react-router-dom'
 import { OneLine } from '../../../platform/ui/OneLine'
+import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
 import { ProjectSquare, useProjects } from '../../../shell/projects'
 import { TASKS_ID } from '../logic/id'
@@ -12,7 +13,8 @@ const ROW =
 
 /** The Tasks sidebar's list: the Inbox and the projects, each narrowing the page to its tasks. */
 export function TasksSidebar() {
-  const projects = useProjects().data ?? []
+  const read = useProjects()
+  const projects = read.data ?? []
   const [params] = useSearchParams()
   const onPage = useMatch(`/${TASKS_ID}`)
   const picked = onPage && params.get('project')
@@ -48,6 +50,7 @@ export function TasksSidebar() {
         aria-label="Tasks by project"
         className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto pb-2"
       >
+        {read.isPending && <SidebarWaiting />}
         {shown.filter((p) => p.isInbox).map(row)}
         {shown.filter((p) => !p.isInbox).map(row)}
         {typed.trim() !== '' && shown.length === 0 && (

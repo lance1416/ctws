@@ -95,7 +95,7 @@ for (const width of [1440, 1100, 390]) {
 
       await add(page, 'Another job')
       const more = box(page, 'Another job')
-      await more.getByRole('combobox', { name: 'Organisation of role 1' }).fill('Ozone')
+      await more.getByRole('combobox', { name: 'Organisation of job 1' }).fill('Ozone')
       await more.getByRole('textbox', { name: 'Role 1', exact: true }).fill('Adviser')
       await more.getByRole('button', { name: 'Set', exact: true }).click()
       await expect(row(page, 'Works at').filter({ hasText: 'Ozone' })).toContainText('Adviser')
@@ -106,7 +106,7 @@ for (const width of [1440, 1100, 390]) {
         .toEqual(expect.arrayContaining(['Monzo', 'Ozone']))
     })
 
-    test('Change the role… on an organisation’s page opens the job on theirs', async ({ page }) => {
+    test('Change the job… on an organisation’s page opens the job on theirs', async ({ page }) => {
       const { id, monzo } = await priya(page)
       await page.goto('/people')
       await page.goto(`/organisations/${monzo}`)
@@ -118,8 +118,8 @@ for (const width of [1440, 1100, 390]) {
         .getByRole('button', { name: 'More for Priya Nair' })
         .click()
       await page
-        .getByRole('menuitem', { name: 'Change the role…' })
-        .or(page.getByRole('dialog').getByRole('button', { name: 'Change the role…' }))
+        .getByRole('menuitem', { name: 'Change the job…' })
+        .or(page.getByRole('dialog').getByRole('button', { name: 'Change the job…' }))
         .click()
       await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
       await expect(role).toHaveValue('Engineer')
@@ -330,7 +330,7 @@ test('what the server does not take is said at the one that was changed', async 
   await expect(row(page, 'Work email').getByRole('link')).toHaveText('priya@example.com')
   await page.unroute(channels)
   await row(page, 'Work email')
-    .getByRole('button', { name: /^Retry/ })
+    .getByRole('button', { name: /^Try again/ })
     .click()
   await expect(row(page, 'Work email').getByRole('link')).toHaveText('nair@example.com')
 })
@@ -381,7 +381,7 @@ test('an address that was not saved is said until it is, whatever else is added'
   isDown = false
   await row(page, 'Email')
     .filter({ hasText: 'Not saved' })
-    .getByRole('button', { name: /^Retry/ })
+    .getByRole('button', { name: /^Try again/ })
     .click()
   await expect
     .poll(() => addresses(page, id))
@@ -414,12 +414,12 @@ test('the panel has the whole of them, and changes it there', async ({ page }) =
   await expect(panel.getByRole('group', { name: 'Works at' })).toContainText('Monzo')
 })
 
-test('from an organisation in the panel, Change the role… goes to their page', async ({ page }) => {
+test('from an organisation in the panel, Change the job… goes to their page', async ({ page }) => {
   const { id, monzo } = await priya(page)
   await page.goto(`/today?inspect=organisation:${monzo}`)
   const panel = page.getByRole('complementary', { name: 'Inspector' })
   await panel.getByRole('button', { name: 'More for Priya Nair' }).click()
-  await page.getByRole('menuitem', { name: 'Change the role…' }).click()
+  await page.getByRole('menuitem', { name: 'Change the job…' }).click()
   await expect(page).toHaveURL(new RegExp(`/people/${id}$`))
   await expect(box(page, 'Job').getByRole('textbox', { name: 'Role 1', exact: true })).toHaveValue(
     'Engineer',

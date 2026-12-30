@@ -11,7 +11,7 @@ const digitPresses = Object.fromEntries(DIGITS.map((d) => [d, `open${d}` as cons
   OpenDigit
 >
 
-/** A handler for each digit, from what opens the resource pinned at a digit. */
+/** A handler for each digit, from what opens the web link pinned at a digit. */
 export const digitHandlers = (open: (digit: number) => void) =>
   Object.fromEntries(DIGITS.map((d) => [`open${d}` as const, () => open(Number(d))]))
 
@@ -21,25 +21,25 @@ export const PROJECT_KEYS: KeyTable<ProjectAction> = {
   rows: [
     {
       keys: '1–9',
-      does: 'Open a pinned resource',
+      does: 'Open a pinned link',
       presses: digitPresses,
     },
     { keys: 'B', does: 'Switch between tree and board', presses: { b: 'switchView' } },
   ],
 }
 
-/** The launcher's cells for links: two rows of four, the last cell pinning another. */
-export const LAUNCHER_LINKS = 7
+/** The pinned links' cells: two rows of four, the last cell pinning another. */
+export const PINNED_LINKS_SHOWN = 7
 
-/** On the workbench: the launcher's links, by the digit on each. */
+/** On the workbench: the pinned links, by the digit on each. */
 export const WORKBENCH_KEYS: KeyTable<OpenDigit> = {
   title: 'On the Workbench',
   rows: [
     {
-      keys: `1–${LAUNCHER_LINKS}`,
-      does: 'Open a launcher link',
+      keys: `1–${PINNED_LINKS_SHOWN}`,
+      does: 'Open a pinned link',
       presses: Object.fromEntries(
-        DIGITS.slice(0, LAUNCHER_LINKS).map((d) => [d, digitPresses[d]]),
+        DIGITS.slice(0, PINNED_LINKS_SHOWN).map((d) => [d, digitPresses[d]]),
       ) as Partial<Record<Digit, OpenDigit>>,
     },
   ],

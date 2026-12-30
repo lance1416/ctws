@@ -11,7 +11,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { byRank } from '@ctws/core/rank'
 import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react'
-import { isUnread } from '../../../platform/http/gone'
+import { isFirstRead, isUnread } from '../../../platform/http/gone'
 import { isTypingTarget } from '../../../platform/keyboard/keys'
 import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { useDelayed } from '../../../platform/time/useDelayed'
@@ -19,7 +19,7 @@ import { BlockFailed } from '../../../platform/ui/Block'
 import { dragAnnouncements, type DragPlace } from '../../../platform/ui/dragWords'
 import type { GripAct } from '../../../platform/ui/GripMenu'
 import { CollapseIcon } from '../../../platform/ui/icons'
-import { isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
+import { useHoldsBelow } from '../../../platform/ui/InOrder'
 import { useAccountToday } from '../../../shell/auth'
 import { useCloseIfOpen } from '../../../shell/inspector'
 import { useProjects } from '../../../shell/projects'
@@ -263,7 +263,13 @@ export function TaskTree({
       const id = handles.focused()
       const t = id && byId.get(id)
       return t
-        ? { id, title: t.title, moveTo: () => askAbout(id, setMoving), grows: !t.repeat }
+        ? {
+            id,
+            title: t.title,
+            moveTo: () => askAbout(id, setMoving),
+            remove: () => askAbout(id, setDeleting),
+            grows: !t.repeat,
+          }
         : null
     },
   })

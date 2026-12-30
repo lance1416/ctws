@@ -7,14 +7,17 @@ import { FlagIcon, KIND_ICON, RetryIcon } from '../../../../platform/ui/icons'
 import { OpensBeside } from '../../../../shell/inspector'
 import { useRegistry } from '../../../../shell/registry'
 
-/** Over everything on Today: how much is late, and the next meeting of the week to come. */
-export function TopLine({ late, now, zone }: { late: number; now: Date; zone: string }) {
+/**
+ * Over everything on Today: how much is late, null while that is not known, and the next meeting of
+ * the week to come.
+ */
+export function TopLine({ late, now, zone }: { late: number | null; now: Date; zone: string }) {
   return (
     <div
       data-today-line
       className="flex min-h-7 min-w-0 items-center gap-4 text-ui max-lg:min-h-11"
     >
-      {late > 0 ? (
+      {late !== null && late > 0 && (
         <button
           type="button"
           onClick={() => focusBlock('Overdue')}
@@ -23,9 +26,8 @@ export function TopLine({ late, now, zone }: { late: number; now: Date; zone: st
           <FlagIcon size={14} aria-hidden="true" />
           {late} late
         </button>
-      ) : (
-        <span className="shrink-0 text-muted">No late tasks</span>
       )}
+      {late === 0 && <span className="shrink-0 text-muted">No late tasks</span>}
       <NextMeeting now={now} zone={zone} />
     </div>
   )
@@ -64,7 +66,7 @@ function NextMeeting({ now, zone }: { now: Date; zone: string }) {
     .filter((e) => e.type === 'meeting' && e.startsAt && new Date(e.endsAt ?? e.startsAt) > now)
     .sort((a, b) => a.startsAt!.localeCompare(b.startsAt!))
   if (!next?.startsAt) {
-    if (results.some((r) => r.isPending === true)) return null
+    if (results.some((r) => r.isPending)) return null
     return <span className="min-w-0 truncate text-muted">No meetings in the next 7 days</span>
   }
   const start = new Date(next.startsAt)

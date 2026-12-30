@@ -3,7 +3,7 @@ import type { ChildCounts, TaskResponse } from '@ctws/contracts'
 import { useState, type ReactNode } from 'react'
 import { nearDay, shortDay, ymd } from '../../../platform/time/dates'
 import { BUTTON, ICON_BUTTON } from '../../../platform/ui/buttonStyles'
-import { RemoveIcon } from '../../../platform/ui/icons'
+import { DeleteIcon } from '../../../platform/ui/icons'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TABLE_HEAD } from '../../../platform/ui/tableHead'
 import { useLongPress } from '../../../platform/ui/useLongPress'
@@ -98,7 +98,7 @@ export function InboxCells({
           onClick={onDelete}
           className={ICON_BUTTON}
         >
-          <RemoveIcon size={16} aria-hidden="true" />
+          <DeleteIcon size={16} aria-hidden="true" />
         </button>
         {more}
       </span>
@@ -278,7 +278,7 @@ export function InboxPhoneRow({
             onClick={onDelete}
             className={`${ICON_BUTTON} -my-1.5 shrink-0`}
           >
-            <RemoveIcon size={18} aria-hidden="true" />
+            <DeleteIcon size={18} aria-hidden="true" />
           </button>
         </div>
       </div>

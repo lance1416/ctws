@@ -32,10 +32,14 @@ export function ConnectionMark({ thing }: { thing: Connection }) {
 
 /** Which project it is in, by its square; the task above it, where there is one. */
 function InProject({ id, name }: { id: ProjectId | string; name: string }) {
-  const project = useEveryProject().data?.find((p) => p.id === id)
+  const projects = useEveryProject()
+  const project = projects.data?.find((p) => p.id === id)
+  const isReading = !project && !projects.isSuccess && !projects.unread
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
       {project && <ProjectSquare project={project} />}
+      {/* The square's room: it is as high as the line. */}
+      {isReading && <span aria-hidden="true" className="size-5 shrink-0" />}
       <span title={name} className="truncate">
         {name}
       </span>

@@ -9,7 +9,6 @@ import {
   FlagIcon,
   LockIcon,
   PLACE_ICON,
-  RemoveIcon,
   RepeatIcon,
   StopRepeatIcon,
   TreeIcon,
@@ -19,18 +18,18 @@ import { InSheet } from '../../../platform/ui/phone'
 import { STATUS_LABEL, StatusMark } from '../../../platform/ui/StatusMark'
 import { useActions } from '../../../shell/actions'
 import { useTimeZone } from '../../../shell/auth'
-import { DayMenu } from '../../../shell/dates'
-import { LinkedChips } from '../../../shell/links'
+import { DAY_MEANS, DayMenu } from '../../../shell/dates'
+import { ConnectedChips } from '../../../shell/links'
 import { ProjectSquare } from '../../../shell/projects'
 import { ReminderChip, useRemind } from '../../../shell/reminders'
-import { ResourcesBlock } from '../../../shell/resources'
+import { WebLinksBlock } from '../../../shell/webLinks'
 import { Timeline } from '../../../shell/timeline'
 import { patchTask, WRITE_AWAITS } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
 import { openHref } from '../logic/crumb'
 import { dueFrom, dueParts, instantPhrase, lateNote } from '../logic/dueDates'
 import { isFinished } from '../logic/status'
-import { moveOf, remindOf, statusToDo } from '../logic/toDo'
+import { deleteOf, moveOf, remindOf, statusToDo } from '../logic/toDo'
 import { treeDue } from '../logic/tree/treeDue'
 import { DependencyRows } from './Dependencies'
 import { Field, FIELDS } from './InspectorField'
@@ -122,7 +121,7 @@ export function TaskPanel({
         : []),
       { id: 'task.waitOn', label: 'Waiting on…', icon: LockIcon, run: () => setWaiting(true) },
       moveOf(() => setMoving(true)),
-      { id: 'task.delete', label: 'Delete…', icon: RemoveIcon, stop: true, run: onDelete },
+      deleteOf(onDelete),
     ],
   }))
 
@@ -154,6 +153,7 @@ export function TaskPanel({
           />
         </InPanelHead>
         <TaskTitle
+          key={task.id}
           mark={
             // The status is said in its field below; here it is the row's mark, for the eye.
             <span aria-hidden="true" className="mt-[0.2em] flex shrink-0">
@@ -205,6 +205,7 @@ export function TaskPanel({
           <Field icon={<PLACE_ICON.calendar size={16} aria-hidden="true" />} name="Planned">
             <DayMenu
               name="Planned"
+              means={DAY_MEANS.planned}
               value={task.scheduledOn}
               today={today}
               onChange={(next) => actions.patch(task.id, { scheduledOn: next?.day ?? null })}
@@ -220,6 +221,7 @@ export function TaskPanel({
         <Field icon={<FlagIcon size={16} aria-hidden="true" />} name="Due">
           <DayMenu
             name="Due"
+            means={DAY_MEANS.due}
             {...dueParts(task.dueAt, timeZone)}
             today={today}
             onChange={(next) => actions.patch(task.id, { dueAt: dueFrom(next, timeZone) })}
@@ -269,14 +271,14 @@ export function TaskPanel({
       {/* Deleted elsewhere, it is open for its unsaved words alone: nothing else of it is left. */}
       {!isDeleted && (
         <>
-          <ResourcesBlock
+          <WebLinksBlock
             owner={{ type: 'task', id: task.id }}
             title={task.title}
             projectId={task.projectId}
           />
 
           {/* Who or what it is about, after its own fields. */}
-          <LinkedChips of={{ type: 'task', id: task.id }} />
+          <ConnectedChips of={{ type: 'task', id: task.id }} />
 
           <Timeline of={{ type: 'task', id: task.id }} />
         </>

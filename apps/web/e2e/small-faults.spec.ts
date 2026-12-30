@@ -156,11 +156,11 @@ test('Esc on a repeating meeting’s question gives the focus back to what was c
   }
 })
 
-test('Esc on a resource being edited gives the focus back to its "…"', async ({ page }) => {
+test('Esc on a web link being edited gives the focus back to its "…"', async ({ page }) => {
   await registerFreshUser(page)
   const org = await apiPost(page, '/organisations', { name: 'Acme' })
   await page.goto(`/organisations/${org.id}`)
-  await page.getByRole('button', { name: 'Add a resource' }).click()
+  await page.getByRole('button', { name: 'Add a web link' }).click()
   await page.getByRole('textbox', { name: 'Address' }).fill('example.com/one')
   await page.keyboard.press('Enter')
   const more = page.getByRole('button', { name: /^More for/ })
@@ -362,7 +362,7 @@ test('deleting a person names all that goes with them', async ({ page }) => {
   await page.goto(`/people/${at.id}`)
   await headMore(page, /^Delete Priya Shah/)
   await expect(page.getByRole('alertdialog')).toContainText(
-    'Their 1 web link, 1 reminder, 1 role and place in 1 meeting go.',
+    'Their 1 web link, 1 reminder, 1 job and place in 1 meeting go.',
   )
 })
 
@@ -409,4 +409,63 @@ test('an empty note says how to make a heading and a check box, until the first 
   await page.locator('[data-markdown-editor] .cm-content').click()
   await page.keyboard.type('a')
   await expect(hint).toHaveCount(0)
+})
+
+test('deleting a message of a thread keeps what is on it, until it is the last', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const project = await apiPost(page, '/projects', { name: 'Flat' })
+  const said = (occurredAt: string, body: string, more: object = {}) =>
+    apiPost(page, '/communication', {
+      direction: 'received',
+      channel: 'message',
+      subject: 'Lease',
+      body,
+      occurredAt,
+      parties: [{ type: 'address', address: 'agent@example.com' }],
+      ...more,
+    })
+  const first = await said('2020-01-06T10:00:00Z', 'Here is the lease.')
+  const last = await said('2020-01-07T10:00:00Z', 'Any news?', { threadId: first.threadId })
+  const at = { type: 'communication', id: first.id as string }
+  await apiPost(page, '/relations', { from: at, to: { type: 'project', id: project.id } })
+  await apiPost(page, '/resources', { owner: at, url: 'https://example.com/lease' })
+  const remind = async () => {
+    const reminded = await page.request.put(`/api/v1/reminders/communication/${at.id}`, {
+      headers: WEB,
+      data: { onDay: '2099-01-01' },
+    })
+    expect(reminded.ok()).toBe(true)
+  }
+  await remind()
+
+  // At its first message, which is open then. The page is of the latest, and has the first one's.
+  await page.goto(`/communication/threads/${first.threadId}#message-${at.id}`)
+  const chip = page.getByRole('main').getByRole('button', { name: /^Reminder on / })
+  await chip.click()
+  const removed = page.waitForResponse((r) => r.request().method() === 'DELETE')
+  await page.getByRole('menuitem', { name: 'Remove reminder' }).click()
+  await expect(chip).toHaveCount(0)
+  expect((await removed).ok()).toBe(true)
+  await remind()
+  await page.reload()
+  await expect(chip).toBeVisible()
+  const ask = page.getByRole('alertdialog')
+  const remove = async (id: string) => {
+    await page.locator(`#message-${id}`).getByRole('button', { name: /^More/ }).click()
+    await page.getByRole('menuitem', { name: 'Delete message…' }).click()
+  }
+  await remove(at.id)
+  await expect(ask).toContainText(
+    'Delete this message? The rest of the thread stays. This cannot be undone.',
+  )
+  await ask.getByRole('button', { name: 'Delete message' }).click()
+  await expect(page.locator(`#message-${at.id}`)).toHaveCount(0)
+  await expect(chip).toBeVisible()
+
+  await remove(last.id)
+  await expect(ask).toContainText(
+    'so the thread goes too. Its 1 web link, 1 reminder and 1 connection go.',
+  )
 })

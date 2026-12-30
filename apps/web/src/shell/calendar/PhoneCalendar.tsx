@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { longDay, ymd } from '../../platform/time/dates'
 import { useNow } from '../../platform/time/useNow'
 import { CHOSEN, ICON_BUTTON } from '../../platform/ui/buttonStyles'
+import { Waiting } from '../../platform/ui/Waiting'
 import {
   BackIcon,
   CakeIcon,
@@ -253,14 +254,26 @@ export function PhoneCalendar() {
           </div>
         )}
         <CalendarFailed sources={results} />
-        <DayList parts={parts} failed={results.some((r) => r.isError)} />
+        <DayList
+          parts={parts}
+          isReading={results.some((r) => r.isPending)}
+          failed={results.some((r) => r.isError)}
+        />
       </section>
     </div>
   )
 }
 
 /** The chosen day's things, as a card of rows: a coloured edge for the kind, then what it is. */
-function DayList({ parts, failed }: { parts: ReturnType<typeof dayParts>; failed: boolean }) {
+function DayList({
+  parts,
+  isReading,
+  failed,
+}: {
+  parts: ReturnType<typeof dayParts>
+  isReading: boolean
+  failed: boolean
+}) {
   const projects = useEveryProject()
   const rows = [
     ...parts.meetings,
@@ -269,6 +282,7 @@ function DayList({ parts, failed }: { parts: ReturnType<typeof dayParts>; failed
     ...parts.reminders,
     ...parts.birthdays,
   ]
+  if (rows.length === 0 && isReading) return <Waiting />
   if (rows.length === 0 && failed) return null
   if (rows.length === 0) return <p className="text-prose text-muted">Nothing on this day.</p>
   return (

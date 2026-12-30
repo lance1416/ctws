@@ -60,7 +60,7 @@ export function goesWords(
       ? counted(connections, 'connection') +
         (connectionsWithWhy > 0 ? ` (${connectionsWithWhy} with a reason)` : '')
       : '',
-    roles > 0 ? counted(roles, 'role') : '',
+    roles > 0 ? counted(roles, 'job') : '',
     places ? `${meetings + messages === 1 ? 'place' : 'places'} in ${places}` : '',
   ].filter(Boolean)
   if (parts.length === 0) return ''

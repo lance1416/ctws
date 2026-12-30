@@ -8,6 +8,7 @@ import {
 import { firstLine, fromLinkWords, linkWords, messageName } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Fragment, useId, useState, type ReactNode } from 'react'
+import { isFirstRead, isUnread } from '../../platform/http/gone'
 import { call } from '../../platform/http/api'
 import { monthDay, monthTitle, shortDay, ymd } from '../../platform/time/dates'
 import { lasted } from '../../platform/time/lengths'
@@ -19,10 +20,10 @@ import {
   DurationIcon,
   FileIcon,
   KIND_ICON,
-  LinkIcon,
+  WebAddressIcon,
   messageIcon,
 } from '../../platform/ui/icons'
-import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
+import { useHoldsBelow } from '../../platform/ui/InOrder'
 import { KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
 import { useAccountToday, useTimeZone } from '../auth'
 import type { ChangeLine, RelationContribution } from '../contract'
@@ -111,7 +112,7 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
   const hidden = all.length - sections.reduce((n, s) => n + s.entries.length, 0)
   // Nothing at all to show: no head over an empty list. A tab with nothing keeps its head,
   // so the other tabs stay in reach.
-  if (filter.id === 'all' && entries.isSuccess && entries.data.length === 0) return null
+  if (filter.id === 'all' && entries.data?.length === 0) return null
   return (
     <section aria-labelledby="timeline-head" className="@container/timeline flex flex-col gap-2">
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
@@ -153,11 +154,11 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
           ? { role: 'tabpanel', tabIndex: 0, 'aria-label': `${filter.label} in the timeline` }
           : {})}
       >
-        {entries.isError ? (
+        {isUnread(entries) ? (
           <BlockFailed what="timeline" onRetry={() => void entries.refetch()} />
         ) : (
           <>
-            {entries.isSuccess && all.length === 0 && (
+            {entries.data && all.length === 0 && (
               <p className="text-ui text-muted">{filter.none}</p>
             )}
             {sections.map((section) => (
@@ -351,7 +352,7 @@ function lineOf(
                       {isFile(url) ? (
                         <FileIcon size={12} aria-hidden="true" />
                       ) : (
-                        <LinkIcon size={12} aria-hidden="true" />
+                        <WebAddressIcon size={12} aria-hidden="true" />
                       )}
                       <span className="truncate">{attachmentWords(url)}</span>
                     </a>

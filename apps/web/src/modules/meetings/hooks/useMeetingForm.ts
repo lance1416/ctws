@@ -12,7 +12,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { toDayTimeInput } from '../../../platform/time/dates'
-import { typedUrl } from '../../../shell/resources'
+import { typedUrl } from '../../../shell/webLinks'
 import { DEFAULT_HOUR, DEFAULT_MINUTES, withUntil } from '../api'
 
 /**

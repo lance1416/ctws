@@ -37,7 +37,7 @@ function Row({
         type="task"
         id={task.id}
         title={task.title}
-        className={`truncate ${UNDERLINE} max-lg:tap ${task.done ? 'text-muted line-through' : 'text-ink'}`}
+        className={`truncate ${UNDERLINE} max-lg:tap max-lg:wrap-anywhere max-lg:whitespace-normal ${task.done ? 'text-muted line-through' : 'text-ink'}`}
       >
         {task.title}
       </ThingName>
@@ -56,7 +56,7 @@ function Row({
         <button
           type="button"
           onClick={onRemove}
-          aria-label={`Remove dependency “${task.title}”`}
+          aria-label={`Stop waiting on “${task.title}”`}
           className="ml-auto grid size-7 shrink-0 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink max-lg:size-11"
         >
           <CloseIcon size={14} aria-hidden="true" />
@@ -68,7 +68,7 @@ function Row({
 
 /**
  * What it waits on, always there as the other fields are, and what it holds up, when there is
- * something. Each change is written the moment it is made. Blocks is the other task's to change.
+ * something: that is the other task's to change. Each change is written the moment it is made.
  */
 export function DependencyRows({
   taskId,
@@ -102,14 +102,14 @@ export function DependencyRows({
       setError(
         e instanceof ApiError && e.status === 409
           ? 'That would leave the two waiting on each other'
-          : 'Couldn’t add that dependency',
+          : 'Couldn’t wait on that task',
       ),
   })
   const drop = useMutation({
     mutationFn: (blockerId: TaskId) => removeDependency(taskId, blockerId),
     meta: { changes: ['task'], awaits, ownsError: true },
     onSuccess: () => setError(null),
-    onError: () => setError('Couldn’t remove that dependency'),
+    onError: () => setError('Couldn’t stop waiting on that task'),
   })
 
   const blockedBy = lists.data?.blockedBy ?? []
@@ -166,7 +166,7 @@ export function DependencyRows({
         </div>
       </Field>
       {blocks.length > 0 && (
-        <Field icon={lock} name="Blocks" top>
+        <Field icon={lock} name="Waiting for this" top>
           {/* No remove on this side: the edge belongs to the other task, which is not open. */}
           <ul data-blocks className="flex min-w-0 flex-1 flex-col">
             {blocks.map((t) => (

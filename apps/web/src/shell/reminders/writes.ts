@@ -8,6 +8,7 @@ import {
   reminderKeys,
   restoreReminder,
   setReminder,
+  type Own,
   type Reminded,
   type Reminder,
   type Set,
@@ -28,11 +29,19 @@ export function useReminderWrites() {
   /** The thing's reminder and the full list as they will be, and what they were. */
   const show = async (thing: Reminded, next: Set | null) => {
     await qc.cancelQueries({ queryKey: reminderKeys.all })
+    // A thread's page reads it by another of its messages.
+    const reads = qc
+      .getQueriesData<Own | null>({ queryKey: reminderKeys.ofAny })
+      .filter(([, own]) => own?.on.type === thing.type && own.on.id === thing.id)
     const was = {
-      of: qc.getQueryData<Set | null>(reminderKeys.of(thing)),
+      of: [
+        ...reads,
+        [reminderKeys.of(thing), qc.getQueryData<Own | null>(reminderKeys.of(thing))] as const,
+      ],
       list: qc.getQueryData<Reminder[]>(reminderKeys.list),
     }
-    qc.setQueryData(reminderKeys.of(thing), next)
+    const own = next && { ...next, on: thing }
+    for (const [key] of was.of) qc.setQueryData(key, own)
     qc.setQueryData<Reminder[]>(reminderKeys.list, (old) => {
       if (!next) return old?.filter((r) => !same(thing)(r))
       return old
@@ -41,12 +50,9 @@ export function useReminderWrites() {
     })
     return was
   }
-  const putBack = (
-    { thing }: { thing: Reminded },
-    was: Awaited<ReturnType<typeof show>> | undefined,
-  ) => {
+  const putBack = (was: Awaited<ReturnType<typeof show>> | undefined) => {
     if (!was) return
-    qc.setQueryData(reminderKeys.of(thing), was.of)
+    for (const [key, of] of was.of) qc.setQueryData(key, of)
     qc.setQueryData(reminderKeys.list, was.list)
   }
 
@@ -57,7 +63,7 @@ export function useReminderWrites() {
     onError: (e, vars, was) => {
       // One chosen since is what shows, and a Retry would undo it.
       if (newerWaits(turnOf(vars.thing))) return
-      putBack(vars, was)
+      putBack(was)
       say.failed(() => set.mutate(vars), refusalText(e))
     },
     meta: { changes: [], awaits: [reminderKeys.all], ownsError: true },
@@ -74,7 +80,7 @@ export function useReminderWrites() {
     onMutate: ({ thing }) => show(thing, null),
     onError: (e, vars, was) => {
       if (newerWaits(turnOf(vars.thing))) return
-      putBack(vars, was)
+      putBack(was)
       say.failed(() => dismiss.mutate(vars), refusalText(e))
     },
     onSuccess: (_, { undo }) => {

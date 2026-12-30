@@ -3,10 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, call } from '../../platform/http/api'
 import { BUTTON } from '../../platform/ui/buttonStyles'
-import { RemoveIcon } from '../../platform/ui/icons'
+import { DeleteIcon } from '../../platform/ui/icons'
 import { shortDay } from '../../platform/time/dates'
 import { useAccountToday, useTimeZone } from '../auth/useMe'
 import { ymd } from '../../platform/time/dates'
+import { Waiting } from '../../platform/ui/Waiting'
 import { useRegistry } from '../registry'
 import { PLACES } from '../layout/places'
 import { KIND_WORDS } from '../search/view'
@@ -31,7 +32,7 @@ export function DeletedNotice({ type, id }: { type: ObjectType; id: string }) {
   })
   const kind = KIND_WORDS[type].one.toLocaleLowerCase()
   const overview = PLACES.find((p) => p.kind === type)
-  if (stone.isPending) return null
+  if (stone.isPending) return <Waiting />
   const failed = stone.isError && !(stone.error instanceof ApiError && stone.error.status === 404)
   const found = stone.data
   const place = found?.place
@@ -58,7 +59,7 @@ export function DeletedNotice({ type, id }: { type: ObjectType; id: string }) {
       className="flex max-w-xl flex-col items-start gap-2 rounded-container border border-line bg-panel p-5"
     >
       <span className="inline-grid size-8 place-items-center rounded-control bg-hover text-muted">
-        <RemoveIcon size={16} aria-hidden="true" />
+        <DeleteIcon size={16} aria-hidden="true" />
       </span>
       <h2 className="text-subject text-ink">
         {failed

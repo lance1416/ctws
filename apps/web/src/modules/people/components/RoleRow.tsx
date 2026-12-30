@@ -88,7 +88,7 @@ export function RoleRow({
         <DayField
           mode="month"
           bare
-          label={`Role ${at} from`}
+          label={`Job ${at} from`}
           value={role.from}
           today={today}
           onChange={(from) => onChange({ from })}
@@ -98,7 +98,7 @@ export function RoleRow({
         {role.to === null ? (
           <button
             type="button"
-            aria-label={`Role ${at} to: now. Set an end`}
+            aria-label={`Job ${at} to: now. Set an end`}
             onClick={() => onChange({ to: today.slice(0, 7) })}
             className={`${boxed} flex w-full items-center text-left`}
           >
@@ -112,7 +112,7 @@ export function RoleRow({
             id={roleBox(ids, role, 'To')}
             mode="month"
             bare
-            label={`Role ${at} to`}
+            label={`Job ${at} to`}
             placeholder="Now"
             value={role.to}
             today={today}
@@ -123,7 +123,7 @@ export function RoleRow({
       </RoleBox>
       {onRemove && (
         <span className="flex h-7.5 items-center max-lg:absolute max-lg:-top-4 max-lg:right-0">
-          <Remove what={`role ${at}`} onRemove={onRemove} />
+          <Remove what={`job ${at}`} onRemove={onRemove} />
         </span>
       )}
     </div>
@@ -204,7 +204,7 @@ function OrganisationBox({
     return (
       <button
         type="button"
-        aria-label={`Organisation of role ${at}: ${role.organisationName}. Change it`}
+        aria-label={`Organisation of job ${at}: ${role.organisationName}. Change it`}
         onClick={() => setChanging(true)}
         className={`${boxed} flex w-full min-w-0 items-center text-left`}
       >
@@ -222,7 +222,7 @@ function OrganisationBox({
         aria-invalid={wrong || undefined}
         aria-describedby={wrong ? `${id}-why` : undefined}
         autoFocus={changing || fresh}
-        aria-label={`Organisation of role ${at}`}
+        aria-label={`Organisation of job ${at}`}
         role="combobox"
         aria-expanded={open}
         aria-controls={listId}

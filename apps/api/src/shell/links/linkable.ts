@@ -30,7 +30,10 @@ export type Linkable = {
    * the ids of the rows of the one `id` is of. What is related to any of them is its.
    */
   same?: (q: Queryable, workspaceId: WorkspaceId, id: string) => Promise<string[]>
-  /** Each of `same` is deleted by itself: a delete takes only what is on the one. */
+  /**
+   * Each of `same` is deleted by itself, and while others are left what a person has put on it
+   * goes to one of them.
+   */
   endsAlone?: true
   /**
    * For a kind whose things take others with them when deleted (a task its subtasks), those
@@ -203,6 +206,8 @@ type Columns = {
   text: readonly string[]
   /** Its Markdown besides, which only a search looks in (`Want.notes`). */
   written?: readonly string[]
+  /** What a text matches, where `text` alone does not say it. */
+  called?: SQL | undefined
   /** What else counts as a match by name, where `text` alone does not say it. */
   named?: SQL
   /** True for a row another of its names starts with the text (a person's alias). */
@@ -243,7 +248,7 @@ export function wanted(
       named: sql<boolean>`true`,
     }
   }
-  const called = matchingOr(columns.text, want.text, columns.id, want.also)
+  const called = columns.called ?? matchingOr(columns.text, want.text, columns.id, want.also)
   const deep = deepText(want)
   const written = deep && columns.written ? writtenMatches(columns.written, deep) : undefined
   const byName = columns.named ?? called

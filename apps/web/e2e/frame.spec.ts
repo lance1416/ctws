@@ -128,7 +128,7 @@ test('the icon bar shows its names from 1440 wide, until closed by hand', async 
   const bar = page.getByRole('navigation', { name: 'Modules' })
   const name = bar.getByText('Organisations', { exact: true })
   await expect(name).toBeVisible()
-  await bar.getByRole('button', { name: 'Collapse the icon bar' }).click()
+  await bar.getByRole('button', { name: 'Icons only' }).click()
   await page.reload()
   await expect(bar.getByRole('button', { name: 'Show names' })).toBeVisible()
   await expect(name).toHaveCount(0)
@@ -143,7 +143,7 @@ test('the icon bar expands to names and keys, and stays expanded after a reload'
   await expect(bar.getByText('Organisations', { exact: true })).toBeVisible()
   await page.reload()
   await expect(bar.getByText('Organisations', { exact: true })).toBeVisible()
-  await bar.getByRole('button', { name: 'Collapse the icon bar' }).click()
+  await bar.getByRole('button', { name: 'Icons only' }).click()
   await expect(bar.getByText('Organisations', { exact: true })).toHaveCount(0)
 })
 

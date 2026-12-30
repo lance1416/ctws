@@ -32,7 +32,6 @@ import {
   EditIcon,
   FollowUpIcon,
   ReplyIcon,
-  InStageIcon,
   KIND_ICON,
   NewIcon,
 } from '../../../../platform/ui/icons'
@@ -555,7 +554,6 @@ function CardFace({ card, counts, organisations, now, today, timeZone }: CardPro
           days >= STALE_DAYS ? 'text-warn-t' : 'text-muted'
         }`}
       >
-        <InStageIcon size={12} aria-hidden="true" />
         {days}d
       </span>
     )

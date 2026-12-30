@@ -1,6 +1,7 @@
 import type { Connection, ConnectionsResponse, ObjectType } from '@ctws/contracts'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { isFirstRead, isUnread } from '../../platform/http/gone'
 import { useSingleKeysAct } from '../../platform/keyboard/singleKeys'
 import { useDebouncedValue } from '../../platform/time/useDebouncedValue'
 import { AllHere } from '../../platform/ui/AllHere'
@@ -8,7 +9,7 @@ import { BlockFailed, SkeletonRows } from '../../platform/ui/Block'
 import { BUTTON, KEY } from '../../platform/ui/buttonStyles'
 import { boxed } from '../../platform/ui/formStyles'
 import { LinkIcon } from '../../platform/ui/icons'
-import { isFirstRead, useHoldsBelow } from '../../platform/ui/InOrder'
+import { useHoldsBelow } from '../../platform/ui/InOrder'
 import { useAccountToday, useTimeZone } from '../auth'
 import { useIsInPanel } from '../inspector'
 import { AmongContext, type Inspectable } from '../inspector/narrow'
@@ -83,7 +84,7 @@ export function Connections({
         </button>
       </div>
       {all.isPending && <SkeletonRows />}
-      {all.isLoadingError && <BlockFailed what="connections" onRetry={() => void all.refetch()} />}
+      {isUnread(all) && <BlockFailed what="connections" onRetry={() => void all.refetch()} />}
       {total === 0 && (
         <p className="border-t border-line py-3 pr-3 pl-(--edge) text-ui text-muted">
           Nothing yet. Connect a person, a task or a meeting.
@@ -209,8 +210,8 @@ function WholeKind({
         />
       </div>
       {list.isPending && <SkeletonRows />}
-      {list.isLoadingError && <BlockFailed what={words} onRetry={() => void list.refetch()} />}
-      {list.isSuccess && rows.length === 0 && (
+      {isUnread(list) && <BlockFailed what={words} onRetry={() => void list.refetch()} />}
+      {list.data && rows.length === 0 && (
         <p className="border-t border-line py-3 pr-3 pl-(--edge) text-ui text-muted">
           {q ? `Nothing matches “${q}”.` : `No ${words}.`}
         </p>

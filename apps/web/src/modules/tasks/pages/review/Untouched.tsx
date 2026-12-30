@@ -1,9 +1,10 @@
 import type { TaskId } from '@ctws/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { isUnread } from '../../../../platform/http/gone'
 import { useSaveGate } from '../../../../platform/http/online'
 import { BUTTON, GATED } from '../../../../platform/ui/buttonStyles'
-import { ExpandIcon, InStageIcon } from '../../../../platform/ui/icons'
+import { ExpandIcon, UntouchedIcon } from '../../../../platform/ui/icons'
 import { usePhone } from '../../../../platform/ui/phone'
 import { untouchedQuery } from '../../api'
 import { useUntouchedActions } from '../../hooks/useUntouchedActions'
@@ -41,13 +42,13 @@ export function Untouched() {
   }
   return (
     <BriefSection
-      icon={InStageIcon}
+      icon={UntouchedIcon}
       tint="bg-project-bg text-project-t"
       title="Untouched"
       count={total}
       waiting={untouched.isPending}
       failed={
-        untouched.isError
+        isUnread(untouched)
           ? { said: 'Couldn’t load them', retry: () => void untouched.refetch() }
           : null
       }

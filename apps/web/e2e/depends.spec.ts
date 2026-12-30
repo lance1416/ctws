@@ -183,7 +183,7 @@ test('a dependency is removed from the pane, and the row stops waiting', async (
   await expect(waitingFor(page)).toHaveCount(1)
   // The project is named only when it is a different one.
   await expect(waitingFor(page).first()).not.toContainText('改版')
-  await pane(page).getByRole('button', { name: 'Remove dependency “跑通 CI”' }).click()
+  await pane(page).getByRole('button', { name: 'Stop waiting on “跑通 CI”' }).click()
   await expect(waitingFor(page)).toHaveCount(0)
   await expect(row(page, '发 v0.8.0').locator('[data-row-waiting]')).toHaveCount(0)
   // The whole title still, with nothing in the way after it.
@@ -204,8 +204,8 @@ test('a dependency removal that fails says so', async ({ page }) => {
   await page.route('**/api/v1/tasks/*/dependencies/*', (r) =>
     r.request().method() === 'DELETE' ? r.fulfill({ status: 500, body: '{}' }) : r.continue(),
   )
-  await pane(page).getByRole('button', { name: 'Remove dependency “Green CI”' }).click()
-  await expect(pane(page).getByRole('alert')).toContainText('Couldn’t remove that dependency')
+  await pane(page).getByRole('button', { name: 'Stop waiting on “Green CI”' }).click()
+  await expect(pane(page).getByRole('alert')).toContainText('Couldn’t stop waiting on that task')
   await expect(waitingFor(page)).toHaveCount(1)
 })
 
@@ -223,7 +223,7 @@ test('the other end shows the edge too, and offers no way to undo it from there'
   await expect(inTheWayOf(page)).toContainText(['发 v0.8.0'])
   // The edge belongs to the waiting task. Removing it from here would be editing a task that is
   // not open.
-  await expect(pane(page).getByRole('button', { name: /Remove dependency/ })).toHaveCount(0)
+  await expect(pane(page).getByRole('button', { name: /Stop waiting on/ })).toHaveCount(0)
 })
 
 test('a loop is refused in words, not by silently doing nothing', async ({ page }) => {
@@ -245,4 +245,33 @@ test('a loop is refused in words, not by silently doing nothing', async ({ page 
   // Said where the pick was made, which stays open to pick again.
   await expect(waitsOn(page)).toContainText('That would leave the two waiting on each other')
   await expect(waitingFor(page)).toHaveCount(0)
+})
+
+test('on a phone the whole name of what a task waits on can be read', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const long =
+    'Ask the agent which of the two flats the owner would let from the first of next month, and for how long'
+  const ask = await makeTask(page, pid, long)
+  const sign = await makeTask(page, pid, 'Sign the lease')
+  await page.request.put(`/api/v1/tasks/${sign}/dependencies/${ask}`, { headers: WEB })
+  await page.goto(`/projects/${pid}`)
+  const waiting = page.locator('[data-row-waiting]')
+  // Two lines in the list.
+  const line = waiting.locator('span').first()
+  await expect(line).toContainText(long)
+  expect(
+    await line.evaluate((el) => el.getClientRects().length && el.clientHeight),
+  ).toBeGreaterThan(25)
+  // All of it in the task, a tap away.
+  await waiting.click()
+  const name = page.locator('[data-blocked-by]').getByTitle(long)
+  await expect(name).toBeVisible()
+  expect(
+    await name.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1,
+    ),
+  ).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

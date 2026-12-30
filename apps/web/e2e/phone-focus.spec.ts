@@ -313,7 +313,7 @@ test('a row of a sheet that opens the next: the button of the first has the focu
   const { id: mira } = await apiPost(page, '/people', { givenName: 'Mira', familyName: 'Chen' })
   const more = named(page, 'More')
   await comesBack(page, `/notes/${note}`, [named(page, 'Outline')])
-  await comesBack(page, `/notes/${note}`, [more, named(page, 'Move to a folder…')])
+  await comesBack(page, `/notes/${note}`, [more, named(page, 'Move to…')])
   await comesBack(
     page,
     `/notes/${note}`,
@@ -466,7 +466,7 @@ test('a tap beside an open small panel closes it, and presses nothing that is be
   await expect(channel).not.toBeChecked()
   await expect(day).toHaveValue('Mar 5, 2030')
 
-  // The form that pins a resource, a button of the page behind it.
+  // The form that pins a web link, a button of the page behind it.
   const { id: cv } = await apiPost(page, '/resources', {
     owner: { type: 'project', id: project },
     url: 'https://docs.example.com/cv',

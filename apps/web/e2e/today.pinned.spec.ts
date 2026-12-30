@@ -45,7 +45,7 @@ test('the marks say due today, tomorrow, how late, and where a plan was carried 
   await expect(row(page, 'Overdue', '七天前截止').locator('[data-row-mark]')).toHaveText(
     '7 days late',
   )
-  await expect(row(page, 'Planned for today', '顺延的')).toContainText('Carried from Sun')
+  await expect(row(page, 'Planned for today', '顺延的')).toContainText('Not done on Sun')
 })
 
 test('a late task given a day keeps its deadline, waits for that day, and is late on it', async ({

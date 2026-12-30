@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { keyDone } from '../../platform/editor/focused'
 import { BUTTON, ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import {
@@ -79,7 +79,11 @@ export function Inspector() {
   const shown = open ? formatInspect(open) : null
   const ours = useRef<string | null>(null)
   useEffect(() => {
-    if (shown === ours.current) return
+    if (shown === ours.current) {
+      // A list and a thing each have a head of their own: the one with the focus may be gone.
+      if (shown && document.activeElement === document.body) head.current?.focus()
+      return
+    }
     ours.current = shown
     setBehind([])
     if (shown) head.current?.focus()
@@ -141,6 +145,8 @@ export function Inspector() {
   if (!open) return null
   const view = viewOf(registry, open)
   const { relation, Narrow, Icon } = view
+  // A kind with no narrow page, in an address kept from before or typed: its page is what is meant.
+  if (relation && !Narrow) return <Navigate to={relation.to(open.id, params)} replace />
   // Opened from a list: where it is in it, and the ones either side.
   const among = last ? last.among : openedAmong(open)
   const place = among ? among.findIndex((t) => formatInspect(t) === shown) : -1
@@ -203,9 +209,9 @@ export function Inspector() {
         </InspectorContext.Provider>
       ) : (
         <div className="flex flex-col gap-4 p-4">
-          <h2 className="text-subject text-ink">{relation?.kind ?? view.label}</h2>
-          <button type="button" onClick={openFull} className={`self-start ${BUTTON.secondary}`}>
-            Open full page
+          <h2 className="text-subject text-ink">{view.label}</h2>
+          <button type="button" onClick={close} className={`self-start ${BUTTON.secondary}`}>
+            Close
           </button>
         </div>
       )}
@@ -439,7 +445,7 @@ function viewOf(
   // A list's head is its block's: icon, name, count, the block's action, and close.
   const none = { relation: null, Narrow: undefined, ownHead: true }
   if (name === LINKED_LIST)
-    return { ...none, label: 'Linked', Icon: undefined, list: <LinkedList arg={arg} /> }
+    return { ...none, label: 'Connections', Icon: undefined, list: <LinkedList arg={arg} /> }
   const list = registry.listFor(name)
   if (!list) return { ...none, label: 'Not here any more', Icon: undefined, list: null }
   return {

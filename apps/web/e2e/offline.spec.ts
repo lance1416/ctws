@@ -57,7 +57,7 @@ test('on a phone each page says it is offline, and a refused change says why who
   await expect(line).toHaveCount(0)
   await page.context().setOffline(true)
   await expect(line).toBeInViewport({ ratio: 1 })
-  await expect(line).toContainText('Offline. Showing what was loaded at')
+  await expect(line).toContainText('Offline. Loaded at')
   await task
     .getByRole('button', { name: /^Status|done/i })
     .first()

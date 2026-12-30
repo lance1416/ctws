@@ -12,7 +12,6 @@ import {
   type Direction,
   type MeAs,
   type ProjectId,
-  type Turn,
 } from '@ctws/contracts'
 import { turnDay, messageName, untitledMessage } from '@ctws/core'
 import { useQuery } from '@tanstack/react-query'
@@ -42,7 +41,7 @@ import {
   CloseIcon,
   DoneIcon,
   KIND_ICON,
-  LinkIcon,
+  WebAddressIcon,
   NewIcon,
   ReplyIcon,
   SentIcon,
@@ -54,7 +53,7 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DayField, DayPickButton, TimeField } from '../../../shell/dates'
 import { ProjectPicker, useEveryProject } from '../../../shell/projects'
 import { MarkdownField } from '../../../shell/links'
-import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/resources'
+import { NOT_AN_ADDRESS, typedUrl } from '../../../shell/webLinks'
 import { useOrganisations } from '../../organisations'
 import { touchKey, usePeople } from '../../people'
 import { LAYER } from '../../../platform/ui/layers'
@@ -87,6 +86,8 @@ import {
   type PartyRow,
 } from '../logic/parties'
 import { titleOf } from '../logic/threads'
+import { TurnSwitch } from './TurnSwitch'
+import { owes, turnWords, type Owed } from '../logic/followUp'
 import { GROUPED, PartyRows } from './PartyRows'
 
 /** Each channel's name, on its button's hover and to a screen reader. */
@@ -103,27 +104,6 @@ export type LogWhat =
   | { kind: 'new'; parties: FormParty[]; projectId: ProjectId | null; subject: string }
   | { kind: 'reply'; to: CommunicationResponse; threadTitle: string }
   | { kind: 'edit'; message: CommunicationResponse }
-
-type Owed = Exclude<Turn, 'nobody'>
-const owes = (turn: Turn | null): turn is Owed => turn === 'them' || turn === 'me'
-
-/** A turn's switch, and the words before its day. */
-function turnWords(turn: Owed, channel: Channel): { name: string; day: string } {
-  if (turn === 'them')
-    return {
-      name:
-        channel === 'call'
-          ? 'Waiting for them to call'
-          : channel === 'in_person'
-            ? 'Waiting to hear from them'
-            : 'Waiting for a reply',
-      day: 'Follow up on',
-    }
-  if (channel === 'call') return { name: 'I must call back', day: 'Call back on' }
-  if (channel === 'in_person')
-    return { name: 'I must get back to them', day: 'Get back to them by' }
-  return { name: 'I must answer', day: 'Answer by' }
-}
 
 const flip = (d: Direction): Direction => (d === 'sent' ? 'received' : 'sent')
 
@@ -490,7 +470,7 @@ export function LogMessage({
           key={url}
           className="inline-flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-control border border-line pr-1 pl-2 text-meta text-ink"
         >
-          <LinkIcon size={12} aria-hidden="true" />
+          <WebAddressIcon size={12} aria-hidden="true" />
           <span className="truncate">{url.replace(/^https?:\/\//i, '')}</span>
           <button
             type="button"
@@ -544,14 +524,11 @@ export function LogMessage({
     </div>
   )
   const turnSwitch = (which: Owed) => (
-    <input
+    <TurnSwitch
       id={which === turns[0] ? `${ids}-wait` : undefined}
-      type="checkbox"
-      role="switch"
-      aria-label={turnWords(which, d.channel).name}
+      name={turnWords(which, d.channel).name}
       checked={turn === which}
-      onChange={(e) => setTurn(which, e.target.checked)}
-      className="relative mt-0.5 h-4.5 w-8 shrink-0 cursor-pointer appearance-none rounded-full bg-line-strong transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-3.5 before:rounded-full before:bg-panel before:transition-transform checked:bg-ink checked:before:translate-x-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-communication"
+      onChange={(on) => setTurn(which, on)}
     />
   )
   const turnOn = (which: Owed) => {

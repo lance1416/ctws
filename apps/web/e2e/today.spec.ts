@@ -244,6 +244,41 @@ test('the now line moves with the clock, and Join goes once the meeting is over'
   await expect(line.getByRole('link', { name: 'Join' })).toHaveCount(0)
 })
 
+for (const width of [1440, 1100])
+  test(`at ${width}, nothing on the line lies over a name or its Join`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 })
+    await registerFreshUser(page)
+    const zone = await accountZone(page)
+    const join = 'https://meet.example/abc'
+    // Two at once, a short one soon after, and three late ones near each other.
+    await meetingToday(page, 'Standup', '10:00', zone, 30, join)
+    await meetingToday(page, 'Design review', '10:00', zone, 60, join)
+    await meetingToday(page, 'Quick check', '11:00', zone, 15, join)
+    await meetingToday(page, 'Recruiter call', '16:30', zone, 30, join)
+    await meetingToday(page, 'Flat viewing', '18:00', zone, 45)
+    await meetingToday(page, 'Recipe app sync', '19:00', zone, 45, join)
+    await clockAt(page, 9, 0)
+    await page.reload()
+    const line = page.getByRole('region', { name: 'Timeline of the day' })
+    await expect(line.locator('[data-timeline-meeting]')).toHaveCount(6)
+    await expect(line.getByRole('link', { name: 'Join' })).toHaveCount(5)
+    // Every second point of each, from its frame to its middle, is its own.
+    const covered = () =>
+      line.getByRole('link').evaluateAll((links) =>
+        links.flatMap((link) => {
+          const box = link.getBoundingClientRect()
+          for (let x = box.left + 1; x < box.right - 1; x += 2)
+            for (const y of [box.top + 1, box.top + box.height / 2, box.bottom - 1]) {
+              const top = document.elementFromPoint(x, y)
+              if (top && !link.contains(top) && !top.contains(link))
+                return [`${link.textContent}: ${top.className}`]
+            }
+          return []
+        }),
+      )
+    await expect.poll(covered).toEqual([])
+  })
+
 test('every name under the line can be read: three lines, then "+N more"', async ({ page }) => {
   await registerFreshUser(page)
   const zone = await accountZone(page)
@@ -365,10 +400,16 @@ test('In progress finishes with its check; the status mark finishes too, and say
   await makeTask(page, pid, '做完它', { status: 'in_progress' })
   await makeTask(page, pid, '也做完', { scheduledOn: dayOffset(0) })
   await page.reload()
-  await page.getByRole('button', { name: 'Mark “做完它” done' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “做完它” done' })
+    .and(page.locator('[data-done-button]'))
+    .click()
   await expect(block(page, 'In progress')).toHaveCount(0)
   expect((await serverTask(page, pid, '做完它')).status).toBe('done')
-  await page.getByRole('button', { name: 'Complete “也做完”' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “也做完” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   await expect(rowOf(block(page, 'Planned for today'), '也做完')).toHaveCount(0)
 })
 
@@ -418,7 +459,10 @@ test('a task finished and reopened is offered in Ready to start again, To do', a
   await makeTask(page, pid, '可以开始的')
   await page.goto(`/projects/${pid}`)
   let saved = taskPatched(page)
-  await page.getByRole('button', { name: 'Complete “可以开始的”' }).click()
+  await page
+    .getByRole('button', { name: 'Mark “可以开始的” done' })
+    .and(page.locator('[data-status-button]'))
+    .click()
   await saved
   saved = taskPatched(page)
   await page.getByRole('button', { name: 'Reopen “可以开始的”' }).click()
@@ -518,8 +562,11 @@ test('in progress and ready to start show five, and All N opens the rest beside 
   const at = Number((await back.textContent())!.match(/(\d) of 7/)![1])
   await page.keyboard.press('ArrowDown')
   await expect(back).toContainText(`${at + 1} of 7`)
-  await back.click()
+  await page.keyboard.press('ArrowUp')
+  await expect(back).toContainText(`${at} of 7`)
+  await page.keyboard.press('Alt+ArrowLeft')
   await expect(inspector.getByRole('heading', { name: 'In progress' })).toBeVisible()
+  await expect(inspector.getByRole('listitem')).toHaveCount(7)
   await page.keyboard.press('Escape')
 
   const ready = block(page, 'Ready to start')

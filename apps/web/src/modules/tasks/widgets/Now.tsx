@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
+import { isUnread } from '../../../platform/http/gone'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
 import { GoOnIcon, InProgressIcon, ToDoIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { BackFromCard } from '../../../shell/resources'
+import { BackFromCard } from '../../../shell/webLinks'
 import { Offer, useRowsThatFit } from '../../../shell/workbench'
 import { readyQuery, todayQuery } from '../api'
 import { useTaskActions } from '../hooks/useTaskActions'
@@ -31,7 +32,7 @@ const CAPTION = 'px-3 pb-1.5 text-overline text-muted uppercase'
 const opens = (t: { id: string; projectId: string }) => `/projects/${t.projectId}?task=${t.id}`
 
 /**
- * Now on the workbench: coming back from a resource, then the leaves in progress, each with the
+ * Now on the workbench: coming back from a web link, then the leaves in progress, each with the
  * tick that finishes it, then the leaves ready to start, each with Start; as many as the place
  * holds, shared by `nowRows`. A list with nothing in it is left out.
  */
@@ -54,7 +55,7 @@ export function NowWidget() {
   const share = nowRows(rows, inProgress.length, startable.length)
   const working = inProgress.slice(0, share.inProgress)
   const next = startable.slice(0, share.ready)
-  const failed = listed.isError || ready.isError
+  const failed = isUnread(listed) || isUnread(ready)
   const total = inProgress.length + startable.length
 
   return (
@@ -73,7 +74,7 @@ export function NowWidget() {
               void ready.refetch()
             }}
           />
-        ) : !listed.isSuccess || !ready.isSuccess ? (
+        ) : !listed.data || !ready.data ? (
           <SkeletonRows rows={4} />
         ) : (
           <div ref={measured} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">

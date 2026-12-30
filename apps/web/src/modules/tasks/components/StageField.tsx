@@ -81,6 +81,9 @@ export function StagePicker({
             if (naming) e.preventDefault()
           }}
         >
+          <DropdownMenu.Label className="px-2 pt-1 pb-1.5 text-meta text-muted">
+            A step of this project, for example Applied, Interview, Offer
+          </DropdownMenu.Label>
           <div className="min-h-0 overflow-y-auto">
             {stages.map((s) => (
               <DropdownMenu.Item

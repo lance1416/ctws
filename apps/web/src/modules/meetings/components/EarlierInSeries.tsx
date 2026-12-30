@@ -2,12 +2,13 @@ import type { MeetingId, MeetingOccurrence, NoteResponse } from '@ctws/contracts
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { isFirstRead, isUnread } from '../../../platform/http/gone'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { dayColumn } from '../../../platform/ui/columns'
 import { boxed } from '../../../platform/ui/formStyles'
 import { ForwardIcon, KIND_ICON } from '../../../platform/ui/icons'
-import { isFirstRead, useHoldsBelow, useIsShown } from '../../../platform/ui/InOrder'
+import { useHoldsBelow, useIsShown } from '../../../platform/ui/InOrder'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useIsInPanel } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
@@ -86,15 +87,15 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
   const block = useRef<HTMLDivElement>(null)
   const wanted = useLocation().hash === EARLIER
   const isShown = useIsShown()
-  const read = earlier.isSuccess && notes.isSuccess && isShown
+  const read = earlier.data !== undefined && notes.data !== undefined && isShown
   // The sidebar holds the series from 1280; below that it is away, and the page goes to it here.
   useEffect(() => {
     if (wanted && read && !window.matchMedia('(min-width: 1280px)').matches)
       block.current?.scrollIntoView({ block: 'start' })
   }, [wanted, read])
   // Until the earlier meetings are read, their notes would pass for ones with no meeting.
-  const others = useOtherNotes(m, rows, earlier.isSuccess ? (notes.data ?? []) : [])
-  if (others.length === 0 && (!m.rrule || (earlier.isSuccess && rows.length === 0))) return null
+  const others = useOtherNotes(m, rows, earlier.data ? (notes.data ?? []) : [])
+  if (others.length === 0 && (!m.rrule || earlier.data?.length === 0)) return null
   const noteOf = (o: MeetingOccurrence) =>
     notes.data?.find((n) => noteKey(n) === occurrenceKey(o.meetingId, o.recurrenceId)) ?? null
   const words = asked.trim().toLocaleLowerCase()
@@ -111,7 +112,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
     [...found.map((o) => dayOf(o, zone)), ...foundOthers.map(dayOfNote)].map(shown),
     3.25,
   ).minWidth
-  const hasEarlier = rows.length > 0 || earlier.isError
+  const hasEarlier = rows.length > 0 || isUnread(earlier)
   const none = <li className="px-4 py-2 text-ui text-muted">No notes in this series say that.</li>
   const search = rows.length + others.length > SHOWN && (
     <input
@@ -128,7 +129,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
     <div ref={block} className={`flex scroll-mt-4 flex-col ${panel ? '' : 'gap-4'}`}>
       {hasEarlier && (
         <PageCard title="Earlier in this series" count={rows.length} actions={search}>
-          {earlier.isError ? (
+          {isUnread(earlier) ? (
             <BlockFailed what="earlier meetings" onRetry={() => void earlier.refetch()} />
           ) : (
             <ol className={LIST}>

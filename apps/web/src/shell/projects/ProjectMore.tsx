@@ -2,7 +2,6 @@ import type { ProjectResponse } from '@ctws/contracts'
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ArchiveIcon } from '../../platform/ui/icons'
-import { useActions } from '../actions'
 import { goesWith, goesWords } from '../links'
 import { useRegistry, type Registry } from '../registry'
 import { ThingMenu } from '../thing'
@@ -42,11 +41,6 @@ export function ProjectMore({
           },
         ]),
   ]
-  useActions(() => ({
-    at: 'page',
-    title: 'On this project',
-    actions: own.map((a) => ({ id: `project.more:${a.label}`, on: p.name, ...a })),
-  }))
   return (
     <>
       <ThingMenu

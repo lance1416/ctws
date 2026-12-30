@@ -74,6 +74,7 @@ export function FolderRow({
         <RowNameField
           initial={folder.name}
           label={`Rename ${folder.name}`}
+          needs="A folder needs a name."
           error={actions.rename.isError ? problemText(actions.rename.error) : null}
           onCommit={(name) =>
             actions.rename.mutate({ id: folder.id, name }, { onSuccess: () => setRenaming(false) })
@@ -153,7 +154,7 @@ export function FolderRow({
                 </DropdownMenu.Item>
                 <DropdownMenu.Sub>
                   <DropdownMenu.SubTrigger className={`${MENU_ITEM} data-[state=open]:bg-hover`}>
-                    Move to a folder…
+                    Move to…
                   </DropdownMenu.SubTrigger>
                   <DropdownMenu.Portal>
                     <DropdownMenu.SubContent sideOffset={4} className={MENU_SURFACE_HELD}>

@@ -12,7 +12,7 @@ import { BlockFailed, SkeletonRows } from '../../../../platform/ui/Block'
 import { ICON_BUTTON, SWIPE } from '../../../../platform/ui/buttonStyles'
 import {
   CarriedIcon,
-  DoneIcon,
+  MarkDoneIcon,
   FlagIcon,
   InProgressIcon,
   PLACE_ICON,
@@ -32,7 +32,7 @@ import { ProgressSquare } from '../../components/ProgressSquare'
 import { AllInInspector, useShowInInspector } from '../../../../shell/inspector'
 import { ALL_ROW, TODAY_LISTS } from '../../components/TodayLists'
 import { useTaskActions } from '../../hooks/useTaskActions'
-import { carriedFrom, dueMark } from '../../logic/todayMarks'
+import { notDoneOn, dueMark } from '../../logic/todayMarks'
 import { todaySegments } from '../../logic/today'
 import { keyOf, NothingIn, Telling, useEmpties } from './emptyBlocks'
 import { WrapUpLine } from '../wrapUp/WrapUpEntry'
@@ -110,7 +110,7 @@ export function PhoneToday() {
           )}
         </p>
       </PhoneHead>
-      <TopLine late={overdue.length} now={now} zone={timeZone} />
+      <TopLine late={today.data ? overdue.length : null} now={now} zone={timeZone} />
       <WrapUpLine now={clockTime(now, timeZone)} />
 
       {isUnread(today) ? (
@@ -280,8 +280,8 @@ function PhoneTaskRow({
       {leaf && (
         // What a right swipe uncovers: it is done (the circle says the same to a screen reader).
         <div aria-hidden="true" className={`absolute inset-y-0 left-0 w-full ${SWIPE.done}`}>
-          <DoneIcon size={16} />
-          Done
+          <MarkDoneIcon size={16} />
+          Mark done
         </div>
       )}
       <div
@@ -330,7 +330,7 @@ function PhoneTaskRow({
                 className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-muted"
               >
                 <CarriedIcon size={12} aria-hidden="true" />
-                {carriedFrom(t.scheduledOn!, day, { year: false })}
+                {notDoneOn(t.scheduledOn!, day, { year: false })}
               </span>
             )}
           </span>

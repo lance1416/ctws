@@ -22,7 +22,7 @@ describe('goesWords', () => {
     expect(goesWords(counts({ reminders: 1 }))).toBe(' Its 1 reminder goes.')
     expect(goesWords(counts({ savedLinks: 1 }))).toBe(' Its 1 web link goes.')
     expect(goesWords(counts({ messages: 1 }))).toBe(' Its place in 1 message goes.')
-    expect(goesWords(counts({}), { whose: 'Their', roles: 1 })).toBe(' Their 1 role goes.')
+    expect(goesWords(counts({}), { whose: 'Their', roles: 1 })).toBe(' Their 1 job goes.')
   })
 
   it('names all that goes in one sentence, and leaves out each nought', () => {
@@ -39,7 +39,7 @@ describe('goesWords', () => {
         { whose: 'Their', roles: 2 },
       ),
     ).toBe(
-      ' Their 2 web links, 1 reminder, 3 connections (1 with a reason), 2 roles and places in 3 meetings and 5 messages go.',
+      ' Their 2 web links, 1 reminder, 3 connections (1 with a reason), 2 jobs and places in 3 meetings and 5 messages go.',
     )
     expect(goesWords(counts({ savedLinks: 2, connections: 1 }))).toBe(
       ' Its 2 web links and 1 connection go.',

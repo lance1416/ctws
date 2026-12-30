@@ -17,6 +17,7 @@ import {
   type IconComponent,
 } from '../../platform/ui/icons'
 import { KIND_ON_TINT, KIND_TEXT, KIND_TINT } from '../../platform/ui/kinds'
+import { Waiting } from '../../platform/ui/Waiting'
 import { NewContext } from '../creates'
 import { useEveryProject } from '../projects/api'
 import { ProjectSquare } from '../projects/ProjectSquare'
@@ -30,12 +31,17 @@ export function DayPanel({
   day,
   today,
   parts,
+  isReading,
+  failed,
   opener,
   onClose,
 }: {
   day: string
   today: string
   parts: DayParts
+  /** Not all of what may be on it is read yet, or could be. */
+  isReading: boolean
+  failed: boolean
   opener: (entry: Placed) => (() => void) | null
   /** Over the grid, a way to close it. */
   onClose?: () => void
@@ -171,7 +177,12 @@ export function DayPanel({
           {parts.planned.map((t) => row(t, null, ToDoIcon))}
         </Section>
       )}
-      {empty && (
+      {empty && isReading && (
+        <div className="border-t border-line px-4 py-3">
+          <Waiting />
+        </div>
+      )}
+      {empty && !isReading && !failed && (
         <p className="border-t border-line px-4 py-3 text-ui text-muted">Nothing on this day</p>
       )}
 

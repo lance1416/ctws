@@ -8,7 +8,7 @@ import { MovedPrompt } from '../account'
 import { useRegistry } from '../registry'
 import { arrangement, type Place } from './arrangement'
 import { FixedPlaces } from './fit'
-import { Launcher } from './Launcher'
+import { PinnedLinks } from './PinnedLinks'
 import { NextSevenDays } from './NextSevenDays'
 import { StartHere } from './StartHere'
 
@@ -25,7 +25,7 @@ export function Workbench() {
   const { grid, places } = arrangement(columns)
   const widgets = useRegistry().widgets
   const own: Record<Exclude<Place, keyof typeof widgets>, ReactNode> = {
-    launcher: <Launcher tall={columns >= 6} />,
+    pinnedLinks: <PinnedLinks tall={columns >= 6} />,
     week: <NextSevenDays />,
   }
 

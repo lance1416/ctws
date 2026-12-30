@@ -73,16 +73,17 @@ const asRead = (query: string): string =>
 /**
  * Whether this Markdown has `query` as it is read: a phrase is found through the marks and links
  * among its words, and an address never is. A word is looked for as stored first, which keeps the
- * reading to the few rows that can answer.
+ * reading to the few rows that can answer. With `orStored`, Markdown that has `query` as it is
+ * stored matches too, in an address or with its marks.
  */
-export function wordsMatch(markdown: SQL, query: string): SQL {
+export function wordsMatch(markdown: SQL, query: string, orStored = false): SQL {
   // Without `[`, which is a mark here, so words typed with one are still found.
   const words = query.replaceAll('[', '').trim()
   const has = (text: string) => sql`${markdown} ilike ${likePattern(text)} escape ${LIKE_ESCAPE}`
   const read = sql`replace(regexp_replace(${markdown}, ${LINK_ADDRESS}, '', 'g'), '[', '')`
   const isPhrase = /\s/.test(words)
   // No address has a space in it, so only a query without one is kept from them by taking them out.
-  const matches =
+  const reads =
     isPhrase || (words.match(PIECES) ?? []).length > 1
       ? sql`${isPhrase ? markdown : read} ~* ${asRead(words)}`
       : sql`${read} ilike ${likePattern(words)} escape ${LIKE_ESCAPE}`
@@ -91,9 +92,12 @@ export function wordsMatch(markdown: SQL, query: string): SQL {
     .sort((a, b) => b.length - a.length)
     .slice(0, 3)
     .map(has)
-  return holds.length === 0
-    ? matches
-    : sql`case when ${sql.join(holds, sql` and `)} then ${matches} else false end`
+  const only = (when: SQL[], then: SQL) =>
+    when.length === 0
+      ? then
+      : sql`case when ${sql.join(when, sql` and `)} then ${then} else false end`
+  if (!orStored) return only(holds, reads)
+  return only(holds.slice(0, 1), sql`(${has(query)} or ${only(holds.slice(1), reads)})`)
 }
 
 /** `wordsMatch` for any of these columns. */

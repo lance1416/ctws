@@ -278,9 +278,9 @@ test('on a phone nothing that is pressed is under 44, on every page of a full ac
           .click(),
     ],
     [
-      'Add reading, with its imports to come',
+      'New reading, with its imports to come',
       '/reading',
-      () => page.getByRole('button', { name: 'Add reading' }).click(),
+      () => page.getByRole('button', { name: 'New reading' }).click(),
     ],
     [
       'a task’s day in the sheet',

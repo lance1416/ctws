@@ -7,7 +7,7 @@ import { MoreIcon } from '../../../platform/ui/icons'
 import { useFolderActions } from '../hooks/useFolderActions'
 import { FolderSheet } from './FolderSheet'
 
-/** On a phone, the "…" of the folder the list is narrowed to: Move to a folder…. */
+/** On a phone, the "…" of the folder the list is narrowed to: Move to…. */
 export function FolderMore({
   folder,
   folders,
@@ -34,7 +34,7 @@ export function FolderMore({
             onClick={() => setSheet('folders')}
             className="mb-2 flex min-h-12 w-full items-center px-4 text-left text-prose text-ink active:bg-hover"
           >
-            Move to a folder…
+            Move to…
           </button>
         </BottomSheet>
       )}

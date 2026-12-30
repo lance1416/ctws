@@ -12,6 +12,7 @@ import { ProjectSquare } from './ProjectSquare'
 import { showArchived, useArchivedShown } from './archivedShown'
 import { ICON_BUTTON } from '../../platform/ui/buttonStyles'
 import { CollapseIcon, NewIcon } from '../../platform/ui/icons'
+import { SidebarWaiting } from '../../platform/ui/SidebarWaiting'
 
 /**
  * The Projects sidebar: the inbox, then every live project with how much waits in it, then the
@@ -70,6 +71,7 @@ export function ProjectsSidebar() {
         aria-label="Projects"
         className="flex min-h-0 flex-1 flex-col gap-px overflow-y-auto pb-2 *:shrink-0"
       >
+        {projects.isPending && <SidebarWaiting />}
         {isUnread(projects) && (
           <BlockFailed what="projects" onRetry={() => void projects.refetch()} />
         )}

@@ -54,7 +54,7 @@ export const updateResourceBody = patchOf({
   beforeId: resourceId,
   afterId: resourceId,
 }).refine((b) => b.beforeId === undefined || b.afterId === undefined, {
-  message: 'a resource goes before one neighbour or after one, not both',
+  message: 'a web link goes before one neighbour or after one, not both',
   path: ['afterId'],
 })
 

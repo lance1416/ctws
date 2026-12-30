@@ -104,7 +104,7 @@ for (const width of [1440, 1100, 390]) {
       await expect(line).toBeVisible()
       fails = false
       await details(page)
-        .getByRole('button', { name: /^Retry/ })
+        .getByRole('button', { name: /^Try again/ })
         .click()
       await expect(line).toHaveCount(0)
       await expect(details(page).getByRole('link', { name: 'monzo.com' })).toBeVisible()
@@ -119,7 +119,7 @@ for (const width of [1440, 1100, 390]) {
       await expect(details(page).getByText('Not saved, you’re offline: monzo.com')).toBeVisible()
       await context.setOffline(false)
       await details(page)
-        .getByRole('button', { name: /^Retry/ })
+        .getByRole('button', { name: /^Try again/ })
         .click()
       await expect(details(page).getByRole('link', { name: 'monzo.com' })).toBeVisible()
     })
@@ -233,7 +233,7 @@ for (const width of [1440, 1100, 390]) {
     const window = page.getByRole('dialog', { name: 'Connect to Monzo' })
     await window.getByRole('searchbox').fill('Wise')
     await window.getByRole('button', { name: /^Wise/ }).click()
-    await window.getByRole('textbox', { name: /^Why/ }).press('Enter')
+    await window.getByRole('textbox', { name: /^Reason/ }).press('Enter')
     await expect(window).toHaveCount(0)
     await expect(panel.getByRole('region', { name: 'Connections' })).toContainText('Wise')
 

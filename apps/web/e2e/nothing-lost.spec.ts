@@ -147,13 +147,13 @@ test('a connection that failed once its window is closed says so', async ({ page
   const window = await openConnect(page)
   await window.getByRole('searchbox').fill('Wise')
   await window.getByRole('button', { name: /Wise$/ }).click()
-  await window.getByRole('textbox', { name: /^Why/ }).fill('Rival')
+  await window.getByRole('textbox', { name: /^Reason/ }).fill('Rival')
   await window.getByRole('button', { name: /^Connect/ }).click()
   await window.getByRole('button', { name: 'Close' }).click()
   answer()
   await expect(page.getByText(/Couldn’t connect Wise/)).toBeVisible()
   await page.unrouteAll()
-  await page.getByRole('button', { name: /^(Retry|Try again)$/ }).click()
+  await page.getByRole('button', { name: /^(Try again)$/ }).click()
   await expect(kind(page, 'Organisations').getByRole('listitem')).toContainText('Rival')
 })
 
@@ -231,7 +231,7 @@ test('a reason and a choice stay when the window is looked at again', async ({ p
     .click()
   const move = window.getByRole('radio', { name: 'Move it to Job hunt' })
   await move.check()
-  const why = window.getByRole('textbox', { name: /^Why/ })
+  const why = window.getByRole('textbox', { name: /^Reason/ })
   await why.fill('It is for the new job')
   let asked = 0
   await page.route('**/api/v1/connections/pair**', (route) => {
@@ -344,20 +344,20 @@ test('the address of a thing in this app is that thing, connected; another is a 
 }) => {
   await monzo(page)
   const mira = await apiPost(page, '/people', { givenName: 'Mira' })
-  const resources = main(page).getByRole('region', { name: 'Resources' })
+  const webLinks = main(page).getByRole('region', { name: 'Web links' })
   const add = async (url: string) => {
-    await resources.getByRole('button', { name: 'Add a resource' }).click()
-    await resources.getByRole('textbox', { name: 'Address' }).fill(url)
+    await webLinks.getByRole('button', { name: 'Add a web link' }).click()
+    await webLinks.getByRole('textbox', { name: 'Address' }).fill(url)
     await page.keyboard.press('Enter')
   }
   const origin = new URL(baseURL!).origin
   await add(`${origin}/people/${mira.id as string}`)
   await expect(kind(page, 'People').getByRole('link', { name: 'Mira' })).toBeVisible()
-  await expect(resources.getByRole('textbox', { name: 'Address' })).toHaveCount(0)
+  await expect(webLinks.getByRole('textbox', { name: 'Address' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(kind(page, 'People')).toHaveCount(0)
 
   // Nobody has that id: it is an address like any other.
   await add(`${origin}/people/0190a7c2-6f00-7000-8000-000000000001`)
-  await expect(resources.getByRole('listitem')).toHaveCount(1)
+  await expect(webLinks.getByRole('listitem')).toHaveCount(1)
 })

@@ -229,3 +229,21 @@ test('in a field of the inspector the arrows move in its text', async ({ page })
     await expect(inspector.getByRole('textbox', { name: 'Title' }), key).toBeFocused()
   }
 })
+
+test('an address that asks for a project beside the page opens the project’s page', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const project = await makeProject(page, 'Atlas')
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/people')
+    await page.goto(`/notes?inspect=project:${project}`)
+    await expect(page).toHaveURL(new RegExp(`/projects/${project}$`))
+    await expect(page.getByRole('heading', { name: 'Atlas', level: 1 })).toBeVisible()
+    await expect(page.getByRole('complementary', { name: 'Inspector' })).toHaveCount(0)
+    // In place of it: Back goes to where one was, not to the address that would send one here again.
+    await page.goBack()
+    await expect(page).toHaveURL(/\/people$/)
+  }
+})

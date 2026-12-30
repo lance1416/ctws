@@ -35,12 +35,12 @@ for (const viewport of [
       'Lunch with Lena Fischer next week, before the panel.',
     )
 
-    await row.getByRole('button', { name: 'Link', exact: true }).click()
+    await row.getByRole('button', { name: 'Mention', exact: true }).click()
     await expect(rows).toHaveCount(1)
     expect(await bodyOf(page, asked.id as string)).toContain(
       `[@Lena Fischer](ctws://person/${lena.id as string})`,
     )
-    await expect(page.getByText('Linked in Questions for the onsite')).toBeVisible()
+    await expect(page.getByText('Mentioned in Questions for the onsite')).toBeVisible()
     await page.getByRole('button', { name: 'Undo', exact: true }).click()
     await expect(rows).toHaveCount(2)
     expect(await bodyOf(page, asked.id as string)).toBe(

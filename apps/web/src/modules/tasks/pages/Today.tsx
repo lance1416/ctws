@@ -17,7 +17,7 @@ import { readyQuery, todayQuery } from '../api'
 import { StatusMark } from '../../../platform/ui/StatusMark'
 import { TaskDetail } from '../components/TaskDetail'
 import { useTaskParam } from '../components/tree/useTreeParams'
-import { carriedFrom } from '../logic/todayMarks'
+import { notDoneOn } from '../logic/todayMarks'
 import { isFinished } from '../logic/status'
 import { openHref } from '../logic/crumb'
 import { offeredReady, todaySegments } from '../logic/today'
@@ -148,7 +148,7 @@ function DeskToday() {
           {nowClock}
         </span>
       </header>
-      <TopLine late={overdue.length} now={now} zone={timeZone} />
+      <TopLine late={today.data ? overdue.length : null} now={now} zone={timeZone} />
       <WrapUpLine now={nowClock} />
 
       <Timeline
@@ -343,7 +343,7 @@ function PlannedBlock({
                   className={`inline-flex items-center gap-1 text-meta whitespace-nowrap text-muted italic ${moves ? UNDER_DAYS : ''}`}
                 >
                   <CarriedIcon size={12} aria-hidden="true" />
-                  {carriedFrom(t.scheduledOn, day)}
+                  {notDoneOn(t.scheduledOn, day)}
                 </span>
               )}
               {moves && (

@@ -4,7 +4,8 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { Queryable, Tx } from '../../platform/db/client'
 import type { Actor } from '../../platform/db/scope'
 import { editedAt } from '../../platform/db/time'
-import { foldRelations } from '../relations'
+import { foldRelations, moveByHand } from '../relations'
+import { moveResources } from '../resources/store'
 import { forgetMarks } from '../saves'
 import { tombstones } from './tables'
 
@@ -77,6 +78,39 @@ export async function bury(tx: Tx, ctx: Actor, graves: readonly Grave[]): Promis
     where (anchor_type, anchor_id) in (${ends})`)
 }
 
+/** One reminder a thing: of two, the sooner day stands, with its line or else the other's. */
+async function moveReminder(tx: Tx, type: ObjectType, goneId: string, keptId: string) {
+  await tx.execute(sql`
+    with taken as (
+      delete from reminders where object_type = ${type} and object_id = ${goneId} returning *)
+    insert into reminders as r (workspace_id, object_type, object_id, on_day, why, created_at)
+    select workspace_id, object_type, ${keptId}::uuid, on_day, why, created_at from taken
+    on conflict (object_type, object_id) do update set
+      on_day = least(r.on_day, excluded.on_day),
+      why = case when excluded.on_day < r.on_day
+        then coalesce(excluded.why, r.why) else coalesce(r.why, excluded.why) end`)
+}
+
+/**
+ * Before one row of a thing is deleted and others of it stay, gives one of those what a person has
+ * put on it: its connections, web links and reminder were shown on the whole thing.
+ */
+export async function handOver(
+  tx: Tx,
+  ctx: Actor,
+  type: ObjectType,
+  goneId: string,
+  keptId: string,
+): Promise<void> {
+  const [gone, kept] = [
+    { type, id: goneId },
+    { type, id: keptId },
+  ]
+  await moveByHand(tx, ctx, gone, kept)
+  await moveResources(tx, ctx, gone, kept)
+  await moveReminder(tx, type, goneId, keptId)
+}
+
 /**
  * Moves what the shell and the notes hold of a thing onto the one it is folded into: relations,
  * resources, the reminder, the notes on it, and the places a text names it. The caller deletes
@@ -93,16 +127,7 @@ export async function fold(
   await tx.execute(sql`
     update resources set owner_id = ${keptId}
     where owner_type = ${type} and owner_id = ${goneId}`)
-  // One reminder a thing: of two, the sooner day stands, with its line or else the other's.
-  await tx.execute(sql`
-    with taken as (
-      delete from reminders where object_type = ${type} and object_id = ${goneId} returning *)
-    insert into reminders as r (workspace_id, object_type, object_id, on_day, why, created_at)
-    select workspace_id, object_type, ${keptId}::uuid, on_day, why, created_at from taken
-    on conflict (object_type, object_id) do update set
-      on_day = least(r.on_day, excluded.on_day),
-      why = case when excluded.on_day < r.on_day
-        then coalesce(excluded.why, r.why) else coalesce(r.why, excluded.why) end`)
+  await moveReminder(tx, type, goneId, keptId)
   // Where the thing goes, the text is not: nothing here stamps a note or a task as edited.
   await tx.execute(sql`
     update notes set anchor_id = ${keptId}

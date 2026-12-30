@@ -179,7 +179,7 @@ function RowMenu({
     ...(works && row.type === 'person'
       ? [
           {
-            label: 'Change the role…',
+            label: 'Change the job…',
             icon: EditIcon,
             run: () => {
               const job: AskedJob = { person: row.id, organisation: of.id }
@@ -192,7 +192,9 @@ function RowMenu({
       ? []
       : [
           {
-            label: 'Say why…',
+            label: row.reasons.some((r) => r.how === 'linked' && r.note)
+              ? 'Change the reason…'
+              : 'Add a reason…',
             icon: EditIcon,
             run: () => connect(of, { type: row.type, id: row.id, title: row.title }),
           },

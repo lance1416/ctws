@@ -16,7 +16,7 @@ import {
 import { keyLabel } from '../../platform/keyboard/keys'
 import { BUTTON, KEY_ON_INK } from '../../platform/ui/buttonStyles'
 import { boxed, field, label } from '../../platform/ui/formStyles'
-import { DoneIcon, KIND_ICON } from '../../platform/ui/icons'
+import { KIND_ICON } from '../../platform/ui/icons'
 import type { Crumbs } from '../layout/page'
 import { createProject, projectKeys, updateProject, useEveryProject } from './api'
 import { ColourSwatches, colorName } from './ColourSwatches'
@@ -164,7 +164,6 @@ function ProjectForm({
           Cancel
         </Link>
         <button type="submit" disabled={busy} className={`${BUTTON.primary} max-lg:hidden`}>
-          <DoneIcon size={16} aria-hidden="true" />
           Create project
           <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
         </button>

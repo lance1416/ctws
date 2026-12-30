@@ -1,6 +1,6 @@
 import { readingIsFinished, type ReadingItemResponse } from '@ctws/contracts'
 import { Link } from 'react-router-dom'
-import { KIND_ICON, LinkIcon } from '../../../platform/ui/icons'
+import { KIND_ICON, WebAddressIcon } from '../../../platform/ui/icons'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { usePhone } from '../../../platform/ui/phone'
 import { shortDay } from '../../../platform/time/dates'
@@ -42,7 +42,7 @@ function useFinishBy({ planOn, status }: ReadingItemResponse) {
 }
 
 function KindMark({ kind }: Pick<ReadingItemResponse, 'kind'>) {
-  const Icon = kind === 'book' ? KIND_ICON.reading : LinkIcon
+  const Icon = kind === 'book' ? KIND_ICON.reading : WebAddressIcon
   return (
     <span className="shrink-0 text-reading">
       <Icon size={16} aria-hidden="true" />

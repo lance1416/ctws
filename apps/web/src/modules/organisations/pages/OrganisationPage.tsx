@@ -5,7 +5,8 @@ import { useNavigate } from 'react-router-dom'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { shortDay, ymd } from '../../../platform/time/dates'
 import { InTouchIcon, KIND_ICON, PlacesIcon, TypeIcon } from '../../../platform/ui/icons'
-import { InOrder, isFirstRead, useHoldsBelow } from '../../../platform/ui/InOrder'
+import { isFirstRead } from '../../../platform/http/gone'
+import { InOrder, useHoldsBelow } from '../../../platform/ui/InOrder'
 import { usePhone } from '../../../platform/ui/phone'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
@@ -13,7 +14,7 @@ import { NewContext } from '../../../shell/creates'
 import { useIsInPanel } from '../../../shell/inspector'
 import { useRegistry } from '../../../shell/registry'
 import { ReminderChip } from '../../../shell/reminders'
-import { ResourcesBlock } from '../../../shell/resources'
+import { WebLinksBlock } from '../../../shell/webLinks'
 import { NotesInPlace, ThingHead, Values } from '../../../shell/thing'
 import { Timeline } from '../../../shell/timeline'
 import { lastContactsQuery } from '../api'
@@ -51,8 +52,8 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
     />
   )
   const connections = <Connections of={thing} />
-  const resources = (
-    <ResourcesBlock
+  const webLinks = (
+    <WebLinksBlock
       owner={{ type: 'organisation', id: o.id }}
       title={o.name}
       projectId={null}
@@ -67,7 +68,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
         <OrganisationHead organisation={o} name={name} />
         {values}
         {connections}
-        <div className="border-t border-line">{resources}</div>
+        <div className="border-t border-line">{webLinks}</div>
         <div className="border-t border-line p-4">{timeline}</div>
         {unlinked}
       </InOrder>
@@ -79,7 +80,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
         <InOrder className="flex flex-col gap-4">
           {values}
           {connections}
-          {resources}
+          {webLinks}
           {timeline}
           {unlinked}
         </InOrder>
@@ -88,7 +89,7 @@ export function OrganisationPage({ organisation: o }: { organisation: Organisati
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 @min-[640px]/organisation:grid-cols-[17.5rem_minmax(0,1fr)] xl:@min-[640px]/organisation:grid-cols-[20rem_minmax(0,1fr)]">
           <InOrder className="flex min-w-0 flex-col gap-4">
             {values}
-            {resources}
+            {webLinks}
           </InOrder>
           <InOrder className="flex min-w-0 flex-col gap-5">
             {connections}
@@ -133,6 +134,7 @@ function OrganisationHead({
       smallMark={<OrganisationMark name={name.shown} />}
       state={type}
       name={name}
+      needsName="An organisation needs a name."
       main={
         log && {
           label: 'Log a message',

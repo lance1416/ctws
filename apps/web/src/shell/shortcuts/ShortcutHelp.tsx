@@ -186,7 +186,7 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
   const box = useRef<HTMLInputElement>(null)
   const { shown, placed, singles } = useKeyGroups(filter)
   return (
-    <Modal title="Keyboard shortcuts" onClose={onClose} initialFocus={box} palette wide>
+    <Modal title="Shortcuts" onClose={onClose} initialFocus={box} palette wide>
       {/* No taller than the window less 88: the head and the two lines at the foot
           stay, the columns between scroll in the layer, so the foot is always in sight. */}
       <div className="flex max-h-[calc(100dvh-88px)] flex-col">
@@ -194,7 +194,7 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
           <span className="inline-grid size-7 place-items-center rounded-control bg-hover text-muted">
             <PLACE_ICON.keys size={16} aria-hidden="true" />
           </span>
-          <h2 className="text-subject text-ink">Keyboard shortcuts</h2>
+          <h2 className="text-subject text-ink">Shortcuts</h2>
           <span aria-hidden="true" className="flex-1" />
           <label
             data-field

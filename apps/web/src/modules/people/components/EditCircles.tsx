@@ -9,7 +9,7 @@ import { moveBy, moveTo } from '../../../platform/ui/moved'
 import { boxed } from '../../../platform/ui/formStyles'
 import { GripMenu, upAndDown } from '../../../platform/ui/GripMenu'
 import { dragAnnouncements, movedWords, STEP_INSTRUCTIONS } from '../../../platform/ui/dragWords'
-import { CirclesIcon, KIND_ICON, NewIcon, RemoveIcon } from '../../../platform/ui/icons'
+import { CirclesIcon, KIND_ICON, NewIcon, DeleteIcon } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { circlesQuery, peopleKeys, putCircles, setCircleTouch } from '../api'
 import { useTouchEvery } from '../hooks/useTouchEvery'
@@ -189,11 +189,18 @@ function CircleRow({
   const undo = useRef(false)
   const why = useId()
   const typed = naming?.trim() ?? ''
-  const clash = naming !== null && typed !== circle.name && taken(typed)
+  const wrong =
+    naming === null || typed === circle.name
+      ? null
+      : typed === ''
+        ? 'A circle needs a name.'
+        : taken(typed)
+          ? `There is a circle called ${typed} already.`
+          : null
   const keep = () => {
     setNaming(null)
     if (undo.current) undo.current = false
-    else if (typed !== '' && typed !== circle.name && !taken(typed)) onRename(typed)
+    else if (typed !== circle.name && !wrong) onRename(typed)
   }
   return (
     <li
@@ -241,13 +248,13 @@ function CircleRow({
               e.preventDefault()
               e.stopPropagation()
               // It stays, with the line under it that says why.
-              if (e.key === 'Enter' && clash) return
+              if (e.key === 'Enter' && wrong) return
               if (e.key === 'Escape') undo.current = true
               e.currentTarget.blur()
             }}
             aria-label={`Name of ${circle.name}`}
-            aria-invalid={clash || undefined}
-            aria-describedby={clash ? why : undefined}
+            aria-invalid={wrong ? true : undefined}
+            aria-describedby={wrong ? why : undefined}
             className={`min-w-0 flex-1 ${boxed}`}
           />
         )}
@@ -264,13 +271,13 @@ function CircleRow({
             deleting ? 'text-stop' : 'text-muted hover:text-ink'
           }`}
         >
-          <RemoveIcon size={14} aria-hidden="true" />
+          <DeleteIcon size={14} aria-hidden="true" />
         </button>
       </div>
       <CircleRhythm circle={circle} />
-      {clash && (
+      {wrong && (
         <p id={why} role="alert" className="mb-1 ml-8 text-meta text-stop-t">
-          There is a circle called {typed} already.
+          {wrong}
         </p>
       )}
       {deleting && (
@@ -281,14 +288,15 @@ function CircleRow({
           <p className="text-ink">
             Delete {circle.name}?{/* Nobody in it: the question alone. */}
             {circle.count > 0 &&
-              ` The ${peopleWord(circle.count)} in it ${circle.count === 1 ? 'stays' : 'stay'}; they just leave this circle.`}
+              ` The ${peopleWord(circle.count)} in it ${circle.count === 1 ? 'stays' : 'stay'}; they just leave this circle.`}{' '}
+            This cannot be undone.
           </p>
           <div className="mt-2 flex justify-end gap-2">
             <Button look="secondary" onClick={onCancel}>
               Cancel
             </Button>
             <Button look="destructive" onClick={onDelete}>
-              <RemoveIcon size={14} aria-hidden="true" />
+              <DeleteIcon size={14} aria-hidden="true" />
               Delete {circle.name}
             </Button>
           </div>

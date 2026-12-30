@@ -50,6 +50,7 @@ export function ThingHead({
   mark,
   smallMark,
   name,
+  needsName,
   beside,
   state,
   main,
@@ -63,6 +64,8 @@ export function ThingHead({
   /** Its mark at 24, on the line that stays. */
   smallMark: ReactNode
   name: ValueInPlace<string>
+  /** Said when it is emptied, as it keeps the one it had; null for what may have none. */
+  needsName: string | null
   /** Right after the name: how many it holds. */
   beside?: ReactNode
   /** The first of its facts, beside the name on the line that stays. */
@@ -98,7 +101,7 @@ export function ThingHead({
       <header className="flex items-start gap-3 px-4 pt-4 pb-3">
         <span className="shrink-0">{mark}</span>
         <div className="taps flex min-w-0 flex-1 flex-col items-start gap-1.5">
-          <Name name={name} small />
+          <Name name={name} needs={needsName} small />
           {under}
           <div className={`max-w-full ${FACTS}`}>{children}</div>
           {phone && panelMain && createPortal(mainMenu ?? short, panelMain)}
@@ -160,11 +163,11 @@ export function ThingHead({
         <div className="taps flex min-w-0 flex-1 flex-col gap-1">
           {beside ? (
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5">
-              <Name name={name} />
+              <Name name={name} needs={needsName} />
               {beside}
             </div>
           ) : (
-            <Name name={name} />
+            <Name name={name} needs={needsName} />
           )}
           {under}
           <div className={FACTS}>{children}</div>
@@ -218,11 +221,20 @@ function useWidth(of: RefObject<HTMLElement | null>): number {
   return width
 }
 
-function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boolean }) {
+function Name({
+  name,
+  needs,
+  small = false,
+}: {
+  name: ValueInPlace<string>
+  needs: string | null
+  small?: boolean
+}) {
   const why = useId()
   // Over the room a chip under it takes for a finger.
   const phone = usePhone()
   const [editing, setEditing] = useState(false)
+  const [isEmptied, setIsEmptied] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const back = useRef(false)
   useEffect(() => {
@@ -230,7 +242,7 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
     back.current = false
     button.current?.focus()
   }, [editing])
-  const describedBy = name.notSaved ? why : undefined
+  const describedBy = name.notSaved || isEmptied ? why : undefined
   const size = small ? 'text-subject' : 'text-title'
   const place = `-mx-1.5 -my-px min-w-0 rounded-control border px-1.25 ${size}`
   const Heading = small ? 'h2' : 'h1'
@@ -245,6 +257,7 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
             // It has a name: emptied, it keeps the one it had.
             onSave={(text, going) => {
               if (text.trim() !== '') name.save(text.trim(), going)
+              else if (needs) setIsEmptied(true)
             }}
             done={(refocus) => {
               back.current = refocus
@@ -256,7 +269,10 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
           <button
             ref={button}
             type="button"
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setIsEmptied(false)
+              setEditing(true)
+            }}
             title="Rename"
             aria-describedby={describedBy}
             className={`${place} ${phone ? LAYER.raised : ''} cursor-text border-transparent text-left wrap-anywhere text-ink max-lg:tap hover:not-focus-visible:border-line-strong`}
@@ -266,7 +282,15 @@ function Name({ name, small = false }: { name: ValueInPlace<string>; small?: boo
         )}
       </Heading>
       <Saving shown={name.saving} />
-      {name.notSaved && <NotSaved id={why} label="Name" {...name.notSaved} />}
+      {name.notSaved ? (
+        <NotSaved id={why} label="Name" {...name.notSaved} />
+      ) : (
+        isEmptied && (
+          <p id={why} role="alert" className="text-ui text-stop-t">
+            {needs}
+          </p>
+        )
+      )}
     </>
   )
 }

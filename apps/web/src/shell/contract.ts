@@ -221,7 +221,7 @@ export type RelationContribution = {
     today: string,
   ) => ChangeLine | null
   /**
-   * Finishing one, for a kind that can be finished: "Mark done" on coming back from a resource
+   * Finishing one, for a kind that can be finished: "Mark done" on coming back from a web link
    * opened from it.
    */
   finish?: (id: string) => Promise<unknown>
@@ -298,9 +298,10 @@ export type CalendarContribution = {
   /** A hook: this module's entries for an inclusive day range. */
   useEntries: (range: { from: string; to: string }) => {
     entries: DatedEntry[]
+    /** Nothing to show for a failed read: one that failed later leaves the entries it had. */
     isError: boolean
-    /** Nothing read yet: empty is not the answer. Said by a source Today's top line reads. */
-    isPending?: boolean
+    /** Not read yet for this range: empty is not the answer. */
+    isPending: boolean
     /** Reads them again, after a failure. */
     retry: () => void
   }
@@ -315,7 +316,7 @@ export type CalendarContribution = {
 
 /**
  * The places on the workbench a module fills. The shell owns the arrangement,
- * the launcher, the next seven days and the widgets not built yet.
+ * the pinned links, the next seven days and the widgets not built yet.
  */
 export type WorkbenchPlace = 'now' | 'meetings' | 'awaiting' | 'birthdays' | 'reading'
 
@@ -445,7 +446,7 @@ export type CaptureTarget = {
 type CaptureWhere = {
   projectId: ProjectId | null
   date: string | null
-  /** A task in the project to put it under (a phone's Lands in); a reading has none. */
+  /** A task in the project to put it under (a phone's Goes to); a reading has none. */
   parentId?: TaskId | null
   /** A deadline and a repeat read from the line; only a kind that reads days gets them. */
   dueAt?: string | null

@@ -3,8 +3,9 @@ import { useState } from 'react'
 import { NavLink } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
-import { KIND_ICON, LinkIcon } from '../../../platform/ui/icons'
+import { KIND_ICON, WebAddressIcon } from '../../../platform/ui/icons'
 import { OneLine } from '../../../platform/ui/OneLine'
+import { SidebarWaiting } from '../../../platform/ui/SidebarWaiting'
 import { FILTER_FROM, FilteredEmpty, matches, SidebarFilter } from '../../../shell/layout'
 import { readingQuery, readingTotalQuery } from '../api'
 import { nameBesideSite, READING_STATUS_LABEL, readingLabel } from '../logic/item'
@@ -34,6 +35,7 @@ export function ReadingSidebar() {
         aria-label="Reading"
         className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-2 *:shrink-0"
       >
+        {items.isPending && <SidebarWaiting />}
         {isUnread(items) && <BlockFailed what="reading" onRetry={() => void items.refetch()} />}
         {typed.trim() !== '' && rows.length === 0 && (
           <FilteredEmpty typed={typed} onClear={() => setTyped('')} />
@@ -48,7 +50,7 @@ export function ReadingSidebar() {
                 </h3>
                 <ul className="flex flex-col gap-px">
                   {part.rows.map((i) => {
-                    const Icon = i.kind === 'book' ? KIND_ICON.reading : LinkIcon
+                    const Icon = i.kind === 'book' ? KIND_ICON.reading : WebAddressIcon
                     return (
                       <li key={i.id} data-reading-row={i.id}>
                         <NavLink to={`/reading/${i.id}`} className={ROW}>

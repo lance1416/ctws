@@ -1,4 +1,3 @@
-import type { UseQueryResult } from '@tanstack/react-query'
 import {
   Children,
   createContext,
@@ -18,10 +17,6 @@ const ShownContext = createContext(true)
 
 /** Whether the part this is in is shown yet: what is not cannot be scrolled to. */
 export const useIsShown = () => useContext(ShownContext)
-
-/** Not read yet, and not failed once: how high it will be is not known. */
-export const isFirstRead = (q: Pick<UseQueryResult, 'isLoading' | 'failureCount'>) =>
-  q.isLoading && q.failureCount === 0
 
 /** In a part of `InOrder`: while true, what is under this part is not shown. */
 export function useHoldsBelow(isReading: boolean): void {

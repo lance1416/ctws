@@ -1,4 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { isUnread } from '../../../platform/http/gone'
 import type { CaptureTargetState } from '../../../shell/contract'
 import { useRefresh } from '../../../shell/registry'
 import { inboxOf, useProjects } from '../../../shell/projects'
@@ -12,7 +13,8 @@ export function useTaskEntries(range: { from: string; to: string }) {
   const result = useQuery({ ...taskCalendarQuery(range), placeholderData: keepPreviousData })
   return {
     entries: result.data ?? [],
-    isError: result.isError,
+    isError: isUnread(result),
+    isPending: result.isPending || result.isPlaceholderData,
     retry: () => void result.refetch(),
   }
 }
@@ -60,6 +62,6 @@ export function useInboxCapture(): CaptureTargetState {
         }
       : null,
     missing: projects.isSuccess && !inbox ? 'No inbox to capture into' : null,
-    unavailable: projects.isError ? 'Inbox unavailable' : null,
+    unavailable: isUnread(projects) ? 'Inbox unavailable' : null,
   }
 }

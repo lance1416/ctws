@@ -65,7 +65,7 @@ for (const width of [1440, 1100, 390]) {
       await expect(box).toBeFocused()
       await box.fill('Wise')
       await window.getByRole('button', { name: /^Wise/ }).click()
-      await window.getByRole('textbox', { name: /^Why/ }).fill('Rival')
+      await window.getByRole('textbox', { name: /^Reason/ }).fill('Rival')
       await page.keyboard.press('Enter')
       await expect(window).toHaveCount(0)
       await expect(kind(page, 'Organisations').getByRole('listitem')).toContainText('Rival')
@@ -82,12 +82,33 @@ for (const width of [1440, 1100, 390]) {
       await window.getByRole('searchbox').fill('Staff')
       await window.getByRole('button', { name: /^Staff Engineer/ }).click()
       await expect(window).toContainText(/already/i)
-      const why = window.getByRole('textbox', { name: /^Why/ })
+      const why = window.getByRole('textbox', { name: /^Reason/ })
       await expect(why).toHaveValue('Her team reads it')
       await why.fill('Ask her about it')
       await page.keyboard.press('Enter')
       await expect(kind(page, 'Reading').getByRole('listitem')).toContainText('Ask her about it')
       await expect(count(page)).toHaveText('2')
+    })
+
+    test('a reason is added from the menu, and then changed there', async ({ page }) => {
+      const { id } = await monzo(page)
+      const book = await apiPost(page, '/reading', { kind: 'book', title: 'Banking' })
+      await apiPost(page, '/relations', {
+        from: { type: 'reading', id: book.id },
+        to: { type: 'organisation', id },
+      })
+      await page.reload()
+      const more = connections(page).getByRole('button', { name: 'More for Banking' })
+      await more.click()
+      await item(page, 'Add a reason…').click()
+      const reason = page.getByRole('dialog').getByRole('textbox', { name: /^Reason/ })
+      await reason.fill('Priya lent it')
+      await page.keyboard.press('Enter')
+      const row = kind(page, 'Reading').getByRole('listitem').filter({ hasText: 'Banking' })
+      await expect(row).toContainText('Priya lent it')
+      await more.click()
+      await item(page, 'Change the reason…').click()
+      await expect(reason).toHaveValue('Priya lent it')
     })
 
     test('all of a kind are shown here, found by name, and kept by a reload', async ({ page }) => {
@@ -124,7 +145,7 @@ test('Enter takes the first thing found, never a new one before the search has a
   const window = page.getByRole('dialog', { name: 'Connect to Monzo' })
   await window.getByRole('searchbox').fill('Wise')
   await page.keyboard.press('Enter')
-  await expect(window.getByRole('textbox', { name: /^Why/ })).toBeVisible()
+  await expect(window.getByRole('textbox', { name: /^Reason/ })).toBeVisible()
   await expect(window.getByText('New task')).toHaveCount(0)
   await expect(window).toContainText('Wise')
 })

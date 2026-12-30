@@ -8,9 +8,9 @@ import { useValueInPlace, type ValueInPlace } from '../../../platform/forms/useV
 import { ValueBox } from '../../../platform/forms/ValueBox'
 import { weekdayDay } from '../../../platform/time/dates'
 import {
-  DurationIcon,
+  TimeIcon,
   KIND_ICON,
-  LinkIcon,
+  WebAddressIcon,
   PLACE_ICON,
   PlacesIcon,
   RepeatIcon,
@@ -26,6 +26,7 @@ import {
   type EditScope,
   followStart,
   meetingKeys,
+  readOccurrence,
   seriesWords,
   seriesEndQuery,
   withUntil,
@@ -141,6 +142,10 @@ export function useMeetingValues(m: MeetingOccurrence): {
     is: is.note,
     change: (note) => () => ({ note }),
     says: (was, next) => saidOf('Description')(was || null, next || null),
+    read: async () => {
+      const now = await readOccurrence(m.meetingId, m.recurrenceId)
+      return now && { value: meetingValues(now).note }
+    },
   })
 
   const span = (z: string) =>
@@ -192,7 +197,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
       {
         id: 'time',
         label: 'Time',
-        icon: DurationIcon,
+        icon: TimeIcon,
         // On its way, by the clock it was set on; the others follow once it is saved.
         says: time.shown.clock === clock ? span(zone) : time.shown.clock,
         under: [`${lasted(time.shown.durationMinutes)}, ${zone}`, ...otherClocks],
@@ -223,7 +228,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
             {
               id: 'link',
               label: 'Link',
-              icon: LinkIcon,
+              icon: WebAddressIcon,
               says: link.shown ? placeText(link.shown) : null,
               href: meetingLink(link.shown),
               saving: link.saving,
@@ -319,6 +324,7 @@ function useOne<V>(
     change,
     says,
     canBeOne = false,
+    read,
   }: {
     id: string
     is: V
@@ -326,6 +332,8 @@ function useOne<V>(
     says: (was: V, next: V) => string
     /** One date of a series can have its own. */
     canBeOne?: boolean | ((next: V) => boolean)
+    /** A long text as it is now: `useValueInPlace`. */
+    read?: () => Promise<{ value: V } | null>
   },
 ): ValueInPlace<V> {
   const say = useUndo()
@@ -343,6 +351,7 @@ function useOne<V>(
     key: `meeting:${m.meetingId}:${id}`,
     name: m.title,
     is,
+    ...(read ? { read } : {}),
     write: async (next, going, was) => {
       const reach = m.rrule === null ? 'all' : scope.current
       scope.current = null
@@ -357,16 +366,16 @@ function useOne<V>(
     },
     meta: { changes: ['meeting'], awaits: [meetingKeys.all] },
   })
-  const save = (next: V, going = false) => {
-    if (m.rrule === null || sameJson(next, is)) return value.save(next, going)
-    const keep = () => value.save(next)
+  const save = (next: V, going = false, from?: V) => {
+    if (m.rrule === null || sameJson(next, is)) return value.save(next, going, from)
+    const keep = () => value.save(next, false, from)
     if (going) return keep()
     ask({
       canBeOne: typeof canBeOne === 'function' ? canBeOne(next) : canBeOne,
       change: change(next, is),
       pick: (reach) => {
         scope.current = reach
-        value.save(next)
+        value.save(next, false, from)
       },
       keep,
     })

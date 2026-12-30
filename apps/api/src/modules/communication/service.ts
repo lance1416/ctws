@@ -16,7 +16,7 @@ import {
   type UpdateCommunicationBody,
 } from '@ctws/contracts'
 import { messageName, turnDay } from '@ctws/core'
-import { asc, eq } from 'drizzle-orm'
+import { asc, desc, eq, ne } from 'drizzle-orm'
 import type { Db, Queryable, Tx } from '../../platform/db/client'
 import { newId } from '../../platform/db/ids'
 import { lockMessages } from '../../platform/db/locks'
@@ -25,7 +25,7 @@ import { replaceRows } from '../../platform/db/replace'
 import { within, scoped, type Actor } from '../../platform/db/scope'
 import { eventLog } from '../../shell/events'
 import { madeBefore } from '../../shell/made'
-import { bury } from '../../shell/tombstones'
+import { bury, handOver } from '../../shell/tombstones'
 import type { LinkRegistry } from '../../shell/links'
 import { assertProjectsVisible } from '../../shell/projects'
 import { syncMentions } from '../../shell/relations'
@@ -454,6 +454,10 @@ export async function renameThread(
 }
 
 /** Deletes a message outright, and its thread with the last one. */
+/**
+ * One message goes, and its thread with the last of them. What a person had put on it was
+ * shown on the whole thread, so it stays there, on the latest of those left.
+ */
 export async function deleteCommunication(
   registry: LinkRegistry,
   db: Db,
@@ -466,6 +470,19 @@ export async function deleteCommunication(
     await lockThread(tx, ctx.workspaceId, row.threadId)
     const message = await getCommunication(tx, ctx.workspaceId, id)
     const name = await partyNamer(registry, tx, ctx.workspaceId, [message])
+    const [kept] = await tx
+      .select({ id: communications.id })
+      .from(communications)
+      .where(
+        within(
+          scoped(communications, ctx.workspaceId),
+          eq(communications.threadId, row.threadId),
+          ne(communications.id, id),
+        ),
+      )
+      .orderBy(desc(communications.occurredAt), desc(communications.id))
+      .limit(1)
+    if (kept) await handOver(tx, ctx, 'communication', id, kept.id)
     await bury(tx, ctx, [
       {
         type: 'communication',

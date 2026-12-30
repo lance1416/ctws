@@ -24,6 +24,7 @@ import { UNDERLINE } from '../../../platform/ui/buttonStyles'
 import { KIND_ICON } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
 import { usePhone } from '../../../platform/ui/phone'
+import { Waiting } from '../../../platform/ui/Waiting'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { DeletedNotice } from '../../../shell/detail'
 import { useSubjectOf } from '../../../shell/layout'
@@ -102,7 +103,11 @@ export function Note() {
   if (note?.day && wrapUp) return <Navigate to={wrapUp.to(note.day)} replace />
   if (gone) return <DeletedNotice type="note" id={id} />
   if (!fresh && !note)
-    return isUnread(notes) ? <BlockFailed what="note" onRetry={() => void notes.refetch()} /> : null
+    return isUnread(notes) ? (
+      <BlockFailed what="note" onRetry={() => void notes.refetch()} />
+    ) : (
+      <Waiting />
+    )
   return (
     // On a phone the note is written on the panel's white (the page under it takes
     // it, `data-paper`), and its foot leaves room for the row over the keyboard, which sits on the
@@ -136,7 +141,7 @@ export function Note() {
                 : `the ${registry.relationFor(on.type).kind.toLocaleLowerCase()}`}
             </OnThing>
           ) : (
-            <p className="text-meta text-muted max-lg:hidden">On its own</p>
+            <p className="text-meta text-muted max-lg:hidden">Not connected</p>
           )
         }
         onDeleted={found && (() => navigate(`/${NOTES_ID}`))}
@@ -156,7 +161,7 @@ function HungOn({ note }: { note: Pick<NoteResponse, 'anchor' | 'heldAt'> }) {
   const today = useAccountToday()
   const zone = useTimeZone()
   const a = note.anchor
-  if (!a) return <p className="text-meta text-muted max-lg:hidden">On its own</p>
+  if (!a) return <p className="text-meta text-muted max-lg:hidden">Not connected</p>
   return (
     <OnThing
       to={anchorTo(a)}

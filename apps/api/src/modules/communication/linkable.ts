@@ -21,7 +21,6 @@ const NAMED = 500
 export const communicationLinkable: Linkable = {
   type: 'communication',
   same: threadMates,
-  // A message is deleted by itself, so only what is on it goes.
   endsAlone: true,
   // Found by who it was with too: an address, or a person's or organisation's name.
   alsoFound: async (q, workspaceId, text, registry) => {

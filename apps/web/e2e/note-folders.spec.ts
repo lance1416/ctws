@@ -109,7 +109,12 @@ test('renamed in its row; deleted, asked first, its notes left in none', async (
 
   await row('Readng').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Rename' }).click()
-  await page.getByRole('textbox', { name: 'Rename Readng' }).fill('Reading notes')
+  const renamed = page.getByRole('textbox', { name: 'Rename Readng' })
+  await renamed.fill('')
+  await page.keyboard.press('Enter')
+  await expect(renamed).toBeFocused()
+  await expect(renamed).toHaveAccessibleDescription('A folder needs a name.')
+  await renamed.fill('Reading notes')
   await page.keyboard.press('Enter')
   await expect(row('Reading notes')).toBeVisible()
 
@@ -124,11 +129,11 @@ test('renamed in its row; deleted, asked first, its notes left in none', async (
   await page.getByRole('menuitem', { name: 'Delete…' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Delete Reading notes' })
   await expect(ask).toContainText(
-    'Delete Reading notes? The folder goes; its 1 note stays, one level up.',
+    'Delete Reading notes? The folder goes; its 1 note stays, one level up. This cannot be undone.',
   )
   await ask.getByRole('button', { name: 'Delete Reading notes' }).click()
   await expect(row('Reading notes')).toHaveCount(0)
-  await expect(section(page, 'On their own')).toContainText('Shape Up')
+  await expect(section(page, 'Not in a folder')).toContainText('Shape Up')
   expect((await serverNote(page, note.id)).folderId).toBeNull()
 })
 
@@ -272,7 +277,7 @@ test('a folder deleted leaves what it held one level up, a name taken numbered',
   await page.getByRole('menuitem', { name: 'Delete…' }).click()
   const ask = page.getByRole('alertdialog', { name: 'Delete Offers' })
   await expect(ask).toContainText(
-    'Delete Offers? The folder goes; its 1 folder and 1 note stay, one level up. Talks becomes Talks 2.',
+    'Delete Offers? The folder goes; its 1 folder and 1 note stay, one level up. Talks becomes Talks 2. This cannot be undone.',
   )
   await ask.getByRole('button', { name: 'Delete Offers' }).click()
   await expect(sidebar(page).getByRole('button', { name: 'Talks 2', exact: true })).toBeVisible()
@@ -313,7 +318,7 @@ test('each folder stays open or closed as it was left, and opens over the note s
     .toBe(false)
 })
 
-test('Move to a folder… keeps No folder and New folder… in sight, the folders between scrolling', async ({
+test('Move to… keeps No folder and New folder… in sight, the folders between scrolling', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -322,7 +327,7 @@ test('Move to a folder… keeps No folder and New folder… in sight, the folder
   await page.goto('/notes')
   await sidebar(page).getByText('What I know', { exact: true }).hover()
   await page.getByRole('button', { name: 'More for What I know' }).click()
-  const move = page.getByRole('menuitem', { name: 'Move to a folder…' })
+  const move = page.getByRole('menuitem', { name: 'Move to…' })
   await move.hover()
   const none = page.getByRole('menuitemradio', { name: 'No folder' })
   const make = page.getByRole('menuitem', { name: 'New folder…' })
@@ -485,7 +490,7 @@ test('each item of a note’s menu does what it says', async ({ page }) => {
   await expect(section(page, 'Pinned').locator('[data-note-row]')).toHaveCount(1)
   await pick('Unpin')
   await expect(section(page, 'Pinned')).toHaveCount(0)
-  await pick('Move to a folder…')
+  await pick('Move to…')
   await page.getByRole('menuitemradio', { name: 'Ideas' }).click()
   await expect.poll(keptIn.note).toBe(ideas.id)
   await rows.ideas.getByRole('button', { name: 'Ideas', exact: true }).click()
@@ -575,7 +580,7 @@ test('a folder goes into another and out again by its menu, by keys alone', asyn
     await page.keyboard.press('Tab')
     await expect(page.getByRole('button', { name: 'More for Talks' })).toBeFocused()
     await page.keyboard.press('Enter')
-    await page.getByRole('menuitem', { name: 'Move to a folder…' }).press('ArrowRight')
+    await page.getByRole('menuitem', { name: 'Move to…' }).press('ArrowRight')
   }
   await openMove()
   await expect(page.getByRole('menuitemradio', { name: 'No folder' })).toBeChecked()

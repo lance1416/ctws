@@ -20,7 +20,7 @@ type Held = {
 
 const ConnectContext = createContext<Held | null>(null)
 
-/** Holds the Connect window, which its button, a row's "Say why…" and L all open. */
+/** Holds the Connect window, which its button, a row's "Add a reason…" and L all open. */
 export function ConnectProvider({ children }: { children: ReactNode }) {
   const [asked, setAsked] = useState<Asked | null>(null)
   // Counted past a window that closed: the next one is not that one.

@@ -35,7 +35,7 @@ import { useAccountToday, useTimeZone } from './auth/useMe'
 import { said } from './calendar/said'
 import { connectionKeys } from './connections/api'
 import { linkKeys } from './links/api'
-import { resourceKeys } from './resources/api'
+import { webLinkKeys } from './webLinks/api'
 import { reminderEntriesQuery, reminderKeys, remindersQuery } from './reminders/api'
 import { useReminderEntries } from './reminders/entries'
 import { remindersList, RemindersPhone, RemindersToday } from './reminders/RemindersToday'
@@ -125,7 +125,7 @@ type CalendarProvider = {
   useEntries: (range: { from: string; to: string }) => {
     entries: ShownEntry[]
     isError: boolean
-    isPending?: boolean
+    isPending: boolean
     retry: () => void
   }
   prefetch?: CalendarContribution['prefetch']
@@ -257,8 +257,8 @@ export function buildRegistry(modules: readonly WorkspaceModule[], config: Shell
     // An edge's far end can be anything, and the list shows its name.
     { queryKey: linkKeys.all, of: OBJECT_TYPES },
     { queryKey: connectionKeys.all, of: OBJECT_TYPES },
-    // What the launcher shows is pinned on a project, or archived with it.
-    { queryKey: resourceKeys.pinned, of: ['project'] },
+    // What the pinned links show is pinned on a project, or archived with it.
+    { queryKey: webLinkKeys.pinned, of: ['project'] },
     // A reminder names its thing, and goes with it.
     { queryKey: reminderKeys.all, of: OBJECT_TYPES },
     // A timeline holds a thing's changes and whatever is said about it: any write may add a line.

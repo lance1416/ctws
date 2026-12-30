@@ -5,7 +5,7 @@ import {
   type NamedParty,
   type ThreadResponse,
 } from '@ctws/contracts'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { problemText } from '../../../platform/http/api'
@@ -13,7 +13,6 @@ import { useSaveGate } from '../../../platform/http/online'
 import { useDocumentKeys } from '../../../platform/keyboard/keyTable'
 import { keyLabel } from '../../../platform/keyboard/keys'
 import { weekdayDay } from '../../../platform/time/dates'
-import { useDelayed } from '../../../platform/time/useDelayed'
 import { isGone } from '../../../platform/http/gone'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { BUTTON, GATED, UNDERLINE } from '../../../platform/ui/buttonStyles'
@@ -26,22 +25,31 @@ import {
   KIND_ICON,
   MoveOutIcon,
   PLACE_ICON,
-  RemoveIcon,
+  DeleteIcon,
   ReplyIcon,
   type IconComponent,
 } from '../../../platform/ui/icons'
 import { useLongPress } from '../../../platform/ui/useLongPress'
 import { usePhone } from '../../../platform/ui/phone'
+import { Waiting } from '../../../platform/ui/Waiting'
 import { useActions } from '../../../shell/actions'
 import { useAccountToday } from '../../../shell/auth'
 import { Connections } from '../../../shell/connections'
-import { DayPickButton } from '../../../shell/dates'
+import { DayMenu, DayPickButton } from '../../../shell/dates'
 import { DeletedNotice, useDestroy } from '../../../shell/detail'
 import { ThingName } from '../../../shell/inspector'
 import { goesWords, useGoes } from '../../../shell/links'
 import { useSubjectOf } from '../../../shell/layout'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
-import { ThingHead, ThingMenu, useThingValue, Values, type ValueField } from '../../../shell/thing'
+import { ReminderChip } from '../../../shell/reminders'
+import {
+  ThingHead,
+  ThingMenu,
+  inWords,
+  useThingValue,
+  Values,
+  type ValueField,
+} from '../../../shell/thing'
 import { communicationKeys, deleteMessage, patchMessage, renameThread, threadQuery } from '../api'
 import { AddToThread } from '../components/AddToThread'
 import { LogMessage, type LogWhat } from '../components/LogMessage'
@@ -49,6 +57,7 @@ import { PartyMark, partyName, StateChip } from '../components/Parties'
 import {
   FoldedMessage,
   MessageSheet,
+  changesOf,
   MoreMessages,
   OpenMessage,
   useDay,
@@ -84,28 +93,10 @@ export function Thread() {
     return (
       <div className="flex max-w-3xl flex-col gap-3">
         {title && <h1 className="text-title">{title}</h1>}
-        <LoadingMessage />
+        <Waiting />
       </div>
     )
   return <ThreadPage key={t.thread.id} data={t} title={title!} />
-}
-
-function LoadingMessage() {
-  const shown = useDelayed()
-  if (!shown) return null
-  return (
-    <div
-      aria-busy="true"
-      className="flex flex-col gap-3 rounded-[10px] border border-line bg-panel px-4 py-4"
-    >
-      <div className="flex items-center gap-2.5">
-        <span className="size-7 rounded-full bg-line" />
-        <span className="h-2.5 w-36 rounded-small bg-line" />
-      </div>
-      <span className="ml-9.5 h-2.5 w-4/5 rounded-small bg-line" />
-      <span className="ml-9.5 h-2.5 w-3/5 rounded-small bg-line" />
-    </div>
-  )
 }
 
 function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
@@ -144,11 +135,20 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const [adding, setAdding] = useState<CommunicationResponse | null>(null)
   const [removing, setRemoving] = useState<CommunicationResponse | null>(null)
   const [sheet, setSheet] = useState<CommunicationResponse | null>(null)
-  const turn = useTurnDay(data)
+  const turn = useTurnDay(data, title)
   const { ask, goes } = useGoes('communication')
+  // Of a message whose thread stays, all that is on it stays there too: not to be guessed of.
+  const alsoGoes = goes && (goes !== 'uncounted' || messages.length === 1) ? goesWords(goes) : ''
   const latest = messages.at(-1)!
+  const [asked, setAsked] = useState<MessageActions['asked']>(null)
   const actions: MessageActions = {
     latest: latest.id,
+    asked,
+    ask: (m, box, row = null) => {
+      open([m.id])
+      setAsked({ id: m.id, box, row })
+    },
+    close: () => setAsked(null),
     reply: (m) => setWriting({ kind: 'reply', to: m, threadTitle: title }),
     edit: (m) => setWriting({ kind: 'edit', message: m }),
     addTo: setAdding,
@@ -182,6 +182,9 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         keys: 'E',
         run: () => actions.edit(latest),
       },
+      ...changesOf(latest, actions)
+        .flat()
+        .map(({ id, label, Icon, run }) => ({ id: `message.${id}`, label, icon: Icon, run })),
       {
         id: 'message.addTo',
         label: 'Add to another thread…',
@@ -201,7 +204,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       {
         id: 'message.delete',
         label: 'Delete message…',
-        icon: RemoveIcon,
+        icon: DeleteIcon,
         stop: true,
         run: () => actions.remove(latest),
       },
@@ -224,12 +227,18 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const thing = { type: 'communication' as const, id: latest.id, title }
   const Channel = CHANNEL_ICON[thread.channel]
   const count = messages.length === 1 ? '1 message' : `${messages.length} messages`
+  // What it is called when nobody has named it. Undo of its first name goes back to that.
+  const unnamed = titleOf(
+    { title: messages[0]!.subject, titleChannel: thread.titleChannel },
+    thread.otherParty.party,
+  )
   const name = useThingValue<string>({
-    thing,
+    // The thread's own: a message added while it is written does not take it away.
+    thing: { ...thing, id: thread.id },
     id: 'title',
     is: title,
     says: () => 'Renamed',
-    send: (to) => renameThread(thread.id, to),
+    send: (to, how) => renameThread(thread.id, to === unnamed ? null : to, how),
     awaits: [communicationKeys.all],
   })
   const drop = useDestroy({
@@ -244,7 +253,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const connections = <Connections of={thing} />
   const talk = (
     <>
-      {turn && <Waiting turn={turn} />}
+      {turn && <WaitingTurn turn={turn} />}
       <ol aria-label="Messages" className="flex flex-col gap-2">
         {folds.map((f) => {
           if ('open' in f)
@@ -279,8 +288,10 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         smallMark={<Mark size={24} />}
         state={state && <StateChip state={state} />}
         name={name}
+        needsName={null}
         main={{
-          label: next.label,
+          // It writes down an answer, it sends nothing; a phone’s bar has no room for the words.
+          label: next.label === 'Reply' ? 'Log a reply' : next.label,
           short: next.label,
           icon: next.Icon,
           keys: keyLabel('R'),
@@ -298,6 +309,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         <span className="inline-flex h-6 items-center rounded-control bg-hover px-2 text-meta font-medium text-ink">
           {count}
         </span>
+        <ReminderChip thing={thing} />
       </ThingHead>
       {phone ? (
         // What was said first, then what the thread is.
@@ -340,7 +352,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           label="Delete message"
           message={`Delete this message?${
             messages.length === 1 ? ' It is the last in its thread, so the thread goes too.' : ''
-          }${goes ? goesWords(goes) : ''} ${
+          }${alsoGoes} ${
             messages.length === 1 ? 'The people it was with stay.' : 'The rest of the thread stays.'
           } This cannot be undone.`}
           confirm="Delete message"
@@ -437,7 +449,12 @@ function ThreadValues({
               {p.type === 'address' ? (
                 <span className="truncate font-mono">{partyName(p)}</span>
               ) : (
-                <ThingName type={p.type} id={p.id} title={partyName(p)} className={UNDERLINE}>
+                <ThingName
+                  type={p.type}
+                  id={p.id}
+                  title={partyName(p)}
+                  className={`${UNDERLINE} max-lg:tap`}
+                >
                   {partyName(p)}
                 </ThingName>
               )}
@@ -457,7 +474,7 @@ function ThreadValues({
               type="project"
               id={project.id}
               title={project.name}
-              className="inline-flex min-w-0 items-center gap-2"
+              className="inline-flex min-w-0 items-center gap-2 max-lg:tap"
             >
               <ProjectSquare project={project} />
               <span className={`truncate ${UNDERLINE}`}>{project.name}</span>
@@ -468,22 +485,28 @@ function ThreadValues({
     read('channel', 'Channel', CHANNEL_ICON[thread.channel], CHANNEL_NAME[thread.channel]),
     ...(turn?.on
       ? [
-          read(
-            'follow-up',
-            STEP_NAME[turn.step],
-            AwaitingIcon,
-            weekdayDay(turn.on, today),
-            <>
-              <span className={turn.on < today ? 'text-stop-t' : ''}>
-                {weekdayDay(turn.on, today)}
-              </span>
-              <DayPickButton
-                label={`${STEP_NAME[turn.step]} day, change`}
+          {
+            id: 'follow-up',
+            label: STEP_NAME[turn.step],
+            icon: AwaitingIcon,
+            says: weekdayDay(turn.value.shown!, today),
+            late: turn.value.shown! < today,
+            saving: turn.value.saving,
+            notSaved: inWords(turn.value, (v) => weekdayDay(v!, today)),
+            box: (box) => (
+              <DayMenu
+                name={STEP_NAME[turn.step]}
+                value={turn.value.shown!}
                 today={today}
-                onPick={(d) => turn.move.mutate(d)}
-              />
-            </>,
-          ),
+                startOpen
+                clearable={false}
+                onClose={() => box.done(true)}
+                onChange={(next) => next && turn.value.save(next.day)}
+              >
+                {weekdayDay(turn.value.shown!, today)}
+              </DayMenu>
+            ),
+          } satisfies ValueField,
         ]
       : []),
     read('messages', 'Messages', ReplyIcon, String(messages.length)),
@@ -492,27 +515,31 @@ function ThreadValues({
   return <Values of={title} fields={fields} />
 }
 
-/** Whose turn it is, since which message, and what moves its day; null while it waits on nobody. */
-function useTurnDay(data: ThreadResponse) {
+/** Whose turn it is, since which message, and its day; null while it waits on nobody. */
+function useTurnDay(data: ThreadResponse, title: string) {
   const waits = data.thread.awaiting
   const waiting = waits ? data.messages.find((m) => m.id === waits.messageId) : undefined
-  const move = useMutation({
-    mutationFn: (followUpOn: string) => patchMessage(waiting!.id, { followUpOn }),
-    scope: { id: `follow-up:${waiting?.id}` },
-    meta: { changes: ['communication'], awaits: [communicationKeys.all], ownsError: true },
+  const step = waits ? stepOf(waits.turn, data.thread.channel) : 'follow-up'
+  const value = useThingValue<string | null>({
+    thing: { type: 'communication', id: waiting?.id ?? '', title },
+    id: 'follow-up',
+    is: waits?.followUpOn ?? null,
+    says: () => `${STEP_NAME[step]} day changed`,
+    send: (followUpOn, how) => patchMessage(waiting!.id, { followUpOn }, how),
+    awaits: [communicationKeys.all],
   })
   if (!waits || !waiting) return null
   return {
-    step: stepOf(waits.turn, data.thread.channel),
-    on: waits.followUpOn,
+    step,
+    on: value.shown,
     since: waiting.occurredAt,
     days: waits.waitingDays,
-    move,
+    value,
   }
 }
 
 /** How long it has waited on them or on me, with the ways to move the day. */
-function Waiting({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>> }) {
+function WaitingTurn({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>> }) {
   const today = useAccountToday()
   const day = useDay()
   const save = useSaveGate()
@@ -528,24 +555,19 @@ function Waiting({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>> })
         <DayPickButton
           label={`${STEP_VERB[turn.step]} later`}
           text="Later"
+          inBar
           today={today}
-          onPick={(d) => turn.move.mutate(d)}
+          onPick={turn.value.save}
         />
         <button
           type="button"
-          disabled={turn.move.isPending}
-          onClick={save.gate(() => turn.move.mutate(nextMonday(today)))}
+          onClick={save.gate(() => turn.value.save(nextMonday(today)))}
           {...save.props}
           className={`${BUTTON.small} max-lg:min-h-11 ${GATED}`}
         >
           {STEP_VERB[turn.step]} Mon
         </button>
       </span>
-      {turn.move.isError && (
-        <p role="alert" className="basis-full text-ui text-stop-t">
-          {problemText(turn.move.error)}
-        </p>
-      )}
     </div>
   )
 }

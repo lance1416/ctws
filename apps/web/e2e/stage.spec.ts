@@ -39,7 +39,7 @@ const card = (page: Page, title: string) =>
     .locator('[data-stage-card]')
     .filter({ has: page.locator('[data-stage-title]').getByText(title, { exact: true }) })
 
-/** What dnd-kit tells a screen reader through a drag; the Resources block's region stays empty. */
+/** What dnd-kit tells a screen reader through a drag; the Web links block's region stays empty. */
 const heard = (page: Page) => page.locator('[id^="DndLiveRegion"]').filter({ hasText: /./ })
 
 async function openStageBoard(page: Page, projectId: string) {
@@ -296,6 +296,9 @@ test('Edit stages renames, merges, folds, removes, adds and reorders, as the who
 
   // Esc undoes a rename before it is kept.
   await sheet.getByRole('button', { name: 'Rename Offer' }).click()
+  await sheet.getByRole('textbox', { name: 'Name of Offer' }).fill('')
+  await sheet.getByRole('textbox', { name: 'Name of Offer' }).press('Enter')
+  await expect(sheet.getByRole('alert')).toHaveText('A stage needs a name.')
   await sheet.getByRole('textbox', { name: 'Name of Offer' }).fill('Offered')
   await sheet.getByRole('textbox', { name: 'Name of Offer' }).press('Escape')
   await expect(sheet.getByRole('button', { name: 'Rename Offer' })).toBeVisible()

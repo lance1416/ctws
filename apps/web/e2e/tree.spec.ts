@@ -36,7 +36,7 @@ const foot = (page: Page) => page.locator('[data-toast]')
 const handle = (page: Page, title: string) =>
   page.getByRole('button', { name: `Task: ${title}`, exact: true })
 
-/** What dnd-kit tells a screen reader through a drag; the Resources block's region stays empty. */
+/** What dnd-kit tells a screen reader through a drag; the Web links block's region stays empty. */
 const heard = (page: Page) => page.locator('[id^="DndLiveRegion"]').filter({ hasText: /./ })
 
 /** Resolves when a move request has been answered successfully, i.e. it is persisted. */
@@ -642,7 +642,7 @@ test('a refused move puts the fold it opened back', async ({ page }) => {
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2 + 25, box.y + box.height / 2, { steps: 10 })
   await page.mouse.up()
-  await expect(foot(page)).toContainText('Couldn’t save. Try again')
+  await expect(foot(page)).toContainText('Couldn’t save')
 
   // Nothing landed there, so nothing should have been opened: the tree is exactly as it was.
   await expect(rows).toHaveText([/aa/, /bb/])

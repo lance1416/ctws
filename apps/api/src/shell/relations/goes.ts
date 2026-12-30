@@ -10,6 +10,15 @@ import { resources } from '../resources/tables'
 
 const tally = z.object({ reminders: z.number(), connections: z.number(), withWhy: z.number() })
 
+export const NOTHING_GOES: DeletionCounts = {
+  savedLinks: 0,
+  reminders: 0,
+  connections: 0,
+  connectionsWithWhy: 0,
+  meetings: 0,
+  messages: 0,
+}
+
 /**
  * Counts what `bury` takes with `gone`, the thing being deleted and whatever goes with it, and
  * where else `thing` is named. A count here for each thing a person can have put on it.

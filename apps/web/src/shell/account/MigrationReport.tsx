@@ -19,6 +19,7 @@ import { refusalText } from '../../platform/http/retry'
 import { BUTTON } from '../../platform/ui/buttonStyles'
 import { boxed, label } from '../../platform/ui/formStyles'
 import {
+  CloseIcon,
   DoneIcon,
   KIND_ICON,
   MarkDoneIcon,
@@ -66,7 +67,7 @@ const NEED_A_LOOK: readonly ReportPart[] = [
   },
   {
     id: 'rolesWithoutCompany',
-    label: 'Roles without a company',
+    label: 'Jobs without an organisation',
     icon: KIND_ICON.organisation,
     tone: KIND_TEXT.organisation,
   },
@@ -104,7 +105,7 @@ const sectionId = (s: Section | 'else') => `report-${s}`
 const waiting = (i: MigrationItem) => i.attention && !i.checked
 
 /**
- * The places the move to the new layout made a guess for you, a part each, to look at once. Done
+ * The places the move to the new layout made a guess for you, a part each, to look at once. Close
  * ends it, and its prompts go.
  */
 export function MigrationReport() {
@@ -201,8 +202,8 @@ export function MigrationReport() {
               onClick={() => done.mutate()}
               className={BUTTON.secondary}
             >
-              <DoneIcon size={16} aria-hidden="true" />
-              Done
+              <CloseIcon size={16} aria-hidden="true" />
+              Close
             </button>
           )}
         </div>

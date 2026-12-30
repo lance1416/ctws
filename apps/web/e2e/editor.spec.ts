@@ -300,6 +300,8 @@ for (const [where, width] of [
   ['a phone', 390],
 ] as const)
   test(`the arrow after a link is never alone on a row, on ${where}`, async ({ page }) => {
+    // 48 keys, and all 144 links measured after each: more than a busy machine does in 30 s.
+    test.slow()
     // Tall enough that all of it is drawn.
     await page.setViewportSize({ width, height: 12_000 })
     await registerFreshUser(page)
@@ -1247,7 +1249,9 @@ async function failFirstSave(page: Page) {
   return { sent, release }
 }
 
-test('a save that fails after its note was left says so, and Retry saves it', async ({ page }) => {
+test('a save that fails after its note was left says so, and Try again saves it', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
   const save = await failFirstSave(page)
@@ -1261,7 +1265,7 @@ test('a save that fails after its note was left says so, and Retry saves it', as
   await expect(page.locator('[data-markdown-editor]')).toHaveCount(0)
   save.release()
   await expect(foot(page)).toContainText('Couldn’t save')
-  await foot(page).getByRole('button', { name: 'Retry' }).click()
+  await foot(page).getByRole('button', { name: 'Try again' }).click()
   await expect.poll(() => stored(page, id)).toBe('One')
 })
 
@@ -1384,7 +1388,7 @@ test('a new note is not made in an account that signed in from another tab', asy
   await page.goto('/notes/new')
   await page.locator('[data-markdown-editor] .cm-content').click()
   await page.keyboard.type('X only')
-  const retry = page.getByRole('main').getByRole('button', { name: 'Retry' })
+  const retry = page.getByRole('main').getByRole('button', { name: 'Try again' })
   await expect(retry).toBeVisible()
   await page.unroute(/\/api\/v1\/notes$/)
   // Another tab signs out and in as someone else; this one has not read it yet. Not a page of
@@ -1402,7 +1406,7 @@ test('a new note is not made in an account that signed in from another tab', asy
   expect(await bodies(other.request)).toEqual([])
   // Not without a word: it stays until it is closed, and offers nothing that cannot be done.
   await expect(foot(page)).toHaveText(LOST)
-  await expect(foot(page).getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await expect(foot(page).getByRole('button', { name: 'Try again' })).toHaveCount(0)
   // What is written next is the other account's.
   await page.locator('[data-markdown-editor] .cm-content').click()
   await page.keyboard.type('Y writes')
@@ -1420,7 +1424,7 @@ test('signing out with a note not saved asks first', async ({ page }) => {
   await page.goto('/notes/new')
   await page.locator('[data-markdown-editor] .cm-content').click()
   await page.keyboard.type('Not kept')
-  await expect(page.getByRole('main').getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Try again' })).toBeVisible()
   await pressSignOut(page)
   const ask = page.getByRole('alertdialog', { name: 'Sign out' })
   await expect(ask).toContainText('Something you wrote isn’t saved')
@@ -1450,7 +1454,7 @@ test('signing out as soon as a note is written asks when it cannot be saved', as
   await ask.getByRole('button', { name: 'Keep writing' }).click()
   await expect(content).toHaveText('Just now')
   await page.unroute(/\/api\/v1\/notes$/)
-  await page.getByRole('main').getByRole('button', { name: 'Retry' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Try again' }).click()
   await expect.poll(() => bodies(page.request)).toEqual(['Just now'])
 })
 
@@ -1497,7 +1501,7 @@ for (const [title, name] of [
     await expect(foot(page)).toContainText(`Couldn’t save ${name}`)
     await expect(foot(page)).not.toContainText('refused')
     await page.unroute(/\/api\/v1\/notes\/[^/]+$/)
-    await foot(page).getByRole('button', { name: 'Retry' }).click()
+    await foot(page).getByRole('button', { name: 'Try again' }).click()
     await expect(foot(page)).toHaveCount(0)
     await expect.poll(() => bodies(page.request)).toEqual(['One two'])
   })
@@ -1536,9 +1540,9 @@ test('a new note whose answer is lost goes again by itself from any page, and is
   await page.goto('/notes/new')
   await page.locator('[data-markdown-editor] .cm-content').click()
   await page.keyboard.type('One')
-  await expect(page.getByRole('main').getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('button', { name: 'Try again' })).toBeVisible()
   await navLink(page, 'Today').click()
-  await expect(foot(page).getByRole('button', { name: 'Retry' })).toBeVisible()
+  await expect(foot(page).getByRole('button', { name: 'Try again' })).toBeVisible()
   await expect.poll(() => tries).toBe(2)
   // Each try is some seconds after the last has failed.
   const goesAgain = () => {
@@ -2064,7 +2068,9 @@ test('an account changed in another tab says nothing when all was saved', async 
   await expect(foot(page)).toHaveCount(0)
 })
 
-test('a note deleted elsewhere says so, with no Retry that could not work', async ({ page }) => {
+test('a note deleted elsewhere says so, with no Try again that could not work', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const { id } = await apiPost<{ id: string }>(page, '/notes', { title: 'Prep', body: '' })
   await page.goto(`/notes/${id}`)
@@ -2077,11 +2083,11 @@ test('a note deleted elsewhere says so, with no Retry that could not work', asyn
     'This note was deleted. Your words aren’t saved.',
   )
   await expect(content).toHaveText('Too late')
-  await expect(main.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await expect(main.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   // Left, the foot of the window says what became of the words.
   await navLink(page, 'Today').click()
   await expect(foot(page)).toContainText('This note was deleted. Your words aren’t saved.')
-  await expect(foot(page).getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  await expect(foot(page).getByRole('button', { name: 'Try again' })).toHaveCount(0)
   await foot(page).getByRole('button', { name: 'Close' }).click()
   await expect(foot(page)).toHaveCount(0)
 })

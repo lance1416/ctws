@@ -305,7 +305,7 @@ test('a place picked for one line does not hold the next to it', async ({ page }
   await page.reload()
   const box = await openCapture(page)
   await box.fill('One')
-  await page.getByRole('button', { name: 'Lands in' }).click()
+  await page.getByRole('button', { name: 'Goes to' }).click()
   await page
     .getByRole('menuitemradio', { name: 'Atlas' })
     .or(page.getByRole('menuitem', { name: 'Atlas' }))
