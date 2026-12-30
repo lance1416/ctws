@@ -300,6 +300,8 @@ for (const [where, width] of [
   ['a phone', 390],
 ] as const)
   test(`the arrow after a link is never alone on a row, on ${where}`, async ({ page }) => {
+    // 48 keys, and all 144 links measured after each: more than a busy machine does in 30 s.
+    test.slow()
     // Tall enough that all of it is drawn.
     await page.setViewportSize({ width, height: 12_000 })
     await registerFreshUser(page)
