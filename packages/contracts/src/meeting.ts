@@ -159,6 +159,25 @@ export const successorBody = z
   })
 export type SuccessorBody = z.infer<typeof successorBody>
 
+/** A change to a series, not made: that of `updateSeriesBody`, or with `from`, of `successorBody`. */
+export const lostBody = z
+  .object({ ...meetingFields, at: localTime, from: localTime })
+  .partial()
+  .strict()
+  .refine((b) => b.at === undefined || b.from === undefined, {
+    message: 'a change is of the whole series or from a date on',
+    path: ['from'],
+  })
+export type LostBody = z.infer<typeof lostBody>
+
+/** How many dates changed on their own have no place in the series after that change. */
+export const lostResponse = z.object({
+  /** With a time or length of their own. */
+  moved: z.number().int().nonnegative(),
+  cancelled: z.number().int().nonnegative(),
+})
+export type LostResponse = z.infer<typeof lostResponse>
+
 /** One occurrence, by its series and the local time the rule gave it. */
 export const occurrenceParams = z.object({ id: meetingId, recurrenceId: localTime }).strict()
 

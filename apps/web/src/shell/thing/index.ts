@@ -5,5 +5,12 @@ export { useCopyLink } from './useCopyLink'
 export { Saving, Values } from './Values'
 export { NotesInPlace } from './NotesInPlace'
 export { type HeldNotes, useHeldNotes } from './useHeldNotes'
-export { useThingValue, textOrNone, inWords, saidOf } from './useThingValue'
+export {
+  changeInWords,
+  inWords,
+  saidOf,
+  textOrNone,
+  useThingList,
+  useThingValue,
+} from './useThingValue'
 export { CityBox, type InCity } from './CityBox'

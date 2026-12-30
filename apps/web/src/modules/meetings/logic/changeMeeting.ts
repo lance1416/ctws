@@ -1,5 +1,6 @@
 import type { MeetingOccurrence, UpdateSeriesBody } from '@ctws/contracts'
 import type { CallOptions } from '../../../platform/http/api'
+import { inTurn } from '../../../platform/http/inTurn'
 import {
   continueSeries,
   type EditScope,
@@ -82,4 +83,63 @@ export async function changeMeeting(
       : readOccurrence(id, recurrenceId)
   ).catch(() => null)
   return { now, takeBack: putBack }
+}
+
+/** A change of some of a meeting's fields, worked out from the fields as they are then. */
+export type FieldsChange = (now: MeetingForm) => Partial<MeetingForm>
+
+const nameOf = (m: MeetingOccurrence) => `${m.meetingId}:${m.recurrenceId}`
+/** The changes asked for and not answered yet, by the meeting they are of and the value. */
+const waiting = new Map<string, Map<string, FieldsChange>>()
+/**
+ * What the changes before one that waits made of its meeting, by the name it had; null when that
+ * could not be read again.
+ */
+const became = new Map<string, MeetingOccurrence | null>()
+
+/**
+ * Changes a meeting once the changes before are answered, from what they made of it: a day and a
+ * time are one field to the server, and each would else be sent with the other as it was.
+ */
+export async function changeInTurn(
+  m: MeetingOccurrence,
+  id: string,
+  change: FieldsChange,
+  scope: EditScope,
+): Promise<Changed & { from: MeetingOccurrence }> {
+  const name = nameOf(m)
+  const others = waiting.get(name) ?? new Map<string, FieldsChange>()
+  waiting.set(name, others.set(id, change))
+  try {
+    return await inTurn('meetings', async () => {
+      const from = became.has(name) ? became.get(name) : m
+      if (!from) throw new Error('What the change before it made of the meeting is not known.')
+      const done = await changeMeeting(from, change(meetingValues(from)), scope)
+      became.set(name, done.now)
+      became.set(nameOf(from), done.now)
+      return { ...done, from }
+    })
+  } finally {
+    others.delete(id)
+    if (others.size === 0) waiting.delete(name)
+    if (waiting.size === 0) became.clear()
+  }
+}
+
+/**
+ * The page is going, and nothing can wait for an answer: the change is sent with those of the same
+ * meeting that are not answered.
+ */
+export function changeAtOnce(
+  m: MeetingOccurrence,
+  id: string,
+  change: FieldsChange,
+  scope: EditScope,
+): Promise<Changed> {
+  const all = new Map(waiting.get(nameOf(m))).set(id, change)
+  const fields = [...all.values()].reduce<MeetingForm>(
+    (now, each) => ({ ...now, ...each(now) }),
+    meetingValues(m),
+  )
+  return changeMeeting(m, fields, scope, { keepalive: true })
 }

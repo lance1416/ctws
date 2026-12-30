@@ -47,8 +47,8 @@ type Held = {
   ids: Record<string, string>
   /** What was last sent and is not saved: what a value written in place says of itself. */
   values: unknown
-  /** Written while a save was on its way: sent after it. */
-  next: (() => Promise<void>) | null
+  /** Written while a save was on its way: sent after it, as a change of what that one left. */
+  next: ((left: unknown) => Promise<void>) | null
   /** Sends what was last written, on its way or waiting its turn, so that it outlives the page. */
   leave: (() => Promise<unknown>) | null
   /** The server has it: nothing of it is kept while the page's lists catch up. */
@@ -71,14 +71,19 @@ export const isSignedOut = (error: unknown) => error instanceof ApiError && erro
 const held = new Map<string, Held>()
 const listeners = new Set<() => void>()
 let count = 0
+let turn = 0
 let failures: readonly { key: string; name: string; back: WayBack; why: string | null }[] = []
 
 function changed(): void {
+  turn++
   failures = [...held]
     .flatMap(([key, h]) => (h.failed ? [{ key, ...h.failed }] : []))
     .sort((a, b) => b.at - a.at)
   for (const listener of listeners) listener()
 }
+
+/** Another number after each change of any of them. */
+export const formsTurn = () => turn
 
 export const subscribeToForms = (listener: () => void) => {
   listeners.add(listener)
@@ -116,6 +121,12 @@ export const formState = (key: string): FormState => held.get(key)?.state ?? IDL
 
 /** What was sent of it, or kept by the tab, and is not saved; null when nothing is. */
 export const unsavedValues = (key: string): unknown => of(key).values
+
+/** The keys that go on from `whose` and hold what is written and not saved, in the order written. */
+export const unsavedUnder = (whose: string): string[] => {
+  const keys = [...held.keys(), ...draftKeys(whose)].filter((k) => k.startsWith(`${whose}:`))
+  return [...new Set(keys)].filter((k) => unsavedValues(k) !== null)
+}
 
 /** Keeps a form's words for the tab, with the ids of what it has asked to be made. */
 export function keepForm<V>(key: string, words: { values: V; opened: V } | null): void {
@@ -262,7 +273,7 @@ export async function saveForm<V extends object, S>(
     h.leave = form.leave ?? null
     keepForm(key, { values, opened })
     h.values = values
-    h.next = () => saveForm(qc, form)
+    h.next = (left) => saveForm(qc, { ...form, opened: left as V })
     return changed()
   }
   h.landed = false
@@ -278,17 +289,17 @@ export async function saveForm<V extends object, S>(
   const keepIds = () => {
     if (!isGone()) keepForm(key, keptDraft<KeptForm<V>>(key) ?? { values, opened })
   }
-  /** Only the last that was written counts, however the one before it went. */
-  const goesOn = () => {
+  /** Of one value only the last that was written counts, however the one before it went. */
+  const goesOn = (left: V) => {
     const { next } = h
     if (!next) return false
     h.next = null
     h.state = IDLE
-    void next()
+    void next(left)
     return true
   }
   const failed = (state: Partial<FormState>) => {
-    if (isGone() || goesOn()) return
+    if (isGone() || goesOn(opened)) return
     h.state = { ...IDLE, ...state }
     const { error } = h.state
     // Refused as another account's, no form of this page can be saved: that is what is said.
@@ -309,8 +320,11 @@ export async function saveForm<V extends object, S>(
           if (now && fields.length > 0) throw new AlsoChanged(fields, now)
           const saved = await write({ values, opened, make: makeOnce(h, keepIds) })
           if (!isGone()) {
-            forgetDraft(key)
-            h.landed = true
+            // What waits is kept still.
+            if (!h.next) {
+              forgetDraft(key)
+              h.landed = true
+            }
             h.seen = null
             h.ids = {}
           }
@@ -320,7 +334,7 @@ export async function saveForm<V extends object, S>(
         meta: { ...meta, ownsError: true },
       })
       .execute(undefined)
-    if (isGone() || goesOn()) return
+    if (isGone() || goesOn(values)) return
     h.values = null
     const onScreen = h.onScreen as ((saved: S) => void) | null
     if (!onScreen) held.delete(key)

@@ -161,7 +161,11 @@ export function WayWindow({
       title={way ? KIND_LABEL[row.kind] : box.label}
       canSet={ready !== undefined && problem === null}
       first="input"
-      onSet={() => ready && onSave({ ...ready, id: way?.id ?? newUuid() })}
+      onSet={() => {
+        if (!ready) return
+        const { kind, value, label = null } = ready
+        onSave({ id: way?.id ?? newUuid(), kind, value, label })
+      }}
       onClose={close}
     >
       <div className="flex gap-2">
