@@ -29,8 +29,13 @@ const GREYED = 'data-[disabled]:opacity-50'
 /** The end of a row's words, faded out while its buttons show: Pin and "…", or "…" alone. */
 const FADES_FOR_TWO =
   'lg:group-focus-within:[mask-image:linear-gradient(to_left,transparent_5.5rem,black_6.5rem)] lg:group-hover:[mask-image:linear-gradient(to_left,transparent_5.5rem,black_6.5rem)] lg:group-has-data-[state=open]:[mask-image:linear-gradient(to_left,transparent_5.5rem,black_6.5rem)]'
+/** The same on a card, where the block is narrow. */
+const CARD_FADES_FOR_TWO =
+  'lg:@max-[360px]:group-focus-within:[mask-image:linear-gradient(to_left,transparent_5.5rem,black_6.5rem)] lg:@max-[360px]:group-hover:[mask-image:linear-gradient(to_left,transparent_5.5rem,black_6.5rem)] lg:@max-[360px]:group-has-data-[state=open]:[mask-image:linear-gradient(to_left,transparent_5.5rem,black_6.5rem)]'
 const FADES_FOR_ONE =
   'lg:group-focus-within:[mask-image:linear-gradient(to_left,transparent_1.75rem,black_2.75rem)] lg:group-hover:[mask-image:linear-gradient(to_left,transparent_1.75rem,black_2.75rem)] lg:group-has-data-[state=open]:[mask-image:linear-gradient(to_left,transparent_1.75rem,black_2.75rem)]'
+const CARD_FADES_FOR_ONE =
+  'lg:@max-[360px]:group-focus-within:[mask-image:linear-gradient(to_left,transparent_1.75rem,black_2.75rem)] lg:@max-[360px]:group-hover:[mask-image:linear-gradient(to_left,transparent_1.75rem,black_2.75rem)] lg:@max-[360px]:group-has-data-[state=open]:[mask-image:linear-gradient(to_left,transparent_1.75rem,black_2.75rem)]'
 
 const NINE = 'Nine are pinned, one for each digit'
 
@@ -90,6 +95,15 @@ export function ResourceRow({
   // A plain row's words have its whole width: what shows on hover lies over their end, which fades
   // out under it, and nothing moves.
   const over = !card && !pinned
+  const fades = pinned
+    ? ''
+    : card
+      ? pins
+        ? CARD_FADES_FOR_TWO
+        : CARD_FADES_FOR_ONE
+      : pins
+        ? FADES_FOR_TWO
+        : FADES_FOR_ONE
   return (
     <li
       ref={setNodeRef}
@@ -136,7 +150,7 @@ export function ResourceRow({
             if (pinned || !pinFull) onPin()
           }
         }}
-        className={`flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none ${over ? (pins ? FADES_FOR_TWO : FADES_FOR_ONE) : ''}`}
+        className={`flex min-w-0 flex-1 items-center gap-2.5 focus-visible:outline-none ${fades}`}
       >
         <ResourceFace resource={r} />
       </a>
@@ -158,7 +172,7 @@ export function ResourceRow({
           over
             ? 'flex items-center gap-2.5 lg:absolute lg:top-1/2 lg:right-2 lg:-translate-y-1/2'
             : // A card's too, where the block is narrow, under its pin: its words keep the room.
-              'contents rounded-control lg:@max-[360px]:absolute lg:@max-[360px]:right-2 lg:@max-[360px]:bottom-1 lg:@max-[360px]:flex lg:@max-[360px]:items-center lg:@max-[360px]:group-focus-within:bg-panel lg:@max-[360px]:group-hover:bg-panel'
+              'contents lg:@max-[360px]:absolute lg:@max-[360px]:right-2 lg:@max-[360px]:bottom-1 lg:@max-[360px]:flex lg:@max-[360px]:items-center'
         }
       >
         {pins && !pinned && (
