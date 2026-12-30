@@ -390,7 +390,8 @@
 .cm-md-codelast::before {
   content: '';
   position: absolute;
-  inset: 0;
+  /* Over the line's own clear edges, where the lines between have theirs. */
+  inset: 0 -1px;
   z-index: -1;
   background: var(--color-chrome);
   border-inline: 1px solid var(--color-line);
@@ -476,8 +477,9 @@
 }
 
 /* A diagram, its room its padding as a table's. The editor keeps every space of its text, which in
-   a diagram's labels would be more than mermaid measured. */
+   a diagram's labels would be more than mermaid measured. A wide one does not widen the text. */
 .cm-md-diagram {
+  contain: inline-size;
   padding-block: 0.5rem;
   white-space: normal;
   cursor: text;

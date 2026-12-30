@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from 'react'
 import { useDelayed } from '../../../../platform/time/useDelayed'
 import { BlockHead } from '../../../../platform/ui/Block'
 import type { IconComponent } from '../../../../platform/ui/icons'
-import { OpensBeside, useIsOpen } from '../../../../shell/inspector'
+import { AmongContext, OpensBeside, useIsOpen } from '../../../../shell/inspector'
 import { ProjectSquare, useEveryProject } from '../../../../shell/projects'
 
 /** A part of the panel beside the week: its head, and its rows; it waits and fails by itself. */
@@ -16,6 +16,7 @@ export function BriefSection({
   failed = null,
   list,
   foot = null,
+  tasks,
   children = null,
 }: {
   icon: IconComponent
@@ -28,6 +29,8 @@ export function BriefSection({
   list?: Ref<HTMLUListElement>
   /** Under the rows: "2 more". */
   foot?: ReactNode
+  /** The tasks its rows open, for previous and next along them. */
+  tasks?: readonly { id: string }[] | undefined
   children?: ReactNode
 }) {
   return (
@@ -52,9 +55,11 @@ export function BriefSection({
       ) : (
         count !== 0 && (
           <>
-            <ul ref={list} className="flex flex-col pt-1 pb-2">
-              {children}
-            </ul>
+            <AmongContext.Provider value={tasks?.map((t) => ({ type: 'task', id: t.id }))}>
+              <ul ref={list} className="flex flex-col pt-1 pb-2">
+                {children}
+              </ul>
+            </AmongContext.Provider>
             {foot}
           </>
         )

@@ -4,6 +4,9 @@ import { problemText } from '../../../platform/http/api'
 import { ymd } from '../../../platform/time/dates'
 import { useNow } from '../../../platform/time/useNow'
 import { DetailPane } from '../../../platform/ui/DetailPane'
+import { KIND_ICON } from '../../../platform/ui/icons'
+import { KIND_TEXT } from '../../../platform/ui/kinds'
+import { PanelKind, type Steps } from '../../../platform/ui/PanelHead'
 import { useTimeZone } from '../../../shell/auth'
 import { useInspectedOf } from '../../../shell/layout'
 import { useRecordRecent } from '../../../shell/search'
@@ -14,7 +17,6 @@ import { useDeleteTask } from './useDeleteTask'
 
 type Props = {
   task: TaskResponse
-  onClose: () => void
   /** Opened from a list in the inspector: that list's action, under the facts. */
   act?: ReactNode
   /**
@@ -25,18 +27,39 @@ type Props = {
 }
 
 /** One task in the pane, which floats over the list it was opened from. */
-export function TaskDetail({ task, onClose }: Props) {
+export function TaskDetail({
+  task,
+  steps,
+  onClose,
+}: {
+  task: TaskResponse
+  /** Along the list it was opened from. */
+  steps: Steps | null
+  onClose: () => void
+}) {
   // The pane is the inspector a task's own list opens it in: `L` links from it.
   useInspectedOf({ type: 'task', id: task.id, title: task.title })
   return (
-    <DetailPane label="Task details" onClose={onClose}>
-      <TaskDetailBody task={task} onClose={onClose} />
+    <DetailPane
+      label="Task details"
+      onClose={onClose}
+      head={{
+        of: task.id,
+        kind: (
+          <PanelKind icon={KIND_ICON.task} tone={KIND_TEXT.task}>
+            Task
+          </PanelKind>
+        ),
+        steps,
+      }}
+    >
+      <TaskDetailBody task={task} />
     </DetailPane>
   )
 }
 
 /** The task itself, wherever it is shown: the pane above, and the inspector. */
-export function TaskDetailBody({ task, onClose, act, onDeleted }: Props) {
+export function TaskDetailBody({ task, act, onDeleted }: Props) {
   useRecordRecent({
     type: 'task',
     id: task.id,
@@ -60,7 +83,6 @@ export function TaskDetailBody({ task, onClose, act, onDeleted }: Props) {
           setDeleting(true)
         }}
         onLeaveNotes={() => panel.current?.focus()}
-        onClose={onClose}
       />
       {deleting && (
         <DeleteTaskQuestion

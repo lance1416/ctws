@@ -196,6 +196,7 @@ import {
   reminderOfResponse,
   reminderParams,
   remindersDueQuery,
+  remindersListQuery,
   remindersResponse,
   reminderResponse,
   setReminderBody,
@@ -625,6 +626,14 @@ export const api = {
     }),
   },
   reminders: {
+    list: endpoint({
+      method: 'GET',
+      path: '/reminders',
+      summary: 'Every reminder, whose day has come or not, oldest day first (view=list).',
+      query: remindersListQuery,
+      ok: 200,
+      response: remindersResponse,
+    }),
     due: endpoint({
       method: 'GET',
       path: '/reminders',
@@ -1863,12 +1872,14 @@ export const api = {
     merge: endpoint({
       method: 'POST',
       path: '/organisations/:id/merge',
-      summary: 'Fold this organisation into another: its roles and relations move, and it goes.',
+      summary:
+        'Fold this organisation into another: its details, roles and relations move, and it goes. ' +
+        'Refused when the two notes are too long for one.',
       params: organisationParams,
       body: mergeOrganisationBody,
       ok: 200,
       response: organisationResponse,
-      refusals: [404],
+      refusals: [404, 422],
     }),
     remove: endpoint({
       method: 'DELETE',

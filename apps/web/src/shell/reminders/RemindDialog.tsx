@@ -76,7 +76,7 @@ function RemindForm({
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (!day) return
-    if (writes.set(thing, { onDay: day, why: why.trim() || null }, today)) onClose()
+    if (writes.set(thing, { onDay: day, why: why.trim() || null })) onClose()
   }
   return (
     <form onSubmit={submit} noValidate aria-label={heading} className="flex flex-col gap-3 p-3.5">

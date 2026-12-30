@@ -298,9 +298,7 @@ export function StageBoard({
       {editing && project ? (
         <EditStages project={project} stages={data.stages} onClose={() => setEditing(false)} />
       ) : (
-        pane.openTask && (
-          <TaskDetail key={pane.openTask.id} task={pane.openTask} onClose={pane.close} />
-        )
+        pane.openTask && <TaskDetail task={pane.openTask} steps={pane.steps} onClose={pane.close} />
       )}
     </div>
   )

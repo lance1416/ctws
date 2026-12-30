@@ -1,6 +1,7 @@
 /** What modules use to draw their narrow pages in the inspector. */
 export {
   AllInInspector,
+  AmongContext,
   InspectLink,
   NarrowHead,
   OpensBeside,
