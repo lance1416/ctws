@@ -111,6 +111,22 @@ test('a link is a plain row at once, and a card in its place when one comes', as
   expect(asked.outside).toEqual([])
 })
 
+test('links that are read again in vain stay as they were', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const cards: Record<string, State> = { [NOTES]: pending }
+  await withCards(page, cards)
+  await hang(page, 'project', pid, NOTES)
+  const read = page.waitForResponse(/\/api\/v1\/resources\?/)
+  await page.goto(`/projects/${pid}`)
+  await read
+  await page.route(/\/api\/v1\/resources\?/, (r) => r.fulfill({ status: 400, json: {} }))
+  await page.waitForResponse((r) => /\/resources\?/.test(r.url()) && r.status() === 400)
+  await page.waitForResponse((r) => /\/resources\?/.test(r.url()) && r.status() === 400)
+  await expect(row(page, 'example.test/notes')).toBeVisible()
+  await expect(block(page).getByRole('alert')).toHaveCount(0)
+})
+
 test('a link that gets no card stays a plain row, whole, and says nothing is wrong', async ({
   page,
 }) => {
