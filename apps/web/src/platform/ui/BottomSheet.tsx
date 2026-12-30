@@ -46,7 +46,7 @@ export function BottomSheet({
 }) {
   const panel = useRef<HTMLDivElement>(null)
   // What had the focus as it was drawn, before the sheet takes it: the button that opened it.
-  const [opener] = useState(() => openerNow())
+  const [opener, setOpener] = useState(() => openerNow())
   const grab = usePullToClose(panel, onClose)
   // The document's single keys stand down while it is up, as under any layer.
   useEffect(() => {
@@ -68,13 +68,13 @@ export function BottomSheet({
             sheetOpenedBy(el, opener)
           }}
           aria-describedby={undefined}
-          onOpenAutoFocus={
-            initialFocus &&
-            ((e) => {
-              e.preventDefault()
-              initialFocus.current?.focus()
-            })
-          }
+          onOpenAutoFocus={(e) => {
+            // The box it was asked from has gone: what is there in its place has the focus now.
+            if (!opener()) setOpener(() => openerNow())
+            if (!initialFocus) return
+            e.preventDefault()
+            initialFocus.current?.focus()
+          }}
           onCloseAutoFocus={() => {
             if (onClosed?.() === true) return
             // Not into a field, which would bring the phone's keyboard up; and the page stays

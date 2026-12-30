@@ -34,7 +34,7 @@ import { Attending } from '../components/Attending'
 import { AttendingBox } from '../components/AttendingBox'
 import { RepeatBox } from '../components/RepeatBox'
 import { TimeBox } from '../components/TimeBox'
-import { changeMeeting } from '../logic/changeMeeting'
+import { changeAtOnce, changeInTurn, type FieldsChange } from '../logic/changeMeeting'
 import { dayOf } from '../logic/dayOf'
 import { lasted } from '../../../platform/time/lengths'
 import { meetingLink } from '../logic/meetingPlace'
@@ -68,23 +68,25 @@ export function useMeetingValues(m: MeetingOccurrence): {
   const ends = useQuery({ ...seriesEndQuery(m.meetingId), enabled: m.rrule !== null }).data
   const { ask, question } = useScope(m)
   const is = meetingValues(m)
-  const [onDate, clock] = is.startsLocal.split('T') as [string, string]
-  // Of this date alone, which another date of the series does not share.
-  const ofDate = (id: string) => `${m.recurrenceId}:${id}`
+  const clock = is.startsLocal.slice(11)
+  // Of this date alone, which another date of the series does not share. A meeting that does not
+  // repeat is named by when it is, which a change of it changes.
+  const ofDate = (id: string) => (m.rrule === null ? id : `${m.recurrenceId}:${id}`)
 
   const name = useOne(m, ask, {
     id: 'title',
     is: is.title,
-    change: (title) => ({ title }),
+    change: (title) => () => ({ title }),
     says: () => 'Renamed',
   })
   const day = useOne(m, ask, {
     id: ofDate('day'),
     is: dayOf(m, zone),
-    change: (next, was) => {
+    change: (next, was) => (now) => {
+      const [day, at] = now.startsLocal.split('T') as [string, string]
       // The day as it reads here may not be the one on the meeting's own clock.
-      const startsLocal = `${addDays(onDate, daysBetween(was, next))}T${clock}`
-      return { startsLocal, rule: followStart(is.rule, startsLocal) }
+      const startsLocal = `${addDays(day, daysBetween(was, next))}T${at}`
+      return { startsLocal, rule: followStart(now.rule, startsLocal) }
     },
     says: () => 'Day changed',
     canBeOne: true,
@@ -92,7 +94,9 @@ export function useMeetingValues(m: MeetingOccurrence): {
   const time = useOne(m, ask, {
     id: ofDate('time'),
     is: { clock, timeZone: is.timeZone, durationMinutes: is.durationMinutes },
-    change: ({ clock: at, ...rest }) => ({ ...rest, startsLocal: `${onDate}T${at}` }),
+    change:
+      ({ clock: at, ...rest }) =>
+      (now) => ({ ...rest, startsLocal: `${now.startsLocal.slice(0, 10)}T${at}` }),
     says: () => 'Time changed',
     canBeOne: (next) => next.timeZone === is.timeZone,
   })
@@ -100,37 +104,37 @@ export function useMeetingValues(m: MeetingOccurrence): {
   const repeat = useOne(m, ask, {
     id: 'repeat',
     is: repeats,
-    change: (next) => next,
+    change: (next) => () => next,
     says: (was, next) => saidOf('Repeat')(was.rule, next.rule),
   })
   const where = useOne(m, ask, {
     id: 'where',
     is: is.location,
-    change: (location) => ({ location }),
+    change: (location) => () => ({ location }),
     says: (was, next) => saidOf('Place')(was || null, next || null),
   })
   const link = useOne(m, ask, {
     id: 'link',
     is: is.joinUrl ?? '',
-    change: (joinUrl) => ({ joinUrl }),
+    change: (joinUrl) => () => ({ joinUrl }),
     says: (was, next) => saidOf('Link')(was || null, next || null),
   })
   const project = useOne<ProjectId | null>(m, ask, {
     id: 'project',
     is: is.projectId,
-    change: (projectId) => ({ projectId }),
+    change: (projectId) => () => ({ projectId }),
     says: saidOf('Project'),
   })
   const attending = useOne<PersonId[]>(m, ask, {
     id: 'attending',
     is: is.attendeeIds,
-    change: (attendeeIds) => ({ attendeeIds }),
+    change: (attendeeIds) => () => ({ attendeeIds }),
     says: () => 'People changed',
   })
   const description = useOne(m, ask, {
     id: 'description',
     is: is.note,
-    change: (note) => ({ note }),
+    change: (note) => () => ({ note }),
     says: (was, next) => saidOf('Description')(was || null, next || null),
   })
 
@@ -189,7 +193,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
         under: [`${lasted(time.shown.durationMinutes)}, ${zone}`, ...otherClocks],
         saving: time.saving,
         notSaved: inWords(time, (v) => `${v.clock}, ${lasted(v.durationMinutes)}`),
-        box: (box) => <TimeBox {...box} start={time.shown} onSet={time.save} />,
+        box: (box) => <TimeBox {...box} start={time.start} onSet={time.save} />,
       },
       {
         id: 'where',
@@ -202,7 +206,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
         box: (box) => (
           <ValueBox
             {...box}
-            start={where.shown}
+            start={where.start}
             placeholder="A room, an address, or a link"
             onSave={(typed, going) => where.save(typed.trim(), going)}
           />
@@ -222,7 +226,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
               box: (box) => (
                 <ValueBox
                   {...box}
-                  start={link.shown}
+                  start={link.start}
                   inputMode="url"
                   placeholder="meet.example.com/room"
                   onSave={(typed, going) => link.save(typed.trim(), going)}
@@ -249,7 +253,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
           <RepeatBox
             {...box}
             startsLocal={is.startsLocal}
-            start={repeat.shown}
+            start={repeat.start}
             says={everyWhile(repeat.shown)}
             onSet={repeat.save}
           />
@@ -290,7 +294,7 @@ export function useMeetingValues(m: MeetingOccurrence): {
         notSaved: inWords(attending, (v) =>
           v.length === 0 ? 'only you' : v.map(nameOfPerson).join(', '),
         ),
-        box: (box) => <AttendingBox {...box} start={attending.shown} onSet={attending.save} />,
+        box: (box) => <AttendingBox {...box} start={attending.start} onSet={attending.save} />,
       },
     ],
     description,
@@ -314,7 +318,7 @@ function useOne<V>(
   }: {
     id: string
     is: V
-    change: (next: V, was: V) => Partial<MeetingForm>
+    change: (next: V, was: V) => FieldsChange
     says: (was: V, next: V) => string
     /** One date of a series can have its own. */
     canBeOne?: boolean | ((next: V) => boolean)
@@ -325,21 +329,22 @@ function useOne<V>(
   const scope = useRef<EditScope | null>(null)
   const takeBack = useMutation({
     // Followed before the lists are read again: its address may be another once more.
-    mutationFn: async (done: Awaited<ReturnType<typeof changeMeeting>>) =>
-      go(done.now ?? m, await done.takeBack()),
+    mutationFn: async (done: Awaited<ReturnType<typeof changeInTurn>>) =>
+      go(done.now ?? done.from, await done.takeBack()),
     meta: { changes: ['meeting'], awaits: [meetingKeys.all], ownsError: true },
   })
   const value = useValueInPlace<V>({
     key: `meeting:${m.meetingId}:${id}`,
     name: m.title,
     is,
-    write: async (next, going) => {
+    write: async (next, going, was) => {
       const reach = m.rrule === null ? 'all' : scope.current
       scope.current = null
       if (!reach) throw new Error('Which of its meetings it is for was not answered.')
-      const done = await changeMeeting(m, change(next, is), reach, going ? { keepalive: true } : {})
-      go(m, done.now)
-      say.offer({ said: says(is, next), undo: () => takeBack.mutateAsync(done) })
+      if (going) return changeAtOnce(m, id, change(next, was), reach)
+      const done = await changeInTurn(m, id, change(next, was), reach)
+      go(done.from, done.now)
+      say.offer({ said: says(was, next), undo: () => takeBack.mutateAsync(done) })
     },
     meta: { changes: ['meeting'], awaits: [meetingKeys.all] },
   })
@@ -349,6 +354,7 @@ function useOne<V>(
     if (going) return keep()
     ask({
       canBeOne: typeof canBeOne === 'function' ? canBeOne(next) : canBeOne,
+      change: change(next, is),
       pick: (reach) => {
         scope.current = reach
         value.save(next)

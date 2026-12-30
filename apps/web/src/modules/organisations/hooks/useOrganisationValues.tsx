@@ -53,7 +53,7 @@ export function useOrganisationValues(o: OrganisationResponse): {
         box: (box) => (
           <ValueBox
             {...box}
-            start={type.shown ?? ''}
+            start={type.start ?? ''}
             offers={types}
             placeholder="Company, Law firm, School"
             onSave={(typed, going) => type.save(textOrNone(typed), going)}
@@ -71,7 +71,7 @@ export function useOrganisationValues(o: OrganisationResponse): {
         box: (box) => (
           <ValueBox
             {...box}
-            start={website.shown ? siteWords(website.shown) : ''}
+            start={website.start ? siteWords(website.start) : ''}
             inputMode="url"
             placeholder="example.com"
             onSave={(typed, going) => website.save(siteTyped(typed), going)}
@@ -85,7 +85,7 @@ export function useOrganisationValues(o: OrganisationResponse): {
         says: place.shown.city,
         saving: place.saving,
         notSaved: inWords(place, (v) => v.city ?? 'no city'),
-        box: (box) => <CityBox {...box} start={place.shown} onSave={place.save} />,
+        box: (box) => <CityBox {...box} start={place.start} onSave={place.save} />,
       },
     ],
   }

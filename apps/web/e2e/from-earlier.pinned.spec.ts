@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, serverTasks, WEB } from './helpers'
+import { apiPost, gate, makeProject, registerFreshUser, serverTasks, WEB } from './helpers'
 
 /**
  * What the notes of a repeating meeting's earlier dates left unticked, on its next one: ticked
@@ -71,13 +71,13 @@ test('one that cannot be ticked says so, and stays; with none there is no block'
   await expect(page.getByText(/^Couldn’t save/)).toBeVisible()
   await expect(box).not.toBeChecked()
   await page.unroute('**/tick')
-  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('button', { name: 'Retry' }).click()
   await expect(block(page)).toHaveCount(0)
 })
 
-test('a phone shows three, then all of them', async ({ page }) => {
+test('a phone and the panel show three, then all of them', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await weekly(page, {
+  const { id } = await weekly(page, {
     '2026-09-28': ['One', 'Two', 'Three'].map((w) => OPEN + w),
     '2026-10-05': ['Four', 'Five'].map((w) => OPEN + w),
   })
@@ -87,6 +87,14 @@ test('a phone shows three, then all of them', async ({ page }) => {
     .getByRole('button', { name: /^All 5/ })
     .click()
   await expect(block(page).getByRole('checkbox')).toHaveCount(5)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`/calendar?inspect=meeting:${id}@2026-10-12T10:30`)
+  const beside = page
+    .getByRole('complementary', { name: 'Inspector' })
+    .getByRole('region', { name: 'From earlier' })
+  await expect(beside.getByRole('checkbox')).toHaveCount(3)
+  await beside.getByRole('button', { name: /^All 5/ }).click()
+  await expect(beside.getByRole('checkbox')).toHaveCount(5)
 })
 
 test('a line of a meeting’s notes becomes a task of its project, connected to it', async ({
@@ -95,10 +103,28 @@ test('a line of a meeting’s notes becomes a task of its project, connected to 
   const { projectId } = await weekly(page, { '2026-10-12': [`${OPEN}Draft the brief`] })
   const notes = main(page).getByRole('textbox', { name: 'Notes', exact: true })
   await notes.getByText('Draft the brief').click()
-  await page.keyboard.press('Control+Shift+Enter')
+  await page.keyboard.press('ControlOrMeta+Shift+Enter')
   await expect(page.getByText('Task added to Atlas')).toBeVisible()
   expect((await serverTasks(page, projectId)).map((t) => t.title)).toEqual(['Draft the brief'])
   await expect(
     main(page).getByRole('region', { name: 'Connections' }).getByText('Draft the brief'),
   ).toBeVisible()
+})
+
+test('its notes wait for what earlier dates left, and do not move', async ({ page }) => {
+  const { id } = await weekly(page, { '2026-10-05': [`${OPEN}Book the room`] })
+  const earlier = gate()
+  await page.route(/view=earlier/, async (r) => {
+    await earlier.wait
+    await r.continue()
+  })
+  await page.goto(`/meetings/${id}?at=2026-10-12T10:30`)
+  const notes = main(page).getByRole('region', { name: 'Notes', exact: true })
+  await expect(main(page).getByRole('heading', { name: 'Atlas weekly' })).toBeVisible()
+  await expect(main(page).getByText('Earlier in this series')).toBeVisible()
+  const places = await notes.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().y))
+  earlier.open()
+  await expect(block(page)).toBeVisible()
+  const stays = await notes.evaluate((el) => el.getBoundingClientRect().y)
+  expect(places.filter((y) => y !== stays)).toEqual([])
 })

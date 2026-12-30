@@ -2,6 +2,7 @@ import {
   api,
   type CreateMeetingBody,
   idFrom,
+  type LostBody,
   meetingId,
   type ProjectId,
   type MeetingListQuery,
@@ -432,6 +433,26 @@ export const rejoinSeries = (id: MeetingId): Promise<MeetingOccurrence> =>
 
 export const readSeries = (id: MeetingId): Promise<MeetingSeries> =>
   call(api.meetings.series, { params: { id } })
+
+/**
+ * What a change to a series would take from the dates changed on their own, asked before it is
+ * made. `isKept`: undone, the series before it is there again with them.
+ */
+export const lostQuery = (id: MeetingId, body: LostBody | null) =>
+  queryOptions({
+    queryKey: [...meetingKeys.all, 'lost', id, body],
+    queryFn: body
+      ? async ({ signal }) => {
+          const lost = await call(api.meetings.lost, { params: { id }, body }, { signal })
+          if (lost.moved + lost.cancelled === 0) return { ...lost, isKept: true }
+          // From its first date on it is the same series, changed.
+          const isKept = !!body.from && (await readSeries(id)).startsLocal !== body.from
+          return { ...lost, isKept }
+        }
+      : skipToken,
+    // Another tab may have moved one since.
+    gcTime: 0,
+  })
 
 /** Cancels the series, one occurrence, or every occurrence from one on. */
 export function cancelMeeting(

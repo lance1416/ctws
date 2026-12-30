@@ -27,7 +27,7 @@ async function refuse(page: Page, url: string, method: string) {
   )
 }
 
-/** By a form's own line, or the one at the foot of the window. */
+/** Under what was pressed, or at the foot of the window. */
 const said = (page: Page) =>
   page.getByRole('alert').or(page.getByRole('status')).filter({ hasText: SAID })
 

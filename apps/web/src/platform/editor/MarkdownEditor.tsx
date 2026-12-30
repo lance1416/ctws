@@ -740,19 +740,24 @@ export default function MarkdownEditor({
 function gripPlace(view: EditorView): { top: number; height: number } | null {
   if (!view.hasFocus) return null
   const { head } = view.state.selection.main
-  const height = view.coordsAtPos(head)
-  if (!height) return null
+  // From the top of its box, room over the text and all.
+  const box = view.dom.parentElement?.getBoundingClientRect()
+  if (!box || !view.coordsAtPos(head)) return null
   return {
-    top: Math.round(lineTop(view, head) - view.dom.getBoundingClientRect().top),
+    top: Math.round(lineTop(view, head) - box.top),
     height: Math.round(view.defaultLineHeight),
   }
 }
+
+/** Between the caret's words and the line at the foot of the window. */
+const OVER_FOOT_PX = 8
 
 /** The caret's line is kept above the line at the foot of the window (Toast) while that shows. */
 function underTheFoot(view: EditorView): { bottom: number } | null {
   const foot = document.querySelector('[data-toast]')
   const box = foot && scrollerOf(view.dom)?.getBoundingClientRect()
-  return box ? { bottom: Math.max(0, box.bottom - foot.getBoundingClientRect().top) } : null
+  if (!box) return null
+  return { bottom: Math.max(0, box.bottom - foot.getBoundingClientRect().top + OVER_FOOT_PX) }
 }
 
 /** Where in the text the top of what shows of the editor is. */

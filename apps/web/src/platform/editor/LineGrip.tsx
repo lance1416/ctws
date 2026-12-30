@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { FORMAT_ICON, KIND_ICON, RemoveIcon } from '../ui/icons'
 import { keyLabel } from '../keyboard/keys'
 import { Grip } from '../ui/Grip'
+import { KEY } from '../ui/buttonStyles'
 import { MenuContent } from '../ui/MenuContent'
 import { MENU_ITEM, MENU_SURFACE } from '../ui/menuSurface'
 import { TASK_KEYS } from './noteKeys'
@@ -43,7 +44,7 @@ export function LineGrip({
     <DropdownMenu.Item onSelect={run} className={MENU_ITEM}>
       <Icon size={14} aria-hidden="true" className="shrink-0 text-muted" />
       <span className="flex-1">{label}</span>
-      {keys && <kbd className="ml-4 text-meta text-muted">{keyLabel(keys)}</kbd>}
+      {keys && <kbd className={`${KEY} ml-4`}>{keyLabel(keys)}</kbd>}
     </DropdownMenu.Item>
   )
   return (
@@ -54,8 +55,9 @@ export function LineGrip({
         // The line's key and search do the same: Tab goes from the text on past it.
         tabIndex={-1}
         onMouseDown={(e) => e.preventDefault()}
+        // As narrow as a card's edge leaves; what can be pressed is wider.
         style={{ top: place.top, height: place.height }}
-        className="absolute -left-6 grid w-4 place-items-center rounded-small text-muted hover:bg-hover hover:text-ink aria-expanded:bg-hover max-lg:hidden"
+        className="absolute -left-4 grid w-2 place-items-center rounded-small text-muted before:absolute before:-inset-x-2 before:inset-y-0 hover:text-ink aria-expanded:text-ink max-lg:hidden"
       >
         <Grip />
       </DropdownMenu.Trigger>

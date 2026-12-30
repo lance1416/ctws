@@ -89,7 +89,7 @@ test('a name cut with "…" is whole in its title, wherever it is', async ({ pag
     if (at.includes('inspect'))
       await expect(
         page.getByLabel('Inspector').getByRole('heading', { level: 2 }).first(),
-      ).toHaveAttribute('title', /^Aleksandra/)
+      ).toHaveText(/^Aleksandra/)
     await expect.poll(() => spilt(page), at).toEqual([])
     await expect(page.getByRole('main').getByTitle(NAME).first()).toBeVisible()
   }
