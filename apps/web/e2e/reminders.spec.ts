@@ -165,7 +165,9 @@ test('a reminder that cannot be read is said so, and is not replaced by an empty
   expect(await kept(page, 'task', id)).toEqual({ onDay: dayOffset(4), why: 'Ask Lena first' })
 })
 
-test('a thing opened over a task’s pane and closed leaves the key the task’s', async ({ page }) => {
+test('the key is of what a task’s pane shows, and the task’s again on the way back', async ({
+  page,
+}) => {
   await registerFreshUser(page)
   const pid = await makeProject(page, 'Atlas')
   const [id, lease] = [
@@ -191,7 +193,7 @@ test('a thing opened over a task’s pane and closed leaves the key the task’s
   await page.keyboard.press('Escape')
   await expect(dialog('Sign the lease')).toHaveCount(0)
 
-  await beside.getByRole('button', { name: 'Close' }).click()
+  await beside.getByRole('button', { name: 'Back to Send the contract' }).click()
   await expect(beside).toHaveCount(0)
   await expect(pane).toBeVisible()
   await press()
