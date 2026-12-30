@@ -66,6 +66,9 @@ async function withCards(page: Page, cards: Record<string, State>, on = true) {
   return asked
 }
 
+// A list can be read once more as a test ends; its answer has nowhere to go.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }))
+
 const hang = (page: Page, type: string, id: string, url: string, name: string | null = null) =>
   apiPost<{ id: string }>(page, '/resources', { owner: { type, id }, url, name })
 const block = (page: Page) => page.getByRole('region', { name: 'Resources', exact: true })
