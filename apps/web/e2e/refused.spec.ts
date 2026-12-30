@@ -14,12 +14,12 @@ async function refuse(page: Page, url: string, method: string) {
   await page.route(url, (r) =>
     r.request().method() === method
       ? r.fulfill({
-          status: 500,
+          status: 409,
           contentType: 'application/problem+json',
           body: JSON.stringify({
             type: 'about:blank',
-            title: 'Internal Server Error',
-            status: 500,
+            title: 'Conflict',
+            status: 409,
             detail: SAID,
           }),
         })
@@ -134,7 +134,7 @@ test('an unlink the server refuses says so, and the link stays', async ({ page }
     note: 'recommends',
   })
   await page.goto(`/people/${person.id}`)
-  await refuse(page, '**/api/v1/relations/*', 'DELETE')
+  await refuse(page, '**/api/v1/connections/disconnect', 'POST')
   const list = page.getByRole('main').getByRole('region', { name: 'Connections' })
   await list.getByRole('button', { name: 'More for The C book' }).click()
   await page.getByRole('menuitem', { name: 'Disconnect' }).click()

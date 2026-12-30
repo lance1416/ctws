@@ -436,12 +436,12 @@ test('links that cannot be read are not said to be none, on a page and beside on
 }) => {
   await registerFreshUser(page)
   const { id } = await apiPost(page, '/people', { givenName: 'Ana' })
-  const links = /\/api\/v1\/(links|relations)/
+  const links = /\/api\/v1\/connections/
   await breaks(page, links)
   await page.goto(`/people?inspect=person:${id}`)
   const beside = page.getByRole('complementary').filter({ hasText: 'Ana' })
   await expect(beside.getByText(/^Couldn’t load the /).first()).toBeVisible({ timeout: 15_000 })
-  await expect(beside.getByText('None yet')).toHaveCount(0)
+  await expect(beside.getByText('Nothing yet')).toHaveCount(0)
 })
 
 for (const [area, what] of [
