@@ -331,10 +331,10 @@ function Row({
         className={`text-meta text-muted max-lg:justify-self-end ${cardLine(first)}`}
       >
         {people > 0 && (
-          <>
+          <span>
             {people}{' '}
             <span className="lg:sr-only">{people === 1 ? 'works there' : 'work there'}</span>
-          </>
+          </span>
         )}
       </span>
     </Box>
