@@ -140,8 +140,11 @@ export function useTreeMove({
         said: changed ? `Moved. ${changed}` : 'Moved',
         undo: async () => {
           if (isOffline()) throw offlineRefusal()
-          await move.mutateAsync({ id: draggedId, body: back })
-          if (lost) await restore.mutateAsync(lost)
+          // Asked for together: what is written next waits for both, and does not come between.
+          await Promise.all([
+            move.mutateAsync({ id: draggedId, body: back }),
+            lost && restore.mutateAsync(lost),
+          ])
         },
       })
   }

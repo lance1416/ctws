@@ -249,8 +249,15 @@ test('a drag at the name moves the row and selects no text; the foot says what i
   await expect(page.getByRole('complementary', { name: 'Task details' })).toHaveCount(0)
   await expect(depthOf(page, 'Find boxes')).toHaveAttribute('data-depth', '2')
   await expect(foot(page)).toContainText('Moved. “Pack the books” is no longer in progress')
-  await foot(page).getByRole('button', { name: 'Undo' }).click()
-  await expect(depthOf(page, 'Find boxes')).toHaveAttribute('data-depth', '1')
+  const given = page.waitForResponse(
+    (r) => r.request().method() === 'PATCH' && r.url().endsWith(`/tasks/${books}`),
+  )
+  // The click that ends a drag is held back for a moment, and one that comes at once with it.
+  await expect(async () => {
+    await foot(page).getByRole('button', { name: 'Undo' }).click({ timeout: 500 })
+    await expect(depthOf(page, 'Find boxes')).toHaveAttribute('data-depth', '1', { timeout: 500 })
+  }).toPass()
+  await given
   const status = page.getByRole('button', { name: 'Status of “Pack the books”: In progress' })
   await expect(status).toBeVisible()
 
