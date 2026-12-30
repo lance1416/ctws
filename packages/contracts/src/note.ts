@@ -28,10 +28,7 @@ const anchor = z
     type: z.enum(NOTE_ANCHOR_TYPES),
     id: objectId,
     /** A meeting occurrence's local time, `YYYY-MM-DDTHH:mm`, for a note on one occurrence. */
-    occurrenceId: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/)
-      .nullish(),
+    occurrenceId: localTime.nullish(),
   })
   .strict()
   .refine((a) => !a.occurrenceId || a.type === 'meeting', {
