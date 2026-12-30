@@ -61,6 +61,31 @@ test('each block holds whole rows, says how many there are, and gives them up wi
   await expect(page).toHaveURL(/\/meetings$/)
 })
 
+test('a meeting that repeats counts once, as on the page the count opens', async ({ page }) => {
+  await registerFreshUser(page)
+  // Only to have meetings coming; nothing expected comes from the date.
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  for (const [title, time, rrule] of [
+    ['Standup', '09:00', 'FREQ=DAILY'],
+    ['Review', '11:00', null],
+    ['Interview', '14:00', null],
+  ])
+    await apiPost(page, '/meetings', {
+      title,
+      startsLocal: `${tomorrow}T${time}`,
+      timeZone: 'Europe/London',
+      durationMinutes: 30,
+      attendeeIds: [],
+      ...(rrule ? { rrule } : {}),
+    })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/')
+  await card(page, 'Next meetings').getByRole('link', { name: 'All 3' }).click()
+  await expect(page).toHaveURL(/\/meetings$/)
+  const coming = page.getByRole('main').getByRole('region', { name: 'Coming', exact: true })
+  await expect(coming.locator('[data-meeting]')).toHaveCount(3)
+})
+
 test('more pinned links than there are digits are said in the head, and all open here', async ({
   page,
 }) => {

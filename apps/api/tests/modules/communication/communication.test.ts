@@ -308,7 +308,7 @@ describe('the overview', () => {
       subject: 'Enquiry',
       occurredAt: at(13),
     })
-    // Clifford Rowe: replied that they are not taking clients; nothing is next.
+    // Clifford Rowe: replied that they are not taking clients: mine to answer or close.
     const asked = await say(ctx, {
       parties: [{ type: 'organisation', id: clifford.id, role: 'to' }],
       subject: 'Enquiry',
@@ -336,7 +336,11 @@ describe('the overview', () => {
         { kind: 'follow-up', on: '2026-10-26', late: false },
       ],
       ['Morrow Legal', 'Enquiry', { kind: 'no-reply', days: 9 }],
-      ['Clifford Rowe LLP', 'Not taking new clients', { kind: 'nothing' }],
+      [
+        'Clifford Rowe LLP',
+        'Not taking new clients',
+        { kind: 'your-turn', channel: 'email', on: null },
+      ],
     ])
     expect(overview.inTouch[0]?.peopleCount).toBe(1)
   })

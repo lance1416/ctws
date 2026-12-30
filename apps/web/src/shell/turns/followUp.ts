@@ -1,7 +1,7 @@
 import type { Channel, Turn } from '@ctws/contracts'
 import { addDays } from '@ctws/core/day'
-import { nearDay, shortDay, weekdayDay, weekdayOf } from '../../../platform/time/dates'
-import { CHANNEL_ICON, ReplyIcon } from '../../../platform/ui/icons'
+import { nearDay, shortDay, weekdayDay, weekdayOf } from '../../platform/time/dates'
+import { CHANNEL_ICON, ReplyIcon } from '../../platform/ui/icons'
 
 /** A follow-up day's chip, in its tone: red when late, amber when near, grey after. */
 export const TONE = {

@@ -11,6 +11,7 @@ export {
   type Exchange,
   type Linkable,
   type NextAt,
+  type TurnIn,
   type Whom,
 } from './linkable'
 export { excerptFor } from './excerpt'

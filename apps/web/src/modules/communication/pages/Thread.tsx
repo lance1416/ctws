@@ -53,7 +53,7 @@ import {
 import { communicationKeys, deleteMessage, patchMessage, renameThread, threadQuery } from '../api'
 import { AddToThread } from '../components/AddToThread'
 import { LogMessage, type LogWhat } from '../components/LogMessage'
-import { PartyMark, partyName, StateChip } from '../components/Parties'
+import { PartyMark, partyName } from '../components/Parties'
 import {
   FoldedMessage,
   MessageSheet,
@@ -65,9 +65,17 @@ import {
 } from '../components/ThreadMessage'
 import { useMoves } from '../hooks/useMoves'
 import { CHANNEL_NAME } from '../logic/filters'
-import { nextMonday, replyAs, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
+import {
+  nextMonday,
+  replyAs,
+  STEP_NAME,
+  STEP_VERB,
+  stepOf,
+  TurnChip,
+  turnState,
+} from '../../../shell/turns'
 import { THREAD_KEYS } from '../logic/keys'
-import { foldMessages, rowState, titleOf } from '../logic/threads'
+import { foldMessages, titleOf } from '../logic/threads'
 
 /**
  * `/communication/threads/:id`: a thread read whole, oldest first. Its title shows at once, from
@@ -223,7 +231,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
         messages.map((m) => m.id),
         opened,
       )
-  const state = rowState(thread, today)
+  const state = turnState(thread, today)
   const thing = { type: 'communication' as const, id: latest.id, title }
   const Channel = CHANNEL_ICON[thread.channel]
   const count = messages.length === 1 ? '1 message' : `${messages.length} messages`
@@ -286,7 +294,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       <ThingHead
         mark={<Mark size={56} />}
         smallMark={<Mark size={24} />}
-        state={state && <StateChip state={state} />}
+        state={state && <TurnChip state={state} />}
         name={name}
         needsName={null}
         main={{
@@ -301,7 +309,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
           <ThingMenu thing={thing} to={`/communication/threads/${thread.id}`} remindKey={null} />
         }
       >
-        {state && <StateChip state={state} />}
+        {state && <TurnChip state={state} />}
         <span className="inline-flex h-6 items-center gap-1 rounded-control bg-hover px-2 text-meta font-medium text-ink">
           <Channel size={12} aria-hidden="true" />
           {CHANNEL_NAME[thread.channel]}

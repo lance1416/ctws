@@ -8,7 +8,7 @@ import { GATED } from '../../../platform/ui/buttonStyles'
 import { useAccountToday } from '../../../shell/auth'
 import { DayPickButton } from '../../../shell/dates'
 import { communicationKeys, patchMessage } from '../api'
-import { nextMonday, replyAs, STEP_VERB, stepOf, type Step } from '../logic/followUp'
+import { nextMonday, replyAs, STEP_VERB, stepOf, type Step } from '../../../shell/turns'
 import { LogMessage } from './LogMessage'
 
 const SMALL = `inline-flex h-7 max-lg:tap items-center gap-1.5 rounded-control border border-line-strong px-2.5 text-meta font-medium text-ink hover:bg-hover ${GATED}`

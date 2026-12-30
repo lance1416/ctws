@@ -13,7 +13,7 @@ import { AllInInspector, ListHead } from '../../../shell/inspector'
 import { useSaysEmpty } from '../../../shell/rows'
 import { OrganisationMark } from '../../organisations'
 import { followUpsQuery } from '../api'
-import { followUpTone, stepLine, stepOf, TONE } from '../logic/followUp'
+import { followUpTone, stepLine, stepOf, TONE } from '../../../shell/turns'
 import { AwaitingActions } from './AwaitingActions'
 import { PartyMark, partyName } from './Parties'
 

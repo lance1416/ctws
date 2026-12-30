@@ -11,6 +11,7 @@ import {
   FollowUpIcon,
   KIND_ICON,
   ReceivedIcon,
+  ReplyIcon,
   SentIcon,
 } from '../../../platform/ui/icons'
 import { KIND_TEXT } from '../../../platform/ui/kinds'
@@ -19,7 +20,7 @@ import { InspectLink, NarrowHead, PropRow, PropRows } from '../../../shell/inspe
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { messageParties } from '../../../shell/timeline'
 import { messageQuery } from '../api'
-import { followUpChip, followUpTone, stepLine, stepOf, TONE } from '../logic/followUp'
+import { followUpChip, followUpTone, stepLine, stepOf, TONE } from '../../../shell/turns'
 import { COMMUNICATION_ID } from '../logic/id'
 import { AwaitingActions } from './AwaitingActions'
 import { CHANNEL_WORDS } from './LogMessage'
@@ -47,6 +48,7 @@ export function MessageNarrow({ id }: { id: string }) {
   const { turn, followUpOn } = m
   const waiting = turn && turn !== 'nobody' && followUpOn ? { ...m, turn, followUpOn } : null
   const step = waiting && stepOf(waiting.turn, m.channel)
+  const TurnIcon = step === 'follow-up' ? FollowUpIcon : ReplyIcon
   return (
     <>
       <NarrowHead
@@ -64,7 +66,7 @@ export function MessageNarrow({ id }: { id: string }) {
               <span
                 className={`inline-flex h-5.5 items-center gap-1 rounded-small px-2 font-medium ${TONE[followUpTone(waiting.followUpOn, today)]}`}
               >
-                <FollowUpIcon size={12} aria-hidden="true" />
+                <TurnIcon size={12} aria-hidden="true" />
                 {step === 'follow-up'
                   ? `Follow up ${followUpChip(waiting.followUpOn, today)}`
                   : stepLine(step!, waiting.followUpOn, today)}

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { isUnread } from '../../../platform/http/gone'
 import type { DatedEntry } from '../../../shell/contract'
 import { followUpsQuery } from '../api'
-import { STEP_VERB, stepOf } from '../logic/followUp'
+import { STEP_VERB, stepOf } from '../../../shell/turns'
 
 /**
  * Follow-ups on the calendar and in the workbench's week: each message on the day it is to be

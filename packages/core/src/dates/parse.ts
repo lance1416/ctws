@@ -4,7 +4,8 @@ import { addDays } from '../day'
  * A day typed any way: "Oct 29", "29 Oct", "29/10", "2026-10-29", "tomorrow", "fri",
  * "next week", "in 3 days". Returns `YYYY-MM-DD`, or null for words that are not a day or a day
  * that does not exist. `today` is given, never read from the clock. A month and day without a
- * year are the next such day from today, this year or next.
+ * year are the next such day from today, this year or next. A weekday, "this" or not, is the first
+ * one to come, today included; "next" is that day of the next week, which begins on Monday.
  */
 export function parseDay(text: string, today: string): string | null {
   const t = text.trim().toLocaleLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ')
@@ -16,7 +17,10 @@ export function parseDay(text: string, today: string): string | null {
   const inDays = /^in (\d{1,3}) days?$/.exec(t)
   if (inDays) return addDays(today, Number(inDays[1]))
   const weekday = weekdayOf(t.replace(/^(this|next) /, ''))
-  if (weekday !== null) return nextWeekday(today, weekday, t.startsWith('next '))
+  if (weekday !== null)
+    return t.startsWith('next ')
+      ? addDays(nextMonday(today), (weekday + 6) % 7)
+      : comingWeekday(today, weekday)
 
   const parts = datedParts(t)
   return parts === null ? null : withYear(parts.month, parts.day, parts.year, today)
@@ -121,13 +125,10 @@ function nextMonday(today: string): string {
   return addDays(today, (1 - now + 7) % 7 || 7)
 }
 
-/** The coming such weekday, today included; `after` skips to the one after that. */
-function nextWeekday(today: string, weekday: number, after: boolean): string {
+/** The coming such weekday, today included. */
+function comingWeekday(today: string, weekday: number): string {
   const now = new Date(`${today}T00:00:00Z`).getUTCDay()
-  let ahead = (weekday - now + 7) % 7
-  if (after && ahead === 0) ahead = 7
-  else if (after) ahead += 7
-  return addDays(today, ahead)
+  return addDays(today, (weekday - now + 7) % 7)
 }
 
 export function daysInMonth(year: number, month: number): number {

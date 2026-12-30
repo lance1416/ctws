@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { CHANNELS, namedParty } from './communication'
+import { CHANNELS } from './channel'
+import { namedParty } from './communication'
 import { instant } from './common'
 import { communicationThreadId, objectId, relationId } from './id'
 import { objectType } from './object'

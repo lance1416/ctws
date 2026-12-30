@@ -11,6 +11,7 @@ import { isFirstRead } from '../../../platform/http/gone'
 import { useHoldsBelow } from '../../../platform/ui/InOrder'
 import { ICON_BUTTON, LINK } from '../../../platform/ui/buttonStyles'
 import { initialsOf, useAccountToday, useMe, useTimeZone } from '../../../shell/auth'
+import { TurnChip, turnState } from '../../../shell/turns'
 import { ThingName, useCloseIfOpen, useIsInPanel, useIsInspecting } from '../../../shell/inspector'
 import { OrganisationMark } from '../../organisations'
 import { Waiting } from '../../../platform/ui/Waiting'
@@ -165,6 +166,17 @@ function LastContact({ last }: { last: ContactBefore }) {
   const today = useAccountToday()
   const timeZone = useTimeZone()
   const message = last.type === 'communication'
+  const state =
+    message && last.turn && last.channel
+      ? turnState(
+          {
+            channel: last.channel,
+            awaiting: { turn: last.turn, followUpOn: last.followUpOn },
+            yourTurn: last.turn === 'me',
+          },
+          today,
+        )
+      : null
   const Icon = message ? KIND_ICON.communication : KIND_ICON.meeting
   return (
     <span data-last-contact className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
@@ -177,11 +189,7 @@ function LastContact({ last }: { last: ContactBefore }) {
         <Icon size={12} aria-hidden="true" className="shrink-0" />
         {message ? 'Message' : 'Met'} {shortDay(ymd(new Date(last.at), timeZone), today)}
       </ThingName>
-      {message && last.turn && (
-        <span className="inline-flex h-5.5 items-center rounded-control bg-hover px-2 text-meta font-medium whitespace-nowrap text-ink">
-          {last.turn === 'me' ? 'Your turn' : 'Awaiting'}
-        </span>
-      )}
+      {state && <TurnChip state={state} low />}
     </span>
   )
 }

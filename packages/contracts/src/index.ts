@@ -1,4 +1,5 @@
 export * from './common'
+export * from './channel'
 export * from './communication'
 export * from './id'
 export * from './auth'

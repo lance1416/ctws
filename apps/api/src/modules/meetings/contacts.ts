@@ -32,7 +32,11 @@ export async function contactsBefore(
         personId: id,
         last:
           of.type === 'communication'
-            ? { ...of, at: when, turn: turns?.get(of.threadId) ?? null }
+            ? {
+                ...of,
+                at: when,
+                ...(turns?.get(of.threadId) ?? { turn: null, channel: null, followUpOn: null }),
+              }
             : { ...of, at: when },
       },
     ]

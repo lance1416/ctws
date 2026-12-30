@@ -1,4 +1,5 @@
 import {
+  CHANNELS,
   communicationId,
   type CommunicationThreadId,
   communicationThreadId,
@@ -11,7 +12,7 @@ import { z } from 'zod'
 import type { Queryable } from '../../platform/db/client'
 import { rowsOf } from '../../platform/db/raw'
 import { scoped, within } from '../../platform/db/scope'
-import type { Exchange, NextAt, Whom } from '../../shell/links'
+import type { Exchange, NextAt, TurnIn, Whom } from '../../shell/links'
 import { dueOn, isLast, owed, saidBy } from './last'
 import { heldIn } from './queries'
 import { communications } from './tables'
@@ -41,7 +42,7 @@ export async function nextFollowUpAbout(
     await q.execute(sql`
       select distinct on (s.id) s.id::text as "subjectId", c.id::text as "id",
              ${dueOn('c')}::text as "on",
-             case when c.awaiting_reply then 'them' else c.turn end as turn
+             case when c.awaiting_reply then 'them' else c.turn end as turn, c.channel
       from communications c
       join lateral (
         select cp.party_id as id from communication_parties cp
@@ -67,9 +68,10 @@ export async function nextFollowUpAbout(
       id: communicationId,
       on: z.string(),
       turn: z.enum(['them', 'me']),
+      channel: z.enum(CHANNELS),
     }),
   )
-  for (const r of rows) out.set(r.subjectId, { followUp: { id: r.id, on: r.on, turn: r.turn } })
+  for (const { subjectId, ...followUp } of rows) out.set(subjectId, { followUp })
   return out
 }
 
@@ -149,14 +151,14 @@ export async function lastMessageWith(
   return out
 }
 
-/** Whose turn it is today in each of these threads, by its last message. */
+/** Whose turn it is today in each of these threads, and its day, by its last message. */
 export async function turnsIn(
   q: Queryable,
   workspaceId: WorkspaceId,
   threads: readonly CommunicationThreadId[],
   at: { now: Date; timezone: string },
-): Promise<Map<string, 'them' | 'me'>> {
-  const out = new Map<string, 'them' | 'me'>()
+): Promise<Map<string, TurnIn>> {
+  const out = new Map<string, TurnIn>()
   if (threads.length === 0) return out
   const rows = await q
     .select()
@@ -170,9 +172,10 @@ export async function turnsIn(
     )
   for (const r of rows) {
     const last = { ...r, said: saidBy(r) }
-    if (last.said.turn === 'them') out.set(r.threadId, 'them')
+    const said = { channel: r.channel, followUpOn: last.said.on }
+    if (last.said.turn === 'them') out.set(r.threadId, { turn: 'them', ...said })
     else if (isMyTurn(last, waitingOn(last, at.now, at.timezone).waitingDays)) {
-      out.set(r.threadId, 'me')
+      out.set(r.threadId, { turn: 'me', ...said })
     }
   }
   return out

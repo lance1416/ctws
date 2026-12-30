@@ -8,13 +8,13 @@ import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { ListHead } from '../../../shell/lists'
 import { ProjectSquare, useEveryProject } from '../../../shell/projects'
 import { CHANNEL_NAME } from '../logic/filters'
-import { rowState, titleOf } from '../logic/threads'
+import { TurnChip, turnState } from '../../../shell/turns'
+import { titleOf } from '../logic/threads'
 import {
   MoreParties,
   nameRoom,
   PartyMark,
   partyName,
-  StateChip,
   UnderTitle,
   WayMark,
   WithCell,
@@ -68,7 +68,7 @@ function useThread(row: ThreadRow) {
   return {
     party,
     title: titleOf(row, party),
-    state: rowState(row, useAccountToday()),
+    state: turnState(row, useAccountToday()),
     last: useLastDay()(row.lastAt),
   }
 }
@@ -122,7 +122,7 @@ function ThreadLine({ row, withCol }: { row: ThreadRow; withCol: boolean }) {
         {row.messageCount}
       </span>
       <span role="cell" className={`flex min-w-0 ${MIDDLE}`}>
-        {state && <StateChip state={state} />}
+        {state && <TurnChip state={state} />}
       </span>
     </div>
   )

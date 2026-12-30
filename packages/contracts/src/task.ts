@@ -20,6 +20,7 @@ import {
   viewQuery,
   writtenFrom,
 } from './common'
+import { CHANNELS } from './channel'
 import { repeat } from './repeat'
 import { pageInfo } from './page'
 import { stageResponse } from './project'
@@ -216,7 +217,12 @@ export const projectTasksQuery = z.object({ projectId: projectId }).strict()
 const nextAbout = z.object({
   meeting: z.object({ id: meetingId, title: z.string(), startsAt: instant }).optional(),
   followUp: z
-    .object({ id: communicationId, on: calendarDate, turn: z.enum(['them', 'me']) })
+    .object({
+      id: communicationId,
+      on: calendarDate,
+      turn: z.enum(['them', 'me']),
+      channel: z.enum(CHANNELS),
+    })
     .optional(),
 })
 export type NextAbout = z.infer<typeof nextAbout>

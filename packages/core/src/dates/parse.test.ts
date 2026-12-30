@@ -17,12 +17,24 @@ describe('parseDay', () => {
     expect(parseDay('in 3 days', TODAY)).toBe('2026-10-24')
   })
 
-  it('takes a weekday as the coming one, today included, and "next" as the one after', () => {
-    expect(parseDay('wed', TODAY)).toBe(TODAY)
-    expect(parseDay('next wed', TODAY)).toBe('2026-10-28')
-    expect(parseDay('Monday', TODAY)).toBe('2026-10-26')
-    expect(parseDay('next monday', TODAY)).toBe('2026-11-02')
-  })
+  const NAMES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+  // Monday, December 28, to Sunday, January 3; the week after them starts on January 4.
+  const WEEK = ['12-28', '12-29', '12-30', '12-31', '01-01', '01-02', '01-03'].map((d) =>
+    d < '02' ? `2027-${d}` : `2026-${d}`,
+  )
+  const NEXT = NAMES.map((_, i) => `2027-01-${String(4 + i).padStart(2, '0')}`)
+
+  it.each(NAMES.map((name, i) => [name, WEEK[i]!, i] as const))(
+    'on a %s, takes a weekday as the first to come, and "next" as next week\'s',
+    (_, today, now) => {
+      NAMES.forEach((name, i) => {
+        const coming = i >= now ? WEEK[i] : NEXT[i]
+        for (const said of [name, `this ${name}`, name.slice(0, 3)])
+          expect(parseDay(said, today), said).toBe(coming)
+        expect(parseDay(`Next ${name}`, today), `next ${name}`).toBe(NEXT[i])
+      })
+    },
+  )
 
   it('puts a month and day without a year on the next such day', () => {
     expect(parseDay('Jan 5', TODAY)).toBe('2027-01-05')

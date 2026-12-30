@@ -1,7 +1,7 @@
-import type { LastContactsResponse } from '@ctws/contracts'
+import type { ContactBefore, LastContactsResponse, ThreadsResponse } from '@ctws/contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMeeting, createOrganisation } from '../../helpers/builders'
-import { tryPost } from '../../helpers/connections'
+import { connections, tryPost } from '../../helpers/connections'
 import type { Harness } from '../../helpers/harness'
 import { at, call, ok, organisation, person, say, setup } from './helpers'
 
@@ -18,6 +18,39 @@ const next = async (ctx: Harness, id: string) => {
 }
 const meet = (ctx: Harness, title: string, startsLocal: string, attendeeIds: string[] = []) =>
   createMeeting(ctx, { title, startsLocal, attendeeIds: attendeeIds as never[] })
+
+it('says of a call I owe the same everywhere it is listed', async () => {
+  const { ctx, harbour, sarah } = await setup(cleanups)
+  const { id } = await say(ctx, {
+    channel: 'call',
+    parties: [person(sarah)],
+    occurredAt: at(21),
+    turn: 'me',
+    followUpOn: '2026-10-26',
+  })
+  const mine = { turn: 'me', followUpOn: '2026-10-26' }
+  const { threads } = await ok<ThreadsResponse>(ctx, '/communication/threads')
+  expect(threads).toMatchObject([{ channel: 'call', awaiting: mine, yourTurn: true }])
+  for (const of of [
+    { type: 'person', id: sarah.id },
+    { type: 'organisation', id: harbour.id },
+  ] as const) {
+    const { groups } = await connections(ctx, of)
+    const listed = groups.flatMap((g) => g.items).find((i) => i.id === id)
+    expect(listed, of.type).toMatchObject({ channel: 'call', awaiting: mine, yourTurn: true })
+  }
+  expect(await next(ctx, harbour.id)).toEqual({
+    kind: 'your-turn',
+    channel: 'call',
+    on: '2026-10-26',
+  })
+  const { meetingId, recurrenceId } = await meet(ctx, 'Onsite', '2026-10-24T09:00', [sarah.id])
+  const { contacts } = await ok<{ contacts: { last: ContactBefore }[] }>(
+    ctx,
+    `/meetings/${meetingId}/occurrences/${recurrenceId}/contacts`,
+  )
+  expect(contacts).toMatchObject([{ last: { channel: 'call', ...mine } }])
+})
 
 describe('what comes next with an organisation', () => {
   it('is the soonest meeting to come that its people attend, never in touch or not', async () => {
@@ -80,7 +113,7 @@ describe('what comes next with an organisation', () => {
       parties: [person(sarah, 'from')],
       occurredAt: at(12),
     })
-    expect(await next(ctx, harbour.id)).toEqual({ kind: 'your-turn' })
+    expect(await next(ctx, harbour.id)).toEqual({ kind: 'your-turn', channel: 'email', on: null })
 
     await meet(ctx, 'Onsite', '2026-10-24T09:00', [sarah.id])
     expect(await next(ctx, harbour.id)).toMatchObject({ kind: 'meeting' })
@@ -92,5 +125,18 @@ describe('what comes next with an organisation', () => {
       followUpOn: '2026-10-23',
     })
     expect(await next(ctx, harbour.id)).toMatchObject({ kind: 'follow-up', on: '2026-10-23' })
+
+    await say(ctx, {
+      channel: 'call',
+      parties: [person(sarah)],
+      occurredAt: at(21),
+      turn: 'me',
+      followUpOn: '2026-10-22',
+    })
+    expect(await next(ctx, harbour.id)).toEqual({
+      kind: 'your-turn',
+      channel: 'call',
+      on: '2026-10-22',
+    })
   })
 })

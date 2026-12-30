@@ -1,8 +1,15 @@
 import type { LastContact } from '@ctws/contracts'
 import { shortDay } from '../../../platform/time/dates'
+import { turnState } from '../../../shell/turns'
 
 /** What comes next, in words and in its tone. */
 export type NextStep = { text: string; tone: 'late' | 'soon' | 'later' }
+
+const mine = (next: Extract<LastContact['next'], { kind: 'your-turn' }>) => ({
+  channel: next.channel,
+  awaiting: { turn: 'me' as const, followUpOn: next.on },
+  yourTurn: true,
+})
 
 /** What comes next with an organisation, as the "Next" column says it, and in which tone; null is nothing. */
 export function nextWords(next: LastContact['next'], today: string): NextStep | null {
@@ -10,7 +17,10 @@ export function nextWords(next: LastContact['next'], today: string): NextStep | 
     case 'meeting':
       return { text: `${next.title}, ${shortDay(next.on, today)}`, tone: 'later' }
     case 'your-turn':
-      return { text: 'Your turn', tone: 'soon' }
+      return {
+        text: turnState(mine(next), today)!.words,
+        tone: next.on !== null && next.on < today ? 'late' : 'soon',
+      }
     case 'follow-up':
       return next.late
         ? { text: 'Follow up late', tone: 'late' }
