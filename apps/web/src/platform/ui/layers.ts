@@ -23,3 +23,6 @@ export const LAYER = {
 
 /** Inside full-screen writing: a dialog opened from it goes over it. */
 export const InCover = createContext(false)
+
+/** Inside a small panel, which is over all that covers the page: a sheet opened from it goes over it. */
+export const InPopover = createContext(false)
