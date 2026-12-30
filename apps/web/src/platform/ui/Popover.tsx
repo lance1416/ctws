@@ -133,6 +133,8 @@ function Panel({
   const box = useUnder<HTMLDivElement>(at, true, { side })
   /** The way Tab last went, until something else is pressed. */
   const tab = useRef<'on' | 'back' | null>(null)
+  /** The focus was in it, or in what opened from it, until now. */
+  const hadFocus = useRef(false)
   useEffect(() => {
     if (!holdsTab) return
     const onKey = (e: KeyboardEvent) => {
@@ -165,11 +167,16 @@ function Panel({
         const isListed = holdsTab && el?.closest('[role="combobox"][aria-expanded="true"]')
         if (isListed || box.current?.querySelector('[data-calendar-open]')) e.preventDefault()
       }}
+      // Told of what opened from it too, a list drawn elsewhere: its focus is this window's.
+      onFocusCapture={() => {
+        hadFocus.current = true
+      }}
       onFocusOutside={(e) => {
         const way = tab.current
-        const from = e.detail.originalEvent.relatedTarget as Node | null
-        // Another window over the page has the focus: Tab is that one's.
-        if (way === null || (from && !box.current?.contains(from))) return
+        const had = hadFocus.current
+        hadFocus.current = false
+        // Another window over the page had the focus: Tab is that one's.
+        if (way === null || !had) return
         e.preventDefault()
         tab.current = null
         goRound(box.current, way === 'back')

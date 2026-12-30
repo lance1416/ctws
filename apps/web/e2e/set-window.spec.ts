@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiPost, registerFreshUser, WEB } from './helpers'
+import { apiPost, gate, pickOne, registerFreshUser, WEB } from './helpers'
 
 /**
  * A small window with Set keeps the focus: words typed in it are not lost to a Tab. Run in WebKit
@@ -156,8 +156,7 @@ test('Esc closes what is open over the window first, and what is typed in it sta
   await way.getByRole('textbox', { name: 'Label' }).fill('Desk')
   await way.getByRole('button', { name: /^Type/ }).click()
   await onlyOver(way, page.getByRole('menu'))
-  await way.getByRole('button', { name: /^Type/ }).click()
-  await page.getByRole('menuitemradio', { name: 'Phone' }).click()
+  await pickOne(way, 'Type', 'Phone')
   await way.getByRole('button', { name: /^Country: / }).click()
   await onlyOver(way, options)
   await expect(way.getByRole('textbox', { name: 'Label' })).toHaveValue('Desk')
@@ -189,4 +188,54 @@ test('Esc closes what is open over the window first, and what is typed in it sta
   await onlyOver(when, calendar)
   await expect(when.getByRole('textbox', { name: 'When, time' })).toHaveValue('07:45')
   await closes(when)
+})
+
+test('Tab in what opened from the window, or in another one, is not the window’s', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { id } = await apiPost<{ id: string }>(page, '/people', { givenName: 'Ana' })
+  await page.goto(`/people/${id}`)
+  await page.getByRole('button', { name: 'Add phone, email or link' }).click()
+  const way = box(page, 'Phone, email or link')
+  await way.getByRole('textbox', { name: 'Label' }).fill('Desk')
+  await pickOne(way, 'Type', 'Phone')
+  await way.getByRole('button', { name: /^Country: / }).click()
+  await expect(page.getByRole('combobox', { name: 'Find a country' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(way.getByRole('textbox', { name: 'Label' })).toHaveValue('Desk')
+
+  // One still being saved stays, and a dialog opens over it.
+  const { meetingId } = await apiPost<{ meetingId: string }>(page, '/meetings', {
+    title: 'Review',
+    startsLocal: '2027-01-05T09:00',
+    timeZone: 'UTC',
+    durationMinutes: 30,
+  })
+  await page.goto(`/meetings/${meetingId}`)
+  const saved = gate()
+  await page.route('**/api/v1/people', async (route) => {
+    if (route.request().method() === 'POST') await saved.wait
+    await route.fallback()
+  })
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: /^(Change|Add).*attend|^Attending/i })
+    .first()
+    .click()
+  const attending = box(page, 'Attending')
+  await attending.getByRole('searchbox').fill('Zoe Lind')
+  await attending.getByRole('searchbox').press('Enter')
+  await attending.getByRole('searchbox').press('Tab')
+  await attending.getByRole('button', { name: 'Set', exact: true }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Task', exact: true }).click()
+  const task = page.getByRole('dialog', { name: 'New task' })
+  await expect(task.locator(':focus')).toHaveCount(1)
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('Tab')
+    await expect(task.locator(':focus')).toHaveCount(1)
+  }
+  saved.open()
+  await expect(attending).toHaveCount(0)
 })
