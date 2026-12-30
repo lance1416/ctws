@@ -263,6 +263,25 @@ describe('a meeting', () => {
   })
 })
 
+describe('a change on a timeline', () => {
+  it('names what was deleted since, and says it is', async () => {
+    // Sarah's role at Harbour & Lane is on her timeline.
+    const { ctx, harbour, sarah, james } = await setup()
+    const item = await createReading(ctx, { kind: 'book', title: 'The Overstory' })
+    const by = { recommendedById: james.id }
+    expect((await call(ctx, 'PATCH', `/reading/${item.id}`, by)).statusCode).toBe(200)
+
+    const deleted = async (type: string, id: string) =>
+      (await ok<Timeline>(ctx, `/timeline?type=${type}&id=${id}`)).deleted
+    expect(await deleted('reading', item.id)).toEqual([])
+    expect(await deleted('person', sarah.id)).toEqual([])
+    await gone(ctx, `/people/${james.id}`)
+    await gone(ctx, `/organisations/${harbour.id}`)
+    expect(await deleted('reading', item.id)).toEqual([james.id])
+    expect(await deleted('person', sarah.id)).toEqual([harbour.id])
+  })
+})
+
 describe('something to read', () => {
   it('goes on saying who recommended it, and takes them back', async () => {
     const { ctx, sarah } = await setup()

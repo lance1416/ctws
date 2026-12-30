@@ -1,10 +1,11 @@
 import type { ObjectType, TimelineEntry, TimelineKind, WorkspaceId } from '@ctws/contracts'
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { Queryable } from '../../platform/db/client'
 import { DomainError } from '../../platform/errors'
 import { scoped, within } from '../../platform/db/scope'
 import type { Subject } from './log'
+import { tombstones } from '../tombstones/tables'
 import { events } from './tables'
 
 /**
@@ -119,6 +120,27 @@ async function changes(
 }
 
 const CHANGES: TimelineSource = { kind: 'change', read: changes }
+
+const ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g
+
+/** Of the things these changes name in what they logged, those deleted since. */
+export async function deletedOf(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  entries: readonly TimelineEntry[],
+): Promise<string[]> {
+  const ids = new Set(
+    entries.flatMap((e) =>
+      e.kind === 'change' ? (JSON.stringify(e.event.payload ?? null).match(ID) ?? []) : [],
+    ),
+  )
+  if (ids.size === 0) return []
+  const rows = await q
+    .select({ id: tombstones.objectId })
+    .from(tombstones)
+    .where(and(eq(tombstones.workspaceId, workspaceId), inArray(tombstones.objectId, [...ids])))
+  return rows.map((r) => r.id)
+}
 
 /** Newest first; at one instant (a command's events share it) by key, so the order is fixed. */
 const newestFirst = (a: TimelineEntry, b: TimelineEntry): number =>

@@ -1,5 +1,5 @@
 import type { ObjectType } from '@ctws/contracts'
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { LINK, UNDERLINE } from '../../platform/ui/buttonStyles'
 import { LAYER } from '../../platform/ui/layers'
 import { ThingName } from '../inspector'
@@ -7,7 +7,13 @@ import { ThingName } from '../inspector'
 /** Takes its own press above an entry's title, whose link is the whole entry on a phone. */
 export const ABOVE_ENTRY = `relative ${LAYER.raised} max-lg:tap`
 
-/** A thing named within a timeline's words, opening it; its name alone when its id was not kept. */
+/** Of the things a timeline's changes name, those deleted since. */
+export const DeletedSince = createContext<readonly string[]>([])
+
+/**
+ * A thing named within a timeline's words, opening it; its name alone when its id was not kept,
+ * and in grey when it was deleted.
+ */
 export function ThingNamed({
   type,
   id,
@@ -17,7 +23,15 @@ export function ThingNamed({
   id: string | null
   children: ReactNode
 }) {
+  const deleted = useContext(DeletedSince)
   if (!id) return <>{children}</>
+  if (deleted.includes(id)) {
+    return (
+      <span title="Deleted" className="text-muted">
+        {children}
+      </span>
+    )
+  }
   return (
     <ThingName type={type} id={id} className={`${LINK} ${ABOVE_ENTRY}`}>
       {children}

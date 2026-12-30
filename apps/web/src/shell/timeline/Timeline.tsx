@@ -29,7 +29,7 @@ import { useAccountToday, useTimeZone } from '../auth'
 import type { ChangeLine, RelationContribution } from '../contract'
 import { useRegistry } from '../registry'
 import { messageParties } from './messageParties'
-import { ABOVE_ENTRY, EntryTitle, ThingNamed } from './ThingNamed'
+import { ABOVE_ENTRY, DeletedSince, EntryTitle, ThingNamed } from './ThingNamed'
 
 type Thing = { type: ObjectType; id: string }
 /** Who or what a line names; an address with no card is only its words. */
@@ -64,20 +64,18 @@ export const timelineKeys = {
 const timelineQuery = (thing: Thing, filter: Filter) =>
   queryOptions({
     queryKey: timelineKeys.of(thing, filter.id),
-    queryFn: async ({ signal }) =>
-      (
-        await call(
-          api.timeline.of,
-          {
-            query: {
-              type: thing.type,
-              id: thing.id,
-              ...(filter.kinds ? { kinds: filter.kinds.join(',') } : {}),
-            },
+    queryFn: ({ signal }) =>
+      call(
+        api.timeline.of,
+        {
+          query: {
+            type: thing.type,
+            id: thing.id,
+            ...(filter.kinds ? { kinds: filter.kinds.join(',') } : {}),
           },
-          { signal },
-        )
-      ).entries,
+        },
+        { signal },
+      ),
   })
 
 /** Starts what a thing's timeline reads first (All), before its page is drawn. */
@@ -100,7 +98,11 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
   const describeChange = useRegistry().relationFor(of.type).describeChange
   // The last three months first, by month; the rest a press away.
   const [months, setMonths] = useState(MONTHS_AT_ONCE)
-  const all = entries.data ?? []
+  // A change its module has no words for is not shown, nor a month of them.
+  const all = (entries.data?.entries ?? []).flatMap((entry) => {
+    const line = lineOf(entry, of, describeChange, timeZone, today)
+    return line ? [{ ...entry, line }] : []
+  })
   const monthOf = (entry: TimelineEntry) => ymd(new Date(entry.at), timeZone).slice(0, 7)
   // Under a month's name, which has the year, a day goes without it.
   const dayOf = (entry: TimelineEntry) => monthDay(ymd(new Date(entry.at), timeZone))
@@ -114,7 +116,7 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
   const hidden = all.length - sections.reduce((n, s) => n + s.entries.length, 0)
   // Nothing at all to show: no head over an empty list. A tab with nothing keeps its head,
   // so the other tabs stay in reach.
-  if (filter.id === 'all' && entries.data?.length === 0) return null
+  if (filter.id === 'all' && entries.data && all.length === 0) return null
   return (
     <section aria-labelledby="timeline-head" className="@container/timeline flex flex-col gap-2">
       <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1">
@@ -159,7 +161,7 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
         {isUnread(entries) ? (
           <BlockFailed what="timeline" onRetry={() => void entries.refetch()} />
         ) : (
-          <>
+          <DeletedSince value={entries.data?.deleted ?? []}>
             {entries.data && all.length === 0 && (
               <p className="text-ui text-muted">{filter.none}</p>
             )}
@@ -172,8 +174,7 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
                 <h4 className="text-overline text-muted uppercase">{section.title}</h4>
                 <ol className="flex flex-col gap-3">
                   {section.entries.map((entry, i) => {
-                    const line = lineOf(entry, of, describeChange, timeZone, today)
-                    if (!line) return null
+                    const { line } = entry
                     const kind = line.kind ?? of.type
                     return (
                       <li
@@ -214,7 +215,7 @@ export function Timeline({ of, filters = false }: { of: Thing; filters?: boolean
                 Earlier months ({hidden})
               </button>
             )}
-          </>
+          </DeletedSince>
         )}
       </div>
     </section>

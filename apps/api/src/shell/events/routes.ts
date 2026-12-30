@@ -5,7 +5,7 @@ import { currentUser } from '../auth'
 import { exists } from '../links/read'
 import type { LinkRegistry } from '../links/registry'
 import { NotFound } from '../../platform/errors'
-import { readTimeline, type TimelineSource } from './timeline'
+import { deletedOf, readTimeline, type TimelineSource } from './timeline'
 
 type Opts = { registry: LinkRegistry; sources: readonly TimelineSource[] }
 
@@ -24,7 +24,7 @@ export const timelineRoutes: FastifyPluginAsyncZod<Opts> = async (app, { registr
         req.query.kinds,
         { ...req.query, now: app.clock(), timezone },
       )
-      return { entries: rows, page }
+      return { entries: rows, deleted: await deletedOf(app.db, workspaceId, rows), page }
     }),
   ])
 }

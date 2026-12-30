@@ -116,5 +116,7 @@ export const timelineQuery = z
 
 export const timelineResponse = z.object({
   entries: z.array(timelineEntry),
+  /** Of the things its changes name, those deleted since: a name, and no page. */
+  deleted: z.array(objectId),
   page: z.object({ limit: z.number().int().positive(), nextCursor: timelineCursor.nullable() }),
 })
