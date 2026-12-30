@@ -554,7 +554,7 @@ test('offline, a tap on the greyed Save says why from the foot', async ({ page }
   await page.context().setOffline(false)
 })
 
-test('a role on a phone: where with its ×, as what under it, then from and to', async ({
+test('a job on a phone: where with its ×, as what under it, then from and to', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -562,7 +562,7 @@ test('a role on a phone: where with its ×, as what under it, then from and to',
   await page.getByRole('button', { name: 'Add a job' }).click()
   const role = page.getByRole('textbox', { name: 'Role 1', exact: true })
   const where = page.getByRole('combobox', { name: 'Organisation of job 1' })
-  const remove = page.getByRole('button', { name: 'Remove role 1' })
+  const remove = page.getByRole('button', { name: 'Remove job 1' })
   const from = page.getByLabel('Job 1 from')
   const [w, r, x, f] = [
     (await where.boundingBox())!,
