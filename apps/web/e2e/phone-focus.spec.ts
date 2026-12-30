@@ -275,7 +275,7 @@ test('a drag beside the menu in a sheet’s bar does not pull the sheet, and its
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(sheet).toBeVisible()
   await status.click()
-  await page.getByRole('menuitemradio').last().click()
+  await page.getByRole('menuitem').last().click()
   await expect(page.getByRole('menu')).toHaveCount(0)
   await expect(sheet).toBeVisible()
 })

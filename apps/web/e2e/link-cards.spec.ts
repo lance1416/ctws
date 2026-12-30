@@ -267,7 +267,7 @@ test('offline, the menu greys what saves and says why', async ({ page, context }
   await context.setOffline(false)
 })
 
-test('a block under 360 wide has no picture, and the title its width; on a phone too', async ({
+test('a block under 360 wide has its picture small, beside the title; on a phone too', async ({
   page,
 }) => {
   await registerFreshUser(page)
@@ -284,8 +284,12 @@ test('a block under 360 wide has no picture, and the title its width; on a phone
   const wide = (await block(page).boundingBox())!.width
   expect(wide).toBeLessThan(362)
   await expect(card.locator('img').first()).toBeVisible()
-  await expect(card.locator('img').last()).toBeHidden()
-  expect((await card.locator('.line-clamp-2').boundingBox())!.width).toBeGreaterThan(wide - 90)
+  const picture = (await card.locator('img').last().boundingBox())!
+  expect([picture.width, picture.height]).toEqual([64, 40])
+  // What is left beside the picture and the "…".
+  const title = (await card.locator('.line-clamp-2').boundingBox())!
+  expect(title.width).toBeGreaterThan(wide - 180)
+  expect(title.x + title.width).toBeLessThanOrEqual(picture.x)
   // A finger has the menu, always there.
   await card.getByRole('button', { name: /^More for/ }).click()
   await expect(page.getByRole('menuitem', { name: 'Refresh preview' })).toBeVisible()
