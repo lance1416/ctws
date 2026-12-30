@@ -235,7 +235,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
     id: 'title',
     is: title,
     says: () => 'Renamed',
-    send: (to) => renameThread(thread.id, to === unnamed ? null : to),
+    send: (to, how) => renameThread(thread.id, to === unnamed ? null : to, how),
     awaits: [communicationKeys.all],
   })
   const drop = useDestroy({

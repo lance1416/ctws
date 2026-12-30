@@ -1204,3 +1204,22 @@ test('Undo of a thread’s first name gives it back the one it had by itself', a
   await expect.poll(custom).toBeNull()
   await expect(head).toHaveText('Onsite dates')
 })
+
+test('a thread’s name being written as the page goes is saved', async ({ page }) => {
+  const { onsite } = await world(page)
+  const { threadId } = onsite[0]!
+  await page.goto(`/communication/threads/${threadId}`)
+  const head = main(page).getByRole('heading', { level: 1 })
+  await head.getByRole('button').click()
+  await head.getByRole('textbox', { name: 'Name' }).fill('Visit')
+  await page.goto('about:blank')
+  await expect
+    .poll(async () => {
+      const read = await get<{ thread: { title: string } }>(
+        page,
+        `/communication/threads/${threadId}`,
+      )
+      return read.thread.title
+    })
+    .toBe('Visit')
+})
