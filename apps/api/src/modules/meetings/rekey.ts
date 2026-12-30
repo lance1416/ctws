@@ -111,7 +111,7 @@ function keepingEnd(
 /**
  * The rule of a part that another takes over from at `stop`, once a rule is sent for it or its days
  * are moved from `start`: with a rule it goes up to there, as it did, and it never goes on beside the
- * next one. A day chosen before the part's end ends it.
+ * next one. An end chosen before that one ends it.
  */
 export function keptBefore(
   stop: LocalTime | null,
@@ -120,17 +120,23 @@ export function keptBefore(
   sent: string | null | undefined,
   next: Pick<Series, 'startsLocal' | 'rrule'>,
 ): string | null {
-  if (!stop || !next.rrule) return next.rrule
-  const series = { ...old, ...next }
-  if (!sent) {
-    const last = next.startsLocal === start ? '' : lastKey(series)
-    return last !== null && last < stop ? next.rrule : endingBefore(series, stop)
+  if (!stop || !next.rrule || (!sent && next.startsLocal === start)) return next.rrule
+  const end = ruleEndDay(sent ?? null)
+  const isSplits = end !== null && end === ruleEndDay(old.rrule) && endsAt(old, stop)
+  const isKept = !sent || (end !== null && end < dateOf(stop) && !isSplits)
+  const series = {
+    ...old,
+    ...next,
+    rrule: isKept ? next.rrule : ruleEndingAt(next.rrule, null),
   }
-  const [end, was] = [ruleEndDay(sent), ruleEndDay(old.rrule) ?? dateOf(stop)]
-  if (end !== null && end < was) return next.rrule
-  // Without the end that was sent, which is the one the part had.
-  return endingBefore({ ...series, rrule: ruleEndingAt(next.rrule, null) }, stop)
+  const last = lastKey(series)
+  return last !== null && last < stop ? series.rrule : endingBefore(series, stop)
 }
+
+/** Whether a series has every date it could have before `stop`: the split ended it, nobody did. */
+const endsAt = (series: Series, stop: LocalTime): boolean =>
+  endedBefore({ ...series, rrule: ruleEndingAt(series.rrule!, null) }, stop) ===
+  endedBefore(series, stop)
 
 /** Its rule with no date from `stop` on; its first stays, wherever it was put. */
 const endingBefore = (series: Series, stop: LocalTime): string =>

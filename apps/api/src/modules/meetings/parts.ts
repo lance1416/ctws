@@ -10,7 +10,9 @@ import type { LocalTime } from '../../platform/zone'
  * continues. To a person the two, and any made from them, are one: its parts.
  */
 const continued = (workspaceId: WorkspaceId) => sql`
-  select object_id::text as part, payload #>> '{to,continuedFrom}' as earlier from events
+  select object_id::text as part, payload #>> '{to,continuedFrom}' as earlier,
+    payload #>> '{to,from}' as split
+  from events
   where workspace_id = ${workspaceId} and object_type = 'meeting' and type = 'created'
     and payload #>> '{to,continuedFrom}' is not null`
 
@@ -48,21 +50,26 @@ export async function nextPartFrom(
 ): Promise<LocalTime | null> {
   const parts = await partsOf(q, workspaceId, id)
   if (parts.length < 2) return null
-  const found = await q.execute(sql`
-    select m.id::text, m.starts_local as start, coalesce(e.payload #>> '{to,from}', '') as split
-    from meetings m left join events e on e.workspace_id = m.workspace_id
-      and e.object_type = 'meeting' and e.object_id = m.id and e.type = 'created'
-    where m.id in (${sql.join(
-      parts.map((part) => sql`${part}::uuid`),
-      sql`, `,
-    )})
-    order by split, m.id`)
-  // By where each was split off: one moved since may start before the one it goes on from.
-  const rows = rowsOf(found, z.object({ id: z.string(), start: localTime, split: z.string() }))
-  const next = rows[rows.findIndex((part) => part.id === id) + 1]
+  // By where each was split off, as it was then: one moved since may start before what it continues.
+  const links = rowsOf(
+    await q.execute(sql`
+      select l.part, l.earlier, l.split from (${continued(workspaceId)}) l
+      left join meetings m on m.id = l.part::uuid
+      order by coalesce(l.split, m.starts_local), l.part`),
+    z.object({ part: z.string(), earlier: z.string(), split: localTime.nullable() }),
+  )
+  // Each is followed by those split off it, a later split before an earlier one's own.
+  const from = (at: string): string[] => [
+    at,
+    ...links.filter((l) => l.earlier === at).flatMap((l) => from(l.part)),
+  ]
+  const inOrder = from(firstOf(links)(id)).filter((part) => parts.some((there) => there === part))
+  const next = inOrder[inOrder.indexOf(id) + 1]
   if (!next) return null
-  const from = next.split && next.split < next.start ? next.split : next.start
-  return `${from.slice(0, 10)}T00:00` as LocalTime
+  const found = await q.execute(sql`select starts_local as start from meetings where id = ${next}`)
+  const start = rowsOf(found, z.object({ start: localTime }))[0]!.start
+  const split = links.find((l) => l.part === next)?.split
+  return `${(split && split < start ? split : start).slice(0, 10)}T00:00` as LocalTime
 }
 
 /** For a read of every series: what each one is a part of, by one name for each whole. */
@@ -74,8 +81,13 @@ export async function wholes(
     await q.execute(continued(workspaceId)),
     z.object({ part: z.string(), earlier: z.string() }),
   )
+  return firstOf(links)
+}
+
+/** The first part of the whole that each is one of, deleted or not. */
+const firstOf = (links: readonly { part: string; earlier: string }[]) => {
   const above = new Map(links.map((l) => [l.part, l.earlier]))
-  return (id) => {
+  return (id: MeetingId): string => {
     let at: string = id
     for (let next = above.get(at); next; next = above.get(at)) at = next
     return at

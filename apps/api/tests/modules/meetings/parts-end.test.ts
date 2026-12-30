@@ -138,6 +138,41 @@ describe('a new rule for a part of a series that a later part goes on from', () 
     await send(ctx, 'PATCH', `/meetings/${id}`, { rrule: 'FREQ=DAILY;UNTIL=20261210T235959Z' })
     expect((await days(ctx, id)).at(-1)).toBe('2026-12-10')
   })
+
+  it('keeps an end that was chosen for it, whatever rule it gets', async () => {
+    const { ctx, id } = await split()
+    const until = async (rule: string, day: string) => {
+      await send(ctx, 'PATCH', `/meetings/${id}`, { rrule: `${rule};UNTIL=${day}T235959Z` })
+      return (await days(ctx, id)).at(-1)
+    }
+    expect(await until('FREQ=WEEKLY;BYDAY=MO', '20261215')).toBe('2026-12-14')
+    expect(await until('FREQ=WEEKLY;BYDAY=MO,WE', '20261215')).toBe('2026-12-14')
+    expect(await until('FREQ=DAILY', '20261231')).toBe('2026-12-31')
+  })
+
+  it('stops at what was split off it, though that was split later and lies before', async () => {
+    const { ctx, id, later } = await split()
+    // The later part starts on December 15th now, and goes on in another from the 29th.
+    await send(ctx, 'PATCH', `/meetings/${later}`, {
+      startsLocal: '2026-12-15T08:30',
+      at: '2027-01-04T08:30',
+    })
+    const { meetingId: last } = await send<MeetingOccurrence>(
+      ctx,
+      'POST',
+      `/meetings/${later}/successors`,
+      { from: '2026-12-29T08:30', title: 'Third' },
+    )
+    for (const part of [id, later, last])
+      await send(ctx, 'PATCH', `/meetings/${part}`, { rrule: 'FREQ=DAILY' })
+    const own = async (part: string) => {
+      const held = await days(ctx, part)
+      return [held[0], held.at(-1)]
+    }
+    expect(await own(id)).toEqual(['2026-12-07', '2026-12-14'])
+    expect(await own(later)).toEqual(['2026-12-15', '2026-12-28'])
+    expect(await own(last)).toEqual(['2026-12-29', '2027-01-20'])
+  })
 })
 
 describe('a series whose earlier part already runs on beside the later one', () => {
