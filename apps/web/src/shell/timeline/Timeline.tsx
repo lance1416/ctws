@@ -5,11 +5,10 @@ import {
   type TimelineEntry,
   type TimelineKind,
 } from '@ctws/contracts'
-import { fromLinkWords, linkWords, messageName } from '@ctws/core'
+import { firstLine, fromLinkWords, linkWords, messageName } from '@ctws/core'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Fragment, useId, useState, type ReactNode } from 'react'
 import { call } from '../../platform/http/api'
-import { firstLine } from '../../platform/notes/firstLine'
 import { monthDay, monthTitle, shortDay, ymd } from '../../platform/time/dates'
 import { lasted } from '../../platform/time/lengths'
 import { BlockFailed } from '../../platform/ui/Block'
