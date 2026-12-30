@@ -819,7 +819,7 @@ test('a follow-up of a year gone by is whole in every list, and the name keeps i
     await page.setViewportSize({ width, height: 900 })
     await page.goto(path)
     const table = main(page)
-      .getByRole('region', { name: /^(Threads|Communication|All)/ })
+      .getByRole('region', { name: /^(Threads|Communication|All|Connections)/ })
       .last()
     const cell = (await words(table).locator('..').boundingBox())!
     const chip = (await words(table).boundingBox())!
@@ -845,11 +845,12 @@ test('a follow-up of a year gone by is whole in every list, and the name keeps i
     const day = main(page).getByText('Dec 30, 2020').filter({ visible: true }).first()
     expect(
       await day.evaluate((el) => {
-        const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode() as Text
+        const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        let text = texts.nextNode() as Text
+        while (!text.data.includes('Dec 30')) text = texts.nextNode() as Text
         const words = document.createRange()
         words.selectNodeContents(text)
-        const at = text.data.indexOf('Dec 30')
-        words.setStart(text, at)
+        words.setStart(text, text.data.indexOf('Dec 30'))
         return words.getClientRects().length
       }),
       `the day at ${width}`,
