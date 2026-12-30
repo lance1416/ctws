@@ -1,5 +1,7 @@
 import {
   type CreateMeetingBody,
+  type LostBody,
+  type LostResponse,
   type SuccessorBody,
   type UpdateSeriesBody,
   type PersonId,
@@ -130,14 +132,10 @@ type Change = {
   typed?: { at: LocalTime; fields: Pick<Fields, 'startsLocal' | 'durationMinutes'> } | undefined
 }
 
-/**
- * Takes the moves, cancellations and notes of a series' dates to the names those dates have now.
- * The meeting on the screen is left with what was typed for it.
- */
-async function carryOver({ tx, series, next, nextId, moved, from, typed }: Change): Promise<void> {
-  const reached = (key: LocalTime) => from === null || key >= from
-  const exceptions = series.exceptions
-    .filter((e) => reached(e.recurrenceId))
+/** What the dates a change reaches have of their own; the meeting on the screen, what was typed. */
+const exceptionsReached = ({ series, from, typed }: Pick<Change, 'series' | 'from' | 'typed'>) =>
+  series.exceptions
+    .filter((e) => from === null || e.recurrenceId >= from)
     .map((e) => {
       if (e.recurrenceId !== typed?.at || e.cancelled) return e
       const { startsLocal, durationMinutes } = typed.fields
@@ -147,6 +145,13 @@ async function carryOver({ tx, series, next, nextId, moved, from, typed }: Chang
         ...(durationMinutes !== undefined && { durationMinutes: null }),
       }
     })
+
+/**
+ * Takes the moves, cancellations and notes of a series' dates to the names those dates have now.
+ * The meeting on the screen is left with what was typed for it.
+ */
+async function carryOver({ tx, series, next, nextId, moved, from, typed }: Change): Promise<void> {
+  const exceptions = exceptionsReached({ series, from, typed })
   const held = await tx.execute(sql`
     select id, occurrence_id as "occurrenceId" from notes
     where anchor_type = 'meeting' and anchor_id = ${series.id} and occurrence_id is not null
@@ -223,6 +228,21 @@ async function editOne({ tx, workspaceId, now, series, fields, recurrenceId }: E
   return getOccurrence(tx, workspaceId, series.id, recurrenceId!)
 }
 
+/** The series that takes over at `from`, and where each date from there on goes. */
+function followingAs(series: SeriesRow, from: LocalTime, fields: Fields) {
+  const edited = editedOf(series, from, fields.startsLocal)
+  const sent = 'rrule' in fields ? (fields.rrule ?? null) : undefined
+  const { startsLocal, rrule, moved } = plan(series, sent, edited, from)
+  const next: Series = {
+    startsLocal,
+    rrule,
+    timeZone: fields.timeZone ?? series.timeZone,
+    durationMinutes: fields.durationMinutes ?? series.durationMinutes,
+  }
+  assertFits({ ...series, startsLocal: from }, next, sent)
+  return { next, moved }
+}
+
 /**
  * From one occurrence on: the series stops just before it and a new series starts at it, so the
  * past stays as it happened.
@@ -238,16 +258,7 @@ async function editFollowing(e: Edit) {
     .where(within(scoped(meetings, workspaceId), eq(meetings.id, series.id)))
 
   const nextId = newId(meetingId)
-  const edited = editedOf(series, recurrenceId, fields.startsLocal)
-  const sent = 'rrule' in fields ? (fields.rrule ?? null) : undefined
-  const { startsLocal, rrule, moved } = plan(series, sent, edited, recurrenceId)
-  const next: Series = {
-    startsLocal,
-    rrule,
-    timeZone: fields.timeZone ?? series.timeZone,
-    durationMinutes: fields.durationMinutes ?? series.durationMinutes,
-  }
-  assertFits({ ...series, startsLocal: recurrenceId }, next, sent)
+  const { next, moved } = followingAs(series, recurrenceId, fields)
   const carried = projectId !== undefined ? projectId : series.projectId
   await tx.insert(meetings).values({
     id: nextId,
@@ -283,30 +294,42 @@ async function editFollowing(e: Edit) {
   return getOccurrence(tx, workspaceId, nextId, nowNamed(next, moved(recurrenceId)))
 }
 
-async function editAll(e: Edit) {
-  const { tx, workspaceId, now, series, at, attendeeIds, projectId } = e
+/** A whole series as a change leaves it, and where each of its dates goes. */
+function wholeAs(series: SeriesRow, at: LocalTime | undefined, fields: Fields) {
   const when = at ?? series.startsLocal
-  const to = e.fields.startsLocal
+  const to = fields.startsLocal
   const edited = at
     ? editedOf(series, at, to)
     : to === undefined
       ? null
       : { at: when, shown: when, to }
   // Without `at` the time sent is the series' own start and the rule stays as it is.
-  const sent = at || e.fields.rrule !== undefined ? e.fields.rrule : series.rrule
+  const sent = at || fields.rrule !== undefined ? fields.rrule : series.rrule
   const planned = plan(series, sent, edited, series.startsLocal)
-  const startsLocal = at ? planned.startsLocal : (e.fields.startsLocal ?? series.startsLocal)
   const next: Series = {
-    startsLocal,
+    startsLocal: at ? planned.startsLocal : (to ?? series.startsLocal),
     rrule: planned.rrule,
-    timeZone: e.fields.timeZone ?? series.timeZone,
-    durationMinutes: e.fields.durationMinutes ?? series.durationMinutes,
+    timeZone: fields.timeZone ?? series.timeZone,
+    durationMinutes: fields.durationMinutes ?? series.durationMinutes,
   }
-  assertFits(series, next, e.fields.rrule)
+  assertFits(series, next, fields.rrule)
+  return { next, moved: planned.moved }
+}
+
+/** Whether a change renames a series' dates, or changes the instants they fall at. */
+const renamesDates = (fields: Fields) =>
+  (['startsLocal', 'rrule', 'timeZone', 'durationMinutes'] as const).some(
+    (name) => fields[name] !== undefined,
+  )
+
+async function editAll(e: Edit) {
+  const { tx, workspaceId, now, series, at, attendeeIds, projectId } = e
+  const { next: after, moved } = wholeAs(series, at, e.fields)
+  const { startsLocal, rrule } = after
   const fields: Fields = {
     ...e.fields,
     ...(startsLocal !== series.startsLocal && { startsLocal }),
-    ...(planned.rrule !== series.rrule && { rrule: planned.rrule }),
+    ...(rrule !== series.rrule && { rrule }),
   }
   if (e.fields.startsLocal !== undefined) fields.startsLocal = startsLocal
   const log = eventLog(tx, { workspaceId, now })
@@ -348,20 +371,18 @@ async function editAll(e: Edit) {
       to: attendeeIds,
     })
   }
-  // A new time, rule or zone renames the dates, or changes the instants they fall at.
-  const renames = ['startsLocal', 'rrule', 'timeZone', 'durationMinutes'] as const
-  if (renames.some((name) => e.fields[name] !== undefined)) {
+  if (renamesDates(e.fields)) {
     await carryOver({
       tx,
       series,
-      next,
+      next: after,
       nextId: series.id,
-      moved: planned.moved,
+      moved,
       from: null,
       typed: at ? { at, fields: e.fields } : undefined,
     })
   }
-  return nowNamed(next, planned.moved(when))
+  return nowNamed(after, moved(at ?? series.startsLocal))
 }
 
 /** One occurrence, as an `EXDATE`. */
@@ -592,6 +613,31 @@ export async function continueSeries(
     await recomputeBounds(tx, id)
     return getOccurrence(tx, workspaceId, id, named)
   })
+}
+
+/**
+ * How many dates changed on their own a change to a series would lose: moved or of another
+ * length, and cancelled. The body is the change's own, with `from` for one from a date on.
+ */
+export async function lostBy(
+  q: Queryable,
+  workspaceId: WorkspaceId,
+  id: MeetingId,
+  { from: since, at, attendeeIds: _people, projectId: _project, ...fields }: LostBody,
+): Promise<LostResponse> {
+  const series = await getMeeting(q, workspaceId, id)
+  if (!series.rrule || !renamesDates(fields)) return { moved: 0, cancelled: 0 }
+  const shown = since ?? at
+  if (shown !== undefined) assertOccurs(series, shown)
+  // From its first date on is the whole series, as `continueSeries` has it.
+  const from = since === undefined || since === series.startsLocal ? null : since
+  const { next, moved } = from ? followingAs(series, from, fields) : wholeAs(series, shown, fields)
+  const typed = shown === undefined ? undefined : { at: shown, fields }
+  const { lost } = rekey(series, next, moved, exceptionsReached({ series, from, typed }), [])
+  return {
+    moved: lost.filter((e) => !e.cancelled && (e.startsLocal ?? e.durationMinutes) !== null).length,
+    cancelled: lost.filter((e) => e.cancelled).length,
+  }
 }
 
 const CANCELS: Record<Scope, (c: Cancel) => Promise<void>> = {
