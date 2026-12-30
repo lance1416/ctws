@@ -166,9 +166,13 @@ function Panel({
         if (isListed || box.current?.querySelector('[data-calendar-open]')) e.preventDefault()
       }}
       onFocusOutside={(e) => {
-        if (tab.current === null) return
+        const way = tab.current
+        const from = e.detail.originalEvent.relatedTarget as Node | null
+        // Another window over the page has the focus: Tab is that one's.
+        if (way === null || (from && !box.current?.contains(from))) return
         e.preventDefault()
-        goRound(box.current, tab.current === 'back')
+        tab.current = null
+        goRound(box.current, way === 'back')
       }}
       onInteractOutside={(e) => {
         if (!e.defaultPrevented) outside.current = true
