@@ -126,7 +126,7 @@ export function MessagePeople({
   return (
     <>
       {rows.length > 0 && (
-        <dl className="mt-2 flex flex-col gap-1.5 pl-9.5 max-lg:pl-0">
+        <dl className="mt-2 flex flex-col gap-1.5 pl-9.5 max-lg:mt-2.5 max-lg:pl-0">
           {rows.map(({ word, people }) => {
             const label = `${people.length ? 'Change' : 'Add'} ${word}`
             return (
