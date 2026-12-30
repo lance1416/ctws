@@ -3,7 +3,7 @@ import type { StatusMove } from '../../logic/status'
 import type { KeyboardEvent } from 'react'
 import { useKeyTable } from '../../../../platform/keyboard/keyTable'
 import { statusActions, TREE_KEYS } from '../../logic/keys'
-import { deleteOf, moveOf, remindOf, statusToDo } from '../../logic/toDo'
+import { addChildOf, deleteOf, moveOf, remindOf, statusToDo } from '../../logic/toDo'
 import { NewIcon } from '../../../../platform/ui/icons'
 import { useActions } from '../../../../shell/actions'
 import { blockLength, type FlatRow } from '../../logic/tree/flatten'
@@ -101,13 +101,7 @@ export function useTreeKeys({
         moveOf(it.moveTo, moveTo ? 'M' : undefined),
         ...(it.grows
           ? [
-              {
-                id: 'task.addChild',
-                label: 'Add a subtask',
-                icon: NewIcon,
-                keys: 'Alt+Enter',
-                run: () => addChild(row),
-              },
+              addChildOf(() => addChild(row), 'Alt+Enter'),
               {
                 id: 'task.addSibling',
                 label: 'Add a task below',

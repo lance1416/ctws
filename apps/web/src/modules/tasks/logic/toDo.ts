@@ -4,6 +4,7 @@ import {
   GoOnIcon,
   MarkDoneIcon,
   MoveToIcon,
+  NewIcon,
   RemindIcon,
 } from '../../../platform/ui/icons'
 import type { Action } from '../../../shell/actions'
@@ -52,5 +53,13 @@ export const deleteOf = (run: () => void): Action => ({
   label: 'Delete…',
   icon: DeleteIcon,
   stop: true,
+  run,
+})
+
+export const addChildOf = (run: () => void, keys?: string): Action => ({
+  id: 'task.addChild',
+  label: 'Add a subtask',
+  icon: NewIcon,
+  ...(keys && { keys }),
   run,
 })

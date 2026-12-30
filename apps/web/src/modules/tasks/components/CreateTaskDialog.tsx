@@ -29,6 +29,7 @@ import {
   ymd,
 } from '../../../platform/time/dates'
 import { useTimeZone } from '../../../shell/auth'
+import { useSayAdded } from '../hooks/useSayAdded'
 import { flatten } from '../logic/tree/flatten'
 import { area, boxed, label } from '../../../platform/ui/formStyles'
 import { PickOne } from '../../../platform/ui/inline'
@@ -53,6 +54,7 @@ export function CreateTaskDialog({
   projectId,
   relatedTo = null,
   scheduledOn: plannedOn = null,
+  parentId: under = null,
   name = null,
   onMade,
   onClose,
@@ -63,6 +65,8 @@ export function CreateTaskDialog({
   relatedTo?: { type: ObjectType; id: string } | null
   /** The day it opens planned for, made from a day on the calendar. */
   scheduledOn?: string | null
+  /** The task it opens under, from that task's Add a subtask. */
+  parentId?: TaskId | null
   /** Its title, typed already. */
   name?: string | null
   /** As each is made, though the form is gone by then. */
@@ -70,16 +74,17 @@ export function CreateTaskDialog({
   onClose: () => void
 }) {
   const composing = useComposing()
+  const sayAdded = useSayAdded()
   const titleField = useRef<HTMLInputElement>(null)
   const timeZone = useTimeZone()
   const todayYmd = ymd(useNow(), timeZone)
 
   // What was typed before Esc closed it, opened from the same place.
   const form = useOpenedForm<CreateTaskForm & { people: PersonId[] }>(
-    `task:new:${projectId}:${relatedTo?.id ?? ''}:${plannedOn ?? ''}${name ? `:${name}` : ''}`,
+    `task:new:${projectId}:${relatedTo?.id ?? ''}:${plannedOn ?? ''}${under ? `:${under}` : ''}${name ? `:${name}` : ''}`,
     {
       projectId,
-      parentId: null,
+      parentId: under,
       title: '',
       status: NEW_TASK_STATUS,
       scheduledOn: plannedOn,
@@ -148,6 +153,7 @@ export function CreateTaskDialog({
           projectId={projectId}
           relatedTo={relatedTo}
           scheduledOn={plannedOn}
+          parentId={under}
           name={name}
           {...(onMade ? { onMade } : {})}
           onClose={close}
@@ -156,6 +162,7 @@ export function CreateTaskDialog({
     },
     write: async ({ values: { people, ...values }, make }) => {
       const body = createTaskForm.parse(values)
+      const before = tasks.data?.tasks ?? []
       const made = await make(
         'task',
         (id) => createTask({ ...body, id: idFrom(taskId, id) }),
@@ -166,6 +173,14 @@ export function CreateTaskDialog({
       )
       if (relatedTo && relatedTo.type !== 'person') await relateTask(made.id, relatedTo)
       for (const id of people) await relateTask(made.id, { type: 'person', id })
+      const { projectId: into, parentId: over = null, status = NEW_TASK_STATUS } = body
+      sayAdded(
+        { id: made.id, projectId: into, parentId: over, status },
+        before,
+        over === null
+          ? undefined
+          : `Added under “${before.find((t) => t.id === over)?.title ?? 'its task'}”`,
+      )
       onMade?.(made.id)
     },
     meta: {

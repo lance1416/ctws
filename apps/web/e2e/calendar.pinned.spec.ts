@@ -193,3 +193,28 @@ test('an address with a day that does not exist opens the present', async ({ pag
   await expect(heading).toHaveText('October')
   await expect(page.getByRole('region', { name: 'Thursday, October 22' })).toBeVisible()
 })
+
+test('on a phone what is planned for the chosen day is listed, last, and opens', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page, '/')
+  const { mf } = await october(page)
+  await makeTask(page, mf, 'Call the plumber', { scheduledOn: '2026-10-24' })
+  await page.goto('/calendar')
+  const rows = page.locator('[data-day-entry]')
+  await expect(rows).toHaveText([
+    /Stripe: first screen/,
+    /Due.*Prepare the system design round/,
+    /Planned.*Book the van for moving day/,
+    /Planned.*Confirm the onsite date with Priya/,
+    /Planned.*量一下客厅的尺寸/,
+  ])
+  await square(page, '2026-10-24').click()
+  await expect(rows).toHaveText([/Planned.*Call the plumber/])
+  await expect(page.getByText('Nothing on this day.')).toHaveCount(0)
+  // The month says it as before: no dot, and the square's name does not count it.
+  await expect(square(page, '2026-10-24')).toHaveAccessibleName('Saturday, October 24')
+  await rows.first().click()
+  await expect(page.locator('[data-detail-title]')).toHaveValue('Call the plumber')
+})

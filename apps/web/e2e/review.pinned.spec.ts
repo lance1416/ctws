@@ -83,3 +83,31 @@ test('any day of a week in the address opens that week, by its Monday', async ({
     await expect(heading).toHaveText(week)
   }
 })
+
+test('“Nothing happened” is not said beside what did, and More opens the week it counts', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await registerFreshUser(page, '/')
+  await apiPost(page, '/meetings', {
+    title: 'Recruiter call',
+    startsLocal: '2026-10-13T14:00',
+    timeZone: 'Europe/London',
+    durationMinutes: 30,
+  })
+  const pid = await makeProject(page, 'Garden')
+  await makeTask(page, pid, 'Sow the peas', { status: 'done' })
+  await page.goto('/more')
+  await page.getByRole('main').getByRole('link', { name: 'Review 1 finished this week' }).click()
+  await expect(page).toHaveURL(/\/review\?week=2026-10-19$/)
+  await expect(page.locator('[data-review-total]')).toContainText('1')
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    // Last week, where it opens by itself: a meeting, and no task.
+    await page.goto('/review')
+    await expect(page.locator('[data-also]').filter({ hasText: 'Meetings held' })).toContainText(
+      '1',
+    )
+    await expect(page.getByText(/Nothing happened/)).toHaveCount(0)
+  }
+})

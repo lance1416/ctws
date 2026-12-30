@@ -16,6 +16,7 @@ import {
   KIND_ICON,
   RemindIcon,
   RepeatIcon,
+  ToDoIcon,
 } from '../../platform/ui/icons'
 import { linkLabel } from '../../platform/ui/url'
 import { useTimeZone } from '../auth/useMe'
@@ -281,6 +282,8 @@ function DayList({
     ...parts.followUps,
     ...parts.reminders,
     ...parts.birthdays,
+    // Last, as in the desk's day: what is set for the day comes before what is meant for it.
+    ...parts.planned,
   ]
   if (rows.length === 0 && isReading) return <Waiting />
   if (rows.length === 0 && failed) return null
@@ -298,7 +301,9 @@ function DayList({
                 ? 'bg-communication'
                 : e.kind === 'reminder'
                   ? 'bg-warn'
-                  : 'bg-person'
+                  : e.kind === 'planned'
+                    ? 'bg-task'
+                    : 'bg-person'
         return (
           <li key={e.key}>
             <Opens entry={e} className="flex min-h-14 items-center gap-3 px-3.5 py-2">
@@ -319,7 +324,9 @@ function DayList({
                         ? (e.step ?? 'Follow up')
                         : e.kind === 'reminder'
                           ? 'Reminder'
-                          : 'Birthday'}
+                          : e.kind === 'planned'
+                            ? 'Planned'
+                            : 'Birthday'}
                   </span>
                 )}
               </span>
@@ -360,7 +367,9 @@ function EntryIcon({ entry: e }: { entry: Placed }) {
           ? KIND_ICON.communication
           : e.kind === 'reminder'
             ? RemindIcon
-            : CakeIcon
+            : e.kind === 'planned'
+              ? ToDoIcon
+              : CakeIcon
   return <Icon size={16} aria-hidden="true" className="shrink-0 text-muted" />
 }
 

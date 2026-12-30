@@ -19,6 +19,7 @@ import { PROJECT_VIEWS, ProjectTasks } from './components/ProjectBlock'
 import { openOf, PersonTaskRow } from './components/PersonTaskRow'
 import { ProjectOutline } from './components/ProjectOutline'
 import { ProjectCardFacts, ProjectMoved, useProjectOrder } from './components/ProjectFacts'
+import { mondayOf } from './hooks/useReviewWeek'
 import { OpenTaskCount, ReviewMoreCount, TaskStatusLine, TodayCount } from './components/TaskKind'
 import { useInboxCapture, useTaskEntries } from './hooks/contributions'
 import { TASKS_ID, taskPage } from './logic/id'
@@ -76,6 +77,7 @@ export const taskModule: WorkspaceModule = {
       chord: 'review',
       Sidebar: { label: 'Weeks', List: ReviewWeeks },
       MoreCount: ReviewMoreCount,
+      moreTo: (today) => `/review?week=${mondayOf(today)}`,
     },
   ],
   kind: {

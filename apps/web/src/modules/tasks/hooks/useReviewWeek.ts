@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router-dom'
 import { dayIn, nextMonday } from '../../../platform/time/dates'
 import { useAccountToday } from '../../../shell/auth'
 
-const mondayOf = (day: string) => addDays(nextMonday(day), -7)
+/** The Monday of a day's week, which names it. */
+export const mondayOf = (day: string) => addDays(nextMonday(day), -7)
 
 /**
  * The week under review, by its Monday, in the address (`?week=`) so the weeks in the sidebar and

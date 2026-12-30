@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
 import { AllOfThem } from '../../../platform/ui/AllOfThem'
 import { Block, BlockFailed, SkeletonRows } from '../../../platform/ui/Block'
+import { usePhone } from '../../../platform/ui/phone'
+import { useAllHere } from '../../../platform/ui/useAllHere'
 import { GoOnIcon, InProgressIcon, ToDoIcon } from '../../../platform/ui/icons'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { BackFromCard } from '../../../shell/webLinks'
@@ -52,117 +54,125 @@ export function NowWidget() {
     lists * CAPTION_PX + (lists === 2 ? GAP_PX : 0),
     true,
   )
-  const share = nowRows(rows, inProgress.length, startable.length)
+  const total = inProgress.length + startable.length
+  // A phone's Today has no Ready to start: the rest opens here, not there.
+  const phone = usePhone()
+  const here = useAllHere(total)
+  const fits = nowRows(rows, inProgress.length, startable.length)
+  const more = fits.inProgress + fits.ready < total
+  const share =
+    phone && here.whole ? { inProgress: inProgress.length, ready: startable.length } : fits
   const working = inProgress.slice(0, share.inProgress)
   const next = startable.slice(0, share.ready)
   const failed = isUnread(listed) || isUnread(ready)
-  const total = inProgress.length + startable.length
 
   return (
-    <Block
-      badge={{ icon: InProgressIcon, tint: 'bg-go-bg text-go' }}
-      title="Now"
-      actions={working.length + next.length < total && <AllOfThem to="/today" count={total} />}
-    >
-      <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
-        <BackFromCard />
-        {failed ? (
-          <BlockFailed
-            what="tasks"
-            onRetry={() => {
-              void listed.refetch()
-              void ready.refetch()
-            }}
-          />
-        ) : !listed.data || !ready.data ? (
-          <SkeletonRows rows={4} />
-        ) : (
-          <div ref={measured} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
-            {lists === 0 && (
-              <div className="flex flex-col items-start gap-2.5 px-3">
-                <p className="text-ui text-muted">Nothing in progress or ready to start.</p>
-                <Offer kind="task" label="New task" />
-              </div>
-            )}
-            {inProgress.length > 0 && (
-              <section aria-label="In progress" className="flex flex-col">
-                <h3 className={CAPTION}>
-                  In progress <span className="ml-1.5 tabular-nums">{inProgress.length}</span>
-                </h3>
-                <ul>
-                  {working.map((t) => (
-                    <li key={t.id} data-now-working={t.id} className={ROW}>
-                      <InProgressIcon size={16} className="text-go" />
-                      {/* On a phone the title's press is 44 tall, reaching over the line under it. */}
-                      <TitleOver
-                        title={
-                          <Link
-                            to={opens(t)}
-                            className="max-w-full truncate text-ui font-medium text-ink max-lg:-my-3 max-lg:min-w-11 max-lg:py-3"
-                          >
-                            {t.title}
-                          </Link>
-                        }
-                        under={<TaskPath task={t} />}
-                      />
-                      <DueChip dueAt={t.dueAt} today={today} timeZone={timeZone} />
-                      <span className="justify-self-end">
-                        <DoneButton
-                          id={t.id}
-                          title={t.title}
-                          onDone={() => actions.setStatus(t.id, 'done')}
+    <div ref={here.place} className="flex flex-col *:min-h-0 *:flex-1">
+      <Block
+        badge={{ icon: InProgressIcon, tint: 'bg-go-bg text-go' }}
+        title="Now"
+        actions={more && (phone ? here.button : <AllOfThem to="/today" count={total} />)}
+      >
+        <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+          <BackFromCard />
+          {failed ? (
+            <BlockFailed
+              what="tasks"
+              onRetry={() => {
+                void listed.refetch()
+                void ready.refetch()
+              }}
+            />
+          ) : !listed.data || !ready.data ? (
+            <SkeletonRows rows={4} />
+          ) : (
+            <div ref={measured} className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden">
+              {lists === 0 && (
+                <div className="flex flex-col items-start gap-2.5 px-3">
+                  <p className="text-ui text-muted">Nothing in progress or ready to start.</p>
+                  <Offer kind="task" label="New task" />
+                </div>
+              )}
+              {inProgress.length > 0 && (
+                <section aria-label="In progress" className="flex flex-col">
+                  <h3 className={CAPTION}>
+                    In progress <span className="ml-1.5 tabular-nums">{inProgress.length}</span>
+                  </h3>
+                  <ul>
+                    {working.map((t) => (
+                      <li key={t.id} data-now-working={t.id} className={ROW}>
+                        <InProgressIcon size={16} className="text-go" />
+                        {/* On a phone the title's press is 44 tall, reaching over the line under it. */}
+                        <TitleOver
+                          title={
+                            <Link
+                              to={opens(t)}
+                              className="max-w-full truncate text-ui font-medium text-ink max-lg:-my-3 max-lg:min-w-11 max-lg:py-3"
+                            >
+                              {t.title}
+                            </Link>
+                          }
+                          under={<TaskPath task={t} />}
                         />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {startable.length > 0 && (
-              <section aria-label="Ready to start" className="flex flex-col">
-                <h3 className={CAPTION}>
-                  Ready to start <span className="ml-1.5 tabular-nums">{startable.length}</span>
-                </h3>
-                <ul>
-                  {next.map((t) => (
-                    <li key={t.id} data-now-ready={t.id} className={ROW}>
-                      <ToDoIcon size={16} aria-hidden="true" className="text-muted" />
-                      <TitleOver
-                        title={
-                          <Link
-                            to={opens(t)}
-                            className="max-w-full truncate text-ui text-ink max-lg:-my-3 max-lg:min-w-11 max-lg:py-3"
-                          >
-                            {t.title}
-                          </Link>
-                        }
-                        under={
-                          <TaskPath task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }} />
-                        }
-                      />
-                      <DueChip dueAt={t.dueAt} today={today} timeZone={timeZone} />
-                      <RowAction
-                        label={`Start “${t.title}”`}
-                        onPress={() => actions.setStatus(t.id, 'in_progress')}
-                        className="justify-self-end"
-                      >
-                        Start
-                      </RowAction>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-          </div>
-        )}
-        <Link
-          to="/today"
-          className="mt-auto flex shrink-0 items-center gap-1.5 px-3 text-ui text-muted hover:text-ink max-lg:min-h-11"
-        >
-          <span className="flex-1">Everything for today is in Today</span>
-          <GoOnIcon size={16} aria-hidden="true" />
-        </Link>
-      </div>
-    </Block>
+                        <DueChip dueAt={t.dueAt} today={today} timeZone={timeZone} />
+                        <span className="justify-self-end">
+                          <DoneButton
+                            id={t.id}
+                            title={t.title}
+                            onDone={() => actions.setStatus(t.id, 'done')}
+                          />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {startable.length > 0 && (
+                <section aria-label="Ready to start" className="flex flex-col">
+                  <h3 className={CAPTION}>
+                    Ready to start <span className="ml-1.5 tabular-nums">{startable.length}</span>
+                  </h3>
+                  <ul>
+                    {next.map((t) => (
+                      <li key={t.id} data-now-ready={t.id} className={ROW}>
+                        <ToDoIcon size={16} aria-hidden="true" className="text-muted" />
+                        <TitleOver
+                          title={
+                            <Link
+                              to={opens(t)}
+                              className="max-w-full truncate text-ui text-ink max-lg:-my-3 max-lg:min-w-11 max-lg:py-3"
+                            >
+                              {t.title}
+                            </Link>
+                          }
+                          under={
+                            <TaskPath task={{ ...t, parentTitle: t.path.at(-1)?.title ?? null }} />
+                          }
+                        />
+                        <DueChip dueAt={t.dueAt} today={today} timeZone={timeZone} />
+                        <RowAction
+                          label={`Start “${t.title}”`}
+                          onPress={() => actions.setStatus(t.id, 'in_progress')}
+                          className="justify-self-end"
+                        >
+                          Start
+                        </RowAction>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
+          )}
+          <Link
+            to="/today"
+            className="mt-auto flex shrink-0 items-center gap-1.5 px-3 text-ui text-muted hover:text-ink max-lg:min-h-11"
+          >
+            <span className="flex-1">Everything for today is in Today</span>
+            <GoOnIcon size={16} aria-hidden="true" />
+          </Link>
+        </div>
+      </Block>
+    </div>
   )
 }

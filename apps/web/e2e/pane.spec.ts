@@ -6,6 +6,7 @@ import {
   registerFreshUser,
   openTaskPane,
   serverTask,
+  serverTasks,
   editorText,
   cutLine,
   LEAVINGS,
@@ -786,6 +787,7 @@ test('the task in the inspector: where it sits, its fields a line each, its web 
     'Due',
     'Repeat',
     'Stage',
+    'Subtasks',
     'Waiting on',
   ])
   await expect(dialog.getByRole('button', { name: 'Status: To do' })).toBeVisible()
@@ -809,7 +811,14 @@ test('the task in the inspector: where it sits, its fields a line each, its web 
 
   // A parent: no plan of its own, and a status that is its children's.
   await openTaskPane(page, pid, 'SDE II')
-  await expect(dialog.locator('dt')).toHaveText(['Status', 'Due', 'Repeat', 'Stage', 'Waiting on'])
+  await expect(dialog.locator('dt')).toHaveText([
+    'Status',
+    'Due',
+    'Repeat',
+    'Stage',
+    'Subtasks',
+    'Waiting on',
+  ])
   await expect(dialog.getByRole('button', { name: /^Status:/ })).toHaveCount(0)
   // In progress, because the task under it was started above: said, not offered to change.
   await expect(dialog.locator('dd').first()).toHaveText('In progress')
@@ -980,4 +989,34 @@ test('a day’s calendar shows whole, and Esc closes it alone', async ({ page })
     await expect(next).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Due:/ })).toBeFocused()
   }
+})
+
+test('an open task takes a subtask, from its fields and from its “…”, and Undo gives its plan back', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Moving')
+  const van = await makeTask(page, pid, 'Book the van', { scheduledOn: '2030-06-03' })
+  await page.goto(`/projects/${pid}?task=${van}`)
+  const pane = page.getByRole('dialog', { name: 'Task details' })
+  await expect(page.locator('[data-detail-title]')).toHaveValue('Book the van')
+  await pane.getByRole('button', { name: 'Add a subtask', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'New task' })
+  await form.getByRole('textbox', { name: 'Title' }).fill('Compare three prices')
+  await form.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByText('Added. “Book the van” is no longer planned')).toBeVisible()
+  const child = await serverTask(page, pid, 'Compare three prices')
+  expect(child.parentId).toBe(van)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect
+    .poll(async () => (await serverTasks(page, pid)).map((t) => [t.title, t.scheduledOn]))
+    .toEqual([['Book the van', '2030-06-03']])
+
+  await taskMore(page, 'Add a subtask')
+  await expect(form.getByRole('textbox', { name: 'Title' })).toBeFocused()
+  await page.keyboard.type('Ask Ana')
+  await page.keyboard.press('Control+Enter')
+  await page.keyboard.press('Escape')
+  await expect.poll(async () => (await serverTasks(page, pid)).length).toBe(2)
 })
