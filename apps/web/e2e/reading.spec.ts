@@ -76,7 +76,7 @@ test('a link added while the overview is still loading is on it', async ({ page 
   const made = page.waitForResponse(
     (r) => r.request().method() === 'POST' && /\/api\/v1\/reading$/.test(r.url()),
   )
-  await page.getByRole('button', { name: 'New reading' }).click()
+  await page.getByRole('button', { name: 'New reading' }).last().click()
   await capture(page).fill('https://typography.invalid/elements')
   await capture(page).press('Enter')
   await made
@@ -262,7 +262,7 @@ test('New reading opens the capture box on Reading', async ({ page }) => {
   await registerFreshUser(page)
   await makeReading(page, { kind: 'book', title: 'Something already there' })
   await page.goto('/reading')
-  await page.getByRole('button', { name: 'New reading' }).click()
+  await page.getByRole('button', { name: 'New reading' }).last().click()
   await expect(capture(page)).toBeFocused()
   await expect(page.getByRole('radio', { name: 'Reading' })).toHaveAttribute('aria-checked', 'true')
   // A link pasted there is on the list.
@@ -276,7 +276,7 @@ test('a book title typed in the capture box on Reading is a book to read', async
   await registerFreshUser(page)
   await makeReading(page, { kind: 'book', title: 'Something already there' })
   await page.goto('/reading')
-  await page.getByRole('button', { name: 'New reading' }).click()
+  await page.getByRole('button', { name: 'New reading' }).last().click()
   const posted = page.waitForResponse(
     (r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/reading',
   )
@@ -408,7 +408,7 @@ for (const [where, viewport] of [
     await registerFreshUser(page)
     await makeReading(page, { kind: 'book', title: 'Something already there' })
     await page.goto('/reading')
-    await page.getByRole('button', { name: 'New reading' }).click()
+    await page.getByRole('button', { name: 'New reading' }).last().click()
     const box = page.getByRole('dialog', { name: 'Capture' })
     await expect(box.getByRole('radio', { name: 'Reading' })).toBeVisible()
     await expect(box.getByRole('radio', { name: /^Event/ })).toHaveCount(0)
