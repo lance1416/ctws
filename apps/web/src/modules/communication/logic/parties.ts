@@ -1,5 +1,7 @@
 import {
   emailAddress,
+  idFrom,
+  personId,
   type Channel,
   type Direction,
   type NamedParty,
@@ -9,6 +11,7 @@ import {
   type PersonId,
   type PersonResponse,
 } from '@ctws/contracts'
+import { newUuid } from '../../../platform/http/saveEditor'
 
 /** One the form holds: named for its chip, with where it stood, and whether it was deleted since. */
 export type FormParty =
@@ -19,6 +22,8 @@ export type FormParty =
       role: PartyRole | null
       address: string | null
       deleted?: true
+      /** Only a name yet: made with the message, under this id. */
+      isNew?: true
     }
   | {
       type: 'organisation'
@@ -104,6 +109,29 @@ export function relatedOrgs(
   return next
 }
 
+/** Someone not in People yet, by the name typed; the same one when they are on the message already. */
+export function newPerson(
+  words: string,
+  role: PartyRole | null,
+  parties: readonly FormParty[],
+): FormParty {
+  const name = words.trim()
+  const said = name.toLowerCase()
+  const there = parties.find(
+    (p) => p.type === 'person' && p.isNew === true && p.name.toLowerCase() === said,
+  )
+  return there
+    ? { ...there, role }
+    : { type: 'person', id: idFrom(personId, newUuid()), name, role, address: null, isNew: true }
+}
+
+/** Whether typed words can be a new person's name: with an @ they are an address, or half of one. */
+export const canBeName = (words: string) => words.trim() !== '' && !words.includes('@')
+
+/** Whether one is offered for the words typed, by their name or an email of theirs. */
+export const fitsWords = (words: string, name: string, emails: readonly string[] = []) =>
+  [name, ...emails].some((s) => s.toLowerCase().includes(words.trim().toLowerCase()))
+
 type Known = {
   people: readonly PersonResponse[]
   organisations: readonly { id: OrganisationId; name: string }[]
@@ -120,6 +148,9 @@ export function withParty(
   return relatedOrgs([...kept, p], roles ?? [])
 }
 
+export const emailsOf = (p: PersonResponse) =>
+  p.channels.filter((c) => c.kind === 'email').map((c) => c.value)
+
 /** Who typed words are, when they leave no doubt: a whole address, or the full name of just one. */
 function partyTyped(
   words: string,
@@ -127,8 +158,6 @@ function partyTyped(
   { people, organisations }: Known,
 ): FormParty | null {
   const said = words.trim().toLowerCase()
-  const emails = (p: PersonResponse) =>
-    p.channels.filter((c) => c.kind === 'email').map((c) => c.value)
   const person = (p: PersonResponse, address: string | null): FormParty => ({
     type: 'person',
     id: p.id,
@@ -137,13 +166,13 @@ function partyTyped(
     address: role ? address : null,
   })
   const has = (e: string) => e.toLowerCase() === said
-  const holder = people.find((p) => emails(p).some(has))
-  if (holder) return person(holder, emails(holder).find(has) ?? null)
+  const holder = people.find((p) => emailsOf(p).some(has))
+  if (holder) return person(holder, emailsOf(holder).find(has) ?? null)
   if (role && isFullAddress(words)) return { type: 'address', address: words.trim(), role }
   const named = [
     ...people
       .filter((p) => p.name.toLowerCase() === said)
-      .map((p) => person(p, emails(p)[0] ?? null)),
+      .map((p) => person(p, emailsOf(p)[0] ?? null)),
     ...organisations
       .filter((o) => o.name.toLowerCase() === said)
       .map((o): FormParty => ({ type: 'organisation', id: o.id, name: o.name, role })),
@@ -173,17 +202,38 @@ export function reRow(
   )
 }
 
-/** Every row's typed words taken as who they are, or the first row whose words are no one's. */
+/** Words that are nobody's yet, and whether the list has a row to pick for them. */
+type Unread = { row: PartyRow; words: string; canPick: boolean }
+
+/** What to do about them, as a sentence. */
+export const unreadWords = ({ row, words, canPick }: Unread) => {
+  const ways = [
+    ...(canPick ? [`pick “${words}” from the list`] : []),
+    ...(row !== 'with' ? ['type the whole address'] : canPick ? [] : ['type a name']),
+  ]
+  const said = `${ways.join(', ')}, or clear it.`
+  return `${said[0]!.toUpperCase()}${said.slice(1)}`
+}
+
+/**
+ * Every row's typed words taken as who they are, or the first row whose words leave a doubt. A
+ * name nobody has is one: it may be a slip, so a new person is only ever picked.
+ */
 export function settleTyped(
   typed: Partial<Record<PartyRow, string>>,
   parties: readonly FormParty[],
   known: Known,
-): { parties: FormParty[]; unknown: { row: PartyRow; words: string } | null } {
+): { parties: FormParty[]; unknown: Unread | null } {
   let next = [...parties]
   for (const [row, words] of Object.entries(typed) as [PartyRow, string][]) {
     if (words.trim() === '') continue
-    const p = partyTyped(words, row === 'with' ? null : row, known)
-    if (!p) return { parties: [...parties], unknown: { row, words: words.trim() } }
+    const role = row === 'with' ? null : row
+    const canPick =
+      canBeName(words) ||
+      known.people.some((p) => fitsWords(words, p.name, emailsOf(p))) ||
+      known.organisations.some((o) => fitsWords(words, o.name))
+    const p = partyTyped(words, role, known)
+    if (!p) return { parties: [...parties], unknown: { row, words: words.trim(), canPick } }
     next = withParty(next, p, known.people)
   }
   return { parties: next, unknown: null }

@@ -12,6 +12,8 @@ import {
 import { hashKey, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { call, type CallOptions, everyPage } from '../../platform/http/api'
 import { listPages } from '../../shell/lists'
+import { quickPerson } from '../people'
+import type { FormParty } from './logic/parties'
 
 /** This module's query keys. Every one starts with `'communication'`, so `all` reaches each. */
 export const communicationKeys = {
@@ -187,4 +189,10 @@ export function assignAddress(address: string, personId: PersonId) {
 
 export function deleteMessage(id: CommunicationId): Promise<void> {
   return call(api.communication.remove, { params: { id } })
+}
+
+/** Makes those on a message who are only a name yet, each under the id they have there: asked again, it is the same person. */
+export async function makeNew(parties: readonly FormParty[]) {
+  for (const p of parties)
+    if (p.type === 'person' && p.isNew) await quickPerson(p.name, (_, create) => create(p.id))
 }

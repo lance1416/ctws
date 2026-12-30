@@ -6,7 +6,7 @@ import { wordOf } from './words'
 export const newOf = (type: ObjectType) => `New ${wordOf(type)}`
 
 /** What the row that makes one says: “New person “Priya””. An option of a typed box's list holds it as it is. */
-function NewWords({ type, words }: { type: ObjectType; words: string }) {
+export function NewWords({ type, words }: { type: ObjectType; words: string }) {
   return (
     <>
       <span className="flex w-6 shrink-0 justify-center">

@@ -11,7 +11,7 @@ export function goToField({ at }: WrongField): void {
   const el = typeof at === 'string' ? document.getElementById(at) : at
   const box = el?.matches(BOXES)
     ? el
-    : (el?.querySelector<HTMLElement>('[aria-invalid=true]') ??
+    : (el?.querySelector<HTMLElement>(`:is(${BOXES})[aria-invalid=true]`) ??
       el?.querySelector<HTMLElement>(BOXES))
   box?.focus()
 }
