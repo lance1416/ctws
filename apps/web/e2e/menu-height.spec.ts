@@ -130,7 +130,7 @@ test('a list under a field takes the height there is, without covering the field
   await registerFreshUser(page)
   const person = await apiPost(page, '/people', { givenName: 'Mira' })
   await page.goto(`/people/${person.id}`)
-  await page.getByRole('button', { name: 'Time zone', exact: true }).click()
+  await page.getByRole('button', { name: 'Add time zone', exact: true }).click()
   const field = page.getByRole('combobox', { name: 'Time zone' })
   await field.fill('a')
   const list = page.getByRole('listbox')
@@ -144,10 +144,12 @@ test('a list under a field takes the height there is, without covering the field
         return {
           isClear: box.y >= at.y + at.height || box.y + box.height <= at.y,
           isInside: (await place(list)).isInside,
-          // All of the room there is, but what is kept free around it.
-          left: Math.round((under >= 260 ? under : Math.max(over, under)) - box.height) <= 60,
+          // Whole, or in all of the room there is but what is kept free around it.
+          isTall:
+            (await list.evaluate((el) => el.scrollHeight <= el.clientHeight)) ||
+            (under >= 260 ? under : Math.max(over, under)) - box.height <= 60,
         }
       })
-      .toEqual({ isClear: true, isInside: true, left: true })
+      .toEqual({ isClear: true, isInside: true, isTall: true })
   }
 })
