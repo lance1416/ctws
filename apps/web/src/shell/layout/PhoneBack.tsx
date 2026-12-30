@@ -51,7 +51,8 @@ export function PhoneBack() {
 
 /**
  * The bar over a thing's page on a phone: the way back, and at its right the page's main button and
- * its "…". It stays in sight as the page is scrolled.
+ * its "…". It stays in sight as the page is scrolled, and comes over the tab bar with a panel that is
+ * open in it, whose cover is no higher than the bar is.
  */
 export function PhoneBar({ children }: { children?: ReactNode }) {
   const top = useRef<HTMLSpanElement>(null)
@@ -61,7 +62,7 @@ export function PhoneBar({ children }: { children?: ReactNode }) {
       <span ref={top} aria-hidden="true" className="-mb-4 h-px lg:hidden" />
       <div
         data-thing-bar
-        className={`sticky -top-3 ${LAYER.head} -mx-4 -mt-3 flex min-h-14 items-center gap-1 border-b bg-ground px-4 pt-3 lg:hidden ${isScrolled ? 'border-line' : 'border-transparent'}`}
+        className={`sticky -top-3 ${LAYER.head} has-data-phone-cover:z-50 -mx-4 -mt-3 flex min-h-14 items-center gap-1 border-b bg-ground px-4 pt-3 lg:hidden ${isScrolled ? 'border-line' : 'border-transparent'}`}
       >
         <BarBack />
         {children}
