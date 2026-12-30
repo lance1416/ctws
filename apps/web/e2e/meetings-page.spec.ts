@@ -369,9 +369,7 @@ test('nothing under a value moves while its box is open', async ({ page }) => {
   await expect(under).toContainText('You')
   for (const name of ['Day', 'Time', 'Where', 'Project']) {
     const at = (await under.boundingBox())!.y
-    const change = meetingValue(page, name).getByRole('button', {
-      name: new RegExp(`^(Change|${name}:)`),
-    })
+    const change = meetingValue(page, name).locator('[data-change]')
     await change.click()
     await expect(change).toHaveCount(0)
     expect((await under.boundingBox())!.y, name).toBe(at)
