@@ -19,7 +19,7 @@ export function whyLines(row: Pick<Connection, 'type' | 'title' | 'reasons'>, of
   for (const r of row.reasons) {
     if (r.how === 'field') say(fieldWords(r, row, of))
     if (r.how === 'linked' && r.note) say(r.note)
-    if (r.how === 'mentioned') say(r.outgoing ? 'Mentioned in the notes here' : 'Mentioned')
+    if (r.how === 'mentioned') say('Mentioned')
   }
   for (const line of throughWords(row)) say(line)
   return lines

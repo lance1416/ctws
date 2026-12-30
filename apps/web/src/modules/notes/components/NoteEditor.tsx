@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { EditorHandle } from '../../../platform/editor/MarkdownEditor'
 import { NEW_NOTE, savingWords } from '../../../platform/notes/noteDrafts'
+import { useFitText } from '../../../platform/forms/useFitText'
+import { useComposing } from '../../../platform/keyboard/composition'
 import { SaveFailed } from '../../../platform/notes/SaveFailed'
 import { area } from '../../../platform/ui/formStyles'
 import { usePhone } from '../../../platform/ui/phone'
@@ -103,7 +105,8 @@ export function NoteEditor({
   }, [made])
   // A name given elsewhere is put in by the browser with the caret at its end: it goes back to the
   // word it was in.
-  const titleBox = useRef<HTMLInputElement>(null)
+  const titleBox = useRef<HTMLTextAreaElement>(null)
+  const composing = useComposing()
   const typed = useRef({ title, from: 0, to: 0 })
   useLayoutEffect(() => {
     const { title: was, from, to } = typed.current
@@ -111,6 +114,7 @@ export function NoteEditor({
     if (was === title || document.activeElement !== titleBox.current) return
     titleBox.current?.setSelectionRange(follow(was, title, from), follow(was, title, to))
   }, [title])
+  useFitText(titleBox, title || named || '')
   const phone = usePhone()
   const headings = useMemo(() => outlineOf(body), [body])
   const editor = useRef<EditorHandle | null>(null)
@@ -199,8 +203,9 @@ export function NoteEditor({
               (styles.css, 16 at least), and this keeps it the title's 26. It lies over the squares round
               the links under it. */}
           <div className={`relative ${LAYER.raised} flex items-start gap-2 text-title`}>
-            <input
+            <textarea
               ref={titleBox}
+              rows={1}
               aria-label="Title"
               // Written where it reads, as the text is: the cursor shows where, no ring round it.
               data-bare
@@ -208,14 +213,22 @@ export function NoteEditor({
               value={title}
               autoFocus={note === null}
               onChange={(e) => {
-                typed.current.title = e.target.value
-                setTitle(e.target.value)
+                // A pasted name may have lines of its own; the title is one.
+                const next = e.target.value.replace(/\s*\n\s*/g, ' ')
+                typed.current.title = next
+                setTitle(next)
+              }}
+              {...composing.bind}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' || composing.composingNow(e)) return
+                e.preventDefault()
+                drafts.flush(draft)
               }}
               onSelect={({ currentTarget: { selectionStart, selectionEnd } }) => {
                 typed.current.from = selectionStart ?? 0
                 typed.current.to = selectionEnd ?? 0
               }}
-              className={`min-w-0 flex-1 bg-transparent max-lg:min-h-11 text-title text-ink outline-none placeholder:text-muted ${
+              className={`min-w-0 flex-1 resize-none overflow-hidden bg-transparent max-lg:min-h-11 text-title text-ink outline-none placeholder:text-muted ${
                 named ? 'placeholder:text-ink' : ''
               }`}
             />
