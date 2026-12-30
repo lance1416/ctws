@@ -84,7 +84,7 @@ export function Connections({
       {all.isLoadingError && <BlockFailed what="connections" onRetry={() => void all.refetch()} />}
       {total === 0 && (
         <p className="border-t border-line py-3 pr-3 pl-(--edge) text-ui text-muted">
-          Nothing is connected yet. Connect a project, a person, a meeting or anything else.
+          Nothing yet. Connect a person, a task or a meeting.
         </p>
       )}
       <AmongContext.Provider value={among}>
