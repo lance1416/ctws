@@ -1,3 +1,5 @@
+import { useUndo } from '../../../platform/ui/undo'
+import { useMutation } from '@tanstack/react-query'
 import {
   communicationThreadId,
   idFrom,
@@ -51,6 +53,7 @@ import {
   type ValueField,
 } from '../../../shell/thing'
 import { communicationKeys, deleteMessage, patchMessage, renameThread, threadQuery } from '../api'
+import { WAIT_ENDED } from '../components/useMessageValues'
 import { AddToThread } from '../components/AddToThread'
 import { LogMessage, type LogWhat } from '../components/LogMessage'
 import { PartyMark, partyName, StateChip } from '../components/Parties'
@@ -67,7 +70,7 @@ import { useMoves } from '../hooks/useMoves'
 import { CHANNEL_NAME } from '../logic/filters'
 import { nextMonday, replyAs, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
-import { foldMessages, rowState, titleOf } from '../logic/threads'
+import { foldMessages, rowState, titleOf, endsWait } from '../logic/threads'
 
 /**
  * `/communication/threads/:id`: a thread read whole, oldest first. Its title shows at once, from
@@ -141,9 +144,15 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   const alsoGoes = goes && (goes !== 'uncounted' || messages.length === 1) ? goesWords(goes) : ''
   const latest = messages.at(-1)!
   const [asked, setAsked] = useState<MessageActions['asked']>(null)
+  const say = useUndo()
+  const dateBack = useMutation({
+    mutationFn: ({ id, at }: { id: CommunicationResponse['id']; at: string }) =>
+      patchMessage(id, { occurredAt: at }),
+    meta: { changes: ['communication'], awaits: [communicationKeys.all], ownsError: true },
+  })
   const actions: MessageActions = {
     latest: latest.id,
-    beforeLatest: messages.at(-2)?.occurredAt ?? null,
+    endsWait: (id, to) => endsWait(messages, id, to),
     asked,
     ask: (m, box, row = null) => {
       open([m.id])
@@ -331,6 +340,15 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       {writing && (
         <LogMessage
           what={writing}
+          onDating={(id, was, to) =>
+            endsWait(messages, id, to)
+              ? () =>
+                  say.offer({
+                    said: WAIT_ENDED,
+                    undo: () => dateBack.mutateAsync({ id, at: was }),
+                  })
+              : null
+          }
           onClose={() => setWriting(null)}
           onDone={() => setWriting(null)}
         />
@@ -549,8 +567,10 @@ function WaitingTurn({ turn }: { turn: NonNullable<ReturnType<typeof useTurnDay>
     <div className="flex flex-wrap items-center gap-2 rounded-container border border-line bg-panel px-4 py-2 max-lg:px-3.5">
       <span className="flex min-h-8 flex-1 items-center gap-2 text-ui text-ink max-lg:basis-full">
         <Turned size={14} aria-hidden="true" className="shrink-0 text-muted" />
-        {turn.step === 'follow-up' ? 'Waiting' : 'Your turn'} since {day(turn.since)},{' '}
-        {turn.days === 1 ? '1 day' : `${turn.days} days`}
+        {turn.step === 'follow-up' ? 'Waiting' : 'Your turn'} since{' '}
+        {turn.days === 0
+          ? 'today'
+          : `${day(turn.since)}, ${turn.days === 1 ? '1 day' : `${turn.days} days`}`}
       </span>
       <span className="flex items-center gap-2 max-lg:grid max-lg:w-full max-lg:grid-cols-2 max-lg:*:min-h-11 max-lg:*:justify-center">
         <DayPickButton

@@ -44,7 +44,6 @@ import {
   WebAddressIcon,
   NewIcon,
   ReplyIcon,
-  SentIcon,
 } from '../../../platform/ui/icons'
 import { PhoneFormBar } from '../../../platform/ui/PhoneFormBar'
 import { Segmented } from '../../../platform/ui/Segmented'
@@ -180,7 +179,10 @@ export function LogMessage({
   onClose,
   onDone,
   onMade,
+  onDating,
 }: {
+  /** A saved message is about to be dated anew: what to do once it is, or null. */
+  onDating?: (id: CommunicationResponse['id'], was: string, to: string) => (() => void) | null
   what: LogWhat
   onClose: () => void
   /** As one is made, though the form is gone by then. */
@@ -249,7 +251,14 @@ export function LogMessage({
       if (what.kind === 'edit') {
         const changes = changedFields(values, opened, occurredAt)
         if (Object.keys(changes).length === 0) return what.message
-        return patchMessage(what.message.id, changes)
+        // Read before the change: afterwards the order has moved.
+        const dated =
+          changes.occurredAt === undefined
+            ? null
+            : onDating?.(what.message.id, what.message.occurredAt, changes.occurredAt)
+        const saved = await patchMessage(what.message.id, changes)
+        dated?.()
+        return saved
       }
       // Left at now, the server's now is sent: the box holds minutes, and a message logged now
       // must sort after what happened earlier in the same minute.
@@ -770,11 +779,7 @@ export function LogMessage({
             {...gate.props}
             className={`${BUTTON.primary} ${GATED}`}
           >
-            {what.kind === 'edit' ? (
-              <DoneIcon size={16} aria-hidden="true" />
-            ) : (
-              <SentIcon size={16} aria-hidden="true" />
-            )}
+            <DoneIcon size={16} aria-hidden="true" />
             Save
             <kbd className={KEY_ON_INK}>{keyLabel('Ctrl Enter')}</kbd>
           </button>

@@ -6,13 +6,13 @@ import { Block, BlockFailed } from '../../../platform/ui/Block'
 import { PhoneSection } from '../../../platform/ui/PhoneSection'
 import { FollowUpIcon } from '../../../platform/ui/icons'
 import type { AwaitingRow } from '@ctws/contracts'
-import { messageName } from '@ctws/core'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import type { InspectorList } from '../../../shell/contract'
 import { AllInInspector, ListHead } from '../../../shell/inspector'
 import { useSaysEmpty } from '../../../shell/rows'
 import { OrganisationMark } from '../../organisations'
 import { followUpsQuery } from '../api'
+import { titleOf } from '../logic/threads'
 import { followUpTone, stepLine, stepOf, TONE } from '../logic/followUp'
 import { AwaitingActions } from './AwaitingActions'
 import { PartyMark, partyName } from './Parties'
@@ -68,7 +68,7 @@ function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: strin
         <span className="flex min-w-0 flex-1 flex-col max-lg:basis-[calc(100%-2rem)]">
           {/* On a phone, a row's two steps, the name on up to two lines. */}
           <span className="text-ui text-ink max-lg:line-clamp-2 max-lg:text-row lg:truncate">
-            {messageName(m)}
+            {titleOf({ title: m.threadTitle, titleChannel: m.channel }, who)}
           </span>
           <span className="flex flex-wrap gap-x-2.5 text-meta text-muted max-lg:text-row-sub">
             {who && <span>{partyName(who)}</span>}
@@ -81,12 +81,16 @@ function FollowUpRow({ message: m, today }: { message: AwaitingRow; today: strin
         {m.followUpOn && (
           <span
             className={`inline-flex h-5.5 shrink-0 items-center rounded-control px-2 text-meta font-medium max-lg:ml-8 ${
-              step === 'follow-up' ? TONE.soon : TONE[followUpTone(m.followUpOn, today)]
+              step === 'follow-up' && m.followUpOn >= today
+                ? TONE.soon
+                : TONE[followUpTone(m.followUpOn, today)]
             }`}
           >
-            {step === 'follow-up'
-              ? dueLine(m.followUpOn, today)
-              : stepLine(step, m.followUpOn, today)}
+            {step !== 'follow-up'
+              ? stepLine(step, m.followUpOn, today)
+              : m.followUpOn < today
+                ? dueLine(m.followUpOn, today).replace(/^Due/, 'Was due')
+                : dueLine(m.followUpOn, today)}
           </span>
         )}
       </Link>

@@ -118,12 +118,15 @@ export function MessageBoxes({
                 className="min-w-0 flex-1"
                 onChange={(day) => day && set(`${day}T${value.slice(11, 16)}`)}
               />
-              <TimeField
-                label="When, time"
-                value={value.slice(11, 16)}
-                onChange={(time) => time && set(`${value.slice(0, 10)}T${time}`)}
-                className={`${field} w-24 shrink-0`}
-              />
+              {/* The box's own look is as wide as it may be. */}
+              <span className="flex w-24 shrink-0">
+                <TimeField
+                  label="When, time"
+                  value={value.slice(11, 16)}
+                  onChange={(time) => time && set(`${value.slice(0, 10)}T${time}`)}
+                  className={field}
+                />
+              </span>
             </span>
           )}
         </Choice>

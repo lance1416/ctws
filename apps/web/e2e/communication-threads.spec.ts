@@ -1457,3 +1457,70 @@ test('Undo of who was on it, and of a web link, leaves what was added since', as
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(links).toEqual(['https://example.com/two'])
 })
+
+test('a new date that ends the wait says so, and Undo brings back both', async ({ page }) => {
+  await registerFreshUser(page)
+  const { james } = await world(page)
+  const to = [{ type: 'person', id: james.id, role: 'to' }]
+  const first = await apiPost<Message>(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Keys',
+    occurredAt: '2026-10-05T09:00:00.000Z',
+    parties: to,
+  })
+  const reply = await apiPost<Message>(page, '/communication', {
+    direction: 'sent',
+    channel: 'email',
+    subject: 'Re: Keys',
+    threadId: first.threadId,
+    occurredAt: '2026-10-06T09:00:00.000Z',
+    awaitingReply: true,
+    followUpOn: '2027-03-01',
+    parties: to,
+  })
+  const read = async () => {
+    const m = (await (await page.request.get(`/api/v1/communication/${reply.id}`)).json()) as {
+      occurredAt: string
+      turn: string | null
+    }
+    return [m.occurredAt.slice(0, 10), m.turn]
+  }
+  await page.goto(`/communication/threads/${first.threadId}`)
+  const said = page.getByText('Date changed. The wait has ended')
+  const undone = async () => {
+    await expect(said).toBeVisible()
+    // The earliest is the answer now, and the thread is named as it was.
+    await expect(page.getByRole('heading', { level: 1, name: 'Keys', exact: true })).toBeVisible()
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(read).toEqual(['2026-10-06', 'them'])
+    await expect(said).toBeHidden()
+  }
+  const day = async (name: string) => {
+    await page.getByRole('dialog', { name }).getByLabel('When, day').fill('2026-10-01')
+    await page.getByRole('dialog', { name }).getByLabel('When, day').press('Tab')
+  }
+
+  await main(page)
+    .getByRole('button', { name: /change the date and time$/ })
+    .last()
+    .click()
+  await day('Date and time')
+  await page
+    .getByRole('dialog', { name: 'Date and time' })
+    .getByRole('button', { name: 'Set' })
+    .click()
+  await undone()
+
+  await main(page)
+    .getByRole('button', { name: /^More for / })
+    .last()
+    .click()
+  await page.getByRole('menuitem', { name: /^Edit/ }).click()
+  await day('Edit message')
+  await page
+    .getByRole('dialog', { name: 'Edit message' })
+    .getByRole('button', { name: /^Save/ })
+    .click()
+  await undone()
+})

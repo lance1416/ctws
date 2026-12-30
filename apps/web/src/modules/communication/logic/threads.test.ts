@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foldMessages, rowState, titleOf } from './threads'
+import { endsWait, foldMessages, rowState, titleOf } from './threads'
 
 // Thursday 22 October 2026.
 const TODAY = '2026-10-22'
@@ -97,5 +97,30 @@ describe('a thread’s messages, read top to bottom', () => {
       { line: 'm8' },
       { open: 'm9' },
     ])
+  })
+})
+
+describe('endsWait', () => {
+  const message = (id: string, occurredAt: string, turn: 'them' | null = null) => ({
+    id,
+    occurredAt,
+    turn,
+  })
+  const thread = [
+    message('a', '2026-10-01T09:00:00Z'),
+    message('b', '2026-10-02T09:00:00Z', 'them'),
+  ]
+
+  it('is the latest dated before another, or another dated after it', () => {
+    expect(endsWait(thread, 'b', '2026-09-30T09:00:00Z')).toBe(true)
+    expect(endsWait(thread, 'a', '2026-10-03T09:00:00Z')).toBe(true)
+  })
+
+  it('is not a new date that leaves the order, or a thread that waits for nothing', () => {
+    expect(endsWait(thread, 'b', '2026-10-01T10:00:00Z')).toBe(false)
+    expect(endsWait(thread, 'a', '2026-10-02T08:00:00Z')).toBe(false)
+    expect(endsWait([message('a', '2026-10-01T09:00:00Z')], 'a', '2027-01-01T09:00:00Z')).toBe(
+      false,
+    )
   })
 })

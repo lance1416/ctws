@@ -67,3 +67,18 @@ export function foldMessages(
   })
   return out
 }
+
+/**
+ * Whether dating a message at `to` ends the wait of its thread: only the latest message's counts,
+ * and the order is by date, then id. `messages` are as they stand before the change, oldest first.
+ */
+export function endsWait(
+  messages: readonly { id: string; occurredAt: string; turn: Turn | null }[],
+  id: string,
+  to: string,
+): boolean {
+  const last = messages.at(-1)
+  if (!last || (last.turn !== 'them' && last.turn !== 'me')) return false
+  const at = (m: { id: string; occurredAt: string }) => Date.parse(m.id === id ? to : m.occurredAt)
+  return messages.some((m) => (at(m) - at(last) || m.id.localeCompare(last.id)) > 0)
+}

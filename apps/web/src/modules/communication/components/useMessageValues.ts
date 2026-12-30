@@ -24,13 +24,16 @@ type Way = {
   followUpOn: string | null
 }
 
+/** Said with Undo, which brings back the date and so the wait. */
+export const WAIT_ENDED = 'Date changed. The wait has ended'
+
 export type Next = { turn: Turn | null; followUpOn: string | null }
 
 /** What one message says of itself, each changed by itself, saved at once, with Undo. */
 export function useMessageValues(
   m: CommunicationResponse,
-  /** When the one before it was, for the latest of a thread: only the latest one waits. */
-  before: string | null,
+  /** Whether dating it at `to` ends the wait of its thread. */
+  endsWait: (to: string) => boolean,
 ) {
   const thing = { type: 'communication' as const, id: m.id, title: messageName(m) }
   const zone = useTimeZone()
@@ -98,10 +101,7 @@ export function useMessageValues(
     thing,
     id: 'when',
     is: m.occurredAt,
-    says: (_, to) =>
-      before && to < before && (m.turn === 'them' || m.turn === 'me')
-        ? 'Date changed. Not the latest message now: its wait is off'
-        : 'Date changed',
+    says: (_, to) => (endsWait(to) ? WAIT_ENDED : 'Date changed'),
     send: (to, how) => send({ occurredAt: to }, how),
     awaits,
   })
