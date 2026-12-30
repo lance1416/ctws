@@ -1,8 +1,21 @@
-import type { Direction, NamedParty, ThreadRow } from '@ctws/contracts'
+import {
+  type Channel,
+  type Direction,
+  type NamedParty,
+  spoken,
+  type ThreadRow,
+} from '@ctws/contracts'
+import { messageWay } from '@ctws/core'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Avatar } from '../../../platform/ui/Avatar'
-import { AddressIcon, ReceivedIcon, SentIcon } from '../../../platform/ui/icons'
+import {
+  AddressIcon,
+  CALLED_ICON,
+  CHANNEL_ICON,
+  ReceivedIcon,
+  SentIcon,
+} from '../../../platform/ui/icons'
 import { OrganisationMark } from '../../organisations'
 import { TurnChip, type TurnState } from '../../../shell/turns'
 
@@ -132,18 +145,28 @@ export function UnderTitle({
 
 /** Which way a message went, a small mark in communication's colour. */
 export function WayMark({
+  channel,
   direction,
   boxed = false,
   tinted = false,
 }: {
+  channel: Channel
   direction: Direction
   boxed?: boolean
   /** A received one in a small tinted square, so it stands out among the sent: the sidebar. */
   tinted?: boolean
 }) {
-  const Way = direction === 'sent' ? SentIcon : ReceivedIcon
-  const word = direction === 'sent' ? 'Sent' : 'Received'
-  const received = direction === 'received'
+  // Someone met in person went no way.
+  const Way =
+    channel === 'in_person'
+      ? CHANNEL_ICON[channel]
+      : channel === 'call'
+        ? CALLED_ICON[direction]
+        : direction === 'sent'
+          ? SentIcon
+          : ReceivedIcon
+  const word = messageWay(channel, direction)
+  const received = direction === 'received' && !spoken(channel)
   const look = boxed
     ? 'size-6 rounded-control bg-communication-bg text-communication-t'
     : tinted && received

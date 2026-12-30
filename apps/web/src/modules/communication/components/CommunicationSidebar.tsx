@@ -145,7 +145,7 @@ function SideRow({ row, waits }: { row: ThreadRow; waits: boolean }) {
               </span>
             ) : waits ? null : (
               <span className="ml-auto flex">
-                <WayMark direction={row.direction} tinted />
+                <WayMark channel={row.channel} direction={row.direction} tinted />
               </span>
             )}
           </span>

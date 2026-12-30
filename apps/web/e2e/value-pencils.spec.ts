@@ -104,6 +104,24 @@ for (const width of [1440, 1100, 390])
       expect((await sidewaysScroll(page)).doc).toBeLessThanOrEqual(0)
     })
 
+    test('the day to follow up has a pencil beside its thread', async ({ page }) => {
+      await registerFreshUser(page)
+      const tom = await apiPost(page, '/people', { givenName: 'Tom' })
+      const { id } = await apiPost(page, '/communication', {
+        direction: 'sent',
+        channel: 'email',
+        subject: 'Lease',
+        awaitingReply: true,
+        followUpOn: '2027-01-20',
+        parties: [{ type: 'person', id: tom.id, role: 'to' }],
+      })
+      await page.goto(`/communication/${id}`)
+      const day = page.getByRole('main').getByRole('button', { name: /^Follow up: / })
+      await expect(day.locator('svg')).toHaveCount(1)
+      await day.click()
+      await expect(page.locator('[data-day-menu]')).toBeVisible()
+    })
+
     test('each value of a task has a pencil', async ({ page }) => {
       await registerFreshUser(page)
       const project = await makeProject(page, 'Job hunt')

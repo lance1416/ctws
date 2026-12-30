@@ -581,6 +581,16 @@ for (const width of [390, 320])
       const [a, b] = [(await name.boundingBox())!, (await menu.boundingBox())!]
       expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(2)
       expect(b.x + b.width).toBeLessThanOrEqual(width)
+      // Its way and its time are whole under it, neither over the other.
+      const box = (await head.boundingBox())!
+      const way = (await head.getByRole('button', { name: /^Channel: / }).boundingBox())!
+      const time = (await head
+        .getByRole('button', { name: /change the date and time$/ })
+        .boundingBox())!
+      expect(time.x + time.width).toBeLessThanOrEqual(box.x + box.width + 1)
+      expect(time.x >= way.x + way.width || time.y >= way.y + way.height).toBe(true)
+      expect(time.height).toBeLessThan(28)
+      if (channel === 'call') await expect(head.getByText('They called')).toBeVisible()
     }
   })
 
