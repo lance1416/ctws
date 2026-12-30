@@ -71,6 +71,8 @@ it.each([
   ['an image', '_', '![a](x.png)', '![a](y.png)', '![b](x.png)', ' '],
   ['an address', 'see _', 'https://a.de/x', 'https://a.de/y', 'https://a.de/z', ' '],
   ['an address with no end', 'see _.', 'www.a.de', 'www.a.de/y/', 'http://b.de/(z)', ' '],
+  ['an email address', 'to _ now', 'ann@ex.org', 'bob@ex.com', 'cat@ex.net', ' '],
+  ['a long email address', 'to _.', 'a.b+c@x-y.co.uk', 'a.b@x-y.co.uk', 'a.b+c@y.co', ' '],
   ['a date', 'due _', '2026-12-25', '2026-12-24', '2026-12-31', ' '],
   ['a time of day', 'at _.', '2026-12-25T14:30', '2026-12-25T15:00', '2026-12-25T09:15', ' '],
   ['a number', 'pay _ now', '1,500.00', '1,600.00', '2,500.00', ' '],
@@ -181,6 +183,7 @@ it.each([
   ['brackets', '[', '[a](', '[x]'],
   ['one link’s words', '[a ', '[a [b]', '](('],
   ['addresses', 'www.', 'http://.', 'https://x. '],
+  ['email addresses', 'a.', 'a@b.', '-_a@'],
   ['figures', '1.', '1-', '1%'],
   ['Chinese', '明天开会', '我们去北京', '上海'],
 ])('%s, 100,000 characters each, is soon merged', { timeout: 5000 }, (_, one, two, three) => {
