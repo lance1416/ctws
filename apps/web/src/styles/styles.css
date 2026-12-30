@@ -460,14 +460,17 @@ kbd {
    line is one by itself. */
 @utility taps {
   isolation: isolate;
-  & > .max-lg\:tap::before {
+  & .max-lg\:tap::before {
     z-index: -1;
   }
 }
-/* Not while a pane or a form is open from within the row: a stack of its own would hold that under
-   what comes after the row. */
-:is(.flex-wrap, .max-lg\:flex-wrap):has(> .max-lg\:tap):not(:has([role='dialog'])) {
-  @apply taps;
+/* Not while something that lies over the page is open from within the row, by its layer in
+   `layers.ts`: a stack of its own would hold that under what comes after the row. */
+:is(.flex-wrap, .max-lg\:flex-wrap):has(> .max-lg\:tap):not(:has(.z-20, .z-40, .z-50)) {
+  isolation: isolate;
+  & > .max-lg\:tap::before {
+    z-index: -1;
+  }
 }
 
 /* A form on a phone is a page of its own: while its bar is up the tab bar stands down, so a
