@@ -65,6 +65,8 @@ test('> leaves the actions alone, this page’s before those that work anywhere'
   await expect(page.getByRole('listbox').getByRole('group')).toHaveCount(2)
   await expect(group(page, 'On this project')).toContainText('Archive')
   await expect(group(page, 'Anywhere')).toContainText('New task')
+  await expect(group(page, 'Anywhere')).toContainText('Log a message')
+  await expect(group(page, 'Anywhere')).not.toContainText('New communication')
   await page.keyboard.type('board')
   await expect(options(page)).toHaveText([/^Switch to board/])
   await page.keyboard.press('Enter')

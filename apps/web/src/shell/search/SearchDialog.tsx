@@ -479,7 +479,7 @@ export function SearchDialog({ onClose, pick }: { onClose: () => void; pick?: Pi
   const creator = registry.creates.find((c) => c.kind === newKind)
   const canNew =
     !pick && !acting && (newKind === 'task' ? inbox.target !== null : creator !== undefined)
-  const newLabel = `New ${KIND_WORDS[newKind].one.toLocaleLowerCase()}`
+  const newLabel = creator?.says ?? `New ${KIND_WORDS[newKind].one.toLocaleLowerCase()}`
   // Set at the press: a second Enter can come before the first is drawn as on its way.
   const sent = useRef(false)
   const [make] = useState(() => makeOnce({ ids: {} }))

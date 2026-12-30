@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { apiPost, makeProject, registerFreshUser, WEB } from './helpers'
+import { apiPost, makeProject, makeTask, registerFreshUser, WEB } from './helpers'
 
 /**
  * The Web links block, on a project, a person, a meeting series and an organisation: added with
@@ -266,4 +266,26 @@ test("a pinned link moved past another takes that one's digit; the head reads in
       .filter({ hasText: 'Contract' })
       .getByRole('img', { name: 'Pinned to the header, key 1' }),
   ).toBeVisible()
+})
+
+test('N L on a task says a link it has already, and stays open', async ({ page }) => {
+  await registerFreshUser(page)
+  const pid = await makeProject(page, 'Atlas')
+  const task = await makeTask(page, pid, 'Draw the poster')
+  await hang(page, 'task', task, 'https://example.com/poster', 'Poster')
+  await page.goto(`/today?inspect=task:${task}`)
+  await expect(page.getByRole('complementary', { name: 'Inspector' })).toContainText(
+    'Draw the poster',
+  )
+  await page.keyboard.press('n')
+  await page.keyboard.press('l')
+  const box = page.getByRole('dialog', { name: 'Pin a link' })
+  const address = box.getByRole('textbox', { name: 'Web address' })
+  await address.fill('https://example.com/poster')
+  await address.press('Enter')
+  await expect(box.getByRole('status')).toHaveText('Already in Web links.')
+  await address.fill('https://example.com/other')
+  await expect(box.getByRole('status')).toHaveCount(0)
+  await address.press('Enter')
+  await expect(box).toHaveCount(0)
 })
