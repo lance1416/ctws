@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mentionLink } from '../mentions'
-import { lineTask, lineWords } from './lineTask'
+import { lineTask, lineWords, taskTag } from './lineTask'
 
 const ID = '00000000-0000-4000-8000-000000000001'
 
@@ -34,4 +34,18 @@ describe('lineWords', () => {
     expect(lineWords(`Before ${made}`)).toBe('Before @Ask Sam')
     expect(lineWords('Ask Sam')).toBe('Ask Sam')
   })
+})
+
+describe('taskTag', () => {
+  const made = mentionLink('task', ID, 'Ask Sam [HR]')
+  it.each([
+    [`- [ ] Ask **Sam** ${made}  `, 'Ask Sam'],
+    [`Talk about ${made}`, 'Talk about'],
+  ])('%s', (line, before) =>
+    expect(taskTag(line)).toEqual({ id: ID, name: 'Ask Sam [HR]', line: before }),
+  )
+  it.each([`- [ ] ${made}`, `Ask ${made} today`, `Ask ${mentionLink('person', ID, 'Sam')}`, 'Ask'])(
+    'none on "%s"',
+    (line) => expect(taskTag(line)).toBeNull(),
+  )
 })

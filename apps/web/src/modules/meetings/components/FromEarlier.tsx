@@ -7,7 +7,7 @@ import {
   type NoteId,
   taskId,
 } from '@ctws/contracts'
-import { lineTask, lineWords } from '@ctws/core'
+import { lineTask, lineWords, taskTag } from '@ctws/core'
 import {
   queryOptions,
   useMutation,
@@ -33,7 +33,7 @@ import { useUndo } from '../../../platform/ui/undo'
 import { Waiting } from '../../../platform/ui/Waiting'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
 import { useIsInPanel, useShowInInspector } from '../../../shell/inspector'
-import { useLineTask } from '../../../shell/links'
+import { MentionChip, useLineTask } from '../../../shell/links'
 import { meetingKeys, seriesNotesQuery } from '../api'
 import { type AtLine, occurrencePath } from '../logic/id'
 import { PageCard } from './PageCard'
@@ -58,6 +58,9 @@ const leftOpenQuery = (meetingId: MeetingId, recurrenceId: string) =>
         )
       ).groups,
   })
+
+/** An item's own words, without the task it is tagged with. */
+const wordsOf = (item: Item) => taskTag(item.text)?.line ?? lineWords(item.text)
 
 const keyOf = (noteId: NoteId, item: Item) => `${noteId}:${item.line}`
 
@@ -118,7 +121,7 @@ function Open({ meeting: m, groups }: { meeting: MeetingOccurrence; groups: read
     mutationFn: async ({ noteId, item }: { noteId: NoteId; item: Item }) => {
       await call(api.notes.tickItem, { params: { id: noteId }, body: item })
       say.offer({
-        said: `Marked “${lineWords(item.text)}” done`,
+        said: `Marked “${wordsOf(item)}” done`,
         undo: async () => {
           await call(api.notes.tickItem, { params: { id: noteId }, body: { ...item, done: false } })
           mark(keyOf(noteId, item), false)
@@ -184,7 +187,8 @@ function Open({ meeting: m, groups }: { meeting: MeetingOccurrence; groups: read
               <ul>
                 {g.items.map((item) => {
                   const isTicked = ticked.has(keyOf(g.noteId, item))
-                  const words = lineWords(item.text)
+                  const words = wordsOf(item)
+                  const tag = taskTag(item.text)
                   const task = lineTask(item.text)
                   const to = occurrencePath(g.meetingId, g.recurrenceId)
                   const at: AtLine = { line: item.line }
@@ -201,13 +205,20 @@ function Open({ meeting: m, groups }: { meeting: MeetingOccurrence; groups: read
                           className="relative size-4 cursor-pointer accent-ink"
                         />
                       </label>
-                      <Link
-                        to={to}
-                        state={at}
-                        className={`min-w-0 flex-1 py-2 pl-2.5 text-ui [overflow-wrap:anywhere] hover:underline focus-visible:underline max-lg:py-3 max-lg:text-row ${isTicked ? 'text-muted line-through' : 'text-ink'}`}
-                      >
-                        {words}
-                      </Link>
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center">
+                        <Link
+                          to={to}
+                          state={at}
+                          className={`min-w-0 ${tag ? '' : 'flex-1'} py-2 pl-2.5 text-ui [overflow-wrap:anywhere] hover:underline focus-visible:underline max-lg:py-3 max-lg:text-row ${isTicked ? 'text-muted line-through' : 'text-ink'}`}
+                        >
+                          {words}
+                        </Link>
+                        {tag && (
+                          <span className="flex min-w-0 py-1 pl-1 max-lg:[&>button]:tap">
+                            <MentionChip type="task" id={tag.id} words={tag.name} line={tag.line} />
+                          </span>
+                        )}
+                      </span>
                       <ActionMenu
                         label={`More for ${words}`}
                         about={{ title: words, says: day }}

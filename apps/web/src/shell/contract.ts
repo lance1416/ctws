@@ -209,6 +209,11 @@ export type RelationContribution = {
    * `fallback` is the kind's icon, for when there is nothing better.
    */
   MentionMark?: ComponentType<{ id: string; fallback: ReactNode }>
+  /**
+   * What a mention says as the tag on a line of notes that became one: `name` as it was mentioned,
+   * `line` the line's own words, which need not be said again.
+   */
+  TagName?: ComponentType<{ id: string; name: string; line: string }>
   /** The one fact in the third column, from what the kind carries; nothing when there is none. */
   Fact?: ComponentType<{ thing: LinkCandidate }>
   /**

@@ -5,17 +5,30 @@ const BEFORE = /^\s*(?:>\s*)*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)
 /** The marks around strong, struck and code words, in pairs. */
 const AROUND = /(\*\*|__|~~|`)(?=\S)(.+?)(?<=\S)\1/g
 /** A task's mention at the very end of a line. */
-const MADE = /\s*\[@((?:\\.|[^[\]\\])+)\]\(ctws:\/\/task\/[0-9a-fA-F-]{36}\)\s*$/
+const MADE = /\s*\[@((?:\\.|[^[\]\\])+)\]\(ctws:\/\/task\/([0-9a-fA-F-]{36})\)\s*$/
 
 const words = (line: string) =>
   linkWords(line.replace(BEFORE, '')).replace(AROUND, '$2').replace(/\s+/g, ' ').trim()
 
-/** A line's words, without its list mark or box, and without the mention of the task made of it. */
-export function lineWords(line: string): string {
+/**
+ * The task a line ends with, tagged on it: its id, the name it was mentioned by, and the line's own
+ * words before it. Null for a line without one, and for one that is nothing but the mention.
+ */
+export function taskTag(line: string): { id: string; name: string; line: string } | null {
   const made = MADE.exec(line)
-  const before = made && words(line.slice(0, made.index))
-  return before && before === fromLinkWords(made[1]!) ? before : words(line)
+  // The space after a box is the mark's: with it taken, `- [ ]` would be words.
+  const before = made && words(`${line.slice(0, made.index)} `)
+  return before ? { id: made[2]!.toLowerCase(), name: fromLinkWords(made[1]!), line: before } : null
 }
+
+/** A line without the tag of its task, where that only says the line's words again. */
+export function untagged(line: string): string {
+  const tag = taskTag(line)
+  return tag && tag.line === tag.name ? line.replace(MADE, '') : line
+}
+
+/** A line's words, without its list mark or box, and without the mention of the task made of it. */
+export const lineWords = (line: string): string => words(untagged(line))
 
 /**
  * The title of the task a line of Markdown becomes: its words, without its list mark or box. Null

@@ -1,7 +1,7 @@
 import { idFrom, meetingId, type MeetingListRow, type MeetingOccurrence } from '@ctws/contracts'
 import { clockTime } from '@ctws/core/clock'
 import { addDays } from '@ctws/core/day'
-import { linkWords } from '@ctws/core'
+import { linkWords, untagged } from '@ctws/core'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { isUnread } from '../../../platform/http/gone'
@@ -156,7 +156,9 @@ function Series({ id }: { id: string }) {
   const first = (o: MeetingOccurrence) => {
     const key = occurrenceKey(o.meetingId, o.recurrenceId)
     const body = notes.data?.find((n) => noteKey(n) === key)?.body
-    return body ? (linkWords(body.replace(/^#+\s+/gm, '')).split(/(?<=[.!?。])\s/)[0] ?? '') : ''
+    if (!body) return ''
+    const lines = body.split('\n').map((l) => untagged(l.replace(/^#+\s+/, '')))
+    return linkWords(lines.join('\n')).split(/(?<=[.!?。])\s/)[0] ?? ''
   }
   const title = next.data?.title ?? earlier.data?.[0]?.title ?? ''
   return (
