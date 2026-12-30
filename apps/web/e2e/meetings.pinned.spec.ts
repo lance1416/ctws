@@ -475,7 +475,7 @@ test('a big meeting is a row of faces counted by organisation, and All opens eve
     startsLocal: '2026-10-23T16:00',
     attendeeIds: ids,
   })
-  await meet(page, { title: 'Intro', startsLocal: '2026-10-15T10:00', attendeeIds: [ids[0]!] })
+  await meet(page, { title: 'Intro', startsLocal: '2026-10-15T10:00', attendeeIds: [ids[1]!] })
   await page.goto(`/meetings/${m.meetingId}`)
   const attending = profile(page).getByRole('region', { name: 'Attending' })
   // Fourteen and you: seven faces, and the rest counted.
