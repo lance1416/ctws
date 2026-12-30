@@ -14,7 +14,7 @@ const SHOWN = 5
 
 /**
  * What is linked to a thing, a block for each kind, as its narrow page lists them: five rows, then
- * "All N" to the full page. The same sources as the full page's `useKindBlocks`, three columns wide.
+ * "All N" to the full page.
  */
 export function useNarrowKindBlocks({
   of,
