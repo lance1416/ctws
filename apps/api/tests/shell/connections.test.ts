@@ -9,7 +9,16 @@ import {
   createReading,
   createTask,
 } from '../helpers/builders'
-import { connect, connections, type End, made, rowOf, tryPost, undo } from '../helpers/connections'
+import {
+  connect,
+  connections,
+  disconnect,
+  type End,
+  made,
+  rowOf,
+  tryPost,
+  undo,
+} from '../helpers/connections'
 import { type Harness, secondUser, setupWith } from '../helpers/harness'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -526,6 +535,41 @@ it('a thread is one thing: a task connected to an earlier message shows on the l
       ).json() as { goes: { connections: number } }
     ).goes.connections
   expect([await goes(first), await goes(later)]).toEqual([1, 0])
+})
+
+it('a message in a project’s list is connected and disconnected alone, a thread whole', async () => {
+  const ctx = await setup()
+  const home: End = { type: 'project', id: await createProject(ctx, 'Home') }
+  const first: End = { type: 'communication', id: await message(ctx, { subject: 'Lease' }) }
+  const { threadId } = (
+    await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/communication/${first.id}`,
+      headers: ctx.authed,
+    })
+  ).json() as { threadId: string }
+  const later: End = {
+    type: 'communication',
+    id: await message(ctx, { threadId, occurredAt: '2026-06-10T09:00:00Z' }),
+  }
+  const inIt = async () =>
+    [
+      await rowOf(ctx, home, first).then((r) => r !== undefined),
+      await rowOf(ctx, home, later).then((r) => r !== undefined),
+    ].map(Number)
+
+  await connect(ctx, { from: home, to: first })
+  expect(await inIt()).toEqual([1, 0])
+  await connect(ctx, { from: home, to: later })
+  const one = await disconnect(ctx, home, first)
+  expect(await inIt()).toEqual([0, 1])
+  await undo(ctx, one.undo)
+  expect(await inIt()).toEqual([1, 1])
+
+  const whole = await disconnect(ctx, later, home)
+  expect(await inIt()).toEqual([0, 0])
+  await undo(ctx, whole.undo)
+  expect(await inIt()).toEqual([1, 1])
 })
 
 it('is not found for another account, and never holds what another has', async () => {

@@ -288,10 +288,15 @@ export async function pairOf(
   }
 }
 
-export const wholesOf = async (r: Reader, q: Queryable, ...ends: [Endpoint, Endpoint]) => {
-  const [a, b] = ends
+/**
+ * The thing asked about, whole, and the one at the far end as lists have it: all its rows where they
+ * are shown as one, else the one row that was pressed. A thread's page has its connections as one;
+ * a project lists its messages, and is connected to each.
+ */
+export const wholesOf = async (r: Reader, q: Queryable, a: Endpoint, b: Endpoint) => {
+  const isOneRow = r.sources.get(b.type)?.shownAs !== undefined
   return [
     { type: a.type, ids: await idsOf(r.registry, q, r.workspaceId, a) },
-    { type: b.type, ids: await idsOf(r.registry, q, r.workspaceId, b) },
+    { type: b.type, ids: isOneRow ? await idsOf(r.registry, q, r.workspaceId, b) : [b.id] },
   ] as const
 }
