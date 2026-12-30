@@ -1,7 +1,7 @@
 import { idFrom, meetingId, type MeetingOccurrence } from '@ctws/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../api'
-import { changeMeeting } from './changeMeeting'
+import { changeAtOnce, changeInTurn, changeMeeting, type FieldsChange } from './changeMeeting'
 
 vi.mock(import('../api'), async (original) => ({
   ...(await original()),
@@ -107,5 +107,78 @@ describe('a changed meeting', () => {
     await done.takeBack()
     expect(rejoinSeries).not.toHaveBeenCalled()
     expect(patchSeries).toHaveBeenLastCalledWith(SERIES, { title: 'Standup' })
+  })
+})
+
+describe('two changes of one meeting', () => {
+  const dentist: MeetingOccurrence = { ...third, title: 'Dentist', rrule: null }
+  const toThe22nd: FieldsChange = (now) => ({
+    startsLocal: `2026-10-22${now.startsLocal.slice(10)}`,
+  })
+  const atTwo: FieldsChange = (now) => ({ startsLocal: `${now.startsLocal.slice(0, 10)}T14:00` })
+  /** The server's meeting, moved by each patch, its first answer held until it is let go. */
+  const server = (first: 'saved' | 'refused') => {
+    let go = () => {}
+    const held = new Promise<void>((done) => (go = done))
+    let now = dentist
+    let n = 0
+    patchSeries.mockImplementation(async (_, patch) => {
+      if (n++ === 0) {
+        await held
+        if (first === 'refused') throw new Error('refused')
+      }
+      const startsLocal = patch.startsLocal ?? now.startsLocal
+      now = { ...now, ...(patch as object), startsLocal, recurrenceId: startsLocal }
+      return { startsLocal } as never
+    })
+    readMoved.mockImplementation(async () => now)
+    return { go, now: () => now }
+  }
+  beforeEach(() => vi.clearAllMocks())
+
+  it('are both kept, the second made of what the first left', async () => {
+    const { go, now } = server('saved')
+    const day = changeInTurn(dentist, 'day', toThe22nd, 'all')
+    const time = changeInTurn(dentist, 'time', atTwo, 'all')
+    await vi.waitFor(() => expect(patchSeries).toHaveBeenCalledOnce())
+    go()
+    await day
+    expect((await time).from.startsLocal).toBe('2026-10-22T09:30')
+    expect(now().startsLocal).toBe('2026-10-22T14:00')
+  })
+
+  it('leave the day as it was when the first was refused', async () => {
+    const { go, now } = server('refused')
+    const day = changeInTurn(dentist, 'day', toThe22nd, 'all')
+    const time = changeInTurn(dentist, 'time', atTwo, 'all')
+    go()
+    await expect(day).rejects.toThrow('refused')
+    await time
+    expect(now().startsLocal).toBe('2026-10-20T14:00')
+  })
+
+  it('are not sent over a meeting that could not be read after the first', async () => {
+    const { go } = server('saved')
+    readMoved.mockRejectedValue(new Error('gone'))
+    const day = changeInTurn(dentist, 'day', toThe22nd, 'all')
+    const time = changeInTurn(dentist, 'time', atTwo, 'all')
+    go()
+    expect((await day).now).toBeNull()
+    await expect(time).rejects.toThrow()
+    expect(patchSeries).toHaveBeenCalledOnce()
+  })
+
+  it('go together when the page does', async () => {
+    const { go } = server('saved')
+    const day = changeInTurn(dentist, 'day', toThe22nd, 'all')
+    await vi.waitFor(() => expect(patchSeries).toHaveBeenCalledOnce())
+    await changeAtOnce(dentist, 'time', atTwo, 'all')
+    expect(patchSeries).toHaveBeenLastCalledWith(
+      SERIES,
+      expect.objectContaining({ startsLocal: '2026-10-22T14:00' }),
+      { keepalive: true },
+    )
+    go()
+    await day
   })
 })

@@ -18,7 +18,7 @@ export function Description({ value, opened }: { value: ValueInPlace<string>; op
         <Saving shown={value.saving} />
       </h3>
       {writing ? (
-        <Box start={value.shown} onSave={value.save} done={() => setWriting(false)} />
+        <Box start={value.start} onSave={value.save} done={() => setWriting(false)} />
       ) : (
         <button
           type="button"
