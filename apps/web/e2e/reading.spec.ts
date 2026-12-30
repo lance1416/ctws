@@ -22,7 +22,7 @@ import {
 const capture = (page: Page) => captureBox(page)
 /** One part of the overview's list. */
 const part = (page: Page, name: string) =>
-  page.getByRole('main').getByRole('region', { name, exact: true })
+  page.getByRole('main').getByRole('rowgroup', { name, exact: true })
 const toRead = (page: Page) => part(page, 'To read')
 /** One part of the Reading sidebar's list: Reading, To read, Finished or Dropped. */
 const sidebarPart = (page: Page, name: string) =>

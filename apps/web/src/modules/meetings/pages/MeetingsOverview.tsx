@@ -29,6 +29,7 @@ import {
   MEETING_COLS,
   MEETING_COLS_TO_WRITE,
   MEETING_HEADS,
+  MEETING_HEADS_TO_WRITE,
   MeetingRows,
 } from '../components/MeetingRows'
 import { WithFilter } from '../components/WithFilter'
@@ -122,13 +123,13 @@ export function MeetingsOverview() {
               <ListTable
                 label={title}
                 cols={listed.noNotes ? MEETING_COLS_TO_WRITE : MEETING_COLS}
-                heads={MEETING_HEADS}
-              >
-                {inGroups(of, (m) => dayOf(m, zone).slice(0, 7)).map((g) => (
+                heads={listed.noNotes ? MEETING_HEADS_TO_WRITE : MEETING_HEADS}
+                rows={inGroups(of, (m) => dayOf(m, zone).slice(0, 7)).map((g) => (
                   <ListGroup key={g.head} head={monthTitle(g.head)} count={countOf(part, g.head)}>
                     <MeetingRows rows={g.rows} toWrite={listed.noNotes} />
                   </ListGroup>
                 ))}
+              >
                 {part === rows.at(-1)?.part && <MoreRows {...more} />}
               </ListTable>
             </div>

@@ -4,7 +4,7 @@
  */
 export { AreaPage } from './AreaPage'
 export { FilterChip, FilterChoices, FilterPop } from './FilterChip'
-export { ListGroup, ListTable, NoneFound } from './ListTable'
+export { ListGroup, ListTable, NoneFound, type ListHead } from './ListTable'
 export { MoreRows } from './MoreRows'
 export { SortMenu } from './SortMenu'
 export { useListText } from './useListText'

@@ -127,6 +127,19 @@ export function PeopleOverview() {
         label="People"
         cols={COLS}
         heads={[['Name'], ['Organisation'], ['Last in touch'], ['Birthday', WIDE]]}
+        rows={
+          !isUnread(people) &&
+          rows.length > 0 &&
+          groups.map((g) => (
+            <ListGroup key={g.head ?? ''} head={g.head}>
+              <PersonRows
+                rows={g.rows}
+                narrowing={listed.circle}
+                byBirthday={sort === 'birthday'}
+              />
+            </ListGroup>
+          ))
+        }
       >
         {isUnread(people) ? (
           <BlockFailed what="people" onRetry={() => void people.refetch()} />
@@ -135,18 +148,7 @@ export function PeopleOverview() {
         ) : rows.length === 0 ? (
           <NoneFound onClear={clear}>{noneWords('person', text.text, filtered)}</NoneFound>
         ) : (
-          <>
-            {groups.map((g) => (
-              <ListGroup key={g.head ?? ''} head={g.head}>
-                <PersonRows
-                  rows={g.rows}
-                  narrowing={listed.circle}
-                  byBirthday={sort === 'birthday'}
-                />
-              </ListGroup>
-            ))}
-            <MoreRows {...moreOf(people, rows.length)} />
-          </>
+          <MoreRows {...moreOf(people, rows.length)} />
         )}
       </ListTable>
     </AreaPage>
@@ -252,19 +254,22 @@ const DAY = 'font-mono text-meta whitespace-nowrap text-muted tabular-nums'
 
 function PersonLine({ person: p, to, touched }: RowProps) {
   return (
-    <li
+    <div
+      role="row"
       data-person={p.id}
       className={`relative grid min-h-10 items-center gap-x-3 border-b border-line px-3 last:border-b-0 hover:bg-hover ${COLS}`}
     >
       {/* The whole row opens the person; the organisation, above it, itself. */}
-      <Link
-        to={to}
-        className="flex min-w-0 items-center gap-2.5 text-ui font-medium text-ink after:absolute after:inset-0 after:content-['']"
-      >
-        <Avatar initials={p.initials} photo={p.avatarId} />
-        <OneLine>{p.name}</OneLine>
-      </Link>
-      <span className="flex min-w-0 items-baseline gap-2 text-ui">
+      <span role="rowheader" className="flex min-w-0">
+        <Link
+          to={to}
+          className="flex w-full min-w-0 items-center gap-2.5 text-ui font-medium text-ink after:absolute after:inset-0 after:content-['']"
+        >
+          <Avatar initials={p.initials} photo={p.avatarId} />
+          <OneLine>{p.name}</OneLine>
+        </Link>
+      </span>
+      <span role="cell" className="flex min-w-0 items-baseline gap-2 text-ui">
         {p.organisationName !== null &&
           (p.organisationId ? (
             <Link
@@ -278,7 +283,7 @@ function PersonLine({ person: p, to, touched }: RowProps) {
           ))}
         {p.title && <span className="min-w-0 truncate text-muted">{p.title}</span>}
       </span>
-      <span className="flex items-center gap-2.5">
+      <span role="cell" className="flex items-center gap-2.5">
         {p.lastTouch && (
           <>
             <TouchMark kind={p.lastTouch.kind} />
@@ -286,10 +291,10 @@ function PersonLine({ person: p, to, touched }: RowProps) {
           </>
         )}
       </span>
-      <span className={`text-ui whitespace-nowrap text-ink ${WIDE}`}>
+      <span role="cell" className={`text-ui whitespace-nowrap text-ink ${WIDE}`}>
         {p.birthday && <BirthdayDay {...p.birthday} />}
       </span>
-    </li>
+    </div>
   )
 }
 

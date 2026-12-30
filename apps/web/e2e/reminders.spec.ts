@@ -241,7 +241,7 @@ test('a reading item reminded of stays in the reading list; deleting a task take
   await expect(row(page, 'The Mythical Man-Month')).toBeVisible()
   await expect(row(page, 'Book the van')).toBeVisible()
   await page.goto('/reading')
-  await expect(page.getByRole('main').getByRole('region', { name: 'To read' })).toContainText(
+  await expect(page.getByRole('main').getByRole('rowgroup', { name: 'To read' })).toContainText(
     'The Mythical Man-Month',
   )
 

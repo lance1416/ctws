@@ -45,8 +45,9 @@ const RING =
   'M4 0.5a3.5 3.5 0 0 1 0 7a3.5 3.5 0 0 1 0 -7zM4 2.25a1.75 1.75 0 0 0 0 3.5a1.75 1.75 0 0 0 0 -3.5z'
 
 /**
- * A square's dots, one a kind, in this order, three at most: each kind its own shape as well as its
- * own colour, in a box of 8. The square's name says every kind, and how many of each.
+ * A square's dots, one a kind, in this order: each kind its own shape as well as its own colour, in
+ * a box of 8. There is room for three; of more, two and a plus. The square's name says every kind,
+ * and how many of each.
  */
 const DOTS = [
   { kind: 'occurrence', words: ['meeting', 'meetings'], tone: 'fill-meeting', shape: DISC },
@@ -71,6 +72,13 @@ const NOTED = {
   words: ['wrap-up note', 'wrap-up notes'],
   tone: 'fill-note',
   shape: 'M0 2.75h8v2.5h-8z',
+} as const
+
+/** In the third place: the day has more kinds than those before it. */
+const MORE = {
+  kind: 'more',
+  tone: 'fill-muted',
+  shape: 'M3.25 0.5h1.5v2.75h2.75v1.5h-2.75v2.75h-1.5v-2.75h-2.75v-1.5h2.75z',
 } as const
 
 /** Calls are named by their service, as a person says them; anything else by its host. */
@@ -175,8 +183,9 @@ export function PhoneCalendar() {
                 return n === 0 ? [] : [{ kind, said: `${n} ${n === 1 ? one : many}` }]
               })
               const kinds = new Set(held.map((h) => h.kind))
+              const all = DOTS.filter((d) => kinds.has(d.kind))
               const dots = [
-                ...DOTS.filter((d) => kinds.has(d.kind)).slice(0, 3),
+                ...(all.length > 3 ? [...all.slice(0, 2), MORE] : all),
                 ...(kinds.has(NOTED.kind) ? [NOTED] : []),
               ]
               const isToday = day === today
@@ -211,7 +220,12 @@ export function PhoneCalendar() {
                   </span>
                   <span aria-hidden="true" className="flex h-2 gap-0.5">
                     {dots.map((d) => (
-                      <svg key={d.kind} viewBox="0 0 8 8" className={`size-2 ${d.tone}`}>
+                      <svg
+                        key={d.kind}
+                        data-more={d === MORE || undefined}
+                        viewBox="0 0 8 8"
+                        className={`size-2 ${d.tone}`}
+                      >
                         <path d={d.shape} />
                       </svg>
                     ))}

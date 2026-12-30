@@ -65,7 +65,24 @@ export function CommunicationOverview() {
           : null
       }
     >
-      <ListTable label="Threads" cols={threadCols(withCol)} heads={threadHeads(withCol)}>
+      <ListTable
+        label="Threads"
+        cols={threadCols(withCol)}
+        heads={threadHeads(withCol)}
+        rows={
+          !isUnread(threads) &&
+          rows.length > 0 &&
+          groups.map(({ head, rows: of }) => (
+            <ListGroup
+              key={head ?? ''}
+              head={head && monthTitle(head)}
+              count={head === undefined ? undefined : months.get(head)}
+            >
+              <ThreadRows rows={of} withCol={withCol} />
+            </ListGroup>
+          ))
+        }
+      >
         {isUnread(threads) ? (
           <BlockFailed what="threads" onRetry={() => void threads.refetch()} />
         ) : !first ? (
@@ -77,18 +94,7 @@ export function CommunicationOverview() {
               : noneSentence(filters, names)}
           </NoneFound>
         ) : (
-          <>
-            {groups.map(({ head, rows: of }) => (
-              <ListGroup
-                key={head ?? ''}
-                head={head && monthTitle(head)}
-                count={head === undefined ? undefined : months.get(head)}
-              >
-                <ThreadRows rows={of} withCol={withCol} />
-              </ListGroup>
-            ))}
-            <MoreRows {...moreOf(threads, rows.length)} />
-          </>
+          <MoreRows {...moreOf(threads, rows.length)} />
         )}
       </ListTable>
     </AreaPage>
