@@ -37,7 +37,8 @@ export const relationRoutes: FastifyPluginAsyncZod<{
       if (!goes) return related
       return app.db.transaction(async (tx) => {
         const { endsAlone } = registry.of(of.type)
-        const ids = endsAlone ? [of.id] : await idsOf(registry, tx, workspaceId, of)
+        const same = await idsOf(registry, tx, workspaceId, of)
+        const ids = endsAlone ? [of.id] : same
         const gone = ids.map((id) => ({ type: of.type, id }))
         // What it takes with it goes with all that is on that too.
         if (of.type === 'project') {
@@ -45,7 +46,9 @@ export const relationRoutes: FastifyPluginAsyncZod<{
         }
         gone.push(...((await registry.of(of.type).takes?.(tx, workspaceId, of.id)) ?? []))
         const thing = { type: of.type, ids }
-        return { ...related, goes: await goesWith(registry, tx, workspaceId, thing, gone) }
+        const counts = await goesWith(registry, tx, workspaceId, thing, gone)
+        const stay = endsAlone && same.length > 1 ? { connections: 0, connectionsWithWhy: 0 } : {}
+        return { ...related, goes: { ...counts, ...stay } }
       })
     }),
 
