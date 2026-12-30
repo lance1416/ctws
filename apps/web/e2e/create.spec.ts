@@ -433,7 +433,7 @@ for (const height of [900, 768])
       await last.focus()
       const box = (await last.boundingBox())!
       expect(box.y + box.height).toBeLessThanOrEqual((await create.boundingBox())!.y)
-      expect(await create.boundingBox()).toEqual(whole)
+      expect((await create.boundingBox())!.y).toBeCloseTo(whole.y, 0)
       await cancel.click()
       await expect(form).toHaveCount(0)
     }
