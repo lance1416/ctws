@@ -284,7 +284,7 @@ test('a series given a new time from one date on still shows what came before it
   // The part before goes on in the next one: the series has no end.
   await note(page, later.meetingId, '2026-11-05T11:00', 'For November.')
   await page.goto(`/meetings/${m.meetingId}?at=2026-10-22T10:00`)
-  await expect(page.getByRole('main')).toContainText('Weekly on Thursday')
+  await expect(page.getByRole('main')).toContainText('Every week')
   await page.waitForLoadState('networkidle')
   await expect(page.getByRole('main')).not.toContainText('until')
 

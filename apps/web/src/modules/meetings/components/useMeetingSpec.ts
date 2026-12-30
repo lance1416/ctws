@@ -6,7 +6,7 @@ import { usePeople } from '../../people'
 import { repeatLabel, withUntil } from '../api'
 import type { MeetingForm } from '../hooks/useMeetingForm'
 import { cityAndZone } from '../logic/timeZones'
-import { lengthWords } from '../logic/length'
+import { lasted } from '../../../platform/time/lengths'
 
 /** The ids of the form's fields. */
 const FIELD_ID = {
@@ -46,7 +46,7 @@ export function useMeetingSpec(): FormSpec<MeetingForm> {
       {
         label: 'Length',
         keys: ['durationMinutes'],
-        says: (v) => lengthWords(v.durationMinutes),
+        says: (v) => lasted(v.durationMinutes),
         at: FIELD_ID.length,
       },
       {

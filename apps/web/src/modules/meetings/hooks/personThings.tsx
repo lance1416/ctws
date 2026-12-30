@@ -1,5 +1,6 @@
 import type { MeetingOccurrence, PersonId } from '@ctws/contracts'
 import { useQuery, type QueryClient } from '@tanstack/react-query'
+import { lasted } from '../../../platform/time/lengths'
 import { OneLine } from '../../../platform/ui/OneLine'
 import { meetingWhen } from '../../../platform/time/meetingWhen'
 import { useNow } from '../../../platform/time/useNow'
@@ -49,7 +50,7 @@ export function useMeetingsWith(personId: PersonId): OwnThings {
           {/* As wide as the longest it says ("1h 30m"), so a short one starts where the others do. */}
           <span className="inline-flex w-15 items-center gap-1 tabular-nums">
             <DurationIcon size={12} aria-hidden="true" />
-            {lasting(m.durationMinutes)}
+            {lasted(m.durationMinutes)}
           </span>
           {/* The project's cell is there with or without a project, so how long stays in its column. */}
           <span data-meeting-project className="inline-flex size-5 shrink-0">
@@ -62,11 +63,4 @@ export function useMeetingsWith(personId: PersonId): OwnThings {
     isError: all.isError,
     retry: () => void all.refetch(),
   }
-}
-
-/** How long a meeting lasts, as a row says it: "45m", "1h", "1h 30m". */
-function lasting(minutes: number): string {
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return h === 0 ? `${m}m` : m === 0 ? `${h}h` : `${h}h ${m}m`
 }
