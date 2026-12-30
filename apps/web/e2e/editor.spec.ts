@@ -697,11 +697,14 @@ test('the editor’s code is fetched where a note is written, not where one is r
   const asked: string[] = []
   page.on('request', (r) => asked.push(r.url()))
   await registerFreshUser(page)
-  const mira = await apiPost<{ id: string }>(page, '/people', {
-    name: 'Mira',
-    note: '**Read** only.',
+  const mira = await apiPost<{ id: string }>(page, '/people', { name: 'Mira' })
+  const { threadId } = await apiPost<{ threadId: string }>(page, '/communication', {
+    direction: 'received',
+    channel: 'chat',
+    body: '**Read** only.',
+    parties: [{ type: 'person', id: mira.id, role: 'from' }],
   })
-  await page.goto(`/people/${mira.id}`)
+  await page.goto(`/communication/threads/${threadId}`)
   await expect(page.locator('[data-note-md] strong')).toHaveText('Read')
   expect(asked.filter((u) => u.includes('MarkdownEditor'))).toEqual([])
   await openNote(page, 'Written')
