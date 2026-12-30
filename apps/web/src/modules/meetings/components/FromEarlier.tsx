@@ -6,8 +6,14 @@ import {
   type NoteId,
 } from '@ctws/contracts'
 import { lineWords } from '@ctws/core'
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import {
+  queryOptions,
+  useMutation,
+  usePrefetchQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { call } from '../../../platform/http/api'
 import { isOffline, OFFLINE_WHY } from '../../../platform/http/online'
@@ -17,16 +23,18 @@ import { AllHere } from '../../../platform/ui/AllHere'
 import { BlockFailed } from '../../../platform/ui/Block'
 import { usePhone } from '../../../platform/ui/phone'
 import { useUndo } from '../../../platform/ui/undo'
+import { Waiting } from '../../../platform/ui/Waiting'
 import { useAccountToday, useTimeZone } from '../../../shell/auth'
-import { meetingKeys } from '../api'
+import { useIsInPanel } from '../../../shell/inspector'
+import { meetingKeys, seriesNotesQuery } from '../api'
 import { occurrencePath } from '../logic/id'
-import { MeetingCard } from './MeetingCard'
+import { PageCard } from './PageCard'
 
 type Group = EarlierResponse['groups'][number]
 type Item = Group['items'][number]
 
-/** A phone shows this many before "All 7", so that the notes start on the first screen. */
-const ON_PHONE = 3
+/** A phone and the panel show this many before "All 7", so that the notes start near the top. */
+const SHOWN = 3
 /** How long one just ticked stays, struck through, before it leaves the list. */
 const STAYS_MS = 1000
 
@@ -48,20 +56,46 @@ const keyOf = (noteId: NoteId, item: Item) => `${noteId}:${item.line}`
 /**
  * What the notes of a repeating meeting's earlier dates left unticked, the latest first. A tick
  * here is a tick in that date's notes; nothing is copied into this one's. Not there with nothing
- * left.
+ * left. Its own notes, `children`, are under it, and wait for it: come later, it would push them
+ * from under the finger.
  */
-export function FromEarlier({ meeting: m }: { meeting: MeetingOccurrence }) {
-  const qc = useQueryClient()
-  const say = useUndo()
-  const phone = usePhone()
-  const today = useAccountToday()
-  const zone = useTimeZone()
-  const [all, setAll] = useState(false)
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
+export function FromEarlier({
+  meeting: m,
+  children,
+}: {
+  meeting: MeetingOccurrence
+  children: ReactNode
+}) {
   const open = useQuery({
     ...leftOpenQuery(m.meetingId, m.recurrenceId),
     enabled: m.rrule !== null,
   })
+  // Read beside it, not after it.
+  usePrefetchQuery(seriesNotesQuery(m.meetingId))
+  if (open.isLoading && open.failureCount === 0) return <Waiting />
+  return (
+    <>
+      {open.isLoadingError ? (
+        <PageCard title="From earlier">
+          <BlockFailed what="earlier items" onRetry={() => void open.refetch()} />
+        </PageCard>
+      ) : (
+        <Open groups={open.data ?? []} />
+      )}
+      {children}
+    </>
+  )
+}
+
+function Open({ groups }: { groups: readonly Group[] }) {
+  const qc = useQueryClient()
+  const say = useUndo()
+  const phone = usePhone()
+  const panel = useIsInPanel()
+  const today = useAccountToday()
+  const zone = useTimeZone()
+  const [all, setAll] = useState(false)
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set())
   const mark = (key: string, on: boolean) =>
     setTicked((was) => new Set(on ? [...was, key] : [...was].filter((k) => k !== key)))
   // The dates' own notes are read again with it.
@@ -89,20 +123,13 @@ export function FromEarlier({ meeting: m }: { meeting: MeetingOccurrence }) {
     tick.mutate(asked)
   }
 
-  if (open.isLoadingError)
-    return (
-      <MeetingCard title="From earlier">
-        <BlockFailed what="earlier items" onRetry={() => void open.refetch()} />
-      </MeetingCard>
-    )
-  const groups = open.data ?? []
   const total = groups.reduce((n, g) => n + g.items.length, 0)
   if (total === 0) return null
-  const short = phone && !all && total > ON_PHONE
+  const short = (phone || panel) && !all && total > SHOWN
   return (
-    <MeetingCard title="From earlier" count={total}>
+    <PageCard title="From earlier" count={total}>
       <div className="flex flex-col py-1.5">
-        {(short ? firstOf(groups, ON_PHONE) : groups).map((g) => {
+        {(short ? firstOf(groups, SHOWN) : groups).map((g) => {
           const day = shortDay(
             g.heldAt ? ymd(new Date(g.heldAt), zone) : g.recurrenceId.slice(0, 10),
             today,
@@ -146,7 +173,7 @@ export function FromEarlier({ meeting: m }: { meeting: MeetingOccurrence }) {
         })}
       </div>
       {short && <AllHere count={total} words="items" onPress={() => setAll(true)} />}
-    </MeetingCard>
+    </PageCard>
   )
 }
 

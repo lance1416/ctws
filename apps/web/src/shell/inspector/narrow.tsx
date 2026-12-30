@@ -169,56 +169,6 @@ export type NarrowBlockOf = {
   body: ReactNode
 }
 
-/**
- * A narrow page's blocks: no card borders, a rule between one and the next, a head
- * of its name and count; the empty ones after, a line each; the timeline under them all.
- */
-export function NarrowBlocks({ blocks }: { blocks: readonly (NarrowBlockOf | null | false)[] }) {
-  const shown = blocks.filter((b): b is NarrowBlockOf => !!b)
-  const full = shown.filter((b) => !b.empty && !b.last)
-  const empty = shown.filter((b) => b.empty)
-  const last = shown.filter((b) => b.last && !b.empty)
-  const block = (b: NarrowBlockOf) => (
-    <section
-      key={b.key}
-      aria-label={b.title}
-      className="flex flex-col gap-1.5 border-t border-line px-4 py-3"
-    >
-      <h3 className="flex items-center gap-2 text-ui font-medium text-ink">
-        {b.title}
-        {b.count !== undefined && (
-          <span className="text-meta font-normal text-muted tabular-nums">{b.count}</span>
-        )}
-      </h3>
-      {b.body}
-      {b.all && (
-        <Link
-          to={b.all.to}
-          className="pl-7 text-meta text-muted hover:text-ink max-lg:flex max-lg:min-h-11 max-lg:items-center"
-        >
-          {b.all.label}
-        </Link>
-      )}
-    </section>
-  )
-  return (
-    <div className="flex flex-col">
-      {full.map(block)}
-      {empty.map((b) => (
-        <section
-          key={b.key}
-          aria-label={b.title}
-          className="flex items-center gap-2 border-t border-line px-4 py-2.5 text-ui"
-        >
-          <h3 className="font-medium text-ink">{b.title}</h3>
-          <span className="text-meta text-muted">{b.empty}</span>
-        </section>
-      ))}
-      {last.map(block)}
-    </div>
-  )
-}
-
 /** One row of a narrow block: a mark, the name, one fact; three columns at most. */
 export function NarrowRow({
   mark,

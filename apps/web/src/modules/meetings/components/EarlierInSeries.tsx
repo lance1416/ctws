@@ -14,7 +14,7 @@ import { earlierQuery, occurrenceQuery, wholeNotesQuery } from '../api'
 import { said } from '../logic/said'
 import { dayOf } from '../logic/dayOf'
 import { EARLIER, MEETINGS_ID } from '../logic/id'
-import { MeetingCard } from './MeetingCard'
+import { PageCard } from './PageCard'
 
 /** The block shows this many before "All N earlier meetings". */
 const SHOWN = 3
@@ -124,7 +124,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
   return (
     <div ref={block} className={`flex scroll-mt-4 flex-col ${panel ? '' : 'gap-4'}`}>
       {hasEarlier && (
-        <MeetingCard title="Earlier in this series" count={rows.length} actions={search}>
+        <PageCard title="Earlier in this series" count={rows.length} actions={search}>
           {earlier.isError ? (
             <BlockFailed what="earlier meetings" onRetry={() => void earlier.refetch()} />
           ) : (
@@ -157,10 +157,10 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
               <ForwardIcon size={14} aria-hidden="true" />
             </Link>
           )}
-        </MeetingCard>
+        </PageCard>
       )}
       {others.length > 0 && (foundOthers.length > 0 || !hasEarlier) && (
-        <MeetingCard title="Other notes" count={others.length} actions={!hasEarlier && search}>
+        <PageCard title="Other notes" count={others.length} actions={!hasEarlier && search}>
           <ol className={LIST}>
             {foundOthers.map((n) => (
               <Row
@@ -176,7 +176,7 @@ export function EarlierInSeries({ meeting: m }: { meeting: MeetingOccurrence }) 
             ))}
             {foundOthers.length === 0 && none}
           </ol>
-        </MeetingCard>
+        </PageCard>
       )}
     </div>
   )

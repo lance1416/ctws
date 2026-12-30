@@ -82,10 +82,9 @@ export function MeetingPage({
   }
   const head = <MeetingHead meeting={m} name={name} />
   const notes = (
-    <>
-      <FromEarlier meeting={m} />
+    <FromEarlier meeting={m}>
       <MeetingNotes meeting={m} writing={writing} />
-    </>
+    </FromEarlier>
   )
   const connections = <Connections of={thing} also={<NewTask meeting={m} />} />
   const resources = (hasResources || adding > 0) && (

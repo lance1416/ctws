@@ -2,7 +2,7 @@ import { type ReactNode, useId } from 'react'
 import { useIsInPanel } from '../../../shell/inspector'
 
 /** The page's card, its head as the connections'. In the inspector a part of the one column. */
-export function MeetingCard({
+export function PageCard({
   title,
   count,
   actions,
