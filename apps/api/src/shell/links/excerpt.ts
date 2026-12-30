@@ -67,9 +67,14 @@ function around(line: string, at: number, length: number): string {
   return `${start > 0 ? '…' : ''}${lead.trimStart()}${tail}${rest.length > TAIL ? '…' : ''}`
 }
 
+/** Where a mention's `@` can stand in `query`, which is found with and without it. */
+const BEFORE_NAME =
+  /(?<=[^\p{L}\p{N}\p{M}])(?=[\p{L}\p{N}\p{M}])|(?<=.)(?=\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Script=Thai})/gu
+
 /** The excerpt for `query` from the first of `texts` that has it; undefined if none does. */
 export function excerptFor(texts: readonly (string | null)[], query: string): string | undefined {
-  const sought = new RegExp(oneLine(query).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'iu')
+  const words = oneLine(query).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
+  const sought = new RegExp(words.replace(BEFORE_NAME, '@?'), 'iu')
   for (const text of texts) {
     if (!text) continue
     // Words searched for that are themselves marks stay as they are written.

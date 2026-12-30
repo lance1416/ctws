@@ -45,13 +45,18 @@ export function textMatches(columns: readonly string[], query: string): SQL {
  * same and takes six times as long over a large account.
  */
 const LINK_ADDRESS = String.raw`\]\([^)[:space:]]*\)`
+/** A link's address, and a `[` that starts no mention. */
+const UNREAD = String.raw`${LINK_ADDRESS}|\[(?!@)`
 
-/** Marks that stand between or in words and are not read: of bold, code, an escape, a link. */
-const MARK = String.raw`(?:[*_~\x60\\[]|\]\([^)[:space:]]*\))*`
+/**
+ * Marks that stand between or in words and are not read: of bold, code, an escape, a link, and the
+ * `@` a mention starts with, which is drawn as the name alone.
+ */
+const MARK = String.raw`(?:[*_~\x60\\]|\[@?|\]\([^)[:space:]]*\))*`
 /** The start of a line, up to its words: a quote's, a table's, a heading's, an item's, a box. */
 const LINE_START = String.raw`\n[-:|>[:blank:]]*(?:(?:#{1,6}|[*+]|\d+[.)])[[:blank:]])?[[:blank:]]*(?:\[[ xX]\][[:blank:]])?`
 /** A space as read: also the end of a line, or a side of a table's cell, with the marks at it. */
-const GAP = String.raw`${MARK}(?:${LINE_START}|[[:space:]|])(?:${LINE_START}|[[:space:]|*_~\x60\\[]|\]\([^)[:space:]]*\))*`
+const GAP = String.raw`${MARK}(?:${LINE_START}|[[:space:]|])(?:${LINE_START}|[[:space:]|*_~\x60\\]|\[@?|\]\([^)[:space:]]*\))*`
 
 /** A letter of a script that puts no spaces between its words, so a mark may stand by any. */
 const LONE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]`
@@ -81,11 +86,13 @@ export function wordsMatch(markdown: SQL, query: string, orStored = false): SQL 
   const words = query.replaceAll('[', '').trim()
   const has = (text: string) => sql`${markdown} ilike ${likePattern(text)} escape ${LIKE_ESCAPE}`
   const read = sql`replace(regexp_replace(${markdown}, ${LINK_ADDRESS}, '', 'g'), '[', '')`
+  // The same, with the `[@` of each mention left for the expression to read.
+  const unaddressed = sql`regexp_replace(${markdown}, ${UNREAD}, '', 'g')`
   const isPhrase = /\s/.test(words)
   // No address has a space in it, so only a query without one is kept from them by taking them out.
   const reads =
     isPhrase || (words.match(PIECES) ?? []).length > 1
-      ? sql`${isPhrase ? markdown : read} ~* ${asRead(words)}`
+      ? sql`${isPhrase ? markdown : unaddressed} ~* ${asRead(words)}`
       : sql`${read} ilike ${likePattern(words)} escape ${LIKE_ESCAPE}`
   // The longest are the fewest rows'; each more is one more reading of a row that has them all.
   const holds = [...new Set(words.match(RUNS) ?? [])]
