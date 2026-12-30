@@ -52,7 +52,8 @@ export function PhoneNoteBar({
   const remind = useRemind()
   const own = note !== null && note.anchor === null
   return (
-    <div className="-mt-1 flex min-h-11 items-center gap-1 lg:hidden">
+    // Over the square round the link above it: "On Job hunt".
+    <div className="relative -mt-1 flex min-h-11 items-center gap-1 lg:hidden">
       <BarBack />
       {headings.length > 0 && (
         <button
