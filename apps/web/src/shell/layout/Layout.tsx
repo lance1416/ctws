@@ -159,8 +159,11 @@ function Frame({ leaveGuard, onLogout }: { leaveGuard: LeaveGuard; onLogout: () 
   const [help, setHelp] = useState(false)
   const [pinning, setPinning] = useState(false)
   const [creating, setCreating] = useState<({ creator: Creator } & NewHow) | null>(null)
-  const [barExpanded, setBarExpanded] = useRemembered('ctws:iconbar', () => false)
-  // A choice made by hand is kept whatever the width.
+  // A choice made by hand is kept whatever the width: names from the start where there is room.
+  const [barExpanded, setBarExpanded] = useRemembered(
+    'ctws:iconbar',
+    () => window.matchMedia('(min-width: 1280px)').matches,
+  )
   const [sidebarOpen, setSidebarOpen] = useRemembered(
     'ctws:sidebar',
     () => window.matchMedia('(min-width: 1280px)').matches,

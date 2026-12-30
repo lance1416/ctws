@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { clockOf, dayTimeline, lengthOf, minutesInto, minutesOf, type TimedItem } from './dayLine'
+import {
+  clockOf,
+  dayTimeline,
+  lengthOf,
+  minutesInto,
+  minutesOf,
+  placeNames,
+  type TimedItem,
+} from './dayLine'
 
 const meeting = (key: string, start: string, end: string): TimedItem => ({
   key,
@@ -31,8 +39,6 @@ describe('the day timeline', () => {
       ['screen', 0.5, 420 / 720],
       ['round', 600 / 720, 600 / 720],
     ])
-    // Each node's words stop where the next begins.
-    expect(line.nodes[0]!.room).toBe(600 / 720)
   })
 
   it('reaches out to the hour of anything earlier or later', () => {
@@ -67,19 +73,6 @@ describe('the day timeline', () => {
     expect(night.free).toBeNull()
   })
 
-  it('draws things too close to read apart as one node', () => {
-    const line = dayTimeline(
-      [
-        meeting('a', '10:00', '10:30'),
-        meeting('b', '10:30', '11:00'),
-        meeting('c', '13:00', '14:00'),
-      ],
-      0,
-    )
-    expect(line.nodes.map((n) => n.items.map((i) => i.key))).toEqual([['a', 'b'], ['c']])
-    expect(line.nodes[0]!.until).toBe((11 * 60 - 480) / 720)
-  })
-
   it('says a length the short way', () => {
     expect(lengthOf(50)).toBe('50m')
     expect(lengthOf(120)).toBe('2h')
@@ -87,21 +80,43 @@ describe('the day timeline', () => {
   })
 })
 
-describe('what is too close to read apart, on a line of a given width', () => {
-  const calls = ['09:00', '10:00', '11:00', '12:00'].map((t, i) =>
-    meeting(`Call ${i + 1}`, t, t.replace(/:00$/, ':30')),
-  )
+describe('the names under the line', () => {
+  const names = (...at: number[]) => at.map((x, i) => ({ key: `n${i}`, at: x, width: 100 }))
+  const lanes = (p: ReturnType<typeof placeNames>) =>
+    [...p.placed].map(([key, v]) => [key, v.lane, v.left])
 
-  it('keeps hours apart on a wide line', () => {
-    expect(dayTimeline(calls, minutesOf('08:30'), 2000).nodes).toHaveLength(4)
-    // Today's line at 1440 with nothing beside it: about 1100 across.
-    expect(dayTimeline(calls, minutesOf('08:30'), 1100).nodes).toHaveLength(4)
+  it('stand on one line where they fit, from their marks on', () => {
+    const p = placeNames(names(0, 200, 400), 1000, 70)
+    expect(lanes(p)).toEqual([
+      ['n0', 0, 0],
+      ['n1', 0, 200],
+      ['n2', 0, 400],
+    ])
+    expect([p.lanes, p.more]).toEqual([1, null])
   })
 
-  it('makes one node of them on a narrow one, each a neighbour of the next', () => {
-    const nodes = dayTimeline(calls, minutesOf('08:30'), 700).nodes
-    expect(nodes).toHaveLength(1)
-    expect(nodes[0]!.items).toHaveLength(4)
+  it('go a line lower where the one before is in the way', () => {
+    const p = placeNames(names(300, 350, 400, 520), 1000, 70)
+    expect(lanes(p)).toEqual([
+      ['n0', 0, 300],
+      ['n1', 1, 350],
+      ['n2', 2, 400],
+      ['n3', 0, 520],
+    ])
+    expect(p.lanes).toBe(3)
+  })
+
+  it('end with the line when their mark is near its end', () => {
+    expect(lanes(placeNames(names(980), 1000, 70))).toEqual([['n0', 0, 900]])
+  })
+
+  it('gather behind one "+N more" past three lines, which covers no name', () => {
+    const p = placeNames(names(300, 310, 320, 330, 340), 1000, 70)
+    expect(lanes(p)).toEqual([
+      ['n0', 0, 300],
+      ['n1', 1, 310],
+    ])
+    expect(p.more).toEqual({ left: 330, keys: ['n2', 'n3', 'n4'] })
   })
 })
 
@@ -115,15 +130,11 @@ describe('a meeting that runs past midnight', () => {
     expect([-30, 90, 1500].map(clockOf)).toEqual(['23:30', '01:30', '01:00'])
   })
 
-  it('reaches the end of the day, its words before its mark', () => {
+  it('reaches the end of the day', () => {
     const late: TimedItem = { ...due('late', '23:00'), kind: 'meeting', end: 1500 }
     const line = dayTimeline([meeting('call', '20:00', '21:00'), late], minutesOf('12:00'))
     expect([line.fromHour, line.toHour]).toEqual([8, 24])
-    const [call, node] = line.nodes
-    expect(node!.until).toBe(1)
-    expect(node!.before).toBeGreaterThan(call!.until)
-    expect(node!.before).toBeLessThan(node!.at)
-    expect(call!.room).toBe(node!.before)
+    expect(line.nodes[1]!.until).toBe(1)
     // It is on until it ends: nothing is free then.
     expect(dayTimeline([late], minutesOf('23:30')).free).toBeNull()
   })
