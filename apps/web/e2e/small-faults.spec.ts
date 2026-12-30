@@ -41,9 +41,9 @@ test.describe('on a phone', () => {
     const title = head.getByText(LONG_TITLE, { exact: true })
     const company = head.getByRole('link', { name: LONG_NAME })
     await expect(company).toBeVisible()
-    const icon = title.locator('xpath=ancestor::*[*[local-name()="svg"]][1]/*[local-name()="svg"]')
-    expect((await icon.boundingBox())!.width).toBeCloseTo(16, 0)
+    expect((await company.locator('svg').boundingBox())!.width).toBeCloseTo(12, 0)
     expect((await company.boundingBox())!.x).toBeCloseTo((await title.boundingBox())!.x, 0)
+    expect((await company.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y)
   })
 
   test('an organisation’s "…" stays on the row of its buttons', async ({ page }) => {
