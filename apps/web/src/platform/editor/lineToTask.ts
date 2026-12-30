@@ -2,6 +2,7 @@ import { type EditorState, MapMode, StateEffect, StateField } from '@codemirror/
 import { Decoration, type DecorationSet, EditorView } from '@codemirror/view'
 import { lineTask, mentionLink } from '@ctws/core'
 import { newUuid } from '../http/saveEditor'
+import { inLiteralBlock } from './literal'
 
 /**
  * The page makes a task of a line and says how it went: once it is there, the line gets its
@@ -69,7 +70,7 @@ export function tintLine(view: EditorView, at: number) {
 /** The title of the task the cursor's line would become; null where it would become none. */
 export function taskOfLine(state: EditorState): string | null {
   const { ranges, main } = state.selection
-  if (ranges.length > 1) return null
+  if (ranges.length > 1 || inLiteralBlock(state, main.head)) return null
   return lineTask(state.doc.lineAt(main.head).text)
 }
 
@@ -97,7 +98,8 @@ export function makeLineTask(
   make({ id, title }, (isMade) => {
     busy.delete(id)
     const place = view.state.field(waiting).get(id)
-    if (!isMade || place === undefined) return
+    // Gone into code while the task was made: nothing is written there.
+    if (!isMade || place === undefined || inLiteralBlock(view.state, place)) return
     const { text, to } = view.state.doc.lineAt(place)
     const insert = `${/\s$/.test(text) ? '' : ' '}${mentionLink('task', id, title)}`
     if (!view.dom.isConnected) {

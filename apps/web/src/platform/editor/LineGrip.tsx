@@ -18,6 +18,7 @@ export function LineGrip({
   canMake,
   onMake,
   link,
+  canMark,
   onHeading,
   onList,
   onDelete,
@@ -28,6 +29,8 @@ export function LineGrip({
   canMake: () => boolean
   onMake: () => void
   link: () => LineLink | null
+  /** Whether the line can be a heading or a list item. */
+  canMark: () => boolean
   onHeading: () => void
   onList: () => void
   onDelete: () => void
@@ -46,6 +49,7 @@ export function LineGrip({
   if (!place) return null
   const makes = open && canMake()
   const links = open ? link() : null
+  const marks = open && canMark()
   const row = (label: string, Icon: typeof DeleteIcon, run: () => void, keys?: string) => (
     <DropdownMenu.Item onSelect={run} className={MENU_ITEM}>
       <Icon size={14} aria-hidden="true" className="shrink-0 text-muted" />
@@ -81,8 +85,8 @@ export function LineGrip({
         >
           {makes && row('Make a task', KIND_ICON.task, onMake, TASK_KEYS)}
           {links && row(links.label, FORMAT_ICON.link, () => (next.current = links.run), LINK_KEYS)}
-          {row('Turn into heading', FORMAT_ICON.heading, onHeading)}
-          {row('Turn into list', FORMAT_ICON.list, onList)}
+          {marks && row('Turn into heading', FORMAT_ICON.heading, onHeading)}
+          {marks && row('Turn into list', FORMAT_ICON.list, onList)}
           {row('Delete line', DeleteIcon, onDelete)}
         </MenuContent>
       </DropdownMenu.Portal>

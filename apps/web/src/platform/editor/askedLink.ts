@@ -3,6 +3,7 @@ import { EditorSelection, type EditorState, type StateCommand } from '@codemirro
 import type { SyntaxNode } from '@lezer/common'
 import { hasLink, linkText, WEB, wordsOf } from './commands'
 import { linkParts } from './links'
+import { inLineMaths, inLiteralBlock } from './literal'
 
 /** A link as it is asked for: the words it is read by, none for the address itself, and its address. */
 export type AskedLink = { name: string; address: string }
@@ -62,6 +63,15 @@ export function linkPlace(state: EditorState): Place {
   return { name: '', address: '', from: end, to: end }
 }
 
+/**
+ * Whether a link can be written where it is asked for: not into a block of code or maths, nor
+ * between dollars. Asked for inside `code` in a line, it goes after it.
+ */
+export function canLink(state: EditorState): boolean {
+  const { from, to } = state.selection.main
+  return [from, to].every((pos) => !inLiteralBlock(state, pos) && !inLineMaths(state, pos))
+}
+
 /** An address that is read as a link with nothing round it, to its last letter. */
 const PLAIN = /^https?:\/\/[\w-]+(?:\.[\w-]+)*\.[a-z\d]+(?:\/(?:[\w\-./?=&%#+@]*[a-z\d/])?)?$/i
 
@@ -69,6 +79,7 @@ const PLAIN = /^https?:\/\/[\w-]+(?:\.[\w-]+)*\.[a-z\d]+(?:\/(?:[\w\-./?=&%#+@]*
 export const putLink =
   ({ name, address }: AskedLink): StateCommand =>
   ({ state, dispatch }) => {
+    if (!canLink(state)) return false
     const { from, to } = linkPlace(state)
     let insert = linkText(name, address)
     if (!name) {

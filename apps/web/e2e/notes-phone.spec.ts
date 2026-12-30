@@ -266,3 +266,13 @@ test('folders with no notes yet are listed, and one can be opened and moved', as
     })
     .toBe(work.id)
 })
+
+test('on a line of code the row over the keyboard writes nothing', async ({ page }) => {
+  await registerFreshUser(page)
+  const made = await apiPost(page, '/notes', { title: 'Code', body: '```\nrun it\n```' })
+  await page.goto(`/notes/${made.id}`)
+  await page.locator('[data-markdown-editor] .cm-content').getByText('run it').tap()
+  const row = page.getByRole('toolbar', { name: 'Formatting' })
+  for (const name of ['Make a task', 'Heading', 'List', 'Check box', 'Link', 'Mention'])
+    await expect(row.getByRole('button', { name, exact: true })).toBeDisabled()
+})

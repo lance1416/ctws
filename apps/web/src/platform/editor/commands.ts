@@ -12,6 +12,7 @@ import { EditorView, type KeyBinding } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { mentionOf } from '../notes/mention'
 import { inCode, linkAt, linkParts, openAddress } from './links'
+import { inLiteral, inLiteralBlock } from './literal'
 import { mentionDisplay } from './widgets'
 
 /** What starts a line and is no part of its words: a quote's marks, then the line's own. */
@@ -24,7 +25,7 @@ type Emphasis = { node: 'StrongEmphasis' | 'Emphasis'; marker: '**' | '*' }
 /**
  * What a selection is made of a line at a time, since marks do not reach from one paragraph into
  * another: its words, without the line's own mark, the spaces at their ends, or marks picked with
- * them. Code has none: a mark in it is only text.
+ * them. Code and maths have none: a mark there is only text.
  */
 export function wordsOf(
   state: EditorState,
@@ -42,7 +43,8 @@ export function wordsOf(
     while (end > start && /\s/.test(inSelection(end - 1))) end--
     while (start < end && MARKS.includes(inSelection(start))) start++
     while (end > start && MARKS.includes(inSelection(end - 1))) end--
-    if (start < end && !inCode(state, start)) out.push({ from: start, to: end })
+    if (start < end && !inCode(state, start) && !inLiteral(state, start) && !inLiteral(state, end))
+      out.push({ from: start, to: end })
   }
   return out
 }
@@ -85,6 +87,7 @@ const toggleWrap =
     const tree = ensureSyntaxTree(state, state.selection.main.to, 100) ?? syntaxTree(state)
     const tr = state.changeByRange((range) => {
       if (range.empty) {
+        if (inLiteral(state, range.from)) return { range }
         const run = (text: string) => /^\**/.exec(text)![0].length
         const line = state.doc.lineAt(range.from)
         const at = range.from - line.from
@@ -163,6 +166,17 @@ export const toggleItalic = toggleWrap({ node: 'Emphasis', marker: '*' })
 /** What starts a line as a heading, a task or a list item, after its indent: one replaces another. */
 const LINE_MARK = /^(\s*)(#{1,6} |(?:[-*+]|\d{1,3}[.)]) (?:\[[ xX]\] )?)?/
 
+/** The lines the cursor is on that can have a mark: those of code and maths cannot. */
+export function linesToMark(state: EditorState) {
+  const numbers = new Set<number>()
+  for (const r of state.selection.ranges)
+    for (let n = state.doc.lineAt(r.from).number; n <= state.doc.lineAt(r.to).number; n++)
+      numbers.add(n)
+  return [...numbers]
+    .map((n) => state.doc.line(n))
+    .filter((line) => !inLiteralBlock(state, line.from))
+}
+
 /**
  * The phone's buttons over the keyboard: the lines the cursor is on become
  * headings, list items or tasks, their old mark replaced; pressed again, the mark comes off.
@@ -171,11 +185,8 @@ const LINE_MARK = /^(\s*)(#{1,6} |(?:[-*+]|\d{1,3}[.)]) (?:\[[ xX]\] )?)?/
 export const toggleLineMark =
   (mark: string): StateCommand =>
   ({ state, dispatch }) => {
-    const numbers = new Set<number>()
-    for (const r of state.selection.ranges)
-      for (let n = state.doc.lineAt(r.from).number; n <= state.doc.lineAt(r.to).number; n++)
-        numbers.add(n)
-    const all = [...numbers].map((n) => state.doc.line(n))
+    const all = linesToMark(state)
+    if (all.length === 0) return true
     const written = all.filter((line) => line.text.trim() !== '')
     const lines = (written.length > 0 ? written : all).map((line) => {
       const [, indent = '', had = ''] = LINE_MARK.exec(line.text)!
@@ -344,7 +355,12 @@ export const pasteLink = EditorView.domEventHandlers({
     const picked = state.sliceDoc(range.from, range.to)
     const words = picked.trim()
     if (!words || words.includes('\n') || WEB.test(words)) return false
-    if (inCode(state, range.from) || hasLink(state, range.from, range.to)) return false
+    if (
+      inCode(state, range.from) ||
+      inLiteral(state, range.from) ||
+      hasLink(state, range.from, range.to)
+    )
+      return false
     event.preventDefault()
     // A space picked with the words stays outside.
     const from = range.from + picked.indexOf(words)

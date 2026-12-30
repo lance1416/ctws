@@ -34,9 +34,11 @@ import {
   openAtCursor,
   pasteLink,
   readToCursor,
+  linesToMark,
   toggleLineMark,
 } from './commands'
-import { type AskedLink, linkPlace, putLink } from './askedLink'
+import { type AskedLink, canLink, linkPlace, putLink } from './askedLink'
+import { inLiteral } from './literal'
 import { clearOfRow } from './clear'
 import { difference } from './difference'
 import { find, findDone, findInNote, type Found, findStep } from './find'
@@ -217,6 +219,8 @@ function mentionSource(mentions: EditorMentions) {
   return (context: CompletionContext): Promise<CompletionResult | null> | null => {
     const from = mentionStart(context)
     if (from === null || context.state.field(awayAt, false) === from) return null
+    // An `@` in code or maths is only a letter there.
+    if (inLiteral(context.state, context.pos)) return null
     return offered(mentions, context, from)
   }
 }
@@ -373,16 +377,21 @@ export default function MarkdownEditor({
   asks.current = askLink
   /** The link button and Ctrl Shift K. The text may change while it asks: its place is found again. */
   const linkHere = (v: EditorView) => {
+    // In code and maths the key is kept, and does nothing.
+    if (!canLink(v.state)) return true
     const { name, address } = linkPlace(v.state)
     asks.current({ name, address }, (link) => {
       if (view.current === v) putLink(link)(v)
     })
     return true
   }
-  const linkOf = (v: EditorView): LineLink => ({
-    label: linkPlace(v.state).address ? 'Edit link…' : 'Add a link…',
-    run: () => void linkHere(v),
-  })
+  const linkOf = (v: EditorView): LineLink | null =>
+    canLink(v.state)
+      ? {
+          label: linkPlace(v.state).address ? 'Edit link…' : 'Add a link…',
+          run: () => void linkHere(v),
+        }
+      : null
   const latest = useRef(value)
   latest.current = value
   const lineIsTask = (v: EditorView) =>
@@ -428,6 +437,14 @@ export default function MarkdownEditor({
       return () => void lineIsTask(v)
     },
     link: () => view.current && linkOf(view.current),
+    can: (action) => {
+      const v = view.current
+      if (!v) return true
+      if (action === 'makeTask') return !!makes.current && taskOfLine(v.state) !== null
+      if (action === 'link') return canLink(v.state)
+      if (action === 'mention') return !inLiteral(v.state, v.state.selection.main.head)
+      return action === 'undo' || linesToMark(v.state).length > 0
+    },
     act: function act(action) {
       const v = view.current
       if (!v) return
@@ -443,6 +460,7 @@ export default function MarkdownEditor({
       if (action === 'makeTask') lineIsTask(v)
       else if (action === 'undo') undo(v)
       else if (action === 'mention') {
+        if (inLiteral(v.state, v.state.selection.main.head)) return
         // An `@` that starts a word, so its list opens.
         const { from } = v.state.selection.main
         const before = v.state.sliceDoc(Math.max(0, from - 1), from)
@@ -793,6 +811,7 @@ export default function MarkdownEditor({
         }
         onMake={on(lineIsTask)}
         link={() => view.current && linkOf(view.current)}
+        canMark={() => view.current !== null && linesToMark(view.current.state).length > 0}
         onHeading={on(LINE_ACTIONS.heading)}
         onList={on(LINE_ACTIONS.list)}
         onDelete={on(deleteLine)}

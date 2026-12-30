@@ -146,7 +146,7 @@ export function Shortcuts({
   useActions(() => {
     const make = lineTaskNow()
     const link = lineLinkNow()
-    if (!link) return null
+    if (!make && !link) return null
     const on = 'This line'
     return {
       at: 'page',
@@ -164,7 +164,9 @@ export function Shortcuts({
               },
             ]
           : []),
-        { id: 'line.link', ...link, icon: FORMAT_ICON.link, on, keys: LINK_KEYS },
+        ...(link
+          ? [{ id: 'line.link', ...link, icon: FORMAT_ICON.link, on, keys: LINK_KEYS }]
+          : []),
       ],
     }
   })

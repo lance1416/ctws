@@ -4,7 +4,7 @@ import {
   type EditorAction,
   type FocusedEditor,
   useFocusedEditor,
-  useLineTaskable,
+  useCan,
 } from '../../platform/editor/focused'
 import { GATED } from '../../platform/ui/buttonStyles'
 import { FORMAT_ICON } from '../../platform/ui/icons'
@@ -77,15 +77,12 @@ function RowButton({
   action,
   label,
   editor,
-  off = false,
   className = 'w-11',
   children,
 }: {
   action: EditorAction
   label: string
   editor: FocusedEditor
-  /** Nothing to do now: grey. A press still goes to the editor, which knows the line as it is. */
-  off?: boolean
   className?: string
   /** Words after its icon. */
   children?: ReactNode
@@ -103,6 +100,8 @@ function RowButton({
     el.addEventListener('touchstart', touch, { passive: false })
     return () => el.removeEventListener('touchstart', touch)
   }, [action])
+  // Nothing to do now: grey. A press still goes to the editor, which knows the line as it is.
+  const off = !useCan(editor, action)
   const Icon = FORMAT_ICON[action]
   return (
     <button
@@ -127,7 +126,6 @@ function RowButton({
 export function KeyboardRow() {
   const phone = usePhone()
   const editor = useRowEditor()
-  const taskable = useLineTaskable(editor)
   const { foot, tall } = useKeyboard()
   const shows = phone && editor !== null
   // As the row comes and as the keyboard grows or goes, which no key in the editor says. Not as
@@ -168,7 +166,6 @@ export function KeyboardRow() {
         action="makeTask"
         label="Make a task"
         editor={editor}
-        off={!taskable}
         className="px-2 text-ui font-medium"
       >
         Task
