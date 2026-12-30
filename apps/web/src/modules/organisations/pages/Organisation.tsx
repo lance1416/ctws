@@ -74,10 +74,10 @@ export function Organisation() {
   if (gone && id) return <Gone id={id} />
   if (!o)
     return (
-      <>
+      <div className="flex flex-col gap-4">
         <PhoneBar />
         {unread ?? <PageHeadWaiting />}
-      </>
+      </div>
     )
   return <OrganisationPage key={o.id} organisation={o} />
 }

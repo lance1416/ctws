@@ -189,8 +189,11 @@ for (const viewport of [{ width: 1440, height: 900 }, PHONE])
         const main = page.getByRole('main')
         const waiting = main.locator('[aria-busy="true"]').filter({ visible: true })
         await expect.soft(waiting.first(), at).toBeVisible()
-        // What is drawn and not shown is not said; and "No date" is a filter.
-        const said = /None yet|None for|Nothing|No (?!date|project|one)/
+        // The page's own code has come by then, and both waits, 300 and 400 ms, are over.
+        await page.waitForTimeout(1000)
+        await expect.soft(waiting.first(), at).toBeVisible()
+        // What is drawn and not shown is not said; "No date" and "No notes yet" are filters.
+        const said = /None yet|None for|Nothing|No (?!date|notes yet|project|one)/
         await expect.soft(main, at).not.toContainText(said, { useInnerText: true })
         const beside = page.locator('aside, [role=complementary]').filter({ visible: true })
         if ((await beside.count()) > 0)

@@ -288,6 +288,10 @@ test('on a phone, a page ends above the tab bar, so its last control can be pres
   const { id } = await apiPost(page, '/people', { name: '要删的人' })
   await page.goto(`/people/${id}`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('要删的人')
+  // The page's last part, drawn once all above it is read.
+  const timeline = page.getByRole('main').getByRole('region', { name: 'Timeline' })
+  await expect(timeline).toBeVisible()
+  await expect(timeline.locator('[aria-busy="true"]')).toHaveCount(0)
   const last = page.getByRole('main').getByRole('button').last()
   const words = (await last.textContent())!
   await last.scrollIntoViewIfNeeded()
