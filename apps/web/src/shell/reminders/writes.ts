@@ -6,6 +6,7 @@ import { useUndo } from '../../platform/ui/undo'
 import {
   dismissReminder,
   reminderKeys,
+  restoreReminder,
   setReminder,
   type Reminded,
   type Reminder,
@@ -62,6 +63,11 @@ export function useReminderWrites() {
     meta: { changes: [], awaits: [reminderKeys.all], ownsError: true },
   })
 
+  const restore = useMutation({
+    mutationFn: (was: Reminder) => inTurn(turnOf(was.object), () => restoreReminder(was)),
+    meta: { changes: [], awaits: [reminderKeys.all], ownsError: true },
+  })
+
   const dismiss = useMutation({
     mutationFn: ({ thing }: { thing: Reminded; undo?: Reminder }) =>
       inTurn(turnOf(thing), () => dismissReminder(thing)),
@@ -71,11 +77,11 @@ export function useReminderWrites() {
       putBack(vars, was)
       say.failed(() => dismiss.mutate(vars), refusalText(e))
     },
-    onSuccess: (_, { thing, undo }) => {
+    onSuccess: (_, { undo }) => {
       if (undo)
         say.offer({
           said: 'Reminder dismissed',
-          undo: () => set.mutateAsync({ thing, body: { onDay: undo.onDay, why: undo.why } }),
+          undo: () => restore.mutateAsync(undo),
         })
     },
     meta: { changes: [], awaits: [reminderKeys.all], ownsError: true },
