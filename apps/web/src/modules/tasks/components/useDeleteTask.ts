@@ -72,13 +72,11 @@ export function useDeleteTask(
       const what = under < 0 ? ' and all its subtasks' : under === 0 ? '' : ` and ${subtasks}`
       return `Delete “${task.title}”${what}?${taken} This cannot be undone.`
     }
-    const also =
-      under === 0 ? '' : under === 1 ? ' Its subtask goes too.' : ` Its ${under} subtasks go too.`
     // The next one is made with a copy of what is linked and saved on this one, not its reminder.
     const kept =
       task.nextId === null && goes !== 'uncounted' && goes!.savedLinks + goes!.connections > 0
         ? ' With “Delete this one”, the next one keeps a copy of its web links and connections.'
         : ''
-    return `Delete “${task.title}”? It repeats ${lower(repeatName(task.repeat, today))}.${under < 0 ? ' Its subtasks go too.' : also}${taken}${kept} Delete this one, or stop the series too? This cannot be undone.`
+    return `Delete “${task.title}”? It repeats ${lower(repeatName(task.repeat, today))}.${taken}${kept} Delete this one, or stop the series too? This cannot be undone.`
   }
 }
