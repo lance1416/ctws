@@ -2,7 +2,13 @@ import { idFrom, noteId, type WorkspaceId } from '@ctws/contracts'
 import { dayNoteTitle, firstLine } from '@ctws/core'
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { scoped, within } from '../../platform/db/scope'
-import { LIKE_ESCAPE, likePattern, textMatches, writtenMatches } from '../../platform/db/sql'
+import {
+  LIKE_ESCAPE,
+  likePattern,
+  textMatches,
+  wordsMatch,
+  writtenMatches,
+} from '../../platform/db/sql'
 import { todayIn } from '../../shell/auth'
 import {
   countWhere,
@@ -173,13 +179,18 @@ export const noteLinkable: Linkable = {
       )
       .limit(limit)
       .offset(offset)
-    return found.map((r) => ({
-      type: 'note',
-      id: r.id,
+    return found.map((r) => {
       // An untitled note is named by its first line, its Markdown left out.
-      title: r.title ?? (firstLine(r.body)?.slice(0, 80) || '(empty note)'),
-      ...(deep && !r.named ? { excerpt: excerptFor([r.body], deep) } : {}),
-    }))
+      const line = r.title === null ? firstLine(r.body) : undefined
+      // Words of that line past where the name is cut do not show in it.
+      const isCut = line !== undefined && line.length > 80
+      return {
+        type: 'note',
+        id: r.id,
+        title: r.title ?? (line?.slice(0, 80) || '(empty note)'),
+        ...(deep && (!r.named || isCut) ? { excerpt: excerptFor([r.body], deep) } : {}),
+      }
+    })
   },
   // A day's note is that day's. An untitled note on one meeting is that meeting's, on that day, as
   // every list calls it ("Atlas weekly, Oct 19"): its name comes from the meetings, through the
@@ -237,7 +248,7 @@ export const noteLinkable: Linkable = {
 
 /** Whether the first line with words in it, an untitled note's name, has `text`. */
 const startsLine = (text: string): SQL =>
-  sql`left(split_part(ltrim(${notes.body}, E' \\t\\r\\n'), E'\\n', 1), 80) ilike ${likePattern(text)} escape ${LIKE_ESCAPE}`
+  wordsMatch(sql`left(split_part(ltrim(${notes.body}, E' \\t\\r\\n'), E'\\n', 1), 300)`, text)
 
 /** `Oct 19` from `2026-10-19`, as the web says a day. */
 const monthDay = (day: string) =>
