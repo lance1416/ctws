@@ -1524,3 +1524,40 @@ test('a new date that ends the wait says so, and Undo brings back both', async (
     .click()
   await undone()
 })
+
+test('a new date does not say the wait ended where an earlier message waits again', async ({
+  page,
+}) => {
+  await registerFreshUser(page)
+  const { james } = await world(page)
+  const waiting = {
+    direction: 'sent',
+    channel: 'email',
+    awaitingReply: true,
+    parties: [{ type: 'person', id: james.id, role: 'to' }],
+  }
+  const first = await apiPost<Message>(page, '/communication', {
+    ...waiting,
+    subject: 'Keys',
+    occurredAt: '2026-10-05T09:00:00.000Z',
+    followUpOn: '2027-02-01',
+  })
+  await apiPost<Message>(page, '/communication', {
+    ...waiting,
+    subject: 'Re: Keys',
+    threadId: first.threadId,
+    occurredAt: '2026-10-06T09:00:00.000Z',
+    followUpOn: '2027-03-01',
+  })
+  await page.goto(`/communication/threads/${first.threadId}`)
+  await main(page)
+    .getByRole('button', { name: /change the date and time$/ })
+    .last()
+    .click()
+  const box = page.getByRole('dialog', { name: 'Date and time' })
+  await box.getByLabel('When, day').fill('2026-10-01')
+  await box.getByLabel('When, day').press('Tab')
+  await box.getByRole('button', { name: 'Set' }).click()
+  await expect(page.getByText('Date changed', { exact: true })).toBeVisible()
+  await expect(page.getByText(/wait has ended/)).toHaveCount(0)
+})

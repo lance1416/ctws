@@ -52,7 +52,14 @@ import {
   Values,
   type ValueField,
 } from '../../../shell/thing'
-import { communicationKeys, deleteMessage, patchMessage, renameThread, threadQuery } from '../api'
+import {
+  communicationKeys,
+  deleteMessage,
+  patchMessage,
+  waitEnded,
+  renameThread,
+  threadQuery,
+} from '../api'
 import { WAIT_ENDED } from '../components/useMessageValues'
 import { AddToThread } from '../components/AddToThread'
 import { LogMessage, type LogWhat } from '../components/LogMessage'
@@ -70,7 +77,7 @@ import { useMoves } from '../hooks/useMoves'
 import { CHANNEL_NAME } from '../logic/filters'
 import { nextMonday, replyAs, STEP_NAME, STEP_VERB, stepOf } from '../logic/followUp'
 import { THREAD_KEYS } from '../logic/keys'
-import { foldMessages, rowState, titleOf, endsWait } from '../logic/threads'
+import { foldMessages, rowState, titleOf } from '../logic/threads'
 
 /**
  * `/communication/threads/:id`: a thread read whole, oldest first. Its title shows at once, from
@@ -152,7 +159,7 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
   })
   const actions: MessageActions = {
     latest: latest.id,
-    endsWait: (id, to) => endsWait(messages, id, to),
+    waits: Boolean(data.thread.awaiting),
     asked,
     ask: (m, box, row = null) => {
       open([m.id])
@@ -340,13 +347,15 @@ function ThreadPage({ data, title }: { data: ThreadResponse; title: string }) {
       {writing && (
         <LogMessage
           what={writing}
-          onDating={(id, was, to) =>
-            endsWait(messages, id, to)
-              ? () =>
+          onDating={(id, was) =>
+            data.thread.awaiting
+              ? async () => {
+                  if (!(await waitEnded(data.thread.id))) return
                   say.offer({
                     said: WAIT_ENDED,
                     undo: () => dateBack.mutateAsync({ id, at: was }),
                   })
+                }
               : null
           }
           onClose={() => setWriting(null)}
