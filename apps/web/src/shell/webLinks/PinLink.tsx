@@ -98,7 +98,7 @@ export function PinLink({
         onSubmit={submit}
         noValidate
         aria-label="Pin a link"
-        className="flex flex-col gap-2.5 p-3"
+        className="flex flex-col gap-2.5 p-3 [--foot:--spacing(3)]"
       >
         <LinkFields
           title="Pin a link"
